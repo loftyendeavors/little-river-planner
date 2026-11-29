@@ -966,6 +966,70 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
   return [ok(r) && got.length === 1 && got[0].from === '2027-06-08' && got[0].every === 14 && items(r, 'same-box').length === 1, [got, r.report]];
 });
 
+// a picking recorded on both devices (settlePickings): each device gives a picking an id of its own
+{
+  const pick = (id, change = {}) => ({ id, plantingId: X1, cropId: planting(FARM, X1).cropId, date: '2027-07-06', name: 'Crop', unit: 'lb', thing: '', space: 'Bed', marketable: 10, culls: 1, ...change });
+  const with_ = (plan, list) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), harvestEntries: list } });
+  const file = (plan, list) => ({ ...plan, lrfNextKeep: { v: 1, savedAt: '2027-03-01T08:00:00.000Z', device: 'd', keep: { harvestEntries: list } } });
+  const got = r => (r.ok ? ((r.plan.lrfNextKeep && r.plan.lrfNextKeep.keep) || r.plan.lrfNext).harvestEntries : []), total = r => got(r).reduce((n, x) => n + x.marketable, 0);
+  const S0 = with_(FARM, []), twice = r => items(r, 'picked-twice');
+  tryCase('one picking recorded on both devices is counted once: the cloud\'s record stands, this device\'s goes, and the report says so', () => {
+    const a = M.merge(S0, with_(S0, [pick('here-1')]), with_(S0, [pick('there-1')])), b = M.merge(S0, with_(S0, [pick('there-1')]), with_(S0, [pick('here-1')]));
+    const fine = (r, kept, dropped) => ok(r) && got(r).length === 1 && got(r)[0].id === kept && total(r) === 10 && twice(r).length === 1 && twice(r)[0].conflict === false && same(twice(r)[0].kept, [kept]) && same(twice(r)[0].dropped, [dropped]) && twice(r)[0].plantingId === X1 && twice(r)[0].date === '2027-07-06';
+    return [fine(a, 'there-1', 'here-1') && fine(b, 'here-1', 'there-1'), [a.why, got(a), a.report, got(b), b.report]];
+  });
+  tryCase('one picking recorded on both: the device whose record stands then takes the joined plan in, and nothing more is joined or said', () => {
+    const mineP = with_(S0, [pick('here-1')]), theirsP = with_(S0, [pick('there-1')]), a = M.merge(S0, mineP, theirsP), b = a.ok ? M.merge(S0, theirsP, a.plan) : a, again = a.ok ? M.merge(a.plan, a.plan, a.plan) : a;
+    return [ok(a) && ok(b) && same(got(b), got(a)) && total(b) === 10 && !b.report.items.length && ok(again) && again.plan === a.plan, [a.why, b.why, got(b), b.report]];
+  });
+  tryCase('one picking recorded on both, and the planting moved on this device: one picking, and the planting stays where the standing record was made', () => {
+    const moved = setP(with_(S0, [pick('here-1')]), X1, { date: '2027-08-08' }), r = M.merge(S0, moved, with_(S0, [pick('there-1')]));
+    return [ok(r) && got(r).length === 1 && got(r)[0].id === 'there-1' && planting(r.plan, X1).date === planting(FARM, X1).date && twice(r).length === 1 && items(r, 'move-not-applied').length === 1, [r.why, got(r), r.report]];
+  });
+  tryCase('a picking of other amounts on each device may be two pickings: both stay, and the report says so once, with each amount', () => {
+    const a = M.merge(S0, with_(S0, [pick('here-1')]), with_(S0, [pick('there-1', { marketable: 8 })])), b = M.merge(S0, with_(S0, [pick('here-1', { culls: 3 })]), with_(S0, [pick('there-1')]));
+    const fine = (r, mineAmt, theirsAmt) => ok(r) && got(r).length === 2 && twice(r).length === 1 && twice(r)[0].conflict === true && !twice(r)[0].dropped.length && same(twice(r)[0].kept.slice().sort(), ['here-1', 'there-1']) && same(twice(r)[0].mine, [mineAmt]) && same(twice(r)[0].theirs, [theirsAmt]);
+    return [fine(a, 10, 8) && total(a) === 18 && fine(b, 10, 10) && total(b) === 20, [a.why, got(a), a.report, b.report]];
+  });
+  tryCase('pickings are paired one to one: of two alike recorded here and one there, one of this device\'s goes and the other stays', () => {
+    const r = M.merge(S0, with_(S0, [pick('here-1'), pick('here-2')]), with_(S0, [pick('there-1')]));
+    return [ok(r) && same(got(r).map(x => x.id), ['there-1', 'here-2']) && total(r) === 20 && twice(r).length === 1 && same(twice(r)[0].dropped, ['here-1']), [r.why, got(r), r.report]];
+  });
+  tryCase('one alike and one of another amount there, against one here: the one alike is counted once, and the other stays unsaid', () => {
+    const r = M.merge(S0, with_(S0, [pick('here-1')]), with_(S0, [pick('there-1', { marketable: 4 }), pick('there-2')]));
+    return [ok(r) && same(got(r).map(x => x.id), ['there-1', 'there-2']) && total(r) === 14 && twice(r).length === 1 && twice(r)[0].conflict === false && same(twice(r)[0].kept, ['there-2']), [r.why, got(r), r.report]];
+  });
+  tryCase('two pickings here and one there, all of other amounts: none is paired, the rest said once, and all three stay', () => {
+    const r = M.merge(S0, with_(S0, [pick('here-1'), pick('here-2', { marketable: 7 })]), with_(S0, [pick('there-1', { marketable: 8 })]));
+    return [ok(r) && got(r).length === 3 && total(r) === 25 && twice(r).length === 1 && twice(r)[0].conflict === true && same(twice(r)[0].mine, [10, 7]) && same(twice(r)[0].theirs, [8]) && twice(r)[0].kept.length === 3, [r.why, got(r), r.report]];
+  });
+  tryCase('pickings of another planting, another day, another unit or another product are never one: each stays, and nothing is said', () => {
+    const others = [{ plantingId: X2 }, { date: '2027-07-07' }, { unit: 'bunch' }, { thing: 'thing-1' }], out = [];
+    for (const change of others) { const r = M.merge(S0, with_(S0, [pick('here-1')]), with_(S0, [pick('there-1', change)])); out.push(ok(r) && got(r).length === 2 && !r.report.items.length); }
+    return [out.every(Boolean), out];
+  });
+  tryCase('a picking the start already held is not a picking recorded on both: a second one alike, recorded on one device, stays', () => {
+    const s = with_(FARM, [pick('first')]), a = M.merge(s, with_(s, [pick('first'), pick('here-1')]), setP(s, X2, { note: 't' })), b = M.merge(s, with_(s, [pick('first'), pick('here-1')]), with_(s, [pick('first'), pick('there-9', { date: '2027-07-09' })]));
+    return [ok(a) && got(a).length === 2 && !a.report.items.length && ok(b) && got(b).length === 3 && !b.report.items.length, [a.why, got(a), a.report, got(b), b.report]];
+  });
+  tryCase('a picking recorded on one device only stands, unsaid; and one the start held, changed here and recorded afresh there, is not paired with it', () => {
+    const r = M.merge(S0, setP(S0, X2, { note: 'm' }), with_(S0, [pick('there-1')]));
+    const s = with_(FARM, [pick('first')]), c = M.merge(s, with_(s, [pick('first', { marketable: 12 })]), with_(s, [pick('there-1', { marketable: 12 })]));
+    return [ok(r) && got(r).length === 1 && !r.report.items.length && ok(c) && got(c).length === 2 && total(c) === 24 && !twice(c).length, [r.why, got(r), r.report, c.why, got(c), c.report]];
+  });
+  tryCase('one picking recorded on both, as a file holds it (lrfNextKeep): counted once, and said under the file\'s own record', () => {
+    const s = file(FARM, []), r = M.merge(s, file(FARM, [pick('here-1')]), file(FARM, [pick('there-1')]));
+    return [ok(r) && got(r).length === 1 && got(r)[0].id === 'there-1' && twice(r).length === 1 && twice(r)[0].path[0] === 'lrfNextKeep' && twice(r)[0].path[2] === 'harvestEntries', [r.why, got(r), r.report]];
+  });
+  tryCase('the five tests hold the rule: a picking of this device\'s that is gone is excused only while the cloud\'s record of it is in the joined plan, alike', () => {
+    const m = with_(S0, [pick('here-1')]), t = with_(S0, [pick('there-1')]), r = M.merge(S0, m, t);
+    const none = with_(r.plan, []), other = with_(r.plan, [pick('there-1', { marketable: 3 })]), unsaid = M.verify(S0, m, t, r.plan, { items: [] });
+    // and one record of the cloud's answers for one of this device's, not for two
+    const m2 = with_(S0, [pick('here-1'), pick('here-2')]), r2 = M.merge(S0, m2, t), both = r2.ok ? { items: [...r2.report.items, { ...twice(r2)[0], dropped: ['here-2'] }] } : null, two = r2.ok ? M.verify(S0, m2, t, with_(r2.plan, [pick('there-1')]), both) : 'not joined';
+    return [ok(r) && M.verify(S0, m, t, r.plan, r.report) === '' && /not in the joined plan/.test(M.verify(S0, m, t, none, r.report)) && /not in the joined plan/.test(M.verify(S0, m, t, other, r.report)) && /not in the joined plan/.test(unsaid) && /not in the joined plan/.test(two), [r.why, M.verify(S0, m, t, none, r.report), M.verify(S0, m, t, other, r.report), unsaid, two]];
+  });
+}
+
 // ───────────────────────────── 2. the five tests ─────────────────────────────
 {
   const m = record(setP(FARM, X1, { note: 'mine' }), A1.id, 'sow', DAY, mine()), t = record(FARM, A2.id, 'sow', DAY, theirs()), good = M.merge(FARM, m, t);
