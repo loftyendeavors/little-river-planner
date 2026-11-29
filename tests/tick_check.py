@@ -33,7 +33,7 @@ SUBJECT = """(skip) => { const A = LRFApp, E = LRFEngine, V = LRFSowView, now = 
   const t = V.tasks().find(t => (t.state === 'open' || t.state === 'part') && t.due > now && t.due <= plus(5) && t.id !== 'live' && !(skip || []).includes(t.key));
   return t ? { key: t.key, due: t.due, items: t.items() } : null; }"""
 DONE = "(items) => items.map(i => LRFSeedLib.doneDate(LRFApp.state.engine.planting(i.id), i.kind))"
-ROW = '#swWrap .tk-row[data-line="%s"]'
+ROW = '[data-hook="tasks-row"][data-line="%s"]'   # a task's row and its tick are found by their hooks
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 1000}); ctx.add_init_script(FAKE); page = ctx.new_page()
@@ -52,29 +52,29 @@ with sync_playwright() as pw:
         if not sub: finish()
         page.evaluate("(day) => LRFSowView.show(day)", sub["due"]); page.wait_for_timeout(500)
         sel = (ROW % sub["key"].replace('"', '\\"'))
-        check("its row is on the page with its tick", page.locator(sel + " .tk-tick").count() == 1, sel)
+        TICK = sel + ' [data-hook="tasks-tick"]'
+        check("its row is on the page with its tick", page.locator(TICK).count() == 1, sel)
         # what holds inside the press itself: a listener on the window hears the press after the page's own handler
-        page.evaluate("""([sel, items]) => { window.__at = null; const row = document.querySelector(sel), el = row.querySelector('.tk-tick');
+        page.evaluate("""([sel, items]) => { window.__at = null; const row = document.querySelector(sel);
           window.addEventListener('click', () => { if (window.__at) return; const A = LRFApp;
             window.__at = { done: items.map(i => LRFSeedLib.doneDate(A.state.engine.planting(i.id), i.kind)), undo: A.state.undo.length, save: document.getElementById('saveState').dataset.state,
-              row: row.isConnected, ticking: row.classList.contains('ticking') }; }, { once: true });
-          void el; }""", [sel, sub["items"]])
+              row: row.isConnected, folding: row.dataset.state === 'folding' }; }, { once: true }); }""", [sel, sub["items"]])
         undo0 = page.evaluate("LRFApp.state.undo.length")
-        page.locator(sel + " .tk-tick").first.click()
+        page.locator(TICK).first.click()
         at = page.evaluate("window.__at")
         check("inside the press the work is recorded: every planting of the task is done today, as one step to undo", bool(at) and all(x == today for x in at["done"]) and at["undo"] == undo0 + 1, at)
         check("and the header no longer says saved: the plan is being written", bool(at) and at["save"] in ("pending", "saving"), at)
-        check("the ticked row is still on the page, struck through and folding", bool(at) and at["row"] and at["ticking"], at)
+        check("the ticked row is still on the page, struck through and folding", bool(at) and at["row"] and at["folding"], at)
         mid = page.evaluate("(sel) => !!document.querySelector(sel)", sel)
         page.wait_for_timeout(1200)
-        after = page.evaluate("(key) => ({ open: !![...document.querySelectorAll('#swWrap .tk-row')].find(r => r.dataset.line === key && !r.classList.contains('done')) })", sub["key"])
+        after = page.evaluate("""(key) => ({ open: !![...document.querySelectorAll('[data-hook="tasks-row"]')].find(r => r.dataset.line === key && r.dataset.state !== 'done') })""", sub["key"])
         check("when the row has folded the list is drawn again without it among the open tasks", mid and not after["open"], [mid, after])
         check("Undo takes the tick back, and the task is open again", page.evaluate("(() => { LRFApp.undo(); return true; })()") and page.evaluate(DONE, sub["items"]) == [None] * len(sub["items"]), page.evaluate(DONE, sub["items"]))
         page.wait_for_timeout(1500)
 
         # ── a page reloaded straight after the tick keeps it ──
         page.evaluate("(day) => LRFSowView.show(day)", sub["due"]); page.wait_for_timeout(500)
-        page.locator(sel + " .tk-tick").first.click()
+        page.locator(TICK).first.click()
         page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000)
         kept = page.evaluate(DONE, sub["items"])
         check("a page reloaded straight after a tick, before its row has folded, opens with the work recorded", all(x == today for x in kept), kept)
