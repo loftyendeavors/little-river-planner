@@ -1524,7 +1524,7 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 .op-crop-box { display: inline-flex; align-items: center; gap: var(--space-8); height: var(--control); padding: 0 var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); }
 .op-crop-box:focus-within { border-color: var(--ink-2); }
 .op-crop-box .thumb { border-radius: var(--corner-4); }
-.op-crop-box input { width: 132px; height: calc(var(--control) - 2px); padding: 0; border: 0; outline: 0; background: none; font: 600 var(--type-13) var(--body); color: var(--ink); }
+.op-crop-box input { width: 208px; height: calc(var(--control) - 2px); padding: 0; border: 0; outline: 0; background: none; font: 600 var(--type-13) var(--body); color: var(--ink); }
 .op-crop-box input::placeholder { color: var(--muted); font-weight: 400; }
 .op-crop-x { width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--corner-pill); background: var(--paper); color: var(--muted); display: grid; place-items: center; font-size: var(--type-13); line-height: 1; }
 .op-crop-x:hover { color: var(--ink); }
