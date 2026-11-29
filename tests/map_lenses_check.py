@@ -213,6 +213,12 @@ def run(page, width):
     page.locator('#mapEditToggle').click()
     page.wait_for_timeout(300)
 
+    # the key names the unit of every space off the bed-foot scale, as its own card says it
+    units = js("""(() => { const e = LRFApp.state.engine, key = [...document.querySelectorAll('#mapLegend [data-hook=lens-scale] .lens-unit')].map(u => u.textContent)[1] || '';
+        const said = [...new Set(T.drawn().map(id => e.bedOf(id)).filter(b => !e.isSoilBed(b)).map(b => (LRFMapLens.said(b).match(/ per ([a-z ]+)$/) || [])[1]))];
+        return { key, said, ok: said.length > 0 && said.every(w => w && key.includes(w)) }; })()""")
+    check('Revenue: the key\'s second scale names the unit each tower, container or bench is counted in', units['ok'], units)
+
     # ── the year ──
     ms = js("(() => { const t = performance.now(); document.querySelector('[data-hook=year-open]').click(); return performance.now() - t; })()")
     page.wait_for_timeout(400)
@@ -246,6 +252,34 @@ def run(page, width):
     page.wait_for_timeout(400)
     after = js('({ month: LRFApp.state.date.getMonth(), open: !!document.querySelector("[data-hook=year]") })')
     check('a press on a month closes the year and takes the map into that month', after['month'] == k and not after['open'], after)
+    # Escape closes the year and keeps what is picked
+    pick(planted['id'])
+    page.locator('[data-hook=year-open]').click()
+    page.wait_for_timeout(300)
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(300)
+    esc = js("({ open: !!document.querySelector('[data-hook=year]'), sel: (LRFApp.state.sel || {}).id || null })")
+    check('Escape closes the year and keeps the bed that was picked', not esc['open'] and esc['sel'] == planted['id'], esc)
+    page.keyboard.press('Escape')
+    # a month's Grown for is the crops standing on its 15th: a spring crop for the house, a later one for sale
+    pair = js("""(() => { const e = LRFApp.state.engine, y = LRFApp.planYear(), on = (id, k) => e.bedStatus(e.bedOf(id), new Date(y, k, 15)).crops.map(r => r.planting.id);
+        for (const id of T.drawn()) { for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) { const A = on(id, a), B = on(id, b);
+          if (A.length === 1 && B.length === 1 && A[0] !== B[0] && on(id, a).every(p => !B.includes(p))) return { id, a, b, first: A[0] }; } } return null; })()""")
+    js(f"LRFApp.setUse('planting', [{json.dumps(pair['first'])}], 'personal')")
+    page.wait_for_timeout(300)
+    page.locator('[data-hook=year-open]').click()
+    page.wait_for_timeout(300)
+    page.locator('#mapYear [data-hook=lens-choice][data-lens="for"]').click()
+    page.wait_for_timeout(300)
+    tones = js(f"""(() => {{ const at = k => getComputedStyle(document.querySelector('[data-hook=year-month][data-month="' + k + '"] [data-hook=year-bed][data-bed="{pair['id']}"]').firstChild).fill;
+        return {{ first: at({pair['a']}), later: at({pair['b']}) }}; }})()""")
+    check('the year in Grown for: each month shows whom the crop standing then is grown for',
+          tones['first'] == 'rgb(232, 201, 138)' and tones['later'] == 'rgb(91, 122, 105)', {**tones, **pair})
+    page.locator('[data-hook=year-done]').click()
+    page.wait_for_timeout(200)
+    page.keyboard.press('Control+z')
+    page.wait_for_timeout(300)
+    choose('revenue')
 
     # ── the controls fit, and Crop is the map as it was ──
     fit = js("""(() => { const map = document.getElementById('mapView').getBoundingClientRect(), row = document.querySelector('[data-hook=lens-switch]').closest('div:not([data-hook])').getBoundingClientRect(),
