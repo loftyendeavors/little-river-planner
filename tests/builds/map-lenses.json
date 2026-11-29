@@ -1,10 +1,10 @@
 {
  "build": "The map's lenses: a Colour by switch (Crop, Revenue, In use, Grown for) that colours every space by a figure the planner already works out, with its key and the figure on the space's card; and Year, the farm as twelve small maps, one a month.",
  "changes": {
-  "did": "The map can be coloured by revenue per bed-foot, by how much of the season the ground is in use, or by whom it is grown for, and Year shows the farm month by month.",
+  "did": "The map can be coloured by projected revenue per bed-foot, by how much of the season the ground is in use, or by whom it is grown for; Year shows the farm as twelve small maps, one a month.",
   "steps": [
    "On the Map, choose Revenue under Colour by: the deeper the blue, the more a foot of the bed earns. Click a bed: its card says its revenue and revenue per bed-foot.",
-   "Choose In use: the palest beds stand idle for most of the season, the room for another crop.",
+   "Choose In use: the palest beds stand empty for most of the season, the room for another crop.",
    "Press Year: twelve small maps in the colours in hand. Press a month to see the map on the 15th of it."
   ]
  },

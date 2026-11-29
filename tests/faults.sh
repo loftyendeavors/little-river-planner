@@ -62,6 +62,7 @@ early
 e2d
 season-work
 water
+lenses
 runs
 merge
 join
@@ -120,6 +121,7 @@ script() {
     e2d) SCRIPT=$T/mutate_e2d.py; ARGS="$APP $F $T $PLAN" ;;
     season-work) SCRIPT=$T/mutate_season_work.py; ARGS="$APP $F $T" ;;
     water) SCRIPT=$T/mutate_water.py; ARGS="$APP $F $T" ;;   # Water and feed: its arithmetic (node) and its page (page)
+    lenses) SCRIPT=$T/mutate_lenses.py; ARGS="$APP $F $T" ;;   # The map's lenses and the year (page)
     runs) SCRIPT=$T/mutate_runs.py; ARGS="$APP $F $T $PLAN" ;;   # E4 stage 1: the solver of a run (node) and its two steps (page)
     tlpick) SCRIPT=$T/mutate_tlpick.py; ARGS="$APP $F $T" ;;
     messages) SCRIPT=$T/mutate_messages.py; ARGS="$APP $F $T" ;;

@@ -46,12 +46,12 @@
     if (!E.validDate(to) || to <= from) { from = new Date(year, 0, 1); to = new Date(year, 11, 31); }
     return { from, to, days: E.dayDiff(to, from) + 1 };
   }
-  /** "Nice" top of a scale: the 90th of the positive figures, rounded up to 1, 2, 2.5 or 5 of its power of ten. */
+  /** "Nice" top of a scale: the 90th of the positive figures, rounded up to a round figure of its power of ten (40, 60, 150). */
   function topOf(values) {
     const list = values.filter(v => v > 1e-9).sort((a, b) => a - b);
     if (!list.length) return 0;
     const v = list[Math.min(list.length - 1, Math.floor(list.length * 0.9))], p = Math.pow(10, Math.floor(Math.log10(v)));
-    return [1, 2, 2.5, 5, 10].map(k => k * p).find(n => n >= v - 1e-9);
+    return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(k => k * p).find(n => n >= v - 1e-9);
   }
   /** Which step of a scale a figure stands on: 0 for nothing, then 1 to 5; the top step holds everything over the scale's top. */
   const stepOf = (v, top) => !(v > 1e-9) || !(top > 0) ? 0 : Math.min(STEPS, Math.max(1, Math.ceil(v / top * STEPS - 1e-9)));
@@ -106,9 +106,11 @@
     if (!x) return null;
     const scaleTop = month ? months(fig).top : fig.top, top = x.soil ? scaleTop.ft : scaleTop.place, unit = x.soil ? 'ft' : placeWord(eng, b);
     if (which === 'revenue') {
-      const per = month ? month.per : x.per, k = stepOf(per, top);
+      const per = month ? month.per : x.per, k = stepOf(per, top), held = month ? month.here : x.planted;
       if (month && !month.here) return { fill: 'var(--lens-empty)', cls: 'lens-empty', label: '' };
-      return { fill: `var(--rev-${k})`, cls: `lens-rev-${k}${x.use.personal ? ' lens-personal' : ''}`, label: x.use.personal ? 'Personal' : per > 1e-9 ? `${cents(per)}/${unit}` : '$0', step: k };
+      // ground that holds a crop and earns nothing (personal use, a cover crop, a month before the picking) is a shade off empty
+      const fill = k === 0 && held ? 'var(--rev-idle)' : `var(--rev-${k})`;
+      return { fill, cls: `lens-rev-${k}${x.use.personal ? ' lens-personal' : ''}`, label: x.use.personal ? 'Personal' : per > 1e-9 ? `${cents(per)}/${unit}` : '$0', step: k };
     }
     if (which === 'use') {
       if (month) return month.here ? { fill: 'var(--use-5)', cls: 'lens-use-5', label: '' } : { fill: 'var(--lens-empty)', cls: 'lens-empty', label: '' };
@@ -202,6 +204,7 @@
       ['Revenue', 'Each space’s projected revenue for the season, from the Forecast, divided by its length in feet. The deeper the blue, the more a foot of it earns.'],
       ['Towers, containers', 'Per site or per container, on a scale of their own: they have no bed-feet.'],
       ['Personal use', 'Ground grown for the farm’s own table earns nothing here, as in the Forecast.'],
+      ['Grey-blue', 'Ground that holds a crop and earns nothing: personal use, a cover crop, or in a month’s map a crop not yet picked. White is empty ground.'],
       ['On the map', `${money(fig.onMap)} of ${money(fig.all)} projected revenue${fig.off > 0.5 ? `; ${money(fig.off)} is on the heated benches, which the map does not draw` : ''}.`],
       estimates];
     if (lens === 'use') return [
@@ -236,16 +239,18 @@
   function openYear() {
     if (year || !App.state.ready) return;
     const bar = h('div.year-head',
-      h('h2', { id: 'yearTitle' }), h('p.frame-figs.year-figs', { id: 'yearFigs', dataset: { hook: 'year-figs' } }),
-      h('span.grow'), h('span.lens-label', 'Colour by'), segOf(setLens),
-      h('button.btn', { type: 'button', id: 'yearDone', dataset: { hook: 'year-done' }, title: 'Back to the map (Esc)', onclick: closeYear }, 'Done'));
+      h('div.year-lead', h('h2', { id: 'yearTitle' }), h('p.frame-figs.year-figs', { id: 'yearFigs', dataset: { hook: 'year-figs' } }), h('p.year-key', { id: 'yearKey', dataset: { hook: 'year-key' } })),
+      h('div.year-acts', h('span.lens-label', { 'aria-hidden': 'true' }, 'Colour by'), segOf(setLens),
+      h('button.btn', { type: 'button', id: 'yearDone', dataset: { hook: 'year-done' }, title: 'Back to the map (Esc)', onclick: closeYear }, 'Done')));
     year = h('section.year', { id: 'mapYear', role: 'dialog', 'aria-labelledby': 'yearTitle', dataset: { hook: 'year' } }, bar, h('div.year-grid', { id: 'yearGrid', role: 'list' }));
-    $('mapView').append(year);
+    // the year takes the window under the header: twelve maps need the room, and a press on any of them is the way back to the map
+    year.style.setProperty('--year-top', Math.round(document.querySelector('header.top').getBoundingClientRect().bottom) + 'px');
+    document.body.append(year);
     $('mapYearBtn').setAttribute('aria-pressed', 'true');
     yearSize = new ResizeObserver(() => layoutYear());
     yearSize.observe(year);
     drawYear();
-    year.querySelector('.year-month.now, .year-month')?.focus({ preventScroll: true });
+    (year.querySelector('.year-month.now') || year.querySelector('.year-month'))?.focus({ preventScroll: true });
   }
   function closeYear() {
     if (!year) return;
@@ -271,7 +276,8 @@
   const deeper = (hex, k) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); return m ? '#' + [1, 2, 3].map(i => Math.round(parseInt(m[i], 16) * (1 - k)).toString(16).padStart(2, '0')).join('') : hex; };
   /** One space in one month's map: its ground, and in Crop what stands in it on the 15th, where it stands. */
   function smallSpace(eng, g, month, b) {
-    const x = month.spaces.get(g.id), base = (cls, fill) => g.round ? s('circle.' + cls, { r: g.W / 2, fill }) : s('rect.' + cls, { x: -g.W / 2, y: -g.L / 2, width: g.W, height: g.L, fill });
+    // the fill goes in as a style: an attribute would not read the style sheet's scales (var(--rev-3))
+    const x = month.spaces.get(g.id), base = (cls, fill) => g.round ? s('circle.' + cls, { r: g.W / 2, style: fill ? `fill:${fill}` : null }) : s('rect.' + cls, { x: -g.W / 2, y: -g.L / 2, width: g.W, height: g.L, style: fill ? `fill:${fill}` : null });
     const el = s('g.ys', { transform: `translate(${g.x} ${g.y}) rotate(${g.rot})`, dataset: { hook: 'year-bed', bed: g.id, empty: String(!x.here) } });
     if (lens !== 'crop') {
       const l = look(eng, b, lens, x);
@@ -309,6 +315,15 @@
     if (lens === 'for') { const personal = [...fig.spaces.values()].filter(x => x.use.personal).length; return [fig1(num(n - personal), 'spaces for sale'), fig1(num(personal), 'for personal use')]; }
     return [fig1(`${num(peak.planted)} of ${num(n)}`, `planted at the peak, ${MONTHS_LONG[peak.k]}`)];
   }
+  /** The key of the small maps: their own scale in Revenue (a month earns a twelfth of a season, near enough), and what empty looks like. */
+  function yearKey(fig) {
+    const swatch = (fill, words) => [h('i.lens-step', { style: { background: fill } }), h('span', words)];
+    const empty = swatch('var(--lens-empty)', 'empty');
+    if (lens === 'revenue') { const top = months(fig).top; return [scale('rev', top.ft, dollars, 'per bed-foot in the month'), ...swatch('var(--rev-idle)', 'planted, no revenue'), ...empty]; }
+    if (lens === 'use') return [...swatch('var(--use-5)', 'planted on the 15th'), ...empty];
+    if (lens === 'for') return [...swatch('var(--for-sale)', 'for sale'), ...swatch('var(--for-personal)', 'personal use'), ...empty];
+    return [...swatch('var(--lens-empty)', 'empty on the 15th · crops as the map draws them')];
+  }
   function drawYear() {
     if (!year) return;
     const eng = App.state.engine, fig = figures(eng), list = months(fig).list, { list: all, box } = shapes(), photo = App.state.mapImageUrl, map = App.state.plan.map || {};
@@ -316,6 +331,7 @@
     const now = App.state.date.getMonth(), grid = clear($('yearGrid')), byId = new Map(all.map(g => [g.id, eng.bedOf(g.id)]));
     $('yearTitle').textContent = `${fig.year} by month`;
     clear($('yearFigs')).append(...yearFigs(fig, list).filter(Boolean));
+    clear($('yearKey')).append(...yearKey(fig));
     year.dataset.lens = lens;
     for (const mo of list) {
       const svg = s('svg.year-map', { viewBox: `${box.x} ${box.y} ${box.w} ${box.h}`, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' },
@@ -342,7 +358,10 @@
       if (w > best.w + 0.5) best = { cols, w };
     }
     grid.style.setProperty('--year-cols', String(best.cols));
-    grid.style.setProperty('--year-w', Math.max(120, Math.floor(best.w)) + 'px');
+    const w = Math.max(120, Math.floor(best.w));
+    grid.style.setProperty('--year-w', w + 'px');
+    // the head stands over the grid, its ends in line with the grid's, on a desktop as wide as 3440
+    year.style.setProperty('--year-span', (best.cols * w + GAP * (best.cols - 1) + 48) + 'px');
   }
   function pickMonth(k) {
     if (root.LRFMap.wholeSeason()) root.LRFMap.wholeSeason(false);
@@ -351,11 +370,12 @@
   }
 
   function init() {
-    const tools = document.querySelector('.map-tools');
-    row = h('div.map-lens', { id: 'mapLens', role: 'group', 'aria-label': 'Colour the map by' },
-      h('span.lens-label', 'Colour by'), segOf(setLens),
-      h('button.tool-btn', { type: 'button', id: 'mapYearBtn', dataset: { hook: 'year-open' }, 'aria-pressed': 'false', title: 'The farm as twelve small maps, one a month, in the colours in hand', onclick: () => (year ? closeYear() : openYear()) }, 'Year'));
-    tools.after(row);
+    // Colour by and Year are a row of their own under the map's tools: beside Whole season, Year pushed the tools onto the map's scale
+    // at 1280 wide, and the row of 0.92 stays as it was. Year is drawn in the lens in hand, so it stands at the switch's end
+    const yearBtn = h('button.tool-btn', { type: 'button', id: 'mapYearBtn', dataset: { hook: 'year-open' }, 'aria-pressed': 'false',
+      title: 'The farm as twelve small maps, one a month, in the colours in hand', onclick: () => (year ? closeYear() : openYear()) }, 'Year');
+    row = h('div.map-lens', { id: 'mapLens' }, h('span.lens-label', { 'aria-hidden': 'true' }, 'Colour by'), segOf(setLens), yearBtn);
+    document.querySelector('.map-tools').after(row);
     root.addEventListener('keydown', e => { if (e.key === 'Escape' && year && !document.querySelector('dialog[open]')) { e.preventDefault(); closeYear(); } });
     App.on('plan', () => { if (year) drawYear(); for (const el of document.querySelectorAll('.lens-line')) fillLine(el); });
     App.on('date', () => { if (year) for (const el of year.querySelectorAll('.year-month')) el.classList.toggle('now', +el.dataset.month === App.state.date.getMonth()); });

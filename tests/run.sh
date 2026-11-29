@@ -71,7 +71,7 @@ for part in ${@:-node build app1 app2 app3 app4 new off site1 site2 site3 site4 
       n1 \
       messages \
       ;;
-    app4) sh $T/b.sh mapgeo; WIDTHS=${WIDTHS:-1280,1480,1707,3440} sh $T/b.sh map; sh $T/b.sh map-views; WIDTH=1480 sh $T/b.sh r1; sh $T/b.sh things controls ;;
+    app4) sh $T/b.sh mapgeo; WIDTHS=${WIDTHS:-1280,1480,1707,3440} sh $T/b.sh map; sh $T/b.sh map-views; sh $T/b.sh map-lenses; WIDTH=1480 sh $T/b.sh r1; sh $T/b.sh things controls ;;
     new) sh $T/b.sh sup importer; WIDTH=1480 sh $T/b.sh sup importer; WIDTH=3440 sh $T/b.sh sup importer; sh $T/b.sh sup-site importer-site; WIDTH=1480 sh $T/b.sh sup-site importer-site ;;
     off) sh $T/b.sh offline ahead-off core-off sowing-off trays-off step2a-off f018-off step2b-off map-off ;;
     site1) sh $T/b.sh carry site step3a-site step3b-site wide-site step5a-site ;;
