@@ -87,6 +87,7 @@
 
   "stepF, compact": 4,
 
+  "start a plan": 8,
   "store": 31,
 
   "succession": 20,
@@ -216,6 +217,7 @@
   "r1": 66,
 
   "room": 35,
+  "start-plan": 13,
 
   "season": 58,
 
@@ -341,6 +343,7 @@
   "r1-site": 66,
 
   "room-site": 35,
+  "start-plan-site": 13,
 
   "step5b-site": 63,
 

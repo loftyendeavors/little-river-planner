@@ -33,7 +33,7 @@
     $('seasonYear').textContent = App.planYear();
     const plan = App.state.plan, info = plan.lrfNext || {};
     const waits = App.waiting().length;
-    $('buildNote').textContent = BUILD_NOTE + `${plan.plantings.length} plantings${waits ? `, ${waits} more to place` : ''} · ${info.sample ? 'sample plan' : info.from ? `loaded from ${info.from} on ${String(info.importedAt).slice(0, 10)}` : info.backup ? `started from your backup of ${String(info.backup).slice(0, 10)}` : ''} · ${info.lastExport ? `last backup downloaded ${String(info.lastExport).slice(0, 10)}` : 'no backup downloaded yet'}`;
+    $('buildNote').textContent = BUILD_NOTE + `${plan.plantings.length} plantings${waits ? `, ${waits} more to place` : ''} · ${info.sample ? 'sample plan' : info.source === 'new' && info.startedAt ? `started here on ${String(info.startedAt).slice(0, 10)}` : info.from ? `loaded from ${info.from} on ${String(info.importedAt).slice(0, 10)}` : info.backup ? `started from your backup of ${String(info.backup).slice(0, 10)}` : ''} · ${info.lastExport ? `last backup downloaded ${String(info.lastExport).slice(0, 10)}` : 'no backup downloaded yet'}`;
   });
   // A browser that holds no plan says so across the page, in every view, with the two ways to bring one in.
   // The same strip speaks for a stored plan that would not open: it is kept as it is until he chooses what to do.
@@ -42,10 +42,43 @@
     $('firstRun').hidden = !show; $('firstRun').classList.toggle('bad', !!bad); $('firstRun').setAttribute('aria-label', bad ? 'The stored plan could not be opened' : 'No plan in this browser');
     $('firstNone').hidden = !!bad; $('firstBad').hidden = !bad;
     $('firstFolder').hidden = !App.folder().supported; $('firstStored').hidden = !(bad && bad.stored); $('firstUse').hidden = !bad;
+    $('firstStart').hidden = !!bad || document.body.classList.contains('phone');   // a plan is started at a desk: the phone is the Tasks page
     if (bad) { $('firstBadWhat').textContent = App.isSample() ? 'a sample' : 'the plan this copy of the planner came with'; $('firstBadWhy').textContent = bad.why ? `(The browser said: ${String(bad.why).slice(0, 140)}.)` : ''; }
   };
   App.on('plan', firstRun); firstRun();
+  root.addEventListener('resize', () => root.setTimeout(firstRun, 0));   // the phone's page comes and goes with the window's width, and with it “Start a new plan…”
   $('firstLoad').addEventListener('click', () => $('importFile').click());
+  /** "Start a new plan…": the farm's name, its year and its two frosts, then an empty plan of the grower's own with the layout open to draw in. */
+  function startDialog() {
+    const { h } = root.LRFUI, IO = root.LRFPlanIO, FD = root.LRFFarmDates, defaults = root.LRFLibrary.defaults, year0 = IO.seasonYear();
+    const name = h('input', { type: 'text', maxlength: 60, autocomplete: 'organization', 'aria-label': 'Farm name', dataset: { hook: 'start-farm' } });
+    const year = h('input', { type: 'number', min: 2000, max: 2100, step: 1, value: year0, 'aria-label': 'Year of the plan', dataset: { hook: 'start-year' } });
+    const frost = (key, label) => h('input', { type: 'date', value: `${year0}-${defaults[key]}`, 'aria-label': label, dataset: { hook: 'start-' + key } });
+    const last = frost('frostLast', 'Last spring frost'), first = frost('frostFirst', 'First fall frost');
+    const says = h('p', { role: 'status', dataset: { hook: 'start-says' } }), go = h('button.btn.primary', { type: 'button', dataset: { hook: 'start-go' } }, 'Start the plan');
+    const md = input => String(input.value || '').slice(5), read = () => ({ farm: name.value, year: year.valueAsNumber, frostLast: md(last), frostFirst: md(first) });
+    const dialog = h('dialog.dialog', { 'aria-label': 'Start a new plan', dataset: { hook: 'start-dialog' } }, h('h2', 'Start a new plan'),
+      h('p', 'An empty plan for your farm, kept in this browser. The sample goes; nothing of yours is replaced.'),
+      h('label.fld', 'Farm name', name), h('label.fld', 'Year', year),
+      h('div.su-pair', h('label.fld', 'Last spring frost', last), h('label.fld', 'First fall frost', first)), says,
+      h('div.dialog-actions', h('button.btn', { type: 'button', onclick: () => dialog.close() }, 'Cancel'), go));
+    function draw() {
+      const c = App.startPlanCheck(read()), touched = name.value.trim() !== '';
+      go.disabled = !c.ok;
+      says.textContent = c.ok ? `Cool-season crops from ${FD.word(c.dates.firstCoolField)}, warm-season from ${FD.word(c.dates.firstWarmField)}, outdoor planting ends ${FD.word(c.dates.lastOutdoorField)}: worked from the two frosts. Change any of the five under Season….`
+        : c.key === 'farm' && !touched ? '' : c.why;
+    }
+    for (const el of [name, year, last, first]) el.addEventListener('input', draw);
+    go.addEventListener('click', async () => {
+      if (go.disabled) return;
+      go.disabled = true;
+      if (await App.startPlan(read())) { dialog.close(); if (root.LRFMapEdit) root.LRFMapEdit.open(); } else draw();
+    });
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog); draw(); dialog.showModal(); name.focus();
+  }
+  $('firstStart').addEventListener('click', startDialog);
+
   $('firstFolder').addEventListener('click', () => App.openMyFolder());
   $('firstStored').addEventListener('click', () => App.downloadStored());
   $('firstUse').addEventListener('click', () => App.useShown());

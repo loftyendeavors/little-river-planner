@@ -1,0 +1,24 @@
+{
+ "build": "Start a new plan. The first screen offered only ways to bring an existing plan in; a new grower could not begin (the walk of Nov 29: no empty plan, no farm name, no year). “Start a new plan…” on the first-run strip asks the farm's name, the year and the two frosts, works the three field dates from the frosts as far from them as the built-in dates stand from the built-in frosts, and opens an empty plan of the grower's own with Edit layout on, saved in this browser. Offered only while the sample is showing; refused where a plan is stored. A backup's file name starts with the farm's own name. A plan started here says so in the Backup menu's line. No existing plan is touched.",
+ "changes": {
+  "did": "A new grower can start a plan: “Start a new plan…” on the first screen asks the farm’s name, the year and the two frost dates, and opens an empty plan with the layout ready to draw.",
+  "steps": [
+   "In a browser with no plan, press “Start a new plan…”, type a farm name and the frost dates, and press Start the plan. The sample goes and the map opens in Edit layout.",
+   "Open Season…: the five dates are the two frosts you typed and three worked from them.",
+   "Download a backup: the file is named for the farm."
+  ]
+ },
+ "words": [],
+ "code": [
+  "app.js",
+  "main.js",
+  "planio.js",
+  "farmdates.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [
+  "index.html"
+ ],
+ "screens": []
+}

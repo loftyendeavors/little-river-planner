@@ -53,6 +53,22 @@
     return { year: planYear(eng), dates, own };
   }
 
+  /**
+   * The five dates of a farm that has said only its two frosts. The three field dates stand as far from the frost they follow
+   * as the built-in ones stand from the built-in frosts: cool-season and warm-season planting from the last spring frost, the
+   * end of outdoor planting from the first fall frost. `lib.defaults` holds the built-in frosts. Null where a frost is no day.
+   */
+  function fromFrosts(lib, frostLast, frostFirst) {
+    const defaults = (lib && lib.defaults) || {}, day = md => E.s2d('2001-' + md), apart = (a, b) => Math.round((day(a) - day(b)) / 864e5);
+    if (!validMonthDay(frostLast) || !validMonthDay(frostFirst) || !validMonthDay(defaults.frostLast) || !validMonthDay(defaults.frostFirst)) return null;
+    const out = { frostLast, frostFirst }, base = { firstCoolField: 'frostLast', firstWarmField: 'frostLast', lastOutdoorField: 'frostFirst' };
+    for (const f of FIELDS) if (base[f.key]) {
+      const builtIn = validMonthDay(defaults[f.key]) ? defaults[f.key] : f.fallback, at = E.addDays(day(out[base[f.key]]), apart(builtIn, defaults[base[f.key]]));
+      out[f.key] = at.getFullYear() === 2001 ? E.d2s(at).slice(5) : (at.getFullYear() < 2001 ? '01-01' : '12-31');
+    }
+    return out;
+  }
+
   /** Why a set of dates cannot stand. The planner refuses only what makes no season at all. */
   function check(dates) {
     const out = [], d = dates || {};
@@ -138,5 +154,5 @@
     return [...rows.values()].sort((a, b) => b.n - a.n);
   }
 
-  return { FIELDS, GROUPS, KEYS, read, check, changed, settingsWith, compare, byCrop, validMonthDay, word };
+  return { FIELDS, GROUPS, KEYS, read, check, fromFrosts, changed, settingsWith, compare, byCrop, validMonthDay, word };
 });

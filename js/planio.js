@@ -256,9 +256,21 @@
       lrfNext: { sample: true, attic: 'none' }
     };
   }
+  /**
+   * A plan with nothing in it, for a grower who starts one of their own: the farm's name, its year and its five dates, the
+   * library's other defaults, and no ground, crop of its own or planting. As a file holds a plan (it is opened as one).
+   */
+  function blank(lib, start) {
+    return {
+      v: 3, gardens: [], beds: [], plantings: [], crops: [], varieties: [], customers: [], containers: [], map: {},
+      settings: { ...JSON.parse(JSON.stringify(lib.defaults)), ...start.dates, farm: start.farm, year: start.year }, cropUnits: {}, salesMix: {}, products: []
+    };
+  }
+  /** The year a plan started today is most likely for: from October on, the year to come. */
+  const seasonYear = today => (today || new Date()).getFullYear() + ((today || new Date()).getMonth() >= 9 ? 1 : 0);
   function summary(core) {
     return { gardens: core.gardens.length, beds: core.beds.length, plantings: core.plantings.length, varieties: core.varieties.length, year: core.settings && core.settings.year };
   }
 
-  return { split, join, pack, unpack, sample, summary, assertPlan, note, carry, CORE_KEYS, HEAVY_VARIETY_FIELDS };
+  return { split, join, pack, unpack, sample, blank, seasonYear, summary, assertPlan, note, carry, CORE_KEYS, HEAVY_VARIETY_FIELDS };
 });

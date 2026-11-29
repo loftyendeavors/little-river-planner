@@ -54,6 +54,8 @@
   }
   const isSample = () => !!(state.plan && state.plan.lrfNext && state.plan.lrfNext.sample);
   const planYear = () => +(state.plan && state.plan.settings && state.plan.settings.year) || new Date().getFullYear();
+  /** The start of a backup file's name: the farm's own name as a file can carry it, where the plan says one of its own. */
+  const fileStem = () => { const farm = String((state.plan && state.plan.settings && state.plan.settings.farm) || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); return `${farm || 'little-river'}-plan`; };
   function select(sel) { state.sel = sel; if (sel) document.body.dataset.sel = sel.type; else delete document.body.dataset.sel; emit('sel'); }
   function setView(view) { state.view = view; document.body.dataset.view = view; emit('view'); }
   function arm(payload) { state.armed = payload; document.body.classList.toggle('armed', !!payload); emit('armed'); }
@@ -2080,7 +2082,7 @@
     try {
       const attic = await loadAttic(), extras = await loadExtras();
       const plan = withOwn(IO.join(state.plan, { ...attic, varieties: { ...(attic.varieties || {}), ...extras.varieties } }), new Date().toISOString()), text = JSON.stringify(plan);
-      const filename = `little-river-plan-${planYear()}-${E.d2s(new Date())}.json`;
+      const filename = `${fileStem()}-${planYear()}-${E.d2s(new Date())}.json`;
       const downloads = root.claude && root.claude.use ? await root.claude.use('downloads') : null;
       const planOnly = !(state.plan.lrfNext && state.plan.lrfNext.attic === 'cloud');
       const done = planOnly ? 'Plan file saved. It holds the plan only: not the saved supplier pages or the photos.' : 'Backup saved.';
@@ -2186,7 +2188,8 @@
     // The farm photo is kept on its own terms, whether or not variety photos came with the plan: a plan opened from the cloud
     // brings only the photos that changed there, and new variety photos must not cost the browser its farm photo.
     const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && sameRef(core.map && core.map.imageFile, was && was.map && was.map.imageFile);
-    core.lrfNext = { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...carried.keep, ...ownKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
+    core.lrfNext = extra.fresh ? { attic: cloud ? 'cloud' : 'session', source: 'new', startedAt: new Date().toISOString() }   // a plan started here from nothing (startPlan): it came from no file
+      : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...carried.keep, ...ownKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
     core = tidy(core);
     planLoads++;
     state.plan = core; state.attic = attic; state.extras = emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
@@ -2788,6 +2791,33 @@
     try { if (saved && root.navigator && root.navigator.storage && root.navigator.storage.persist) root.navigator.storage.persist().catch(() => {}); } catch (_) { /* not offered here */ }
   }
 
+  /** What a new plan would be started with, or why it cannot be: { ok, farm, year, dates } or { ok: false, why, key }. */
+  function startPlanCheck(input) {
+    const farm = String((input && input.farm) || '').replace(/\s+/g, ' ').trim(), year = Number(input && input.year);
+    if (!farm) return { ok: false, key: 'farm', why: 'Give the farm a name.' };
+    if (farm.length > 60) return { ok: false, key: 'farm', why: 'A name of 60 letters or fewer.' };
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) return { ok: false, key: 'year', why: 'A year, such as ' + IO.seasonYear() + '.' };
+    const dates = FD.fromFrosts(Lib, input.frostLast, input.frostFirst);
+    if (!dates) return { ok: false, key: 'frostLast', why: 'A day is needed for each of the two frosts.' };
+    const no = FD.check(dates);
+    if (no.length) return { ok: false, key: no[0].key, why: no[0].text };
+    return { ok: true, farm, year, dates };
+  }
+  /**
+   * A plan of one's own, started from nothing: the farm's name, its year and its two frosts (the three field dates are worked
+   * from them, FD.fromFrosts, and are changed under Season…). Only where no plan of the grower's is in this browser: the
+   * sample showing, and no stored plan held unread. It is opened as a loaded plan is, by the same steps, and saved.
+   */
+  async function startPlan(input) {
+    if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a backup of it before starting another.');
+    const start = startPlanCheck(input);
+    if (!start.ok) return refuse(start.why);
+    const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
+    if (!(await importBackup(file, { quiet: true, fresh: true }))) return false;
+    toast(`${start.farm}, ${start.year}: the plan is started and kept in this browser. Press New garden… and drag a block on the map.`);
+    return true;
+  }
+
   /** Replace the plan saved here with the one this copy of the page carries. */
   async function useBundled() {
     const inlined = root.LRF_BUNDLED || null, compact = inlined ? inlined.plan : await fetch('data/plan.json').then(r => r.ok ? r.json() : null).catch(() => null);
@@ -2821,7 +2851,7 @@
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
     commit, undo, redo, lastChange, refuse, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
     auditSurvey, auditStudy, auditPreview, auditApply,
-    waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest,
+    waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startPlanCheck,
     revise: assume, impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (store ? store.backend : 'memory'),
     yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
     saveTrays, removeTrays, trayRecords, useBundled, keepMine, exportBackup, importBackup, retrySave: () => { if (elsewhere()) { refuse(elsewhere()); return null; } if (state.unreadable) { toast('The plan stored in this browser could not be opened. The choices are at the top of the page.'); return null; } const f = folderInfo(); if (f.needsPermission) return reconnectFolder(); if (f.error && f.connected) return saveToFolder(); return store && store.retry(); },
