@@ -333,6 +333,11 @@
     return { target, update, variety, fields: h('div', h('label.fld', h('span', `Sales target for this period (${units})`), target, note),
       variety ? h('label.fld', h('span', 'Variety for the succession'), variety) : null), button };
   }
+  /** A short week of a crop: nothing of it to sell in the period, and a crop that can go into an opening (js/openings.js). */
+  function shortHere(row, col, part) {
+    const eng = App.state.engine, S = root.LRFSuccession, c = eng.crop(row.cropId);
+    return !!root.LRFOpenings && !!S && !!c && part !== 'carried' && !(F.sum(row.days, col.i0, col.i1) > 1e-9) && S.candidates(eng, false).includes(c);
+  }
   /** How a planting is picked, in the Assumptions list's own words, as a tag. */
   const PATTERN = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };
   /**
@@ -372,6 +377,8 @@
           h('span.row-detail', h('span', { dataset: { hook: 'fc-from-bed' } }, App.bedLabel(x.r.b, eng)), ` · ${when(x)}`), h('span.fc-tags', tags(x))),
         h('span.row-word', h('span', { dataset: { hook: 'fc-from-amount' } }, F.amount(x.here, row.unit, row.group)),
           h('button.link', { type: 'button', dataset: { hook: 'fc-from-map' }, onclick: () => go(x) }, 'Show on the map'))))),
+      // a week short of this crop leads to the ground that could fill it: the Openings list, on this crop
+      shortHere(row, col, part) ? h('p.hv-openings', h('button.link', { type: 'button', dataset: { hook: 'fc-openings' }, title: `Every opening on the farm ${row.name.toLowerCase()} fits, with what it would give there`, onclick: () => { close(); root.LRFOpenings.open({ cropId: row.cropId }); } }, 'Openings that fit')) : null,
       planning?.fields,
       grain === 'week' ? h('button.btn.small', {type:'button',onclick:() => { close(); openBuyerDemand(row,col.key); }}, 'Weekly buyer demand…') : null,
       h('div.dialog-actions',
