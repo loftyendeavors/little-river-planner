@@ -1,0 +1,22 @@
+{
+ "build": "A date typed with the keyboard is the date typed. A browser says change after every key that leaves a whole date in a date field; the map's date, a run's two dates on Successions and a waiting planting's date each drew their view again on change, so the field was taken away after the first key (06/01/2027 came out as 01/14/2027: found twice on the walk of Nov 29). UI.dateTyped takes a typed date when its eighth digit is in, on Enter, on leaving the field, or when the pointer moves off it, and a picked date at once as before; the focus stays with the field when the view is drawn again. No figure, no stored field.",
+ "changes": {
+  "did": "Dates can be typed with the keyboard: the map’s date, a run’s first and last dates on Successions, and a waiting planting’s date keep what is typed.",
+  "steps": [
+   "On the Map, click the month in the date box and type a whole date, such as 06012027. The map moves to June 1 when the last digit is in.",
+   "On Successions, start a run and type its first and last dates. Each field keeps the date typed, and the sowings follow.",
+   "Change only the day with the arrow keys, then press Enter or click elsewhere: the date is taken then."
+  ]
+ },
+ "words": [],
+ "code": [
+  "ui.js",
+  "successions.js",
+  "season.js",
+  "series.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [],
+ "screens": []
+}

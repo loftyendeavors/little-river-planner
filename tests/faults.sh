@@ -44,6 +44,7 @@ windows
 scale
 loose
 f053
+typed
 room
 harvest
 frost
@@ -105,6 +106,7 @@ script() {
     scale) SCRIPT=$T/mutate_scale.py; ARGS="$REPO $F" ;;
     loose) SCRIPT=$T/mutate_loose.py; ARGS="$APP $F $T" ;;
     f053) SCRIPT=$T/mutate_f053.py; ARGS="$APP $F $T" ;;
+    typed) SCRIPT=$T/mutate_typed.py; ARGS="$APP $F $T" ;;
     room) SCRIPT=$T/mutate_room.py; ARGS="$APP $F $T" ;;
     harvest) SCRIPT=$T/mutate_harvest.py; ARGS="$APP $F $T" ;;
     frost) SCRIPT=$T/mutate_frost.py; ARGS="$APP $F $T $PLAN" ;;
