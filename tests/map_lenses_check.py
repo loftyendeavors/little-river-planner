@@ -110,6 +110,14 @@ def run(page, width):
     said = pick(planted['id'])
     want = js(f'`Revenue ${{T.money({planted["rev"]})}} · ${{T.cents({planted["rev"] / planted["cap"]})}} per bed-foot`')
     check('Revenue: a bed\'s card says its revenue and its revenue per bed-foot', said == want, {'said': said, 'want': want})
+    page.keyboard.press('Escape')
+    js(f"LRFMap.fitGarden(LRFApp.state.engine.bedOf({json.dumps(planted['id'])}).gardenId)")
+    page.wait_for_timeout(700)
+    fig = js(f"""(() => {{ const t = document.querySelector('#mapBeds [data-bed="{planted['id']}"] .lens-fig'); return t ? {{ text: t.textContent, w: t.getBoundingClientRect().width }} : null; }})()""")
+    want = js(f'`${{T.cents({planted["rev"] / planted["cap"]})}}/ft`')
+    check('Revenue: close up, a bed has its revenue per bed-foot written on it', bool(fig) and fig['w'] > 0 and fig['text'] == want, {'fig': fig, 'want': want})
+    js('LRFMap.fit()')
+    page.wait_for_timeout(400)
     empty = js("""(() => { const e = LRFApp.state.engine; const b = T.drawn().map(id => e.bedOf(id)).find(b => e.isSoilBed(b) && !e.plantingsIn(b.id).length); return b ? b.id : null; })()""")
     said = pick(empty) if empty else None
     fills = js(f"""(() => {{ const e = LRFApp.state.engine, b = e.bedOf({json.dumps(empty)}), mine = T.fill(b.id);

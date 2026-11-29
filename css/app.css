@@ -273,11 +273,6 @@ body:not([data-layout]) #map.lens-on .bed.lensed .bed-edge { stroke: rgba(19, 36
 body:not([data-layout]) #map.lens-on .bed.lens-personal .bed-edge { stroke-dasharray: 4 3; }
 body:not([data-layout]) #map.lens-on .bed.lensed:hover .bed-edge { stroke: #13241c; stroke-width: 2.5px; stroke-dasharray: none; }
 body:not([data-layout]) #map.lens-on .bed.lensed.sel .bed-edge { stroke: var(--flag); stroke-width: 3px; stroke-dasharray: none; }
-.lens-fig { display: none; }
-#map.lens-on .bed.lensed .bed-edge { stroke: rgba(19, 36, 28, 0.5); }
-#map.lens-on .bed.lens-personal .bed-edge { stroke-dasharray: 4 3; }
-#map.lens-on .bed.lensed:hover .bed-edge { stroke: #13241c; stroke-width: 2.5px; stroke-dasharray: none; }
-#map.lens-on .bed.lensed.sel .bed-edge { stroke: var(--flag); stroke-width: 3px; stroke-dasharray: none; }
 .lens-fig { font: 600 var(--label-size, 10px) var(--mono); fill: #10201a; paint-order: stroke; stroke: rgba(255, 255, 255, 0.86); stroke-width: calc(var(--label-size, 10px) * 0.3); pointer-events: none; }
 /* the key: the scale's steps between the figures at its ends, then what the map adds up to, then "?" */
 #mapLegend .lens-scale, #mapLegend .lens-sum { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); height: 24px; font-size: var(--type-13); color: var(--ink-2); white-space: nowrap; margin-right: var(--space-12); }
