@@ -232,6 +232,7 @@
   "swap": 32,
 
   "tasks2": 88,
+  "tick": 9,
 
   "tlpick": 19,
 
@@ -353,6 +354,7 @@
   "sync-site": 92,
 
   "tasks2-site": 88,
+  "tick-site": 9,
 
   "tlpick-site": 19,
 

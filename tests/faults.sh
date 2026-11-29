@@ -52,6 +52,7 @@ forecast
 trycard
 swap
 tasks2
+tick
 yearedge
 bought
 n1
@@ -113,6 +114,7 @@ script() {
     trycard) SCRIPT=$T/mutate_trycard.py; ARGS="$APP $F $T" ;;
     swap) SCRIPT=$T/mutate_swap.py; ARGS="$APP $F $T $PLAN" ;;
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
+    tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;
     yearedge) SCRIPT=$T/mutate_yearedge.py; ARGS="$APP $F $T $PLAN" ;;
     bought) SCRIPT=$T/mutate_bought.py; ARGS="$APP $F $T $PLAN" ;;
     n1) SCRIPT=$T/mutate_n1.py; ARGS="$APP $F $T $PLAN" ;;

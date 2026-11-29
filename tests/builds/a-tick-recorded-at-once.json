@@ -1,0 +1,18 @@
+{
+ "build": "A task ticked on the Tasks page is recorded at once. Until now the work was recorded after the ticked row had been struck through and folded away, three quarters of a second later: a page closed, reloaded or put away in that time lost the tick, while the row showed it done and the header said Saved (found on the walk of Nov 29; a phone locked just after a tick is that case). The work is recorded inside the press, the header says Saving at once, the row then folds, and the list is drawn again when it has. Nothing else about a tick changes: the same record, the same one step to undo, the same words.",
+ "changes": {
+  "did": "A task ticked on Tasks is recorded the moment it is pressed, so closing or locking the device right after a tick no longer loses it.",
+  "steps": [
+   "On Tasks, tick a task and watch the header: it says “Saving…” at once, while the row folds away.",
+   "Tick a task and reload the page immediately. The task is still recorded when the page opens."
+  ]
+ },
+ "words": [],
+ "code": [
+  "sowview.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [],
+ "screens": []
+}

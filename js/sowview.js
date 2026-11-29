@@ -448,7 +448,7 @@
   function finishTick(t, date) {
     const items = t.items(), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t);
     const done = App.recordWork(items, { date, follow: true });
-    if (!done) return;
+    if (!done) return false;
     const moved = movedText(before, t.id === 'plant' || t.id === 'direct');
     UI.toast([`${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
       unit ? (done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock') + (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : '',
@@ -457,6 +457,7 @@
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
       done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see To settle` : '',
       done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+    return true;
   }
   const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '');
   /** Untick a done task: its day is cleared, and what it took or pushed goes back. A skipped task comes back onto the list. */
@@ -516,11 +517,20 @@
     if (list.some(t => t.due < now)) { openPop('all', null, el && el.id, list.map(t => t.key)); return; }
     ui.open = null; finishAll(list.map(t => t.key), now);
   }
-  function strike(row, then) {
+  /**
+   * A tick: the work is recorded at once, then its row is struck through and folded away, then the list is drawn again.
+   * (Recorded after the fold, as it was until 0.92, a tick was lost when the page was closed, reloaded or put away within
+   * the fold's three quarters of a second, and the header said "Saved" of a plan the tick was not yet in.) While the row
+   * folds the list is not drawn again: `render` waits on `ui.busy`. `record` gives false when nothing was recorded.
+   */
+  function strike(row, record) {
     ui.open = null;
-    if (!row || calm()) { then(); return; }
-    ui.busy = true; row.classList.remove('open', 'pending'); row.classList.add('ticking');
-    root.setTimeout(() => { row.style.height = row.offsetHeight + 'px'; void row.offsetHeight; row.style.height = '0px'; row.style.opacity = '0'; root.setTimeout(() => { ui.busy = false; then(); }, 300); }, 480);
+    const fold = !!row && !calm();
+    if (fold) ui.busy = true;
+    const recorded = record() !== false;
+    if (!fold || !recorded || !row.isConnected) { ui.busy = false; render(); return; }
+    row.classList.remove('open', 'pending'); row.classList.add('ticking');
+    root.setTimeout(() => { row.style.height = row.offsetHeight + 'px'; void row.offsetHeight; row.style.height = '0px'; row.style.opacity = '0'; root.setTimeout(() => { ui.busy = false; render(); }, 300); }, 480);
   }
 
   // ── the popup calendar: the one place a day is chosen (when it was done, what to put it off to, which day to look at) ──
@@ -626,7 +636,7 @@
     if (!t) { render(); return; }
     if (p.mode === 'delay') { ui.open = null; delayTo(t, k); render(); return; }
     if (row) row.classList.remove('pending');
-    strike(row, () => { finishTick(t, k); render(); });
+    strike(row, () => finishTick(t, k));
   }
 
   // ── which day or week is on screen ──
@@ -719,6 +729,7 @@
   }
   function render() {
     if (!App.state.ready || App.state.view !== 'sow') { dirty = true; return; }
+    if (ui.busy) return;   // a ticked row is folding away: the list is drawn again when it has (strike)
     dirty = false;
     const host = $('swWrap'), keep = host.parentElement.scrollTop, now = App.today(), phone = isPhone(), stock = App.stockNow(), cur = T.monday(now);
     if (!ui.week) { ui.day = now; ui.week = cur; }
@@ -831,7 +842,7 @@
     if (m) { const to = new Date(p.y, p.m + (+m.dataset.month), 1); p.y = to.getFullYear(); p.m = to.getMonth(); drawPop(); return; }
     const cell = e.target.closest('[data-pick]');
     if (cell) { pick(cell.dataset.pick); return; }
-    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(row, () => { finishTick(t, App.today()); render(); }); else render(); return; }
+    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(row, () => finishTick(t, App.today())); else render(); return; }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
   }
 
