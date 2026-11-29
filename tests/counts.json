@@ -37,7 +37,7 @@
 
   "map geometry": 81,
 
-  "merge": 145,
+  "merge": 158,
 
   "page reader": 29,
 
@@ -58,6 +58,8 @@
   "shape": 30,
 
   "snapshots kept": 4,
+
+  "start a plan": 8,
 
   "starting and nursery, backup": 30,
 
@@ -87,7 +89,6 @@
 
   "stepF, compact": 4,
 
-  "start a plan": 8,
   "store": 31,
 
   "succession": 20,
@@ -163,7 +164,7 @@
 
   "f018": 30,
 
-  "join": 54,
+  "join": 58,
 
   "maint": 55,
 
@@ -217,11 +218,12 @@
   "r1": 66,
 
   "room": 35,
-  "start-plan": 13,
 
   "season": 58,
 
   "season-work": 7,
+
+  "start-plan": 13,
 
   "step5a": 65,
 
@@ -330,7 +332,7 @@
 
   "harvest-site": 44,
 
-  "join-site": 54,
+  "join-site": 58,
 
   "loose-site": 37,
 
@@ -343,6 +345,7 @@
   "r1-site": 66,
 
   "room-site": 35,
+
   "start-plan-site": 13,
 
   "step5b-site": 63,

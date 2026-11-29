@@ -121,7 +121,7 @@
   }
   function commit(label, ops, options = {}) {
     if (!ops.length) return false;
-    if (movesHarvestedPlanting(ops)) return refuse('This planting has a recorded harvest. Take back its harvest entries before changing its planting date or space, or removing it.');
+    if (movesHarvestedPlanting(ops)) return refuse('This planting has a recorded harvest. Take back its harvest entries before changing its planting date or bed, or removing it.');
     if (elsewhere()) return refuse(elsewhere());
     // A sowing day set by hand belongs to the date it was set against: when the planting moves, the plan's own day applies again.
     ops = ops.map(op => { if (op.kind || !op.before || !op.after || !op.after.sowOn || op.after.liveTray || op.before.date === op.after.date || op.before.sowOn !== op.after.sowOn) return op; const after = { ...op.after }; delete after.sowOn; return { ...op, after }; });
@@ -219,7 +219,7 @@
     state.last = null;
     if (movesHarvestedPlanting(step.ops)) {
       state.redo.push(step);
-      return refuse('A harvest is recorded on this planting. Its date and space cannot be redone.');
+      return refuse('A harvest is recorded on this planting. Its date and bed cannot be redone.');
     }
     state.undo.push(step); adopt(withOps(state.plan, step.ops, 'do'));
     if (state.sel && state.sel.type === 'waiting' && !waitingOne(state.sel.id)) select(null);
@@ -2593,7 +2593,7 @@
     return { ok: false, why: 'The plan here kept changing while the two were being joined. It is tried again at the next look.' };
   }
   const WORDS = { seedInventory: 'seed on hand', assumptions: 'the assumptions', beds: 'the layout', gardens: 'the layout', map: 'the layout', containers: 'the layout', varieties: 'the crop library', crops: 'the crop library', cropUnits: 'the crop library',
-    nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed' };
+    nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.buyerDemand': 'buyer demand' };
   /** What was taken in, as a line: "1 sowing recorded, 2 plantings changed". */
   function takenLine(t) {
     const parts = [], n = (count, one, many) => `${UI.num(count)} ${count === 1 ? one : many}`;
@@ -2632,6 +2632,13 @@
       else if (x.kind === 'placed-and-waiting') rows.push({ what: plantingName(x.id), where: 'placed', note: 'Put on a bed on one device and changed while it waited on the other: it is on its bed.' });
       else if (x.kind === 'tray-batches') rows.push({ what: 'tray demand', where: 'weekly batches', note: x.whose === 'mine' ? 'A demand plan changed here was taken out on the other device: it stays as it is here, with its weekly batches.' : `A demand plan changed on both devices, or taken out here and changed there: the other device’s stands, with its weekly batches${(x.dropped || []).length ? ` (${UI.num(x.dropped.length)} made here went)` : ''}${(x.reset || []).length ? ` (${UI.num(x.reset.length)} changed here ${x.reset.length === 1 ? 'is' : 'are'} as the other device has ${x.reset.length === 1 ? 'it' : 'them'})` : ''}.` });
       else if (x.kind === 'tray-batch-twice') rows.push({ what: plantingName(x.id), where: 'one week of tray demand', note: x.conflict ? 'Each device made this week’s batch and recorded work on its own: both are kept, so the week shows twice the trays. Take the work back on the one that is not the true record, and remove it.' : 'Each device made this week’s batch: one is kept, the one with work recorded on it.' });
+      else if (x.kind === 'picked-twice') {
+        // each side's amounts as the harvest sheet says them, to the sheet's three places: the two may differ only in culls, or by a tenth of a pound
+        const amounts = list => (list || []).map(a => `${UI.num(a.marketable, 3)} marketable, ${UI.num(a.culls, 3)} culls`).join(' and '), on = E.validDate(E.s2d(x.date)) ? UI.day(E.s2d(x.date)) : x.date;
+        rows.push({ what: plantingName(x.plantingId), where: `harvest, ${on}`, note: x.conflict
+          ? `Recorded on both devices with different amounts in ${x.unit} (here ${amounts(x.mine)}; there ${amounts(x.theirs)}): both are kept. If they are one picking, take one back under Tasks, Record harvest.`
+          : 'Recorded on both devices with the same amounts: counted once. If they were two pickings, record the second again.' });
+      }
       else if (x.kind === 'sowing-of-removed-planting') rows.push({ what: 'seed on hand', where: 'a sowing', note: 'A planting was sown on one device and then taken out there, and kept on the other: its seed stays used. If both devices recorded that one sowing, count the lot by hand.' });
     }
     return rows;

@@ -261,6 +261,30 @@ with sync_playwright() as pw:
         rb, ra = (B.evaluate(RUNS, made['run']['id']), A.evaluate(RUNS, made['run']['id'])) if made else ({}, {})
         check('the same run of successions added on both devices before either saw the other joins to one run, its plantings once each, on both', bool(both) and B.evaluate(P, X2)['note'] == 'the phone, with the run' and A.evaluate(P, X2)['note'] == 'the phone, with the run' and rb == ra == {'runs': 1, 'plantings': len(made['sowings']), 'all': n_before + len(made['sowings'])} and A.evaluate("LRFApp.contentKey()") == B.evaluate("LRFApp.contentKey()"), [made and made['run']['id'], ra, rb])
 
+        # ── 5a2. one picking recorded on both devices before either saw the other is counted once; other amounts both stay, and are said ──
+        where = 'a picking on two devices'
+        PICKED = """(() => { const A = LRFApp; for (const p of A.state.plan.plantings) { if (p.liveTray) continue; const items = A.harvestProducts(p).filter(x => !LRFForecast.counted(x.unit)); if (items.length) return { id: p.id, thing: items[0].thing, unit: items[0].unit }; } return null; })()"""   # a planting sold by weight: its amounts take tenths
+        PICK = "([s, date, marketable]) => LRFApp.recordHarvest({ id: LRFApp.uid(), plantingId: s.id, date, thing: s.thing, unit: s.unit, marketable, culls: 0 })"
+        PICKS = "(s) => LRFApp.harvestEntries().filter(x => x.plantingId === s.id).map(x => [x.date, x.marketable]).sort()"
+        subj = A.evaluate(PICKED); day1, day2 = '2027-09-07', '2027-09-14'
+        # the laptop records two pickings and sends them; the phone, which has not looked, records the first alike and the second with another amount
+        made_a = bool(subj) and A.evaluate(PICK, [subj, day1, 12.5]) and A.evaluate(PICK, [subj, day2, 6.2]); settled(A, 'in-step')
+        made_b = bool(subj) and B.evaluate(PICK, [subj, day1, 12.5]) and B.evaluate(PICK, [subj, day2, 6.4])
+        try: settled(B, 'in-step')
+        except Exception as e: made_b = False
+        pb = B.evaluate(PICKS, subj) if subj else None
+        check('one picking recorded on both devices before either saw the other is counted once here; one recorded with another amount on each stays twice', bool(made_a) and bool(made_b) and pb == [[day1, 12.5], [day2, 6.2], [day2, 6.4]], [subj, made_a, made_b, pb])
+        told = B.evaluate("({ shown: !document.getElementById('syncStrip').hidden, rows: (LRFApp.joined() || { rows: [] }).rows.map(r => [r.where, r.note || '']) })")
+        check('and the page says both: the one counted once, and the two kept with each amount to the tenth, as rows of "See what differed" with nothing to press', told['shown'] and len(told['rows']) == 2 and all(w.startswith('harvest, ') for w, n in told['rows'])
+              and sum('counted once' in n for w, n in told['rows']) == 1 and sum('both are kept' in n and 'here 6.4 marketable, 0 culls' in n and 'there 6.2 marketable, 0 culls' in n for w, n in told['rows']) == 1, told)
+        B.click('#stripDiffered'); B.wait_for_timeout(300)
+        dlg = B.evaluate("({ open: !!document.querySelector('#joinDlg[open]'), rows: document.querySelectorAll('[data-hook=\"join-row\"]').length, use: document.querySelectorAll('[data-hook=\"join-use\"]').length })")
+        check('the window lists the two rows and fits', dlg == {'open': True, 'rows': 2, 'use': 0} and B.evaluate(FIT) == [], [dlg, B.evaluate(FIT)])
+        B.screenshot(path=os.path.join(shots, 'picked-twice.png'))
+        B.click('#joinDone'); B.wait_for_timeout(300)
+        settled(B, 'in-step'); look(A)
+        check('the other device holds the same pickings, once each, and the same plan', bool(subj) and A.evaluate(PICKS, subj) == pb and A.evaluate("LRFApp.contentKey()") == B.evaluate("LRFApp.contentKey()") and A.evaluate("document.getElementById('syncStrip').hidden"), A.evaluate(PICKS, subj) if subj else None)
+
         # ── 5b. the plan here cannot be kept first: nothing is taken in ──
         where = 'kept first'
         B.evaluate("(() => { window.__add = LRFSnaps.add; LRFSnaps.add = () => Promise.reject(new Error('The database is full.')); })()")
