@@ -528,6 +528,54 @@
    * waited would be both on a bed and waiting: placed wins. One put on a bed on one side and taken off the waiting list on
    * the other is on its bed: both are reported.
    */
+  /**
+   * One picking recorded on both devices counts once. A picking's id is its device's own, so one picking typed into two devices
+   * that had not yet met is two records, and joined record by record Recorded harvest would count it twice. Of the pickings each
+   * side recorded since the start, one of this device's and one of the cloud's that name the same planting, day, product and unit
+   * and the same amounts are one picking: the cloud's record stands, this device's goes, and the report says so (`picked-twice`,
+   * `dropped`). Where the amounts differ they may be one picking typed twice or two (a morning's and an afternoon's): that is for
+   * the grower to say, so both stay and the report says so (`conflict`). One to one: of two alike this device recorded, the
+   * second stays.
+   */
+  const pickKey = x => canon([x.plantingId, x.date, x.thing || '', x.unit]);
+  const pickAmounts = x => [num(x.marketable), num(x.culls)];
+  const amountsOf = x => ({ marketable: num(x.marketable), culls: num(x.culls) });
+  const samePick = (a, b) => pickKey(a) === pickKey(b) && pickAmounts(a).every((v, i) => near(v, pickAmounts(b)[i]));
+  function settlePickings(ctx, start, mine, theirs, plan) {
+    const keepOf = p => (isObj(p) && isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : null), ids = list => new Set(list.map(x => x.id));
+    const clean = (own, s, m, t, path) => {
+      if (!isObj(own) || !Array.isArray(own.harvestEntries)) return own;
+      // only where each side holds a list of records, each id once: any other list was joined as one value, and holds nothing of this device's to pair
+      if (!recordLists(...[s, m, t, own].map(o => (isObj(o) ? o.harvestEntries : undefined)))) return own;
+      const S = ids(listOf(s, 'harvestEntries')), M = ids(listOf(m, 'harvestEntries')), T = ids(listOf(t, 'harvestEntries'));
+      const fresh = (side, other) => listOf(side, 'harvestEntries').filter(x => !S.has(x.id) && !other.has(x.id));
+      const newM = fresh(m, T), left = fresh(t, M);
+      if (!newM.length || !left.length) return own;
+      const gone = new Set(), open = [];
+      for (const x of newM) {
+        const i = left.findIndex(y => samePick(x, y));
+        if (i < 0) { open.push(x); continue; }
+        const [y] = left.splice(i, 1);
+        gone.add(x.id);
+        said(ctx, { kind: 'picked-twice', path: path.concat('#' + y.id), id: y.id, plantingId: y.plantingId, date: y.date, unit: y.unit, kept: [y.id], dropped: [x.id], conflict: false });
+      }
+      // what is left on each side for one planting, day, product and unit, with other amounts: said once, and all of it stays
+      const told = new Set();
+      for (const x of open) {
+        const k = pickKey(x), there = left.filter(y => pickKey(y) === k);
+        if (!there.length || told.has(k)) continue;
+        told.add(k);
+        const mineToo = open.filter(z => pickKey(z) === k);
+        said(ctx, { kind: 'picked-twice', path: path.concat('#' + there[0].id), id: there[0].id, plantingId: x.plantingId, date: x.date, unit: x.unit, kept: [...there, ...mineToo].map(z => z.id), dropped: [], conflict: true,
+          mine: mineToo.map(amountsOf), theirs: there.map(amountsOf) });
+      }
+      return gone.size ? { ...own, harvestEntries: own.harvestEntries.filter(x => !(isObj(x) && gone.has(x.id))) } : own;
+    };
+    const out = { ...plan };
+    if (isObj(plan.lrfNext)) out.lrfNext = clean(plan.lrfNext, start.lrfNext, mine.lrfNext, theirs.lrfNext, ['lrfNext', 'harvestEntries']);
+    if (isObj(keepOf(plan))) out.lrfNextKeep = { ...plan.lrfNextKeep, keep: clean(keepOf(plan), keepOf(start), keepOf(mine), keepOf(theirs), ['lrfNextKeep', 'keep', 'harvestEntries']) };
+    return out.lrfNext === plan.lrfNext && (!isObj(keepOf(plan)) || out.lrfNextKeep.keep === keepOf(plan)) ? plan : out;
+  }
   /** A new picking on one device anchors the planting when another device edited its place or dates offline. */
   function settleHarvests(ctx, start, mine, theirs, plan) {
     const entries = p => listOf(p?.lrfNextKeep?.keep || p?.lrfNext, 'harvestEntries');
@@ -726,11 +774,23 @@
     const batches = new Set(items.filter(x => x.kind === 'tray-batches' || x.kind === 'tray-batch-twice').flatMap(x => x.dropped || []).map(String));
     const excused = new Set(items.filter(x => x.kind === 'placed-and-waiting').map(x => String(x.id))), droppedLines = new Set(((report && report.dropped) || []).map(String));
     const whole = items.filter(x => x.kind === 'same-box' && Array.isArray(x.path)).map(x => x.path.join('\u0000') + '\u0000'), under = path => { const at = path.join('\u0000') + '\u0000'; return whole.some(w => at.startsWith(w)); };
+    // a picking this device recorded that the cloud holds too (picked-twice): excused only while the cloud's record of it is in the joined list, alike
+    // (one of the cloud's answers for one of this device's, in each of the two places a file keeps the list)
+    const pickOf = new Map(), answers = new Map();
+    for (const x of items) if (x.kind === 'picked-twice' && !x.conflict && Array.isArray(x.path)) for (const id of x.dropped || []) { const at = x.path.slice(0, -1).join('.'), kept = (x.kept || [])[0]; pickOf.set(at + '|' + id, kept); answers.set(at + '|' + kept, (answers.get(at + '|' + kept) || 0) + 1); }
+    // and only a picking this device recorded since the start, answered for by one the cloud recorded since the start: never one of a side's own for another of its own
+    const listAt = (plan, path) => { let node = plan; for (const key of path) node = isObj(node) ? node[key] : undefined; return new Set((Array.isArray(node) ? node : []).filter(isObj).map(x => x.id)); };
+    const pickedOnce = (path, rec, after) => {
+      const at = path.join('.'), kept = pickOf.get(at + '|' + rec.id);
+      if (!pickOf.has(at + '|' + rec.id) || answers.get(at + '|' + kept) !== 1) return false;
+      const S = listAt(start, path), M = listAt(mine, path), T = listAt(theirs, path);
+      return M.has(rec.id) && !S.has(rec.id) && !T.has(rec.id) && T.has(kept) && !S.has(kept) && !M.has(kept) && !!after && after.some(y => y.id === kept && samePick(y, rec));
+    };
     for (const side of [mine, theirs]) {
       eachList('', [], side, [start, plan], (pat, path, list, [before, after]) => {
         if (why) return;
         const was = before ? new Map(before.map(x => [x.id, x])) : new Map(), now = after ? new Set(after.map(x => x.id)) : null;
-        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
+        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
       });
       if (why) return why;
     }
@@ -812,6 +872,9 @@
    *                                                        taken out; `reset`: ones it had changed, put back as the side that stands holds them
    *   { kind: 'tray-batch-twice', id, planId, key, kept, dropped, conflict }   each side made a batch for one demand row and week: one stays (`kept`),
    *                                                        the one with work recorded. `conflict`: work is recorded on more than one, and each stays
+   *   { kind: 'picked-twice', id, plantingId, date, unit, kept, dropped, conflict }   each side recorded a picking of one planting, day,
+   *                                                        product and unit. The same amounts: one picking, the cloud's record stands (`kept`) and this
+   *                                                        device's goes (`dropped`). Other amounts (`conflict`; `mine` and `theirs`: each side's { marketable, culls }): all stay
    *   { kind: 'sowing-of-removed-planting', batch, whose, planting }   a side sowed a planting and then took it out, and the other side kept
    *                                                        it (`kept`): that sowing's seed stays used. It may be the very sowing the other
    *                                                        side recorded, which then drew seed twice: that is for the grower to say
@@ -829,7 +892,7 @@
       let plan = join(ctx, '', [], start, mine, theirs);
       if (plan === mine || plan === theirs) return { ok: true, plan, report };   // one side changed nothing: the other's plan, as it is
       plan = settleStock(ctx, start, mine, theirs, settleTwins(ctx, start, mine, theirs, settleTrays(ctx, start, mine, theirs, plan)));
-      plan = settleWaiting(ctx, start, mine, theirs, settleHarvests(ctx, start, mine, theirs, plan));
+      plan = settleWaiting(ctx, start, mine, theirs, settleHarvests(ctx, start, mine, theirs, settlePickings(ctx, start, mine, theirs, plan)));
       const why = verify(start, mine, theirs, plan, report);
       return why ? { ok: false, why, report } : { ok: true, plan, report };
     } catch (error) {
