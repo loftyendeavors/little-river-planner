@@ -40,6 +40,8 @@ PAGE = [
  ("the list forgets where it was left", OP, "    view.scroll = list.scrollTop;\n", "    view.scroll = 0;\n"),
  ("the opening's panel has no way back to the list", AH, "const back = sel.fromOpenings && root.LRFOpenings ? host.querySelector('#ahToBed') : null;", "const back = null;"),
  ("the Forecast's link opens the list on every crop", HV, "root.LRFOpenings.open({ cropId: row.cropId });", "root.LRFOpenings.open();"),
+ ("Codex on #121: text that names no crop leaves the box saying it while the list stays on the old crop", OP, "if (v && !c) { input.value = crop ? crop.name : ''; input.select(); return; }", "if (v && !c) return;"),
+ ("a crop typed by the start of its name is not taken", OP, "(starts.length === 1 ? starts[0] : null)", "null"),
  ("Undo on the row takes nothing back", OP, "onclick: () => { answer = null; App.undo({ quiet: true }); } }, 'Undo')", "onclick: () => { answer = null; App.emit('plan'); } }, 'Undo')"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

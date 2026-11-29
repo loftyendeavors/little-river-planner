@@ -162,7 +162,15 @@
   /** "Only where this fits": a crop typed or picked from the planner's crops that can go in an opening. */
   function cropBox(eng, crop) {
     const crops = S.candidates(eng, false).slice().sort((a, b) => a.name.localeCompare(b.name));
-    const pick = value => { const v = String(value || '').trim().toLowerCase(), c = v ? crops.find(x => x.name.toLowerCase() === v) : null; if ((c ? c.id : '') !== view.cropId && (c || !v)) set({ cropId: c ? c.id : '' }); };
+    // a crop's whole name, or the start of one crop's name alone; anything else is not taken, and the box says again what the list is on
+    // (Codex on #121: text that named no crop left the box saying one thing and the list filtered by another)
+    const pick = value => {
+      const v = String(value || '').trim().toLowerCase(), starts = v ? crops.filter(x => x.name.toLowerCase().startsWith(v)) : [];
+      const c = v ? crops.find(x => x.name.toLowerCase() === v) || (starts.length === 1 ? starts[0] : null) : null;
+      if (v && !c) { input.value = crop ? crop.name : ''; input.select(); return; }
+      if ((c ? c.id : '') !== view.cropId) set({ cropId: c ? c.id : '' });
+      else input.value = c ? c.name : '';
+    };
     const input = h('input', { type: 'text', id: 'opCrop', list: 'opCrops', autocomplete: 'off', spellcheck: false, placeholder: 'Any crop', value: crop ? crop.name : '', 'aria-label': 'Only where this crop fits', dataset: { hook: 'openings-crop' },
       title: 'Type or pick a crop: the list keeps only the openings it fits, each with what it would give there', onchange: e => pick(e.target.value), onkeydown: e => { if (e.key === 'Enter') pick(e.target.value); } });
     return h('label.op-crop', h('span', 'Only where'),

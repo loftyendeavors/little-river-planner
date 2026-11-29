@@ -167,14 +167,22 @@ def run_page(page):
     # ── only where this crop fits ──
     crop = page.evaluate("""() => { const e = LRFApp.state.engine, all = __op.byBed(); for (const c of LRFSuccession.candidates(e, false).slice().sort((a, b) => a.name.localeCompare(b.name))) {
       const n = all.filter(o => LRFAhead.fitsIn(e, o, { cropId: c.id }).length).length; if (n > 3 && n < all.length) return { id: c.id, name: c.name, n }; } return null; }""")
+    # typed as a grower types it: the start of its name, as far as it is the only crop that starts so
     if crop:
-        page.fill(hook("openings-crop"), crop["name"]); page.press(hook("openings-crop"), "Enter"); page.wait_for_timeout(400)
+        crop["typed"] = page.evaluate("""c => { const names = LRFSuccession.candidates(LRFApp.state.engine, false).map(x => x.name.toLowerCase()), n = c.toLowerCase();
+          for (let i = 3; i <= n.length; i++) { const p = n.slice(0, i); if (names.filter(x => x.startsWith(p)).length === 1) return c.slice(0, i); } return c; }""", crop["name"])
+        page.fill(hook("openings-crop"), crop["typed"]); page.press(hook("openings-crop"), "Enter"); page.wait_for_timeout(400)
     only = page.evaluate("__op.rows()")
     want_ids = page.evaluate("c => { const e = LRFApp.state.engine; return __op.byBed().filter(o => LRFAhead.fitsIn(e, o, { cropId: c }).length).map(o => o.id).sort(); }", crop["id"]) if crop else []
     amounts = page.evaluate("""c => { const e = LRFApp.state.engine; return __op.rows().every(r => { const t = LRFAhead.fitsIn(e, __op.find(r.id), { cropId: c })[0]; return t && r.fits[0].amount === (t.units > 0 ? __op.said(t) : '—') && r.fits[0].revenue === __op.worth(t); }); }""", crop["id"]) if crop else False
     check("a crop typed in keeps only the openings it fits, every row then showing that crop with what it would give there",
           bool(crop) and sorted(r["id"] for r in only) == want_ids and all(len(r["fits"]) == 1 and r["fits"][0]["crop"] == crop["id"] for r in only) and amounts, [crop, len(only), len(want_ids)])
     page.screenshot(path=str(shots / "openings-one-crop.png"))
+    # Codex on #121: text that names no crop is not taken, and the box says again the crop the list is on
+    page.fill(hook("openings-crop"), "zzzz"); page.press(hook("openings-crop"), "Enter"); page.wait_for_timeout(300)
+    kept = page.evaluate("({ box: document.querySelector('[data-hook=\"openings-crop\"]').value, crop: LRFOpenings.view().cropId, rows: __op.rows().length })")
+    check("text that names no crop is not taken: the box says again the crop the list is on, and the list stays on it",
+          bool(crop) and kept["box"] == crop["name"] and kept["crop"] == crop["id"] and kept["rows"] == len(only), [crop, kept, len(only)])
     press(page, hook("openings-crop-clear"), 300)
 
     # ── a press on a row: the opening on the Timeline with its panel, and the way back to the list where it was left ──
@@ -186,7 +194,7 @@ def run_page(page):
     if at:
         page.click(f'{hook("openings-row")}[data-opening="{at["id"]}"] {hook("openings-show")}')
         page.wait_for_timeout(600)
-    there = page.evaluate("({ sheet: __op.shown(), view: LRFApp.state.view, sel: LRFApp.state.sel, back: (document.querySelector('[data-hook=\"opening-back\"]') || {}).textContent || '', drawn: !!document.querySelector('#tlBody .tl-row[data-bed=\"' + (LRFApp.state.sel || {}).bedId + '\"]') })")
+    there = page.evaluate("({ sheet: __op.shown(), view: LRFApp.state.view, sel: LRFApp.state.sel, back: (document.querySelector('[data-hook=\"opening-back\"]') || {}).textContent || '', drawn: !!document.querySelector('[data-hook=\"tl-space\"][data-bed=\"' + (LRFApp.state.sel || {}).bedId + '\"]') })")
     check("a press on a row shows that opening on the Timeline with its panel, whose way back says Openings",
           bool(at) and not there["sheet"] and there["view"] == "timeline" and (there["sel"] or {}).get("type") == "opening" and (there["sel"] or {}).get("id") == at["id"] and there["back"].endswith("Openings") and there["drawn"], [at, there])
     page.screenshot(path=str(shots / "openings-shown-on-timeline.png"))
