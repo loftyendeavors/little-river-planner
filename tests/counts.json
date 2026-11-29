@@ -37,7 +37,7 @@
 
   "map geometry": 81,
 
-  "merge": 145,
+  "merge": 158,
 
   "page reader": 29,
 
@@ -162,7 +162,7 @@
 
   "f018": 30,
 
-  "join": 54,
+  "join": 58,
 
   "maint": 55,
 
@@ -330,7 +330,7 @@
 
   "harvest-site": 44,
 
-  "join-site": 54,
+  "join-site": 58,
 
   "loose-site": 37,
 
