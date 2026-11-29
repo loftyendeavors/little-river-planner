@@ -143,14 +143,19 @@ with sync_playwright() as pw:
     # middle of a row can be one of the row's own boxes (a variety with supplier's days has “days counted from” there), and a click on a box opens nothing
     quiet = js("const row = [...document.querySelectorAll('#sdBody tr[data-variety]')].find(r => ((eng.variety(r.dataset.variety) || {}).catalogMaturityBasis || 'unspecified') === 'unspecified'); return row ? row.dataset.variety : null;")
     if quiet: page.click(f'#sdBody tr[data-variety="{quiet}"] .as-vname'); wait(700)
-    opened = js(f"const row = document.querySelector('#sdBody tr[data-variety=\"{quiet}\"]'), p = $('sdPanel'); return {{ marked: !!row && row.classList.contains('sel'), panel: !!p && p.offsetWidth > 0 && !!p.querySelector('form') }};") or {}
+    # its card opens; its record is under Details, and Edit turns that row into boxes (js/seedcard.js)
+    opened = js(f"const row = document.querySelector('#sdBody tr[data-variety=\"{quiet}\"]'), c = document.querySelector('#sdPanel [data-hook=\"seed-card\"]'); return {{ marked: !!row && row.classList.contains('sel'), card: !!c && c.offsetWidth > 0 && c.dataset.variety === '{quiet}' }};") or {}
+    js("const d = document.querySelector('[data-hook=\"seed-card-row\"][data-row=\"details\"] [data-hook=\"seed-card-row-head\"]'); if (d) d.click(); return 1;"); wait(300)
+    js("const e = document.querySelector('[data-hook=\"seed-card-edit\"]'); if (e) e.click(); return 1;"); wait(500)
+    opened["panel"] = bool(opened.get("card")) and js("return !!document.querySelector('#sdPanel [data-hook=\"seed-card-form\"] form');")
     check("the Seeds list has a variety that does not say where its days are counted from, and a click on its name opens its panel", quiet and opened.get("marked") and opened.get("panel"), [quiet, opened])
     panel = js("""const s = [...document.querySelectorAll('#sdPanel select')].find(s => s.querySelector('option[value=unspecified]') && s.querySelector('option[value=transplant]'));
       if (!s) return null; const o = s.querySelector('option[value=unspecified]'), cs = getComputedStyle(s), c = document.createElement('canvas').getContext('2d'); c.font = cs.font;
-      const heads = [...document.querySelectorAll('#sdPanel h3')].filter(h => h.offsetWidth).map(h => getComputedStyle(h).fontFamily.split(',')[0].replace(/"/g, '').trim());
-      return { word: o.textContent, shown: s.selectedOptions[0] === o, text: Math.ceil(c.measureText(o.textContent).width), room: Math.floor(s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)), heads, mono: getComputedStyle(document.documentElement).getPropertyValue('--mono').split(',')[0].replace(/"/g, '').trim() };""") or {}
+      const heads = [...document.querySelectorAll('#sdPanel h3, #sdPanel [data-hook="seed-card-row-head"]')].filter(h => h.offsetWidth).map(h => getComputedStyle(h).fontFamily.split(',')[0].replace(/"/g, '').trim());
+      return { word: o.textContent, shown: s.selectedOptions[0] === o, text: Math.ceil(c.measureText(o.textContent).width), room: Math.floor(s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)), heads, body: getComputedStyle(document.documentElement).getPropertyValue('--body').split(',')[0].replace(/"/g, '').trim() };""") or {}
     check("a variety's “Days counted from” opens on “As the crop”, and the words fit their box", panel.get("word") == "As the crop" and panel.get("shown") and panel.get("text", 999) <= panel.get("room", 0), panel)
-    check("the headings in a variety's panel are set like every other panel's", len(panel.get("heads") or []) >= 3 and all(h == panel.get("mono") for h in panel["heads"]), panel.get("heads"))
+    # the variety's card is the one card of DESIGN.md rule 2: its rows, and the headings of its record opened for editing, in the card's own face
+    check("the headings in a variety's card are set in the card's own type", len(panel.get("heads") or []) >= 3 and all(h == panel.get("body") for h in panel["heads"]), panel.get("heads"))
     look("Seeds, a variety's panel")
     js("LRFSeeds.openOrder(); return 1;"); wait(700); look("the order sheet"); page.keyboard.press("Escape"); wait(200)
     page.click("#sdAddLink"); wait(600)

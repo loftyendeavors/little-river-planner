@@ -127,11 +127,11 @@
       for (const lot of lots) {
         const open = state.lotAt === lot.id, stray = odd.get(lot.id), life = lifeOf(lot);
         out.push(h('button.sc-sub.sc-lot', { type: 'button', 'aria-expanded': String(open), title: open ? 'Close' : 'Change its amount, where it is or its year, or delete it', dataset: { hook: 'seed-lot', lot: lot.id }, onclick: () => { state.lotAt = open ? '' : lot.id; kit.redraw(); } },
-          h('span.sc-sub-text', [lot.year || 'No year', life, lot.supplier].filter(Boolean).join(' · ')), h('b.sc-amt', amount(lot)),
+          h('span.sc-sub-text', [lot.year || 'No year', lot.supplier].filter(Boolean).join(' · ')), h('b.sc-amt', amount(lot)),
           stray ? dot('not counted', 'warn') : dot(life, life === 'on hand' ? 'good' : 'quiet')));
         if (open || stray) out.push(kit.lotEditor(lot, stray));
       }
-      out.push(state.adding ? lotForm(kit) : h('button.btn.small.sc-add', { type: 'button', dataset: { hook: 'seeds-add-lot' }, onclick: () => { state.adding = { supplier: kit.supplierFull, year: String(new Date().getFullYear()), amount: '', status: 'usable' }; state.focus = 'scLotAmount'; kit.redraw(); } }, lots.length ? 'Add a lot' : 'Add a lot'));
+      out.push(state.adding ? lotForm(kit) : h('button.btn.small.sc-add', { type: 'button', dataset: { hook: 'seeds-add-lot' }, onclick: () => { state.adding = { supplier: kit.supplierFull, year: String(new Date().getFullYear()), amount: '', status: 'usable' }; state.focus = 'scLotAmount'; kit.redraw(); } }, 'Add a lot'));
       out.push(kit.sizes());
       return out;
     });
@@ -162,12 +162,12 @@
    * whose plantings are all recorded is a day done.
    */
   function dayList(rows) {
-    const map = new Map(), at = date => { const key = E.d2s(date); let d = map.get(key); if (!d) map.set(key, d = { key, date, items: [], recorded: [], need: new Map() }); return d; };
+    const map = new Map(), at = date => { const key = date ? E.d2s(date) : 'undated'; let d = map.get(key); if (!d) map.set(key, d = { key, date, items: [], recorded: [], need: new Map() }); return d; };
     for (const r of rows) {
-      for (const it of r.items || []) { if (!it.start) continue; const d = at(it.start); d.items.push({ ...it, row: r }); d.need.set(r, (d.need.get(r) || 0) + it.amount); }
+      for (const it of r.items || []) { const d = at(it.start || null); d.items.push({ ...it, row: r }); d.need.set(r, (d.need.get(r) || 0) + it.amount); }
       for (const it of r.recorded || []) if (it.start) at(it.start).recorded.push({ ...it, row: r });
     }
-    const list = [...map.values()].sort((a, b) => a.date - b.date), left = new Map(rows.map(r => [r, { hand: r.onHand || 0, order: r.onOrder || 0 }]));
+    const list = [...map.values()].sort((a, b) => (a.date ? +a.date : Infinity) - (b.date ? +b.date : Infinity)), left = new Map(rows.map(r => [r, { hand: r.onHand || 0, order: r.onOrder || 0 }]));
     for (const d of list) {
       d.cover = [];
       for (const [r, need] of d.need) {
@@ -210,8 +210,8 @@
     }
     if (!ops.length) return;
     const word = plugWord(kit.crop).toLowerCase(), first = eng.calc(ops[0].before);
-    const when = ops.length === 1 ? day(first.field) : `${ops.length} plantings of ${day(d.date)}`;
-    const what = to === 'plant' ? `bought in, ${num(plants)} ${word} to buy${sows.length ? `, no sowing on ${day(sows[0])}` : ''}` : 'sown from seed';
+    const when = !d.date ? 'no date yet' : ops.length === 1 ? day(d.date) : `${ops.length} plantings of ${day(d.date)}`;
+    const what = to === 'plant' ? `bought in, ${num(plants)} ${word} to buy${sows.length ? `, no sowing on ${day(sows[0])}` : ''}, out ${day(first.field)}` : 'sown from seed';
     if (await App.revise(`${kit.v.name}, ${when}: ${what}`, ops)) kit.redraw();
   }
   function daySwitch(kit, d) {
@@ -231,20 +231,20 @@
     return { el, note };
   }
   function dayRow(kit, d) {
-    const open = state.dayOpen === d.key, kind = d.items.concat(d.recorded).some(it => it.r && it.r.sow && +it.r.sow === +d.date) ? 'sow' : 'plant out';
+    const open = state.dayOpen === d.key, kind = d.items.concat(d.recorded).some(it => it.r && it.r.sow && d.date && +it.r.sow === +d.date) ? 'sow' : 'plant out';
     const amount = d.done ? plural(d.recorded.length, 'planting') : [...d.need].map(([r, x]) => { const u = measure(r, kit.v); return `${u.txt(x)} ${u.word}`; }).join(' · ');
     const sw = d.done ? { el: null, note: null } : daySwitch(kit, d);
     const list = open ? [...d.items, ...d.recorded].sort((a, b) => a.r.field - b.r.field) : [];
     return h('div.sc-day' + (open ? '.open' : ''), { dataset: { hook: 'seed-day', day: d.key, done: String(d.done) } },
       h('div.sc-day-line',
         h('button.sc-day-name', { type: 'button', 'aria-expanded': String(open), title: open ? 'Close' : 'Its plantings: each on the map, and its sowing recorded', dataset: { hook: 'seed-day-open' }, onclick: () => { state.dayOpen = open ? '' : d.key; state.sowOpen = ''; kit.redraw(); } },
-          h('b', `${day(d.date)} · ${kind}`), h('span.sc-day-detail', h('span', placeOf(d)), h('span', { dataset: { hook: 'seed-day-amount' } }, amount), dayWord(d, kit.v))),
+          h('b', d.date ? `${day(d.date)} · ${kind}` : 'No date yet'), h('span.sc-day-detail', h('span', placeOf(d)), h('span', { dataset: { hook: 'seed-day-amount' } }, amount), dayWord(d, kit.v))),
         sw.el),
       sw.note,
       open ? h('div.sd-pls', list.map(it => {
         const p = it.p, c = it.r, s = App.sowingOf(p), sowing = state.sowOpen === p.id, eng = App.state.engine;
         return [h('div.sd-plrow',
-          h('button.sd-pl', { type: 'button', title: 'Show on the map', onclick: () => { App.setView('map'); App.setDate(c.field); App.select({ type: 'planting', id: p.id }); } },
+          h('button.sd-pl', { type: 'button', title: 'Show on the map', dataset: { hook: 'seed-planting', planting: p.id }, onclick: () => { App.setView('map'); App.setDate(c.field); App.select({ type: 'planting', id: p.id }); } },
             h('b', day(c.field)), h('span', { title: App.bedLabel(c.b) }, h('em', `${{ bed: 'Bed', tower: 'Tower', bench: 'Bench' }[eng.spaceKind(c.b)] || ''} ${c.b.bed}`.trim()), ` ${(eng.gardenOf(c.b) || {}).name || ''}`), h('small', `harvest ${day(c.first)}${eng.pinned(p) ? ' · own days' : ''}`)),
           s ? h('button.sd-sowbtn' + (s.sown ? '.done' : ''), { type: 'button', 'aria-expanded': String(sowing), dataset: { sowfor: p.id }, title: s.sown ? 'See what was recorded, or take it back' : s.kind === 'sow' ? 'Record that this was sown: the seed comes off stock' : 'Record that this was planted: the plants come off stock', onclick: () => { state.sowOpen = sowing ? '' : p.id; kit.redraw(); } },
             s.sown ? (s.kind === 'sow' ? '✓ sown' : '✓ planted') : s.kind === 'sow' ? 'Sown…' : 'Planted…') : h('span.sd-sowbtn.none', 'in place')),
@@ -253,7 +253,7 @@
   }
   function daysRow(kit) {
     const days = dayList(kit.rows), waiting = days.filter(d => !d.done), short = waiting.find(d => d.short);
-    const figs = !days.length ? 'Nothing dated' : !waiting.length ? 'All recorded' : [plural(waiting.length, 'day'), `next ${day(waiting[0].date)}`, short ? `short from ${day(short.date)}` : 'all covered'].join(' · ');
+    const figs = !days.length ? 'Nothing dated' : !waiting.length ? 'All recorded' : [plural(waiting.length, 'day'), waiting[0].date ? `next ${day(waiting[0].date)}` : '', short ? (short.date ? `short from ${day(short.date)}` : 'short') : 'all covered'].filter(Boolean).join(' · ');
     const title = kit.rows.some(r => seedUnit(r.unit)) || (kit.crop && (kit.crop.plantingMaterial || 'seed') === 'seed') ? 'Sowings and plugs' : 'Planting out';
     return row(kit, 'days', title, figs, () => {
       const shown = state.all ? days : waiting.slice(0, SHOWN);
@@ -315,14 +315,14 @@
     closeMenu();
     if (again) return;
     const { v } = kit, items = [
-      v.url ? ['read', 'Read its page again', () => kit.openImporter(), 'seeds-read-again'] : null,
-      ['photo', T.get(v.id) ? 'Change photo' : 'Add a photo', () => kit.pickPhoto(), 'seeds-photo'],
-      kit.swapCan ? ['swap', 'Put another in its place…', () => kit.swapOpen(), 'swap-open'] : null,
-      ['edit', 'Edit details', () => { state.open.add('details'); keepOpen(); state.editing = true; kit.redraw(); }, 'seed-card-edit-menu'],
-      !kit.n ? ['remove', 'Remove from the library', () => kit.remove(), 'seeds-remove', 'bad'] : null].filter(Boolean);
+      v.url ? { act: 'read', label: 'Read its page again', run: () => kit.openImporter(), hook: 'seeds-read-again' } : null,
+      { act: 'photo', label: T.get(v.id) ? 'Change photo' : 'Add a photo', run: () => kit.pickPhoto(), hook: 'seeds-photo' },
+      kit.swapCan ? { act: 'swap', label: 'Put another in its place…', run: () => kit.swapOpen(), hook: 'swap-open' } : null,
+      { act: 'edit', label: 'Edit details', run: () => { state.open.add('details'); keepOpen(); state.editing = true; kit.redraw(); }, hook: 'seed-card-edit-menu' },
+      !kit.n ? { act: 'remove', label: 'Remove from the library', run: () => kit.remove(), hook: 'seeds-remove', bad: true } : null].filter(Boolean);
     const el = h('div.card-menu.sc-menu', { role: 'menu', dataset: { hook: 'seed-card-menu' } },
       h('div.card-menu-head', h('b', v.name), h('small', kit.crop ? kit.crop.name : '')),
-      items.map(([act, label, run, hook, bad]) => h('button.card-menu-item' + (bad ? '.bad' : ''), { type: 'button', role: 'menuitem', dataset: { act, hook }, onclick: () => { closeMenu(); run(); } }, h('span', label))));
+      items.map(it => h('button.card-menu-item' + (it.bad ? '.bad' : ''), { type: 'button', role: 'menuitem', dataset: { act: it.act, hook: it.hook }, onclick: () => { closeMenu(); it.run(); } }, h('span', it.label))));
     const away = e => { if (!el.contains(e.target) && e.target !== anchor && !anchor.contains(e.target)) closeMenu(); };
     const key = e => {
       if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); anchor.focus(); return; }
@@ -347,7 +347,7 @@
     closeMenu();
     const scroll = el.scrollTop;
     const card = h('article.card.sc', { dataset: { hook: 'seed-card', variety: kit.v.id } },
-      head(kit), kit.swapSaid(), figures(kit), answer(kit), lotsRow(kit), kit.n ? daysRow(kit) : null, detailsRow(kit));
+      head(kit), kit.swapSaid(), figures(kit), answer(kit), h('div.sc-rows', lotsRow(kit), kit.n ? daysRow(kit) : null, detailsRow(kit)));
     add(clear(el), card);
     el.scrollTop = scroll;
     if (state.focus) { const f = document.getElementById(state.focus); state.focus = ''; if (f) { f.focus({ preventScroll: true }); f.closest('form').scrollIntoView({ block: 'nearest' }); } }

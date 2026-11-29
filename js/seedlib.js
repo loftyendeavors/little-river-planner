@@ -217,7 +217,8 @@
    * (Tasks says the same of its work in one line). `outside` counts, for the page to say: `later`, plantings dated in the plan's
    * year whose produce is for a later season (counted here all the same), and `seasons`, which; `earlier`, those not counted to
    * sow, and `years`, the years they are dated in. Each row's `planned` is the plan's own count, whatever was recorded as used.
-   * Each row's `items` are its plantings still to sow ({ p, r, amount, start }), which add up to its `toSow`; `recorded`, those recorded as sown.
+   * Each row's `items` are its plantings still to sow ({ p, r, amount, start }), which add up to its `toSow`; `recorded`, those recorded as
+   * sown. Both are kept off the row as data (not enumerable): a copy or a JSON of a row is what it was before the variety's card.
    * A planting recorded as sown counts for the plan the seed recorded as used, where that is recorded in its unit.
    */
   function required(engine, options = {}) {
@@ -234,7 +235,11 @@
       const unit = r.rack ? liveUnit(engine, c) : material === 'seed' ? 'seeds' : material + 's';
       const key = (v ? 'v:' + v.id : 'c:' + p.cropId) + '|' + unit;
       let row = rows.get(key);
-      if (!row) rows.set(key, row = { key, crop: engine.crop(p.cropId), variety: v, unit, plantings: 0, waiting: 0, total: 0, planned: 0, toSow: 0, trays: 0, first: null, established: 0, earlier: 0, items: [], recorded: [] });
+      if (!row) {
+        rows.set(key, row = { key, crop: engine.crop(p.cropId), variety: v, unit, plantings: 0, waiting: 0, total: 0, planned: 0, toSow: 0, trays: 0, first: null, established: 0, earlier: 0 });
+        // the plantings behind the row, for the variety's card: kept off the row as data (not enumerable), so the row reads as it always has
+        Object.defineProperties(row, { items: { value: [] }, recorded: { value: [] } });
+      }
       row.plantings++;
       if (p.established === true) { row.established++; continue; }
       const amount = needOf(r, unit);

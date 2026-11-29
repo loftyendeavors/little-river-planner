@@ -300,7 +300,8 @@
         variety && v.cropId ? h('p.dlg-hint.span2', { dataset: { hook: 'seeds-variety-start' } }, 'Germination, days from sowing to planting and seeds a cell: ', h('button.link', { type: 'button', onclick: () => { d.close(); toStart(v.cropId); } }, 'Starting and nursery'), '.') : null,
         fld('Seeds per packet', numIn('seedsPerPacket', v.seedsPerPacket, { min: 1 })), fld('Seeds per ounce', numIn('seedsPerOz', v.seedsPerOz, { min: 1 })), fld('Seeds per pound', numIn('seedsPerLb', v.seedsPerLb, { min: 1 })),
         h('label.fld.span2', h('span', 'Notes'), h('textarea', { name: 'notes', rows: 2, value: v.notes || '' }))),
-      actions(
+      // on a variety's card the form is its Details opened for editing: Cancel and Save only, the rest is under the card's "⋯"
+      inPanel && inPanel.card ? h('div.sc-acts', button('Cancel', () => d.close(), 'small'), h('button.btn.small.primary', { type: 'submit', dataset: { hook: 'seed-card-save' } }, 'Save')) : actions(
         variety && !n ? button('Remove from the library', remove, 'danger') : null,
         variety && v.url ? button('Read its page again', () => { d.close(); openImporter(v.url, v.cropId); }) : null,
         h('span.grow'), button(inPanel ? 'Revert' : 'Cancel', () => d.close()), h('button.btn.primary', { type: 'submit' }, variety ? 'Save' : 'Add to the library')));
@@ -976,8 +977,8 @@
       sizes: () => sizesBox(v, crop, r),
       buy: () => buyBox(v, crop, r),
       editForm: close => {
-        const body = h('div.sc-editbox'), status = h('p.dlg-status', { role: 'status', 'aria-live': 'polite' });
-        const box = { el: body, body, closed: false, close() { if (box.closed) return; box.closed = true; close(); }, say(text, kind) { status.textContent = text || ''; status.dataset.kind = kind || ''; } };
+        const body = h('div.sc-edit', { dataset: { hook: 'seed-card-form' } }), status = h('p.dlg-status', { role: 'status', 'aria-live': 'polite' });
+        const box = { el: body, body, card: true, closed: false, close() { if (box.closed) return; box.closed = true; close(); }, say(text, kind) { status.textContent = text || ''; status.dataset.kind = kind || ''; } };
         openVariety(v, null, box);
         return [body, status];
       },
@@ -1043,7 +1044,7 @@
     const from = h('input', { type: 'text', maxLength: 120, value: v.buyFrom || '', placeholder: said === 'seed' ? 'The grower' : supplierShort(v) || 'The grower', 'aria-label': `${v.name}: bought from`, dataset: { hook: 'buy-from' }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
       onchange: e => { const t = e.target.value.trim(); put('buyFrom', t, t ? `${v.name}: bought from ${t}` : `${v.name}: grower cleared`); } });
     const rows = r ? [r, ...(r.alt || [])].filter(x => x.unit !== 'seeds' && x.unit !== 'g') : [], need = rows[0];
-    const line = need && need.toSow > 0 ? `${num(need.toSow)} ${SL.UNIT_WORD[need.unit] || need.unit} to buy${need.cover ? `, ${need.cover.text}` : ''}.` : '';
+    const line = need && need.toSow > 0 ? `${num(need.toSow)} ${need.unit === 'plants' && said === 'seed' ? 'plugs' : SL.UNIT_WORD[need.unit] || need.unit} to buy${need.cover ? `, ${need.cover.text}` : ''}.` : '';
     return h('section.sd-buy', { id: 'sdBuy', dataset: { hook: 'buy-box' } }, h('h3.sd-h', 'Bought in'),
       h('div.sd-grid', h('label.fld', h('span', 'Bought from'), from), h('label.fld', h('span', `Sold in lots of (${unit})`), lot)),
       line ? h('p.dlg-hint', line) : null);
