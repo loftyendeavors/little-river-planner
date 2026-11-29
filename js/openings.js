@@ -246,7 +246,8 @@
   function show(o, cropId) {
     close();
     const O = A().state.O;
-    if (cropId) Object.assign(O, { key: o.id, pick: { cropId, varietyId: '', date: '', ft: '' }, all: false });
+    // with a crop, that crop picked; without, nothing picked, whatever was looked at in this opening before (Codex on #121)
+    Object.assign(O, { key: o.id, pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : null, all: false });
     if (App.state.view !== 'timeline') App.setView('timeline');
     App.select({ type: 'opening', id: o.id, bedId: o.bed.id, fromOpenings: true });
     // across: the opening drawn, else its first day, brought into the part of the chart that can be seen

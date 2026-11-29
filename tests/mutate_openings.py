@@ -42,6 +42,7 @@ PAGE = [
  ("the Forecast's link opens the list on every crop", HV, "root.LRFOpenings.open({ cropId: row.cropId });", "root.LRFOpenings.open();"),
  ("Codex on #121: text that names no crop leaves the box saying it while the list stays on the old crop", OP, "if (v && !c) { input.value = crop ? crop.name : ''; input.select(); return; }", "if (v && !c) return;"),
  ("a crop typed by the start of its name is not taken", OP, "(starts.length === 1 ? starts[0] : null)", "null"),
+ ("Codex on #121: the row pressed again keeps the crop looked at before", OP, "pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : null, all: false });", "pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : O.pick, all: false });"),
  ("Undo on the row takes nothing back", OP, "onclick: () => { answer = null; App.undo({ quiet: true }); } }, 'Undo')", "onclick: () => { answer = null; App.emit('plan'); } }, 'Undo')"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

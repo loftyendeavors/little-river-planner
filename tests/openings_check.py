@@ -202,6 +202,20 @@ def run_page(page):
     back = page.evaluate("({ sheet: __op.shown(), scroll: __op.list() && __op.list().scrollTop, field: (document.querySelector('[data-hook=\"openings-kind\"][data-kind=\"field\"]') || {}).ariaPressed })")
     check("the way back opens the list where it was left: its filter and its place", back["sheet"] and at and at["scroll"] > 0 and abs(back["scroll"] - at["scroll"]) <= 2 and back["field"] == "true", [back, at])
     press(page, hook("openings-kind") + '[data-kind="all"]', 300)
+    # Codex on #121: a crop looked at from a row, then the same row pressed again, opens the panel with nothing picked
+    page.evaluate("__op.list().scrollTop = 0"); fill_all(page)
+    again = page.evaluate("""() => { const f = document.querySelector('[data-hook="openings-row"] [data-hook="openings-fit"]'); if (!f) return null; const r = f.closest('[data-hook="openings-row"]');
+      f.querySelector('button').click(); return { id: r.dataset.opening, crop: f.dataset.crop }; }""")
+    page.wait_for_timeout(500)
+    first = page.evaluate("(document.querySelector('#ahFits [aria-pressed=\"true\"]') || {}).dataset?.crop || null")
+    press(page, hook("opening-back"), 500)
+    if again:
+        page.click(f'{hook("openings-row")}[data-opening="{again["id"]}"] {hook("openings-show")}')
+        page.wait_for_timeout(500)
+    second = page.evaluate("({ picked: [...document.querySelectorAll('#ahFits [aria-pressed=\"true\"]')].length, review: !!document.getElementById('ahReview'), sel: (LRFApp.state.sel || {}).id })")
+    check("a crop's name opens the panel with that crop picked; the row's bed pressed after it opens the panel with nothing picked",
+          bool(again) and first == again["crop"] and second["picked"] == 0 and not second["review"] and second["sel"] == again["id"], [again, first, second])
+    press(page, hook("opening-back"), 400)
 
     # nothing of the plan moved by looking, and nothing of the list was put in the plan
     check("looking, filtering and showing change nothing in the plan, and the list's choices are kept by the browser, not the plan",
