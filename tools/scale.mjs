@@ -32,11 +32,11 @@ const MARKS = [
   '.tl-bar', '.tl-bar .ph-turn', '.tl-bar .ph-nursery', '.tl-bar .ph-grow', '.tl-cell', '.tl-ghost', '.tl-open', '.tl-cursor::before',
   '.season-cursor', '.ah-cells i', '.sr-strip .ah-cells i', '.yc-meter', '.yc-meter i',
   // the swatch of a key is the mark it explains
-  '.tl-key i', '.map-key i', '.legend-chip i', '.bn-legend i, .bn-tip-row i', '.bn-tip-row i', '.as-key i', '.yc-key i', '.hv-crop i', '.drag-ghost i', '.fc-fig.now.keyed::before',
+  '.tl-key i', '.map-key i', '.legend-chip i', '.bn-legend i, .bn-tip-row i', '.bn-tip-row i', '.as-key i', '.yc-key i', '.hv-crop i', '.drag-ghost i', '.fc-fig.now.keyed::before', '.lens-scale > .lens-step', '.lens-swatch',
   '.brand-mark',                          // the planner's own mark: a drawing
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.
-const SIZED = ['.garden-label', '.bed-label', '.bed-tag', '.thumb.none span', '.thumb.fill.none span'];
+const SIZED = ['.garden-label', '.bed-label', '.bed-tag', '.lens-fig', '.thumb.none span', '.thumb.fill.none span'];
 // Animations that are not an arrival or a press: a wait, a flash that draws the eye, the flourish of a tick. Left as they were.
 const WAITS = ['insp-said 8s', 'wait-flash 0.9s', 'tk-pop 0.5s', 'tk-rise 0.5s'];
 // Sizes in points are the printed sheets' and are left: paper is not a screen.
