@@ -137,7 +137,22 @@ def run(page, width):
     check('Revenue: a bed marked for personal use earns nothing, reads so, and the map\'s total follows the Forecast\'s',
           bool(said) and said.startswith('Grown for personal use · no revenue') and abs(total2 - rev2['onMap']) < 0.005 and abs(total - total2 - planted['rev']) < 0.01,
           {'said': said, 'total2': total2, 'onMap': rev2['onMap']})
+    # a planting marked for sale in that ground earns, by the forecast's rule, and the card says the forecast's figure
+    pid = js(f"LRFApp.state.engine.plantingsIn({json.dumps(planted['id'])}).filter(p => LRFApp.state.engine.calc(p))[0].id")
+    js(f"LRFApp.setUse('planting', [{json.dumps(pid)}], 'commercial')")
+    page.wait_for_timeout(300)
+    rev3 = js('T.revenue()')
+    said = pick(planted['id'])
+    want = js(f'`Revenue ${{T.money({rev3["by"].get(planted["id"], 0)})}}`')
+    choose('for')
+    said_for = js('T.line()')
+    choose('revenue')
+    check('Revenue: a planting for sale in ground for the house earns, and its bed says the Forecast\'s figure and that it holds both',
+          rev3['by'].get(planted['id'], 0) > 0 and bool(said) and said.startswith(want + ' · ') and 'for sale' in said and bool(said_for) and said_for.startswith('Sale and personal use'),
+          {'said': said, 'want': want, 'for': said_for})
     page.keyboard.press('Escape')
+    page.keyboard.press('Control+z')
+    page.wait_for_timeout(300)
     page.keyboard.press('Control+z')
     page.wait_for_timeout(400)
 
@@ -205,6 +220,8 @@ def run(page, width):
     check('the year opens at once: twelve small maps, one a month', months == 12 and ms < 700, {'months': months, 'ms': round(ms)})
     if width == 1707:
         page.screenshot(path=os.path.join(shots, 'year-revenue-1707.png'))
+    keys = js("(() => { const e = LRFApp.state.engine, places = T.drawn().some(id => !e.isSoilBed(e.bedOf(id))); return { scales: document.querySelectorAll('#mapYear [data-hook=year-key] [data-hook=lens-scale]').length, places }; })()")
+    check('the year in Revenue: its key gives each scale the small maps are coloured on', keys['places'] and keys['scales'] == 2, keys)
     drawn = js("""(() => { const e = LRFApp.state.engine, y = LRFApp.planYear(), wrong = []; let empties = 0;
         for (const el of document.querySelectorAll('[data-hook=year-month]')) { const k = +el.dataset.month, d = new Date(y, k, 15);
           for (const g of el.querySelectorAll('[data-hook=year-bed]')) { const here = e.bedStatus(e.bedOf(g.dataset.bed), d).crops.length > 0;

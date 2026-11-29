@@ -56,6 +56,15 @@
   /** Which step of a scale a figure stands on: 0 for nothing, then 1 to 5; the top step holds everything over the scale's top. */
   const stepOf = (v, top) => !(v > 1e-9) || !(top > 0) ? 0 : Math.min(STEPS, Math.max(1, Math.ceil(v / top * STEPS - 1e-9)));
 
+  /**
+   * Whom a space's ground is grown for, by its plantings: each takes its own word, else its bed's, else its garden's (LRFForecast.useOf).
+   * grown: 'sale', 'personal' or 'both' (a planting for sale in ground for the house, or the other way round); with nothing planted, the
+   * space's own word. sale and house count its plantings each way.
+   */
+  function grownFor(eng, b, use) {
+    const list = eng.plantingsIn(b.id).filter(p => eng.calc(p)), house = list.filter(p => F.useOf(eng, p).personal).length, sale = list.length - house;
+    return { sale, house, grown: !list.length ? (use.personal ? 'personal' : 'sale') : sale && house ? 'both' : house ? 'personal' : 'sale' };
+  }
   const KEPT = new WeakMap();
   function figures(eng) {
     if (KEPT.has(eng)) return KEPT.get(eng);
@@ -71,7 +80,7 @@
       for (let d = new Date(season.from), i = 0; i < season.days; i++, d = E.addDays(d, 1)) if (eng.cropsAt(b.id, d).length) held++;
       spaces.set(b.id, { bed: b, soil, cap, revenue, per: cap > 0 ? revenue / cap : 0, held, empty: season.days - held, share: held / season.days, use,
         planted: eng.plantingsIn(b.id).some(p => eng.calc(p)), entries: own,
-        personalPlantings: eng.plantingsIn(b.id).filter(p => F.useOf(eng, p).personal !== use.personal).length });
+        ...grownFor(eng, b, use) });
     }
     const list = [...spaces.values()], onMap = list.reduce((n, x) => n + x.revenue, 0);
     const out = { eng, year, m, season, spaces, entries, all, onMap, off: all - onMap,
@@ -90,7 +99,7 @@
         const status = eng.bedStatus(x.bed, date), here = status.crops.length > 0, earned = x.entries.reduce((n, e) => n + F.share(e, i0, i1) * e.price, 0);
         spaces.set(id, { status, here, revenue: earned, per: x.cap > 0 ? earned / x.cap : 0 });
         revenue += earned;
-        if (here) { planted++; if (x.use.personal) personal++; else sale++; }
+        if (here) { planted++; if (x.grown !== 'sale') personal++; if (x.grown !== 'personal') sale++; }
       }
       out.push({ k, date, i0, i1, spaces, planted, revenue, sale, personal });
     }
@@ -110,7 +119,7 @@
       if (month && !month.here) return { fill: 'var(--lens-empty)', cls: 'lens-empty', label: '' };
       // ground that holds a crop and earns nothing (personal use, a cover crop, a month before the picking) is a shade off empty
       const fill = k === 0 && held ? 'var(--rev-idle)' : `var(--rev-${k})`;
-      return { fill, cls: `lens-rev-${k}${x.use.personal ? ' lens-personal' : ''}`, label: x.use.personal ? 'Personal' : per > 1e-9 ? `${cents(per)}/${unit}` : '$0', step: k };
+      return { fill, cls: `lens-rev-${k}${x.use.personal ? ' lens-personal' : ''}`, label: per > 1e-9 ? `${cents(per)}/${unit}` : x.use.personal ? 'Personal' : '$0', step: k };
     }
     if (which === 'use') {
       if (month) return month.here ? { fill: 'var(--use-5)', cls: 'lens-use-5', label: '' } : { fill: 'var(--lens-empty)', cls: 'lens-empty', label: '' };
@@ -119,7 +128,8 @@
     }
     if (which === 'for') {
       if (month && !month.here) return { fill: 'var(--lens-empty)', cls: 'lens-empty', label: '' };
-      return x.use.personal ? { fill: 'var(--for-personal)', cls: 'lens-for-personal', label: 'Personal' } : { fill: 'var(--for-sale)', cls: 'lens-for-sale', label: 'Sale' };
+      return { sale: { fill: 'var(--for-sale)', cls: 'lens-for-sale', label: 'Sale' }, personal: { fill: 'var(--for-personal)', cls: 'lens-for-personal', label: 'Personal' },
+        both: { fill: 'var(--for-both)', cls: 'lens-for-both', label: 'Both' } }[x.grown];
     }
     return null;
   }
@@ -128,12 +138,14 @@
     const fig = figures(eng), x = fig.spaces.get(b.id);
     if (!x || which === 'crop') return '';
     if (which === 'revenue') {
-      if (x.use.personal) return `Grown for personal use · no revenue${x.personalPlantings ? ` · ${plural(x.personalPlantings, 'planting')} for sale` : ''}`;
-      return `Revenue ${money(x.revenue)} · ${cents(x.per)} per ${x.soil ? 'bed-foot' : placeWord(eng, b)}`;
+      // the forecast's figure whatever the ground's word: a planting marked for sale in ground for the house earns, and is counted
+      if (x.use.personal && !(x.revenue > 0)) return 'Grown for personal use · no revenue';
+      const mixed = x.grown === 'both' ? ` · ${plural(x.sale, 'planting')} for sale, ${num(x.house)} for personal use` : '';
+      return `Revenue ${money(x.revenue)} · ${cents(x.per)} per ${x.soil ? 'bed-foot' : placeWord(eng, b)}${mixed}`;
     }
     if (which === 'use') return `In use ${pct(x.share)} of the season · ${plural(x.empty, 'day')} empty`;
-    const other = x.personalPlantings ? ` · ${plural(x.personalPlantings, 'planting')} ${x.use.personal ? 'for sale' : 'for personal use'}` : '';
-    return `Grown for ${x.use.personal ? 'personal use' : 'sale'}${x.use.by === 'garden' ? ', as all of its garden' : ''}${other}`;
+    if (x.grown === 'both') return `Sale and personal use · ${plural(x.sale, 'planting')} for sale, ${num(x.house)} for personal use`;
+    return `Grown for ${x.grown === 'personal' ? 'personal use' : 'sale'}${x.use.by === 'garden' && x.use.personal === (x.grown === 'personal') ? ', as all of its garden' : ''}`;
   }
 
   // ── the line on a space's card and in the side panel ──
@@ -183,9 +195,10 @@
       parts.push(h('span.lens-scale', { dataset: { hook: 'lens-scale' } }, h('span.lens-unit', `${day(fig.season.from)} – ${day(fig.season.to)}`), h('small', '0%'), h('span.lens-ramp', steps), h('small', '100%')));
       parts.push(h('span.lens-sum', { dataset: { hook: 'lens-total', idle: String(idle) } }, h('b', plural(idle, 'space')), ' empty all season'), h('span.lens-sum', h('b', num(full)), ' in use all season'));
     } else if (lens === 'for') {
-      const personal = list.filter(x => x.use.personal).length;
-      parts.push(h('span.lens-scale', { dataset: { hook: 'lens-scale' } }, h('i.lens-step', { style: { background: 'var(--for-sale)' } }), h('span', 'Sale'), h('b', num(list.length - personal)),
-        h('i.lens-step', { style: { background: 'var(--for-personal)' } }), h('span', 'Personal use'), h('b', num(personal))));
+      const count = k => num(list.filter(x => x.grown === k).length), both = list.some(x => x.grown === 'both');
+      parts.push(h('span.lens-scale', { dataset: { hook: 'lens-scale' } }, h('i.lens-step', { style: { background: 'var(--for-sale)' } }), h('span', 'Sale'), h('b', count('sale')),
+        h('i.lens-step', { style: { background: 'var(--for-personal)' } }), h('span', 'Personal use'), h('b', count('personal')),
+        both ? [h('i.lens-step', { style: { background: 'var(--for-both)' } }), h('span', 'Sale and personal use'), h('b', count('both'))] : null));
     }
     clear(host).append(...parts, UI.help(null, null, () => helpRows(fig), { id: 'lensHelp', label: 'What the colours stand for', hook: 'lens-help', card: { hook: 'lens-help-card' } }));
     // the hint opens over the key, not under it: the key stands at the foot of the map
@@ -203,7 +216,7 @@
     if (lens === 'revenue') return [
       ['Revenue', 'Each space’s projected revenue for the season, from the Forecast, divided by its length in feet. The deeper the blue, the more a foot of it earns.'],
       ['Towers, containers', 'Per site or per container, on a scale of their own: they have no bed-feet.'],
-      ['Personal use', 'Ground grown for the farm’s own table earns nothing here, as in the Forecast.'],
+      ['Personal use', 'A planting grown for the farm’s own table earns nothing, as in the Forecast; one marked for sale earns, whatever its ground.'],
       ['Grey-blue', 'Ground that holds a crop and earns nothing: personal use, a cover crop, or in a month’s map a crop not yet picked. White is empty ground.'],
       ['On the map', `${money(fig.onMap)} of ${money(fig.all)} projected revenue${fig.off > 0.5 ? `; ${money(fig.off)} is on the heated benches, which the map does not draw` : ''}.`],
       estimates];
@@ -213,7 +226,8 @@
       ['Turnover', 'Days a space is turning over between crops count as empty.']];
     return [
       ['Grown for', 'Sale, or the farm’s own table. Set for a space or a whole garden in Edit layout; a planting can say otherwise on its own card.'],
-      ['Personal use', 'Picked like any other crop, and counted as no revenue.']];
+      ['Personal use', 'Picked like any other crop, and counted as no revenue.'],
+      ['Sale and personal use', 'Ground that holds plantings of both: its card says how many of each.']];
   }
 
   // ── the switch, and Year, under the map's tools ──
@@ -312,16 +326,20 @@
     const fig1 = (value, words) => h('span.fig', h('b', value), words ? ' ' + words : '');
     if (lens === 'revenue') return [fig1(money(fig.onMap), 'projected revenue on the map'), best.revenue > 0 ? fig1(`${UI.MONTHS[best.k]}, ${money(best.revenue)}`, 'best month') : null];
     if (lens === 'use') return [fig1(pct([...fig.spaces.values()].reduce((t, x) => t + x.share, 0) / (n || 1)), 'of the season in use, on average'), fig1(`${pct(n ? peak.planted / n : 0)}`, `planted in ${MONTHS_LONG[peak.k]}`)];
-    if (lens === 'for') { const personal = [...fig.spaces.values()].filter(x => x.use.personal).length; return [fig1(num(n - personal), 'spaces for sale'), fig1(num(personal), 'for personal use')]; }
+    if (lens === 'for') { const all = [...fig.spaces.values()], count = k => all.filter(x => x.grown === k).length; return [fig1(num(count('sale')), 'spaces for sale'), fig1(num(count('personal')), 'for personal use'), count('both') ? fig1(num(count('both')), 'for both') : null]; }
     return [fig1(`${num(peak.planted)} of ${num(n)}`, `planted at the peak, ${MONTHS_LONG[peak.k]}`)];
   }
   /** The key of the small maps: their own scale in Revenue (a month earns a twelfth of a season, near enough), and what empty looks like. */
   function yearKey(fig) {
     const swatch = (fill, words) => [h('i.lens-step', { style: { background: fill } }), h('span', words)];
     const empty = swatch('var(--lens-empty)', 'empty');
-    if (lens === 'revenue') { const top = months(fig).top; return [scale('rev', top.ft, dollars, 'per bed-foot in the month'), ...swatch('var(--rev-idle)', 'planted, no revenue'), ...empty]; }
+    if (lens === 'revenue') {
+      // towers, containers and benches on their own scale, as on the map's key
+      const top = months(fig).top, places = [...fig.spaces.values()].some(x => !x.soil);
+      return [scale('rev', top.ft, dollars, 'per bed-foot in the month'), places ? scale('rev', top.place, dollars, 'per site or container in the month') : null, ...swatch('var(--rev-idle)', 'planted, no revenue'), ...empty].filter(Boolean);
+    }
     if (lens === 'use') return [...swatch('var(--use-5)', 'planted on the 15th'), ...empty];
-    if (lens === 'for') return [...swatch('var(--for-sale)', 'for sale'), ...swatch('var(--for-personal)', 'personal use'), ...empty];
+    if (lens === 'for') return [...swatch('var(--for-sale)', 'for sale'), ...swatch('var(--for-personal)', 'personal use'), ...swatch('var(--for-both)', 'both'), ...empty];
     return [...swatch('var(--lens-empty)', 'empty on the 15th · crops as the map draws them')];
   }
   function drawYear() {
