@@ -90,7 +90,8 @@ PAGE = [
   ('app: this device\'s own notes about its plan are taken from the joined file', 'js/app.js', "        for (const key of Object.keys(mine)) if (!OWN_KEYS.includes(key)) note[key] = mine[key];   // what this device notes for itself stays its own\n", "", 'what this device notes for itself'),
   ('page: one picking recorded on both devices stands twice', 'js/merge.js', "settleHarvests(ctx, start, mine, theirs, settlePickings(ctx, start, mine, theirs, plan))", "settleHarvests(ctx, start, mine, theirs, plan)", 'one picking recorded on both devices before either saw the other is counted once here'),
   ('page: a picking recorded on both devices is not among what differed', 'js/app.js', "      else if (x.kind === 'picked-twice') {", "      else if (x.kind === 'picked-twice-not') {", 'and the page says both'),
-  ('page: the two amounts of a picking kept twice are not said', 'js/app.js', "(here ${amounts(x.mine)} ${x.unit}, there ${amounts(x.theirs)} ${x.unit})", "", 'and the page says both'),
+  ('page: the two amounts of a picking kept twice are not said', 'js/app.js', "(here ${amounts(x.mine)}; there ${amounts(x.theirs)})", "", 'and the page says both'),
+  ('page: the amounts of a picking kept twice are said in whole numbers', 'js/app.js', "`${UI.num(a.marketable, 3)} marketable, ${UI.num(a.culls, 3)} culls`", "`${UI.num(a.marketable)} marketable, ${UI.num(a.culls)} culls`", 'and the page says both'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE)})); sys.exit(0)
 

@@ -986,10 +986,10 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const moved = setP(with_(S0, [pick('here-1')]), X1, { date: '2027-08-08' }), r = M.merge(S0, moved, with_(S0, [pick('there-1')]));
     return [ok(r) && got(r).length === 1 && got(r)[0].id === 'there-1' && planting(r.plan, X1).date === planting(FARM, X1).date && twice(r).length === 1 && items(r, 'move-not-applied').length === 1, [r.why, got(r), r.report]];
   });
-  tryCase('a picking of other amounts on each device may be two pickings: both stay, and the report says so once, with each amount', () => {
+  tryCase('a picking of other amounts on each device may be two pickings: both stay, and the report says so once, with each side\'s marketable and culls', () => {
     const a = M.merge(S0, with_(S0, [pick('here-1')]), with_(S0, [pick('there-1', { marketable: 8 })])), b = M.merge(S0, with_(S0, [pick('here-1', { culls: 3 })]), with_(S0, [pick('there-1')]));
     const fine = (r, mineAmt, theirsAmt) => ok(r) && got(r).length === 2 && twice(r).length === 1 && twice(r)[0].conflict === true && !twice(r)[0].dropped.length && same(twice(r)[0].kept.slice().sort(), ['here-1', 'there-1']) && same(twice(r)[0].mine, [mineAmt]) && same(twice(r)[0].theirs, [theirsAmt]);
-    return [fine(a, 10, 8) && total(a) === 18 && fine(b, 10, 10) && total(b) === 20, [a.why, got(a), a.report, b.report]];
+    return [fine(a, { marketable: 10, culls: 1 }, { marketable: 8, culls: 1 }) && total(a) === 18 && fine(b, { marketable: 10, culls: 3 }, { marketable: 10, culls: 1 }) && total(b) === 20, [a.why, got(a), a.report, b.report]];
   });
   tryCase('pickings are paired one to one: of two alike recorded here and one there, one of this device\'s goes and the other stays', () => {
     const r = M.merge(S0, with_(S0, [pick('here-1'), pick('here-2')]), with_(S0, [pick('there-1')]));
@@ -1001,7 +1001,7 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
   });
   tryCase('two pickings here and one there, all of other amounts: none is paired, the rest said once, and all three stay', () => {
     const r = M.merge(S0, with_(S0, [pick('here-1'), pick('here-2', { marketable: 7 })]), with_(S0, [pick('there-1', { marketable: 8 })]));
-    return [ok(r) && got(r).length === 3 && total(r) === 25 && twice(r).length === 1 && twice(r)[0].conflict === true && same(twice(r)[0].mine, [10, 7]) && same(twice(r)[0].theirs, [8]) && twice(r)[0].kept.length === 3, [r.why, got(r), r.report]];
+    return [ok(r) && got(r).length === 3 && total(r) === 25 && twice(r).length === 1 && twice(r)[0].conflict === true && same(twice(r)[0].mine.map(x => x.marketable), [10, 7]) && same(twice(r)[0].theirs, [{ marketable: 8, culls: 1 }]) && twice(r)[0].kept.length === 3, [r.why, got(r), r.report]];
   });
   tryCase('pickings of another planting, another day, another unit or another product are never one: each stays, and nothing is said', () => {
     const others = [{ plantingId: X2 }, { date: '2027-07-07' }, { unit: 'bunch' }, { thing: 'thing-1' }], out = [];
@@ -1017,6 +1017,11 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const s = with_(FARM, [pick('first')]), c = M.merge(s, with_(s, [pick('first', { marketable: 12 })]), with_(s, [pick('there-1', { marketable: 12 })]));
     return [ok(r) && got(r).length === 1 && !r.report.items.length && ok(c) && got(c).length === 2 && total(c) === 24 && !twice(c).length, [r.why, got(r), r.report, c.why, got(c), c.report]];
   });
+  tryCase('a list of pickings that is not a list of records on one side (a line with no id) was joined as one value: nothing of it is paired, and nothing more is said', () => {
+    const noId = pick('x'); delete noId.id;
+    const r = M.merge(S0, with_(S0, [noId]), with_(S0, [pick('there-1')]));
+    return [ok(r) && same(got(r).map(x => x.id), ['there-1']) && !twice(r).length && items(r, 'same-box').length === 1, [r.why, got(r), r.report]];
+  });
   tryCase('one picking recorded on both, as a file holds it (lrfNextKeep): counted once, and said under the file\'s own record', () => {
     const s = file(FARM, []), r = M.merge(s, file(FARM, [pick('here-1')]), file(FARM, [pick('there-1')]));
     return [ok(r) && got(r).length === 1 && got(r)[0].id === 'there-1' && twice(r).length === 1 && twice(r)[0].path[0] === 'lrfNextKeep' && twice(r)[0].path[2] === 'harvestEntries', [r.why, got(r), r.report]];
@@ -1026,7 +1031,14 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const none = with_(r.plan, []), other = with_(r.plan, [pick('there-1', { marketable: 3 })]), unsaid = M.verify(S0, m, t, r.plan, { items: [] });
     // and one record of the cloud's answers for one of this device's, not for two
     const m2 = with_(S0, [pick('here-1'), pick('here-2')]), r2 = M.merge(S0, m2, t), both = r2.ok ? { items: [...r2.report.items, { ...twice(r2)[0], dropped: ['here-2'] }] } : null, two = r2.ok ? M.verify(S0, m2, t, with_(r2.plan, [pick('there-1')]), both) : 'not joined';
-    return [ok(r) && M.verify(S0, m, t, r.plan, r.report) === '' && /not in the joined plan/.test(M.verify(S0, m, t, none, r.report)) && /not in the joined plan/.test(M.verify(S0, m, t, other, r.report)) && /not in the joined plan/.test(unsaid) && /not in the joined plan/.test(two), [r.why, M.verify(S0, m, t, none, r.report), M.verify(S0, m, t, other, r.report), unsaid, two]];
+    // and only this device's, for the cloud's: not one of a side's own for another of its own, not the cloud's for this device's, not one the start held
+    const said = (kept, dropped) => ({ items: [{ kind: 'picked-twice', path: ['lrfNext', 'harvestEntries', '#' + kept], id: kept, kept: [kept], dropped: [dropped], conflict: false }] });
+    const own = M.verify(S0, with_(S0, [pick('x1'), pick('x2')]), S0, with_(S0, [pick('x2')]), said('x2', 'x1'));
+    const clouds = M.verify(S0, with_(S0, [pick('x')]), with_(S0, [pick('y')]), with_(S0, [pick('x')]), said('x', 'y'));
+    const z = with_(FARM, [pick('z')]), old = M.verify(z, with_(z, [pick('z'), pick('x')]), z, z, said('z', 'x'));
+    const cloudsOwn = M.verify(S0, S0, with_(S0, [pick('y1'), pick('y2')]), with_(S0, [pick('y1')]), said('y1', 'y2'));
+    const all = [M.verify(S0, m, t, none, r.report), M.verify(S0, m, t, other, r.report), unsaid, two, own, clouds, cloudsOwn, old];
+    return [ok(r) && M.verify(S0, m, t, r.plan, r.report) === '' && all.every(why => /not in the joined plan/.test(why)), [r.why, ...all]];
   });
 }
 
