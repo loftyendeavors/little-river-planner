@@ -90,7 +90,7 @@ Tasks was built to it. Nursery, Seeds and Assumptions stand in it: no eyebrow, n
 title at 24 with "?" beside it, and one line of figures. On the Nursery the four tabs stand over the figures, not under them:
 the figures differ from tab to tab, and over the tabs they made the tabs jump. On Seeds the figures are in the side panel
 while nothing is picked, one to a line, because that panel still stands there. A variety picked there opens the card of rule 2
-(0.93, `js/seedcard.js`): the first of the side panels to become it. The Forecast page (once Harvest) stands in it too: projected revenue leads at 32 with revenue by week drawn beside it,
+(0.94, `js/seedcard.js`): the first of the side panels to become it. The Forecast page (once Harvest) stands in it too: projected revenue leads at 32 with revenue by week drawn beside it,
 the week in hand at the right of that line, and the season's own figures on the line under it (0.80; the grower kept the
 chart, Nov 20).
 
