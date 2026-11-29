@@ -117,13 +117,16 @@
     const eng = App.state.engine, { list: shown, counts } = rows(), crop = view.cropId ? eng.crop(view.cropId) : null;
     const idle = shown.reduce((n, x) => n + size(x.o), 0) / 7;
     if (observer) observer.disconnect();
+    // two lines that keep their places: which ground and how long on the first, which crop and the order on the second
     const tools = h('div.op-tools',
+      h('div.op-line',
       h('div.sd-filters.op-kinds', { role: 'group', 'aria-label': 'Which ground' }, KINDS.map(([id, name]) => h('button.chip', { type: 'button', 'aria-pressed': String(view.kind === id), dataset: { hook: 'openings-kind', kind: id },
         title: id === 'all' ? 'Every kind of ground' : `Only ${KIND_WORD[id].replace(/^in the /, 'the ')}`, onclick: () => set({ kind: id }) }, name, h('small', num(counts[id] || 0))))),
       h('div.op-least', h('span', 'At least'), h('div.seg', { role: 'group', 'aria-label': 'At least so many days open' }, LEAST.map(n => h('button', { type: 'button', 'aria-pressed': String(view.least === n), dataset: { hook: 'openings-days', days: String(n) },
-        title: `Openings of ${n} days or more`, onclick: () => set({ least: n }) }, `${n} d`)))),
+        title: `Openings of ${n} days or more`, onclick: () => set({ least: n }) }, `${n} d`))))),
+      h('div.op-line',
       cropBox(eng, crop),
-      h('div.seg.op-order', { role: 'group', 'aria-label': 'Order' }, ORDERS.map(([id, name, says]) => h('button', { type: 'button', 'aria-pressed': String(view.order === id), dataset: { hook: 'openings-order', order: id }, title: says, onclick: () => set({ order: id }) }, name))));
+      h('div.seg.op-order', { role: 'group', 'aria-label': 'Order' }, ORDERS.map(([id, name, says]) => h('button', { type: 'button', 'aria-pressed': String(view.order === id), dataset: { hook: 'openings-order', order: id }, title: says, onclick: () => set({ order: id }) }, name)))));
     const figs = h('p.frame-figs.op-figs', { id: 'opFigs', dataset: { hook: 'openings-figs' } },
       h('span', h('b', { dataset: { hook: 'openings-count' } }, num(shown.length)), ` opening${shown.length === 1 ? '' : 's'}`),
       h('span', h('b', { dataset: { hook: 'openings-idle' } }, num(idle)), ' bed-foot-weeks idle'),
@@ -249,17 +252,24 @@
   /** "Plant": the panel's own step, answered here, on the row, with Undo. The list draws again without the opening. */
   function plant(o, t, crop) {
     const at = [...list.querySelectorAll('.op-row')].findIndex(el => el.dataset.opening === o.id);
-    const p = A().plant(o, t, crop);
-    if (!p) return;
-    answer = { at: Math.max(0, at), crop, p, says: `${crop.name} → ${App.bedLabel(o.bed)} · ${day(t.r.field)}`, eng: App.state.engine };
+    const p = A().plant(o, t, crop, { page: true });
+    const says = `${crop.name} → ${App.bedLabel(o.bed)} · ${day(t.r.field)}`;
+    if (!p) {
+      // turned down by the guard rails (or a window that only shows the plan): said here, since a message under the sheet is not seen
+      const last = App.lastChange();
+      answer = { at: Math.max(0, at), crop, p: null, says, why: last && last.kind === 'refused' ? last.text : 'Not added.', eng: App.state.engine, keep: o.id };
+      draw();
+      return;
+    }
+    answer = { at: Math.max(0, at), crop, p, says, eng: App.state.engine };
     draw();
   }
   function answerRow(ans) {
     const eng = App.state.engine;
-    return h('div.op-row.op-answer', { role: 'listitem', dataset: { hook: 'openings-answer', planting: ans.p.id } },
+    return h('div.op-row.op-answer' + (ans.p ? '' : '.no'), { role: 'listitem', dataset: { hook: 'openings-answer', planting: ans.p ? ans.p.id : '', state: ans.p ? 'saved' : 'refused' } },
       root.LRFThumbs.el({ cropId: ans.crop.id, color: eng.cropColor(ans.crop), label: ans.crop.name, size: 28 }),
-      h('span', h('b', ans.says), h('small', 'Planted. The opening is filled.')),
-      h('button.btn.small', { type: 'button', dataset: { hook: 'openings-undo' }, onclick: () => { answer = null; App.undo({ quiet: true }); } }, 'Undo'));
+      h('span', h('b', ans.says), h('small', ans.p ? 'Added to the plan, the whole opening.' : `Not added · ${ans.why}`)),
+      ans.p ? h('button.btn.small', { type: 'button', dataset: { hook: 'openings-undo' }, onclick: () => { answer = null; App.undo({ quiet: true }); } }, 'Undo') : null);
   }
 
   // the plan changed under the list (a Plant here, an Undo, anything else): drawn again, where it was

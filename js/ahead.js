@@ -36,10 +36,11 @@
   const find = (eng, sel) => S.openings(eng, { bedId: sel.bedId, empty: true }).find(o => o.id === sel.id) || null;
   /** What makes a crop fit, behind "?" beside "What fits" (DESIGN.md, rule 1). */
   const fitsHelp = () => UI.help(null, null, [['What fits', 'A crop that goes in whole, in season: its growing days, its harvest window and its turnover. A green edge: the plan has little or none of it then. Dashed: it would follow its own family. Marked “frost”: the first frost cuts its harvest; it is listed after the crops that fit whole.']], { label: 'What makes a crop fit', hook: 'fits-help', card: { hook: 'fits-help-card' } });
-  /** The step "Add planting" takes: the crop as tried in the opening, as one planting, one step to undo. The Openings list's "Plant" takes it too. */
-  function plant(o, t, crop) {
+  /** The step "Add planting" takes: the crop as tried in the opening, as one planting, one step to undo. The Openings list's "Plant"
+   *  takes it too, with { page: true }: the list answers it on its row, so no panel says it again (DESIGN.md, rule 3). */
+  function plant(o, t, crop, options) {
     const p = { ...t.p, id: App.uid() };
-    return App.addPlantings([p], labelFor(o, crop)) ? p : null;
+    return App.addPlantings([p], labelFor(o, crop), options) ? p : null;
   }
   function addFit(o, t, crop) {
     const p = plant(o, t, crop);
@@ -96,10 +97,7 @@
     const around = [o.after ? ['After', o.after, x => `ground clear ${day(E.addDays(eng.occupancyThrough(x.p, x.r), 1))}`] : null, o.before ? ['Before', o.before, x => `goes in ${day(eng.occupancyFrom(x.p, x.r))}`] : null].filter(Boolean);
     UI.add(host,
       // the way back to the bed, at the head where a way back is looked for: from the bed's card it is that card again (his, Nov 19)
-      // shown from the Openings list, the way back is to the list, where he left it
-      h('header.insp-head', sel.fromOpenings && root.LRFOpenings
-        ? h('button.link.insp-back', { type: 'button', id: 'ahToBed', title: 'Back to the list of openings', dataset: { hook: 'opening-back' }, onclick: () => root.LRFOpenings.open() }, h('span', { 'aria-hidden': 'true' }, '‹'), 'Openings')
-        : h('button.link.insp-back', { type: 'button', id: 'ahToBed', title: 'Back to the bed', dataset: { hook: 'opening-back' },
+      h('header.insp-head', h('button.link.insp-back', { type: 'button', id: 'ahToBed', title: 'Back to the bed', dataset: { hook: 'opening-back' },
           onclick: () => (sel.fromBedSeason && root.LRFCard ? root.LRFCard.backToBed(o.bed.id) : App.select({ type: 'bed', id: o.bed.id })) }, h('span', { 'aria-hidden': 'true' }, '‹'), App.bedLabel(o.bed)),
         h('p.eyebrow', 'Opening'), h('h2', { id: 'ahTitle' }, span(o.from, o.to)),
         h('button.icon-btn.close', { type: 'button', 'aria-label': 'Close', onclick: () => App.select(null) }, '×')),
@@ -113,6 +111,10 @@
         h('label.ah-check', h('input', { type: 'checkbox', id: 'ahMine', checked: !O.mine, onchange: e => { O.mine = !e.target.checked; O.pick = null; redraw(); } }), h('span', 'Offer crops I do not grow yet')),
         null),
       O.pick && O.pick.cropId ? review(o, redraw) : null);
+    // shown from the Openings list (js/openings.js), the way back is to the list, where he left it, in the same place
+    const back = sel.fromOpenings && root.LRFOpenings ? host.querySelector('#ahToBed') : null;
+    if (back) back.replaceWith(h('button.link.insp-back', { type: 'button', id: 'ahToBed', title: 'Back to the list of openings, where it was left', dataset: { hook: 'opening-back' },
+      onclick: () => root.LRFOpenings.open() }, h('span', { 'aria-hidden': 'true' }, '‹'), 'Openings'));
     return true;
   }
 

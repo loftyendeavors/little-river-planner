@@ -2040,10 +2040,11 @@
       : moved ? (before.bedId === bedId ? `${what}, ${where}: ${moved}${size}` : `${what} → ${where} · ${moved}${size}`) : `${what} → ${where} · ${day(r.field)}${size}`, { label: 'Undo', run: undo });
     return p;
   }
-  /** Add plantings worked out elsewhere (a series of successions, a crop for an opening) as one step. The guard rails still have the last word. */
-  function addPlantings(list, label) {
+  /** Add plantings worked out elsewhere (a series of successions, a crop for an opening) as one step. The guard rails still have the last word.
+   *  `options` are commit's: { page: true } where the page that asked answers it itself (the Openings list's "Plant", on its row). */
+  function addPlantings(list, label, options) {
     const ops = (list || []).map(p => ({ before: null, after: p }));
-    return ops.length ? commit(label || `Add ${ops.length} planting${ops.length === 1 ? '' : 's'}`, ops) : false;
+    return ops.length ? commit(label || `Add ${ops.length} planting${ops.length === 1 ? '' : 's'}`, ops, options) : false;
   }
   /**
    * Plan ahead with something in mind: { mode: 'succession', sourceId?, cropId?, varietyId?, thing?, bedId?, gardenId?, from?, by? } opens

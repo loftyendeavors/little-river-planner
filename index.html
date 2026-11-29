@@ -129,7 +129,6 @@
       <div class="tl-tools">
         <div class="sd-filters tl-filters" id="tlFilters" role="group" aria-label="Which growing spaces to show"></div>
         <button type="button" id="tlOpenToggle" aria-pressed="true" title="Show where whole beds stand open before, after or between crops">Openings</button>
-        <button type="button" class="btn" id="tlOpenList" data-hook="openings-open" aria-haspopup="dialog" title="Every opening on the farm in one list: where there is room, when, and what fits there">All openings…</button>
         <div class="tl-zoom" role="group" aria-label="Timeline zoom" title="Days, Weeks, Months set the scale; − and + step it. Ctrl and the wheel zoom at the pointer; drag empty chart to move it.">
           <div class="seg tl-by" role="group" aria-label="Show by" data-hook="tl-by">
             <button type="button" data-tl-zoom="days" data-hook="tl-by-choice" aria-pressed="false">Days</button>
@@ -143,7 +142,7 @@
       </div>
       <div class="tl-scroll" id="tlScroll">
         <div class="tl-inner" id="tlInner">
-          <div class="tl-head"><div class="tl-corner">Growing space</div><div class="tl-scale" id="tlScale"><div class="tl-months" id="tlMonths"></div><div class="tl-ticks" id="tlTicks"></div></div></div>
+          <div class="tl-head"><div class="tl-corner"><button type="button" class="btn small tl-open-list" id="tlOpenList" data-hook="openings-open" aria-haspopup="dialog" title="Every opening on the farm in one list: where there is room, when, and what fits there">Openings…</button></div><div class="tl-scale" id="tlScale"><div class="tl-months" id="tlMonths"></div><div class="tl-ticks" id="tlTicks"></div></div></div>
           <div class="tl-grid" id="tlGrid" aria-hidden="true"></div>
           <div class="tl-body" id="tlBody"></div>
           <div class="tl-cursor" id="tlCursor"></div>
