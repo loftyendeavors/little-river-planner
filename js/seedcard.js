@@ -112,7 +112,7 @@
         h('span.sc-row-text', h('span.sc-row-name', title), h('span.sc-row-figs', { dataset: { hook: 'seed-card-row-figs' } }, figs)), h('i', { 'aria-hidden': 'true' }, '›')),
       open ? h('div.sc-row-body', body()) : null);
   }
-  const dot = (word, kind, hook) => h('span.sc-word', { dataset: { kind, ...(hook ? { hook } : {}) } }, word);
+  const dot = (word, kind) => h('span.sc-word', { dataset: { kind } }, word);
 
   // ── Seed lots ──
   const lifeOf = l => (l.life === 'ordered' ? 'on order' : l.life === 'usable' && l.usable === true ? 'on hand' : 'set aside');
@@ -181,11 +181,12 @@
     }
     return list;
   }
+  const dayDot = (word, kind) => h('span.sc-word', { dataset: { kind, hook: 'seed-day-word' } }, word);
   function dayWord(d, v) {
-    if (d.done) return dot('recorded', 'good', 'seed-day-word');
+    if (d.done) return dayDot('recorded', 'good');
     const s = d.cover.find(c => c.short > 0);
-    if (s) return dot(s.short >= s.need ? 'short' : `${measure(s.r, v).txt(s.short)} short`, 'warn', 'seed-day-word');
-    return d.cover.some(c => c.order > 0) ? dot('on order', 'quiet', 'seed-day-word') : dot('on hand', 'good', 'seed-day-word');
+    if (s) return dayDot(s.short >= s.need ? 'short' : `${measure(s.r, v).txt(s.short)} short`, 'warn');
+    return d.cover.some(c => c.order > 0) ? dayDot('on order', 'quiet') : dayDot('on hand', 'good');
   }
   function placeOf(d) {
     const eng = App.state.engine, beds = new Map();
@@ -235,7 +236,9 @@
     const amount = d.done ? plural(d.recorded.length, 'planting') : [...d.need].map(([r, x]) => { const u = measure(r, kit.v); return `${u.txt(x)} ${u.word}`; }).join(' · ');
     const sw = d.done ? { el: null, note: null } : daySwitch(kit, d);
     const list = open ? [...d.items, ...d.recorded].sort((a, b) => a.r.field - b.r.field) : [];
-    return h('div.sc-day' + (open ? '.open' : ''), { dataset: { hook: 'seed-day', day: d.key, done: String(d.done) } },
+    // what the day needs and is short of, by unit, for the checks to add up against the Seeds row ("seeds=216 plants=66")
+    const byUnit = list => list.map(([r, x]) => `${r.unit}=${x}`).join(' ');
+    return h('div.sc-day' + (open ? '.open' : ''), { dataset: { hook: 'seed-day', day: d.key, done: String(d.done), need: byUnit([...d.need]), short: byUnit((d.cover || []).map(c => [c.r, c.short])) } },
       h('div.sc-day-line',
         h('button.sc-day-name', { type: 'button', 'aria-expanded': String(open), title: open ? 'Close' : 'Its plantings: each on the map, and its sowing recorded', dataset: { hook: 'seed-day-open' }, onclick: () => { state.dayOpen = open ? '' : d.key; state.sowOpen = ''; kit.redraw(); } },
           h('b', d.date ? `${day(d.date)} · ${kind}` : 'No date yet'), h('span.sc-day-detail', h('span', placeOf(d)), h('span', { dataset: { hook: 'seed-day-amount' } }, amount), dayWord(d, kit.v))),
