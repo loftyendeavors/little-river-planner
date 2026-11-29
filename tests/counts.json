@@ -37,7 +37,7 @@
 
   "map geometry": 81,
 
-  "merge": 145,
+  "merge": 158,
 
   "page reader": 29,
 
@@ -162,7 +162,7 @@
 
   "f018": 30,
 
-  "join": 54,
+  "join": 58,
 
   "maint": 55,
 
@@ -194,7 +194,6 @@
   "early-young": 51,
 
   "f053": 22,
-  "typed-dates": 12,
 
   "forecast": 61,
 
@@ -237,6 +236,8 @@
   "tlpick": 19,
 
   "trycard": 59,
+
+  "typed-dates": 12,
 
   "wide": 28,
 
@@ -324,13 +325,12 @@
   "early-young-site": 51,
 
   "f053-site": 22,
-  "typed-dates-site": 12,
 
   "forecast-site": 61,
 
   "harvest-site": 44,
 
-  "join-site": 54,
+  "join-site": 58,
 
   "loose-site": 37,
 
@@ -361,6 +361,8 @@
   "tour": 4,
 
   "trycard-site": 59,
+
+  "typed-dates-site": 12,
 
   "year-edge-site": 23
 
