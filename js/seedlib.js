@@ -217,6 +217,7 @@
    * (Tasks says the same of its work in one line). `outside` counts, for the page to say: `later`, plantings dated in the plan's
    * year whose produce is for a later season (counted here all the same), and `seasons`, which; `earlier`, those not counted to
    * sow, and `years`, the years they are dated in. Each row's `planned` is the plan's own count, whatever was recorded as used.
+   * Each row's `items` are its plantings still to sow ({ p, r, amount, start }), which add up to its `toSow`; `recorded`, those recorded as sown.
    * A planting recorded as sown counts for the plan the seed recorded as used, where that is recorded in its unit.
    */
   function required(engine, options = {}) {
@@ -233,16 +234,18 @@
       const unit = r.rack ? liveUnit(engine, c) : material === 'seed' ? 'seeds' : material + 's';
       const key = (v ? 'v:' + v.id : 'c:' + p.cropId) + '|' + unit;
       let row = rows.get(key);
-      if (!row) rows.set(key, row = { key, crop: engine.crop(p.cropId), variety: v, unit, plantings: 0, waiting: 0, total: 0, planned: 0, toSow: 0, trays: 0, first: null, established: 0, earlier: 0 });
+      if (!row) rows.set(key, row = { key, crop: engine.crop(p.cropId), variety: v, unit, plantings: 0, waiting: 0, total: 0, planned: 0, toSow: 0, trays: 0, first: null, established: 0, earlier: 0, items: [], recorded: [] });
       row.plantings++;
       if (p.established === true) { row.established++; continue; }
       const amount = needOf(r, unit);
       const done = p.done || {}, sown = SOWN_KINDS.some(k => typeof done[k] === 'string' && done[k]), used = sown ? seedUsed(p, stockUnit(unit)) : null;
       row.total += used != null ? used : amount || 0; row.planned += amount || 0;
-      if (sown || (engine.failedOn && engine.failedOn(p))) continue;   // a planting marked failed and never sown needs no seed
       const start = r.sow || r.field;
+      if (sown) row.recorded.push({ p, r, start });
+      if (sown || (engine.failedOn && engine.failedOn(p))) continue;   // a planting marked failed and never sown needs no seed
       if (dated !== null && dated < year && start && isoOf(start) < today) { outside.earlier++; row.earlier++; if (!outside.years.includes(dated)) outside.years.push(dated); continue; }
-      row.waiting++; row.toSow += amount || 0; row.trays += r.trays || 0;
+      // each planting still to sow, with what it needs and the day it is needed: what row.toSow adds up, one by one (the variety's card)
+      row.waiting++; row.toSow += amount || 0; row.trays += r.trays || 0; row.items.push({ p, r, amount: amount || 0, start });
       if (start && (!row.first || start < row.first)) row.first = start;
     }
     const list = [...rows.values()].sort((a, b) => String(a.crop && a.crop.name).localeCompare(String(b.crop && b.crop.name)) || String((a.variety && a.variety.name) || '').localeCompare(String((b.variety && b.variety.name) || '')));
