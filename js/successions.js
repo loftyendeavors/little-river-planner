@@ -196,7 +196,8 @@
   const set = change => { Object.assign(D, change); render(); };
   const seg = (name, data, value, options, onpick) => h('div.seg', { role: 'group', 'aria-label': name, dataset: data },
     options.map(([v, text, title]) => h('button', { type: 'button', 'aria-pressed': String(value === v), title: title || null, dataset: { hook: 'succ-choice', value: v }, onclick: () => { if (value !== v) onpick(v); } }, text)));
-  const dateBox = (id, data, value, onset) => h('input', { type: 'date', id, value, dataset: data, onchange: e => { if (E.validDate(E.s2d(e.target.value))) onset(e.target.value); else render(); } });
+  // typed, a date is taken on Enter or on leaving the field (UI.dateTyped): drawing the page again at each key took the field away mid-date
+  const dateBox = (id, data, value, onset) => UI.dateTyped(h('input', { type: 'date', id, value, dataset: data }), v => { if (E.validDate(E.s2d(v))) onset(v); else render(); });
   const cardOf = (n, title, ...body) => h('section.card.su-card', { dataset: { hook: 'succ-card' }, 'aria-label': title }, h('header.su-card-head', h('span.su-num', n), h('h3', title)), ...body);
 
   /** 01 What and how much */

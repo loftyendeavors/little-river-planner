@@ -50,7 +50,7 @@
         h('button.icon-btn.close', { type: 'button', 'aria-label': 'Close', onclick: () => App.select(null) }, '×')),
       h('p.wt-note', { id: 'wtNote' }, 'It counts toward nothing until it is on a bed: not seeds required, the sowing lists, the benches or the forecast.'),
       h('section.insp-section.form',
-        h('div.field-pair', field(r && r.c.method !== 'TP' ? 'Sowing date' : 'Goes in', h('input', { type: 'date', id: 'wtDate', value: w.date, onchange: e => { if (E.validDate(E.s2d(e.target.value))) set({ date: e.target.value }, 'Change date'); else redraw(); } })),
+        h('div.field-pair', field(r && r.c.method !== 'TP' ? 'Sowing date' : 'Goes in', UI.dateTyped(h('input', { type: 'date', id: 'wtDate', value: w.date }), v => { if (E.validDate(E.s2d(v))) set({ date: v }, 'Change date'); else redraw(); })),
           size ? field('Space', h('span', size)) : field('Length (ft)', h('input', { type: 'number', id: 'wtFt', min: 1, max: 2000, step: 0.5, value: w.ft > 0 ? w.ft : '', placeholder: 'Whole bed', onchange: e => set({ ft: +e.target.value > 0 ? +e.target.value : null }, 'Change length') }))),
         field('Variety', variety)),
       r ? h('section.insp-section', h('h3', 'Its days'),
