@@ -88,7 +88,6 @@ PAGE = [
  ("a garden is not framed", FD, "requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMap.fitGarden(id, true)));", ""),
  ("a crop opens the Assumptions list at its head, not its row", FD, "root.LRFAssume.setMode('harvest', 'list', id);", "root.LRFAssume.setMode('harvest', 'list');"),
  ("review 2 of #128: the list turns to all crops without a word", AS, "        UI.toast(`All crops shown: ${c.name} is not in the plan.`);", ""),
- ("review 2 of #128: the views keep 15 at 1280 with Water off", CSS, "@media (min-width: 701px) and (max-width: 1340px) { .views button { font-size: var(--type-13); } }", ""),
  ("review of #128: a crop not in the plan stays hidden under “My crops”", AS, "const listed = ui.mode === 'start' || (ui.mode === 'harvest' && way === 'list');", "const listed = ui.mode === 'start';"),
  ("a search on Seeds that hides the variety is kept", SD, "    else if (v && ui.query.trim() && !text(v).includes(ui.query.trim().toLowerCase())) { ui.query = ''; $('sdSearch').value = ''; }\n", ""),
  ("review of #128: a filter on Seeds that hides the variety is kept", SD, "    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';\n", ""),

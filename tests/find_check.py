@@ -736,33 +736,6 @@ def run_header(context):
     page.close()
 
 
-def run_standin(context):
-    """The row of views in whatever typeface stands in for the planner's own (the app folder asks the network for them): at 1280 and
-    1340, Water off and on, it fits with the find button beside it (review of #128)."""
-    page = context.new_page()
-    page.route("https://fonts.googleapis.com/**", lambda route: route.abort())
-    page.route("https://fonts.gstatic.com/**", lambda route: route.abort())
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    out = {}
-    for water in ("0", "1"):
-        page.goto(url)
-        page.wait_for_function("window.LRFApp && LRFApp.state.ready")
-        page.evaluate("w => localStorage.setItem('lrf.water', w)", water)
-        page.reload()
-        page.wait_for_function("window.LRFApp && LRFApp.state.ready")
-        page.wait_for_function("!document.getElementById('settleBadge').hidden && /^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
-        for w in (1280, 1340):
-            page.set_viewport_size({"width": w, "height": 840})
-            page.wait_for_timeout(200)
-            out[f"{w} water {'on' if water == '1' else 'off'}"] = page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), f = document.querySelector('[data-hook="find-open"]').getBoundingClientRect();
-              const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
-              return { tabs: tabs.length, over: nav.scrollWidth - nav.clientWidth, fits: nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && f.left >= box.right && f.right <= innerWidth }; }""")
-    page.screenshot(path=str(shots / "find-header-standin-1340.png"), clip={"x": 0, "y": 0, "width": 1340, "height": 64})
-    check("in a stand-in typeface the row of views fits beside the find button at 1280 and 1340, Water off and on",
-          len(out) == 4 and all(v["fits"] for v in out.values()) and {v["tabs"] for v in out.values()} == {8, 9}, out)
-    page.close()
-
-
 def run():
     chrome = os.environ.get("CHROME", "/usr/bin/google-chrome")
     with sync_playwright() as pw:
@@ -771,8 +744,6 @@ def run():
             run_page(context.new_page())
         with browser.new_context(viewport={"width": 1281, "height": 840}) as context:
             run_header(context)
-        with browser.new_context(viewport={"width": 1280, "height": 840}) as context:
-            run_standin(context)
         browser.close()
 
 

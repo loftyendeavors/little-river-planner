@@ -2,6 +2,7 @@
 import functools
 import http.server
 import json
+from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import sync_playwright
@@ -309,6 +310,14 @@ try:
         # A grower with no Water records can complete setup, then water without creating a zone.
         page=browser.new_page(viewport={'width':1280,'height':840},timezone_id='UTC')
         page.on('pageerror',lambda err: errors.append(str(err)))
+        # The app folder asks the network for its typefaces. Whether they came decided what this measured: in a stand-in typeface the
+        # row is wider or narrower by tens of pixels, and a fault was caught on one machine and missed on another. They are given
+        # here from the repository's own files, the ones the built site serves, and a line below says that they were used.
+        faces = Path(__file__).resolve().parent.parent
+        sheet = (faces / 'css/fonts.css').read_text().replace('url(../fonts/', 'url(https://fonts.gstatic.com/own/')
+        page.route('https://fonts.googleapis.com/**', lambda route: route.fulfill(status=200, content_type='text/css', body=sheet))
+        page.route('https://fonts.gstatic.com/own/*', lambda route: route.fulfill(status=200, content_type='font/woff2',
+                   headers={'access-control-allow-origin': '*'}, body=(faces / 'fonts' / route.request.url.rsplit('/', 1)[1]).read_bytes()))
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
@@ -322,8 +331,15 @@ try:
                 return tabs.length === 9 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left; }""")
         # the header at its fullest: Loose ends counted and the save line at its longest, as a grower's page stands a moment after it opens
         page.wait_for_function("!document.getElementById('settleBadge').hidden && /^Saved/.test(document.getElementById('saveState').textContent.trim())")
-        fits = {width: tabs_fit(width) for width in (1280, 1366, 1440, 1536, 1600, 1707, 1740)}
+        # a width just past each place the style sheet changes the header (1400, 1680, 1760), with the laptops' own widths
+        fits = {width: tabs_fit(width) for width in (1280, 1366, 1401, 1440, 1536, 1600, 1681, 1707, 1740, 1761)}
         page.set_viewport_size({'width': 1280, 'height': 840})
+        own = page.evaluate("""() => { const tab = document.querySelector('.views [data-view-btn]'), name = document.querySelector('.brand-name');
+            return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(),
+                     tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
+                     brand: /^"?Bricolage Grotesque/.test(getComputedStyle(name).fontFamily) }; }""")
+        check('The header is measured in the planner’s own typefaces, not in whatever stands in for them',
+              own['tab'] and own['brand'] and len(own['faces']) == 3 and all(face.endswith(' loaded') for face in own['faces']), own)
         check('With Water on the row of nine views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(fits.values()), fits)
         press('Water')
         before=page.evaluate('LRFApp.contentKey()')
