@@ -957,7 +957,15 @@
       m, v, crop, rows, n, supplier: supplierShort(v), supplierFull: v.supplier || (v.source === 'Farm entry' ? '' : v.source) || '', lotUnit: stockUnitOf(v),
       redraw, select, planningDays, canChoose, fromOf, fromHelp, openOrder, toStart: () => toStart(v.cropId),
       openImporter: () => openImporter(v.url, v.cropId),
-      receive: row => receive(row.stockKey, row.stockUnit, name),
+      // every order of the variety's rows (seed, plugs) counted as on hand, in one step with one Undo
+      receive: list => {
+        const done = App.editStock(`${name}: order arrived`, (lib, ctx) => {
+          let next = null;
+          for (const row of list) for (const lot of SL.lotsFor(next || lib, row.stockKey)) if (lot.unit === row.stockUnit && lot.life === 'ordered') next = SL.receiveLot(next || lib, lot.id, ctx) || next;
+          return next;
+        }, name);
+        if (done) toast(`${name}: the order is now on hand`, { label: 'Undo', run: App.undo });
+      },
       swapCan: !!W && n > 0 && W.choices(App.state.engine, v.id).length > 0,
       swapOpen: () => W.open(v.id, redraw),
       swapSaid: () => (said ? h('p.card-said.sd-swapsay', { role: 'status', dataset: { hook: 'swap-said' } }, h('span', said.text), said.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'swap-undo' }, onclick: () => App.undo() }, 'Undo') : null) : null),

@@ -99,9 +99,11 @@
         ...live.filter(x => !(x.short > 0)).map(x => `${measure(x, v).word} covered`)];
       return block('short', `Buy ${buyText(r, u)}`, lines, h('button.btn.small', { type: 'button', dataset: { hook: 'seed-card-order' }, title: 'What is short today, by supplier, in its own sizes. The planner never places an order: mark it there once it is placed.', onclick: () => kit.openOrder() }, 'Order sheet'));
     }
-    const r = live[0], u = measure(r, v), spare = r.onHand + r.onOrder - r.toSow;
-    const lines = [[r.onOrder > 0 ? `${u.txt(r.onOrder)} on order` : `${u.txt(r.onHand)} on hand`, `${u.txt(spare)} ${u.word} to spare`].join(' · '), ...live.slice(1).map(x => `${measure(x, v).word} covered`)];
-    return block('covered', 'Covered', lines, r.onOrder > 0 ? h('button.btn.small', { type: 'button', dataset: { hook: 'seed-card-arrived' }, title: 'The order has arrived: count it as on hand. Undo puts it back on order.', onclick: () => kit.receive(r) }, 'Arrived') : null);
+    // Arrived counts every order of the variety as on hand, whichever thing it is for (seed, plugs), in one step
+    const r = live[0], u = measure(r, v), spare = r.onHand + r.onOrder - r.toSow, ordered = rows.filter(x => x.onOrder > 0);
+    const lines = [[r.onOrder > 0 ? `${u.txt(r.onOrder)} on order` : `${u.txt(r.onHand)} on hand`, `${u.txt(spare)} ${u.word} to spare`].join(' · '),
+      ...live.slice(1).map(x => { const w = measure(x, v); return x.onOrder > 0 ? `${w.txt(x.onOrder)} ${w.word} on order, covered` : `${w.word} covered`; })];
+    return block('covered', 'Covered', lines, ordered.length ? h('button.btn.small', { type: 'button', dataset: { hook: 'seed-card-arrived' }, title: 'The order has arrived: count it as on hand. Undo puts it back on order.', onclick: () => kit.receive(ordered) }, 'Arrived') : null);
   }
 
   // ── a row that opens in place: its name over its figures; open, what changes them ──
@@ -119,9 +121,12 @@
   function lotsRow(kit) {
     const { v } = kit, lots = SL.lotsFor(App.inventoryNow(), 'v:' + v.id), odd = new Map(((kit.rows[0] && kit.rows.flatMap(r => r.odd || [])) || []).map(u => [u.lot.id, u]));
     const amount = l => `${num(l.quantity)}${l.unit === 'seeds' ? '' : ' ' + (l.unit === 'g' ? 'g' : l.unit)}`;
-    const sum = life => lots.filter(l => lifeOf(l) === life).reduce((n, l) => n + (Number(l.quantity) || 0), 0);
+    // totals are kept by unit: seeds, grams and plants are never added together
+    const units = [...new Set(lots.map(l => l.unit))], word = unit => (unit === 'seeds' ? '' : ' ' + (unit === 'g' ? 'g' : unit));
+    const sum = (life, unit) => lots.filter(l => lifeOf(l) === life && l.unit === unit).reduce((n, l) => n + (Number(l.quantity) || 0), 0);
+    const said = life => units.filter(unit => sum(life, unit)).map(unit => `${num(sum(life, unit))}${word(unit)}`).join(' + ');
     const figs = !lots.length ? 'None yet' : lots.length === 1 ? `${amount(lots[0])} ${lifeOf(lots[0])}${lots[0].year ? ', ' + lots[0].year : ''}`
-      : [`${lots.length} lots`, sum('on hand') ? `${num(sum('on hand'))} on hand` : '', sum('on order') ? `${num(sum('on order'))} on order` : ''].filter(Boolean).join(' · ');
+      : [`${lots.length} lots`, said('on hand') ? `${said('on hand')} on hand` : '', said('on order') ? `${said('on order')} on order` : ''].filter(Boolean).join(' · ');
     return row(kit, 'lots', 'Seed lots', figs, () => {
       const out = [];
       for (const lot of lots) {

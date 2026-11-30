@@ -19,6 +19,8 @@ PAGE = [
  ("the switch takes a step for each planting", SC, "    if (await App.revise(`${kit.v.name}, ${when}: ${what}`, ops)) kit.redraw();", "    for (const op of ops) await App.revise(`${kit.v.name}, ${when}: ${what}`, [op]); kit.redraw();"),
  ("a lot added from the card is put on order", SD, "quantity: a.amount, unit, status: a.status }, ctx); }", "quantity: a.amount, unit, status: 'ordered' }, ctx); }"),
  ("Details shows a value the variety follows in bold", SC, "mine ? h('b', mine) : follows || '—'", "mine || follows ? h('b', mine || follows) : '—'"),
+ ("Arrived receives only the first thing's order (Codex on #122)", SC, "ordered = rows.filter(x => x.onOrder > 0);", "ordered = rows.slice(0, 1).filter(x => x.onOrder > 0);"),
+ ("the lots' totals add seeds and plants together (Codex on #122)", SC, "const units = [...new Set(lots.map(l => l.unit))]", "const units = [...new Set(lots.map(l => l.unit))].slice(0, 1), _u = 0"),
  ("the card's rows stand open", SC, "    const open = state.open.has(name);", "    const open = true;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

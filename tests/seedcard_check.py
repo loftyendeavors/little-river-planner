@@ -176,6 +176,19 @@ def run(pw):
     p = js(page, "const f = hooks('seed-card-fig').map(x => x.querySelector('span').textContent), a = hook('seed-card-answer'); return { labels: f, meters: hooks('seed-card-meter').length, answer: a ? a.textContent : '' };")
     check("seed and plugs: a line for each, seeds needed and on hand over plugs (or plants) needed and on hand, a meter under each", p["labels"][:3] == ["plantings", "seeds needed", "seeds on hand"] and len(p["labels"]) == 5 and re.match(r"(plugs|plants) needed", p["labels"][3]) and p["meters"] == 2, p)
 
+    # ── seed and plugs both on order (Codex on #122): the lots' totals kept by unit, and Arrived receives both, in one step ──
+    k2 = js(page, "return { key: A.contentKey(), undo: S.undo.length };")
+    both = js(page, """const rs = rowsOf()[arg], s = rs.find(r => r.unit === 'seeds'), p = rs.find(r => r.unit === 'plants');
+      A.editStock('Both on order', (lib, ctx) => SL.addLot(SL.addLot(lib, { key: 'v:' + arg, unit: 'seeds', quantity: Math.ceil(s.toSow) + 500, status: 'ordered', year: 2027 }, ctx), { key: 'v:' + arg, unit: 'plants', quantity: Math.ceil(p.toSow) + 7, status: 'ordered', year: 2027 }, ctx));
+      LRFSeeds.select({ type: 'variety', id: arg }); await frame(); await frame();
+      return { seeds: Math.ceil(s.toSow) + 500, plants: Math.ceil(p.toSow) + 7, figs: (row('lots').querySelector('[data-hook="seed-card-row-figs"]') || {}).textContent || '', state: (hook('seed-card-answer') || { dataset: {} }).dataset.state, undo: S.undo.length };""", pick["plugs"])
+    check("closed, Seed lots keeps seeds and plants apart: neither added to the other", both["figs"] == "2 lots · %s + %s plants on order" % (f'{both["seeds"]:,}', f'{both["plants"]:,}'), both)
+    press(page, '[data-hook="seed-card-arrived"]', 800)
+    got = js(page, "const st = A.stockNow(); return { seeds: (st['v:' + arg + '|seeds'] || {}).onOrder, plants: (st['v:' + arg + '|plants'] || {}).onOrder, undo: S.undo.length };", pick["plugs"])
+    check("seed and plugs both on order: Arrived counts both as on hand, in one step", both["state"] == "covered" and got["seeds"] == 0 and got["plants"] == 0 and got["undo"] == both["undo"] + 1, [both, got])
+    js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(600)
+    if js(page, "return A.contentKey();") != k2["key"]: check("the orders made for the check are taken back", False)
+
     # ── covered, with seed on order: Covered, what is on order and to spare; Arrived ──
     open_variety(page, pick["ordered"])
     o = js(page, "const s = rowsOf()[arg].find(r => r.unit === 'seeds'); return { state: (hook('seed-card-answer') || { dataset: {} }).dataset.state, lead: (hook('seed-card-lead') || {}).textContent, why: hooks('seed-card-why').map(x => x.textContent), arrived: drawn(hook('seed-card-arrived')), want: UI.num(s.onOrder) + ' on order · ' + UI.num(s.onHand + s.onOrder - s.toSow) + ' seeds to spare', bg: hook('seed-card-answer') ? getComputedStyle(hook('seed-card-answer')).backgroundColor : '' };", pick["ordered"])
