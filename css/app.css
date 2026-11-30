@@ -2848,6 +2848,9 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .find-btn svg, .find-lens svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .find-btn[aria-expanded="true"] { border-color: var(--ink-2); color: var(--ink); }
 body.phone .find-btn { display: none; }
+/* the button's room on a small laptop: at 1340 and under the header's own buttons stand 4 apart, not 8 (the row of views with Water
+   on keeps its room at 1280 in a stand-in typeface too) */
+@media (max-width: 1340px) { .top-actions { gap: var(--space-4); } }
 dialog.find { position: fixed; inset: 12vh 0 auto; margin: 0 auto; width: min(640px, calc(100vw - 32px)); max-height: 76vh; padding: 0; border: 0; color: var(--ink); overflow: hidden; display: none; flex-direction: column; }
 dialog.find[open] { display: flex; animation: find-in var(--speed-move) var(--ease); }
 dialog.find::backdrop { background: transparent; }
