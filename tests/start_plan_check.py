@@ -58,6 +58,13 @@ with sync_playwright() as pw:
         page.fill(hook("start-frostLast"), "2027-05-10"); page.fill(hook("start-frostFirst"), "2027-10-12"); page.fill(hook("start-year"), "2028"); page.wait_for_timeout(150)   # a year other than the one offered
         shown = page.evaluate("""() => [document.querySelector('[data-hook="start-frostLast"]').value, document.querySelector('[data-hook="start-frostFirst"]').value]""")
         check("the frosts are shown as days of the year typed", shown == ["2028-05-10", "2028-10-12"], shown)
+        # Feb 29 typed for a year that has one, the year changed to one that has not, and back: the day typed is not lost
+        page.fill(hook("start-frostLast"), "2028-02-29"); page.fill(hook("start-year"), "2027"); page.wait_for_timeout(120)
+        none = page.evaluate("""() => ({ v: document.querySelector('[data-hook="start-frostLast"]').value, go: document.querySelector('[data-hook="start-go"]').disabled, says: document.querySelector('[data-hook="start-says"]').textContent })""")
+        page.fill(hook("start-year"), "2028"); page.wait_for_timeout(120)
+        back = page.evaluate("""() => document.querySelector('[data-hook="start-frostLast"]').value""")
+        check("Feb 29 is a frost of 2028 and not of 2027, where it is refused in words; with the year back at 2028 the day typed is in its field again", none["v"] == "" and none["go"] is True and "A day of 2027" in none["says"] and back == "2028-02-29", [none, back])
+        page.fill(hook("start-frostLast"), "2028-05-10"); page.wait_for_timeout(120)
         worked = page.evaluate("() => { const L = LRFLibrary.defaults, FD = LRFFarmDates, d = FD.fromFrosts(LRFLibrary, '05-10', '10-12', 2028), day = md => new Date('2027-' + md + 'T12:00:00'), apart = (a, b) => Math.round((day(a) - day(b)) / 864e5);"
                                " return { dates: FD.KEYS.map(k => d[k]), cool: apart(d.firstCoolField, d.frostLast) === apart(L.firstCoolField || '04-15', L.frostLast), warm: apart(d.firstWarmField, d.frostLast) === apart(L.firstWarmField || '05-01', L.frostLast),"
                                " end: apart(d.lastOutdoorField, d.frostFirst) === apart(L.lastOutdoorField || '10-01', L.frostFirst), words: FD.KEYS.slice(2).map(k => FD.word(d[k])),"
@@ -105,10 +112,29 @@ with sync_playwright() as pw:
         got = held.evaluate(TRY)
         check("where the plan stored in this browser could not be opened, a new plan is not offered, starting one is refused, and what is stored is as it was", got["r"] is False and not got["offered"] and not got["asked"] and got["stored"] == "{not a plan" and held.evaluate("!!LRFApp.state.unreadable"), got)
         c3.close()
-        c4, synced = other("(() => { localStorage.setItem('lrf-next:sync', JSON.stringify({ url: 'http://127.0.0.1:9/', token: 'a made-up token', label: 'A device' })); })();", 900)
+        NOTE = "(() => { localStorage.setItem('lrf-next:sync', JSON.stringify({ url: 'http://127.0.0.1:9/', token: 'a made-up token', label: 'A device' })); })();"
+        c4, synced = other(NOTE, 900)
         got = synced.evaluate(TRY)
         check("on a device set up for Cloud sync a new plan is not offered and not started: its plan is to be fetched", synced.evaluate("LRFApp.syncInfo().configured") is True and got["r"] is False and not got["offered"] and got["sample"], got)
         c4.close()
+        # the same device once its cloud has said it holds no plan: there is nothing to fetch, and a plan can be started
+        c4b = browser.new_context(viewport={"width": WIDTH, "height": 900}, locale="en-US"); c4b.add_init_script(FAKE); c4b.add_init_script(NOTE)
+        empty = c4b.new_page(); empty.on("pageerror", lambda e: errors.append(str(e)[:300])); empty.set_default_timeout(20000); empty.route("**/data/**", lambda r: r.abort())
+        empty.route("http://127.0.0.1:9/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"plan": None, "files": {}})))
+        empty.goto(url); empty.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000)
+        try: empty.wait_for_function("LRFApp.syncInfo().status === 'empty'", timeout=8000)
+        except Exception: pass
+        empty.wait_for_timeout(300)
+        seen = empty.evaluate("({ status: LRFApp.syncInfo().status, can: LRFApp.canStartPlan(), offered: !document.getElementById('firstStart').hidden })")
+        check("where that device's cloud holds no plan there is nothing to fetch: a new plan is offered", seen["status"] == "empty" and seen["can"] and seen["offered"], seen)
+        c4b.close()
+        # a second window of the browser only shows the plan: nothing is started from it
+        c6 = browser.new_context(viewport={"width": WIDTH, "height": 900}, locale="en-US"); c6.add_init_script(FAKE)
+        w1 = c6.new_page(); w1.route("**/data/**", lambda r: r.abort()); w1.goto(url); w1.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); w1.wait_for_timeout(500)
+        w2 = c6.new_page(); w2.on("pageerror", lambda e: errors.append(str(e)[:300])); w2.route("**/data/**", lambda r: r.abort()); w2.goto(url); w2.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); w2.wait_for_timeout(900)
+        two = w2.evaluate("({ only: !!LRFApp.windowState(), can: LRFApp.canStartPlan(), offered: !document.getElementById('firstStart').hidden })")
+        check("in a second window of the browser, which only shows the plan, a new plan is not offered", two["only"] and not two["can"] and not two["offered"], two)
+        c6.close()
         page.set_viewport_size({"width": 390, "height": 800}); page.wait_for_timeout(400)
         c5, phone = other("void 0;"); phone.set_viewport_size({"width": 390, "height": 800}); phone.wait_for_timeout(500)
         small = phone.evaluate("({ phone: document.body.classList.contains('phone'), strip: !document.getElementById('firstRun').hidden, offered: !document.getElementById('firstStart').hidden })")

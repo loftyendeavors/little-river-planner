@@ -2798,6 +2798,15 @@
     try { if (saved && root.navigator && root.navigator.storage && root.navigator.storage.persist) root.navigator.storage.persist().catch(() => {}); } catch (_) { /* not offered here */ }
   }
 
+  /**
+   * Is this device set up for Cloud sync with a cloud that holds a plan, or that has not yet said? Before sync has started, the
+   * note it keeps in this browser answers (a service's address and its key are there); once it has, only a cloud it has found
+   * empty says no.
+   */
+  function cloudMayHoldPlan() {
+    if (sync) { const c = sync.info(); return !!c.configured && c.status !== 'empty'; }
+    try { const note = JSON.parse(root.localStorage.getItem('lrf-next:sync') || '{}') || {}; return !!(note.url && note.token); } catch (_) { return false; }
+  }
   /** What a new plan would be started with, or why it cannot be: { ok, farm, year, dates } or { ok: false, why, key }. */
   function startPlanCheck(input) {
     const farm = String((input && input.farm) || '').replace(/\s+/g, ' ').trim(), year = Number(input && input.year);
@@ -2819,8 +2828,8 @@
   async function startPlan(input) {
     if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a backup of it before starting another.');
     if (elsewhere()) return refuse(elsewhere());
-    // a device set up for Cloud sync has a plan to fetch, or will send what it holds: an empty plan is not started over that
-    if (sync && sync.info().configured) return refuse('This device is connected to Cloud sync. Get the plan from the cloud, or disconnect under Backup before starting a new one.');
+    // a device set up for Cloud sync has a plan to fetch: an empty plan is not started over that. Where the cloud holds none, there is nothing to fetch and the new plan is the first sent
+    if (cloudMayHoldPlan()) return refuse('This device is connected to Cloud sync. Get the plan from the cloud, or disconnect under Backup before starting a new one.');
     const start = startPlanCheck(input);
     if (!start.ok) return refuse(start.why);
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
@@ -2866,7 +2875,7 @@
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
     commit, undo, redo, lastChange, refuse, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
     auditSurvey, auditStudy, auditPreview, auditApply,
-    waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !(sync && sync.info().configured),
+    waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !cloudMayHoldPlan(),
     revise: assume, impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (store ? store.backend : 'memory'),
     yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
     saveTrays, removeTrays, trayRecords, useBundled, keepMine, exportBackup, importBackup, retrySave: () => { if (elsewhere()) { refuse(elsewhere()); return null; } if (state.unreadable) { toast('The plan stored in this browser could not be opened. The choices are at the top of the page.'); return null; } const f = folderInfo(); if (f.needsPermission) return reconnectFolder(); if (f.error && f.connected) return saveToFolder(); return store && store.retry(); },

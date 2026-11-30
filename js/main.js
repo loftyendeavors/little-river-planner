@@ -57,6 +57,8 @@
     const last = frost('frostLast', 'Last spring frost'), first = frost('frostFirst', 'First fall frost');
     const says = h('p', { role: 'status', dataset: { hook: 'start-says' } }), go = h('button.btn.primary', { type: 'submit', dataset: { hook: 'start-go' } }, 'Start the plan');
     const md = input => String(input.value || '').slice(5), read = () => ({ farm: name.value, year: year.valueAsNumber, frostLast: md(last), frostFirst: md(first) });
+    // the day typed for each frost, kept apart from its field: a field shown in a year that lacks the day (Feb 29) is empty until the year has it again
+    const typed = new Map([[last, md(last)], [first, md(first)]]);
     let running = false;
     const form = h('form', { method: 'dialog', novalidate: '' },
       h('label.fld', 'Farm name', name), h('label.fld', 'Year', year),
@@ -71,7 +73,8 @@
         : c.key === 'farm' && !touched ? '' : c.why;
     }
     // the frosts are days of the plan's year: when the year typed changes they are shown in it, so that Feb 29 is offered only by a year that has one
-    year.addEventListener('input', () => { const y = year.valueAsNumber; if (Number.isInteger(y) && y >= 2000 && y <= 2100) for (const el of [last, first]) { const d = md(el); if (d) el.value = `${y}-${d}`; } });
+    for (const el of [last, first]) el.addEventListener('input', () => typed.set(el, md(el)));
+    year.addEventListener('input', () => { const y = year.valueAsNumber; if (Number.isInteger(y) && y >= 2000 && y <= 2100) for (const el of [last, first]) { const d = typed.get(el); if (d) el.value = `${y}-${d}`; } });
     for (const el of [name, year, last, first]) el.addEventListener('input', draw);
     form.addEventListener('submit', async e => {   // Enter in a field, or the button
       e.preventDefault();
