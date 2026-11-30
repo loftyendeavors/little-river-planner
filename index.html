@@ -39,10 +39,10 @@
     <button type="button" class="btn wk-full" id="wkFull" title="The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit.">Full planner</button>
     <button type="button" class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
     <button type="button" class="icon-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
-    <button type="button" class="save-state" id="saveState" data-state="loading">Opening plan…</button>
-    <div class="menu">
-      <button type="button" class="btn" id="dataBtn" aria-haspopup="true" aria-expanded="false">Backup</button>
+    <div class="menu save-menu">
+      <button type="button" class="save-state" id="saveState" data-state="loading">Opening plan…</button><button type="button" class="save-open" id="dataBtn" aria-haspopup="true" aria-expanded="false" aria-label="Saving and backup">▾</button>
       <div class="menu-pop" id="dataMenu" hidden>
+        <div class="save-said" id="saveSaid" data-hook="save-said"></div>
         <button type="button" id="saveNowBtn"><b>Save now</b><small id="saveNowNote">Downloads a backup file</small></button>
         <div id="folderMenu"></div>
         <button type="button" id="syncBtn"><b>Cloud sync…</b><small id="syncNote">Keep a copy off this computer, for a second computer or a phone</small></button>

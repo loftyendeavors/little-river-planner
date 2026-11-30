@@ -128,7 +128,7 @@ def run_page(page):
     check("each row shows the first three crops its opening's panel offers, in the same order, with the same amount, revenue, days to spare and marks",
           not wrong and with_three > 20, {"wrong": wrong[:2], "rows": len(rows), "with three": with_three})
     empty_rows = [r for r in rows if not expect.get(r["id"])]
-    check("a row where nothing fits says so, and nothing about its length", empty_rows and all(r["nofit"] == "Nothing on your crop list fits here." for r in empty_rows), [len(empty_rows), {r["nofit"] for r in empty_rows}])
+    check("a row where nothing fits says so, and nothing about its length", empty_rows and all(r["nofit"] == "No crop fits here, on your crop list or in the library." for r in empty_rows), [len(empty_rows), {r["nofit"] for r in empty_rows}])
     check("each crop named in the list has its photograph", page.evaluate("[...document.querySelectorAll('[data-hook=\"openings-fit\"]')].every(f => !!f.querySelector('.thumb, img, canvas'))"))
     page.screenshot(path=str(shots / "openings-list.png"))
     # the same three, read from the opening's own panel on the page, for three openings

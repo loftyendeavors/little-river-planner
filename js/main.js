@@ -32,6 +32,8 @@
     $('undoBtn').title = App.state.undo.length ? `Undo: ${App.state.undo[App.state.undo.length - 1].label} (Ctrl+Z)` : 'Nothing to undo';
     $('seasonYear').textContent = App.planYear();
     const plan = App.state.plan, info = plan.lrfNext || {};
+    // the header names the farm whose plan is open (0.94 lets a plan be started for any farm); a plan with no name keeps the planner's own
+    document.querySelector('.brand-name').textContent = String((plan.settings && plan.settings.farm) || '').replace(/\s+/g, ' ').trim() || 'Little River';
     const waits = App.waiting().length;
     $('buildNote').textContent = BUILD_NOTE + `${plan.plantings.length} plantings${waits ? `, ${waits} more to place` : ''} · ${info.sample ? 'sample plan' : info.source === 'new' && info.startedAt ? `started here on ${String(info.startedAt).slice(0, 10)}` : info.from ? `loaded from ${info.from} on ${String(info.importedAt).slice(0, 10)}` : info.backup ? `started from your backup of ${String(info.backup).slice(0, 10)}` : ''} · ${info.lastExport ? `last backup downloaded ${String(info.lastExport).slice(0, 10)}` : 'no backup downloaded yet'}`;
   });
@@ -94,15 +96,16 @@
   $('firstUse').addEventListener('click', () => App.useShown());
   $('undoBtn').addEventListener('click', App.undo);
   $('redoBtn').addEventListener('click', App.redo);
-  // The save indicator is also the one-click manual save: with a plan folder it writes the file now; with trouble it retries; otherwise it opens the menu where a file can be had.
+  // The save indicator and ▾ are one control. With trouble its words say "click", and a click does it: it retries, or opens Cloud sync when
+  // the cloud wants a choice or the passphrase. Otherwise it opens the menu (what Backup opened), which says the status first.
   $('saveState').addEventListener('click', e => {
-    const f = App.folder(), failed = $('saveState').dataset.state === 'error';
-    // when it is the cloud that wants something (a choice between two plans, the passphrase), the click opens Cloud sync
+    const failed = $('saveState').dataset.state === 'error';
     if ($('saveState').dataset.ask === 'cloud') { root.LRFBackupUI.openSync(); return; }
     if (failed) { App.retrySave(); return; }
-    if (f.connected && !f.conflict) { App.saveNow(); return; }
-    e.stopPropagation(); $('dataMenu').hidden = false; $('dataBtn').setAttribute('aria-expanded', 'true');
+    e.stopPropagation(); $('dataMenu').hidden = !$('dataMenu').hidden; $('dataBtn').setAttribute('aria-expanded', String(!$('dataMenu').hidden));
   });
+  // the same act from inside the menu, for a keyboard that came in by ▾
+  $('saveSaid').addEventListener('click', e => { if (!e.target.closest('[data-save-act]')) return; $('dataMenu').hidden = true; $('dataBtn').setAttribute('aria-expanded', 'false'); if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync(); else App.retrySave(); });
 
   // Backup menu
   const menu = $('dataMenu'), menuButton = $('dataBtn');

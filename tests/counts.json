@@ -235,7 +235,7 @@
 
   "succession-spaces": 33,
 
-  "successions": 52,
+  "successions": 53,
 
   "swap": 32,
 
@@ -247,7 +247,7 @@
 
   "trycard": 59,
 
-  "typed-dates": 12,
+  "typed-dates": 16,
 
   "wide": 28,
 
@@ -265,6 +265,8 @@
   "map-views": 62,
 
   "mapgeo": 81,
+
+  "polish": 34,
 
   "r1 @1480": 66,
 
@@ -352,6 +354,8 @@
 
   "plain-site": 47,
 
+  "polish-site": 34,
+
   "r1-site": 66,
 
   "room-site": 35,
@@ -364,7 +368,7 @@
 
   "succession-spaces-site": 33,
 
-  "successions-site": 52,
+  "successions-site": 53,
 
   "swap-site": 32,
 
@@ -380,7 +384,7 @@
 
   "trycard-site": 59,
 
-  "typed-dates-site": 12,
+  "typed-dates-site": 16,
 
   "year-edge-site": 23
 
@@ -418,7 +422,7 @@
 
   "step5b-site @1480": 63,
 
-  "successions-site": 52,
+  "successions-site": 53,
 
   "trycard-site": 59
 
@@ -441,7 +445,7 @@
 
   "step5b-site dark": 63,
 
-  "successions-site @3440": 52,
+  "successions-site @3440": 53,
 
   "swap-site @3440": 32,
 

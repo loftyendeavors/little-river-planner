@@ -110,6 +110,8 @@ for n in "$@"; do
     map) WIDTHS=${WIDTHS:-1280,1480,1707,3440} python3 -I $REPO/tools/map_check.py $APP $S/map 2>&1 | tally map ;;
     map-views) WIDTHS=${WIDTHS:-1280,1707,3440} python3 -I $REPO/tools/map_views_check.py $APP $S/map-views 2>&1 | tally map-and-every-other-view ;;
     map-lenses) WIDTHS=${WIDTHS:-1280,1480,1707,3440} python3 -I $T/map_lenses_check.py $APP $S/map-lenses 2>&1 | tally map-lenses ;;
+    polish) python3 -I $T/polish_check.py $APP $S/polish 2>&1 | tally polish ;;   # the polish release (0.98): measured in the planner's own typefaces
+    polish-site) python3 -I $T/polish_check.py $SITE $S/polish-site $ZIP 2>&1 | tally polish-site ;;
     mapgeo) node $REPO/tools/mapgeo_test.cjs 2>&1 | tally map-geometry ;;
     offline) node $REPO/tools/build_offline.cjs $APP $FONTS $OFF "$LRF_LABEL" > $W/offline.out 2>&1 || echo "offline NO RESULT $(tail -2 $W/offline.out | cut -c1-300)"; tail -1 $W/offline.out | cut -c1-300 ;;
     ahead-off) python3 -I $T/ahead_check.py $OFF $S/ahead-off 2>&1 | tally ahead-offline ;;
