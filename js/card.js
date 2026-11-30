@@ -695,13 +695,17 @@
   function keyFigure(season) {
     const bar = document.getElementById('mapBar'), title = bar && bar.querySelector('.bar-title');
     if (!title) return;
-    let fig = bar.querySelector('.bar-fig');
-    if (!fig) { fig = h('span.bar-fig', { dataset: { hook: 'map-key-figure' }, hidden: true }); title.after(fig); }
+    // with the tick on, the figure stands under the key's title, so it takes as little of the key's width as the title itself (the
+    // groups of the key keep their room beside the docked card); off, the title stands alone, as on main
+    let head = title.parentElement.classList.contains('bar-head') ? title.parentElement : null, fig = bar.querySelector('.bar-fig');
+    if (!fig) fig = h('span.bar-fig', { dataset: { hook: 'map-key-figure' }, hidden: true });
     fig.hidden = !on;
-    if (!on) { fig.textContent = ''; return; }
+    if (!on) { if (head) { head.before(title); head.remove(); } fig.remove(); return; }
+    if (!head) { head = h('span.bar-head'); title.before(head); }
+    if (title.parentElement !== head || fig.parentElement !== head) head.append(title, fig);
     const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false && !e.isPool(b));
     fig.textContent = season ? plural(App.state.plan.plantings.length, 'planting')
-      : `${num(spaces.filter(b => e.cropsAt(b.id, App.state.date).length).length)} of ${plural(spaces.length, 'space')} planted`;
+      : `${num(spaces.filter(b => e.cropsAt(b.id, App.state.date).length).length)} of ${plural(spaces.length, 'space')}`;
     fig.title = season ? 'The plantings of the season' : `Growing spaces with something in the ground on ${day(App.state.date)}, of all of them`;
   }
 

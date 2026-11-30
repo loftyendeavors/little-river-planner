@@ -607,7 +607,7 @@ def run(pw):
     js(f"A.setDate(E.s2d('{pick['date']}')); return null;")
 
     # ══ the plan's figure, in the map's key (#130, scope 4) ══
-    kf = js("""const f = hook('map-key-figure'), sp = S.plan.beds.filter(b => b.active !== false && !eng.isPool(b)), day = { text: drawn(f) ? f.textContent : '', want: sp.filter(b => eng.cropsAt(b.id, S.date).length).length + ' of ' + sp.length + ' spaces planted' };
+    kf = js("""const f = hook('map-key-figure'), sp = S.plan.beds.filter(b => b.active !== false && !eng.isPool(b)), day = { text: drawn(f) ? f.textContent : '', want: sp.filter(b => eng.cropsAt(b.id, S.date).length).length + ' of ' + sp.length + ' spaces' };
       LRFMap.wholeSeason(true); const season = { text: drawn(f) ? f.textContent : '', want: S.plan.plantings.length + ' plantings' }; LRFMap.wholeSeason(false); return { day, season, title: document.querySelector('#mapBar .bar-title').textContent };""")
     check("the map's key carries the plan's figure: the spaces planted of all spaces on the planning date, and with Whole season the season's plantings",
           kf["day"]["text"] == kf["day"]["want"].replace(",", "") and kf["season"]["text"].replace(",", "") == kf["season"]["want"] and kf["title"] == "In the ground", kf)

@@ -3189,7 +3189,9 @@ body[data-card="on"] .stage { position: relative; }
 .lrf-card[data-kind="layout"] { padding: 0; gap: 0; }
 .lrf-card #layoutPanel { overflow: visible; }
 .lrf-card #layoutPanel > .insp-head { position: sticky; top: 0; z-index: 3; background: var(--raised); }
-.bar-fig { flex: none; font-size: var(--type-13); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bar-head { flex: none; display: grid; }
+.bar-head .bar-title { line-height: 15px; }
+.bar-fig { font-size: var(--type-13); font-weight: 600; line-height: 18px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .le-pill .le-figs { color: var(--ink); font-weight: 600; }
 .le-pill .help-btn { flex: none; }
 /* docked, the map is narrower and its tools reach further left: the scale stands under them, never over a tool (rule 3) */
