@@ -250,13 +250,14 @@ body.armed #map, body.armed #map * { cursor: crosshair; }
 /* ── the map's lenses, and the year in twelve maps (js/maplens.js) ──
    An amount is one hue, light to deep (DESIGN.md, colour): revenue in the Forecast table's own blue, so a figure of money reads
    the same on both pages; In use in the page's ink. Nothing is the lightest thing on its plate; the deepest step stops short of
-   the pure hue so a bed reads strong over the photo and is not candy. Grown for is two plain tones, neither of them a crop's. */
+   the pure hue so a bed reads strong over the photo and is not candy. Grown for is three plain tones apart in lightness (slate, stone, a grey between), none of them a crop's or a state's
+   green, amber or red; a crop that earns nothing is a neutral grey, off the blue scale. */
 :root {
-  --lens-empty: #fbfcfb; --lens-deep: #0f2c4f; --rev-idle: #d3dbe3;
+  --lens-empty: #fbfcfb; --lens-deep: #0f2c4f; --rev-idle: #b9b8b2;
   --rev-0: #fbfcfb; --rev-1: color-mix(in srgb, var(--hv-seq) 26%, #fff); --rev-2: color-mix(in srgb, var(--hv-seq) 46%, #fff);
   --rev-3: color-mix(in srgb, var(--hv-seq) 68%, #fff); --rev-4: var(--hv-seq); --rev-5: color-mix(in srgb, var(--hv-seq) 55%, var(--lens-deep));
   --use-0: #fbfcfb; --use-1: #d5ddd8; --use-2: #a9b8af; --use-3: #7b8f84; --use-4: #4f6559; --use-5: #263a30;
-  --for-sale: #5b7a69; --for-personal: #e8c98a; --for-both: #a9a47c;
+  --for-sale: #34424b; --for-personal: #d8cbae; --for-both: #8a959a;
 }
 .map-lens { position: absolute; top: 48px; right: 10px; display: flex; gap: var(--space-8); align-items: center; }
 .lens-label { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-2); text-shadow: 0 0 3px #fff, 0 0 6px #fff; white-space: nowrap; }
@@ -282,6 +283,7 @@ body:not([data-layout]) #map.lens-on .bed.lensed.sel .bed-edge { stroke: var(--f
 .lens-ramp { display: inline-flex; border-radius: var(--corner-4); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(19, 36, 28, 0.22); }
 .lens-step { display: inline-block; width: 18px; height: 12px; }
 .lens-scale > .lens-step { width: 12px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(19, 36, 28, 0.22); }
+.lens-scale > .lens-step.lens-dash { box-sizing: border-box; background: transparent; box-shadow: none; border: 1.5px dashed rgba(19, 36, 28, 0.7); margin-left: var(--space-8); }
 #mapLegend .help-btn { flex: none; width: 24px; height: 24px; font-size: var(--type-11); }
 /* the figure the colour stands for, on a space's card, in the side panel and in the map's hint */
 .lens-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-8) 0; font-size: var(--type-13); color: var(--ink-2); }

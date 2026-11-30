@@ -66,7 +66,7 @@ def run(page, width):
     page.goto(url)
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
     if BACKUP:
-        page.set_input_files('#fileImport', BACKUP)
+        page.set_input_files('#importFile', BACKUP)
         page.wait_for_timeout(2500)
     page.evaluate(HELPERS)
     page.evaluate('localStorage.removeItem("lrf.map.lens")')
@@ -110,6 +110,13 @@ def run(page, width):
     said = pick(planted['id'])
     want = js(f'`Revenue ${{T.money({planted["rev"]})}} · ${{T.cents({planted["rev"] / planted["cap"]})}} per bed-foot`')
     check('Revenue: a bed\'s card says its revenue and its revenue per bed-foot', said == want, {'said': said, 'want': want})
+    page.keyboard.press('Escape')
+    box = page.locator(f'#mapBeds [data-bed="{planted["id"]}"] .bed-base').bounding_box()
+    page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 3)
+    page.wait_for_timeout(500)
+    hint = js("(() => { const t = document.querySelector('[data-hook=lens-tip]'); return t && t.getClientRects().length ? t.textContent : null; })()")
+    panel = pick(planted['id'])
+    check('Revenue: the hover hint and the side panel say what the card says', hint == want and panel == want, {'hint': hint, 'panel': panel, 'want': want})
     page.keyboard.press('Escape')
     js(f"LRFMap.fitGarden(LRFApp.state.engine.bedOf({json.dumps(planted['id'])}).gardenId)")
     page.wait_for_timeout(700)
@@ -162,13 +169,13 @@ def run(page, width):
         const at = s => new Date(s + ' ' + y); return { from: +at(t[0]), to: +at(t[1]) }; })()""")
     mid = js(f"""(() => {{ const e = LRFApp.state.engine; for (const id of T.drawn()) {{ const h = T.held(id, new Date({window['from']}), new Date({window['to']})); if (h.n > 10 && h.n < h.days - 10) return {{ id, ...h }}; }} return null; }})()""")
     said = pick(mid['id'])
-    want = js(f"`In use ${{Math.round({mid['n']} / {mid['days']} * 100)}}% of the season · ${{{mid['days'] - mid['n']}}} days empty`")
+    want = js(f"`In use ${{Math.round({mid['n']} / {mid['days']} * 100)}}% of the season · ${{{mid['days'] - mid['n']}}} days free`")
     check('In use: a bed\'s share of the season is the days a crop stands in it', said == want, {'said': said, 'want': want})
     said = pick(empty)
     check('In use: an empty bed reads 0%', bool(said) and said.startswith('In use 0% of the season'), said)
     full = js(f"""(() => {{ for (const id of T.drawn()) {{ const h = T.held(id, new Date({window['from']}), new Date({window['to']})); if (h.n === h.days) return id; }} return null; }})()""")
     said = pick(full) if full else None
-    check('In use: a bed planted all season reads 100%', bool(said) and said.startswith('In use 100% of the season · 0 days empty'), said)
+    check('In use: a bed planted all season reads 100%', bool(said) and said.startswith('In use 100% of the season · 0 days free'), said)
     page.keyboard.press('Escape')
 
     # ── kept for the browser, and nowhere in the plan ──
@@ -224,6 +231,19 @@ def run(page, width):
     page.wait_for_timeout(400)
     months = page.locator('[data-hook=year-month]').count()
     check('the year opens at once: twelve small maps, one a month', months == 12 and ms < 700, {'months': months, 'ms': round(ms)})
+    # each month's revenue by the forecast's own share of each planting in the month, on the ground the map draws
+    mo = js("""(() => { const A = LRFApp, F = LRFForecast, m = F.kept(A.state.engine, { year: A.planYear() }), y = A.planYear(), drawn = new Set(T.drawn()), want = [];
+        for (let k = 0; k < 12; k++) { const i0 = m.index(new Date(y, k, 1)), i1 = m.index(new Date(y, k + 1, 0)); let n = 0;
+          for (const row of m.rows) for (const x of row.plantings) if (drawn.has(x.p.bedId)) n += F.share(x, i0, i1) * x.price; want.push(n); }
+        const said = [...document.querySelectorAll('[data-hook=year-month]')].map(el => el.querySelector('[data-hook=year-said]'));
+        const best = want.indexOf(Math.max(...want));
+        return { want, shown: said.map(e => +e.dataset.revenue), text: said.map(e => e.textContent), total: +document.querySelector('[data-hook=lens-total]').dataset.total,
+          head: document.querySelector('[data-hook=year-figs]').textContent, best: `${LRFUI.MONTHS[best]}, ${T.money(want[best])}`, money: want.map(T.money) }; })()""")
+    check('the year in Revenue: each month says the forecast\'s revenue for it, and the twelve add up to the map\'s',
+          all(abs(a - b) < 0.005 for a, b in zip(mo['shown'], mo['want'])) and abs(sum(mo['shown']) - mo['total']) < 0.01 and all(t.startswith(m_) for t, m_ in zip(mo['text'], mo['money'])),
+          {'shown': mo['shown'][4:8], 'want': mo['want'][4:8], 'sum': sum(mo['shown']), 'total': mo['total']})
+    check('the year in Revenue: its head says the projected revenue on the map and the best month',
+          js(f"T.money({mo['total']})") in mo['head'] and (mo['best'] + ' best month') in mo['head'], {'head': mo['head'], 'best': mo['best']})
     if width == 1707:
         page.screenshot(path=os.path.join(shots, 'year-revenue-1707.png'))
     keys = js("(() => { const e = LRFApp.state.engine, places = T.drawn().some(id => !e.isSoilBed(e.bedOf(id))); return { scales: document.querySelectorAll('#mapYear [data-hook=year-key] [data-hook=lens-scale]').length, places }; })()")
@@ -252,6 +272,17 @@ def run(page, width):
     page.wait_for_timeout(400)
     after = js('({ month: LRFApp.state.date.getMonth(), open: !!document.querySelector("[data-hook=year]") })')
     check('a press on a month closes the year and takes the map into that month', after['month'] == k and not after['open'], after)
+    # anything asked for outside the year closes it first, so what opens is there to see: Loose ends, and one of its lines
+    page.locator('[data-hook=year-open]').click()
+    page.wait_for_timeout(300)
+    page.locator('#settleBadge').click()
+    page.wait_for_timeout(300)
+    loose = js("({ open: !!document.querySelector('[data-hook=year]'), rows: [...document.querySelectorAll('[data-loose]')].filter(e => e.getClientRects().length).length })")
+    if loose['rows']:
+        page.locator('[data-loose]').first.click()
+        page.wait_for_timeout(300)
+    check('Loose ends, pressed while the year is open, closes the year and opens its list where it can be seen', not loose['open'] and loose['rows'] > 0, loose)
+    page.keyboard.press('Escape')
     # Escape closes the year and keeps what is picked
     pick(planted['id'])
     page.locator('[data-hook=year-open]').click()
@@ -274,7 +305,7 @@ def run(page, width):
     tones = js(f"""(() => {{ const at = k => getComputedStyle(document.querySelector('[data-hook=year-month][data-month="' + k + '"] [data-hook=year-bed][data-bed="{pair['id']}"]').firstChild).fill;
         return {{ first: at({pair['a']}), later: at({pair['b']}) }}; }})()""")
     check('the year in Grown for: each month shows whom the crop standing then is grown for',
-          tones['first'] == 'rgb(232, 201, 138)' and tones['later'] == 'rgb(91, 122, 105)', {**tones, **pair})
+          tones['first'] == 'rgb(216, 203, 174)' and tones['later'] == 'rgb(52, 66, 75)', {**tones, **pair})
     page.locator('[data-hook=year-done]').click()
     page.wait_for_timeout(200)
     page.keyboard.press('Control+z')
