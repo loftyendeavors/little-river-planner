@@ -672,6 +672,7 @@
       if (c && ui.scope === 'mine' && !root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), App.state.plan.settings.cropTypeList || {})) {
         ui.scope = 'all';
         for (const b of document.querySelectorAll('[data-as-scope]')) b.setAttribute('aria-pressed', String(b.dataset.asScope === 'all'));
+        UI.toast(`All crops shown: ${c.name} is not in the plan.`);   // the one answer, where it happened (rule 3)
       }
     }
     if (ui.mode === 'start' && crop) {

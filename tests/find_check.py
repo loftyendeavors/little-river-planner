@@ -77,7 +77,8 @@ HELP = """(() => {
       for (const b of P.beds) for (let d = new Date(y - 1, 0, 1); d <= new Date(y + 1, 11, 31); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1))
         for (const r of e.cropsAt(b.id, d)) { const o = out[r.planting.id] || (out[r.planting.id] = { first: +d, last: +d, months: [] }); o.last = +d; if (d.getFullYear() === y && !o.months.includes(d.getMonth())) o.months.push(d.getMonth()); }
       for (const [id, o] of Object.entries(out)) { const p = e.planting(id), b = e.bedOf(p.bedId), first = new Date(o.first), last = new Date(o.last), stays = o.last === +new Date(y + 1, 11, 31);
-        o.text = LRFApp.bedLabel(b) + ' · ' + (stays ? (first <= new Date(y, 0, 1) ? 'Stays planted' : 'From ' + LRFUI.day(first) + ' · stays planted') : LRFUI.span(first, last));
+        const dd = d => LRFUI.day(d) + (d.getFullYear() === y ? '' : ', ' + d.getFullYear());   // a day in another year says its year
+        o.text = LRFApp.bedLabel(b) + ' · ' + (stays ? (first <= new Date(y, 0, 1) ? 'Stays planted' : 'From ' + dd(first) + ' · stays planted') : dd(first) + ' – ' + dd(last));
         o.stays = stays; o.crop = p.cropId; o.variety = p.varietyId || ''; }
       return (window.__fd.kept = out); },
   };
@@ -118,6 +119,16 @@ def find(page, text):
         page.keyboard.press("Control+k")
         page.wait_for_timeout(120)
     page.fill(hook("find-box"), text)   # the rows are drawn in the box's own input event
+    return page.evaluate("__fd.rows()")
+
+
+def open_all(page, kind=None):
+    """Press each row that opens the rest of a group (of one kind, or of all), and give the rows."""
+    for _ in range(6):
+        sel = f'{hook("find-all")}[data-kind="{kind}"]' if kind else hook("find-all")
+        if not page.evaluate("s => !!document.querySelector(s)", sel):
+            break
+        page.click(sel)
     return page.evaluate("__fd.rows()")
 
 
@@ -256,6 +267,8 @@ def run_page(page):
           {"typed": prefix, "order": order, "first": first_variety})
     check("its three plantings lead the Plantings from the day in hand, each named by its bed and the days the Map shows it there, the variety under them, with its photograph",
           lead == want and all(r["pic"] and r["word"] == "Planting" for r in rows if r["id"] in {p["id"] for p in subject["plantings"]}), [lead, want])
+    check("the letters typed name the variety alone: its three plantings are listed and no other variety's (the word still typed starts a name, never “bed”)",
+          sorted(r["id"] for r in rows if r["group"] == "planting") == sorted(p["id"] for p in subject["plantings"]), [(r["name"], r["detail"]) for r in rows if r["group"] == "planting"][:6])
     mine = [r for r in rows if r["group"] == "planting"]
     check("in a planting's row the bed and the days lead, in the heavier weight; what it is stands under them in the lighter",
           bool(mine) and all(r["nameWeight"] > r["detailWeight"] for r in mine), [(r["name"], r["nameWeight"], r["detailWeight"]) for r in mine[:2]])
@@ -299,6 +312,14 @@ def run_page(page):
     page.keyboard.press("Backspace"); page.keyboard.press("Delete"); page.wait_for_timeout(300)
     kept = page.evaluate("id => ({ n: LRFApp.state.plan.plantings.length, there: !!LRFApp.state.engine.planting(id), undo: LRFApp.state.undo.length })", second)
     check("a Backspace or a Delete pressed straight after the jump removes nothing", kept["n"] == there["n"] and kept["there"] and kept["undo"] == undo0, [there["n"], kept])
+    # the moment passes: two seconds on, Delete removes the planting as it does anywhere, answered with Undo
+    page.wait_for_timeout(2000)
+    page.keyboard.press("Delete"); page.wait_for_timeout(400)
+    later = page.evaluate("""id => ({ n: LRFApp.state.plan.plantings.length, there: !!LRFApp.state.engine.planting(id),
+      said: [document.getElementById('toast'), ...document.querySelectorAll('[data-hook="card-said"]')].filter(e => e && e.offsetHeight > 0).map(e => e.textContent).join(' | ') })""", second)
+    page.evaluate("LRFApp.undo()"); page.wait_for_timeout(300)
+    check("two seconds after the jump the moment has passed: Delete removes the planting, answered with Undo, and Undo puts it back",
+          later["n"] == there["n"] - 1 and not later["there"] and "Undo" in later["said"] and page.evaluate("__fd.plan()") == plan0, later)
     # a planting not in its bed on the day in hand moves the day to one it is; one that is keeps the day
     page.evaluate("id => { const r = LRFApp.state.engine.calc(LRFApp.state.engine.planting(id)); LRFApp.setDate(LRFEngine.addDays(r.field, -40)); }", second)
     find(page, subject["name"])
@@ -497,11 +518,15 @@ def run_page(page):
         if not enter_on(page, "crop", c["id"], 120):
             missed.append((c["name"], "not listed"))
             continue
-        ok = page.evaluate("id => ({ v: LRFApp.state.view, s: __fd.seen(document.querySelector('#ahBody [data-crop=\"' + id + '\"]')) })", c["id"])
+        ok = page.evaluate("id => ({ v: LRFApp.state.view, s: __fd.seen(document.querySelector('#ahBody [data-crop=\"' + id + '\"]')), said: (t => t && t.classList.contains('show') ? t.textContent : '')(document.getElementById('toast')) })", c["id"])
+        # a crop not in the plan opens "All crops": said once, where it happened (rule 3)
+        if not c["n"] and not ("All crops" in ok["said"] and c["name"] in ok["said"]):
+            missed.append((c["name"], "not said", ok["said"]))
+        page.evaluate("document.getElementById('toast').classList.remove('show')")
         if not (ok["v"] == "assume" and ok["s"]):
             missed.append((c["name"], c["n"], ok))
     page.screenshot(path=str(shots / "find-crop-not-in-plan.png"))
-    check("a crop opens its row on the Assumptions list in sight, “My crops” on before each: three not in the plan and three in it",
+    check("a crop opens its row on the Assumptions list in sight, “My crops” on before each: three not in the plan (each saying the list now shows all crops) and three in it",
           not missed and len([c for c in crops if not c["n"]]) == 3 and len([c for c in crops if c["n"]]) == 3, {"missed": missed[:6], "crops": [c["name"] for c in crops]})
 
     # ── it only looks ──
@@ -545,13 +570,18 @@ def run_page(page):
         theirs = {pid for pid, o in shown.items() if o["crop"] == k["id"]}
         for m in range(12):
             want_m = {pid for pid in theirs if m in shown[pid]["months"]}
-            rows = find(page, f"{k['name']} {MONTHS[m]}")
-            got = {r["id"] for r in rows if r["group"] == "planting"}
-            more = next((int(g["more"].split(" ")[0].replace(",", "")) for g in page.evaluate("__fd.groups()") if g["kind"] == "planting" and g["more"]), 0)
-            if not (got <= want_m and len(got) + more == len(want_m)):
-                month_wrong.append((k["name"], MONTHS[m], len(got), more, len(want_m), sorted(got - want_m)[:2]))
+            find(page, f"{k['name']} {MONTHS[m]}")
+            got = {r["id"] for r in open_all(page, "planting") if r["group"] == "planting"}
+            if got != want_m:
+                month_wrong.append((k["name"], MONTHS[m], len(got), len(want_m), sorted(got ^ want_m)[:2]))
     page.keyboard.press("Escape")
-    check("a crop with a month lists exactly that crop's plantings the Map shows that month, for a crop of each kind of space (bed, tower, bench, containers, stand)",
+    # a group cut short ends in the row that opens the rest: never "type more" where nothing more can be typed (review of #128)
+    find(page, f"{kinds[0]['name']} {MONTHS[5]}")
+    cut = page.evaluate("__fd.groups()")
+    check("a group cut short ends in a row that opens the rest, and nothing says to type more",
+          any(g["all"] for g in cut) and all(g["all"] or g["n"] <= 8 for g in cut) and not page.evaluate("!!document.querySelector('[data-hook=\"find-more\"]') || /type more/i.test(document.querySelector('[data-hook=\"find-list\"]').textContent)"), cut)
+    page.keyboard.press("Escape")
+    check("a crop with a month lists exactly that crop's plantings the Map shows that month (the rest opened by its row), for a crop of each kind of space (bed, tower, bench, containers, stand)",
           not month_wrong and {"bed", "tower", "bench"} <= {k["kind"] for k in kinds} and any(k["kind"].endswith("stand") for k in kinds), {"wrong": month_wrong[:6], "kinds": [k["kind"] for k in kinds]})
 
     # ── a variety or a crop named: all of its plantings ──
@@ -614,6 +644,10 @@ def run_page(page):
     rows = find(page, tw["q"]) if tw else []
     check("a garden's name and a tower's number, a single letter among them (“Tower Line A 3”), list that tower alone, no other garden's",
           bool(tw) and [r["id"] for r in rows if r["group"] == "bed"] == [tw["id"]] and all(r["name"].startswith(tw["garden"] + " ") for r in rows if r["group"] == "planting"), [tw, [(r["group"], r["name"]) for r in rows][:6]])
+    qc = page.evaluate("(() => { const e = LRFApp.state.engine; const c = e.crops().find(c => /^[A-Za-z]+$/.test(c.name) && LRFApp.state.plan.plantings.some(p => p.cropId === c.id)); return c && { id: c.id, q: 'where is a ' + c.name.toLowerCase().replace(/s$/, '') }; })()")
+    asked = find(page, qc["q"]) if qc else []
+    check("a question that holds a letter some name holds (“where is a carrot”, with House A on the farm) still finds: the letter is passed over where taking it as a name finds nothing",
+          bool(qc) and page.evaluate("LRFApp.state.plan.beds.some(b => / a$/i.test(LRFApp.bedLabel(b).split(' · ')[0]))") and any(r["kind"] == "crop" and r["id"] == qc["id"] for r in asked), [qc, [(r["kind"], r["name"]) for r in asked][:4]])
     counts = {}
     for q in ("in", "beds", "plantings", "spaces"):
         # a bed is found by "bed", which is what it is; the others hold the word only in a count of their detail
@@ -621,7 +655,7 @@ def run_page(page):
     check("the counts in a row's detail are not matched: “in”, “beds”, “plantings” and “spaces” find nothing by them", not any(counts.values()), counts)
     rows = find(page, "s")
     gs = page.evaluate("__fd.groups()")
-    check("a single letter lists a few of each kind and counts the rest, no group longer than a screenful", len(rows) <= 40 and any(g["more"] for g in gs) and all(g["n"] <= 8 for g in gs), gs)
+    check("a single letter lists a few of each kind, each group cut short ending in the row that opens the rest", len(rows) <= 40 and any(g["all"] for g in gs) and all(g["n"] <= 8 for g in gs), gs)
     check("a single letter starts a word of the name of every row it lists (a planting's: what it is)",
           bool(rows) and all(any(w.startswith("s") for w in fold(r["detail"] if r["kind"] == "planting" else r["name"]).replace("·", " ").split()) for r in rows), [r["name"] for r in rows][:6])
     page.keyboard.press("Escape")
@@ -692,6 +726,33 @@ def run_header(context):
     page.close()
 
 
+def run_standin(context):
+    """The row of views in whatever typeface stands in for the planner's own (the app folder asks the network for them): at 1280 and
+    1340, Water off and on, it fits with the find button beside it (review of #128)."""
+    page = context.new_page()
+    page.route("https://fonts.googleapis.com/**", lambda route: route.abort())
+    page.route("https://fonts.gstatic.com/**", lambda route: route.abort())
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    out = {}
+    for water in ("0", "1"):
+        page.goto(url)
+        page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        page.evaluate("w => localStorage.setItem('lrf.water', w)", water)
+        page.reload()
+        page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        page.wait_for_function("!document.getElementById('settleBadge').hidden && /^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
+        for w in (1280, 1340):
+            page.set_viewport_size({"width": w, "height": 840})
+            page.wait_for_timeout(200)
+            out[f"{w} water {'on' if water == '1' else 'off'}"] = page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), f = document.querySelector('[data-hook="find-open"]').getBoundingClientRect();
+              const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
+              return { tabs: tabs.length, over: nav.scrollWidth - nav.clientWidth, fits: nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && f.left >= box.right && f.right <= innerWidth }; }""")
+    page.screenshot(path=str(shots / "find-header-standin-1340.png"), clip={"x": 0, "y": 0, "width": 1340, "height": 64})
+    check("in a stand-in typeface the row of views fits beside the find button at 1280 and 1340, Water off and on",
+          len(out) == 4 and all(v["fits"] for v in out.values()) and {v["tabs"] for v in out.values()} == {8, 9}, out)
+    page.close()
+
+
 def run():
     chrome = os.environ.get("CHROME", "/usr/bin/google-chrome")
     with sync_playwright() as pw:
@@ -700,6 +761,8 @@ def run():
             run_page(context.new_page())
         with browser.new_context(viewport={"width": 1281, "height": 840}) as context:
             run_header(context)
+        with browser.new_context(viewport={"width": 1280, "height": 840}) as context:
+            run_standin(context)
         browser.close()
 
 

@@ -20,7 +20,7 @@
   const fold = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const wordsOf = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
   // a question typed whole still finds: these words need not match, unless a name on the farm holds them ("Tower Line A")
-  const PASS = ['where', 'which', 'what', 'is', 'are', 'the', 'a', 'an', 'in', 'on', 'of', 'at', 'to', 'have', 'has', 'with', 'take', 'me', 'show', 'find', 'my', 'and'];
+  const PASS = ['where', 'which', 'what', 'is', 'are', 'there', 'any', 'the', 'a', 'an', 'in', 'on', 'of', 'at', 'to', 'have', 'has', 'with', 'take', 'me', 'show', 'find', 'my', 'and'];
   const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   // the kinds in the order a tie between groups is settled in; a variety stands above its plantings
   const KINDS = [
@@ -29,7 +29,7 @@
   ];
   const ORDER = Object.fromEntries(KINDS.map((k, i) => [k[0], i]));
   const SHOWN = { view: 6, garden: 4, bed: 6, crop: 4, variety: 6, planting: 8, supplier: 3 };   // a group's first rows; the rest are counted
-  const ALL = 40;      // the plantings of a variety or a crop named: all of them, the first 40 and a row that opens the rest
+  const ALL = 40;      // the plantings of a variety or a crop named: the first 40, and the row that opens the rest
   const RECENT = 5;
   // the words a view is also found by: what a grower calls what is on it
   const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
@@ -37,13 +37,13 @@
 
   let index = null, names = new Set();   // [thing], and every word of a name or a place on the farm
   let card = null, box = null, list = null, none = null, status = null;
-  let rows = [], at = -1, from = null, recent = [], opened = { kind: '', all: false }, guard = null;
+  let rows = [], at = -1, from = null, recent = [], opened = new Set(), guard = null;
   const timing = { open: 0, last: 0, built: 0 };
 
   // ── the index ──
   /** A thing: what it is called (`what`, matched first), where it is (`where`, matched after), and what its row shows. */
   function thing(kind, id, what, where, show) {
-    return { kind, id, name: show.name || what, detail: show.detail || '', word: show.word || KINDS[ORDER[kind]][2], nameWords: [...new Set(wordsOf(what))], words: [...new Set(where.flatMap(wordsOf))],
+    return { kind, id, name: show.name || what, detail: show.detail || '', word: show.word || KINDS[ORDER[kind]][2], nameWords: [...new Set(wordsOf(what))], words: [...new Set(where.flatMap(wordsOf))], kinds: (show.kinds || []).map(fold),
       months: show.months || null, folded: fold(what).trim(), thumb: show.thumb || null, go: show.go, rank: show.rank || 0, date: show.date || 0, span: show.span || null, owner: show.owner || '' };
   }
   /** The views as the header names them, Water only while its tab is shown; and Openings, which is a list over the Timeline. */
@@ -84,7 +84,7 @@
       if (!g) continue;
       const kind = { bed: 'Bed', tower: 'Tower', bench: 'Bench', containers: 'Containers' }[eng.spaceKind(b)] || 'Bed', n = bedCount.get(b.id) || 0, bench = benchOf(eng, b);
       const size = eng.isSoilBed(b) ? `${num(b.w, 2)} × ${num(b.l, 2)} ft` : `${num(eng.capOf(b))} ${eng.capUnit(b)}`;
-      out.push(thing('bed', b.id, `${App.bedLabel(b)} ${kind}`, ['bed'], { name: App.bedLabel(b), detail: `${size} · ${n ? plantings(n) : 'nothing planted'}${bench ? ' · in the Nursery' : ''}`, word: kind,
+      out.push(thing('bed', b.id, App.bedLabel(b), [], { kinds: [kind, 'bed'], name: App.bedLabel(b), detail: `${size} · ${n ? plantings(n) : 'nothing planted'}${bench ? ' · in the Nursery' : ''}`, word: kind,
         thumb: { letter: String(b.bed), bed: true }, go: () => (bench ? goNursery(null) : goBed(b.id)), rank: -n }));
     }
     // crops: those in the plan or with varieties first; the rest of the library after
@@ -109,8 +109,9 @@
       const span = spanOf(eng, p, r), c = eng.crop(p.cropId), v = p.varietyId ? eng.variety(p.varietyId) : null, bench = benchOf(eng, b), stays = span.through === Infinity;
       const months = new Set(), a = span.from < lo ? lo : span.from, z = stays || span.through > hi ? hi : span.through;
       for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d <= z; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.add(MONTHS[d.getMonth()]);
-      const when = stays ? (span.from <= lo ? 'Stays planted' : `From ${day(span.from)} · stays planted`) : UI.span(span.from, span.through);
-      out.push(thing('planting', p.id, App.cropLabel(p), [App.bedLabel(b), c ? c.name : '', v ? v.name : '', 'bed'], { name: `${App.bedLabel(b)} · ${when}`, detail: App.cropLabel(p),
+      const dated = d => (d.getFullYear() === year ? day(d) : `${day(d)}, ${d.getFullYear()}`);   // a day in another year says its year
+      const when = stays ? (span.from <= lo ? 'Stays planted' : `From ${dated(span.from)} · stays planted`) : `${dated(span.from)} – ${dated(span.through)}`;
+      out.push(thing('planting', p.id, App.cropLabel(p), [App.bedLabel(b), c ? c.name : '', v ? v.name : ''], { kinds: ['bed'], name: `${App.bedLabel(b)} · ${when}`, detail: App.cropLabel(p),
         months: [...months], thumb: { varietyId: p.varietyId || '', cropId: p.cropId, color: c ? eng.cropColor(c) : '' }, go: () => (bench ? goNursery(p) : goPlanting(p.id)), date: +span.from || 0, span,
         owner: [p.varietyId ? 'variety ' + p.varietyId : '', 'crop ' + p.cropId].join('|') }));
     }
@@ -141,13 +142,23 @@
       for (const w of t.nameWords) { if (w === f) return 4; if (!whole && w.startsWith(f)) best = Math.max(best, 3); }
       if (best < 2 && !alone) for (const w of t.words) { if (w === f) { best = 2; break; } if (!whole && w.startsWith(f)) best = Math.max(best, 1); }
       if (!best && t.months && f.length >= 3) for (const m of t.months) if (m.startsWith(f)) { best = 1; break; }
+      // what kind of place it is ("bed", "tower"): a whole word only, never the start of the word still being typed ("Amber B")
+      if (!best && t.kinds.includes(f)) best = 2;
     }
     return best;
   }
+  /** A question word ("where", "is", "a") is part of the question unless a name on the farm holds it ("Tower Line A"). Then the
+   *  words are tried with it as part of a name first; where that finds nothing it is passed over as well: Find never says nothing
+   *  matches where leaving the question words out would find something (review of #128). */
   function match(query, things) {
-    const words = wordsOf(query), alone = words.length === 1 && words[0].length === 1;
+    const words = wordsOf(query);
     if (!words.length) return [];
-    const loose = words.filter(w => PASS.includes(w) && !names.has(w)), must = words.length > loose.length ? words.filter(w => !loose.includes(w)) : words;
+    const loose = words.filter(w => PASS.includes(w) && !names.has(w)), held = words.filter(w => PASS.includes(w) && names.has(w));
+    const first = matchWith(query, words, things, loose);
+    return first.length || !held.length ? first : matchWith(query, words, things, [...loose, ...held]);
+  }
+  function matchWith(query, words, things, loose) {
+    const alone = words.length === 1 && words[0].length === 1, must = words.length > loose.length ? words.filter(w => !loose.includes(w)) : words;
     const whole = fold(query).trim(), out = [];
     for (const t of things) {
       let s = 0, named = true;
@@ -183,15 +194,17 @@
     const named = namedOf(hits), owner = named ? named.kind + ' ' + named.id : '';
     const by = new Map();
     for (const x of hits) { if (!by.has(x.t.kind)) by.set(x.t.kind, []); by.get(x.t.kind).push(x); }
-    const groups = [...by.entries()].map(([kind, xs]) => {
+    const groups = [...by.entries()].filter(([kind, xs]) => xs.length && !(owner && kind === 'planting' && !xs.some(x => x.t.owner.split('|').includes(owner)))).map(([kind, xs]) => {
       let limit = SHOWN[kind];
       if (kind === 'planting') {
         const mine = x => (owner && x.t.owner.split('|').includes(owner) ? 0 : 1);
-        xs.sort((a, b) => mine(a) - mine(b) || (owner ? 0 : b.s - a.s) || fromToday(a.t, b.t));
-        if (owner) limit = opened.kind === owner && opened.all ? Infinity : ALL;
+        if (owner) xs = xs.filter(x => mine(x) === 0);   // a variety or a crop named: its plantings, and no others
+        xs.sort((a, b) => (owner ? 0 : b.s - a.s) || fromToday(a.t, b.t));
+        if (owner) limit = ALL;
       } else xs.sort((a, b) => b.s - a.s || a.t.rank - b.t.rank || a.t.date - b.t.date || a.t.name.localeCompare(b.t.name));
+      if (opened.has(kind)) limit = Infinity;
       const shown = xs.slice(0, limit).map(x => x.t), more = Math.max(0, xs.length - shown.length);
-      return { kind, label: KINDS[ORDER[kind]][1], items: shown, more, open: kind === 'planting' && owner && more ? owner : '', best: xs[0].s };
+      return { kind, label: KINDS[ORDER[kind]][1], items: shown, more, best: xs[0].s };
     });
     return groups.sort((a, b) => b.best - a.best || ORDER[a.kind] - ORDER[b.kind]);
   }
@@ -268,7 +281,7 @@
       list, none,
       h('div.find-foot', { 'aria-hidden': 'true' }, h('span', h('kbd', '↑'), h('kbd', '↓'), ' move'), h('span', h('kbd', '↵'), ' go'), h('span', h('kbd', 'Esc'), ' close')),
       status);
-    box.addEventListener('input', () => { opened = { kind: '', all: false }; draw(); });
+    box.addEventListener('input', () => { opened = new Set(); draw(); });
     box.addEventListener('keydown', onKey);
     card.addEventListener('cancel', e => { e.preventDefault(); close(true); });
     // a press outside the card (on its backdrop) closes it, as Esc does
@@ -305,11 +318,11 @@
           h('span.row-word', { dataset: { hook: 'find-word' } }, t.word));
       });
       let more = null;
-      if (g.more && g.open) {   // the rest of a named variety's or crop's plantings: a row of its own, opened in place
-        const i = rows.push({ kind: 'more', id: g.open, go: () => { opened = { kind: g.open, all: true }; const keep = at; draw(); hand(keep, true); } }) - 1;
-        more = h('div.row.find-row.find-all', { id: 'findO' + i, role: 'option', 'aria-selected': 'false', dataset: { hook: 'find-all', at: i } },
-          h('span.find-pic'), h('span.find-text', h('span.row-name', `${num(g.more)} more ${g.label.toLowerCase()}`)), h('span.row-word', 'Show'));
-      } else if (g.more) more = h('p.find-more', { dataset: { hook: 'find-more' } }, `${num(g.more)} more ${(g.more === 1 ? KINDS[ORDER[g.kind]][2] : g.label).toLowerCase()}: type more to narrow`);
+      if (g.more) {   // the rest of a group: a row of its own, opened in place (review of #128: never "type more" where nothing more can be typed)
+        const i = rows.push({ kind: 'more', id: g.kind, go: () => { opened.add(g.kind); const keep = at; draw(); hand(keep, true); } }) - 1;
+        more = h('div.row.find-row.find-all', { id: 'findO' + i, role: 'option', 'aria-selected': 'false', dataset: { hook: 'find-all', at: i, kind: g.kind } },
+          h('span.find-pic'), h('span.find-text', h('span.row-name', `${num(g.more)} more ${(g.more === 1 ? KINDS[ORDER[g.kind]][2] : g.label).toLowerCase()}`)), h('span.row-word', 'Show'));
+      }
       parts.push(h('div.find-group', { role: 'group', 'aria-labelledby': 'findG' + gi, dataset: { hook: 'find-group', kind: g.kind } }, head, items, more));
     });
     list.replaceChildren(...parts);
@@ -352,13 +365,18 @@
     t.go();
     settle();
   }
-  /** After a jump the keyboard goes to what was opened (the card of what is picked), and a Backspace or Delete typed straight after
-   *  (as if still correcting what was typed) removes nothing: it is passed over until another key or the pointer is used. */
+  /** After a jump the keyboard goes to what was opened (the card of what is picked). Where a planting is picked, a Backspace or
+   *  Delete typed in the moment after (a slip of the typing just done) removes nothing; the moment ends after a second and a half,
+   *  or at another key or the pointer. */
+  const GUARD = 1500;   // the moment after a jump in which a Backspace or Delete is taken for a slip of the typing just done
   function settle() {
     const held = document.querySelector('.lrf-card');
     if (held && App.state.sel && ['map', 'timeline'].includes(App.state.view)) { if (!held.hasAttribute('tabindex')) held.tabIndex = -1; held.focus({ preventScroll: true }); }
     if (guard) guard();
-    const lift = () => { root.removeEventListener('keydown', key, true); root.removeEventListener('pointerdown', lift, true); guard = null; };
+    if (!App.state.sel || App.state.sel.type !== 'planting') return;   // only a planting picked can be removed by those keys
+    let timer = 0;
+    const lift = () => { clearTimeout(timer); root.removeEventListener('keydown', key, true); root.removeEventListener('pointerdown', lift, true); guard = null; };
+    timer = setTimeout(lift, GUARD);
     const key = e => {
       if (e.key !== 'Backspace' && e.key !== 'Delete') { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) lift(); return; }
       if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
@@ -379,7 +397,7 @@
     if (!card) make();
     from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     box.value = '';
-    opened = { kind: '', all: false };
+    opened = new Set();
     card.showModal();
     root.addEventListener('keydown', escape, true);
     draw();   // the views and what was picked lately: no index is needed for them
