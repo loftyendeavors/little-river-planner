@@ -98,7 +98,7 @@ PAGE += [
  ("#130: the card says another thing to settle than the list", PN, "      items.push({ beds: [g.bed.id], bed: g.bed, date: g.from, planting: g.late.id,\n        says: Number.isFinite(until)", "      items.push({ beds: [g.bed.id], bed: g.bed, date: g.from, planting: g.late.id,\n        says: !Number.isFinite(until)"),
  ("#130: no bed is ringed on the map while it is walked", CD, "    if (!walking || !on) return false;", "    return false;"),
  ("#130: › does nothing", CD, "dataset: { hook: 'card-settle-next' }, onclick: () => walk(at + 1) }, '›')", "dataset: { hook: 'card-settle-next' }, onclick: () => {} }, '›')"),
- ("#130: a mend leaves the card where it was", CD, "    walk(at < items.length ? at : 0, keep);", "    void keep;"),
+ ("#130: a mend leaves the card where it was", CD, "    walk(at < items.length ? at : 0);", "    void items;"),
  ("#130: × leaves the rings on the map", CD, "      if (!sel && !(root.LRFMapEdit && root.LRFMapEdit.on())) endWalk();", "      void 0;"),
  ("#130: the map's key carries no figure", CD, "    fig.hidden = !on;", "    fig.hidden = true;"),
  ("#130: the key counts the live trays among the spaces", CD, "const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false && !e.isPool(b));", "const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false);"),

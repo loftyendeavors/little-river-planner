@@ -37,9 +37,9 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, $ = id => document.getElem
 def run_js(page, body, arg=None):
     return page.evaluate("(arg) => { %s %s }" % (PRE, body), arg)
 def press(page, selector, ms=300, button="left"):
-    """A thing a fault has taken away is not pressed: the named line after it fails, and the check goes on."""
+    """A thing a fault has taken away (or left greyed) is not pressed: the named line after it fails, and the check goes on."""
     hit = page.locator(selector)
-    if not hit.count() or not hit.first.is_visible(): return False
+    if not hit.count() or not hit.first.is_visible() or not hit.first.is_enabled(): return False   # a button a fault has left greyed is not pressed either
     hit.first.click(timeout=3000, button=button); page.wait_for_timeout(ms); return True
 
 def run(pw):
