@@ -5,7 +5,11 @@
  * focus back to where it was. It only looks: it writes no field of the plan and adds no step to Undo. Each result is opened by a
  * function its own page already has (a view, a pick on the Map, the Assumptions list at a crop, Seeds at a variety).
  *
- * The index is built when Find first opens and dropped whenever the plan changes. What was picked lately is held in memory only.
+ * A planting's days are the days the Map shows it in its bed (the engine's occupancyFrom and shownThrough, the rule cropsAt keeps),
+ * so its dates, the months it is found by and the day it is shown on agree with the Map and the Timeline's bar.
+ *
+ * The index is built when the browser is next idle after the plan changes (or at once, if Find needs it first), and dropped whenever
+ * the plan changes. What was picked lately is held in memory only.
  */
 (function (root) {
   'use strict';
@@ -15,8 +19,8 @@
   // ── words, folded: case and accents set aside; every typed word must start some word of the thing, in any order ──
   const fold = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const wordsOf = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
-  // a question typed whole still finds: among other words, these need not match anything (and count where they do)
-  const PASS = new Set(['where', 'which', 'what', 'is', 'are', 'the', 'a', 'an', 'in', 'on', 'of', 'at', 'to', 'have', 'has', 'with', 'take', 'me', 'show', 'find', 'go', 'my', 'and']);
+  // a question typed whole still finds: these words need not match, unless a name on the farm holds them ("Tower Line A")
+  const PASS = ['where', 'which', 'what', 'is', 'are', 'the', 'a', 'an', 'in', 'on', 'of', 'at', 'to', 'have', 'has', 'with', 'take', 'me', 'show', 'find', 'my', 'and'];
   const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   // the kinds in the order a tie between groups is settled in; a variety stands above its plantings
   const KINDS = [
@@ -25,42 +29,47 @@
   ];
   const ORDER = Object.fromEntries(KINDS.map((k, i) => [k[0], i]));
   const SHOWN = { view: 6, garden: 4, bed: 6, crop: 4, variety: 6, planting: 8, supplier: 3 };   // a group's first rows; the rest are counted
+  const ALL = 40;      // the plantings of a variety or a crop named: all of them, the first 40 and a row that opens the rest
   const RECENT = 5;
+  // the words a view is also found by: what a grower calls what is on it
+  const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
+    ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['days', 'yield', 'figures']]];
 
-  let index = null;     // [{ kind, id, name, detail, word, nameWords, words, months, thumb, go }]
+  let index = null, names = new Set();   // [thing], and every word of a name or a place on the farm
   let card = null, box = null, list = null, none = null, status = null;
-  let rows = [], at = -1, from = null, recent = [], timing = { open: 0, last: 0 };
+  let rows = [], at = -1, from = null, recent = [], opened = { kind: '', all: false }, guard = null;
+  const timing = { open: 0, last: 0, built: 0 };
 
   // ── the index ──
-  const VIEWS = [['map'], ['timeline'], ['succession'], ['harvest'], ['sow'], ['trays'], ['water'], ['seeds'], ['assume']];
+  /** A thing: what it is called (`what`, matched first), where it is (`where`, matched after), and what its row shows. */
+  function thing(kind, id, what, where, show) {
+    return { kind, id, name: show.name || what, detail: show.detail || '', word: show.word || KINDS[ORDER[kind]][2], nameWords: [...new Set(wordsOf(what))], words: [...new Set(where.flatMap(wordsOf))],
+      months: show.months || null, folded: fold(what).trim(), thumb: show.thumb || null, go: show.go, rank: show.rank || 0, date: show.date || 0, span: show.span || null, owner: show.owner || '' };
+  }
   /** The views as the header names them, Water only while its tab is shown; and Openings, which is a list over the Timeline. */
   function views() {
     const out = [];
-    for (const [id] of VIEWS) {
+    for (const [id, also] of VIEWS) {
       const tab = document.querySelector(`[data-view-btn="${id}"]`);
       if (!tab || tab.hidden) continue;
-      out.push(thing('view', 'view:' + id, tab.textContent.trim(), tab.title || '', { go: () => App.setView(id) }));
+      out.push(thing('view', 'view:' + id, tab.textContent.trim(), also, { detail: tab.title || '', thumb: { glyph: true }, go: () => App.setView(id) }));
     }
-    if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', 'Every open stretch of bed where something on your crop list fits', { go: () => { if (App.state.view !== 'timeline') App.setView('timeline'); root.LRFOpenings.open({ cropId: '' }); } }));
+    if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed where something on your crop list fits', thumb: { glyph: true },
+      go: () => { if (App.state.view !== 'timeline') App.setView('timeline'); root.LRFOpenings.open({ cropId: '' }); } }));
     return out;
   }
-  function thing(kind, id, name, detail, more) {
-    const words = more.words || [];
-    // a planting's dates are not words to match: "14" is Bed 14, not the 14th of a month (its months are matched apart)
-    const said = more.dates ? '' : detail;
-    return { kind, id, name, detail, word: more.word || KINDS[ORDER[kind]][2], nameWords: [...wordsOf(name), ...(more.named || []).flatMap(wordsOf)], words: [...new Set([...wordsOf(said), ...words.flatMap(wordsOf)])], months: more.months || null, folded: fold(name).trim(), thumb: more.thumb || null, go: more.go, rank: more.rank || 0, date: more.date || 0 };
-  }
-  /** The last day a planting is in its bed, as its bar on the Timeline ends. */
-  const lastDay = (p, r) => (r.actualClear && E.validDate(r.actualClear) ? r.actualClear : r.last);
+  /** The days the Map shows a planting in its bed: from its first, through its last (Infinity: it stays planted). */
+  const spanOf = (eng, p, r) => ({ from: eng.occupancyFrom(p, r), through: eng.shownThrough(p, r) });
+  const benchOf = (eng, b) => eng.spaceKind(b) === 'bench';   // a bench is seen in the Nursery: the Map does not draw it
   function build() {
-    const t0 = performance.now(), eng = App.state.engine, plan = App.state.plan, out = [];
-    const used = new Map(), inBeds = new Map(), byVariety = new Map();
+    const t0 = performance.now(), eng = App.state.engine, plan = App.state.plan, year = App.planYear(), out = [];
+    const lo = new Date(year, 0, 1), hi = new Date(year, 11, 31);
+    const used = new Map(), inBeds = new Map(), byVariety = new Map(), bedCount = new Map(), gardenBeds = new Map();
     for (const p of plan.plantings) {
       used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
+      bedCount.set(p.bedId, (bedCount.get(p.bedId) || 0) + 1);
       if (p.varietyId) { byVariety.set(p.varietyId, (byVariety.get(p.varietyId) || 0) + 1); if (!inBeds.has(p.varietyId)) inBeds.set(p.varietyId, new Set()); inBeds.get(p.varietyId).add(p.bedId); }
     }
-    const bedCount = new Map(), gardenBeds = new Map();
-    for (const p of plan.plantings) bedCount.set(p.bedId, (bedCount.get(p.bedId) || 0) + 1);
     const plantings = n => `${num(n)} planting${n === 1 ? '' : 's'}`;
     // gardens and beds
     for (const b of plan.beds) { const g = eng.gardenOf(b); if (g) gardenBeds.set(g.id, (gardenBeds.get(g.id) || 0) + 1); }
@@ -68,19 +77,20 @@
       const n = gardenBeds.get(g.id) || 0;
       if (!n) continue;
       const planted = plan.beds.reduce((s, b) => s + (b.gardenId === g.id ? bedCount.get(b.id) || 0 : 0), 0);
-      out.push(thing('garden', g.id, g.name, `${num(n)} ${n === 1 ? 'space' : 'spaces'} · ${plantings(planted)}`, { thumb: { letter: g.name }, go: () => goGarden(g.id) }));
+      out.push(thing('garden', g.id, g.name, [], { detail: `${num(n)} ${n === 1 ? 'space' : 'spaces'} · ${plantings(planted)}`, thumb: { letter: g.name }, go: () => goGarden(g.id) }));
     }
     for (const b of plan.beds) {
       const g = eng.gardenOf(b);
       if (!g) continue;
-      const kind = { bed: 'Bed', tower: 'Tower', bench: 'Bench', containers: 'Containers' }[eng.spaceKind(b)] || 'Bed', n = bedCount.get(b.id) || 0;
+      const kind = { bed: 'Bed', tower: 'Tower', bench: 'Bench', containers: 'Containers' }[eng.spaceKind(b)] || 'Bed', n = bedCount.get(b.id) || 0, bench = benchOf(eng, b);
       const size = eng.isSoilBed(b) ? `${num(b.w, 2)} × ${num(b.l, 2)} ft` : `${num(eng.capOf(b))} ${eng.capUnit(b)}`;
-      out.push(thing('bed', b.id, App.bedLabel(b), `${size} · ${n ? plantings(n) : 'nothing planted'}`, { word: kind, named: [kind], words: ['bed', g.name], thumb: { letter: String(b.bed), bed: true }, go: () => goBed(b.id), rank: -n }));
+      out.push(thing('bed', b.id, `${App.bedLabel(b)} ${kind}`, ['bed'], { name: App.bedLabel(b), detail: `${size} · ${n ? plantings(n) : 'nothing planted'}${bench ? ' · in the Nursery' : ''}`, word: kind,
+        thumb: { letter: String(b.bed), bed: true }, go: () => (bench ? goNursery(null) : goBed(b.id)), rank: -n }));
     }
     // crops: those in the plan or with varieties first; the rest of the library after
     for (const c of eng.crops()) {
       const vs = eng.varietiesOf(c.id).length, n = used.get(c.id) || 0;
-      out.push(thing('crop', c.id, c.name, `${vs ? `${num(vs)} variet${vs === 1 ? 'y' : 'ies'} · ` : ''}${n ? plantings(n) : 'not in the plan'}`, { thumb: { cropId: c.id, color: eng.cropColor(c) }, go: () => goCrop(c.id), rank: -(n * 10 + vs) }));
+      out.push(thing('crop', c.id, c.name, [], { detail: `${vs ? `${num(vs)} variet${vs === 1 ? 'y' : 'ies'} · ` : ''}${n ? plantings(n) : 'not in the plan'}`, thumb: { cropId: c.id, color: eng.cropColor(c) }, go: () => goCrop(c.id), rank: -(n * 10 + vs) }));
     }
     // varieties, and their suppliers
     const suppliers = new Map();
@@ -88,59 +98,100 @@
       if (!v || v.active === false || v.deleted || !v.name) continue;
       const c = eng.crop(v.cropId), beds = (inBeds.get(v.id) || new Set()).size, supplier = String(v.supplier || (v.source === 'Farm entry' ? '' : v.source) || '').trim();
       const where = beds ? `in ${num(beds)} ${beds === 1 ? 'bed' : 'beds'}` : 'not planted';
-      out.push(thing('variety', v.id, v.name, [c ? c.name : '', supplier, where].filter(Boolean).join(' · '), { words: [c ? c.name : ''], thumb: { varietyId: v.id, cropId: v.cropId, color: c ? eng.cropColor(c) : '' }, go: () => goVariety(v.id), rank: -(byVariety.get(v.id) || 0) }));
+      out.push(thing('variety', v.id, v.name, [c ? c.name : '', supplier], { detail: [c ? c.name : '', supplier, where].filter(Boolean).join(' · '), thumb: { varietyId: v.id, cropId: v.cropId, color: c ? eng.cropColor(c) : '' }, go: () => goVariety(v.id), rank: -(byVariety.get(v.id) || 0) }));
       if (supplier) { const k = fold(supplier); if (!suppliers.has(k)) suppliers.set(k, { name: supplier, n: 0 }); suppliers.get(k).n++; }
     }
-    for (const [k, s] of suppliers) out.push(thing('supplier', 'supplier:' + k, s.name, `${num(s.n)} variet${s.n === 1 ? 'y' : 'ies'} on Seeds`, { thumb: { letter: s.name }, go: () => goSupplier(s.name), rank: -s.n }));
-    // plantings: what, where, when
+    for (const [k, s] of suppliers) out.push(thing('supplier', 'supplier:' + k, s.name, [], { detail: `${num(s.n)} variet${s.n === 1 ? 'y' : 'ies'} on Seeds`, thumb: { letter: s.name }, go: () => goSupplier(s.name), rank: -s.n }));
+    // plantings: where and when lead the row (that is what tells one from another), what it is under them
     for (const p of plan.plantings) {
       const r = eng.calc(p), b = eng.bedOf(p.bedId);
       if (!r || !b) continue;
-      const end = lastDay(p, r), c = eng.crop(p.cropId), v = p.varietyId ? eng.variety(p.varietyId) : null;
-      const months = new Set();
-      if (E.validDate(r.field) && E.validDate(end)) for (let d = new Date(r.field.getFullYear(), r.field.getMonth(), 1), i = 0; d <= end && i < 24; d = new Date(d.getFullYear(), d.getMonth() + 1, 1), i++) months.add(MONTHS[d.getMonth()]);
-      const when = E.validDate(end) && end.getFullYear() < 3000 ? UI.span(r.field, end) : `from ${day(r.field)}`;
-      out.push(thing('planting', p.id, App.cropLabel(p), `${App.bedLabel(b)} · ${when}`, { words: [c ? c.name : '', v ? v.name : '', App.bedLabel(b), 'bed'], dates: true, months: [...months], thumb: { varietyId: p.varietyId || '', cropId: p.cropId, color: c ? eng.cropColor(c) : '' }, go: () => goPlanting(p.id), date: +r.field || 0 }));
+      const span = spanOf(eng, p, r), c = eng.crop(p.cropId), v = p.varietyId ? eng.variety(p.varietyId) : null, bench = benchOf(eng, b), stays = span.through === Infinity;
+      const months = new Set(), a = span.from < lo ? lo : span.from, z = stays || span.through > hi ? hi : span.through;
+      for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d <= z; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.add(MONTHS[d.getMonth()]);
+      const when = stays ? (span.from <= lo ? 'Stays planted' : `From ${day(span.from)} · stays planted`) : UI.span(span.from, span.through);
+      out.push(thing('planting', p.id, App.cropLabel(p), [App.bedLabel(b), c ? c.name : '', v ? v.name : '', 'bed'], { name: `${App.bedLabel(b)} · ${when}`, detail: App.cropLabel(p),
+        months: [...months], thumb: { varietyId: p.varietyId || '', cropId: p.cropId, color: c ? eng.cropColor(c) : '' }, go: () => (bench ? goNursery(p) : goPlanting(p.id)), date: +span.from || 0, span,
+        owner: [p.varietyId ? 'variety ' + p.varietyId : '', 'crop ' + p.cropId].join('|') }));
     }
+    names = new Set(out.flatMap(t => [...t.nameWords, ...t.words]));
     timing.built = performance.now() - t0;
     return out;
   }
+  const ensure = () => { if (!index) index = build(); return index; };
+  let idle = 0;
+  /** After a change to the plan: built when the browser has a moment, so that the next opening and keystroke do not wait for it. */
+  function soon() {
+    if (idle) return;
+    const run = () => { idle = 0; if (!index && App.state.ready) index = build(); };
+    idle = root.requestIdleCallback ? root.requestIdleCallback(run, { timeout: 2000 }) : root.setTimeout(run, 200);
+  }
 
   // ── matching and ranking ──
-  /** One typed word against one thing: 4 the whole of a word of its name, 3 the start of one, 2 the whole of a word of its detail,
-   *  1 the start of one (a single letter starts a word of the name only); 0 no match. A plural forgives ("carrots" finds carrot,
-   *  "strawberries" strawberry, Codex on #128); a month (three letters or more) finds a planting
-   *  in the ground that month. */
-  function score(t, word) {
+  /** One typed word against one thing: 4 the whole of a word of its name, 3 the start of one, 2 the whole of a word of where it is,
+   *  1 the start of one; 0 no match. A plural forgives ("carrots" finds carrot, "strawberries" strawberry); a month (three letters or
+   *  more) finds a planting the Map shows in its bed that month. A single letter typed alone starts a word of a name only. */
+  function score(t, word, alone, last) {
     const forms = word.length > 3 && /s$/.test(word) ? [word, word.replace(/ies$/, 'y'), word.replace(/es$/, ''), word.slice(0, -1)] : [word];
     let best = 0;
+    // among other words, a single figure is a whole number ("south field 5" is not bed 50), and a single letter is a whole word
+    // ("Tower Line A 3") unless it is the word still being typed ("Amber B")
+    const whole = !alone && word.length === 1 && (/\d/.test(word) || !last);
     for (const f of forms) {
-      for (const w of t.nameWords) { if (w === f) return 4; if (w.startsWith(f)) best = Math.max(best, 3); }
-      if (best < 2 && f.length > 1) for (const w of t.words) { if (w === f) { best = 2; break; } if (w.startsWith(f)) best = Math.max(best, 1); }
+      for (const w of t.nameWords) { if (w === f) return 4; if (!whole && w.startsWith(f)) best = Math.max(best, 3); }
+      if (best < 2 && !alone) for (const w of t.words) { if (w === f) { best = 2; break; } if (!whole && w.startsWith(f)) best = Math.max(best, 1); }
       if (!best && t.months && f.length >= 3) for (const m of t.months) if (m.startsWith(f)) { best = 1; break; }
     }
     return best;
   }
-  function match(query) {
-    const words = wordsOf(query), loose = words.length > 1 && words.some(w => !PASS.has(w));
+  function match(query, things) {
+    const words = wordsOf(query), alone = words.length === 1 && words[0].length === 1;
     if (!words.length) return [];
+    const loose = words.filter(w => PASS.includes(w) && !names.has(w)), must = words.length > loose.length ? words.filter(w => !loose.includes(w)) : words;
     const whole = fold(query).trim(), out = [];
-    for (const t of [...views(), ...index]) {
-      let s = 0;
-      for (const w of words) { const x = score(t, w); if (!x && !(loose && PASS.has(w))) { s = -1; break; } s += x; }
+    for (const t of things) {
+      let s = 0, named = true;
+      for (const [i, w] of words.entries()) {
+        const x = score(t, w, alone, i === words.length - 1), needed = must.includes(w);
+        if (!x && needed) { s = -1; break; }
+        if (needed && x < 3) named = false;
+        s += x;
+      }
       if (s < 0) continue;
       if (t.folded === whole) s += 100; else if (t.folded.startsWith(whole)) s += 50;
-      out.push({ t, s });
+      out.push({ t, s, named });
     }
     return out;
   }
-  /** The groups: each kind's rows best first (then the plan's own order: most used, earliest), groups by their best row. */
+  /** Plantings from the day in hand: in the ground now first, then to come (soonest first), then past (latest first). */
+  function fromToday(a, b) {
+    const d = +App.state.date, place = t => (+t.span.from <= d && d <= +t.span.through ? 0 : +t.span.from > d ? 1 : 2);
+    const pa = place(a), pb = place(b);
+    if (pa !== pb) return pa - pb;
+    return pa === 2 ? +b.span.through - +a.span.through : +a.span.from - +b.span.from;
+  }
+  /** The variety or crop the words name, if they name one: its whole name typed, or the one variety or crop all of them start. */
+  function namedOf(hits) {
+    const ones = hits.filter(x => x.t.kind === 'variety' || x.t.kind === 'crop');
+    const exact = ones.filter(x => x.s >= 100);
+    if (exact.length === 1) return exact[0].t;
+    const by = ones.filter(x => x.named);
+    return by.length === 1 ? by[0].t : null;
+  }
+  /** The groups: each kind's rows best first, groups by their best row. Where one variety or crop is named, all its plantings. */
   function grouped(hits) {
+    const named = namedOf(hits), owner = named ? named.kind + ' ' + named.id : '';
     const by = new Map();
     for (const x of hits) { if (!by.has(x.t.kind)) by.set(x.t.kind, []); by.get(x.t.kind).push(x); }
     const groups = [...by.entries()].map(([kind, xs]) => {
-      xs.sort((a, b) => b.s - a.s || a.t.rank - b.t.rank || a.t.date - b.t.date || a.t.name.localeCompare(b.t.name));
-      return { kind, label: KINDS[ORDER[kind]][1], items: xs.slice(0, SHOWN[kind]).map(x => x.t), more: Math.max(0, xs.length - SHOWN[kind]), best: xs[0].s };
+      let limit = SHOWN[kind];
+      if (kind === 'planting') {
+        const mine = x => (owner && x.t.owner.split('|').includes(owner) ? 0 : 1);
+        xs.sort((a, b) => mine(a) - mine(b) || (owner ? 0 : b.s - a.s) || fromToday(a.t, b.t));
+        if (owner) limit = opened.kind === owner && opened.all ? Infinity : ALL;
+      } else xs.sort((a, b) => b.s - a.s || a.t.rank - b.t.rank || a.t.date - b.t.date || a.t.name.localeCompare(b.t.name));
+      const shown = xs.slice(0, limit).map(x => x.t), more = Math.max(0, xs.length - shown.length);
+      return { kind, label: KINDS[ORDER[kind]][1], items: shown, more, open: kind === 'planting' && owner && more ? owner : '', best: xs[0].s };
     });
     return groups.sort((a, b) => b.best - a.best || ORDER[a.kind] - ORDER[b.kind]);
   }
@@ -154,15 +205,15 @@
     requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMap.fitGarden(id, true)));
   }
   function goBed(id) { toMap(); root.LRFCard.openBedFromMap(id); }
-  /** A day the planting is in the ground: the day in hand if it is, else its first day in the bed, else the middle of its time there. */
+  /** A day the Map shows the planting in its bed: the day in hand if it does, else its first such day in the plan's year. */
   function dayIn(p) {
     const eng = App.state.engine, r = eng.calc(p);
     if (!r) return null;
-    const there = d => eng.cropsAt(p.bedId, d).some(r => r.planting.id === p.id);
+    const there = d => eng.cropsAt(p.bedId, d).some(x => x.planting.id === p.id), y = App.planYear(), lo = new Date(y, 0, 1), hi = new Date(y, 11, 31);
     if (there(App.state.date)) return App.state.date;
-    const end = lastDay(p, r), mid = E.validDate(end) && end.getFullYear() < 3000 ? E.addDays(r.field, Math.floor(E.dayDiff(end, r.field) / 2)) : r.field;
-    for (const d of [r.field, mid, end]) if (E.validDate(d) && there(d)) return d;
-    return r.field;
+    const { from: first, through } = spanOf(eng, p, r);
+    for (let d = first < lo ? lo : first, n = 0; d <= hi && d <= through && n < 400; d = E.addDays(d, 1), n++) if (there(d)) return d;
+    return null;
   }
   function goPlanting(id) {
     const p = App.state.engine.planting(id);
@@ -172,6 +223,12 @@
     if (d && E.dayDiff(d, App.state.date) !== 0) App.setDate(d);
     App.select({ type: 'planting', id });
   }
+  /** A bench, or a planting on one: the Nursery's live trays, on the planting's week. The Map does not draw a bench. */
+  function goNursery(p) {
+    const d = p ? dayIn(p) : null;
+    if (d && E.dayDiff(d, App.state.date) !== 0) App.setDate(d);
+    root.LRFTraysView.open('live');
+  }
   function goCrop(id) {
     if (App.state.view !== 'assume') App.setView('assume');
     root.LRFAssume.setMode('harvest', 'list', id);
@@ -180,17 +237,6 @@
   function goSupplier(name) { root.LRFSeeds.showFound({ query: name }); if (App.state.view !== 'seeds') App.setView('seeds'); }
 
   // ── the card ──
-  function thumbOf(t) {
-    const pic = picOf(t);
-    pic.dataset.hook = 'find-pic';
-    return pic;
-  }
-  function picOf(t) {
-    const o = t.thumb || {};
-    if (o.cropId || o.varietyId) return root.LRFThumbs.el({ varietyId: o.varietyId || '', cropId: o.varietyId ? '' : o.cropId, color: o.color, label: t.name, size: 40, cls: 'find-pic' });
-    const mark = t.kind === 'view' ? h('span.find-glyph', { 'aria-hidden': 'true' }, glyph()) : h('span', String(o.bed ? o.letter : (o.letter || t.name).trim().charAt(0).toUpperCase()).slice(0, 4));
-    return h('span.thumb.none.find-pic.find-tile' + (o.bed ? '.find-bed' : ''), { style: { '--thumb': '40px' } }, mark);
-  }
   const SVG = 'http://www.w3.org/2000/svg';
   function svg(paths) {
     const el = document.createElementNS(SVG, 'svg');
@@ -200,37 +246,53 @@
   }
   const lens = () => svg(['M6.75 2.5a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5Z', 'M10 10l3.5 3.5']);
   const glyph = () => svg(['M3 8h9', 'M8.5 4.5 12 8l-3.5 3.5']);
+  function thumbOf(t) {
+    const o = t.thumb || {};
+    let pic;
+    if (o.cropId || o.varietyId) pic = root.LRFThumbs.el({ varietyId: o.varietyId || '', cropId: o.varietyId ? '' : o.cropId, color: o.color, label: t.detail || t.name, size: 40, cls: 'find-pic' });
+    else pic = h('span.thumb.none.find-pic.find-tile' + (o.bed ? '.find-bed' : ''), { style: { '--thumb': '40px' } },
+      o.glyph ? h('span.find-glyph', { 'aria-hidden': 'true' }, glyph()) : h('span', o.bed ? String(o.letter).slice(0, 4) : String(o.letter || t.name).trim().charAt(0).toUpperCase()));
+    pic.dataset.hook = 'find-pic';
+    return pic;
+  }
 
   function make() {
-    box = h('input.find-box', { type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-autocomplete': 'list', 'aria-expanded': 'true', 'aria-controls': 'findList',
-      'aria-label': 'Find in the plan', placeholder: 'Find a bed, crop, variety, planting or view', dataset: { hook: 'find-box' } });
-    list = h('div.find-list', { id: 'findList', role: 'listbox', 'aria-label': 'Found', dataset: { hook: 'find-list' } });
+    box = h('input.find-box', { type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'findList',
+      'aria-label': 'Find in the plan', placeholder: 'A bed, crop, variety, planting, month, garden or supplier', dataset: { hook: 'find-box' } });
+    list = h('div.find-list', { id: 'findList', role: 'listbox', tabIndex: -1, 'aria-label': 'Found', dataset: { hook: 'find-list' } });
     none = h('p.find-none', { dataset: { hook: 'find-none' }, hidden: true });
     status = h('p.find-status', { role: 'status', 'aria-live': 'polite' });
+    const esc = h('button.find-key', { type: 'button', tabIndex: -1, 'aria-label': 'Close Find', title: 'Close (Esc)', dataset: { hook: 'find-close' }, onclick: () => close(true) }, 'Esc');
     card = h('dialog.card.float.find', { 'aria-label': 'Find', dataset: { hook: 'find' } },
-      h('div.find-head', h('span.find-lens', lens()), box, h('kbd.find-key', { 'aria-hidden': 'true' }, 'Esc')),
+      h('div.find-head', h('span.find-lens', lens()), box, esc),
       list, none,
       h('div.find-foot', { 'aria-hidden': 'true' }, h('span', h('kbd', '↑'), h('kbd', '↓'), ' move'), h('span', h('kbd', '↵'), ' go'), h('span', h('kbd', 'Esc'), ' close')),
       status);
-    box.addEventListener('input', () => draw());
+    box.addEventListener('input', () => { opened = { kind: '', all: false }; draw(); });
     box.addEventListener('keydown', onKey);
     card.addEventListener('cancel', e => { e.preventDefault(); close(true); });
     // a press outside the card (on its backdrop) closes it, as Esc does
-    card.addEventListener('pointerdown', e => { if (e.target === card) { const r = card.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(true); } });
+    card.addEventListener('pointerdown', e => { if (e.target === card) { const r = card.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) { e.preventDefault(); close(true); } } });
     list.addEventListener('pointerdown', e => e.preventDefault());   // the box keeps the keyboard
     list.addEventListener('click', e => { const el = e.target.closest('[role="option"]'); if (el) go(+el.dataset.at); });
     list.addEventListener('pointermove', e => { const el = e.target.closest('[role="option"]'); if (el && +el.dataset.at !== at) hand(+el.dataset.at, false); });
     document.body.append(card);
   }
 
+  /** What was picked lately, as the plan now has it: drawn afresh from the index where it is built, else as it was kept. */
+  function lately() {
+    const known = index ? new Map(index.map(t => [t.kind + ' ' + t.id, t])) : null, eng = App.state.engine, viewsNow = new Map(views().map(t => [t.kind + ' ' + t.id, t]));
+    const alive = t => (t.kind === 'planting' ? !!eng.planting(t.id) : t.kind === 'bed' ? !!eng.bedOf(t.id) : t.kind === 'crop' ? !!eng.crop(t.id) : t.kind === 'variety' ? !!eng.variety(t.id)
+      : t.kind === 'garden' ? (App.state.plan.gardens || []).some(g => g.id === t.id) : t.kind !== 'view');
+    return recent.map(t => viewsNow.get(t.kind + ' ' + t.id) || (known ? known.get(t.kind + ' ' + t.id) : alive(t) ? t : null)).filter(Boolean);
+  }
   function draw() {
     const t0 = performance.now(), q = box.value;
     let groups;
     if (!q.trim()) {
-      const known = new Map([...views(), ...index].map(t => [t.kind + ' ' + t.id, t]));
-      const lately = recent.map(k => known.get(k)).filter(Boolean);
-      groups = [...(lately.length ? [{ kind: 'recent', label: 'Recent', items: lately, more: 0 }] : []), { kind: 'view', label: 'Views', items: views(), more: 0 }];
-    } else groups = grouped(match(q));
+      const picked = lately();
+      groups = [...(picked.length ? [{ kind: 'recent', label: 'Recent', items: picked, more: 0 }] : []), { kind: 'view', label: 'Views', items: views(), more: 0 }];
+    } else { ensure(); groups = grouped(match(q, [...views(), ...index])); }
     rows = [];
     const parts = [];
     groups.forEach((g, gi) => {
@@ -242,11 +304,17 @@
           h('span.find-text', h('span.row-name', { dataset: { hook: 'find-name' } }, t.name), h('span.row-detail', { dataset: { hook: 'find-detail' } }, t.detail)),
           h('span.row-word', { dataset: { hook: 'find-word' } }, t.word));
       });
-      const more = g.more ? h('p.find-more', { dataset: { hook: 'find-more' } }, `${num(g.more)} more ${(g.more === 1 ? KINDS[ORDER[g.kind]][2] : g.label).toLowerCase()}: type more to narrow`) : null;
+      let more = null;
+      if (g.more && g.open) {   // the rest of a named variety's or crop's plantings: a row of its own, opened in place
+        const i = rows.push({ kind: 'more', id: g.open, go: () => { opened = { kind: g.open, all: true }; const keep = at; draw(); hand(keep, true); } }) - 1;
+        more = h('div.row.find-row.find-all', { id: 'findO' + i, role: 'option', 'aria-selected': 'false', dataset: { hook: 'find-all', at: i } },
+          h('span.find-pic'), h('span.find-text', h('span.row-name', `${num(g.more)} more ${g.label.toLowerCase()}`)), h('span.row-word', 'Show'));
+      } else if (g.more) more = h('p.find-more', { dataset: { hook: 'find-more' } }, `${num(g.more)} more ${(g.more === 1 ? KINDS[ORDER[g.kind]][2] : g.label).toLowerCase()}: type more to narrow`);
       parts.push(h('div.find-group', { role: 'group', 'aria-labelledby': 'findG' + gi, dataset: { hook: 'find-group', kind: g.kind } }, head, items, more));
     });
     list.replaceChildren(...parts);
     list.hidden = !rows.length;
+    box.setAttribute('aria-expanded', String(!!rows.length));
     none.hidden = !!rows.length;
     none.textContent = rows.length ? '' : `Nothing in the plan matches “${q.trim()}”.`;
     status.textContent = q.trim() ? (rows.length ? `${rows.length} found` : none.textContent) : '';
@@ -272,40 +340,61 @@
     } else if (e.key === 'Home' && rows.length && !box.value) { e.preventDefault(); hand(0, true); }
     else if (e.key === 'End' && rows.length && !box.value) { e.preventDefault(); hand(rows.length - 1, true); }
     else if (e.key === 'Enter') { e.preventDefault(); if (at >= 0) go(at); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+    else if (e.key === 'Tab') e.preventDefault();   // the keyboard stays in the box: the arrows move through the rows
   }
   /** Go to a row's thing. Remembered first among what was picked lately (in memory only). */
   function go(i) {
     const t = rows[i];
     if (!t) return;
-    const key = t.kind + ' ' + t.id;
-    recent = [key, ...recent.filter(k => k !== key)].slice(0, RECENT);
+    if (t.kind === 'more') { t.go(); return; }
+    recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT);
     close(false);
     t.go();
+    settle();
+  }
+  /** After a jump the keyboard goes to what was opened (the card of what is picked), and a Backspace or Delete typed straight after
+   *  (as if still correcting what was typed) removes nothing: it is passed over until another key or the pointer is used. */
+  function settle() {
+    const held = document.querySelector('.lrf-card');
+    if (held && App.state.sel && ['map', 'timeline'].includes(App.state.view)) { if (!held.hasAttribute('tabindex')) held.tabIndex = -1; held.focus({ preventScroll: true }); }
+    if (guard) guard();
+    const lift = () => { root.removeEventListener('keydown', key, true); root.removeEventListener('pointerdown', lift, true); guard = null; };
+    const key = e => {
+      if (e.key !== 'Backspace' && e.key !== 'Delete') { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) lift(); return; }
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+    };
+    root.addEventListener('keydown', key, true); root.addEventListener('pointerdown', lift, true);
+    guard = lift;
   }
 
   // ── open and close ──
   const able = () => App.state.ready && !document.body.classList.contains('phone') && !document.querySelector('dialog[open]:not(.find)');
+  /** Esc while Find is open closes Find and nothing under it (a card's calendar, a menu): heard before any other listener. */
+  const escape = e => { if (e.key === 'Escape' && card && card.open) { e.preventDefault(); e.stopImmediatePropagation(); close(true); } };
   function open() {
     if (!able()) return false;
     if (card && card.open) { box.select(); return true; }
     const t0 = performance.now();
     if (!card) make();
-    if (!index) index = build();
     from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     box.value = '';
+    opened = { kind: '', all: false };
     card.showModal();
-    draw();
+    root.addEventListener('keydown', escape, true);
+    draw();   // the views and what was picked lately: no index is needed for them
     box.focus();
     const button = document.getElementById('findBtn');
     if (button) button.setAttribute('aria-expanded', 'true');
     timing.open = performance.now() - t0;
+    if (!index) soon();
     return true;
   }
-  /** Closed: by Esc or a press outside, the focus goes back where it was; by a result, it stays where the result took it. */
+  /** Closed: by Esc or a press outside, the focus goes back where it was; by a result, it goes where the result took it. */
   function close(back) {
     if (!card || !card.open) return;
     card.close();
+    root.removeEventListener('keydown', escape, true);
     const button = document.getElementById('findBtn');
     if (button) button.setAttribute('aria-expanded', 'false');
     const to = from; from = null;
@@ -326,8 +415,8 @@
       // "/" where no box has the focus; on Seeds it stays the page's own, which puts the keyboard in its search box
       if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && App.state.view !== 'seeds') { if (open()) e.preventDefault(); }
     });
-    App.on('plan', () => { index = null; if (card && card.open) { index = build(); draw(); } });
+    App.on('plan', () => { index = null; if (card && card.open && box.value.trim()) draw(); else soon(); });
   }
 
-  root.LRFFind = { init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), recent: () => recent.slice() };
+  root.LRFFind = { init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };
 })(window);

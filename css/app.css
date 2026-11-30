@@ -2861,7 +2861,9 @@ dialog.find::backdrop { background: transparent; }
 .find-lens svg { width: 18px; height: 18px; }
 .find-box { flex: 1; min-width: 0; height: var(--control); padding: 0; border: 0; outline: none; background: none; font: 400 var(--type-18) var(--body); color: var(--ink); }
 .find-box::placeholder { color: var(--muted); }
-.find kbd { display: inline-grid; place-items: center; min-width: 20px; padding: 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--corner-4); background: var(--surface); font: 600 var(--type-11)/18px var(--mono); color: var(--muted); }
+.find .find-key { height: auto; min-height: 0; cursor: pointer; }
+.find .find-key:hover { border-color: var(--ink-2); color: var(--ink); }
+.find kbd, .find .find-key { display: inline-grid; place-items: center; min-width: 20px; padding: 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--corner-4); background: var(--surface); font: 600 var(--type-11)/18px var(--mono); color: var(--muted); }
 .find-list { overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4) var(--space-8) var(--space-8); scroll-padding-block: var(--space-32) var(--space-8); }
 .find-group-name { position: sticky; top: 0; z-index: 1; padding: var(--space-12) var(--space-8) var(--space-4); background: var(--raised); font: 600 var(--type-11) var(--body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .find .find-row { padding: var(--space-8); border-radius: var(--corner-12); cursor: pointer; }
@@ -2876,6 +2878,7 @@ dialog.find::backdrop { background: transparent; }
 .find .find-tile span { font: 600 var(--type-15) / 1 var(--body); color: var(--ink-2); }
 .find .find-tile.find-bed span { font: 600 var(--type-13) / 1 var(--mono); }
 .find .find-glyph svg { width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.find .find-all .row-name { font-weight: 400; color: var(--ink-2); }
 .find-more { padding: var(--space-4) var(--space-8) var(--space-8) 60px; font-size: var(--type-13); color: var(--muted); }
 .find-none { padding: var(--space-24) var(--space-16); font-size: var(--type-15); color: var(--ink-2); text-align: center; }
 .find-foot { display: flex; gap: var(--space-16); padding: var(--space-8) var(--space-16); border-top: 1px solid var(--line-soft); font-size: var(--type-11); color: var(--muted); }

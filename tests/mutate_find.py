@@ -1,12 +1,12 @@
 """Deliberate faults for Find (js/find.js): one card that finds anything in the plan and takes the grower there. The header's
-control loses its hint or its round shape, a key no longer opens Find or opens it where it should not, the focus is not given back,
-what was picked lately is forgotten or stored, a planting is shown on a day it is not in its bed or moves the day when it need not,
-its dates are not the engine's, a match no longer forgives accents, word order, plurals or a question, months are not matched, the
-whole name no longer ranks first, a jump goes to the wrong place or writes into the plan, the index outlives a change, orange stands
-on every row, the backdrop is blurred, a keystroke is slow, a group runs long, nonsense says nothing.
+control loses its hint or its round shape; a key opens Find where it should not or not at all; Esc, the "Esc" in the head or a press
+outside does not close it or closes what is under it; the keys inside stop moving; what was picked lately is forgotten, kept too long
+or stored; a planting's days are not the Map's, or it is shown on a day it is not in its bed; a Backspace after a jump removes it; a
+match no longer forgives or forgives too much; a variety or crop named shows a few of its plantings in the wrong order; a jump goes
+to the wrong place, hides what it went to or writes into the plan; the index waits or outlives a change; the look breaks a rule.
 Each is put into a copy of the app folder, and a line of find_check.py that passed with no fault in it must fail.
 usage: python3 -I mutate_find.py <app> <scratch> <tests-dir> [page | list] [words…]     env FROM=, TO= to run a part
-page: against find_check.py (about forty seconds a fault).
+page: against find_check.py (about a minute a fault).
 list: how many faults there are, and nothing else.
 """
 import json, os, shutil, signal, subprocess, sys, time
@@ -31,49 +31,77 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-FD, SD, CSS = "js/find.js", "js/seeds.js", "css/app.css"
+FD, SD, CSS, AS, EN = "js/find.js", "js/seeds.js", "css/app.css", "js/assume.js", "js/engine.js"
 PAGE = [
  ("the header's control loses its hint", FD, "button.title = `Find  ${mac ? '⌘K' : 'Ctrl K'}`;", "button.title = 'Search';"),
  ("the header's control is square", CSS, ".find-btn { border-radius: var(--corner-pill); color: var(--ink-2); }", ".find-btn { color: var(--ink-2); }"),
  ("Ctrl+K opens nothing", FD, "!e.shiftKey && e.key.toLowerCase() === 'k') { if (open())", "!e.shiftKey && e.key.toLowerCase() === 'j') { if (open())"),
  ("“/” opens Find from inside a box", FD, "if (e.key === '/' && !typing && ", "if (e.key === '/' && "),
  ("“/” on Seeds opens Find, not the page's search", FD, " && App.state.view !== 'seeds') { if (open())", ") { if (open())"),
+ ("review of #128: Find opens over another sheet", FD, " && !document.querySelector('dialog[open]:not(.find)');", ";"),
  ("Esc does not give the focus back", FD, "if (back && to && document.contains(to) && typeof to.focus === 'function') to.focus({ preventScroll: true });", "if (back && document.activeElement) document.activeElement.blur();"),
- ("what was picked is not remembered", FD, "recent = [key, ...recent.filter(k => k !== key)].slice(0, RECENT);", "recent = recent.slice(0, RECENT);"),
- ("what was picked is stored in the browser", FD, "recent = [key, ...recent.filter(k => k !== key)].slice(0, RECENT);", "recent = [key, ...recent.filter(k => k !== key)].slice(0, RECENT); try { localStorage.setItem('lrf-find', JSON.stringify(recent)); } catch (_) {}"),
- ("on open, what was picked is read back from the browser", FD, "    box.value = '';\n    card.showModal();", "    try { recent = JSON.parse(localStorage.getItem('lrf-find-kept') || 'null') || recent; localStorage.setItem('lrf-find-kept', JSON.stringify(recent)); } catch (_) {}\n    box.value = '';\n    card.showModal();"),
- ("a planting is shown on the day in hand, in its bed or not", FD, "if (d && E.dayDiff(d, App.state.date) !== 0) App.setDate(d);", ""),
+ ("review of #128: one Esc closes Find and the calendar under it", FD, "    root.addEventListener('keydown', escape, true);\n", ""),
+ ("review of #128: the “Esc” in the head does nothing", FD, "dataset: { hook: 'find-close' }, onclick: () => close(true) }", "dataset: { hook: 'find-close' } }"),
+ ("review of #128: a press outside no longer closes Find", FD, "{ e.preventDefault(); close(true); } } });", "{ e.preventDefault(); } } });"),
+ ("review of #128: Tab leaves the box", FD, "    else if (e.key === 'Tab') e.preventDefault();", ""),
+ ("review of #128: ↑ from the first row stays there", FD, "(at + step + n) % n", "Math.max(0, Math.min(n - 1, at + step))"),
+ ("review of #128: Home does nothing", FD, "    } else if (e.key === 'Home' && rows.length && !box.value) { e.preventDefault(); hand(0, true); }\n", "    }\n"),
+ ("review of #128: the list is said to be open with nothing in it", FD, "box.setAttribute('aria-expanded', String(!!rows.length));", "box.setAttribute('aria-expanded', 'true');"),
+ ("review of #128: the box does not say what can be found", FD, "placeholder: 'A bed, crop, variety, planting, month, garden or supplier'", "placeholder: 'Find a bed, crop, variety, planting or view'"),
+ ("what was picked is not remembered", FD, "recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT);", "recent = recent.slice(0, RECENT);"),
+ ("review of #128: Recent holds six", FD, "const RECENT = 5;", "const RECENT = 6;"),
+ ("what was picked is stored in the browser", FD, "recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT);", "recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT); try { localStorage.setItem('lrf-find', JSON.stringify(recent.map(x => x.kind + ' ' + x.id))); } catch (_) {}"),
+ ("on open, what was picked is read back from the browser", FD, "    box.value = '';\n    opened = { kind: '', all: false };", "    try { const kept = JSON.parse(localStorage.getItem('lrf-find-kept') || 'null'); if (kept) recent = kept; localStorage.setItem('lrf-find-kept', JSON.stringify(recent)); } catch (_) {}\n    box.value = '';\n    opened = { kind: '', all: false };"),
+ ("a planting is shown on the day in hand, in its bed or not", FD, "if (d && E.dayDiff(d, App.state.date) !== 0) App.setDate(d);\n    App.select", "App.select"),
  ("the day moves to the planting's first day even when it is in its bed already", FD, "    if (there(App.state.date)) return App.state.date;\n", ""),
- ("a planting's dates start at its sowing, not its day in the bed", FD, "? UI.span(r.field, end) :", "? UI.span(r.start, end) :"),
- ("plantings stand latest first", FD, "a.t.rank - b.t.rank || a.t.date - b.t.date", "a.t.rank - b.t.rank || b.t.date - a.t.date"),
+ ("review of #128: a Backspace straight after a jump removes the planting", FD, "      e.preventDefault(); e.stopImmediatePropagation();\n    };", "    };"),
+ ("review of #128: the keyboard is not put on the card after a jump", FD, "held.focus({ preventScroll: true }); }", "}"),
+ ("review of #128: a planting's days are its own field and last picking, not the Map's", FD, "({ from: eng.occupancyFrom(p, r), through: eng.shownThrough(p, r) })", "({ from: r.field, through: r.actualClear || r.last })"),
+ ("review of #128: a tower cycle's last day is kept when the next cycle starts on it", EN, "      return next ? held : until;", "      return until;"),
+ ("review of #128: a stand that stays planted is said to end", FD, "const when = stays ? (span.from <= lo ? 'Stays planted' : `From ${day(span.from)} · stays planted`) : UI.span(span.from, span.through);", "const when = stays ? `From ${day(span.from)}` : UI.span(span.from, span.through);"),
+ ("review of #128: plantings stand earliest first, not from the day in hand", FD, "(owner ? 0 : b.s - a.s) || fromToday(a.t, b.t)", "(owner ? 0 : b.s - a.s) || a.t.date - b.t.date"),
+ ("review of #128: a variety named lists eight of its plantings", FD, "        if (owner) limit = opened.kind === owner && opened.all ? Infinity : ALL;\n", ""),
+ ("review of #128: no row opens the rest of a crop's plantings", FD, "if (g.more && g.open) {", "if (false) {"),
+ ("review of #128: in a planting's row the variety leads, the bed and days under it", FD, "{ name: `${App.bedLabel(b)} · ${when}`, detail: App.cropLabel(p),", "{ name: App.cropLabel(p), detail: `${App.bedLabel(b)} · ${when}`,"),
  ("accents are not folded", FD, ".normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase()", ".toLowerCase()"),
  ("only the first word of a name is matched", FD, "for (const w of t.nameWords) { if (w === f) return 4;", "for (const w of t.nameWords.slice(0, 1)) { if (w === f) return 4;"),
  ("a plural is not forgiven", FD, "const forms = word.length > 3 && /s$/.test(word) ? [word, word.replace(/ies$/, 'y'), word.replace(/es$/, ''), word.slice(0, -1)] : [word];", "const forms = [word];"),
  ("Codex on #128: a plural in -ies is not forgiven", FD, "[word, word.replace(/ies$/, 'y'), word.replace(/es$/, ''), word.slice(0, -1)]", "[word, word.replace(/es$/, ''), word.slice(0, -1)]"),
- ("Codex on #128: a supplier's varieties stay in their collapsed groups", SD, "if (q) for (const x of App.state.plan.varieties || [])", "if (false) for (const x of App.state.plan.varieties || [])"),
  ("months are not matched", FD, "if (!best && t.months && f.length >= 3)", "if (false)"),
- ("a question's words must all match", FD, "if (!x && !(loose && PASS.has(w))) { s = -1; break; }", "if (!x) { s = -1; break; }"),
+ ("a question's words must all match", FD, "if (!x && needed) { s = -1; break; }", "if (!x) { s = -1; break; }"),
+ ("review of #128: a question word is passed over where a name holds it", FD, "PASS.includes(w) && !names.has(w)", "PASS.includes(w)"),
+ ("review of #128: a single figure among other words starts a number", FD, "(/\\d/.test(word) || !last)", "!last"),
+ ("review of #128: the counts in a row's detail are matched", FD, "words: [...new Set(where.flatMap(wordsOf))],", "words: [...new Set([...where, show.detail || ''].flatMap(wordsOf))],"),
+ ("review of #128: “harvest” does not find the Forecast", FD, "['harvest', ['harvest', 'revenue', 'picking']]", "['harvest', ['revenue', 'picking']]"),
  ("the whole name typed no longer ranks first", FD, "if (t.folded === whole) s += 100; else if (t.folded.startsWith(whole)) s += 50;", ""),
  ("a group's best row no longer orders the groups", FD, "return groups.sort((a, b) => b.best - a.best || ORDER[a.kind] - ORDER[b.kind]);", "return groups.sort((a, b) => ORDER[b.kind] - ORDER[a.kind]);"),
- ("a jump writes into the plan", FD, "    close(false);\n    t.go();", "    close(false);\n    App.state.plan.settings.lastFound = key;\n    t.go();"),
+ ("a jump writes into the plan", FD, "    close(false);\n    t.go();", "    close(false);\n    App.state.plan.settings.lastFound = t.id;\n    t.go();"),
  ("a bed is shown on the Map but not picked", FD, "function goBed(id) { toMap(); root.LRFCard.openBedFromMap(id); }", "function goBed(id) { toMap(); }"),
+ ("review of #128: a bench opens on the Map, which does not draw it", FD, "go: () => (bench ? goNursery(null) : goBed(b.id))", "go: () => goBed(b.id)"),
+ ("review of #128: a planting on a bench opens on the Map", FD, "go: () => (bench ? goNursery(p) : goPlanting(p.id))", "go: () => goPlanting(p.id)"),
  ("a garden is not framed", FD, "requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMap.fitGarden(id, true)));", ""),
  ("a crop opens the Assumptions list at its head, not its row", FD, "root.LRFAssume.setMode('harvest', 'list', id);", "root.LRFAssume.setMode('harvest', 'list');"),
- ("a search on Seeds that hides the variety is kept", SD, "ui.query = to.query || ''; $('sdSearch').value = ui.query; ui.filter", "ui.filter"),
+ ("review of #128: a crop not in the plan stays hidden under “My crops”", AS, "const listed = ui.mode === 'start' || (ui.mode === 'harvest' && way === 'list');", "const listed = ui.mode === 'start';"),
+ ("a search on Seeds that hides the variety is kept", SD, "    else if (v && ui.query.trim() && !text(v).includes(ui.query.trim().toLowerCase())) { ui.query = ''; $('sdSearch').value = ''; }\n", ""),
+ ("review of #128: a filter on Seeds that hides the variety is kept", SD, "    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';\n", ""),
+ ("review of #128: a filter on Seeds is cleared though it hides nothing", SD, "    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';", "    ui.filter = 'all';"),
  ("a variety opens Seeds with nothing picked, so no card", SD, "select(v ? { type: 'variety', id: v.id } : null, !!v);", "select(null, !!v);"),
+ ("Codex on #128: a supplier's varieties stay in their collapsed groups", SD, "    for (const x of shown) ui.closed.delete(x.cropId);\n", ""),
+ ("review of #128: a supplier's list keeps Seeds' earlier scroll", SD, "    if (!v) requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('sdScroll'); if (el) el.scrollTop = 0; }));\n", ""),
  ("Codex on #128: a press on a row goes nowhere", FD, "list.addEventListener('click', e => { const el = e.target.closest('[role=\"option\"]'); if (el) go(+el.dataset.at); });", ""),
- ("a supplier opens Seeds with an empty search", FD, "root.LRFSeeds.showFound({ query: name });", "root.LRFSeeds.showFound({});"),
+ ("a supplier opens Seeds with an empty search", FD, "root.LRFSeeds.showFound({ query: name });", "root.LRFSeeds.showFound({ query: '' });"),
  ("Openings opens the Timeline without its list", FD, "root.LRFOpenings.open({ cropId: '' }); } }));", "} }));"),
  ("Water is listed while its tab is hidden", FD, "if (!tab || tab.hidden) continue;", "if (!tab) continue;"),
  ("the box does not name the row in hand", FD, "box.setAttribute('aria-activedescendant', el.id);", ""),
  ("Find opens on the phone", FD, "App.state.ready && !document.body.classList.contains('phone') &&", "App.state.ready &&"),
  ("the index outlives a change to the plan", FD, "App.on('plan', () => { index = null;", "App.on('plan', () => {"),
+ ("review of #128: the index waits for Find to be built", FD, "    idle = root.requestIdleCallback ? root.requestIdleCallback(run, { timeout: 2000 }) : root.setTimeout(run, 200);\n", ""),
  ("orange on every row", CSS, ".find .find-row.on { background:", ".find .find-row { background:"),
  ("the backdrop is blurred", CSS, "dialog.find::backdrop { background: transparent; }", "dialog.find::backdrop { background: transparent; backdrop-filter: blur(4px); }"),
  ("a keystroke's results are slow", FD, "    const t0 = performance.now(), q = box.value;", "    const t0 = performance.now(), q = box.value; while (performance.now() - t0 < 60) { /* slow */ }"),
  ("a group runs long", FD, "const SHOWN = { view: 6, garden: 4, bed: 6, crop: 4, variety: 6, planting: 8, supplier: 3 };", "const SHOWN = { view: 60, garden: 40, bed: 60, crop: 40, variety: 60, planting: 80, supplier: 30 };"),
  ("nonsense says nothing", FD, "none.textContent = rows.length ? '' : `Nothing in the plan matches “${q.trim()}”.`;", "none.textContent = '';"),
- ("a single letter matches the detail too", FD, "if (best < 2 && f.length > 1) for (const w of t.words)", "if (best < 2) for (const w of t.words)"),
+ ("a single letter matches the detail too", FD, "if (best < 2 && !alone) for (const w of t.words)", "if (best < 2) for (const w of t.words)"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

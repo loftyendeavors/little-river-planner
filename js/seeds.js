@@ -618,14 +618,22 @@
     return [...by.entries()].map(([id, vs]) => ({ id, crop: m.eng.crop(id), list: vs.sort((a, b) => String(a.name).localeCompare(String(b.name))) })).sort((a, b) => cropName(a.crop).localeCompare(cropName(b.crop)));
   }
   function select(sel, keepFocus) { ui.sel = sel; ui.keepFocus = !!keepFocus; schedule(); }
-  /** Find (js/find.js) opens the list at one variety (its card in the panel), or with a supplier's name in the search box. Only what would hide it is cleared. */
+  /**
+   * Find (js/find.js) opens the list at one variety, its card in the panel, or with a supplier's name in the search box and its
+   * varieties in sight. Only what would hide them is changed: a filter or a search they do not pass, the Crops tab, a folded group.
+   */
   function showFound(to) {
-    ui.query = to.query || ''; $('sdSearch').value = ui.query; ui.filter = 'all'; ui.tab = 'list';
-    const v = to.varietyId ? App.state.engine.variety(to.varietyId) : null, q = ui.query.trim().toLowerCase();
-    if (v) ui.closed.delete(v.cropId);
-    // a supplier's varieties: their crops' groups opened, or a collapsed group would hide them (Codex on #128)
-    if (q) for (const x of App.state.plan.varieties || []) if (String(x.supplier || x.source || '').toLowerCase().includes(q)) ui.closed.delete(x.cropId);
+    const m = model(), eng = App.state.engine, v = to.varietyId ? eng.variety(to.varietyId) : null;
+    const text = x => `${x.name} ${cropName(eng.crop(x.cropId))} ${x.supplier || x.source || ''} ${x.sku || ''}`.toLowerCase();
+    const shown = to.query != null ? m.live.filter(x => text(x).includes(String(to.query).trim().toLowerCase())) : v ? [v] : [];
+    if (to.query != null) { ui.query = to.query; $('sdSearch').value = ui.query; }
+    else if (v && ui.query.trim() && !text(v).includes(ui.query.trim().toLowerCase())) { ui.query = ''; $('sdSearch').value = ''; }
+    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';
+    if (ui.tab === 'crops') ui.tab = 'list';
+    for (const x of shown) ui.closed.delete(x.cropId);
     select(v ? { type: 'variety', id: v.id } : null, !!v);
+    // a supplier's list from its head: the page's earlier place would leave its first rows above the fold
+    if (!v) requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('sdScroll'); if (el) el.scrollTop = 0; }));
   }
   function rowKey(e) {
     if (e.target !== e.currentTarget) return;
