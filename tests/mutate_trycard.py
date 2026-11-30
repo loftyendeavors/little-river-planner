@@ -114,7 +114,7 @@ PAGE += [
  ("#130: a failed planting's card does not say so", CD, "      failedOn ? h('div.card-failed'", "      false ? h('div.card-failed'"),
  ("#130: Take the mark off does nothing", CD, "          const done = App.markFailed(p.id, null);", "          const done = null;"),
  ("#130: Mark as failed… is not at the foot of Work", CD, "sowPart(p), failPart(p)]);", "sowPart(p)]);"),
- ("#130 review: an answer said in an opening's card is lost as the new planting is picked", CD, "if (acting && sel && Date.now() - said.at < 1000) said = { ...said, key: keyOf(sel) }; else said = null;", "said = null;"),
+ ("#130 review: an answer said in an opening's card is lost as the new planting is picked", CD, "if (acting && sel && said.press === pressNo) said = { ...said, key: keyOf(sel) }; else said = null;", "said = null;"),
  ("#130 review: Planting details closes the rows when all are open", CD, "    for (const n of ROWS) opened.add(n);\n", "    const all = ROWS.every(n => opened.has(n)); for (const n of ROWS) { if (all) opened.delete(n); else opened.add(n); }\n"),
  ("#130 review: “⋯ → Planting details…” opens nothing", CD, "['full', 'Planting details…', () => { App.select({ type: 'planting', id: p.id }); openFull(); }],", "['full', 'Planting details…', () => App.select({ type: 'planting', id: p.id })],"),
  ("#130 review: the sowing's Take it back on the card does nothing", CD, "        const x = App.takeBackSowing(p.id);", "        const x = null;"),
@@ -123,11 +123,17 @@ PAGE += [
  ("#130 review: the tick turned leaves Edit layout's bar as it was", CD, "    if (root.LRFMapEdit && root.LRFMapEdit.on()) root.LRFMapEdit.redrawBar();", "    void 0;"),
  ("#130 review: a mend's answer does not name the bed it mended", CD, "text: `${App.bedLabel(done)}: ${said.text}`,", "text: said.text,"),
  ("#130 review: a mend's Undo leaves the card on the next bed", CD, "run: () => { App.undo(); walk(at); } }", "run: () => App.undo() }"),
- ("#130 review: the walk keeps the date it moved to", CD, "    if (back && back.set && E.d2s(App.state.date) === back.set && back.from !== back.set) App.setDate(E.s2d(back.from));", "    void back;"),
- ("#130 review: the walk takes back the date he set by hand", CD, "    if (back && back.set && E.d2s(App.state.date) === back.set && back.from !== back.set)", "    if (back && back.set && back.from !== back.set)"),
+ ("#130 review: the walk keeps the date it moved to", CD, "    if (back && back.give && E.d2s(App.state.date) !== back.give) App.setDate(E.s2d(back.give));", "    void back;"),
  ("#130 review: pictures missing are no row of Loose ends", PN, "    if (photos.firstChild) {", "    if (false) {"),
  ("#130 review: the sheet's Add photos opens no file picker", PN, "confirmLabel: 'Add photos…', detail: list })) $('photosFile').click();", "confirmLabel: 'Add photos…', detail: list })) void 0;"),
  ("#130 review: the card's mend into Edit layout picks one bed of the garden", PN, "run: () => root.LRFMapEdit.open({ bedIds: mates.map(b => b.id),", "run: () => root.LRFMapEdit.open({ bedIds: mates.slice(0, 1).map(b => b.id),"),
+ ("#130 second reading: a mend on a bed picked on the map starts the walk with no date to give back", CD, "    walk(at < items.length ? at : 0);   // a mend", "    walking = true; walk(at < items.length ? at : 0);   // a mend"),
+ ("#130 second reading: the walk's own moves take the place of his date", CD, "if (E.validDate(x.date)) { walkMoving = true; try { App.setDate(x.date); } finally { walkMoving = false; } }", "if (E.validDate(x.date)) App.setDate(x.date);"),
+ ("#130 second reading: a date he sets mid-walk is not kept", CD, "if (walking && walkDate && !walkMoving) walkDate.give = E.d2s(App.state.date); ", ""),
+ ("#130 second reading: an answer goes with any pick (the reviewer's)", CD, "if (acting && sel && said.press === pressNo) said = { ...said, key: keyOf(sel) };", "if (sel) said = { ...said, key: keyOf(sel) };"),
+ ("#130 second reading: an answer goes with a pick made within a second", CD, "if (acting && sel && said.press === pressNo) said = { ...said, key: keyOf(sel) };", "if (acting && sel && Date.now() - said.at < 1000) said = { ...said, key: keyOf(sel) };"),
+ ("#130 second reading: Edit layout closed by a change of view sends him back to the Map", CD, "if (settleList().length && inView()) walk(walkAt);", "if (settleList().length) { if (!inView()) App.setView('map'); walk(walkAt); }"),
+ ("#130 second reading: a view where the card does not stand leaves the walk going", CD, "if (walking && !inView()) endWalk(); draw(); });", "draw(); });"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

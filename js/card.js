@@ -27,7 +27,7 @@
   try { on = root.localStorage.getItem(KEY) === '1'; } catch (_) { /* a browser that keeps nothing: the card stays off */ }
   // what to settle, walked on the bed's card from Loose ends: while it is walked, every bed with something to settle is ringed on the map
   let walking = false, walkAt = 0, ringsOf = null;
-  let walkDate = null;   // the planning date when the walk began, and the last the walk set: given back when it ends, unless he changed it
+  let walkDate = null, walkMoving = false;   // the date to give back when the walk ends; whether the walk itself is moving the date now
   let layoutOn = false;  // Edit layout open, as last seen: closed during a walk, the walk goes on (#130)
   let said = null;         // the answer to the last action taken while the card was open: { text, action, key, at }
   let seen = null, seenKey = '';
@@ -36,7 +36,11 @@
   // changed in another window, another device's changes taken in) stays in the toast, where it outlives the card (Codex on #66).
   let acting = false, actTimer = 0, planTick = false, tickTimer = 0;
   const mark = () => { acting = true; clearTimeout(actTimer); actTimer = setTimeout(() => { acting = false; }, 0); };
-  const watchActs = el => { el.addEventListener('click', mark, true); el.addEventListener('change', mark, true); el.addEventListener('keydown', mark, true); return el; };   // which card was open when the last change was first seen (as the panel's "Saved" line keeps it)
+  // each press on the card (or its menu or calendar) is counted: an answer carries the press that made it, and goes with a pick only
+  // when that same press made the pick (the planting an opening's Add planting added, the next bed of a walk after a mend; #130)
+  let pressNo = 0;
+  const pressed = () => { pressNo++; mark(); };
+  const watchActs = el => { el.addEventListener('click', pressed, true); el.addEventListener('change', pressed, true); el.addEventListener('keydown', pressed, true); return el; };   // which card was open when the last change was first seen (as the panel's "Saved" line keeps it)
   let card = null, menu = null, cal = null, hint = null, hintTimer = 0, hintBar = null;
   let shown = '', revealing = 0;   // the pick the card last stood for, and a reveal asked for the next frame
   const opened = new Set();   // the rows of a planting's card that are open, by name: they stay open as the card is drawn again
@@ -84,7 +88,7 @@
     if (!card || !card.isConnected || !standing() || !App.state.sel) return false;
     const last = App.lastChange(), refusedNow = last && last.kind === 'refused' && Date.now() - last.at < 50;   // a change the card asked for, turned down
     if (!acting && !refusedNow) return false;
-    said = { text, action: action || null, key: keyOf(App.state.sel), at: Date.now() };
+    said = { text, action: action || null, key: keyOf(App.state.sel), at: Date.now(), press: pressNo };
     draw();   // drawn again whole: after a drop the variety box is ringed when no variety came with it
     return true;
   }
@@ -645,9 +649,9 @@
     walkAt = Math.max(0, Math.min(at, items.length - 1));
     const x = items[walkAt], was = walking;
     walking = true;
-    if (!was) { ringsOf = null; walkDate = { from: E.d2s(App.state.date), set: null }; if (root.LRFMap) root.LRFMap.repaint(); }
-    if (!inView()) App.setView('map');
-    if (E.validDate(x.date)) { App.setDate(x.date); if (walkDate) walkDate.set = E.d2s(App.state.date); }
+    // the date to give back when the walk ends: the one it found, or the last he set himself while it was walked (never the walk's own)
+    if (!was) { ringsOf = null; walkDate = { give: E.d2s(App.state.date) }; if (root.LRFMap) root.LRFMap.repaint(); }
+    if (E.validDate(x.date)) { walkMoving = true; try { App.setDate(x.date); } finally { walkMoving = false; } }
     App.select({ type: 'bed', id: x.beds[0] });
     // the answer to a mend goes with the card to what is next: said in the press that picks it, it goes with the pick (the 'sel' handler)
     revealPicked();
@@ -656,15 +660,16 @@
     if (!walking) return;
     walking = false; ringsOf = null;
     const back = walkDate; walkDate = null;
-    // the date the walk found is given back, unless he moved it himself while it was walked
-    if (back && back.set && E.d2s(App.state.date) === back.set && back.from !== back.set) App.setDate(E.s2d(back.from));
+    // the date the walk found, or the last he chose himself while it was walked, is given back however the walk ends
+    if (back && back.give && E.d2s(App.state.date) !== back.give) App.setDate(E.s2d(back.give));
     if (root.LRFMap) root.LRFMap.repaint();
   }
   /** Edit layout opened or closed (js/mapedit.js asks): closed while what to settle is walked, the walk goes on at what is next. */
   function layoutChanged() {
     const was = layoutOn;
     layoutOn = !!(root.LRFMapEdit && root.LRFMapEdit.on());
-    if (was && !layoutOn && walking) { if (settleList().length) walk(walkAt); else { draw(); endWalk(); } return; }
+    // his own change of view wins: closed by going where the card does not stand, the walk ends there
+    if (was && !layoutOn && walking) { if (settleList().length && inView()) walk(walkAt); else { draw(); endWalk(); } return; }
     draw();
   }
   /** A mend pressed: the list's own step, answered once on the card with Undo, and the card moves on to what is next. */
@@ -680,8 +685,7 @@
     if (keep) { said = keep; draw(); }
     const items = settleList();
     if (!items.length) { endWalk(); return; }
-    walking = true;
-    walk(at < items.length ? at : 0);
+    walk(at < items.length ? at : 0);   // a mend on a bed picked on the map starts the walk here, with the date it found
   }
   /** Whether a bed is ringed on the map: while what to settle is walked, every bed with something to settle. */
   function ringed(bedId) {
@@ -1019,15 +1023,15 @@
       if (sel && sel.type === 'planting' && sel.fromBedSeason) for (const n of ROWS) opened.add(n);   // "Planting details" from a bed's row: its rows open
       if (said && said.key !== keyOf(sel)) {
         // said in the same press that now picks what it made (Add planting in an opening): it goes with the pick, with its Undo
-        if (acting && sel && Date.now() - said.at < 1000) said = { ...said, key: keyOf(sel) }; else said = null;
+        if (acting && sel && said.press === pressNo) said = { ...said, key: keyOf(sel) }; else said = null;
       }
       if (bedRow && !root.LRFMapEdit.on() && sel?.id !== bedRow.bedId && !sel?.fromBedSeason) bedRow = null;
       closePops();
       draw();
     });   // an answer belongs to the card it was said on
     App.on('plan', () => { planTick = true; clearTimeout(tickTimer); tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });
-    App.on('date', () => { if (card) draw(); });
-    App.on('view', () => { closePops(); draw(); });
+    App.on('date', () => { if (walking && walkDate && !walkMoving) walkDate.give = E.d2s(App.state.date); if (card) draw(); });   // a date he sets himself mid-walk is the one given back
+    App.on('view', () => { closePops(); if (walking && !inView()) endWalk(); draw(); });   // a view where the card does not stand ends the walk
     App.on('photos', () => { if (card) draw(); });
     App.on('window', () => { if (card) draw(); });
     App.on('refused', () => { note(); if (card) fillSaid(); });

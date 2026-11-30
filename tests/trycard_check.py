@@ -604,6 +604,45 @@ def run(pw):
     hand = js("const d = E.addDays(S.date, 3); A.setDate(d); return E.d2s(d);"); wait(300)
     press(page, "[data-hook='card-close']", 500)
     check("a date he changed during the walk is his: × leaves it", js("return E.d2s(S.date);") == hand and rings() == [], [hand, js("return E.d2s(S.date);")])
+    # his date set mid-walk, then ›: × gives back his date, not the walk's (Codex on #130)
+    press(page, "#settleBadge", 300); press(page, "#looseList [data-loose='ground']", 700)
+    hand2 = js("const d = E.addDays(S.date, 5); A.setDate(d); return E.d2s(d);"); wait(300)
+    press(page, "[data-hook='card-settle-next']", 600)
+    moved = js("return E.d2s(S.date);")
+    press(page, "[data-hook='card-close']", 500)
+    check("his date set mid-walk, then › to the next thing to settle, then ×: the date left is his, not the walk's", js("return E.d2s(S.date);") == hand2 and rings() == [], [hand2, moved, js("return E.d2s(S.date);")])
+    # a walk started by a mend on a bed picked on the map gives the date back as well
+    js(f"A.setDate(E.s2d('{pick['date']}')); A.select({{ type: 'bed', id: arg }}); return null;", items[0]["beds"][0]); wait(500)
+    if k is not None: press(page, f"[data-hook='card-settle-mend'] >> nth={k}", 700)
+    started = js("return { walking: LRFCard.walking(), d: E.d2s(S.date) };")
+    press(page, "[data-hook='card-undo']", 600)
+    press(page, "[data-hook='card-close']", 500)
+    check("a walk started by a mend on a bed picked on the map: Undo, then ×, and the planning date is back where the walk found it",
+          started["walking"] and js("return E.d2s(S.date);") == pick["date"] and rings() == [] and js("return all();") == before_walk, [started, js("return E.d2s(S.date);"), pick["date"]])
+    # his change of view wins: to Seeds mid-walk (with Edit layout open from a mend, and without), and the walk ends there
+    press(page, "#settleBadge", 300); press(page, "#looseList [data-loose='ground']", 700)
+    if ko is not None: press(page, f"[data-hook='card-settle-mend'] >> nth={ko}", 700)
+    lay_mid = js("return LRFMapEdit.on();")
+    js("A.setView('seeds'); return null;"); wait(600)
+    on_seeds = js("return { view: S.view, walking: LRFCard.walking(), d: E.d2s(S.date) };")
+    js("A.setView('map'); return null;"); wait(600)
+    after_map = {"rings": rings(), "card": js("return !!card();")}
+    press(page, "#settleBadge", 300); press(page, "#looseList [data-loose='ground']", 700)
+    js("A.setView('seeds'); return null;"); wait(500)
+    plain = js("return { view: S.view, walking: LRFCard.walking() };")
+    js("A.setView('map'); return null;"); wait(500)
+    check("a change of view to Seeds mid-walk, with Edit layout open from a mend or not, stays on Seeds and ends the walk: no rings when the Map is opened again, and the date given back",
+          lay_mid and on_seeds["view"] == "seeds" and not on_seeds["walking"] and on_seeds["d"] == pick["date"] and after_map["rings"] == [] and plain["view"] == "seeds" and not plain["walking"] and rings() == [], [lay_mid, on_seeds, after_map, plain])
+    # an answer goes only with the pick its own press made: a bed's change, then a quick press on one of its rows, and the planting's card says nothing of it (Codex on #130)
+    js(f"A.setDate(E.s2d('{pick['date']}')); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(500)
+    before_c = js("return all() + JSON.stringify(S.plan.beds);"); quiet()
+    page.locator("[data-hook='card'] [data-hook='card-sale']").first.click()
+    page.locator(f"[data-hook='card'] [data-hook='card-planting'][data-planting='{PID}']").first.click()
+    page.locator("[data-hook='card'] [data-hook='bed-planting-full']").first.click(); wait(400)
+    carried = js("const s = hook('card-said'); return { kind: card() && card().dataset.kind, said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')) };")
+    js("A.undo(); return null;"); wait(400); quiet()   # the Undo's own toast must not lie over the list opened next
+    check("a bed's change answered on its card, then a quick press that opens one of its plantings: the planting's card says nothing of the bed's change, and offers no Undo for it",
+          carried["kind"] == "planting" and carried["said"] == "" and not carried["undo"] and js("return all() + JSON.stringify(S.plan.beds);") == before_c, carried)
     js(f"A.setDate(E.s2d('{pick['date']}')); return null;")
 
     # ══ the plan's figure, in the map's key (#130, scope 4) ══
