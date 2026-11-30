@@ -97,6 +97,8 @@ for n in "$@"; do
     swap-site) python3 -I $T/swap_check.py $SITE $S/swap-site $ZIP 2>&1 | tally variety-swap-built-site ;;
     tasks2) python3 -I $T/tasks2_check.py $APP $S/tasks2 2>&1 | tally tasks-part-2 ;;   # Tasks part 2: Upcoming weeks, Trays to fill, Mark all done, the bed flag, a tick ahead asked first, everything recorded taken back, a planting marked failed
     tick) python3 -I $T/tick_check.py $APP $S/tick 2>&1 | tally tick ;;
+    today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen
+    today-first-site) python3 -I $T/today_first_check.py $SITE $S/today-first-site $ZIP 2>&1 | tally today-first-built-site ;;
     tick-site) python3 -I $T/tick_check.py $SITE $S/tick-site $ZIP 2>&1 | tally tick-built-site ;;
     tasks2-site) python3 -I $T/tasks2_check.py $SITE $S/tasks2-site $ZIP 2>&1 | tally tasks-part-2-built-site ;;
     f053) python3 -I $T/fixes_053_check.py $APP $S/f053 2>&1 | tally fixes-0.53 ;;

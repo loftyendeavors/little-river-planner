@@ -79,9 +79,10 @@ def run(pw):
     check("each line's tasks for Nursery and for Field are the page's own open tasks of that week", all(r["said"] == r["want"] for r in up["rows"]), up["rows"])
     check("each line's trays are counted as Trays to fill counts them, trays shared by several sowings once", all(r["trays"] == r["wantTrays"] for r in up["rows"]) and any(r["shared"] for r in up["rows"]), [(r["trays"], r["wantTrays"], r["shared"]) for r in up["rows"]])
     check("a line shows the photographs of its varieties, four at most a list", any(r["pics"] > 0 for r in up["rows"]) and all(r["pics"] <= 8 for r in up["rows"]), [r["pics"] for r in up["rows"]])
+    target = js(page, "return hooks('tasks-upcoming-week')[1] && hooks('tasks-upcoming-week')[1].dataset.week;")
     page.locator('[data-hook="tasks-upcoming-week"]').nth(1).click(); page.wait_for_timeout(500)
-    went = js(page, "return { where: V.where(), want: hooks('tasks-upcoming-week')[1] && hooks('tasks-upcoming-week')[1].dataset.week, pressed: hooks('tasks-upcoming-week')[1] && hooks('tasks-upcoming-week')[1].getAttribute('aria-pressed') };")
-    check("a press on a line shows that whole week", went["where"]["day"] is None and went["where"]["week"] == went["want"] and went["pressed"] == "true", went)
+    went = js(page, "return { where: V.where(), want: arg, after: hooks('tasks-upcoming-week').map(r => r.dataset.week), next: [1, 2, 3, 4].map(i => plus(arg, 7 * i)) };", target)
+    check("a press on a line shows that whole week, and Upcoming weeks then lists the four weeks after it", went["where"]["day"] is None and went["where"]["week"] == went["want"] and went["after"] == went["next"], went)
     page.screenshot(path=str(shots / "upcoming.png"), full_page=True)
     js(page, "A.undo(); V.show(now); return null;"); page.wait_for_timeout(500)
     check("Undo of that tick gives back the plan exactly", snap(page)["plan"] == pre_up["plan"])
@@ -107,10 +108,13 @@ def run(pw):
         check("Undo of that tick gives back the plan exactly", snap(page)["plan"] == before["plan"])
 
     # ── Mark all done ──
-    groups = js(page, """return [...document.querySelectorAll('#swWrap .tk-sec')].map(s => ({ name: (s.querySelector('.tk-sec-name') || {}).textContent, n: +((s.querySelector('.tk-sec-n') || {}).textContent || '0').split(' ')[0].replace(/,/g, ''), all: !!s.querySelector('[data-hook="tasks-mark-all"]'), half: s.closest('[data-half]') && s.closest('[data-half]').dataset.half }));""")
+    # what is late is one line under today's work; opened, Mark all done stands on it
+    for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); page.wait_for_timeout(300)
+    groups = js(page, """return [...document.querySelectorAll('#swWrap .tk-sec, #swWrap [data-hook="tasks-late-group"]')].map(s => { const late = s.dataset.hook === 'tasks-late-group', head = late ? s.querySelector('[data-hook="tasks-late"]') : s;
+      return { name: late ? 'Late' : (s.querySelector('.tk-sec-name') || {}).textContent, n: +((head.querySelector('.tk-sec-n') || {}).textContent || '0').split(' ')[0].replace(/,/g, ''), all: !!s.querySelector('[data-hook="tasks-mark-all"]'), half: s.closest('[data-half]') && s.closest('.tk-list').dataset.half }; });""")
     check("every Late or Today group of three or more has Mark all done, and none of fewer has it",
           all(g["all"] == (g["n"] >= 3) for g in groups if g["name"] in ("Late", "Today")) and any(g["all"] for g in groups), groups)
-    late = page.locator('[data-half="field"] .tk-sec.late [data-hook="tasks-mark-all"]')
+    late = page.locator('[data-hook="tasks-late-group"][data-half="field"] [data-hook="tasks-mark-all"]')
     keys = json.loads(late.first.get_attribute("data-keys")) if late.count() else []
     check("the Field list has a late group with Mark all done, for the check", len(keys) >= 3, groups)
     if keys:

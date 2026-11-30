@@ -41,7 +41,7 @@
     ['move', 'Move out', 'Sheltered containers going out to where they stand for the season.']
   ];
   // What is on screen: a day (or, with no day, the whole week), the row that is opened, the list a phone shows, the popup.
-  const ui = { day: null, week: null, open: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, busy: false };
+  const ui = { day: null, week: null, open: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, busy: false, said: null };
   // The two halves of the list. Nursery is the raising of the plant. Field is planting, wherever the plant goes, and seed sown in place.
   const GROUPS = [
     ['nursery', 'Nursery', 'Raising the plant: sowing in trays and rockwool, live trays, potting up, hardening off.', ['plugs', 'rockwool', 'live'], ['potup', 'harden']],
@@ -284,17 +284,18 @@
   function rowEl(t, stock, now) {
     const l = t.line, open = isOpen(t), late = open && t.due < now ? diff(now, t.due) : 0, shown = open && ui.open === t.key, flag = flagText(t, stock);
     const right = t.state === 'skipped' ? h('span.tk-when.skip', 'Skipped') : !open ? h('span.tk-when', t.on === now ? 'Done' : `Done ${shortDay(t.on)}`)
-      : h('button.tk-put' + (late ? '.late' : ''), { type: 'button', dataset: { act: 'delay' }, title: 'Put it off to another day', 'aria-label': `${late ? `${days(late)} late. ` : ''}Delay ${t.title}, ${l.name}` }, late ? `${days(late)} late` : 'Delay');
+      : h('button.tk-put' + (late ? '.late' : ''), { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' }, title: 'Put it off to another day', 'aria-label': `${late ? `${days(late)} late. ` : ''}Delay ${t.title}, ${l.name}` }, late ? `${days(late)} late` : 'Delay');
     return h('div.tk-row' + (open ? '' : '.done') + (shown ? '.open' : '') + (ui.pop && ui.pop.key === t.key ? '.pending' : ''), { dataset: { line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' } },
       h('div.tk-main',
         h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!open), 'aria-label': `${t.title}, ${l.name}`, dataset: { act: 'tick', hook: 'tasks-tick' } }, h('i', TICK())),
         Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' }),
         h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open' } }, h('span.tk-title', t.title), h('span.tk-sub', detail(t))),
         right,
-        flag ? h('span.tk-flag', WARN(), flag) : null),
+        flag ? h('span.tk-flag', WARN(), flag) : null,
+        ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),
       h('div.tk-drawer', h('div', shown ? h('div.tk-inner',
         h('input.tk-note', { type: 'text', placeholder: 'Add a note', maxLength: 400, value: noteOf(t), 'aria-label': `Note for ${t.title}, ${l.name}`, dataset: { note: t.key } }),
-        h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay' } }, 'Delay…'), h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
+        h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, 'Delay…'), h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
           isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))) : null)));
   }
   /** How much a group holds: its tasks, and the trays its sowings fill. */
@@ -317,15 +318,27 @@
   const shares = t => t.sow && isOpen(t) && t.line.group && t.line.groupLines.length > 1 ? t.line.group : null;
   const withShares = (rows, stock, now) => rows.flatMap((t, i) => (shares(t) && (!i || shares(rows[i - 1]) !== shares(t)) ? [shareLine(t.line), rowEl(t, stock, now)] : [rowEl(t, stock, now)]));
   /**
-   * What is late, oldest first. A long run of it is folded to the most recent few, with one line that opens the rest:
-   * a plan that was not recorded for a while should not bury today under its past.
+   * What is late stands under today's work as one line that opens: the word Late, how much it holds (as a group's line says it)
+   * and how far back it goes. A press opens its rows in place, oldest first, with "Mark all done"; another folds them. Each half
+   * stays as the grower left it while the page is open (owner, Nov 30: Today first, late work folded to one line that opens).
    */
-  const LATE_SHOWN = 6, LATE_FOLD = 12;
-  function lateGroup(id, rows, stock, now) {
-    if (rows.length <= LATE_FOLD || ui.shown[id + ':late']) return group('Late', 'late', rows, stock, now, true);
-    const hidden = rows.length - LATE_SHOWN;
-    return [h('div.tk-sec.late', h('span.tk-sec-name', 'Late'), h('span.tk-sec-n', tally(rows)), allButton(rows, true)),
-      h('button.tk-more', { type: 'button', dataset: { act: 'late', half: id } }, `${num(hidden)} more, back to ${shortDay(rows[0].due)}`), withShares(rows.slice(hidden), stock, now)];
+  let lateArrive = null;
+  function lateLine(id, rows, stock, now) {
+    if (!rows.length) return null;
+    const open = !!ui.shown[id + ':late'];
+    return h('div.tk-late' + (open ? '.open' : ''), { dataset: { half: id, hook: 'tasks-late-group' } },
+      h('div.tk-late-head',
+        h('button.tk-late-btn', { type: 'button', 'aria-expanded': String(open), dataset: { act: 'late', half: id, hook: 'tasks-late' } },
+          h('span.tk-sec-name', 'Late'), h('span.tk-sec-n', `${tally(rows)} · since ${shortDay(rows[0].due)}`), CHEV()),
+        open ? allButton(rows, true) : null),
+      open ? h('div.tk-late-rows' + (lateArrive === id ? '.arrive' : ''), { dataset: { hook: 'tasks-late-rows' } }, withShares(rows, stock, now)) : null);
+  }
+  /** With nothing due today and late work under it: one quiet line, so the Late line still stands directly under today. */
+  const noneToday = (done, now) => h('p.tk-none', { dataset: { hook: 'tasks-none-today' } }, done.some(t => t.due === now) ? 'Everything due today is done.' : 'Nothing is due today.');
+  /** Today's own rows first, then the Late line (or, with nothing late, as it was: done for today, or nothing planned). */
+  function todayFirst(id, s, stock, now, empty) {
+    const due = s.open.filter(t => t.due === now), late = s.open.filter(t => t.due < now);
+    return [due.length ? group('Today', '', due, stock, now, true) : late.length ? noneToday(s.done, now) : empty, lateLine(id, late, stock, now), earlierLine(s.earlier)];
   }
   const dayLabel = (k, now) => k === plus(now, 1) ? ['Tomorrow ', h('i', shortDay(k))] : [`${FULL[d(k).getDay()]} `, h('i', day(d(k)))];
 
@@ -361,8 +374,7 @@
   const finished = (name, words, id, now) => h('div.tk-finished', h('span', TICK()), h('strong', `${name} is done for ${words}`), nextLine(id, now));
   function dayBody(id, name, stock, now) {
     const k = ui.day, s = onScreen(id);
-    if (k === now) return [earlierLine(s.earlier), s.open.length ? [lateGroup(id, s.open.filter(t => t.due < now), stock, now), group('Today', '', s.open.filter(t => t.due === now), stock, now, true)]
-      : s.done.length ? finished(name, 'today', id, now) : h('div.tk-empty', h('p', 'Nothing is planned for today.'), nextLine(id, now)), fold(id, s.done, 'Completed today', stock, now)];
+    if (k === now) return [todayFirst(id, s, stock, now, s.done.length ? finished(name, 'today', id, now) : h('div.tk-empty', h('p', 'Nothing is planned for today.'), nextLine(id, now))), fold(id, s.done, 'Completed today', stock, now)];
     if (k > now) return s.open.length || s.done.length ? [group('', '', s.open, stock, now), fold(id, s.done, 'Already done', stock, now)] : h('div.tk-empty', h('p', 'Nothing is planned.'));
     const missed = tasks().filter(t => t.half === id && isOpen(t) && t.due === k && (ui.shown.earlier || !isEarlier(t, now))).length;
     return [s.done.length ? group('', '', s.done, stock, now) : h('div.tk-empty', h('p', 'Nothing was recorded.')),
@@ -375,7 +387,7 @@
       for (let i = 0; i < 7; i++) { const k = plus(a, i); out.push(group(dayLabel(k, now), '', s.done.filter(t => t.on === k), stock, now)); }
       return out.some(Boolean) ? out : h('div.tk-empty', h('p', 'Nothing was recorded.'));
     }
-    if (a === cur) out.push(earlierLine(s.earlier), lateGroup(id, s.open.filter(t => t.due < now), stock, now), group('Today', '', s.open.filter(t => t.due === now), stock, now, true));
+    if (a === cur) out.push(...todayFirst(id, s, stock, now, null));
     for (let i = 0; i < 7; i++) { const k = plus(a, i); if (k > now) out.push(group(dayLabel(k, now), '', s.open.filter(t => t.due === k), stock, now)); }
     return [out.some(Boolean) ? out : a === cur && s.done.length ? finished(name, 'the week', id, now) : h('div.tk-empty', h('p', 'Nothing is planned.')), a === cur ? fold(id, s.done, 'Completed this week', stock, now) : null];
   }
@@ -423,12 +435,16 @@
       h('span.tk-up-stack', pics.slice(0, 4).map(l => Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 32, cls: 'tk-up-thumb' })),
         pics.length > 4 ? h('i', `+${num(pics.length - 4)}`) : null));
   }
+  /**
+   * The four weeks after the week on screen, once that is a later week than this one; otherwise the four after this week (a week
+   * gone by has nothing still planned: its open work is late, on today's list). Each says how far it is from this week.
+   */
   function upcoming(now) {
-    const cur = T.monday(now), all = tasks().filter(isOpen);
-    return h('section.tk-upcoming', { 'aria-label': 'Upcoming weeks', dataset: { hook: 'tasks-upcoming' } },
+    const cur = T.monday(now), from = ui.week && ui.week > cur ? ui.week : cur, all = tasks().filter(isOpen);
+    return h('section.tk-upcoming', { 'aria-label': 'Upcoming weeks', dataset: { hook: 'tasks-upcoming', from } },
       h('header', h('h3', 'Upcoming weeks'), GROUPS.map(([, name]) => h('span', name)), h('i')),
-      [1, 2, 3, 4].map(w => {
-        const a = plus(cur, 7 * w), z = plus(a, 6), inWeek = all.filter(t => t.due >= a && t.due <= z);
+      [1, 2, 3, 4].map(i => {
+        const a = plus(from, 7 * i), z = plus(a, 6), w = diff(a, cur) / 7, inWeek = all.filter(t => t.due >= a && t.due <= z);
         return h('button.tk-up-row', { type: 'button', 'aria-pressed': String(!ui.day && ui.week === a), dataset: { act: 'upweek', week: a, hook: 'tasks-upcoming-week' } },
           h('span.tk-up-wk', h('b', w === 1 ? 'Next week' : span(a, UI.MONTHS)), h('small', w === 1 ? span(a, UI.MONTHS) : `in ${w} weeks`)),
           GROUPS.map(([id, name]) => upCell(name, inWeek.filter(t => t.half === id))), CHEV());
@@ -443,19 +459,36 @@
     const say = (word, list) => !list.length ? '' : list.length === 1 ? `${word} ${day(d(list[0][0]))} → ${day(d(list[0][1]))}` : `${word} moves for ${plural(list.length, 'planting')}`;
     return [kindIsOut ? '' : say('planting out', pairs('out')), say('first harvest', pairs('first'))].filter(Boolean);
   }
+  /** The pairs of plantings booked into the same ground that hold one of these plantings, by the pair. */
+  function groundPairs(ids) {
+    const eng = App.state.engine, out = new Map();
+    for (const id of ids) { const p = eng.planting(id), r = p && eng.calc(p); if (!r) continue; for (const o of eng.conflicts(p, r)) if (!o.rest && o.p) out.set([p.id, o.p.id].sort().join('|'), { p, other: o.p, bed: eng.bedOf(p.bedId) }); }
+    return out;
+  }
+  /**
+   * Ground a record or a delay left booked twice, said in its one answer, next to what was done: what now overlaps what, and that
+   * it waits under Loose ends (the header's list; on a phone, in the full planner). Never a notice of its own.
+   */
+  function groundText(was, ids, n) {
+    if (!n) return '';
+    const fresh = [...groundPairs(ids)].filter(([k]) => !was.has(k)).map(([, v]) => v), where = isPhone() ? 'under Loose ends in the full planner' : 'under Loose ends';
+    const one = n === 1 && fresh.length === 1 ? fresh[0] : null, a = one && App.cropLabel(one.p), b = one && App.cropLabel(one.other);
+    const what = one ? `${a} now overlaps ${a === b ? 'another planting of it' : b} in ${App.bedLabel(one.bed)}` : `${plural(n, 'pair')} of plantings now share ground`;
+    return `${what}: ${n === 1 ? 'one thing' : `${num(n)} things`} to settle, ${where}`;
+  }
   const stockUnitOf = t => t.sow ? t.line.stockUnit : t.line.stock ? t.line.stock.stockUnit : null;
   /** Record a task as done on a day, and say what that did. */
   function finishTick(t, date) {
-    const items = t.items(), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t);
+    const items = t.items(), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t), ids = items.map(i => i.id), was = groundPairs(ids);
     const done = App.recordWork(items, { date, follow: true });
     if (!done) return false;
     const moved = movedText(before, t.id === 'plant' || t.id === 'direct');
     UI.toast([`${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
+      groundText(was, ids, done.overlaps),
       unit ? (done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock') + (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : '',
       ...moved, off && !moved.length ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-      done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see To settle` : '',
       done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
     return true;
   }
@@ -469,12 +502,14 @@
   }
   /** Put a task off to a day, on purpose, and say what moved with it. */
   function delayTo(t, date) {
-    const items = t.items(), before = where(items.map(i => i.id)), off = diff(date, t.due), done = App.delayWork(items, date);
+    const items = t.items(), before = where(items.map(i => i.id)), off = diff(date, t.due), ids = items.map(i => i.id), was = groundPairs(ids), done = App.delayWork(items, date, { quiet: true });
     if (!done) return;
+    // turned down by the plan's guard rails: said on the row it was asked on, once, and nothing changed (so nothing to undo)
+    if (done.refused) { ui.said = { key: t.key, word: 'Not delayed', text: `to ${shortDay(date)}: ${done.refused}. Nothing changed.` }; return; }
     const moved = movedText(before, t.id === 'plant' || t.id === 'direct');
     UI.toast([`${t.title} ${off > 0 ? 'put off to' : 'brought forward to'} ${date === App.today() ? 'today' : shortDay(date)}`, ...moved, moved.length ? '' : 'nothing else moves',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left where it was: ${done.failed[0].why}` : '',
-      done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see To settle` : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+      groundText(was, ids, done.overlaps)].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
   }
   function skipTask(t) {
     ui.open = null;
@@ -498,16 +533,15 @@
     const each = date === 'each', list = keys.map(byKey).filter(t => t && isOpen(t)), items = list.flatMap(t => t.items().map(i => (each ? { ...i, date: t.due } : i)));
     if (each) date = App.today();
     if (!items.length) return;
-    const now = App.today(), before = where(items.map(i => i.id)), units = new Set(list.map(stockUnitOf).filter(Boolean)), unit = units.size === 1 ? [...units][0] : null;
+    const now = App.today(), before = where(items.map(i => i.id)), units = new Set(list.map(stockUnitOf).filter(Boolean)), unit = units.size === 1 ? [...units][0] : null, ids = [...new Set(items.map(i => i.id))], was = groundPairs(ids);
     const done = App.recordWork(items, { date, follow: true });
     if (!done) return;
     const moved = movedText(before, list.every(t => t.id === 'plant' || t.id === 'direct'));
-    UI.toast([`${plural(list.length, 'task')} recorded ${each ? 'each on the day it was due' : date === now ? 'today' : shortDay(date)}`,
+    UI.toast([`${plural(list.length, 'task')} recorded ${each ? 'each on the day it was due' : date === now ? 'today' : shortDay(date)}`, groundText(was, ids, done.overlaps),
       unit && done.used ? `${amountText(done.used, unit)} off stock` : done.used ? 'seed off stock' : '',
       ...moved, !moved.length ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : '',
-      done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see To settle` : '',
       done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
   }
   function markAll(keys, el) {
@@ -608,7 +642,8 @@
     }
     if (p.mode === 'all' && !p.keys.map(byKey).some(x => x && isOpen(x))) { closePop(); return; }
     const inRange = k => k >= p.lo && k <= p.hi && !(p.mode === 'delay' && k === t.due);
-    const quick = p.mode === 'delay' ? [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']].find(q => inRange(q[0])) : [now, 'Today'];
+    // put off from where the task stands: from today for one due today or late, from its own day for one planned later
+    const quick = p.mode === 'delay' ? (t.due > now ? [[plus(t.due, 1), 'A day later'], [plus(t.due, 7), 'A week later']] : [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']]).find(q => inRange(q[0])) : [now, 'Today'];
     const first = new Date(p.y, p.m, 1), blanks = (first.getDay() + 6) % 7, n = new Date(p.y, p.m + 1, 0).getDate(), cells = [];
     const busy = p.mode === 'go' ? new Set(tasks().flatMap(x => (isOpen(x) ? [x.due < now ? now : x.due] : x.on ? [x.on] : []))) : null;
     for (let b = 0; b < blanks; b++) cells.push(h('i'));
@@ -622,7 +657,7 @@
     add(pop, h('span.tk-grab', { 'aria-hidden': 'true' }),
       h('div.tk-pophead', h('div', h('strong', p.mode === 'go' ? 'Go to a day' : p.mode === 'delay' ? 'Delay it to' : p.mode === 'all' ? 'When were they done?' : 'When was it done?'), h('small', t ? `${t.title} · ${t.line.name}` : p.mode === 'all' ? `${plural(p.keys.length, 'task')}, all marked done on one day` : 'A dot marks a day with tasks')),
         h('button.tk-x', { type: 'button', 'aria-label': 'Close', dataset: { close: '1' } }, '×')),
-      quick ? h('div.tk-quick', h('button', { type: 'button', dataset: { pick: quick[0] } }, quick[1], h('small', shortDay(quick[0])))) : null,
+      quick ? h('div.tk-quick', h('button', { type: 'button', dataset: { pick: quick[0], hook: 'tasks-quick' } }, quick[1], h('small', shortDay(quick[0])))) : null,
       p.mode === 'all' ? h('div.tk-quick.each', h('button', { type: 'button', dataset: { pick: 'each', hook: 'tasks-mark-all-each' }, title: 'Each recorded on the day it was due: nothing moves' }, 'Each on the day it was due', h('small', 'nothing moves'))) : null,
       h('div.tk-calhead', h('b', `${MONTH[p.m]} ${p.y}`), h('button', { type: 'button', 'aria-label': 'The month before', disabled: lastOfPrev < p.lo, dataset: { month: '-1' } }, '‹'), h('button', { type: 'button', 'aria-label': 'The month after', disabled: firstOfNext > p.hi, dataset: { month: '1' } }, '›')),
       h('div.tk-cal', ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => h('span', { 'aria-hidden': 'true' }, x)), cells),
@@ -644,7 +679,7 @@
   /** One day on screen, or a whole week (day null). What the lists hold comes in with a small rise when it changes. */
   function show(dayIso, week) {
     swapped = ui.day !== dayIso || ui.week !== week;
-    ui.day = dayIso; ui.week = week; ui.open = null;
+    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null;
     render();
   }
   const viewDay = k => show(k, T.monday(k));
@@ -796,13 +831,14 @@
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const act = el.dataset.act, row = el.closest('.tk-row'), t = row ? byKey(row.dataset.line) : null, now = App.today();
+    if (ui.said) { ui.said = null; for (const x of document.querySelectorAll('#swWrap .tk-said')) x.remove(); }   // it answered the press before
     if (act === 'tick') { if (t) tick(t, row); }
     else if (act === 'open') { if (t && isOpen(t) && !ui.busy) { ui.open = ui.open === t.key ? null : t.key; render(); } }
     else if (act === 'delay') { if (t && !ui.busy) openPop('delay', t); }
     else if (act === 'skip') { if (t && !ui.busy) skipTask(t); }
     else if (act === 'map') { if (t) showOnMap(t.line.members[0]); }
     else if (act === 'fold') { const on = !ui.shown[el.dataset.half]; ui.shown[el.dataset.half] = on; el.setAttribute('aria-expanded', String(on)); el.nextElementSibling.classList.toggle('shut', !on); }
-    else if (act === 'late') { ui.shown[el.dataset.half + ':late'] = true; render(); }
+    else if (act === 'late') toggleLate(el.dataset.half);
     else if (act === 'earlier') { ui.shown.earlier = true; render(); }
     else if (act === 'go' || act === 'day') viewDay(el.dataset.day);
     else if (act === 'today') viewDay(now);
@@ -820,6 +856,17 @@
       const busy = tasks().find(x => (isOpen(x) ? x.due : x.on) >= ui.week && (isOpen(x) ? x.due : x.on) <= plus(ui.week, 6));
       viewDay(busy ? (isOpen(busy) ? busy.due : busy.on) : ui.week);
     }
+  }
+  /** Open or fold the late rows of one half. Folded, the line is brought back into view when the rows that stood under it had scrolled it away. */
+  function toggleLate(half) {
+    const key = half + ':late', open = !ui.shown[key];
+    ui.shown[key] = open;
+    if (!open && ui.open && byKey(ui.open) && byKey(ui.open).due < App.today()) ui.open = null;
+    lateArrive = open && !calm() ? half : null;
+    render();
+    lateArrive = null;
+    const line = document.querySelector(`#swWrap .tk-late[data-half="${half}"]`), box = $('swWrap').parentElement;
+    if (!open && line && box && line.getBoundingClientRect().top < box.getBoundingClientRect().top) line.scrollIntoView({ block: 'start', behavior: 'auto' });
   }
   /** A note is kept when the box is left, and Enter leaves it. */
   function onChange(e) {
@@ -935,7 +982,7 @@
     const view = App.state.view;
     if (view === 'sow' && lastView !== 'sow' && App.state.ready) {
       const now = App.today(), week = arrive || T.monday(now);
-      arrive = null; ui.week = week; ui.day = week === T.monday(now) ? now : null; ui.open = null; swapped = false;
+      arrive = null; ui.week = week; ui.day = week === T.monday(now) ? now : null; ui.open = null; ui.said = null; swapped = false;
     }
     if (view !== 'sow' && ui.pop) { ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; }
     lastView = view;

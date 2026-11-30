@@ -71,7 +71,7 @@ NODE = [
 ]
 PAGE = [
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? 'nothing moves' : pairs.length === 1", "${true ? 'nothing moves' : pairs.length === 1"),
- ("a late job recorded from the calendar pushes nothing", "js/sowview.js", "const items = t.items(), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t);\n    const done = App.recordWork(items, { date, follow: true });", "const items = t.items(), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t);\n    const done = App.recordWork(items, { date, follow: false });"),
+ ("a late job recorded from the calendar pushes nothing", "js/sowview.js", "const done = App.recordWork(items, { date, follow: true });\n    if (!done) return false;\n    const moved = movedText(before, t.id === 'plant' || t.id === 'direct');\n    UI.toast([`${cap(", "const done = App.recordWork(items, { date, follow: false });\n    if (!done) return false;\n    const moved = movedText(before, t.id === 'plant' || t.id === 'direct');\n    UI.toast([`${cap("),
  ("the plan of record is taken every time", "js/app.js", "const same = options.why ? kept.find(s => s.why === options.why) : null;", "const same = null;"),
  ("the plan of record is never taken", "js/app.js", "if (done && first) { done.planOfRecord = true; keepPlanOfRecord(before); }", "if (false) { done.planOfRecord = true; keepPlanOfRecord(before); }"),
  ("the calendar offers a day after today for a record", "js/sowview.js", "hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };", "hi: mode === 'go' ? '9999-12-31' : last };"),
@@ -85,8 +85,8 @@ PAGE = [
  ("a later week's sheet carries what is late", "js/sowview.js", "now === T.monday(App.today()) && earlier.length + earlierJobs.length ? [h('h2'", "earlier.length + earlierJobs.length ? [h('h2'"),
  ("a phone's opened row offers the map", "js/sowview.js", "isPhone() ? null : h('button.tk-link.map'", "false ? null : h('button.tk-link.map'"),
  ("a late tick is recorded today without asking its day", "js/sowview.js", "    if (t.due < now) { openPop('done', t); return; }\n", ""),
- ("a long run of late tasks is not folded", "js/sowview.js", "if (rows.length <= LATE_FOLD || ui.shown[id + ':late']) return group('Late', 'late', rows, stock, now, true);", "if (rows.length >= 0) return group('Late', 'late', rows, stock, now, true);"),
- ("the fold of late tasks keeps the oldest, not the latest", "js/sowview.js", "withShares(rows.slice(hidden), stock, now)];", "withShares(rows.slice(0, LATE_SHOWN), stock, now)];"),
+ ("what is late is not folded: its rows stand open under today's", "js/sowview.js", "    const open = !!ui.shown[id + ':late'];\n", "    const open = true;\n"),
+ ("what is late stands before today's work, as it did", "js/sowview.js", "return [due.length ? group('Today', '', due, stock, now, true) : late.length ? noneToday(s.done, now) : empty, lateLine(id, late, stock, now), earlierLine(s.earlier)];", "return [lateLine(id, late, stock, now), due.length ? group('Today', '', due, stock, now, true) : late.length ? noneToday(s.done, now) : empty, earlierLine(s.earlier)];"),
  ("the calendar opens over the row it asks about", "js/sowview.js", "    if (row) { if (card.right + 12 + w <= W - 12) left = card.right + 12; else if (card.left - 12 - w >= 12) left = card.left - 12 - w; }\n", ""),
  ("the day a task was due is not marked in the calendar", "js/sowview.js", "due = p.mode === 'done' && !!t && k === t.due, cur", "due = false, cur"),
  ("a task can be put off to a day before today", "js/sowview.js", "mode === 'delay' ? (now > first ? now : first) : mode === 'all'", "mode === 'delay' ? first : mode === 'all'"),

@@ -1043,6 +1043,22 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-share + .tk-row::before { display: none; }
 .tk-more { display: block; margin: 2px 20px 2px; border: 0; background: none; padding: var(--space-4) 0; font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; }
 .tk-more:hover { color: var(--ink) !important; }
+/* Late, under today's work: one line that opens its rows in place (owner, Nov 30). The orange is the one for what is late. */
+.tk-late { border-top: 1px solid var(--tk-hair); margin-top: var(--space-8); }
+.tk-late-head { display: flex; align-items: center; gap: var(--space-8); padding-right: var(--space-16); }
+.tk-late-btn { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-8); border: 0; background: none; padding: var(--space-12) var(--space-16); min-height: var(--control); text-align: left; cursor: pointer; transition: background var(--speed-press) var(--ease); }
+.tk-late-btn .tk-sec-name { color: var(--tk-late); }
+.tk-late-btn .tk-sec-n { min-width: 0; }
+.tk-late-btn .tk-chev { flex: none; align-self: center; margin-left: 0; color: var(--tk-late); }
+.tk-late-btn[aria-expanded="true"] .tk-chev { transform: rotate(90deg); }
+@media (hover: hover) { .tk-late-btn:hover .tk-sec-n { color: var(--ink); } }
+.tk-late-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.tk-late-rows.arrive { animation: tk-rise var(--speed-move) var(--ease); }
+.tk-none { margin: 0; padding: var(--space-12) var(--space-16) var(--space-4); font-size: var(--type-15); color: var(--muted); }
+/* the answer to a press the plan turned down, on the row it was asked on: a red dot and a word, then why, and that nothing changed */
+.tk-said { grid-column: 3 / -1; margin: calc(-1 * var(--space-4)) 0 0; font-size: var(--type-13); line-height: 1.35; color: var(--muted); animation: tk-rise var(--speed-move) var(--ease); }
+.tk-said i { display: inline-block; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--bad); vertical-align: 1px; }
+.tk-said b { font-weight: 600; color: var(--bad); }
 .tk-row { position: relative; overflow: hidden; transition: height var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease), background var(--speed-move) var(--ease); }
 .tk-row + .tk-row::before { content: ''; position: absolute; left: 112px; right: 0; top: 0; height: 1px; background: var(--tk-hair); }
 .tk-main { display: grid; grid-template-columns: 30px 42px minmax(0, 1fr) auto; gap: var(--space-12); align-items: start; padding: var(--space-12) var(--space-16); min-height: 58px; }
@@ -1993,9 +2009,13 @@ body.phone .tk-up-cell > em { display: block; grid-column: 1 / -1; grid-row: 1; 
 body.phone .tk-up-fig { grid-row: 2; }
 body.phone .tk-up-mix { grid-row: 3; }
 body.phone .tk-up-stack { grid-row: 2 / span 2; }
-body.phone .tk-fill-sizes { padding: var(--space-4) var(--space-16) 0; }
+body.phone .tk-fill-sizes { display: block; padding: 0 var(--space-16); line-height: 1.4; }   /* on a phone the sizes are words, not tags: today's first rows stay on the first screen */
+body.phone .tk-fill-sizes span { display: inline-block; padding: 0; margin-right: var(--space-12); background: none; }
 body.phone .tk-dots { width: var(--control-phone); height: var(--control-phone); }
 body.phone .tk-all { min-height: var(--control-phone); }
+body.phone .tk-late-btn { min-height: var(--control-phone); align-items: center; }
+body.phone .tk-late-head { padding-right: var(--space-16); }
+body.phone .tk-none { padding: var(--space-12) var(--space-16) var(--space-4); }
 body.phone .as-wrap { padding: var(--space-12) var(--space-12) 120px; }
 body.phone .as-head h2 { font-size: var(--type-24); }
 body.phone .tr-stat { padding: var(--space-8) var(--space-8) var(--space-8); }
