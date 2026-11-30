@@ -2,6 +2,7 @@
 import functools
 import http.server
 import json
+import re
 import sys
 import threading
 from playwright.sync_api import sync_playwright
@@ -285,7 +286,8 @@ try:
             page.evaluate("() => { const e = LRFApp.state.engine; LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: LRFApp.state.plan.beds.find(b => e.isTower(b)).id }); }")
             button = page.get_by_role('button', name='Water and feed history…', exact=True).count()
             page.evaluate("LRFApp.select(null); LRFApp.setView('sow')")
-            todo = int(page.locator('#tkRange').inner_text().split(' to do')[0].split()[-1].replace(',', ''))
+            said = page.locator('#tkRange').inner_text()   # since 0.98 the head counts today's own work, and says "nothing to do" when there is none
+            got = re.search(r'([\d,]+) to do', said); todo = int(got.group(1).replace(',', '')) if got else 0
             page.evaluate("LRFApp.setView('map')")
             return button, todo
         way_on, todo_on = ways_in()

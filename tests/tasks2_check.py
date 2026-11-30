@@ -87,7 +87,8 @@ def run(pw):
     js(page, "A.undo(); V.show(now); return null;"); page.wait_for_timeout(500)
     check("Undo of that tick gives back the plan exactly", snap(page)["plan"] == pre_up["plan"])
 
-    # ── Trays to fill ──
+    # ── Trays to fill ──  (with Late open it counts the late sowings too; folded, today's alone: today_first_check.py)
+    for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); page.wait_for_timeout(300)
     fill = js(page, """const el = hook('tasks-trays-to-fill'), t = el ? el.textContent : '', inNursery = !!el && !!el.closest('[data-half="nursery"]');
       const sow = V.tasks().filter(x => open(x) && x.sow && x.id === 'plugs' && x.due <= now && !x.line.group && x.line.batch && x.line.batch.medium !== 'pots' && x.line.trays >= 1);
       const m = t.match(/(\\d+) trays?/); return { drawn: drawn(el), inNursery, first: el && el.closest('.tk-body') && el.closest('.tk-body').firstElementChild === el, trays: m ? +m[1] : null, text: t, tags: el ? el.querySelectorAll('.tk-fill-sizes span').length : 0, one: sow[0] ? { key: sow[0].key, trays: Math.ceil(sow[0].line.trays - 1e-9) } : null };""")

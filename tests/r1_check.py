@@ -188,11 +188,13 @@ with sync_playwright() as pw:
     # ── Tasks: nursery and field apart ──
     TK = """const today = A.today(), end = E.d2s(E.addDays(E.s2d(now), 6)), open = t => t.state === 'open' || t.state === 'part', ORD = [...NS, ...NJ, ...FS, ...FJ];
       const left = half => V.tasks().filter(t => t.half === half && open(t) && t.due <= end), did = half => V.tasks().filter(t => t.half === half && t.on && t.on >= now && t.on <= end);
+      // what leads on This week (0.98): the rest of the week's own work, done on any day counting as done; what is late is said beside it
+      const own = half => V.tasks().filter(t => t.half === half && t.due >= now && t.due <= end && (!open(t) || t.due >= today)), late = V.tasks().filter(t => open(t) && t.due < today).length;
       const lists = [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ id: l.dataset.half, head: l.querySelector('h3').textContent, count: l.querySelector('.tk-count').textContent, box: (r => [Math.round(r.left), Math.round(r.top), Math.round(r.width)])(l.getBoundingClientRect()),
-        rows: [...l.querySelectorAll('.tk-row:not(.done)')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), r.dataset.kind, r.dataset.line]), want: left(l.dataset.half).length, done: did(l.dataset.half).length }));"""
-    tk = js(TK + """ return { title: txt('wkTitle'), range: txt('tkRange'), where: V.where(), lists, gone: ['#wkKinds', '.sw-stats', '.sw-record', '#wkScope', '#wkSpan', '.wk-half'].filter(s => document.querySelector(s)), days: document.querySelectorAll('#tkDays .tk-day').length, mode: [...document.querySelectorAll('#tkMode button')].map(b => [b.textContent, b.getAttribute('aria-pressed')]),
+        rows: [...l.querySelectorAll('.tk-row:not(.done)')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), r.dataset.kind, r.dataset.line]), want: left(l.dataset.half).length, done: did(l.dataset.half).length, ownOpen: own(l.dataset.half).filter(open).length, ownDone: own(l.dataset.half).filter(t => !open(t)).length }));"""
+    tk = js(TK + """ return { title: txt('wkTitle'), range: txt('tkRange'), where: V.where(), lists, late, gone: ['#wkKinds', '.sw-stats', '.sw-record', '#wkScope', '#wkSpan', '.wk-half'].filter(s => document.querySelector(s)), days: document.querySelectorAll('#tkDays .tk-day').length, mode: [...document.querySelectorAll('#tkMode button')].map(b => [b.textContent, b.getAttribute('aria-pressed')]),
         bench: !!document.querySelector('.view-sow .bn'), line: txt('bnLine'), print: txt('wkPrint'), side: document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1,
-        cells: [...document.querySelectorAll('#tkDays .tk-day')].map(b => [b.dataset.day, b.querySelector('em').textContent]), wantCells: [0, 1, 2, 3, 4, 5, 6].map(i => { const k = E.d2s(E.addDays(E.s2d(now), i)), dn = V.tasks().filter(t => t.on === k).length, op = k < today ? 0 : V.tasks().filter(t => open(t) && (k === today ? t.due <= today : t.due === k)).length; return [k, op ? op.toLocaleString('en-US') : dn ? '✓ ' + dn : '']; }) };""")
+        cells: [...document.querySelectorAll('#tkDays .tk-day')].map(b => [b.dataset.day, b.querySelector('em').textContent]), wantCells: [0, 1, 2, 3, 4, 5, 6].map(i => { const k = E.d2s(E.addDays(E.s2d(now), i)), dn = V.tasks().filter(t => t.on === k).length, op = k < today ? 0 : V.tasks().filter(t => open(t) && t.due === k).length; return [k, op ? op.toLocaleString('en-US') : dn ? '✓ ' + dn : '']; }) };""")
     hv = {h["id"]: h for h in tk["lists"]}
     kinds = lambda h: [r[2] for r in hv[h]["rows"]]
     today0 = js("return A.today()")
@@ -202,13 +204,13 @@ with sync_playwright() as pw:
     check("the nursery's list is the raising of the plant: sowing in trays and rockwool, live trays, potting up, hardening off, and nothing else", "nursery" in hv and set(kinds("nursery")) <= set(NURSERY_SOW + NURSERY_JOBS) and len(hv["nursery"]["rows"]) == hv["nursery"]["want"] and hv["nursery"]["want"] > 0 and inorder(hv["nursery"]["rows"]), hv.get("nursery"))
     check("the field's list is planting, wherever the plant goes, with seed sown in the ground and crates moved out", "field" in hv and set(kinds("field")) <= set(FIELD_SOW + FIELD_JOBS) and len(hv["field"]["rows"]) == hv["field"]["want"] and hv["field"]["want"] > 0 and inorder(hv["field"]["rows"]), hv.get("field"))
     lines = [r[3] for h in tk["lists"] for r in h["rows"]]
-    check("every task still to do is in one list and only one, and each heading counts what is done of what it holds", len(lines) == hv["nursery"]["want"] + hv["field"]["want"] and len(set(lines)) == len(lines) and all(h["count"] == f"{h['done']} of {h['done'] + h['want']}" for h in tk["lists"]) and tk["range"] == f"{len(lines)} to do", [len(lines), [h["count"] for h in tk["lists"]], tk["range"]])
+    check("every task still to do is in one list and only one, and each heading counts what is done of what it holds", len(lines) == hv["nursery"]["want"] + hv["field"]["want"] and len(set(lines)) == len(lines) and all(h["count"] == f"{h['ownDone']} of {h['ownDone'] + h['ownOpen']}" for h in tk["lists"]) and tk["range"] == f"{sum(h['ownOpen'] for h in tk['lists'])} to do · {tk['late']:,} late", [len(lines), [h["count"] for h in tk["lists"]], tk["range"]])
     check("nothing stands between the head and the work: no tiles, no row of kinds, no record bar, no switch of halves; a week of seven days, and the two lists", tk["gone"] == [] and tk["days"] == 7, tk["gone"])
     check("the bench chart is gone from the foot of Tasks: one line says what stands on the benches this week", not tk["bench"] and "On the benches this week" in tk["line"] and "Bench room, in Nursery" in tk["line"] and not tk["side"], [tk["bench"], tk["line"]])
     lineOk = js("const f = B.figures(), wk = f.weeks.find(w => w.week === now), p = wk.pools.heated, t = [...document.querySelectorAll('#bnLine span[data-pool]')].map(x => [x.dataset.pool, x.textContent]); return { t, used: Math.round(p.used), cap: p.cap };")
     check("that line is the engine's figure for the week", lineOk["t"] and lineOk["t"][0][0] == "heated" and f"{lineOk['used']} of {lineOk['cap']}" in lineOk["t"][0][1], lineOk)
     page.screenshot(path=str(shots / f"r1-tasks-all-{WIDTH}.png"))
-    check("the week's seven cells say what each day holds: what was done on the days gone, what is left today with all that is late, what is planned after", tk["cells"] == tk["wantCells"] and any(c[1] for c in tk["cells"]), [tk["cells"], tk["wantCells"]])
+    check("the week's seven cells say what each day holds: what was done on the days gone, what is left today (what is late is a dot beside it), what is planned after", tk["cells"] == tk["wantCells"] and any(c[1] for c in tk["cells"]), [tk["cells"], tk["wantCells"]])
     # a day, and back to the week
     tomorrow = js("return E.d2s(E.addDays(E.s2d(A.today()), 1))")
     click(f'#tkDays [data-day="{tomorrow}"]')
@@ -217,7 +219,7 @@ with sync_playwright() as pw:
     weekv = js("return V.where()")
     check("a press on a day shows that day alone, and “Week” goes back to the whole week", dayv["where"]["day"] == tomorrow and dayv["title"] == "Tomorrow" and dayv["pressed"] == [tomorrow] and dayv["rows"] == dayv["want"] and dayv["dues"] in ([tomorrow], []) and weekv["day"] is None and weekv["week"] == js("return now"), [dayv, weekv])
     click('.tk-step [data-by="7"]')
-    nxt = js("return { where: V.where(), title: txt('wkTitle'), late: document.querySelectorAll('.tk-sec.late').length, today: !!$('wkToday') };")
+    nxt = js("return { where: V.where(), title: txt('wkTitle'), late: document.querySelectorAll('[data-hook=\"tasks-late\"]').length, today: !!$('wkToday') };")
     click('.tk-step [data-by="-7"]')
     home = js("return { where: V.where(), title: txt('wkTitle'), today: !!$('wkToday'), planner: E.d2s(S.date) };")
     check("the arrows move a week at a time: another week is shown whole, with nothing of this week's lateness in it, and this week opens on today", nxt["where"]["day"] is None and nxt["where"]["week"] == js("return E.d2s(E.addDays(E.s2d(now), 7))") and nxt["title"] == "Next week" and nxt["late"] == 0 and nxt["today"]
