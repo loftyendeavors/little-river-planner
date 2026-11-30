@@ -53,6 +53,13 @@ ORDER = """const l = list(arg), parts = [...l.querySelectorAll('.tk-sec, [data-h
 def open_page(pw, width, height, phone=False):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": width, "height": height}, is_mobile=phone, has_touch=phone, device_scale_factor=2 if phone else 1); ctx.add_init_script(FAKE); page = ctx.new_page()
+    # The app folder asks the network for its typefaces, and what reaches a machine decides what is measured here: in a stand-in
+    # typeface a row is taller or shorter by tens of pixels (#127). They are given from the repository's own files, the ones the
+    # built site serves, and a line below says that they were used.
+    faces = Path(__file__).resolve().parent.parent
+    sheet = (faces / "css/fonts.css").read_text().replace("url(../fonts/", "url(https://fonts.gstatic.com/own/")
+    page.route("https://fonts.googleapis.com/**", lambda route: route.fulfill(status=200, content_type="text/css", body=sheet))
+    page.route("https://fonts.gstatic.com/own/*", lambda route: route.fulfill(status=200, content_type="font/woff2", headers={"access-control-allow-origin": "*"}, body=(faces / "fonts" / route.request.url.rsplit("/", 1)[1]).read_bytes()))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
@@ -61,7 +68,10 @@ def open_page(pw, width, height, phone=False):
         if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
         page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(2500)
     js(page, "A.setView('sow'); return null;"); page.wait_for_timeout(900)
+    page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
     return browser, page
+OWN = """const t = document.getElementById('wkTitle'), row = document.querySelector('[data-hook="tasks-row"]');
+  return { faces: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/"/g, '')), body: !!row && document.fonts.check(getComputedStyle(row).font) && /^"?Instrument Sans/.test(getComputedStyle(row).fontFamily), title: !!t && /^"?Bricolage Grotesque/.test(getComputedStyle(t).fontFamily) };"""
 
 def run(pw):
     browser, page = open_page(pw, WIDTH, 960)
@@ -82,6 +92,8 @@ def run(pw):
     check("folded, it holds no Mark all done and says it is folded", all(s["expanded"] == "false" and not s["all"] for s in said), said)
     fold = js(page, """const box = $('swWrap').parentElement; box.scrollTop = 0; return ['nursery', 'field'].map(h => { const l = list(h), sec = [...l.querySelectorAll('.tk-sec')].find(s => s.querySelector('.tk-sec-name').textContent === 'Today'), row = l.querySelector('[data-hook="tasks-row"]');
       return { half: h, sec: sec ? Math.round(sec.getBoundingClientRect().top) : null, row: row ? Math.round(row.getBoundingClientRect().bottom) : null, H: innerHeight }; });""")
+    own = page.evaluate("() => { " + OWN + " }")
+    check("the page is measured in the planner's own typefaces, not in whatever stands in for them", own["body"] and own["title"] and "Instrument Sans" in own["faces"] and "Bricolage Grotesque" in own["faces"], own)
     if WIDTH >= 1280:
         check(f"at {WIDTH} wide both halves show Today and its first row above the fold", all(f["sec"] is not None and f["row"] is not None and f["row"] <= f["H"] for f in fold), fold)
     page.screenshot(path=str(shots / f"today-first-{WIDTH}.png"))
@@ -95,8 +107,8 @@ def run(pw):
     check("the other half's Late stays folded", opened["nursery"] == "false" and opened["nurseryRows"] == 0, opened)
     page.screenshot(path=str(shots / f"late-open-{WIDTH}.png"))
     js(page, "V.show(plus(now, 1)); return null;"); page.wait_for_timeout(400)
-    away = js(page, "return { late: hooks('tasks-late').length };")
-    check("another day has no Late line", away["late"] == 0, away)
+    away = js(page, "return { late: hooks('tasks-late').length, day: V.where().day, want: plus(now, 1), rows: hooks('tasks-row').length };")
+    check("another day has no Late line", away["late"] == 0 and away["day"] == away["want"] and away["rows"] > 0, away)
     js(page, "V.show(now); return null;"); page.wait_for_timeout(400)
     back = js(page, "return { field: lateLine('field').getAttribute('aria-expanded'), nursery: lateLine('nursery').getAttribute('aria-expanded') };")
     check("back on today, each half's Late is as the grower left it", back == {"field": "true", "nursery": "false"}, back)
@@ -112,7 +124,8 @@ def run(pw):
         secs = [x for x in order if x.startswith("sec:") or x == "late"]
         check(f"{half}, This week: the Today group first, then the Late line, then the days after today", secs[:2] == ["sec:Today", "late"] and all(x.startswith("sec:") and x != "sec:Today" for x in secs[2:]), secs)
     js(page, "V.showWeek(plus(now, 7)); return null;"); page.wait_for_timeout(400)
-    check("next week has no Late line", js(page, "return hooks('tasks-late').length;") == 0)
+    nw = js(page, "return { late: hooks('tasks-late').length, week: V.where().week, want: plus(T.monday(now), 7), rows: hooks('tasks-row').length };")
+    check("next week has no Late line", nw["late"] == 0 and nw["week"] == nw["want"] and nw["rows"] > 0, nw)
     js(page, "V.show(now); return null;"); page.wait_for_timeout(400)
 
     # ── nothing due today: one quiet line, with the Late line directly under it ──
@@ -121,6 +134,13 @@ def run(pw):
     q = js(page, "const n = list('field').querySelector('[data-hook=\"tasks-none-today\"]'); return { text: n ? n.textContent : null, next: !!n && !!n.nextElementSibling && n.nextElementSibling.dataset.hook === 'tasks-late-group', due: dueOf('field').length };")
     check("with everything due today done, the half says so in one quiet line, and the Late line stands directly under it", q["due"] == 0 and q["text"] == "Everything due today is done." and q["next"], q)
     js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+    # recorded early, the day before: the day view says the same as the week (Codex on #129)
+    js(page, "A.recordWork(dueOf('field').flatMap(t => t.items()), { date: plus(now, -1), follow: true }); return null;"); page.wait_for_timeout(600)
+    q1 = js(page, "const n = list('field').querySelector('[data-hook=\"tasks-none-today\"]'); return { text: n ? n.textContent : null, due: dueOf('field').length };")
+    js(page, "V.showWeek(T.monday(now)); return null;"); page.wait_for_timeout(400)
+    q1w = js(page, "const n = list('field').querySelector('[data-hook=\"tasks-none-today\"]'); return n ? n.textContent : null;")
+    js(page, "A.undo(); V.show(now); return null;"); page.wait_for_timeout(500)
+    check("with today's work recorded early, on the day before, the day and the week both say everything due today is done", q1["due"] == 0 and q1["text"] == "Everything due today is done." and q1w == q1["text"], {**q1, "week": q1w})
     put = js(page, "const r = A.delayWork(dueOf('field').flatMap(t => t.items()), plus(now, 1)); return !!r && !r.refused;"); page.wait_for_timeout(600)
     check("today's field work is put off to tomorrow through the page's own step, for the check", put)
     q2 = js(page, "const n = list('field').querySelector('[data-hook=\"tasks-none-today\"]'); return { text: n ? n.textContent : null, next: !!n && !!n.nextElementSibling && n.nextElementSibling.dataset.hook === 'tasks-late-group', rows: list('field').querySelectorAll('[data-hook=\"tasks-row\"]').length };")
@@ -211,6 +231,11 @@ def run(pw):
     ph = js(pp, """const box = $('swWrap').parentElement; box.scrollTop = 0; const l = [...document.querySelectorAll('#swWrap .tk-list')].find(x => getComputedStyle(x).display !== 'none'), H = innerHeight;
       const sec = [...l.querySelectorAll('.tk-sec')].find(s => s.querySelector('.tk-sec-name').textContent === 'Today'), rows = [...l.querySelectorAll('[data-hook="tasks-row"]')].slice(0, 2), b = r => Math.round(r.getBoundingClientRect().bottom);
       return { phone: document.body.classList.contains('phone'), half: l.dataset.half, title: b($('wkTitle')), week: b($('tkBar')), today: sec ? b(sec) : null, rows: rows.map(b), H };""")
+    pown = pp.evaluate("() => { " + OWN + " }")
+    check("on a phone too, the page is measured in the planner's own typefaces", pown["body"] and pown["title"], pown)
+    sizes = js(pp, """const f = [...hooks('tasks-trays-to-fill')].find(x => x.getClientRects().length), s = f ? [...f.querySelectorAll('span')].filter(x => /\\d/.test(x.textContent) && x.querySelector('b')) : [];
+      return { n: s.length, tags: s.filter(x => { const c = getComputedStyle(x); return c.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(c.paddingLeft) > 0; }).length };""")
+    check("on a phone the tray sizes under Trays to fill are words, not tags", sizes["n"] >= 2 and sizes["tags"] == 0, sizes)
     check("on a phone, the title, the week, Today and its first two rows are on the first screen without scrolling", ph["phone"] and ph["today"] is not None and len(ph["rows"]) == 2 and max([ph["title"], ph["week"], ph["today"], *ph["rows"]]) <= ph["H"], ph)
     pp.screenshot(path=str(shots / "phone-today-first.png"))
     pp.locator('#tkTabs [data-half="field"]').click(); pp.wait_for_timeout(500)

@@ -54,7 +54,9 @@ with sync_playwright() as pw:
         wait(400)
     # a tick a week or more ahead of its day asks first (Tasks part 2): the check answers yes, as the grower would
     def tick(key): row(key).locator(".tk-tick").scroll_into_view_if_needed(); row(key).locator(".tk-tick").click(); page.wait_for_timeout(250); _ah = page.locator('[data-hook="tasks-ahead-yes"]'); _ah.first.click() if _ah.count() and _ah.first.is_visible() else None; wait(500)
-    def pick(iso): page.click(f'#tkPop [data-pick="{iso}"]'); wait(1500)
+    def pick(iso):   # a calendar that never opened is a failed line further on, not a check that stops
+        if page.locator(f'#tkPop [data-pick="{iso}"]').count() and page.locator(f'#tkPop [data-pick="{iso}"]').first.is_visible(): page.click(f'#tkPop [data-pick="{iso}"]')
+        wait(1500)
     popup = lambda: js("""const p = $('tkPop'); return p.hidden ? null : { head: p.querySelector('strong').textContent, about: p.querySelector('small').textContent, quick: (p.querySelector('.tk-quick') || {}).textContent || '', hint: $('tkHint').textContent,
       due: [...p.querySelectorAll('.tk-cell.due')].map(c => c.dataset.pick), cur: [...p.querySelectorAll('.tk-cell.cur')].map(c => [c.textContent, c.disabled]), picks: [...p.querySelectorAll('.tk-cell:not([disabled])')].map(c => c.dataset.pick),
       box: (r => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }))(p.getBoundingClientRect()), pending: [...document.querySelectorAll('.tk-row.pending')].map(r => r.dataset.line), mode: V.where().pop };""")
@@ -101,10 +103,12 @@ with sync_playwright() as pw:
     snaps0 = ajs("return (await A.snapshots()).rows.filter(s => /^Plan of record/.test(s.name)).length;")
     tick(pk["key"])
     pop = popup(); n = len(pk["ids"]); late = pk["late"]
-    rowbox = row(pk["key"]).bounding_box(); listbox = row(pk["key"]).locator("xpath=ancestor::section[contains(@class, \"tk-list\")]").bounding_box()
+    # a tick recorded at once leaves no row and no calendar: the line below fails by its name, and the rest, which works in that calendar, cannot run
+    rowbox = row(pk["key"]).bounding_box() if row(pk["key"]).count() else None; listbox = row(pk["key"]).locator("xpath=ancestor::section[contains(@class, \"tk-list\")]").bounding_box() if row(pk["key"]).count() else None
     check("a tick on a late task opens the calendar, beside its list so the row stays in view: “When was it done?”, Today first, the day it was due circled",
           pop and pop["head"] == "When was it done?" and pk["name"] in pop["about"] and pop["quick"].startswith("Today") and pop["due"] == [pk["due"]] and pop["pending"] == [pk["key"]] and pop["mode"] == "done"
           and (pop["box"]["left"] >= listbox["x"] + listbox["width"] or pop["box"]["right"] <= listbox["x"]) and pop["box"]["left"] >= 0 and pop["box"]["right"] <= WIDTH and 0 <= rowbox["y"] and rowbox["y"] + rowbox["height"] <= 900, {"pop": pop, "row": rowbox, "list": listbox})
+    if not pop or not rowbox: finish()
     page.hover("#tkPop .tk-quick button"); wait(250); hint = page.inner_text("#tkHint")
     check("before anything is recorded the calendar says what a day would do: how late, and where planting out goes", f"{late} day{'s' if late != 1 else ''} late" in hint and f"planting out {js('return LRFUI.day(E.s2d(' + json.dumps(pk['dates'][0]) + '))')} → " in hint, hint)
     page.screenshot(path=str(shots / f"week-follow-{WIDTH}.png"))

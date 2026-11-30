@@ -334,11 +334,12 @@
       open ? h('div.tk-late-rows' + (lateArrive === id ? '.arrive' : ''), { dataset: { hook: 'tasks-late-rows' } }, withShares(rows, stock, now)) : null);
   }
   /** With nothing due today and late work under it: one quiet line, so the Late line still stands directly under today. */
-  const noneToday = (done, now) => h('p.tk-none', { dataset: { hook: 'tasks-none-today' } }, done.some(t => t.due === now) ? 'Everything due today is done.' : 'Nothing is due today.');
+  // read from every task of the half due today, wherever it was recorded (one done early, on another day, counts), so that the day and the week say the same (Codex on #129)
+  const noneToday = (id, now) => h('p.tk-none', { dataset: { hook: 'tasks-none-today' } }, tasks().some(t => t.half === id && t.due === now && !isOpen(t)) ? 'Everything due today is done.' : 'Nothing is due today.');
   /** Today's own rows first, then the Late line (or, with nothing late, as it was: done for today, or nothing planned). */
   function todayFirst(id, s, stock, now, empty) {
     const due = s.open.filter(t => t.due === now), late = s.open.filter(t => t.due < now);
-    return [due.length ? group('Today', '', due, stock, now, true) : late.length ? noneToday(s.done, now) : empty, lateLine(id, late, stock, now), earlierLine(s.earlier)];
+    return [due.length ? group('Today', '', due, stock, now, true) : late.length ? noneToday(id, now) : empty, lateLine(id, late, stock, now), earlierLine(s.earlier)];
   }
   const dayLabel = (k, now) => k === plus(now, 1) ? ['Tomorrow ', h('i', shortDay(k))] : [`${FULL[d(k).getDay()]} `, h('i', day(d(k)))];
 
