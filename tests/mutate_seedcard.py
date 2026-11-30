@@ -13,7 +13,7 @@ PAGE = [
  ("plantings sown on one day are counted once", SC, "d.need.set(r, (d.need.get(r) || 0) + it.amount);", "d.need.set(r, it.amount);"),
  ("seed on order is not counted against the days", SC, "const order = Math.min(l.order, q(need - hand));", "const order = 0;"),
  ("the answer leads with the shortfall, not the order sheet's cover", SC, "return block('short', `Buy ${buyText(r, u)}`", "return block('short', `Buy ${u.txt(r.short)} ${u.word}`"),
- ("covered with seed on order has no Arrived", SC, "r.onOrder > 0 ? h('button.btn.small', { type: 'button', dataset: { hook: 'seed-card-arrived' }", "false ? h('button.btn.small', { type: 'button', dataset: { hook: 'seed-card-arrived' }"),
+ ("covered with seed on order has no Arrived", SC, "ordered.length ? h('button.btn.small', { type: 'button', dataset: { hook: 'seed-card-arrived' }", "false ? h('button.btn.small', { type: 'button', dataset: { hook: 'seed-card-arrived' }"),
  ("a variety with no plantings shows an answer", SC, "    if (!live.length) return null;", "    if (!live.length) return h('section.sc-answer', { dataset: { hook: 'seed-card-answer', state: 'covered' } });"),
  ("the switch sets only the first planting of the day", SC, "    for (const it of d.items) {\n      const cur", "    for (const it of d.items.slice(0, 1)) {\n      const cur"),
  ("the switch takes a step for each planting", SC, "    if (await App.revise(`${kit.v.name}, ${when}: ${what}`, ops)) kit.redraw();", "    for (const op of ops) await App.revise(`${kit.v.name}, ${when}: ${what}`, [op]); kit.redraw();"),
