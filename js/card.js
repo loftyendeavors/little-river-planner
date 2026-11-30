@@ -639,7 +639,7 @@
       h('div.card-settle-mends', x.mends.map(m => h('button.fix-btn', { type: 'button', dataset: { hook: 'card-settle-mend' }, onclick: () => mend(at, m) }, h('b', m.label), m.detail ? h('small', m.detail) : null))));
   }
   /** Go to the thing to settle at `at`: the day the list shows it on, and its bed's card. While walked, the map rings every bed with something to settle. */
-  function walk(at, carry) {
+  function walk(at) {
     const items = settleList();
     if (!items.length) { endWalk(); return; }
     walkAt = Math.max(0, Math.min(at, items.length - 1));
@@ -649,7 +649,7 @@
     if (!inView()) App.setView('map');
     if (E.validDate(x.date)) { App.setDate(x.date); if (walkDate) walkDate.set = E.d2s(App.state.date); }
     App.select({ type: 'bed', id: x.beds[0] });
-    if (carry) { said = { ...carry, key: keyOf(App.state.sel) }; draw(); }   // the answer to the mend goes with the card to what is next
+    // the answer to a mend goes with the card to what is next: said in the press that picks it, it goes with the pick (the 'sel' handler)
     revealPicked();
   }
   function endWalk() {
@@ -681,7 +681,7 @@
     const items = settleList();
     if (!items.length) { endWalk(); return; }
     walking = true;
-    walk(at < items.length ? at : 0, keep);
+    walk(at < items.length ? at : 0);
   }
   /** Whether a bed is ringed on the map: while what to settle is walked, every bed with something to settle. */
   function ringed(bedId) {
