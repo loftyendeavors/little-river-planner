@@ -55,7 +55,10 @@ with sync_playwright() as pw:
     out["stock_kept_offline"] = js(f"({{onHand: (LRFApp.stockNow()['v:{row}|seeds'] || {{}}).onHand, shown: document.querySelector('.sd-var[data-variety=\"{row}\"] .sd-stock').value, save: document.getElementById('saveState').textContent}})")
     # vendor sizes come from the backup's own lists; a sowing recorded with the network still off draws that lot down
     out["sizes_offline"] = js("({sized: [...document.querySelectorAll('#sdBody td.sd-size')].filter(td => / × /.test(td.textContent)).length, shippedLists: Object.keys(S.packsBase).length})")
-    page.locator(f'.sd-var[data-variety="{row}"] td').first.click(); page.wait_for_selector("#sdPanel .sd-sowbtn")
+    # on the variety's card its plantings are under Sowings and plugs, a day at a time (js/seedcard.js)
+    page.locator(f'.sd-var[data-variety="{row}"] td').first.click(); page.wait_for_selector('#sdPanel [data-hook="seed-card"]')
+    page.locator('[data-hook="seed-card-row"][data-row="days"] [data-hook="seed-card-row-head"]').click()
+    page.locator('#sdPanel [data-hook="seed-day-open"]').first.click(); page.wait_for_selector("#sdPanel .sd-sowbtn")
     page.locator("#sdPanel .sd-sowbtn").first.click(); page.wait_for_selector("#sdPanel .sow")
     used = page.evaluate("+document.querySelector('#sdPanel [data-sow=\"quantity\"]').value")
     page.click('#sdPanel [data-sow="record"]'); page.wait_for_timeout(1200)
