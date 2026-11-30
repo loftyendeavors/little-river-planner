@@ -323,6 +323,7 @@ def run_page(page):
         went[kind] = {"first": ok_first, **page.evaluate("""t => ({ view: LRFApp.state.view, sel: LRFApp.state.sel, open: __fd.open(),
           crop: (r => r && __fd.seen(r))(document.querySelector('#ahBody [data-crop="' + t.id + '"]')), mode: LRFAssume.mode() + ' ' + LRFAssume.way(),
           variety: (r => r && __fd.seen(r) && document.activeElement === r)(document.querySelector('#seedsView [data-variety="' + t.id + '"]')),
+          card: (c => !!c && __fd.seen(c.querySelector('h2, h3') || c))(document.querySelector('[data-hook="seed-card"][data-variety="' + t.id + '"]')),
           search: (document.getElementById('sdSearch') || {}).value,
           rows: [...document.querySelectorAll('#seedsView [data-variety]')].filter(r => r.offsetHeight > 0).map(r => r.dataset.variety) })""", t)}
         if kind == "garden":
@@ -335,8 +336,8 @@ def run_page(page):
     check("a garden's name finds it first; Enter: the Map framed on that garden, from another garden it was out of sight in", went["garden"]["first"] and went["garden"]["view"] == "map" and went["garden"].get("framed") and went.get("garden-before") is False, [went["garden"], went.get("garden-before"), eng_pick["garden"]])
     check("a crop's name finds it first; Enter: its row on the Assumptions list, in sight",
           went["crop"]["first"] and went["crop"]["view"] == "assume" and went["crop"]["mode"] == "harvest list" and went["crop"]["crop"], went["crop"])
-    check("a variety's name finds it first; Enter: Seeds at that variety, in sight and in hand, a search that hid it cleared",
-          went["variety"]["first"] and went["variety"]["view"] == "seeds" and went["variety"]["variety"] and went["variety"]["search"] == "", went["variety"])
+    check("a variety's name finds it first; Enter: Seeds at that variety, its row in sight and in hand and its card open, a search that hid it cleared",
+          went["variety"]["first"] and went["variety"]["view"] == "seeds" and went["variety"]["variety"] and went["variety"].get("card") and went["variety"]["search"] == "", went["variety"])
     theirs = page.evaluate("q => LRFApp.state.plan.varieties.filter(v => v.active !== false && !v.deleted && String(v.supplier || v.source || '').toLowerCase().includes(q.toLowerCase())).map(v => v.id).sort()", eng_pick["supplier"]["q"])
     check("a supplier's name finds it first; Enter: Seeds with the supplier's name in its search box and every one of its varieties shown, the crops' groups collapsed before",
           folded and went["supplier"]["first"] and went["supplier"]["view"] == "seeds" and went["supplier"]["search"] == eng_pick["supplier"]["q"] and sorted(set(went["supplier"]["rows"])) == theirs, [folded, went["supplier"]["search"], len(went["supplier"]["rows"]), len(theirs)])

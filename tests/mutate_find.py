@@ -60,6 +60,7 @@ PAGE = [
  ("a garden is not framed", FD, "requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMap.fitGarden(id, true)));", ""),
  ("a crop opens the Assumptions list at its head, not its row", FD, "root.LRFAssume.setMode('harvest', 'list', id);", "root.LRFAssume.setMode('harvest', 'list');"),
  ("a search on Seeds that hides the variety is kept", SD, "ui.query = to.query || ''; $('sdSearch').value = ui.query; ui.filter", "ui.filter"),
+ ("a variety opens Seeds with nothing picked, so no card", SD, "select(v ? { type: 'variety', id: v.id } : null, !!v);", "select(null, !!v);"),
  ("a supplier opens Seeds with an empty search", FD, "root.LRFSeeds.showFound({ query: name });", "root.LRFSeeds.showFound({});"),
  ("Openings opens the Timeline without its list", FD, "root.LRFOpenings.open({ cropId: '' }); } }));", "} }));"),
  ("Water is listed while its tab is hidden", FD, "if (!tab || tab.hidden) continue;", "if (!tab) continue;"),

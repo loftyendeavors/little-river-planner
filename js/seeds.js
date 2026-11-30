@@ -10,7 +10,7 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Lib = root.LRFLibrary, SL = root.LRFSeedLib, Reader = root.LRFReader, T = root.LRFThumbs;
   const { h, clear, add, num, toast, day } = UI;
   const $ = id => document.getElementById(id);
-  const ui = { tab: 'list', query: '', filter: 'all', sort: 'crop', closed: new Set(), sel: null, rev: 0, panelKey: '', stock: null, sowOpen: null, dirty: true };
+  const ui = { tab: 'list', query: '', filter: 'all', sort: 'crop', closed: new Set(), sel: null, rev: 0, panelKey: '', stock: null, dirty: true };
   const ENV_LABEL = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers' };
   const BASIS_TEXT = { seed: 'seeding', direct: 'direct seeding', transplant: 'transplanting', unspecified: 'not stated' };
   const BASIS_OPTIONS = [['unspecified', 'As the crop'], ['seed', 'Seeding, in the nursery'], ['direct', 'Direct seeding, in place'], ['transplant', 'Transplanting into the bed']];
@@ -300,7 +300,8 @@
         variety && v.cropId ? h('p.dlg-hint.span2', { dataset: { hook: 'seeds-variety-start' } }, 'Germination, days from sowing to planting and seeds a cell: ', h('button.link', { type: 'button', onclick: () => { d.close(); toStart(v.cropId); } }, 'Starting and nursery'), '.') : null,
         fld('Seeds per packet', numIn('seedsPerPacket', v.seedsPerPacket, { min: 1 })), fld('Seeds per ounce', numIn('seedsPerOz', v.seedsPerOz, { min: 1 })), fld('Seeds per pound', numIn('seedsPerLb', v.seedsPerLb, { min: 1 })),
         h('label.fld.span2', h('span', 'Notes'), h('textarea', { name: 'notes', rows: 2, value: v.notes || '' }))),
-      actions(
+      // on a variety's card the form is its Details opened for editing: Cancel and Save only, the rest is under the card's "⋯"
+      inPanel && inPanel.card ? h('div.sc-acts', button('Cancel', () => d.close(), 'small'), h('button.btn.small.primary', { type: 'submit', dataset: { hook: 'seed-card-save' } }, 'Save')) : actions(
         variety && !n ? button('Remove from the library', remove, 'danger') : null,
         variety && v.url ? button('Read its page again', () => { d.close(); openImporter(v.url, v.cropId); }) : null,
         h('span.grow'), button(inPanel ? 'Revert' : 'Cancel', () => d.close()), h('button.btn.primary', { type: 'submit' }, variety ? 'Save' : 'Add to the library')));
@@ -339,7 +340,13 @@
     form.addEventListener('input', refresh); form.addEventListener('change', refresh);
     refresh();
 
+    let saving = false;
     async function save() {
+      if (saving || d.closed) return;
+      saving = true;
+      try { await saveOnce(); } finally { saving = false; }
+    }
+    async function saveOnce() {
       try {
         const after = build();
         if (!eng.crop(after.cropId)) throw new Error('Choose the crop this variety belongs to.');
@@ -585,28 +592,23 @@
     }
     return box;
   }
-  function lotsBox(key, unit, name, strays) {
-    const lots = SL.lotsFor(App.inventoryNow(), key), redo = () => { ui.panelKey = ''; schedule(); };
-    const change = (lot, patch, kind, label) => { if (!App.editStock(`${name}: ${label}`, (lib, ctx) => SL.updateLot(lib, lot.id, patch, kind, ctx), name)) redo(); };
-    const box = h('section.sd-lots', h('h3.sd-h', lots.length ? `Seed lots · ${lots.length}` : 'Seed lots'));
-    for (const lot of lots) {
-      const odd = (strays || []).find(u => u.lot.id === lot.id);
-      const from = [lot.supplier, lot.packLabel, lot.orderNumber ? 'order ' + lot.orderNumber : '', lot.orderDate || (lot.receivedDate ? 'arrived ' + lot.receivedDate : '')].filter(Boolean).join(' · ');
-      box.append(h('div.sd-lot', { dataset: { lot: lot.id } },
-        h('input', { type: 'number', min: 0, step: lot.unit === 'g' ? 'any' : 1, value: lot.quantity == null ? '' : lot.quantity, 'aria-label': 'Quantity', onchange: e => change(lot, { quantity: e.target.value }, 'count', `${e.target.value || 0} counted`) }),
-        h('span.sd-unit', lot.unit),
-        sel('where', [['usable', 'On hand'], ['ordered', 'Ordered'], ['excluded', 'Set aside']], lot.life === 'review' ? 'excluded' : lot.life, { 'aria-label': 'Where it is', onchange: e => {
-          const to = e.target.value;
-          if (lot.life === 'ordered' && to === 'usable') { if (!App.editStock(`${name}: order arrived`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx), name)) redo(); }
-          else change(lot, { status: to }, 'availability', to === 'usable' ? 'on hand' : to === 'ordered' ? 'on order' : 'set aside');
-        } }),
-        h('input.sd-year', { type: 'number', min: 1900, max: 2200, step: 1, value: lot.year || '', placeholder: 'year', title: 'Packed-for year', 'aria-label': 'Packed-for year', onchange: e => change(lot, { year: e.target.value }, 'details', 'packed-for year') }),
-        h('button.icon-btn', { type: 'button', title: 'Delete this lot', 'aria-label': 'Delete this lot', onclick: () => { if (!App.editStock(`${name}: delete a lot`, (lib, ctx) => SL.deleteLot(lib, lot.id, ctx), name)) redo(); } }, '×'),
-        from ? h('small', from) : null,
-        odd ? h('div.sd-oddbox', unitChoice(odd, name)) : null));
-    }
-    box.append(h('button.btn.small', { type: 'button', id: 'sdAddLot', dataset: { hook: 'seeds-add-lot' }, onclick: () => { App.editStock(`${name}: add a lot`, (lib, ctx) => SL.addLot(lib, { key, unit, quantity: 0, status: 'usable' }, ctx), name); } }, lots.length ? '+ Add another lot' : '+ Add a lot'));
-    return box;
+  /** One lot of a variety, opened from its card: its amount, where it is, its packed-for year, delete; each at once, with Undo. */
+  function lotEditor(lot, name, odd) {
+    const redo = () => { ui.panelKey = ''; schedule(); };
+    const change = (patch, kind, label) => { if (!App.editStock(`${name}: ${label}`, (lib, ctx) => SL.updateLot(lib, lot.id, patch, kind, ctx), name)) redo(); };
+    const from = [lot.packLabel, lot.orderNumber ? 'order ' + lot.orderNumber : '', lot.orderDate || (lot.receivedDate ? 'arrived ' + lot.receivedDate : '')].filter(Boolean).join(' · ');
+    return h('div.sd-lot', { dataset: { lot: lot.id, hook: 'seed-lot-edit' } },
+      h('input', { type: 'number', min: 0, step: lot.unit === 'g' ? 'any' : 1, value: lot.quantity == null ? '' : lot.quantity, 'aria-label': 'Quantity', dataset: { hook: 'seed-lot-quantity' }, onchange: e => change({ quantity: e.target.value }, 'count', `${e.target.value || 0} counted`) }),
+      h('span.sd-unit', lot.unit),
+      sel('where', [['usable', 'On hand'], ['ordered', 'On order'], ['excluded', 'Set aside']], lot.life === 'review' ? 'excluded' : lot.life, { 'aria-label': 'Where it is', onchange: e => {
+        const to = e.target.value;
+        if (lot.life === 'ordered' && to === 'usable') { if (!App.editStock(`${name}: order arrived`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx), name)) redo(); }
+        else change({ status: to }, 'availability', to === 'usable' ? 'on hand' : to === 'ordered' ? 'on order' : 'set aside');
+      } }),
+      h('input.sd-year', { type: 'number', min: 1900, max: 2200, step: 1, value: lot.year || '', placeholder: 'year', title: 'Packed-for year', 'aria-label': 'Packed-for year', onchange: e => change({ year: e.target.value }, 'details', 'packed-for year') }),
+      h('button.icon-btn', { type: 'button', title: 'Delete this lot', 'aria-label': 'Delete this lot', dataset: { hook: 'seed-lot-delete' }, onclick: () => { if (App.editStock(`${name}: delete a lot`, (lib, ctx) => SL.deleteLot(lib, lot.id, ctx), name)) toast(`${name}: a lot deleted`, { label: 'Undo', run: App.undo }); else redo(); } }, '×'),
+      from ? h('small', from) : null,
+      odd ? h('div.sd-oddbox', unitChoice(odd, name)) : null);
   }
   const rowsOf = r => (r ? [r, ...(r.alt || [])] : []);
   const passes = (m, v, id) => { const rs = rowsOf(m.byV.get(v.id)); return id === 'all' || (id === 'planted' && m.used.has(v.id)) || (id === 'tosow' && rs.some(r => r.toSow > 0)) || (id === 'short' && rs.some(r => r.short > 0)) || (id === 'ordered' && rs.some(r => r.onOrder > 0)) || (id === 'open' && noStart(v)); };
@@ -615,8 +617,8 @@
     for (const v of list) { if (!by.has(v.cropId)) by.set(v.cropId, []); by.get(v.cropId).push(v); }
     return [...by.entries()].map(([id, vs]) => ({ id, crop: m.eng.crop(id), list: vs.sort((a, b) => String(a.name).localeCompare(String(b.name))) })).sort((a, b) => cropName(a.crop).localeCompare(cropName(b.crop)));
   }
-  function select(sel, keepFocus) { ui.sel = sel; ui.keepFocus = !!keepFocus; ui.sowOpen = null; schedule(); }
-  /** Find (js/find.js) opens the list at one variety, or with a supplier's name in the search box. Only what would hide it is cleared. */
+  function select(sel, keepFocus) { ui.sel = sel; ui.keepFocus = !!keepFocus; schedule(); }
+  /** Find (js/find.js) opens the list at one variety (its card in the panel), or with a supplier's name in the search box. Only what would hide it is cleared. */
   function showFound(to) {
     ui.query = to.query || ''; $('sdSearch').value = ui.query; ui.filter = 'all'; ui.tab = 'list';
     const v = to.varietyId ? App.state.engine.variety(to.varietyId) : null, q = ui.query.trim().toLowerCase();
@@ -937,8 +939,8 @@
     if (host) host.closed = true;
     const el = clear($('sdPanel')), body = h('div.dlg-body'), status = h('p.dlg-status', { role: 'status', 'aria-live': 'polite' });
     host = { el, body, closed: false, close() { ui.panelKey = ''; schedule(); }, say(text, kind) { status.textContent = text || ''; status.dataset.kind = kind || ''; } };
-    const { eng, plan } = m, shut = h('button.icon-btn.close', { type: 'button', 'aria-label': 'Close', onclick: () => select(null) }, '×');
-    const stat = (label, value, small) => h('div.sd-stat', h('small', label), h('b', value), small ? h('span', small) : null);
+    el.classList.remove('has-card');
+    const { eng } = m, shut = h('button.icon-btn.close', { type: 'button', 'aria-label': 'Close', onclick: () => select(null) }, '×');
     if (!ui.sel) {
       // with nothing picked the panel holds the page's one line of figures, and one action for the day the box comes. What stood
       // here as notices is in Loose ends in the header; seed on order is a filter of the list (DESIGN.md, rules 1 and 4)
@@ -958,36 +960,64 @@
       openCrop(c, host);
       return;
     }
-    const v = eng.variety(ui.sel.id), crop = eng.crop(v.cropId), r = m.byV.get(v.id), n = m.used.get(v.id) || 0, site = SL.hostOf(v.url), color = crop && eng.cropColor(crop);
-    const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
-      const file = e.target.files[0]; e.target.value = '';
-      if (!file) return;
-      try { const kept = await App.keepThumb(v.id, await T.make(file)); toast(kept === false ? 'Photo set for this session. This view has nowhere to keep it.' : `Photo set for ${v.name}.`); } catch (_) { toast('That file is not a picture this browser can read.'); }
-    } });
-    add(el, h('header.sd-ph', T.el({ varietyId: v.id, color, label: v.name, size: 120 }),
-        h('div', h('p.eyebrow', cropName(crop)), h('h2', v.name),
-          h('p.sd-sub', supplierShort(v) || 'Entered by hand', v.sku ? ` · ${v.sku}` : '', site ? h('a', { href: v.url, target: '_blank', rel: 'noopener noreferrer' }, ' ↗') : null),
-          h('button.btn.small', { type: 'button', dataset: { hook: 'seeds-photo' }, onclick: () => pick.click() }, T.get(v.id) ? 'Change photo' : 'Add a photo'), pick),
-        shut),
-      h('div.sd-stats', n ? h('button.sd-stat.jump', { type: 'button', title: 'Go to its plantings, where a sowing is recorded', onclick: () => { const to = $('sdPlan'); if (to) to.scrollIntoView({ block: 'start' }); } }, h('small', 'Plantings'), h('b', String(n)), h('span', 'sowing ↓')) : stat('Plantings', '—'),
-        stat(r && r.unit !== 'seeds' && r.unit !== 'g' ? 'To buy' : 'To sow', r && r.toSow > 0 ? num(r.toSow, r.unit === 'g' ? 1 : 0) : '—', [r && r.toSow > 0 ? (r.unit === 'seeds' ? SL.measures(r.toSow, v).weight || 'seeds' : SL.UNIT_WORD[r.unit]) : null,
-          ...(r && r.alt ? r.alt.filter(a => a.toSow > 0).map(a => `${num(a.toSow)} ${SL.UNIT_WORD[a.unit] || a.unit} to buy`) : [])].filter(Boolean).join(' · ') || null),
-        stat('On hand', r && r.onHand ? num(r.onHand) : '—', r && r.onOrder ? `${num(r.onOrder)} ordered` : r && r.short > 0 ? `short ${num(r.short)}` : null)),
-      swapBox(v, crop, n), lotsBox('v:' + v.id, r ? r.stockUnit : unitFor(crop), v.name, r && r.odd), buyBox(v, crop, r), sizesBox(v, crop, r), body, status);
-    openVariety(v, null, host);
-    const mine = plan.plantings.filter(p => p.varietyId === v.id).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r).sort((a, b) => a.r.field - b.r.field);
-    const sownCount = mine.filter(({ p }) => { const s = App.sowingOf(p); return s && s.sown; }).length;
-    const choosing = mine.some(({ p, r: c }) => canChoose(p, c));
-    if (mine.length) add(el, h('h3.sd-h.sd-planhead', { id: 'sdPlan' }, h('span', `In the plan · ${mine.length}${sownCount ? ` · ${sownCount} sown` : ''}`), choosing ? fromHelp() : null), h('div.sd-pls', mine.slice(0, 40).map(({ p, r: c }) => {
-      const s = App.sowingOf(p), open = ui.sowOpen === p.id;
-      return [h('div.sd-plrow' + (choosing ? '.from' : ''),
-        h('button.sd-pl', { type: 'button', title: 'Show on the map', onclick: () => { App.setView('map'); App.setDate(c.field); App.select({ type: 'planting', id: p.id }); } },
-          h('b', day(c.field)), h('span', { title: App.bedLabel(c.b) }, h('em', `${{ bed: 'Bed', tower: 'Tower', bench: 'Bench' }[eng.spaceKind(c.b)] || ''} ${c.b.bed}`.trim()), ` ${(eng.gardenOf(c.b) || {}).name || ''}`), h('small', `harvest ${day(c.first)}${eng.pinned(p) ? ' · own days' : ''}`)),
-        choosing ? fromSwitch(p, c, v, s) : null,
-        choosing ? keptNote(p, c) : null,
-        s ? h('button.sd-sowbtn' + (s.sown ? '.done' : ''), { type: 'button', 'aria-expanded': String(open), dataset: { sowfor: p.id }, title: s.sown ? 'See what was recorded, or take it back' : s.kind === 'sow' ? 'Record that this was sown: the seed comes off stock' : 'Record that this was planted: the plants come off stock', onclick: () => { ui.sowOpen = open ? null : p.id; ui.panelKey = ''; schedule(); } }, s.sown ? (s.kind === 'sow' ? '✓ sown' : '✓ planted') : s.kind === 'sow' ? 'Sown…' : 'Planted…') : h('span.sd-sowbtn.none', 'in place')),
-        open ? root.LRFPanels.sowingBox(p) : null];
-    })), mine.length > 40 ? h('p.dlg-hint', `and ${mine.length - 40} more`) : null);
+    const v = eng.variety(ui.sel.id), crop = eng.crop(v.cropId), r = m.byV.get(v.id), n = m.used.get(v.id) || 0;
+    el.classList.add('has-card');
+    root.LRFSeedCard.draw(el, cardKit(m, v, crop, r, n));
+  }
+  /** What the variety's card reads and the steps it takes: the Seeds list's own row for the variety, and the page's own steps (js/seedcard.js). */
+  function cardKit(m, v, crop, r, n) {
+    const redraw = () => { ui.panelKey = ''; schedule(); }, W = root.LRFSwap, rows = rowsOf(r), name = v.name, unit = r ? r.stockUnit : unitFor(crop);
+    const said = W ? W.answer(v.id) : null;
+    return {
+      m, v, crop, rows, n, supplier: supplierShort(v), supplierFull: v.supplier || (v.source === 'Farm entry' ? '' : v.source) || '', lotUnit: stockUnitOf(v),
+      redraw, select, planningDays, canChoose, fromOf, fromHelp, openOrder, toStart: () => toStart(v.cropId),
+      openImporter: () => openImporter(v.url, v.cropId),
+      // every order of the variety's rows (seed, plugs) counted as on hand, in one step with one Undo
+      receive: list => {
+        const done = App.editStock(`${name}: order arrived`, (lib, ctx) => {
+          let next = null;
+          for (const row of list) for (const lot of SL.lotsFor(next || lib, row.stockKey)) if (lot.unit === row.stockUnit && lot.life === 'ordered') next = SL.receiveLot(next || lib, lot.id, ctx) || next;
+          return next;
+        }, name);
+        if (done) toast(`${name}: the order is now on hand`, { label: 'Undo', run: App.undo });
+      },
+      swapCan: !!W && n > 0 && W.choices(App.state.engine, v.id).length > 0,
+      swapOpen: () => W.open(v.id, redraw),
+      swapSaid: () => (said ? h('p.card-said.sd-swapsay', { role: 'status', dataset: { hook: 'swap-said' } }, h('span', said.text), said.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'swap-undo' }, onclick: () => App.undo() }, 'Undo') : null) : null),
+      pickPhoto: () => {
+        const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
+          const file = e.target.files[0]; pick.remove();
+          if (!file) return;
+          try { const kept = await App.keepThumb(v.id, await T.make(file)); toast(kept === false ? 'Photo set for this session. This view has nowhere to keep it.' : `Photo set for ${v.name}.`); } catch (_) { toast('That file is not a picture this browser can read.'); }
+        } });
+        $('sdPanel').append(pick); pick.click();
+      },
+      remove: async () => { if (await App.revise(`Remove ${v.name} from the library`, [{ kind: 'variety', before: v, after: { ...v, active: false, deleted: true } }])) schedule(); },
+      lotEditor: (lot, odd) => lotEditor(lot, name, odd),
+      addLot: a => addLot(v, a),
+      vendors: knownVendors,
+      sizes: () => sizesBox(v, crop, r),
+      buy: () => buyBox(v, crop, r),
+      editForm: close => {
+        const body = h('div.sc-edit', { dataset: { hook: 'seed-card-form' }, onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.close(); } } }), status = h('p.dlg-status', { role: 'status', 'aria-live': 'polite' });
+        const box = { el: body, body, card: true, closed: false, close() { if (box.closed) return; box.closed = true; close(); }, say(text, kind) { status.textContent = text || ''; status.dataset.kind = kind || ''; } };
+        openVariety(v, null, box);
+        return [body, status];
+      },
+      unit
+    };
+  }
+  /** A lot added from the card: supplier, year, amount, on hand or on order, in one step with Undo. An empty string when it is added, or what stopped it. */
+  function addLot(v, a) {
+    if (App.isSample()) return 'This is the sample plan. Load your own first.';
+    const ctx = { now: new Date().toISOString(), uid: App.uid, year: App.planYear(), name: '' }, before = App.state.plan.seedInventory || null, unit = stockUnitOf(v);
+    let done;
+    try { done = SL.quickLot(App.state.plan, App.inventoryNow(), { varietyId: v.id, name: v.name, cropId: '', vendor: a.supplier, year: a.year, quantity: a.amount, unit, status: a.status }, ctx); }
+    catch (error) { return error.message || 'That lot could not be added.'; }
+    const what = `${num(done.lot.quantity, unit === 'g' ? 1 : 0)} ${unit === 'g' ? 'g' : unit} of ${v.name}`, state = a.status === 'ordered' ? 'on order' : 'on hand';
+    if (!App.commit(`${what} ${state}`, [{ kind: 'inventory', before, after: done.inventory }], { unchecked: true })) return 'That lot could not be added.';
+    toast(`${what} ${state}`, { label: 'Undo', run: App.undo });
+    return '';
   }
 
   // ── bought in: a planting's own source, and the lot and grower a variety is bought from (N2) ──
@@ -998,39 +1028,18 @@
     const said = crop.plantingMaterial || (crop.material === 'bulb' ? 'bulb' : 'seed');
     return said === 'seed' || said === 'plant';
   }
+  // a day's switch on a variety's card (js/seedcard.js) sets every planting of the day; a planting's own panel keeps its Seed | Bought in
   const FROM_WORDS = [['Seed', 'Sown on the farm: a sowing day, trays, mix and room on a bench, and seed counted with germination.'],
-    ['Bought in', 'Plugs, plants or bare-root bought from a grower: no sowing, tray, mix or bench room. It goes on Tasks as Plant out, and Seeds counts its plants with the plan’s spare, rounded up to the lot it is sold in.']];
-  const fromHelp = () => UI.help(null, null, FROM_WORDS, { label: 'What Seed and Bought in mean', hook: 'from-help', card: { hook: 'from-help-card' } });
+    ['Plugs', 'Plugs, plants or bare-root bought from a grower: no sowing, tray, mix or bench room. They go on Tasks as Plant out, on the day they go out, and Seeds counts them with the plan’s spare, rounded up to the lot they are sold in. A crop planted from plants says Plants.'],
+    ['Mixed', 'Some plantings of the day sown and some bought in. Seed or Plugs sets them all, in one step with one Undo.'],
+    ['Kept as planned', 'A crop bought in by default that has weeks in the nursery: sown here, its plants counted. Seed or Plants sets it.']];
+  const fromHelp = () => UI.help(null, null, FROM_WORDS, { label: 'What Seed and Plugs mean', hook: 'from-help', card: { hook: 'from-help-card' } });
   /**
    * Where a planting stands: 'plant', bought in; 'seed', sown and its seed counted; 'kept', a crop bought in only by the library's
    * word (raspberry, blackberry) that has nursery work in its plan, which is kept as it was before N2: sown here, its plants counted
    * on Seeds. Neither Seed nor Bought in is pressed for it, and either writes the planting's own word.
    */
   const fromOf = q => { const eng = App.state.engine; return eng.boughtInOf(q) ? 'plant' : eng.startedFrom(q) === 'plant' ? 'kept' : 'seed'; };
-  /** The line under a kept planting's switch: what it is, and what each choice would do. */
-  function keptNote(p, r) {
-    if (!canChoose(p, r) || fromOf(p) !== 'kept') return null;
-    return h('p.sd-fromnote', { dataset: { hook: 'planting-from-kept' } },
-      `Kept as planned: sown here${r.plannedSow ? ` ${day(r.plannedSow)}` : ''}, with ${num(Math.ceil(r.plants))} plants counted on Seeds. Seed counts its seed instead; Bought in buys its plants.`);
-  }
-  /** The planting's own switch: Seed | Bought in. Its harvest does not move; what it needs, and where its work falls, do. */
-  function fromSwitch(p, r, v, s) {
-    if (!canChoose(p, r)) return h('span');
-    const eng = App.state.engine, from = fromOf, now = from(p), fixed = !!(s && s.sown);
-    const set = async to => {
-      // the planting and the engine as they stand now, not as the panel was drawn
-      const eng = App.state.engine, cur = eng.planting(p.id) || p, s = App.sowingOf(cur);
-      if (to === from(cur)) return;
-      if (s && s.sown) { toast('Work is already recorded for this planting. Take it back on Tasks first.'); return; }
-      // the crop's own word (as the planting holds its crop) needs nothing written; anything else is the planting's
-      const plain = { ...cur }; delete plain.startedFrom;
-      const after = from(plain) === to ? plain : { ...plain, startedFrom: to };
-      const need = eng.calc(cur), what = to === 'plant' ? `bought in, ${num(Math.ceil(need.plants * (1 + (+App.state.plan.settings.buffer || 0) / 100) - 1e-9))} plants to buy${need.sow ? `, no sowing on ${day(need.sow)}` : ''}` : 'sown from seed';
-      if (await App.revise(`${v.name}, ${day(r.field)}: ${what}`, [{ before: cur, after }])) { ui.panelKey = ''; schedule(); }
-    };
-    return h('div.seg.sd-from', { role: 'group', 'aria-label': `${v.name}, ${day(r.field)}: started from`, dataset: { from: now, planting: p.id, hook: 'planting-from' } },
-      [['seed', 'Seed'], ['plant', 'Bought in']].map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(now === id), disabled: fixed && now !== id, dataset: { to: id }, title: fixed ? 'Work is recorded for this planting' : id === 'plant' ? 'Bought in as plugs or plants: no sowing, tray or mix' : 'Sown on the farm', onclick: () => set(id) }, label)));
-  }
   /**
    * Who a variety's plants are bought from, and the lot they are sold in. Shown where any of its plantings is bought in, or its
    * crop is planted from plants or bulbs. Each box is set at once, apart from Save below, with Undo.
@@ -1057,22 +1066,10 @@
     const from = h('input', { type: 'text', maxLength: 120, value: v.buyFrom || '', placeholder: said === 'seed' ? 'The grower' : supplierShort(v) || 'The grower', 'aria-label': `${v.name}: bought from`, dataset: { hook: 'buy-from' }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
       onchange: e => { const t = e.target.value.trim(); put('buyFrom', t, t ? `${v.name}: bought from ${t}` : `${v.name}: grower cleared`); } });
     const rows = r ? [r, ...(r.alt || [])].filter(x => x.unit !== 'seeds' && x.unit !== 'g') : [], need = rows[0];
-    const line = need && need.toSow > 0 ? `${num(need.toSow)} ${SL.UNIT_WORD[need.unit] || need.unit} to buy${need.cover ? `, ${need.cover.text}` : ''}.` : '';
+    const line = need && need.toSow > 0 ? `${num(need.toSow)} ${need.unit === 'plants' && said === 'seed' ? 'plugs' : SL.UNIT_WORD[need.unit] || need.unit} to buy${need.cover ? `, ${need.cover.text}` : ''}.` : '';
     return h('section.sd-buy', { id: 'sdBuy', dataset: { hook: 'buy-box' } }, h('h3.sd-h', 'Bought in'),
       h('div.sd-grid', h('label.fld', h('span', 'Bought from'), from), h('label.fld', h('span', `Sold in lots of (${unit})`), lot)),
       line ? h('p.dlg-hint', line) : null);
-  }
-
-  /**
-   * Sold out: another variety of the crop put in the place of this one, in every planting that uses it (js/swap.js). The sheet
-   * shows what moves before anything changes; its answer stands here, where it was asked, with its Undo.
-   */
-  function swapBox(v, crop, n) {
-    const W = root.LRFSwap, said = W ? W.answer(v.id) : null, can = !!W && n > 0 && W.choices(App.state.engine, v.id).length > 0;
-    if (!can && !said) return null;
-    return h('div.sd-swap',
-      can ? h('button.btn.small', { type: 'button', dataset: { hook: 'swap-open' }, title: `Sold out? Put another variety of ${cropName(crop)} in the plantings that use ${v.name}. What moves is shown before anything changes.`, onclick: () => W.open(v.id, () => { ui.panelKey = ''; schedule(); }) }, 'Put another in its place…') : null,
-      said ? h('p.sd-swapsay', { role: 'status', dataset: { hook: 'swap-said' } }, h('span', said.text), said.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'swap-undo' }, onclick: () => App.undo() }, 'Undo') : null) : null);
   }
 
   /** The sizes this variety's vendor sells, and which of them covers what is short. */
