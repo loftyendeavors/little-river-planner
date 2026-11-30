@@ -45,7 +45,8 @@ PAGE = [
  ("a refused delay is said in a message, not on its row", SV, "done = App.delayWork(items, date, { quiet: true });", "done = App.delayWork(items, date);"),
  ("a refused delay is said nowhere", SV, "    if (done.refused) { ui.said = { key: t.key, word: 'Not delayed', text: `to ${shortDay(date)}: ${done.refused}. Nothing changed.` }; return; }", "    if (done.refused) return;"),
  ("a refused delay does not say that nothing changed", SV, "text: `to ${shortDay(date)}: ${done.refused}. Nothing changed.` }", "text: `to ${shortDay(date)}: ${done.refused}.` }"),
- ("a refusal asked to be quiet is said in a message as well", APP, "if (!quiet) toast(text); emit('refused');", "toast(text); emit('refused');"),
+ ("a refusal asked to be quiet is said in a message as well", APP, "if (quiet) { quietRefusal = text; return false; } state.last = { kind: 'refused', text, at: Date.now() }; toast(text);", "if (quiet) { quietRefusal = text; toast(text); return false; } state.last = { kind: 'refused', text, at: Date.now() }; toast(text);"),
+ ("a quiet refusal is said again on the Map's side panel", APP, "if (quiet) { quietRefusal = text; return false; }", "if (quiet) { quietRefusal = text; state.last = { kind: 'refused', text, at: Date.now() }; emit('refused'); return false; }"),
  ("the answer on a row stays after the next press", SV, "    if (ui.said) { ui.said = null; for (const x of document.querySelectorAll('#swWrap .tk-said')) x.remove(); }   // it answered the press before\n", ""),
  ("ground booked twice by a record is not said", SV, "    if (!n) return '';\n    const fresh", "    return '';\n    const fresh"),
  ("ground booked twice is sent to To settle, as before", SV, ": ${n === 1 ? 'one thing' : `${num(n)} things`} to settle, ${where}`", ": see To settle`"),
@@ -54,7 +55,7 @@ PAGE = [
  ("Upcoming weeks follows a week gone by too", SV, "from = ui.week && ui.week > cur ? ui.week : cur", "from = ui.week || cur"),
  ("Upcoming weeks counts its weeks from the week on screen", SV, "w = diff(a, cur) / 7,", "w = i,"),
  ("a task planned later is put off from today", SV, "(t.due > now ? [[plus(t.due, 1), 'A day later'], [plus(t.due, 7), 'A week later']] : [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']])", "[[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']]"),
- ("on a phone the tray sizes are tags again, and push today's rows off the first screen", CSS, "body.phone .tk-fill-sizes { display: block; padding: 0 var(--space-16); line-height: 1.4; }", "body.phone .tk-fill-sizes { padding: var(--space-4) var(--space-16) 0; }"),
+ ("on a phone the tray sizes are tags again, and push today's rows off the first screen", CSS, "body.phone .tk-fill-sizes { display: block; padding: 0 var(--space-16); line-height: 1.4; }   /* on a phone the sizes are words, not tags: today's first rows stay on the first screen */\nbody.phone .tk-fill-sizes span { display: inline-block; padding: 0; margin-right: var(--space-12); background: none; }", "body.phone .tk-fill-sizes { padding: var(--space-4) var(--space-16) 0; }"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

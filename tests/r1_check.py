@@ -245,14 +245,18 @@ with sync_playwright() as pw:
     # a row opened by its words
     js("V.showWeek(now)"); wait(300)
     words = page.locator(".tk-list[data-half=field] .tk-row:not(.done) .tk-words")
+    # the second row opened is one that goes out on another day than the planner's own: "Show on the map" is seen to move the date
+    # (since 0.97 the first rows are today's, which go out on the planner's day; a row picked by its place would test nothing there)
+    away = js("const rows = [...document.querySelectorAll('.tk-list[data-half=field] [data-hook=\"tasks-row\"]')].filter(r => r.dataset.state !== 'done'), d0 = E.d2s(S.date); const i = rows.findIndex((r, k) => k > 0 && E.d2s(V.tasks().find(t => t.key === r.dataset.line).line.members[0].r.field) !== d0); return i > 0 ? i : null;")
     words.nth(0).click(); wait(450)
     op1 = js("const o = [...document.querySelectorAll('.tk-row.open')]; return { n: o.length, line: o[0] && o[0].dataset.line, note: o[0] && !!o[0].querySelector('.tk-note'), acts: o[0] ? [...o[0].querySelectorAll('.tk-acts button')].map(b => b.textContent) : [] };")
-    words.nth(1).click(); wait(450)
+    words.nth(away or 1).click(); wait(450)
     op2 = js("const o = [...document.querySelectorAll('.tk-row.open')]; return { n: o.length, line: o[0] && o[0].dataset.line, id: V.tasks().find(t => t.key === o[0].dataset.line).line.members[0].p.id, out: E.d2s(V.tasks().find(t => t.key === o[0].dataset.line).line.members[0].r.field) };")
     check("a press on a task's words opens it: a note, “Delay…”, “Skip this task” and its place on the map; opening another closes the first", op1["n"] == 1 and op1["note"] and op1["acts"] == ["Delay…", "Skip this task", "Show on the map"] and op2["n"] == 1 and op2["line"] != op1["line"], [op1, op2])
+    was_date = js("return E.d2s(S.date);")
     click(".tk-row.open [data-act=map]", 600)
-    onmap = js("return { view: S.view, sel: S.sel, date: E.d2s(S.date) };")
-    check("“Show on the map” goes to the planting, on the day it goes out", onmap["view"] == "map" and onmap["sel"] and onmap["sel"]["type"] == "planting" and onmap["sel"]["id"] == op2["id"] and onmap["date"] == op2["out"], [onmap, op2])
+    onmap = js("return { view: S.view, sel: S.sel, date: E.d2s(S.date) };"); onmap["was"] = was_date
+    check("“Show on the map” goes to the planting, on the day it goes out", onmap["view"] == "map" and onmap["sel"] and onmap["sel"]["type"] == "planting" and onmap["sel"]["id"] == op2["id"] and onmap["date"] == op2["out"] and op2["out"] != onmap.get("was"), [onmap, op2])
     js("A.select(null); A.setDate(E.s2d(A.today())); V.setScope('field');"); wait(300)
     # remembered
     kept = page.evaluate("localStorage.getItem('lrf-next:tasks')")

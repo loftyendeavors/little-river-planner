@@ -137,22 +137,30 @@ def run(pw):
         check("looking for it changed nothing", snap(page)["plan"] == before["plan"])
         late_line(page, no["half"]).click(); page.wait_for_timeout(500)
         js(page, "rowOf(arg).scrollIntoView({ block: 'center' }); return null;", no["key"]); page.wait_for_timeout(200)
-        js(page, "$('toast').classList.remove('show'); return null;")   # the message of the search's own Undo, put away: the answer looked for is the press's
+        js(page, "$('toast').classList.remove('show'); return null;")
+        last0 = js(page, "return JSON.stringify(A.lastChange());")   # the message of the search's own Undo, put away: the answer looked for is the press's
         page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(no["key"])}] [data-hook="tasks-delay"]').first.click(); page.wait_for_timeout(400)
         quick = js(page, "const q = hook('tasks-quick'); return q ? { pick: q.dataset.pick, text: q.textContent, want: plus(now, 1) } : null;")
         check("a late task put off is offered tomorrow first", quick and quick["pick"] == quick["want"] and quick["text"].startswith("Tomorrow"), quick)
         page.locator('[data-hook="tasks-quick"]').click(); page.wait_for_timeout(600)
         ans = js(page, """const r = rowOf(arg.key), s = hooks('tasks-said'); return { n: s.length, here: !!r && s.length === 1 && r.contains(s[0]), text: s[0] ? s[0].textContent : '', toast: $('toast').classList.contains('show') ? $('toast').textContent : '', state: r && r.dataset.state, still: open(V.tasks().find(t => t.key === arg.key)),
-          last: (A.lastChange() || {}).text, tick: !!r && !!s[0] && [...r.querySelectorAll('button')].every(b => { const x = b.getBoundingClientRect(), y = s[0].getBoundingClientRect(); return !x.width || x.right <= y.left || x.left >= y.right || x.bottom <= y.top || x.top >= y.bottom; }) };""", no)
+          last: JSON.stringify(A.lastChange()), tick: !!r && !!s[0] && [...r.querySelectorAll('button')].every(b => { const x = b.getBoundingClientRect(), y = s[0].getBoundingClientRect(); return !x.width || x.right <= y.left || x.left >= y.right || x.bottom <= y.top || x.top >= y.bottom; }) };""", no)
         check("a delay the plan turns down is said on its row: Not delayed, the day asked, what it would overlap, and that nothing changed",
-              ans["here"] and ans["text"].startswith("Not delayed to " + js(page, "return short(plus(now, 1));") + ": ") and no["why"] in ans["text"] and "would overlap" in ans["text"] and ans["text"].endswith("Nothing changed.") and ans["last"] == no["why"], ans)
-        check("it is said once: on the row, and in no message", ans["n"] == 1 and ans["toast"] == "", ans)
+              ans["here"] and ans["text"].startswith("Not delayed to " + js(page, "return short(plus(now, 1));") + ": ") and no["why"] in ans["text"] and "would overlap" in ans["text"] and ans["text"].endswith("Nothing changed."), ans)
+        check("it is said once: on the row, in no message, and not kept as the last change for a panel to say again", ans["n"] == 1 and ans["toast"] == "" and ans["last"] == last0, {**ans, "was": last0})
         check("the answer lies over no control of its row", ans["tick"], ans)
         after = snap(page)
         check("nothing changed: the plan is as it was, the job is still late, and there is nothing new to undo", after["plan"] == before["plan"] and after["undo"] == before["undo"] and ans["still"] and ans["state"] == "open", {"undo": [before["undo"], after["undo"]], "state": ans["state"]})
         page.screenshot(path=str(shots / f"refused-{WIDTH}.png"))
+        page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(no["key"])}] [data-hook="tasks-open"]').first.click(); page.wait_for_timeout(400)   # the next press, on the same row, which stays on screen
+        gone = js(page, "return { said: hooks('tasks-said').length, row: !!rowOf(arg) };", no["key"])
+        check("the answer goes with the next press on the page", gone["said"] == 0 and gone["row"], gone)
         late_line(page, no["half"]).click(); page.wait_for_timeout(400)
-        check("the answer goes with the next press on the page", js(page, "return hooks('tasks-said').length;") == 0)
+        # the Map's side panel, opened on that planting within its eight seconds, does not say the refusal a second time (Codex on #129)
+        js(page, "A.setView('map'); A.select({ type: 'planting', id: V.tasks().find(t => t.key === arg).line.members[0].p.id }); return null;", no["key"]); page.wait_for_timeout(600)
+        panel = js(page, "return hooks('panel-saved').filter(e => e.getClientRects().length).map(e => e.textContent);")
+        check("the Map's side panel does not say the refused delay again", len(panel) > 0 and not any("Not changed" in t or no["why"] in t for t in panel), panel)
+        js(page, "A.select(null); A.setView('sow'); V.show(now); return null;"); page.wait_for_timeout(600)
 
     # ── a late record that books ground twice says so in its one answer ──
     before = snap(page)

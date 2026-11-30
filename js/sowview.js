@@ -289,7 +289,7 @@
       h('div.tk-main',
         h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!open), 'aria-label': `${t.title}, ${l.name}`, dataset: { act: 'tick', hook: 'tasks-tick' } }, h('i', TICK())),
         Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' }),
-        h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open' } }, h('span.tk-title', t.title), h('span.tk-sub', detail(t))),
+        h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open', hook: 'tasks-open' } }, h('span.tk-title', t.title), h('span.tk-sub', detail(t))),
         right,
         flag ? h('span.tk-flag', WARN(), flag) : null,
         ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),

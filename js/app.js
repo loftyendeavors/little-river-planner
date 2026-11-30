@@ -141,7 +141,10 @@
     return true;
   }
   /** A change turned down before it reached commit (the layout's own guard rail): said the same way, in a toast and in the panel. */
-  function refuse(text, quiet) { state.last = { kind: 'refused', text, at: Date.now() }; if (!quiet) toast(text); emit('refused'); return false; }
+  // quiet: the page that asked says it where it was asked, so it is kept from the panel's "Not changed" line and from every other
+  // listener as well (one answer, DESIGN.md rule 3); the reason is left for that page in quietRefusal
+  let quietRefusal = null;
+  function refuse(text, quiet) { if (quiet) { quietRefusal = text; return false; } state.last = { kind: 'refused', text, at: Date.now() }; toast(text); emit('refused'); return false; }
   /** The last change, as the panel says it: taken ("Saved", with its Undo while it is still the last step) or refused, and when. */
   function lastChange() {
     const l = state.last;
@@ -1271,7 +1274,8 @@
     }
     if (!ops.length) { const why = failed.length ? `${failed[0].label}: ${failed[0].why}` : 'that is the day it is planned for already'; if (options.quiet) return { refused: why, failed, moved: [] }; toast(failed.length ? `Nothing moved: ${why}` : 'That is the day it is planned for already.'); return null; }
     const was = state.engine;
-    if (!commit(`${ops.length} task${ops.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops, { quiet: !!options.quiet })) return options.quiet && state.last && state.last.kind === 'refused' ? { refused: state.last.text, failed, moved: [] } : null;
+    quietRefusal = null;
+    if (!commit(`${ops.length} task${ops.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops, { quiet: !!options.quiet })) return options.quiet && quietRefusal ? { refused: quietRefusal, failed, moved: [] } : null;
     return { moved, failed, overlaps: impact(was, state.engine).overlaps };
   }
   /** Skip jobs, or with no day put them back on the list, as one step: items [{ id, kind }]. The plan itself does not change. */

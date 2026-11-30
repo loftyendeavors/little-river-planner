@@ -65,8 +65,8 @@ NODE = [
 ]
 PAGE = [
  ("Upcoming weeks is not drawn", SV, "      upcoming(now),\n", ""),
- ("Upcoming weeks counts done tasks as well", SV, "const cur = T.monday(now), all = tasks().filter(isOpen);", "const cur = T.monday(now), all = tasks();"),
- ("Upcoming weeks starts at this week", SV, "const a = plus(cur, 7 * w), z = plus(a, 6), inWeek", "const a = plus(cur, 7 * (w - 1)), z = plus(a, 6), inWeek"),
+ ("Upcoming weeks counts done tasks as well", SV, "from = ui.week && ui.week > cur ? ui.week : cur, all = tasks().filter(isOpen);", "from = ui.week && ui.week > cur ? ui.week : cur, all = tasks();"),
+ ("Upcoming weeks starts at this week", SV, "const a = plus(from, 7 * i), z = plus(a, 6), w", "const a = plus(from, 7 * (i - 1)), z = plus(a, 6), w"),
  ("a press on a week opens its first day only", SV, "    else if (act === 'upweek') { viewWeek(el.dataset.week);", "    else if (act === 'upweek') { viewDay(el.dataset.week);"),
  ("Trays to fill counts trays shared by several sowings once for each", SV, "      if (groups.has(key)) continue;   // trays shared by several sowings are counted once\n", ""),
  ("Trays to fill stands under the lists", SV, "id === 'nursery' ? fillHead(s.open) : null, k ? dayBody", "null, k ? dayBody"),
