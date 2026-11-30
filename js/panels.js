@@ -266,11 +266,11 @@
     const run = (label, ops) => { if (App.commit(label, ops)) toast(label, { label: 'Undo', run: App.undo }); };
     const items = [];
     for (const list of longSets(todo).values()) {
-      const { r, want, cap } = list[0], unit = eng.capUnit(r.b), n = list.length;
+      const { r, want, cap } = list[0], garden = eng.gardenOf(r.b) || {}, unit = eng.capUnit(r.b), n = list.length;
       const mates = App.state.plan.beds.filter(b => b.gardenId === r.b.gardenId && b.active !== false && eng.isSoilBed(b)), uniform = eng.isSoilBed(r.b) && mates.every(b => eng.capOf(b) === cap);
       items.push({ beds: [...new Set(list.map(x => x.r.b.id))], bed: r.b, date: r.field, planting: list[0].p.id, says: tooLong(eng, list), mends: [
         { label: `Make ${n === 1 ? 'it' : 'them'} ${num(cap, 1)} ${unit}`, detail: unit === 'ft' ? 'Plant counts follow the shorter length' : '', run: () => run(`Fit ${n} planting${n === 1 ? '' : 's'} to ${n === 1 ? 'its bed' : 'their beds'}`, Rails.trimOps(eng, list)) },
-        uniform && root.LRFMapEdit ? { label: `Set ${mates.length === 1 ? 'this bed' : 'these beds'} to ${num(want, 1)} ft in Edit layout…`, detail: 'Nothing changes until you set it', opens: true,
+        uniform && root.LRFMapEdit ? { label: `Set ${mates.length === 1 ? 'this bed' : 'these beds'} to ${num(want, 1)} ft in Edit layout…`, detail: `${mates.length === 1 ? 'The bed' : `All ${mates.length} beds`} in ${garden.name}, picked there with the length ready. Nothing changes until you set it.`, opens: true,
           run: () => root.LRFMapEdit.open({ bedIds: mates.map(b => b.id), propose: { l: want, why: `${num(want, 1)} ft is what is planted in ${mates.length === 1 ? 'it' : 'them'}` } }) } : null].filter(Boolean) });
     }
     for (const g of todo.groups) {

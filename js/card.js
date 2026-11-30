@@ -780,8 +780,8 @@
     // map asks the same itself (openBedFromMap)
     const key = App.state.view + ' ' + keyOf(App.state.sel);
     if (DOCKED.matches && key !== shown) revealPicked();
+    card.scrollTop = key === shown ? keep : 0;   // another pick opens at its head
     shown = key;
-    card.scrollTop = keep;
     fillSaid();
     if (restore) restore(card);
     else if (focus >= 0) { const again = controls()[focus]; if (again) again.focus({ preventScroll: true }); }   // the box that was in use keeps the keyboard

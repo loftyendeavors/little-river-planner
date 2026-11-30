@@ -63,7 +63,7 @@ PAGE = [
  ("the bed is divided as soon as a box is ticked", PN, "onchange: e => { if (e.target.checked) several.picked.add(v.id); else several.picked.delete(v.id); redraw(); } });", "onchange: e => { if (e.target.checked) { several.picked.add(v.id); App.addVarieties(p.id, [v.id], by); } else several.picked.delete(v.id); redraw(); } });"),
  ("it does not say what the plants come to before dividing", PN, " ${r.c.vname || r.c.name} goes from ${num(plan.plants[0])} plants to ${num(plan.plants[1])}.", ""),
  ("By rows divides along the bed", PN, "plan = picked.length ? App.planVarieties(p.id, picked, by) : null;", "plan = picked.length ? App.planVarieties(p.id, picked, 'length') : null;"),
- ("Cancel divides the bed", PN, "id: 'mixCancel', onclick: () => { several = null; render(); } }", "id: 'mixCancel', onclick: () => { App.addVarieties(p.id, [...several.picked], several.by); several = null; render(); } }"),
+ ("Cancel divides the bed", PN, "id: 'mixCancel', onclick: () => { several = null; again(); } }", "id: 'mixCancel', onclick: () => { App.addVarieties(p.id, [...several.picked], several.by); several = null; again(); } }"),
  ("the added varieties get the day the map is on", AP, "const d = { ...p0, id: uid(), varietyId };", "const d = { ...p0, id: uid(), varietyId, date: E.d2s(state.date) };"),
  ("what is in the bed already is not shown", PN, "inBed = new Set(mates.filter(x => x.p.cropId === p.cropId).map(x => x.p.varietyId || ''))", "inBed = new Set()"),
  ("what is replaced is removed outright", AP, *TOWAIT),

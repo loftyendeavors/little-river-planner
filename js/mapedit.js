@@ -932,6 +932,8 @@
   }
   function renderPill() {
     if (!pill) return;
+    const hint = pill.querySelector('.help-btn[aria-expanded="true"]');
+    if (hint) hint.click();   // its hint goes with the bar it was opened from
     pill.hidden = !S.on;
     if (!S.on) return;
     const text = S.tool === 'block' ? (S.draft ? 'Name the new garden on the right, or drag again' : 'Drag a block where the new garden goes') : S.tool === 'tape' ? 'Drag between two points to measure' : S.picked.length ? `${describe(S.picked)} picked` : 'Click a bed, or a garden’s name';
@@ -943,12 +945,19 @@
     if (!(root.LRFCard && root.LRFCard.on()) || boxes()) return [];
     const beds = M.spaces().map(bedOf).filter(Boolean), ground = beds.filter(b => kindOf(b) === 'bed').reduce((n, b) => n + (+b.w || 0) * (+b.l || 0), 0), gardens = new Set(beds.map(b => b.gardenId)).size;
     const tape = h('button.btn.small', { type: 'button', dataset: { hook: 'layout-tape' }, onclick: () => setTool('tape') }, 'Measure a distance, or set the scale…');
-    return [h('span.le-figs', { dataset: { hook: 'layout-figures' } }, `${plural(gardens, 'garden')} · ${plural(beds.length, 'growing space')} · ${num(ground)} sq ft of beds`),
-      UI.help('Plantings stay with their beds. Every change is one Undo (Ctrl+Z).', null, [
+    const help = UI.help('Plantings stay with their beds. Every change is one Undo (Ctrl+Z).', null, [
         ['Click', 'a bed to pick it; a garden’s name for all of it'], ['Shift', 'click to pick more; drag to pick a box'],
         ['Drag', 'what is picked to move it. It lines up with its neighbours and keeps their path'], ['Handles', 'an end or a side changes the real size; the round one turns'],
         ['Arrows', 'nudge half a foot (Shift 5 ft, Alt a tenth)'], ['Alt', 'drag to leave it and move a copy'], ['Ctrl', 'drag freely, with no lining up'],
-        ['The photo', `One pixel of the photo is ${num(M.feetPerPx(), 3)} ft.`], ['Measure', tape]], { label: 'How Edit layout works', hook: 'layout-help', card: { hook: 'layout-help-card' } })];
+        ['The photo', `One pixel of the photo is ${num(M.feetPerPx(), 3)} ft.`], ['Measure', tape]], { id: 'leHelp', label: 'How Edit layout works', hook: 'layout-help', card: { hook: 'layout-help-card' } });
+    // the bar stands at the map's foot: its hint opens above it, inside the window
+    help.addEventListener('click', () => {
+      const box = $('leHelpCard'), r = help.getBoundingClientRect();
+      if (!box) return;
+      box.style.maxHeight = Math.round(Math.max(120, r.top - 24)) + 'px';
+      box.style.top = Math.round(Math.max(12, r.top - 6 - box.offsetHeight)) + 'px';
+    });
+    return [h('span.le-figs', { dataset: { hook: 'layout-figures' } }, `${plural(gardens, 'garden')} · ${plural(beds.length, 'growing space')} · ${num(ground)} sq ft of beds`), help];
   }
   /** Whether Edit layout has boxes to show: a space picked, a new garden drawn, a distance measured. */
   const boxes = () => !!(S.on && (S.picked.length || S.tool || S.draft));
