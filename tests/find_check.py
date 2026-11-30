@@ -290,6 +290,10 @@ def run_page(page):
       return { bed: { id: bed.id, q: 'bed ' + g.name + ' ' + bed.bed }, garden: { id: g.id, q: g.name }, crop: { id: crop.id, q: crop.name }, variety: { id: v.id, crop: v.cropId, q: v.name }, supplier: { q: v.supplier, id: 'supplier:' + v.supplier.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase() } }; })()""")
     # a filter and a search on Seeds that would hide the variety, set before the jump
     page.evaluate("LRFApp.setView('seeds')"); page.wait_for_timeout(300)
+    page.fill("#sdSearch", ""); page.wait_for_timeout(200)
+    # every crop's group collapsed (Codex on #128: a supplier's varieties must not stay hidden in them), then a search that hides all
+    page.evaluate("(b => { if (b && /Collapse/.test(b.textContent)) b.click(); })(document.querySelector('[data-hook=\"seeds-fold\"]'))"); page.wait_for_timeout(200)
+    folded = page.evaluate("(b => !!b && /Expand/.test(b.textContent))(document.querySelector('[data-hook=\"seeds-fold\"]'))")
     page.fill("#sdSearch", "zzzz"); page.wait_for_timeout(200)
     page.evaluate("LRFApp.setView('map')")
     went = {}
@@ -309,7 +313,8 @@ def run_page(page):
         went[kind] = {"first": ok_first, **page.evaluate("""t => ({ view: LRFApp.state.view, sel: LRFApp.state.sel, open: __fd.open(),
           crop: (r => r && __fd.seen(r))(document.querySelector('#ahBody [data-crop="' + t.id + '"]')), mode: LRFAssume.mode() + ' ' + LRFAssume.way(),
           variety: (r => r && __fd.seen(r) && document.activeElement === r)(document.querySelector('#seedsView [data-variety="' + t.id + '"]')),
-          search: (document.getElementById('sdSearch') || {}).value })""", t)}
+          search: (document.getElementById('sdSearch') || {}).value,
+          rows: [...document.querySelectorAll('#seedsView [data-variety]')].filter(r => r.offsetHeight > 0).map(r => r.dataset.variety) })""", t)}
         if kind == "garden":
             page.wait_for_timeout(500)
             went[kind]["framed"] = page.evaluate("""id => { const e = LRFApp.state.engine, m = document.getElementById('map').getBoundingClientRect();
@@ -322,8 +327,9 @@ def run_page(page):
           went["crop"]["first"] and went["crop"]["view"] == "assume" and went["crop"]["mode"] == "harvest list" and went["crop"]["crop"], went["crop"])
     check("a variety's name finds it first; Enter: Seeds at that variety, in sight and in hand, a search that hid it cleared",
           went["variety"]["first"] and went["variety"]["view"] == "seeds" and went["variety"]["variety"] and went["variety"]["search"] == "", went["variety"])
-    check("a supplier's name finds it first; Enter: Seeds with the supplier's name in its search box",
-          went["supplier"]["first"] and went["supplier"]["view"] == "seeds" and went["supplier"]["search"] == eng_pick["supplier"]["q"], went["supplier"])
+    theirs = page.evaluate("q => LRFApp.state.plan.varieties.filter(v => v.active !== false && !v.deleted && String(v.supplier || v.source || '').toLowerCase().includes(q.toLowerCase())).map(v => v.id).sort()", eng_pick["supplier"]["q"])
+    check("a supplier's name finds it first; Enter: Seeds with the supplier's name in its search box and every one of its varieties shown, the crops' groups collapsed before",
+          folded and went["supplier"]["first"] and went["supplier"]["view"] == "seeds" and went["supplier"]["search"] == eng_pick["supplier"]["q"] and sorted(set(went["supplier"]["rows"])) == theirs, [folded, went["supplier"]["search"], len(went["supplier"]["rows"]), len(theirs)])
     page.fill("#sdSearch", ""); page.wait_for_timeout(100)
     for name, view in (("Timeline", "timeline"), ("Forecast", "harvest")):
         find(page, name.lower()[:4])
@@ -363,6 +369,10 @@ def run_page(page):
         more = [g["more"] for g in page.evaluate("__fd.groups()") if g["kind"] == "planting"]
     check("“which beds have <crop>s in July” lists exactly that crop's plantings in the ground in July (a plural and a question forgiven)",
           bool(cm) and got_ids == cm["ids"] and more == [""], cm and [cm, got_ids, more])
+    # a plural in -ies (Codex on #128): a crop whose name ends in y, typed as its plural, finds it
+    berry = page.evaluate("(() => { const c = LRFApp.state.engine.crops().find(c => /^[A-Za-z]+y$/.test(c.name.split(' ')[0]) && c.name.split(' ')[0].length > 3); return c ? { id: c.id, q: c.name.split(' ')[0].slice(0, -1) + 'ies' } : null; })()")
+    plural = [r["id"] for r in find(page, berry["q"]) if r["group"] == "crop"] if berry else []
+    check("a plural in -ies finds the crop named in -y", bool(berry) and berry["id"] in plural, [berry, plural])
     # an exact name ranks first: a crop whose name starts another crop's name, and a word that names both a crop and a variety
     both = page.evaluate("""(() => { const e = LRFApp.state.engine, crops = e.crops(), vs = LRFApp.state.plan.varieties.filter(v => v.active !== false && !v.deleted && v.name);
       const longer = crops.find(c => crops.some(o => o.id !== c.id && o.name.toLowerCase().startsWith(c.name.toLowerCase() + ' ')) && !/\\s/.test(c.name));

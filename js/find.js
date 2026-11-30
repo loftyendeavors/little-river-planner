@@ -108,10 +108,11 @@
 
   // ── matching and ranking ──
   /** One typed word against one thing: 4 the whole of a word of its name, 3 the start of one, 2 the whole of a word of its detail,
-   *  1 the start of one (a single letter starts a word of the name only); 0 no match. A plural forgives ("carrots" finds carrot); a month (three letters or more) finds a planting
+   *  1 the start of one (a single letter starts a word of the name only); 0 no match. A plural forgives ("carrots" finds carrot,
+   *  "strawberries" strawberry, Codex on #128); a month (three letters or more) finds a planting
    *  in the ground that month. */
   function score(t, word) {
-    const forms = word.length > 3 && /s$/.test(word) ? [word, word.replace(/es$/, ''), word.slice(0, -1)] : [word];
+    const forms = word.length > 3 && /s$/.test(word) ? [word, word.replace(/ies$/, 'y'), word.replace(/es$/, ''), word.slice(0, -1)] : [word];
     let best = 0;
     for (const f of forms) {
       for (const w of t.nameWords) { if (w === f) return 4; if (w.startsWith(f)) best = Math.max(best, 3); }

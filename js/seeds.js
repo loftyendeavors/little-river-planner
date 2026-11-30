@@ -619,8 +619,10 @@
   /** Find (js/find.js) opens the list at one variety, or with a supplier's name in the search box. Only what would hide it is cleared. */
   function showFound(to) {
     ui.query = to.query || ''; $('sdSearch').value = ui.query; ui.filter = 'all'; ui.tab = 'list';
-    const v = to.varietyId ? App.state.engine.variety(to.varietyId) : null;
+    const v = to.varietyId ? App.state.engine.variety(to.varietyId) : null, q = ui.query.trim().toLowerCase();
     if (v) ui.closed.delete(v.cropId);
+    // a supplier's varieties: their crops' groups opened, or a collapsed group would hide them (Codex on #128)
+    if (q) for (const x of App.state.plan.varieties || []) if (String(x.supplier || x.source || '').toLowerCase().includes(q)) ui.closed.delete(x.cropId);
     select(v ? { type: 'variety', id: v.id } : null, !!v);
   }
   function rowKey(e) {
