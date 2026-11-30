@@ -428,12 +428,13 @@ def run(pw):
         check("“Send to To place” on one that cannot go changes nothing, keeps its card, and says why there", fx["same"] and fx["sel"] == "planting:" + FX and fx["kind"] == "planting" and "stays where it is" in fx["said"] and not fx["toast"], fx)
 
     # a change made in the side panel is not said on the next card opened
-    js(f"LRFCard.turn(false); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(300)
+    # with the tick on there is no side panel: a change made with no card open (a step of the header's Undo, say) is the case
+    js("LRFCard.turn(true); A.select(null); return null;"); wait(300)
     was_dtm = js("return all();")
-    set_value("#fDtm", days["dtm"]); wait(300)
-    js(f"LRFCard.turn(true); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
+    js(f"A.updatePlanting('{PID}', ...LRFPanels.edit.dtm(eng.planting('{PID}'), '{days['dtm']}')); return null;"); wait(300)
+    js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     stale = js("const s = hook('card-said'); return { card: !!card(), said: drawn(s) ? s.textContent : '', changed: all() !== arg };", was_dtm)
-    check("a change made in the side panel (the tick off) is not said, with its Undo, on the bed's card opened after it", stale["card"] and stale["changed"] and stale["said"] == "", stale)
+    check("a change made with no card open is not said, with its Undo, on the bed's card opened after it", stale["card"] and stale["changed"] and stale["said"] == "", stale)
     js("A.undo(); A.select(null); return null;"); wait(300)
 
     # ══ a drop: answered on the card ══
