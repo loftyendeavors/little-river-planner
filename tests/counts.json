@@ -59,6 +59,8 @@
 
   "snapshots kept": 4,
 
+  "start a plan": 10,
+
   "starting and nursery, backup": 30,
 
   "starting and nursery, compact": 30,
@@ -221,6 +223,8 @@
 
   "season-work": 7,
 
+  "start-plan": 23,
+
   "step5a": 65,
 
   "step5b": 63,
@@ -233,9 +237,13 @@
 
   "tasks2": 88,
 
+  "tick": 9,
+
   "tlpick": 19,
 
   "trycard": 59,
+
+  "typed-dates": 12,
 
   "wide": 28,
 
@@ -342,6 +350,8 @@
 
   "room-site": 35,
 
+  "start-plan-site": 23,
+
   "step5b-site": 63,
 
   "succession-spaces-site": 33,
@@ -354,11 +364,15 @@
 
   "tasks2-site": 88,
 
+  "tick-site": 9,
+
   "tlpick-site": 19,
 
   "tour": 4,
 
   "trycard-site": 59,
+
+  "typed-dates-site": 12,
 
   "year-edge-site": 23
 
