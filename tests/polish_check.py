@@ -191,10 +191,12 @@ def run(pw):
     whole = {}
     for k, name in names.items():
         js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", name)
-        for extra in (0, 90):
-            js(TAKE, extra)
-            for width in (1280, 1366, 1440, 1441, 1500, 1536, 1707):
-                page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250); whole[(k, extra, width)] = js(FIT)
+        for width in (1280, 1366, 1440, 1441, 1500, 1536, 1707):
+            page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250)
+            # the 90 px are taken at the width in hand, the window unchanged: the header has to see its own actions grow
+            for extra in (0, 90):
+                js(TAKE, extra); page.wait_for_timeout(250); whole[(k, extra, width)] = js(FIT)
+            js(TAKE, 0)
     js(TAKE, 0); js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["short"])
     bad5 = {f"{k} +{e} @{w}": f for (k, e, w), f in whole.items() if not (f["tabs"] == 9 and f["whole"] and f["size"] == "15px" and f["high"] == 52)}
     check("5. with Water on, for a farm's name of 12, 30 and 60 letters, every tab is whole on one line at every laptop's width, and still with 90 px more taken", not bad5, bad5)
