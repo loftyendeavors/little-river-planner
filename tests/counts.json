@@ -59,6 +59,8 @@
 
   "snapshots kept": 4,
 
+  "start a plan": 10,
+
   "starting and nursery, backup": 30,
 
   "starting and nursery, compact": 30,
@@ -87,7 +89,6 @@
 
   "stepF, compact": 4,
 
-  "start a plan": 10,
   "store": 31,
 
   "succession": 20,
@@ -195,7 +196,6 @@
   "early-young": 51,
 
   "f053": 22,
-  "typed-dates": 12,
 
   "forecast": 61,
 
@@ -211,6 +211,8 @@
 
   "n1": 71,
 
+  "openings": 29,
+
   "photo": 13,
 
   "plain": 47,
@@ -218,13 +220,14 @@
   "r1": 66,
 
   "room": 35,
-  "start-plan": 23,
 
   "season": 58,
 
   "season-work": 7,
 
   "seedcard": 47,
+
+  "start-plan": 23,
 
   "step5a": 65,
 
@@ -237,11 +240,14 @@
   "swap": 32,
 
   "tasks2": 88,
+
   "tick": 9,
 
   "tlpick": 19,
 
   "trycard": 59,
+
+  "typed-dates": 12,
 
   "wide": 28,
 
@@ -329,7 +335,6 @@
   "early-young-site": 51,
 
   "f053-site": 22,
-  "typed-dates-site": 12,
 
   "forecast-site": 61,
 
@@ -348,9 +353,10 @@
   "r1-site": 66,
 
   "room-site": 35,
-  "start-plan-site": 23,
 
   "seedcard-site": 47,
+
+  "start-plan-site": 23,
 
   "step5b-site": 63,
 
@@ -363,6 +369,7 @@
   "sync-site": 92,
 
   "tasks2-site": 88,
+
   "tick-site": 9,
 
   "tlpick-site": 19,
@@ -370,6 +377,8 @@
   "tour": 4,
 
   "trycard-site": 59,
+
+  "typed-dates-site": 12,
 
   "year-edge-site": 23
 

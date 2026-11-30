@@ -1,0 +1,320 @@
+/* Little River Farm Planner — Openings: where on the farm there is room, when, and what fits there, in one list.
+ *
+ * Every opening the beds' own panels show (LRFSuccession.openings, beds with nothing planned all year among them), a row each, and by
+ * default only those where something on his crop list fits (the rest one press away, at the foot of the list):
+ * the bed and its garden, the days it stands open and its feet, where it lies in the season, and the first three crops that fit
+ * it in the order its panel offers them (LRFAhead.fitsIn), each with what it would give, its revenue and its days to spare.
+ * Filtered by the Timeline's own kinds of ground, by the least days, and by a crop ("only where this fits"); longest first or
+ * soonest first. A press on a row shows the opening on the Timeline with its panel, whose way back returns here. "Plant" puts a
+ * crop in through the step the panel's "Add planting" takes, answered on the row, with Undo.
+ *
+ * Nothing here is stored in the plan: the choice of order and filters is this browser's (localStorage). The openings, and whether
+ * anything fits each (stopping at the first crop that does), are worked out once per plan (per engine); what fits a row, best first,
+ * is worked out when the row comes into view, and kept.
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, S = root.LRFSuccession, F = root.LRFForecast;
+  const { h, clear, num, day, span } = UI;
+  const $ = id => document.getElementById(id);
+  const A = () => root.LRFAhead;
+  const PREF_KEY = 'lrf-next:openings';
+  const KINDS = [['all', 'All'], ['field', 'Field'], ['cover', 'Greenhouses and tunnels']];
+  const KIND_WORD = { all: 'on the farm', field: 'in the field', cover: 'in the greenhouses and tunnels' };
+  const LEAST = [21, 30, 45, 60, 90];
+  const ORDERS = [['longest', 'Longest first', 'Days open × feet, most first'], ['soonest', 'Soonest first', 'The first day open, earliest first']];
+  const money = n => Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const lower = c => String((c && c.name) || 'crop').toLowerCase();
+
+  // ── what this browser keeps of the list: the kind of ground, the least days, the order. The crop is asked each time. ──
+  const view = { kind: 'all', least: LEAST[0], order: 'longest', cropId: '', scroll: 0, all: false };
+  try {
+    const kept = JSON.parse(root.localStorage.getItem(PREF_KEY) || 'null');
+    if (kept && KINDS.some(k => k[0] === kept.kind)) view.kind = kept.kind;
+    if (kept && LEAST.includes(kept.least)) view.least = kept.least;
+    if (kept && ORDERS.some(o => o[0] === kept.order)) view.order = kept.order;
+  } catch (_) { /* nothing kept: the defaults stand */ }
+  const savePrefs = () => { try { root.localStorage.setItem(PREF_KEY, JSON.stringify({ kind: view.kind, least: view.least, order: view.order })); } catch (_) { /* a browser that keeps nothing still works */ } };
+
+  // ── the openings of the plan as it stands, once per plan; what fits each, once per row ──
+  let kept = null;
+  function source() {
+    const eng = App.state.engine, mine = A().state.O.mine;
+    if (!kept || kept.eng !== eng || kept.mine !== mine) kept = { eng, mine, all: S.openings(eng, { empty: true }), fits: new Map(), crop: new Map(), any: new Map() };
+    return kept;
+  }
+  /** Does anything fit this opening, as its panel would offer it: the panel's crops (LRFSuccession.candidates, his list or the library)
+   *  tried in turn, stopping at the first that fits; what fits, where it is already worked out, answers at once. */
+  function fitsAny(o) {
+    const k = source();
+    if (!k.any.has(o.id)) {
+      if (!k.cands) k.cands = S.candidates(k.eng, k.mine);
+      k.any.set(o.id, k.fits.has(o.id) ? k.fits.get(o.id).length > 0 : k.cands.some(c => S.tryCrop(k.eng, o, c).ok));
+    }
+    return k.any.get(o.id);
+  }
+  /** The crops that fit, best first, as the opening's own panel lists them. */
+  function fitsOf(o) {
+    const k = source();
+    if (!k.fits.has(o.id)) k.fits.set(o.id, A().fitsIn(k.eng, o));
+    return k.fits.get(o.id);
+  }
+  /** One crop in one opening, as the panel would show it: null where it does not fit. */
+  function cropFit(o, cropId) {
+    const k = source();
+    let byId = k.crop.get(cropId);
+    if (!byId) { byId = new Map(); k.crop.set(cropId, byId); }
+    if (!byId.has(o.id)) byId.set(o.id, A().fitsIn(k.eng, o, { cropId })[0] || null);
+    return byId.get(o.id);
+  }
+  const kindOf = o => (root.LRFTimeline && root.LRFTimeline.sectionOf ? root.LRFTimeline.sectionOf(App.state.engine, o.bed, o.garden) : o.garden.type === 'field' ? 'field' : 'cover');
+  const size = o => o.days * o.length;
+  /**
+   * The rows the filters keep, in the order chosen; how many each kind of ground would keep; and, for the ground and days chosen, how
+   * many openings there are in all and how many of them have a crop that fits (the chosen crop, or anything on his list). Those with
+   * nothing that fits are left out unless he asked to see them (view.all).
+   */
+  function rows() {
+    const k = source(), counts = { all: 0, field: 0, cover: 0 }, out = [];
+    let total = 0, fitting = 0;
+    for (const o of k.all) {
+      if (o.days < view.least) continue;
+      const kind = kindOf(o), here = view.kind === 'all' || kind === view.kind;
+      let fit = null, any;
+      if (view.cropId) { fit = cropFit(o, view.cropId); any = !!fit; } else any = fitsAny(o);
+      if (here) { total++; if (any) fitting++; }
+      if (!any && (view.cropId || !view.all)) continue;
+      counts.all++; counts[kind] = (counts[kind] || 0) + 1;
+      if (!here) continue;
+      out.push({ o, fit, any });
+    }
+    // soonest first is the openings' own order (first day, garden, bed); longest first keeps it among equals
+    if (view.order === 'longest') out.sort((a, b) => size(b.o) - size(a.o));
+    return { list: out, counts, total, fitting };
+  }
+
+  // ── the sheet ──
+  let sheet = null, list = null, observer = null, answer = null;
+  const isOpen = () => !!(sheet && sheet.open);
+  /**
+   * Open the list where it was left (the way back from an opening's panel), or (options) on a crop: { cropId }, '' for none (the
+   * Timeline's button: the crop is chosen each time). A crop the planner cannot offer for an opening (a perennial, a microgreen, a
+   * bulb) is not a filter: the list opens on every crop.
+   */
+  function open(options = {}) {
+    if (options.cropId !== undefined) {
+      const c = App.state.engine.crop(options.cropId);
+      view.cropId = c && S.candidates(App.state.engine, false).includes(c) ? c.id : '';
+      view.scroll = 0; answer = null;
+    }
+    if (!sheet) build();
+    if (!sheet.open) { document.body.append(sheet); sheet.showModal(); }
+    draw(true);
+  }
+  function close() {
+    if (!sheet) return;
+    view.scroll = list.scrollTop;
+    if (sheet.open) sheet.close();
+    sheet.remove();
+  }
+  function build() {
+    sheet = h('dialog.dialog.op-sheet', { id: 'opSheet', 'aria-labelledby': 'opTitle', dataset: { hook: 'openings-sheet' }, oncancel: e => { e.preventDefault(); answer = null; close(); } });
+    list = h('div.op-list', { id: 'opList', role: 'list' });
+    observer = root.IntersectionObserver ? new IntersectionObserver(seen, { root: list, rootMargin: '240px 0px' }) : null;
+  }
+  const helpWords = [
+    ['Openings', 'Every stretch of a soil bed that stands open this season, the whole width of the bed: before, after or between the crops planned there, and the beds with nothing planned. The same openings each bed’s own panel shows. Those where nothing on your crop list fits are at the foot of the list, behind one press.'],
+    ['What fits', 'The first three crops that go in whole, in the order the opening’s own panel offers them. The amount and revenue are for the whole opening, from its first day.'],
+    ['Fills a short week', 'The plan has little or none of that crop while this planting would be picked.'],
+    ['Frost', 'The first frost cuts its harvest short; it is listed after the crops that fit whole.'],
+    ['Plant', 'Puts the crop in the whole opening on the first day it can go in, as “Add planting” in the opening’s panel does. Undo takes it back.'],
+    ['A row', 'Shows the opening on the Timeline with its panel; a crop’s name opens it there with that crop picked, to change its variety, day or length. “‹ Openings” comes back here.']];
+  /** Everything but the rows' crops: drawn again on any change; the rows' crops are drawn as they come into view. */
+  function draw(first) {
+    if (!sheet) return;
+    const keep = first ? view.scroll : list.scrollTop;
+    const eng = App.state.engine, { list: shown, counts, total, fitting } = rows(), crop = view.cropId ? eng.crop(view.cropId) : null;
+    const mineWord = A().state.O.mine ? 'on your crop list' : 'in the library', hidden = crop ? 0 : total - fitting;
+    if (observer) observer.disconnect();
+    // two lines that keep their places: which ground and how long on the first, which crop and the order on the second
+    const tools = h('div.op-tools',
+      h('div.op-line',
+      h('div.sd-filters.op-kinds', { role: 'group', 'aria-label': 'Which ground' }, KINDS.map(([id, name]) => h('button.chip', { type: 'button', 'aria-pressed': String(view.kind === id), dataset: { hook: 'openings-kind', kind: id },
+        title: id === 'all' ? 'Every kind of ground' : `Only ${KIND_WORD[id].replace(/^in the /, 'the ')}`, onclick: () => set({ kind: id }) }, name, h('small', num(counts[id] || 0))))),
+      h('div.op-least', h('span', 'At least'), h('div.seg', { role: 'group', 'aria-label': 'At least so many days open' }, LEAST.map(n => h('button', { type: 'button', 'aria-pressed': String(view.least === n), dataset: { hook: 'openings-days', days: String(n) },
+        title: `Openings of ${n} days or more`, onclick: () => set({ least: n }) }, `${n} d`))))),
+      h('div.op-line',
+      cropBox(eng, crop),
+      h('div.seg.op-order', { role: 'group', 'aria-label': 'Order' }, ORDERS.map(([id, name, says]) => h('button', { type: 'button', 'aria-pressed': String(view.order === id), dataset: { hook: 'openings-order', order: id }, title: says, onclick: () => set({ order: id }) }, name)))));
+    // two counts, for the ground and days chosen: the openings where something fits (the crop chosen, or anything on his list), and all of them
+    const figs = h('p.frame-figs.op-figs', { id: 'opFigs', dataset: { hook: 'openings-figs' } },
+      h('span', h('b', { dataset: { hook: 'openings-count' } }, num(fitting)), ` opening${fitting === 1 ? '' : 's'} `, crop ? ['where ', h('b', crop.name), ' fits'] : 'with a crop that fits'),
+      h('span', h('b', { dataset: { hook: 'openings-total' } }, num(total)), ' in all'));
+    clear(sheet);
+    UI.add(sheet,
+      h('header.op-head', h('h2', { id: 'opTitle' }, 'Openings'), UI.help(helpWords[0][1], () => tools, helpWords.slice(1), { label: 'What the list of openings shows', hook: 'openings-help' })),
+      figs, tools,
+      h('div.op-cols', { 'aria-hidden': 'true' }, h('span', 'Bed'), h('span', 'Open'), h('span', crop ? `${crop.name} here` : 'What fits first'), h('span.n', 'About'), h('span.n', 'Revenue'), h('span.n', 'Days to spare'), h('span')),
+      list,
+      h('div.sheet-foot', h('button.btn.primary', { type: 'button', id: 'opDone', dataset: { hook: 'openings-done' }, onclick: () => { answer = null; close(); } }, 'Done')));
+    clear(list);
+    list.classList.toggle('one', !!crop);
+    const ans = answer && answer.eng === eng ? answer : null;
+    if (!ans) answer = null;
+    shown.forEach((x, i) => { if (ans && ans.at === i) list.append(answerRow(ans)); list.append(row(x)); });
+    if (ans && ans.at >= shown.length) list.append(answerRow(ans));
+    if (!shown.length) list.append(h('p.op-none', { dataset: { hook: 'openings-empty' } }, emptyWords(crop, total, mineWord)));
+    // the openings where nothing fits: one quiet line at the foot, to show them, and to hide them again
+    if (hidden > 0) list.append(h('p.op-rest', view.all
+      ? [`${num(hidden)} opening${hidden === 1 ? '' : 's'} where nothing ${mineWord} fits ${hidden === 1 ? 'is' : 'are'} shown. `, h('button.link', { type: 'button', dataset: { hook: 'openings-rest' }, onclick: () => set({ all: false }) }, 'Hide them')]
+      : [`${num(hidden)} more opening${hidden === 1 ? '' : 's'} where nothing ${mineWord} fits. `, h('button.link', { type: 'button', dataset: { hook: 'openings-rest' }, onclick: () => set({ all: true }) }, 'Show them')]));
+    list.scrollTop = keep;
+  }
+  function emptyWords(crop, total, mineWord) {
+    const where = KIND_WORD[view.kind];
+    if (crop) return `${crop.name} fits no opening of ${view.least} days or more ${where}.`;
+    if (total) return `Nothing ${mineWord} fits any opening of ${view.least} days or more ${where}.`;
+    return `No opening of ${view.least} days or more ${where}.`;
+  }
+  function set(change) {
+    Object.assign(view, change);
+    answer = null;
+    if ('kind' in change || 'least' in change || 'order' in change) savePrefs();
+    list.scrollTop = 0;
+    draw();
+  }
+  /** "Only where this fits": a crop typed or picked from the planner's crops that can go in an opening. */
+  function cropBox(eng, crop) {
+    const crops = S.candidates(eng, false).slice().sort((a, b) => a.name.localeCompare(b.name));
+    // a crop's whole name, or the start of one crop's name alone; anything else is not taken, and the box says again what the list is on
+    // (Codex on #121: text that named no crop left the box saying one thing and the list filtered by another)
+    const pick = value => {
+      const v = String(value || '').trim().toLowerCase(), starts = v ? crops.filter(x => x.name.toLowerCase().startsWith(v)) : [];
+      const c = v ? crops.find(x => x.name.toLowerCase() === v) || (starts.length === 1 ? starts[0] : null) : null;
+      // a start several crops share is kept as typed, and the box says so; the list stays as it was until one is picked
+      if (v && !c && starts.length > 1) { note.textContent = 'Several crops start so: pick one'; note.hidden = false; return; }
+      if (v && !c) { input.value = crop ? crop.name : ''; input.select(); note.hidden = true; return; }
+      note.hidden = true;
+      if ((c ? c.id : '') !== view.cropId) set({ cropId: c ? c.id : '' });
+      else input.value = c ? c.name : '';
+    };
+    const note = h('small.op-crop-note', { role: 'status', hidden: true, dataset: { hook: 'openings-crop-note' } });
+    const input = h('input', { type: 'text', id: 'opCrop', list: 'opCrops', autocomplete: 'off', spellcheck: false, placeholder: 'Any crop', value: crop ? crop.name : '', 'aria-label': 'Only where this crop fits', dataset: { hook: 'openings-crop' },
+      title: 'Type or pick a crop: the list keeps only the openings it fits, each with what it would give there', onchange: e => pick(e.target.value), onkeydown: e => { if (e.key === 'Enter') pick(e.target.value); } });
+    return h('label.op-crop', h('span', 'Only where'),
+      h('span.op-crop-box', crop ? root.LRFThumbs.el({ cropId: crop.id, color: eng.cropColor(crop), label: crop.name, size: 20 }) : null, input,
+        crop ? h('button.op-crop-x', { type: 'button', 'aria-label': 'Any crop', title: 'Any crop', dataset: { hook: 'openings-crop-clear' }, onclick: e => { e.preventDefault(); set({ cropId: '' }); } }, '×') : null),
+      h('span', 'fits'), note,
+      h('datalist', { id: 'opCrops' }, crops.map(c => h('option', { value: c.name }))));
+  }
+
+  // ── a row: the opening, and what fits it ──
+  /** Where the opening lies in the season: the year as a track, the crop before and after in their colours, the opening in ink. */
+  function seasonBar(eng, o) {
+    const year = App.planYear(), a = +new Date(year, 0, 1), z = +new Date(year + 1, 0, 1), w = z - a;
+    const at = (from, to) => { const l = Math.max(a, +from), r = Math.min(z, +to); return r > l ? { left: `${((l - a) / w * 100).toFixed(2)}%`, width: `${((r - l) / w * 100).toFixed(2)}%` } : null; };
+    const near = [o.after ? at(eng.occupancyFrom(o.after.p, o.after.r), E.addDays(eng.occupancyThrough(o.after.p, o.after.r), 1)) : null, o.before ? at(eng.occupancyFrom(o.before.p, o.before.r), E.addDays(eng.occupancyThrough(o.before.p, o.before.r), 1)) : null];
+    const now = App.state.date, mark = +now >= a && +now < z ? h('i.op-now', { style: { left: `${((+now - a) / w * 100).toFixed(2)}%` } }) : null;
+    return h('span.op-season', { 'aria-hidden': 'true', title: `${span(o.from, o.to)} in ${year}` },
+      near.map((x, i) => x ? h('i.op-near', { style: { ...x, '--crop': eng.cropColor((i ? o.before : o.after).r.c) } }) : null),
+      h('i.op-span', { style: at(o.from, E.addDays(o.to, 1)) || {} }), mark);
+  }
+  function row(x) {
+    const eng = App.state.engine, o = x.o;
+    const around = [o.after ? `after ${lower(o.after.r.c)}` : null, o.before ? `before ${lower(o.before.r.c)}` : null].filter(Boolean).join(' · ') || (o.planted ? (o.rests ? 'until the bed rests' : 'nothing after it') : 'nothing planned this season');
+    const fits = h('div.op-fits', { dataset: { opening: o.id } }), more = h('span.op-more-slot');
+    fits.more = more;
+    const el = h('div.op-row', { role: 'listitem', dataset: { hook: 'openings-row', opening: o.id, bed: o.bed.id, from: E.d2s(o.from), to: E.d2s(o.to), days: String(o.days), ft: String(o.length) },
+      onclick: e => { if (!e.target.closest('button, a, input')) show(o, x.fit ? x.fit.crop.id : ''); } },
+      h('div.op-place', h('button.op-where', { type: 'button', title: 'Show this opening on the Timeline, with its panel', dataset: { hook: 'openings-show' }, onclick: () => show(o, x.fit ? x.fit.crop.id : '') },
+        h('span.op-bed', App.bedLabel(o.bed)), h('span.op-around', around)), more),
+      h('span.op-when', h('b', span(o.from, o.to)), h('span.op-size', `${num(o.days)} days · ${o.whole ? `${num(o.length, 1)} ft` : `${num(o.length, 1)} of ${num(o.cap, 1)} ft`}`), seasonBar(eng, o)),
+      fits);
+    if (x.fit) fillFits(fits, o, [x.fit], true);
+    else if (x.any === false) fillFits(fits, o, [], false);
+    else if (observer) { fits.classList.add('waiting'); observer.observe(fits); }
+    else fillFits(fits, o, fitsOf(o).slice(0, 3), false);
+    return el;
+  }
+  function seen(entries) {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const host = entry.target, o = source().all.find(x => x.id === host.dataset.opening);
+      observer.unobserve(host);
+      host.classList.remove('waiting');
+      if (o) { const all = fitsOf(o); fillFits(host, o, all.slice(0, 3), false, all.length); }
+    }
+  }
+  /** What it would give, as the panel says it; a bare count is "each", as the bed's card writes it. */
+  const amount = (t, crop, groups) => (a => /\d$/.test(a) ? a + ' each' : a)(F.amount(t.units, t.unit, F.groupOf(crop, t.unit, groups)));
+  const frostWords = t => (t.r.frostCut ? `frost: ${num(t.r.harvestDays)} of ${num(t.r.frostCut.plannedDays)} days` : 'frost');
+  function fillFits(host, o, list3, one, total) {
+    const eng = App.state.engine, groups = (App.state.plan.lrfNext || {}).groups, readOnly = !!App.windowState();
+    clear(host);
+    if (!list3.length) { host.append(h('p.op-nofit', { dataset: { hook: 'openings-nofit' } }, A().state.O.mine ? 'Nothing on your crop list fits here.' : 'Nothing in the library fits here.')); return; }
+    for (const t of list3) {
+      const crop = t.crop, given = eng.givenOf(t.p, t.r), personal = F.useOf(eng, t.p).personal, worth = given && !personal ? given.units * given.price : 0;
+      const short = t.covered != null && t.covered < 0.25;
+      host.append(h('div.op-fit', { dataset: { hook: 'openings-fit', crop: crop.id } },
+        h('button.op-crop-name', { type: 'button', title: `${crop.name} here: in ${day(t.r.field)}, harvest ${span(t.r.first, t.r.last)}. Opens it in the opening’s panel, to change its variety, day or length.`, onclick: () => show(o, crop.id) },
+          root.LRFThumbs.el({ cropId: crop.id, color: eng.cropColor(crop), label: crop.name, size: 28 }),
+          h('span.op-crop-copy', h('b', crop.name),
+            h('small', `in ${day(t.r.field)}`,
+              short ? h('span.op-short', { dataset: { hook: 'openings-short' }, title: 'The plan has little or none of it while this would be picked' }, h('i', { 'aria-hidden': 'true' }), 'fills a short week') : null,
+              t.frost ? h('span.op-frost', { dataset: { hook: 'openings-frost' }, title: UI.plainDays(t.frost) }, frostWords(t)) : null))),
+        h('span.n', { dataset: { hook: 'openings-amount' } }, t.units > 0 ? amount(t, crop, groups) : '—'),
+        h('span.n', { dataset: { hook: 'openings-revenue' }, title: personal ? 'This bed is for personal use: not counted as revenue' : null }, personal ? 'personal' : worth >= 1 ? money(worth) : '—'),
+        h('span.n', { dataset: { hook: 'openings-spare' } }, num(Math.max(0, t.spare))),
+        h('button.btn.small', { type: 'button', disabled: readOnly, title: `${A().labelFor(o, crop)}: the whole opening, from ${day(t.r.field)}`, dataset: { hook: 'openings-plant', crop: crop.id }, onclick: () => plant(o, t, crop) }, 'Plant')));
+    }
+    if (!one && total > list3.length) clear(host.more || host).append(h('button.link.op-more', { type: 'button', dataset: { hook: 'openings-more' }, title: 'Every crop that fits, in the opening’s panel', onclick: () => show(o) }, `${num(total - list3.length)} more fit`));
+  }
+
+  // ── what a row does ──
+  /** The opening on the Timeline, with its panel; with a crop, that crop picked in the panel. The list keeps its place. */
+  function show(o, cropId) {
+    close();
+    const O = A().state.O;
+    // with a crop, that crop picked; without, nothing picked, whatever was looked at in this opening before (Codex on #121)
+    Object.assign(O, { key: o.id, pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : null, all: false });
+    if (App.state.view !== 'timeline') App.setView('timeline');
+    App.select({ type: 'opening', id: o.id, bedId: o.bed.id, fromOpenings: true });
+    // across: the opening drawn, else its first day, brought into the part of the chart that can be seen
+    requestAnimationFrame(() => {
+      const scroll = $('tlScroll'), T = root.LRFTimeline;
+      if (!scroll || !T) return;
+      const label = 148, x = label + E.dayDiff(o.from, new Date(App.planYear(), 0, 1)) * T.scale();
+      if (x < scroll.scrollLeft + label || x > scroll.scrollLeft + scroll.clientWidth - 40) scroll.scrollLeft = Math.max(0, x - label - 24);
+    });
+  }
+  /** "Plant": the panel's own step, answered here, on the row, with Undo. The list draws again without the opening. */
+  function plant(o, t, crop) {
+    const at = [...list.querySelectorAll('.op-row')].findIndex(el => el.dataset.opening === o.id);
+    const p = A().plant(o, t, crop, { page: true });
+    const says = `${crop.name} → ${App.bedLabel(o.bed)} · ${day(t.r.field)}`;
+    if (!p) {
+      // turned down by the guard rails (or a window that only shows the plan): said here, since a message under the sheet is not seen
+      const last = App.lastChange();
+      answer = { at: Math.max(0, at), crop, p: null, says, why: last && last.kind === 'refused' ? last.text : 'Not added.', eng: App.state.engine, keep: o.id };
+      draw();
+      return;
+    }
+    answer = { at: Math.max(0, at), crop, p, says, eng: App.state.engine, made: Date.now() };
+    draw();
+  }
+  // the answer's Undo comes where Plant was: a press within a double-click's time is the same press, not an Undo
+  const SETTLE = 600;
+  function answerRow(ans) {
+    const eng = App.state.engine;
+    return h('div.op-row.op-answer' + (ans.p ? '' : '.no'), { role: 'listitem', dataset: { hook: 'openings-answer', planting: ans.p ? ans.p.id : '', state: ans.p ? 'saved' : 'refused' } },
+      root.LRFThumbs.el({ cropId: ans.crop.id, color: eng.cropColor(ans.crop), label: ans.crop.name, size: 28 }),
+      h('span', h('b', ans.says), h('small', ans.p ? 'Added to the plan, the whole opening.' : `Not added · ${ans.why}`)),
+      ans.p ? h('button.btn.small', { type: 'button', dataset: { hook: 'openings-undo' }, onclick: () => { if (Date.now() - ans.made < SETTLE) return; answer = null; App.undo({ quiet: true }); } }, 'Undo') : null);
+  }
+
+  // the plan changed under the list (a Plant here, an Undo, anything else): drawn again, where it was
+  App.on('plan', () => { if (isOpen()) draw(); });
+  const button = $('tlOpenList');
+  if (button) button.addEventListener('click', () => open({ cropId: '' }));   // from the Timeline, on no crop: the crop is chosen each time
+  root.LRFOpenings = { open, close, isOpen, rows: () => rows().list, view: () => ({ ...view }) };
+})(window);

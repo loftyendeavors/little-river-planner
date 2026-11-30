@@ -103,6 +103,7 @@ with sync_playwright() as pw:
 
     # ── the timeline ──
     js("A.setView('timeline'); return 1;"); wait(900); look("the timeline")
+    page.click('[data-hook="openings-open"]'); wait(700); look("Openings, the list"); page.keyboard.press("Escape"); wait(300)
 
     # ── Harvest ──
     js("A.setView('harvest'); return 1;"); wait(1100)
