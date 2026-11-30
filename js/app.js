@@ -2747,10 +2747,11 @@
    */
   function sayStatus(el, text, state2, title, ask, act) {
     if (ask) el.dataset.ask = ask; else delete el.dataset.ask;
-    // at rest the line is "Saved" and the rest of it; while saving, the whole line is kept and the control says "Saving…" (the style sheet's)
-    const rest = state2 === 'saved' && /^Saved./.test(text) ? text.slice(5) : '', busy = (state2 === 'saving' || state2 === 'pending') && text !== 'Saving…';
-    el.replaceChildren(rest ? 'Saved' : busy ? '' : text);
-    if (rest || busy) el.append(h('span.save-more', rest || text));
+    // only the plain line at rest, "Saved on this device", is said "Saved" (its rest is kept, said in the menu); every other line (the
+    // cloud waiting, a folder's or the cloud's time, saving, a failure, a question) is said in the header in its own words, as before
+    const rest = state2 === 'saved' && text === 'Saved on this device' ? text.slice(5) : '';
+    el.replaceChildren(rest ? 'Saved' : text);
+    if (rest) el.append(h('span.save-more', rest));
     el.dataset.state = state2; el.title = title;
     const said = document.getElementById('saveSaid');
     if (said) said.replaceChildren(...[h('b.save-said-line', { dataset: { state: state2 } }, text), title ? h('small', title) : null,

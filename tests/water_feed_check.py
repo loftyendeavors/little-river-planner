@@ -332,7 +332,7 @@ try:
                          long: getComputedStyle(document.querySelector('.brand-sub')).fontSize !== '0px' }; }""")
         # the header at its fullest: Loose ends counted and the save line at its longest, as a grower's page stands a moment after it opens
         page.wait_for_function("!document.getElementById('settleBadge').hidden && /^Saved/.test(document.getElementById('saveState').textContent.trim())")
-        # a width just past each place the style sheet changes the header (1440, 1540, 1680, 1760), with the laptops' own widths
+        # a width just past each place the style sheet changes the header (1540, 1760), with the laptops' own widths and either side of where the brand's form changes
         fits = {width: tabs_fit(width) for width in (1280, 1366, 1401, 1440, 1441, 1536, 1541, 1600, 1681, 1707, 1740, 1761)}
         page.set_viewport_size({'width': 1280, 'height': 840})
         own = page.evaluate("""() => { const tab = document.querySelector('.views [data-view-btn]'), name = document.querySelector('.brand-name');
@@ -342,9 +342,9 @@ try:
         check('The header is measured in the planner’s own typefaces, not in whatever stands in for them',
               own['tab'] and own['brand'] and len(own['faces']) == 3 and all(face.endswith(' loaded') for face in own['faces']), own)
         check('With Water on the row of nine views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
-        # the room the tabs have depends on the brand's form, which is asserted outright: a row a few pixels short of room overflows on
-        # one machine and not on another (#127)
-        check('The brand takes its short form up to 1440 wide and its long form from 1441, as the room for the tabs was measured', all(f['long'] == (w > 1440) for w, f in fits.items()), {w: f['long'] for w, f in fits.items()})
+        # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.98): asserted outright at both
+        # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)
+        check('The brand steps down only where the room asks: in full on a wide window, shorter on a small laptop', fits[1761]['long'] and not fits[1280]['long'], {w: f['long'] for w, f in fits.items()})
         press('Water')
         before=page.evaluate('LRFApp.contentKey()')
         press('Add Dosatron')

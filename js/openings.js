@@ -250,15 +250,14 @@
   const frostWords = t => (t.r.frostCut ? `frost: ${num(t.r.harvestDays)} of ${num(t.r.frostCut.plannedDays)} days` : 'frost');
   /**
    * Nothing is offered for an opening. "Nothing on your crop list fits here" read as if the list were the cause: on the made-up farm,
-   * of the 74 openings where none of the grower's crops fits, none takes a crop from the library either. So it says both; and where
-   * the library would offer some, it names them. It says nothing of why (the days, the frost, the season: #121 took "too short" out).
+   * of the 74 openings where none of the grower's crops fits, none takes a crop from the library either. Where the library has none
+   * either it says so; where it would have some, the line stays as it was. It says nothing of why (#121 took "too short" out).
    */
   function noFit(o) {
     const k = source();
     if (!k.lib) k.lib = new Map();
-    if (k.mine && !k.lib.has(o.id)) k.lib.set(o.id, S.fits(k.eng, o, { mine: false }).map(t => t.crop.name));
-    const lib = k.mine ? k.lib.get(o.id) : [];
-    if (lib.length) return `None of your crops fits here. From the library: ${lib.slice(0, 3).join(', ')}${lib.length > 3 ? `, and ${num(lib.length - 3)} more` : ''}.`;
+    if (k.mine && !k.lib.has(o.id)) k.lib.set(o.id, S.candidates(k.eng, false).some(c => S.tryCrop(k.eng, o, c).ok));
+    if (k.mine && k.lib.get(o.id)) return 'Nothing on your crop list fits here.';
     return k.mine ? 'No crop fits here, on your crop list or in the library.' : 'No crop in the library fits here.';
   }
   function fillFits(host, o, list3, one, total) {

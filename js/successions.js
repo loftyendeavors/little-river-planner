@@ -110,7 +110,7 @@
       const inGarden = c => ok(c) && (!focus.gardenId || bedGardens(eng, c).some(g => g.garden.id === focus.gardenId));
       crop = [eng.crop(D.cropId), list.find(c => used.has(c.id) && inGarden(c)), list.find(inGarden)].find(inGarden) || list.find(ok);
     }
-    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', margin: 0, drop: [], then: [], fresh: false });
+    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', margin: 0, drop: [], then: [], fresh: false, gardenHand: false });
     if (!crop) return;
     if (source && source.varietyId) D.varietyId = source.varietyId;
     else if (focus.varietyId && eng.varietiesOf(crop.id).some(v => v.id === focus.varietyId)) D.varietyId = focus.varietyId;
@@ -159,17 +159,18 @@
     return first ? first.units * 7 / Math.max(7, E.dayDiff(first.lastPick, first.firstPick) + 1) : 10;
   }
   /**
-   * Another crop on the same page: the dates and the way it is planned are kept. The garden is kept where it suits the crop: where
-   * the plan already grows it in that kind of space, or, for a crop the plan grows nowhere, where it is a garden of beds. Otherwise
-   * the garden is the crop's own, as a new run would choose it (lettuce moved onto a crate yard planned 270 heads a week, every day).
+   * Another crop on the same page: the dates and the way it is planned are kept. A garden the grower picked is kept while its kind of
+   * space can grow the new crop; otherwise, and where nobody picked one, the garden is the crop's own, as a new run would choose it
+   * (lettuce left on a crate yard it had been chosen for planned 270 heads a week, every day).
    */
   function changeCrop(id) {
     const eng = App.state.engine, crop = eng.crop(id);
     if (!crop) return;
     const keep = { by: D.by, datesFor: D.datesFor, from: D.from, to: D.to, every: D.every, gardenId: D.gardenId, kind: D.kind, then: D.then };
     Object.assign(D, { cropId: id, varietyId: '', thing: '', drop: [] });
-    const gardens = bedGardens(eng, crop), was = gardens.find(g => g.garden.id === keep.gardenId && g.kind === keep.kind), grown = gardens.some(g => g.planted);
-    const suits = was && (was.planted || (!grown && was.kind === 'bed'));
+    const gardens = bedGardens(eng, crop), was = gardens.find(g => g.garden.id === keep.gardenId && g.kind === keep.kind);
+    // a garden picked by hand stays wherever its kind of space can grow the new crop; one nobody picked is chosen afresh for it
+    const suits = was && D.gardenHand;
     selectGarden(eng, crop, (suits ? was : null) || gardens.find(g => g.planted && g.garden.type === 'field' && g.kind === 'bed') || gardens.find(g => g.planted) ||
       gardens.find(g => g.garden.type === 'field' && g.kind === 'bed') || gardens[0]);
     if (D.by === 'amount') D.want = String(round(wantedFor(eng, crop)));
@@ -251,7 +252,7 @@
     const beds = first ? S.spaces(eng, crop, [first.garden.id]).filter(b => eng.spaceKind(b) === D.kind) : [];
     const used = new Set(ok ? result.sowings.filter(x => x.bed.gardenId === D.gardenId).map(x => x.bed.id) : []), noun = spaceName(D.kind);
     const gardenSel = h('select', { id: 'suGarden', dataset: { hook: 'succ-garden' }, onchange: e => {
-      selectGarden(eng, crop, gardens[e.target.selectedIndex], sourceOf(eng));
+      selectGarden(eng, crop, gardens[e.target.selectedIndex], sourceOf(eng)); D.gardenHand = true;   // picked by hand: kept through a change of crop where it can be
       set({ drop: [] });
     } }, gardens.map((g, i) => h('option', { value: gardens.findIndex(other => other.garden.id === g.garden.id) === i ? g.garden.id : g.garden.id + '/' + g.kind,
       selected: g === first }, `${g.garden.name} (${plural(g.spaces, spaceName(g.kind))})`)));
@@ -319,7 +320,8 @@
       const why = u.why.map(w => `${w.why}${w.spaces > 1 ? ` (${plural(w.spaces, spaceName(D.kind))})` : ''}`).join('; '), room = (u.room || []).map(g => `${g.garden.name} (${plural(g.beds, spaceName(D.kind))})`).join(', ');
       return h('p.su-said.su-none', { dataset: { hook: 'succ-unplaced', n: String(u.n) } }, h('i.dot.red'), `${num(u.n)} · ${D.datesFor === 'picking' ? 'First picking' : 'Planting'} ${day(u.target)} has no ${spaceName(D.kind)} in the run’s gardens: ${why || 'no room is free'}.${room ? ` Room then in ${room}.` : ''}`);
     };
-    const past = result.sowings.filter(x => E.validDate(x.sow) && x.sow < planning);
+    // days, not instants: the planning day carries the time of day it was opened at, and a sowing due that day is not past
+    const past = result.sowings.filter(x => E.validDate(x.sow) && E.d2s(x.sow) < E.d2s(planning));
     for (const x of result.sowings) {
       while (unplaced.length && unplaced[0].n < x.n) out.push(none(unplaced.shift()));
       const over = result.overshoot && x === last, gone = past.includes(x);
@@ -392,7 +394,7 @@
     render();
   }
   /** A new run with nothing to start from: the page asks for the crop first, and fills the rest in from it (see seed). */
-  function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', drop: [], then: [], fresh: false }); }
+  function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', drop: [], then: [], fresh: false, gardenHand: false }); }
   function newRun() {
     blank();
     Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true });
@@ -417,7 +419,10 @@
     // a number missing from the run (1, 2, 3, 5) is said in its place: the plan does not keep which sowing found no bed, was dropped
     // or was taken out later, so the line names the three
     const held0 = App.waiting().filter(w => w.run && w.run.id === run.id), have = new Set([...list.map(x => x.p.run.n), ...held0.map(w => w.run.n)]);
-    const gaps = []; for (let k = 1; k < Math.max(0, ...have); k++) if (!have.has(k)) gaps.push(k);
+    // how many sowings the run was drafted with is known from its own record, as the solver lays it out: from its first date to its
+    // last, every so many days (LRFSuccession layRun); so a number missing after the last one kept is said too
+    const span = E.validDate(E.s2d(run.from)) && E.validDate(E.s2d(run.to)) && +run.every > 0 ? Math.floor(E.dayDiff(E.s2d(run.to), E.s2d(run.from)) / +run.every) + 1 : 0;
+    const gaps = []; for (let k = 1; k <= Math.max(span, Math.max(0, ...have) - 1); k++) if (!have.has(k)) gaps.push(k);
     const gap = k => h('p.su-said.su-none', { dataset: { hook: 'succ-kept-gap', n: String(k) } }, h('i.dot.amber'), `${num(k)} · not in the plan: no bed was found for it when the run was added, or it was dropped or taken out since.`);
     list.sort((a, b) => a.p.run.n - b.p.run.n);
     for (const x of list) {

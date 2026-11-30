@@ -46,7 +46,7 @@ PAGE = [
  ("a crop typed by the start of its name is not taken", OP, "(starts.length === 1 ? starts[0] : null)", "null"),
  ("Codex on #121: the row pressed again keeps the crop looked at before", OP, "pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : null, all: false });", "pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : O.pick, all: false });"),
  ("a row where nothing fits says it is too short again", OP, "return k.mine ? 'No crop fits here, on your crop list or in the library.' : 'No crop in the library fits here.';", "return k.mine ? 'Too short for anything on your crop list.' : 'Too short for any crop in the library.';"),
- ("a row where nothing on the list fits blames the list though the library has none either", OP, "if (lib.length) return `None of your crops fits here.", "if (k.mine) return 'Nothing on your crop list fits here.'; if (lib.length) return `None of your crops fits here."),
+ ("a row where nothing on the list fits blames the list though the library has none either", OP, "if (k.mine && k.lib.get(o.id)) return 'Nothing on your crop list fits here.';", "if (k.mine) return 'Nothing on your crop list fits here.';"),
  ("the list opens on every opening, those where nothing fits among them", OP, "scroll: 0, all: false };", "scroll: 0, all: true };"),
  ("the head counts every opening as one where something fits", OP, "if (here) { total++; if (any) fitting++; }", "if (here) { total++; fitting++; }"),
  ("a double-click on Plant reaches the Undo that comes under it", OP, "if (Date.now() - ans.made < SETTLE) return; ", ""),

@@ -34,8 +34,9 @@
   --space-4: 4px; --space-8: 8px; --space-12: 12px; --space-16: 16px; --space-24: 24px; --space-32: 32px;
   /* a control's height: on a page, inside a card or a table, on a phone. A card rests on the page; a popup, a menu or a hint floats */
   --control: 32px; --control-in: 28px; --control-phone: 44px;
-  /* every page's title stands at one left edge: that of a frame as wide as the widest page (Successions), centred in the window.
-     A page narrower than the frame keeps its own width from that edge; Seeds, which fills the window, starts its bar there too */
+  /* the tables' pages (Successions, Forecast, Nursery, Assumptions) put their title at one left edge: that of a frame as wide as the
+     widest of them (Successions), centred in the window, each keeping its own width from that edge. Tasks and Water stay centred
+     in their own width, and Seeds fills the window, as before: at that edge they read worse (the owner's screens, Nov 30) */
   --frame: 1480px; --frame-edge: max(0px, (100vw - var(--frame)) / 2);
   --shadow-card: 0 1px 2px rgba(19, 36, 28, 0.05), 0 10px 30px rgba(19, 36, 28, 0.07);
   --shadow-float: 0 2px 6px rgba(19, 36, 28, 0.08), 0 22px 60px rgba(19, 36, 28, 0.28);
@@ -98,24 +99,14 @@ ul, ol { list-style: none; }
 .save-state[data-state="saving"]::before, .save-state[data-state="pending"]::before, .save-state[data-state="loading"]::before { background: var(--warn); }
 .save-state[data-state="error"], .save-state[data-state="unsaved"] { color: var(--bad); cursor: pointer; }
 .save-state[data-state="error"]::before, .save-state[data-state="unsaved"]::before { background: var(--bad); }
-/* the status and ▾ are one control (0.98): it opens what Backup opened. At rest it says "Saved"; saving, a sample, a failure or a
-   question it says in full, in the same colours as before. The menu says the whole line first, with what it means */
-.save-menu { display: flex; align-items: stretch; height: var(--control); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); }
+/* the status and ▾ are one control (0.98). The plain line at rest, "Saved on this device", says "Saved"; every other line (the cloud
+   waiting, a folder's or the cloud's time, saving, a failure, a question) is said in full, in the same colours as before. A click on
+   the status does what it did; ▾ opens what Backup opened, and the menu says the whole line first, with what it means */
+.save-menu { display: flex; align-items: stretch; height: var(--control); box-sizing: content-box; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); }
 .save-menu:hover { border-color: var(--ink-2); }
 .save-menu .save-state { font: 600 var(--type-13) var(--body); padding: 0 var(--space-4) 0 var(--space-12); border-radius: var(--corner-8) 0 0 var(--corner-8); cursor: pointer; }
-.save-state[data-state="saved"] .save-more, .save-menu .save-state:is([data-state="saving"], [data-state="pending"]) .save-more { display: none; }
-.save-menu .save-state:is([data-state="saving"], [data-state="pending"]):has(.save-more)::after { content: "Saving…"; }
-/* a failure is said in full: there the brand keeps its short form up to 1680, as it did before the two were one, so the line has its room */
-@media (max-width: 1680px) {
-  .top:has(.save-state:is([data-state="error"], [data-state="unsaved"])) .brand-sub { font-size: 0; letter-spacing: 0; }
-  .top:has(.save-state:is([data-state="error"], [data-state="unsaved"])) .brand-sub b { font-size: var(--type-13); letter-spacing: 0.08em; }
-  .top:has(.save-state:is([data-state="error"], [data-state="unsaved"])) .brand { display: grid; grid-template-columns: auto auto auto; grid-template-rows: auto auto; gap: 0 var(--space-8); align-items: center; }
-  .top:has(.save-state:is([data-state="error"], [data-state="unsaved"])) :is(.brand-mark, .brand-name) { grid-row: 1 / 3; }
-  .top:has(.save-state:is([data-state="error"], [data-state="unsaved"])) .brand-sub { grid-column: 3; grid-row: 1; align-self: end; line-height: 1.2; }
-  .top:has(.save-state:is([data-state="error"], [data-state="unsaved"])) .build-chip { grid-column: 3; grid-row: 2; justify-self: start; align-self: start; min-height: 0; border: 0; padding: 0; line-height: 1.2; }
-  .top:has(.save-state:is([data-state="error"], [data-state="unsaved"])) .build-chip span { display: none; }
-}
-.save-open { border: 0; background: none; padding: 0 var(--space-12) 0 var(--space-4); border-radius: 0 var(--corner-8) var(--corner-8) 0; font-size: var(--type-13); color: var(--ink-2); }
+.save-state .save-more { display: none; }
+.save-open { min-width: var(--control); border: 0; background: none; padding: 0 var(--space-8) 0 var(--space-4); border-radius: 0 var(--corner-8) var(--corner-8) 0; font-size: var(--type-13); color: var(--ink-2); }
 .save-said { display: grid; gap: var(--space-4); justify-items: start; padding: var(--space-8) var(--space-8) var(--space-12); margin-bottom: var(--space-4); border-bottom: 1px solid var(--line-soft); }
 .save-said-line { font-size: var(--type-13); }
 .save-said-line::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-pill); background: var(--good); margin-right: 6px; vertical-align: 1px; }
@@ -761,8 +752,8 @@ table.sd th { text-align: left; }
 /* ── seed library: one list beside a detail panel ── */
 body[data-view="seeds"] .view-seeds { overflow: hidden; }
 .sd-shell { display: grid; grid-template-columns: minmax(0, 1fr) 388px; height: 100%; }
-.sd-main { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); min-width: 0; min-height: 0; padding-left: calc(var(--frame-edge) + var(--space-8)); }
-.sd-bar { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-24) var(--space-16) var(--space-8); flex-wrap: wrap; }
+.sd-main { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.sd-bar { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16) var(--space-8); flex-wrap: wrap; }
 .sd-title h2 { font: 800 var(--type-24)/1.05 var(--display); font-stretch: 78%; white-space: nowrap; }
 .sd-row2 { display: flex; align-items: center; gap: var(--space-12); padding: 0 var(--space-16) var(--space-8); }
 .sd-row2 .seg { width: 204px; flex: none; }
@@ -1217,7 +1208,7 @@ td.sd-days { line-height: 1.15; }
 /* ── Tasks: a day, or a whole week, in two lists. A week of days across the top; a row a task; a popup calendar wherever a day is chosen ── */
 .view-sow, .tk-pop, .tk-scrim { --tk-soft: color-mix(in srgb, var(--ink) 6%, var(--raised)); --tk-softer: color-mix(in srgb, var(--ink) 3%, var(--raised)); --tk-hair: var(--line-soft); --tk-late: var(--flag-deep); --tk-done: var(--good); --tk-ease: var(--ease); --tk-card: var(--shadow-card); }
 body[data-view="sow"] .view-sow { background: var(--paper); }
-.sw-wrap { max-width: 1040px; display: flex; flex-direction: column; gap: var(--space-24); font-size: var(--type-15); line-height: 1.35; }
+.sw-wrap { max-width: 1040px; margin-inline: auto; display: flex; flex-direction: column; gap: var(--space-24); font-size: var(--type-15); line-height: 1.35; }
 .sw-wrap button { font: inherit; color: inherit; cursor: pointer; }
 .sw-wrap .bn { margin-top: 12px; }
 .tk-top { display: flex; align-items: flex-end; gap: var(--space-16); flex-wrap: wrap; }
@@ -1559,21 +1550,24 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 .p-open:hover span { color: var(--ink); }
 .tl-key .k-open { background: color-mix(in srgb, var(--good) 10%, transparent); border: 1.5px dashed color-mix(in srgb, var(--good) 70%, var(--line)); }
 .hv .hv-name { width: 210px; max-width: 210px; overflow: hidden; }
-/* eight views, nine with Water on: at 1440 px and under the brand keeps its name and the year, and drops the words between. It
-   was 1680 from 0.84 until the save line and Backup became one control (0.98), which gave the row its room back; with a
-   failure said in full it is 1680 again (below, beside the save control). */
-@media (max-width: 1440px) { .top { gap: var(--space-12); } .brand-sub { font-size: 0; letter-spacing: 0; } .brand-sub b { font-size: var(--type-13); letter-spacing: 0.08em; } .views button { padding-inline: var(--space-12); } }
+/* eight views, nine with Water on. The brand takes the longest form that leaves every tab whole on one line: in full; then its
+   name and the year, without the words between; then the name cut shorter. js/main.js (fitHeader) measures the header to
+   choose, whenever the window, the row of views or the header's actions change (0.98). A width could not be right: the farm's
+   name is any length, and the header's other things grow (a failure said in full, a control another build adds). */
+.top:is([data-brand="short"], [data-brand="cut"]) { gap: var(--space-12); }
+.top:is([data-brand="short"], [data-brand="cut"]) .brand-sub { font-size: 0; letter-spacing: 0; }
+.top:is([data-brand="short"], [data-brand="cut"]) .brand-sub b { font-size: var(--type-13); letter-spacing: 0.08em; }
 /* the Successions tab (0.84) made the row of views one tab longer: at a laptop's width its tabs keep to a narrower padding, so the header still fits */
 @media (max-width: 1760px) { .views button { padding-inline: var(--space-8); } }
 @media (max-width: 1540px) { .views button { padding-inline: var(--space-4); } }
 /* there the header has no room to spare, so the build's number takes none: it stands under the year, as plain figures */
-@media (max-width: 1440px) {
-  .brand { display: grid; grid-template-columns: auto auto auto; grid-template-rows: auto auto; gap: 0 var(--space-8); align-items: center; }
-  .brand-mark, .brand-name { grid-row: 1 / 3; }
-  .brand-sub { grid-column: 3; grid-row: 1; align-self: end; line-height: 1.2; }
-  .build-chip { grid-column: 3; grid-row: 2; justify-self: start; align-self: start; min-height: 0; border: 0; padding: 0; line-height: 1.2; }
-  .build-chip span { display: none; }
-}
+.top:is([data-brand="short"], [data-brand="cut"]) .brand { display: grid; grid-template-columns: auto auto auto; grid-template-rows: auto auto; gap: 0 var(--space-8); align-items: center; }
+.top:is([data-brand="short"], [data-brand="cut"]) :is(.brand-mark, .brand-name) { grid-row: 1 / 3; }
+.top:is([data-brand="short"], [data-brand="cut"]) .brand-sub { grid-column: 3; grid-row: 1; align-self: end; line-height: 1.2; }
+.top:is([data-brand="short"], [data-brand="cut"]) .build-chip { grid-column: 3; grid-row: 2; justify-self: start; align-self: start; min-height: 0; border: 0; padding: 0; line-height: 1.2; }
+.top:is([data-brand="short"], [data-brand="cut"]) .build-chip span { display: none; }
+/* and where even that leaves the tabs no room, the farm's name is cut shorter, with its "…" (js/main.js measures how far) */
+.top[data-brand="cut"] .brand-name { max-width: var(--brand-cut, 220px); }
 @media (max-width: 1400px) {
   /* and the map's tools, which gained "?", keep clear of the scale at the map's other corner */
   .map-tools .tool-btn { padding-inline: var(--space-8); }
@@ -2178,7 +2172,7 @@ body.phone .top .btn { font-size: var(--type-13); }   /* a control's own step: a
 body.phone .brand-name { display: none; }
 body.phone .brand { display: flex; }   /* only its mark is left: the columns the build's number stands in at narrow widths would hold the header's one line open */
 body.phone .save-state { display: inline-block; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; padding: var(--space-4) 0; }
-body.phone .save-menu { height: var(--control-phone); }   /* the one save control is pressed on a phone: 44 high, as the header's other buttons */
+body.phone .save-menu { height: calc(var(--control-phone) - 2px); }   /* the one save control is pressed on a phone: 44 high, as the header's other buttons */
 body.phone .save-menu .save-state { display: flex; align-items: center; padding: 0 var(--space-4) 0 var(--space-8); }
 body.phone .top-actions { gap: var(--space-4); }
 body.phone .menu-pop { position: fixed; left: 8px; right: 8px; top: 52px; width: auto; max-height: calc(100vh - 64px); overflow: auto; }
@@ -2997,7 +2991,7 @@ body.phone .top { padding-block: var(--space-4); }   /* the header stays one sho
 .view-assume .as-head .eyebrow, .nu-head .eyebrow, .sd-title .eyebrow, .view-assume .as-head #asLead, #nuLead { display: none; }
 .view-assume .as-head, .nu-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); max-width: none; }
 .view-assume .as-head h2, .nu-head h2 { font-size: var(--type-24); }
-.sd-title { display: flex; align-items: center; gap: var(--space-8); align-self: flex-start; }   /* the title's top is every page's */
+.sd-title { display: flex; align-items: center; gap: var(--space-8); }
 /* a page's one line of figures: the words in grey, each value in ink and bold (the Nursery's is the same line, made of its tiles) */
 .frame-figs { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-24); margin: 0; font-size: var(--type-13); color: var(--muted); }
 .frame-figs b { font-weight: 700; color: var(--ink); }
@@ -3307,11 +3301,10 @@ dialog.run-edit { width: min(760px, 96vw); max-height: 88vh; overflow: auto; }
 }
 
 /* Water dashboards and their garden, season and lab sheets. */
-#wfWrap { max-width: 1040px; margin-inline: var(--frame-edge) auto; padding: var(--space-24); display: grid; gap: var(--space-24); }
+#wfWrap { max-width: 1040px; margin-inline: auto; padding: var(--space-24); display: grid; gap: var(--space-24); }
 .wf-dashboard-head, .wf-title, .wf-board-head, .wf-place, .wf-job, .wf-setup-link, .wf-clear, .wf-year-axis, .wf-time-axis, .wf-lab-figure { display: flex; align-items: center; }
 .wf-dashboard-head, .wf-board-head, .wf-setup-link, .wf-year-axis, .wf-time-axis, .wf-lab-figure { justify-content: space-between; }
 .wf-dashboard-head, .wf-tools { flex-wrap: wrap; gap: var(--space-12); }
-.wf-dashboard-head { align-items: flex-start; }   /* the title's top is every page's */
 .wf-dashboard-head > div:first-child { display: grid; justify-items: start; gap: var(--space-12); }
 .wf-title { gap: var(--space-16); flex-wrap: wrap; }
 .wf-title h2 { margin: 0; font: 700 var(--type-32)/1.1 var(--display); letter-spacing: -.02em; }
