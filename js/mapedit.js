@@ -605,6 +605,8 @@
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'Escape') {
       stop();
+      const hint = pill && pill.querySelector('.help-btn[aria-expanded="true"]');
+      if (hint) { hint.click(); hint.focus(); return; }   // Escape closes the bar's hint first; the next one does what it did before
       if (S.drag) cancel();
       else if (S.tool || S.draft || S.tape) { if (typing) e.target.blur(); S.tool = null; S.draft = null; S.tape = null; refresh(); }   // a form half filled in is left without doing anything
       else if (typing) e.target.blur();
@@ -1013,5 +1015,5 @@
   }
   init();
 
-  root.LRFMapEdit = { open, close, on: () => S.on, boxes, picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, turnTo, drawAt, setScale, clash };
+  root.LRFMapEdit = { open, close, on: () => S.on, boxes, redrawBar: () => renderPill(), picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, turnTo, drawAt, setScale, clash };
 })(window);

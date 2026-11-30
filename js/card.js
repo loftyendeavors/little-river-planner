@@ -27,6 +27,8 @@
   try { on = root.localStorage.getItem(KEY) === '1'; } catch (_) { /* a browser that keeps nothing: the card stays off */ }
   // what to settle, walked on the bed's card from Loose ends: while it is walked, every bed with something to settle is ringed on the map
   let walking = false, walkAt = 0, ringsOf = null;
+  let walkDate = null;   // the planning date when the walk began, and the last the walk set: given back when it ends, unless he changed it
+  let layoutOn = false;  // Edit layout open, as last seen: closed during a walk, the walk goes on (#130)
   let said = null;         // the answer to the last action taken while the card was open: { text, action, key, at }
   let seen = null, seenKey = '';
   // Whether what is being done now was done on the card: a press or a change on it (or its menu or calendar), or a drop that has
@@ -197,7 +199,10 @@
     const f = e.footprint(p, r), unit = e.capUnit(bed), lengthKey = r.rack ? 'trays' : 'ft', whole = !(p[lengthKey] > 0) || (!r.layout && r.physicalLength >= r.cap);
     const split = f && f.rows && f.rows.count < f.rows.total, totalRows = f ? (f.rows ? f.rows.total : r.rows) : 0;
     const shareFigs = r.tw ? App.bedLabel(bed) : `${whole ? `Whole ${r.ct ? 'group' : r.rack ? 'bench' : 'bed'} · ${num(r.cap, 1)} ${unit}` : `${num(r.physicalLength, 1)} of ${num(r.cap, 1)} ${unit}`}${split ? ` · ${f.rows.count} of ${f.rows.total} rows` : r.rows > 1 && !r.tw && !r.ct && !r.rack ? ` · ${num(r.rows)} rows` : ''}`;
-    const nursery = r.cells ? `${num(r.seeds || 0)} seeds · ${r.trays ? plural(Math.ceil(r.trays), r.sowing && r.sowing.medium === 'rockwool' ? 'sheet' : 'tray') : plural(r.cells, 'cell')}` : r.seeds ? `Sown in the bed · ${num(r.seeds)} seeds` : 'Planted out as it is';
+    // closed, this planting's own seeds; where its trays are shared, it says it is a part of them, so it is never read as the open row's figure
+    const sw = r.sowing, sb = sw && (sw.batch || sw), sg = sb && sb.trayGroup, tray = (sb && sb.medium === 'rockwool') || (sw && sw.medium === 'rockwool') ? 'sheet' : 'tray';
+    const trays = sg ? `part of ${num(sg.trays)} shared ${tray}${sg.trays === 1 ? '' : 's'}` : sw && sw.shared && sb.trays ? `part of a batch of ${plural(sb.trays, tray)}` : plural(Math.ceil(r.trays), tray);
+    const nursery = r.cells ? `${num(r.seeds || 0)} seeds · ${r.trays ? trays : plural(r.cells, 'cell')}` : r.seeds ? `Sown in the bed · ${num(r.seeds)} seeds` : 'Planted out as it is';
     const canSeries = !!root.LRFSuccessions && root.LRFSuccessions.plans(e, e.crop(p.cropId), p);
     // the growing space it stands in: the panel's own list, a space of its kind in any garden
     const space = h('select', { dataset: { hook: 'card-space' }, onchange: ev => { if (!App.place({ plantingId: p.id }, ev.target.value, E.s2d(p.date), { noSwap: true })) draw(); } });
@@ -579,8 +584,10 @@
       return h('button.card-open', { type: 'button', dataset: { hook: 'card-opening', opening: o.id }, title: 'See what fits', onclick: () => App.select({ type: 'opening', id: o.id, bedId: bed.id }) },
         h('b', `Open ${plural(o.days, 'day')}${next}`), h('small', `${span(o.from, o.to)}${o.whole ? '' : ` · ${num(o.length, 1)} ft`}${n ? ` · ${plural(n, 'crop')} fit` : ''}`));
     };
+    // as the bed's panel said it ("Bed details…" no longer in "⋯"): its garden's kind, where the bed's season does not stand (a phone, a tower, a bench)
+    const gkind = (e.lib.gardenTypeLabels || {})[g.type] || g.type || '';
     return [
-      head(`${kind} ${bed.bed}`, `${g.name || 'Garden'} · ${size}`, null, () => bedMenu(bed)),
+      head(`${kind} ${bed.bed}`, `${g.name || 'Garden'}${gkind ? ` (${String(gkind).toLowerCase()})` : ''} · ${size}`, null, () => bedMenu(bed)),
       h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true }),
       settlePart(bed.id),
       root.LRFMapLens ? root.LRFMapLens.bedLine(bed) : null,   // the figure the map's colour stands for, in a lens other than Crop
@@ -606,12 +613,11 @@
     };
   }
 
-  /** "Planting details": every row of the planting's card opened in place (and closed again when all are open). */
+  /** "Planting details": every row of the planting's card opened in place. It opens them; it never closes them (a row's own head does). */
   function openFull() {
-    const all = ROWS.every(n => opened.has(n));
-    for (const n of ROWS) { if (all) opened.delete(n); else opened.add(n); }
+    for (const n of ROWS) opened.add(n);
     closePops(); draw();
-    const first = !all && card && card.querySelector('.card-row');
+    const first = card && card.querySelector('.card-row');
     if (first) first.scrollIntoView({ block: 'nearest' });
   }
 
@@ -639,22 +645,40 @@
     walkAt = Math.max(0, Math.min(at, items.length - 1));
     const x = items[walkAt], was = walking;
     walking = true;
-    if (!was) { ringsOf = null; if (root.LRFMap) root.LRFMap.repaint(); }
+    if (!was) { ringsOf = null; walkDate = { from: E.d2s(App.state.date), set: null }; if (root.LRFMap) root.LRFMap.repaint(); }
     if (!inView()) App.setView('map');
-    if (E.validDate(x.date)) App.setDate(x.date);
+    if (E.validDate(x.date)) { App.setDate(x.date); if (walkDate) walkDate.set = E.d2s(App.state.date); }
     App.select({ type: 'bed', id: x.beds[0] });
     if (carry) { said = { ...carry, key: keyOf(App.state.sel) }; draw(); }   // the answer to the mend goes with the card to what is next
     revealPicked();
   }
-  function endWalk() { if (!walking) return; walking = false; ringsOf = null; if (root.LRFMap) root.LRFMap.repaint(); }
+  function endWalk() {
+    if (!walking) return;
+    walking = false; ringsOf = null;
+    const back = walkDate; walkDate = null;
+    // the date the walk found is given back, unless he moved it himself while it was walked
+    if (back && back.set && E.d2s(App.state.date) === back.set && back.from !== back.set) App.setDate(E.s2d(back.from));
+    if (root.LRFMap) root.LRFMap.repaint();
+  }
+  /** Edit layout opened or closed (js/mapedit.js asks): closed while what to settle is walked, the walk goes on at what is next. */
+  function layoutChanged() {
+    const was = layoutOn;
+    layoutOn = !!(root.LRFMapEdit && root.LRFMapEdit.on());
+    if (was && !layoutOn && walking) { if (settleList().length) walk(walkAt); else { draw(); endWalk(); } return; }
+    draw();
+  }
   /** A mend pressed: the list's own step, answered once on the card with Undo, and the card moves on to what is next. */
+  let mendBed = null;   // the bed of the thing being mended, named in its answer
   function mend(at, m) {
+    mendBed = (settleList()[at] || {}).bed || null;
     const before = App.lastChange();
     m.run();
-    if (m.opens) return;   // it opens Edit layout with the beds picked: nothing changes until the length is set there
+    if (m.opens) { layoutOn = !!(root.LRFMapEdit && root.LRFMapEdit.on()); return; }   // it opens Edit layout with the beds picked: nothing changes until the length is set there; closed, the walk goes on (layoutChanged)
     const last = App.lastChange();
     if (!last || last === before || last.kind !== 'saved') return;
-    const keep = said, items = settleList();
+    const done = mendBed, keep = said && { ...said, text: `${App.bedLabel(done)}: ${said.text}`, action: { label: 'Undo', run: () => { App.undo(); walk(at); } } };
+    if (keep) { said = keep; draw(); }
+    const items = settleList();
     if (!items.length) { endWalk(); return; }
     walking = true;
     walk(at < items.length ? at : 0, keep);
@@ -973,9 +997,10 @@
   function turn(yes) {
     on = !!yes;
     try { if (on) root.localStorage.setItem(KEY, '1'); else root.localStorage.removeItem(KEY); } catch (_) { /* kept for this page only */ }
-    walking = false; ringsOf = null;
+    endWalk(); walking = false; ringsOf = null;
     draw();
     root.LRFPanels.redraw();
+    if (root.LRFMapEdit && root.LRFMapEdit.on()) root.LRFMapEdit.redrawBar();   // Edit layout's bar: its figures and "?" come and go with the tick
     root.LRFPanels.drawLoose();   // a newer plan and pictures missing are rows of Loose ends while it is on
     if (root.LRFMap && App.state.ready) root.LRFMap.repaint();   // the plan's figure in the map's key
   }
@@ -988,7 +1013,10 @@
       const sel = App.state.sel;
       if (!sel && !(root.LRFMapEdit && root.LRFMapEdit.on())) endWalk();   // closed: the walk is over, and the map's rings go
       if (sel && sel.type === 'planting' && sel.fromBedSeason) for (const n of ROWS) opened.add(n);   // "Planting details" from a bed's row: its rows open
-      if (said && said.key !== keyOf(sel)) said = null;
+      if (said && said.key !== keyOf(sel)) {
+        // said in the same press that now picks what it made (Add planting in an opening): it goes with the pick, with its Undo
+        if (acting && sel && Date.now() - said.at < 1000) said = { ...said, key: keyOf(sel) }; else said = null;
+      }
       if (bedRow && !root.LRFMapEdit.on() && sel?.id !== bedRow.bedId && !sel?.fromBedSeason) bedRow = null;
       closePops();
       draw();
@@ -1015,6 +1043,6 @@
   }
 
   root.LRFCard = { init, tick, on: () => on, docked: () => !!card && DOCKED.matches, turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, menu: (spec, anchor) => openMenu(spec, anchor),
-    walk, walking: () => walking, ringed, keyFigure, layout: () => draw() };
+    walk, walking: () => walking, ringed, keyFigure, layout: layoutChanged };
   init();
 })(window);

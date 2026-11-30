@@ -481,6 +481,20 @@ def run(pw):
     lay3 = js("return { on: document.body.dataset.layout === 'on', panel: panel(), card: !!card(), attr: document.body.dataset.card || null, sel: S.sel };")
     check("Edit layout opened from the Map's own button and closed with Done, nothing picked: no card and no side panel",
           not lay3["on"] and not lay3["card"] and not lay3["panel"] and lay3["attr"] == "on" and lay3["sel"] is None, lay3)
+    press(page, "#mapEditToggle", 500)
+    press(page, "[data-hook='layout-help']", 300)
+    page.keyboard.press("Escape"); wait(300)
+    esc1 = js("return { on: LRFMapEdit.on(), hint: drawn(hook('layout-help-card')) };")
+    page.keyboard.press("Escape"); wait(400)
+    esc2 = js("return { on: LRFMapEdit.on() };")
+    check("Escape on the “?” hint in Edit layout's bar closes the hint and leaves Edit layout open; a second Escape closes Edit layout as before", esc1["on"] and not esc1["hint"] and not esc2["on"], [esc1, esc2])
+    press(page, "#mapEditToggle", 500)
+    js("LRFCard.turn(false); return null;"); wait(400)
+    t_off = js("return { figs: !!hook('layout-figures'), help: !!hook('layout-help'), panel: panel() };")
+    js("LRFCard.turn(true); return null;"); wait(400)
+    t_on = js("return { figs: drawn(hook('layout-figures')), help: drawn(hook('layout-help')), panel: panel() };")
+    press(page, "#leDone", 400)
+    check("the tick turned while Edit layout is open with nothing picked: off, its bar loses the figures and its “?” and the side panel is back; on again, they are back in the bar and the side panel goes", not t_off["figs"] and not t_off["help"] and t_off["panel"] and t_on["figs"] and t_on["help"] and not t_on["panel"], [t_off, t_on])
 
     # ══ everything else the side panel held, in the card (#130); looking changes nothing in the plan ══
     looked = js("return all() + JSON.stringify(S.plan.beds);")
@@ -490,6 +504,13 @@ def run(pw):
       dates: c ? c.querySelectorAll('input[type=date]').length : -1, work: hooks('card-job').length, empty: !$('inspectorBody').children.length, space: drawn(hook('card-space')), days: hook('card-days-said') ? hook('card-days-said').textContent : '', qty: hook('card-quantities') ? hook('card-quantities').textContent : '' };""")
     check("“Planting details” opens every row of the card in place (Work, Share of the bed, Days and yield, In the nursery): its jobs, its growing space, where its days come from, its quantities; no side panel, nothing drawn unseen in it, and no date box but the calendar",
           fl["card"] == "planting" and not fl["panel"] and fl["empty"] and fl["open"] == fl["rows"] and fl["rows"][:4] == ["work", "share", "days", "nursery"] and fl["work"] >= 1 and fl["space"] and len(fl["days"]) > 5 and "Plants" in fl["qty"] and fl["dates"] == 0, fl)
+    js("for (const r of document.querySelectorAll('[data-hook=\"card-row\"].open .card-row-head')) r.click(); return null;"); wait(300)
+    closed_n = js("return hooks('card-row').filter(r => r.classList.contains('open')).length;")
+    opens = []
+    for _ in range(2):
+        press(page, "[data-hook='card-more']", 300); press(page, "[data-hook='card-menu-item'][data-act='full']", 400)
+        opens.append(js("const r = hooks('card-row'); return r.length >= 4 && r.every(x => x.classList.contains('open'));"))
+    check("“Planting details…” in the card's “⋯” opens every row in place, and pressed again leaves them open", closed_n == 0 and opens == [True, True], [closed_n, opens])
     press(page, "[data-hook='card'] [data-hook='card-several']", 400)
     sv = js("const c = card(), m = $('mixPick'); return { inCard: !!c && !!m && c.contains(m), panel: panel() };")
     check("“Several varieties in this bed…” in the card's Share of the bed opens its box there, not in a side panel", sv["inCard"] and not sv["panel"], sv)
@@ -503,6 +524,15 @@ def run(pw):
     press(page, "[data-hook='card'] [data-hook='opening-back']", 400)
     ob = js("return { kind: card() && card().dataset.kind, sel: S.sel && S.sel.type + ':' + S.sel.id };")
     check("the bed's name on the opening's card goes back to the bed's card", ob["kind"] == "bed" and ob["sel"] == "bed:" + BED, ob)
+    added_before = js("return all();")
+    press(page, "[data-hook='card-opening']", 500)
+    press(page, "[data-hook='card'] #ahFits .ah-fit", 300); quiet()
+    press(page, "[data-hook='card'] #ahAdd", 700)
+    add = js("const s = hook('card-said'), p = S.sel && S.sel.type === 'planting' ? eng.planting(S.sel.id) : null; return { kind: card() && card().dataset.kind, isNew: !!p && !arg.includes('\"' + p.id + '\"'), said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')), toast: $('toast').classList.contains('show'), last: (A.lastChange() || {}).label || '' };", added_before)
+    press(page, "[data-hook='card-undo']", 600)
+    check("“Add planting” in an opening's card opens the new planting's card, which says what was added with Undo, and no toast; Undo gives the plan back",
+          add["kind"] == "planting" and add["isNew"] and len(add["said"]) > 6 and add["undo"] and not add["toast"] and js("return all();") == added_before, add)
+    js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     tray = js("const p = S.plan.plantings.find(p => p.liveTray && eng.calc(p) && A.sowingOf(p) && !A.sowingOf(p).done); return p ? p.id : null;")
     if tray: js(f"A.select({{ type: 'planting', id: '{tray}' }}); return null;"); wait(400)
     tr = js("const c = card(), s = hook('card-sow'); return { kind: c && c.dataset.kind, panel: panel(), sow: drawn(s) && c.contains(s), dates: c ? c.querySelectorAll('input[type=date]').length : -1, live: !!c && !!c.querySelector('[data-hook=\"panel-live-trays\"]'), trays: !!c && !!c.querySelector('.stats') };")
@@ -518,7 +548,8 @@ def run(pw):
     js("A.select(null); A.undo(); return null;"); wait(400)
 
     # ══ what to settle, walked on the bed's own card (#130, scope 2) ══
-    items = js("return LRFPanels.settleItems().map(x => ({ beds: x.beds, says: x.says, mends: x.mends.map(m => ({ label: m.label, opens: !!m.opens })) }));")
+    items = js("""return LRFPanels.settleItems().map(x => ({ beds: x.beds, says: x.says, label: A.bedLabel(x.bed), mends: x.mends.map(m => ({ label: m.label, opens: !!m.opens })),
+      mates: S.plan.beds.filter(b => b.gardenId === x.bed.gardenId && b.active !== false && eng.isSoilBed(b)).map(b => b.id).sort() }));""")
     js("LRFCard.turn(false); A.select(null); LRFPanels.showSettle(); return null;"); wait(600)
     listed = js("return [...document.querySelectorAll('#toSettle .fix')].map(f => ({ says: f.querySelector(':scope > p:not(.help)').textContent, mends: [...f.querySelectorAll('.fix-btn b')].map(b => b.textContent) }));")
     js("LRFCard.turn(true); A.select(null); return null;"); wait(400)
@@ -527,6 +558,7 @@ def run(pw):
     rings = lambda: js("return [...document.querySelectorAll('#mapBeds [data-bed]')].filter(g => g.classList.contains('to-settle')).map(g => g.dataset.bed).sort();")
     before_walk = js("return all();")
     js("A.setView('map'); A.select(null); LRFPanels.drawLoose(); return null;"); wait(500)
+    d0 = js("return E.d2s(S.date);")
     press(page, "#settleBadge", 300); press(page, "#looseList [data-loose='ground']", 700)
     w1 = js("return { sel: S.sel && S.sel.type === 'bed' ? S.sel.id : null, count: hook('card-settle-count') ? hook('card-settle-count').textContent : '', says: hook('card-settle-says') ? hook('card-settle-says').textContent : '', mends: hooks('card-settle-mend').map(b => b.querySelector('b').textContent), panel: panel(), toSettle: !!$('toSettle') };")
     want_rings = sorted({b for x in items for b in x["beds"]} & drawn_beds)
@@ -539,22 +571,40 @@ def run(pw):
     press(page, "[data-hook='card-settle-prev']", 600)
     w3 = js("return { sel: S.sel && S.sel.type === 'bed' ? S.sel.id : null, count: hook('card-settle-count') ? hook('card-settle-count').textContent : '' };")
     check("› goes to the next thing to settle on its bed's card, “To settle 2 of N”, and ‹ back to the first", n_settle >= 2 and w2["sel"] in items[1]["beds"] and w2["count"] == f"To settle 2 of {n_settle}" and w3["count"] == f"To settle 1 of {n_settle}" and w3["sel"] in items[0]["beds"], [w2, w3])
-    # a mend: the list's own step, answered once on the card with Undo, and the card goes on to what is next
+    # a mend: the list's own step, answered once on the card with Undo, naming the bed it mended, and the card goes on to what is next
     k = next((i for i, m in enumerate(items[0]["mends"]) if not m["opens"]), None)
     quiet()
     if k is not None: press(page, f"[data-hook='card-settle-mend'] >> nth={k}", 700)
     mended = js("""const s = hook('card-said'); return { plan: all(), said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')), toast: $('toast').classList.contains('show'), count: hook('card-settle-count') ? hook('card-settle-count').textContent : '', sel: S.sel && S.sel.id,
       left: LRFPanels.settleItems().map(x => x.beds), n: LRFPanels.settleItems().length };""")
-    js("A.undo(); return null;"); wait(400)
+    press(page, "[data-hook='card-undo']", 700)
+    undone = js("return { plan: all(), sel: S.sel && S.sel.id, count: hook('card-settle-count') ? hook('card-settle-count').textContent : '' };")
     if k is not None: js(f"LRFPanels.settleItems()[0].mends[{k}].run(); return null;"); wait(400)
-    direct = js("return all();"); js("A.undo(); return null;"); wait(400); quiet()
-    check("a mend pressed on the card takes the list's own step, is answered once on the card with Undo and no toast, and the card moves on to what is next",
-          k is not None and mended["plan"] != before_walk and mended["plan"] == direct and items[0]["mends"][k]["label"].split(" ")[0] in mended["said"] + " " + items[0]["mends"][k]["label"] and mended["undo"] and not mended["toast"]
-          and mended["n"] >= 1 and mended["sel"] in mended["left"][0] and mended["count"] == f"To settle 1 of {mended['n']}", [k, {x: mended[x] for x in mended if x != 'plan'}])
-    check("Undo gives the plan back as it was before the mend", js("return all();") == before_walk)
-    js(f"A.setDate(E.s2d('{pick['date']}')); return null;")
+    direct = js("return { plan: all(), label: (A.lastChange() || {}).label || '' };"); js("A.undo(); return null;"); wait(400); quiet()
+    want_said = f"{items[0]['label']}: {direct['label']}Undo"
+    check("a mend pressed on the card takes the list's own step, is answered once on the card with Undo and no toast, naming the bed it mended, and the card moves on to what is next",
+          k is not None and mended["plan"] != before_walk and mended["plan"] == direct["plan"] and bool(direct["label"]) and mended["said"] == want_said and mended["undo"] and not mended["toast"]
+          and mended["n"] >= 1 and mended["sel"] in mended["left"][0] and mended["count"] == f"To settle 1 of {mended['n']}", [k, want_said, {x: mended[x] for x in mended if x != 'plan'}])
+    check("its Undo gives the plan back as it was before the mend, and the card goes back to the bed it undid", undone["plan"] == before_walk and undone["sel"] in items[0]["beds"] and undone["count"] == f"To settle 1 of {n_settle}", {x: undone[x] for x in undone if x != 'plan'})
+    # a mend that opens Edit layout: its beds picked there; Done, and the walk goes on where it was
+    ko = next((i for i, m in enumerate(items[0]["mends"]) if m["opens"]), None)
+    if ko is not None: press(page, f"[data-hook='card-settle-mend'] >> nth={ko}", 700)
+    lay_open = js("return { on: LRFMapEdit.on(), picked: LRFMapEdit.picked().sort() };")
+    press(page, "#leDone", 700)
+    resumed = js("return { card: card() && card().dataset.kind, sel: S.sel && S.sel.id, walking: LRFCard.walking(), count: hook('card-settle-count') ? hook('card-settle-count').textContent : '', rings: [...document.querySelectorAll('#mapBeds [data-bed]')].filter(g => g.classList.contains('to-settle')).length, plan: all() === arg };", before_walk)
+    check("a mend that opens Edit layout picks every bed of the garden there, as the list's own does",
+          ko is not None and lay_open["on"] and lay_open["picked"] == items[0]["mates"], [ko, lay_open, items[0]["mates"]])
+    check("Done in that Edit layout and the walk goes on: the card on the bed to settle, “To settle 1 of N”, the rings still on the map, and nothing changed",
+          resumed["card"] == "bed" and resumed["sel"] in items[0]["beds"] and resumed["walking"] and resumed["count"] == f"To settle 1 of {n_settle}" and resumed["rings"] >= 2 and resumed["plan"], resumed)
     press(page, "[data-hook='card-close']", 500)
-    check("× ends the walk: no bed is ringed on the map any more", rings() == [] and not js("return !!card();"), rings()[:5])
+    back_d = js("return E.d2s(S.date);")
+    check("× ends the walk: no bed is ringed on the map any more, and the planning date is back where the walk found it", rings() == [] and not js("return !!card();") and back_d == d0, [rings()[:5], back_d, d0])
+    # walked again, with the date changed by hand on the way: × leaves his date
+    press(page, "#settleBadge", 300); press(page, "#looseList [data-loose='ground']", 700)
+    hand = js("const d = E.addDays(S.date, 3); A.setDate(d); return E.d2s(d);"); wait(300)
+    press(page, "[data-hook='card-close']", 500)
+    check("a date he changed during the walk is his: × leaves it", js("return E.d2s(S.date);") == hand and rings() == [], [hand, js("return E.d2s(S.date);")])
+    js(f"A.setDate(E.s2d('{pick['date']}')); return null;")
 
     # ══ the plan's figure, in the map's key (#130, scope 4) ══
     kf = js("""const f = hook('map-key-figure'), sp = S.plan.beds.filter(b => b.active !== false && !eng.isPool(b)), day = { text: drawn(f) ? f.textContent : '', want: sp.filter(b => eng.cropsAt(b.id, S.date).length).length + ' of ' + sp.length + ' spaces planted' };
@@ -572,6 +622,16 @@ def run(pw):
     js("S.newer = null; LRFPanels.drawLoose(); return null;"); wait(300)
     check("with the card on, a newer plan that came with this copy is a row of Loose ends, needing him first, and opens a sheet with its two choices; no panel says it",
           nw[:1] == ["newer"] and "A newer plan came with this copy" in sheet["text"] and sheet["keep"] and not js("return panel();"), [nw, sheet])
+    js("window.__gaps = A.photoGaps; A.photoGaps = () => ({ map: true, varieties: 0 }); window.__file = 0; $('photosFile').click = () => { window.__file++; }; LRFPanels.drawLoose(); return null;"); wait(400)
+    press(page, "#settleBadge", 300)
+    pr = js("const r = document.querySelector('#looseList [data-loose=\"photos\"]'); return { row: !!r, kind: r ? r.previousElementSibling && [...document.querySelectorAll('#looseList [data-kind], #looseList [data-loose]')].reverse().find(x => x.dataset.kind && x.compareDocumentPosition(r) & 4)?.dataset.kind : null };")
+    press(page, "#looseList [data-loose='photos']", 500)
+    ps = js("const d = document.querySelector('dialog[open]'); return { text: d ? d.textContent : '' };")
+    press(page, "dialog[open] .btn.primary", 400)
+    pf = js("return window.__file;")
+    js("A.photoGaps = window.__gaps; delete $('photosFile').click; LRFPanels.drawLoose(); return null;"); wait(300)
+    check("with the card on, pictures missing are a row of Loose ends, when he has a minute: it opens a sheet that says what is missing, and its “Add photos…” opens the file picker",
+          pr["row"] and pr["kind"] == "minute" and "The farm photo" in ps["text"] and pf == 1, [pr, ps, pf])
     js("A.select(null); return null;"); wait(300)
 
     # ══ To place's two lines, in his words ══
@@ -656,6 +716,19 @@ def run(pw):
         sr = {"says": says, "rec": got["rec"] == want["rec"], "inv": got["inv"] == want["inv"], "undo": got["undo"], "toast": got["toast"], "plan": js("return all();") == before}
     check("a sowing recorded from the card with the seed typed: the calendar says the day against the plan's and what stock is left before it is picked, and the planting and the seed get what the panel's Record gives them, with Undo on the card",
           bool(sr) and "(planned" in sr["says"] and ("left after this" in sr["says"] or "on hand" in sr["says"]) and sr["rec"] and sr["inv"] and sr["undo"] and not sr["toast"] and sr["plan"], [sow, sr])
+    sb = None
+    if sow:
+        before = js("return all();")
+        js(f"A.recordSowing('{sow['id']}', {{ date: '{today}', quantity: '7' }}); return null;"); wait(300)
+        open_work(sow["id"]); quiet()
+        press(page, "[data-hook='card-sow-back']", 500)
+        sb = {"got": js(strip + f"return {{ rec: strip(rec('{sow['id']}')), inv: strip(JSON.stringify(S.plan.seedInventory || null)) }};"), "undo": js("return drawn(hook('card-undo'));"), "toast": js("return $('toast').classList.contains('show');")}
+        js("A.undo(); return null;"); wait(300)
+        sb["want"] = js(strip + f"A.takeBackSowing('{sow['id']}'); const w = {{ rec: strip(rec('{sow['id']}')), inv: strip(JSON.stringify(S.plan.seedInventory || null)) }}; A.undo(); return w;"); wait(300)
+        js("A.undo(); return null;"); wait(300)
+        sb["back"] = js("return all();") == before
+    check("“Take it back” on a recorded sowing in the card's Work gives the planting and the seed what the panel's own gives them, with Undo on the card",
+          bool(sb) and sb["got"] == sb["want"] and sb["undo"] and not sb["toast"] and sb["back"], sb)
     fail = js("""for (const p of S.plan.plantings) { const r = eng.calc(p); if (!r || eng.isPool(r.b) || !eng.isSoilBed(r.b) || p.failed) continue; const g = A.failedRange(p); if (g && g.lo < g.hi) return { id: p.id, lo: g.lo, hi: g.hi }; } return null;""")
     fr = None
     if fail:
