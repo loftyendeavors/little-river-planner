@@ -347,6 +347,14 @@ def run_page(page):
         rows = page.evaluate("__fd.rows()")
         enter_on(page, "view", "view:" + view)
         went[name] = {"first": bool(rows) and rows[0]["id"] == "view:" + view, "view": page.evaluate("LRFApp.state.view")}
+    # a press on a row goes as Enter does (Codex on #128): the second planting of the worked example, by the mouse
+    page.evaluate("LRFApp.setView('timeline'); LRFApp.select(null)")
+    find(page, subject["name"])
+    page.click(f'{hook("find-row")}[data-kind="planting"][data-id="{second}"]')
+    page.wait_for_timeout(500)
+    clicked = page.evaluate("id => ({ open: __fd.open(), view: LRFApp.state.view, sel: LRFApp.state.sel, ground: __fd.inGround(id) })", second)
+    check("a press on a row goes where Enter would: the planting on the Map, on a day it is in its bed, picked",
+          not clicked["open"] and clicked["view"] == "map" and (clicked["sel"] or {}).get("id") == second and clicked["ground"], clicked)
     find(page, "openings")
     enter_on(page, "view", "view:openings")
     went["Openings"] = page.evaluate("({ view: LRFApp.state.view, sheet: !!document.querySelector('[data-hook=\"openings-sheet\"][open]') })")
