@@ -87,6 +87,7 @@
 
   "stepF, compact": 4,
 
+  "start a plan": 10,
   "store": 31,
 
   "succession": 20,
@@ -194,6 +195,7 @@
   "early-young": 51,
 
   "f053": 22,
+  "typed-dates": 12,
 
   "forecast": 61,
 
@@ -216,6 +218,7 @@
   "r1": 66,
 
   "room": 35,
+  "start-plan": 23,
 
   "season": 58,
 
@@ -234,6 +237,7 @@
   "swap": 32,
 
   "tasks2": 88,
+  "tick": 9,
 
   "tlpick": 19,
 
@@ -325,6 +329,7 @@
   "early-young-site": 51,
 
   "f053-site": 22,
+  "typed-dates-site": 12,
 
   "forecast-site": 61,
 
@@ -343,6 +348,7 @@
   "r1-site": 66,
 
   "room-site": 35,
+  "start-plan-site": 23,
 
   "seedcard-site": 46,
 
@@ -357,6 +363,7 @@
   "sync-site": 92,
 
   "tasks2-site": 88,
+  "tick-site": 9,
 
   "tlpick-site": 19,
 
