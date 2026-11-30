@@ -45,7 +45,8 @@ and what it leaves alone.
 - **Colour**: the ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
   here now": the thing picked, today's line, where a drop will land, what is late or needs the grower. How a thing stands is
   a dot and a word: green (done, room to spare), amber (short of something), red (cannot be). One amber. Never a coloured
-  panel.
+  panel, with one stated exception: **the answer block** of a variety's card on Seeds, the card's one tinted block (amber when
+  short, green when covered, corner 12), which says what to buy or that it is covered, with its one button (the grower's, Nov 29).
 - **Depth**: a card rests on the page with a soft shadow and no border; a floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion.
@@ -68,6 +69,8 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 28. The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
 | A sheet and its foot | `.dialog`; `.sheet-foot` (or `.dialog-actions`) | Corner 20, 24 of padding. The foot: the way back at the left (`.back`), then Cancel and the one dark button at the right |
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |
+| The answer block | `.sc-answer` (`data-state` short or covered) | The one tinted block allowed (Colour, above): a lead of 15 over a line or two of 13, and one button at the right. On a variety's card only |
+| A meter | `.sc-meter` | 6 high, a pill: what is on hand in ink, what is on order in lighter ink, on the neutral track. Under a line of figures on a variety's card |
 | Loose ends | `#settleBadge`, `.loose`, `.loose-row`; in a script, `LRFPanels.looseEnds()` | The button in the header: the page's own surface, its count alone in orange. The list it opens: floating, corner 12, a row of the parts without its photograph for each loose end, under one of two kinds |
 
 A control's height is one of three, named at the head of the style sheet: `--control` (32, on a page), `--control-in` (28,
@@ -86,8 +89,8 @@ inside a card or a table) and `--control-phone` (44, anything pressed on a phone
 Tasks was built to it. Nursery, Seeds and Assumptions stand in it: no eyebrow, no standing paragraph, no standing notice, the
 title at 24 with "?" beside it, and one line of figures. On the Nursery the four tabs stand over the figures, not under them:
 the figures differ from tab to tab, and over the tabs they made the tabs jump. On Seeds the figures are in the side panel
-while nothing is picked, one to a line, because that panel still stands there; they move when the panel becomes the card of
-rule 2. The Forecast page (once Harvest) stands in it too: projected revenue leads at 32 with revenue by week drawn beside it,
+while nothing is picked, one to a line, because that panel still stands there. A variety picked there opens the card of rule 2
+(`js/seedcard.js`): the first of the side panels to become it. The Forecast page (once Harvest) stands in it too: projected revenue leads at 32 with revenue by week drawn beside it,
 the week in hand at the right of that line, and the season's own figures on the line under it (0.80; the grower kept the
 chart, Nov 20).
 
