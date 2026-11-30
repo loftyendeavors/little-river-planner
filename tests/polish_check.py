@@ -203,15 +203,15 @@ def run(pw):
     # ══ 8. a row reads as text at rest ══
     view("seeds"); page.mouse.move(2, 715)
     row = page.locator("#sdBody .sd-var").filter(has=page.locator(".sd-from select")).first
-    LOOK = "e => ({ arrow: getComputedStyle(e).backgroundImage !== 'none', native: getComputedStyle(e).appearance !== 'none', w: Math.round(e.getBoundingClientRect().width * 10) / 10 })"
+    LOOK = "e => ({ arrow: getComputedStyle(e).backgroundImage !== 'none', native: getComputedStyle(e).appearance !== 'none', w: Math.round(e.getBoundingClientRect().width * 10) / 10, room: parseFloat(getComputedStyle(e).paddingRight) >= 20 })"
     at_rest = row.locator(".sd-from select").evaluate(LOOK)
     row.hover(position={"x": 60, "y": 10}); page.wait_for_timeout(150)
     under = row.locator(".sd-from select").evaluate(LOOK)
     view("assume"); page.mouse.move(2, 715)
     sel = page.locator("#asTable .as-from").first
     as_rest = sel.evaluate(LOOK); sel.hover(); page.wait_for_timeout(150); as_under = sel.evaluate(LOOK); page.mouse.move(2, 715)
-    check("8. Seeds and Assumptions draw a box's arrow only on the row under the pointer or in focus, and the box is as wide either way",
-          not at_rest["arrow"] and not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and not as_rest["arrow"] and not as_rest["native"] and as_under["arrow"] and as_under["w"] == as_rest["w"], [at_rest, under, as_rest, as_under])
+    check("8. Seeds and Assumptions draw a box's arrow only on the row under the pointer or in focus, in a room kept for it, so the box is as wide either way",
+          not at_rest["arrow"] and not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and not as_rest["arrow"] and not as_rest["native"] and as_under["arrow"] and as_under["w"] == as_rest["w"] and all(x["room"] for x in (at_rest, under, as_rest, as_under)), [at_rest, under, as_rest, as_under])
 
     # ══ 11. Successions opens on no crop, and asks for one ══
     js("LRFSuccessions.state.UI.planning = true; LRFSuccessions.state.D.fresh = true; A.setView('succession'); return 1;"); page.wait_for_timeout(800)

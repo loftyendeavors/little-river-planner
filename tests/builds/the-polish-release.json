@@ -33,7 +33,7 @@
   "assumptions-yield"
  ],
  "changes": {
-  "did": "The Forecast, the Timeline and the Assumptions list are set in the text typeface with figures in columns; every page's title starts at one edge; the header names the farm and has one control, Saved ▾, for saving and backups; Successions asks for the crop first.",
+  "did": "Tables in the text typeface with figures in columns; every page's title at one edge; the header names the farm and has one control, Saved ▾, for saving and backups; Successions asks for the crop first.",
   "steps": [
    "Press Saved ▾ in the header: the menu says where the plan is kept, then Save now, Cloud sync, Snapshots and the backups.",
    "Open Successions: it asks for the crop; choose one and its run is drafted, with a sowing already past marked past.",
