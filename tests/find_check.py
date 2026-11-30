@@ -228,10 +228,20 @@ def run_page(page):
     find(page, subject["name"])
     enter_on(page, "planting", second)
     moved = page.evaluate("id => ({ ground: __fd.inGround(id), day: LRFEngine.d2s(LRFApp.state.date) })", second)
+    # a day in the middle of its time in the bed, not its first: kept as it is
+    middle = page.evaluate("""id => { const e = LRFApp.state.engine, p = e.planting(id), r = e.calc(p), end = r.actualClear || r.last;
+      for (let n = Math.floor(LRFEngine.dayDiff(end, r.field) / 2); n > 0; n--) { const d = LRFEngine.addDays(r.field, n); if (__fd.inGround(id, d)) { LRFApp.setDate(d); return LRFEngine.d2s(d); } } return null; }""", second)
     find(page, subject["name"])
     enter_on(page, "planting", second)
     kept = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")
-    check("the day moves only when the planting is not in its bed on the day in hand", moved["ground"] and kept == moved["day"], [moved, kept])
+    check("the day moves only when the planting is not in its bed on the day in hand", moved["ground"] and bool(middle) and middle != moved["day"] and kept == middle, [moved, middle, kept])
+    # a planting started in the nursery: its dates are its days in the bed, not its sowing
+    raised = page.evaluate("""(() => { const e = LRFApp.state.engine; for (const c of e.crops().slice().sort((a, b) => a.name.localeCompare(b.name))) {
+      const ps = LRFApp.state.plan.plantings.filter(p => p.cropId === c.id && e.calc(p)); if (ps.length >= 2 && ps.length <= 8 && ps.some(p => { const r = e.calc(p); return r.sow && +r.sow !== +r.field; }))
+        return { name: c.name, want: ps.map(p => ({ id: p.id, detail: LRFApp.bedLabel(e.bedOf(p.bedId)) + ' · ' + __fd.when(p) })).sort((a, b) => a.id < b.id ? -1 : 1) }; } return null; })()""")
+    shown = sorted(({"id": r["id"], "detail": r["detail"]} for r in find(page, raised["name"]) if r["group"] == "planting"), key=lambda x: x["id"]) if raised else []
+    page.keyboard.press("Escape")
+    check("a planting started in the nursery is listed with its days in the bed, as the engine reckons them", bool(raised) and shown == raised["want"], [raised, shown])
 
     # Ctrl+K again: an empty box, the planting just opened first under Recent; Esc gives the focus back
     page.evaluate("document.querySelector('[data-view-btn=\"seeds\"]').focus()")
@@ -243,6 +253,8 @@ def run_page(page):
     page.keyboard.press("Escape")
     page.wait_for_timeout(150)
     back = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.viewBtn, sel: LRFApp.state.sel })")
+    kept_lists = page.evaluate("""id => [localStorage, sessionStorage].some(st => Object.keys(st).some(k => /find|recent/i.test(k) || (st.getItem(k) || '').includes('planting ' + id)))""", second)
+    check("nothing of the picks is put in the browser's storage", not kept_lists)
     check("Esc closes Find and gives the focus back to where it was, and the pick stays", not back["open"] and back["focus"] == "seeds" and (back["sel"] or {}).get("id") == second, back)
 
     # ── the keys: ⌘K, and "/" where no box has the focus; in a box "/" is typed; on Seeds "/" stays the page's own ──
@@ -273,7 +285,7 @@ def run_page(page):
     # ── where each kind goes ──
     eng_pick = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine, used = new Map(); for (const p of P.plantings) used.set(p.bedId, (used.get(p.bedId) || 0) + 1);
       const bed = P.beds.find(b => e.spaceKind(b) === 'bed' && used.get(b.id) && e.gardenOf(b)); const g = e.gardenOf(bed);
-      const crop = e.crops().find(c => P.plantings.some(p => p.cropId === c.id) && !e.crops().some(o => o.id !== c.id && o.name.toLowerCase().startsWith(c.name.toLowerCase())));
+      const crop = e.crops().slice().sort((a, b) => b.name.localeCompare(a.name)).find(c => P.plantings.some(p => p.cropId === c.id) && !e.crops().some(o => o.id !== c.id && o.name.toLowerCase().startsWith(c.name.toLowerCase())));
       const v = P.varieties.find(v => v.active !== false && !v.deleted && v.supplier && P.plantings.some(p => p.varietyId === v.id));
       return { bed: { id: bed.id, q: 'bed ' + g.name + ' ' + bed.bed }, garden: { id: g.id, q: g.name }, crop: { id: crop.id, q: crop.name }, variety: { id: v.id, crop: v.cropId, q: v.name }, supplier: { q: v.supplier, id: 'supplier:' + v.supplier.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase() } }; })()""")
     # a filter and a search on Seeds that would hide the variety, set before the jump
@@ -283,6 +295,13 @@ def run_page(page):
     went = {}
     for kind in ("bed", "garden", "crop", "variety", "supplier"):
         t = eng_pick[kind]
+        if kind == "garden":
+            # the Map first framed on another garden, so that this one is out of sight until Find frames it
+            went["garden-before"] = page.evaluate("""async id => { const P = LRFApp.state.plan, gs = P.gardens.filter(g => g.id !== id && P.beds.some(b => b.gardenId === g.id));
+              const all = () => { const m = document.getElementById('map').getBoundingClientRect(); return P.beds.filter(b => b.gardenId === id).map(b => document.querySelector('#map [data-bed="' + b.id + '"]')).filter(Boolean)
+                .every(el => { const r = el.getBoundingClientRect(); return r.left >= m.left - 1 && r.right <= m.right + 1 && r.top >= m.top - 1 && r.bottom <= m.bottom + 1; }); };
+              LRFApp.setView('map'); await new Promise(r => setTimeout(r, 200));
+              for (const g of gs) { LRFMap.fitGarden(g.id); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if (!all()) return false; } return true; }""", t["id"])
         rows = find(page, t["q"])
         first = rows[0] if rows else None
         ok_first = bool(first) and first["kind"] == kind and first["id"] == t["id"]
@@ -298,7 +317,7 @@ def run_page(page):
               return mine.length > 0 && mine.every(el => { const r = el.getBoundingClientRect(); return r.left >= m.left - 1 && r.right <= m.right + 1 && r.top >= m.top - 1 && r.bottom <= m.bottom + 1; }); }""", t["id"])
     check("a bed's name with “bed” finds it first; Enter: the Map with that bed picked",
           went["bed"]["first"] and went["bed"]["view"] == "map" and (went["bed"]["sel"] or {}).get("type") == "bed" and went["bed"]["sel"]["id"] == eng_pick["bed"]["id"], went["bed"])
-    check("a garden's name finds it first; Enter: the Map framed on that garden", went["garden"]["first"] and went["garden"]["view"] == "map" and went["garden"].get("framed"), went["garden"])
+    check("a garden's name finds it first; Enter: the Map framed on that garden, from another garden it was out of sight in", went["garden"]["first"] and went["garden"]["view"] == "map" and went["garden"].get("framed") and went.get("garden-before") is False, [went["garden"], went.get("garden-before"), eng_pick["garden"]])
     check("a crop's name finds it first; Enter: its row on the Assumptions list, in sight",
           went["crop"]["first"] and went["crop"]["view"] == "assume" and went["crop"]["mode"] == "harvest list" and went["crop"]["crop"], went["crop"])
     check("a variety's name finds it first; Enter: Seeds at that variety, in sight and in hand, a search that hid it cleared",
@@ -369,12 +388,20 @@ def run_page(page):
     page.keyboard.press("Escape")
 
     # ── the index follows the plan: a change made after Find first opened is found ──
-    renamed = page.evaluate("""id => { const v = LRFApp.state.plan.varieties.find(x => x.id === id); return LRFApp.commit('rename', [{ kind: 'variety', before: v, after: { ...v, name: 'Quokka Test' } }]); }""", subject["id"])
-    rows = find(page, "quokka")
+    # renamed as the first word of the variety planted most, which shares no word with its old name: the whole name typed
+    # stands first, above the variety planted most, whose name only starts with it
+    big = page.evaluate("""id => { const P = LRFApp.state.plan, n = new Map(), old = new Set(P.varieties.find(v => v.id === id).name.toLowerCase().split(/\\s+/));
+      for (const p of P.plantings) if (p.varietyId) n.set(p.varietyId, (n.get(p.varietyId) || 0) + 1);
+      const vs = P.varieties.filter(v => v.id !== id && v.active !== false && !v.deleted && /\\s/.test(v.name) && !old.has(v.name.split(/\\s+/)[0].toLowerCase())).sort((a, b) => (n.get(b.id) || 0) - (n.get(a.id) || 0));
+      return vs.length ? { id: vs[0].id, word: vs[0].name.split(/\\s+/)[0] } : null; }""", subject["id"])
+    renamed = page.evaluate("""([id, name]) => { const v = LRFApp.state.plan.varieties.find(x => x.id === id); return LRFApp.commit('rename', [{ kind: 'variety', before: v, after: { ...v, name } }]); }""", [subject["id"], big["word"] if big else "Quokka"])
+    rows = find(page, big["word"] if big else "quokka")
     page.keyboard.press("Escape")
     page.evaluate("LRFApp.undo()")
     page.wait_for_timeout(200)
-    check("the index is dropped when the plan changes: a variety renamed is found by its new name", renamed and any(r["id"] == subject["id"] for r in rows), rows[:3])
+    varieties = [r["id"] for r in rows if r["group"] == "variety"]
+    check("the index is dropped when the plan changes: a variety renamed is found by its new name", renamed and subject["id"] in varieties, rows[:3])
+    check("the whole name typed ranks first: a variety renamed to the first word of the variety planted most stands above it", bool(big) and varieties[:1] == [subject["id"]] and big["id"] in varieties, [big, varieties[:4]])
     check("and after Undo the plan is as it was", page.evaluate("__fd.plan()") == plan0)
     # what was picked lately is held in memory only: after a reload there is nothing under Recent
     page.reload()

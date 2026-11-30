@@ -38,7 +38,7 @@ PAGE = [
  ("Ctrl+K opens nothing", FD, "!e.shiftKey && e.key.toLowerCase() === 'k') { if (open())", "!e.shiftKey && e.key.toLowerCase() === 'j') { if (open())"),
  ("“/” opens Find from inside a box", FD, "if (e.key === '/' && !typing && ", "if (e.key === '/' && "),
  ("“/” on Seeds opens Find, not the page's search", FD, " && App.state.view !== 'seeds') { if (open())", ") { if (open())"),
- ("Esc does not give the focus back", FD, "if (back && to && document.contains(to)", "if (false && to && document.contains(to)"),
+ ("Esc does not give the focus back", FD, "if (back && to && document.contains(to) && typeof to.focus === 'function') to.focus({ preventScroll: true });", "if (back && document.activeElement) document.activeElement.blur();"),
  ("what was picked is not remembered", FD, "recent = [key, ...recent.filter(k => k !== key)].slice(0, RECENT);", "recent = recent.slice(0, RECENT);"),
  ("what was picked is stored in the browser", FD, "recent = [key, ...recent.filter(k => k !== key)].slice(0, RECENT);", "recent = [key, ...recent.filter(k => k !== key)].slice(0, RECENT); try { localStorage.setItem('lrf-find', JSON.stringify(recent)); } catch (_) {}"),
  ("on open, what was picked is read back from the browser", FD, "    box.value = '';\n    card.showModal();", "    try { recent = JSON.parse(localStorage.getItem('lrf-find-kept') || 'null') || recent; localStorage.setItem('lrf-find-kept', JSON.stringify(recent)); } catch (_) {}\n    box.value = '';\n    card.showModal();"),

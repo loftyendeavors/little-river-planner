@@ -13,7 +13,7 @@
   const { h, num, day } = UI;
 
   // ── words, folded: case and accents set aside; every typed word must start some word of the thing, in any order ──
-  const fold = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const fold = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const wordsOf = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
   // a question typed whole still finds: among other words, these need not match anything (and count where they do)
   const PASS = new Set(['where', 'which', 'what', 'is', 'are', 'the', 'a', 'an', 'in', 'on', 'of', 'at', 'to', 'have', 'has', 'with', 'take', 'me', 'show', 'find', 'go', 'my', 'and']);
@@ -96,7 +96,7 @@
     for (const p of plan.plantings) {
       const r = eng.calc(p), b = eng.bedOf(p.bedId);
       if (!r || !b) continue;
-      const end = lastDay(p, r), c = eng.crop(p.cropId), v = p.varietyId ? eng.variety(p.varietyId) : null, g = eng.gardenOf(b);
+      const end = lastDay(p, r), c = eng.crop(p.cropId), v = p.varietyId ? eng.variety(p.varietyId) : null;
       const months = new Set();
       if (E.validDate(r.field) && E.validDate(end)) for (let d = new Date(r.field.getFullYear(), r.field.getMonth(), 1), i = 0; d <= end && i < 24; d = new Date(d.getFullYear(), d.getMonth() + 1, 1), i++) months.add(MONTHS[d.getMonth()]);
       const when = E.validDate(end) && end.getFullYear() < 3000 ? UI.span(r.field, end) : `from ${day(r.field)}`;
