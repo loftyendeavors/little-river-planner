@@ -648,6 +648,16 @@ def run_page(page):
     asked = find(page, qc["q"]) if qc else []
     check("a question that holds a letter some name holds (“where is a carrot”, with House A on the farm) still finds: the letter is passed over where taking it as a name finds nothing",
           bool(qc) and page.evaluate("LRFApp.state.plan.beds.some(b => / a$/i.test(LRFApp.bedLabel(b).split(' · ')[0]))") and any(r["kind"] == "crop" and r["id"] == qc["id"] for r in asked), [qc, [(r["kind"], r["name"]) for r in asked][:4]])
+    # the word still being typed starts a name or a place, never the kind of place every planting is in ("bed")
+    kp = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine, words = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      for (const c of e.crops().filter(c => /^[A-Za-z]+$/.test(c.name))) { const ps = P.plantings.filter(p => p.cropId === c.id);
+        const hit = p => [...words(LRFApp.bedLabel(e.bedOf(p.bedId))), ...words(LRFApp.cropLabel(p))].some(w => w.startsWith('be'));
+        const some = ps.filter(hit); if (some.length && some.length < ps.length) return { q: c.name.toLowerCase() + ' be', ids: some.map(p => p.id).sort() }; } return null; })()""")
+    if kp:
+        find(page, kp["q"])
+        got_kp = sorted(r["id"] for r in open_all(page, "planting") if r["group"] == "planting")
+    check("the word still being typed starts a name or a place, never the word “bed” every planting carries: “<crop> be” lists that crop where a name starts so",
+          bool(kp) and got_kp == kp["ids"], kp and [kp, got_kp])
     counts = {}
     for q in ("in", "beds", "plantings", "spaces"):
         # a bed is found by "bed", which is what it is; the others hold the word only in a count of their detail
