@@ -28,6 +28,7 @@ PAGE = [
  ("seed on order is counted before seed on hand", SC, "        const hand = Math.min(l.hand, need); l.hand = q(l.hand - hand);\n        const order = Math.min(l.order, q(need - hand)); l.order = q(l.order - order);", "        const order = Math.min(l.order, need); l.order = q(l.order - order);\n        const hand = Math.min(l.hand, q(need - order)); l.hand = q(l.hand - hand);"),
  ("“short from” names the last day short", SC, "short = waiting.find(d => d.short);", "short = [...waiting].reverse().find(d => d.short);"),
  ("the rows open are forgotten on a reload", SC, "open: new Set(readOpen())", "open: new Set()"),
+ ("the place goes back into the line of the amount, and is cut", SC, "h('span.sc-day-place', { dataset: { hook: 'seed-day-place' } }, placeOf(d)),\n          h('span.sc-day-detail', h('span', { dataset: { hook: 'seed-day-amount' } }, amount)", "h('span.sc-day-detail', h('span.sc-day-place', { dataset: { hook: 'seed-day-place' } }, placeOf(d)), h('span', { dataset: { hook: 'seed-day-amount' } }, amount)"),
  ("the card's rows stand open", SC, "    const open = state.open.has(name);", "    const open = true;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

@@ -327,6 +327,16 @@ def run(pw):
           const out = [...c.querySelectorAll('*')].filter(el => el.getClientRects().length && (el.getBoundingClientRect().right > cr.right + 0.5 || el.getBoundingClientRect().left < cr.left - 0.5) && !el.closest('.card-menu')).map(el => el.dataset.hook || el.className).slice(0, 4);
           return { inside: cr.right <= pr.right + 0.5 && cr.left >= pr.left - 0.5, out, scroll: p.scrollWidth <= p.clientWidth };""")
     check("nothing on the card spills, at 1280, 1480, 1707 and 3440", all(s["inside"] and not s["out"] and s["scroll"] for s in spill.values()), spill)
+    # with a several-planting day open, no place on a day's line or a planting's row is cut ("row details must not be clipped")
+    cut = {}
+    if target_day:
+        js(page, "const a = hook('seed-days-all'); if (a && /^All/.test(a.textContent)) a.click(); return null;"); page.wait_for_timeout(300)
+        js(page, "const d = hooks('seed-day').find(x => x.dataset.day === arg), b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return null;", target_day["day"]); page.wait_for_timeout(400)
+        for w in (1280, 1707):
+            page.set_viewport_size({"width": w, "height": 948}); page.wait_for_timeout(300)
+            cut[w] = js(page, """const els = [...hooks('seed-day-place'), ...hooks('seed-planting-place')];
+              return { places: hooks('seed-day-place').length, plantings: hooks('seed-planting-place').length, cut: els.filter(el => el.scrollWidth > el.clientWidth + 0.5).map(el => el.textContent).slice(0, 4) };""")
+    check("with a day of several plantings open, at 1280 and 1707, no place on a day's line or a planting's row is cut", target_day and all(c["places"] > 1 and c["plantings"] > 1 and not c["cut"] for c in cut.values()) and len(cut) == 2, cut)
     page.set_viewport_size({"width": WIDTH, "height": 948}); page.wait_for_timeout(300)
     check("nothing the card did is left in the plan", js(page, "return A.contentKey();") == pick["plan"])
     check("no error on the page", not errors, errors[:4])

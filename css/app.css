@@ -907,15 +907,26 @@ td.sd-size.soft { color: var(--muted); }
 .sc-day-name:hover > b { text-decoration: underline; text-underline-offset: 2px; }
 .sc-day-detail { display: flex; align-items: center; gap: var(--space-8); min-width: 0; color: var(--muted); font-size: var(--type-13); }
 .sc-day-detail > span:not(.sc-word) { white-space: nowrap; }
-.sc-day-detail > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the place on a line of its own, whole: a long name wraps, it is never cut */
+.sc-day-place { display: block; min-width: 0; color: var(--muted); font-size: var(--type-13); white-space: normal; overflow-wrap: anywhere; }
 .sc .sc-from { min-height: var(--control-in); }
 .sc .sc-from button { min-height: calc(var(--control-in) - 2px); padding: 0 var(--space-8); font-size: var(--type-11); }
 .sc-day .sc-note { margin-top: var(--space-4); }
 /* a planting of an opened day: its row, its button, then its own switch on the line under them, and the kept line under that */
+.sc .sd-plrow.from { grid-template-columns: minmax(0, 1fr) auto auto; }
 .sc .sd-plrow.from > .sd-pl { grid-row: 1; grid-column: 1; }
 .sc .sd-plrow.from > .sd-sowbtn { grid-row: 1; grid-column: 2; }
-.sc .sd-plrow.from > .sc-from { grid-row: 2; grid-column: 1 / -1; justify-self: start; margin-bottom: var(--space-4); }
-.sc .sd-plrow.from > .sc-note { grid-row: 3; grid-column: 1 / -1; margin: 0 0 var(--space-4); }
+/* its own switch at the right of its row, in the column of the days' switches above it */
+.sc .sd-plrow.from > .sc-from { grid-row: 1; grid-column: 3; align-self: center; }
+.sc .sd-plrow.from > .sc-note { grid-row: 2; grid-column: 1 / -1; margin: 0 0 var(--space-4); }
+/* the narrower column (the panel is 340 there): the switch drops under its planting, at the right */
+@media (max-width: 1360px) {
+  .sc .sd-plrow.from { grid-template-columns: minmax(0, 1fr) auto; }
+  .sc .sd-plrow.from > .sc-from { grid-row: 2; grid-column: 1 / -1; justify-self: end; margin-bottom: var(--space-4); }
+  .sc .sd-plrow.from > .sc-note { grid-row: 3; }
+}
+/* a planting's place, whole: it wraps rather than being cut */
+.sc .sd-pl .sc-pl-place { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 /* in the card's column a planting's row is two lines: its day and its place, then its harvest under the place */
 .sc .sd-pl { grid-template-columns: 52px minmax(0, 1fr); row-gap: 0; align-items: baseline; }
 .sc .sd-pl small { grid-column: 2; }

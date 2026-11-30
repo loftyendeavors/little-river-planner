@@ -265,7 +265,7 @@
     const p = it.p, c = it.r, s = App.sowingOf(p), sowing = state.sowOpen === p.id, eng = App.state.engine, sw = plantingSwitch(kit, it);
     return [h('div.sd-plrow' + (sw.el ? '.from' : ''),
       h('button.sd-pl', { type: 'button', title: 'Show on the map', dataset: { hook: 'seed-planting', planting: p.id }, onclick: () => { App.setView('map'); App.setDate(c.field); App.select({ type: 'planting', id: p.id }); } },
-        h('b', day(c.field)), h('span', { title: App.bedLabel(c.b) }, h('em', `${{ bed: 'Bed', tower: 'Tower', bench: 'Bench' }[eng.spaceKind(c.b)] || ''} ${c.b.bed}`.trim()), ` ${(eng.gardenOf(c.b) || {}).name || ''}`), h('small', `harvest ${day(c.first)}${eng.pinned(p) ? ' · own days' : ''}`)),
+        h('b', day(c.field)), h('span.sc-pl-place', { title: App.bedLabel(c.b), dataset: { hook: 'seed-planting-place' } }, h('em', `${{ bed: 'Bed', tower: 'Tower', bench: 'Bench' }[eng.spaceKind(c.b)] || ''} ${c.b.bed}`.trim()), ` ${(eng.gardenOf(c.b) || {}).name || ''}`), h('small', `harvest ${day(c.first)}${eng.pinned(p) ? ' · own days' : ''}`)),
       s ? h('button.sd-sowbtn' + (s.sown ? '.done' : ''), { type: 'button', 'aria-expanded': String(sowing), dataset: { sowfor: p.id }, title: s.sown ? 'See what was recorded, or take it back' : s.kind === 'sow' ? 'Record that this was sown: the seed comes off stock' : 'Record that this was planted: the plants come off stock', onclick: () => { state.sowOpen = sowing ? '' : p.id; kit.redraw(); } },
         s.sown ? (s.kind === 'sow' ? '✓ sown' : '✓ planted') : s.kind === 'sow' ? 'Sown…' : 'Planted…') : h('span.sd-sowbtn.none', 'in place'),
       sw.el, sw.note),
@@ -281,7 +281,8 @@
     return h('div.sc-day' + (open ? '.open' : ''), { dataset: { hook: 'seed-day', day: d.key, done: String(d.done), plantings: [...d.items, ...d.recorded].map(it => it.p.id).join(' '), need: byUnit([...d.need]), short: byUnit((d.cover || []).map(c => [c.r, c.short])) } },
       h('div.sc-day-line',
         h('button.sc-day-name', { type: 'button', 'aria-expanded': String(open), title: open ? 'Close' : 'Its plantings: each on the map, and its sowing recorded', dataset: { hook: 'seed-day-open' }, onclick: () => { state.dayOpen = open ? '' : d.key; state.sowOpen = ''; kit.redraw(); } },
-          h('b', d.date ? `${day(d.date)} · ${kind}` : 'No date yet'), h('span.sc-day-detail', h('span', placeOf(d)), h('span', { dataset: { hook: 'seed-day-amount' } }, amount), dayWord(d, kit.v))),
+          h('b', d.date ? `${day(d.date)} · ${kind}` : 'No date yet'), h('span.sc-day-place', { dataset: { hook: 'seed-day-place' } }, placeOf(d)),
+          h('span.sc-day-detail', h('span', { dataset: { hook: 'seed-day-amount' } }, amount), dayWord(d, kit.v))),
         sw.el),
       sw.note,
       open ? h('div.sd-pls', list.map(it => plantingRow(kit, it))) : null);
