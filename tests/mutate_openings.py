@@ -1,6 +1,8 @@
 """Deliberate faults for Openings (js/openings.js): every opening on the farm in one list. The list loses the beds with nothing
 planned, re-ranks what fits, says an amount wrong, sorts or filters wrongly, plants something other than the panel would, keeps a
-choice in the plan, forgets where it was left, loses its way back, the Forecast's link opens on no crop, and Undo does not undo.
+choice in the plan, forgets where it was left, loses its way back, the Forecast's link opens on no crop or on a week that is no
+short week, Undo does not undo or is reached by a double-click, the openings where nothing fits lead or say "too short" again,
+the crop outlives Done, and a start of a name several crops share is wiped.
 Each is put into a copy of the app folder, and a line of openings_check.py that passed with no fault in it must fail.
 usage: python3 -I mutate_openings.py <app> <scratch> <tests-dir> [page | list] [words…]     env FROM=, TO= to run a part
 page: against openings_check.py (about forty seconds a fault).
@@ -34,16 +36,23 @@ PAGE = [
  ("what fits is ranked again, not in the panel's own order", OP, "if (!k.fits.has(o.id)) k.fits.set(o.id, A().fitsIn(k.eng, o));", "if (!k.fits.has(o.id)) k.fits.set(o.id, A().fitsIn(k.eng, o).slice().reverse());"),
  ("a crop's amount is not the panel's", OP, "(a => /\\d$/.test(a) ? a + ' each' : a)(F.amount(t.units, t.unit,", "(a => /\\d$/.test(a) ? a + ' each' : a)(F.amount(t.units * 1.1, t.unit,"),
  ("longest first goes by days alone, not days × feet", OP, "out.sort((a, b) => size(b.o) - size(a.o));", "out.sort((a, b) => b.o.days - a.o.days);"),
- ("the kind of ground is not filtered", OP, "      if (view.kind !== 'all' && kind !== view.kind) continue;\n", ""),
+ ("the kind of ground is not filtered", OP, "      if (!here) continue;\n", ""),
  ("Plant puts the crop in a week after the day the panel would", OP, "const p = A().plant(o, t, crop, { page: true });", "const p = A().plant(o, { ...t, p: { ...t.p, date: E.d2s(E.addDays(E.s2d(t.p.date), 7)) } }, crop, { page: true });"),
  ("a choice of the list is kept in the plan", OP, "const savePrefs = () => { try { root.localStorage.setItem(", "const savePrefs = () => { try { (App.state.plan.lrfNext || (App.state.plan.lrfNext = {})).openings = view.kind; root.localStorage.setItem("),
  ("the list forgets where it was left", OP, "    view.scroll = list.scrollTop;\n", "    view.scroll = 0;\n"),
  ("the opening's panel has no way back to the list", AH, "const back = sel.fromOpenings && root.LRFOpenings ? host.querySelector('#ahToBed') : null;", "const back = null;"),
  ("the Forecast's link opens the list on every crop", HV, "root.LRFOpenings.open({ cropId: row.cropId });", "root.LRFOpenings.open();"),
- ("Codex on #121: text that names no crop leaves the box saying it while the list stays on the old crop", OP, "if (v && !c) { input.value = crop ? crop.name : ''; input.select(); return; }", "if (v && !c) return;"),
+ ("Codex on #121: text that names no crop leaves the box saying it while the list stays on the old crop", OP, "if (v && !c) { input.value = crop ? crop.name : ''; input.select(); note.hidden = true; return; }", "if (v && !c) return;"),
  ("a crop typed by the start of its name is not taken", OP, "(starts.length === 1 ? starts[0] : null)", "null"),
  ("Codex on #121: the row pressed again keeps the crop looked at before", OP, "pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : null, all: false });", "pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : O.pick, all: false });"),
- ("Undo on the row takes nothing back", OP, "onclick: () => { answer = null; App.undo({ quiet: true }); } }, 'Undo')", "onclick: () => { answer = null; App.emit('plan'); } }, 'Undo')"),
+ ("a row where nothing fits says it is too short again", OP, "A().state.O.mine ? 'Nothing on your crop list fits here.' : 'Nothing in the library fits here.'", "A().state.O.mine ? 'Too short for anything on your crop list.' : 'Too short for any crop in the library.'"),
+ ("the list opens on every opening, those where nothing fits among them", OP, "scroll: 0, all: false };", "scroll: 0, all: true };"),
+ ("the head counts every opening as one where something fits", OP, "if (here) { total++; if (any) fitting++; }", "if (here) { total++; fitting++; }"),
+ ("a double-click on Plant reaches the Undo that comes under it", OP, "if (Date.now() - ans.made < SETTLE) return; ", ""),
+ ("the crop chosen stays after Done", OP, "button.addEventListener('click', () => open({ cropId: '' }));", "button.addEventListener('click', () => open());"),
+ ("a start several crops share is wiped from the box", OP, "if (v && !c && starts.length > 1) { note.textContent = 'Several crops start so: pick one'; note.hidden = false; return; }", ""),
+ ("the Forecast's link stands on any week with nothing picked, before the season too", HV, "return F.gaps(shownModel(), [row]).some(g => g.i0 <= col.i0 && col.i1 <= g.i1);", "return true;"),
+ ("Undo on the row takes nothing back", OP, "answer = null; App.undo({ quiet: true }); } }, 'Undo')", "answer = null; App.emit('plan'); } }, 'Undo')"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

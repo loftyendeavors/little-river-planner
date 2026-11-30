@@ -1526,6 +1526,10 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 .op-crop-box .thumb { border-radius: var(--corner-4); }
 .op-crop-box input { width: 208px; height: calc(var(--control) - 2px); padding: 0; border: 0; outline: 0; background: none; font: 600 var(--type-13) var(--body); color: var(--ink); }
 .op-crop-box input::placeholder { color: var(--muted); font-weight: 400; }
+/* a start several crops share: said under the box, in a few words, and the box keeps what was typed */
+.op-crop { position: relative; }
+.op-crop-note { position: absolute; left: 76px; top: calc(100% + 2px); font-size: var(--type-11); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.op-crop-note[hidden] { display: none; }
 .op-crop-x { width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--corner-pill); background: var(--paper); color: var(--muted); display: grid; place-items: center; font-size: var(--type-13); line-height: 1; }
 .op-crop-x:hover { color: var(--ink); }
 .op-order { margin-left: auto; }
@@ -1580,6 +1584,8 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 .op-answer b { display: block; font: 600 var(--type-13) var(--body); color: var(--ink); }
 .op-answer small { font-size: var(--type-11); color: var(--muted); }
 .op-none { padding: var(--space-32) var(--space-8); font-size: var(--type-15); color: var(--muted); }
+/* the openings where nothing on his list fits: one quiet line at the foot of the list, to show or hide them */
+.op-rest { margin: 0; padding: var(--space-16) var(--space-8); font-size: var(--type-13); color: var(--muted); }
 /* the Forecast's way here: one link in a short week's popup */
 .dialog .hv-openings { margin: var(--space-12) 0 var(--space-16); }
 

@@ -2,7 +2,8 @@
 usage: python3 -I openings_check.py <app-or-site-dir> <shots-dir> [backup.zip]
 
 The figure line: the list holds exactly the openings the beds' own panels show, bed by bed (LRFSuccession.openings, one bed at a
-time, as js/ahead.js finds the one it shows), with the same dates, days and feet; and for each, the first three crops its panel
+time, as js/ahead.js finds the one it shows), with the same dates, days and feet: by default those where the panel offers something,
+the rest one press away; and for each, the first three crops its panel
 offers (LRFAhead.fitsIn), in the same order, with the same amounts. A crop planted from the list is the planting the panel's own
 "Add planting" makes, nothing else moves, and one Undo gives the plan back exactly. Found by hooks throughout.
 """
@@ -43,7 +44,7 @@ HELP = """(() => {
     rows: () => [...document.querySelectorAll('[data-hook="openings-row"]')].map(r => ({ id: r.dataset.opening, bed: r.dataset.bed, from: r.dataset.from, to: r.dataset.to, days: +r.dataset.days, ft: +r.dataset.ft,
       fits: [...r.querySelectorAll('[data-hook="openings-fit"]')].map(f => ({ crop: f.dataset.crop, amount: (f.querySelector('[data-hook="openings-amount"]') || {}).textContent,
         revenue: (f.querySelector('[data-hook="openings-revenue"]') || {}).textContent, spare: (f.querySelector('[data-hook="openings-spare"]') || {}).textContent,
-        short: !!f.querySelector('[data-hook="openings-short"]'), frost: !!f.querySelector('[data-hook="openings-frost"]') })) })),
+        short: !!f.querySelector('[data-hook="openings-short"]'), frost: !!f.querySelector('[data-hook="openings-frost"]') })), nofit: (r.querySelector('[data-hook="openings-nofit"]') || {}).textContent || '' })),
     byBed: () => { const e = LRFApp.state.engine; if (window.__op.kept && window.__op.kept.e === e) return window.__op.kept.all;
       const all = []; for (const b of LRFApp.state.plan.beds) all.push(...LRFSuccession.openings(e, { bedId: b.id, empty: true })); window.__op.kept = { e, all }; return all; },
     find: id => window.__op.byBed().find(o => o.id === id) || null,
@@ -101,18 +102,23 @@ def run_page(page):
     press(page, hook("openings-kind") + '[data-kind="all"]'); press(page, hook("openings-days") + '[data-days="21"]'); press(page, hook("openings-order") + '[data-order="longest"]')
     press(page, hook("openings-crop-clear"))
 
-    # ── the figure line: the list is the beds' own openings, bed by bed ──
+    # ── the figure line: the list is the beds' own openings, bed by bed; by default those where the panel offers something ──
+    # as it opens (nothing of Show them is kept by the browser): only where something fits
     rows = page.evaluate("__op.rows()")
-    want = page.evaluate("__op.byBed().filter(o => o.days >= 21).map(o => ({ id: o.id, bed: o.bed.id, from: LRFEngine.d2s(o.from), to: LRFEngine.d2s(o.to), days: o.days, ft: o.length }))")
+    want = page.evaluate("""() => { const e = LRFApp.state.engine; return __op.byBed().filter(o => o.days >= 21).map(o => ({ id: o.id, bed: o.bed.id, from: LRFEngine.d2s(o.from), to: LRFEngine.d2s(o.to), days: o.days, ft: o.length,
+      fits: LRFAhead.fitsIn(e, o).length > 0 })); }""")
     key = lambda x: (x["id"], x["bed"], x["from"], x["to"], x["days"], round(x["ft"], 2))
-    got_keys, want_keys = sorted(map(key, rows)), sorted(map(key, want))
-    check("the list holds exactly the openings the beds' own panels show, bed by bed (count, bed, dates, days, feet)",
-          len(rows) > 50 and got_keys == want_keys, {"rows": len(rows), "want": len(want), "only list": [k for k in got_keys if k not in want_keys][:3], "only beds": [k for k in want_keys if k not in got_keys][:3]})
-    figs = page.evaluate("({ count: document.querySelector('[data-hook=\"openings-count\"]').textContent, idle: document.querySelector('[data-hook=\"openings-idle\"]').textContent })")
-    idle = page.evaluate("LRFUI.num(__op.rows().reduce((n, r) => n + r.days * r.ft, 0) / 7)")
-    check("the head says how many openings and the bed-foot-weeks they stand idle", figs["count"].replace(",", "") == str(len(rows)) and figs["idle"] == idle, [figs, idle, len(rows)])
+    got_keys, want_fit, want_all = sorted(map(key, rows)), sorted(key(w) for w in want if w["fits"]), sorted(map(key, want))
+    figs = page.evaluate("({ count: document.querySelector('[data-hook=\"openings-count\"]').textContent, total: document.querySelector('[data-hook=\"openings-total\"]').textContent, rest: (document.querySelector('[data-hook=\"openings-rest\"]') || {}).textContent || '' })")
+    press(page, hook("openings-rest"), 400)
+    every = sorted(map(key, page.evaluate("__op.rows()")))
+    check("the list holds exactly the openings the beds' own panels show, bed by bed (count, bed, dates, days, feet): at first those where the panel offers a crop, the rest by Show them",
+          len(want_fit) > 20 and len(want_all) > len(want_fit) and got_keys == want_fit and every == want_all and figs["rest"] == "Show them",
+          {"rows": len(got_keys), "want": len(want_fit), "all": [len(every), len(want_all)], "only list": [k for k in got_keys if k not in want_fit][:3], "only beds": [k for k in want_fit if k not in got_keys][:3], "rest": figs["rest"]})
+    check("the head counts the openings with a crop that fits and all of them",
+          figs["count"].replace(",", "") == str(len(want_fit)) and figs["total"].replace(",", "") == str(len(want_all)), [figs, len(want_fit), len(want_all)])
 
-    # ── a row: the first three crops its panel offers, in its order, with its amounts ──
+    # ── a row: the first three crops its panel offers, in its order, with its amounts (every opening shown, those where nothing fits too) ──
     fill_all(page)
     rows = page.evaluate("__op.rows()")
     expect = page.evaluate("""ids => { const e = LRFApp.state.engine, out = {}; for (const id of ids) { const o = __op.find(id); if (!o) continue;
@@ -121,6 +127,8 @@ def run_page(page):
     with_three = sum(1 for r in rows if len(r["fits"]) == 3)
     check("each row shows the first three crops its opening's panel offers, in the same order, with the same amount, revenue, days to spare and marks",
           not wrong and with_three > 20, {"wrong": wrong[:2], "rows": len(rows), "with three": with_three})
+    empty_rows = [r for r in rows if not expect.get(r["id"])]
+    check("a row where nothing fits says so, and nothing about its length", empty_rows and all(r["nofit"] == "Nothing on your crop list fits here." for r in empty_rows), [len(empty_rows), {r["nofit"] for r in empty_rows}])
     check("each crop named in the list has its photograph", page.evaluate("[...document.querySelectorAll('[data-hook=\"openings-fit\"]')].every(f => !!f.querySelector('.thumb, img, canvas'))"))
     page.screenshot(path=str(shots / "openings-list.png"))
     # the same three, read from the opening's own panel on the page, for three openings
@@ -183,6 +191,18 @@ def run_page(page):
     kept = page.evaluate("({ box: document.querySelector('[data-hook=\"openings-crop\"]').value, crop: LRFOpenings.view().cropId, rows: __op.rows().length })")
     check("text that names no crop is not taken: the box says again the crop the list is on, and the list stays on it",
           bool(crop) and kept["box"] == crop["name"] and kept["crop"] == crop["id"] and kept["rows"] == len(only), [crop, kept, len(only)])
+    # a start several crops share is kept as typed, with a few words under the box, and the list stays as it was
+    shared = page.evaluate("""() => { const names = LRFSuccession.candidates(LRFApp.state.engine, false).map(x => x.name.toLowerCase());
+      for (const n of names) { const p = n.slice(0, 2); if (names.filter(x => x.startsWith(p)).length > 1 && !names.includes(p)) return p; } return null; }""")
+    if shared:
+        page.fill(hook("openings-crop"), shared); page.press(hook("openings-crop"), "Enter"); page.wait_for_timeout(300)
+    amb = page.evaluate("({ box: document.querySelector('[data-hook=\"openings-crop\"]').value, note: (n => n && !n.hidden && n.offsetWidth > 0 ? n.textContent : '')(document.querySelector('[data-hook=\"openings-crop-note\"]')), crop: LRFOpenings.view().cropId, rows: __op.rows().length })")
+    check("a start several crops share is kept as typed and the box says to pick one; the list stays as it was",
+          bool(shared) and amb["box"] == shared and "pick one" in amb["note"] and amb["crop"] == (crop or {}).get("id") and amb["rows"] == len(only), [shared, amb])
+    # the crop is chosen each time: Done, then the Timeline's button, and the list is on every crop again
+    press(page, hook("openings-done"), 200); press(page, hook("openings-open"), 500)
+    again = page.evaluate("({ crop: LRFOpenings.view().cropId, box: document.querySelector('[data-hook=\"openings-crop\"]').value })")
+    check("after Done, the Timeline's button opens the list on no crop", bool(crop) and again["crop"] == "" and again["box"] == "", again)
     press(page, hook("openings-crop-clear"), 300)
 
     # ── a press on a row: the opening on the Timeline with its panel, and the way back to the list where it was left ──
@@ -258,21 +278,43 @@ def run_page(page):
         press(page, hook("openings-undo"), 400)
         undone = page.evaluate("b => ({ same: JSON.stringify(LRFApp.state.plan) === b, row: !!document.querySelector('[data-hook=\"openings-row\"][data-opening=\"' + %s + '\"]'), answer: !!document.querySelector('[data-hook=\"openings-answer\"]') })" % json.dumps(oid), before)
         check("one Undo gives the plan back exactly (its records compared), and the opening back on the list", undone["same"] and undone["row"] and not undone["answer"], undone)
+        # a double-click on Plant is one Plant: the Undo that comes where Plant was takes no press in a double-click's time
+        fill_all(page)
+        n1 = page.evaluate("LRFApp.state.plan.plantings.length")
+        page.dblclick(f'{hook("openings-row")}[data-opening="{oid}"] {hook("openings-plant")}[data-crop="{crop_id}"]')
+        page.wait_for_timeout(400)
+        dbl = page.evaluate("n => ({ added: LRFApp.state.plan.plantings.length - n, answer: !!document.querySelector('[data-hook=\"openings-answer\"] [data-hook=\"openings-undo\"]') })", n1)
+        check("a double-click on Plant plants once, and the answer stands with its Undo", dbl["added"] == 1 and dbl["answer"], dbl)
+        page.wait_for_timeout(500)
+        press(page, hook("openings-undo"), 400)
+        check("its Undo, pressed after that moment, takes it back", page.evaluate("b => JSON.stringify(LRFApp.state.plan) === b", before))
     else:
         check("Plant puts in the very planting the opening's panel's Add planting makes (bed, dates, feet, variety), and moves no other planting", False, "no opening with a crop that fits")
         check("Plant is answered once, on the row, with Undo, and the list is drawn again without that opening", False, "no subject")
         check("one Undo gives the plan back exactly (its records compared), and the opening back on the list", False, "no subject")
+        check("a double-click on Plant plants once, and the answer stands with its Undo", False, "no subject")
+        check("its Undo, pressed after that moment, takes it back", False, "no subject")
     press(page, hook("openings-done"), 200)
 
     # ── from the Forecast: a short week of a crop, "Openings that fit", the list on that crop ──
     page.click('[data-view-btn="harvest"]')
     page.wait_for_timeout(700)
-    short = page.evaluate("""() => { const e = LRFApp.state.engine, cand = new Set(LRFSuccession.candidates(e, false).map(c => c.id));
-      for (const tr of document.querySelectorAll('#hvTable tr.hv-row[data-crop]')) { if (!cand.has(tr.dataset.crop)) continue; const z = [...tr.querySelectorAll('[data-hook="fc-period"]')].filter(td => !td.textContent.trim()); if (z.length > 2) { z[Math.floor(z.length / 2)].click(); return tr.dataset.crop; } } return null; }""")
+    # a week before a crop's season (nothing picked yet) is no short week: no link
+    WEEKS = """which => { const e = LRFApp.state.engine, F = LRFForecast, m = LRFHarvestView.model(), cand = new Set(LRFSuccession.candidates(e, false).map(c => c.id)), at = d => m.index(LRFEngine.s2d(d));
+      for (const tr of document.querySelectorAll('#hvTable tr.hv-row[data-crop]')) { if (!cand.has(tr.dataset.crop)) continue; const row = m.rows.find(r => r.cropId === tr.dataset.crop); if (!row) continue;
+        const s = F.season(m, [row]), gaps = F.gaps(m, [row]), cells = [...tr.querySelectorAll('[data-hook="fc-period"]')].filter(td => !td.textContent.trim());
+        const td = which === 'gap' ? cells.find(td => gaps.some(g => g.i0 <= at(td.dataset.from) && at(td.dataset.to) <= g.i1)) : cells.find(td => s && at(td.dataset.to) < s.i0);
+        if (td) { td.click(); return tr.dataset.crop; } } return null; }"""
+    early = page.evaluate(WEEKS, "before")
+    page.wait_for_timeout(400)
+    before_link = page.evaluate("!!document.querySelector('[data-hook=\"fc-openings\"]')")
+    check("a week before a crop's season, with nothing picked yet, has no Openings that fit", bool(early) and not before_link, [early, before_link])
+    page.keyboard.press("Escape"); page.wait_for_timeout(300)
+    short = page.evaluate(WEEKS, "gap")
     page.wait_for_timeout(400)
     link = press(page, hook("fc-openings"), 600)
     fc = page.evaluate("c => ({ sheet: __op.shown(), rows: __op.rows(), want: __op.byBed().filter(o => LRFAhead.fitsIn(LRFApp.state.engine, o, { cropId: c }).length).length })", short) if short else None
-    check("a short week on the Forecast leads, by Openings that fit, to the list on that crop, every row showing it",
+    check("a short week on the Forecast (one of its own gaps of the crop) leads, by Openings that fit, to the list on that crop, every row showing it",
           bool(short) and link and fc["sheet"] and len(fc["rows"]) == fc["want"] and fc["want"] > 0 and all(len(r["fits"]) == 1 and r["fits"][0]["crop"] == short for r in fc["rows"]), [short, link, fc and len(fc["rows"]), fc and fc["want"]])
     page.screenshot(path=str(shots / "openings-from-forecast.png"))
     press(page, hook("openings-crop-clear"), 200)
