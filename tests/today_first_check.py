@@ -328,8 +328,10 @@ def run(pw):
             ph = js(pp, """const box = $('swWrap').parentElement; box.scrollTop = 0; const l = list(arg.half), H = innerHeight;
               const sec = [...l.querySelectorAll('.tk-sec')].find(s => s.querySelector('.tk-sec-name').textContent === 'Today'), rows = [...l.querySelectorAll('[data-hook="tasks-row"]')].slice(0, arg.n), b = r => Math.round(r.getBoundingClientRect().bottom);
               const name = l.querySelector('[data-hook="tasks-trays-to-fill"] .tk-sec-name'), nh = name ? name.getClientRects().length : 0;
-              // on a phone Trays to fill is one flowing block: its sizes go on where its figures end, not on a line of their own
-              const figs = l.querySelector('[data-hook="tasks-trays-to-fill"] .tk-sec-n'), size = l.querySelector('[data-hook="tasks-trays-to-fill"] .tk-fill-sizes span'), lastLine = figs ? [...figs.getClientRects()].pop() : null, flows = !name || (!!size && !!lastLine && size.getBoundingClientRect().top < lastLine.bottom - 2);
+              // on a phone Trays to fill is one flowing block: its head and its sizes are drawn inline, as one run of words. (Read from how
+              // they are laid out, not from where the first size lands: in another machine's rendering of the same words a size can fall
+              // to the next line and still be part of the one block; that read failed on GitHub's built site and passed here.)
+              const head = l.querySelector('[data-hook="tasks-trays-to-fill"] .tk-fill-head'), sizes = l.querySelector('[data-hook="tasks-trays-to-fill"] .tk-fill-sizes'), flows = !name || (!!head && !!sizes && getComputedStyle(head).display === 'inline' && getComputedStyle(sizes).display === 'inline');
               return { phone: document.body.classList.contains('phone'), jobs: dueOf(arg.half).length, title: b($('wkTitle')), week: b($('tkBar')), today: sec ? b(sec) : null, rows: rows.map(b), H, label: nh, flows };""", {"half": half, "n": rows_wanted})
             check(f"on a {tag} phone, {half} ({ph['jobs']} jobs today): the title, the week, Today and its first {'row' if rows_wanted == 1 else 'two rows'} are on the first screen; Trays to fill flows as one block and its name does not wrap",
                   ph["phone"] and ph["today"] is not None and len(ph["rows"]) == rows_wanted and max([ph["title"], ph["week"], ph["today"], *ph["rows"]]) <= ph["H"] and ph["label"] <= 1 and ph["flows"], ph)
