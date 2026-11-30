@@ -225,7 +225,11 @@ def run_surface(context, floating):
     verify("only one row can be open at a time", row.get_attribute("aria-expanded") == "false" and second.get_attribute("aria-expanded") == "true" and date_field.count() == variety_field.count() == 1)
     row.click()
     full.click()
-    verify("the full record still opens its existing inspector controls", selection()["type"] == "planting" and page.locator("#fDate").is_visible() and page.locator("#fVariety").is_visible() and page.locator("#fUse").is_visible())
+    if floating:   # the card holds the full record: every row of the planting's card opens in place (#130)
+        verify("the full record opens the planting's card with every row open in place", selection()["type"] == "planting" and loc("card-date").is_visible() and loc("card-variety").is_visible()
+               and page.evaluate("(() => { const r = [...document.querySelectorAll('[data-hook=\"card-row\"]')]; return r.length >= 4 && r.every(x => x.classList.contains('open')); })()"))
+    else:
+        verify("the full record still opens its existing inspector controls", selection()["type"] == "planting" and page.locator("#fDate").is_visible() and page.locator("#fVariety").is_visible() and page.locator("#fUse").is_visible())
     loc("bed-planting-back").click()
     verify("the bed name returns to the same open row", selection() == {"type": "bed", "id": sample["bed"]} and row.get_attribute("aria-expanded") == "true")
 
@@ -258,13 +262,15 @@ def run_surface(context, floating):
     undo()
     verify("one Undo restores the previous sale status", sale.is_checked() and key() == initial)
 
+    # with the card on, the full record is the planting's card, and its × is the card's (#130)
+    close = (lambda: loc("card-close").click()) if floating else (lambda: page.locator('#inspectorBody button[aria-label="Close"]').click())
     full.click()
-    page.locator('#inspectorBody button[aria-label="Close"]').click()
+    close()
     verify("the full inspector's × closes the selection", selection() is None and not season.is_visible())
     page.evaluate("id => LRFApp.select({type: 'planting', id})", sample["id"])
     if floating:
         loc("card-full").click()
-    page.locator('#inspectorBody button[aria-label="Close"]').click()
+    close()
     verify("the full inspector's × also closes a planting opened directly", selection() is None and not season.is_visible())
 
     # Two crops share the same painted bed on this date in the bundled farm.

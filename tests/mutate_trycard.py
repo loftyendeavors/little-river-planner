@@ -28,12 +28,12 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-CD, PN, SR, MP, UI, CSS = "js/card.js", "js/panels.js", "js/series.js", "js/map.js", "js/ui.js", "css/app.css"
+CD, PN, SR, MP, UI, CSS, ME = "js/card.js", "js/panels.js", "js/series.js", "js/map.js", "js/ui.js", "css/app.css", "js/mapedit.js"
 PAGE = [
  ("off, the card is on as the page opens", CD, "try { on = root.localStorage.getItem(KEY) === '1'; }", "try { on = root.localStorage.getItem(KEY) !== '0'; }"),
- ("off, the side panel gives way all the same", CD, "    if (!on || !App.state.ready || !inView()) return false;", "    if (!App.state.ready || !inView()) return false;"),
+ ("off, the side panel gives way all the same", CD, "    return !!(on && App.state.ready && inView());", "    return !!(App.state.ready && inView());"),
  ("the tick is not kept by the browser", CD, "try { if (on) root.localStorage.setItem(KEY, '1'); else", "try { if (on) void 0; else"),
- ("the tick is not in the Map's “?”", MP, "      ...(root.LRFCard ? [['Try the card', root.LRFCard.tick()]] : [])\n", ""),
+ ("the tick is not in the Map's “?”", MP, "      ...(root.LRFCard ? [['Try the card', root.LRFCard.tick()]] : []),\n", ""),
  ("the side panel stays beside the card", CSS, 'body[data-card="on"] .inspector { display: none; }\n', ""),
  ("the card stands over the map's tools", CD, "const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);", "const top = Math.round(v.top - s.top + 8);"),
  ("the card is wider than 384", CSS, "width: min(384px, calc(100% - 24px)); overflow-y: auto;", "width: min(404px, calc(100% - 24px)); overflow-y: auto;"),
@@ -64,14 +64,12 @@ PAGE = [
  ("Codex on #85: a bench clicked is left past the map's edge when the docked card comes", CD, "    if (DOCKED.matches && key !== shown) revealPicked();\n", ""),
  ("Codex on #85: back on the Map from the Timeline, the docked card's planting's bed is left past the map's edge", CD, "    const key = App.state.view + ' ' + keyOf(App.state.sel);", "    const key = keyOf(App.state.sel);"),
  ("Codex on #85: a planting's bed is left under the card when the window widens to dock it", CD, "id = sel && sel.type === 'bed' ? sel.id : p && p.bedId;", "id = sel && sel.type === 'bed' ? sel.id : null;"),
- ("the list of what to settle has no side panel to stand in", CD, "    if (!sel) return !settling && !App.state.newer;", "    if (!sel) return true;"),
  ("Codex on #66: a change made with no card open is said on the next card", CD, "tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });", "tickTimer = setTimeout(() => { planTick = false; }, 0); draw(); });"),
  ("Codex on #66: any word at all is said on the card, and goes with it", CD, "    if (!acting && !refusedNow) return false;\n", ""),
  ("Codex on #66: the calendar says a sowing day set by hand stays", CD, "    if (q.sowOn && !q.liveTray && value !== p.date) delete q.sowOn;", "    void 0;"),
  ("Codex on #66: Grown for sale on a bed's card sets its garden", CD, "if (!App.setUse('bed', [bed.id], ev.target.checked ? 'commercial' : 'personal')) draw();", "if (!App.setUse('garden', [bed.gardenId], ev.target.checked ? 'commercial' : 'personal')) draw();"),
  ("a bed's season sets its garden when Grown for sale is unticked", CD, "if (!App.setUse('bed', [bed.id], ev.target.checked ? 'commercial' : 'personal')) ev.target.checked", "if (!App.setUse('garden', [bed.gardenId], ev.target.checked ? 'commercial' : 'personal')) ev.target.checked"),
- ("Codex on #66: Edit layout opened from the card has no side panel", CD, "    if (root.LRFMapEdit && root.LRFMapEdit.on()) return false;", "    void 0;"),
- ("Edit layout closed, the side panel stays", CD, "    new MutationObserver(() => draw()).observe(document.body, { attributes: true, attributeFilter: ['data-layout'] });", "    void MutationObserver;"),
+ ("Edit layout closed, the card stays as it was", ME, "    if (root.LRFCard && root.LRFCard.on()) root.LRFCard.layout();   // with the card tried, its boxes stand in the card (#130)", "    void 0;"),
  ("Codex on #66: one that cannot go to To place loses its card to its bed's", CD, "    if (r && !e.isPool(r.b) && !root.LRFRails.fixed(e, { p })) App.select({ type: 'bed', id: r.b.id });", "    if (r) App.select({ type: 'bed', id: r.b.id });"),
  ("Codex on #66: on a phone the card's controls are 28 high", CSS, "  .card-box select, .card-box input, .card-date, .card-row-head, .card-repeat input, .lrf-card .btn.small, .card-menu-item, .card-cal-day, .card-cal-month .icon-btn { min-height: var(--control-phone); }", "  .card-repeat input { min-height: var(--control-phone); }"),
  ("a drop is answered in a toast", CD, "    App.on('sel', () => { if (planTick) mark(); });\n", ""),
@@ -82,6 +80,41 @@ PAGE = [
  ("“Remove planting” in the menu does nothing", CD, "        ['remove', 'Remove planting', () => App.removePlantings([p.id]), null, 'bad']]", "        ['remove', 'Remove planting', () => {}, null, 'bad']]"),
  ("To place's line under the switch is the old one", SR, "'Not in a bed yet, so not in the forecast, seed or sowing lists.'", "'Until it is placed it is not in the forecast, and takes no seed.'"),
  ("the line at the library's foot is the old one", PN, "'Drag one onto a bed or a row. It keeps its date.'", "'Click one to see where it is free, or drag it onto a bed. It keeps its date.'"),
+]
+PAGE += [
+ ("#130: Edit layout's boxes stay out of the card", CD, "layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();", "layout ? null : held();"),
+ ("#130: Edit layout's figures are not in its bar", ME, "    if (!(root.LRFCard && root.LRFCard.on()) || boxes()) return [];", "    return [];"),
+ ("#130: Edit layout's “?” says nothing of the photo's scale", ME, "        ['The photo', `One pixel of the photo is ${num(M.feetPerPx(), 3)} ft.`], ['Measure', tape]]", "        ['Measure', tape]]"),
+ ("#130: Planting details opens one row only", CD, "    for (const n of ROWS) { if (all) opened.delete(n); else opened.add(n); }", "    opened.add('work');"),
+ ("#130: the card's Share of the bed has no growing space", CD, "        box('Growing space', space),\n", ""),
+ ("#130: Several varieties opens in the side panel", CD, "        P.severalPart(e, p, r, draw)]),", "        P.severalPart(e, p, r, root.LRFPanels.redraw)]),"),
+ ("#130: the side panel is drawn unseen under the card", PN, "      if (root.LRFCard && root.LRFCard.standing()) { clear(host); holdSettle = false; return; }", "      void 0;"),
+ ("#130: a row of Planting details holds a date box", CD, "        P.sowingNote(r) || h('p.card-note', 'Nothing to sow in trays.')]),", "        P.sowingNote(r) || h('p.card-note', 'Nothing to sow in trays.'), h('input', { type: 'date' })]),"),
+ ("#130: looking at a planting in full writes to it", CD, "    closePops(); draw();\n    const first", "    closePops(); draw(); if (App.state.sel && App.state.sel.type === 'planting') App.updatePlanting(App.state.sel.id, { dtm: 77 }, 'x');\n    const first"),
+ ("#130: an opening opens nothing in the card", CD, "    if (sel.type === 'opening') { const bed = e.bedOf(sel.bedId); return bed ? { kind: 'opening', bed } : null; }", "    if (sel.type === 'opening') return null;"),
+ ("#130: a planting waiting for a bed opens nothing in the card", CD, "    if (sel.type === 'waiting') return App.waitingOne(sel.id) ? { kind: 'waiting' } : null;", "    if (sel.type === 'waiting') return null;"),
+ ("#130: a live tray batch keeps the panel's date box", CD, "      if (box && part) { const h3 = box.previousElementSibling; if (h3 && h3.tagName === 'H3') h3.remove(); box.replaceWith(part); }", "      void part;"),
+ ("#130: Loose ends' row opens the second thing to settle", PN, "    if (root.LRFCard && root.LRFCard.on()) { root.LRFCard.walk(0); return; }", "    if (root.LRFCard && root.LRFCard.on()) { root.LRFCard.walk(1); return; }"),
+ ("#130: the card says another thing to settle than the list", PN, "      items.push({ beds: [g.bed.id], bed: g.bed, date: g.from, planting: g.late.id,\n        says: Number.isFinite(until)", "      items.push({ beds: [g.bed.id], bed: g.bed, date: g.from, planting: g.late.id,\n        says: !Number.isFinite(until)"),
+ ("#130: no bed is ringed on the map while it is walked", CD, "    if (!walking || !on) return false;", "    return false;"),
+ ("#130: › does nothing", CD, "dataset: { hook: 'card-settle-next' }, onclick: () => walk(at + 1) }, '›')", "dataset: { hook: 'card-settle-next' }, onclick: () => {} }, '›')"),
+ ("#130: a mend leaves the card where it was", CD, "    walk(at < items.length ? at : 0, keep);", "    void keep;"),
+ ("#130: the mend's answer is dropped as the card moves on", CD, "    if (carry) { said = { ...carry, key: keyOf(App.state.sel) }; draw(); }", "    void carry;"),
+ ("#130: × leaves the rings on the map", CD, "      if (!sel && !(root.LRFMapEdit && root.LRFMapEdit.on())) endWalk();", "      void 0;"),
+ ("#130: the map's key carries no figure", CD, "    fig.hidden = !on;", "    fig.hidden = true;"),
+ ("#130: the key counts the live trays among the spaces", CD, "const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false && !e.isPool(b));", "const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false);"),
+ ("#130: a newer plan is not a row of Loose ends", PN, "    if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());", "    void noticeRows;"),
+ ("#130: Work records a job a day after the day picked", CD, "const x = App.recordWork([{ id: p.id, kind: st.kind }], { date: value });", "const x = App.recordWork([{ id: p.id, kind: st.kind }], { date: iso(E.addDays(E.s2d(value), 1)) });"),
+ ("#130: Work's calendar says nothing of the plan's day", CD, "${by > 0 ? 'late' : 'early'} (planned ${day(planned)})`", "${by > 0 ? 'late' : 'early'}`"),
+ ("#130: Take back on the card takes nothing back", CD, "const x = App.takeBackWork([{ id: p.id, kind: st.kind }]);", "const x = null;"),
+ ("#130: the sowing is recorded with the plan's seed, not what is typed", CD, "App.recordSowing(p.id, { date: value, quantity: used.value })", "App.recordSowing(p.id, { date: value, quantity: s.estimate })"),
+ ("#130: the sowing's calendar says nothing of the stock", CD, "value, planned), h('p', note.textContent)],", "value, planned)],"),
+ ("#130: Mark as failed… is not in the card's ⋯", CD, "        canFail ? ['fail', 'Mark as failed…',", "        false ? ['fail', 'Mark as failed…',"),
+ ("#130: a failure is marked the day before the day picked", CD, "const x = App.markFailed(p.id, value);", "const x = App.markFailed(p.id, iso(E.addDays(E.s2d(value), -1)));"),
+ ("#130: the failure's calendar says nothing before a day is picked", CD, "root.LRFPanels.failSays(p, value))]", "'')]"),
+ ("#130: a failed planting's card does not say so", CD, "      failedOn ? h('div.card-failed'", "      false ? h('div.card-failed'"),
+ ("#130: Take the mark off does nothing", CD, "          const done = App.markFailed(p.id, null);", "          const done = null;"),
+ ("#130: Mark as failed… is not at the foot of Work", CD, "sowPart(p), failPart(p)]);", "sowPart(p)]);"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

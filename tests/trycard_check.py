@@ -218,7 +218,7 @@ def run(pw):
     pl = js(f"""const c = card(), p = S.plan.plantings.find(x => x.id === '{PID}'); if (!c) return null;
       return {{ kind: c.dataset.kind, title: hook('card-title').textContent, bed: hook('card-bed') ? hook('card-bed').textContent : '', date: hook('card-date') ? hook('card-date').textContent : '', want: LRFUI.day(E.s2d(p.date)), variety: hook('card-variety') ? hook('card-variety').value : null, bar: drawn(hook('card-bar')), sums: hook('card-sums') ? hook('card-sums').textContent : '', rows: hooks('card-row').map(x => x.dataset.row), panel: panel() }};""")
     check("a planting selected directly opens the planting's card: its name, the bed's name, its life as a bar, what it comes to, its date and variety, its rows",
-          bool(pl) and pl["kind"] == "planting" and pl["title"] == pick["title"] and pl["bed"] == pick["label"] and pl["date"] == pl["want"] and pl["variety"] and pl["bar"] and len(pl["sums"]) > 4 and pl["rows"] == ["share", "days", "nursery"] + (["succession"] if js(f"const p = S.plan.plantings.find(x => x.id === '{PID}'); return LRFSuccessions.plans(eng, eng.crop(p.cropId)) && eng.spaceKind(eng.bedOf(p.bedId)) === 'bed';") else []) and not pl["panel"], pl)
+          bool(pl) and pl["kind"] == "planting" and pl["title"] == pick["title"] and pl["bed"] == pick["label"] and pl["date"] == pl["want"] and pl["variety"] and pl["bar"] and len(pl["sums"]) > 4 and pl["rows"] == ["work", "share", "days", "nursery"] + (["succession"] if js(f"const p = S.plan.plantings.find(x => x.id === '{PID}'); return LRFSuccessions.plans(eng, eng.crop(p.cropId)) && eng.spaceKind(eng.bedOf(p.bedId)) === 'bed';") else []) and not pl["panel"], pl)
     page.screenshot(path=str(shots / f"map-planting-{WIDTH}.png"))
     press(page, "[data-hook='card-bed']", 400)
     back = js("return { kind: card() && card().dataset.kind, sel: S.sel && S.sel.type + ':' + S.sel.id };")
@@ -428,12 +428,12 @@ def run(pw):
         check("“Send to To place” on one that cannot go changes nothing, keeps its card, and says why there", fx["same"] and fx["sel"] == "planting:" + FX and fx["kind"] == "planting" and "stays where it is" in fx["said"] and not fx["toast"], fx)
 
     # a change made in the side panel is not said on the next card opened
-    js(f"LRFCard.turn(true); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(300)
-    press(page, "[data-hook='card-full']", 400)
+    js(f"LRFCard.turn(false); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(300)
+    was_dtm = js("return all();")
     set_value("#fDtm", days["dtm"]); wait(300)
-    js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
-    stale = js("const s = hook('card-said'); return { card: !!card(), said: drawn(s) ? s.textContent : '' };")
-    check("a change made in the side panel (“Planting details”) is not said, with its Undo, on the bed's card opened after it", stale["card"] and stale["said"] == "", stale)
+    js(f"LRFCard.turn(true); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
+    stale = js("const s = hook('card-said'); return { card: !!card(), said: drawn(s) ? s.textContent : '', changed: all() !== arg };", was_dtm)
+    check("a change made in the side panel (the tick off) is not said, with its Undo, on the bed's card opened after it", stale["card"] and stale["changed"] and stale["said"] == "", stale)
     js("A.undo(); A.select(null); return null;"); wait(300)
 
     # ══ a drop: answered on the card ══
@@ -457,39 +457,121 @@ def run(pw):
         check("a crop dropped on a bed opens its planting's card, which says what was planted with Undo; no toast; the variety box is ringed when no variety came with it", False, drop)
         check("Undo on the card takes the drop back: the plan is as it was, and the card closes", False, drop)
 
-    # ══ what the card does not hold stands in the side panel ══
+    # ══ Edit layout: its boxes in the card, its figures in its own bar, no side panel (#130) ══
     js(f"LRFCard.turn(true); A.setView('map'); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     press(page, "[data-hook='card-layout']", 500)
-    lay = js("const lp = document.querySelector('.inspector #leUse'); return { on: document.body.dataset.layout === 'on', card: !!card(), panel: panel(), box: drawn(lp), attr: document.body.dataset.card || null };")
-    check("“Edit layout” on a bed's card opens Edit layout with its boxes in the side panel, and the card gives way", lay["on"] and not lay["card"] and lay["panel"] and lay["box"] and not lay["attr"], lay)
+    lay = js("const c = card(), lp = $('leUse'); return { on: document.body.dataset.layout === 'on', kind: c && c.dataset.kind, panel: panel(), box: drawn(lp) && !!c && c.contains(lp), attr: document.body.dataset.card || null };")
+    check("“Edit layout” on a bed's card opens Edit layout with its boxes in the card, where the card stands, and no side panel", lay["on"] and lay["kind"] == "layout" and not lay["panel"] and lay["box"] and lay["attr"] == "on", lay)
     press(page, "#leDone", 500)
-    lay2 = js("return { on: document.body.dataset.layout === 'on', panel: panel(), attr: document.body.dataset.card || null };")
-    check("Done in Edit layout closes it, and with nothing picked there is no side panel again", not lay2["on"] and not lay2["panel"] and lay2["attr"] == "on", lay2)
-    # opened from the Map's own button with nothing picked, nothing is picked when it closes: the card stands again only because it
-    # watches Edit layout open and close
+    lay2 = js("return { on: document.body.dataset.layout === 'on', panel: panel(), attr: document.body.dataset.card || null, kind: card() && card().dataset.kind, sel: S.sel && S.sel.type };")
+    check("Done in Edit layout closes it, back on the bed's card, and no side panel", not lay2["on"] and not lay2["panel"] and lay2["attr"] == "on" and lay2["kind"] == "bed" and lay2["sel"] == "bed", lay2)
     js("A.select(null); return null;"); wait(400)
     press(page, "#mapEditToggle", 500)
-    lay3a = js("return { on: document.body.dataset.layout === 'on', attr: document.body.dataset.card || null, panel: panel() };")
+    lf = js("const f = hook('layout-figures'), st = id => $(id) ? $(id).querySelector('b').textContent : null; return { card: !!card(), panel: panel(), text: drawn(f) ? f.textContent : '', g: st('leGardens'), s: st('leSpaces'), q: st('leGround'), help: drawn(hook('layout-help')) };")
+    words = lambda n, w: f"{n} {w}{'' if n == '1' else 's'}"
+    check("Edit layout with nothing picked: no card and no side panel; the farm's ground on one line in its own bar, the panel's own figures, with a “?” there",
+          not lf["card"] and not lf["panel"] and lf["help"] and bool(lf["g"]) and lf["text"] == f"{words(lf['g'], 'garden')} · {words(lf['s'], 'growing space')} · {lf['q']} sq ft of beds", lf)
+    press(page, "[data-hook='layout-help']", 300)
+    hp = js("const c = hook('layout-help-card'); return { text: c ? c.textContent : '' };")
+    press(page, "[data-hook='layout-help-card'] [data-hook='layout-tape']", 400)
+    tp = js("return { tool: LRFMapEdit.tool(), kind: card() && card().dataset.kind, panel: panel() };")
+    check("that “?” says how Edit layout works and the photo's scale, and its “Measure…” opens Measure with its boxes in the card", "One pixel of the photo is" in hp["text"] and "Shift" in hp["text"] and tp["tool"] == "tape" and tp["kind"] == "layout" and not tp["panel"], [hp, tp])
     press(page, "#leDone", 500)
-    lay3 = js("return { on: document.body.dataset.layout === 'on', panel: panel(), attr: document.body.dataset.card || null, sel: S.sel };")
-    check("Edit layout opened from the Map's own button and closed with Done, nothing picked: the side panel gives way to the card again",
-          lay3a["on"] and not lay3a["attr"] and lay3a["panel"] and not lay3["on"] and lay3["sel"] is None and not lay3["panel"] and lay3["attr"] == "on", [lay3a, lay3])
+    lay3 = js("return { on: document.body.dataset.layout === 'on', panel: panel(), card: !!card(), attr: document.body.dataset.card || null, sel: S.sel };")
+    check("Edit layout opened from the Map's own button and closed with Done, nothing picked: no card and no side panel",
+          not lay3["on"] and not lay3["card"] and not lay3["panel"] and lay3["attr"] == "on" and lay3["sel"] is None, lay3)
 
+    # ══ everything else the side panel held, in the card (#130); looking changes nothing in the plan ══
+    looked = js("return all() + JSON.stringify(S.plan.beds);")
     js(f"A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(400)
     press(page, "[data-hook='card-full']", 400)
-    fl = js("return { card: !!card(), panel: panel(), date: drawn($('fDate')) };")
-    check("“Planting details” opens it whole in the side panel, in place of the card", not fl["card"] and fl["panel"] and fl["date"], fl)
+    fl = js("""const c = card(); return { card: c && c.dataset.kind, panel: panel(), open: hooks('card-row').filter(r => r.classList.contains('open')).map(r => r.dataset.row), rows: hooks('card-row').map(r => r.dataset.row),
+      dates: c ? c.querySelectorAll('input[type=date]').length : -1, work: hooks('card-job').length, empty: !$('inspectorBody').children.length, space: drawn(hook('card-space')), days: hook('card-days-said') ? hook('card-days-said').textContent : '', qty: hook('card-quantities') ? hook('card-quantities').textContent : '' };""")
+    check("“Planting details” opens every row of the card in place (Work, Share of the bed, Days and yield, In the nursery): its jobs, its growing space, where its days come from, its quantities; no side panel, nothing drawn unseen in it, and no date box but the calendar",
+          fl["card"] == "planting" and not fl["panel"] and fl["empty"] and fl["open"] == fl["rows"] and fl["rows"][:4] == ["work", "share", "days", "nursery"] and fl["work"] >= 1 and fl["space"] and len(fl["days"]) > 5 and "Plants" in fl["qty"] and fl["dates"] == 0, fl)
+    press(page, "[data-hook='card'] [data-hook='card-several']", 400)
+    sv = js("const c = card(), m = $('mixPick'); return { inCard: !!c && !!m && c.contains(m), panel: panel() };")
+    check("“Several varieties in this bed…” in the card's Share of the bed opens its box there, not in a side panel", sv["inCard"] and not sv["panel"], sv)
+    press(page, "#mixCancel", 300)
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
-    press(page, "[data-hook='card-opening']", 400)
-    op = js("return { card: !!card(), panel: panel(), sel: S.sel && S.sel.type };")
-    check("an opening in the bed's card opens in the side panel, as before", not op["card"] and op["panel"] and op["sel"] == "opening", op)
+    press(page, "[data-hook='card-opening']", 500)
+    op = js("""const c = card(), sel = S.sel, o = sel && LRFSuccession.openings(eng, { bedId: sel.bedId, empty: true }).find(o => o.id === sel.id);
+      return { kind: c && c.dataset.kind, panel: panel(), sel: sel && sel.type, title: hook('card-title') ? hook('card-title').textContent : '', want: o ? LRFUI.span(o.from, o.to) : null, fits: c ? c.querySelectorAll('#ahFits .ah-fit').length : 0 };""")
+    check("an opening in the bed's card opens in the card: its days as the title, and what fits there; no side panel",
+          op["kind"] == "opening" and not op["panel"] and op["sel"] == "opening" and bool(op["want"]) and op["title"] == op["want"] and op["fits"] >= 1, op)
+    press(page, "[data-hook='card'] [data-hook='opening-back']", 400)
+    ob = js("return { kind: card() && card().dataset.kind, sel: S.sel && S.sel.type + ':' + S.sel.id };")
+    check("the bed's name on the opening's card goes back to the bed's card", ob["kind"] == "bed" and ob["sel"] == "bed:" + BED, ob)
+    tray = js("const p = S.plan.plantings.find(p => p.liveTray && eng.calc(p) && A.sowingOf(p) && !A.sowingOf(p).done); return p ? p.id : null;")
+    if tray: js(f"A.select({{ type: 'planting', id: '{tray}' }}); return null;"); wait(400)
+    tr = js("const c = card(), s = hook('card-sow'); return { kind: c && c.dataset.kind, panel: panel(), sow: drawn(s) && c.contains(s), dates: c ? c.querySelectorAll('input[type=date]').length : -1, live: !!c && !!c.querySelector('[data-hook=\"panel-live-trays\"]'), trays: !!c && !!c.querySelector('.stats') };")
+    check("a live tray batch opens in the card: its trays, days and plan, the variety sown, and its sowing on the calendar; no side panel and no date box",
+          bool(tray) and tr["kind"] == "tray" and not tr["panel"] and tr["sow"] and tr["dates"] == 0 and tr["live"] and tr["trays"], [tray, tr])
     js("A.select(null); return null;"); wait(300)
-    st = js("LRFPanels.showSettle(); return null;"); wait(500)
-    st = js("return { panel: panel(), settle: drawn($('toSettle')) };")
-    check("the list of what to settle, asked for from Loose ends, stands in the side panel", st["panel"] and st["settle"], st)
-    js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(300)
+    check("opening the card on a planting in full, an opening and a live tray batch changed nothing in the plan", js("return all() + JSON.stringify(S.plan.beds);") == looked)
+    js(f"A.sendToWait('{PID}'); return null;"); wait(400)
+    wid = js(f"const w = A.waiting().find(w => w.id === '{PID}') || A.waiting()[A.waiting().length - 1]; return w ? w.id : null;")
+    if wid: js(f"A.select({{ type: 'waiting', id: '{wid}' }}); return null;"); wait(400)
+    wt = js("const c = card(); return { kind: c && c.dataset.kind, panel: panel(), homes: !!c && !!c.querySelector('#wtHomes'), variety: !!c && !!c.querySelector('#wtVariety'), title: hook('card-title') ? hook('card-title').textContent : '' };")
+    check("a planting waiting for a bed (To place) opens in the card: its date, its variety and where it is free; no side panel", bool(wid) and wt["kind"] == "waiting" and not wt["panel"] and wt["homes"] and wt["variety"] and len(wt["title"]) > 1, [wid, wt])
+    js("A.select(null); A.undo(); return null;"); wait(400)
+
+    # ══ what to settle, walked on the bed's own card (#130, scope 2) ══
+    items = js("return LRFPanels.settleItems().map(x => ({ beds: x.beds, says: x.says, mends: x.mends.map(m => ({ label: m.label, opens: !!m.opens })) }));")
+    js("LRFCard.turn(false); A.select(null); LRFPanels.showSettle(); return null;"); wait(600)
+    listed = js("return [...document.querySelectorAll('#toSettle .fix')].map(f => ({ says: f.querySelector(':scope > p:not(.help)').textContent, mends: [...f.querySelectorAll('.fix-btn b')].map(b => b.textContent) }));")
+    js("LRFCard.turn(true); A.select(null); return null;"); wait(400)
+    n_settle = len(items)
+    drawn_beds = set(js("return LRFMap.spaces();"))
+    rings = lambda: js("return [...document.querySelectorAll('#mapBeds [data-bed]')].filter(g => g.classList.contains('to-settle')).map(g => g.dataset.bed).sort();")
+    before_walk = js("return all();")
+    js("A.setView('map'); A.select(null); LRFPanels.drawLoose(); return null;"); wait(500)
+    press(page, "#settleBadge", 300); press(page, "#looseList [data-loose='ground']", 700)
+    w1 = js("return { sel: S.sel && S.sel.type === 'bed' ? S.sel.id : null, count: hook('card-settle-count') ? hook('card-settle-count').textContent : '', says: hook('card-settle-says') ? hook('card-settle-says').textContent : '', mends: hooks('card-settle-mend').map(b => b.querySelector('b').textContent), panel: panel(), toSettle: !!$('toSettle') };")
+    want_rings = sorted({b for x in items for b in x["beds"]} & drawn_beds)
+    r1 = rings()
+    check("Loose ends' row for ground booked twice opens the first thing to settle on its bed's card: “To settle 1 of N”, the list's own sentence and mends, as the side panel says them; no side panel",
+          n_settle >= 2 and listed == [{"says": x["says"], "mends": [m["label"] for m in x["mends"]]} for x in items] and w1["sel"] in items[0]["beds"] and w1["count"] == f"To settle 1 of {n_settle}" and w1["says"] == items[0]["says"] and w1["mends"] == [m["label"] for m in items[0]["mends"]] and not w1["panel"] and not w1["toSettle"], [n_settle, w1, items[:1]])
+    check("while it is walked every bed with something to settle carries an orange ring on the map, and no other", len(want_rings) >= 2 and r1 == want_rings, [r1[:8], want_rings[:8]])
+    press(page, "[data-hook='card-settle-next']", 600)
+    w2 = js("return { sel: S.sel && S.sel.type === 'bed' ? S.sel.id : null, count: hook('card-settle-count') ? hook('card-settle-count').textContent : '' };")
+    press(page, "[data-hook='card-settle-prev']", 600)
+    w3 = js("return { sel: S.sel && S.sel.type === 'bed' ? S.sel.id : null, count: hook('card-settle-count') ? hook('card-settle-count').textContent : '' };")
+    check("› goes to the next thing to settle on its bed's card, “To settle 2 of N”, and ‹ back to the first", n_settle >= 2 and w2["sel"] in items[1]["beds"] and w2["count"] == f"To settle 2 of {n_settle}" and w3["count"] == f"To settle 1 of {n_settle}" and w3["sel"] in items[0]["beds"], [w2, w3])
+    # a mend: the list's own step, answered once on the card with Undo, and the card goes on to what is next
+    k = next((i for i, m in enumerate(items[0]["mends"]) if not m["opens"]), None)
+    quiet()
+    if k is not None: press(page, f"[data-hook='card-settle-mend'] >> nth={k}", 700)
+    mended = js("""const s = hook('card-said'); return { plan: all(), said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')), toast: $('toast').classList.contains('show'), count: hook('card-settle-count') ? hook('card-settle-count').textContent : '', sel: S.sel && S.sel.id,
+      left: LRFPanels.settleItems().map(x => x.beds), n: LRFPanels.settleItems().length };""")
+    js("A.undo(); return null;"); wait(400)
+    if k is not None: js(f"LRFPanels.settleItems()[0].mends[{k}].run(); return null;"); wait(400)
+    direct = js("return all();"); js("A.undo(); return null;"); wait(400); quiet()
+    check("a mend pressed on the card takes the list's own step, is answered once on the card with Undo and no toast, and the card moves on to what is next",
+          k is not None and mended["plan"] != before_walk and mended["plan"] == direct and items[0]["mends"][k]["label"].split(" ")[0] in mended["said"] + " " + items[0]["mends"][k]["label"] and mended["undo"] and not mended["toast"]
+          and mended["n"] >= 1 and mended["sel"] in mended["left"][0] and mended["count"] == f"To settle 1 of {mended['n']}", [k, {x: mended[x] for x in mended if x != 'plan'}])
+    check("Undo gives the plan back as it was before the mend", js("return all();") == before_walk)
+    js(f"A.setDate(E.s2d('{pick['date']}')); return null;")
+    press(page, "[data-hook='card-close']", 500)
+    check("× ends the walk: no bed is ringed on the map any more", rings() == [] and not js("return !!card();"), rings()[:5])
+
+    # ══ the plan's figure, in the map's key (#130, scope 4) ══
+    kf = js("""const f = hook('map-key-figure'), sp = S.plan.beds.filter(b => b.active !== false && !eng.isPool(b)), day = { text: drawn(f) ? f.textContent : '', want: sp.filter(b => eng.cropsAt(b.id, S.date).length).length + ' of ' + sp.length + ' spaces planted' };
+      LRFMap.wholeSeason(true); const season = { text: drawn(f) ? f.textContent : '', want: S.plan.plantings.length + ' plantings' }; LRFMap.wholeSeason(false); return { day, season, title: document.querySelector('#mapBar .bar-title').textContent };""")
+    check("the map's key carries the plan's figure: the spaces planted of all spaces on the planning date, and with Whole season the season's plantings",
+          kf["day"]["text"] == kf["day"]["want"].replace(",", "") and kf["season"]["text"].replace(",", "") == kf["season"]["want"] and kf["title"] == "In the ground", kf)
+
+    # ══ a newer plan that came with this copy: a row of Loose ends, not a notice in a panel ══
+    js("S.newer = { backup: '2027-01-12T09:00:00Z', held: '2026-12-01T09:00:00Z', counts: { plantings: 600 } }; LRFPanels.drawLoose(); return null;"); wait(400)
+    press(page, "#settleBadge", 300)
+    nw = js("return [...document.querySelectorAll('#looseList [data-loose]')].map(r => r.dataset.loose);")
+    press(page, "#looseList [data-loose='newer']", 500)
+    sheet = js("const d = document.querySelector('dialog[open]'); return { text: d ? d.textContent : '', keep: !!d && !!d.querySelector('[data-hook=\"newer-keep\"]') };")
+    if sheet["text"]: page.keyboard.press("Escape"); wait(300)
+    js("S.newer = null; LRFPanels.drawLoose(); return null;"); wait(300)
+    check("with the card on, a newer plan that came with this copy is a row of Loose ends, needing him first, and opens a sheet with its two choices; no panel says it",
+          nw[:1] == ["newer"] and "A newer plan came with this copy" in sheet["text"] and sheet["keep"] and not js("return panel();"), [nw, sheet])
     js("A.select(null); return null;"); wait(300)
-    check("once something else has been picked and closed, there is no side panel again", not js("return panel();"))
 
     # ══ To place's two lines, in his words ══
     wt = js(f"""A.sendToWait('{PID}'); LRFPanels.setScope('wait'); return {{ lead: hook('waiting-lead') ? hook('waiting-lead').textContent : '', foot: hook('lib-hint') ? hook('lib-hint').textContent : '' }};""")
@@ -518,6 +600,86 @@ def run(pw):
     un = js("let kept = 'x'; try { kept = localStorage.getItem('lrf.tryCard'); } catch (_) {} return { kept, card: !!card(), panel: panel(), dims: drawn($('bedDims')), attr: document.body.dataset.card || null };")
     check("unticked, the browser forgets it and a bed opens in the side panel again, with nothing of the card", un["kept"] is None and not un["card"] and un["panel"] and un["dims"] and not un["attr"], un)
     js("A.select(null); return null;")
+
+    # ══ Work, on a pretended day in the season (May 5 of the plan's year, ten in the morning): jobs, the sowing and a failure, each
+    # recorded from the card on the one calendar, which says what a day would do before it is picked (#130, scope 3) ══
+    year = js("return A.planYear();")
+    page = browser.new_context(viewport={"width": WIDTH, "height": 960}).new_page()
+    page.add_init_script(f"(() => {{ const R = Date, off = new R({year}, 4, 5, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; try {{ localStorage.setItem('lrf.tryCard', '1'); }} catch (_) {{}} }})();")
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    open_page(); wait(400)
+    strip = "const strip = t => t.replace(/\\d{4}-\\d\\d-\\d\\dT[0-9:.]+Z/g, 'T').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'U');"   # the moment a record was made, and the batch it was given
+    job = js("""for (const p of S.plan.plantings) { const r = eng.calc(p); if (!r || eng.isPool(r.b) || !eng.isSoilBed(r.b) || p.failed) continue;
+        const st = LRFWeek.steps(eng, p).find(st => !st.done && !st.passed && !st.seed && st.kind !== 'sow'); if (st) return { id: p.id, kind: st.kind }; } return null;""")
+    today = js("return A.today();")
+    def open_work(pid):
+        js(f"A.setView('map'); A.select({{ type: 'planting', id: '{pid}' }}); return null;"); wait(400)
+        if not js("const r = document.querySelector('[data-hook=\"card-row\"][data-row=\"work\"]'); return !!r && r.classList.contains('open');"): press(page, "[data-hook='card-row'][data-row='work'] .card-row-head", 300)
+    jr = None
+    if job:
+        open_work(job["id"]); before = js("return all();"); quiet()
+        press(page, f"[data-hook='card-job-record'][data-job='{job['kind']}']", 300)
+        dayb = page.locator(f"[data-hook='card-cal-day'][data-day='{today}']")
+        says = ""
+        if dayb.count(): dayb.first.hover(); wait(200); says = js("const s = hook('card-cal-says'); return s ? s.textContent : '';"); dayb.first.click(); wait(500)
+        got = js(strip + f"return {{ rec: strip(rec('{job['id']}')), said: drawn(hook('card-said')) ? hook('card-said').textContent : '', undo: drawn(hook('card-undo')), toast: $('toast').classList.contains('show'), back: drawn(hook('card-job-back')) }};")
+        js("A.undo(); return null;"); wait(300)
+        want = js(strip + f"A.recordWork([{{ id: '{job['id']}', kind: '{job['kind']}' }}], {{ date: '{today}' }}); const w = strip(rec('{job['id']}')); A.undo(); return w;"); wait(300)
+        jr = {"says": says, "same": got["rec"] == want, "said": got["said"], "undo": got["undo"], "toast": got["toast"], "back": got["back"], "plan": js("return all();") == before}
+    check("a job recorded from the card's Work on the calendar: the day says how it stands against the plan's day before it is picked, the planting gets what Tasks' own record gives it, answered on the card with Undo",
+          bool(jr) and "(planned" in jr["says"] and ("late" in jr["says"] or "early" in jr["says"]) and jr["same"] and jr["undo"] and not jr["toast"] and jr["plan"], [job, jr])
+    tb = None
+    if job:
+        open_work(job["id"]); before = js("return all();")
+        js(f"A.recordWork([{{ id: '{job['id']}', kind: '{job['kind']}' }}], {{ date: '{today}' }}); return null;"); wait(400)
+        press(page, f"[data-hook='card-job-back'][data-job='{job['kind']}']", 500)
+        tb = {"got": js(strip + f"return strip(rec('{job['id']}'));"), "said": js("return drawn(hook('card-said')) ? hook('card-said').textContent : '';")}
+        js("A.undo(); return null;"); wait(300)
+        tb["want"] = js(strip + f"A.takeBackWork([{{ id: '{job['id']}', kind: '{job['kind']}' }}]); const w = strip(rec('{job['id']}')); A.undo(); return w;"); wait(300)
+        js("A.undo(); return null;"); wait(300)
+        tb["back"] = tb["got"] == tb["want"] and js("return all();") == before
+    check("“Take back” on a recorded job in the card's Work gives the planting what Tasks' own take back gives it, said on the card", bool(tb) and tb["back"] and "taken back" in tb["said"], [job, tb])
+    sow = js("""for (const p of S.plan.plantings) { const r = eng.calc(p), s = A.sowingOf(p); if (!r || eng.isPool(r.b) || p.failed || !s || s.done || s.sown || s.failed || (s.unit !== 'seeds' && s.unit !== 'g')) continue;
+        if (E.d2s(s.planned) > A.today()) return { id: p.id }; } return null;""")
+    sr = None
+    if sow:
+        open_work(sow["id"]); before = js("return all();"); quiet()
+        page.locator("[data-hook='card-sow-quantity']").fill("7"); wait(100)
+        press(page, "[data-hook='card-sow-record']", 300)
+        dayb = page.locator(f"[data-hook='card-cal-day'][data-day='{today}']")
+        says = ""
+        if dayb.count(): dayb.first.hover(); wait(200); says = js("const s = hook('card-cal-says'); return s ? s.textContent : '';"); dayb.first.click(); wait(500)
+        got = js(strip + f"return {{ rec: strip(rec('{sow['id']}')), inv: strip(JSON.stringify(S.plan.seedInventory || null)), undo: drawn(hook('card-undo')), toast: $('toast').classList.contains('show') }};")
+        js("A.undo(); return null;"); wait(300)
+        want = js(strip + f"A.recordSowing('{sow['id']}', {{ date: '{today}', quantity: '7' }}); const w = {{ rec: strip(rec('{sow['id']}')), inv: strip(JSON.stringify(S.plan.seedInventory || null)) }}; A.undo(); return w;"); wait(300)
+        sr = {"says": says, "rec": got["rec"] == want["rec"], "inv": got["inv"] == want["inv"], "undo": got["undo"], "toast": got["toast"], "plan": js("return all();") == before}
+    check("a sowing recorded from the card with the seed typed: the calendar says the day against the plan's and what stock is left before it is picked, and the planting and the seed get what the panel's Record gives them, with Undo on the card",
+          bool(sr) and "(planned" in sr["says"] and ("left after this" in sr["says"] or "on hand" in sr["says"]) and sr["rec"] and sr["inv"] and sr["undo"] and not sr["toast"] and sr["plan"], [sow, sr])
+    fail = js("""for (const p of S.plan.plantings) { const r = eng.calc(p); if (!r || eng.isPool(r.b) || !eng.isSoilBed(r.b) || p.failed) continue; const g = A.failedRange(p); if (g && g.lo < g.hi) return { id: p.id, lo: g.lo, hi: g.hi }; } return null;""")
+    fr = None
+    if fail:
+        js(f"A.setView('map'); A.select({{ type: 'planting', id: '{fail['id']}' }}); return null;"); wait(400)
+        before = js("return all();"); quiet()
+        press(page, "[data-hook='card-more']", 300)
+        item = page.locator("[data-hook='card-menu-item'][data-act='fail']")
+        hasitem = item.count() > 0
+        if hasitem: item.first.click(); wait(500)
+        cal = js("const c = document.querySelector('[data-hook=\"card-cal\"][data-use=\"card-fail-cal\"]'); return { cal: !!c, off: c ? [...c.querySelectorAll('[data-hook=\"card-cal-day\"]')].filter(b => b.disabled && b.dataset.day > arg).length : 0 };", fail["hi"])
+        dayb = page.locator(f"[data-hook='card-cal-day'][data-day='{fail['hi']}']")
+        says = ""
+        if dayb.count(): dayb.first.hover(); wait(200); says = js("const s = hook('card-fail-says'); return s ? s.textContent : '';"); dayb.first.click(); wait(500)
+        got = js(f"const p = eng.planting('{fail['id']}'); return {{ on: p.failed && p.failed.on, line: drawn(hook('card-failed')) ? hook('card-failed').textContent : '', back: drawn(hook('card-failed-back')), undo: drawn(hook('card-undo')), toast: $('toast').classList.contains('show') }};")
+        press(page, "[data-hook='card-failed-back']", 500)
+        off = js(f"const p = eng.planting('{fail['id']}'); return !p.failed;")
+        js("A.undo(); A.undo(); return null;"); wait(300)
+        fr = {"item": hasitem, "cal": cal, "says": says, "got": got, "off": off, "plan": js("return all();") == before}
+    check("“Mark as failed…” in the card's “⋯” opens the calendar on the days it can have failed, which says what that day would do before it is picked; picked, the card says it failed under its head, with its way back, and Undo",
+          bool(fr) and fr["item"] and fr["cal"]["cal"] and "Its bed is free from" in fr["says"] and fr["got"]["on"] == fail["hi"] and "Failed" in fr["got"]["line"] and fr["got"]["back"] and fr["got"]["undo"] and not fr["got"]["toast"], [fail, fr])
+    check("“Take the mark off” on a failed planting's card takes it off, and Undo gives the plan back", bool(fr) and fr["off"] and fr["plan"], fr)
+    if fail:
+        open_work(fail["id"])
+    fw = js("const b = hook('card-fail'); return { foot: drawn(b) && !!b.closest('[data-row=\"work\"]') };")
+    check("“Mark as failed…” stands at the foot of the card's Work too", fw["foot"], fw)
     browser.close()
 
 with sync_playwright() as pw:
