@@ -1505,6 +1505,90 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 .tl-row.tl-strip { cursor: pointer; }
 .tl-cell { position: absolute; top: 4px; bottom: 4px; left: calc(var(--a) * var(--ppd) * 1px + 1px); width: max(1px, calc(var(--n) * var(--ppd) * 1px - 1px)); border-radius: 3px; background: color-mix(in srgb, var(--hv-seq) var(--p, 20%), transparent); display: grid; place-items: center; overflow: hidden; font: 600 var(--type-11)/1 var(--mono); color: var(--ink); white-space: nowrap; }
 
+/* ── Openings (js/openings.js): every opening on the farm in one list, a sheet 960 wide opened from the Timeline's tools ──
+   The frame: the title with "?", one line of figures, the list's own controls, then ruled columns. A row is the bed, the days it
+   is open with where they lie in the season, and the first three crops that fit, each on a line of its own across the columns. */
+/* the way in: a bounded button in the Timeline's head, at the top of the column of beds, where the openings it lists are */
+.tl-corner .tl-open-list { height: var(--control-in); padding: 0 var(--space-12); text-transform: none; letter-spacing: 0; font-family: var(--body); }
+.dialog.op-sheet { --op-line: 36px; width: min(960px, calc(100vw - 32px)); max-width: none; height: min(900px, calc(100vh - 40px)); max-height: calc(100vh - 40px); padding-bottom: var(--space-16); }
+.dialog.op-sheet[open] { display: flex; flex-direction: column; }
+.op-head { display: flex; align-items: center; gap: var(--space-8); }
+.dialog.op-sheet .op-head h2 { margin: 0; font: 700 var(--type-24) var(--display); font-stretch: 80%; }
+.dialog.op-sheet .op-figs { margin-top: var(--space-8); color: var(--muted); }
+.op-tools { display: grid; gap: var(--space-12); margin-top: var(--space-16); }
+.op-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
+.op-tools .sd-filters { margin: 0; flex-wrap: nowrap; }
+.op-tools .chip { white-space: nowrap; }
+.op-least, .op-crop { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--type-13); color: var(--muted); white-space: nowrap; }
+.op-least .seg button { flex: none; padding: 0 var(--space-8); font-variant-numeric: tabular-nums; }
+.op-crop-box { display: inline-flex; align-items: center; gap: var(--space-8); height: var(--control); padding: 0 var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); }
+.op-crop-box:focus-within { border-color: var(--ink-2); }
+.op-crop-box .thumb { border-radius: var(--corner-4); }
+.op-crop-box input { width: 208px; height: calc(var(--control) - 2px); padding: 0; border: 0; outline: 0; background: none; font: 600 var(--type-13) var(--body); color: var(--ink); }
+.op-crop-box input::placeholder { color: var(--muted); font-weight: 400; }
+/* a start several crops share: said under the box, in a few words, and the box keeps what was typed */
+.op-crop { position: relative; }
+.op-crop-note { position: absolute; left: 76px; top: calc(100% + 2px); font-size: var(--type-11); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.op-crop-note[hidden] { display: none; }
+.op-crop-x { width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--corner-pill); background: var(--paper); color: var(--muted); display: grid; place-items: center; font-size: var(--type-13); line-height: 1; }
+.op-crop-x:hover { color: var(--ink); }
+.op-order { margin-left: auto; }
+.op-order button { flex: none; padding: 0 var(--space-12); white-space: nowrap; }
+/* the columns: the bed, the days open, then what fits across the rest (a crop, about, revenue, days to spare, Plant) */
+.op-cols, .op-row { display: grid; grid-template-columns: 168px 172px minmax(0, 1fr) 96px 72px 56px 60px; column-gap: var(--space-12); }
+.op-cols { margin-top: var(--space-16); padding: 0 var(--space-8) var(--space-8); border-bottom: 1px solid var(--line); font: 600 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.op-cols { align-items: end; }
+.op-cols span { white-space: nowrap; }
+.op-cols span.n { white-space: normal; line-height: 1.25; }
+.op-sheet .n { text-align: right; font-variant-numeric: tabular-nums; }
+.op-list { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.op-row { align-items: start; padding: var(--space-8); border-bottom: 1px solid var(--line-soft); cursor: pointer; transition: background var(--speed-press) var(--ease); }
+.op-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.op-where { display: grid; gap: 2px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.op-bed { font: 600 var(--type-13) var(--body); color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.op-row:hover .op-bed { text-decoration-color: var(--ink-2); }
+.op-around, .op-size { font-size: var(--type-11); color: var(--muted); }
+.op-place { display: grid; gap: var(--space-4); justify-items: start; }
+.op-more { font-size: var(--type-11); }
+.op-when { display: grid; gap: 2px; }
+.op-when b { font: 600 var(--type-13) var(--body); color: var(--ink); font-variant-numeric: tabular-nums; }
+/* where it lies in the season: the year as a track, the crops either side in their colours, the opening in ink, today in orange */
+.op-season { position: relative; display: block; height: 8px; margin-top: var(--space-4); max-width: 160px; border-radius: var(--corner-4); background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); overflow: hidden; }
+.op-season i { position: absolute; top: 0; bottom: 0; }
+.op-season .op-near { background: color-mix(in srgb, var(--crop) 45%, var(--raised)); }
+.op-season .op-span { background: var(--ink); }
+.op-season .op-now { width: 2px; margin-left: -1px; background: var(--flag); }
+.op-fits { grid-column: 3 / -1; display: grid; grid-template-columns: subgrid; grid-auto-rows: var(--op-line); min-height: calc(var(--op-line) * 3); align-content: start; }
+.op-list.one .op-fits { min-height: var(--op-line); }
+.op-fit { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.op-fit .n { font: 600 var(--type-13) var(--body); color: var(--ink); white-space: nowrap; }
+.op-fit .btn { justify-self: end; }
+.op-crop-name { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; column-gap: var(--space-8); min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.op-crop-name .thumb { border-radius: var(--corner-8); }
+.op-crop-copy { display: grid; min-width: 0; }
+.op-crop-copy b { font: 600 var(--type-13) var(--body); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.op-crop-name:hover b { text-decoration: underline; text-underline-offset: 2px; }
+.op-crop-copy small { font-size: var(--type-11); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.op-short, .op-frost { margin-left: var(--space-8); }
+.op-short { color: var(--ink-2); }
+.op-short i { display: inline-block; width: 6px; height: 6px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--good); vertical-align: 1px; }
+.op-frost { color: var(--frost); font-weight: 600; }
+.op-nofit { align-self: center; grid-column: 1 / -1; margin: 0; font-size: var(--type-13); color: var(--muted); }
+/* "Plant" answered on the row, with Undo */
+.op-row.op-answer { grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-12); cursor: default; background: var(--paper); }
+.op-row.op-answer:hover { background: var(--paper); }
+/* how it stands: a dot and a word (DESIGN.md, Colour): green, added; red, turned down */
+.op-answer small::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--good); vertical-align: 1px; }
+.op-answer.no small::before { background: var(--bad); }
+.op-answer .thumb { border-radius: var(--corner-8); }
+.op-answer b { display: block; font: 600 var(--type-13) var(--body); color: var(--ink); }
+.op-answer small { font-size: var(--type-11); color: var(--muted); }
+.op-none { padding: var(--space-32) var(--space-8); font-size: var(--type-15); color: var(--muted); }
+/* the openings where nothing on his list fits: one quiet line at the foot of the list, to show or hide them */
+.op-rest { margin: 0; padding: var(--space-16) var(--space-8); font-size: var(--type-13); color: var(--muted); }
+/* the Forecast's way here: one link in a short week's popup */
+.dialog .hv-openings { margin: var(--space-12) 0 var(--space-16); }
+
 /* ── planning ahead, in place (0.17): an opening in the details panel, a series in a sheet ── */
 .ah-around { display: grid; gap: var(--space-8); }
 .ah-around li { display: grid; gap: 1px; font-size: var(--type-13); color: var(--ink-2); }
