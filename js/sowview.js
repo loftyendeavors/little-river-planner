@@ -333,13 +333,22 @@
         open ? allButton(rows, true) : null),
       open ? h('div.tk-late-rows' + (lateArrive === id ? '.arrive' : ''), { dataset: { hook: 'tasks-late-rows' } }, withShares(rows, stock, now)) : null);
   }
-  /** With nothing due today and late work under it: one quiet line, so the Late line still stands directly under today. */
-  // read from every task of the half due today, wherever it was recorded (one done early, on another day, counts), so that the day and the week say the same (Codex on #129)
-  const noneToday = (id, now) => h('p.tk-none', { dataset: { hook: 'tasks-none-today' } }, tasks().some(t => t.half === id && t.due === now && !isOpen(t)) ? 'Everything due today is done.' : 'Nothing is due today.');
-  /** Today's own rows first, then the Late line (or, with nothing late, as it was: done for today, or nothing planned). */
-  function todayFirst(id, s, stock, now, empty) {
-    const due = s.open.filter(t => t.due === now), late = s.open.filter(t => t.due < now);
-    return [due.length ? group('Today', '', due, stock, now, true) : late.length ? noneToday(id, now) : empty, lateLine(id, late, stock, now), earlierLine(s.earlier)];
+  /**
+   * What today holds for a half, decided in this one place from every task of it due today, wherever and whenever it was recorded
+   * or skipped: some still to do ('due'), all of it done ('done'), or nothing due ('none'). Late work and what was recorded today
+   * do not change it, so the day and the week say the same (Codex on #129).
+   */
+  const todayIs = (id, now) => { const all = tasks().filter(t => t.half === id && t.due === now); return all.some(isOpen) ? 'due' : all.length ? 'done' : 'none'; };
+  /**
+   * Today's own rows first, then the Late line. With nothing still due today: one quiet line when late work stands under it; with
+   * nothing late, on today's day view (`whole`), the full answer (done for today, or nothing planned), and on the week nothing.
+   */
+  function todayFirst(id, name, s, stock, now, whole) {
+    const due = s.open.filter(t => t.due === now), late = s.open.filter(t => t.due < now), is = due.length ? 'due' : todayIs(id, now);
+    const head = is === 'due' && due.length ? group('Today', '', due, stock, now, true)
+      : late.length ? h('p.tk-none', { dataset: { hook: 'tasks-none-today' } }, is === 'done' ? 'Everything due today is done.' : 'Nothing is due today.')
+      : !whole ? null : is === 'done' || s.done.length ? finished(name, 'today', id, now) : h('div.tk-empty', { dataset: { hook: 'tasks-nothing-planned' } }, h('p', 'Nothing is planned for today.'), nextLine(id, now));
+    return [head, lateLine(id, late, stock, now), earlierLine(s.earlier)];
   }
   const dayLabel = (k, now) => k === plus(now, 1) ? ['Tomorrow ', h('i', shortDay(k))] : [`${FULL[d(k).getDay()]} `, h('i', day(d(k)))];
 
@@ -372,10 +381,10 @@
     const next = tasks().find(t => t.half === id && isOpen(t) && t.due > now);
     return next ? h('button.tk-next', { type: 'button', dataset: { act: 'go', day: next.due } }, `Next: ${next.title.charAt(0).toLowerCase() + next.title.slice(1)}, ${next.due === plus(now, 1) ? 'tomorrow' : shortDay(next.due)}`) : null;
   }
-  const finished = (name, words, id, now) => h('div.tk-finished', h('span', TICK()), h('strong', `${name} is done for ${words}`), nextLine(id, now));
+  const finished = (name, words, id, now) => h('div.tk-finished', { dataset: { hook: 'tasks-finished' } }, h('span', TICK()), h('strong', `${name} is done for ${words}`), nextLine(id, now));
   function dayBody(id, name, stock, now) {
     const k = ui.day, s = onScreen(id);
-    if (k === now) return [todayFirst(id, s, stock, now, s.done.length ? finished(name, 'today', id, now) : h('div.tk-empty', h('p', 'Nothing is planned for today.'), nextLine(id, now))), fold(id, s.done, 'Completed today', stock, now)];
+    if (k === now) return [todayFirst(id, name, s, stock, now, true), fold(id, s.done, 'Completed today', stock, now)];
     if (k > now) return s.open.length || s.done.length ? [group('', '', s.open, stock, now), fold(id, s.done, 'Already done', stock, now)] : h('div.tk-empty', h('p', 'Nothing is planned.'));
     const missed = tasks().filter(t => t.half === id && isOpen(t) && t.due === k && (ui.shown.earlier || !isEarlier(t, now))).length;
     return [s.done.length ? group('', '', s.done, stock, now) : h('div.tk-empty', h('p', 'Nothing was recorded.')),
@@ -388,7 +397,7 @@
       for (let i = 0; i < 7; i++) { const k = plus(a, i); out.push(group(dayLabel(k, now), '', s.done.filter(t => t.on === k), stock, now)); }
       return out.some(Boolean) ? out : h('div.tk-empty', h('p', 'Nothing was recorded.'));
     }
-    if (a === cur) out.push(...todayFirst(id, s, stock, now, null));
+    if (a === cur) out.push(...todayFirst(id, name, s, stock, now, false));
     for (let i = 0; i < 7; i++) { const k = plus(a, i); if (k > now) out.push(group(dayLabel(k, now), '', s.open.filter(t => t.due === k), stock, now)); }
     return [out.some(Boolean) ? out : a === cur && s.done.length ? finished(name, 'the week', id, now) : h('div.tk-empty', h('p', 'Nothing is planned.')), a === cur ? fold(id, s.done, 'Completed this week', stock, now) : null];
   }

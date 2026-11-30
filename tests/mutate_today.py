@@ -29,7 +29,7 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 SV, CSS, APP = "js/sowview.js", "css/app.css", "js/app.js"
 PAGE = [
- ("what is late stands before today's work, as it did", SV, "return [due.length ? group('Today', '', due, stock, now, true) : late.length ? noneToday(id, now) : empty, lateLine(id, late, stock, now), earlierLine(s.earlier)];", "return [lateLine(id, late, stock, now), due.length ? group('Today', '', due, stock, now, true) : late.length ? noneToday(id, now) : empty, earlierLine(s.earlier)];"),
+ ("what is late stands before today's work, as it did", SV, "    return [head, lateLine(id, late, stock, now), earlierLine(s.earlier)];", "    return [lateLine(id, late, stock, now), head, earlierLine(s.earlier)];"),
  ("what is late is not folded", SV, "    const open = !!ui.shown[id + ':late'];\n", "    const open = true;\n"),
  ("a second press does not fold Late", SV, "const key = half + ':late', open = !ui.shown[key];", "const key = half + ':late', open = true;"),
  ("the Late line does not say how far back it goes", SV, "`${tally(rows)} · since ${shortDay(rows[0].due)}`", "tally(rows)"),
@@ -39,10 +39,11 @@ PAGE = [
  ("Late opens or folds in both halves at once", SV, "    const open = !!ui.shown[id + ':late'];\n", "    const open = !!(ui.shown['nursery:late'] || ui.shown['field:late']);\n"),
  ("Late is folded again whenever another day is shown", SV, "    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null;\n", "    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.shown = {};\n"),
  ("a folded Late holds Mark all done", SV, "        open ? allButton(rows, true) : null),", "        allButton(rows, true)),"),
- ("with nothing due today nothing says so", SV, "late.length ? noneToday(id, now) : empty", "late.length ? null : empty"),
- ("with today's work done the quiet line says nothing is due", SV, "tasks().some(t => t.half === id && t.due === now && !isOpen(t)) ? 'Everything due today is done.' : 'Nothing is due today.'", "'Nothing is due today.'"),
- ("work due today recorded early, on another day, is not counted as done today", SV, "tasks().some(t => t.half === id && t.due === now && !isOpen(t))", "tasks().some(t => t.half === id && t.due === now && t.on === now)"),
- ("This week puts Late first", SV, "    if (a === cur) out.push(...todayFirst(id, s, stock, now, null));", "    if (a === cur) out.push(...todayFirst(id, s, stock, now, null).reverse());"),
+ ("with nothing due today nothing says so", SV, "      : late.length ? h('p.tk-none',", "      : late.length ? null && h('p.tk-none',"),
+ ("with today's work done the quiet line says nothing is due", SV, "is === 'done' ? 'Everything due today is done.' : 'Nothing is due today.'", "'Nothing is due today.'"),
+ ("work due today recorded early, on another day, is not counted as done today", SV, "const all = tasks().filter(t => t.half === id && t.due === now);", "const all = tasks().filter(t => t.half === id && t.due === now && (isOpen(t) || t.on === now));"),
+ ("with nothing late, work due today recorded on another day reads as nothing planned", SV, ": !whole ? null : is === 'done' || s.done.length ? finished(", ": !whole ? null : s.done.length ? finished("),
+ ("This week puts Late first", SV, "    if (a === cur) out.push(...todayFirst(id, name, s, stock, now, false));", "    if (a === cur) out.push(...todayFirst(id, name, s, stock, now, false).reverse());"),
  ("a refused delay is said in a message, not on its row", SV, "done = App.delayWork(items, date, { quiet: true });", "done = App.delayWork(items, date);"),
  ("a refused delay is said nowhere", SV, "    if (done.refused) { ui.said = { key: t.key, word: 'Not delayed', text: `to ${shortDay(date)}: ${done.refused}. Nothing changed.` }; return; }", "    if (done.refused) return;"),
  ("a refused delay does not say that nothing changed", SV, "text: `to ${shortDay(date)}: ${done.refused}. Nothing changed.` }", "text: `to ${shortDay(date)}: ${done.refused}.` }"),

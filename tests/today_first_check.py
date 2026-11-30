@@ -141,6 +141,17 @@ def run(pw):
     q1w = js(page, "const n = list('field').querySelector('[data-hook=\"tasks-none-today\"]'); return n ? n.textContent : null;")
     js(page, "A.undo(); V.show(now); return null;"); page.wait_for_timeout(500)
     check("with today's work recorded early, on the day before, the day and the week both say everything due today is done", q1["due"] == 0 and q1["text"] == "Everything due today is done." and q1w == q1["text"], {**q1, "week": q1w})
+    # with nothing late (the half's late work skipped the day before, through the page's own step, so that nothing is recorded today): today's work recorded the day before reads as done
+    # for today, on the day as on the week; and with today's work put off, as nothing planned
+    js(page, "A.skipWork(lateOf('field').flatMap(t => t.items()), plus(now, -1)); A.recordWork(dueOf('field').flatMap(t => t.items()), { date: plus(now, -1), follow: true }); return null;"); page.wait_for_timeout(700)
+    q3 = js(page, "const l = list('field'); return { late: lateOf('field').length, due: dueOf('field').length, done: !!l.querySelector('[data-hook=\"tasks-finished\"]'), none: !!l.querySelector('[data-hook=\"tasks-nothing-planned\"]'), quiet: !!l.querySelector('[data-hook=\"tasks-none-today\"]') };")
+    check("with nothing late and today's work recorded on the day before, the day says the half is done for today, not that nothing is planned", q3["late"] == 0 and q3["due"] == 0 and q3["done"] and not q3["none"] and not q3["quiet"], q3)
+    js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+    js(page, "A.delayWork(dueOf('field').flatMap(t => t.items()), plus(now, 1)); return null;"); page.wait_for_timeout(700)
+    q4 = js(page, "const l = list('field'); return { late: lateOf('field').length, due: dueOf('field').length, done: !!l.querySelector('[data-hook=\"tasks-finished\"]'), none: !!l.querySelector('[data-hook=\"tasks-nothing-planned\"]') };")
+    check("with nothing late and nothing due today, the day says nothing is planned for today", q4["late"] == 0 and q4["due"] == 0 and q4["none"] and not q4["done"], q4)
+    js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(600)
+    check("Undo gives back the plan exactly (nothing late)", snap(page)["plan"] == before["plan"])
     put = js(page, "const r = A.delayWork(dueOf('field').flatMap(t => t.items()), plus(now, 1)); return !!r && !r.refused;"); page.wait_for_timeout(600)
     check("today's field work is put off to tomorrow through the page's own step, for the check", put)
     q2 = js(page, "const n = list('field').querySelector('[data-hook=\"tasks-none-today\"]'); return { text: n ? n.textContent : null, next: !!n && !!n.nextElementSibling && n.nextElementSibling.dataset.hook === 'tasks-late-group', rows: list('field').querySelectorAll('[data-hook=\"tasks-row\"]').length };")
