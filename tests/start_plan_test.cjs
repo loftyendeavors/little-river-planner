@@ -10,17 +10,22 @@ const check = (name, ok, detail) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${na
 global.window = global;
 const E = require(path.join(APP, 'js/engine.js')), IO = require(path.join(APP, 'js/planio.js')), L = require(path.join(APP, 'js/library.js')), Lib = global.LRFLibrary || L, FD = require(path.join(APP, 'js/farmdates.js'));
 const D = Lib.defaults, builtIn = Object.fromEntries(FD.FIELDS.map(f => [f.key, FD.validMonthDay(D[f.key]) ? D[f.key] : f.fallback]));
-const day = md => E.s2d('2001-' + md), apart = (a, b) => Math.round((day(a) - day(b)) / 864e5);
+const day = md => E.s2d('2027-' + md), apart = (a, b) => Math.round((day(a) - day(b)) / 864e5);
 
-const same = FD.fromFrosts(Lib, D.frostLast, D.frostFirst);
+const same = FD.fromFrosts(Lib, D.frostLast, D.frostFirst, 2027);
 check('the built-in frosts give the built-in dates, all five', !!same && FD.KEYS.every(k => same[k] === builtIn[k]), [same, builtIn]);
-const moved = FD.fromFrosts(Lib, '05-10', '10-12');
+const moved = FD.fromFrosts(Lib, '05-10', '10-12', 2027);
 check('other frosts: the two typed stand as typed, cool-season and warm-season planting keep their distance from the last spring frost, and the end of outdoor planting its distance from the first fall frost',
   !!moved && moved.frostLast === '05-10' && moved.frostFirst === '10-12' && apart(moved.firstCoolField, '05-10') === apart(builtIn.firstCoolField, D.frostLast) && apart(moved.firstWarmField, '05-10') === apart(builtIn.firstWarmField, D.frostLast)
   && apart(moved.lastOutdoorField, '10-12') === apart(builtIn.lastOutdoorField, D.frostFirst) && FD.check(moved).length === 0, moved);
-const edge = FD.fromFrosts(Lib, '01-05', '12-28');
+const edge = FD.fromFrosts(Lib, '01-05', '12-28', 2027);
 check('a date worked past either end of the year stops at that end, and is still a day of the year', !!edge && FD.KEYS.every(k => FD.validMonthDay(edge[k])) && edge.firstCoolField >= '01-01' && edge.lastOutdoorField <= '12-31', edge);
-check('a frost that is no day gives nothing, and frosts out of order give dates the planner\'s own check refuses', FD.fromFrosts(Lib, '13-40', '10-12') === null && FD.fromFrosts(Lib, '05-10', '') === null && FD.check(FD.fromFrosts(Lib, '10-12', '05-10')).length > 0);
+check('a frost that is no day gives nothing, and frosts out of order give dates the planner\'s own check refuses', FD.fromFrosts(Lib, '13-40', '10-12', 2027) === null && FD.fromFrosts(Lib, '05-10', '', 2027) === null && FD.check(FD.fromFrosts(Lib, '10-12', '05-10', 2027)).length > 0);
+
+// the dates are days of the plan's own year
+const leap = FD.fromFrosts(Lib, '02-29', '10-30', 2028), back = FD.fromFrosts(Lib, E.d2s(E.addDays(E.s2d('2028-02-29'), -apart(builtIn.firstCoolField, D.frostLast))).slice(5), '10-30', 2028), plain = FD.fromFrosts(Lib, back ? back.frostLast : '', '10-30', 2027);
+check('Feb 29 is a frost of a year that has one, and of no other year', !!leap && leap.frostLast === '02-29' && FD.check(leap).length === 0 && FD.fromFrosts(Lib, '02-29', '10-30', 2027) === null, leap);
+check('a date worked back onto Feb 29 is Feb 29 in a leap year, and the day before March in a year without one: never a day the year lacks', !!back && back.firstCoolField === '02-29' && !!plain && plain.firstCoolField === '02-28', [back, plain]);
 
 const plan = IO.blank(Lib, { farm: 'A made-up farm', year: 2031, dates: moved });
 let opened = null, why = '';

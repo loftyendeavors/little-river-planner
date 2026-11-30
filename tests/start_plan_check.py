@@ -52,21 +52,34 @@ with sync_playwright() as pw:
         page.fill(hook("start-farm"), FARM); page.fill(hook("start-frostLast"), "2027-10-12"); page.fill(hook("start-frostFirst"), "2027-05-10"); page.wait_for_timeout(150)
         bad = page.evaluate("() => ({ go: document.querySelector('[data-hook=\"start-go\"]').disabled, says: document.querySelector('[data-hook=\"start-says\"]').textContent })")
         check("a first fall frost before the last spring frost is refused in words, and nothing can be started", bad["go"] is True and "after the last spring frost" in bad["says"], bad)
+        page.fill(hook("start-frostLast"), "2027-10-01"); page.fill(hook("start-frostFirst"), "2027-10-15"); page.wait_for_timeout(150)
+        close = page.evaluate("""() => ({ go: document.querySelector('[data-hook="start-go"]').disabled, says: document.querySelector('[data-hook="start-says"]').textContent })""")
+        check("frosts in order that leave no season are refused in words about the frosts, not about dates nobody typed", close["go"] is True and "two frosts" in close["says"] and "Outdoor planting" not in close["says"], close)
         page.fill(hook("start-frostLast"), "2027-05-10"); page.fill(hook("start-frostFirst"), "2027-10-12"); page.fill(hook("start-year"), "2028"); page.wait_for_timeout(150)   # a year other than the one offered
-        worked = page.evaluate("() => { const L = LRFLibrary.defaults, FD = LRFFarmDates, d = FD.fromFrosts(LRFLibrary, '05-10', '10-12'), day = md => new Date('2001-' + md + 'T12:00:00'), apart = (a, b) => Math.round((day(a) - day(b)) / 864e5);"
+        shown = page.evaluate("""() => [document.querySelector('[data-hook="start-frostLast"]').value, document.querySelector('[data-hook="start-frostFirst"]').value]""")
+        check("the frosts are shown as days of the year typed", shown == ["2028-05-10", "2028-10-12"], shown)
+        worked = page.evaluate("() => { const L = LRFLibrary.defaults, FD = LRFFarmDates, d = FD.fromFrosts(LRFLibrary, '05-10', '10-12', 2028), day = md => new Date('2027-' + md + 'T12:00:00'), apart = (a, b) => Math.round((day(a) - day(b)) / 864e5);"
                                " return { dates: FD.KEYS.map(k => d[k]), cool: apart(d.firstCoolField, d.frostLast) === apart(L.firstCoolField || '04-15', L.frostLast), warm: apart(d.firstWarmField, d.frostLast) === apart(L.firstWarmField || '05-01', L.frostLast),"
                                " end: apart(d.lastOutdoorField, d.frostFirst) === apart(L.lastOutdoorField || '10-01', L.frostFirst), words: FD.KEYS.slice(2).map(k => FD.word(d[k])),"
                                " go: document.querySelector('[data-hook=\"start-go\"]').disabled, says: document.querySelector('[data-hook=\"start-says\"]').textContent }; }")
         check("with the frosts in order it says the three field dates it works from them, each as far from its frost as the built-in date stands from the built-in frost", worked["go"] is False and worked["cool"] and worked["warm"] and worked["end"]
               and all(w in worked["says"] for w in worked["words"]) and "Season" in worked["says"], worked)
         page.screenshot(path=str(shots / "start-dialog.png"))
-        page.click(hook("start-go")); page.wait_for_function("!LRFApp.isSample()", timeout=20000); page.wait_for_timeout(1500)
+        page.focus(hook("start-farm")); page.keyboard.press("Enter")   # Enter in a field starts it, as the button does
+        try: page.wait_for_function("!LRFApp.isSample()", timeout=6000); entered = True
+        except Exception:
+            entered = False
+            if page.locator(hook("start-go")).count(): page.click(hook("start-go"))
+            else: page.evaluate("void LRFApp.startPlan({ farm: 'Hollow Oak Farm', year: 2028, frostLast: '05-10', frostFirst: '10-12' }).then(ok => { if (ok) LRFMapEdit.open(); })")
+            page.wait_for_function("!LRFApp.isSample()", timeout=20000)
+        page.wait_for_timeout(1500)
+        check("Enter in a field starts the plan, as the button does", entered)
         now = page.evaluate(STATE)
         check("Start the plan: the plan is the grower's own, with the name and year typed, the two frosts typed and the three dates worked from them, all five its own", not now["sample"] and now["farm"] == FARM and now["year"] == 2028 and now["dates"] == worked["dates"] and now["own"], now)
         check("it holds no ground, no planting and no variety of the sample's", now["n"] == [0, 0, 0, 0], now["n"])
         check("the first screen's strip is gone, the map is open in Edit layout, and the header says the plan is saved", not now["strip"] and now["edit"] and now["view"] == "map" and now["save"] == "saved" and not page.evaluate("!!document.querySelector('[data-hook=\"start-dialog\"]')"), now)
         check("the Backup menu's line says it was started here, not loaded from a file", "started here on" in now["note"] and "loaded from" not in now["note"], now["note"])
-        toast = page.evaluate("document.getElementById('toast').textContent")
+        toast = page.evaluate("""document.querySelector('[data-hook="toast"]').textContent""")
         check("and the page says what to do first, by the control's own name", FARM in toast and "New garden…" in toast, toast)
         page.screenshot(path=str(shots / "start-started.png"))
         with page.expect_download() as dl:
@@ -81,6 +94,37 @@ with sync_playwright() as pw:
         page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); page.wait_for_timeout(600)
         again = page.evaluate(STATE)
         check("the page opened again holds the plan: no sample, no strip, the farm's name and dates", not again["sample"] and not again["strip"] and not again["start"] and again["farm"] == FARM and again["dates"] == worked["dates"], again)
+        # ── where a plan is here, or is to be fetched, it is not offered and not done ──
+        def other(init, wait=400):
+            c = browser.new_context(viewport={"width": WIDTH, "height": 900}, locale="en-US"); c.add_init_script(FAKE); c.add_init_script(init)
+            q = c.new_page(); q.on("pageerror", lambda e: errors.append(str(e)[:300])); q.set_default_timeout(20000); q.route("**/data/**", lambda r: r.abort())
+            q.goto(url); q.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); q.wait_for_timeout(wait); return c, q
+        TRY = """async () => { const d0 = document.querySelectorAll('dialog[open]').length; const r = await Promise.race([LRFApp.startPlan({ farm: 'Another', year: 2029, frostLast: '05-01', frostFirst: '10-01' }), new Promise(done => setTimeout(() => done('asked'), 1500))]);
+          const b = document.getElementById('firstStart'); return { r, sample: LRFApp.isSample(), offered: !b.hidden && b.getClientRects().length > 0, asked: document.querySelectorAll('dialog[open]').length > d0, stored: localStorage.getItem('lrf-next:plan') }; }"""
+        c3, held = other("(() => { if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); localStorage.setItem('lrf-next:plan', '{not a plan'); } })();")
+        got = held.evaluate(TRY)
+        check("where the plan stored in this browser could not be opened, a new plan is not offered, starting one is refused, and what is stored is as it was", got["r"] is False and not got["offered"] and not got["asked"] and got["stored"] == "{not a plan" and held.evaluate("!!LRFApp.state.unreadable"), got)
+        c3.close()
+        c4, synced = other("(() => { localStorage.setItem('lrf-next:sync', JSON.stringify({ url: 'http://127.0.0.1:9/', token: 'a made-up token', label: 'A device' })); })();", 900)
+        got = synced.evaluate(TRY)
+        check("on a device set up for Cloud sync a new plan is not offered and not started: its plan is to be fetched", synced.evaluate("LRFApp.syncInfo().configured") is True and got["r"] is False and not got["offered"] and got["sample"], got)
+        c4.close()
+        page.set_viewport_size({"width": 390, "height": 800}); page.wait_for_timeout(400)
+        c5, phone = other("void 0;"); phone.set_viewport_size({"width": 390, "height": 800}); phone.wait_for_timeout(500)
+        small = phone.evaluate("({ phone: document.body.classList.contains('phone'), strip: !document.getElementById('firstRun').hidden, offered: !document.getElementById('firstStart').hidden })")
+        phone.set_viewport_size({"width": WIDTH, "height": 900}); phone.wait_for_timeout(500)
+        wide = phone.evaluate("!document.getElementById('firstStart').hidden")
+        check("on the phone's page the strip stands without it, and it is back when the window is wide again", small["phone"] and small["strip"] and not small["offered"] and wide, [small, wide])
+        c5.close(); page.set_viewport_size({"width": WIDTH, "height": 900})
+        # ── a browser that cannot write the plan: it is opened, and not said to be kept ──
+        ctx2 = browser.new_context(viewport={"width": WIDTH, "height": 900}, locale="en-US"); ctx2.add_init_script(FAKE)
+        ctx2.add_init_script("(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lrf-next:plan')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; })();")
+        full = ctx2.new_page(); full.on("pageerror", lambda e: errors.append(str(e)[:300])); full.set_default_timeout(20000); full.route("**/data/**", lambda r: r.abort())
+        full.goto(url); full.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); full.wait_for_timeout(400)
+        full.click("#firstStart"); full.fill(hook("start-farm"), FARM); full.click(hook("start-go")); full.wait_for_function("!LRFApp.isSample()", timeout=20000); full.wait_for_timeout(1500)
+        unkept = full.evaluate("""({ toast: document.querySelector('[data-hook="toast"]').textContent, save: document.getElementById('saveState').dataset.state, farm: LRFApp.state.plan.settings.farm })""")
+        check("where the browser cannot write the plan it is opened, said plainly not to be saved, with what to do, and the header says so too", unkept["farm"] == FARM and "could not be saved" in unkept["toast"] and "Download a backup" in unkept["toast"] and "kept in this browser" not in unkept["toast"] and unkept["save"] == "error", unkept)
+        ctx2.close()
         check("no error on the page", errors == [], errors[:3])
     except Exception as e:
         check("the check ran to its end", False, repr(e)[:300])

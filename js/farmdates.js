@@ -56,15 +56,18 @@
   /**
    * The five dates of a farm that has said only its two frosts. The three field dates stand as far from the frost they follow
    * as the built-in ones stand from the built-in frosts: cool-season and warm-season planting from the last spring frost, the
-   * end of outdoor planting from the first fall frost. `lib.defaults` holds the built-in frosts. Null where a frost is no day.
+   * end of outdoor planting from the first fall frost. `lib.defaults` holds the built-in frosts. They are worked in the plan's
+   * own `year`, so that Feb 29 is a day only of a year that has one and no date worked is a day that year lacks; a date worked
+   * past either end of the year stops at that end. Null where a frost is no day of that year.
    */
-  function fromFrosts(lib, frostLast, frostFirst) {
-    const defaults = (lib && lib.defaults) || {}, day = md => E.s2d('2001-' + md), apart = (a, b) => Math.round((day(a) - day(b)) / 864e5);
-    if (!validMonthDay(frostLast) || !validMonthDay(frostFirst) || !validMonthDay(defaults.frostLast) || !validMonthDay(defaults.frostFirst)) return null;
+  function fromFrosts(lib, frostLast, frostFirst, year) {
+    const defaults = (lib && lib.defaults) || {}, Y = Number.isInteger(year) ? year : 2001;
+    const day = md => E.s2d(`${Y}-${md}`), real = md => validMonthDay(md) && E.validDate(day(md)) && E.d2s(day(md)) === `${Y}-${md}`, apart = (a, b) => Math.round((day(a) - day(b)) / 864e5);
+    if (!real(frostLast) || !real(frostFirst) || !real(defaults.frostLast) || !real(defaults.frostFirst)) return null;
     const out = { frostLast, frostFirst }, base = { firstCoolField: 'frostLast', firstWarmField: 'frostLast', lastOutdoorField: 'frostFirst' };
     for (const f of FIELDS) if (base[f.key]) {
-      const builtIn = validMonthDay(defaults[f.key]) ? defaults[f.key] : f.fallback, at = E.addDays(day(out[base[f.key]]), apart(builtIn, defaults[base[f.key]]));
-      out[f.key] = at.getFullYear() === 2001 ? E.d2s(at).slice(5) : (at.getFullYear() < 2001 ? '01-01' : '12-31');
+      const builtIn = real(defaults[f.key]) ? defaults[f.key] : f.fallback, at = E.addDays(day(out[base[f.key]]), apart(builtIn, defaults[base[f.key]]));
+      out[f.key] = at.getFullYear() === Y ? E.d2s(at).slice(5) : (at.getFullYear() < Y ? '01-01' : '12-31');
     }
     return out;
   }

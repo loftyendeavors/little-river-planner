@@ -55,7 +55,7 @@
   const isSample = () => !!(state.plan && state.plan.lrfNext && state.plan.lrfNext.sample);
   const planYear = () => +(state.plan && state.plan.settings && state.plan.settings.year) || new Date().getFullYear();
   /** The start of a backup file's name: the farm's own name as a file can carry it, where the plan says one of its own. */
-  const fileStem = () => { const farm = String((state.plan && state.plan.settings && state.plan.settings.farm) || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); return `${farm || 'little-river'}-plan`; };
+  const fileStem = () => { const name = String((state.plan && state.plan.settings && state.plan.settings.farm) || '').trim(), farm = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); return `${farm || (name ? 'farm' : 'little-river')}-plan`; };   // accents are dropped, not their letters; a name with no letter a file can carry is "farm"
   function select(sel) { state.sel = sel; if (sel) document.body.dataset.sel = sel.type; else delete document.body.dataset.sel; emit('sel'); }
   function setView(view) { state.view = view; document.body.dataset.view = view; emit('view'); }
   function arm(payload) { state.armed = payload; document.body.classList.toggle('armed', !!payload); emit('armed'); }
@@ -2475,7 +2475,7 @@
     try {
       const text = await snapshotText(row);
       if (!text) throw new Error('it is no longer kept');
-      const filename = `little-river-plan-${String(row.at).slice(0, 10)}-${String(row.name).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'snapshot'}.json`;
+      const filename = `${fileStem()}-${String(row.at).slice(0, 10)}-${String(row.name).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'snapshot'}.json`;
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json' })), a = h('a', { href: url, download: filename });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
       return true;
@@ -2804,10 +2804,11 @@
     if (!farm) return { ok: false, key: 'farm', why: 'Give the farm a name.' };
     if (farm.length > 60) return { ok: false, key: 'farm', why: 'A name of 60 letters or fewer.' };
     if (!Number.isInteger(year) || year < 2000 || year > 2100) return { ok: false, key: 'year', why: 'A year, such as ' + IO.seasonYear() + '.' };
-    const dates = FD.fromFrosts(Lib, input.frostLast, input.frostFirst);
-    if (!dates) return { ok: false, key: 'frostLast', why: 'A day is needed for each of the two frosts.' };
-    const no = FD.check(dates);
-    if (no.length) return { ok: false, key: no[0].key, why: no[0].text };
+    const dates = FD.fromFrosts(Lib, input.frostLast, input.frostFirst, year);
+    if (!dates) return { ok: false, key: 'frostLast', why: `A day of ${year} is needed for each of the two frosts.` };
+    if (!(dates.frostLast < dates.frostFirst)) return { ok: false, key: 'frostFirst', why: 'The first fall frost has to come after the last spring frost.' };
+    // the field dates are worked, not typed: where they make no season, that is said of the frosts, which were
+    if (FD.check(dates).length) return { ok: false, key: 'frostFirst', why: 'The two frosts are too close together, or too near the year’s end, for a season of field planting.' };
     return { ok: true, farm, year, dates };
   }
   /**
@@ -2817,11 +2818,18 @@
    */
   async function startPlan(input) {
     if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a backup of it before starting another.');
+    if (elsewhere()) return refuse(elsewhere());
+    // a device set up for Cloud sync has a plan to fetch, or will send what it holds: an empty plan is not started over that
+    if (sync && sync.info().configured) return refuse('This device is connected to Cloud sync. Get the plan from the cloud, or disconnect under Backup before starting a new one.');
     const start = startPlanCheck(input);
     if (!start.ok) return refuse(start.why);
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
     if (!(await importBackup(file, { quiet: true, fresh: true }))) return false;
-    toast(`${start.farm}, ${start.year}: the plan is started and kept in this browser. Press New garden… and drag a block on the map.`);
+    // said as kept only once it is written: a browser with no storage, or one whose storage is full, opens the plan and cannot keep it (Codex on #125)
+    let kept = store.backend !== 'memory';
+    if (kept) try { await store.saveNow(state.plan); } catch (_) { kept = false; }
+    toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser. Press New garden… and drag a block on the map.`
+      : `${start.farm}, ${start.year}: the plan is started but could not be saved in this browser. Download a backup before closing the page.`);
     return true;
   }
 
@@ -2858,7 +2866,7 @@
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
     commit, undo, redo, lastChange, refuse, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
     auditSurvey, auditStudy, auditPreview, auditApply,
-    waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startPlanCheck,
+    waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !(sync && sync.info().configured),
     revise: assume, impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (store ? store.backend : 'memory'),
     yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
     saveTrays, removeTrays, trayRecords, useBundled, keepMine, exportBackup, importBackup, retrySave: () => { if (elsewhere()) { refuse(elsewhere()); return null; } if (state.unreadable) { toast('The plan stored in this browser could not be opened. The choices are at the top of the page.'); return null; } const f = folderInfo(); if (f.needsPermission) return reconnectFolder(); if (f.error && f.connected) return saveToFolder(); return store && store.retry(); },
