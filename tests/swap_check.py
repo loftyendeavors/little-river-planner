@@ -83,6 +83,8 @@ def run(pw):
 
     # ── the way in ──
     js(page, "A.setView('seeds'); LRFSeeds.select({ type: 'variety', id: arg }); return null;", pick["from"]); page.wait_for_timeout(800)
+    # the way in is under the "⋯" of the variety's card (js/seedcard.js)
+    press(page, '[data-hook="seed-card-more"]', 300)
     way = js(page, "const b = hook('swap-open'); return { drawn: drawn(b), text: b ? b.textContent : '', inPanel: !!b && !!b.closest('#sdPanel') };")
     check("a variety in the plan, whose crop has another variety, has a way in on its panel on Seeds", way["drawn"] and way["inPanel"] and "place" in way["text"], way)
     page.screenshot(path=str(shots / "panel.png"))
@@ -118,10 +120,10 @@ def run(pw):
     # Cancel: nothing changes; Escape too
     press(page, '[data-hook="swap-cancel"]', 300)
     check("Cancel closes the sheet and changes nothing", not js(page, "return !!sheet();") and js(page, "return A.contentKey();") == before["key"])
-    press(page, '[data-hook="swap-open"]', 500); page.keyboard.press("Escape"); page.wait_for_timeout(300)
+    press(page, '[data-hook="seed-card-more"]', 300); press(page, '[data-hook="swap-open"]', 500); page.keyboard.press("Escape"); page.wait_for_timeout(300)
     check("Escape closes the sheet and changes nothing", not js(page, "return !!sheet();") and js(page, "return A.contentKey();") == before["key"])
     # again, to the end
-    press(page, '[data-hook="swap-open"]', 500)
+    press(page, '[data-hook="seed-card-more"]', 300); press(page, '[data-hook="swap-open"]', 500)
     js(page, "const l = hooks('swap-pick').find(p => p.dataset.variety === arg); if (l) l.click(); return null;", pick["to"]); page.wait_for_timeout(400)
     js(page, "const t = row(arg) && row(arg).querySelector('[data-hook=\"swap-tick\"]'); if (t && t.checked) t.click(); return null;", pick["off"]); page.wait_for_timeout(400)
     press(page, '[data-hook="swap-apply"]', 800)

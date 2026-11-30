@@ -801,11 +801,6 @@ table.sd td { overflow: hidden; text-overflow: ellipsis; }
 .sd-ph .close { top: -6px; right: -8px; }
 .sd-sub { color: var(--ink-2); font-size: var(--type-13); margin-bottom: 4px; }
 .sd-sub a { color: var(--muted); text-decoration: none; }
-.sd-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); margin-bottom: 14px; }
-.sd-stat { background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--corner-8); padding: var(--space-8) var(--space-8); display: grid; gap: 1px; }
-.sd-stat small { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.sd-stat b { font: 700 var(--type-18)/1.1 var(--display); font-variant-numeric: tabular-nums; }
-.sd-stat span { font-size: var(--type-11); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sd-panel .dlg-hint { color: var(--muted); font-size: var(--type-13); margin-top: 8px; }
 .sd-panel .sd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sd-panel .sd-evidence { font-size: var(--type-13); color: var(--ink-2); margin: 8px 0; }
@@ -816,15 +811,10 @@ table.sd td { overflow: hidden; text-overflow: ellipsis; }
 .sd-pl { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: var(--space-8); align-items: baseline; text-align: left; border: 1px solid var(--line-soft); background: var(--surface); border-radius: var(--corner-8); padding: var(--space-4) var(--space-8); font-size: var(--type-13); }
 .sd-pl:hover { border-color: var(--ink-2); }
 .sd-plrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: stretch; }
-/* N2: a planting's own source beside its row (Seed | Bought in), and the line of a variety counted two ways */
-.sd-plrow.from > .sd-pl { grid-row: 1; grid-column: 1; }
-.sd-plrow.from > .sd-sowbtn { grid-row: 1; grid-column: 2; }
-.sd-plrow.from .sd-from { grid-row: 2; grid-column: 1 / -1; justify-self: start; margin-bottom: 4px; }
-.sd-plrow.from > .sd-fromnote { grid-row: 3; grid-column: 1 / -1; margin: 0 0 var(--space-4); font-size: var(--type-11); color: var(--muted); }
+/* N2: the line of a variety counted two ways; a day's Seed | Plugs on a variety's card is with the card's block below */
 .sd-from { height: var(--control-in); }
 .sd-from button { padding: 0 var(--space-8); font-size: var(--type-11); white-space: nowrap; }
 .sd-from button:disabled { opacity: 0.5; }
-.sd-planhead { display: flex; align-items: center; gap: var(--space-8); }
 .sd-buy .sd-grid { margin-top: 4px; }
 tr.sd-alt td { border-top: 0; padding-top: 0; }
 .sd-altname { padding-left: 42px; }
@@ -859,8 +849,6 @@ td.sd-size.soft { color: var(--muted); }
 .sd-sizerow.head { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .sd-sizerow small { display: block; color: var(--muted); font-size: var(--type-11); font-weight: 400; }
 .sd-unitword { display: block; line-height: 1.05; font-size: var(--type-11); }
-button.sd-stat.jump { text-align: left; font: inherit; color: inherit; cursor: pointer; }
-button.sd-stat.jump:hover { border-color: var(--ink-2); }
 .sd-sizerow.on { background: color-mix(in srgb, var(--good) 13%, transparent); font-weight: 600; }
 .sd-sizerow.soft { color: var(--muted); }
 .sd-sizesay { margin: 0 0 6px; font-size: var(--type-13); color: var(--ink-2); }
@@ -903,6 +891,147 @@ button.sd-stat.jump:hover { border-color: var(--ink-2); }
 .sd-strayrow .btn { grid-column: 1 / -1; justify-self: start; margin: var(--space-4) 0 0; }
 .sd-odd { grid-column: 1 / -1; margin: 0; font-size: var(--type-13); color: var(--ink-2); }
 .sd-oddbox { grid-column: 1 / -1; display: grid; gap: var(--space-4); justify-items: start; border-left: 2px solid var(--warn); padding: 2px 0 2px var(--space-8); margin: 0 0 4px; }
+
+/* ── a variety's card on Seeds (DESIGN.md, rule 2; js/seedcard.js) ──
+   The panel's column becomes the page's ground and the card rests on it: corner 20, the soft shadow, no border. The head, a
+   line of figures for each thing bought with its meter, the one tinted answer, then rows that open in place. */
+.sd-panel.has-card { background: var(--paper); padding: var(--space-12) var(--space-12) var(--space-24); }
+.sc { display: grid; gap: var(--space-16); padding: var(--space-16) var(--space-16) var(--space-4); color: var(--ink-2); font-size: var(--type-13); }
+.sc .card-head { align-items: start; }
+.sc .card-head > .thumb { width: 40px; height: 40px; }
+.sc .card-title h2 { line-height: 1.05; }
+.sc .card-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc .card-sub .link { font-weight: 400; font-size: inherit; color: var(--ink-2); }
+.sc .card-said { display: flex; align-items: center; gap: var(--space-8); }
+.sc .card-said span { flex: 1; }
+.sc .btn.small, .sc .seg { min-height: var(--control-in); }
+.sc .seg button { min-height: calc(var(--control-in) - 2px); }
+/* the figures: 24, ink and bold, a grey label of 13 under each; a meter under each line */
+.sc-figs { display: grid; gap: var(--space-12); }
+.sc-line { display: grid; gap: var(--space-8); }
+.sc-figrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
+.sc-fig { display: grid; gap: 2px; min-width: 0; }
+.sc-fig b { font: 700 var(--type-24)/1 var(--body); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.sc-fig span { font-size: var(--type-13); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the meter: what is on hand in ink, what is on order in a lighter ink, on the neutral track */
+.sc-meter { display: flex; height: 6px; border-radius: var(--corner-pill); background: var(--line-soft); overflow: hidden; }
+.sc-meter i { display: block; height: 100%; }
+.sc-meter .sc-hand { background: var(--ink); }
+.sc-meter .sc-order { background: color-mix(in srgb, var(--ink) 38%, var(--line-soft)); }
+/* the answer: the card's one tinted block (DESIGN.md, its stated exception): amber when short, green when covered */
+.sc-answer { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); border-radius: var(--corner-12); background: color-mix(in srgb, var(--good) 11%, var(--raised)); }
+.sc-answer[data-state="short"] { background: var(--warn-soft); }
+.sc-answer-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.sc-answer-text b { font-size: var(--type-15); font-weight: 700; color: var(--ink); text-wrap: balance; }
+.sc-answer-text span { font-size: var(--type-13); color: var(--ink-2); }
+.sc-answer .btn { flex: none; }
+/* rows that open in place: a name of 15 over its figures in 13, shown while closed */
+.sc-rows { display: grid; margin: 0 calc(-1 * var(--space-16)); }
+.sc-row { border-top: 1px solid var(--line-soft); }
+.sc-row-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-12) var(--space-16); border: 0; background: none; text-align: left; color: var(--ink); }
+.sc-row-head:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.sc-row:last-child .sc-row-head { border-radius: 0 0 var(--corner-20) var(--corner-20); }
+.sc-row-text { display: grid; min-width: 0; }
+.sc-row-name { font-size: var(--type-15); font-weight: 600; }
+.sc-row-figs { font-size: var(--type-13); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-row-head > i { font-style: normal; font-size: var(--type-18); color: var(--muted); transition: transform var(--speed-press) var(--ease); }
+.sc-row.open .sc-row-head > i { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .sc-row-head > i { transition: none; } }
+.sc-row-body { display: grid; gap: var(--space-8); padding: 0 var(--space-16) var(--space-16); }
+.sc-row-body > .btn, .sc-row-body > .link { justify-self: start; }
+.sc-note { margin: 0; font-size: var(--type-13); color: var(--muted); }
+.sc-acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-8); }
+/* how a thing stands: a dot and a word */
+.sc-word { display: inline-flex; align-items: center; gap: var(--space-4); white-space: nowrap; font-weight: 600; color: var(--ink-2); }
+.sc-word::before { content: ''; width: 6px; height: 6px; border-radius: var(--corner-pill); background: var(--muted); flex: none; }
+.sc-word[data-kind="good"]::before { background: var(--good); }
+.sc-word[data-kind="warn"]::before { background: var(--warn); }
+.sc-word[data-kind="warn"] { color: var(--warn); }
+/* Seed lots: a sub-row a lot (13), the amount in ink */
+.sc-sub { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-12); width: 100%; min-height: var(--control-in); padding: var(--space-4) var(--space-8); margin: 0 calc(-1 * var(--space-8)); width: calc(100% + 2 * var(--space-8)); border: 0; border-radius: var(--corner-8); background: none; text-align: left; font-size: var(--type-13); color: var(--ink-2); }
+.sc-sub:hover, .sc-sub[aria-expanded="true"] { background: var(--surface); }
+.sc-sub-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-amt { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sc .sd-lot { margin: 0 0 var(--space-4); }
+/* the vendor's sizes and who plants are bought from, drawn by js/seeds.js, in the card's type: no mono capitals, boxes of 28 */
+.sc .sd-h { margin: var(--space-8) 0 var(--space-4); font: 600 var(--type-13) var(--body); text-transform: none; letter-spacing: 0; color: var(--ink); }
+.sc .sd-sizerow.head { font: 400 var(--type-11) var(--body); text-transform: none; letter-spacing: 0; }
+.sc .sd-sizetable { border-radius: var(--corner-12); margin-bottom: 0; }
+.sc .dlg-hint, .sc .sd-sizesay { margin: var(--space-4) 0 0; font-size: var(--type-13); color: var(--muted); }
+.sc .sd-buy .sd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
+.sc .sd-buy .fld { display: grid; gap: var(--space-4); min-width: 0; }
+.sc .sd-buy .fld > span { font: 400 var(--type-11) var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); }
+.sc .sd-buy .fld input { width: 100%; height: var(--control-in); padding: 0 var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); font: 600 var(--type-13) var(--body); color: var(--ink); }
+/* adding a lot: supplier, year, amount, where it is; Cancel and Add */
+.sc-lotform { display: grid; grid-template-columns: minmax(0, 1fr) 72px 96px; gap: var(--space-8); padding: var(--space-12); border-radius: var(--corner-12); background: var(--surface); }
+.sc-box { display: grid; gap: var(--space-4); min-width: 0; }
+.sc-box > span { font-size: var(--type-11); color: var(--muted); }
+.sc-box input, .sc-dl input, .sc-dl select, .sc-dl textarea { width: 100%; min-width: 0; height: var(--control-in); padding: 0 var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); font: 600 var(--type-13) var(--body); color: var(--ink); }
+.sc-box input[type="number"] { text-align: right; }
+.sc-lotform .seg { grid-column: 1 / -1; justify-self: start; }
+.sc-lotform .seg button { flex: none; padding: 0 var(--space-12); white-space: nowrap; }
+.sc-lotform .sc-acts { grid-column: 1 / -1; }
+.sc-say { grid-column: 1 / -1; margin: 0; font-size: var(--type-13); color: var(--bad); }
+.sc-say:empty { display: none; }
+/* Sowings and plugs: one row a day; line 1 the day and its switch, line 2 the place, the amount and how it is covered */
+.sc-days { display: grid; }
+.sc-day { border-top: 1px solid var(--line-soft); padding: var(--space-8) 0; }
+.sc-day:first-child { border-top: 0; padding-top: 0; }
+.sc-day-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); }
+.sc-day-name { display: grid; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; text-align: left; color: var(--ink); font-size: var(--type-13); }
+.sc-day-name > b { font-weight: 600; }
+.sc-day-name:hover > b { text-decoration: underline; text-underline-offset: 2px; }
+.sc-day-detail { display: flex; align-items: center; gap: var(--space-8); min-width: 0; color: var(--muted); font-size: var(--type-13); }
+.sc-day-detail > span:not(.sc-word) { white-space: nowrap; }
+/* the place on a line of its own, whole: a long name wraps, it is never cut */
+.sc-day-place { display: block; min-width: 0; color: var(--muted); font-size: var(--type-13); white-space: normal; overflow-wrap: anywhere; }
+.sc .sc-from { min-height: var(--control-in); }
+.sc .sc-from button { min-height: calc(var(--control-in) - 2px); padding: 0 var(--space-8); font-size: var(--type-11); }
+.sc-day .sc-note { margin-top: var(--space-4); }
+/* a planting of an opened day: its row, its button, then its own switch on the line under them, and the kept line under that */
+.sc .sd-plrow.from { grid-template-columns: minmax(0, 1fr) auto auto; }
+.sc .sd-plrow.from > .sd-pl { grid-row: 1; grid-column: 1; }
+.sc .sd-plrow.from > .sd-sowbtn { grid-row: 1; grid-column: 2; }
+/* its own switch at the right of its row, in the column of the days' switches above it */
+.sc .sd-plrow.from > .sc-from { grid-row: 1; grid-column: 3; align-self: center; }
+.sc .sd-plrow.from > .sc-note { grid-row: 2; grid-column: 1 / -1; margin: 0 0 var(--space-4); }
+/* the narrower column (the panel is 340 there): the switch drops under its planting, at the right */
+@media (max-width: 1360px) {
+  .sc .sd-plrow.from { grid-template-columns: minmax(0, 1fr) auto; }
+  .sc .sd-plrow.from > .sc-from { grid-row: 2; grid-column: 1 / -1; justify-self: end; margin-bottom: var(--space-4); }
+  .sc .sd-plrow.from > .sc-note { grid-row: 3; }
+}
+/* a planting's place, whole: it wraps rather than being cut */
+.sc .sd-pl .sc-pl-place { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* in the card's column a planting's row is two lines: its day and its place, then its harvest under the place */
+.sc .sd-pl { grid-template-columns: 52px minmax(0, 1fr); row-gap: 0; align-items: baseline; }
+.sc .sd-pl small { grid-column: 2; }
+.sc .sd-plrow { align-items: center; }
+/* plantings with no day to sow or go out: a last group under the days */
+.sc-also { display: grid; gap: var(--space-4); padding-top: var(--space-8); border-top: 1px solid var(--line-soft); }
+.sc-also-head { margin: 0; font-size: var(--type-13); font-weight: 600; color: var(--ink); }
+.sc-day .sd-pls { margin-top: var(--space-8); }
+.sc-days-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding-top: var(--space-4); }
+/* Details: the variety's own figures in ink and bold, those it follows in grey */
+.sc-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-16); margin: 0; font-size: var(--type-13); }
+.sc-dl dt { color: var(--muted); }
+.sc-dl dd { margin: 0; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.sc-dl dd b { color: var(--ink); font-weight: 700; }
+.sc-dl textarea { height: auto; padding: var(--space-4) var(--space-8); font-weight: 400; }
+.sc-dl dd small { display: block; color: var(--muted); font-size: var(--type-11); }
+.sc-edit .sd-review { display: grid; gap: var(--space-8); }
+.sc-edit .sd-review h3 { margin: var(--space-8) 0 0; font: 600 var(--type-13) var(--body); text-transform: none; letter-spacing: 0; color: var(--ink); }
+.sc-edit .sd-review h3:first-child { margin-top: 0; }
+.sc-edit .sd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
+.sc-edit .fld { display: grid; gap: var(--space-4); min-width: 0; }
+.sc-edit .fld > span { font: 400 var(--type-11) var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); }
+.sc-edit .fld small { font-size: var(--type-11); color: var(--muted); }
+.sc-edit .fld input, .sc-edit .fld select, .sc-edit .fld textarea { width: 100%; min-width: 0; height: var(--control-in); padding: 0 var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); font: 600 var(--type-13) var(--body); color: var(--ink); }
+.sc-edit .fld textarea { height: auto; padding: var(--space-4) var(--space-8); font-weight: 400; }
+.sc-edit .span2 { grid-column: 1 / -1; }
+.sc-edit .sd-evidence:empty { display: none; }
+.sc-edit .sc-acts { position: sticky; bottom: 0; padding: var(--space-8) 0; background: var(--raised); }
+.sc-edit .sd-plan { font-size: var(--type-13); color: var(--ink-2); }
 
 /* ── Trays: weekly demand, the sowing it asks for, and the heated bench room it shares ── */
 :root { --tr-live: #2a78d6; --tr-tray: #1baf7a; --tr-rockwool: #eda100; --tr-pot: #e87ba4; --tr-crate: #6250d6; }

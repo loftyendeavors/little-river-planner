@@ -51,7 +51,7 @@ NODE = [
  ("a sown planting is said to be sown on the day of other work", SW, "const days = IN_KINDS.map(k => SL.doneDate(p, k)).filter(Boolean).sort();", "const days = ['amend', ...IN_KINDS].map(k => SL.doneDate(p, k)).filter(Boolean).sort().reverse();"),
 ]
 PAGE = [
- ("the way in is not there", SD, "can = !!W && n > 0 && W.choices(App.state.engine, v.id).length > 0;", "can = false;"),
+ ("the way in is not there", SD, "swapCan: !!W && n > 0 && W.choices(App.state.engine, v.id).length > 0,", "swapCan: false,"),
  ("the varieties to pick from are shown without their photographs", SW, "        photo(v),\n", "        null,\n"),
  ("picking a variety writes the swap at once", SW, "onchange: () => { state.to = v.id; state.ticked = null; draw(); }", "onchange: () => { state.to = v.id; state.ticked = null; swap(from.id, v.id, null); draw(); }"),
  ("a tick taken off is ignored", SW, "if (e.target.checked) set.add(r.id); else set.delete(r.id);", "if (e.target.checked) set.add(r.id);"),
