@@ -2637,6 +2637,43 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .sn .yc-item small { max-width: none; min-width: 0; text-align: right; }
 @media (max-width: 1400px) { .sn-cols { grid-template-columns: minmax(0, 1fr); } }
 
+/* ── Find (js/find.js): rule 2's card, smaller, as a menu and a hint are. Floating, the strong shadow, corner 20; the parts inside
+   on 12; the design's one row; orange only for the row in hand. The backdrop is clear: no blur, no glass, no coloured panel. ── */
+.find-btn { border-radius: var(--corner-pill); color: var(--ink-2); }
+.find-btn svg, .find-lens svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.find-btn[aria-expanded="true"] { border-color: var(--ink-2); color: var(--ink); }
+body.phone .find-btn { display: none; }
+dialog.find { position: fixed; inset: 12vh 0 auto; margin: 0 auto; width: min(640px, calc(100vw - 32px)); max-height: 76vh; padding: 0; border: 0; color: var(--ink); overflow: hidden; display: none; flex-direction: column; }
+dialog.find[open] { display: flex; animation: find-in var(--speed-move) var(--ease); }
+dialog.find::backdrop { background: transparent; }
+@keyframes find-in { from { opacity: 0; transform: translateY(-8px) scale(0.99); } }
+@media (prefers-reduced-motion: reduce) { dialog.find[open] { animation: none; } }
+.find-head { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-16) var(--space-16) var(--space-12); border-bottom: 1px solid var(--line-soft); }
+.find-lens { display: grid; place-items: center; color: var(--muted); }
+.find-lens svg { width: 18px; height: 18px; }
+.find-box { flex: 1; min-width: 0; height: var(--control); padding: 0; border: 0; outline: none; background: none; font: 400 var(--type-18) var(--body); color: var(--ink); }
+.find-box::placeholder { color: var(--muted); }
+.find kbd { display: inline-grid; place-items: center; min-width: 20px; padding: 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--corner-4); background: var(--surface); font: 600 var(--type-11)/18px var(--mono); color: var(--muted); }
+.find-list { overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4) var(--space-8) var(--space-8); scroll-padding-block: var(--space-32) var(--space-8); }
+.find-group-name { position: sticky; top: 0; z-index: 1; padding: var(--space-12) var(--space-8) var(--space-4); background: var(--raised); font: 600 var(--type-11) var(--body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.find .find-row { padding: var(--space-8); border-radius: var(--corner-12); cursor: pointer; }
+.find .find-row.on { background: color-mix(in srgb, var(--flag) 9%, var(--raised)); box-shadow: inset 3px 0 0 var(--flag); }
+.find .find-row.on .row-word { color: var(--flag-deep); }
+.find .row-word { font-weight: 400; color: var(--muted); }
+.find-text { min-width: 0; }
+.find .row-name, .find .row-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find .row-name { display: block; }
+.find .find-pic { border-radius: var(--corner-12); }
+.find .find-tile { background: var(--paper); box-shadow: none; color: var(--ink-2); }
+.find .find-tile span { font: 600 var(--type-15) / 1 var(--body); color: var(--ink-2); }
+.find .find-tile.find-bed span { font: 600 var(--type-13) / 1 var(--mono); }
+.find .find-glyph svg { width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.find-more { padding: var(--space-4) var(--space-8) var(--space-8) 60px; font-size: var(--type-13); color: var(--muted); }
+.find-none { padding: var(--space-24) var(--space-16); font-size: var(--type-15); color: var(--ink-2); text-align: center; }
+.find-foot { display: flex; gap: var(--space-16); padding: var(--space-8) var(--space-16); border-top: 1px solid var(--line-soft); font-size: var(--type-11); color: var(--muted); }
+.find-foot span { display: inline-flex; align-items: center; gap: var(--space-4); }
+.find-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* ───────────────────────────── Parts, made once (DESIGN.md) ─────────────────────────────
    One card, one row, two ticks, one switch, three buttons, one filter pill, one menu, one hint and its "?", one sheet and
    its foot. They were first drawn for Tasks. Each is given here once, and the names a page already uses for the same part

@@ -71,6 +71,7 @@ for part in ${@:-node build app1 app2 app3 app4 new off site1 site2 site3 site4 
       early-young \
       tlpick \
       openings \
+      find \
       e2d \
       n1 \
       messages \
