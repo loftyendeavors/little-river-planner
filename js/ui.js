@@ -40,6 +40,44 @@
   const span = (a, b) => `${day(a)} – ${day(b)}`;
   const num = (n, digits = 0) => n == null || Number.isNaN(+n) ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: digits });
   const feet = n => `${num(n, 1)} ft`;
+  /**
+   * A date field whose date is taken when the grower has finished with it. A browser says `change` after every key that leaves
+   * a whole date in the field, so a view that draws itself again on `change` took the field away in the middle of a date being
+   * typed, and the keys after the first went nowhere. Picked from the calendar: taken at once, as before. Typed (or stepped with
+   * the arrow keys): taken when the eighth digit is in (a whole date typed through), on Enter, on leaving the field, or when the
+   * pointer moves off the field, which is before any press on a button that the redrawing would have swallowed.
+   * `take(value)` is called with the field's value as text. Where taking it draws the view again and the field is replaced by
+   * one of the same id, the focus goes to that one (or, on leaving for another field that was replaced, to that field's).
+   */
+  let dateWaiting = null;   // the one field with a typed date not yet taken: { input, done }
+  function dateTyped(input, take) {
+    let typing = false, waiting = false, digits = 0;
+    const twin = el => (el && el.id && !document.contains(el) ? document.getElementById(el.id) : null);
+    const done = to => {
+      typing = false; digits = 0;
+      if (dateWaiting && dateWaiting.input === input) dateWaiting = null;
+      if (!waiting) return;
+      waiting = false;
+      const here = document.activeElement === input;
+      take(input.value);
+      const next = twin(to) || (here ? twin(input) : null);
+      if (next) next.focus();
+    };
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { done(); return; }
+      if (/^\d$/.test(e.key)) digits++;
+      if (e.key.length === 1 || e.key.startsWith('Arrow') || e.key === 'Backspace' || e.key === 'Delete') typing = true;
+    });
+    input.addEventListener('pointerdown', () => { typing = false; digits = 0; });   // a press on the field or its calendar: what follows is a pick, until a key says otherwise
+    input.addEventListener('change', () => {
+      if (!typing) { waiting = false; take(input.value); return; }
+      waiting = true; dateWaiting = { input, done };
+      if (digits >= 8) done();
+    });
+    input.addEventListener('blur', e => done(e.relatedTarget));
+    return input;
+  }
+  if (typeof document !== 'undefined') document.addEventListener('pointermove', e => { if (dateWaiting && e.target !== dateWaiting.input) dateWaiting.done(); }, true);
   /** ISO week number, the planning unit growers schedule by. */
   function isoWeek(d) {
     const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), dow = t.getUTCDay() || 7;
@@ -125,5 +163,5 @@
     return btn;
   }
 
-  root.LRFUI = { h, s, clear, add, day, dayLong, plainDays, span, num, feet, isoWeek, inkOn, toast, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { h, s, clear, add, day, dayLong, plainDays, span, num, feet, dateTyped, isoWeek, inkOn, toast, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
 })(window);
