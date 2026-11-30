@@ -280,7 +280,7 @@ with sync_playwright() as pw:
     page.evaluate("(() => { const h = document.querySelector('[data-hook=\"seed-card-row\"][data-row=\"days\"] [data-hook=\"seed-card-row-head\"]'); if (h) h.click(); })()"); page.wait_for_timeout(300)
     page.evaluate("(() => { const a = document.querySelector('[data-hook=\"seed-days-all\"]'); if (a) a.click(); })()"); page.wait_for_timeout(300)
     where = []
-    for key in page.evaluate("[...document.querySelectorAll('[data-hook=\"seed-day\"]')].map(d => d.dataset.day).slice(0, 6)"):
+    for key in page.evaluate("[...document.querySelectorAll('[data-hook=\"seed-day\"]')].map(d => d.dataset.day)"):
         page.evaluate("k => { const d = [...document.querySelectorAll('[data-hook=\"seed-day\"]')].find(x => x.dataset.day === k); const b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); }", key); page.wait_for_timeout(250)
         where += page.evaluate("[...document.querySelectorAll('#sdPanel [data-hook=\"seed-planting\"]')].map(b => { const em = b.querySelector('span em'), s = b.querySelector('span'); return { em: em && em.textContent, title: s.title, emShown: em && em.getBoundingClientRect().right <= b.getBoundingClientRect().right }; })")
     check('each planting in the variety’s panel shows its bed’s own number, ahead of the garden’s name', len(where) > 1 and all(w['em'] and w['emShown'] and w['title'].endswith(w['em'].split(' ')[-1]) for w in where), where[:3])

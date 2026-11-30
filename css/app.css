@@ -910,7 +910,15 @@ td.sd-size.soft { color: var(--muted); }
 .sc-day-detail > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sc .sc-from { min-height: var(--control-in); }
 .sc .sc-from button { min-height: calc(var(--control-in) - 2px); padding: 0 var(--space-8); font-size: var(--type-11); }
-.sc-day .sc-note { margin-top: var(--space-4); font-size: var(--type-11); }
+.sc-day .sc-note { margin-top: var(--space-4); }
+/* a planting of an opened day: its row, its button, then its own switch on the line under them, and the kept line under that */
+.sc .sd-plrow.from > .sd-pl { grid-row: 1; grid-column: 1; }
+.sc .sd-plrow.from > .sd-sowbtn { grid-row: 1; grid-column: 2; }
+.sc .sd-plrow.from > .sc-from { grid-row: 2; grid-column: 1 / -1; justify-self: start; margin-bottom: var(--space-4); }
+.sc .sd-plrow.from > .sc-note { grid-row: 3; grid-column: 1 / -1; margin: 0 0 var(--space-4); }
+/* plantings with no day to sow or go out: a last group under the days */
+.sc-also { display: grid; gap: var(--space-4); padding-top: var(--space-8); border-top: 1px solid var(--line-soft); }
+.sc-also-head { margin: 0; font-size: var(--type-13); font-weight: 600; color: var(--ink); }
 .sc-day .sd-pls { margin-top: var(--space-8); }
 .sc-days-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding-top: var(--space-4); }
 /* Details: the variety's own figures in ink and bold, those it follows in grey */

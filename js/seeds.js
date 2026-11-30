@@ -340,7 +340,13 @@
     form.addEventListener('input', refresh); form.addEventListener('change', refresh);
     refresh();
 
+    let saving = false;
     async function save() {
+      if (saving || d.closed) return;
+      saving = true;
+      try { await saveOnce(); } finally { saving = false; }
+    }
+    async function saveOnce() {
       try {
         const after = build();
         if (!eng.crop(after.cropId)) throw new Error('Choose the crop this variety belongs to.');
@@ -984,7 +990,7 @@
       sizes: () => sizesBox(v, crop, r),
       buy: () => buyBox(v, crop, r),
       editForm: close => {
-        const body = h('div.sc-edit', { dataset: { hook: 'seed-card-form' } }), status = h('p.dlg-status', { role: 'status', 'aria-live': 'polite' });
+        const body = h('div.sc-edit', { dataset: { hook: 'seed-card-form' }, onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.close(); } } }), status = h('p.dlg-status', { role: 'status', 'aria-live': 'polite' });
         const box = { el: body, body, card: true, closed: false, close() { if (box.closed) return; box.closed = true; close(); }, say(text, kind) { status.textContent = text || ''; status.dataset.kind = kind || ''; } };
         openVariety(v, null, box);
         return [body, status];

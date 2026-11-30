@@ -42,12 +42,12 @@ NODE = [
  ("the compact plan drops the lot", PI, "'buyFrom', 'buyLot',\n", "'buyFrom',\n"),
 ]
 PAGE = [
- ("the switch is not drawn", SC, "        sw.el),", "        null),"),
+ ("the switch is not drawn", SC, "      sw.el, sw.note),", "      null, sw.note),"),
  ("Seed on a planting writes bought in", SC, "after: kit.fromOf(plain) === to ? plain : { ...plain, startedFrom: to } });", "after: { ...plain, startedFrom: 'plant' } });"),
- ("the switch says the crop's word, not the planting's", SC, "const froms = choose.map(it => kit.fromOf(it.p))", "const froms = choose.map(it => kit.fromOf({ ...it.p, startedFrom: undefined }))"),
+ ("the switch says the crop's word, not the planting's", SC, "fixed = !!(s && s.sown), now = kit.fromOf(p), word", "fixed = !!(s && s.sown), now = kit.fromOf({ ...p, startedFrom: undefined }), word"),
  ("the switch reads the crop's word, not whether the planting is bought in", SD, "return eng.boughtInOf(q) ? 'plant' : eng.startedFrom(q) === 'plant' ? 'kept' : 'seed'; };", "return eng.startedFrom(q); };"),
  ("a planting kept as planned shows Seed pressed", SD, "eng.startedFrom(q) === 'plant' ? 'kept' : 'seed'; };", "eng.startedFrom(q) === 'plant' ? 'seed' : 'seed'; };"),
- ("a planting kept as planned has no line saying so", SC, "    if (now === 'kept') {", "    if (false) {"),
+ ("a planting kept as planned has no line saying so", SC, "const note = now === 'kept' ? h('p.sc-note', { dataset: { hook: 'planting-from-kept' } },", "const note = false ? h('p.sc-note', { dataset: { hook: 'planting-from-kept' } },"),
  ("the answer does not say the sowing that goes", SC, "${sows.length ? `, no sowing on ${day(sows[0])}` : ''}", ""),
  ("the \"?\" gives one term", SD, "const fromHelp = () => UI.help(null, null, FROM_WORDS,", "const fromHelp = () => UI.help(null, null, FROM_WORDS.slice(0, 1),"),
  ("the box shows the crop's supplier as the grower", SD, "const from = h('input', { type: 'text', maxLength: 120, value: v.buyFrom || '',", "const from = h('input', { type: 'text', maxLength: 120, value: v.supplier || '',"),

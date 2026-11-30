@@ -141,7 +141,7 @@ def run(pw):
     # ── Sowings and plugs: a row a day, in order, the next three, All N days ──
     open_variety(page, pick["short"]); toggle(page, "days", True)
     d = js(page, """const ds = hooks('seed-day'), keys = ds.map(x => x.dataset.day), all = hook('seed-days-all');
-      return { shown: ds.length, keys, sorted: keys.every((k, i) => i === 0 || keys[i - 1] <= k || k === 'undated'), all: all ? all.textContent : '', sw: ds.map(x => !!x.querySelector('[data-hook="planting-from"]')),
+      return { shown: ds.length, keys, sorted: keys.every((k, i) => i === 0 || keys[i - 1] <= k || k === 'undated'), all: all ? all.textContent : '', sw: ds.map(x => !!x.querySelector('[data-hook="day-from"]')),
         line: ds[0] ? ds[0].querySelector('[data-hook="seed-day-open"] b').textContent : '', word: ds[0] ? (ds[0].querySelector('[data-hook="seed-day-word"]') || {}).textContent : '', figs: (row('days').querySelector('[data-hook="seed-card-row-figs"]') || {}).textContent };""")
     n_days = int(re.search(r"(\d+) days?", d["figs"]).group(1)) if re.search(r"(\d+) days?", d["figs"] or "") else 0
     check("open, the next three days still to do stand in the order they are needed, each with its switch, the first reading its day and sow", d["shown"] == min(3, n_days) and d["sorted"] and all(d["sw"]) and re.match(r"^\w{3} \d+ · (sow|plant out)$", d["line"] or ""), d)
@@ -153,10 +153,10 @@ def run(pw):
     # ── Plugs on a seed day: every planting of that day bought in, one step, the card counts plugs; one Undo gives it back ──
     before = js(page, "return { plan: JSON.stringify(S.plan.plantings), key: A.contentKey(), undo: S.undo.length };")
     # the day sown from seed with the most plantings: the switch has to set each of them
-    target_day = js(page, "const s = hooks('planting-from').filter(x => x.dataset.from === 'seed').sort((a, b) => b.dataset.plantings.split(' ').length - a.dataset.plantings.split(' ').length)[0]; return s ? { day: s.closest('[data-hook=\"seed-day\"]').dataset.day, ids: s.dataset.plantings.split(' ') } : null;")
+    target_day = js(page, "const s = hooks('day-from').filter(x => x.dataset.from === 'seed').sort((a, b) => b.dataset.plantings.split(' ').length - a.dataset.plantings.split(' ').length)[0]; return s ? { day: s.closest('[data-hook=\"seed-day\"]').dataset.day, ids: s.dataset.plantings.split(' ') } : null;")
     check("a day of the short variety, with more than one planting, is sown from seed, with its switch at Seed", target_day and len(target_day["ids"]) > 1, target_day)
     if target_day:
-        js(page, "const s = hooks('planting-from').find(x => x.closest('[data-hook=\"seed-day\"]').dataset.day === arg); const b = s && s.querySelector('button[data-to=\"plant\"]'); if (b) b.click(); return null;", target_day["day"]); page.wait_for_timeout(900)
+        js(page, "const s = hooks('day-from').find(x => x.closest('[data-hook=\"seed-day\"]').dataset.day === arg); const b = s && s.querySelector('button[data-to=\"plant\"]'); if (b) b.click(); return null;", target_day["day"]); page.wait_for_timeout(900)
         after = js(page, """const ps = arg.ids.map(id => S.engine.planting(id)); return { bought: ps.every(p => S.engine.boughtInOf(p)), own: ps.map(p => p.startedFrom || ''), undo: S.undo.length, plugs: figs().needed2 || '', want: (rowsOf()[arg.v] || []).find(r => r.unit === 'plants'),
           toast: ($('toast') || {}).textContent || '' };""", {**target_day, "v": pick["short"]})
         check("Plugs on a seed day sets every planting of that day bought in, in one step, writing each planting's own word", after["bought"] and after["undo"] == before["undo"] + 1 and all(o == "plant" for o in after["own"]), after)
@@ -169,6 +169,56 @@ def run(pw):
     else:
         for n in ("Plugs on a seed day sets every planting of that day bought in, in one step, writing each planting's own word", "the card then counts plugs: a second line of plugs needed, the row's own", "the answer says it where it happened, with Undo", "one Undo gives the plan back exactly (its records compared)"): check(n, False)
     check("the rows that are open are kept by this browser, not in the plan", js(page, "return !!localStorage.getItem('lrf.seedCardRows') && A.contentKey() === arg;", pick["plan"]))
+
+    # ── one planting of a several-planting day, by its own switch: it alone is bought in (the only control that sets one planting) ──
+    if target_day:
+        js(page, "const d = hooks('seed-day').find(x => x.dataset.day === arg), b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return null;", target_day["day"]); page.wait_for_timeout(400)
+        one, others = target_day["ids"][0], target_day["ids"][1:]
+        was = js(page, "return arg.map(id => JSON.stringify(S.engine.planting(id)));", others)
+        js(page, "const s = hooks('planting-from').find(x => x.dataset.planting === arg); const b = s && s.querySelector('button[data-to=\"plant\"]'); if (b) b.click(); return null;", one); page.wait_for_timeout(900)
+        o = js(page, "return { bought: S.engine.boughtInOf(S.engine.planting(arg.one)), others: arg.others.map(id => JSON.stringify(S.engine.planting(id))), undo: S.undo.length, day: (hooks('day-from').find(x => x.dataset.day === arg.day) || { dataset: {} }).dataset.from };", {"one": one, "others": others, "day": target_day["day"]})
+        check("Plugs on one planting of a day with several sets that planting alone bought in, in one step; the others are as they were", o["bought"] and o["others"] == was and o["undo"] == before["undo"] + 1, {k: v for k, v in o.items() if k != "others"})
+        page.screenshot(path=str(shots / "one-planting.png"))
+        js(page, "A.undo(); return null;"); page.wait_for_timeout(700)
+    else:
+        check("Plugs on one planting of a day with several sets that planting alone bought in, in one step; the others are as they were", False)
+
+    # ── a planting with no day to sow (here a stand set in place, through the page's own step): still on the card, under the days ──
+    k3 = js(page, "return A.contentKey();")
+    stand = js(page, """const p = S.plan.plantings.find(p => p.varietyId === arg && !p.established); A.revise('In place', [{ before: p, after: { ...p, established: true } }]); return p.id;""", pick["short"]); page.wait_for_timeout(600)
+    # a stand holds its ground all season, so the page may ask first, as it does for any change that books ground twice: Apply
+    if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click(); page.wait_for_timeout(800)
+    open_variety(page, pick["short"]); toggle(page, "days", True)
+    al = js(page, "const g = hook('seed-also'), r = g && [...g.querySelectorAll('[data-hook=\"seed-planting\"]')].find(b => b.dataset.planting === arg); return { group: drawn(g), row: !!r, word: r ? r.parentElement.textContent : '' };", stand)
+    check("a planting with no day to sow, a stand in place, is still on the card: in the last group under the days, as the plan's list gave it", al["group"] and al["row"] and "in place" in al["word"], al)
+    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    if js(page, "return A.contentKey();") != k3: check("the stand made for the check is taken back", False)
+
+    # ── seed on hand, then on order, counted against the days in date order; "short from" names the first day short ──
+    k4 = js(page, "return A.contentKey();")
+    walk = js(page, """const r = SL.required(S.engine, { today: A.today() }).rows.find(x => x.variety && x.variety.id === arg && x.unit === 'seeds'), by = new Map();
+      for (const it of r.items) { const k = it.start ? E.d2s(it.start) : 'undated'; by.set(k, (by.get(k) || 0) + it.amount); }
+      const keys = [...by.keys()].sort(), need = keys.map(k => by.get(k)), hand = need[0] + Math.floor(need[1] / 2), order = Math.ceil(need[1] / 2) + need[2];
+      A.editStock('Part on hand, part on order', (lib, ctx) => SL.addLot(SL.addLot(lib, { key: 'v:' + arg, unit: 'seeds', quantity: hand, status: 'usable', year: 2026 }, ctx), { key: 'v:' + arg, unit: 'seeds', quantity: order, status: 'ordered', year: 2027 }, ctx));
+      let h = hand, o = order; const words = keys.map((k, i) => { const n = need[i], a = Math.min(h, n); h -= a; const b = Math.min(o, n - a); o -= b; const s = n - a - b; return s > 0 ? (s >= n ? 'short' : UI.num(s) + ' short') : b > 0 ? 'on order' : 'on hand'; });
+      const first = keys[words.findIndex(w => /short/.test(w))];
+      return { keys, words, first: first ? UI.day(E.s2d(first)) : null };""", pick["short"]); page.wait_for_timeout(600)
+    open_variety(page, pick["short"]); toggle(page, "days", True)
+    js(page, "const a = hook('seed-days-all'); if (a && /^All/.test(a.textContent)) a.click(); return null;"); page.wait_for_timeout(300)
+    seen = js(page, "return { words: hooks('seed-day').map(d => (d.querySelector('[data-hook=\"seed-day-word\"]') || {}).textContent), figs: (row('days').querySelector('[data-hook=\"seed-card-row-figs\"]') || {}).textContent };")
+    check("seed on hand is counted before seed on order, against the days in date order: each day says how it is covered", seen["words"] == walk["words"] and walk["words"][0] == "on hand" and "on order" in walk["words"], [seen["words"][:6], walk["words"][:6]])
+    check("“short from” names the first day that is short", walk["first"] and seen["figs"].endswith("short from " + walk["first"]), [seen["figs"], walk["first"]])
+    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    if js(page, "return A.contentKey();") != k4: check("the lots made for the check are taken back", False)
+
+    # ── the rows that were open come back after a reload ──
+    page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000); page.wait_for_timeout(800)
+    if backup and page.evaluate("LRFApp.isSample()"):
+        page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
+        if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
+        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
+    open_variety(page, pick["short"])
+    check("the rows that were open come back after a reload", is_open(page, "days") and not is_open(page, "lots"))
     toggle(page, "days", False)
 
     # ── seed and plugs ──
@@ -221,6 +271,20 @@ def run(pw):
     page.screenshot(path=str(shots / "lots.png"))
     js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
     check("one Undo takes the lot back", js(page, "return A.contentKey();") == k1["key"])
+    # one press, one step: a double press on Add adds one lot
+    press(page, '[data-hook="seeds-add-lot"]', 300)
+    page.fill('[data-hook="seed-lot-amount"]', "50"); u1 = js(page, "return S.undo.length;")
+    if page.locator('[data-hook="seed-lot-add"]').count(): page.dblclick('[data-hook="seed-lot-add"]'); page.wait_for_timeout(800)
+    dbl = js(page, "return { lots: (A.inventoryNow().lots || []).filter(l => !l.deleted).length, undo: S.undo.length };")
+    check("a double press on Add adds one lot, in one step", dbl["lots"] == k1["lots"] + 1 and dbl["undo"] == u1 + 1, [dbl, k1["lots"], u1])
+    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    # a lot in a unit the plan does not count: the closed row says what counts, and names the rest as not counted
+    js(page, "A.editStock('A lot by weight', (lib, ctx) => SL.addLot(lib, { key: 'v:' + arg, unit: 'g', quantity: 12, status: 'usable', year: 2026 }, ctx)); return null;", pick["short"]); page.wait_for_timeout(500)
+    open_variety(page, pick["short"])
+    odd = js(page, "return { figs: (row('lots').querySelector('[data-hook=\"seed-card-row-figs\"]') || {}).textContent, onhand: figs().onhand };")
+    check("a lot in a unit the plan does not count: the closed row reads none counted, and names it not counted", odd["figs"] == "None counted · 1 lot of 12 g not counted" and odd["onhand"] == "0", odd)
+    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    if js(page, "return A.contentKey();") != k1["key"]: check("the lots made for the check are taken back", False)
     toggle(page, "lots", False)
 
     # ── Details: the record, its own figures in ink, those it follows in grey; Edit, Save changes what the form's Save changes ──
