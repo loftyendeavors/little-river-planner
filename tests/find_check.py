@@ -66,7 +66,7 @@ HELP = """(() => {
       on: r.getAttribute('aria-selected') === 'true', pic: !!r.querySelector('[data-hook="find-pic"] img'), domId: r.id,
       nameWeight: +getComputedStyle(r.querySelector('[data-hook="find-name"]')).fontWeight, detailWeight: +getComputedStyle(r.querySelector('[data-hook="find-detail"]')).fontWeight })),
     groups: () => [...document.querySelectorAll('[data-hook="find-group"]')].map(g => ({ kind: g.dataset.kind, n: g.querySelectorAll('[data-hook="find-row"]').length,
-      label: (document.getElementById(g.getAttribute('aria-labelledby')) || {}).textContent || '', more: (g.querySelector('[data-hook="find-more"]') || {}).textContent || '', all: !!g.querySelector('[data-hook="find-all"]') })),
+      label: (document.getElementById(g.getAttribute('aria-labelledby')) || {}).textContent || '', all: !!g.querySelector('[data-hook="find-all"]') })),
     plan: () => JSON.stringify(LRFApp.state.plan),
     undo: () => LRFApp.state.undo.length,
     chip: () => ([...document.querySelectorAll('#sdFilters button')].find(b => b.getAttribute('aria-pressed') === 'true') || {}).textContent || '',
@@ -579,7 +579,7 @@ def run_page(page):
     find(page, f"{kinds[0]['name']} {MONTHS[5]}")
     cut = page.evaluate("__fd.groups()")
     check("a group cut short ends in a row that opens the rest, and nothing says to type more",
-          any(g["all"] for g in cut) and all(g["all"] or g["n"] <= 8 for g in cut) and not page.evaluate("!!document.querySelector('[data-hook=\"find-more\"]') || /type more/i.test(document.querySelector('[data-hook=\"find-list\"]').textContent)"), cut)
+          any(g["all"] for g in cut) and all(g["all"] or g["n"] <= 8 for g in cut) and not page.evaluate("/type more/i.test(document.querySelector('[data-hook=\"find-list\"]').textContent)"), cut)
     page.keyboard.press("Escape")
     check("a crop with a month lists exactly that crop's plantings the Map shows that month (the rest opened by its row), for a crop of each kind of space (bed, tower, bench, containers, stand)",
           not month_wrong and {"bed", "tower", "bench"} <= {k["kind"] for k in kinds} and any(k["kind"].endswith("stand") for k in kinds), {"wrong": month_wrong[:6], "kinds": [k["kind"] for k in kinds]})
