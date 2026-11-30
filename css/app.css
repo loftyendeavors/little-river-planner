@@ -804,8 +804,10 @@ table.sd td { overflow: hidden; text-overflow: ellipsis; }
 .sd-var:focus-visible { outline: 2px solid var(--ink-2); outline-offset: -2px; }
 .sd-from select { border: 1px solid transparent; background: transparent; border-radius: var(--corner-8); padding: var(--space-4) 0; font: 500 var(--type-13) var(--body); color: var(--ink-2); width: 100%; cursor: pointer; }
 .sd-from select:hover, .sd-from select:focus { border-color: var(--line); background: var(--raised); }
-/* a row reads as text at rest: the box's arrow is drawn while the row is under the pointer or holds focus */
-.sd-var:not(:hover):not(:focus-within) .sd-from select { appearance: none; }
+/* a row reads as text at rest: the box's arrow is drawn while the row is under the pointer or holds focus. The arrow is the
+   planner's own, in a room kept for it, so that the box is as wide either way and nothing moves under the pointer */
+.sd-var .sd-from select, #asTable .as-from { appearance: none; padding-right: var(--space-24); background-repeat: no-repeat; background-position: right 6px center; background-size: 10px 6px; }
+.sd-var:is(:hover, :focus-within) .sd-from select, #asTable tr:is(:hover, :focus-within) .as-from { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2346574e' stroke-width='1.5'/%3E%3C/svg%3E"); }
 .sd-from.sd-open select { color: var(--muted); font-style: italic; }
 .sd-from small { color: var(--muted); }
 .sd-need td { color: var(--ink-2); }
@@ -2015,7 +2017,6 @@ body > .work { grid-row: 4; }
 /* room for “Seeding in trays” (L3); beside the days-less box of direct seeding the box keeps to what that row shows, so the cell does not spill */
 .as-startbox:has(.as-less) .as-from { max-width: 118px; }
 .as-from:hover { border-color: var(--ink-2); }
-#asTable tr:not(:hover):not(:focus-within) .as-from { appearance: none; }   /* the same on the Assumptions list */
 .as-from:focus { outline: none; border-color: var(--flag); background: var(--raised); }
 .as-from.mine { background: var(--flag-soft); border-color: color-mix(in srgb, var(--flag) 55%, var(--line)); color: var(--ink); font-weight: 600; }
 .as-from.own { border-color: var(--line); color: var(--ink); }
@@ -2177,6 +2178,8 @@ body.phone .top .btn { font-size: var(--type-13); }   /* a control's own step: a
 body.phone .brand-name { display: none; }
 body.phone .brand { display: flex; }   /* only its mark is left: the columns the build's number stands in at narrow widths would hold the header's one line open */
 body.phone .save-state { display: inline-block; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; padding: var(--space-4) 0; }
+body.phone .save-menu { height: var(--control-phone); }   /* the one save control is pressed on a phone: 44 high, as the header's other buttons */
+body.phone .save-menu .save-state { display: flex; align-items: center; padding: 0 var(--space-4) 0 var(--space-8); }
 body.phone .top-actions { gap: var(--space-4); }
 body.phone .menu-pop { position: fixed; left: 8px; right: 8px; top: 52px; width: auto; max-height: calc(100vh - 64px); overflow: auto; }
 body.phone .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }

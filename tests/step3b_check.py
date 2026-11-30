@@ -20,6 +20,7 @@ The rules under test:
   - a label is never clipped and nothing spills out of its cell.
 """
 import functools, http.server, json, os, socketserver, sys, threading
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 target, shots = sys.argv[1], sys.argv[2]
@@ -81,6 +82,14 @@ with sync_playwright() as pw:
     page = ctx.new_page()
     if BACKUP:
         page.route('**/*', lambda r: r.continue_() if r.request.url.startswith('http://127.0.0.1') else r.abort())
+    # The app folder asks the network for its typefaces: they are given here from the repository's own files, the ones the built site
+    # serves, so that what this measures in pixels (a label clipped, a cell spilled) is measured in them on any machine (as in
+    # water_feed_check.py, #127). The built site serves them itself.
+    faces = Path(__file__).resolve().parent.parent
+    sheet = (faces / 'css/fonts.css').read_text().replace('url(../fonts/', 'url(https://fonts.gstatic.com/own/')
+    page.route('https://fonts.googleapis.com/**', lambda route: route.fulfill(status=200, content_type='text/css', body=sheet))
+    page.route('https://fonts.gstatic.com/own/*', lambda route: route.fulfill(status=200, content_type='font/woff2',
+               headers={'access-control-allow-origin': '*'}, body=(faces / 'fonts' / route.request.url.rsplit('/', 1)[1]).read_bytes()))
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     ev = page.evaluate

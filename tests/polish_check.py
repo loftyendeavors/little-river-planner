@@ -41,7 +41,7 @@ def own_faces(page):
                headers={"access-control-allow-origin": "*"}, body=(REPO / "fonts" / route.request.url.rsplit("/", 1)[1]).read_bytes()))
 
 PRE = "const A = LRFApp, S = A.state, $ = id => document.getElementById(id), vis = e => !!e && !!(e.offsetWidth || e.offsetHeight) && e.getClientRects().length > 0;"
-with sync_playwright() as pw:
+def run(pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     def open_page(width, height, day=(2027, 4, 5), water=False):
         ctx = browser.new_context(viewport={"width": width, "height": height})
@@ -57,6 +57,14 @@ with sync_playwright() as pw:
         page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent)", timeout=60000)
         page.evaluate("document.fonts.ready"); page.wait_for_timeout(600)
         return page
+    # ══ 13. the built site asks for no file it does not have (first, on a page of its own: it needs no plan to be opened) ══
+    ctx0 = browser.new_context(viewport={"width": 1280, "height": 720}); p0 = ctx0.new_page(); own_faces(p0)
+    p0.on("request", lambda r: asked.append(r.url))
+    p0.goto(url); p0.wait_for_function("window.LRFApp && LRFApp.state.ready"); p0.wait_for_timeout(1200); ctx0.close()
+    site = (target / "manifest.webmanifest").exists() and 'rel="manifest"' in (target / "index.html").read_text()
+    infos = [u for u in asked if u.endswith("/data/plan-info.json")]
+    check("13. the built site asks for no plan of its own (data/plan-info.json); the app folder, which carries one, still does", (not infos) if site else bool(infos), {"site": site, "asked": len(infos)})
+
     page = open_page(1280, 720)
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700))
@@ -137,7 +145,8 @@ with sync_playwright() as pw:
     act = js("const b = document.querySelector('#saveSaid [data-hook=\"save-act\"]'); return { said: $('saveSaid').innerText, act: b ? b.textContent : null };")
     check("4. the menu says it first, with Retry", act["said"].startswith("Save failed") and act["act"] == "Retry", act)
     js("Storage.prototype.setItem = window.__set; return 1;")
-    page.click("#saveSaid [data-hook='save-act']")
+    if page.locator("#saveSaid [data-hook='save-act']").count(): page.click("#saveSaid [data-hook='save-act']")
+    else: js("A.retrySave(); return 1;")   # a fault should fail its own line, not stop the check here
     page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=15000)
     check("4. Retry saves, and the control says Saved again", js("return $('saveState').innerText.trim();") == "Saved")
     js("A.undo(); return 1;"); page.wait_for_timeout(400)
@@ -194,12 +203,15 @@ with sync_playwright() as pw:
     # ══ 8. a row reads as text at rest ══
     view("seeds"); page.mouse.move(2, 715)
     row = page.locator("#sdBody .sd-var").filter(has=page.locator(".sd-from select")).first
-    at_rest = row.locator(".sd-from select").evaluate("e => getComputedStyle(e).appearance")
+    LOOK = "e => ({ arrow: getComputedStyle(e).backgroundImage !== 'none', native: getComputedStyle(e).appearance !== 'none', w: Math.round(e.getBoundingClientRect().width * 10) / 10 })"
+    at_rest = row.locator(".sd-from select").evaluate(LOOK)
     row.hover(position={"x": 60, "y": 10}); page.wait_for_timeout(150)
-    under = row.locator(".sd-from select").evaluate("e => getComputedStyle(e).appearance")
+    under = row.locator(".sd-from select").evaluate(LOOK)
     view("assume"); page.mouse.move(2, 715)
-    as_rest = js("const s = document.querySelector('#asTable .as-from'); return s ? getComputedStyle(s).appearance : null;")
-    check("8. Seeds and Assumptions draw a box's arrow only on the row under the pointer or in focus", at_rest == "none" and under != "none" and as_rest == "none", [at_rest, under, as_rest])
+    sel = page.locator("#asTable .as-from").first
+    as_rest = sel.evaluate(LOOK); sel.hover(); page.wait_for_timeout(150); as_under = sel.evaluate(LOOK); page.mouse.move(2, 715)
+    check("8. Seeds and Assumptions draw a box's arrow only on the row under the pointer or in focus, and the box is as wide either way",
+          not at_rest["arrow"] and not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and not as_rest["arrow"] and not as_rest["native"] and as_under["arrow"] and as_under["w"] == as_rest["w"], [at_rest, under, as_rest, as_under])
 
     # ══ 11. Successions opens on no crop, and asks for one ══
     js("LRFSuccessions.state.UI.planning = true; LRFSuccessions.state.D.fresh = true; A.setView('succession'); return 1;"); page.wait_for_timeout(800)
@@ -252,9 +264,7 @@ with sync_playwright() as pw:
     check("9. in a draft a sowing with no bed is said in its place among the rows, by its number", bool(order) and order["ns"] == sorted(order["ns"]), order)
     page.close()
 
-    # ══ 13. the built site asks for no file it does not have ══
-    site = (target / "manifest.webmanifest").exists() and 'rel="manifest"' in (target / "index.html").read_text()
-    infos = [u for u in asked if u.endswith("/data/plan-info.json")]
-    check("13. the built site asks for no plan of its own (data/plan-info.json); the app folder, which carries one, still does", (not infos) if site else bool(infos), {"site": site, "asked": len(infos)})
-
+with sync_playwright() as pw:
+    try: run(pw)
+    except Exception as e: errors.append(repr(e)[:400]); check("the check ran to its end", False, repr(e)[:400])
 finish()
