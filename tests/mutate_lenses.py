@@ -1,0 +1,133 @@
+"""Deliberate faults of the map's lenses and the year: each is put into a copy of the app, and the line written for it has to fail.
+
+  python3 -I mutate_lenses.py <app> <work> <tests> list | page [words…]
+
+page: the map in a real browser (map_lenses_check.py), at 1707 wide. A fault names the first words of the line that has to catch it.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+app, work, tests = map(Path, sys.argv[1:4])
+mode, *terms = sys.argv[4:]
+faults = {
+    "page": [
+        ("the map's total counts the shared benches it does not draw", "maplens.js",
+         "const list = [...spaces.values()], onMap = list.reduce((n, x) => n + x.revenue, 0);", "const list = [...spaces.values()], onMap = all;",
+         "Revenue: the spaces add up"),
+        ("revenue per bed-foot is worked out over the bed's width", "maplens.js",
+         "spaces.set(b.id, { bed: b, soil, cap, revenue, per: cap > 0 ? revenue / cap : 0,", "spaces.set(b.id, { bed: b, soil, cap, revenue, per: cap > 0 ? revenue / (soil ? +b.w || 1 : cap) : 0,",
+         "Revenue: a bed's card says its revenue"),
+        ("a bed's figure is never written on it", "map.js",
+         "show = layers.labels && !!lensText && across >= 12", "show = false && !!lensText && across >= 12",
+         "Revenue: close up, a bed has"),
+        ("ground for personal use says no revenue over a planting for sale in it", "maplens.js",
+         "      if (!(x.revenue > 0) && x.planted) {", "      if (x.use.personal) return 'Grown for personal use · no revenue';\n      if (!(x.revenue > 0) && x.planted) {",
+         "Revenue: a planting for sale in ground for the house"),
+        ("the year's key leaves out the scale of towers and containers", "maplens.js",
+         "places ? scale('rev', top.place, dollars, `per ${placesSaid(fig)} in the month`) : null,", "null,",
+         "the year in Revenue: its key"),
+        ("the key counts every bench and tower per site", "maplens.js",
+         "return words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}` : words[0] || 'place';", "return 'site';",
+         "Revenue: the key's second scale names"),
+        ("Escape in the year also lets go of what is picked", "maplens.js",
+         "e.preventDefault(); e.stopImmediatePropagation(); closeYear(); } }, true);", "e.preventDefault(); closeYear(); } });",
+         "Escape closes the year and keeps"),
+        ("a month's Grown for is the season's, not the crop's standing then", "maplens.js",
+         "}[month ? month.grown : x.grown];", "}[x.grown];",
+         "the year in Grown for: each month"),
+        ("the hover hint says another figure than the card", "maplens.js",
+         "h('i.lens-swatch', { style: { background: look(eng, b).fill } }), h('b', lead),", "h('i.lens-swatch', { style: { background: look(eng, b).fill } }), h('b', lead.split(' ')[0]),",
+         "Revenue: the hover hint and the side panel"),
+        ("a month's revenue takes in the first day of the next", "maplens.js",
+         "i1 = m.index(new Date(year, k + 1, 0)), spaces = new Map();", "i1 = m.index(new Date(year, k + 1, 1)), spaces = new Map();",
+         "the year in Revenue: each month says"),
+        ("the year's best month is the one most planted", "maplens.js",
+         "best = list.reduce((a, mo) => (mo.revenue > a.revenue ? mo : a), list[0]);", "best = list.reduce((a, mo) => (mo.planted > a.planted ? mo : a), list[0]);",
+         "the year in Revenue: its head says"),
+        ("the year stays over the window when Loose ends is pressed", "maplens.js",
+         "document.addEventListener('pointerdown', e => { if (year && !year.contains(e.target)", "document.addEventListener('pointerdown', e => { if (false && year && !year.contains(e.target)",
+         "Loose ends, pressed while the year is open"),
+        ("ground for personal use is not said to earn nothing", "maplens.js",
+         "if (x.grown === 'personal') return 'Grown for personal use · no revenue';", "if (false) return 'Grown for personal use · no revenue';",
+         "Revenue: a bed marked for personal use"),
+        ("a space with plantings counts as in use all season", "maplens.js",
+         "if (eng.cropsAt(b.id, d).length) held++;", "if (eng.plantingsIn(b.id).length) held++;",
+         "In use: a bed's share of the season"),
+        ("the season is counted a day long, so full ground never reads 100%", "maplens.js",
+         "share: held / season.days, use,", "share: held / (season.days + 1), use,",
+         "In use: a bed planted all season"),
+        ("the lens is not kept for the browser", "maplens.js",
+         "try { root.localStorage.setItem(KEY, lens); }", "try { root.localStorage.removeItem(KEY); }",
+         "the lens is kept across a reload"),
+        ("the lens is written into the plan", "maplens.js",
+         "    lens = key;\n", "    lens = key; App.state.plan.settings.mapLens = key;\n",
+         "the lens is kept across a reload"),
+        ("the lens's colours stay while a planting is carried", "app.css",
+         "body:not(.armed):not([data-layout]) #map.lens-on:not(.dropping) .bed.lensed .bed-fill {", "body:not(.armed):not([data-layout]) #map.lens-on .bed.lensed .bed-fill {",
+         "in a lens a planting is dragged"),
+        ("Edit layout draws the ground in the lens's colours", "app.css",
+         "body:not(.armed):not([data-layout]) #map.lens-on:not(.dropping) .bed.lensed .bed-base {", "body:not(.armed) #map.lens-on:not(.dropping) .bed.lensed .bed-base {",
+         "Edit layout draws the ground"),
+        ("a month's map draws a space as planted whenever it is planted at all", "maplens.js",
+         "here = status.crops.length > 0,", "here = x.planted,",
+         "the year: a space empty on a month's 15th"),
+        ("a month counts the spaces planted on its first day, not its 15th", "maplens.js",
+         "const status = eng.bedStatus(x.bed, date),", "const status = eng.bedStatus(x.bed, new Date(year, k, 1)),",
+         "the year: a space empty on a month's 15th"),
+        ("a press on a month takes the map to the month before", "maplens.js",
+         "App.setDate(new Date(App.planYear(), k, 15));", "App.setDate(new Date(App.planYear(), k - 1, 15));",
+         "a press on a month closes the year"),
+        ("the year stands at the left of a wide window", "app.css",
+         "repeat(var(--year-cols), var(--year-w)); gap: var(--space-16); justify-content: center;", "repeat(var(--year-cols), var(--year-w)); gap: var(--space-16); justify-content: start;",
+         "the year fits the window"),
+    ],
+}
+if mode == "list":
+    print(json.dumps({k: len(v) for k, v in faults.items()}))
+    sys.exit()
+
+selected = [f for f in faults[mode] if not terms or any(t.lower() in f[0] for t in terms)]
+selected = selected[int(os.environ.get("FROM", 0)):int(os.environ.get("TO", len(selected)))]
+missed, broken, caught = [], [], []
+work.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(dir=work) as tmp:
+    copy = Path(tmp) / "app"
+    shutil.copytree(app, copy)
+    check = tests / "map_lenses_check.py"
+    command = ["python3", "-I", str(check), str(copy), str(Path(tmp) / "shots")]
+    env = {**os.environ, "WIDTHS": "1707"}
+    lines = check.read_text().replace("\\'", "'")   # the lines as they read, without their escapes
+
+    def run():
+        result = subprocess.run(command, capture_output=True, text=True, timeout=600, env=env)
+        last = (result.stdout.strip().splitlines() or [""])[-1]
+        try: return result, json.loads(last[last.index("{"):])
+        except Exception: return result, None
+
+    baseline, said = run()
+    if baseline.returncode or not said or said.get("failed") or said.get("passed") != said.get("of"):
+        raise SystemExit("The unchanged check did not pass: " + (baseline.stderr or baseline.stdout)[-400:])
+
+    for name, filename, before, after, line in selected:
+        path = copy / ("css" if filename.endswith(".css") else "js") / filename
+        original = path.read_text()
+        if original.count(before) != 1 or lines.count("'" + line) + lines.count('"' + line) < 1:
+            broken.append(name)
+            print("BROKEN", name, flush=True)
+            continue
+        path.write_text(original.replace(before, after))
+        try:
+            result, said = run()
+        finally:
+            path.write_text(original)
+        found = bool(said) and any(label.split(": ", 1)[-1].startswith(line) for label in said.get("failed", []))
+        (caught if found else missed).append(name)
+        print("caught" if found else "MISSED", name, flush=True)
+        if not found:
+            print((result.stderr or result.stdout)[-500:], flush=True)
+print(json.dumps({"faults": len(selected), "caught": len(caught), "missed": missed, "broken": broken}))

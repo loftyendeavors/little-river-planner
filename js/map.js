@@ -274,6 +274,7 @@
       g.setAttribute('class', ['bed', geo.shape === 'circle' ? 'tower' : geo.shape === 'cells' ? 'pots' : '', runs.length ? 'is-planted' : 'is-empty',
         shownAlone(runs.map(x => x.c)) ? '' : 'dim', sel && ((sel.type === 'bed' && sel.id === bed.id) || (sel.type === 'opening' && sel.bedId === bed.id)) ? 'sel' : '', holdsSel ? 'has-sel' : '', item.drop || ''].filter(Boolean).join(' '));
     }
+    paintLens();
     paintLegend(counts);
     paintHandles();
     scheduleLabels();
@@ -346,9 +347,30 @@
         shownAlone(here.map(r => r.c)) ? '' : 'dim', sel && ((sel.type === 'bed' && sel.id === bed.id) || (sel.type === 'opening' && sel.bedId === bed.id)) ? 'sel' : '', holdsSel ? 'has-sel' : '',
         willPlant.has(bed.id) ? 'will-plant' : '', named.has(bed.id) ? 'named' : '', item.drop || ''].filter(Boolean).join(' '));
     }
+    paintLens();
     paintLegend(counts);
     paintHandles();
     scheduleLabels();
+  }
+  /**
+   * Another lens than Crop (js/maplens.js): each space's ground takes the lens's colour and its figure is written on it. What
+   * stands in it is still drawn, unseen, so a planting is picked, dragged and stretched as before; while a crop is carried the
+   * style sheet shows the crops again (#map.dropping, body.armed), and the map is the map of every day.
+   */
+  function paintLens() {
+    const Lens = root.LRFMapLens, on = !!Lens && Lens.lens() !== 'crop';
+    $('map').classList.toggle('lens-on', on);
+    for (const item of beds.values()) {
+      if (item.lensEl) { item.lensEl.remove(); item.lensEl = null; }
+      if (!on) { item.g.style.removeProperty('--lens'); continue; }
+      const look = Lens.look(item.bed);
+      if (!look) continue;
+      item.g.style.setProperty('--lens', look.fill);
+      item.g.setAttribute('class', item.g.getAttribute('class') + ' lensed ' + look.cls);
+      item.lensText = look.label;
+      item.lensEl = s('text.lens-fig', { 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+      item.g.append(item.lensEl);
+    }
   }
   /**
    * The key to the map's colours: the groups of crops in the ground, most spaces first, as one quiet line. A click on a
@@ -357,7 +379,10 @@
    */
   let legendOpen = false;
   function paintLegend(counts) {
-    const eng = App.state.engine, host = clear($('mapLegend')), groups = new Map();
+    const eng = App.state.engine, host = clear($('mapLegend')), groups = new Map(), Lens = root.LRFMapLens;
+    // another lens than Crop: its own key, its scale and what the figure is, in the bar's place (js/maplens.js)
+    if (Lens && Lens.lens() !== 'crop') { $('mapBar').querySelector('.bar-title').textContent = Lens.legend(host); $('mapBar').classList.remove('empty'); fitLegend(); return; }
+    $('mapBar').querySelector('.bar-title').textContent = wholeSeason ? 'Through the season' : 'In the ground';
     const rowOf = g => { let row = groups.get(g.id); if (!row) groups.set(g.id, row = { g, beds: new Set(), crops: [] }); return row; };
     for (const [id, beds] of counts) {
       const c = eng.crop(id);
@@ -442,7 +467,8 @@
   function scheduleLabels() { cancelAnimationFrame(raf); raf = requestAnimationFrame(updateLabels); }
   function updateLabels() {
     const z = view.z;
-    for (const { geo, parts, tag, planted } of beds.values()) {
+    for (const { geo, parts, tag, planted: holds, lensEl } of beds.values()) {
+      const planted = holds || !!lensEl;   // in another lens than Crop the space's figure stands in it, and its number at its foot
       for (const part of parts) {
         const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z, show = layers.labels && across >= 11 && along >= 26, room = Math.floor(along / 6.4);
         part.el.style.display = show ? '' : 'none';
@@ -453,6 +479,12 @@
       const fits = planted ? geo.shape !== 'circle' && geo.W * z >= 12 && $('map').classList.contains('z-tags') : Math.min(geo.W, geo.L) * z >= 11;
       tag.style.display = layers.labels && fits ? '' : 'none';
       if (fits) tag.setAttribute('transform', planted ? `translate(0 ${geo.L / 2 + 9 / z}) rotate(${-geo.rot})` : `rotate(${-geo.rot})`);
+    }
+    for (const { geo, lensEl, lensText } of beds.values()) {
+      if (!lensEl) continue;
+      const along = Math.max(geo.W, geo.L) * z, across = Math.min(geo.W, geo.L) * z, show = layers.labels && !!lensText && across >= 12 && along >= lensText.length * 6.6 + 6;
+      lensEl.style.display = show ? '' : 'none';
+      if (show) { lensEl.textContent = lensText; lensEl.setAttribute('transform', `rotate(${geo.shape === 'circle' ? -geo.rot : upright(geo.rot, geo.L >= geo.W ? -90 : 0)})`); }
     }
     $('mapGardens').style.display = layers.labels ? '' : 'none';
     if (!layers.labels) return;
@@ -684,7 +716,7 @@
     const item = beds.get(el.dataset.bed), eng = App.state.engine;
     if (!item || !item.status) return;
     const { bed, status } = item, date = App.state.date, unit = eng.capUnit(bed), over = e.target.closest('[data-planting]');
-    const nodes = [h('strong', App.bedLabel(bed)), h('span.tip-spec', eng.isSoilBed(bed) ? `${num(bed.w, 1)} × ${num(bed.l, 1)} ft` : `${num(status.cap)} ${unit}`)];
+    const nodes = [h('strong', App.bedLabel(bed)), h('span.tip-spec', eng.isSoilBed(bed) ? `${num(bed.w, 1)} × ${num(bed.l, 1)} ft` : `${num(status.cap)} ${unit}`), root.LRFMapLens ? root.LRFMapLens.tip(bed) : null];
     if (wholeSeason) {
       // everything this space grows this year, in the order it goes in
       const runs = item.season || [], on = e.target.closest('[data-crop]');
@@ -838,6 +870,7 @@
     App.on('view', () => { if (App.state.view === 'map' && ghostsStale) { ghostsStale = false; if (!wholeSeason) paint(); } });
     App.on('sel', () => { paint(); const sel = App.state.sel; if (sel && App.state.view === 'map') { const p = sel.type === 'planting' ? App.state.engine.planting(sel.id) : null; focusBed(p ? p.bedId : sel.type === 'opening' ? sel.bedId : sel.id); } });
     App.on('view', () => { if (App.state.view === 'map' && !view.fitted) requestAnimationFrame(() => fit()); });
+    if (root.LRFMapLens) root.LRFMapLens.init();   // "Colour by" and the year, under the tools (js/maplens.js)
   }
 
   // ── what the layout editor borrows ──
@@ -848,7 +881,7 @@
   const toScreen = (x, y) => [x * view.z + view.x, y * view.z + view.y];
   function lock(on) { locked = !!on; hideTip(); $('map').classList.toggle('locked', locked); }
 
-  root.LRFMap = { init, targetAt, showDrop, fit, fitGarden, revealBed, wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return wholeSeason; }, seasonOf,
+  root.LRFMap = { init, targetAt, showDrop, fit, fitGarden, revealBed, repaint: () => paint(), wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return wholeSeason; }, seasonOf,
     lock, watch: fn => { watchers.push(fn); }, shapeOf, spaces: () => [...beds.keys()], element: id => (beds.get(id) || {}).g || null, toWorld, toScreen, nearest, fitSpaces,
     zoom: () => view.z, feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
     cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; } };
