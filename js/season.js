@@ -176,7 +176,7 @@
 
   function init() {
     $('dateRange').addEventListener('input', e => { if (playing) stop(); App.setDate(E.addDays(yearStart(), +e.target.value)); });
-    $('datePick').addEventListener('change', e => { const d = E.s2d(e.target.value); if (E.validDate(d)) App.setDate(d); else drawDate(); });
+    UI.dateTyped($('datePick'), value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); else drawDate(); });   // typed: taken on Enter or on leaving the field
     $('datePrev').addEventListener('click', () => App.setDate(E.addDays(App.state.date, -7)));
     $('dateNext').addEventListener('click', () => App.setDate(E.addDays(App.state.date, 7)));
     $('datePlay').addEventListener('click', play);
