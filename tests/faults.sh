@@ -62,6 +62,7 @@ seedcard
 n1
 tlpick
 openings
+find
 messages
 controls
 early
@@ -136,6 +137,7 @@ script() {
     runs) SCRIPT=$T/mutate_runs.py; ARGS="$APP $F $T $PLAN" ;;   # E4 stage 1: the solver of a run (node) and its two steps (page)
     tlpick) SCRIPT=$T/mutate_tlpick.py; ARGS="$APP $F $T" ;;
     openings) SCRIPT=$T/mutate_openings.py; ARGS="$APP $F $T" ;;   # every opening on the farm in one list (#118)
+    find) SCRIPT=$T/mutate_find.py; ARGS="$APP $F $T" ;;   # Find: one card that finds anything in the plan
     messages) SCRIPT=$T/mutate_messages.py; ARGS="$APP $F $T" ;;
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
     *) return 1 ;;
