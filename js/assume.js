@@ -243,7 +243,7 @@
       const step = view.step, differ = rows.filter(r => choices[r.key] === 'keep').length;
       if (!step.ops.length || !quiet(view)) { UI.toast(differ ? 'Nothing can go onto the list without something changing. “See what differs…” shows each case.' : 'Every planting already follows your list.'); return false; }
       const ok = await UI.confirm({ title: `Move ${plural(step.plantings, 'planting')} onto your list?`, confirmLabel: 'Move them',
-        body: `Worked out on your plan as it stands: ${plural(step.plantings, 'planting')} stop carrying figures of their own, and ${plural(step.taken, 'line')} of your list take the figures they carried. No harvest date, no sowing date, no yield and no dollar changes (the season stays at ${money(view.worth[0])}), and no ground is booked twice that was not before. ${step.kept ? `${plural(step.kept, 'planting')} that would change stay exactly as they are.` : ''} The plan as it stands is kept as a snapshot first, and one undo takes this back.` });
+        body: `Worked out on your plan as it stands: ${plural(step.plantings, 'planting')} stop carrying figures of their own, and ${plural(step.taken, 'line')} of your list take the figures they carried. No harvest date, no sowing date, no yield and no dollar changes (projected revenue stays at ${money(view.worth[0])}), and no ground is booked twice that was not before. ${step.kept ? `${plural(step.kept, 'planting')} that would change stay exactly as they are.` : ''} The plan as it stands is kept as a snapshot first, and one undo takes this back.` });
       if (!ok) return false;
       return !!(await App.auditApply(rows, choices));
     } finally { if (button && button.isConnected) button.disabled = false; }
