@@ -244,6 +244,14 @@ def run(pw):
     fb = page.locator('[data-hook="find-open"]'); fb.hover(); page.wait_for_timeout(450)
     kept_title = js("const b = document.querySelector('[data-hook=\"find-open\"]'); return { title: b.getAttribute('title'), tip: !!document.querySelector('[data-hook=\"tip\"]') };"); page.mouse.move(2, 715)
     check("7. with Find in the header, Ctrl+K over a hint opens Find and takes the hint away, and Find's button keeps its own title", bool(over) and found["open"] and not found["tip"] and bool(found["title"]) and kept_title["title"] == found["title"] and not kept_title["tip"], [over, found, kept_title])
+    # Tasks (#129) is not the hint's: a title there stays the browser's, and no hint stands over its rows
+    view("sow")
+    tk = page.locator("#swWrap [title]").filter(visible=True).first
+    tasks = {"subject": tk.count() > 0}
+    if tk.count():
+        want = tk.get_attribute("title"); tb = tk.bounding_box(); page.mouse.move(round(tb["x"] + min(6, tb["width"] / 2)), round(tb["y"] + tb["height"] / 2)); page.wait_for_timeout(450)
+        tasks.update({"tip": js(TIP), "title": tk.get_attribute("title") == want}); page.mouse.move(2, 715)
+    check("7. on Tasks no hint stands over the rows and a title stays where it is", tasks.get("subject") and tasks.get("tip") is None and tasks.get("title"), tasks)
     # a press into a figure box of Assumptions brings no hint; a box reached by the keyboard does, and the first key typed takes it away
     view("assume")
     box = page.locator("#asTable .as-cell input[title]").filter(visible=True).first
