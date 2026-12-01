@@ -96,14 +96,14 @@ def run(pw):
 
     # ══ 2. a Timeline bar's name on a light plate ══
     view("timeline")
-    plate = js("""const bars = [...document.querySelectorAll('#timelineView .tl-bar')].filter(b => vis(b) && b.querySelector('.tl-name').textContent.trim()).slice(0, 60);
+    plate = js("""const bars = [...document.querySelectorAll('#timelineView [data-hook="tl-planting"]')].filter(b => vis(b) && b.querySelector('.tl-name').textContent.trim()).slice(0, 60);
       const rgb = c => { const m = c.match(/[\\d.]+/g).map(Number); return c.startsWith('color(srgb') ? m.slice(0, 3).map(x => x * 255) : m.slice(0, 3); };
       const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
       const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
       const out = bars.map(b => { const n = b.querySelector('.tl-name'), cs = getComputedStyle(n), br = b.getBoundingClientRect(), nr = n.getBoundingClientRect();
         return { above: Math.round((nr.top - br.top) * 10) / 10, below: Math.round((br.bottom - nr.bottom) * 10) / 10, ratio: cs.backgroundColor === 'rgba(0, 0, 0, 0)' ? 0 : ratio(cs.color, cs.backgroundColor) }; });
       // every colour a crop can be drawn in (the families and the colour groups of the library), on a bar made for the purpose
-      const L = LRFLibrary, hues = [...new Set([...Object.values(L.familyColors || {}), ...((L.colorGroups || {}).groups || []).map(g => g.color)])], first = document.querySelector('#timelineView .tl-bar');
+      const L = LRFLibrary, hues = [...new Set([...Object.values(L.familyColors || {}), ...((L.colorGroups || {}).groups || []).map(g => g.color)])], first = document.querySelector('#timelineView [data-hook="tl-planting"]');
       const every = !first ? [] : hues.map(hue => { const b = document.createElement('div'); b.className = 'tl-bar'; b.style.setProperty('--crop', hue); const n = document.createElement('span'); n.className = 'tl-name'; n.textContent = 'Name'; b.append(n); first.parentElement.append(b); const cs = getComputedStyle(n), r = ratio(cs.color, cs.backgroundColor); b.remove(); return [hue, Math.round(r * 100) / 100]; });
       return { bars: out.length, worst: out.length ? Math.min(...out.map(x => x.ratio)) : 0, edges: [...new Set(out.map(x => x.above + '/' + x.below))], every, hues: hues.length };""")
     check("2. a bar's name stands on a plate, with the bar showing 2 px above and below it", plate["bars"] > 20 and plate["edges"] == ["2/2"], plate)
@@ -345,6 +345,21 @@ def run(pw):
         swapped = js(NOW)
         check("11. a garden picked by hand whose kind of space cannot grow the next crop gives way to that crop's own", picked["D"] == cannot["garden"] and swapped["crop"] == cannot["b"] and swapped["garden"] != cannot["garden"] and swapped["planted"], [picked, swapped, cannot])
     else: check("11. a garden picked by hand whose kind of space cannot grow the next crop gives way to that crop's own", False, "no subject")
+    # and the garden the planner chose then is not taken for a pick: a third crop that can grow there, but would not be put there by
+    # itself, has its own (Codex on #131)
+    triple = js(G + """const own = c => { const g = gs(c); return g.find(x => x.planted && x.garden.type === 'field' && x.kind === 'bed') || g.find(x => x.planted) || g.find(x => x.garden.type === 'field' && x.kind === 'bed') || g[0]; };
+      for (const a of all) for (const ga of gs(a).filter(g => g.kind !== 'bed')) for (const b of all) { if (b === a) continue; const gb = gs(b);
+        if (gb.some(g => g.garden.id === ga.garden.id && g.kind === ga.kind) || !gb.some(g => g.planted)) continue; const ob = own(b);
+        for (const c of all) { if (c === a || c === b) continue; const there = gs(c).find(g => g.garden.id === ob.garden.id && g.kind === ob.kind), oc = own(c);
+          if (there && oc && (oc.garden.id !== ob.garden.id || oc.kind !== ob.kind)) return { a: a.id, garden: ga.garden.id, kind: ga.kind, b: b.id, landed: ob.garden.id, c: c.id, own: oc.garden.id }; } }
+      return null;""")
+    if triple:
+        js("LRFSuccessions.open({ cropId: arg }); return 1;", triple["a"]); page.wait_for_timeout(600)
+        js(PICK, triple); page.wait_for_timeout(500)
+        page.select_option('[data-hook="succ-crop"]', triple["b"]); page.wait_for_timeout(600); second = js(NOW)
+        page.select_option('[data-hook="succ-crop"]', triple["c"]); page.wait_for_timeout(600); third = js(NOW)
+        check("11. the garden the planner chose for the second crop is not kept for a third as though it were picked", second["garden"] == triple["landed"] and third["crop"] == triple["c"] and third["garden"] == triple["own"], [second, third, triple])
+    else: check("11. the garden the planner chose for the second crop is not kept for a third as though it were picked", False, "no subject")
     page.click('[data-hook="succ-new"]'); page.wait_for_timeout(500)
     again = js(ASKS)
     check("11. New run asks for the crop too", again["ask"] == 1 and again["cards"] == 0 and again["D"] == "", again)

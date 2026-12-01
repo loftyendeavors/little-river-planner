@@ -173,6 +173,7 @@
     const suits = was && D.gardenHand;
     selectGarden(eng, crop, (suits ? was : null) || gardens.find(g => g.planted && g.garden.type === 'field' && g.kind === 'bed') || gardens.find(g => g.planted) ||
       gardens.find(g => g.garden.type === 'field' && g.kind === 'bed') || gardens[0]);
+    if (!suits) D.gardenHand = false;   // a garden chosen for the crop by the planner is not one the grower picked (Codex on #131)
     if (D.by === 'amount') D.want = String(round(wantedFor(eng, crop)));
   }
 
