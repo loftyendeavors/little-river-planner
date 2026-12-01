@@ -70,6 +70,8 @@ PAGE = [
  ("a date past the frost is not said to be cut short", YC, "const cut = own && se && se.frost && own > se.frost && !(se.close && se.close < se.frost) ?", "const cut = false ?"),
  ("picked for a set number of days, Last picking says the days again", YC, ": said(env) || why('counted from the first picking')))));", ": said(env) || why(`${hw.days} days after the first`)))));"),
  ("the chosen side is not in ink", CSS, ".yc-hw button[aria-pressed=\"true\"], .yc-hw-n.on { background: var(--ink); color: var(--surface); }\n", ""),
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: the harvest sheet says the season’s worth again", "js/yieldcard.js", "const worth = moved ? `projected revenue goes from ${money(m.worth[0])} to ${money(m.worth[1])}` : `projected revenue stays ${money(m.worth[0])}`;", "const worth = moved ? `the season’s worth goes from ${money(m.worth[0])} to ${money(m.worth[1])}` : `the season’s worth stays ${money(m.worth[0])}`;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

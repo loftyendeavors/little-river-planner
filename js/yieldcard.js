@@ -569,10 +569,10 @@
     // ── under the grid: what it comes to, and what it waits on ──
     const comes = [], units = [...x.units.values()].filter(k => k.total > 0);
     if (units.length) {
-      for (const k of units) comes.push(h('p', { dataset: { unit: k.unit, total: String(k.total), worth: String(k.worth), ...(k.thing ? { thing: k.thing } : {}) } }, k.thing ? `${k.sold}: ` : T.counting.length ? `${c.name}: ` : '', h('b', F.amount(k.total, k.unit, k.group)), ` to sell in ${year}, worth `, h('b', money(k.worth)), '.'));
+      for (const k of units) comes.push(h('p', { dataset: { unit: k.unit, total: String(k.total), worth: String(k.worth), ...(k.thing ? { thing: k.thing } : {}) } }, k.thing ? `${k.sold}: ` : T.counting.length ? `${c.name}: ` : '', h('b', F.amount(k.total, k.unit, k.group)), ` to sell in ${year}, revenue `, h('b', money(k.worth)), '.'));
       const split = Object.keys(PLACE).filter(env => x.places.has(env) && x.places.get(env).total > 0).map(env => [env, x.places.get(env)]);
       if (split.length > 1 && units.length === 1) comes.push(h('p.yc-split', split.map(([env, at]) => `${PLACE[env]} ${F.amount(at.total, units[0].unit, units[0].group)}`).join(' · ')));
-      comes.push(h('p.yc-fine', hc.house.part && hc.house.sold >= 100 ? 'That is the worth of what is packed for sale: all of it counts as sold until the part for personal use is typed above.' : hc.house.part ? `That is what is packed for sale: the house’s ${fig(100 - hc.house.sold)}% is already taken off.` : hc.micro ? 'A tray sown is a tray to sell.' : 'That is the worth of what is packed for sale: all of it counts as sold.',
+      comes.push(h('p.yc-fine', hc.house.part && hc.house.sold >= 100 ? 'That is the revenue from what is packed for sale: all of it counts as sold until the part for personal use is typed above.' : hc.house.part ? `That is what is packed for sale: the house’s ${fig(100 - hc.house.sold)}% is already taken off.` : hc.micro ? 'A tray sown is a tray to sell.' : 'That is the revenue from what is packed for sale: all of it counts as sold.',
         x.personal ? ` ${plural(x.personal, 'planting')} marked for personal use ${x.personal === 1 ? 'is' : 'are'} picked and not counted as revenue.` : ''));
     } else comes.push(h('p', !x.n ? `Nothing: ${c.name} is not planted in ${year}.` : `Nothing is forecast for ${year} yet.`));
     const need = [];

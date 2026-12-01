@@ -313,7 +313,7 @@ def run_surface(context, floating):
     shorten = loc("layout-shorten-impact")
     now = worth()
     verify("shortening a planted bed reports the exact before and after forecast values beside Undo",
-           float(length.input_value()) == before - 4 and was != now and shorten.is_visible() and f"goes from ${was:,} to ${now:,}" in shorten.inner_text(), {"before": was, "after": now})
+           float(length.input_value()) == before - 4 and was != now and shorten.is_visible() and f"projected revenue goes from ${was:,} to ${now:,}" in shorten.inner_text(), {"before": was, "after": now})
     loc("layout-shorten-undo").click()
     verify("the layout Undo restores the original length, forecast and plan", float(length.input_value()) == before and worth() == was and key() == initial)
     page.locator("#leDone").click()

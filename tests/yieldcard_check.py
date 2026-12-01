@@ -254,11 +254,13 @@ with sync_playwright() as pw:
         if sorted(got) != sorted(x["unit"] for x in f): out.append("units")
         for x in f:
             g = got.get(x["unit"])
-            if not g or abs(g["total"] - x["total"]) > 1e-6 or abs(g["worth"] - x["worth"]) > 1e-6 or js("return money(%s);" % x["worth"]) not in g["text"]: out.append(x["unit"])
+            if not g or abs(g["total"] - x["total"]) > 1e-6 or abs(g["worth"] - x["worth"]) > 1e-6 or (", revenue " + js("return money(%s);" % x["worth"])) not in g["text"]: out.append(x["unit"])
+        # the line under them, in Forecast's words: revenue, never worth
+        if "packed for sale" in walk[c]["card"]["comesText"] and "That is the revenue from what is packed for sale" not in walk[c]["card"]["comesText"] and "That is what is packed for sale" not in walk[c]["card"]["comesText"]: out.append("fine")
         return out
     bad = {names.get(c): comes_ok(c) for c in ids[:nleft + 14] if comes_ok(c)}
     check("under the grid, what it comes to is the forecast's own figure for the crop: how much there is to sell, and what that is worth", bad == {}, dict(list(bad.items())[:4]))
-    bad = [names.get(c) for c in ids if (walk[c]["waits"]["price"] and not any(t.startswith("A price") for t in walk[c]["card"]["waits"])) or (walk[c]["waits"]["yield"] and not any(t.startswith("A yield") for t in walk[c]["card"]["waits"])) or (not walk[c]["waits"]["price"] and any(t.startswith("A price") for t in walk[c]["card"]["waits"]))]
+    bad = [names.get(c) for c in ids if (walk[c]["waits"]["price"] and not any(t == "A price. Until there is one, this crop adds nothing to projected revenue." for t in walk[c]["card"]["waits"])) or (walk[c]["waits"]["yield"] and not any(t.startswith("A yield") for t in walk[c]["card"]["waits"])) or (not walk[c]["waits"]["price"] and any(t.startswith("A price") for t in walk[c]["card"]["waits"]))]
     check("and what it waits on names the price or the yield that is not set, for the crops that lack one and no other", bad == [], bad[:6])
     def house_wrong(c):
         h = walk[c]["card"]["house"]; part = (not walk[c]["micro"]) and walk[c]["share"] < 100
@@ -502,10 +504,11 @@ with sync_playwright() as pw:
     cid = sub["under"]; open_crop(cid); kh = card(); share = walk[cid]["share"]
     said = js("const hc = S.engine.harvestFor(%s); return { house: hc.house, share: hc.share };" % json.dumps(cid))
     check("a crop that sells less than all of it today is shown as partly kept, with no mark on it: no figure had to change for that", said["house"]["part"] is True and said["house"]["marked"] is False and said["house"]["sold"] == share and "counts as sold today" in kh["house"]["why"] and snap()["key"] == snap0["key"], said)
+    ysa = js("return ($('ycSoldAll') || {}).title || '';")
     click("#ycSoldAll", 500)
     ask = asking()
     full = js("const a = JSON.parse(JSON.stringify(S.plan.assumptions || { v: 1, crops: {}, varieties: {} })); a.sell = a.sell || {}; a.sell[%s] = { ...(a.sell[%s] || {}), share: 100 }; const e2 = E.create({ ...S.plan, assumptions: a }, LRFLibrary); return { was: money(worthOf(S.engine)), now: money(worthOf(e2)), moved: Math.abs(worthOf(e2) - worthOf(S.engine)) >= 0.5 };" % (json.dumps(cid), json.dumps(cid)))
-    check("“Sold in full…” first shows what that does to the season's worth: from what it is to what an engine with all of the crop sold makes it", bool(ask) and "sold in full" in ask["title"] and full["moved"] is True and full["was"] in ask["text"] and full["now"] in ask["text"] and f"{js('return fig(%s);' % share)}%" in ask["text"] and snap()["key"] == snap0["key"], {"window": ask, "worth": full})
+    check("“Sold in full…” first shows what that does to the season's worth: from what it is to what an engine with all of the crop sold makes it", bool(ask) and "sold in full" in ask["title"] and full["moved"] is True and ysa == "Counts all that is packed as sold. What that does to projected revenue is shown first." and f"projected revenue goes from {full['was']} to {full['now']}" in ask["text"] and full["was"] in ask["text"] and full["now"] in ask["text"] and f"{js('return fig(%s);' % share)}%" in ask["text"] and snap()["key"] == snap0["key"], {"window": ask, "worth": full})
     answer(False)
     check("turned down, nothing is changed", snap()["key"] == snap0["key"] and snap()["undo"] == 0 and not asking())
     click("#ycSoldAll", 500); answer(True, 700)
@@ -517,8 +520,8 @@ with sync_playwright() as pw:
     page.evaluate("LRFApp.setView('seeds')"); wait(900)
     click("[data-sd-tab=crops]", 500)
     page.evaluate("id => { const row = document.querySelector(`#seedsView [data-croprow=\"${CSS.escape(id)}\"]`); if (row) row.click(); }", cid); wait(600)
-    sh = js("const el = $('sdHouse'); return el ? { seen: seen(el), text: el.innerText, pressed: [...el.querySelectorAll('.seg button')].map(b => [b.dataset.house, b.textContent, b.getAttribute('aria-pressed')]) } : null;")
-    check("Seeds, a crop's record: “Grown for” is “For sale” or “For sale and personal use”, and says which the crop is", bool(sh) and sh["seen"] is True and sh["pressed"] == [["sale", "For sale", "true"], ["part", "For sale and personal use", "false"]], sh)
+    sh = js("const el = $('sdHouse'); return el ? { seen: seen(el), text: el.innerText, pressed: [...el.querySelectorAll('.seg button')].map(b => [b.dataset.house, b.textContent, b.getAttribute('aria-pressed')]), tip: (el.querySelector('[data-house=\"sale\"]') || {}).title || '' } : null;")
+    check("Seeds, a crop's record: “Grown for” is “For sale” or “For sale and personal use”, and says which the crop is", bool(sh) and sh["seen"] is True and sh["pressed"] == [["sale", "For sale", "true"], ["part", "For sale and personal use", "false"]] and sh["tip"] == "All that is packed counts as sold. What that does to projected revenue is shown before anything changes.", sh)
     before = snap()
     click('#sdHouse [data-house="part"]', 500)
     mk = js("const hc = S.engine.harvestFor(%s); return { stored: ((S.plan.assumptions || {}).sell || {})[%s], house: hc.house, undo: S.undo.length, label: (S.undo[S.undo.length - 1] || {}).label, asked: !!document.querySelector('dialog[open]'), pressed: [...document.querySelectorAll('#sdHouse .seg button')].map(b => b.getAttribute('aria-pressed')), toast: txt('toast') };" % (json.dumps(cid), json.dumps(cid)))

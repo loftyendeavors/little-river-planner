@@ -102,6 +102,8 @@ PAGE = [
  ("a bed another planting goes into the same day is not flagged", SV, "!(o.from <= m.r.field) || !(o.through >= m.r.field)) continue;", "!(o.from < m.r.field) || !(o.through >= m.r.field)) continue;"),
  ("Take back everything commits what it worked out before its snapshot, over a change made meanwhile", AP, "    if (state.plan !== plan) { if (elsewhere())", "    if (false) { if (elsewhere())"),
  ("the panel's sowing calendar goes back further than a year", PN, "min: E.validDate(s.planned) ? E.d2s(E.addDays(s.planned, 1 - SL.YEAR_DAYS)) : undefined,", "min: undefined,"),
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: Mark as failed says the season’s worth again", "js/panels.js", ", ${dollars(x.worth)} of projected revenue` : ''}", ", ${dollars(x.worth)} of the season’s worth` : ''}"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

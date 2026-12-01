@@ -184,6 +184,13 @@ PAGE = [
  ("the answer for the thing is saved as the crop alone", PN, "App.setGives(p.id, value === 'both' ? null : value)", "App.setGives(p.id, value === 'both' ? null : 'first')"),
  ("both again leaves a word on the planting", PN, "App.setGives(p.id, value === 'both' ? null : value)", "App.setGives(p.id, value === 'both' ? 'first' : value)"),
  ("the answer says nothing of the season's worth", AP, "toast(`${label} · ${worthSaid(was, now)} · no date moves`,", "toast(`${label} · no date moves`,"),
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: a thing added says the season’s worth stays again", "js/app.js", "· projected revenue stays ${dollars(worth)}`, { label: 'Undo', run: undo });\n    return id;", "· the season’s worth stays ${dollars(worth)}`, { label: 'Undo', run: undo });\n    return id;"),
+ ("words: the window that adds a thing says the season’s worth stays again", "js/things.js", "until its boxes are filled: projected revenue stays ", "until its boxes are filled: the season’s worth stays "),
+ ("words: Take away's hover text says the season’s worth again", "js/things.js", "away again. What that does to projected revenue is shown first.`", "away again. What that does to the season’s worth is shown first.`"),
+ ("words: a thing's price hover text says the season’s worth again", "js/things.js", "of ${t.name}. What a change does to projected revenue is shown first.`", "of ${t.name}. What a change does to the season’s worth is shown first.`"),
+ ("words: a window's sentence on the money begins in lower case", "js/app.js", "so nothing in the forecast changes.`} ${worthTold(was, now).replace(/^p/, 'P')}", "so nothing in the forecast changes.`} ${worthTold(was, now)}"),
+ ("words: the unit change sheet's sentence on the money begins in lower case", "js/app.js", "body: `${unitSaid}${what} ${worthTold(was, now).replace(/^p/, 'P')}. No date changes,", "body: `${unitSaid}${what} ${worthTold(was, now)}. No date changes,"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

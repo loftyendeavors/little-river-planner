@@ -122,6 +122,13 @@ PAGE = [
  # the list
  ("the list shows a yield for every place, planted or not", AS, "const away = !!planted && planted.size > 0 && !planted.has(env) && cell.mine == null;", "const away = false;"),
  ("the label is another build's", "js/built.js", 'label: "' + LABEL + '",', 'label: "' + OTHER + '",'),   # the label is written in js/built.js (tools/shared.cjs)
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: the card's line under the grid says worth again", "js/yieldcard.js", " to sell in ${year}, revenue `", " to sell in ${year}, worth `"),
+ ("words: the card's fine line says the worth of what is packed again", "js/yieldcard.js", "'That is the revenue from what is packed for sale: all of it counts as sold.'", "'That is the worth of what is packed for sale: all of it counts as sold.'"),
+ ("words: A price, on the card, says what the season is worth again", "js/yieldcard.js", "'A price. Until there is one, this crop adds nothing to projected revenue.'", "'A price. Until there is one, this crop adds nothing to what the season is worth.'"),
+ ("words: Sold in full's hover text says the season’s worth again", "js/yieldcard.js", "title: 'Counts all that is packed as sold. What that does to projected revenue is shown first.'", "title: 'Counts all that is packed as sold. What that does to the season’s worth is shown first.'"),
+ ("words: Sold in full's window says the season’s worth again", "js/app.js", "const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `projected revenue goes from ${dollars(was)}", "const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `the season’s worth goes from ${dollars(was)}"),
+ ("words: Seeds' For sale hover text says the season’s worth again", "js/seeds.js", "What that does to projected revenue is shown before anything changes.", "What that does to the season’s worth is shown before anything changes."),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
