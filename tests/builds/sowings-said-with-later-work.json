@@ -1,0 +1,7 @@
+{
+  "code": ["sowview.js"],
+  "changes": {
+    "did": "Recording a later step of a planting whose sowing was never recorded now says that sowing counts as done, and that its seed stays in stock, where it used to say nothing else moves.",
+    "steps": ["In Tasks, on a day when a planting is hardened off but its sowing is still late, press Mark all done on today's Nursery work: the answer says how many sowings never recorded now count as done.", "Open Late: those sowings have left it, as many as the answer said.", "Press Undo: the sowings are back on Late."]
+  }
+}

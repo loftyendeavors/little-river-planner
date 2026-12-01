@@ -100,6 +100,10 @@ PAGE = [
  ("review 3 of #129: the head's late figure brings the first list's Late line to the top, the other's oldest rows left above the view", SV, ".filter(Boolean).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top);", ".filter(Boolean);"),
  ("review 3 of #129: a list gone to on a phone is scrolled past its tab and its name", SV, "    if (moved && box && head) { box.scrollTop = 0; if (head.getBoundingClientRect().bottom <= window.innerHeight) return; }\n", ""),
  ("review 3 of #129: on a computer the head's late figure opens only the first list", SV, "    let halves = withLate;\n", "    let halves = withLate.slice(0, 1);\n"),
+ ("a later step's answer leaves out the sowings it counts as done", SV, "const sownText = (n, ahead) => (n ? `", "const sownText = (n, ahead) => (false ? `"),
+ ("Mark all done still says nothing else moves beside the sowings it counted as done", SV, "      sownText(sown), ...moved, !moved.length && !sown ? 'nothing else moves' : '',", "      sownText(sown), ...moved, !moved.length ? 'nothing else moves' : '',"),
+ ("the question asked ahead leaves out the sowings it will count as done", SV, "${sown ? `, and ${sownText(sown, true)}` : ''}.`;", "${''}.`;"),
+ ("the question asked ahead still says nothing else moves beside them", SV, "(sown ? '' : ', and nothing else moves')", "', and nothing else moves'"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

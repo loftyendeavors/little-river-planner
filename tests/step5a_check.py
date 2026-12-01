@@ -163,7 +163,11 @@ with sync_playwright() as pw:
         js(f"V.show('{ahead['h']['date']}')"); wait(450)
         tick(ahead["h"]["key"]); wait(1100)
         e = js(f"const ps = {json.dumps(ahead['h']['ids'])}.map(id => S.engine.planting(id)); return {{ done: ps.every(p => p.done && p.done.harden === A.today()), dates: ps.map(p => p.date), pop: $('tkPop').hidden, toast: (document.querySelector('.toast') || {{}}).textContent || '' }};")
-        check("a task of a later day ticked today is recorded at once, with no question, and moves nothing", e["pop"] and e["done"] and e["dates"] == ahead["h"]["dates"] and "early" in e["toast"] and "nothing else moves" in e["toast"], e)
+        # a planting hardened off was sown: where its sowing was never recorded, the answer says that sowing now counts as done
+        # (today_first_check.py), in place of "nothing else moves", and its dates still stand
+        unsown = js(f"return {json.dumps(ahead['h']['ids'])}.filter(id => {{ const p = S.engine.planting(id), s = p && LRFSeedLib.sowing(S.engine, p); return s && !s.done && s.sown; }}).length;")
+        check("a task of a later day ticked today is recorded at once, with no question, and moves nothing", e["pop"] and e["done"] and e["dates"] == ahead["h"]["dates"] and "early" in e["toast"]
+              and ("never recorded now count" in e["toast"] and "nothing else moves" not in e["toast"] if unsown else "nothing else moves" in e["toast"]), {**e, "unsown": unsown})
         page.keyboard.press("Control+z"); wait(500)
     else: check("a task of a later day ticked today is recorded at once, with no question, and moves nothing (no such job this week)", True)
     check("the week has, after today, a job of each kind to try early: hardening off, and planting out what was hardened off", bool(ahead["h"]) and bool(ahead["pl"]), ahead)

@@ -330,6 +330,35 @@ def run(pw):
     check("on a week gone by, Upcoming weeks still lists the four after this one, and there is no Late line", past["weeks"] == past["want"] and past["late"] == 0, past)
     js(page, "V.show(now); return null;"); page.wait_for_timeout(300)
     check("the plan is exactly as the check found it", snap(page)["plan"] == start["plan"])
+
+    # ── a later step recorded counts a sowing never recorded as done (js/seedlib.js SOWN_KINDS): said, not silent ──
+    # the plantings in today's nursery work, other than sowing, whose own sowing is late and was never recorded
+    SOWN = """const late = new Set(lateOf('nursery').filter(t => t.sow).flatMap(t => t.items().map(i => i.id)));
+      const quiet = new Set(dueOf('nursery').filter(t => !t.sow).flatMap(t => t.items().map(i => i.id)).filter(id => late.has(id)));"""
+    sb = js(page, SOWN + " return { quiet: [...quiet], lateSow: lateOf('nursery').filter(t => t.sow).map(t => t.key), today: dueOf('nursery').length, plan: JSON.stringify(S.plan) };")
+    check("today's nursery work holds a planting to harden off whose sowing is late and was never recorded, and three jobs or more, for the check", len(sb["quiet"]) >= 1 and sb["today"] >= 3, {k: sb[k] for k in ("quiet", "today")})
+    js(page, "$('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
+    page.locator('.tk-list[data-half="nursery"] [data-hook="tasks-mark-all"]').first.click(); page.wait_for_timeout(900)
+    sa = js(page, """const gone = arg.filter(k => !lateOf('nursery').some(t => t.sow && t.key === k)); return { toast: $('toast').textContent, gone, left: V.tasks().filter(t => gone.includes(t.key)).flatMap(t => t.line.members.map(m => m.p.id)), due: dueOf('nursery').length };""", sb["lateSow"])
+    n = len(sb["quiet"]); want = "%d sowing%s never recorded now count%s as done; %s seed stays in stock" % (n, "" if n == 1 else "s", "s" if n == 1 else "", "its" if n == 1 else "their")
+    check("Mark all done on today's nursery work says how many sowings never recorded now count as done, and that their seed stays in stock, and not that nothing else moves",
+          sa["due"] == 0 and want in sa["toast"] and "nothing else moves" not in sa["toast"], {"want": want, **sa})
+    check("exactly the sowings of those plantings left Late, as many as the answer says", sorted(set(sa["left"]) & set(sb["quiet"])) == sorted(sb["quiet"]) and len(sa["gone"]) >= 1 and all(i in sb["quiet"] for i in sa["left"]), {"quiet": sb["quiet"], **sa})
+    js(page, "A.undo(); return null;"); page.wait_for_timeout(400)
+    check("Undo gives back the plan exactly (Mark all done)", snap(page)["plan"] == sb["plan"])
+    # ticked a week or more ahead, the question asked first says the same before anything is recorded
+    ah = js(page, """const t = V.tasks().find(t => t.half === 'nursery' && !t.sow && open(t) && t.due >= plus(now, 7) && t.items().some(i => { const p = S.engine.planting(i.id), s = p && LRFSeedLib.sowing(S.engine, p); return s && !s.done && !s.sown; }));
+      if (!t) return null; const n = new Set(t.items().filter(i => { const p = S.engine.planting(i.id), s = p && LRFSeedLib.sowing(S.engine, p); return s && !s.done && !s.sown; }).map(i => i.id)).size; V.show(t.due); return { key: t.key, n };""")
+    check("a job planned a week or more ahead holds a planting whose sowing was never recorded, for the check", ah)
+    if ah:
+        page.wait_for_timeout(400); js(page, "const r = rowOf(arg); if (r) r.scrollIntoView({ block: 'center' }); return null;", ah["key"])
+        page.locator(f'.tk-row[data-line={json.dumps(ah["key"])}] [data-hook="tasks-tick"]').click(); page.wait_for_timeout(300)
+        ask = js(page, "const a = hook('tasks-ahead-ask'); return a ? a.textContent : null;")
+        n = ah["n"]; want2 = "%d sowing%s never recorded will count as done; %s seed stays in stock" % (n, "" if n == 1 else "s", "its" if n == 1 else "their")
+        check("ticked ahead of its day, the question asked first says how many sowings never recorded will count as done, and not that nothing else moves", bool(ask) and want2 in ask and "nothing else moves" not in ask, {"want": want2, "ask": ask})
+        page.locator('[data-hook="tasks-ahead-no"]').click(); page.wait_for_timeout(300)
+    js(page, "V.show(now); return null;"); page.wait_for_timeout(300)
+    check("the plan is exactly as the check found it, after the sowings said with later work", snap(page)["plan"] == start["plan"])
     browser.close()
 
     # ── Mar 10: nothing due today, a little late work: every figure says nothing is due, and nothing to fill stands above it ──

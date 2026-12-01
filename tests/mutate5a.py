@@ -92,7 +92,7 @@ PAGE = [
  ("a task can be put off to a day before today", "js/sowview.js", "mode === 'delay' ? (now > first ? now : first) : mode === 'all'", "mode === 'delay' ? first : mode === 'all'"),
  ("a task done on another day stays under Completed today", "js/sowview.js", "on: l.skipped || (l.state === 'done' ? l.doneOn : null),", "on: l.skipped || (l.state === 'done' ? App.today() : null),"),
  ("an early tick is asked its day", "js/sowview.js", "    if (t.due < now) { openPop('done', t); return; }\n", "    if (t.due !== now) { openPop('done', t); return; }\n"),
- ("the message leaves out what moved", "js/sowview.js", "      ...moved, off && !moved.length ? 'nothing else moves' : '',\n      done.held", "      off && !moved.length ? 'nothing else moves' : '',\n      done.held"),
+ ("the message leaves out what moved", "js/sowview.js", "      sownText(sown), ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',\n      done.held", "      sownText(sown), off && !moved.length && !sown ? 'nothing else moves' : '',\n      done.held"),
  ("Escape leaves the calendar open", "js/sowview.js", "if (e.key === 'Escape') { if (ui.pop) closePop(); else if (ui.open)", "if (e.key === 'Escape') { if (ui.open)"),
  ("on a phone the calendar is a small box, not a sheet", "css/app.css", "body.phone .tk-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto;", "body.phone .tk-pop { right: 0; bottom: 0;"),
  ("on a phone both lists are shown at once", "css/app.css", "body.phone .tk-list.off { display: none; }", "body.phone .tk-list.off { display: block; }"),
