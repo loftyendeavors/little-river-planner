@@ -1,0 +1,24 @@
+{
+ "build": "Tasks with Today first (owner, Nov 30). On today's day view and on This week the Today group stands first; what is late is one line under it, in the orange kept for late work: the word Late, its count and trays, and the day it goes back to. A press opens the late rows in place, oldest first, with Mark all done; another folds them, and each half stays as the grower left it while the page is open. With nothing due today one quiet line says so and the Late line stands under it. A delay the plan turns down is answered on its row, once: what it would overlap, and that nothing changed (before, the job stayed late with no word that it had been refused). A record or a delay that leaves ground booked twice says so second in its one answer, naming what now overlaps what, and that it waits under Loose ends. Upcoming weeks lists the four weeks after the week on screen once that is a later week, and a task planned later is offered A day later and A week later from its own day when it is put off. No date, yield, price, seed count or bench figure moves, and no field is new.",
+ "changes": {
+  "did": "Tasks shows today's work and today's figures first. Late work is one orange line under it, and its count stands beside today's, once. A delay the plan refuses says so on its row.",
+  "steps": [
+   "Open Tasks: the head says what is to do today and, in orange, what is late. Today and its rows come first; under them the Late line. Press the orange late figure on a list to open its late rows, and the Late line to fold them.",
+   "Open Late, press a late job's “days late”, and put it off to a day the ground is taken: the row says Not delayed, what it would overlap, and that nothing changed.",
+   "Go to a week two months ahead: Upcoming weeks lists the four weeks after it."
+  ]
+ },
+ "words": [],
+ "code": [
+  "app.js",
+  "sowview.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css"
+ ],
+ "screens": [
+  "tasks"
+ ]
+}

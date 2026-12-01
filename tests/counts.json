@@ -247,6 +247,8 @@
 
   "tlpick": 19,
 
+  "today-first": 80,
+
   "trycard": 92,
 
   "typed-dates": 12,
@@ -468,7 +470,9 @@
 
   "look-site @1707": 33,
 
-  "look-site @3440": 33
+  "look-site @3440": 33,
+
+  "today-first-site @1707": 80
 
  },
  "site7": {

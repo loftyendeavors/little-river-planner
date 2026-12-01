@@ -43,17 +43,20 @@ with sync_playwright() as pw:
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
     ajs = lambda body: page.evaluate("(async () => { " + PRE + " " + body + " })()")
     wait = lambda ms=350: page.wait_for_timeout(ms)
-    row = lambda key: page.locator(f'.tk-row[data-line={json.dumps(key)}]')
+    row = lambda key: page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(key)}]')   # by its hook (0.98)
     toast = lambda: js("return (document.querySelector('.toast') || {}).textContent || '';")
     plus = lambda iso, k: js(f"return E.d2s(E.addDays(E.s2d('{iso}'), {k}));")
-    def more():   # open what is folded of the late tasks, in both lists
-        for i in range(page.locator(".tk-more").count()): page.locator(".tk-more").first.click(); wait(250)
+    LATE = '[data-hook="tasks-late"][aria-expanded="false"]'
+    def more():   # open what is late, in both lists: it stands folded to one line under today's work
+        for i in range(page.locator(LATE).count()): page.locator(LATE).first.click(); wait(250)
     def unfold():
         for i in range(page.locator('.tk-fold[aria-expanded="false"]').count()): page.locator('.tk-fold[aria-expanded="false"]').first.click(); wait(120)
         wait(400)
     # a tick a week or more ahead of its day asks first (Tasks part 2): the check answers yes, as the grower would
-    def tick(key): row(key).locator(".tk-tick").scroll_into_view_if_needed(); row(key).locator(".tk-tick").click(); page.wait_for_timeout(250); _ah = page.locator('[data-hook="tasks-ahead-yes"]'); _ah.first.click() if _ah.count() and _ah.first.is_visible() else None; wait(500)
-    def pick(iso): page.click(f'#tkPop [data-pick="{iso}"]'); wait(1500)
+    def tick(key): row(key).locator('[data-hook="tasks-tick"]').scroll_into_view_if_needed(); row(key).locator('[data-hook="tasks-tick"]').click(); page.wait_for_timeout(250); _ah = page.locator('[data-hook="tasks-ahead-yes"]'); _ah.first.click() if _ah.count() and _ah.first.is_visible() else None; wait(500)
+    def pick(iso):   # a calendar that never opened is a failed line further on, not a check that stops
+        if page.locator(f'#tkPop [data-pick="{iso}"]').count() and page.locator(f'#tkPop [data-pick="{iso}"]').first.is_visible(): page.click(f'#tkPop [data-pick="{iso}"]')
+        wait(1500)
     popup = lambda: js("""const p = $('tkPop'); return p.hidden ? null : { head: p.querySelector('strong').textContent, about: p.querySelector('small').textContent, quick: (p.querySelector('.tk-quick') || {}).textContent || '', hint: $('tkHint').textContent,
       due: [...p.querySelectorAll('.tk-cell.due')].map(c => c.dataset.pick), cur: [...p.querySelectorAll('.tk-cell.cur')].map(c => [c.textContent, c.disabled]), picks: [...p.querySelectorAll('.tk-cell:not([disabled])')].map(c => c.dataset.pick),
       box: (r => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }))(p.getBoundingClientRect()), pending: [...document.querySelectorAll('.tk-row.pending')].map(r => r.dataset.line), mode: V.where().pop };""")
@@ -61,27 +64,30 @@ with sync_playwright() as pw:
     # ── the view ──
     page.click('[data-view-btn="sow"]'); wait(700)
     folded = js("""const all = V.tasks(), today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = half => all.filter(t => t.half === half && open(t) && t.due < today);
-      return [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ half: l.dataset.half, late: late(l.dataset.half).length, oldest: (late(l.dataset.half)[0] || {}).due, more: (l.querySelector('.tk-more') || {}).textContent || '', shown: l.querySelectorAll('.tk-put.late').length,
-        said: (l.querySelector('.tk-sec.late .tk-sec-n') || {}).textContent || '', dues: [...l.querySelectorAll('.tk-row')].filter(r => r.querySelector('.tk-put.late')).map(r => r.dataset.due) }));""")
+      return [...document.querySelectorAll('.view-sow .tk-list')].map(l => { const line = l.querySelector('[data-hook="tasks-late"]'), rows = [...l.querySelectorAll('.tk-row')];
+        return { half: l.dataset.half, late: late(l.dataset.half).length, oldest: (late(l.dataset.half)[0] || {}).due, said: line ? line.textContent : '', shut: line ? line.getAttribute('aria-expanded') : null, shown: l.querySelectorAll('.tk-put.late').length,
+          since: (late(l.dataset.half)[0] || {}).due ? (d => `since ${LRFUI.DAYS[d.getDay()]} ${LRFUI.day(d)}`)(E.s2d(late(l.dataset.half)[0].due)) : '', under: !!line && rows.length > 0 && rows.every(r => r.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING) }; });""")
     more()
     first = js("""const all = V.tasks(), today = A.today(), open = t => t.state === 'open' || t.state === 'part', NUR = ['plugs', 'rockwool', 'live', 'potup', 'harden'], FLD = ['direct', 'plant', 'move'], ORD = [...NUR, ...FLD];
-      const lists = [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ half: l.dataset.half, rows: [...l.querySelectorAll('.tk-row')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), (l.dataset.half === 'nursery' ? NUR : FLD).includes(r.dataset.kind)]), count: l.querySelector('.tk-count').textContent, ring: !!l.querySelector('header .tk-ring'),
+      const lists = [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ half: l.dataset.half, rows: [...l.querySelectorAll('.tk-row')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), (l.dataset.half === 'nursery' ? NUR : FLD).includes(r.dataset.kind)]), count: l.querySelector('[data-hook="tasks-count"]').textContent, own: all.filter(t => t.half === l.dataset.half && t.due === today).length, ring: !!l.querySelector('header .tk-ring'),
         want: all.filter(t => t.half === l.dataset.half && open(t) && t.due <= today).length, lates: [...l.querySelectorAll('.tk-put.late')].map(b => b.textContent),
-        secs: [...l.querySelectorAll('.tk-sec')].map(s => { let n = 0, e = s.nextElementSibling; while (e && !e.classList.contains('tk-sec') && !e.classList.contains('tk-fold')) { if (e.classList.contains('tk-row')) n++; e = e.nextElementSibling; } return [s.querySelector('.tk-sec-name').textContent, s.querySelector('.tk-sec-n').textContent, n]; }) }));
+        secs: [...l.querySelectorAll('.tk-sec, [data-hook="tasks-late-group"]')].map(s => { if (s.dataset.hook === 'tasks-late-group') return ['Late', s.querySelector('[data-hook="tasks-late"] .tk-sec-n').textContent, s.querySelectorAll('[data-hook="tasks-late-rows"] .tk-row').length];
+        let n = 0, e = s.nextElementSibling; while (e && !e.classList.contains('tk-sec') && !e.classList.contains('tk-fold') && e.dataset.hook !== 'tasks-late-group') { if (e.classList.contains('tk-row')) n++; e = e.nextElementSibling; } return [s.querySelector('.tk-sec-name').textContent, s.querySelector('.tk-sec-n').textContent, n]; }) }));
       return { today: A.today(), now, nav: document.querySelector('[data-view-btn="sow"]').textContent, pressed: document.querySelector('[data-view-btn="sow"]').getAttribute('aria-pressed'), h2: $('wkTitle').textContent, range: $('tkRange').textContent, where: V.where(),
-        rows: document.querySelectorAll('.view-sow .tk-row').length, want: all.filter(t => open(t) && t.due <= today).length, late: all.filter(t => open(t) && t.due < today).length, lists,
+        rows: document.querySelectorAll('.view-sow .tk-row').length, want: all.filter(t => open(t) && t.due <= today).length, todayN: all.filter(t => open(t) && t.due === today).length, late: all.filter(t => open(t) && t.due < today).length, lists,
         days: [...document.querySelectorAll('#tkDays .tk-day')].map(b => [b.dataset.day, b.getAttribute('aria-pressed'), b.querySelector('em').textContent, b.classList.contains('now'), !!b.querySelector('.tk-ring')]), dark: getComputedStyle(document.body).backgroundColor,
         sideways: document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1, print: !!$('wkPrint'), bench: !!document.querySelector('.view-sow .bn'), line: !!document.querySelector('.view-sow #bnLine') };""")
     check("the page believes it is May 5 of the plan's year, and the week is that week", first["today"].endswith("-05-05") and first["now"].endswith("-05-03") and first["where"]["day"] == first["today"] and first["where"]["week"] == first["now"], first)
     check("the view is called Tasks, opens on today and says so", first["nav"] == "Tasks" and first["pressed"] == "true" and first["h2"] == "Today", first)
     check("today lists what is due today and what is late, a row each", first["want"] > 0 and first["rows"] == first["want"] and all(len(l["rows"]) == l["want"] for l in first["lists"]), first)
-    check("under a line for each group, Late and then Today, each saying how many it holds", all([s[0] for s in l["secs"]] in (["Late", "Today"], ["Late"], ["Today"]) and all(int(s[1].split(" ")[0].replace(",", "")) == s[2] for s in l["secs"]) for l in first["lists"]) and any(len(l["secs"]) == 2 for l in first["lists"]), [l["secs"] for l in first["lists"]])
-    check("two lists: the nursery's work (seedling trays, tower seedlings, live trays, pot up, harden off) and the field's (sown in the ground, plant out, move out), each by day and then by kind",
-          [l["half"] for l in first["lists"]] == ["nursery", "field"] and all(all(r[2] for r in l["rows"]) for l in first["lists"]) and all([r[:2] for r in l["rows"]] == sorted([r[:2] for r in l["rows"]]) for l in first["lists"]), [l["half"] for l in first["lists"]])
-    check("the head says the day and what is to do, the week's cells count each day, and each list counts what is done of it", first["range"] == f"Wednesday, May 5 · {first['want']} to do" and [d for d in first["days"] if d[3]] == [[first["today"], "true", f"{first['want']:,}", True, True]]
-          and all(l["count"] == f"0 of {l['want']}" and l["ring"] for l in first["lists"]), first)
-    check("what was planned before today and never recorded is late, on today's list: a long run of it is folded to its latest six, with one line that opens the rest", first["late"] > 0 and any(f["late"] > 12 for f in folded)
-          and all((f["shown"] == 6 and f["more"].startswith(f"{f['late'] - 6:,} more, back to ") and f["said"].startswith(f"{f['late']:,}") and f["dues"] == sorted(f["dues"]) and f["dues"][0] > f["oldest"]) if f["late"] > 12 else (f["shown"] == f["late"] and not f["more"]) for f in folded)
+    check("under a line for each group, Today and then Late, each saying how many it holds", all([s[0] for s in l["secs"]] in (["Today", "Late"], ["Late"], ["Today"]) and all(int(s[1].split(" ")[0].replace(",", "")) == s[2] for s in l["secs"]) for l in first["lists"]) and any(len(l["secs"]) == 2 for l in first["lists"]), [l["secs"] for l in first["lists"]])
+    check("two lists: the nursery's work (seedling trays, tower seedlings, live trays, pot up, harden off) and the field's (sown in the ground, plant out, move out), today's first and then what is late, each by day and then by kind",
+          [l["half"] for l in first["lists"]] == ["nursery", "field"] and all(all(r[2] for r in l["rows"]) for l in first["lists"]) and all([r[:2] for r in l["rows"]] == sorted([r[:2] for r in l["rows"]], key=lambda r: (r[0] < first["today"], r[0], r[1])) for l in first["lists"]), [l["half"] for l in first["lists"]])
+    # Today first (0.98): what leads is today's own work, and what is late is said beside it
+    check("the head says the day, what is to do today and what is late; today's cell counts today's work; each list counts what is done of today's", first["range"] == f"Wednesday, May 5 · {first['todayN']} to do · {first['late']:,} late" and [d for d in first["days"] if d[3]] == [[first["today"], "true", f"{first['todayN']:,}", True, True]]
+          and all(l["count"] == f"0 of {l['own']}" and l["ring"] for l in first["lists"]), first)
+    check("what was planned before today and never recorded is late, on today's list: folded to one line under today's rows, saying how many and since when, and opened, every one of it", first["late"] > 0 and all(f["late"] > 0 for f in folded)
+          and all(f["shut"] == "false" and f["shown"] == 0 and f["under"] and f["said"].startswith(f"Late{f['late']:,}") and f["said"].endswith(f["since"]) for f in folded)
           and all(len(l["lates"]) == next(f["late"] for f in folded if f["half"] == l["half"]) and all(x.endswith(" late") for x in l["lates"]) for l in first["lists"]), folded)
     check("no sideways scroll; a print button; below, one line of bench room and not the chart (0.31: the chart is in the Nursery)", not first["sideways"] and first["print"] and not first["bench"] and first["line"], first)
     fit = js("""const bad = [];
@@ -98,10 +104,12 @@ with sync_playwright() as pw:
     snaps0 = ajs("return (await A.snapshots()).rows.filter(s => /^Plan of record/.test(s.name)).length;")
     tick(pk["key"])
     pop = popup(); n = len(pk["ids"]); late = pk["late"]
-    rowbox = row(pk["key"]).bounding_box(); listbox = row(pk["key"]).locator("xpath=ancestor::section[contains(@class, \"tk-list\")]").bounding_box()
+    # a tick recorded at once leaves no row and no calendar: the line below fails by its name, and the rest, which works in that calendar, cannot run
+    rowbox = row(pk["key"]).bounding_box() if row(pk["key"]).count() else None; listbox = row(pk["key"]).locator("xpath=ancestor::section[contains(@class, \"tk-list\")]").bounding_box() if row(pk["key"]).count() else None
     check("a tick on a late task opens the calendar, beside its list so the row stays in view: “When was it done?”, Today first, the day it was due circled",
           pop and pop["head"] == "When was it done?" and pk["name"] in pop["about"] and pop["quick"].startswith("Today") and pop["due"] == [pk["due"]] and pop["pending"] == [pk["key"]] and pop["mode"] == "done"
           and (pop["box"]["left"] >= listbox["x"] + listbox["width"] or pop["box"]["right"] <= listbox["x"]) and pop["box"]["left"] >= 0 and pop["box"]["right"] <= WIDTH and 0 <= rowbox["y"] and rowbox["y"] + rowbox["height"] <= 900, {"pop": pop, "row": rowbox, "list": listbox})
+    if not pop or not rowbox: finish()
     page.hover("#tkPop .tk-quick button"); wait(250); hint = page.inner_text("#tkHint")
     check("before anything is recorded the calendar says what a day would do: how late, and where planting out goes", f"{late} day{'s' if late != 1 else ''} late" in hint and f"planting out {js('return LRFUI.day(E.s2d(' + json.dumps(pk['dates'][0]) + '))')} → " in hint, hint)
     page.screenshot(path=str(shots / f"week-follow-{WIDTH}.png"))
@@ -130,7 +138,7 @@ with sync_playwright() as pw:
     js("V.show(A.today())"); wait(400); unfold()
 
     # take back: the day is cleared and the plantings return
-    row(after["key"]).locator(".tk-tick").click(); page.wait_for_timeout(250); _ah = page.locator('[data-hook="tasks-ahead-yes"]'); _ah.first.click() if _ah.count() and _ah.first.is_visible() else None; wait(700)
+    row(after["key"]).locator('[data-hook="tasks-tick"]').click(); page.wait_for_timeout(250); _ah = page.locator('[data-hook="tasks-ahead-yes"]'); _ah.first.click() if _ah.count() and _ah.first.is_visible() else None; wait(700)
     back = js(f"const ps = {json.dumps(pk['ids'])}.map(id => S.engine.planting(id)); return {{ cleared: ps.every(p => !(p.done && p.done.harden)), dates: ps.map(p => p.date), undo: S.undo.length, toast: (document.querySelector('.toast') || {{}}).textContent || '' }};")
     check("unticking it clears the day and puts the plantings back where they were first planned, in one step", back["cleared"] and back["dates"] == pk["dates"] and back["undo"] == pk["undo"] + 2 and "taken back" in back["toast"] and "first planned" in back["toast"], back)
     page.keyboard.press("Control+z"); wait(500); page.keyboard.press("Control+z"); wait(500)
@@ -196,7 +204,7 @@ with sync_playwright() as pw:
     esc = js("return { pop: $('tkPop').hidden, scrim: $('tkScrim').hidden, pending: document.querySelectorAll('.tk-row.pending').length, undo: S.undo.length };")
     check("Escape leaves the calendar, and nothing is recorded", esc["pop"] and esc["scrim"] and esc["pending"] == 0 and esc["undo"] == mix["undo"], esc)
     if not esc["pop"]: js("$('tkPop').querySelector('[data-close]').click()"); wait(300)
-    row(mix["sow"]["key"]).locator(".tk-put").click(); wait(500); put = popup()
+    row(mix["sow"]["key"]).locator('[data-hook="tasks-delay"]').first.click(); wait(500); put = popup()
     check("a task put off is offered today and the days after it: none before, and not the day it stands on", put and put["head"] == "Delay it to" and put["mode"] == "delay" and put["quick"].startswith("Tomorrow") and min(put["picks"]) == first["today"] and mix["sow"]["date"] not in put["picks"], put)
     page.click("#tkPop [data-close]"); wait(300)
     cleared = js("return { pop: $('tkPop').hidden, scrim: $('tkScrim').hidden, pending: document.querySelectorAll('.tk-row.pending').length, undo: S.undo.length };")
@@ -274,7 +282,7 @@ with sync_playwright() as pw:
       return { phone: document.body.classList.contains('phone'), view: S.view, nav: vis(document.querySelector('nav.views')), lib: vis(document.querySelector('.library')), insp: vis(document.querySelector('.inspector')), season: vis(document.querySelector('.season')),
         week: vis(document.querySelector('.view-sow')), sideways: document.documentElement.scrollWidth > innerWidth + 1 || document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1, title: $('wkTitle').textContent,
         rows: rows.length, halves: [...new Set(rows.map(r => r.closest('.tk-list').dataset.half))], lists: [...document.querySelectorAll('.tk-list')].filter(vis).length, tabs: tabs.map(b => [b.dataset.half, b.getAttribute('aria-selected'), b.textContent]),
-        left: ['nursery', 'field'].map(h => V.tasks().filter(t => t.half === h && open(t) && t.due <= today).length), wideRows: rows.filter(r => r.getBoundingClientRect().right > innerWidth + 1 || [...r.querySelectorAll('.tk-sub, .tk-title, .tk-put, .tk-flag')].some(c => c.getBoundingClientRect().right > innerWidth + 1)).length,
+        left: ['nursery', 'field'].map(h => V.tasks().filter(t => t.half === h && open(t) && t.due === today).length), wideRows: rows.filter(r => r.getBoundingClientRect().right > innerWidth + 1 || [...r.querySelectorAll('.tk-sub, .tk-title, .tk-put, .tk-flag')].some(c => c.getBoundingClientRect().right > innerWidth + 1)).length,
         box: Math.min(...ticks.map(b => Math.min(b.width, b.height))), save: vis($('saveState')), backup: vis($('dataBtn')), full: vis($('wkFull')), undo: vis($('undoBtn')), print: !!$('wkPrint'), bench: !!document.querySelector('.view-sow .bn'), line: !!document.querySelector('.view-sow #bnLine'),
         top: document.querySelector('header.top').getBoundingClientRect().height, step: Math.min(...[...document.querySelectorAll('.tk-step button')].map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))), day: Math.min(...[...document.querySelectorAll('.tk-day')].map(b => b.getBoundingClientRect().height)),
         head: document.querySelector('.tk-wk-head').scrollWidth <= document.querySelector('.tk-wk-head').clientWidth + 1 };""")
@@ -285,8 +293,8 @@ with sync_playwright() as pw:
     check("two tabs say what is left in each list, and there is no bench line or print button to scroll past", [t[:2] for t in ph["tabs"]] == [["nursery", "true"], ["field", "false"]] and ph["tabs"][0][2] == f"Nursery{ph['left'][0]} left" and ph["tabs"][1][2] == f"Field{ph['left'][1]} left" and not ph["bench"] and not ph["line"] and not ph["print"], ph)
     page.screenshot(path=str(shots / "phone-week.png"))
     pk = js("const l = V.jobs().find(l => l.week === now && l.state === 'open' && l.section === 'harden' && l.date < A.today()); return { key: l.key, ids: l.members.map(m => m.p.id), dates: l.members.map(m => m.p.date), late: E.dayDiff(E.s2d(A.today()), E.s2d(l.date)) };")
-    for i in range(page.locator(".tk-list:not(.off) .tk-more").count()): page.locator(".tk-list:not(.off) .tk-more").first.click(); wait(250)
-    r0 = page.locator(f'.tk-row[data-line={json.dumps(pk["key"])}]'); r0.scroll_into_view_if_needed(); r0.locator(".tk-tick").click(); page.wait_for_timeout(250); _ah = page.locator('[data-hook="tasks-ahead-yes"]'); _ah.first.click() if _ah.count() and _ah.first.is_visible() else None; wait(700)
+    for i in range(page.locator(".tk-list:not(.off) " + LATE).count()): page.locator(".tk-list:not(.off) " + LATE).first.click(); wait(250)
+    r0 = row(pk["key"]); r0.scroll_into_view_if_needed(); r0.locator('[data-hook="tasks-tick"]').click(); page.wait_for_timeout(250); _ah = page.locator('[data-hook="tasks-ahead-yes"]'); _ah.first.click() if _ah.count() and _ah.first.is_visible() else None; wait(700)
     pb = js("const p = $('tkPop'), r = p.getBoundingClientRect(), k = p.querySelector('.tk-quick button').getBoundingClientRect(), c = p.querySelector('.tk-cell:not([disabled])').getBoundingClientRect(); return { pos: getComputedStyle(p).position, in: r.left >= 0 && r.right <= innerWidth + 1 && Math.abs(r.bottom - innerHeight) <= 1 && r.top >= 0, wide: r.width >= innerWidth - 1, button: k.height, quick: p.querySelector('.tk-quick').textContent, cell: Math.min(c.width, c.height), dim: getComputedStyle($('tkScrim')).backgroundColor };")
     check("a tap on a late task's tick brings the calendar up from the foot of the screen, whole, with Today to hit", pb["pos"] == "fixed" and pb["in"] and pb["wide"] and pb["button"] >= 44 and pb["quick"].startswith("Today") and pb["cell"] >= 40 and pb["dim"] != "rgba(0, 0, 0, 0)", pb)
     page.screenshot(path=str(shots / "phone-ticked.png"))
