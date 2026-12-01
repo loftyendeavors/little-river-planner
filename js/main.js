@@ -132,11 +132,13 @@
     top.dataset.brand = 'cut';
     for (let w = Math.floor(name.getBoundingClientRect().width) - 8; w >= 40; w -= 8) { name.style.setProperty('--brand-cut', w + 'px'); if (whole()) return; }
   }
-  if (root.ResizeObserver) { const watch = new ResizeObserver(() => fitHeader()); for (const el of [document.querySelector('nav.views'), document.querySelector('.top-actions'), document.querySelector('header.top')]) if (el) watch.observe(el); }
+  // the header's own parts changing size, or changing at all, measure it again (the window's own resize, below, too)
+  const refit = () => fitHeader();
+  if (root.ResizeObserver) { const watch = new ResizeObserver(refit); for (const el of [document.querySelector('nav.views'), document.querySelector('.top-actions'), document.querySelector('header.top')]) if (el) watch.observe(el); }
   root.addEventListener('resize', fitHeader);
   // and at once when a thing in the header changes (a count shown, a status said), not a frame later as a size is observed
   const head = document.querySelector('header.top');
-  if (head && root.MutationObserver) new MutationObserver(() => fitHeader()).observe(head, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-state'] });
+  if (head && root.MutationObserver) new MutationObserver(refit).observe(head, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-state'] });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
 
   // Backup menu

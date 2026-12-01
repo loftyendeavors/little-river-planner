@@ -83,7 +83,7 @@ faults = {
          "    top.dataset.brand = 'cut';\n", "    return;\n",
          "5. with Water on, for a farm's name"),
         ("the header is measured again only when the window changes, not when its parts grow", "main.js",
-         "  if (root.ResizeObserver) { const watch", "  if (false) { const watch",
+         "  const refit = () => fitHeader();", "  const refit = () => {};",
          "5. with Water on, for a farm's name"),
         ("the brand is never in full", "main.js",
          "    if (whole()) return;\n    top.dataset.brand = 'short';\n", "    top.dataset.brand = 'short';\n",
