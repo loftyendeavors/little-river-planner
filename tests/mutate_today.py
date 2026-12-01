@@ -27,7 +27,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-SV, CSS, APP = "js/sowview.js", "css/app.css", "js/app.js"
+SV, CSS, APP, SLIB = "js/sowview.js", "css/app.css", "js/app.js", "js/seedlib.js"
 PAGE = [
  ("what is late stands before today's work, as it did", SV, "    return [head, lateLine(id, late, stock, now), earlierLine(s.earlier)];", "    return [lateLine(id, late, stock, now), head, earlierLine(s.earlier)];"),
  ("what is late is not folded", SV, "    const open = !!ui.shown[id + ':late'];\n", "    const open = true;\n"),
@@ -101,7 +101,7 @@ PAGE = [
  ("review 3 of #129: a list gone to on a phone is scrolled past its tab and its name", SV, "    if (moved && box && head) { box.scrollTop = 0; if (head.getBoundingClientRect().bottom <= window.innerHeight) return; }\n", ""),
  ("review 3 of #129: on a computer the head's late figure opens only the first list", SV, "    let halves = withLate;\n", "    let halves = withLate.slice(0, 1);\n"),
  ("a later step's answer leaves out the sowings it counts as done", SV, "const sownText = (n, ahead) => (n ? `", "const sownText = (n, ahead) => (false ? `"),
- ("Mark all done still says nothing else moves beside the sowings it counted as done", SV, "      sownText(sown), ...moved, !moved.length && !sown ? 'nothing else moves' : '',", "      sownText(sown), ...moved, !moved.length ? 'nothing else moves' : '',"),
+ ("Mark all done still says nothing else moves beside the sowings it counted as done", SV, "      said.text, ...moved, !moved.length && !sown ? 'nothing else moves' : '',", "      said.text, ...moved, !moved.length ? 'nothing else moves' : '',"),
  ("the question asked ahead leaves out the sowings it will count as done", SV, "${sown ? `, and ${sownText(sown, true)}` : ''}.`;", "${''}.`;"),
  ("the question asked ahead still says nothing else moves beside them", SV, "(sown ? '' : ', and nothing else moves')", "', and nothing else moves'"),
  ("seed offer: the answer offers no Take seed off stock", SV, "closed.length ? { label: 'Take seed off stock'", "false ? { label: 'Take seed off stock'"),
@@ -113,6 +113,13 @@ PAGE = [
  ("calendar: each on the day it was due leaves out the sowings when pointed at", SV, "` · ${sown ? `nothing moves · ${sownText(sown, true)}` : 'nothing moves'}`", "' · nothing moves'"),
  ("calendar: the Each on the day it was due button leaves out the sowings", SV, "eachSown ? `nothing moves · ${plural(eachSown, 'sowing')} ${eachSown === 1 ? 'counts' : 'count'} as done` : 'nothing moves'", "'nothing moves'"),
  ("seed offer: a sowing recorded on the later step's day is said to be on the day it was planned", SV, "    const when = !early ?", "    const when = true ?"),
+ # with seed on hand (seed_on_hand in the check): the lots it is drawn from, the amount, the answer, and the offer taken once
+ ("seed on hand: the seed comes off by itself, unpressed", SV, "after: () => { const closed = closedNow(quiet); return {", "after: () => { const closed = closedNow(quiet); if (closed.length) takeSeed(closed, sowOn); return {"),
+ ("seed on hand: the newest lot is drawn first", SLIB, "(a.year || 9999) - (b.year || 9999)", "(b.year || 0) - (a.year || 0)"),
+ ("seed on hand: the offer takes one seed a sowing, not the plan's own amount", SV, "App.recordWork(items.map(({ early, ...i }) => i), { date: first, follow: false })", "App.recordWork(items.map(({ early, ...i }) => ({ ...i, quantity: 1 })), { date: first, follow: false })"),
+ ("seed on hand: the offer records the sowings on today, not the day they were planned", SV, "out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true } : { kind: s.kind, date: planned, early: false });", "out.set(id, { kind: s.kind, date: App.today(), early: false });"),
+ ("seed on hand: the answer counts seed not from a counted lot as off stock", SV, "(done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock: none on hand')", "(done.used ? `${amountText(done.used + done.untracked, unit)} off stock` : 'nothing off stock: none on hand')"),
+ ("seed on hand: the offer is offered again in its own answer, so it can be taken twice", SV, "done.failed[0].why}` : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });\n  }", "done.failed[0].why}` : ''].filter(Boolean).join(' · '), answerActions(ids, sowOn));\n  }"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
