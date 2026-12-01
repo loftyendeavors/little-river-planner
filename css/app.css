@@ -1228,7 +1228,8 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-tabs small { font-size: var(--type-13); font-weight: 600; margin-left: 5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tk-tabs { display: none; }
 .tk-lists { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-24); align-items: start; }
-.tk-list { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--tk-card); overflow: clip; min-width: 0; }   /* clip, not hidden: a hidden card would hold the Late line's sticky head to itself */
+.tk-list { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--tk-card); overflow: hidden; min-width: 0; }
+@supports (overflow: clip) { .tk-list { overflow: clip; } }   /* clip, not hidden, where the browser knows it: a hidden card holds the Late line's sticky head to itself (an older browser clips as before and does not pin it) */
 .tk-list > header { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-16) var(--space-16) var(--space-4); }
 .tk-list h3 { margin: 0; font: 700 var(--type-24)/1.2 var(--display); letter-spacing: -0.01em; font-stretch: normal; }
 .tk-count { margin-left: auto; color: var(--muted); font-size: var(--type-13); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1260,7 +1261,8 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-late.open .tk-late-head { position: sticky; top: 0; z-index: 2; background: var(--raised); box-shadow: 0 1px 0 var(--tk-hair); }
 /* what is late, beside today's figures and never read as one of them: an orange dot on a day or a tab, an orange word on the card and in the head */
 .tk-late-dot { display: inline-block; width: 6px; height: 6px; margin-left: var(--space-4); border-radius: var(--corner-pill); background: var(--tk-late); vertical-align: 2px; }
-.tk-range-late { color: var(--tk-late); font-weight: 600; }
+.tk-range-late { border: 0; background: none; padding: 0; font: inherit; color: var(--tk-late) !important; font-weight: 600 !important; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--tk-late) 40%, transparent); text-underline-offset: 3px; }
+.tk-fig { white-space: nowrap; }
 .tk-late-jump { margin-left: auto; border: 0; background: none; padding: var(--space-4) var(--space-8); border-radius: var(--corner-8); min-height: var(--control-in); font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--tk-late) !important; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .tk-late-jump:hover { background: color-mix(in srgb, var(--tk-late) 12%, var(--raised)); } }
 .tk-late-jump + .tk-count { margin-left: 0; }
@@ -2224,9 +2226,12 @@ body.phone .tk-fill-sizes span { display: inline-block; padding: 0; margin-right
 /* on a phone Trays to fill is one flowing block of words, its sizes after its figures, and the first group stands close under it:
    today's heading and its first row stay on the first screen of a 375 × 667 phone */
 body.phone .tk-fill { padding: 0 var(--space-16) var(--space-8); }
-body.phone .tk-fill-head, body.phone .tk-fill-sizes { display: inline; padding: 0; }
+body.phone .tk-fill-head { display: block; padding: 0; }
+body.phone .tk-fill-sizes { display: block; padding: var(--space-4) 0 0; }
+body.phone .tk-late-trays, body.phone .tk-late-btn .tk-wd { display: none; }
+body.phone .tk-late-btn .tk-sec-n { white-space: nowrap; }
+body.phone .tk-range-late { min-height: var(--control-phone); margin: calc(var(--space-12) * -1) 0; }   /* 44 to press, standing over the line's own height rather than opening it */
 body.phone .tk-fill-head .tk-sec-name { margin-right: var(--space-8); }
-body.phone .tk-fill-head .tk-sec-n { margin-right: var(--space-12); }
 body.phone .tk-fill + .tk-sec { padding-top: var(--space-8); }
 body.phone .tk-share-more { display: none; }
 body.phone .tk-dots { width: var(--control-phone); height: var(--control-phone); }
