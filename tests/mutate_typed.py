@@ -34,7 +34,7 @@ PAGE = [
  ("Enter does not take a typed date", UI, "      if (e.key === 'Enter') { done(); return; }\n", "      if (e.key === 'Enter') return;\n"),
  ("leaving the field does not take a typed date", UI, "    input.addEventListener('blur', e => done(e.relatedTarget));\n", ""),
  ("the pointer moving off the field does not take a typed date", UI, "if (dateWaiting && e.target !== dateWaiting.input) dateWaiting.done();", "void e;"),
- ("an arrow key is not counted as typing", UI, "e.key.startsWith('Arrow') || ", ""),
+ ("an arrow key is not counted as typing", UI, "e.key.length === 1 || e.key.startsWith('Arrow') || ", "e.key.length === 1 || "),   # the whole of the date field's own test: the hint's test of an arrow (0.100) holds the shorter text too
  ("a date picked from the calendar waits like a typed one", UI, "      if (!typing) { waiting = false; take(input.value); return; }\n", ""),
  ("a press on the field after typing does not end the typing: a date then picked waits", UI, "    input.addEventListener('pointerdown', () => { typing = false; digits = 0; });", "    input.addEventListener('pointerdown', () => { digits = 0; });"),
  ("the focus is lost when the page is drawn again", UI, "      if (next) next.focus();\n", ""),
