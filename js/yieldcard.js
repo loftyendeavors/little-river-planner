@@ -50,7 +50,7 @@
   const unitWord = unit => unit === 'each' ? '' : ' ' + unit;
   const each = unit => unit === 'each' ? ' each' : ' a ' + unit;
   const soldBy = unit => unit === 'each' ? 'sold each' : `sold by the ${unit}`;
-  const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `the season’s worth goes from ${money(was)} to ${money(now)}` : `the season’s worth stays ${money(now)}`;
+  const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `projected revenue goes from ${money(was)} to ${money(now)}` : `projected revenue stays ${money(now)}`;
 
   // cur: the crop on the card. order: the checklist as it stood when the page was opened (it does not jump about while figures
   // are typed). first: the crops that waited on a price or a yield then. focus: where the pointer for typing goes after the
@@ -313,7 +313,7 @@
   async function askMoves(eng, c, ops, label, confirmLabel) {
     const m = movesOf(eng, c, ops), moved = Math.abs(m.worth[1] - m.worth[0]) >= 0.5;
     if (m.n || moved || m.beds.length || m.things) {
-      const worth = moved ? `the season’s worth goes from ${money(m.worth[0])} to ${money(m.worth[1])}` : `the season’s worth stays ${money(m.worth[0])}`;
+      const worth = moved ? `projected revenue goes from ${money(m.worth[0])} to ${money(m.worth[1])}` : `projected revenue stays ${money(m.worth[0])}`;
       const detail = h('div.yc-moves', { dataset: { hook: 'harvest-moves' } },
         m.places.length ? h('ul.moves', m.places.map(x => h('li', { dataset: { hook: 'harvest-move', place: x.env, wasFrom: x.was.lo ? iso(x.was.lo) : '', wasTo: x.was.hi ? iso(x.was.hi) : '', wasNone: String(x.was.none), nowFrom: x.now.lo ? iso(x.now.lo) : '', nowTo: x.now.hi ? iso(x.now.hi) : '', nowNone: String(x.now.none), n: String(x.n) } },
           h('b', PLACE[x.env]), ` ${plural(x.n, 'planting')}: last picking ${sideSaid(x.was)} → ${sideSaid(x.now)}`))) : null,
@@ -385,7 +385,7 @@
     if (!ops) return false;
     const m = how ? yieldMoves(eng, c, ops) : null;
     if (m && m.held && m.list.length) {
-      const moved = Math.abs(m.worth[1] - m.worth[0]) >= 0.5, worth = moved ? `the season’s worth goes from ${money(m.worth[0])} to ${money(m.worth[1])}` : `the season’s worth stays ${money(m.worth[0])}`;
+      const moved = Math.abs(m.worth[1] - m.worth[0]) >= 0.5, worth = moved ? `projected revenue goes from ${money(m.worth[0])} to ${money(m.worth[1])}` : `projected revenue stays ${money(m.worth[0])}`;
       const shown = m.list.slice(0, 12), more = m.list.slice(12);
       const line = x => h('li', { dataset: { hook: 'yield-move', planting: x.id, was: String(x.was), now: String(x.now) } },
         h('b', x.bed), ` · ${x.field}${x.variety ? ` · ${x.variety}` : ''} · ${at.bed ? plural(x.rows, 'row') : `${fig(x.inRow)} in apart`}${at.bed && x.rows !== x.bedRows ? ` of ${fig(x.bedRows)}` : ''}, ${fig(x.ft)} ft: ${fig(x.was)} → ${fig(x.now)}${unitWord(x.unit)}`);
@@ -435,7 +435,7 @@
             save: k => App.setSell(c.id, { share: k == null ? null : 100 - k }, k == null ? `${c.name}: sold share back to ${hc.share.fallback}%` : `${c.name}: ${fig(100 - k)}% sold`) }),
           ' % of what is packed'),
         h('p.yc-why', { id: 'ycHouseWhy' }, hc.house.marked ? `Shown because ${c.name} is marked as grown for sale and personal use, on its record under Seeds.` : `Shown because ${fig(hc.house.sold)}% of ${c.name} counts as sold today, so the rest is taken to be for personal use.`),
-        h('button.btn.small', { type: 'button', id: 'ycSoldAll', dataset: { hook: 'yield-sold-all' }, title: 'Counts all that is packed as sold. What that does to the season’s worth is shown first.', onclick: () => App.setHouse(c.id, false) }, 'Sold in full…'));
+        h('button.btn.small', { type: 'button', id: 'ycSoldAll', dataset: { hook: 'yield-sold-all' }, title: 'Counts all that is packed as sold. What that does to projected revenue is shown first.', onclick: () => App.setHouse(c.id, false) }, 'Sold in full…'));
     }
 
     // ── the grid ──
@@ -463,7 +463,7 @@
       also(ownUnit, 'a unit'))));
     body.append(row('price', 'Price', null, span('$ ',
       box({ key: 'price', mine: hc.price.mine, fallback: hc.price.fallback, amber: w.price, label: `${c.name}: price`,
-        tip: hc.price.mine != null ? `Your price for one ${unit === 'each' ? 'of them' : unit}. Clear it to go back to ${fig(hc.price.fallback)}.` : w.price ? 'No price is set, so this crop adds nothing to what the season is worth.' : `From the crop’s record: $${fig(hc.price.fallback)} for one ${unit === 'each' ? 'of them' : unit}.`,
+        tip: hc.price.mine != null ? `Your price for one ${unit === 'each' ? 'of them' : unit}. Clear it to go back to ${fig(hc.price.fallback)}.` : w.price ? 'No price is set, so this crop adds nothing to projected revenue.' : `From the crop’s record: $${fig(hc.price.fallback)} for one ${unit === 'each' ? 'of them' : unit}.`,
         save: k => App.setSell(c.id, { price: k }, k == null ? `${c.name}: price back to $${fig(hc.price.fallback)}` : `${c.name}: $${fig(k)}${each(unit)}`) }),
       h('span.yc-unit', each(unit).trim()), also(ownPrice, 'a price'))));
     // a share for each thing, only where two come out of the same plantings
@@ -576,7 +576,7 @@
         x.personal ? ` ${plural(x.personal, 'planting')} marked for personal use ${x.personal === 1 ? 'is' : 'are'} picked and not counted as revenue.` : ''));
     } else comes.push(h('p', !x.n ? `Nothing: ${c.name} is not planted in ${year}.` : `Nothing is forecast for ${year} yet.`));
     const need = [];
-    if (w.price) need.push('A price. Until there is one, this crop adds nothing to what the season is worth.');
+    if (w.price) need.push('A price. Until there is one, this crop adds nothing to projected revenue.');
     if (w.yield) { const there = cols.planted && w.places.length < n ? ` ${w.places.map(env => IN[env]).join(' and ')}` : ''; need.push(w.places.every(env => hc.cells[env].value == null) ? `A yield${there}. Until there is one, nothing is forecast ${there ? 'there' : 'for this crop'}.` : `A yield of your own${there}. The plan counts a starting value nobody has checked.`); }
     if (hc.house.part && hc.house.sold >= 100) need.push('What is kept for personal use. The crop is marked as partly kept, and no part is set.');
     for (const line of T.needs()) need.push(line);

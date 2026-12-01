@@ -257,7 +257,7 @@ def run_surface(context, floating):
     sale.focus()
     page.keyboard.press("Space")
     impact = loc("card-said") if floating else page.locator("#toast")
-    verify("the sale checkbox reports which plantings and season worth changed", not sale.is_checked() and "left out of revenue" in impact.inner_text() and "worth" in impact.inner_text() and "Undo" in impact.inner_text())
+    verify("the sale checkbox reports which plantings and season worth changed", not sale.is_checked() and "left out of revenue" in impact.inner_text() and "projected revenue" in impact.inner_text() and "Undo" in impact.inner_text())
     verify("the sale checkbox keeps keyboard focus after it changes", sale.evaluate("el => document.activeElement === el"))
     undo()
     verify("one Undo restores the previous sale status", sale.is_checked() and key() == initial)

@@ -189,7 +189,7 @@ with sync_playwright() as pw:
     t = toast()
     got = ev("(() => { const e = LRFApp.state.engine; return { prices: %s.map(id => e.yieldOf(e.planting(id)).price), line: ((LRFApp.state.plan.assumptions || {}).sell || {})['%s'], mine: document.querySelector('#ahBody [data-hk=\"price|%s\"]').closest('td').classList.contains('mine'), steps: LRFApp.state.undo.length, count: document.getElementById('asCount').textContent }; })()" % (json.dumps(S['priced']), cid, cid))
     check('a price typed on a crop’s row is used by every planting of the crop with no price of its own', got['line'] == {'price': price} and all(abs(p - price) < 1e-9 for p in got['prices']) and got['mine'], got)
-    check('it is one step, said in a toast with what it does to the season’s worth', got['steps'] == steps0 + 1 and S['crop'] in t and 'season’s worth goes from' in t and abs(ev(WORTH) - worth0) > 0.4, t)
+    check('it is one step, said in a toast with what it does to the season’s worth', got['steps'] == steps0 + 1 and S['crop'] in t and 'projected revenue goes from' in t and abs(ev(WORTH) - worth0) > 0.4, t)
     check('the line under the search counts it', 'other figure' in got['count'], got['count'])
     undo()
     check('one undo takes the price back', ev("LRFApp.contentKey()") == key0 and abs(ev(WORTH) - worth0) < 1e-6)
@@ -203,7 +203,7 @@ with sync_playwright() as pw:
     moved = [k for k in figs0 if figs0[k] != figs1[k]]
     check('a yield typed for one growing condition is used there by every planting of the crop with none of its own', got['cell'] == {'yield': y} and all(abs(p - y) < 1e-9 for p in got['per']), got)
     check('and by no other planting: own yields, other conditions and other crops stand', sorted(moved) == sorted(S['followers']) and all(figs0[k].split('/')[:4] == figs1[k].split('/')[:4] for k in figs0), {'moved': len(moved), 'followers': len(S['followers'])})
-    check('the toast says what it does to the season’s worth, and that no date changes is not news', S['crop'] in t and 'season’s worth' in t, t)
+    check('the toast says what it does to the season’s worth, and that no date changes is not news', S['crop'] in t and 'projected revenue' in t, t)
 
     # ── a total, or a week's picking ──
     chosen('pick|%s' % cid, 'weekly')

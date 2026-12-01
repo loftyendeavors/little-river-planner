@@ -93,7 +93,7 @@ PAGE = [
  ("a thing can be called by the crop's own name", TH, "      if (text.toLowerCase() === String(c.name).toLowerCase() || list.some(t => t.name.toLowerCase() === text.toLowerCase())) { said.dataset.kind = 'bad';", "      if (false) { said.dataset.kind = 'bad';"),
  ("a place of its own is offered to a crop planted in one place", TH, "places = free.length > 1 ? free : [];", "places = eng.ENVS.filter(env => ctx.hc.cells[env].used);"),
  ("a place another thing has is offered again", TH, "free = mine.filter(env => !list.some(t => t.from === 'place' && t.place === env)), places = free.length > 1 ? free : [];", "free = mine, places = free.length > 1 ? free : [];"),
- ("the message on adding says nothing of what it waits on, or of the worth", AP, "    toast(`${label} · not counted yet: it waits on ${thingWaits(t).join(', ')} · the season’s worth stays ${dollars(worth)}`, { label: 'Undo', run: undo });\n    return id;", "    toast(label, { label: 'Undo', run: undo });\n    return id;"),
+ ("the message on adding says nothing of what it waits on, or of the worth", AP, "    toast(`${label} · not counted yet: it waits on ${thingWaits(t).join(', ')} · projected revenue stays ${dollars(worth)}`, { label: 'Undo', run: undo });\n    return id;", "    toast(label, { label: 'Undo', run: undo });\n    return id;"),
  ("a thing sold by weight from a counted crop is given no helper row", AP, "if (from !== 'harvest' && eng.WEIGHED.includes(unit) && eng.COUNTED.includes(hc.unit.value)) record.counted = hc.unit.value;", "if (false) record.counted = hc.unit.value;"),
  ("every thing is given the same id", AP, "const id = 't-' + uid(), record =", "const id = 't-1', record ="),
  # the card
@@ -116,7 +116,7 @@ PAGE = [
  ("the figure that completes a thing is taken without asking", AP, "    if (t2.counts !== t.counts || (unitTo && typed)) {\n", "    if (unitTo && typed) {\n"),
  ("every change to a thing that counts asks first", AP, "    if (t2.counts !== t.counts || (unitTo && typed)) {\n", "    if (moved || t2.counts !== t.counts || (unitTo && typed)) {\n"),
  ("turned down, the change is made all the same", AP, "      if (options.asked) options.asked(yes);\n      if (!yes) return false;\n", "      if (options.asked) options.asked(yes);\n"),
- ("the window gives the worth as it is for before and after", AP, "body: `${unitSaid}${what} ${worthTold(was, now).replace(/^t/, 'T')}. No date changes,", "body: `${unitSaid}${what} ${worthTold(was, was).replace(/^t/, 'T')}. No date changes,"),
+ ("the window gives the worth as it is for before and after", AP, "body: `${unitSaid}${what} ${worthTold(was, now).replace(/^p/, 'P')}. No date changes,", "body: `${unitSaid}${what} ${worthTold(was, was).replace(/^p/, 'P')}. No date changes,"),
  ("the window opens with Cancel in focus", AP, "document.body.append(dialog); dialog.showModal(); yes.focus();", "document.body.append(dialog); dialog.showModal();"),
  ("the window gives no difference in words", AP, "const worthTold = (was, now) => `${worthSaid(was, now)}${Math.abs(now - was) >= 0.5 ? `: ${dollars(Math.abs(now - was))} ${now > was ? 'more' : 'less'}` : ''}`;", "const worthTold = (was, now) => worthSaid(was, now);"),
  ("when the window closes the pointer for typing is nowhere", TH, "{ asked: yes => { root.LRFYieldCard.state.focus = yes ? { blank: true, next: true, thing: t.id } : box ? { key: key(t, box) } : null; } });", "{ asked: yes => { } });"),
@@ -133,7 +133,7 @@ PAGE = [
  # a counted thing never stops counting without a window
  ("a crop's unit changed on the list drops a thing without a word", AP, "    return !hit || askFirst({ title: label, confirmLabel: 'Apply', body: `${hit.said} No date changes, and one undo takes it back.` });", "    return true;"),
  ("a variety given a unit of its own takes its plantings out of a thing without a word", AP, "return ops ? thingsFirst(v ? v.cropId : '', label, ops).then(ok => ok ? assume(label, ops) : false) : Promise.resolve(false);", "return ops ? assume(label, ops) : Promise.resolve(false);"),
- ("the window on the list gives no worth", AP, "Then: ${after.said}. ${worthTold(was, now).replace(/^t/, 'T')}.` };", "Then: ${after.said}.` };"),
+ ("the window on the list gives no worth", AP, "Then: ${after.said}. ${worthTold(was, now).replace(/^p/, 'P')}.` };", "Then: ${after.said}.` };"),
  ("the window on the list does not say how many plantings would feed a thing", AP, "else if ((a.get(t.id) || 0) !== (b.get(t.id) || 0)) says.push(", "else if (false) says.push("),
  # keys
  ("Tab from a thing's box goes on in the card's own order", YC, "    return [from, ...own.slice(at + 1), ...own.slice(0, at), ...all.filter(el => column(el) !== col)];", "    return all;"),

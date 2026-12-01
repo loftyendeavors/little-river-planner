@@ -146,7 +146,7 @@ with sync_playwright() as pw:
         """The season's worth a window or a message speaks of: (before, after) in dollars as written, or None."""
         text = str(text or ""); m = re.search(r"goes from \$([\d,]+) to \$([\d,]+)", text)
         if m: return (m.group(1), m.group(2))
-        m = re.search(r"worth stays \$([\d,]+)", text)
+        m = re.search(r"revenue stays \$([\d,]+)", text)
         return (m.group(1), m.group(1)) if m else None
     def dollars(n): return "{:,}".format(int(round(n))) if isinstance(n, (int, float)) else "?"
     def card_page():
@@ -282,7 +282,7 @@ with sync_playwright() as pw:
     check("the panel of a planting whose crop sells two things out of one bed asks “This planting is for”: both by shares (pressed), the crop alone, or the thing alone", bool(g0) and g0["now"] == "both" and [b[0] for b in g0["btns"]] == ["both", "first", b1] and [b[2] for b in g0["btns"]] == ["true", "false", "false"] and nth(nth(g0["btns"], 1), 1) == nameB and nth(nth(g0["btns"], 2), 1) == "Small ones", g0)
     click(f"#fGives button[data-gives='{b1}']", 600); g1 = seg(); s1 = snap(); t1g = js("return toast();")
     p1g = js("const p = S.engine.planting(arg[0]), r = S.engine.calc(p), parts = S.engine.soldOf(p, r) || [], q = S.engine.planting(arg[1]), parts2 = S.engine.soldOf(q, S.engine.calc(q)) || []; return { gives: p.gives || '', n: parts.length, thing: (parts[0] || {}).thing || '', unit: (parts[0] || {}).unit || '', beside: parts2.length };", [gp["id"], gp["beside"]])
-    check("pressed for the thing, that planting gives the thing on the whole of it and none of the crop's own line; the planting beside it still gives both; it is one step, and the message says what the season's worth does and offers Undo", p1g == {"gives": b1, "n": 1, "thing": b1, "unit": "lb", "beside": 2} and g1["now"] == b1 and s1["undo"] == u0 + 1 and "Small ones only" in t1g and "season’s worth" in t1g and "Undo" in t1g, {"p": p1g, "toast": t1g})
+    check("pressed for the thing, that planting gives the thing on the whole of it and none of the crop's own line; the planting beside it still gives both; it is one step, and the message says what the season's worth does and offers Undo", p1g == {"gives": b1, "n": 1, "thing": b1, "unit": "lb", "beside": 2} and g1["now"] == b1 and s1["undo"] == u0 + 1 and "Small ones only" in t1g and "projected revenue" in t1g and "Undo" in t1g, {"p": p1g, "toast": t1g})
     check("no planting's days moved by it, and the panel's “Expected” line is the thing's alone", s1["dates"] == snap0["dates"] and "Small ones" in g1["line"] and g1["line"].count(";") == 0, g1)
     click("#fGives button[data-gives='first']", 600); g2 = seg(); p2g = js("const p = S.engine.planting(arg), r = S.engine.calc(p); return { gives: p.gives || '', parts: (S.engine.soldOf(p, r) || []).length };", gp["id"])
     check("pressed for the crop alone, it gives the crop's own line, whole", p2g == {"gives": "first", "parts": 0} and g2["now"] == "first", p2g)

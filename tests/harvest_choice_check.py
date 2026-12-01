@@ -207,7 +207,7 @@ with sync_playwright() as pw:
     bad_rest = js("return sameRows(%s, %s, c => c !== %s);" % (json.dumps(rows0), json.dumps(got["rows"]), json.dumps(cid)))
     check("the forecast then is the engine's on the plan with the change, day by day, and every other crop's is as it was", bad_crop == [] and bad_rest == [] and isinstance(got["rows"], dict) and len(got["rows"]) > 20, {"crop": bad_crop, "rest": bad_rest[:4] if isinstance(bad_rest, list) else bad_rest})
     check("the card then stands on the days side, the number his, and Last picking shows the new dates", got["ch"]["on"] == "days" and got["ch"]["days"] == "true" and got["ch"]["value"] == str(offer) and got["ends"] == want["ends"], {"choice": got["ch"], "ends": [got["ends"], want["ends"]]})
-    check("the message says what it did and the season's worth, with Undo", f"picked for {offer} days" in got["toast"] and "season’s worth" in got["toast"] and "Undo" in got["toast"], got["toast"])
+    check("the message says what it did and the season's worth, with Undo", f"picked for {offer} days" in got["toast"] and "projected revenue" in got["toast"] and "Undo" in got["toast"], got["toast"])
     # a year of harvest days runs past the year's end: what is picked after it is not this season's, so the worth moves
     long = js("const id = %s, b = engineOf(withDays(id, 365)); return { was: worthOf(S.engine), now: worthOf(b) };" % json.dumps(cid))
     typed('#ycCard [data-yk="days"]', "365", "Tab", 900)
@@ -320,7 +320,7 @@ with sync_playwright() as pw:
     bad_crop = js("return sameRows(%s, %s, c => c === %s);" % (json.dumps(got["rows"]), json.dumps(want["rows"]), json.dumps(cid)))
     bad_rest = js("return sameRows(%s, %s, c => c !== %s);" % (json.dumps(rows0), json.dumps(got["rows"]), json.dumps(cid)))
     check("the forecast then is the engine's on that plan, day by day, and every other crop's is as it was", bad_crop == [] and bad_rest == [] and isinstance(got["rows"], dict) and len(got["rows"]) > 20, {"crop": bad_crop, "rest": bad_rest[:4] if isinstance(bad_rest, list) else bad_rest})
-    check("the card then stands on the season's end, and Last picking shows the season's end in each place", got["ch"]["on"] == "season" and got["ch"]["season"] == "true" and got["ends"] == want["ends"] and "season’s worth" in got["toast"], {"choice": got["ch"], "ends": [got["ends"], want["ends"]]})
+    check("the card then stands on the season's end, and Last picking shows the season's end in each place", got["ch"]["on"] == "season" and got["ch"]["season"] == "true" and got["ends"] == want["ends"] and "projected revenue" in got["toast"], {"choice": got["ch"], "ends": [got["ends"], want["ends"]]})
     undo_to(0); back = js("return { snap: snap(), ch: cardChoice() };")
     check("Undo puts the plan back as it was, the crop's record with it, and the choice back to its days", back["snap"]["key"] == snap0["key"] and back["snap"]["plan"] == snap0["plan"] and back["ch"]["on"] == "days", back["ch"])
     end = js("return snap();")

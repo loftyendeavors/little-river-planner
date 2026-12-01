@@ -53,7 +53,7 @@ PAGE = [
  ("to the season's end leaves the crop's own record as it was", AP, "    if (!c || c.harvestMode === 'season') return list;", "    return list;"),
  ("to the season's end writes a record that has lost the crop's other figures", AP, "after: { ...(own || { id: cropId }), harvestMode: 'season' } }];", "after: { id: cropId, harvestMode: 'season' } }];"),
  ("to the season's end leaves the list's days standing", AP, "    if (season) change = { ...change, days: null };", "    if (season) { change = { ...change }; delete change.days; }"),
- ("the message does not say the season's worth when it stays", AP, ": options.shown ? `the season’s worth stays ${dollars(hit.worth[0])}` : '';", ": '';"),
+ ("the message does not say the season's worth when it stays", AP, ": options.shown ? `projected revenue stays ${dollars(hit.worth[0])}` : '';", ": '';"),
  ("the list keeps its plain number box", AS, "    td.replaceChildren(YC.windowChoice(eng, c, hc, td.firstChild, true, schedule));", ""),
  ("a number typed on the list is taken without the sheet", AS, "save: n => YC.setWindow(c, n, schedule) });", "save: n => App.setSell(c.id, { days: n }, n == null ? `${c.name}: harvest days as before` : `${c.name}: picked for ${n} days`) });"),
  ("the yield's row reads as it did", YC, "`Marketable yield ${PER_SAY[hc.basis]}${weekly ? ' per week' : ''}`;", "`Gives, packed, ${PER[hc.basis]}${weekly ? ' a week' : ''}`;"),
