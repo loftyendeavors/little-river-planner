@@ -163,10 +163,11 @@
     for (const t of things) {
       let s = 0, named = true;
       for (const [i, w] of words.entries()) {
-        const x = score(t, w, alone, i === words.length - 1), needed = all || !loose[i];
+        // the word still being typed may be the start of a word, unless it is a letter that stands where a name has it ("house b")
+        const needed = all || !loose[i], x = score(t, w, alone, i === words.length - 1 && !(i > 0 && pairs.has(words[i - 1] + ' ' + w)));
         if (!x && needed) { s = -1; break; }
         if (needed && x < 3) named = false;
-        s += x;
+        if (needed) s += x;   // a question word passed over adds nothing: "take me to bed 14" is the bed, not a tower for its "to"
       }
       if (s < 0) continue;
       if (t.folded === whole) s += 100; else if (t.folded.startsWith(whole)) s += 50;

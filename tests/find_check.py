@@ -654,10 +654,29 @@ def run_page(page):
         plain = find(page, qc["name"]); plain_ps = sorted(r["id"] for r in open_all(page, "planting") if r["group"] == "planting")
     check("a question that holds a letter some name holds (“where is a <crop>”, with a garden named “… A” that grows it) finds the crop and every planting of it, as the crop's name alone does: the letter is part of a name only where it follows the word before it there",
           bool(qc) and any(r["kind"] == "crop" and r["id"] == qc["id"] for r in asked) and asked_ps == plain_ps == qc["all"], qc and [qc["name"], qc["inA"], len(qc["all"]), len(asked_ps), len(plain_ps)])
+    check("the first row of a question is what it asks for: “where is a <crop>” leads with the crop, as the crop's name alone does (a question word passed over adds nothing to a row's rank)",
+          bool(qc) and bool(asked) and bool(plain) and asked[0]["kind"] == "crop" and asked[0]["id"] == qc["id"] and plain[0]["id"] == qc["id"], qc and [qc["name"], [(r["kind"], r["name"]) for r in asked][:3]])
+    # a garden whose name ends in a letter, asked for with that letter the last thing typed: its plantings and no other garden's
+    gl = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine; for (const g of P.gardens || []) { if (!/ [a-z]$/i.test(g.name)) continue;
+      const beds = new Set(P.beds.filter(b => b.gardenId === g.id).map(b => b.id)), ps = P.plantings.filter(p => beds.has(p.bedId) && e.bedOf(p.bedId) && e.calc(p)).map(p => p.id).sort();
+      const letter = g.name.slice(-1).toLowerCase(), words = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), stem = words(g.name).slice(0, -1);
+      // a planting elsewhere that the letter, read as the start of a word, would let in: every other word of the garden's name is in its place, and a word of its name starts with the letter
+      const other = P.plantings.some(p => { const b = e.bedOf(p.bedId); if (!b || beds.has(p.bedId) || !e.calc(p)) return false; const place = words(LRFApp.bedLabel(b)), all = [...place, ...words(LRFApp.cropLabel(p))];
+        return stem.every(s => place.some(w => w.startsWith(s))) && all.some(w => w.length > 1 && w.startsWith(letter)); });
+      if (ps.length && ps.length <= 40 && other) return { q: 'show me ' + g.name.toLowerCase(), ids: ps, name: g.name }; } return null; })()""")
+    got_gl = None
+    if gl:
+        find(page, gl["q"])
+        got_gl = sorted(r["id"] for r in open_all(page, "planting") if r["group"] == "planting")
+    check("a garden named with a letter (“show me house b”), the letter the last thing typed, lists that garden's plantings and no other's: a letter that stands where a name has it is that letter whole, not the start of a word",
+          bool(gl) and got_gl == gl["ids"], gl and [gl["q"], len(gl["ids"]), got_gl and len(got_gl)])
     # "bed <n>": the bed of that number before the towers of that number
     bn = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine; for (const b of P.beds) { if (e.spaceKind(b) !== 'bed' || !e.gardenOf(b)) continue;
       if (P.beds.some(o => e.spaceKind(o) !== 'bed' && e.gardenOf(o) && String(o.bed) === String(b.bed))) return { n: String(b.bed), beds: P.beds.filter(o => e.spaceKind(o) === 'bed' && e.gardenOf(o) && String(o.bed) === String(b.bed)).map(o => o.id) }; } return null; })()""")
     bedrows = [r for r in find(page, "bed " + bn["n"]) if r["group"] == "bed"] if bn else []
+    taken = find(page, "take me to bed " + bn["n"]) if bn else []
+    check("“take me to bed <n>” leads with a bed of that number, not with a tower whose name a question word starts",
+          bool(bn) and bool(taken) and taken[0]["group"] == "bed" and taken[0]["id"] in bn["beds"], bn and [(r["group"], r["name"]) for r in taken][:3])
     check("“bed <n>”, where a bed and a tower share the number, lists the beds of that number before any tower: a thing's own kind counts for more than the word every space answers to",
           bool(bn) and len(bedrows) >= 1 and all(r["id"] in bn["beds"] for r in bedrows[:min(len(bn["beds"]), len(bedrows))]), bn and [bn, [(r["id"], r["name"]) for r in bedrows][:5]])
     # the word still being typed starts a name or a place, never the kind of place every planting is in ("bed")
