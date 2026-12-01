@@ -189,8 +189,9 @@ PAGE = [
  ("words: the window that adds a thing says the season’s worth stays again", "js/things.js", "until its boxes are filled: projected revenue stays ", "until its boxes are filled: the season’s worth stays "),
  ("words: Take away's hover text says the season’s worth again", "js/things.js", "away again. What that does to projected revenue is shown first.`", "away again. What that does to the season’s worth is shown first.`"),
  ("words: a thing's price hover text says the season’s worth again", "js/things.js", "of ${t.name}. What a change does to projected revenue is shown first.`", "of ${t.name}. What a change does to the season’s worth is shown first.`"),
+ ("words: the window on a unit change begins its sentence on the money in lower case", "js/app.js", "Then: ${after.said}. ${worthTold(was, now).replace(/^p/, 'P')}.` };", "Then: ${after.said}. ${worthTold(was, now)}.` };"),
  ("words: a window's sentence on the money begins in lower case", "js/app.js", "so nothing in the forecast changes.`} ${worthTold(was, now).replace(/^p/, 'P')}", "so nothing in the forecast changes.`} ${worthTold(was, now)}"),
- ("words: the unit change sheet's sentence on the money begins in lower case", "js/app.js", "body: `${unitSaid}${what} ${worthTold(was, now).replace(/^p/, 'P')}. No date changes,", "body: `${unitSaid}${what} ${worthTold(was, now)}. No date changes,"),
+ ("words: the window that completes a thing begins its sentence on the money in lower case", "js/app.js", "body: `${unitSaid}${what} ${worthTold(was, now).replace(/^p/, 'P')}. No date changes,", "body: `${unitSaid}${what} ${worthTold(was, now)}. No date changes,"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

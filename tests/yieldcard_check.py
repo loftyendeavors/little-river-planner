@@ -513,7 +513,9 @@ with sync_playwright() as pw:
     check("turned down, nothing is changed", snap()["key"] == snap0["key"] and snap()["undo"] == 0 and not asking())
     click("#ycSoldAll", 500); answer(True, 700)
     sold = js("const hc = S.engine.harvestFor(%s); return { rule: S.engine.sellRule(%s).share, house: hc.house, worth: money(worthOf(S.engine)), undo: S.undo.length, label: (S.undo[S.undo.length - 1] || {}).label, toast: txt('toast') };" % (json.dumps(cid), json.dumps(cid)))
-    check("agreed, it is one step: all of the crop counts as sold, the season is worth what the window said, and the personal-use line is gone from the card", sold["rule"] == 100 and sold["house"]["part"] is False and sold["worth"] == full["now"] and sold["undo"] == 1 and "sold in full" in sold["label"] and not card()["house"] and full["now"] in sold["toast"], sold)
+    check("agreed, it is one step: all of the crop counts as sold, the season is worth what the window said, and the personal-use line is gone from the card", sold["rule"] == 100 and sold["house"]["part"] is False and sold["worth"] == full["now"] and sold["undo"] == 1 and "sold in full" in sold["label"] and not card()["house"] and full["now"] in sold["toast"]
+          # the line under what it comes to, sold in full, in Forecast's words
+          and "That is the revenue from what is packed for sale: all of it counts as sold." in card()["comesText"], {**sold, "comes": card()["comesText"][-200:]})
     dates = [l.rsplit("|", 3)[0] for l in snap()["sig"].split("\n")]
     check("and no date of any planting moved with it", dates == [l.rsplit("|", 3)[0] for l in snap0["sig"].split("\n")])
     # the mark, on the crop's record
