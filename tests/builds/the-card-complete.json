@@ -1,0 +1,24 @@
+{
+ "build": "The card, complete behind its tick (#130): with \"Try the card\" on there is no side panel on the Map or the Timeline in any state. A planting's full details are rows of its card, an opening, a planting waiting for a bed and a live tray batch open in the card, Edit layout's boxes stand in the card and its figures in its own bar, what to settle is walked on the bed's card with the beds ringed on the map, a newer plan and pictures missing are rows of Loose ends, and the map's key carries the plan's figure. With the tick off nothing changes.",
+ "words": [],
+ "code": [
+  "card.js",
+  "map.js",
+  "mapedit.js",
+  "panels.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css"
+ ],
+ "screens": [],
+ "changes": {
+  "did": "With “Try the card” on (the Map's “?”), the card holds everything the side panel held: a planting's full details as rows, openings, plantings waiting for a bed, live tray batches, Edit layout's boxes and what to settle. With it off, nothing changes.",
+  "steps": [
+   "Tick “Try the card” under the Map's “?”, click a planting and press Planting details: every row opens in the card, and Work records a job on the calendar, which says what a day would do before you pick it.",
+   "Open Loose ends and press Ground booked twice: the first bed opens with “To settle 1 of N”, every bed to settle is ringed in orange, and a mend answers on the card with Undo and moves to the next.",
+   "Press Edit layout with nothing picked: the farm's figures stand in the bar at the map's foot, with how it works behind its “?”; click a bed and its boxes stand in the card."
+  ]
+ }
+}

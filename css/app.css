@@ -3274,6 +3274,38 @@ body[data-card="on"] .stage { position: relative; }
 .card-try { display: flex; align-items: flex-start; gap: var(--space-8); }
 .card-try input { flex: none; margin: 2px 0 0; }
 @media (prefers-reduced-motion: reduce) { .card-row-head i { transition: none; } }
+/* the card, complete behind its tick (#130): Planting details as rows, what to settle walked on the bed's card, the panels it now holds */
+.card-work { margin: 0; }
+.card-work li > span { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.card-sow { display: grid; gap: var(--space-8); padding-top: var(--space-8); border-top: 1px solid var(--line-soft); }
+.card-sow h3, .card-hosted h3 { margin: 0; font: 600 var(--type-13) var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); }
+.card-figs { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); margin: 0; font-size: var(--type-13); color: var(--muted); }
+.card-figs b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.card-failed { display: grid; gap: var(--space-8); justify-items: start; }
+.card-failed p { margin: 0; font-size: var(--type-13); color: var(--muted); }
+.card-failed b { color: var(--ink); }
+.card-row-body .rows { flex-wrap: wrap; }
+.card-settle { display: grid; gap: var(--space-8); padding: var(--space-12); border: 1px solid var(--line); border-radius: var(--corner-12); }
+.card-settle-head { display: flex; align-items: center; gap: var(--space-4); }
+.card-settle-head b { flex: 1; font-size: var(--type-13); color: var(--flag-deep); }
+.card-settle-head .icon-btn { width: var(--control-in); height: var(--control-in); }
+.card-settle p { margin: 0; font-size: var(--type-13); color: var(--ink-2); }
+.card-settle-mends { display: grid; gap: var(--space-8); }
+.bed.to-settle:not(.sel) .bed-edge, .on-photo .bed.to-settle:not(.sel) .bed-edge { stroke: var(--flag); stroke-width: 2.5px; }
+.card-hosted { display: grid; margin: 0 calc(-1 * var(--space-16)); }
+.card-hosted > .stats { border-top: 1px solid var(--line-soft); }
+.card-hosted > :last-child { border-bottom: 0; }
+.card-head > .insp-back { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-in); font-size: var(--type-13); font-weight: 600; }
+.lrf-card[data-kind="layout"] { padding: 0; gap: 0; }
+.lrf-card #layoutPanel { overflow: visible; }
+.lrf-card #layoutPanel > .insp-head { position: sticky; top: 0; z-index: 3; background: var(--raised); }
+.bar-head { flex: none; display: grid; }
+.bar-head .bar-title { line-height: 15px; }
+.bar-fig { font-size: var(--type-13); font-weight: 600; line-height: 18px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.le-pill .le-figs { color: var(--ink); font-weight: 600; }
+.le-pill .help-btn { flex: none; }
+/* docked, the map is narrower and its tools reach further left: the scale stands under them, never over a tool (rule 3) */
+body[data-card="on"] .stage:has(> .lrf-card) .map-scale { top: 63px; }
 /* on a phone, whatever is pressed on the card is 44 high */
 @media (max-width: 700px) {
   .lrf-card .card-head .icon-btn { width: var(--control-phone); height: var(--control-phone); }
