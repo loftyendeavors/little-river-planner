@@ -29,7 +29,7 @@
   let walking = false, walkAt = 0, ringsOf = null;
   let walkDate = null, walkMoving = false;   // the date to give back when the walk ends; whether the walk itself is moving the date now
   let layoutOn = false;  // Edit layout open, as last seen: closed during a walk, the walk goes on (#130)
-  let said = null;         // the answer to the last action taken while the card was open: { text, action, key, at }
+  let said = null;         // the answer to the last action taken while the card was open: { text, actions, key, at }
   let seen = null, seenKey = '';
   // Whether what is being done now was done on the card: a press or a change on it (or its menu or calendar), or a drop that has
   // just picked what it planted. Only the answer to that is said on the card; any other word (a newer version ready, the plan
@@ -84,11 +84,11 @@
 
   // ── the answer to an action, on the card (rule 3) ──
   // A toast raised while the card is open is said on the card instead, for as long as the panel's "Saved" line would say it.
-  function answer(text, action) {
+  function answer(text, actions) {
     if (!card || !card.isConnected || !standing() || !App.state.sel) return false;
     const last = App.lastChange(), refusedNow = last && last.kind === 'refused' && Date.now() - last.at < 50;   // a change the card asked for, turned down
     if (!acting && !refusedNow) return false;
-    said = { text, action: action || null, key: keyOf(App.state.sel), at: Date.now(), press: pressNo };
+    said = { text, actions: actions || [], key: keyOf(App.state.sel), at: Date.now(), press: pressNo };
     draw();   // drawn again whole: after a drop the variety box is ringed when no variety came with it
     return true;
   }
@@ -112,8 +112,8 @@
     const change = last && seenKey === key && Date.now() - last.at < SAID_FOR && (!said || last.at > said.at + 50);
     if (mine && !change) {
       el.dataset.state = 'said';
-      const run = said.action;
-      add(el, h('span', said.text), run ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => { said = null; run.run(); } }, run.label) : null);
+      // its buttons: the first (Undo) and, where the answer offers more (Take seed off stock, js/sowview.js), each after it
+      add(el, h('span', said.text), said.actions.map((run, i) => h('button.btn.small', { type: 'button', dataset: { hook: i ? 'card-said-action' : 'card-undo' }, onclick: () => { said = null; run.run(); } }, run.label)));
     } else if (change) {
       el.dataset.state = last.kind;
       if (last.kind === 'saved') add(el, h('b', 'Saved'), h('span', ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo() }, 'Undo') : null);
@@ -273,6 +273,9 @@
     for (const m of x.moved) out.push(h('p', `it goes out ${plural(m.days, 'day')} later`));
     if (x.overlaps) out.push(h('p.card-cal-warn', `then overlaps ${x.overlaps === 1 ? 'another planting' : plural(x.overlaps, 'planting')}`));
     if (!x.moved.length && !x.failed.length && by > 0) out.push(h('p', 'nothing after it moves'));
+    // a later step closes a sowing never recorded: said before, as Tasks' calendar says it (js/sowview.js)
+    const closes = x.failed.length ? null : root.LRFSowView.closesSowings(items.map(i => ({ ...i, date: value })));
+    if (closes && closes.n) out.push(h('p', closes.ahead));
     return out;
   }
   function workRow(p, r) {
@@ -286,8 +289,9 @@
       const record = ev => pickDay(ev.currentTarget, { title: `${w[1]} on`, sub: App.cropLabel(p), value: today, min: lowOf(st.planned), max: today,
         says: value => workSays(p, [{ id: p.id, kind: st.kind }], value, st.planned),
         pick: value => {
-          const x = App.recordWork([{ id: p.id, kind: st.kind }], { date: value });
-          if (x) UI.toast(`${App.cropLabel(p)}: ${w[1].toLowerCase()} ${dayY(E.s2d(value))}${x.moved.length ? ` · it goes out ${plural(x.moved[0].days, 'day')} later` : ''}${x.overlaps ? ` · it now overlaps ${x.overlaps === 1 ? 'another planting' : x.overlaps + ' plantings'}: see Loose ends` : ''}${x.planOfRecord ? ' · the plan as it stood is kept under Snapshots as the plan of record' : ''}`, { label: 'Undo', run: App.undo });
+          // a later step closes a sowing never recorded: said, and its seed offered, as Tasks does (one reading: js/sowview.js)
+          const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind, date: value }]), x = App.recordWork([{ id: p.id, kind: st.kind }], { date: value }), sown = x && closes.after();
+          if (x) UI.toast(`${App.cropLabel(p)}: ${w[1].toLowerCase()} ${dayY(E.s2d(value))}${sown.text ? ` · ${sown.text}` : ''}${x.moved.length ? ` · it goes out ${plural(x.moved[0].days, 'day')} later` : ''}${x.overlaps ? ` · it now overlaps ${x.overlaps === 1 ? 'another planting' : x.overlaps + ' plantings'}: see Loose ends` : ''}${x.planOfRecord ? ' · the plan as it stood is kept under Snapshots as the plan of record' : ''}`, sown.actions);
           else draw();
         } });
       return h('li' + (st.done ? '.done' : st.passed ? '.passed' : ''), { dataset: { hook: 'card-job', job: st.kind, state: st.done ? 'done' : st.passed ? 'passed' : 'open' } },
@@ -681,7 +685,7 @@
     if (m.opens) { layoutOn = !!(root.LRFMapEdit && root.LRFMapEdit.on()); return; }   // it opens Edit layout with the beds picked: nothing changes until the length is set there; closed, the walk goes on (layoutChanged)
     const last = App.lastChange();
     if (!last || last === before || last.kind !== 'saved') return;
-    const done = mendBed, keep = said && { ...said, text: `${App.bedLabel(done)}: ${said.text}`, action: { label: 'Undo', run: () => { App.undo(); walk(at); } } };
+    const done = mendBed, keep = said && { ...said, text: `${App.bedLabel(done)}: ${said.text}`, actions: [{ label: 'Undo', run: () => { App.undo(); walk(at); } }] };
     if (keep) { said = keep; draw(); }
     const items = settleList();
     if (!items.length) { endWalk(); return; }
