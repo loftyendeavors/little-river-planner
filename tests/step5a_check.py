@@ -61,6 +61,45 @@ with sync_playwright() as pw:
       due: [...p.querySelectorAll('.tk-cell.due')].map(c => c.dataset.pick), cur: [...p.querySelectorAll('.tk-cell.cur')].map(c => [c.textContent, c.disabled]), picks: [...p.querySelectorAll('.tk-cell:not([disabled])')].map(c => c.dataset.pick),
       box: (r => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }))(p.getBoundingClientRect()), pending: [...document.querySelectorAll('.tk-row.pending')].map(r => r.dataset.line), mode: V.where().pop };""")
 
+    def panel_closes_sowing():
+        """A later step recorded from the planting's own panel closes its sowing, never recorded: the answer says so in Tasks' words
+        and offers Take seed off stock beside Undo (js/sowview.js closesSowings, one reading for Tasks, the panel and the card). With
+        seed on hand (an older lot and a newer, given newest first), the press records the sowing on the day it was planned, the plan's
+        own amount from the older lot first, as a step of its own; not pressed, nothing changes."""
+        ps = js("""const today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = new Set(V.tasks().filter(t => t.sow && open(t) && t.due < today).flatMap(t => t.items().map(i => i.id)));
+          for (const t of V.tasks().filter(t => !t.sow && open(t) && t.due === today && t.half === 'nursery')) for (const i of t.items()) if (late.has(i.id)) { const p = S.engine.planting(i.id), s = SL.sowing(S.engine, p);
+            if (s.stockUnit === 'seeds' && s.estimate >= 3) return { id: i.id, kind: i.kind, key: s.key, need: s.estimate, sow: s.kind, planned: E.d2s(s.planned), said: LRFUI.DAYS[s.planned.getDay()] + ' ' + LRFUI.day(s.planned), plan: JSON.stringify(S.plan) }; }
+          return null;""")
+        check("the panel: today's nursery work holds a planting whose sowing is late and was never recorded, counted in seeds, for the check", ps, ps)
+        if not ps: return
+        old, new = ps["need"] // 3, ps["need"] * 2
+        lots = "((S.plan.seedInventory || {}).lots || []).filter(l => l.key === " + json.dumps(ps["key"]) + " && l.deleted !== true).map(l => ({ id: l.id, year: l.year, q: Number(l.quantity) })).sort((a, b) => a.year - b.year)"
+        js(f"""A.editStock('Seed for the check', (lib, ctx) => SL.addLot(SL.addLot(lib, {{ key: {json.dumps(ps['key'])}, unit: 'seeds', quantity: {new}, status: 'usable', year: 2026 }}, ctx), {{ key: {json.dumps(ps['key'])}, unit: 'seeds', quantity: {old}, status: 'usable', year: 2025 }}, ctx), 'check'); return null;""")
+        given = js(f"return {{ lots: {lots}, plan: JSON.stringify(S.plan) }};")
+        js(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(ps['id'])} }}); $('toast').classList.remove('show'); $('toast').textContent = '';"); wait(700)
+        tick = page.locator(f'#jobList li[data-job="{ps["kind"]}"] [data-job="tick"]')
+        if tick.count(): tick.click(); wait(300); page.locator('#jobList [data-job="save"]').click(); wait(800)
+        step = js(f"const p = S.engine.planting({json.dumps(ps['id'])}); return {{ toast: $('toast').textContent, acts: [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent), lots: {lots}, done: (p.done || {{}})[{json.dumps(ps['kind'])}] || null, plan: JSON.stringify(S.plan) }};")
+        check("the panel: a later step recorded there says, in Tasks' words, that the sowing never recorded now counts as done and its seed stays in stock, offers Undo and Take seed off stock, and no seed has come off",
+              step["done"] == first["today"] and "1 sowing never recorded now counts as done; its seed stays in stock" in step["toast"] and step["acts"] == ["Undo", "Take seed off stock"] and step["lots"] == given["lots"], step)
+        offer = page.locator('#toast [data-hook="toast-action"]', has_text="Take seed off stock")
+        if offer.count(): offer.click(); wait(800)
+        took = js(f"const p = S.engine.planting({json.dumps(ps['id'])}), u = ((p.workflow || {{}}).seedUse || []); return {{ toast: $('toast').textContent, acts: [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent), lots: {lots}, day: (p.done || {{}})[{json.dumps(ps['sow'])}] || null, used: u.reduce((n, x) => n + (Number(x.quantity) || 0), 0), date: p.date }};")
+        check("the panel: Take seed off stock records the sowing on the day it was planned, with the plan's own amount, and moves no date", took["day"] == ps["planned"] and took["used"] == ps["need"] and took["date"] == S_date(step["plan"], ps["id"]), {**took, "want": ps})
+        check("the panel: the seed came off the older lot first, the rest from the newer, none below zero",
+              [l["q"] for l in took["lots"]] == [0, new - (ps["need"] - old)] and [l["id"] for l in took["lots"]] == [l["id"] for l in given["lots"]], {"before": given["lots"], "after": took["lots"]})
+        check("the panel: its answer says the day and the amount in Tasks' words, and offers Undo alone, so the seed cannot be taken twice",
+              took["toast"].startswith(f"1 sowing recorded on {ps['said']}, the day it was planned · {ps['need']:,} seeds off stock") and "not from a counted lot" not in took["toast"] and took["acts"] == ["Undo"]
+              and not page.locator('[data-hook="toast-action"]', has_text="Take seed off stock").count(), took)
+        js("A.undo();"); wait(400)
+        u1 = js(f"return {{ plan: JSON.stringify(S.plan), lots: {lots} }};")
+        check("the panel: one Undo gives back the plan and the lots as the step left them", u1["plan"] == step["plan"] and u1["lots"] == given["lots"])
+        js("A.undo();"); wait(400)
+        check("the panel: a second Undo gives back the plan as it was before the step", js("return JSON.stringify(S.plan);") == given["plan"])
+        js("A.undo();"); wait(400)   # and the lots the check gave
+        check("the panel: the plan is exactly as the check found it", js("return JSON.stringify(S.plan);") == ps["plan"])
+    S_date = lambda plan, pid: next(p["date"] for p in json.loads(plan)["plantings"] if p["id"] == pid)
+
     # ── the view ──
     page.click('[data-view-btn="sow"]'); wait(700)
     folded = js("""const all = V.tasks(), today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = half => all.filter(t => t.half === half && open(t) && t.due < today);
@@ -251,6 +290,7 @@ with sync_playwright() as pw:
     page.locator('#jobList li[data-job="harden"] [data-job="back"]').click(); wait(700)
     unp = js(f"const p = S.engine.planting({json.dumps(one['id'])}); return {{ done: !!(p.done && p.done.harden), date: p.date }};")
     check("“take back” there clears it and returns the planting", not unp["done"] and unp["date"] == one["date"], unp)
+    panel_closes_sowing()
 
     # ── what survives a reload ──
     js(f"A.recordWork([{{ id: {json.dumps(one['id'])}, kind: 'harden' }}], {{ date: A.today() }})"); wait(900)

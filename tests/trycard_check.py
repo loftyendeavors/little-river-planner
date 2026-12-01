@@ -772,6 +772,47 @@ def run(pw):
         js("A.undo(); return null;"); wait(300)
         tb["back"] = tb["got"] == tb["want"] and js("return all();") == before
     check("“Take back” on a recorded job in the card's Work gives the planting what Tasks' own take back gives it, said on the card", bool(tb) and tb["back"] and "taken back" in tb["said"], [job, tb])
+    # a later step recorded from the card closes its sowing, never recorded: said before on the calendar and after on the card, in
+    # Tasks' words, with Take seed off stock beside Undo on the card (js/sowview.js closesSowings: one reading for Tasks, the panel
+    # and the card). With seed on hand (an older lot and a newer, given newest first): taken on the press only, on the day it was
+    # planned, the plan's own amount from the older lot first, as a step of its own
+    cs = js("""const V = LRFSowView, SL = LRFSeedLib, today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = new Set(V.tasks().filter(t => t.sow && open(t) && t.due < today).flatMap(t => t.items().map(i => i.id)));
+      for (const t of V.tasks().filter(t => !t.sow && open(t) && t.due === today && t.half === 'nursery')) for (const i of t.items()) if (late.has(i.id)) { const p = eng.planting(i.id), s = SL.sowing(eng, p), r = eng.calc(p);
+        if (r && !eng.isPool(r.b) && s.stockUnit === 'seeds' && s.estimate >= 3) return { id: i.id, kind: i.kind, key: s.key, need: s.estimate, sow: s.kind, planned: E.d2s(s.planned), said: LRFUI.DAYS[s.planned.getDay()] + ' ' + LRFUI.day(s.planned), whole: JSON.stringify(S.plan) }; }
+      return null;""")
+    check("the card: today's nursery work holds a planting whose sowing is late and was never recorded, counted in seeds, for the check", cs, cs)
+    if cs:
+        old, new = cs["need"] // 3, cs["need"] * 2
+        lots = "((S.plan.seedInventory || {}).lots || []).filter(l => l.key === " + json.dumps(cs["key"]) + " && l.deleted !== true).map(l => ({ id: l.id, year: l.year, q: Number(l.quantity) })).sort((a, b) => a.year - b.year)"
+        js(f"""A.editStock('Seed for the check', (lib, ctx) => LRFSeedLib.addLot(LRFSeedLib.addLot(lib, {{ key: {json.dumps(cs['key'])}, unit: 'seeds', quantity: {new}, status: 'usable', year: 2026 }}, ctx), {{ key: {json.dumps(cs['key'])}, unit: 'seeds', quantity: {old}, status: 'usable', year: 2025 }}, ctx), 'check'); return null;""")
+        given = js(f"return {{ lots: {lots}, plan: JSON.stringify(S.plan) }};")
+        open_work(cs["id"]); quiet()
+        press(page, f"[data-hook='card-job-record'][data-job='{cs['kind']}']", 300)
+        dayb = page.locator(f"[data-hook='card-cal-day'][data-day='{today}']")
+        says = ""
+        if dayb.count(): dayb.first.hover(); wait(200); says = js("const s = hook('card-cal-says'); return s ? s.textContent : '';")
+        unpicked = js("return JSON.stringify(S.plan);") == given["plan"]
+        check("the card: before a day is picked, its calendar says that the sowing never recorded will count as done and its seed stays in stock, and nothing has changed",
+              "1 sowing never recorded will count as done; its seed stays in stock" in says and unpicked, {"says": says, "unpicked": unpicked})
+        if dayb.count(): dayb.first.click(); wait(700)
+        step = js(f"const p = eng.planting({json.dumps(cs['id'])}), s = hook('card-said'); return {{ said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')) ? hook('card-undo').textContent : null, offer: hooks('card-said-action').filter(drawn).map(b => b.textContent), toast: $('toast').classList.contains('show'), lots: {lots}, done: (p.done || {{}})[{json.dumps(cs['kind'])}] || null, plan: JSON.stringify(S.plan) }};")
+        check("the card: picked, its answer on the card says, in Tasks' words, that the sowing never recorded now counts as done and its seed stays in stock, with Undo and then Take seed off stock, and no seed has come off",
+              step["done"] == today and "1 sowing never recorded now counts as done; its seed stays in stock" in step["said"] and step["undo"] == "Undo" and step["offer"] == ["Take seed off stock"] and not step["toast"] and step["lots"] == given["lots"], step)
+        press(page, "[data-hook='card-said-action']", 800)
+        took = js(f"const p = eng.planting({json.dumps(cs['id'])}), u = ((p.workflow || {{}}).seedUse || []), s = hook('card-said'); return {{ said: drawn(s) ? s.textContent : '', offer: hooks('card-said-action').filter(drawn).length + [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].filter(b => b.textContent === 'Take seed off stock').length, undo: drawn(hook('card-undo')), lots: {lots}, day: (p.done || {{}})[{json.dumps(cs['sow'])}] || null, used: u.reduce((n, x) => n + (Number(x.quantity) || 0), 0), date: p.date }};")
+        was_date = next(p["date"] for p in json.loads(step["plan"])["plantings"] if p["id"] == cs["id"])
+        check("the card: Take seed off stock records the sowing on the day it was planned, with the plan's own amount, and moves no date", took["day"] == cs["planned"] and took["used"] == cs["need"] and took["date"] == was_date, {**took, "want": cs})
+        check("the card: the seed came off the older lot first, the rest from the newer, none below zero",
+              [l["q"] for l in took["lots"]] == [0, new - (cs["need"] - old)] and [l["id"] for l in took["lots"]] == [l["id"] for l in given["lots"]], {"before": given["lots"], "after": took["lots"]})
+        check("the card: its answer on the card says the day and the amount in Tasks' words, with Undo alone, so the seed cannot be taken twice",
+              took["said"].startswith(f"1 sowing recorded on {cs['said']}, the day it was planned · {cs['need']:,} seeds off stock") and took["undo"] and took["offer"] == 0, took)
+        js("A.undo(); return null;"); wait(400)
+        u1 = js(f"return {{ plan: JSON.stringify(S.plan), lots: {lots} }};")
+        check("the card: one Undo gives back the plan and the lots as the step left them", u1["plan"] == step["plan"] and u1["lots"] == given["lots"])
+        js("A.undo(); return null;"); wait(400)
+        check("the card: a second Undo gives back the plan as it was before the step", js("return JSON.stringify(S.plan);") == given["plan"])
+        js("A.undo(); return null;"); wait(400)   # and the lots the check gave
+        check("the card: the plan is exactly as the check found it", js("return JSON.stringify(S.plan);") == cs["whole"])
     sow = js("""for (const p of S.plan.plantings) { const r = eng.calc(p), s = A.sowingOf(p); if (!r || eng.isPool(r.b) || p.failed || !s || s.done || s.sown || s.failed || (s.unit !== 'seeds' && s.unit !== 'g')) continue;
         if (E.d2s(s.planned) > A.today()) return { id: p.id }; } return null;""")
     sr = None
