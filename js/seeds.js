@@ -618,6 +618,23 @@
     return [...by.entries()].map(([id, vs]) => ({ id, crop: m.eng.crop(id), list: vs.sort((a, b) => String(a.name).localeCompare(String(b.name))) })).sort((a, b) => cropName(a.crop).localeCompare(cropName(b.crop)));
   }
   function select(sel, keepFocus) { ui.sel = sel; ui.keepFocus = !!keepFocus; schedule(); }
+  /**
+   * Find (js/find.js) opens the list at one variety, its card in the panel, or with a supplier's name in the search box and its
+   * varieties in sight. Only what would hide them is changed: a filter or a search they do not pass, the Crops tab, a folded group.
+   */
+  function showFound(to) {
+    const m = model(), eng = App.state.engine, v = to.varietyId ? eng.variety(to.varietyId) : null;
+    const text = x => `${x.name} ${cropName(eng.crop(x.cropId))} ${x.supplier || x.source || ''} ${x.sku || ''}`.toLowerCase();
+    const shown = to.query != null ? m.live.filter(x => text(x).includes(String(to.query).trim().toLowerCase())) : v ? [v] : [];
+    if (to.query != null) { ui.query = to.query; $('sdSearch').value = ui.query; }
+    else if (v && ui.query.trim() && !text(v).includes(ui.query.trim().toLowerCase())) { ui.query = ''; $('sdSearch').value = ''; }
+    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';
+    if (ui.tab === 'crops') ui.tab = 'list';
+    for (const x of shown) ui.closed.delete(x.cropId);
+    select(v ? { type: 'variety', id: v.id } : null, !!v);
+    // a supplier's list from its head: the page's earlier place would leave its first rows above the fold
+    if (!v) requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('sdScroll'); if (el) el.scrollTop = 0; }));
+  }
   function rowKey(e) {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter') { const first = $('sdPanel').querySelector('input, select, textarea'); if (first) first.focus(); return; }
@@ -1325,5 +1342,5 @@
     App.on('plan', () => { ui.rev++; schedule(); if (order) order.draw(); }); App.on('view', schedule);
     document.addEventListener('keydown', e => { if (e.key === '/' && App.state.view === 'seeds' && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') && !document.querySelector('dialog[open]')) { e.preventDefault(); $('sdSearch').focus(); } });
   }
-  root.LRFSeeds = { init, render, loose, openImporter, openVariety, openCrop, openSettings, openOrder, order: () => order, service, serviceReady, linkHow, linkFailure, planningLine, select, drawn: () => ({ ...drawn }) };
+  root.LRFSeeds = { init, render, loose, openImporter, openVariety, openCrop, openSettings, openOrder, order: () => order, service, serviceReady, linkHow, linkFailure, planningLine, select, showFound, drawn: () => ({ ...drawn }) };
 })(window);
