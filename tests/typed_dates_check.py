@@ -75,6 +75,8 @@ with sync_playwright() as pw:
         page.evaluate("LRFApp.setView('succession')"); page.wait_for_timeout(500)
         if not page.evaluate("!!document.querySelector('[data-hook=\"succ-from\"]')"):
             page.click('[data-hook="succ-new"]'); page.wait_for_timeout(400)
+        if page.evaluate("!!document.querySelector('[data-hook=\"succ-ask\"]')"):   # a new run asks for its crop first (0.99)
+            page.locator('[data-hook="succ-crop"]').select_option(index=1); page.wait_for_timeout(500)
         FROM, TO = '[data-hook="succ-from"]', '[data-hook="succ-to"]'
         check("a subject: a run being planned, with its two dates", page.evaluate(AT, FROM) is not None and page.evaluate(AT, TO) is not None, page.evaluate("document.querySelector('#suWrap').innerText.slice(0, 200)"))
         a = type_into(FROM, keys(6, 1)); b = type_into(TO, keys(7, 31))
@@ -96,6 +98,30 @@ with sync_playwright() as pw:
             w = type_into("#wtDate", keys(7, 9)); kept = page.evaluate("(id) => (LRFApp.waitingOne(id) || {}).date", wid)
             check("a waiting planting's date typed through is the date typed, and its field still holds the focus", w == {"value": iso(7, 9), "focused": True} and kept == iso(7, 9), [w, kept])
         else: check("a waiting planting's date typed through is the date typed, and its field still holds the focus", False, "no subject")
+        # ── a planting's date in its panel (js/panels.js), and a crop tried in an opening (js/ahead.js): each drawn again when its date is taken ──
+        keyed = lambda v: "%s%s%s" % (v[5:7], v[8:10], v[0:4])   # an ISO day as a keyboard types it
+        sub = page.evaluate("""(() => { const A = LRFApp, E = LRFEngine, eng = A.state.engine, y = A.planYear();
+          // a day twelve days on where the planting runs into nothing, so that the move is taken
+          const free = p => { const q = { ...p, date: E.d2s(E.addDays(E.s2d(p.date), 12)) }, b = eng.calc(q); return b && !eng.conflicts(q, b).length && E.s2d(q.date).getFullYear() === y ? q.date : null; };
+          const p = A.state.plan.plantings.find(p => !p.liveTray && !p.done && !p.run && !p.bedLayout && !p.sowOn && eng.calc(p) && E.s2d(p.date).getFullYear() === y && E.s2d(p.date).getMonth() < 9 && eng.calc(p).sow == null && free(p));
+          if (!p) return null; A.setView('map'); A.select({ type: 'planting', id: p.id }); return { id: p.id, to: free(p) }; })()"""); page.wait_for_timeout(400)
+        check("a subject: a planting with its panel open, its date in the plan's year", bool(sub) and page.evaluate(AT, "#fDate") is not None, sub)
+        if sub and page.evaluate(AT, "#fDate") is not None:
+            f = type_into("#fDate", keyed(sub["to"])); kept = page.evaluate("(id) => LRFApp.state.engine.planting(id).date", sub["id"])
+            check("a planting's date typed through in its panel is the date typed, and its field still holds the focus", f == {"value": sub["to"], "focused": True} and kept == sub["to"], [f, kept, sub])
+            if kept == sub["to"]: page.evaluate("LRFApp.undo()"); page.wait_for_timeout(200)
+        else: check("a planting's date typed through in its panel is the date typed, and its field still holds the focus", False, "no subject")
+        osub = page.evaluate("""(() => { const S = LRFSuccession, E = LRFEngine, eng = LRFApp.state.engine;
+          for (const o of S.openings(eng, { empty: true })) for (const t of S.fits(eng, o)) for (let k = 3; k < 30; k++) { const d = E.addDays(t.r.field, k); if (d > o.to) break; const u = S.tryCrop(eng, o, t.crop, { date: E.d2s(d) }); if (u.ok) return { id: o.id, bedId: o.bed.id, crop: t.crop.id, date: E.d2s(d) }; }
+          return null; })()""")
+        check("a subject: an opening with a crop that fits on a later day", bool(osub), osub)
+        if osub:
+            page.evaluate("s => { LRFAhead.state.O.mine = true; LRFAhead.state.O.all = true; LRFApp.select({ type: 'opening', id: s.id, bedId: s.bedId }); }", osub); page.wait_for_timeout(400)
+            if page.query_selector('#ahMore'): page.click('#ahMore'); page.wait_for_timeout(150)
+            page.evaluate("s => { const c = document.querySelector(`#ahFits .ah-fit[data-crop=\"${s.crop}\"]`); if (c) c.click(); }", osub); page.wait_for_timeout(300)
+            o = type_into("#ahDate", keyed(osub["date"])) if page.evaluate(AT, "#ahDate") else None
+            check("a crop's date typed through in an opening is the date typed, and its field still holds the focus", o == {"value": osub["date"], "focused": True} and page.evaluate("LRFAhead.state.O.pick && LRFAhead.state.O.pick.date") == osub["date"], [o, osub])
+        else: check("a crop's date typed through in an opening is the date typed, and its field still holds the focus", False, "no subject")
         page.screenshot(path=str(shots / "typed-dates.png"))
         check("no error on the page", errors == [], errors[:3])
     except Exception as e:

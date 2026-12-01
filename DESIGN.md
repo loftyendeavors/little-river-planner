@@ -123,7 +123,11 @@ Tasks. A new notice is never the way to say that something needs the grower: it 
 ## Leave alone
 
 The Timeline's bars. The drag and the tooltip that names the dates before a drop. The bench chart and the supplies table. The
-seed gallery. The density of the Timeline and of the Forecast table. The three typefaces. The farm photograph in colour. No
+seed gallery. The density of the Timeline and of the Forecast table. The three typefaces, each in its place: Bricolage Grotesque for titles
+and the brand; Instrument Sans for the text and, from 0.99, for the tables (the Forecast table, the Timeline, the Assumptions list
+and the Seeds list, which shares its rules), with tabular figures so that a column of figures lines up; JetBrains Mono for small
+labels and figures outside those tables (the line under the brand and the build's number, the date bar, the map's labels and
+keys, the side panels' and cards' small print, Tasks' tags, the Nursery's figures). The farm photograph in colour. No
 glass, no blur.
 
 ## How the scale is held
