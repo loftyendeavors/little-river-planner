@@ -249,7 +249,7 @@
 
   "today-first": 80,
 
-  "trycard": 92,
+  "trycard": 95,
 
   "typed-dates": 12,
 
@@ -382,7 +382,7 @@
 
   "tour": 4,
 
-  "trycard-site": 92,
+  "trycard-site": 95,
 
   "typed-dates-site": 12,
 
@@ -424,7 +424,7 @@
 
   "successions-site": 52,
 
-  "trycard-site": 92
+  "trycard-site": 95
 
  },
  "site5": {
@@ -451,7 +451,7 @@
 
   "tasks2-site @3440": 88,
 
-  "trycard-site @3440": 92
+  "trycard-site @3440": 95
 
  },
  "site6": {

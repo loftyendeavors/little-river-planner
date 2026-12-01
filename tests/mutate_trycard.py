@@ -28,7 +28,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-CD, PN, SR, MP, UI, CSS, ME, FD = "js/card.js", "js/panels.js", "js/series.js", "js/map.js", "js/ui.js", "css/app.css", "js/mapedit.js", "js/find.js"
+CD, PN, SR, MP, UI, CSS, ME, FD, SV = "js/card.js", "js/panels.js", "js/series.js", "js/map.js", "js/ui.js", "css/app.css", "js/mapedit.js", "js/find.js", "js/sowview.js"
 PAGE = [
  ("off, the card is on as the page opens", CD, "try { on = root.localStorage.getItem(KEY) === '1'; }", "try { on = root.localStorage.getItem(KEY) !== '0'; }"),
  ("off, the side panel gives way all the same", CD, "    return !!(on && App.state.ready && inView());", "    return !!(App.state.ready && inView());"),
@@ -136,6 +136,9 @@ PAGE += [
  ("#130 second reading: a view where the card does not stand leaves the walk going", CD, "if (walking && !inView()) endWalk(); draw(); });", "draw(); });"),
  ("#128 with #130: a bed opened from Find (or the map) picks nothing for the card", CD, "    App.select({ type: 'bed', id: bedId });\n", ""),
  ("#128 with #130: a planting found opens nothing", FD, "    App.select({ type: 'planting', id });\n", ""),
+ ("Codex's fourth reading: the card's growing space moves nothing", CD, "onchange: ev => { if (!App.place({ plantingId: p.id }, ev.target.value, E.s2d(p.date), { noSwap: true })) draw(); } });", "onchange: () => draw() });"),
+ ("#130 with #129: the bed's card keeps the openings it had before a planting failed", CD, "if (!openingSource || openingSource.engine !== e || openingSource.bed !== bed", "if (!openingSource || openingSource.bed !== bed"),
+ ("#130 with #129: Tasks' Show on the map picks nothing", SV, "App.setDate(m.r.field); App.select({ type: 'planting', id: m.p.id }); }", "App.setDate(m.r.field); }"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

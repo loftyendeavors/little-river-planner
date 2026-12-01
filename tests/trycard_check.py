@@ -336,6 +336,18 @@ def run(pw):
     a, aback, _ = through_panel(lambda: set_value("#fHw", days["hw"]))
     b, bback, bsaid, _ = through_card(lambda: (card_row("days"), set_value("[data-hook='card-hw']", days["hw"])))
     check("harvest days typed in the card's row give the planting what the panel's box gives it, said on the card with an Undo that gives the plan back", a == b and f'"hw":{days["hw"]}' in (b or "") and aback and bback and bsaid["undo"] and not bsaid["toast"], [a, b, aback, bback, bsaid])
+    # the growing space: the card's list is the only way to move a planting to another space with the tick on (Codex on #130)
+    # a space of its kind that takes it on its date, found by trying the step and taking it back (the plan is compared after)
+    was_sp = js("return all();")
+    to_space = js(f"""const p = eng.planting('{PID}'), b = eng.bedOf(p.bedId);
+      for (const x of S.plan.beds) {{ if (x.id === b.id || x.active === false || eng.spaceKind(x) !== eng.spaceKind(b)) continue;
+        if (A.place({{ plantingId: p.id }}, x.id, E.s2d(p.date), {{ noSwap: true }})) {{ A.undo(); return x.id; }} }} return null;""")
+    wait(300); quiet()
+    to_space = to_space if js("return all();") == was_sp else None
+    a, aback, _ = through_panel(lambda: page.select_option("#fSpace", to_space) if to_space else None)
+    b, bback, bsaid, _ = through_card(lambda: (card_row("share"), page.select_option("[data-hook='card-space']", to_space) if to_space else None))
+    check("a growing space chosen in the card's Share of the bed moves the planting as the panel's own list moves it, said on the card with an Undo that gives the plan back",
+          bool(to_space) and a == b and f'"bedId":"{to_space}"' in (b or "") and aback and bback and bsaid["undo"] and not bsaid["toast"], [to_space, (a or "")[:160], (b or "")[:160], aback, bback, bsaid])
 
     # a succession of it: the card's row and the panel's button open the Successions page on the same run (0.84: where "Repeat as a series" added plantings)
     opened = lambda: js("const D = LRFSuccessions.state.D; return JSON.stringify({ view: S.view, crop: D.cropId, variety: D.varietyId, garden: D.gardenId, by: D.by, dates: D.datesFor, from: D.from, to: D.to, every: D.every, n: S.plan.plantings.length });")
@@ -814,6 +826,43 @@ def run(pw):
         open_work(fail["id"])
     fw = js("const b = hook('card-fail'); return { foot: drawn(b) && !!b.closest('[data-row=\"work\"]') };")
     check("“Mark as failed…” stands at the foot of the card's Work too", fw["foot"], fw)
+    # a planting that failed frees its ground: an opening on the bed's card, which opens in the card; Undo, and separately "Take the
+    # mark off", give the planting back and the plan as it was (the project's rule for this build, with Tasks in)
+    fo = None
+    if fail:
+        before = js("return all();")
+        js(f"A.setView('map'); A.select({{ type: 'planting', id: '{fail['id']}' }}); return null;"); wait(400)
+        press(page, "[data-hook='card-more']", 300); press(page, "[data-hook='card-menu-item'][data-act='fail']", 500)
+        press(page, f"[data-hook='card-cal-day'][data-day='{fail['hi']}']", 600)
+        bed_of = js(f"return eng.planting('{fail['id']}').bedId;")
+        js(f"A.select({{ type: 'bed', id: '{bed_of}' }}); return null;"); wait(500)
+        o = js(f"const o = LRFSuccession.openings(eng, {{ bedId: '{bed_of}', empty: true }}).find(o => E.d2s(o.from) === '{fail['hi']}'); return o ? o.id : null;")
+        row = page.locator(f"[data-hook='card'] [data-hook='card-opening'][data-opening='{o}']") if o else None
+        shown = bool(row) and row.count() > 0
+        if shown: row.first.click(); wait(500)
+        opened = js("return { kind: card() && card().dataset.kind, sel: S.sel && S.sel.type, panel: panel() };")
+        js("A.undo(); return null;"); wait(400)
+        undone = js("return all();") == before
+        js(f"A.select({{ type: 'planting', id: '{fail['id']}' }}); return null;"); wait(400)
+        press(page, "[data-hook='card-more']", 300); press(page, "[data-hook='card-menu-item'][data-act='fail']", 500)
+        press(page, f"[data-hook='card-cal-day'][data-day='{fail['hi']}']", 600)
+        press(page, "[data-hook='card-failed-back']", 500)
+        off_same = js("return all();") == before
+        js("A.undo(); A.undo(); return null;"); wait(400)
+        fo = {"opening": o, "shown": shown, "opened": opened, "undone": undone, "off_same": off_same, "back": js("return all();") == before}
+    check("a planting marked failed on its card leaves its ground an opening on the bed's card, which opens in the card; Undo, and separately “Take the mark off”, give the plan back as it was",
+          bool(fo) and fo["shown"] and fo["opened"]["kind"] == "opening" and fo["opened"]["sel"] == "opening" and not fo["opened"]["panel"] and fo["undone"] and fo["off_same"] and fo["back"], [fail, fo])
+    # Tasks' "Show on the map" opens the planting in the docked card with the tick on (#129 taken in)
+    js("A.select(null); A.setView('sow'); return null;"); wait(800)
+    tk = None
+    for k in range(js("return document.querySelectorAll('#swWrap [data-act=\"open\"]').length;") or 0):
+        page.locator("#swWrap [data-act='open']").nth(k).click(); wait(300)
+        if page.locator("#swWrap [data-act='map']").count(): break
+    if page.locator("#swWrap [data-act='map']").count():
+        page.locator("#swWrap [data-act='map']").first.click(); wait(800)
+        tk = js("return { view: S.view, kind: card() && card().dataset.kind, sel: S.sel && S.sel.type, panel: panel() };")
+    check("on Tasks, “Show on the map” opens the planting in the docked card on the Map, with no side panel (tick on)",
+          bool(tk) and tk["view"] == "map" and tk["kind"] == "planting" and tk["sel"] == "planting" and not tk["panel"], tk)
     browser.close()
 
 with sync_playwright() as pw:
