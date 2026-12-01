@@ -272,9 +272,11 @@
       }
       item.planted = runs.length > 0;
       g.setAttribute('class', ['bed', geo.shape === 'circle' ? 'tower' : geo.shape === 'cells' ? 'pots' : '', runs.length ? 'is-planted' : 'is-empty',
-        shownAlone(runs.map(x => x.c)) ? '' : 'dim', sel && ((sel.type === 'bed' && sel.id === bed.id) || (sel.type === 'opening' && sel.bedId === bed.id)) ? 'sel' : '', holdsSel ? 'has-sel' : '', item.drop || ''].filter(Boolean).join(' '));
+        shownAlone(runs.map(x => x.c)) ? '' : 'dim', sel && ((sel.type === 'bed' && sel.id === bed.id) || (sel.type === 'opening' && sel.bedId === bed.id)) ? 'sel' : '', holdsSel ? 'has-sel' : '', item.drop || '',
+        root.LRFCard && root.LRFCard.ringed(bed.id) ? 'to-settle' : ''].filter(Boolean).join(' '));
     }
     paintLens();
+    if (root.LRFCard) root.LRFCard.keyFigure(wholeSeason);   // the plan's figure in the key, with the card tried (#130)
     paintLegend(counts);
     paintHandles();
     scheduleLabels();
@@ -345,9 +347,10 @@
       item.planted = planted;
       g.setAttribute('class', ['bed', geo.shape === 'circle' ? 'tower' : geo.shape === 'cells' ? 'pots' : '', planted ? 'is-planted' : status.resting ? 'is-resting' : 'is-empty', picking ? 'is-picking' : '',
         shownAlone(here.map(r => r.c)) ? '' : 'dim', sel && ((sel.type === 'bed' && sel.id === bed.id) || (sel.type === 'opening' && sel.bedId === bed.id)) ? 'sel' : '', holdsSel ? 'has-sel' : '',
-        willPlant.has(bed.id) ? 'will-plant' : '', named.has(bed.id) ? 'named' : '', item.drop || ''].filter(Boolean).join(' '));
+        willPlant.has(bed.id) ? 'will-plant' : '', named.has(bed.id) ? 'named' : '', item.drop || '', root.LRFCard && root.LRFCard.ringed(bed.id) ? 'to-settle' : ''].filter(Boolean).join(' '));
     }
     paintLens();
+    if (root.LRFCard) root.LRFCard.keyFigure(wholeSeason);   // the plan's figure in the key, with the card tried (#130)
     paintLegend(counts);
     paintHandles();
     scheduleLabels();

@@ -107,8 +107,10 @@ def take(pw_browser, url, width, height, wanted):
                 await document.fonts.ready;
                 await Promise.all([...document.images].filter(i => !i.complete).map(i => new Promise(r => { i.onload = i.onerror = r; setTimeout(r, 4000); })));
                 for (const t of document.querySelectorAll('.toast, .toasts > *')) t.remove();
-                // the build's number in the header is meant to differ from the build before's: it keeps its room and is not drawn
-                const chip = document.getElementById('buildChip'); if (chip) chip.style.visibility = 'hidden';
+                // the build's number in the header is meant to differ from the build before's: it is not drawn, and both builds' chips
+                // carry one fixed number, so its width is the same in both (0.99 to 0.100 moved the views 7 px; #130)
+                const chip = document.getElementById('buildChip');
+                if (chip) { const b = chip.querySelector('b'); if (b) b.textContent = '0.00'; chip.style.visibility = 'hidden'; }
                 if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
                 await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
             }""")
