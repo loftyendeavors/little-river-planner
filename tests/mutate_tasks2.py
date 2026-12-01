@@ -46,7 +46,7 @@ NODE = [
  ("a failed planting is picked to its old last day", EN, "      if (lost && addDays(lost, -1) < last) last = addDays(lost, -1);\n", ""),
  ("a failed planting is picked on the day it failed as well", EN, "      if (lost && addDays(lost, -1) < last) last = addDays(lost, -1);", "      if (lost && lost < last) last = lost;"),
  ("a failed planting holds its bed to its old day", EN, "      return lost && addDays(lost, -1) < held ? addDays(lost, -1) : held;", "      return held;"),
- ("a failed planting still stands in its bed on the map", EN, "        return date <= (lost && addDays(lost, -1) < until ? addDays(lost, -1) : until);", "        return date <= until;"),
+ ("a failed planting still stands in its bed on the map", EN, "      return lost && addDays(lost, -1) < until ? addDays(lost, -1) : until;", "      return until;"),   # the rule cropsAt uses, named standsThrough since Find (0.98)
  ("a mark with no day of its own is read as a failure", EN, "return typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && validDate(s2d(v)) ? s2d(v) : null; };", "return f ? s2d(v || '2027-01-01') : null; };"),
  ("a failed planting's work still to do stays on the list", WK, "    return engine.failedOn && engine.failedOn(p) ? out.filter(st => st.done) : out;", "    return out;"),
  ("a failed planting's recorded work leaves the list too", WK, "    return engine.failedOn && engine.failedOn(p) ? out.filter(st => st.done) : out;", "    return engine.failedOn && engine.failedOn(p) ? [] : out;"),
@@ -65,11 +65,11 @@ NODE = [
 ]
 PAGE = [
  ("Upcoming weeks is not drawn", SV, "      upcoming(now),\n", ""),
- ("Upcoming weeks counts done tasks as well", SV, "const cur = T.monday(now), all = tasks().filter(isOpen);", "const cur = T.monday(now), all = tasks();"),
- ("Upcoming weeks starts at this week", SV, "const a = plus(cur, 7 * w), z = plus(a, 6), inWeek", "const a = plus(cur, 7 * (w - 1)), z = plus(a, 6), inWeek"),
+ ("Upcoming weeks counts done tasks as well", SV, "from = ui.week && ui.week > cur ? ui.week : cur, all = tasks().filter(isOpen);", "from = ui.week && ui.week > cur ? ui.week : cur, all = tasks();"),
+ ("Upcoming weeks starts at this week", SV, "const a = plus(from, 7 * i), z = plus(a, 6), w", "const a = plus(from, 7 * (i - 1)), z = plus(a, 6), w"),
  ("a press on a week opens its first day only", SV, "    else if (act === 'upweek') { viewWeek(el.dataset.week);", "    else if (act === 'upweek') { viewDay(el.dataset.week);"),
  ("Trays to fill counts trays shared by several sowings once for each", SV, "      if (groups.has(key)) continue;   // trays shared by several sowings are counted once\n", ""),
- ("Trays to fill stands under the lists", SV, "id === 'nursery' ? fillHead(s.open) : null, k ? dayBody", "null, k ? dayBody"),
+ ("Trays to fill stands under the lists", SV, "id === 'nursery' ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null, k ? dayBody", "null, k ? dayBody"),
  ("Upcoming weeks rounds every share of shared trays up", SV, "    const fig = fillFigures(list), trays = fig ? fig.trays : 0, by = new Map()", "    const trays = list.reduce((n, t) => n + (t.sow && t.id !== 'direct' ? whole(t.line.trays) : 0), 0), by = new Map()"),
  ("a failure may be marked after its bed was already free", AP, "hi = held !== Infinity && E.d2s(held) < today ? E.d2s(held) : today;", "hi = today;"),
  ("Mark all done is on a group of two", SV, "  const ALL_FROM = 3;", "  const ALL_FROM = 2;"),

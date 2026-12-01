@@ -121,14 +121,15 @@
   }
   function commit(label, ops, options = {}) {
     if (!ops.length) return false;
-    if (movesHarvestedPlanting(ops)) return refuse('This planting has a recorded harvest. Take back its harvest entries before changing its planting date or bed, or removing it.');
-    if (elsewhere()) return refuse(elsewhere());
+    // options.quiet: a refusal is said by the page that asked, where it was asked (Tasks says a refused delay on its row), not in a message
+    if (movesHarvestedPlanting(ops)) return refuse('This planting has a recorded harvest. Take back its harvest entries before changing its planting date or bed, or removing it.', options.quiet);
+    if (elsewhere()) return refuse(elsewhere(), options.quiet);
     // A sowing day set by hand belongs to the date it was set against: when the planting moves, the plan's own day applies again.
     ops = ops.map(op => { if (op.kind || !op.before || !op.after || !op.after.sowOn || op.after.liveTray || op.before.date === op.after.date || op.before.sowOn !== op.after.sowOn) return op; const after = { ...op.after }; delete after.sowOn; return { ...op, after }; });
     if (!isSample()) ops = noted(ops);
     const plan = withOps(state.plan, ops, 'do'), engine = E.create(plan, Lib);
     const no = options.unchecked ? null : Rails.refusal(state.engine, engine, touched(ops, engine));
-    if (no) { const text = refusalText(no, engine); state.last = { kind: 'refused', text, at: Date.now() }; toast(text); emit('refused'); return false; }
+    if (no) return refuse(refusalText(no, engine), options.quiet);
     const step = { label, ops };
     state.undo.push(step);
     if (state.undo.length > 200) state.undo.shift();
@@ -140,7 +141,10 @@
     return true;
   }
   /** A change turned down before it reached commit (the layout's own guard rail): said the same way, in a toast and in the panel. */
-  function refuse(text) { state.last = { kind: 'refused', text, at: Date.now() }; toast(text); emit('refused'); return false; }
+  // quiet: the page that asked says it where it was asked, so it is kept from the panel's "Not changed" line and from every other
+  // listener as well (one answer, DESIGN.md rule 3); the reason is left for that page in quietRefusal
+  let quietRefusal = null;
+  function refuse(text, quiet) { if (quiet) { quietRefusal = text; return false; } state.last = { kind: 'refused', text, at: Date.now() }; toast(text); emit('refused'); return false; }
   /** The last change, as the panel says it: taken ("Saved", with its Undo while it is still the last step) or refused, and when. */
   function lastChange() {
     const l = state.last;
@@ -1257,9 +1261,10 @@
   const takeBackWork = items => sowingSteps(n => `${n} task${n === 1 ? '' : 's'} taken back`, items || [], (p, item, inventory, ctx) => Week.takeBack(state.engine, inventory, p, item.kind, ctx));
   /**
    * Put jobs off to a day on purpose, as one step: items [{ id, kind }]. A change to the plan, so the guard rails have
-   * their say. Returns { moved: [{ id, days, from, to, moves }], failed, overlaps }.
+   * their say. Returns { moved: [{ id, days, from, to, moves }], failed, overlaps }. With options.quiet a delay that is turned
+   * down is not said in a message: it returns { refused: why, failed, moved: [] }, for the page to say where it was asked.
    */
-  function delayWork(items, date) {
+  function delayWork(items, date, options = {}) {
     const ops = [], moved = [], failed = [];
     for (const item of items || []) {
       const p = state.engine.planting(item.id);
@@ -1267,9 +1272,10 @@
       try { const r = Week.delay(state.engine, p, item.kind, date); if (r) { ops.push({ before: p, after: r.planting }); moved.push({ id: p.id, days: r.days, from: r.from, to: r.to, moves: r.moves }); } }
       catch (error) { failed.push({ id: p.id, label: cropLabel(p), why: error.message || 'It could not be moved.' }); }
     }
-    if (!ops.length) { toast(failed.length ? `Nothing moved: ${failed[0].label}: ${failed[0].why}` : 'That is the day it is planned for already.'); return null; }
+    if (!ops.length) { const why = failed.length ? `${failed[0].label}: ${failed[0].why}` : 'that is the day it is planned for already'; if (options.quiet) return { refused: why, failed, moved: [] }; toast(failed.length ? `Nothing moved: ${why}` : 'That is the day it is planned for already.'); return null; }
     const was = state.engine;
-    if (!commit(`${ops.length} task${ops.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops)) return null;
+    quietRefusal = null;
+    if (!commit(`${ops.length} task${ops.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops, { quiet: !!options.quiet })) return options.quiet && quietRefusal ? { refused: quietRefusal, failed, moved: [] } : null;
     return { moved, failed, overlaps: impact(was, state.engine).overlaps };
   }
   /** Skip jobs, or with no day put them back on the list, as one step: items [{ id, kind }]. The plan itself does not change. */

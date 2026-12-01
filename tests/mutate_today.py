@@ -1,0 +1,128 @@
+"""Deliberate faults for Tasks with Today first (late work one line that opens, a refused delay said on its row, ground booked
+twice said in the record's one answer, Upcoming weeks after the week on screen): each is put into a copy of the app folder, and a
+line of today_first_check.py that passed with no fault in it must fail.
+usage: python3 -I mutate_today.py <app> <scratch> <tests-dir> [page | list] [words…]     env FROM=, TO= to run a part
+page: against today_first_check.py (about half a minute a fault).
+list: how many faults there are, and nothing else.
+"""
+import json, os, shutil, signal, subprocess, sys, time
+from pathlib import Path
+app, scratch, tests = [Path(x).resolve() for x in sys.argv[1:4]]
+mode = sys.argv[4] if len(sys.argv) > 4 else "page"; words = [w.lower() for w in sys.argv[5:]]
+def alone(cmd, timeout, env=None, cwd=None):
+    """Runs one check in a process group of its own. When it is done or out of time, that group is stopped, and so is whatever it
+    started and left behind (known by a mark put in its environment): its own browsers and services, and nobody else's."""
+    mark = "LRF_FAULT_RUN=%d.%d" % (os.getpid(), time.time_ns())
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd, env={**(env or os.environ), **dict([mark.split("=")])}, start_new_session=True)
+    try: out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGTERM)   # the browser's driver closes its browsers when it is asked to stop
+        try: out, err = p.communicate(timeout=10)
+        except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL); out, err = p.communicate()
+        out += "\ntimed out"
+    try: os.killpg(p.pid, signal.SIGKILL)
+    except OSError: pass
+    for pid in [x for x in (os.listdir("/proc") if os.path.isdir("/proc") else []) if x.isdigit()]:
+        try:
+            if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
+        except OSError: pass
+    return out, err
+SV, CSS, APP = "js/sowview.js", "css/app.css", "js/app.js"
+PAGE = [
+ ("what is late stands before today's work, as it did", SV, "    return [head, lateLine(id, late, stock, now), earlierLine(s.earlier)];", "    return [lateLine(id, late, stock, now), head, earlierLine(s.earlier)];"),
+ ("what is late is not folded", SV, "    const open = !!ui.shown[id + ':late'];\n", "    const open = true;\n"),
+ ("a second press does not fold Late", SV, "const key = half + ':late', open = !ui.shown[key];", "const key = half + ':late', open = true;"),
+ ("the Late line does not say how far back it goes", SV, "      ' · ', h('span.tk-fig', 'since ', h('span.tk-wd', `${UI.DAYS[wd0.getDay()]} `), day(wd0))];", "      ];"),
+ ("the Late line counts no trays", SV, "f && f.trays ? [h('span.tk-late-trays', ' · ', h('span.tk-fig', plural(f.trays, 'tray')))] : null,", "null,"),
+ ("opened, Late lists the latest first", SV, "{ dataset: { hook: 'tasks-late-rows' } }, withShares(rows, stock, now))", "{ dataset: { hook: 'tasks-late-rows' } }, withShares([...rows].reverse(), stock, now))"),
+ ("the Late line is not in the orange of late work", CSS, ".tk-late-btn .tk-sec-name { color: var(--tk-late); }\n", ""),
+ ("Late opens or folds in both halves at once", SV, "    const open = !!ui.shown[id + ':late'];\n", "    const open = !!(ui.shown['nursery:late'] || ui.shown['field:late']);\n"),
+ ("Late is folded again whenever another day is shown", SV, "    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null;\n", "    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.shown = {};\n"),
+ ("a folded Late holds Mark all done", SV, "        open ? allButton(rows, true) : null),", "        allButton(rows, true)),"),
+ ("with nothing due today nothing says so", SV, "      : late.length ? h('p.tk-none',", "      : late.length ? null && h('p.tk-none',"),
+ ("with today's work done the quiet line says nothing is due", SV, ": 'Everything due today is done.') : 'Nothing is due today.')", ": 'Nothing is due today.') : 'Nothing is due today.')"),
+ ("work due today recorded early, on another day, is not counted as done today", SV, "const all = tasks().filter(t => t.half === id && t.due === now);", "const all = tasks().filter(t => t.half === id && t.due === now && (isOpen(t) || t.on === now));"),
+ ("with nothing late, work due today recorded on another day reads as nothing planned", SV, ": !whole ? null : is === 'done' || s.done.length ? finished(", ": !whole ? null : s.done.length ? finished("),
+ ("This week puts Late first", SV, "    if (a === cur) out.push(...todayFirst(id, name, s, stock, now, false));", "    if (a === cur) out.push(...todayFirst(id, name, s, stock, now, false).reverse());"),
+ ("a refused delay is said in a message, not on its row", SV, "done = App.delayWork(items, date, { quiet: true });", "done = App.delayWork(items, date);"),
+ ("a refused delay is said nowhere", SV, "    if (done.refused) { ui.said = { key: t.key, word: 'Not delayed', text: `to ${shortDay(date)}: ${done.refused}. Nothing changed.` }; return; }", "    if (done.refused) return;"),
+ ("a refused delay does not say that nothing changed", SV, "text: `to ${shortDay(date)}: ${done.refused}. Nothing changed.` }", "text: `to ${shortDay(date)}: ${done.refused}.` }"),
+ ("a refusal asked to be quiet is said in a message as well", APP, "if (quiet) { quietRefusal = text; return false; } state.last = { kind: 'refused', text, at: Date.now() }; toast(text);", "if (quiet) { quietRefusal = text; toast(text); return false; } state.last = { kind: 'refused', text, at: Date.now() }; toast(text);"),
+ ("a quiet refusal is said again on the Map's side panel", APP, "if (quiet) { quietRefusal = text; return false; }", "if (quiet) { quietRefusal = text; state.last = { kind: 'refused', text, at: Date.now() }; emit('refused'); return false; }"),
+ ("the answer on a row stays after the next press", SV, "    if (ui.said) { ui.said = null; for (const x of document.querySelectorAll('#swWrap .tk-said')) x.remove(); }   // it answered the press before\n", ""),
+ ("ground booked twice by a record is not said", SV, "    if (!n) return '';\n    const fresh", "    return '';\n    const fresh"),
+ ("ground booked twice is sent to To settle, as before", SV, ": ${n === 1 ? 'one thing' : `${num(n)} things`} to settle, ${where}`", ": see To settle`"),
+ ("a tick's answer leaves out ground booked twice", SV, "      groundText(was, ids, done.overlaps),\n      unit ?", "      unit ?"),
+ ("Upcoming weeks lists from this week whatever week is on screen", SV, "from = ui.week && ui.week > cur ? ui.week : cur", "from = cur"),
+ ("Upcoming weeks follows a week gone by too", SV, "from = ui.week && ui.week > cur ? ui.week : cur", "from = ui.week || cur"),
+ ("Upcoming weeks counts its weeks from the week on screen", SV, "w = diff(a, cur) / 7,", "w = i,"),
+ ("a task planned later is put off from today", SV, "(t.due > now ? [[plus(t.due, 1), 'A day later'], [plus(t.due, 7), 'A week later']] : [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']])", "[[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']]"),
+ ("on a phone the tray sizes are tags again, and push today's rows off the first screen", CSS, "body.phone .tk-fill-sizes { display: block; padding: 0 var(--space-16); line-height: 1.4; }   /* on a phone the sizes are words, not tags: today's first rows stay on the first screen */\nbody.phone .tk-fill-sizes span { display: inline-block; padding: 0; margin-right: var(--space-12); background: none; }", "body.phone .tk-fill-sizes { padding: var(--space-4) var(--space-16) 0; }"),
+ ("the head counts late work as today's to do", SV, "`${num(ahead + feedDue)} to do`", "`${num(ahead + behind + feedDue)} to do`"),
+ ("today's cell counts late work as today's", SV, "open = x < now ? 0 : today ? todayOpen : openOn.get(x) || 0", "open = x < now ? 0 : today ? todayOpen + late : openOn.get(x) || 0"),
+ ("today's cell has no mark of late work", SV, "lateHere ? h('i.tk-late-dot', { dataset: { hook: 'tasks-day-late' }, 'aria-hidden': 'true' }) : null", "null"),
+ ("a card counts late work in its figures", SV, "const s = onScreen(id), lead = leads[gi], left = lead ? lead.open : s.open.length, n = lead ? lead.done : s.done.length,", "const s = onScreen(id), lead = leads[gi], left = s.open.length, n = s.done.length,"),
+ ("work due today done on an earlier day is not counted as done", SV, "(!isOpen(t) || t.due >= now));", "(isOpen(t) ? t.due >= now : t.on === now));"),
+ ("the late figure beside today's is gone", SV, "const jump = lead && lead.late ? h(", "const jump = false ? h("),
+ ("the late figure opens Late and leaves it out of view", SV, "    if (!ui.shown[half + ':late']) toggleLate(half);\n    const line = document.querySelector(`#swWrap .tk-late[data-half=\"${half}\"]`);\n    if (line) line.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });\n", "    if (!ui.shown[half + ':late']) toggleLate(half);\n"),
+ ("the tabs count late work as left", SV, "const s = onScreen(id), lead = leads[gi], left = lead ? lead.open : s.open.length;", "const s = onScreen(id), lead = leads[gi], left = s.open.length;"),
+ ("a tab says done when nothing was due", SV, "(lead.done ? (skippedToday(id, now) ? 'nothing left' : 'done') : 'none due')", "'done'"),
+ ("Trays to fill counts late sowings while Late is folded", SV, "fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open)", "fillHead(s.open)"),
+ ("a group's line counts trays the old way", SV, "const tally = rows => { const f = fillFigures(rows); return [num(rows.length), f && f.trays ? plural(f.trays, 'tray') : '', f && f.sheets ? plural(f.sheets, 'rockwool sheet') : ''].filter(Boolean).join(' · '); };", "const tally = rows => { const trays = rows.reduce((n, t) => n + (t.sow && isOpen(t) ? Math.ceil(t.line.trays - 1e-9) : 0), 0); return `${num(rows.length)}${trays ? ` · ${plural(trays, 'tray')}` : ''}`; };"),
+ ("on a phone a figure of Trays to fill breaks inside itself, and the sizes run on after it", CSS, ".tk-fig { white-space: nowrap; }\n", ""),
+ ("on a phone the sizes run on after the figures, with no break of their own", CSS, "body.phone .tk-fill-sizes { display: block; padding: var(--space-4) 0 0; }", "body.phone .tk-fill-head, body.phone .tk-fill-sizes { display: inline; padding: 0; }"),
+ ("on a phone the pinned Late line carries its trays and breaks over lines", CSS, "body.phone .tk-late-trays, body.phone .tk-late-btn .tk-wd { display: none; }\n", ""),
+ ("the opened Late line scrolls away with its rows", CSS, ".tk-late.open .tk-late-head { position: sticky; top: 0; z-index: 2; background: var(--raised); box-shadow: 0 1px 0 var(--tk-hair); }\n", ""),
+ ("the card holds the Late line's sticky head to itself", CSS, "@supports (overflow: clip) { .tk-list { overflow: clip; } }", "@supports (overflow: clip) { .tk-list { overflow: hidden; } }"),
+ ("folded from far down, the Late line is left out of view", SV, "    if (!open && line && box && line.getBoundingClientRect().top < box.getBoundingClientRect().top) line.scrollIntoView({ block: 'end', behavior: 'auto' });\n", ""),
+ ("a fold waits for a ticked row to finish folding", SV, "    ui.busy = false;   // a fold answers at once", "    // a fold answers at once"),
+ ("Upcoming weeks starts at this week when a later day is on screen", SV, "from = ui.week && ui.week > cur ? ui.week : cur", "from = ui.week && !ui.day && ui.week > cur ? ui.week : cur"),
+ ("a refused delay still changes the plan", APP, "    if (no) return refuse(refusalText(no, engine), options.quiet);", "    if (no) { if (options.quiet) adopt(plan, engine); return refuse(refusalText(no, engine), options.quiet); }"),
+ ("Late is drawn above Today by the style sheet alone", CSS, ".tk-late { border-top: 1px solid var(--tk-hair); margin-top: var(--space-8); }", ".tk-body { display: flex; flex-direction: column; } .tk-late { order: -1; border-top: 1px solid var(--tk-hair); margin-top: var(--space-8); }"),
+ ("skipped work is said two ways: done on the tab", SV, "(lead.done ? (skippedToday(id, now) ? 'nothing left' : 'done') : 'none due')", "(lead.done ? 'done' : 'none due')"),
+ ("skipped work reads as done in its quiet line", SV, "(skipped ? 'Nothing is left for today.' : 'Everything due today is done.')", "'Everything due today is done.'"),
+ ("on a phone a late row's way to put it off is low", CSS, "body.phone .tk-put.late { min-height: var(--control-phone); }", "body.phone .tk-put.late { min-height: 0; }"),
+ ("Mark all done is lower than a control in a card", CSS, ".tk-all { margin-left: auto; min-height: var(--control-in);", ".tk-all { margin-left: auto;"),
+ ("the pinned Late line lies under its rows", CSS, ".tk-late.open .tk-late-head { position: sticky; top: 0; z-index: 2;", ".tk-late.open .tk-late-head { position: sticky; top: 0;"),
+ ("Trays to fill on This week counts today's sowings only", SV, "s.open.filter(t => t.due >= now) : s.open) : null", "s.open.filter(t => t.due === now) : s.open) : null"),
+ ("today's cell, done, repeats the number of the day it was done on", SV, "dn ? (today ? '✓' : `✓ ${num(dn)}`) : ''", "dn ? `✓ ${num(dn)}` : ''"),
+ ("Today's heading says its trays again while Late is folded", SV, "group('Today', '', due, stock, now, true, !ui.shown[id + ':late'])", "group('Today', '', due, stock, now, true, false)"),
+ ("the head's late figure does nothing when pressed", SV, "    else if (act === 'jumpall') jumpAll();\n", ""),
+ ("the head's late figure opens every list on a phone", SV, "halves = id ? [id] : []; }", "halves = withLate; }"),
+ ("on a phone the head's late figure is low", CSS, "body.phone .tk-range-late { min-height: var(--control-phone);", "body.phone .tk-range-late { min-height: 0;"),
+ ("on a phone the head's late figure stays on a list with no late work", SV, "const id = withLate.includes(ui.tab) ? ui.tab : withLate[0];", "const id = ui.tab;"),
+ ("on a phone the head's late figure, pressed again from the other list, leaves that list on screen", SV, "let drawn = moved;", "let drawn = false;"),
+ ("on a phone the late figure lies over Record harvest", CSS, "body.phone .tk-pick, body.phone .tk-date { position: relative; z-index: 1; }", "body.phone .tk-date { position: relative; z-index: 1; }"),
+ ("on a narrow phone the late figure lies over the day's button", CSS, "body.phone .tk-pick, body.phone .tk-date { position: relative; z-index: 1; }", "body.phone .tk-pick { position: relative; z-index: 1; }"),
+ ("review 3 of #129: the head says all done where some of today's work was skipped", SV, "gone ? (skippedToday(null, now) ? 'nothing left' : 'all done')", "gone ? 'all done'"),
+ ("review 3 of #129: a tab reads any list's skip as its own", SV, "(lead.done ? (skippedToday(id, now) ? 'nothing left' : 'done') : 'none due')", "(lead.done ? (skippedToday(null, now) ? 'nothing left' : 'done') : 'none due')"),
+ ("review 3 of #129: the figures of Trays to fill run together", SV, "(i ? [' · ', h('span.tk-fig', x)] : [h('span.tk-fig', x)])", "(i ? [h('span.tk-fig', x)] : [h('span.tk-fig', x)])"),
+ ("review 3 of #129: the head's late figure brings the first list's Late line to the top, the other's oldest rows left above the view", SV, ".filter(Boolean).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top);", ".filter(Boolean);"),
+ ("review 3 of #129: a list gone to on a phone is scrolled past its tab and its name", SV, "    if (moved && box && head) { box.scrollTop = 0; if (head.getBoundingClientRect().bottom <= window.innerHeight) return; }\n", ""),
+ ("review 3 of #129: on a computer the head's late figure opens only the first list", SV, "    let halves = withLate;\n", "    let halves = withLate.slice(0, 1);\n"),
+]
+if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
+faults = PAGE
+if words: faults = [f for f in faults if any(w in f[0].lower() for w in words)]
+faults = faults[int(os.environ.get("FROM", "0")):int(os.environ.get("TO", "999"))]
+def unfaulted(names, ran):
+    """What the check does with no fault in it, which is looked at first. A line that fails then can catch nothing, and a check that gives no result can catch nothing at all."""
+    if not ran: print("with no fault in it the check gives no result: nothing can be shown to be caught", flush=True); return None
+    if names: print("with no fault in it the check already fails, so these lines catch nothing: " + "; ".join(names)[:700], flush=True)
+    return set(names)
+copy = scratch / "mutant-today"; caught, missed, broken = [], [], []
+for name, rel, was, new in ([(None, None, None, None)] if faults else []) + faults:
+    if copy.exists(): shutil.rmtree(copy)
+    shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
+    if name is not None:
+        f = copy / rel; s = f.read_text(encoding="utf-8")
+        if s.count(was) != 1 or was == new: broken.append((name, s.count(was))); print(f"BROKEN {name} :: the text to change is there {s.count(was)} times", flush=True); continue
+        f.write_text(s.replace(was, new), encoding="utf-8")
+    out = alone([sys.executable, "-I", str(tests / "today_first_check.py"), str(copy), str(scratch / "mutant-today-shots")], 600)[0]
+    try: d = json.loads(out[out.rfind('{"passed"'):]); names = [x["name"] if isinstance(x, dict) else str(x) for x in d["failed"]]; ran = True
+    except Exception: names = []; ran = False; print("   no result: " + out[-300:].replace("\n", " "), flush=True)
+    if name is None: already = unfaulted(names, ran); continue
+    fails = len(names); names = [n for n in names if already is not None and n not in already]
+    (caught if names else missed).append(name)
+    print(("caught " if names else "MISSED ") + name + " :: " + ("; ".join(names[:2])[:200] if names or not fails else "(only what fails with no fault in it too)"), flush=True)
+print(json.dumps({"mode": mode, "faults": len(faults), "caught": len(caught), "missed": missed, "broken": [b[0] for b in broken]}))

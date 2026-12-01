@@ -55,6 +55,7 @@ trycard
 swap
 tasks2
 tick
+today
 yearedge
 bought
 seedcard
@@ -124,6 +125,7 @@ script() {
     swap) SCRIPT=$T/mutate_swap.py; ARGS="$APP $F $T $PLAN" ;;
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
     tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;
+    today) SCRIPT=$T/mutate_today.py; ARGS="$APP $F $T" ;;   # Tasks with Today first
     yearedge) SCRIPT=$T/mutate_yearedge.py; ARGS="$APP $F $T $PLAN" ;;
     bought) SCRIPT=$T/mutate_bought.py; ARGS="$APP $F $T $PLAN" ;;
     seedcard) SCRIPT=$T/mutate_seedcard.py; ARGS="$APP $F $T" ;;   # a variety's card on Seeds (page)

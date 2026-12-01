@@ -26,6 +26,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Qui
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
 results, failed, errors = [], [], []
+LATE = '[data-hook="tasks-late"][aria-expanded="false"]'   # what is late stands folded to one line under today's work (0.96)
 def check(name, ok, detail=None):
     results.append({"name": name, "ok": bool(ok), **({"detail": detail} if detail is not None and not ok else {})})
     if not ok:
@@ -118,6 +119,7 @@ def run(pw):
     check("on the past day the fall planting was due, it is not said to be on today's list", past["day"] == t["due"] and past["missed"] is None, past)
     page.locator("[data-act=today]").first.click(); page.wait_for_timeout(400)
     if page.locator('[data-hook="tasks-earlier"]').count(): page.locator('[data-hook="tasks-earlier"]').first.click(); page.wait_for_timeout(400)
+    for _ in range(page.locator(LATE).count()): page.locator(LATE).first.click(); page.wait_for_timeout(300)   # what is late is one line under today's work, opened to see its rows
     o = js(page, "const r = row(arg); return r ? { state: r.dataset.state, due: r.dataset.due, text: r.textContent } : null;", t["task"])
     check("pressed, the line opens that work as a late row, its row saying it is in the year before", o and o["state"] == "open" and f"in {YEAR - 1}, the year before" in o["text"] and not page.locator('[data-hook="tasks-earlier"]').count(), o)
 
@@ -191,6 +193,7 @@ def run(pw):
     if before["row"]: page.locator(f'[data-hook="tasks-row"][data-line="live:{case2["batch"]}"] [data-act=tick]').first.click(); page.wait_for_timeout(1500)
     after = js(page, "const p = S.engine.planting(arg.batch); return { toSow: toSow(S.engine, arg.key), done: p && p.done ? p.done.sow : null, toast: (document.querySelector('#toast span') || {}).textContent || '' };", case2)
     check("on its own day the December sowing is on today's list; a tick records it on that day and its seed is no longer to sow", before["row"] and after["done"] == case2["batchDate"] and abs(before["toSow"] - after["toSow"] - case2["amount"]) < 1e-6 and "sown" in after["toast"], [before, after])
+    for _ in range(page.locator(LATE).count()): page.locator(LATE).first.click(); page.wait_for_timeout(300)
     pot = js(page, "const t = V.tasks().find(x => x.id === 'potup' && x.line.members.some(m => m.p.id === arg.potA) && x.line.members.some(m => m.p.id === arg.potB)), r = t && row(t.key); return { due: t ? t.due : null, row: r ? r.dataset.state : null };", case2)
     check("a pot-up shared by a planting of the year before and one of the plan's year stays a late row, as before: only what is all of the year before is folded", pot["due"] and pot["due"] < f"{YEAR - 1}-12-21" and pot["row"] == "open", pot)
     tb = js(page, "const n = A.seasonRecords(); const done = await A.takeBackSeason(); const p = S.engine.planting(arg.batch); return { sowings: n.sowings, back: !!done, sown: !!(p && p.done && p.done.sow), toSow: toSow(S.engine, arg.key) };", case2)
