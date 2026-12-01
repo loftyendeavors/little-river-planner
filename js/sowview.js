@@ -508,8 +508,40 @@
     }
     return [...out];
   }
+  /**
+   * The day each of those sowings is recorded on if the grower takes its seed off stock: the day it was planned, as the plan stood
+   * before the step, and never after the day of the step that closed it (a sowing comes before what follows it). Read before the step.
+   */
+  function sowDays(ids, items) {
+    const eng = App.state.engine, out = new Map();
+    for (const id of ids) {
+      const p = eng.planting(id), s = p && SL.sowing(eng, p), step = items.filter(i => i.id === id).map(i => i.date).filter(Boolean).sort()[0];
+      if (!s || !E.validDate(s.planned)) continue;
+      const planned = E.d2s(s.planned);
+      out.set(id, { kind: s.kind, date: step && step < planned ? step : planned });
+    }
+    return out;
+  }
+  /**
+   * "Take seed off stock", offered in the answer of a step that closed sowings never recorded: those sowings recorded on their days,
+   * the plan's own amount drawn from the oldest lots, as a step of its own with its own Undo. Not pressed, nothing changes.
+   */
+  function takeSeed(ids, sowOn) {
+    const eng = App.state.engine, items = ids.map(id => { const p = eng.planting(id), s = p && SL.sowing(eng, p), at = sowOn.get(id); return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind, date: at.date } : null; }).filter(Boolean);
+    if (!items.length) { UI.toast('Nothing to take off stock: those sowings are recorded already, or taken back.'); return; }
+    const first = items.map(i => i.date).sort()[0], units = new Set(items.map(i => SL.sowing(eng, eng.planting(i.id)).stockUnit)), unit = units.size === 1 ? [...units][0] : null;
+    const done = App.recordWork(items, { date: first, follow: false });
+    if (!done) return;
+    const n = done.done.length, same = new Set(items.map(i => i.date)).size === 1;
+    UI.toast([`${plural(n, 'sowing')} recorded ${same ? `on ${shortDay(first)}, the day ${n === 1 ? 'it was' : 'they were'} planned` : 'each on the day it was planned'}`,
+      unit ? (done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock: none on hand') + (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : done.used ? 'seed off stock' : 'nothing off stock: none on hand',
+      done.failed.length ? `${plural(done.failed.length, 'sowing')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+  }
+  /** The answer's buttons: Undo, and where the step closed sowings never recorded, the offer to take their seed off stock. */
+  const answerActions = (closed, sowOn) => [{ label: 'Undo', run: App.undo }, closed.length ? { label: 'Take seed off stock', run: () => takeSeed(closed, sowOn) } : null].filter(Boolean);
   /** Of those, the ones whose sowing now reads as done with nothing recorded for it: what the answer after the step says. */
-  const sownNow = ids => ids.filter(id => { const eng = App.state.engine, p = eng.planting(id), s = p && SL.sowing(eng, p); return !!s && !s.done && s.sown; }).length;
+  const closedNow = ids => ids.filter(id => { const eng = App.state.engine, p = eng.planting(id), s = p && SL.sowing(eng, p); return !!s && !s.done && s.sown; });
+  const sownNow = ids => closedNow(ids).length;
   const sownText = (n, ahead) => (n ? `${plural(n, 'sowing')} never recorded ${ahead ? 'will count' : n === 1 ? 'now counts' : 'now count'} as done; ${n === 1 ? 'its' : 'their'} seed stays in stock` : '');
   /** The pairs of plantings booked into the same ground that hold one of these plantings, by the pair. */
   function groundPairs(ids) {
@@ -531,17 +563,17 @@
   const stockUnitOf = t => t.sow ? t.line.stockUnit : t.line.stock ? t.line.stock.stockUnit : null;
   /** Record a task as done on a day, and say what that did. */
   function finishTick(t, date) {
-    const items = t.items(), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t), ids = items.map(i => i.id), was = groundPairs(ids), quiet = sownWith(items);
+    const items = t.items(), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t), ids = items.map(i => i.id), was = groundPairs(ids), quiet = sownWith(items), sowOn = sowDays(quiet, items.map(i => ({ ...i, date })));
     const done = App.recordWork(items, { date, follow: true });
     if (!done) return false;
-    const moved = movedText(before, t.id === 'plant' || t.id === 'direct'), sown = sownNow(quiet);
+    const moved = movedText(before, t.id === 'plant' || t.id === 'direct'), closed = closedNow(quiet), sown = closed.length;
     UI.toast([`${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
       groundText(was, ids, done.overlaps),
       unit ? (done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock') + (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : '',
       sownText(sown), ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), answerActions(closed, sowOn));
     return true;
   }
   const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '');
@@ -585,16 +617,16 @@
     const each = date === 'each', list = keys.map(byKey).filter(t => t && isOpen(t)), items = list.flatMap(t => t.items().map(i => (each ? { ...i, date: t.due } : i)));
     if (each) date = App.today();
     if (!items.length) return;
-    const now = App.today(), before = where(items.map(i => i.id)), units = new Set(list.map(stockUnitOf).filter(Boolean)), unit = units.size === 1 ? [...units][0] : null, ids = [...new Set(items.map(i => i.id))], was = groundPairs(ids), quiet = sownWith(items);
+    const now = App.today(), before = where(items.map(i => i.id)), units = new Set(list.map(stockUnitOf).filter(Boolean)), unit = units.size === 1 ? [...units][0] : null, ids = [...new Set(items.map(i => i.id))], was = groundPairs(ids), quiet = sownWith(items), sowOn = sowDays(quiet, items.map(i => ({ ...i, date: i.date || date })));
     const done = App.recordWork(items, { date, follow: true });
     if (!done) return;
-    const moved = movedText(before, list.every(t => t.id === 'plant' || t.id === 'direct')), sown = sownNow(quiet);
+    const moved = movedText(before, list.every(t => t.id === 'plant' || t.id === 'direct')), closed = closedNow(quiet), sown = closed.length;
     UI.toast([`${plural(list.length, 'task')} recorded ${each ? 'each on the day it was due' : date === now ? 'today' : shortDay(date)}`, groundText(was, ids, done.overlaps),
       unit && done.used ? `${amountText(done.used, unit)} off stock` : done.used ? 'seed off stock' : '',
       sownText(sown), ...moved, !moved.length && !sown ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : '',
-      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), answerActions(closed, sowOn));
   }
   function markAll(keys, el) {
     if (ui.busy) return;

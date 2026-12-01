@@ -104,6 +104,10 @@ PAGE = [
  ("Mark all done still says nothing else moves beside the sowings it counted as done", SV, "      sownText(sown), ...moved, !moved.length && !sown ? 'nothing else moves' : '',", "      sownText(sown), ...moved, !moved.length ? 'nothing else moves' : '',"),
  ("the question asked ahead leaves out the sowings it will count as done", SV, "${sown ? `, and ${sownText(sown, true)}` : ''}.`;", "${''}.`;"),
  ("the question asked ahead still says nothing else moves beside them", SV, "(sown ? '' : ', and nothing else moves')", "', and nothing else moves'"),
+ ("seed offer: the answer offers no Take seed off stock", SV, "closed.length ? { label: 'Take seed off stock'", "false ? { label: 'Take seed off stock'"),
+ ("seed offer: the first button of the answer takes the seed, not Undo", SV, "[{ label: 'Undo', run: App.undo }, closed.length ? { label: 'Take seed off stock', run: () => takeSeed(closed, sowOn) } : null]", "[closed.length ? { label: 'Take seed off stock', run: () => takeSeed(closed, sowOn) } : null, { label: 'Undo', run: App.undo }]"),
+ ("seed offer: the sowings are recorded on the day of the later step, not the day they were planned", SV, "date: step && step < planned ? step : planned", "date: step || planned"),
+ ("seed offer: the answer leaves out seed not from a counted lot", SV, "+ (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : done.used", "+ '' : done.used"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

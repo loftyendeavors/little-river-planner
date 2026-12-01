@@ -344,6 +344,21 @@ def run(pw):
     check("Mark all done on today's nursery work says how many sowings never recorded now count as done, and that their seed stays in stock, and not that nothing else moves",
           sa["due"] == 0 and want in sa["toast"] and "nothing else moves" not in sa["toast"], {"want": want, **sa})
     check("exactly the sowings of those plantings left Late, as many as the answer says", sorted(set(sa["left"]) & set(sb["quiet"])) == sorted(sb["quiet"]) and len(sa["gone"]) >= 1 and all(i in sb["quiet"] for i in sa["left"]), {"quiet": sb["quiet"], **sa})
+    # the answer offers to take those sowings' seed off stock; not pressed, nothing changes (his word, Dec 1)
+    acts = js(page, "return [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent);")
+    check("its answer offers Take seed off stock beside Undo", acts == ["Undo", "Take seed off stock"], acts)
+    LOTS = "const lots = ids => { const keys = new Set(ids.map(id => LRFSeedLib.sowing(S.engine, S.engine.planting(id)).key)); return ((S.plan.seedInventory || {}).lots || []).filter(l => keys.has(l.key || l.stockKey || l.varietyKey || '')).reduce((n, l) => n + (Number(l.quantity) || 0), 0); };"
+    pre = js(page, LOTS + """return { plan: JSON.stringify(S.plan), lots: lots(arg), want: arg.map(id => { const p = S.engine.planting(id), s = LRFSeedLib.sowing(S.engine, p); return { id, day: [E.d2s(s.planned), now].sort()[0], kind: s.kind }; }) };""", sb["quiet"])
+    page.locator('[data-hook="toast-action"]', has_text="Take seed off stock").click(); page.wait_for_timeout(700)
+    post = js(page, LOTS + """return { toast: $('toast').textContent, lots: lots(arg.ids), rec: arg.want.map(w => { const p = S.engine.planting(w.id), u = ((p.workflow || {}).seedUse || []); return { id: w.id, day: (p.done || {})[w.kind] || null, want: w.day, used: u.reduce((n, x) => n + (Number(x.quantity) || 0), 0) }; }), lateSow: lateOf('nursery').filter(t => t.sow).length };""", {"ids": sb["quiet"], "want": pre["want"]})
+    n = len(sb["quiet"])
+    check("pressed, each of those sowings is recorded on the day it was planned, its seed comes off the lots it was drawn from, and the answer says so",
+          all(r["day"] and r["day"] == r["want"] for r in post["rec"]) and ("%d sowing%s recorded" % (n, "" if n == 1 else "s")) in post["toast"] and "off stock" in post["toast"]
+          # with seed on hand it comes off the lots, never more than was used; with none, nothing comes off and the answer says the seed was not from a counted lot
+          and (0 < pre["lots"] - post["lots"] <= sum(r["used"] for r in post["rec"]) + 1e-6 if pre["lots"] > 0 else post["lots"] == 0 and "none on hand" in post["toast"] and "not from a counted lot" in post["toast"])
+          and all(r["used"] > 0 for r in post["rec"]), {"pre": pre["want"], **post, "lotsBefore": pre["lots"]})
+    js(page, "A.undo(); return null;"); page.wait_for_timeout(400)
+    check("taking the seed off is a step of its own: one Undo gives back the plan as Mark all done left it", snap(page)["plan"] == pre["plan"])
     js(page, "A.undo(); return null;"); page.wait_for_timeout(400)
     check("Undo gives back the plan exactly (Mark all done)", snap(page)["plan"] == sb["plan"])
     # ticked a week or more ahead, the question asked first says the same before anything is recorded
