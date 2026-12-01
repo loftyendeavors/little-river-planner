@@ -182,30 +182,35 @@ with sync_playwright() as pw:
     far = js("const r = { view: S.view, where: V.where(), title: txt('wkTitle'), want: E.d2s(E.addDays(E.s2d(now), 21)) }; A.setDate(window.__d0); return r;"); wait(400)
     check("with the planner's date in a later week, the Nursery's way in opens that week, whole", far["view"] == "sow" and far["where"]["week"] == far["want"] and far["where"]["day"] is None and far["title"].startswith("Week of "), far)
     js("V.setScope('all'); V.showWeek(now);"); wait(400)
-    for i in range(page.locator(".tk-more").count()): page.locator(".tk-more").first.click(); wait(250)
+    LATE = '[data-hook="tasks-late"][aria-expanded="false"]'   # what is late is one line under today's work: opened, its rows stand under it
+    for i in range(page.locator(LATE).count()): page.locator(LATE).first.click(); wait(250)
 
     # ── Tasks: nursery and field apart ──
     TK = """const today = A.today(), end = E.d2s(E.addDays(E.s2d(now), 6)), open = t => t.state === 'open' || t.state === 'part', ORD = [...NS, ...NJ, ...FS, ...FJ];
       const left = half => V.tasks().filter(t => t.half === half && open(t) && t.due <= end), did = half => V.tasks().filter(t => t.half === half && t.on && t.on >= now && t.on <= end);
+      // what leads on This week (0.98): the rest of the week's own work, done on any day counting as done; what is late is said beside it
+      const own = half => V.tasks().filter(t => t.half === half && t.due >= now && t.due <= end && (!open(t) || t.due >= today)), late = V.tasks().filter(t => open(t) && t.due < today).length;
       const lists = [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ id: l.dataset.half, head: l.querySelector('h3').textContent, count: l.querySelector('.tk-count').textContent, box: (r => [Math.round(r.left), Math.round(r.top), Math.round(r.width)])(l.getBoundingClientRect()),
-        rows: [...l.querySelectorAll('.tk-row:not(.done)')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), r.dataset.kind, r.dataset.line]), want: left(l.dataset.half).length, done: did(l.dataset.half).length }));"""
-    tk = js(TK + """ return { title: txt('wkTitle'), range: txt('tkRange'), where: V.where(), lists, gone: ['#wkKinds', '.sw-stats', '.sw-record', '#wkScope', '#wkSpan', '.wk-half'].filter(s => document.querySelector(s)), days: document.querySelectorAll('#tkDays .tk-day').length, mode: [...document.querySelectorAll('#tkMode button')].map(b => [b.textContent, b.getAttribute('aria-pressed')]),
+        rows: [...l.querySelectorAll('.tk-row:not(.done)')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), r.dataset.kind, r.dataset.line]), want: left(l.dataset.half).length, done: did(l.dataset.half).length, ownOpen: own(l.dataset.half).filter(open).length, ownDone: own(l.dataset.half).filter(t => !open(t)).length }));"""
+    tk = js(TK + """ return { title: txt('wkTitle'), range: txt('tkRange'), where: V.where(), lists, late, gone: ['#wkKinds', '.sw-stats', '.sw-record', '#wkScope', '#wkSpan', '.wk-half'].filter(s => document.querySelector(s)), days: document.querySelectorAll('#tkDays .tk-day').length, mode: [...document.querySelectorAll('#tkMode button')].map(b => [b.textContent, b.getAttribute('aria-pressed')]),
         bench: !!document.querySelector('.view-sow .bn'), line: txt('bnLine'), print: txt('wkPrint'), side: document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1,
-        cells: [...document.querySelectorAll('#tkDays .tk-day')].map(b => [b.dataset.day, b.querySelector('em').textContent]), wantCells: [0, 1, 2, 3, 4, 5, 6].map(i => { const k = E.d2s(E.addDays(E.s2d(now), i)), dn = V.tasks().filter(t => t.on === k).length, op = k < today ? 0 : V.tasks().filter(t => open(t) && (k === today ? t.due <= today : t.due === k)).length; return [k, op ? op.toLocaleString('en-US') : dn ? '✓ ' + dn : '']; }) };""")
+        cells: [...document.querySelectorAll('#tkDays .tk-day')].map(b => [b.dataset.day, b.querySelector('em').textContent]), wantCells: [0, 1, 2, 3, 4, 5, 6].map(i => { const k = E.d2s(E.addDays(E.s2d(now), i)), dn = V.tasks().filter(t => t.on === k).length, op = k < today ? 0 : V.tasks().filter(t => open(t) && t.due === k).length; return [k, op ? op.toLocaleString('en-US') : dn ? '✓ ' + dn : '']; }) };""")
     hv = {h["id"]: h for h in tk["lists"]}
     kinds = lambda h: [r[2] for r in hv[h]["rows"]]
+    today0 = js("return A.today()")
+    inorder = lambda rows: [r[:2] for r in rows] == sorted([r[:2] for r in rows], key=lambda r: (0 if r[0] == today0 else 1 if r[0] < today0 else 2, r[0], r[1]))
     check("the week is in two lists under their own headings, Nursery first and Field after it, side by side where there is room", [h["id"] for h in tk["lists"]] == ["nursery", "field"] and hv["nursery"]["head"] == "Nursery" and hv["field"]["head"] == "Field" and tk["title"] == "This week" and tk["where"]["day"] is None
           and (hv["nursery"]["box"][0] < hv["field"]["box"][0] and hv["nursery"]["box"][1] == hv["field"]["box"][1] if WIDTH > 900 else True) and tk["mode"] == [["Day", "false"], ["Week", "true"]], tk)
-    check("the nursery's list is the raising of the plant: sowing in trays and rockwool, live trays, potting up, hardening off, and nothing else", "nursery" in hv and set(kinds("nursery")) <= set(NURSERY_SOW + NURSERY_JOBS) and len(hv["nursery"]["rows"]) == hv["nursery"]["want"] and hv["nursery"]["want"] > 0 and [r[:2] for r in hv["nursery"]["rows"]] == sorted([r[:2] for r in hv["nursery"]["rows"]]), hv.get("nursery"))
-    check("the field's list is planting, wherever the plant goes, with seed sown in the ground and crates moved out", "field" in hv and set(kinds("field")) <= set(FIELD_SOW + FIELD_JOBS) and len(hv["field"]["rows"]) == hv["field"]["want"] and hv["field"]["want"] > 0 and [r[:2] for r in hv["field"]["rows"]] == sorted([r[:2] for r in hv["field"]["rows"]]), hv.get("field"))
+    check("the nursery's list is the raising of the plant: sowing in trays and rockwool, live trays, potting up, hardening off, and nothing else", "nursery" in hv and set(kinds("nursery")) <= set(NURSERY_SOW + NURSERY_JOBS) and len(hv["nursery"]["rows"]) == hv["nursery"]["want"] and hv["nursery"]["want"] > 0 and inorder(hv["nursery"]["rows"]), hv.get("nursery"))
+    check("the field's list is planting, wherever the plant goes, with seed sown in the ground and crates moved out", "field" in hv and set(kinds("field")) <= set(FIELD_SOW + FIELD_JOBS) and len(hv["field"]["rows"]) == hv["field"]["want"] and hv["field"]["want"] > 0 and inorder(hv["field"]["rows"]), hv.get("field"))
     lines = [r[3] for h in tk["lists"] for r in h["rows"]]
-    check("every task still to do is in one list and only one, and each heading counts what is done of what it holds", len(lines) == hv["nursery"]["want"] + hv["field"]["want"] and len(set(lines)) == len(lines) and all(h["count"] == f"{h['done']} of {h['done'] + h['want']}" for h in tk["lists"]) and tk["range"] == f"{len(lines)} to do", [len(lines), [h["count"] for h in tk["lists"]], tk["range"]])
+    check("every task still to do is in one list and only one, and each heading counts what is done of what it holds", len(lines) == hv["nursery"]["want"] + hv["field"]["want"] and len(set(lines)) == len(lines) and all(h["count"] == f"{h['ownDone']} of {h['ownDone'] + h['ownOpen']}" for h in tk["lists"]) and tk["range"] == f"{sum(h['ownOpen'] for h in tk['lists'])} to do · {tk['late']:,} late", [len(lines), [h["count"] for h in tk["lists"]], tk["range"]])
     check("nothing stands between the head and the work: no tiles, no row of kinds, no record bar, no switch of halves; a week of seven days, and the two lists", tk["gone"] == [] and tk["days"] == 7, tk["gone"])
     check("the bench chart is gone from the foot of Tasks: one line says what stands on the benches this week", not tk["bench"] and "On the benches this week" in tk["line"] and "Bench room, in Nursery" in tk["line"] and not tk["side"], [tk["bench"], tk["line"]])
     lineOk = js("const f = B.figures(), wk = f.weeks.find(w => w.week === now), p = wk.pools.heated, t = [...document.querySelectorAll('#bnLine span[data-pool]')].map(x => [x.dataset.pool, x.textContent]); return { t, used: Math.round(p.used), cap: p.cap };")
     check("that line is the engine's figure for the week", lineOk["t"] and lineOk["t"][0][0] == "heated" and f"{lineOk['used']} of {lineOk['cap']}" in lineOk["t"][0][1], lineOk)
     page.screenshot(path=str(shots / f"r1-tasks-all-{WIDTH}.png"))
-    check("the week's seven cells say what each day holds: what was done on the days gone, what is left today with all that is late, what is planned after", tk["cells"] == tk["wantCells"] and any(c[1] for c in tk["cells"]), [tk["cells"], tk["wantCells"]])
+    check("the week's seven cells say what each day holds: what was done on the days gone, what is left today (what is late is a dot beside it), what is planned after", tk["cells"] == tk["wantCells"] and any(c[1] for c in tk["cells"]), [tk["cells"], tk["wantCells"]])
     # a day, and back to the week
     tomorrow = js("return E.d2s(E.addDays(E.s2d(A.today()), 1))")
     click(f'#tkDays [data-day="{tomorrow}"]')
@@ -214,7 +219,7 @@ with sync_playwright() as pw:
     weekv = js("return V.where()")
     check("a press on a day shows that day alone, and “Week” goes back to the whole week", dayv["where"]["day"] == tomorrow and dayv["title"] == "Tomorrow" and dayv["pressed"] == [tomorrow] and dayv["rows"] == dayv["want"] and dayv["dues"] in ([tomorrow], []) and weekv["day"] is None and weekv["week"] == js("return now"), [dayv, weekv])
     click('.tk-step [data-by="7"]')
-    nxt = js("return { where: V.where(), title: txt('wkTitle'), late: document.querySelectorAll('.tk-sec.late').length, today: !!$('wkToday') };")
+    nxt = js("return { where: V.where(), title: txt('wkTitle'), late: document.querySelectorAll('[data-hook=\"tasks-late\"]').length, today: !!$('wkToday') };")
     click('.tk-step [data-by="-7"]')
     home = js("return { where: V.where(), title: txt('wkTitle'), today: !!$('wkToday'), planner: E.d2s(S.date) };")
     check("the arrows move a week at a time: another week is shown whole, with nothing of this week's lateness in it, and this week opens on today", nxt["where"]["day"] is None and nxt["where"]["week"] == js("return E.d2s(E.addDays(E.s2d(now), 7))") and nxt["title"] == "Next week" and nxt["late"] == 0 and nxt["today"]
@@ -242,14 +247,18 @@ with sync_playwright() as pw:
     # a row opened by its words
     js("V.showWeek(now)"); wait(300)
     words = page.locator(".tk-list[data-half=field] .tk-row:not(.done) .tk-words")
+    # the second row opened is one that goes out on another day than the planner's own: "Show on the map" is seen to move the date
+    # (since 0.97 the first rows are today's, which go out on the planner's day; a row picked by its place would test nothing there)
+    away = js("const rows = [...document.querySelectorAll('.tk-list[data-half=field] [data-hook=\"tasks-row\"]')].filter(r => r.dataset.state !== 'done'), d0 = E.d2s(S.date); const i = rows.findIndex((r, k) => k > 0 && E.d2s(V.tasks().find(t => t.key === r.dataset.line).line.members[0].r.field) !== d0); return i > 0 ? i : null;")
     words.nth(0).click(); wait(450)
     op1 = js("const o = [...document.querySelectorAll('.tk-row.open')]; return { n: o.length, line: o[0] && o[0].dataset.line, note: o[0] && !!o[0].querySelector('.tk-note'), acts: o[0] ? [...o[0].querySelectorAll('.tk-acts button')].map(b => b.textContent) : [] };")
-    words.nth(1).click(); wait(450)
+    words.nth(away or 1).click(); wait(450)
     op2 = js("const o = [...document.querySelectorAll('.tk-row.open')]; return { n: o.length, line: o[0] && o[0].dataset.line, id: V.tasks().find(t => t.key === o[0].dataset.line).line.members[0].p.id, out: E.d2s(V.tasks().find(t => t.key === o[0].dataset.line).line.members[0].r.field) };")
     check("a press on a task's words opens it: a note, “Delay…”, “Skip this task” and its place on the map; opening another closes the first", op1["n"] == 1 and op1["note"] and op1["acts"] == ["Delay…", "Skip this task", "Show on the map"] and op2["n"] == 1 and op2["line"] != op1["line"], [op1, op2])
+    was_date = js("return E.d2s(S.date);")
     click(".tk-row.open [data-act=map]", 600)
-    onmap = js("return { view: S.view, sel: S.sel, date: E.d2s(S.date) };")
-    check("“Show on the map” goes to the planting, on the day it goes out", onmap["view"] == "map" and onmap["sel"] and onmap["sel"]["type"] == "planting" and onmap["sel"]["id"] == op2["id"] and onmap["date"] == op2["out"], [onmap, op2])
+    onmap = js("return { view: S.view, sel: S.sel, date: E.d2s(S.date) };"); onmap["was"] = was_date
+    check("“Show on the map” goes to the planting, on the day it goes out", onmap["view"] == "map" and onmap["sel"] and onmap["sel"]["type"] == "planting" and onmap["sel"]["id"] == op2["id"] and onmap["date"] == op2["out"] and op2["out"] != onmap.get("was"), [onmap, op2])
     js("A.select(null); A.setDate(E.s2d(A.today())); V.setScope('field');"); wait(300)
     # remembered
     kept = page.evaluate("localStorage.getItem('lrf-next:tasks')")
@@ -356,7 +365,7 @@ with sync_playwright() as pw:
     check("on a phone the tasks are still the whole page, one list at a time under two tabs, with nothing running off sideways and the header on one line", ph["phone"] and ph["view"] == "sow" and ph["title"] == "Today" and ph["tabs"] == ["nursery", "field"] and len(ph["shown"]) == 1 and ph["rows"] > 0 and not ph["side"] and not ph["nav"] and ph["top"] <= 60, ph)
     check("which list to show can be chosen there with a thumb; the count to settle, the bench line and the chart are left off", ph["scope"] and ph["inside"] and ph["btn"] >= 34 and not ph["settle"] and not ph["line"] and not ph["bench"], ph)
     page.locator('#tkTabs [data-half="field"]').click(); page.wait_for_timeout(500)
-    for i in range(page.locator(".tk-list:not(.off) .tk-more").count()): page.locator(".tk-list:not(.off) .tk-more").first.click(); page.wait_for_timeout(250)
+    for i in range(page.locator('.tk-list:not(.off) [data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('.tk-list:not(.off) [data-hook="tasks-late"][aria-expanded="false"]').first.click(); page.wait_for_timeout(250)
     pn = js("const vis = e => getComputedStyle(e).display !== 'none'; return { scope: V.scope(), halves: [...new Set([...document.querySelectorAll('.tk-row')].filter(r => vis(r.closest('.tk-list'))).map(r => r.closest('.tk-list').dataset.half))], rows: [...document.querySelectorAll('.tk-row:not(.done)')].filter(r => vis(r.closest('.tk-list'))).length, title: txt('wkTitle'), side: document.documentElement.scrollWidth > innerWidth + 1 };")
     check("a tap on Field lists the field's tasks alone", pn["scope"] == "field" and pn["halves"] == ["field"] and pn["rows"] == ph["left"]["field"] and pn["title"] == "Today" and not pn["side"], pn)
     page.screenshot(path=str(shots / "r1-phone.png"))

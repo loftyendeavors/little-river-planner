@@ -1224,13 +1224,12 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-day.now .tk-face b { width: 27px; height: 27px; }
 .tk-day em { font-style: normal; min-height: 16px; font-size: var(--type-13); line-height: 16px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; transition: color var(--speed-move) var(--ease); }
 .tk-day[aria-pressed="true"] em { color: var(--ink); }
-.tk-day em.late, .tk-day[aria-pressed="true"] em.late { color: var(--tk-late); }
 .tk-day em.ok, .tk-day[aria-pressed="true"] em.ok { color: var(--tk-done); }
 .tk-tabs small { font-size: var(--type-13); font-weight: 600; margin-left: 5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tk-tabs small.late { color: var(--tk-late); }
 .tk-tabs { display: none; }
 .tk-lists { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-24); align-items: start; }
 .tk-list { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--tk-card); overflow: hidden; min-width: 0; }
+@supports (overflow: clip) { .tk-list { overflow: clip; } }   /* clip, not hidden, where the browser knows it: a hidden card holds the Late line's sticky head to itself (an older browser clips as before and does not pin it) */
 .tk-list > header { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-16) var(--space-16) var(--space-4); }
 .tk-list h3 { margin: 0; font: 700 var(--type-24)/1.2 var(--display); letter-spacing: -0.01em; font-stretch: normal; }
 .tk-count { margin-left: auto; color: var(--muted); font-size: var(--type-13); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1240,7 +1239,6 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-sec { display: flex; align-items: baseline; gap: var(--space-8); padding: var(--space-12) var(--space-16) var(--space-4); }
 .tk-sec-name { font-size: var(--type-15); font-weight: 700; }
 .tk-sec-name i { font-style: normal; font-weight: 500; color: var(--muted); margin-left: 3px; }
-.tk-sec.late .tk-sec-name { color: var(--tk-late); }
 .tk-sec-n { font-size: var(--type-13); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tk-lead { height: 8px; }
 .tk-share { padding: var(--space-8) var(--space-16) 0 112px; font-size: var(--type-13); color: var(--muted); }
@@ -1248,6 +1246,31 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-share + .tk-row::before { display: none; }
 .tk-more { display: block; margin: 2px 20px 2px; border: 0; background: none; padding: var(--space-4) 0; font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; }
 .tk-more:hover { color: var(--ink) !important; }
+/* Late, under today's work: one line that opens its rows in place (owner, Nov 30). The orange is the one for what is late. */
+.tk-late { border-top: 1px solid var(--tk-hair); margin-top: var(--space-8); }
+.tk-late-head { display: flex; align-items: center; gap: var(--space-8); padding-right: var(--space-16); }
+.tk-late-btn { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-8); border: 0; background: none; padding: var(--space-12) var(--space-16); min-height: var(--control); text-align: left; cursor: pointer; transition: background var(--speed-press) var(--ease); }
+.tk-late-btn .tk-sec-name { color: var(--tk-late); }
+.tk-late-btn .tk-sec-n { min-width: 0; }
+.tk-late-btn .tk-chev { flex: none; align-self: center; margin-left: 0; color: var(--tk-late); }
+.tk-late-btn[aria-expanded="true"] .tk-chev { transform: rotate(90deg); }
+@media (hover: hover) { .tk-late-btn:hover .tk-sec-n { color: var(--ink); } }
+.tk-late-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.tk-late-rows.arrive { animation: tk-rise var(--speed-move) var(--ease); }
+/* opened, the Late line is the head of what is being read: it stays at the top of the view while its rows are on screen, and folds from there */
+.tk-late.open .tk-late-head { position: sticky; top: 0; z-index: 2; background: var(--raised); box-shadow: 0 1px 0 var(--tk-hair); }
+/* what is late, beside today's figures and never read as one of them: an orange dot on a day or a tab, an orange word on the card and in the head */
+.tk-late-dot { display: inline-block; width: 6px; height: 6px; margin-left: var(--space-4); border-radius: var(--corner-pill); background: var(--tk-late); vertical-align: 2px; }
+.tk-range-late { border: 0; background: none; padding: 0; font: inherit; color: var(--tk-late) !important; font-weight: 600 !important; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--tk-late) 40%, transparent); text-underline-offset: 3px; }
+.tk-fig { white-space: nowrap; }
+.tk-late-jump { margin-left: auto; border: 0; background: none; padding: var(--space-4) var(--space-8); border-radius: var(--corner-8); min-height: var(--control-in); font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--tk-late) !important; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .tk-late-jump:hover { background: color-mix(in srgb, var(--tk-late) 12%, var(--raised)); } }
+.tk-late-jump + .tk-count { margin-left: 0; }
+.tk-none { margin: 0; padding: var(--space-12) var(--space-16) var(--space-4); font-size: var(--type-15); color: var(--muted); }
+/* the answer to a press the plan turned down, on the row it was asked on: a red dot and a word, then why, and that nothing changed */
+.tk-said { grid-column: 3 / -1; margin: calc(-1 * var(--space-4)) 0 0; font-size: var(--type-13); line-height: 1.35; color: var(--muted); animation: tk-rise var(--speed-move) var(--ease); }
+.tk-said i { display: inline-block; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--bad); vertical-align: 1px; }
+.tk-said b { font-weight: 600; color: var(--bad); }
 .tk-row { position: relative; overflow: hidden; transition: height var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease), background var(--speed-move) var(--ease); }
 .tk-row + .tk-row::before { content: ''; position: absolute; left: 112px; right: 0; top: 0; height: 1px; background: var(--tk-hair); }
 .tk-main { display: grid; grid-template-columns: 30px 42px minmax(0, 1fr) auto; gap: var(--space-12); align-items: start; padding: var(--space-12) var(--space-16); min-height: 58px; }
@@ -1353,7 +1376,7 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 @keyframes tk-popin { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (max-width: 900px) { .tk-lists { grid-template-columns: minmax(0, 1fr); } }
 /* part 2: Mark all done, Trays to fill, Upcoming weeks, the page's "⋯", a tick ahead asked first, the take-back sheet */
-.tk-all { margin-left: auto; border: 0; background: none; padding: 2px 0; font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--muted) !important; cursor: pointer; }
+.tk-all { margin-left: auto; min-height: var(--control-in); border: 0; background: none; padding: 2px 0; font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--muted) !important; cursor: pointer; }
 .tk-all:hover, .tk-all:focus-visible { color: var(--ink) !important; text-decoration: underline; text-underline-offset: 3px; }
 .tk-fill { padding-bottom: var(--space-12); border-bottom: 1px solid var(--tk-hair); }
 .tk-fill-head { display: flex; align-items: baseline; gap: var(--space-8); padding: var(--space-8) var(--space-16) var(--space-4); }
@@ -2153,7 +2176,7 @@ body.phone .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: mi
 body.phone .stage { grid-row: 1; grid-template-rows: minmax(0, 1fr); }
 body.phone .view { display: none; }
 body.phone .view-sow { display: block; }
-body.phone .sw-wrap { gap: var(--space-16); }
+body.phone .sw-wrap { gap: var(--space-12); }
 body.phone .tk-top { row-gap: 2px; align-items: center; }
 body.phone .tk-top h2 { font-size: var(--type-32); }
 body.phone .tk-range { order: 3; width: 100%; padding: 0; }
@@ -2172,9 +2195,9 @@ body.phone .tk-day.now .tk-face b { width: 26px; height: 26px; }
 body.phone .tk-tabs { display: flex; }
 body.phone .tk-lists { grid-template-columns: minmax(0, 1fr); }
 body.phone .tk-list.off { display: none; }
-body.phone .tk-list > header { padding: var(--space-16) var(--space-16) var(--space-4); }
+body.phone .tk-list > header { padding: var(--space-12) var(--space-16) var(--space-4); }
 body.phone .tk-sec { padding: var(--space-12) var(--space-16) var(--space-4); }
-body.phone .tk-share { padding: var(--space-8) var(--space-16) 0; }
+body.phone .tk-share { padding: var(--space-4) var(--space-16) 0; }
 body.phone .tk-more { margin-left: 16px; }
 body.phone .tk-main { grid-template-columns: 44px 42px minmax(0, 1fr) auto; padding: var(--space-12) var(--space-16) var(--space-12) var(--space-8); }
 body.phone .tk-tick { width: 44px; height: 44px; margin-top: 0; }
@@ -2198,9 +2221,27 @@ body.phone .tk-up-cell > em { display: block; grid-column: 1 / -1; grid-row: 1; 
 body.phone .tk-up-fig { grid-row: 2; }
 body.phone .tk-up-mix { grid-row: 3; }
 body.phone .tk-up-stack { grid-row: 2 / span 2; }
-body.phone .tk-fill-sizes { padding: var(--space-4) var(--space-16) 0; }
+body.phone .tk-fill-sizes { display: block; padding: 0 var(--space-16); line-height: 1.4; }   /* on a phone the sizes are words, not tags: today's first rows stay on the first screen */
+body.phone .tk-fill-sizes span { display: inline-block; padding: 0; margin-right: var(--space-12); background: none; }
+/* on a phone Trays to fill is one flowing block of words, its sizes after its figures, and the first group stands close under it:
+   today's heading and its first row stay on the first screen of a 375 × 667 phone */
+body.phone .tk-fill { padding: 0 var(--space-16) var(--space-8); }
+body.phone .tk-fill-head { display: block; padding: 0; }
+body.phone .tk-fill-sizes { display: block; padding: var(--space-4) 0 0; }
+body.phone .tk-late-trays, body.phone .tk-late-btn .tk-wd { display: none; }
+body.phone .tk-late-btn .tk-sec-n { white-space: nowrap; }
+body.phone .tk-range-late { min-height: var(--control-phone); margin: calc(var(--space-12) * -1) 0; }   /* 44 to press, standing over the line's own height rather than opening it */
+body.phone .tk-pick, body.phone .tk-date { position: relative; z-index: 1; }   /* the page's recording action, and the day's own button on a narrow phone where the figure wraps under it, keep their whole boxes where the late figure's 44 reaches under them */
+body.phone .tk-fill-head .tk-sec-name { margin-right: var(--space-8); }
+body.phone .tk-fill + .tk-sec { padding-top: var(--space-8); }
+body.phone .tk-share-more { display: none; }
 body.phone .tk-dots { width: var(--control-phone); height: var(--control-phone); }
 body.phone .tk-all { min-height: var(--control-phone); }
+body.phone .tk-late-btn { min-height: var(--control-phone); align-items: center; }
+body.phone .tk-put.late { min-height: var(--control-phone); }   /* how a late job is put off on a phone: 44 high to press */
+body.phone .tk-late-jump { min-height: var(--control-phone); }
+body.phone .tk-late-head { padding-right: var(--space-16); }
+body.phone .tk-none { padding: var(--space-12) var(--space-16) var(--space-4); }
 body.phone .as-wrap { padding: var(--space-12) var(--space-12) 120px; }
 body.phone .as-head h2 { font-size: var(--type-24); }
 body.phone .tr-stat { padding: var(--space-8) var(--space-8) var(--space-8); }
@@ -2934,7 +2975,6 @@ button.link:hover, .link:hover { color: var(--ink); }
 .seg button + button, .tk-mode button + button, .tk-tabs button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"], .tk-mode button[aria-pressed="true"], .tk-tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); }
 .tk-tabs button[aria-selected="true"] small { color: inherit; opacity: 0.75; }
-.tk-tabs button[aria-selected="true"] small.late { color: color-mix(in srgb, var(--flag) 70%, #fff); opacity: 1; }
 .inspector .seg button, table .seg button, .tk-week .tk-mode button, .tk-list .seg button, .yc-card .seg button { min-height: calc(var(--control-in) - 2px); }
 
 /* One filter pill. */
