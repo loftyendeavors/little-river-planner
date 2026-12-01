@@ -371,7 +371,12 @@ def run(pw):
               const lateBtn = lateN && lateN.closest('[data-hook="tasks-late"]'), lateOk = !lateN || (lateFigs.length > 0 && one(lateN) && !/tray|sheet/.test(lateN.innerText) && lateN.getBoundingClientRect().right <= lateBtn.getBoundingClientRect().right + 1);
               // and whatever the width: squeezed to a narrow block, still no figure breaks inside itself
               let squeezed = true; if (fill) { const w = fill.style.width; fill.style.width = '150px'; squeezed = figs.every(one); fill.style.width = w; }
-              const flows = (!fill || (figs.length > 1 && figs.every(one) && squeezed && !!sizes && sizes.getBoundingClientRect().top >= headBottom - 1)) && lateOk;
+              // and the sizes' break is their own, not the luck of a full line: with room for everything on one line, they still start under the figures
+              // (where the words happen to fill the first line, sizes that merely run on land on the next line too, and nothing would tell the two apart)
+              let ownBreak = true; if (fill && sizes) { const w = fill.style.width, mw = fill.style.maxWidth; fill.style.maxWidth = 'none'; fill.style.width = '1400px';
+                const hb = Math.max(0, ...headFigs.flatMap(e => [...e.getClientRects()].map(r => r.bottom)), name ? name.getBoundingClientRect().bottom : 0), wide = fill.getBoundingClientRect().width;
+                ownBreak = wide > 1000 && headFigs.every(e => Math.abs(e.getClientRects()[0].top - headFigs[0].getClientRects()[0].top) < 1) && sizes.getBoundingClientRect().top >= hb - 1; fill.style.width = w; fill.style.maxWidth = mw; }
+              const flows = (!fill || (figs.length > 1 && figs.every(one) && squeezed && ownBreak && !!sizes && sizes.getBoundingClientRect().top >= headBottom - 1)) && lateOk;
               return { phone: document.body.classList.contains('phone'), jobs: dueOf(arg.half).length, title: b($('wkTitle')), week: b($('tkBar')), today: sec ? b(sec) : null, rows: rows.map(b), H, label: nh, flows };""", {"half": half, "n": rows_wanted})
             check(f"on a {tag} phone, {half} ({ph['jobs']} jobs today): the title, the week, Today and its first {'row' if rows_wanted == 1 else 'two rows'} are on the first screen; every figure of Trays to fill and of the Late line is whole on one line (squeezed too), the label first, the sizes after a break, the Late line one line with no trays",
                   ph["phone"] and ph["today"] is not None and len(ph["rows"]) == rows_wanted and max([ph["title"], ph["week"], ph["today"], *ph["rows"]]) <= ph["H"] and ph["label"] <= 1 and ph["flows"], ph)

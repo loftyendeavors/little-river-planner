@@ -46,7 +46,7 @@ NODE = [
  ("a failed planting is picked to its old last day", EN, "      if (lost && addDays(lost, -1) < last) last = addDays(lost, -1);\n", ""),
  ("a failed planting is picked on the day it failed as well", EN, "      if (lost && addDays(lost, -1) < last) last = addDays(lost, -1);", "      if (lost && lost < last) last = lost;"),
  ("a failed planting holds its bed to its old day", EN, "      return lost && addDays(lost, -1) < held ? addDays(lost, -1) : held;", "      return held;"),
- ("a failed planting still stands in its bed on the map", EN, "        return date <= (lost && addDays(lost, -1) < until ? addDays(lost, -1) : until);", "        return date <= until;"),
+ ("a failed planting still stands in its bed on the map", EN, "      return lost && addDays(lost, -1) < until ? addDays(lost, -1) : until;", "      return until;"),   # the rule cropsAt uses, named standsThrough since Find (0.98)
  ("a mark with no day of its own is read as a failure", EN, "return typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && validDate(s2d(v)) ? s2d(v) : null; };", "return f ? s2d(v || '2027-01-01') : null; };"),
  ("a failed planting's work still to do stays on the list", WK, "    return engine.failedOn && engine.failedOn(p) ? out.filter(st => st.done) : out;", "    return out;"),
  ("a failed planting's recorded work leaves the list too", WK, "    return engine.failedOn && engine.failedOn(p) ? out.filter(st => st.done) : out;", "    return engine.failedOn && engine.failedOn(p) ? [] : out;"),
