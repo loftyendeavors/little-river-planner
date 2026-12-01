@@ -372,6 +372,20 @@ def run(pw):
         n = ah["n"]; want2 = "%d sowing%s never recorded will count as done; %s seed stays in stock" % (n, "" if n == 1 else "s", "its" if n == 1 else "their")
         check("ticked ahead of its day, the question asked first says how many sowings never recorded will count as done, and not that nothing else moves", bool(ask) and want2 in ask and "nothing else moves" not in ask, {"want": want2, "ask": ask})
         page.locator('[data-hook="tasks-ahead-no"]').click(); page.wait_for_timeout(300)
+    # a later step recorded ahead of a sowing planned later still: taking the seed off records the sowing on the step's day, and says so
+    early = js(page, """const t = V.tasks().find(t => t.half === 'nursery' && !t.sow && open(t) && t.due >= plus(now, 7) && t.items().length === 1 && t.items().some(i => { const p = S.engine.planting(i.id), s = p && LRFSeedLib.sowing(S.engine, p); return s && !s.done && !s.sown && E.d2s(s.planned) > now; }));
+      if (!t) return null; V.show(t.due); return { key: t.key, id: t.items()[0].id, kind: LRFSeedLib.sowing(S.engine, S.engine.planting(t.items()[0].id)).kind, plan: JSON.stringify(S.plan) };""")
+    check("a job planned a week or more ahead holds a planting whose sowing is planned after today and was never recorded, for the check", early)
+    if early:
+        page.wait_for_timeout(400); js(page, "const r = rowOf(arg); if (r) r.scrollIntoView({ block: 'center' }); return null;", early["key"])
+        page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(early["key"])}] [data-hook="tasks-tick"]').click(); page.wait_for_timeout(300)
+        page.locator('[data-hook="tasks-ahead-yes"]').click(); page.wait_for_timeout(900)
+        page.locator('[data-hook="toast-action"]', has_text="Take seed off stock").click(); page.wait_for_timeout(700)
+        er = js(page, "const p = S.engine.planting(arg.id); return { toast: $('toast').textContent, day: (p.done || {})[arg.kind] || null };", early)
+        check("taken off for a sowing planned after the step, the sowing is recorded on the step's day, and the answer says it is that day, not the day it was planned",
+              er["day"] == js(page, "return now;") and "the day of the step that followed" in er["toast"] and "the day it was planned" not in er["toast"], er)
+        js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(400)
+        check("Undo twice gives back the plan exactly (recorded ahead, seed taken off)", snap(page)["plan"] == early["plan"])
     js(page, "V.show(now); return null;"); page.wait_for_timeout(300)
     # the calendars say it too, before a day is chosen: a late job's own ("When was it done?") and Mark all done's ("When were they done?")
     CLOSES = """const closes = items => new Set(items.filter(i => { const p = S.engine.planting(i.id), s = p && LRFSeedLib.sowing(S.engine, p); return s && (s.unit === 'seeds' || s.unit === 'g') && !s.done && !s.sown && !(s.failed && !s.done) && i.kind !== s.kind && !items.some(j => j.id === i.id && j.kind === s.kind) && !LRFWeek.skipOf(p, s.kind); }).map(i => i.id)).size;"""

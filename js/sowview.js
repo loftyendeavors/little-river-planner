@@ -518,7 +518,7 @@
       const p = eng.planting(id), s = p && SL.sowing(eng, p), step = items.filter(i => i.id === id).map(i => i.date).filter(Boolean).sort()[0];
       if (!s || !E.validDate(s.planned)) continue;
       const planned = E.d2s(s.planned);
-      out.set(id, { kind: s.kind, date: step && step < planned ? step : planned });
+      out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true } : { kind: s.kind, date: planned, early: false });
     }
     return out;
   }
@@ -527,13 +527,17 @@
    * the plan's own amount drawn from the oldest lots, as a step of its own with its own Undo. Not pressed, nothing changes.
    */
   function takeSeed(ids, sowOn) {
-    const eng = App.state.engine, items = ids.map(id => { const p = eng.planting(id), s = p && SL.sowing(eng, p), at = sowOn.get(id); return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind, date: at.date } : null; }).filter(Boolean);
+    const eng = App.state.engine, items = ids.map(id => { const p = eng.planting(id), s = p && SL.sowing(eng, p), at = sowOn.get(id); return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind, date: at.date, early: at.early } : null; }).filter(Boolean);
     if (!items.length) { UI.toast('Nothing to take off stock: those sowings are recorded already, or taken back.'); return; }
     const first = items.map(i => i.date).sort()[0], units = new Set(items.map(i => SL.sowing(eng, eng.planting(i.id)).stockUnit)), unit = units.size === 1 ? [...units][0] : null;
-    const done = App.recordWork(items, { date: first, follow: false });
+    const done = App.recordWork(items.map(({ early, ...i }) => i), { date: first, follow: false });
     if (!done) return;
-    const n = done.done.length, same = new Set(items.map(i => i.date)).size === 1;
-    UI.toast([`${plural(n, 'sowing')} recorded ${same ? `on ${shortDay(first)}, the day ${n === 1 ? 'it was' : 'they were'} planned` : 'each on the day it was planned'}`,
+    // the day it was planned, or, where the step that closed it came first, that step's day: said as what it is
+    const n = done.done.length, same = new Set(items.map(i => i.date)).size === 1, early = items.filter(i => i.early).length;
+    const when = !early ? (same ? `on ${shortDay(first)}, the day ${n === 1 ? 'it was' : 'they were'} planned` : 'each on the day it was planned')
+      : early === items.length && same ? `on ${shortDay(first)}, the day of the step that followed, as ${n === 1 ? 'it was' : 'they were'} planned later`
+        : 'each on the day it was planned, or on the day of the step that followed where that came first';
+    UI.toast([`${plural(n, 'sowing')} recorded ${when}`,
       unit ? (done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock: none on hand') + (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : done.used ? 'seed off stock' : 'nothing off stock: none on hand',
       done.failed.length ? `${plural(done.failed.length, 'sowing')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
   }
