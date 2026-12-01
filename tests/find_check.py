@@ -635,10 +635,12 @@ def run_page(page):
     # a figure or a letter among other words is a whole word, and matches a bed's name: "<garden> <bed>" lists that bed and its plantings
     bedq = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine; for (const b of P.beds) { const g = e.gardenOf(b);
       if (g && e.spaceKind(b) === 'bed' && /^\\d$/.test(String(b.bed)) && P.plantings.filter(p => p.bedId === b.id).length >= 2 && P.beds.some(x => x.gardenId === g.id && x.id !== b.id && String(x.bed).startsWith(String(b.bed))))
-        return { id: b.id, q: g.name.toLowerCase() + ' ' + b.bed, ps: P.plantings.filter(p => p.bedId === b.id).map(p => p.id).sort() }; } return null; })()""")
+        { const first = g.name.toLowerCase().split(' ')[0]; if (g.name.split(' ').length < 2 || (P.gardens || []).some(o => o.id !== g.id && o.name.toLowerCase().split(/[^a-z0-9]+/).some(w => w.startsWith(first)))) continue;
+          return { id: b.id, q: g.name.toLowerCase() + ' ' + b.bed, q2: first + ' ' + b.bed, ps: P.plantings.filter(p => p.bedId === b.id).map(p => p.id).sort() }; } } return null; })()""")
     rows = find(page, bedq["q"]) if bedq else []
-    check("“<garden> <bed>”, the bed a single figure, lists that bed and its plantings and no bed whose number only starts so",
-          bool(bedq) and [r["id"] for r in rows if r["group"] == "bed"] == [bedq["id"]] and sorted(r["id"] for r in rows if r["group"] == "planting") == bedq["ps"], [bedq, [(r["group"], r["name"]) for r in rows][:8]])
+    rows2 = find(page, bedq["q2"]) if bedq else []   # the figure not where the name has it ("south 5" for South Field · 5): still that number whole
+    check("“<garden> <bed>”, the bed a single figure, lists that bed and its plantings and no bed whose number only starts so; and so does the garden's first word with the figure",
+          bool(bedq) and all([r["id"] for r in rs if r["group"] == "bed"] == [bedq["id"]] and sorted(r["id"] for r in rs if r["group"] == "planting") == bedq["ps"] for rs in (rows, rows2)), [bedq, [(r["group"], r["name"]) for r in rows][:8], [(r["group"], r["name"]) for r in rows2][:8]])
     tw = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine; const t = P.beds.find(b => e.isTower(b) && P.beds.some(o => o.id !== b.id && e.isTower(o) && String(o.bed) === String(b.bed) && o.gardenId !== b.gardenId));
       return t ? { id: t.id, q: LRFApp.bedLabel(t).replace(' · Tower', ''), garden: e.gardenOf(t).name } : null; })()""")
     rows = find(page, tw["q"]) if tw else []
