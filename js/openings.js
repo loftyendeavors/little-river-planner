@@ -248,10 +248,22 @@
   /** What it would give, as the panel says it; a bare count is "each", as the bed's card writes it. */
   const amount = (t, crop, groups) => (a => /\d$/.test(a) ? a + ' each' : a)(F.amount(t.units, t.unit, F.groupOf(crop, t.unit, groups)));
   const frostWords = t => (t.r.frostCut ? `frost: ${num(t.r.harvestDays)} of ${num(t.r.frostCut.plannedDays)} days` : 'frost');
+  /**
+   * Nothing is offered for an opening. "Nothing on your crop list fits here" read as if the list were the cause: on the made-up farm,
+   * of the 74 openings where none of the grower's crops fits, none takes a crop from the library either. Where the library has none
+   * either it says so; where it would have some, the line stays as it was. It says nothing of why (#121 took "too short" out).
+   */
+  function noFit(o) {
+    const k = source();
+    if (!k.lib) k.lib = new Map();
+    if (k.mine && !k.lib.has(o.id)) k.lib.set(o.id, S.candidates(k.eng, false).some(c => S.tryCrop(k.eng, o, c).ok));
+    if (k.mine && k.lib.get(o.id)) return 'Nothing on your crop list fits here.';
+    return k.mine ? 'No crop fits here, on your crop list or in the library.' : 'No crop in the library fits here.';
+  }
   function fillFits(host, o, list3, one, total) {
     const eng = App.state.engine, groups = (App.state.plan.lrfNext || {}).groups, readOnly = !!App.windowState();
     clear(host);
-    if (!list3.length) { host.append(h('p.op-nofit', { dataset: { hook: 'openings-nofit' } }, A().state.O.mine ? 'Nothing on your crop list fits here.' : 'Nothing in the library fits here.')); return; }
+    if (!list3.length) { host.append(h('p.op-nofit', { dataset: { hook: 'openings-nofit' } }, noFit(o))); return; }
     for (const t of list3) {
       const crop = t.crop, given = eng.givenOf(t.p, t.r), personal = F.useOf(eng, t.p).personal, worth = given && !personal ? given.units * given.price : 0;
       const short = t.covered != null && t.covered < 0.25;

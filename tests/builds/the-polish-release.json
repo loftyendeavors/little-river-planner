@@ -1,0 +1,43 @@
+{
+ "build": "The polish release: the tables in the text typeface with aligned figures, a bar's name on a plate, one edge for every page's title, one control for saving, the farm's name in the header, the planner's own hint for a title, rows that read as text at rest; and what the walk of Nov 29 left (a run's missing and past sowings said, Successions asking for the crop first, typed dates in the planting panel and an opening, no request for a file the site lacks, an opening's no-fit line).",
+ "words": [],
+ "code": [
+  "ahead.js",
+  "app.js",
+  "main.js",
+  "openings.js",
+  "panels.js",
+  "successions.js",
+  "ui.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css",
+  "index.html",
+  "sw.js"
+ ],
+ "screens": [
+  "map",
+  "timeline",
+  "successions",
+  "water",
+  "forecast",
+  "tasks",
+  "nursery-bench-room",
+  "nursery-live-trays",
+  "nursery-supplies",
+  "nursery-set-up",
+  "seeds",
+  "assumptions-days",
+  "assumptions-yield"
+ ],
+ "changes": {
+  "did": "Tables in the text typeface with figures in columns; every page's title at one edge; the header names the farm and has one control, Saved ▾, for saving and backups; Successions asks for the crop first.",
+  "steps": [
+   "Press Saved ▾ in the header: the menu says where the plan is kept, then Save now, Cloud sync, Snapshots and the backups.",
+   "Open Successions: it asks for the crop; choose one and its run is drafted, with a sowing already past marked past.",
+   "On the Forecast, rest the pointer on a week's figure: the planner's own hint says the crop, the week and the amount."
+  ]
+ }
+}

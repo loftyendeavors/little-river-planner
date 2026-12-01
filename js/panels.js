@@ -800,7 +800,7 @@
           h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),
         yieldLine(eng, p, r)),
       h('section.insp-section.form',
-        field(c.method === 'TP' ? 'Transplant date' : sow && sow.kind === 'field' && sow.done ? 'Planned sowing date' : 'Sowing date', h('input', { type: 'date', id: 'fDate', value: p.date, onchange: e => { const ed = edit.date(e.target.value); if (ed) set(...ed); else render(); } })),
+        field(c.method === 'TP' ? 'Transplant date' : sow && sow.kind === 'field' && sow.done ? 'Planned sowing date' : 'Sowing date', UI.dateTyped(h('input', { type: 'date', id: 'fDate', value: p.date }), v => { const ed = edit.date(v); if (ed) set(...ed); else render(); })),
         field('Variety', variety, canMix && !several ? h('button.btn.quiet.small', { type: 'button', id: 'fSeveral', dataset: { hook: 'panel-several' }, title: 'Grow several varieties in this bed: each becomes a planting of its own beside this one, and the bed is shared equally', onclick: () => { several = { id: p.id, picked: new Set(), by: 'length' }; render(); } }, 'Several varieties in this bed…') : null),
         canMix && several ? severalBox(eng, p, r, varieties) : null,
         field('Growing space', space),

@@ -27,7 +27,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-UI, SU, SE, SR = "js/ui.js", "js/successions.js", "js/season.js", "js/series.js"
+UI, SU, SE, SR, PA, AH = "js/ui.js", "js/successions.js", "js/season.js", "js/series.js", "js/panels.js", "js/ahead.js"
 PAGE = [
  ("a date is taken at every key, as it was", UI, "      if (!typing) { waiting = false; take(input.value); return; }\n", "      waiting = false; take(input.value); return;\n"),
  ("a date typed through waits until the field is left", UI, "      if (digits >= 8) done();\n", ""),
@@ -41,6 +41,8 @@ PAGE = [
  ("leaving for another field that was drawn again leaves the focus nowhere", UI, "      const next = twin(to) || (here ? twin(input) : null);", "      const next = here ? twin(input) : null;"),
  ("the map's date is taken at every key", SE, "    UI.dateTyped($('datePick'), value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); else drawDate(); });", "    $('datePick').addEventListener('change', e => { const d = E.s2d(e.target.value); if (E.validDate(d)) App.setDate(d); else drawDate(); });"),
  ("a run's dates are taken at every key", SU, "UI.dateTyped(h('input', { type: 'date', id, value, dataset: data }), v => { if (E.validDate(E.s2d(v))) onset(v); else render(); });", "h('input', { type: 'date', id, value, dataset: data, onchange: e => { if (E.validDate(E.s2d(e.target.value))) onset(e.target.value); else render(); } });"),
+ ("a planting's date in its panel is taken at every key (0.99)", PA, "UI.dateTyped(h('input', { type: 'date', id: 'fDate', value: p.date }), v => { const ed = edit.date(v); if (ed) set(...ed); else render(); })", "h('input', { type: 'date', id: 'fDate', value: p.date, onchange: e => { const ed = edit.date(e.target.value); if (ed) set(...ed); else render(); } })"),
+ ("a crop's date in an opening is taken at every key (0.99)", AH, "const dateIn = UI.dateTyped(h('input', { type: 'date', id: 'ahDate', value: t.p.date, min: E.d2s(o.from), max: E.d2s(o.to) }), v => set({ date: E.validDate(E.s2d(v)) ? v : '' }));", "const dateIn = h('input', { type: 'date', id: 'ahDate', value: t.p.date, min: E.d2s(o.from), max: E.d2s(o.to), onchange: e => set({ date: E.validDate(E.s2d(e.target.value)) ? e.target.value : '' }) });"),
  ("a waiting planting's date is taken at every key", SR, "UI.dateTyped(h('input', { type: 'date', id: 'wtDate', value: w.date }), v => { if (E.validDate(E.s2d(v))) set({ date: v }, 'Change date'); else redraw(); })", "h('input', { type: 'date', id: 'wtDate', value: w.date, onchange: e => { if (E.validDate(E.s2d(e.target.value))) set({ date: e.target.value }, 'Change date'); else redraw(); } })"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

@@ -89,15 +89,12 @@ faults = {
         ("unticked, a refill that is due is still counted in the work to do on Tasks", "sowview.js",
          "const feedDue = isNow && root.LRFWaterView.on() ? ", "const feedDue = isNow ? ",
          "Unticked, a bed’s panel has no way in"),
-        # the water-on names held at 15 (not the rule taken away): since Find (#128) the names are at 13 up to 1340 for every page, so
-        # taking the rule away left the row short only from 1341 to 1400, and only in a stand-in typeface; held at 15 it overflows at
-        # 1280 in the planner's own typefaces and in a stand-in alike
-        ("with Water on, the ninth tab is out of sight on a small laptop", "app.css",
-         "@media (min-width: 701px) and (max-width: 1400px) { body.water-on .views button { font-size: var(--type-13); } }", "@media (min-width: 701px) and (max-width: 1400px) { body.water-on .views button { font-size: var(--type-15); } }",
+        ("with Water on, the brand never steps down, and the ninth tab is out of sight on a small laptop", "main.js",
+         "    top.dataset.brand = 'short';\n    if (whole()) return;\n", "    return;\n",
          "With Water on the row of nine views fits"),
-        ("the brand keeps its long form up to 1680 wide, and the row of views has no room", "app.css",
-         "@media (max-width: 1680px) { .top { gap: var(--space-12); } .brand-sub { font-size: 0; letter-spacing: 0; }", "@media (max-width: 1400px) { .top { gap: var(--space-12); } .brand-sub { font-size: 0; letter-spacing: 0; }",
-         "With Water on the row of nine views fits"),
+        ("the brand is never in full, even where there is room", "main.js",
+         "    if (whole()) return;\n    top.dataset.brand = 'short';\n", "    top.dataset.brand = 'short';\n",
+         "The brand steps down only where the room asks"),
         ("the run list opens nothing", "waterview.js",
          "events.map(e=>button(gardenName(e.r.gardenId)+' · '+printed(e),()=>openRun(e),'wf-open-run'))", "events.map(e=>button(gardenName(e.r.gardenId)+' · '+printed(e),()=>{},'wf-open-run'))",
          "The run list offers the same evidence"),

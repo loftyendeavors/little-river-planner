@@ -2716,7 +2716,7 @@
     if (!el) return;
     statusNow = info;
     // A window that only shows the plan says so here whatever was last reported: nothing is saved from it.
-    if (elsewhere()) { el.textContent = 'Not saving in this window'; el.dataset.state = 'error'; el.title = elsewhere(); delete el.dataset.ask; return; }
+    if (elsewhere()) { sayStatus(el, 'Not saving in this window', 'error', elsewhere(), '', false); return; }
     const f = folderInfo(), where = info.backend === 'cloud' ? 'Saved' : info.backend === 'device' ? 'Saved on this device' : 'Not saved';
     let text = info.label || { saving: 'Saving…', pending: 'Saving…', saved: where, error: 'Save failed · click to retry', unsaved: 'Not saved in this view', loading: 'Opening plan…', sample: 'Sample plan', held: 'Not saving · stored plan unreadable' }[info.state] || where;
     if (isSample() && info.state === 'saved') text = 'Sample plan';
@@ -2744,8 +2744,24 @@
       else if (c.status === 'waiting' && info.state === 'saved') { text = filed ? `Saved · ${f.name} · cloud waiting` : 'Saved here · cloud waiting'; title = 'The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.'; }
       else if (c.status === 'in-step' && info.state === 'saved' && c.savedAt) { text = filed ? `Saved · folder + cloud ${clock(c.savedAt)}` : `Saved · cloud ${clock(c.savedAt)}`; title = `Kept in this browser${filed ? `, written to the folder “${f.name}” at ${clock(f.savedAt)}` : ''}, and sent to the cloud at ${clock(c.savedAt)}.`; }
     }
+    sayStatus(el, text, state2, title, ask, state2 === 'error' && !f.conflict && info.state !== 'held');
+  }
+  /**
+   * The header's one control for saving (the status, and ▾ for the menu that Backup was). At rest it says "Saved" and leaves
+   * where and when to the menu, which says the whole line first; saving, a sample, and every failure or question it says in
+   * full, in its colour, as before. The words are the same either way: the rest of the line is kept, only not shown at rest.
+   */
+  function sayStatus(el, text, state2, title, ask, act) {
     if (ask) el.dataset.ask = ask; else delete el.dataset.ask;
-    el.textContent = text; el.dataset.state = state2; el.title = title;
+    // only the plain line at rest, "Saved on this device", is said "Saved" (its rest is kept, said in the menu); every other line (the
+    // cloud waiting, a folder's or the cloud's time, saving, a failure, a question) is said in the header in its own words, as before
+    const rest = state2 === 'saved' && text === 'Saved on this device' ? text.slice(5) : '';
+    el.replaceChildren(rest ? 'Saved' : text);
+    if (rest) el.append(h('span.save-more', rest));
+    el.dataset.state = state2; el.title = title;
+    const said = document.getElementById('saveSaid');
+    if (said) said.replaceChildren(...[h('b.save-said-line', { dataset: { state: state2 } }, text), title ? h('small', title) : null,
+      ask || act ? h('button.btn.small', { type: 'button', dataset: { saveAct: '1', hook: 'save-act' } }, ask === 'cloud' ? 'Cloud sync…' : /reconnect/i.test(text) ? 'Reconnect the folder' : 'Retry') : null].filter(Boolean));
   }
   async function start() {
     showStatus({ backend: 'cloud', state: 'loading' });
@@ -2753,7 +2769,10 @@
     store = root.LRFStore.create(info => { showStatus(info); if (info.state === 'saved' && sync) sync.saved(); if (info.state === 'elsewhere') { emit('window'); if (sync) sync.run('window'); } });
     const getJSON = path => fetch(path).then(r => r.ok ? r.json() : null).catch(() => null);
     const inlined = root.LRF_BUNDLED || null;   // the single-file build carries its data in the page
-    const bundledInfo = inlined ? Promise.resolve(inlined.info) : getJSON('data/plan-info.json');
+    // The built site carries no plan of its own (no data folder): it is the page installed as an app, the one with a manifest, and
+    // it asks for nothing there. The app folder, which carries its plan in data/, asks as before.
+    const site = !!document.querySelector('link[rel="manifest"]');
+    const bundledInfo = inlined ? Promise.resolve(inlined.info) : site ? Promise.resolve(null) : getJSON('data/plan-info.json');
     let saved = null, loadError = null, firstRun = false;
     await store.connect();
     try { saved = await store.load(); } catch (error) { loadError = error; }
