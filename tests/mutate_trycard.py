@@ -90,6 +90,8 @@ PAGE = [
  ("the card: the offer records the sowing on the step's day, not the day it was planned", SV, "out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true }", "out.set(id, step ? { kind: s.kind, date: step, early: true }"),
  ("the card: the newest lot is drawn first", "js/seedlib.js", "(a.year || 9999) - (b.year || 9999)", "(b.year || 0) - (a.year || 0)"),
  # the reviewer of #133: what the new lines could not fail on
+ # Not here, on purpose: the reviewer's M7 (`s.done ||` taken out of sownWith in js/sowview.js). It is the same program: `sown` counts the
+ # sowing itself (SOWN_KINDS holds 'sow', js/seedlib.js), so a recorded sowing is passed over by `s.sown` whether or not `s.done` is read.
  ("review of #133: the card's buttons swapped, their hooks kept", "js/card.js", "buttons.length > 1 ? h('span.card-said-acts', buttons) : buttons", "buttons.length > 1 ? h('span.card-said-acts', [...buttons].reverse()) : buttons"),
  ("review of #133: the card's two buttons back in the line of its words, over them", "css/app.css", ".card-said span.card-said-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }\n.card-said .card-said-acts .btn { margin: 0; }\n", ""),
  ("review of #133: an answer with two buttons goes from the card after 8 s", "js/card.js", "const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);", "const sayFor = () => SAID_FOR;"),
