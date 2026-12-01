@@ -140,6 +140,10 @@ def run(pw):
     page.keyboard.press("Escape"); page.mouse.click(640, 600); page.wait_for_timeout(200)
     page.click("#dataBtn"); page.wait_for_timeout(200)
     check("4. ▾ opens the same menu", js("return !$('dataMenu').hidden;"))
+    page.click("#saveState"); page.wait_for_timeout(200)
+    check("4. with the menu open, a press on the status leaves it open, as on main", js("return !$('dataMenu').hidden;"))
+    page.click("#dataBtn"); page.wait_for_timeout(200)
+    check("4. and ▾ closes it", js("return $('dataMenu').hidden;"))
     page.mouse.click(640, 600); page.wait_for_timeout(200)
     # with a plan folder, a click on the status writes the file now, as it always did (the folder held as the page's own function gives it)
     folder = js("""const f0 = A.folder, s0 = A.saveNow; let n = 0; A.folder = () => ({ ...f0(), connected: true, conflict: null }); A.saveNow = () => { n++; };
@@ -280,6 +284,17 @@ def run(pw):
         typed["entered"] = js(TIP); typed["changed"] = js("return S.undo.length;") > undo0; typed["focus"] = js("return !!(document.activeElement && document.activeElement.matches('input'));")
         if typed["changed"]: js("A.undo(); return 1;"); page.wait_for_timeout(300)
         js("document.activeElement && document.activeElement.blur(); return 1;")
+    # an arrow in a drop-down changes its value; the table drawn again gives the new drop-down the focus: no hint
+    pick = page.locator("#asTable select.as-from[title]").filter(visible=True).first
+    arrow = {"subject": pick.count() > 0}
+    if pick.count():
+        u0 = js("return S.undo.length;")
+        page.mouse.move(2, 715); pick.focus(); page.keyboard.press("Shift+Tab"); page.keyboard.press("Tab"); page.wait_for_timeout(150)
+        arrow["keyed"] = js(TIP); page.keyboard.press("ArrowDown"); page.wait_for_timeout(500)
+        arrow.update({"changed": js("return S.undo.length;") > u0, "after": js(TIP), "focus": js("return document.activeElement.tagName;")})
+        if arrow["changed"]: js("A.undo(); return 1;"); page.wait_for_timeout(300)
+        js("document.activeElement && document.activeElement.blur(); return 1;")
+    check("7. an arrow that changes a drop-down's value, the drop-down given focus back brings no hint", arrow.get("subject") and bool(arrow.get("keyed")) and arrow.get("changed") and arrow.get("after") is None, arrow)
     check("7. a figure typed and Enter down a column, the box given focus back brings no hint", typed.get("subject") and typed.get("changed") and typed.get("entered") is None, typed)
     check("7. a press into a figure box brings no hint; reached by the keyboard it does, and the first key typed takes it away", typed.get("subject") and typed.get("pressed") is None and bool(typed.get("keyed")) and typed.get("typing") is None, typed)
 

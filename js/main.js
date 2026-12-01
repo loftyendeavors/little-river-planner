@@ -106,7 +106,7 @@
     if ($('saveState').dataset.ask === 'cloud') { root.LRFBackupUI.openSync(); return; }
     if (failed) { App.retrySave(); return; }
     if (f.connected && !f.conflict) { App.saveNow(); return; }
-    e.stopPropagation(); $('dataMenu').hidden = !$('dataMenu').hidden; $('dataBtn').setAttribute('aria-expanded', String(!$('dataMenu').hidden));
+    e.stopPropagation(); $('dataMenu').hidden = false; $('dataBtn').setAttribute('aria-expanded', 'true');   // it opens the menu, as on main; ▾ is the toggle
   });
   // the same act from inside the menu, for a keyboard that came in by ▾
   $('saveSaid').addEventListener('click', e => { if (!e.target.closest('[data-save-act]')) return; $('dataMenu').hidden = true; $('dataBtn').setAttribute('aria-expanded', 'false'); if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync(); else App.retrySave(); });
