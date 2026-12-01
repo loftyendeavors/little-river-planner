@@ -91,6 +91,7 @@ for n in "$@"; do
     tlpick) python3 -I $T/tlpick_check.py $APP $S/tlpick 2>&1 | tally timeline-shows-the-pick ;;   # #88: the Timeline shows the bed the card is showing; an opening's way back at its head
     tlpick-site) python3 -I $T/tlpick_check.py $SITE $S/tlpick-site $ZIP 2>&1 | tally timeline-shows-the-pick-built-site ;;
     openings) python3 -I $T/openings_check.py $APP $S/openings 2>&1 | tally openings ;;   # every opening on the farm in one list: the beds' own openings and what fits, Plant, Undo, the way back, the Forecast's link
+    find) python3 -I $T/find_check.py $APP $S/find 2>&1 | tally find ;;   # Find: one card that finds anything in the plan and takes you there; the header's button fits with Water on
     messages) python3 -I $T/messages_check.py $APP $S/messages 2>&1 | tally l3-messages ;;   # #91, L3 part 1: the messages and small fixes
     messages-site) python3 -I $T/messages_check.py $SITE $S/messages-site $ZIP 2>&1 | tally l3-messages-built-site ;;
     controls) python3 -I $T/controls_check.py $APP $S/controls 2>&1 | tally l3-controls ;;   # #91, L3 part 2: the plain controls
@@ -110,7 +111,7 @@ for n in "$@"; do
     map) WIDTHS=${WIDTHS:-1280,1480,1707,3440} python3 -I $REPO/tools/map_check.py $APP $S/map 2>&1 | tally map ;;
     map-views) WIDTHS=${WIDTHS:-1280,1707,3440} python3 -I $REPO/tools/map_views_check.py $APP $S/map-views 2>&1 | tally map-and-every-other-view ;;
     map-lenses) WIDTHS=${WIDTHS:-1280,1480,1707,3440} python3 -I $T/map_lenses_check.py $APP $S/map-lenses 2>&1 | tally map-lenses ;;
-    polish) python3 -I $T/polish_check.py $APP $S/polish 2>&1 | tally polish ;;   # the polish release (0.98): measured in the planner's own typefaces
+    polish) python3 -I $T/polish_check.py $APP $S/polish 2>&1 | tally polish ;;   # the polish release (0.99): measured in the planner's own typefaces
     polish-site) python3 -I $T/polish_check.py $SITE $S/polish-site $ZIP 2>&1 | tally polish-site ;;
     mapgeo) node $REPO/tools/mapgeo_test.cjs 2>&1 | tally map-geometry ;;
     offline) node $REPO/tools/build_offline.cjs $APP $FONTS $OFF "$LRF_LABEL" > $W/offline.out 2>&1 || echo "offline NO RESULT $(tail -2 $W/offline.out | cut -c1-300)"; tail -1 $W/offline.out | cut -c1-300 ;;

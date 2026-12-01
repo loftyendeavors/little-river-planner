@@ -75,7 +75,7 @@ with sync_playwright() as pw:
         page.evaluate("LRFApp.setView('succession')"); page.wait_for_timeout(500)
         if not page.evaluate("!!document.querySelector('[data-hook=\"succ-from\"]')"):
             page.click('[data-hook="succ-new"]'); page.wait_for_timeout(400)
-        if page.evaluate("!!document.querySelector('[data-hook=\"succ-ask\"]')"):   # a new run asks for its crop first (0.98)
+        if page.evaluate("!!document.querySelector('[data-hook=\"succ-ask\"]')"):   # a new run asks for its crop first (0.99)
             page.locator('[data-hook="succ-crop"]').select_option(index=1); page.wait_for_timeout(500)
         FROM, TO = '[data-hook="succ-from"]', '[data-hook="succ-to"]'
         check("a subject: a run being planned, with its two dates", page.evaluate(AT, FROM) is not None and page.evaluate(AT, TO) is not None, page.evaluate("document.querySelector('#suWrap').innerText.slice(0, 200)"))

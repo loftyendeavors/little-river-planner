@@ -342,7 +342,7 @@ try:
         check('The header is measured in the planner’s own typefaces, not in whatever stands in for them',
               own['tab'] and own['brand'] and len(own['faces']) == 3 and all(face.endswith(' loaded') for face in own['faces']), own)
         check('With Water on the row of nine views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
-        # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.98): asserted outright at both
+        # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.99): asserted outright at both
         # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)
         check('The brand steps down only where the room asks: in full on a wide window, shorter on a small laptop', fits[1761]['long'] and not fits[1280]['long'], {w: f['long'] for w, f in fits.items()})
         press('Water')

@@ -1,4 +1,4 @@
-"""The polish release (0.98) in a real browser, measured in the planner's own typefaces.
+"""The polish release (0.99) in a real browser, measured in the planner's own typefaces.
 
   python3 -I polish_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]       env: STOP_AT_FAIL=1
 
@@ -124,7 +124,7 @@ def run(pw):
         framed = {k: at[k] for k in ("succession", "harvest", "trays", "supplies", "assume")}
         check(f"3. at {width} wide the tables' pages put their title at one edge, {want:g} px, and its top at one height", all(x and abs(x["left"] - want) <= 1 and 75.5 <= x["top"] <= 78.5 for x in framed.values()), framed)
         rest = {k: at[k] for k in ("sow", "water", "seeds")}
-        check(f"3. at {width} wide Tasks and Water stand centred in their own width and Seeds fills the window, as before 0.98", all(rest[k] and abs(rest[k]["wrapLeft"] - rest[k]["wrapRight"]) <= 1 for k in ("sow", "water")) and rest["seeds"] and rest["seeds"]["wrapLeft"] == 0 and abs(rest["seeds"]["left"] - 16) <= 1, rest)
+        check(f"3. at {width} wide Tasks and Water stand centred in their own width and Seeds fills the window, as before 0.99", all(rest[k] and abs(rest[k]["wrapLeft"] - rest[k]["wrapRight"]) <= 1 for k in ("sow", "water")) and rest["seeds"] and rest["seeds"]["wrapLeft"] == 0 and abs(rest["seeds"]["left"] - 16) <= 1, rest)
     js("localStorage.removeItem('lrf.water'); document.querySelector('[data-view-btn=\"water\"]').hidden = true; return 1;")
     page.set_viewport_size({"width": 1280, "height": 720}); page.wait_for_timeout(300)
 
@@ -145,7 +145,7 @@ def run(pw):
     folder = js("""const f0 = A.folder, s0 = A.saveNow; let n = 0; A.folder = () => ({ ...f0(), connected: true, conflict: null }); A.saveNow = () => { n++; };
       $('saveState').click(); const out = { saved: n, menu: !$('dataMenu').hidden }; A.folder = f0; A.saveNow = s0; $('dataMenu').hidden = true; return out;""")
     check("4. with a plan folder a click on the status saves now, as before, and opens no menu", folder == {"saved": 1, "menu": False}, folder)
-    # the cloud: each status in the header in its own words, as before 0.98
+    # the cloud: each status in the header in its own words, as before 0.99
     CLOUD = """const s = A.sync(); if (!s) return { none: true }; const was = s.info; s.info = () => ({ ...was.call(s), configured: true, status: arg, savedAt: new Date().toISOString(), error: 'The cloud did not answer.' });
       A.setOwn('crates', 'bench', 'A cloud ' + arg); await new Promise(r => setTimeout(r, 1500)); const el = $('saveState'), out = { shown: el.innerText.trim(), text: el.textContent, state: el.dataset.state };
       s.info = was; A.undo(); await new Promise(r => setTimeout(r, 900)); return out;"""
@@ -204,9 +204,9 @@ def run(pw):
     check("5. the brand steps down only as far as the room asks, in full on a wide window and shorter on a small laptop", forms == {1280: "short", 1707: "long"} and whole[("60", 90, 1280)]["form"] == "cut", [forms, whole[("60", 90, 1280)]])
     js("const s = $('saveState'); s.textContent = 'Not saving · stored plan unreadable'; s.dataset.state = 'error'; return 1;")
     worst = {}
-    for width in (1366, 1441, 1536, 1600, 1681, 1707):
+    for width in (1280, 1366, 1441, 1536, 1600, 1681, 1707):
         page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250); worst[width] = js(FIT)
-    check("5. the longest failure line said in full still leaves every tab whole from 1366 up", all(f["whole"] for f in worst.values()), worst)
+    check("5. the longest failure line said in full still leaves every tab whole from 1280 up (main cut the last tab by 89 px at 1280)", all(f["whole"] for f in worst.values()), worst)
     page.close()
 
     # ══ 7. a control's title, said by the planner's own hint ══
@@ -233,6 +233,17 @@ def run(pw):
     page.locator("#hvWrap button[title]").filter(visible=True).first.focus(); page.keyboard.press("Shift+Tab"); page.keyboard.press("Tab"); page.wait_for_timeout(100)
     focused = js("const t = document.querySelector('[data-hook=\"tip\"]'), a = document.activeElement; return { tip: t ? t.textContent : null, on: a && (a.lrfTip || a.title) };")
     check("7. the keyboard's focus brings the hint at once", bool(focused["tip"]) and focused["tip"] == focused["on"], focused)
+    # with Find (#128) in the header: its button keeps its title (the hint is not the header's), and Ctrl+K over a hint opens Find, the hint gone
+    view("harvest")
+    cell = page.locator('#hvWrap [data-hook="fc-period"][title]').filter(visible=True).first
+    cb = cell.bounding_box(); page.mouse.move(round(cb["x"] + 6), round(cb["y"] + cb["height"] / 2)); page.wait_for_timeout(450)
+    over = js(TIP)
+    page.keyboard.press("Control+k"); page.wait_for_timeout(400)
+    found = js("const d = document.querySelector('[data-hook=\"find\"]'), b = document.querySelector('[data-hook=\"find-open\"]'); return { open: !!(d && d.open), title: b ? b.getAttribute('title') : null, tip: !!document.querySelector('[data-hook=\"tip\"]') };")
+    page.keyboard.press("Escape"); page.wait_for_timeout(200)
+    fb = page.locator('[data-hook="find-open"]'); fb.hover(); page.wait_for_timeout(450)
+    kept_title = js("const b = document.querySelector('[data-hook=\"find-open\"]'); return { title: b.getAttribute('title'), tip: !!document.querySelector('[data-hook=\"tip\"]') };"); page.mouse.move(2, 715)
+    check("7. with Find in the header, Ctrl+K over a hint opens Find and takes the hint away, and Find's button keeps its own title", bool(over) and found["open"] and not found["tip"] and bool(found["title"]) and kept_title["title"] == found["title"] and not kept_title["tip"], [over, found, kept_title])
     # a press into a figure box of Assumptions brings no hint; a box reached by the keyboard does, and the first key typed takes it away
     view("assume")
     box = page.locator("#asTable .as-cell input[title]").filter(visible=True).first

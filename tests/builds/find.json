@@ -1,0 +1,41 @@
+{
+ "build": "Find: one floating card, opened by Ctrl+K (⌘K), by / where no box has the focus, and by a round button in the header, that finds a view, a garden, a bed, a crop, a variety, a planting or a supplier across the whole plan and takes the grower there: a bed or a planting on the Map (a planting on a day the Map shows it in its bed; a bench and its plantings in the Nursery), a crop on the Assumptions list (with My crops opened where it would hide it), a variety or a supplier on Seeds. A planting's days are the Map's own (the engine's occupancy, one rule for the Map, the bar and Find). It only looks: nothing in the plan changes and nothing is added to Undo. What was picked lately is held in memory only.",
+ "changes": {
+  "did": "Find: press Ctrl+K (or the magnifier in the header) and type a bed, crop, variety or month; Enter takes you there.",
+  "steps": [
+   "Press Ctrl+K and type a variety's name: it stands first under Varieties, and under Plantings every bed it is in, with the days the Map shows it there, the ones in the ground today first.",
+   "Press ↓ to one of its plantings and Enter: the Map shows that bed on a day the planting is in the ground, with the planting's card open.",
+   "Press Ctrl+K again: what you just opened is first under Recent. Type “bed 14” or “carrots july”; Esc closes and puts you back where you were."
+  ]
+ },
+ "words": [],
+ "code": [
+  "assume.js",
+  "engine.js",
+  "main.js",
+  "seeds.js"
+ ],
+ "added": [
+  "find.js"
+ ],
+ "removed": [],
+ "page": [
+  "index.html",
+  "css/app.css"
+ ],
+ "screens": [
+  "map",
+  "timeline",
+  "successions",
+  "water",
+  "forecast",
+  "tasks",
+  "nursery-bench-room",
+  "nursery-live-trays",
+  "nursery-supplies",
+  "nursery-set-up",
+  "seeds",
+  "assumptions-days",
+  "assumptions-yield"
+ ]
+}

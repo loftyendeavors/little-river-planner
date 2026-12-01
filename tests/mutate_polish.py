@@ -1,4 +1,4 @@
-"""Deliberate faults of the polish release (0.98): each is put into a copy of the app, and the line written for it has to fail.
+"""Deliberate faults of the polish release (0.99): each is put into a copy of the app, and the line written for it has to fail.
 
   python3 -I mutate_polish.py <app> <work> <tests> list | page [words…]
 

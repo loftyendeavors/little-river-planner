@@ -19,6 +19,7 @@
   root.LRFSeries.init();
   root.LRFSuccessions.init();
   root.LRFBackupUI.init();
+  root.LRFFind.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
   // tests/env.sh). The header's chip says it from the first moment; the line at the foot of the Backup menu says it with the
   // plan's own facts.
@@ -133,6 +134,9 @@
   }
   if (root.ResizeObserver) { const watch = new ResizeObserver(() => fitHeader()); for (const el of [document.querySelector('nav.views'), document.querySelector('.top-actions'), document.querySelector('header.top')]) if (el) watch.observe(el); }
   root.addEventListener('resize', fitHeader);
+  // and at once when a thing in the header changes (a count shown, a status said), not a frame later as a size is observed
+  const head = document.querySelector('header.top');
+  if (head && root.MutationObserver) new MutationObserver(() => fitHeader()).observe(head, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-state'] });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
 
   // Backup menu

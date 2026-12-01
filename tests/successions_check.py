@@ -65,7 +65,7 @@ with sync_playwright() as pw:
     tabs = js("return [...document.querySelectorAll('[data-hook=\"view-tab\"]')].map(b => b.dataset.viewBtn);") or []
     check("a Successions tab stands between the Timeline and the Forecast", "succession" in tabs and tabs.index("succession") == tabs.index("timeline") + 1 and tabs.index("harvest") == tabs.index("succession") + 1, tabs)
     page.click('[data-view-btn="succession"]'); wait(1800)
-    # from its tab the page asks for the crop first (0.98); with one chosen, the three numbered cards
+    # from its tab the page asks for the crop first (0.99); with one chosen, the three numbered cards
     asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length };") or {}
     check("opened from its tab, the page asks for the crop and drafts nothing", asked.get("ask") and asked.get("cards") == 0, asked)
     page.locator('[data-hook="succ-crop"]').select_option(index=1); wait(1200)

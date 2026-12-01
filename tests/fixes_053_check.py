@@ -1,6 +1,6 @@
 """Preview 0.53 (the small fixes of Nov 16) in a real browser.
 The build that is running is said in the header, always: a pill beside the year where there is room, the number alone under
-the year where the header has no room for the pill (from 0.98 the header measures itself to choose; it was a width, 1400 and then 1680), where it costs the header no width. A press opens "What changed": every build, latest first,
+the year where the header has no room for the pill (from 0.99 the header measures itself to choose; it was a width, 1400 and then 1680), where it costs the header no width. A press opens "What changed": every build, latest first,
 with one line on what it did and three things to try at most, and a mark on the builds this browser has not opened it for.
 On the Map, what can be done is a card of two columns behind "?" at the end of the map's tools, and no longer a list in the side
 panel. Under "Several varieties…" a tick leaves the list of varieties where it was scrolled to. In Edit layout a bed drawn too
@@ -88,7 +88,7 @@ with sync_playwright() as pw:
           and wide["chip"]["right"] + 4 <= wide["tabs"]["left"] and wide["high"] <= 60 and not wide["side"], wide)
     shot("build-chip-wide")
     narrow = []
-    # the widths where the header measured itself short of room for the pill (from 0.98 it chooses by measuring): a small laptop's at least
+    # the widths where the header measured itself short of room for the pill (from 0.99 it chooses by measuring): a small laptop's at least
     for w in (1440, 1400, 1366, 1280):
         size(w)
         if js("return !!document.querySelector('header.top').dataset.brand"): narrow.append(js("return head()"))

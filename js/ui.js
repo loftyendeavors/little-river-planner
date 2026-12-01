@@ -193,14 +193,15 @@
   document.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const el = tipTarget(e.target); if (el) tipOn(el); else if (tipFor && !tipFor.contains(e.target)) tipOff(); }, true);
   document.addEventListener('pointerout', e => { if (tipFor && !(e.relatedTarget && tipFor.contains(e.relatedTarget))) tipOff(); }, true);
   // on focus only when the keyboard brought it (a press into a box is focus-visible too, and the hint stood over the rows below while
-  // he typed); and gone at the first key typed into a box
+  // he typed); and gone at the first key
   let byKeys = false;
   document.addEventListener('pointerdown', () => { byKeys = false; tipOff(); }, true);
   document.addEventListener('focusin', e => { const el = tipTarget(e.target); if (el && byKeys) tipOn(el, true); }, true);
   document.addEventListener('focusout', tipOff, true);
   document.addEventListener('keydown', e => {
     if (e.key === 'Tab' || (e.key.startsWith('Arrow') && !e.target.matches('input, textarea, select'))) byKeys = true;
-    if (tip && (e.key === 'Escape' || (e.target.matches && e.target.matches('input, textarea, select') && e.key !== 'Tab' && e.key !== 'Shift'))) tipOff();
+    // any other key takes it away: one typed into a box, Escape, or a key that opens something over it (Find's Ctrl+K and "/")
+    if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
   }, true);
 
   root.LRFUI = { h, s, clear, add, day, dayLong, plainDays, span, num, feet, dateTyped, isoWeek, inkOn, toast, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
