@@ -137,7 +137,7 @@ PAGE += [
  ("#128 with #130: a bed opened from Find (or the map) picks nothing for the card", CD, "    App.select({ type: 'bed', id: bedId });\n", ""),
  ("#128 with #130: a planting found opens nothing", FD, "    App.select({ type: 'planting', id });\n", ""),
  ("Codex's fourth reading: the card's growing space moves nothing", CD, "onchange: ev => { if (!App.place({ plantingId: p.id }, ev.target.value, E.s2d(p.date), { noSwap: true })) draw(); } });", "onchange: () => draw() });"),
- ("#130 with #129: the bed's card keeps the openings it had before a planting failed", CD, "if (!openingSource || openingSource.engine !== e || openingSource.bed !== bed", "if (!openingSource || openingSource.bed !== bed"),
+ ("#130 with #129: an opening on the bed's card opens nothing", CD, "      onclick: () => App.select({ type: 'opening', id: o.id, bedId: bed.id, fromBedSeason: true }) },", "      onclick: () => {} },"),
  ("#130 with #129: Tasks' Show on the map picks nothing", SV, "App.setDate(m.r.field); App.select({ type: 'planting', id: m.p.id }); }", "App.setDate(m.r.field); }"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
