@@ -92,7 +92,14 @@ PAGE = [
  ("on a phone the head's late figure is low", CSS, "body.phone .tk-range-late { min-height: var(--control-phone);", "body.phone .tk-range-late { min-height: 0;"),
  ("on a phone the head's late figure stays on a list with no late work", SV, "const id = withLate.includes(ui.tab) ? ui.tab : withLate[0];", "const id = ui.tab;"),
  ("on a phone the head's late figure, pressed again from the other list, leaves that list on screen", SV, "let drawn = moved;", "let drawn = false;"),
- ("on a phone the late figure lies over Record harvest", CSS, "body.phone .tk-pick { position: relative; z-index: 1; }", "body.phone .tk-pick { position: static; }"),
+ ("on a phone the late figure lies over Record harvest", CSS, "body.phone .tk-pick, body.phone .tk-date { position: relative; z-index: 1; }", "body.phone .tk-date { position: relative; z-index: 1; }"),
+ ("on a narrow phone the late figure lies over the day's button", CSS, "body.phone .tk-pick, body.phone .tk-date { position: relative; z-index: 1; }", "body.phone .tk-pick { position: relative; z-index: 1; }"),
+ ("review 3 of #129: the head says all done where some of today's work was skipped", SV, "gone ? (skippedToday(null, now) ? 'nothing left' : 'all done')", "gone ? 'all done'"),
+ ("review 3 of #129: a tab reads any list's skip as its own", SV, "(lead.done ? (skippedToday(id, now) ? 'nothing left' : 'done') : 'none due')", "(lead.done ? (skippedToday(null, now) ? 'nothing left' : 'done') : 'none due')"),
+ ("review 3 of #129: the figures of Trays to fill run together", SV, "(i ? [' · ', h('span.tk-fig', x)] : [h('span.tk-fig', x)])", "(i ? [h('span.tk-fig', x)] : [h('span.tk-fig', x)])"),
+ ("review 3 of #129: the head's late figure brings the first list's Late line to the top, the other's oldest rows left above the view", SV, ".filter(Boolean).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top);", ".filter(Boolean);"),
+ ("review 3 of #129: a list gone to on a phone is scrolled past its tab and its name", SV, "    if (moved && box && head) { box.scrollTop = 0; if (head.getBoundingClientRect().bottom <= window.innerHeight) return; }\n", ""),
+ ("review 3 of #129: on a computer the head's late figure opens only the first list", SV, "    let halves = withLate;\n", "    let halves = withLate.slice(0, 1);\n"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

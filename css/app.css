@@ -2231,7 +2231,7 @@ body.phone .tk-fill-sizes { display: block; padding: var(--space-4) 0 0; }
 body.phone .tk-late-trays, body.phone .tk-late-btn .tk-wd { display: none; }
 body.phone .tk-late-btn .tk-sec-n { white-space: nowrap; }
 body.phone .tk-range-late { min-height: var(--control-phone); margin: calc(var(--space-12) * -1) 0; }   /* 44 to press, standing over the line's own height rather than opening it */
-body.phone .tk-pick { position: relative; z-index: 1; }   /* the page's recording action keeps its whole box where the late figure's 44 reaches under it */
+body.phone .tk-pick, body.phone .tk-date { position: relative; z-index: 1; }   /* the page's recording action, and the day's own button on a narrow phone where the figure wraps under it, keep their whole boxes where the late figure's 44 reaches under them */
 body.phone .tk-fill-head .tk-sec-name { margin-right: var(--space-8); }
 body.phone .tk-fill + .tk-sec { padding-top: var(--space-8); }
 body.phone .tk-share-more { display: none; }

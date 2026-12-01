@@ -914,7 +914,7 @@
     const line = document.querySelector(`#swWrap .tk-late[data-half="${half}"]`), box = $('swWrap').parentElement;
     if (!open && line && box && line.getBoundingClientRect().top < box.getBoundingClientRect().top) line.scrollIntoView({ block: 'end', behavior: 'auto' });
   }
-  /** The head's late figure: on a phone it opens Late in the list on screen; elsewhere in each list that has any, the first brought into view. */
+  /** The head's late figure: on a phone it opens Late in the list on screen, or in the first list that has any when that one has none; elsewhere in each list that has any. */
   function jumpAll() {
     const now = App.today(), withLate = GROUPS.map(g => g[0]).filter(id => onScreen(id).open.some(t => t.due < now));
     // on a phone: the list on screen when it holds late work; otherwise the first that does, gone to as its tab's press goes there
@@ -925,8 +925,14 @@
     let drawn = moved;   // the list gone to is drawn even when its Late line was left open: a press that changes the list on screen always shows it
     for (const id of halves) if (!ui.shown[id + ':late']) { ui.shown[id + ':late'] = true; drawn = true; }
     if (drawn) { lateArrive = null; ui.busy = false; render(); }
-    const line = document.querySelector(`#swWrap .tk-late[data-half="${halves[0]}"]`);
-    if (line) line.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+    // of several lists, the Late line that stands highest is the one brought to the top: no list's oldest late rows are then left above the view,
+    // under a line held at the top
+    const lines = halves.map(id => document.querySelector(`#swWrap .tk-late[data-half="${id}"]`)).filter(Boolean).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top);
+    if (!lines[0]) return;
+    // a list gone to on a phone is shown from its top, where its tab and its name say which list this is; its Late line is brought up only when it stands below the screen
+    const box = $('swWrap').parentElement, head = lines[0].querySelector('.tk-late-head');
+    if (moved && box && head) { box.scrollTop = 0; if (head.getBoundingClientRect().bottom <= window.innerHeight) return; }
+    lines[0].scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
   }
   /** The late figure beside today's: opens that half's Late line, and brings it into view. */
   function jumpLate(half) {
