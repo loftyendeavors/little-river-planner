@@ -33,6 +33,9 @@
     $('undoBtn').title = App.state.undo.length ? `Undo: ${App.state.undo[App.state.undo.length - 1].label} (Ctrl+Z)` : 'Nothing to undo';
     $('seasonYear').textContent = App.planYear();
     const plan = App.state.plan, info = plan.lrfNext || {};
+    // the header names the farm whose plan is open (0.94 lets a plan be started for any farm); a plan with no name keeps the planner's own
+    document.querySelector('.brand-name').textContent = String((plan.settings && plan.settings.farm) || '').replace(/\s+/g, ' ').trim() || 'Little River';
+    fitHeader();
     const waits = App.waiting().length;
     $('buildNote').textContent = BUILD_NOTE + `${plan.plantings.length} plantings${waits ? `, ${waits} more to place` : ''} · ${info.sample ? 'sample plan' : info.source === 'new' && info.startedAt ? `started here on ${String(info.startedAt).slice(0, 10)}` : info.from ? `loaded from ${info.from} on ${String(info.importedAt).slice(0, 10)}` : info.backup ? `started from your backup of ${String(info.backup).slice(0, 10)}` : ''} · ${info.lastExport ? `last backup downloaded ${String(info.lastExport).slice(0, 10)}` : 'no backup downloaded yet'}`;
   });
@@ -95,15 +98,52 @@
   $('firstUse').addEventListener('click', () => App.useShown());
   $('undoBtn').addEventListener('click', App.undo);
   $('redoBtn').addEventListener('click', App.redo);
-  // The save indicator is also the one-click manual save: with a plan folder it writes the file now; with trouble it retries; otherwise it opens the menu where a file can be had.
+  // The save indicator and ▾ are one control. A click on the status does what it always did: with a plan folder it writes the file
+  // now; with trouble it retries, or opens Cloud sync when the cloud wants a choice or the passphrase; otherwise it opens the menu.
+  // ▾ always opens the menu (what Backup opened), which says the status first.
   $('saveState').addEventListener('click', e => {
     const f = App.folder(), failed = $('saveState').dataset.state === 'error';
-    // when it is the cloud that wants something (a choice between two plans, the passphrase), the click opens Cloud sync
     if ($('saveState').dataset.ask === 'cloud') { root.LRFBackupUI.openSync(); return; }
     if (failed) { App.retrySave(); return; }
     if (f.connected && !f.conflict) { App.saveNow(); return; }
-    e.stopPropagation(); $('dataMenu').hidden = false; $('dataBtn').setAttribute('aria-expanded', 'true');
+    e.stopPropagation(); $('dataMenu').hidden = false; $('dataBtn').setAttribute('aria-expanded', 'true');   // it opens the menu, as on main; ▾ is the toggle
   });
+  // the same act from inside the menu, for a keyboard that came in by ▾
+  $('saveSaid').addEventListener('click', e => { if (!e.target.closest('[data-save-act]')) return; $('dataMenu').hidden = true; $('dataBtn').setAttribute('aria-expanded', 'false'); if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync(); else App.retrySave(); });
+
+  /**
+   * The header on one line with every tab whole, for a farm's name of any length: the brand takes the longest form that leaves the
+   * row its room (in full; the name and the year; the name cut shorter, with its "…"). Measured again when the window, the row of
+   * views or the header's actions change size (a status said in full, Water turned on, a control another build adds).
+   */
+  function fitHeader() {
+    const top = document.querySelector('header.top'), nav = top && top.querySelector('nav.views'), name = top && top.querySelector('.brand-name');
+    if (!nav || !name) return;
+    delete top.dataset.brand; name.style.removeProperty('--brand-cut');
+    if (document.body.classList.contains('phone')) return;
+    const whole = () => {
+      const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), r = nav.getBoundingClientRect(), last = tabs.length ? tabs[tabs.length - 1].getBoundingClientRect() : r;
+      const brand = top.querySelector('.brand').getBoundingClientRect(), acts = top.querySelector('.top-actions').getBoundingClientRect();
+      // in full and in short the farm's name is shown as far as its own cap allows: squeezed by the row, the next form is tried
+      const named = top.dataset.brand === 'cut' || name.clientWidth >= Math.min(name.scrollWidth, 220) - 1;
+      return named && nav.scrollWidth <= nav.clientWidth + 0.5 && last.right <= r.right + 1 && brand.right <= r.left + 0.5 && r.right <= acts.left + 0.5 && top.scrollWidth <= top.clientWidth + 0.5;
+    };
+    if (whole()) return;
+    top.dataset.brand = 'short';
+    if (whole()) return;
+    top.dataset.brand = 'cut';
+    for (let w = Math.floor(name.getBoundingClientRect().width) - 8; w >= 40; w -= 8) { name.style.setProperty('--brand-cut', w + 'px'); if (whole()) return; }
+    // and where even its last few letters leave a tab cut (the longest failure line on a small laptop), the name gives way altogether
+    name.style.setProperty('--brand-cut', '0px');
+  }
+  // the header's own parts changing size, or changing at all, measure it again (the window's own resize, below, too)
+  const refit = () => fitHeader();
+  if (root.ResizeObserver) { const watch = new ResizeObserver(refit); for (const el of [document.querySelector('nav.views'), document.querySelector('.top-actions'), document.querySelector('header.top')]) if (el) watch.observe(el); }
+  root.addEventListener('resize', fitHeader);
+  // and at once when a thing in the header changes (a count shown, a status said), not a frame later as a size is observed
+  const head = document.querySelector('header.top');
+  if (head && root.MutationObserver) new MutationObserver(refit).observe(head, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-state'] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
 
   // Backup menu
   const menu = $('dataMenu'), menuButton = $('dataBtn');
