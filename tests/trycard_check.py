@@ -693,6 +693,27 @@ def run(pw):
     page.set_viewport_size({"width": WIDTH, "height": 960}); wait(400)
     js("A.setView('map'); return null;"); wait(300)
 
+    # ══ Find (#128) opens a bed and a planting in the docked card, with the tick on: no side panel ══
+    def found(text, kind, id_):
+        js("A.setView('map'); A.select(null); return null;"); wait(300)
+        if not js("return LRFFind.isOpen();"): page.keyboard.press("Control+k"); wait(200)
+        if page.locator("[data-hook='find-box']").count(): page.fill("[data-hook='find-box']", text); wait(300)
+        row = page.locator(f"[data-hook='find-row'][data-kind='{kind}'][data-id='{id_}']")
+        if not row.count():
+            for _ in range(6):
+                more = page.locator(f"[data-hook='find-all'][data-kind='{kind}']")
+                if not more.count(): break
+                more.first.click(); wait(200)
+            row = page.locator(f"[data-hook='find-row'][data-kind='{kind}'][data-id='{id_}']")
+        hit = row.count() > 0
+        if hit: row.first.click(); wait(700)
+        return {"hit": hit, **js("return { kind: card() && card().dataset.kind, sel: S.sel && S.sel.type + ':' + S.sel.id, panel: panel(), view: S.view, find: LRFFind.isOpen() };")}
+    fb = found(pick["label"], "bed", BED)
+    fp = found(pick["title"], "planting", PID)
+    js("A.select(null); return null;"); wait(300)
+    check("Find opens a bed and a planting from its results in the docked card, with no side panel (tick on)",
+          fb["hit"] and fb["kind"] == "bed" and fb["sel"] == "bed:" + BED and not fb["panel"] and fb["view"] == "map" and fp["hit"] and fp["kind"] == "planting" and fp["sel"] == "planting:" + PID and not fp["panel"], [fb, fp])
+
     # ══ unticked: as before ══
     js("A.setView('map'); return null;"); wait(300)
     press(page, "#mapHelp", 400); press(page, "[data-hook='card-try']", 400); page.keyboard.press("Escape"); wait(200)
