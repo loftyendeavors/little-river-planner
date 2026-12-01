@@ -107,8 +107,10 @@
     for (const a of actions) host.append(h('button.toast-action', { type: 'button', dataset: { hook: 'toast-action' }, onclick: () => { host.classList.remove('show'); a.run(); } }, a.label));
     host.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => host.classList.remove('show'), actions.length > 1 ? 14000 : actions.length ? 9000 : 4200);
+    toastTimer = setTimeout(() => host.classList.remove('show'), toastFor(actions.length));
   }
+  /** How long an answer stands, by how many buttons it carries: the toast's, and the card's for one with more than one button. */
+  const toastFor = n => (n > 1 ? 14000 : n ? 9000 : 4200);
 
   /** In-page confirmation (the page's frame has no window.confirm). */
   function confirm({ title, body, confirmLabel = 'Confirm', danger = false, detail = null }) {
@@ -209,5 +211,5 @@
     if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
   }, true);
 
-  root.LRFUI = { h, s, clear, add, day, dayLong, plainDays, span, num, feet, dateTyped, isoWeek, inkOn, toast, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { h, s, clear, add, day, dayLong, plainDays, span, num, feet, dateTyped, isoWeek, inkOn, toast, toastFor, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
 })(window);

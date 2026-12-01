@@ -19,6 +19,8 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
   const { h, clear, add, day, num, span } = UI;
   const KEY = 'lrf.tryCard', SAID_FOR = 8000, VIEWS = ['map', 'timeline'];
+  // an answer that asks for a decision (more than one button) stands on the card at least as long as the page's toast would hold it
+  const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);
   const NARROW = root.matchMedia('(max-width: 700px)');
   const DOCKED = root.matchMedia('(min-width: 1200px)');   // the style sheet's docked card (css/app.css, "The card, part 1")
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -108,12 +110,14 @@
     clear(el);
     note();
     const key = keyOf(App.state.sel), last = App.lastChange();
-    const mine = said && said.key === key && Date.now() - said.at < SAID_FOR;
+    const mine = said && said.key === key && Date.now() - said.at < sayFor(said);
     const change = last && seenKey === key && Date.now() - last.at < SAID_FOR && (!said || last.at > said.at + 50);
     if (mine && !change) {
       el.dataset.state = 'said';
-      // its buttons: the first (Undo) and, where the answer offers more (Take seed off stock, js/sowview.js), each after it
-      add(el, h('span', said.text), said.actions.map((run, i) => h('button.btn.small', { type: 'button', dataset: i ? { hook: 'card-said-action' } : { hook: 'card-undo' }, onclick: () => { said = null; run.run(); } }, run.label)));
+      // its buttons: the first (Undo) and, where the answer offers more (Take seed off stock, js/sowview.js), each after it, on a row
+      // of their own under the words, so that a long answer is never covered by them
+      const buttons = said.actions.map((run, i) => h('button.btn.small', { type: 'button', dataset: i ? { hook: 'card-said-action' } : { hook: 'card-undo' }, onclick: () => { said = null; run.run(); } }, run.label));
+      add(el, h('span', { dataset: { hook: 'card-said-text' } }, said.text), buttons.length > 1 ? h('span.card-said-acts', buttons) : buttons);
     } else if (change) {
       el.dataset.state = last.kind;
       if (last.kind === 'saved') add(el, h('b', 'Saved'), h('span', ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo() }, 'Undo') : null);
@@ -121,7 +125,7 @@
     } else { el.dataset.state = 'idle'; el.hidden = true; return; }
     el.hidden = false;
     const at = change ? last.at : said.at;
-    el.lrfTimer = setTimeout(() => { if (el.isConnected) fillSaid(); }, SAID_FOR - (Date.now() - at) + 30);
+    el.lrfTimer = setTimeout(() => { if (el.isConnected) fillSaid(); }, (change ? SAID_FOR : sayFor(said)) - (Date.now() - at) + 30);
   }
 
   // ── the parts of a card ──
@@ -1033,7 +1037,9 @@
       closePops();
       draw();
     });   // an answer belongs to the card it was said on
-    App.on('plan', () => { planTick = true; clearTimeout(tickTimer); tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });
+    // an undo or a redo made elsewhere (the header's arrows, Ctrl+Z on another page) leaves no change of its own (App.lastChange() is
+    // null): the answer on the card spoke of a step no longer as it was, so it goes, as the page's toast is replaced by "Undid: …"
+    App.on('plan', () => { planTick = true; clearTimeout(tickTimer); tickTimer = setTimeout(() => { planTick = false; }, 0); if (said && !App.lastChange()) said = null; note(); draw(); });
     App.on('date', () => { if (walking && walkDate && !walkMoving) walkDate.give = E.d2s(App.state.date); if (card) draw(); });   // a date he sets himself mid-walk is the one given back
     App.on('view', () => { closePops(); if (walking && !inView()) endWalk(); draw(); });   // a view where the card does not stand ends the walk
     App.on('photos', () => { if (card) draw(); });

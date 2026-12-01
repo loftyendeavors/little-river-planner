@@ -64,7 +64,7 @@ PAGE = [
  ("Codex on #85: a bench clicked is left past the map's edge when the docked card comes", CD, "    if (DOCKED.matches && key !== shown) revealPicked();\n", ""),
  ("Codex on #85: back on the Map from the Timeline, the docked card's planting's bed is left past the map's edge", CD, "    const key = App.state.view + ' ' + keyOf(App.state.sel);", "    const key = keyOf(App.state.sel);"),
  ("Codex on #85: a planting's bed is left under the card when the window widens to dock it", CD, "id = sel && sel.type === 'bed' ? sel.id : p && p.bedId;", "id = sel && sel.type === 'bed' ? sel.id : null;"),
- ("Codex on #66: a change made with no card open is said on the next card", CD, "tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });", "tickTimer = setTimeout(() => { planTick = false; }, 0); draw(); });"),
+ ("Codex on #66: a change made with no card open is said on the next card", CD, "if (said && !App.lastChange()) said = null; note(); draw(); });", "if (said && !App.lastChange()) said = null; draw(); });"),
  ("Codex on #66: any word at all is said on the card, and goes with it", CD, "    if (!acting && !refusedNow) return false;\n", ""),
  ("Codex on #66: the calendar says a sowing day set by hand stays", CD, "    if (q.sowOn && !q.liveTray && value !== p.date) delete q.sowOn;", "    void 0;"),
  ("Codex on #66: Grown for sale on a bed's card sets its garden", CD, "if (!App.setUse('bed', [bed.id], ev.target.checked ? 'commercial' : 'personal')) draw();", "if (!App.setUse('garden', [bed.gardenId], ev.target.checked ? 'commercial' : 'personal')) draw();"),
@@ -89,6 +89,16 @@ PAGE = [
  ("the card: the seed comes off by itself, unpressed", SV, "after: () => { const closed = closedNow(quiet); return {", "after: () => { const closed = closedNow(quiet); if (closed.length) takeSeed(closed, sowOn); return {"),
  ("the card: the offer records the sowing on the step's day, not the day it was planned", SV, "out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true }", "out.set(id, step ? { kind: s.kind, date: step, early: true }"),
  ("the card: the newest lot is drawn first", "js/seedlib.js", "(a.year || 9999) - (b.year || 9999)", "(b.year || 0) - (a.year || 0)"),
+ # the reviewer of #133: what the new lines could not fail on
+ ("review of #133: the card's buttons swapped, their hooks kept", "js/card.js", "buttons.length > 1 ? h('span.card-said-acts', buttons) : buttons", "buttons.length > 1 ? h('span.card-said-acts', [...buttons].reverse()) : buttons"),
+ ("review of #133: the card's two buttons back in the line of its words, over them", "css/app.css", ".card-said span.card-said-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }\n.card-said .card-said-acts .btn { margin: 0; }\n", ""),
+ ("review of #133: an answer with two buttons goes from the card after 8 s", "js/card.js", "const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);", "const sayFor = () => SAID_FOR;"),
+ ("review of #133: an undo from the header leaves the card's answer standing", "js/card.js", " if (said && !App.lastChange()) said = null; note(); draw(); });", " note(); draw(); });"),
+ ("review of #133: a stale offer still records the sowing (takeSeed's guard gone)", "js/sowview.js", "return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind", "return s && at && s.kind === at.kind ? { id, kind: at.kind"),
+ ("review of #133: a skipped sowing is said and offered", "js/sowview.js", "|| asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;", "|| asked.has(p.id + '|' + s.kind)) continue;"),
+ ("review of #133: a recorded sowing is said before the step", "js/sowview.js", "if (!s || !(s.unit === 'seeds' || s.unit === 'g') || s.done || s.sown ||", "if (!s || !(s.unit === 'seeds' || s.unit === 'g') || s.sown ||"),
+ ("review of #133: the card does not pass the day picked", "js/card.js", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind, date: value }]), x = App.recordWork", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind }]), x = App.recordWork"),
+ ("review of #133: the Undo of an answer that closes sowings does nothing", "js/sowview.js", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: App.undo }, closed.length", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: () => {} }, closed.length"),
 ]
 PAGE += [
  ("#130: Edit layout's boxes stay out of the card", CD, "layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();", "layout ? null : held();"),

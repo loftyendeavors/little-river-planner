@@ -1,7 +1,19 @@
 {
-  "code": ["card.js", "panels.js", "sowview.js", "ui.js"],
+  "code": [
+    "card.js",
+    "panels.js",
+    "sowview.js",
+    "ui.js"
+  ],
   "changes": {
     "did": "Recording potting up, hardening off or planting out from a planting's own panel or card now says, as Tasks does, when that counts a sowing never recorded as done, and offers Take seed off stock beside Undo; the card's calendar says it before a day is picked.",
-    "steps": ["Open a planting whose sowing is late and never recorded, and record its hardening off from its panel: the answer says 1 sowing never recorded now counts as done, with Undo and Take seed off stock.", "Press Take seed off stock: the sowing is recorded on the day it was planned, and the answer says how much seed came off stock.", "With the floating card on, point at a day in the calendar of Record… on such a planting: it says the sowing will count as done before you pick."]
-  }
+    "steps": [
+      "Open a planting whose sowing is late and never recorded, and record its hardening off from its panel: the answer says 1 sowing never recorded now counts as done, with Undo and Take seed off stock.",
+      "Press Take seed off stock: the sowing is recorded on the day it was planned, and the answer says how much seed came off stock.",
+      "With the floating card on, point at a day in the calendar of Record… on such a planting: it says the sowing will count as done before you pick."
+    ]
+  },
+  "page": [
+    "css/app.css"
+  ]
 }

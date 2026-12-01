@@ -104,6 +104,11 @@ PAGE = [
  ("the panel: the offer records the sowing on the step's day, not the day it was planned", "js/sowview.js", "out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true }", "out.set(id, step ? { kind: s.kind, date: step, early: true }"),
  ("the panel: the newest lot is drawn first", "js/seedlib.js", "(a.year || 9999) - (b.year || 9999)", "(b.year || 0) - (a.year || 0)"),
  ("the panel: the offer is offered again in its own answer", "js/sowview.js", "done.failed[0].why}` : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });\n  }", "done.failed[0].why}` : ''].filter(Boolean).join(' · '), answerActions(ids, sowOn));\n  }"),
+ # the reviewer of #133: what the new lines could not fail on
+ ("review of #133: the panel's Undo of an answer that closes sowings does nothing", "js/sowview.js", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: App.undo }, closed.length", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: () => {} }, closed.length"),
+ ("review of #133: the panel's stale offer still records the sowing (takeSeed's guard gone)", "js/sowview.js", "return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind", "return s && at && s.kind === at.kind ? { id, kind: at.kind"),
+ ("review of #133: the panel says and offers a skipped sowing", "js/sowview.js", "|| asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;", "|| asked.has(p.id + '|' + s.kind)) continue;"),
+ ("review of #133: the panel does not pass the day typed", "js/panels.js", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind, date: input.value }]), done = App.recordWork", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind }]), done = App.recordWork"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

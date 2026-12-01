@@ -813,6 +813,77 @@ def run(pw):
         check("the card: a second Undo gives back the plan as it was before the step", js("return JSON.stringify(S.plan);") == given["plan"])
         js("A.undo(); return null;"); wait(400)   # and the lots the check gave
         check("the card: the plan is exactly as the check found it", js("return JSON.stringify(S.plan);") == cs["whole"])
+
+    def card_answer_more(cs):
+        """The card's answer with two buttons (the reviewer of #133): its buttons in order, by hook and place; laid out under the
+        words and covering none, at 1280 and 1707; standing as long as the page's toast would; its own Undo pressed; dropped when the
+        step is undone from the header, and a stale offer pressed then draws nothing; a sowing skipped or recorded is neither said nor
+        offered; a day picked before the planned sowing is the day the sowing is recorded on."""
+        if not cs: return
+        lots = "((S.plan.seedInventory || {}).lots || []).filter(l => l.key === " + json.dumps(cs["key"]) + " && l.deleted !== true).map(l => ({ id: l.id, year: l.year, q: Number(l.quantity) })).sort((a, b) => a.year - b.year)"
+        js(f"""A.editStock('Seed for the check', (lib, ctx) => LRFSeedLib.addLot(lib, {{ key: {json.dumps(cs['key'])}, unit: 'seeds', quantity: {cs['need'] * 2}, status: 'usable', year: 2025 }}, ctx), 'check'); return null;""")
+        given = js(f"return {{ lots: {lots}, plan: JSON.stringify(S.plan) }};")
+        def step(pid, kind, day):
+            open_work(pid); quiet()
+            press(page, f"[data-hook='card-job-record'][data-job='{kind}']", 300)
+            d = page.locator(f"[data-hook='card-cal-day'][data-day='{day}']")
+            says = ""
+            if d.count(): d.first.hover(); wait(200); says = js("const s = hook('card-cal-says'); return s ? s.textContent : '';"); d.first.click(); wait(700)
+            return says
+        ANSWER = "const s = hook('card-said'); return { drawn: drawn(s), text: drawn(s) ? (hook('card-said-text') || s).textContent : '', buttons: drawn(s) ? [...s.querySelectorAll('button')].map(b => [b.dataset.hook, b.textContent]) : [] };"
+        step(cs["id"], cs["kind"], today); t0 = __import__("time").time()
+        a = js(ANSWER)
+        check("the card's answer: Undo first, then Take seed off stock, read by their hooks in the order they stand",
+              a["buttons"] == [["card-undo", "Undo"], ["card-said-action", "Take seed off stock"]], a)
+        # laid out: every button under the last line of the words, none cut, at 1280 and at 1707
+        LAYOUT = """const s = hook('card-said'), t = hook('card-said-text'); if (!drawn(s) || !t) return null; const r = document.createRange(); r.selectNodeContents(t); const lines = [...r.getClientRects()], last = lines[lines.length - 1], box = s.getBoundingClientRect();
+          const bs = [...s.querySelectorAll('button')].map(b => b.getBoundingClientRect()), meets = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+          return { lines: lines.length, over: bs.filter(b => lines.some(l => meets(b, l))).length, under: bs.every(b => b.top >= last.bottom - 0.5), inside: bs.every(b => b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5 && b.left >= box.left - 0.5 && b.right <= box.right + 0.5), cut: s.scrollHeight > s.clientHeight + 1 || t.scrollHeight > t.clientHeight + 1 };"""
+        laid = {}
+        for w in (1280, 1707):
+            page.set_viewport_size({"width": w, "height": 960}); wait(300); laid[w] = js(LAYOUT)
+        page.set_viewport_size({"width": WIDTH, "height": 960}); wait(300)
+        check("the card's answer with two buttons: at 1280 and at 1707 the buttons stand under the last line of its words, meet none of them, and nothing of the answer is cut",
+              all(x and x["over"] == 0 and x["under"] and x["inside"] and not x["cut"] for x in laid.values()), laid)
+        # it stands as long as the page's toast would hold an answer with two buttons, not the card's 8 s
+        hold = js("return LRFUI.toastFor(2);")
+        wait(max(0, int((hold / 1000 - 1.5 - (__import__("time").time() - t0)) * 1000)))
+        late = js(ANSWER)
+        check("the card's answer with two buttons still stands, with both, as long as the page's toast would hold it", hold > 8000 and late["drawn"] and late["buttons"] == a["buttons"], {"hold": hold, **late})
+        # its own Undo, pressed: the step goes, and the plan is as before it
+        press(page, "[data-hook='card-said'] [data-hook='card-undo']", 600)
+        check("the card's answer: its Undo, pressed, takes the step back: the plan is as it was before it", js("return JSON.stringify(S.plan);") == given["plan"])
+        # undone from the header while the answer shows: the answer goes, as the page's toast does; a stale offer pressed draws nothing
+        step(cs["id"], cs["kind"], today)
+        js("window.__offer = hook('card-said-action') || null; return null;")
+        press(page, "#undoBtn", 600)
+        st = js(f"const p = eng.planting({json.dumps(cs['id'])}); return {{ offer: hooks('card-said-action').filter(drawn).length, undo: drawn(hook('card-undo')) && hook('card-said').textContent.includes('never recorded'), plan: JSON.stringify(S.plan) }};")
+        check("the card: the step undone from the header, its answer goes, with its Undo and its offer", st["offer"] == 0 and not st["undo"] and st["plan"] == given["plan"], {k: st[k] for k in ("offer", "undo")})
+        js("if (window.__offer) window.__offer.click(); return null;"); wait(600)
+        stale = js(f"const p = eng.planting({json.dumps(cs['id'])}); return {{ sown: (p.done || {{}})[{json.dumps(cs['sow'])}] || null, lots: {lots}, plan: JSON.stringify(S.plan) }};")
+        check("the card: a stale Take seed off stock pressed after the step was undone records no sowing and draws no seed", js("return !!window.__offer;") and stale["sown"] is None and stale["lots"] == given["lots"] and stale["plan"] == given["plan"], stale)
+        # a sowing skipped, and a sowing recorded: neither said before nor after, nor offered
+        for how in ("skipped", "recorded"):
+            js(f"""const p = eng.planting({json.dumps(cs['id'])}); if ('{how}' === 'skipped') A.skipWork([{{ id: p.id, kind: {json.dumps(cs['sow'])} }}], A.today()); else A.recordSowing(p.id, {{ date: {json.dumps(cs['planned'])} }}); return null;"""); wait(300)
+            says = step(cs["id"], cs["kind"], today); b = js(ANSWER)
+            check(f"the card: a sowing {how} is not said before the step, nor after it, and nothing is offered", "never recorded" not in says and b["drawn"] and "never recorded" not in b["text"] and b["buttons"] == [["card-undo", "Undo"]], {"says": says, **b})
+            js("A.undo(); A.undo(); return null;"); wait(400)
+        check("the card: the plan is as it was, after the sowing skipped and recorded", js("return JSON.stringify(S.plan);") == given["plan"])
+        js("A.undo(); return null;"); wait(400)   # the lot the check gave
+        # a day picked on the card's calendar before the planned sowing: the sowing is recorded on that day, and said so
+        ea = js("""const V = LRFSowView, SL = LRFSeedLib, today = A.today(), open = t => t.state === 'open' || t.state === 'part';
+          for (const t of V.tasks().filter(t => t.half === 'nursery' && !t.sow && open(t) && t.due > today)) for (const i of t.items()) { const p = eng.planting(i.id), s = SL.sowing(eng, p), r = eng.calc(p);
+            if (r && !eng.isPool(r.b) && s && !s.done && !s.sown && s.stockUnit === 'seeds' && E.d2s(s.planned) > today && SL.onTasks(eng, p, A.planYear())) return { id: i.id, kind: i.kind, sow: s.kind, day: E.d2s(E.addDays(E.s2d(today), -2)), plan: JSON.stringify(S.plan) }; }
+          return null;""")
+        check("the card: a planting whose sowing is planned after today has a later step to record now, for the check", ea, ea)
+        if ea:
+            step(ea["id"], ea["kind"], ea["day"])
+            press(page, "[data-hook='card-said-action']", 700)
+            er = js(f"const p = eng.planting({json.dumps(ea['id'])}), s = hook('card-said'); return {{ day: (p.done || {{}})[{json.dumps(ea['sow'])}] || null, said: drawn(s) ? s.textContent : '' }};")
+            check("the card: a day picked before the planned sowing is the day the sowing is recorded on, and the answer says it is the day of the step that followed", er["day"] == ea["day"] and "the day of the step that followed" in er["said"], {**er, "want": ea["day"]})
+            js("A.undo(); A.undo(); return null;"); wait(400)
+            check("the card: the plan is exactly as found, after the day picked early", js("return JSON.stringify(S.plan);") == ea["plan"])
+    card_answer_more(cs)
     sow = js("""for (const p of S.plan.plantings) { const r = eng.calc(p), s = A.sowingOf(p); if (!r || eng.isPool(r.b) || p.failed || !s || s.done || s.sown || s.failed || (s.unit !== 'seeds' && s.unit !== 'g')) continue;
         if (E.d2s(s.planned) > A.today()) return { id: p.id }; } return null;""")
     sr = None

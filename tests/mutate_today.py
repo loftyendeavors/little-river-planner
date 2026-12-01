@@ -120,6 +120,8 @@ PAGE = [
  ("seed on hand: the offer records the sowings on today, not the day they were planned", SV, "out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true } : { kind: s.kind, date: planned, early: false });", "out.set(id, { kind: s.kind, date: App.today(), early: false });"),
  ("seed on hand: the answer counts seed not from a counted lot as off stock", SV, "(done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock: none on hand')", "(done.used ? `${amountText(done.used + done.untracked, unit)} off stock` : 'nothing off stock: none on hand')"),
  ("seed on hand: the offer is offered again in its own answer, so it can be taken twice", SV, "done.failed[0].why}` : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });\n  }", "done.failed[0].why}` : ''].filter(Boolean).join(' · '), answerActions(ids, sowOn));\n  }"),
+ # the reviewer of #133: what the new lines could not fail on
+ ("review of #133: Mark all done says and offers a skipped sowing", "js/sowview.js", "|| asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;", "|| asked.has(p.id + '|' + s.kind)) continue;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

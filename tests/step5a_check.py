@@ -99,6 +99,56 @@ with sync_playwright() as pw:
         js("A.undo();"); wait(400)   # and the lots the check gave
         check("the panel: the plan is exactly as the check found it", js("return JSON.stringify(S.plan);") == ps["plan"])
     S_date = lambda plan, pid: next(p["date"] for p in json.loads(plan)["plantings"] if p["id"] == pid)
+    def panel_more():
+        """The panel's answer (the reviewer of #133): its own Undo pressed; a stale offer pressed after the step was undone from the
+        header draws nothing; a sowing skipped or recorded is neither said nor offered; a day typed before the planned sowing is the day
+        the sowing is recorded on."""
+        ps = js("""const today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = new Set(V.tasks().filter(t => t.sow && open(t) && t.due < today).flatMap(t => t.items().map(i => i.id)));
+          for (const t of V.tasks().filter(t => !t.sow && open(t) && t.due === today && t.half === 'nursery')) for (const i of t.items()) if (late.has(i.id)) { const p = S.engine.planting(i.id), s = SL.sowing(S.engine, p);
+            if (s.stockUnit === 'seeds' && s.estimate >= 3) return { id: i.id, kind: i.kind, sow: s.kind, planned: E.d2s(s.planned), plan: JSON.stringify(S.plan) }; }
+          return null;""")
+        if not ps: return
+        def record(pid, kind, day=None):
+            js(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(pid)} }}); $('toast').classList.remove('show'); $('toast').textContent = '';"); wait(600)
+            tick = page.locator(f'#jobList li[data-job="{kind}"] [data-job="tick"]')
+            if not tick.count(): return
+            tick.click(); wait(300)
+            if day: page.fill('#jobList [data-job="date"]', day)
+            page.locator('#jobList [data-job="save"]').click(); wait(800)
+        ANS = "return { toast: $('toast').classList.contains('show') ? $('toast').textContent : '', acts: [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent) };"
+        # its own Undo, pressed
+        record(ps["id"], ps["kind"])
+        undo_b = page.locator('#toast [data-hook="toast-action"]', has_text="Undo")
+        if undo_b.count(): undo_b.first.click(); wait(600)
+        check("the panel: the answer's own Undo, pressed, takes the step back: the plan is as it was", js("return JSON.stringify(S.plan);") == ps["plan"])
+        # undone from the header while the answer shows: a stale Take seed off stock pressed then records nothing
+        record(ps["id"], ps["kind"])
+        js("window.__offer = [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].find(b => b.textContent === 'Take seed off stock') || null;")
+        page.locator("#undoBtn").click(); wait(600)
+        js("if (window.__offer) window.__offer.click();"); wait(600)
+        st = js(f"const p = S.engine.planting({json.dumps(ps['id'])}); return {{ had: !!window.__offer, sown: (p.done || {{}})[{json.dumps(ps['sow'])}] || null, plan: JSON.stringify(S.plan) }};")
+        check("the panel: a stale Take seed off stock pressed after the step was undone from the header records no sowing and changes nothing", st["had"] and st["sown"] is None and st["plan"] == ps["plan"], {k: st[k] for k in ("had", "sown")})
+        # a sowing skipped, and a sowing recorded: not said, not offered
+        for how in ("skipped", "recorded"):
+            js(f"const p = S.engine.planting({json.dumps(ps['id'])}); if ('{how}' === 'skipped') A.skipWork([{{ id: p.id, kind: {json.dumps(ps['sow'])} }}], A.today()); else A.recordSowing(p.id, {{ date: {json.dumps(ps['planned'])} }});"); wait(300)
+            record(ps["id"], ps["kind"]); b = js(ANS)
+            check(f"the panel: a sowing {how} is not said after a later step, and nothing is offered", b["toast"] != "" and "never recorded" not in b["toast"] and b["acts"] == ["Undo"], b)
+            js("A.undo(); A.undo();"); wait(400)
+        check("the panel: the plan is as found, after the sowing skipped and recorded", js("return JSON.stringify(S.plan);") == ps["plan"])
+        # a day typed before the planned sowing: the sowing is recorded on that day, and said so
+        ea = js("""const today = A.today(), open = t => t.state === 'open' || t.state === 'part';
+          for (const t of V.tasks().filter(t => t.half === 'nursery' && !t.sow && open(t) && t.due > today)) for (const i of t.items()) { const p = S.engine.planting(i.id), s = SL.sowing(S.engine, p), r = S.engine.calc(p);
+            if (r && !r.tw && s && !s.done && !s.sown && s.stockUnit === 'seeds' && E.d2s(s.planned) > today && SL.onTasks(S.engine, p, A.planYear())) return { id: i.id, kind: i.kind, sow: s.kind, day: E.d2s(E.addDays(E.s2d(today), -2)), plan: JSON.stringify(S.plan) }; }
+          return null;""")
+        check("the panel: a planting whose sowing is planned after today has a later step to record now, for the check", ea, ea)
+        if ea:
+            record(ea["id"], ea["kind"], ea["day"])
+            offer = page.locator('#toast [data-hook="toast-action"]', has_text="Take seed off stock")
+            if offer.count(): offer.click(); wait(700)
+            er = js(f"const p = S.engine.planting({json.dumps(ea['id'])}); return {{ day: (p.done || {{}})[{json.dumps(ea['sow'])}] || null, toast: $('toast').textContent }};")
+            check("the panel: a day typed before the planned sowing is the day the sowing is recorded on, and the answer says it is the day of the step that followed", er["day"] == ea["day"] and "the day of the step that followed" in er["toast"], {**er, "want": ea["day"]})
+            js("A.undo(); A.undo();"); wait(400)
+            check("the panel: the plan is exactly as found, after the day typed early", js("return JSON.stringify(S.plan);") == ea["plan"])
 
     # ── the view ──
     page.click('[data-view-btn="sow"]'); wait(700)
@@ -291,6 +341,7 @@ with sync_playwright() as pw:
     unp = js(f"const p = S.engine.planting({json.dumps(one['id'])}); return {{ done: !!(p.done && p.done.harden), date: p.date }};")
     check("“take back” there clears it and returns the planting", not unp["done"] and unp["date"] == one["date"], unp)
     panel_closes_sowing()
+    panel_more()
 
     # ── what survives a reload ──
     js(f"A.recordWork([{{ id: {json.dumps(one['id'])}, kind: 'harden' }}], {{ date: A.today() }})"); wait(900)

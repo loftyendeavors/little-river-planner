@@ -147,6 +147,23 @@ def seed_on_hand(page, SOWN):
         check(f"seed on hand [{case}]: a second Undo gives back the plan exactly as before Mark all done", snap(page)["plan"] == before["plan"])
         js(page, "A.undo(); return null;"); page.wait_for_timeout(400)   # and the lots the check gave
 
+def skipped_or_recorded(page, SOWN):
+    """A sowing skipped, and one recorded, among the sowings today's nursery work would close: Mark all done neither says them nor
+    offers their seed (the reviewer of #133)."""
+    sub = js(page, SOWN + "return [...quiet].map(id => ({ id, kind: LRFSeedLib.sowing(S.engine, S.engine.planting(id)).kind, planned: E.d2s(LRFSeedLib.sowing(S.engine, S.engine.planting(id)).planned) }));")
+    if not sub: return
+    plan = snap(page)["plan"]
+    js(page, "A.skipWork([{ id: arg[0].id, kind: arg[0].kind }], now); if (arg[1]) A.recordSowing(arg[1].id, { date: arg[1].planned }); return null;", sub[:2]); page.wait_for_timeout(400)
+    js(page, "$('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
+    page.locator('.tk-list[data-half="nursery"] [data-hook="tasks-mark-all"]').first.click(); page.wait_for_timeout(900)
+    got = js(page, "return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent) };")
+    n = len(sub) - min(2, len(sub))
+    said = "%d sowing%s never recorded now count%s as done" % (n, "" if n == 1 else "s", "s" if n == 1 else "")
+    check("a sowing skipped, and one recorded, among those today's nursery work closes: Mark all done says only the others, and offers their seed only where there are any",
+          ("recorded today" in got["toast"] or "tasks recorded" in got["toast"]) and (said in got["toast"] if n else "never recorded" not in got["toast"]) and got["acts"] == (["Undo", "Take seed off stock"] if n else ["Undo"]), {"want": said if n else None, **got})
+    for _ in range(1 + min(2, len(sub))): js(page, "A.undo(); return null;"); page.wait_for_timeout(300)
+    check("the plan is exactly as before the sowing was skipped and recorded", snap(page)["plan"] == plan)
+
 def run(pw):
     browser, page = open_page(pw, WIDTH, 960)
     base = js(page, "return { halves: ['nursery', 'field'].map(h => ({ half: h, late: lateOf(h).length, due: dueOf(h).length })), where: V.where(), recorded: S.plan.plantings.some(p => p.done && Object.keys(p.done).length) };")
@@ -489,6 +506,7 @@ def run(pw):
     js(page, "V.show(now); return null;"); page.wait_for_timeout(300)
     check("the plan is exactly as the check found it, after the sowings said with later work", snap(page)["plan"] == start["plan"])
     seed_on_hand(page, SOWN)
+    skipped_or_recorded(page, SOWN)
     check("the plan is exactly as the check found it, after the seed taken off stock with seed on hand", snap(page)["plan"] == start["plan"])
     browser.close()
 
