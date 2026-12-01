@@ -1003,15 +1003,29 @@
       if (sameDayTowerCycle(p, r) && (!cleared || cleared <= r.last)) return new Date(Math.max(r.field, addDays(r.last, -1)));
       return cleared ? new Date(Math.max(r.field, cleared)) : addDays(new Date(Math.max(r.field, r.last)), turnoverFor(p));
     }
+    /** The last day a planting stands in its bed as crop (turnover days are not crop): Infinity for a stand that stays planted. */
+    function standsThrough(p, r) {
+      const until = (r.rack && r.c.micro) || (p.workflow && p.workflow.outcome === 'failed') ? occupancyThrough(p, r)
+        : isStandingCrop(p, r) ? (standEndDate(p) || Infinity) : (clearDateOf(p) || r.last);
+      const lost = failedOn(p);
+      return lost && addDays(lost, -1) < until ? addDays(lost, -1) : until;
+    }
+    /** The last day cropsAt shows a planting: standsThrough, less the last day of a tower cycle replanted the same day it ends,
+     *  which gives way to the next cycle in the same space (Find, js/find.js, names its days by it). */
+    function shownThrough(p, r) {
+      const until = standsThrough(p, r);
+      if (!sameDayTowerCycle(p, r)) return until;
+      const held = occupancyThrough(p, r);
+      if (!(held < until)) return until;
+      const next = plantingsIn(p.bedId).some(q => { if (q.id === p.id) return false; const x = calc(q); return !!x && x.field >= r.last && occupancyFrom(q, x) <= until; });
+      return next ? held : until;
+    }
     /** Plantings standing in a bed on a date (turnover days are not shown as crop). */
     function cropsAt(bedId, date) {
       const matches = plantingsIn(bedId).map(p => ({ p, r: calc(p) })).filter(({ p, r }) => {
         if (!r || !(occupancyFrom(p, r) <= date)) return false;
         if (p.established === true && r.planned.getFullYear() > date.getFullYear()) return false;
-        const until = (r.rack && r.c.micro) || (p.workflow && p.workflow.outcome === 'failed') ? occupancyThrough(p, r)
-          : isStandingCrop(p, r) ? (standEndDate(p) || Infinity) : (clearDateOf(p) || r.last);
-        const lost = failedOn(p);
-        return date <= (lost && addDays(lost, -1) < until ? addDays(lost, -1) : until);
+        return date <= standsThrough(p, r);
       }).sort((a, b) => b.r.field - a.r.field);
       const seen = new Set();
       return matches.filter(({ p, r }) => {
@@ -1690,7 +1704,7 @@
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts,
-      occupancyFrom, occupancyThrough, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
+      occupancyFrom, occupancyThrough, standsThrough, shownThrough, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
     };
   }
 
