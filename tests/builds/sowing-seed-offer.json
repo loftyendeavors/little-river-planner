@@ -1,7 +1,0 @@
-{
-  "code": ["sowview.js"],
-  "changes": {
-    "did": "When recording a later step counts a sowing that was never recorded as done, its answer offers Take seed off stock beside Undo; left alone, the stock stays as it is.",
-    "steps": ["In Tasks, on a day when a planting is hardened off but its sowing is still late, press Mark all done on today's Nursery work: the answer offers Take seed off stock.", "Press it: those sowings are recorded on the day they were planned, and the answer says how much seed came off stock.", "Press Undo once: the sowings go back to unrecorded and the stock is as it was; the hardening off stays recorded."]
-  }
-}

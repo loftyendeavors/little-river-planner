@@ -367,11 +367,43 @@ def run(pw):
     check("a job planned a week or more ahead holds a planting whose sowing was never recorded, for the check", ah)
     if ah:
         page.wait_for_timeout(400); js(page, "const r = rowOf(arg); if (r) r.scrollIntoView({ block: 'center' }); return null;", ah["key"])
-        page.locator(f'.tk-row[data-line={json.dumps(ah["key"])}] [data-hook="tasks-tick"]').click(); page.wait_for_timeout(300)
+        page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(ah["key"])}] [data-hook="tasks-tick"]').click(); page.wait_for_timeout(300)
         ask = js(page, "const a = hook('tasks-ahead-ask'); return a ? a.textContent : null;")
         n = ah["n"]; want2 = "%d sowing%s never recorded will count as done; %s seed stays in stock" % (n, "" if n == 1 else "s", "its" if n == 1 else "their")
         check("ticked ahead of its day, the question asked first says how many sowings never recorded will count as done, and not that nothing else moves", bool(ask) and want2 in ask and "nothing else moves" not in ask, {"want": want2, "ask": ask})
         page.locator('[data-hook="tasks-ahead-no"]').click(); page.wait_for_timeout(300)
+    js(page, "V.show(now); return null;"); page.wait_for_timeout(300)
+    # the calendars say it too, before a day is chosen: a late job's own ("When was it done?") and Mark all done's ("When were they done?")
+    CLOSES = """const closes = items => new Set(items.filter(i => { const p = S.engine.planting(i.id), s = p && LRFSeedLib.sowing(S.engine, p); return s && (s.unit === 'seeds' || s.unit === 'g') && !s.done && !s.sown && !(s.failed && !s.done) && i.kind !== s.kind && !items.some(j => j.id === i.id && j.kind === s.kind) && !LRFWeek.skipOf(p, s.kind); }).map(i => i.id)).size;"""
+    def said(n, ahead):
+        return "%d sowing%s never recorded %s as done" % (n, "" if n == 1 else "s", "will count" if ahead else ("now counts" if n == 1 else "now count"))
+    one = js(page, CLOSES + "const t = lateOf('nursery').find(t => !t.sow && closes(t.items()) > 0); return t ? { key: t.key, n: closes(t.items()) } : null;")
+    check("a late nursery job, other than sowing, holds a planting whose sowing was never recorded, for the check", one)
+    if one:
+        js(page, "if (!lateLine('nursery') || lateLine('nursery').getAttribute('aria-expanded') !== 'true') lateLine('nursery').click(); const r = rowOf(arg); if (r) r.scrollIntoView({ block: 'center' }); return null;", one["key"]); page.wait_for_timeout(300)
+        page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(one["key"])}] [data-hook="tasks-tick"]').click(); page.wait_for_timeout(300)
+        rest = js(page, "return $('tkHint') ? $('tkHint').textContent : null;")
+        page.locator('#tkPop [data-hook="tasks-quick"]').hover(); page.wait_for_timeout(150)
+        dh = js(page, "return $('tkHint') ? $('tkHint').textContent : null;")
+        # it opens with its first choice in focus, whose own hint stands in place of the calendar's general one
+        check("a late job's calendar says, on the choice it opens on and on the day pointed at, how many sowings never recorded will count as done",
+              bool(rest) and said(one["n"], True) in rest and bool(dh) and said(one["n"], True) in dh, {"want": said(one["n"], True), "rest": rest, "day": dh})
+        page.keyboard.press("Escape"); page.wait_for_timeout(250)
+    al = js(page, CLOSES + "const rows = lateOf('field'); return rows.length >= 3 ? { n: closes(rows.flatMap(t => t.items())) } : null;")
+    check("the field's late work holds plantings whose sowing was never recorded, for the check", al and al["n"] > 0, al)
+    if al and al["n"] > 0:
+        js(page, "if (lateLine('field').getAttribute('aria-expanded') !== 'true') lateLine('field').click(); return null;"); page.wait_for_timeout(300)
+        page.locator('.tk-list[data-half="field"] [data-hook="tasks-late-group"] [data-hook="tasks-mark-all"]').first.click(); page.wait_for_timeout(300)
+        each = page.locator('[data-hook="tasks-mark-all-each"]')
+        small = each.locator('small').text_content() if each.count() else None
+        rest2 = js(page, "return $('tkHint') ? $('tkHint').textContent : null;")
+        each.hover() if each.count() else None; page.wait_for_timeout(150)
+        dh2 = js(page, "return $('tkHint') ? $('tkHint').textContent : null;")
+        n = al["n"]; short = "%d sowing%s %s as done" % (n, "" if n == 1 else "s", "counts" if n == 1 else "count")
+        check("Mark all done's calendar says it on Each on the day it was due, on the choice it opens on and on the choice pointed at",
+              bool(small) and short in small and bool(rest2) and said(n, True) in rest2 and bool(dh2) and dh2.startswith("Each on the day it was due") and said(n, True) in dh2, {"want": said(n, True), "small": small, "rest": rest2, "day": dh2})
+        page.keyboard.press("Escape"); page.wait_for_timeout(250)
+        js(page, "if (lateLine('field').getAttribute('aria-expanded') === 'true') lateLine('field').click(); return null;"); page.wait_for_timeout(200)
     js(page, "V.show(now); return null;"); page.wait_for_timeout(300)
     check("the plan is exactly as the check found it, after the sowings said with later work", snap(page)["plan"] == start["plan"])
     browser.close()

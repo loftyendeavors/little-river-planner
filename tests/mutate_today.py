@@ -108,6 +108,10 @@ PAGE = [
  ("seed offer: the first button of the answer takes the seed, not Undo", SV, "[{ label: 'Undo', run: App.undo }, closed.length ? { label: 'Take seed off stock', run: () => takeSeed(closed, sowOn) } : null]", "[closed.length ? { label: 'Take seed off stock', run: () => takeSeed(closed, sowOn) } : null, { label: 'Undo', run: App.undo }]"),
  ("seed offer: the sowings are recorded on the day of the later step, not the day they were planned", SV, "date: step && step < planned ? step : planned", "date: step || planned"),
  ("seed offer: the answer leaves out seed not from a counted lot", SV, "+ (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : done.used", "+ '' : done.used"),
+ ("calendar: a late job's day leaves out the sowings it will count as done", SV, "${sown ? ` · ${sownText(sown, true)}` : ''}`];", "${''}`];"),
+ ("calendar: one day for all of them leaves out the sowings", SV, "[said.length ? said.join(' · ') : 'nothing moves', sownText(sown, true)].filter(Boolean).join(' · ')", "said.length ? said.join(' · ') : 'nothing moves'"),
+ ("calendar: each on the day it was due leaves out the sowings when pointed at", SV, "` · ${sown ? `nothing moves · ${sownText(sown, true)}` : 'nothing moves'}`", "' · nothing moves'"),
+ ("calendar: the Each on the day it was due button leaves out the sowings", SV, "eachSown ? `nothing moves · ${plural(eachSown, 'sowing')} ${eachSown === 1 ? 'counts' : 'count'} as done` : 'nothing moves'", "'nothing moves'"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
