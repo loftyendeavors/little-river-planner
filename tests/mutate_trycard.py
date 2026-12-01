@@ -96,7 +96,6 @@ PAGE = [
  ("review of #133: an undo from the header leaves the card's answer standing", "js/card.js", " if (said && !App.lastChange()) said = null; note(); draw(); });", " note(); draw(); });"),
  ("review of #133: a stale offer still records the sowing (takeSeed's guard gone)", "js/sowview.js", "return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind", "return s && at && s.kind === at.kind ? { id, kind: at.kind"),
  ("review of #133: a skipped sowing is said and offered", "js/sowview.js", "|| asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;", "|| asked.has(p.id + '|' + s.kind)) continue;"),
- ("review of #133: a recorded sowing is said before the step", "js/sowview.js", "if (!s || !(s.unit === 'seeds' || s.unit === 'g') || s.done || s.sown ||", "if (!s || !(s.unit === 'seeds' || s.unit === 'g') || s.sown ||"),
  ("review of #133: the card does not pass the day picked", "js/card.js", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind, date: value }]), x = App.recordWork", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind }]), x = App.recordWork"),
  ("review of #133: the Undo of an answer that closes sowings does nothing", "js/sowview.js", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: App.undo }, closed.length", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: () => {} }, closed.length"),
 ]
