@@ -75,6 +75,7 @@ PAGE = [
  ("a question's words must all match", FD, "if (!x && needed) { s = -1; break; }", "if (!x) { s = -1; break; }"),
  ("review of #128: a question word is passed over where a name holds it", FD, "PASS.includes(w) && !(names.has(w) && i > 0 && pairs.has(words[i - 1] + ' ' + w))", "PASS.includes(w)"),
  ("review 3 of #128: a letter some name holds is taken as that name wherever it stands (“where is a tomato” is House A's only)", FD, "PASS.includes(w) && !(names.has(w) && i > 0 && pairs.has(words[i - 1] + ' ' + w))", "PASS.includes(w) && !names.has(w)"),
+ ("review 5 of #128: “go” and “open” are words to match (“go to bed 5” lists varieties that start with Go and no bed)", FD, "'show', 'find', 'go', 'open', 'get', 'see', 'my', 'and'];", "'show', 'find', 'my', 'and'];"),
  ("review 4 of #128: a question word passed over still adds to a row's rank (“take me to bed 14” opens a tower)", FD, "if (needed) s += x;", "s += x;"),
  ("review 4 of #128: a letter that stands where a name has it starts any word while it is the last typed (“show me house b” lists basil)", FD, "i === words.length - 1 && !(i > 0 && pairs.has(words[i - 1] + ' ' + w))", "i === words.length - 1"),
  ("review 3 of #128: every space answers to “bed” as much as a bed does (“bed 14” lists the towers first)", FD, "best = t.kinds[0] === f ? 2 : 1;", "best = 2;"),

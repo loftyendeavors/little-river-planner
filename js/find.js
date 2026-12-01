@@ -20,7 +20,7 @@
   const fold = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const wordsOf = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
   // a question typed whole still finds: these words need not match, unless they stand where a name on the farm has them ("Tower Line A")
-  const PASS = ['where', 'which', 'what', 'is', 'are', 'there', 'any', 'the', 'a', 'an', 'in', 'on', 'of', 'at', 'to', 'have', 'has', 'with', 'take', 'me', 'show', 'find', 'my', 'and'];
+  const PASS = ['where', 'which', 'what', 'when', 'how', 'is', 'are', 'do', 'does', 'there', 'any', 'the', 'a', 'an', 'in', 'on', 'of', 'at', 'to', 'for', 'from', 'have', 'has', 'with', 'take', 'me', 'i', 'show', 'find', 'go', 'open', 'get', 'see', 'my', 'and'];
   const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   // the kinds in the order a tie between groups is settled in; a variety stands above its plantings
   const KINDS = [

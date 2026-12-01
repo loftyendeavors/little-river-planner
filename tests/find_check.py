@@ -674,9 +674,9 @@ def run_page(page):
     bn = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine; for (const b of P.beds) { if (e.spaceKind(b) !== 'bed' || !e.gardenOf(b)) continue;
       if (P.beds.some(o => e.spaceKind(o) !== 'bed' && e.gardenOf(o) && String(o.bed) === String(b.bed))) return { n: String(b.bed), beds: P.beds.filter(o => e.spaceKind(o) === 'bed' && e.gardenOf(o) && String(o.bed) === String(b.bed)).map(o => o.id) }; } return null; })()""")
     bedrows = [r for r in find(page, "bed " + bn["n"]) if r["group"] == "bed"] if bn else []
-    taken = find(page, "take me to bed " + bn["n"]) if bn else []
-    check("“take me to bed <n>” leads with a bed of that number, not with a tower whose name a question word starts",
-          bool(bn) and bool(taken) and taken[0]["group"] == "bed" and taken[0]["id"] in bn["beds"], bn and [(r["group"], r["name"]) for r in taken][:3])
+    asks = {q: find(page, q + " " + bn["n"]) for q in ("take me to bed", "go to bed", "open bed", "show me bed", "find bed", "get me to bed")} if bn else {}
+    check("a request to be taken there (“take me to bed <n>”, “go to bed <n>”, “open bed <n>”, “show me bed <n>”, “find bed <n>”, “get me to bed <n>”) leads with a bed of that number, however it is asked: not with a tower whose name a question word starts, and not with a variety one starts",
+          bool(bn) and all(rows and rows[0]["group"] == "bed" and rows[0]["id"] in bn["beds"] for rows in asks.values()), bn and {q: [(r["group"], r["name"]) for r in rows][:2] for q, rows in asks.items()})
     check("“bed <n>”, where a bed and a tower share the number, lists the beds of that number before any tower: a thing's own kind counts for more than the word every space answers to",
           bool(bn) and len(bedrows) >= 1 and all(r["id"] in bn["beds"] for r in bedrows[:min(len(bn["beds"]), len(bedrows))]), bn and [bn, [(r["id"], r["name"]) for r in bedrows][:5]])
     # the word still being typed starts a name or a place, never the kind of place every planting is in ("bed")
