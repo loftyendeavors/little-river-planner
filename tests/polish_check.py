@@ -207,6 +207,18 @@ def run(pw):
     for width in (1280, 1366, 1441, 1536, 1600, 1681, 1707):
         page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250); worst[width] = js(FIT)
     check("5. the longest failure line said in full still leaves every tab whole from 1280 up (main cut the last tab by 89 px at 1280)", all(f["whole"] for f in worst.values()), worst)
+    # and so for a long name or one with no spaces: where even a few of its letters leave a tab cut, the name gives way
+    tight = {}
+    for k, name in {**names, "nospace": "Nospacesinthisfarmnameatallforthirty"}.items():
+        js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", name)
+        for width in (1280, 1300):
+            page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250); tight[f"{k} @{width}"] = js(FIT)
+    check("5. with the longest failure line, every tab is whole at 1280 and 1300 for a farm's name of any length, one with no spaces too", all(f["whole"] for f in tight.values()), tight)
+    js("const s = $('saveState'); s.textContent = 'Saved'; s.dataset.state = 'saved'; S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["30"])
+    page.set_viewport_size({"width": 1600, "height": 800}); page.wait_for_timeout(250)
+    shown = js("const n = document.querySelector('.brand-name'); return { form: document.querySelector('header.top').dataset.brand || 'long', shown: n.clientWidth, whole: n.scrollWidth };")
+    check("5. a 30-letter name at 1600 is not squeezed in the full form, the short form shows it as far as its own cap, and it is cut only where that does not fit", shown["form"] == "short" and shown["shown"] >= min(shown["whole"], 220) - 1, shown)
+    js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["short"])
     page.close()
 
     # ══ 7. a control's title, said by the planner's own hint ══
@@ -261,6 +273,14 @@ def run(pw):
         page.mouse.move(2, 715); page.keyboard.press("Shift+Tab"); page.keyboard.press("Tab"); page.wait_for_timeout(150); typed["keyed"] = js(TIP)
         page.keyboard.press("ArrowRight"); page.wait_for_timeout(100); typed["typing"] = js(TIP)
         page.keyboard.press("Escape"); js("document.activeElement && document.activeElement.blur(); return 1;")
+        # down a column: Tab into a box, a figure typed and Enter; the box drawn again and given focus back brings no hint
+        undo0 = js("return S.undo.length;")
+        page.mouse.move(2, 715); box.focus(); page.keyboard.press("Shift+Tab"); page.keyboard.press("Tab"); page.wait_for_timeout(150)
+        page.keyboard.press("Control+a"); page.keyboard.type("71"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
+        typed["entered"] = js(TIP); typed["changed"] = js("return S.undo.length;") > undo0; typed["focus"] = js("return !!(document.activeElement && document.activeElement.matches('input'));")
+        if typed["changed"]: js("A.undo(); return 1;"); page.wait_for_timeout(300)
+        js("document.activeElement && document.activeElement.blur(); return 1;")
+    check("7. a figure typed and Enter down a column, the box given focus back brings no hint", typed.get("subject") and typed.get("changed") and typed.get("entered") is None, typed)
     check("7. a press into a figure box brings no hint; reached by the keyboard it does, and the first key typed takes it away", typed.get("subject") and typed.get("pressed") is None and bool(typed.get("keyed")) and typed.get("typing") is None, typed)
 
     # ══ 8. a row reads as text at rest ══

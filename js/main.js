@@ -124,13 +124,17 @@
     const whole = () => {
       const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), r = nav.getBoundingClientRect(), last = tabs.length ? tabs[tabs.length - 1].getBoundingClientRect() : r;
       const brand = top.querySelector('.brand').getBoundingClientRect(), acts = top.querySelector('.top-actions').getBoundingClientRect();
-      return nav.scrollWidth <= nav.clientWidth + 0.5 && last.right <= r.right + 1 && brand.right <= r.left + 0.5 && r.right <= acts.left + 0.5 && top.scrollWidth <= top.clientWidth + 0.5;
+      // in full and in short the farm's name is shown as far as its own cap allows: squeezed by the row, the next form is tried
+      const named = top.dataset.brand === 'cut' || name.clientWidth >= Math.min(name.scrollWidth, 220) - 1;
+      return named && nav.scrollWidth <= nav.clientWidth + 0.5 && last.right <= r.right + 1 && brand.right <= r.left + 0.5 && r.right <= acts.left + 0.5 && top.scrollWidth <= top.clientWidth + 0.5;
     };
     if (whole()) return;
     top.dataset.brand = 'short';
     if (whole()) return;
     top.dataset.brand = 'cut';
     for (let w = Math.floor(name.getBoundingClientRect().width) - 8; w >= 40; w -= 8) { name.style.setProperty('--brand-cut', w + 'px'); if (whole()) return; }
+    // and where even its last few letters leave a tab cut (the longest failure line on a small laptop), the name gives way altogether
+    name.style.setProperty('--brand-cut', '0px');
   }
   // the header's own parts changing size, or changing at all, measure it again (the window's own resize, below, too)
   const refit = () => fitHeader();

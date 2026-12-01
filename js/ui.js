@@ -199,7 +199,10 @@
   document.addEventListener('focusin', e => { const el = tipTarget(e.target); if (el && byKeys) tipOn(el, true); }, true);
   document.addEventListener('focusout', tipOff, true);
   document.addEventListener('keydown', e => {
+    // a focus the keyboard moves (Tab, an arrow between controls) brings the hint; any other key (Enter, a figure typed) means the next
+    // focus is the planner's own, given back after it draws the page again, and brings none
     if (e.key === 'Tab' || (e.key.startsWith('Arrow') && !e.target.matches('input, textarea, select'))) byKeys = true;
+    else if (e.key !== 'Shift' && !e.key.startsWith('Arrow')) byKeys = false;
     // any other key takes it away: one typed into a box, Escape, or a key that opens something over it (Find's Ctrl+K and "/")
     if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
   }, true);
