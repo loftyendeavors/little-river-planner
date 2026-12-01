@@ -80,6 +80,15 @@ PAGE = [
  ("“Remove planting” in the menu does nothing", CD, "        ['remove', 'Remove planting', () => App.removePlantings([p.id]), null, 'bad']]", "        ['remove', 'Remove planting', () => {}, null, 'bad']]"),
  ("To place's line under the switch is the old one", SR, "'Not in a bed yet, so not in the forecast, seed or sowing lists.'", "'Until it is placed it is not in the forecast, and takes no seed.'"),
  ("the line at the library's foot is the old one", PN, "'Drag one onto a bed or a row. It keeps its date.'", "'Click one to see where it is free, or drag it onto a bed. It keeps its date.'"),
+ # a later step recorded from the card closes a sowing never recorded: said before and after, offered on the card (js/sowview.js closesSowings)
+ ("the card: its calendar says nothing of the sowing a step will close", CD, "    if (closes && closes.n) out.push(h('p', closes.ahead));\n", ""),
+ ("the card: its answer leaves out the sowing the step closed", CD, "${sown.text ? ` · ${sown.text}` : ''}", "${''}"),
+ ("the card: its answer offers no Take seed off stock", CD, "the plan of record' : ''}`, sown.actions);", "the plan of record' : ''}`, { label: 'Undo', run: App.undo });"),
+ ("the card: its answer keeps its first button only", CD, "said.actions.map((run, i) =>", "said.actions.slice(0, 1).map((run, i) =>"),
+ ("the card: an answer with two buttons leaves the card for the page's toast", UI, "    if (answerTo && answerTo(message, actions)) return;", "    if (answerTo && actions.length <= 1 && answerTo(message, actions)) return;"),
+ ("the card: the seed comes off by itself, unpressed", SV, "after: () => { const closed = closedNow(quiet); return {", "after: () => { const closed = closedNow(quiet); if (closed.length) takeSeed(closed, sowOn); return {"),
+ ("the card: the offer records the sowing on the step's day, not the day it was planned", SV, "out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true }", "out.set(id, step ? { kind: s.kind, date: step, early: true }"),
+ ("the card: the newest lot is drawn first", "js/seedlib.js", "(a.year || 9999) - (b.year || 9999)", "(b.year || 0) - (a.year || 0)"),
 ]
 PAGE += [
  ("#130: Edit layout's boxes stay out of the card", CD, "layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();", "layout ? null : held();"),

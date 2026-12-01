@@ -231,7 +231,7 @@
 
   "start-plan": 23,
 
-  "step5a": 65,
+  "step5a": 73,
 
   "step5b": 63,
 
@@ -247,9 +247,9 @@
 
   "tlpick": 19,
 
-  "today-first": 97,
+  "today-first": 117,
 
-  "trycard": 95,
+  "trycard": 104,
 
   "typed-dates": 16,
 
@@ -329,7 +329,7 @@
 
   "step3b-site": 67,
 
-  "step5a-site": 65,
+  "step5a-site": 73,
 
   "wide-site": 28
 
@@ -386,7 +386,7 @@
 
   "tour": 4,
 
-  "trycard-site": 95,
+  "trycard-site": 104,
 
   "typed-dates-site": 16,
 
@@ -422,13 +422,13 @@
 
   "step3b-site @1480 dark": 67,
 
-  "step5a-site @1480": 65,
+  "step5a-site @1480": 73,
 
   "step5b-site @1480": 63,
 
   "successions-site": 53,
 
-  "trycard-site": 95
+  "trycard-site": 104
 
  },
  "site5": {
@@ -445,7 +445,7 @@
 
   "step3b-site dark": 67,
 
-  "step5a-site dark": 65,
+  "step5a-site dark": 73,
 
   "step5b-site dark": 63,
 
@@ -455,7 +455,7 @@
 
   "tasks2-site @3440": 88,
 
-  "trycard-site @3440": 95
+  "trycard-site @3440": 104
 
  },
  "site6": {
@@ -476,7 +476,7 @@
 
   "look-site @3440": 33,
 
-  "today-first-site @1707": 97
+  "today-first-site @1707": 117
 
  },
  "site7": {

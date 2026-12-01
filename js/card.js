@@ -113,7 +113,7 @@
     if (mine && !change) {
       el.dataset.state = 'said';
       // its buttons: the first (Undo) and, where the answer offers more (Take seed off stock, js/sowview.js), each after it
-      add(el, h('span', said.text), said.actions.map((run, i) => h('button.btn.small', { type: 'button', dataset: { hook: i ? 'card-said-action' : 'card-undo' }, onclick: () => { said = null; run.run(); } }, run.label)));
+      add(el, h('span', said.text), said.actions.map((run, i) => h('button.btn.small', { type: 'button', dataset: i ? { hook: 'card-said-action' } : { hook: 'card-undo' }, onclick: () => { said = null; run.run(); } }, run.label)));
     } else if (change) {
       el.dataset.state = last.kind;
       if (last.kind === 'saved') add(el, h('b', 'Saved'), h('span', ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo() }, 'Undo') : null);

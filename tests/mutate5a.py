@@ -97,6 +97,13 @@ PAGE = [
  ("on a phone the calendar is a small box, not a sheet", "css/app.css", "body.phone .tk-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto;", "body.phone .tk-pop { right: 0; bottom: 0;"),
  ("on a phone both lists are shown at once", "css/app.css", "body.phone .tk-list.off { display: none; }", "body.phone .tk-list.off { display: block; }"),
  ("on a phone the week's arrows are too small for a thumb", "css/app.css", "body.phone .tk-step button { width: var(--control-phone); height: var(--control-phone); }", "body.phone .tk-step button { width: 25px; height: 28px; }"),
+ # a later step recorded from the planting's own panel closes a sowing never recorded (panel_closes_sowing in the check)
+ ("the panel: the answer leaves out the sowing it closed", "js/panels.js", "${said.text ? ` · ${said.text}` : ''}${done.moved.length", "${''}${done.moved.length"),
+ ("the panel: the answer offers no Take seed off stock", "js/panels.js", "the plan of record' : ''}`, said.actions);", "the plan of record' : ''}`, { label: 'Undo', run: App.undo });"),
+ ("the panel: the seed comes off by itself, unpressed", "js/sowview.js", "after: () => { const closed = closedNow(quiet); return {", "after: () => { const closed = closedNow(quiet); if (closed.length) takeSeed(closed, sowOn); return {"),
+ ("the panel: the offer records the sowing on the step's day, not the day it was planned", "js/sowview.js", "out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true }", "out.set(id, step ? { kind: s.kind, date: step, early: true }"),
+ ("the panel: the newest lot is drawn first", "js/seedlib.js", "(a.year || 9999) - (b.year || 9999)", "(b.year || 0) - (a.year || 0)"),
+ ("the panel: the offer is offered again in its own answer", "js/sowview.js", "done.failed[0].why}` : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });\n  }", "done.failed[0].why}` : ''].filter(Boolean).join(' · '), answerActions(ids, sowOn));\n  }"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE
