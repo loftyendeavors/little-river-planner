@@ -163,5 +163,50 @@
     return btn;
   }
 
+  /* A control's title, said by the planner's own hint (the card of "?", smaller) in place of the browser's slow box: a quarter second
+   * after the pointer comes to rest on it, and at once when the keyboard brings it focus. The title is taken off while the hint
+   * stands, so the browser's own never shows, and put back after, so that "?" can still list what each control does. On the Map,
+   * the Timeline, the Forecast and the Assumptions; a bar of the Timeline has a hint of its own (js/card.js). */
+  const TIP_IN = '#mapView, #timelineView, #harvestView, #assumeView', TIP_NOT = '.tl-bar, .hint';
+  let tip = null, tipFor = null, tipTimer = 0;
+  function tipOff() {
+    clearTimeout(tipTimer);
+    if (tip) { tip.remove(); tip = null; }
+    if (tipFor) { if (tipFor.lrfTip && !tipFor.hasAttribute('title')) tipFor.setAttribute('title', tipFor.lrfTip); tipFor.lrfTip = null; tipFor = null; }
+  }
+  function tipOn(el, soon) {
+    if (el === tipFor) return;
+    tipOff();
+    const text = el.getAttribute('title');
+    if (!text) return;
+    tipFor = el; el.lrfTip = text; el.removeAttribute('title');
+    tipTimer = setTimeout(() => {
+      if (tipFor !== el || !el.isConnected) return;
+      tip = h('div.hint.tip', { role: 'tooltip', dataset: { hook: 'tip' } }, text);
+      document.body.append(tip);
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, ht = tip.offsetHeight;
+      tip.style.left = Math.round(Math.max(12, Math.min(r.left, root.innerWidth - w - 12))) + 'px';
+      tip.style.top = Math.round(r.bottom + 6 + ht > root.innerHeight - 12 ? Math.max(12, r.top - ht - 6) : r.bottom + 6) + 'px';
+    }, soon ? 0 : 250);
+  }
+  const tipTarget = t => { const el = t && t.closest ? t.closest('[title]') : null; return el && el.closest(TIP_IN) && !el.closest(TIP_NOT) ? el : null; };
+  document.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const el = tipTarget(e.target); if (el) tipOn(el); else if (tipFor && !tipFor.contains(e.target)) tipOff(); }, true);
+  document.addEventListener('pointerout', e => { if (tipFor && !(e.relatedTarget && tipFor.contains(e.relatedTarget))) tipOff(); }, true);
+  // on focus only when the keyboard brought it (a press into a box is focus-visible too, and the hint stood over the rows below while
+  // he typed); and gone at the first key
+  let byKeys = false;
+  document.addEventListener('pointerdown', () => { byKeys = false; tipOff(); }, true);
+  document.addEventListener('focusin', e => { const el = tipTarget(e.target); if (el && byKeys) tipOn(el, true); }, true);
+  document.addEventListener('focusout', tipOff, true);
+  document.addEventListener('keydown', e => {
+    // a focus the keyboard moves (Tab, an arrow between controls) brings the hint; any other key (Enter, a figure typed) means the next
+    // focus is the planner's own, given back after it draws the page again, and brings none
+    if (e.key === 'Tab' || (e.key.startsWith('Arrow') && !e.target.matches('input, textarea, select'))) byKeys = true;
+    // an arrow in a box or a drop-down changes its value, and the page drawn again gives the focus back: that brings none either
+    else if (e.key !== 'Shift' && (!e.key.startsWith('Arrow') || e.target.matches('input, textarea, select'))) byKeys = false;
+    // any other key takes it away: one typed into a box, Escape, or a key that opens something over it (Find's Ctrl+K and "/")
+    if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
+  }, true);
+
   root.LRFUI = { h, s, clear, add, day, dayLong, plainDays, span, num, feet, dateTyped, isoWeek, inkOn, toast, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
 })(window);
