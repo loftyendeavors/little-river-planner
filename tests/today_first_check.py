@@ -323,6 +323,30 @@ def run(pw):
     mp.screenshot(path=str(shots / f"mar10-{WIDTH}.png"))
     browser.close()
 
+    # ── a phone on a day with late work in one list only, the other on screen: the head's late figure goes to the list that has it ──
+    b0, p0 = open_page(pw, 390, 844, phone=True)
+    one = js(p0, """const all = V.tasks(); for (let k = plus(now, -1); k >= now.slice(0, 4) + '-01-01'; k = plus(k, -1)) { const n = h => all.filter(t => t.half === h && open(t) && t.due < k && !t.before).length, a = n('nursery'), b = n('field');
+        if ((a > 0) !== (b > 0)) return { day: k, with: a ? 'nursery' : 'field', without: a ? 'field' : 'nursery' }; } return null;""")
+    b0.close()
+    check("the plan has a day, before the pretended one, with late work in one list and none in the other, for the check", one)
+    if one:
+        b1, p1 = open_page(pw, 390, 844, phone=True, when=(int(one["day"][5:7]) - 1, int(one["day"][8:10])))
+        p1.locator(f'#tkTabs [data-half="{one["without"]}"]').click(); p1.wait_for_timeout(500)
+        if p1.locator('[data-hook="tasks-range-late"]').count(): p1.locator('[data-hook="tasks-range-late"]').first.click(); p1.wait_for_timeout(900)
+        sw = js(p1, """const t = hooks('tasks-tab').find(x => x.getAttribute('aria-selected') === 'true'), b = lateLine(arg.with), r = b ? b.getBoundingClientRect() : null;
+          return { day: now, tab: t ? t.dataset.half : null, open: b ? b.getAttribute('aria-expanded') : null, shown: b ? getComputedStyle(b.closest('.tk-list')).display !== 'none' : false, top: r ? Math.round(r.top) : null, bottom: r ? Math.round(r.bottom) : null, H: innerHeight, stale: V.tasks().filter(t => t.half === arg.without && open(t) && t.due < now).length };""", one)
+        check(f"on a phone, with the list without late work on screen, the head's late figure goes to the list that has it: its tab chosen, its Late line open and in view", sw["day"] == one["day"] and sw["tab"] == one["with"] and sw["open"] == "true" and sw["shown"] and sw["top"] is not None and 0 <= sw["top"] and sw["bottom"] <= sw["H"] and sw["stale"] == 0, {**sw, **one})
+        p1.screenshot(path=str(shots / "phone-late-other-list.png"))
+        # and again, with that Late line left open: back on the list without late work, the press still goes to the other
+        p1.locator(f'#tkTabs [data-half="{one["without"]}"]').click(); p1.wait_for_timeout(500)
+        back = js(p1, "const t = hooks('tasks-tab').find(x => x.getAttribute('aria-selected') === 'true'); return t ? t.dataset.half : null;")
+        if p1.locator('[data-hook="tasks-range-late"]').count(): p1.locator('[data-hook="tasks-range-late"]').first.click(); p1.wait_for_timeout(900)
+        sw2 = js(p1, """const t = hooks('tasks-tab').find(x => x.getAttribute('aria-selected') === 'true'), b = lateLine(arg.with), r = b ? b.getBoundingClientRect() : null;
+          return { tab: t ? t.dataset.half : null, open: b ? b.getAttribute('aria-expanded') : null, shown: b ? getComputedStyle(b.closest('.tk-list')).display !== 'none' : false, top: r ? Math.round(r.top) : null, bottom: r ? Math.round(r.bottom) : null, H: innerHeight };""", one)
+        check("on a phone, back on the list without late work with the other's Late line left open, the head's late figure goes there again: its tab chosen, its Late line in view",
+              back == one["without"] and sw2["tab"] == one["with"] and sw2["open"] == "true" and sw2["shown"] and sw2["top"] is not None and 0 <= sw2["top"] and sw2["bottom"] <= sw2["H"], {"back": back, **sw2, **one})
+        b1.close()
+
     # ── phones: 375 × 667 and 390 × 844 ──
     for (pw_w, pw_h, rows_wanted) in ((375, 667, 1), (390, 844, 2)):
         browser, pp = open_page(pw, pw_w, pw_h, phone=True)
@@ -352,6 +376,14 @@ def run(pw):
             check(f"on a {tag} phone, {half} ({ph['jobs']} jobs today): the title, the week, Today and its first {'row' if rows_wanted == 1 else 'two rows'} are on the first screen; every figure of Trays to fill and of the Late line is whole on one line (squeezed too), the label first, the sizes after a break, the Late line one line with no trays",
                   ph["phone"] and ph["today"] is not None and len(ph["rows"]) == rows_wanted and max([ph["title"], ph["week"], ph["today"], *ph["rows"]]) <= ph["H"] and ph["label"] <= 1 and ph["flows"], ph)
             pp.screenshot(path=str(shots / f"phone-{pw_w}-{half}.png"))
+        # Record harvest keeps its whole box where the head's late figure (44 high) reaches under it, and the figure lies over no other control
+        js(pp, "$('swWrap').parentElement.scrollTop = 0; return null;")
+        ov = js(pp, """const a = hook('task-pick').getBoundingClientRect(), b = hook('tasks-range-late').getBoundingClientRect(), m = $('tkMode').getBoundingClientRect();
+          const x0 = Math.ceil(Math.max(a.left, b.left)), x1 = Math.floor(Math.min(a.right, b.right)), y0 = Math.ceil(Math.max(a.top, b.top)), y1 = Math.floor(Math.min(a.bottom, b.bottom)); let pts = 0, pick = 0;
+          const rr = parseFloat(getComputedStyle(hook('task-pick')).borderTopLeftRadius) || 0, inPick = (x, y) => { const cx = Math.min(Math.max(x, a.left + rr), a.right - rr), cy = Math.min(Math.max(y, a.top + rr), a.bottom - rr); return (x - cx) ** 2 + (y - cy) ** 2 <= rr * rr; };   // inside its rounded corners
+          for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) { if (!inPick(x + 0.5, y + 0.5)) continue; pts++; const e = document.elementFromPoint(x + 0.5, y + 0.5); if (e && e.closest('[data-hook="task-pick"]')) pick++; }
+          const meets = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom; return { pts, pick, mode: meets(b, m) };""")
+        check(f"on a {tag} phone, every point Record harvest shares with the head's late figure presses Record harvest, and the figure lies over no other control", ov["pick"] == ov["pts"] and not ov["mode"], ov)
         if pw_w == 390:
             js(pp, "$('swWrap').parentElement.scrollTop = 0; return null;")
             hb = js(pp, "const b = hook('tasks-range-late'); return b ? Math.round(b.getBoundingClientRect().height) : 0;")

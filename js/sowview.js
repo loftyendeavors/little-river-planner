@@ -841,7 +841,7 @@
       h('div.tk-top',
         h('h2', { id: 'wkTitle' }, title),
         h('span.tk-range', { id: 'tkRange' }, k ? [h('button.tk-date', { type: 'button', id: 'tkDate', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal' } }, `${near ? FULL[dated.getDay()] + ', ' : ''}${MONTH[dated.getMonth()]} ${dated.getDate()}${dated.getFullYear() === d(now).getFullYear() ? '' : ', ' + dated.getFullYear()}`, CARET()), ' · '] : null, count),
-        h('button.btn', {type:'button',dataset:{hook:'task-pick'},onclick:harvestSheet}, 'Record harvest…'),
+        h('button.btn.tk-pick', {type:'button',dataset:{hook:'task-pick'},onclick:harvestSheet}, 'Record harvest…'),
         framed || phone ? null : h('button.tk-quiet', { type: 'button', id: 'wkPrint', title: 'The week as a sheet to carry: a box for each task and a place for the day it was done', dataset: { act: 'print' } }, 'Print the week'),
         h('button.tk-dots', { type: 'button', id: 'tkMore', 'aria-label': 'More', 'aria-haspopup': 'dialog', title: 'This season’s records', dataset: { act: 'more', hook: 'tasks-more' } }, '⋯')),
       h('section.tk-week', { id: 'tkBar', 'aria-label': 'The week' },
@@ -916,9 +916,13 @@
   }
   /** The head's late figure: on a phone it opens Late in the list on screen; elsewhere in each list that has any, the first brought into view. */
   function jumpAll() {
-    const now = App.today(), halves = isPhone() ? [ui.tab] : GROUPS.map(g => g[0]).filter(id => onScreen(id).open.some(t => t.due < now));
+    const now = App.today(), withLate = GROUPS.map(g => g[0]).filter(id => onScreen(id).open.some(t => t.due < now));
+    // on a phone: the list on screen when it holds late work; otherwise the first that does, gone to as its tab's press goes there
+    let halves = withLate;
+    let moved = false;
+    if (isPhone()) { const id = withLate.includes(ui.tab) ? ui.tab : withLate[0]; if (id && id !== ui.tab) { ui.tab = id; ui.scope = id; keepPrefs(); moved = true; } halves = id ? [id] : []; }
     if (!halves.length) return;
-    let drawn = false;
+    let drawn = moved;   // the list gone to is drawn even when its Late line was left open: a press that changes the list on screen always shows it
     for (const id of halves) if (!ui.shown[id + ':late']) { ui.shown[id + ':late'] = true; drawn = true; }
     if (drawn) { lateArrive = null; ui.busy = false; render(); }
     const line = document.querySelector(`#swWrap .tk-late[data-half="${halves[0]}"]`);

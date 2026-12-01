@@ -88,8 +88,11 @@ PAGE = [
  ("today's cell, done, repeats the number of the day it was done on", SV, "dn ? (today ? '✓' : `✓ ${num(dn)}`) : ''", "dn ? `✓ ${num(dn)}` : ''"),
  ("Today's heading says its trays again while Late is folded", SV, "group('Today', '', due, stock, now, true, !ui.shown[id + ':late'])", "group('Today', '', due, stock, now, true, false)"),
  ("the head's late figure does nothing when pressed", SV, "    else if (act === 'jumpall') jumpAll();\n", ""),
- ("the head's late figure opens every list on a phone", SV, "halves = isPhone() ? [ui.tab] : GROUPS", "halves = false ? [ui.tab] : GROUPS"),
+ ("the head's late figure opens every list on a phone", SV, "halves = id ? [id] : []; }", "halves = withLate; }"),
  ("on a phone the head's late figure is low", CSS, "body.phone .tk-range-late { min-height: var(--control-phone);", "body.phone .tk-range-late { min-height: 0;"),
+ ("on a phone the head's late figure stays on a list with no late work", SV, "const id = withLate.includes(ui.tab) ? ui.tab : withLate[0];", "const id = ui.tab;"),
+ ("on a phone the head's late figure, pressed again from the other list, leaves that list on screen", SV, "let drawn = moved;", "let drawn = false;"),
+ ("on a phone the late figure lies over Record harvest", CSS, "body.phone .tk-pick { position: relative; z-index: 1; }", "body.phone .tk-pick { position: static; }"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
