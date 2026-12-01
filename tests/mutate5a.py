@@ -71,7 +71,7 @@ NODE = [
 ]
 PAGE = [
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? 'nothing moves' : pairs.length === 1", "${true ? 'nothing moves' : pairs.length === 1"),
- ("a late job recorded from the calendar pushes nothing", "js/sowview.js", "const done = App.recordWork(items, { date, follow: true });\n    if (!done) return false;\n    const moved = movedText(before, t.id === 'plant' || t.id === 'direct');\n    UI.toast([`${cap(", "const done = App.recordWork(items, { date, follow: false });\n    if (!done) return false;\n    const moved = movedText(before, t.id === 'plant' || t.id === 'direct');\n    UI.toast([`${cap("),
+ ("a late job recorded from the calendar pushes nothing", "js/sowview.js", "const done = App.recordWork(items, { date, follow: true });\n    if (!done) return false;\n", "const done = App.recordWork(items, { date, follow: false });\n    if (!done) return false;\n"),
  ("the plan of record is taken every time", "js/app.js", "const same = options.why ? kept.find(s => s.why === options.why) : null;", "const same = null;"),
  ("the plan of record is never taken", "js/app.js", "if (done && first) { done.planOfRecord = true; keepPlanOfRecord(before); }", "if (false) { done.planOfRecord = true; keepPlanOfRecord(before); }"),
  ("the calendar offers a day after today for a record", "js/sowview.js", "hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };", "hi: mode === 'go' ? '9999-12-31' : last };"),
@@ -92,7 +92,7 @@ PAGE = [
  ("a task can be put off to a day before today", "js/sowview.js", "mode === 'delay' ? (now > first ? now : first) : mode === 'all'", "mode === 'delay' ? first : mode === 'all'"),
  ("a task done on another day stays under Completed today", "js/sowview.js", "on: l.skipped || (l.state === 'done' ? l.doneOn : null),", "on: l.skipped || (l.state === 'done' ? App.today() : null),"),
  ("an early tick is asked its day", "js/sowview.js", "    if (t.due < now) { openPop('done', t); return; }\n", "    if (t.due !== now) { openPop('done', t); return; }\n"),
- ("the message leaves out what moved", "js/sowview.js", "      ...moved, off && !moved.length ? 'nothing else moves' : '',\n      done.held", "      off && !moved.length ? 'nothing else moves' : '',\n      done.held"),
+ ("the message leaves out what moved", "js/sowview.js", "      sownText(sown), ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',\n      done.held", "      sownText(sown), off && !moved.length && !sown ? 'nothing else moves' : '',\n      done.held"),
  ("Escape leaves the calendar open", "js/sowview.js", "if (e.key === 'Escape') { if (ui.pop) closePop(); else if (ui.open)", "if (e.key === 'Escape') { if (ui.open)"),
  ("on a phone the calendar is a small box, not a sheet", "css/app.css", "body.phone .tk-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto;", "body.phone .tk-pop { right: 0; bottom: 0;"),
  ("on a phone both lists are shown at once", "css/app.css", "body.phone .tk-list.off { display: none; }", "body.phone .tk-list.off { display: block; }"),

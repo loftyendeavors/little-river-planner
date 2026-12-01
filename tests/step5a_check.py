@@ -120,12 +120,14 @@ with sync_playwright() as pw:
     after = ajs(f"""const ids = {json.dumps(pk['ids'])}, ps = ids.map(id => S.engine.planting(id)), today = A.today(), r = S.engine.calc(ps[0]);
       const line = V.jobs().find(l => l.section === 'harden' && l.members.some(m => m.p.id === ids[0])), out = V.jobs().find(l => l.section === 'plant' && l.members.some(m => m.p.id === ids[0]));
       const tr = [...document.querySelectorAll('.tk-fold-body .tk-row')].find(r => r.dataset.line === line.key), lineOpen = [...document.querySelectorAll('.tk-row:not(.done)')][0];
-      return {{ done: ps.every(p => p.done && p.done.harden === today), dates: ps.map(p => p.date), undo: S.undo.length, label: S.undo[S.undo.length - 1].label, first: E.d2s(r.first), toast: (document.querySelector('.toast') || {{}}).textContent || '', key: line.key,
+      return {{ done: ps.every(p => p.done && p.done.harden === today), dates: ps.map(p => p.date), undo: S.undo.length, label: S.undo[S.undo.length - 1].label, first: E.d2s(r.first), toast: (document.querySelector('.toast') || {{}}).textContent || '', acts: [...document.querySelectorAll('#toast [data-hook="toast-action"]')].map(b => b.textContent), key: line.key,
         state: line.state, rowState: tr && tr.dataset.state, when: tr ? tr.querySelector('.tk-when').textContent : '', struck: tr ? getComputedStyle(tr.querySelector('.tk-title')).backgroundSize : '', tall: tr ? tr.getBoundingClientRect().height : 0, openTall: lineOpen.getBoundingClientRect().height, tick: tr ? tr.querySelector('.tk-tick').getAttribute('aria-checked') : '', fold: (document.querySelector('.tk-list[data-half=nursery] .tk-fold') || {{}}).textContent || '',
         count: document.querySelector('.tk-list[data-half=nursery] .tk-count').textContent, pop: $('tkPop').hidden, outDate: out.date, outPushed: out.pushed.length, snaps: (await A.snapshots()).rows.filter(s => /^Plan of record/.test(s.name)).map(s => [s.name, s.auto, s.plantings]) }};""")
     check("one press dates the job on the real day and moves each planting as many days later, as one step", after["done"] and after["dates"] == [plus(d, late) for d in pk["dates"]] and after["undo"] == pk["undo"] + 1 and "1 task recorded" in after["label"] and after["pop"], after)
     check("the harvest follows", after["first"] == plus(pk["first"], late), after)
-    check("the toast says what was done, how late, what moved, and offers Undo", " hardened off today" in after["toast"] and f"{late} day{'s' if late != 1 else ''} late" in after["toast"] and "planting out " in after["toast"] and "first harvest " in after["toast"] and "→" in after["toast"] and after["toast"].endswith("Undo"), after["toast"])
+    check("the toast says what was done, how late, what moved, and offers Undo", " hardened off today" in after["toast"] and f"{late} day{'s' if late != 1 else ''} late" in after["toast"] and "planting out " in after["toast"] and "first harvest " in after["toast"] and "→" in after["toast"]
+          # Undo first; Take seed off stock beside it only where the step counted a sowing never recorded as done (today_first_check.py)
+          and after["acts"][:1] == ["Undo"] and after["acts"][1:] == (["Take seed off stock"] if "never recorded now count" in after["toast"] else []), {k: after[k] for k in ("toast", "acts")})
     check("the task reads as done: under “Completed today”, ticked and struck through, and its list counts it", after["state"] == "done" and after["rowState"] == "done" and after["tick"] == "true" and after["when"] == "Done" and after["struck"].startswith("100%") and "Completed today 1" in after["fold"] and after["count"].startswith("1 of "), after)
     check("a done row is no taller than a row still to do", 0 < after["tall"] <= after["openTall"] + 24, [after["tall"], after["openTall"]])
     check("planting out is listed on its new day", after["outDate"] == plus(pk["dates"][0], late) and after["outPushed"] >= 1, after)
@@ -163,7 +165,11 @@ with sync_playwright() as pw:
         js(f"V.show('{ahead['h']['date']}')"); wait(450)
         tick(ahead["h"]["key"]); wait(1100)
         e = js(f"const ps = {json.dumps(ahead['h']['ids'])}.map(id => S.engine.planting(id)); return {{ done: ps.every(p => p.done && p.done.harden === A.today()), dates: ps.map(p => p.date), pop: $('tkPop').hidden, toast: (document.querySelector('.toast') || {{}}).textContent || '' }};")
-        check("a task of a later day ticked today is recorded at once, with no question, and moves nothing", e["pop"] and e["done"] and e["dates"] == ahead["h"]["dates"] and "early" in e["toast"] and "nothing else moves" in e["toast"], e)
+        # a planting hardened off was sown: where its sowing was never recorded, the answer says that sowing now counts as done
+        # (today_first_check.py), in place of "nothing else moves", and its dates still stand
+        unsown = js(f"return {json.dumps(ahead['h']['ids'])}.filter(id => {{ const p = S.engine.planting(id), s = p && LRFSeedLib.sowing(S.engine, p); return s && !s.done && s.sown; }}).length;")
+        check("a task of a later day ticked today is recorded at once, with no question, and moves nothing", e["pop"] and e["done"] and e["dates"] == ahead["h"]["dates"] and "early" in e["toast"]
+              and ("never recorded now count" in e["toast"] and "nothing else moves" not in e["toast"] if unsown else "nothing else moves" in e["toast"]), {**e, "unsown": unsown})
         page.keyboard.press("Control+z"); wait(500)
     else: check("a task of a later day ticked today is recorded at once, with no question, and moves nothing (no such job this week)", True)
     check("the week has, after today, a job of each kind to try early: hardening off, and planting out what was hardened off", bool(ahead["h"]) and bool(ahead["pl"]), ahead)
