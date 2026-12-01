@@ -106,7 +106,7 @@ PAGE = [
  ("the question asked ahead still says nothing else moves beside them", SV, "(sown ? '' : ', and nothing else moves')", "', and nothing else moves'"),
  ("seed offer: the answer offers no Take seed off stock", SV, "closed.length ? { label: 'Take seed off stock'", "false ? { label: 'Take seed off stock'"),
  ("seed offer: the first button of the answer takes the seed, not Undo", SV, "[{ label: 'Undo', run: App.undo }, closed.length ? { label: 'Take seed off stock', run: () => takeSeed(closed, sowOn) } : null]", "[closed.length ? { label: 'Take seed off stock', run: () => takeSeed(closed, sowOn) } : null, { label: 'Undo', run: App.undo }]"),
- ("seed offer: the sowings are recorded on the day of the later step, not the day they were planned", SV, "date: step && step < planned ? step : planned", "date: step || planned"),
+ ("seed offer: the sowings are recorded on the day of the later step, not the day they were planned", SV, "out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true }", "out.set(id, step ? { kind: s.kind, date: step, early: true }"),
  ("seed offer: the answer leaves out seed not from a counted lot", SV, "+ (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : done.used", "+ '' : done.used"),
  ("calendar: a late job's day leaves out the sowings it will count as done", SV, "${sown ? ` · ${sownText(sown, true)}` : ''}`];", "${''}`];"),
  ("calendar: one day for all of them leaves out the sowings", SV, "[said.length ? said.join(' · ') : 'nothing moves', sownText(sown, true)].filter(Boolean).join(' · ')", "said.length ? said.join(' · ') : 'nothing moves'"),
