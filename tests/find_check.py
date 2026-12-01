@@ -644,10 +644,22 @@ def run_page(page):
     rows = find(page, tw["q"]) if tw else []
     check("a garden's name and a tower's number, a single letter among them (“Tower Line A 3”), list that tower alone, no other garden's",
           bool(tw) and [r["id"] for r in rows if r["group"] == "bed"] == [tw["id"]] and all(r["name"].startswith(tw["garden"] + " ") for r in rows if r["group"] == "planting"), [tw, [(r["group"], r["name"]) for r in rows][:6]])
-    qc = page.evaluate("(() => { const e = LRFApp.state.engine; const c = e.crops().find(c => /^[A-Za-z]+$/.test(c.name) && LRFApp.state.plan.plantings.some(p => p.cropId === c.id)); return c && { id: c.id, q: 'where is a ' + c.name.toLowerCase().replace(/s$/, '') }; })()")
-    asked = find(page, qc["q"]) if qc else []
-    check("a question that holds a letter some name holds (“where is a carrot”, with House A on the farm) still finds: the letter is passed over where taking it as a name finds nothing",
-          bool(qc) and page.evaluate("LRFApp.state.plan.beds.some(b => / a$/i.test(LRFApp.bedLabel(b).split(' · ')[0]))") and any(r["kind"] == "crop" and r["id"] == qc["id"] for r in asked), [qc, [(r["kind"], r["name"]) for r in asked][:4]])
+    # a crop planted in a garden whose name ends in a letter ("House A") and in another as well: "where is a <crop>" is the whole crop
+    qc = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine, ends = b => / a$/i.test(LRFApp.bedLabel(b).split(' · ')[0]);
+      for (const c of e.crops().filter(c => /^[A-Za-z]+$/.test(c.name))) { const ps = P.plantings.filter(p => p.cropId === c.id && e.bedOf(p.bedId));
+        const inA = ps.filter(p => ends(e.bedOf(p.bedId))).length; if (inA && inA < ps.length) return { id: c.id, name: c.name.toLowerCase().replace(/s$/, ''), all: ps.map(p => p.id).sort(), inA }; } return null; })()""")
+    asked, plain = [], []
+    if qc:
+        asked = find(page, "where is a " + qc["name"]); asked_ps = sorted(r["id"] for r in open_all(page, "planting") if r["group"] == "planting")
+        plain = find(page, qc["name"]); plain_ps = sorted(r["id"] for r in open_all(page, "planting") if r["group"] == "planting")
+    check("a question that holds a letter some name holds (“where is a <crop>”, with a garden named “… A” that grows it) finds the crop and every planting of it, as the crop's name alone does: the letter is part of a name only where it follows the word before it there",
+          bool(qc) and any(r["kind"] == "crop" and r["id"] == qc["id"] for r in asked) and asked_ps == plain_ps == qc["all"], qc and [qc["name"], qc["inA"], len(qc["all"]), len(asked_ps), len(plain_ps)])
+    # "bed <n>": the bed of that number before the towers of that number
+    bn = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine; for (const b of P.beds) { if (e.spaceKind(b) !== 'bed' || !e.gardenOf(b)) continue;
+      if (P.beds.some(o => e.spaceKind(o) !== 'bed' && e.gardenOf(o) && String(o.bed) === String(b.bed))) return { n: String(b.bed), beds: P.beds.filter(o => e.spaceKind(o) === 'bed' && e.gardenOf(o) && String(o.bed) === String(b.bed)).map(o => o.id) }; } return null; })()""")
+    bedrows = [r for r in find(page, "bed " + bn["n"]) if r["group"] == "bed"] if bn else []
+    check("“bed <n>”, where a bed and a tower share the number, lists the beds of that number before any tower: a thing's own kind counts for more than the word every space answers to",
+          bool(bn) and len(bedrows) >= 1 and all(r["id"] in bn["beds"] for r in bedrows[:min(len(bn["beds"]), len(bedrows))]), bn and [bn, [(r["id"], r["name"]) for r in bedrows][:5]])
     # the word still being typed starts a name or a place, never the kind of place every planting is in ("bed")
     kp = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine, words = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
       for (const c of e.crops().filter(c => /^[A-Za-z]+$/.test(c.name))) { const ps = P.plantings.filter(p => p.cropId === c.id);
@@ -725,6 +737,22 @@ def run_header(context):
     check("the header is measured in the planner's own typefaces", own["tab"] and own["brand"] and len(own["faces"]) == 3 and all(f.endswith(" loaded") for f in own["faces"]), own)
     check("with Water on and the find button in, the row of nine views fits at 1281, 1340, 1341, 1401, 1681, 1761 and 1920: its last tab in sight, the build's number not covered, the button whole beside it",
           all(widths.values()), widths)
+    # Water off, as most growers have it: eight views, their names at the size the header gives them without the button
+    page.evaluate("localStorage.removeItem('lrf.water')")
+    page.reload()
+    page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+    page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
+
+    def room(width):
+        page.set_viewport_size({"width": width, "height": 840})
+        page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
+        return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect(), fb = document.querySelector('[data-hook="find-open"]'), f = fb.getBoundingClientRect();
+          const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect(), acts = [...fb.parentElement.children].filter(x => x.getBoundingClientRect().width > 0).map(x => x.getBoundingClientRect());
+          return { tabs: tabs.length, fits: nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left && f.width === 32 && f.left >= box.right && f.right <= innerWidth,
+                   size: getComputedStyle(tabs[0]).fontSize, gap: acts.length > 1 ? Math.round(acts[1].left - acts[0].right) : -1 }; }""")
+    off = {w: room(w) for w in (1281, 1300, 1340, 1341)}
+    check("with Water off and the find button in, the row of eight views fits at 1281, 1300, 1340 and 1341 with its names at 15 and the header's buttons 8 apart, as without the button: the button costs the header nothing but its own room",
+          all(o["tabs"] == 8 and o["fits"] and o["size"] == "15px" and o["gap"] == 8 for o in off.values()), off)
     # a phone: no button, and no Find
     page.set_viewport_size({"width": 390, "height": 800})
     page.wait_for_timeout(400)

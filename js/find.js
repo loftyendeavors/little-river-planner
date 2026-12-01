@@ -19,7 +19,7 @@
   // ── words, folded: case and accents set aside; every typed word must start some word of the thing, in any order ──
   const fold = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const wordsOf = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
-  // a question typed whole still finds: these words need not match, unless a name on the farm holds them ("Tower Line A")
+  // a question typed whole still finds: these words need not match, unless they stand where a name on the farm has them ("Tower Line A")
   const PASS = ['where', 'which', 'what', 'is', 'are', 'there', 'any', 'the', 'a', 'an', 'in', 'on', 'of', 'at', 'to', 'have', 'has', 'with', 'take', 'me', 'show', 'find', 'my', 'and'];
   const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   // the kinds in the order a tie between groups is settled in; a variety stands above its plantings
@@ -35,7 +35,7 @@
   const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
     ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['days', 'yield', 'figures']]];
 
-  let index = null, names = new Set();   // [thing], and every word of a name or a place on the farm
+  let index = null, names = new Set(), pairs = new Set();   // [thing], every word of a name or a place on the farm, and each word with the one before it there
   let card = null, box = null, list = null, none = null, status = null;
   let rows = [], at = -1, from = null, recent = [], opened = new Set(), guard = null;
   const timing = { open: 0, last: 0, built: 0 };
@@ -43,7 +43,7 @@
   // ── the index ──
   /** A thing: what it is called (`what`, matched first), where it is (`where`, matched after), and what its row shows. */
   function thing(kind, id, what, where, show) {
-    return { kind, id, name: show.name || what, detail: show.detail || '', word: show.word || KINDS[ORDER[kind]][2], nameWords: [...new Set(wordsOf(what))], words: [...new Set(where.flatMap(wordsOf))], kinds: (show.kinds || []).map(fold),
+    return { kind, id, name: show.name || what, detail: show.detail || '', word: show.word || KINDS[ORDER[kind]][2], nameWords: [...new Set(wordsOf(what))], words: [...new Set(where.flatMap(wordsOf))], pairs: [what, ...where].flatMap(x => { const w = wordsOf(x); return w.slice(1).map((y, i) => w[i] + ' ' + y); }), kinds: (show.kinds || []).map(fold),
       months: show.months || null, folded: fold(what).trim(), thumb: show.thumb || null, go: show.go, rank: show.rank || 0, date: show.date || 0, span: show.span || null, owner: show.owner || '' };
   }
   /** The views as the header names them, Water only while its tab is shown; and Openings, which is a list over the Timeline. */
@@ -116,6 +116,7 @@
         owner: [p.varietyId ? 'variety ' + p.varietyId : '', 'crop ' + p.cropId].join('|') }));
     }
     names = new Set(out.flatMap(t => [...t.nameWords, ...t.words]));
+    pairs = new Set(out.flatMap(t => t.pairs));
     timing.built = performance.now() - t0;
     return out;
   }
@@ -143,27 +144,26 @@
       if (best < 2 && !alone) for (const w of t.words) { if (w === f) { best = 2; break; } if (!whole && w.startsWith(f)) best = Math.max(best, 1); }
       if (!best && t.months && f.length >= 3) for (const m of t.months) if (m.startsWith(f)) { best = 1; break; }
       // what kind of place it is ("bed", "tower"): a whole word only, never the start of the word still being typed ("Amber B")
-      if (!best && t.kinds.includes(f)) best = 2;
+      if (!best && t.kinds.includes(f)) best = t.kinds[0] === f ? 2 : 1;
     }
     return best;
   }
-  /** A question word ("where", "is", "a") is part of the question unless a name on the farm holds it ("Tower Line A"). Then the
-   *  words are tried with it as part of a name first; where that finds nothing it is passed over as well: Find never says nothing
-   *  matches where leaving the question words out would find something (review of #128). */
+  /** A question word ("where", "is", "a") is part of the question, and need not match. It is part of a name only where it stands,
+   *  as typed, straight after the word it follows in a name on the farm ("Tower Line A 3", "house a"): then it must match as any
+   *  other word. So "where is a tomato" lists every tomato, not only House A's (review 3 of #128). */
   function match(query, things) {
     const words = wordsOf(query);
     if (!words.length) return [];
-    const loose = words.filter(w => PASS.includes(w) && !names.has(w)), held = words.filter(w => PASS.includes(w) && names.has(w));
-    const first = matchWith(query, words, things, loose);
-    return first.length || !held.length ? first : matchWith(query, words, things, [...loose, ...held]);
+    const loose = words.map((w, i) => PASS.includes(w) && !(names.has(w) && i > 0 && pairs.has(words[i - 1] + ' ' + w)));
+    return matchWith(query, words, things, loose);
   }
   function matchWith(query, words, things, loose) {
-    const alone = words.length === 1 && words[0].length === 1, must = words.length > loose.length ? words.filter(w => !loose.includes(w)) : words;
+    const alone = words.length === 1 && words[0].length === 1, all = loose.every(Boolean);   // only question words typed: each must match
     const whole = fold(query).trim(), out = [];
     for (const t of things) {
       let s = 0, named = true;
       for (const [i, w] of words.entries()) {
-        const x = score(t, w, alone, i === words.length - 1), needed = must.includes(w);
+        const x = score(t, w, alone, i === words.length - 1), needed = all || !loose[i];
         if (!x && needed) { s = -1; break; }
         if (needed && x < 3) named = false;
         s += x;
