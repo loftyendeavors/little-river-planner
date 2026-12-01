@@ -43,7 +43,8 @@ PAGE = [
  ("bringing a row into view moves the date across too", TL, "    scroll.scrollTop += box.top - top - Math.max(0, (bottom - top - box.height) / 3);", "    scroll.scrollTop += box.top - top - Math.max(0, (bottom - top - box.height) / 3); scroll.scrollLeft += 48;"),
  ("a planting picked is not ringed", TL, "return { row: null, bar: sel.id, bed: p ? p.bedId : null }; }", "return { row: null, bar: null, bed: p ? p.bedId : null }; }"),
  ("the opening's way back says Everything in again", AH, "h('span', { 'aria-hidden': 'true' }, '‹'), App.bedLabel(o.bed)),", "`Everything in ${App.bedLabel(o.bed)}`),"),
- ("the opening's way back is not first in its head", AH, "      h('header.insp-head', h('button.link.insp-back',", "      h('header.insp-head', h('p.eyebrow', 'Opening'), h('button.link.insp-back',"),
+ # with the card on, the opening stands in the card, whose head is made by js/card.js from the panel's (#130): it is there that the way back is put first
+ ("the opening's way back is not first in its head", CD, "    top.prepend(...back);", "    top.append(...back);"),
  ("the way back from the bed's card goes to the bed in the side panel", AH, "onclick: () => (sel.fromBedSeason && root.LRFCard ? root.LRFCard.backToBed(o.bed.id) : App.select({ type: 'bed', id: o.bed.id })) }", "onclick: () => App.select({ type: 'bed', id: o.bed.id, fromBedSeason: true }) }"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

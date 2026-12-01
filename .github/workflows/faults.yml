@@ -34,7 +34,7 @@ jobs:
           # minutes: 12 faults to a piece where a fault takes about a minute, fewer where the script's own head says it takes
           # longer or where the check is run whole for every fault. Each piece also runs its check once with no fault in it.
           FAST = ('node', 'worker')
-          PIECE = {'f018': 8, 'step2a': 8, 'step3a': 8, 'step3b': 8, 'step5a': 4, 'step5b': 5, 'sup': 8, 'sync': 2, 'season': 8, 'map': 6}
+          PIECE = {'f018': 8, 'step2a': 8, 'step3a': 8, 'step3b': 8, 'step5a': 4, 'step5b': 5, 'sup': 8, 'sync': 2, 'season': 8, 'map': 6, 'trycard': 8}
           want = (os.environ.get('SETS') or 'all').replace(',', ' ').split()
           sets, jobs = [], []
           for line in open('list.txt', encoding='utf-8'):

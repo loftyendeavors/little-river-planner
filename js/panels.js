@@ -257,6 +257,63 @@
     host.append(section);
   }
   let cleanupOpen = false;
+  /** What waits under To settle, one thing at a time and in the list's own order, for the card's walk (js/card.js): the sentence
+   *  the list says, the beds it is about, the day and the planting the list shows it on, and the mends the list offers, which
+   *  take the same steps. */
+  function settleItems(eng = App.state.engine) {
+    const todo = cleanupOf(eng);
+    if (!todo.count) return [];
+    const run = (label, ops) => { if (App.commit(label, ops)) toast(label, { label: 'Undo', run: App.undo }); };
+    const items = [];
+    for (const list of longSets(todo).values()) {
+      const { r, want, cap } = list[0], garden = eng.gardenOf(r.b) || {}, unit = eng.capUnit(r.b), n = list.length;
+      const mates = App.state.plan.beds.filter(b => b.gardenId === r.b.gardenId && b.active !== false && eng.isSoilBed(b)), uniform = eng.isSoilBed(r.b) && mates.every(b => eng.capOf(b) === cap);
+      items.push({ beds: [...new Set(list.map(x => x.r.b.id))], bed: r.b, date: r.field, planting: list[0].p.id, says: tooLong(eng, list), mends: [
+        { label: `Make ${n === 1 ? 'it' : 'them'} ${num(cap, 1)} ${unit}`, detail: unit === 'ft' ? 'Plant counts follow the shorter length' : '', run: () => run(`Fit ${n} planting${n === 1 ? '' : 's'} to ${n === 1 ? 'its bed' : 'their beds'}`, Rails.trimOps(eng, list)) },
+        uniform && root.LRFMapEdit ? { label: `Set ${mates.length === 1 ? 'this bed' : 'these beds'} to ${num(want, 1)} ft in Edit layout…`, detail: `${mates.length === 1 ? 'The bed' : `All ${mates.length} beds`} in ${garden.name}, picked there with the length ready. Nothing changes until you set it.`, opens: true,
+          run: () => root.LRFMapEdit.open({ bedIds: mates.map(b => b.id), propose: { l: want, why: `${num(want, 1)} ft is what is planted in ${mates.length === 1 ? 'it' : 'them'}` } }) } : null].filter(Boolean) });
+    }
+    for (const g of todo.groups) {
+      const late = App.cropLabel(g.late), early = names(g.early.map(o => App.cropLabel(o.p))), until = Math.max(...g.early.map(o => +o.through));
+      items.push({ beds: [g.bed.id], bed: g.bed, date: g.from, planting: g.late.id,
+        says: Number.isFinite(until) ? `${late} goes in ${day(g.r.field)}, ${g.days} day${g.days === 1 ? '' : 's'} before the ground is clear of ${early} (${day(E.addDays(new Date(until), 1))}).` : `${late} goes in ${day(g.r.field)} on ground that ${early} never leaves.`,
+        mends: g.options.map(o => o.id === 'later' ? { label: `Plant ${late} ${day(o.date)}`, detail: `${o.days} day${o.days === 1 ? '' : 's'} later${o.also.length ? ` · also moves ${names(o.also.map(x => App.cropLabel(x.p)))} to ${day(o.also[0].date)}` : ''}`, run: () => run(`Plant ${late} ${day(o.date)}`, o.ops) }
+          : o.id === 'sooner' ? { label: `Last ${early} harvest ${day(o.date)}`, detail: `${o.days} fewer harvest day${o.days === 1 ? '' : 's'} · turnover days kept`, run: () => run(`End ${early} harvest ${day(o.date)}`, o.ops) }
+            : { label: `No gap before ${late}`, detail: `${o.days ? `${early} ends ${day(o.date)}, ${o.days} harvest day${o.days === 1 ? '' : 's'} less` : `${early} harvest unchanged`} · skips the ${o.gap}-day turnover`, run: () => run(`No turnover gap before ${late}`, o.ops) }) });
+    }
+    return items;
+  }
+  /** "Several varieties in this bed…" and the box it opens, for a caller that draws itself again with `again` (the card). */
+  function severalPart(eng, p, r, again) {
+    const varieties = eng.varietiesOf(p.cropId);
+    if (!eng.isSoilBed(r.b) || varieties.length < 2) return null;
+    if (several && several.id !== p.id) several = null;
+    if (several) return severalBox(eng, p, r, varieties, again);
+    return h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'card-several' }, title: 'Grow several varieties in this bed: each becomes a planting of its own beside this one, and the bed is shared equally',
+      onclick: () => { several = { id: p.id, picked: new Set(), by: 'length' }; again(); } }, 'Several varieties in this bed…');
+  }
+  /** With the card tried, the newer plan that came with this copy and the pictures missing are rows of Loose ends, each opening a
+   *  sheet that says what the panel's notice says, with its buttons (DESIGN.md, rule 4): never a notice in a panel. */
+  function noticeRows() {
+    const rows = [], newer = h('div'), photos = h('div');
+    renderNewer(newer); renderPhotos(photos);
+    if (App.state.newer && newer.firstChild) {
+      const use = newer.querySelector('.btn.primary'), says = newer.querySelector('.help').textContent;
+      rows.push({ key: 'newer', kind: 'needs', name: 'A newer plan came with this copy', detail: says, word: '1', n: 1, open: async () => {
+        const keep = h('button.btn.small', { type: 'button', dataset: { hook: 'newer-keep' }, onclick: ev => { App.keepMine(); laterSettle(); ev.target.closest('dialog').dispatchEvent(new Event('cancel')); } }, 'Keep this one');
+        const ok = await UI.confirm({ title: 'A newer plan came with this copy', body: says, confirmLabel: use.textContent, danger: true,
+          detail: h('p.help', 'Using it replaces the plan open here: anything changed here since the older plan was loaded (stock counts, recorded sowings, plantings moved) is lost. Use Backup first if you want a copy. Or ', keep) });
+        if (ok) App.useBundled();
+      } });
+    }
+    if (photos.firstChild) {
+      const list = photos.querySelector('ul.how'), lines = list.children.length, says = photos.querySelector('p.help').textContent;
+      rows.push({ key: 'photos', kind: 'minute', name: 'Pictures missing', detail: [...list.querySelectorAll('b')].map(b => b.textContent).join(', '), word: num(lines), n: lines, open: async () => {
+        if (await UI.confirm({ title: 'Pictures missing', body: says, confirmLabel: 'Add photos…', detail: list })) $('photosFile').click();
+      } });
+    }
+    return rows;
+  }
 
   const inGround = () => { const eng = App.state.engine, spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b)); return `${spaces.filter(b => eng.cropsAt(b.id, App.state.date).length).length} of ${spaces.length}`; };
   function renderOverview(host) {
@@ -495,15 +552,15 @@
    * A batch of live trays. Its trays, days and dates belong to the weekly demand it was made from, so it is shown, not edited:
    * what can be said here is what was sown (the variety, and the day it happened).
    */
-  function renderTrayBatch(host, p, r) {
+  function renderTrayBatch(host, p, r, again = render) {
     const eng = App.state.engine, T = root.LRFTrays, c = r.c, color = eng.cropColor(c), name = T.short(c.name);
     const plan = p.liveTray ? (App.state.plan.liveTrayPlans || []).find(x => x.id === p.liveTray.planId) : null, row = plan ? plan.rows.find(x => x.id === p.liveTray.rowId) : null;
     const v = eng.variety(p.varietyId), price = eng.priceOf(p, c, v), sown = !!(p.done && p.done.sow);
     const mates = plan && row ? App.state.plan.plantings.filter(q => q.liveTray && q.liveTray.planId === plan.id && q.liveTray.rowId === row.id).length : 1;
     const varieties = eng.varietiesOf(p.cropId), variety = h('select', { id: 'fVariety', onchange: async e => {
       const id = e.target.value || null, label = id ? eng.variety(id).name : 'No variety';
-      if (plan && row) { const done = await App.saveTrays(`${label} for ${name}`, { ...plan, rows: plan.rows.map(x => x.id === row.id ? { ...x, varietyId: id } : x) }); if (done && !done.unchanged) toast(`${label} for every ${name} batch not yet sown`, { label: 'Undo', run: App.undo }); else render(); }
-      else if (!App.updatePlanting(p.id, { varietyId: id, variety: null }, 'Change variety')) render();
+      if (plan && row) { const done = await App.saveTrays(`${label} for ${name}`, { ...plan, rows: plan.rows.map(x => x.id === row.id ? { ...x, varietyId: id } : x) }); if (done && !done.unchanged) toast(`${label} for every ${name} batch not yet sown`, { label: 'Undo', run: App.undo }); else again(); }
+      else if (!App.updatePlanting(p.id, { varietyId: id, variety: null }, 'Change variety')) again();
     } }, h('option', { value: '' }, 'No variety chosen'));
     if (v && !varieties.includes(v)) variety.append(h('option', { value: v.id, selected: true }, `${v.name} (retired)`));
     for (const x of varieties) variety.append(h('option', { value: x.id, selected: x.id === p.varietyId }, x.name));
@@ -597,13 +654,13 @@
   // Under Variety, "Several varieties…" opens the crop's varieties to tick. Each one ticked becomes a planting of its own
   // beside this one, same date and same choices, and the bed is shared in equal parts. What that comes to is said first.
   let several = null;   // { id: the planting, picked: Set of variety ids, by: 'length' | 'rows' }
-  function severalBox(eng, p, r, varieties) {
+  function severalBox(eng, p, r, varieties, again = render) {
     const mates = Rails.mates(eng, p), inBed = new Set(mates.filter(x => x.p.cropId === p.cropId).map(x => x.p.varietyId || '')), by = several.by;
     // The panel is drawn afresh at every tick. The list of varieties scrolls inside it, and a list drawn afresh starts at its
     // top: so where it stood is read first and given back, and the box that was ticked keeps the keyboard.
     const redraw = () => {
       const was = $('mixPickList'), at = was ? was.scrollTop : 0, on = document.activeElement && was && was.contains(document.activeElement) ? document.activeElement.dataset.variety : null;
-      render();
+      again();
       const now = $('mixPickList');
       if (!now) return;
       now.scrollTop = at;
@@ -625,8 +682,8 @@
       h('div.mix-pick-list', { id: 'mixPickList' }, varieties.map(row)),
       r.rows >= 2 && r.rows <= 12 ? h('div.seg', { id: 'mixBy', role: 'group', 'aria-label': 'How the bed is shared' }, seg('length', 'Along the bed'), seg('rows', 'By rows')) : null,
       h('p.mix-pick-says' + (plan && plan.no ? '.bad' : ''), { id: 'mixSays' }, says),
-      h('div.mix-pick-acts', h('button.btn.primary', { type: 'button', id: 'mixDivide', disabled: !plan || !!plan.no, onclick: () => { const added = App.addVarieties(p.id, picked, by); if (added) several = null; render(); } }, 'Divide the bed'),
-        h('button.btn', { type: 'button', id: 'mixCancel', onclick: () => { several = null; render(); } }, 'Cancel')));
+      h('div.mix-pick-acts', h('button.btn.primary', { type: 'button', id: 'mixDivide', disabled: !plan || !!plan.no, onclick: () => { const added = App.addVarieties(p.id, picked, by); if (added) several = null; again(); } }, 'Divide the bed'),
+        h('button.btn', { type: 'button', id: 'mixCancel', onclick: () => { several = null; again(); } }, 'Cancel')));
   }
   /** Who a planting shares its bed with, and a way back to equal shares. */
   function matesBox(eng, p) {
@@ -663,13 +720,33 @@
     hw: raw => [raw === '' ? { hw: null, harvestMode: null } : { hw: Math.max(0, Math.round(+raw)), harvestMode: 'window' }, 'Change harvest days'],
   };
 
+  /** Where a planting's days to harvest come from, in a line: the list, the supplier's figure, its own, or the crop's default.
+   *  Said in its panel and in its card's row. */
+  function daysSaid(eng, p, r) {
+    const c = r.c, timing = c.catalogTiming || {}, v = eng.variety(p.varietyId);
+    const dtmSource = timing.activeMode === 'catalog' ? `From the supplier's ${timing.printed}-day figure${timing.conversion === 'seed-minus-nursery' ? `, less ${timing.nurseryDays} nursery days` : timing.conversion === 'direct-less' ? `, which is for seed sown in place: ${timing.off} days less as a transplant` : ''}.${timing.basisBy === 'guess' ? ' What those days are counted from is a guess from the wording of the supplier’s page: set it on the Assumptions list.' : ''}`
+      : p.dtm > 0 ? 'Its own days. Empty the box to follow your list.' : v && v.dtm > 0 ? 'Your figure for this variety.' : 'Crop default. Set your own on the Assumptions list.';
+    const fromList = c.assumed ? `From your assumptions list: ${c.assumed.level === 'variety' ? (c.vname || 'this variety') : c.name}, ${root.LRFAssume.LABEL[c.assumed.env].toLowerCase()}${c.assumed.off ? `. ${c.assumed.typed} days from ${c.assumed.basis === 'direct' ? 'direct sowing' : 'sowing'}, less ${c.assumed.off}` : ''}.` : null;
+    return fromList || dtmSource;
+  }
+  /** Which of the crop's things it is grown for: asked only where two things come out of one bed of this crop, and this planting is
+   *  shared out. Null where it is not asked. In its panel and in its card's row. */
+  function givesPart(eng, p, r) {
+    const c = r.c;
+    const shared = eng.thingsOf(p.cropId).filter(t => t.counts && t.from === 'bed'), givesNow = p.gives === 'first' || shared.some(t => t.id === p.gives) ? p.gives : 'both';
+    const givesBtn = (value, text) => h('button', { type: 'button', 'aria-pressed': String(givesNow === value), dataset: { gives: value }, onclick: () => { if (givesNow !== value) App.setGives(p.id, value === 'both' ? null : value); } }, text);
+    return shared.length && (p.gives || eng.soldOf(p, r)) ? h('div.field', { id: 'fGivesField' }, h('span', 'This planting is for'),
+      h('div.seg', { id: 'fGives', role: 'group', 'aria-label': 'This planting is for', dataset: { gives: givesNow } }, givesBtn('both', shared.length > 1 ? 'All, by shares' : 'Both, by shares'), givesBtn('first', c.name), ...shared.map(t => givesBtn(t.id, t.name))),
+      h('small', givesNow === 'both' ? `${c.name} sells more than one thing out of a bed. This planting gives each its share, as set under Assumptions, Yield and price.` : `The whole of this planting is counted as ${givesNow === 'first' ? c.name : shared.find(t => t.id === givesNow).name}, with that column’s yield, price and picking. Dates do not move.`)) : null;
+  }
+
   function renderPlanting(host, p) {
     const eng = App.state.engine, r = eng.calc(p);
     if (!r) { host.append(h('p.note', 'This planting cannot be calculated. Its saved data is kept.'), h('button.btn.danger', { type: 'button', onclick: () => App.removePlantings([p.id]) }, 'Remove planting')); return; }
     if (eng.isPool(r.b)) { renderTrayBatch(host, p, r); return; }
     const bed = r.b, c = r.c, color = eng.cropColor(c), through = eng.occupancyThrough(p, r), f = eng.footprint(p, r);
     const fromBedSeason = App.state.sel?.fromBedSeason;
-    const timing = c.catalogTiming || {}, v = eng.variety(p.varietyId), sow = App.sowingOf(p);
+    const v = eng.variety(p.varietyId), sow = App.sowingOf(p);
     const set = (change, label) => { if (!App.updatePlanting(p.id, change, label)) render(); };
 
     // Variety
@@ -691,8 +768,6 @@
     const setLength = raw => set(...edit.length(eng, p, raw));
     const split = f && f.rows && f.rows.count < f.rows.total, totalRows = f ? (f.rows ? f.rows.total : r.rows) : 0;
     const whereText = !f ? null : r.partial || split ? `Feet ${num(f.a0, 1)}–${num(Math.min(f.a1, r.cap), 1)} of ${num(r.cap, 1)}. Drag its ends on the map to change them.` : 'Whole bed. Shorten it here, or drag its ends on the map, to share the bed.';
-    const dtmSource = timing.activeMode === 'catalog' ? `From the supplier's ${timing.printed}-day figure${timing.conversion === 'seed-minus-nursery' ? `, less ${timing.nurseryDays} nursery days` : timing.conversion === 'direct-less' ? `, which is for seed sown in place: ${timing.off} days less as a transplant` : ''}.${timing.basisBy === 'guess' ? ' What those days are counted from is a guess from the wording of the supplier’s page: set it on the Assumptions list.' : ''}`
-      : p.dtm > 0 ? 'Its own days. Empty the box to follow your list.' : v && v.dtm > 0 ? 'Your figure for this variety.' : 'Crop default. Set your own on the Assumptions list.';
     // Whom it is grown for: a flag, which follows the bed (and the bed its garden) until it is set here.
     const F = root.LRFForecast, use = F.useOf(eng, p), bedUse = F.useOfBed(eng, bed);
     const useBtn = (value, text) => h('button', { type: 'button', 'aria-pressed': String(use.use === value), dataset: { use: value }, onclick: () => { if (use.use !== value) App.setUse('planting', [p.id], value); } }, text);
@@ -703,13 +778,7 @@
         : `Follows ${use.by === 'bed' ? 'its bed' : (eng.gardenOf(bed) || {}).name || 'its garden'}, which is ${use.personal ? 'for personal use' : 'commercial'}.`;
     const useField = h('div.field', { id: 'fUseField' }, h('div.field-head', h('span', { dataset: { hook: 'use-label' } }, 'Grown for'), UI.help(null, null, USE_WORDS, { label: 'What Grown for means', hook: 'use-help', card: { hook: 'use-help-card' } })),
       h('div.seg', { id: 'fUse', role: 'group', 'aria-label': 'Grown for', dataset: { use: use.use, by: use.by } }, useBtn('commercial', 'Commercial'), useBtn('personal', 'Personal use')), useHelp ? h('small', { dataset: { hook: 'use-said' } }, useHelp) : null);
-    // Which of the crop's things it is grown for: asked only where two things come out of one bed of this crop, and this planting is shared out.
-    const shared = eng.thingsOf(p.cropId).filter(t => t.counts && t.from === 'bed'), givesNow = p.gives === 'first' || shared.some(t => t.id === p.gives) ? p.gives : 'both';
-    const givesBtn = (value, text) => h('button', { type: 'button', 'aria-pressed': String(givesNow === value), dataset: { gives: value }, onclick: () => { if (givesNow !== value) App.setGives(p.id, value === 'both' ? null : value); } }, text);
-    const givesField = shared.length && (p.gives || eng.soldOf(p, r)) ? h('div.field', { id: 'fGivesField' }, h('span', 'This planting is for'),
-      h('div.seg', { id: 'fGives', role: 'group', 'aria-label': 'This planting is for', dataset: { gives: givesNow } }, givesBtn('both', shared.length > 1 ? 'All, by shares' : 'Both, by shares'), givesBtn('first', c.name), ...shared.map(t => givesBtn(t.id, t.name))),
-      h('small', givesNow === 'both' ? `${c.name} sells more than one thing out of a bed. This planting gives each its share, as set under Assumptions, Yield and price.` : `The whole of this planting is counted as ${givesNow === 'first' ? c.name : shared.find(t => t.id === givesNow).name}, with that column’s yield, price and picking. Dates do not move.`)) : null;
-    const fromList = c.assumed ? `From your assumptions list: ${c.assumed.level === 'variety' ? (c.vname || 'this variety') : c.name}, ${root.LRFAssume.LABEL[c.assumed.env].toLowerCase()}${c.assumed.off ? `. ${c.assumed.typed} days from ${c.assumed.basis === 'direct' ? 'direct sowing' : 'sowing'}, less ${c.assumed.off}` : ''}.` : null;
+    const givesField = givesPart(eng, p, r);
 
     add(host,
       h('header.insp-head.planting', { style: { '--crop': color } },
@@ -745,7 +814,7 @@
             onchange: e => set(...edit.dtm(p, e.target.value)) })),
           field('Harvest days', h('input', { type: 'number', id: 'fHw', min: 0, max: 400, value: p.hw != null && p.hw !== '' ? p.hw : '', placeholder: r.harvestMode === 'season' ? 'To season end' : String(c.hw),
             onchange: e => set(...edit.hw(e.target.value)) }))),
-        h('p.help', { dataset: { hook: 'dtm-said' } }, fromList || dtmSource),
+        h('p.help', { dataset: { hook: 'dtm-said' } }, daysSaid(eng, p, r)),
         standField(eng, p, r),
         useField,
         givesField),
@@ -787,6 +856,7 @@
     rendering = true;
     try {
       const host = $('inspectorBody'), keep = host.scrollTop, sel = App.state.sel, eng = App.state.engine;
+      if (root.LRFCard && root.LRFCard.standing()) { clear(host); holdSettle = false; return; }   // one card for whatever is picked: no box twice in the page
       const restore = sel?.type === 'bed' ? root.LRFCard.keepBedFocus(host) : null;
       clear(host);
       // an opening that has gone (something was planted in it) gives way to its bed
@@ -824,12 +894,13 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { ground: 0, lots: 1, differ: 2, guide: 3, yields: 4, starts: 5 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
+  const LOOSE = { newer: -1, ground: 0, lots: 1, differ: 2, guide: 3, yields: 4, starts: 5, photos: 6 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
   /** Every loose end of the plan as it stands: { key, kind: 'needs' | 'minute', name, detail, word, n, open }. */
   function looseEnds() {
     if (App.isSample()) return [];
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
     for (const page of [root.LRFSeeds, root.LRFAssume]) if (page && page.loose) rows.push(...page.loose());
+    if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());
     return rows.sort((a, b) => LOOSE[a.key] - LOOSE[b.key]);
   }
   const needsYou = rows => rows.reduce((n, r) => n + (r.kind === 'needs' ? r.n : 0), 0);
@@ -888,8 +959,8 @@
   function laterSettle() { clearTimeout(settleTimer); settleTimer = setTimeout(drawSettle, 120); }
   function showSettle() {
     if (!['map', 'timeline'].includes(App.state.view)) App.setView('map');
+    if (root.LRFCard && root.LRFCard.on()) { root.LRFCard.walk(0); return; }   // with the card tried, it is walked on the bed's own card
     cleanupOpen = true; holdSettle = true;
-    if (root.LRFCard) root.LRFCard.settle();   // with the card tried, the list stands in the side panel
     if (App.state.sel) App.select(null); else render();
     requestAnimationFrame(() => { const el = $('toSettle'); if (!el) return; el.scrollIntoView({ block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); });
   }
@@ -930,5 +1001,7 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS, redraw: render, standBox, standSays, standWords: STAND_WORDS };
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS, redraw: render, standBox, standSays, standWords: STAND_WORDS,
+    // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
+    failSays, sownText, rowPicker, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, renderTrayBatch, settleItems };
 })(window);

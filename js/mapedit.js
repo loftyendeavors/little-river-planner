@@ -605,6 +605,8 @@
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'Escape') {
       stop();
+      const hint = pill && pill.querySelector('.help-btn[aria-expanded="true"]');
+      if (hint) { hint.click(); hint.focus(); return; }   // Escape closes the bar's hint first; the next one does what it did before
       if (S.drag) cancel();
       else if (S.tool || S.draft || S.tape) { if (typing) e.target.blur(); S.tool = null; S.draft = null; S.tape = null; refresh(); }   // a form half filled in is left without doing anything
       else if (typing) e.target.blur();
@@ -932,15 +934,40 @@
   }
   function renderPill() {
     if (!pill) return;
+    const hint = pill.querySelector('.help-btn[aria-expanded="true"]');
+    if (hint) hint.click();   // its hint goes with the bar it was opened from
     pill.hidden = !S.on;
     if (!S.on) return;
     const text = S.tool === 'block' ? (S.draft ? 'Name the new garden on the right, or drag again' : 'Drag a block where the new garden goes') : S.tool === 'tape' ? 'Drag between two points to measure' : S.picked.length ? `${describe(S.picked)} picked` : 'Click a bed, or a garden’s name';
-    clear(pill).append(h('b', 'Editing the layout'), h('span', { id: 'lePillText' }, text), h('button.btn.primary', { type: 'button', id: 'leDone', onclick: () => close(true) }, 'Done'));
+    clear(pill).append(h('b', 'Editing the layout'), h('span', { id: 'lePillText' }, text), ...farmLine(), h('button.btn.primary', { type: 'button', id: 'leDone', onclick: () => close(true) }, 'Done'));
   }
+  /** With the card tried and nothing picked there is no side panel: the farm's ground stands on one line in this bar, and how it
+   *  works and the photo's scale behind a "?" here (#130). Off, nothing. */
+  function farmLine() {
+    if (!(root.LRFCard && root.LRFCard.on()) || boxes()) return [];
+    const beds = M.spaces().map(bedOf).filter(Boolean), ground = beds.filter(b => kindOf(b) === 'bed').reduce((n, b) => n + (+b.w || 0) * (+b.l || 0), 0), gardens = new Set(beds.map(b => b.gardenId)).size;
+    const tape = h('button.btn.small', { type: 'button', dataset: { hook: 'layout-tape' }, onclick: () => setTool('tape') }, 'Measure a distance, or set the scale…');
+    const help = UI.help('Plantings stay with their beds. Every change is one Undo (Ctrl+Z).', null, [
+        ['Click', 'a bed to pick it; a garden’s name for all of it'], ['Shift', 'click to pick more; drag to pick a box'],
+        ['Drag', 'what is picked to move it. It lines up with its neighbours and keeps their path'], ['Handles', 'an end or a side changes the real size; the round one turns'],
+        ['Arrows', 'nudge half a foot (Shift 5 ft, Alt a tenth)'], ['Alt', 'drag to leave it and move a copy'], ['Ctrl', 'drag freely, with no lining up'],
+        ['The photo', `One pixel of the photo is ${num(M.feetPerPx(), 3)} ft.`], ['Measure', tape]], { id: 'leHelp', label: 'How Edit layout works', hook: 'layout-help', card: { hook: 'layout-help-card' } });
+    // the bar stands at the map's foot: its hint opens above it, inside the window
+    help.addEventListener('click', () => {
+      const box = $('leHelpCard'), r = help.getBoundingClientRect();
+      if (!box) return;
+      box.style.maxHeight = Math.round(Math.max(120, r.top - 24)) + 'px';
+      box.style.top = Math.round(Math.max(12, r.top - 6 - box.offsetHeight)) + 'px';
+    });
+    return [h('span.le-figs', { dataset: { hook: 'layout-figures' } }, `${plural(gardens, 'garden')} · ${plural(beds.length, 'growing space')} · ${num(ground)} sq ft of beds`), help];
+  }
+  /** Whether Edit layout has boxes to show: a space picked, a new garden drawn, a distance measured. */
+  const boxes = () => !!(S.on && (S.picked.length || S.tool || S.draft));
   function refresh() {
     document.body.dataset.leTool = S.tool || '';
     if (ghosts && ghosts.parentNode !== $('mapOver')) $('mapOver').append(ghosts);   // the map clears its overlays when it is drawn again
     paint(); renderPanel(); renderSide(); renderPill();
+    if (root.LRFCard && root.LRFCard.on()) root.LRFCard.layout();   // with the card tried, its boxes stand in the card (#130)
   }
 
   // ── start ──
@@ -988,5 +1015,5 @@
   }
   init();
 
-  root.LRFMapEdit = { open, close, on: () => S.on, picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, turnTo, drawAt, setScale, clash };
+  root.LRFMapEdit = { open, close, on: () => S.on, boxes, redrawBar: () => renderPill(), picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, turnTo, drawAt, setScale, clash };
 })(window);
