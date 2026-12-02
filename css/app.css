@@ -924,7 +924,7 @@ td.sd-size.soft { color: var(--muted); }
 .sc .card-title h2 { line-height: 1.05; }
 .sc .card-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc .card-sub .link { font-weight: 400; font-size: inherit; color: var(--ink-2); }
-.sc .card-said { display: flex; align-items: center; gap: var(--space-8); }
+.sc .card-said { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .sc .card-said span { flex: 1; }
 .sc .btn.small, .sc .seg { min-height: var(--control-in); }
 .sc .seg button { min-height: calc(var(--control-in) - 2px); }
@@ -3135,6 +3135,9 @@ body[data-card="on"] .stage { position: relative; }
 .card-said { margin: 0; padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: var(--paper); font-size: var(--type-13); color: var(--ink-2); }
 .card-said b { color: var(--ink); }
 .card-said .btn { margin: -6px 0 -6px var(--space-8); }
+/* an answer with more than one button (Undo, Take seed off stock): the buttons on a row of their own under the words, none over them */
+.card-said span.card-said-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
+.card-said .card-said-acts .btn { margin: 0; }
 .card-said[data-state="refused"] b { color: var(--bad); }
 .card-sums { margin: 0; font-size: var(--type-15); color: var(--ink); font-weight: 600; }
 /* a planting's life as one bar */

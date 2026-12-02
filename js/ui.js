@@ -97,17 +97,20 @@
   // While the card is open (card.js, behind its tick) the answer to an action is said on the card: the one answer (DESIGN.md, rule 3)
   let answerTo = null;
   /** `action` is one { label, run } or a list of them: Undo first, then what the answer offers to do next (L3: his own days typed
-   *  for a crop offer its varieties and its plantings). The card takes an answer with one action; one that offers more is said here. */
+   *  for a crop offer its varieties and its plantings; a later step that closes a sowing offers to take its seed off stock). The card
+   *  takes the whole answer, every button with it. */
   function toast(message, action) {
     const actions = [].concat(action || []).filter(Boolean);
-    if (answerTo && actions.length <= 1 && answerTo(message, actions[0])) return;
+    if (answerTo && answerTo(message, actions)) return;
     const host = document.getElementById('toast');
     clear(host).append(h('span', message));
     for (const a of actions) host.append(h('button.toast-action', { type: 'button', dataset: { hook: 'toast-action' }, onclick: () => { host.classList.remove('show'); a.run(); } }, a.label));
     host.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => host.classList.remove('show'), actions.length > 1 ? 14000 : actions.length ? 9000 : 4200);
+    toastTimer = setTimeout(() => host.classList.remove('show'), toastFor(actions.length));
   }
+  /** How long an answer stands, by how many buttons it carries: the toast's, and the card's for one with more than one button. */
+  const toastFor = n => (n > 1 ? 14000 : n ? 9000 : 4200);
 
   /** In-page confirmation (the page's frame has no window.confirm). */
   function confirm({ title, body, confirmLabel = 'Confirm', danger = false, detail = null }) {
@@ -208,5 +211,5 @@
     if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
   }, true);
 
-  root.LRFUI = { h, s, clear, add, day, dayLong, plainDays, span, num, feet, dateTyped, isoWeek, inkOn, toast, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { h, s, clear, add, day, dayLong, plainDays, span, num, feet, dateTyped, isoWeek, inkOn, toast, toastFor, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
 })(window);
