@@ -548,7 +548,7 @@
    */
   function laterSowing(p) {
     const eng = App.state.engine, s = p && SL.sowing(eng, p);
-    if (!s || s.done || !s.sown || s.failed || !(s.stockUnit === 'seeds' || s.stockUnit === 'g') || !E.validDate(s.planned)) return null;
+    if (!s || s.done || !s.sown || s.failed || !(s.unit === 'seeds' || s.unit === 'g') || !E.validDate(s.planned)) return null;
     const by = Object.entries(p.done || {}).filter(([k, v]) => k !== s.kind && SL.SOWN_KINDS.includes(k) && E.validDate(E.s2d(String(v)))).map(([, v]) => String(v)).sort()[0] || null;
     const planned = E.d2s(s.planned), day = by && by < planned ? by : planned;
     return { kind: s.kind, planned, by, day, estimate: s.estimate, stockUnit: s.stockUnit, unit: s.unit };
