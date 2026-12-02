@@ -104,7 +104,7 @@ with sync_playwright() as pw:
     L = one["list"]
     check("“Split the length”: two plantings share the bed, half each, end to end, in one step", len(L) == 2 and abs(L[0]["len"] - half) < 1e-6 and abs(L[1]["len"] - half) < 1e-6 and abs(L[0]["a1"] - L[1]["a0"]) < 1e-6 and abs(L[1]["a1"] - sub["cap"]) < 1e-6 and one["undo"] == 1, one)
     check("the crop that was there keeps its date and its harvest; the newcomer has the day it was dropped on and is selected", L[0]["id"] == sub["id"] and L[0]["date"] == sub["pdate"] and f"{L[0]['first']}/{L[0]['last']}" == sub["dates"] and L[1]["date"] == sub["date"] and one["sel"] == {"type": "planting", "id": L[1]["id"]}, one)
-    check("it is said at the time, once, by the page's answer: where it went, how many feet, and the season's worth before and after; the panel does not say it again (L3)", sub["bed"] in one["toast"] and f"{num(half)} ft" in one["toast"] and ("the season’s worth goes from " + money(worth0) + " to " + money(one["worth"]) in one["toast"] or "the season’s worth stays " + money(one["worth"]) in one["toast"]) and "Undo" in one["toast"] and not (one["saved"] or "").startswith("Saved"), [one["toast"], one["saved"]])
+    check("it is said at the time, once, by the page's answer: where it went, how many feet, and the season's worth before and after; the panel does not say it again (L3)", sub["bed"] in one["toast"] and f"{num(half)} ft" in one["toast"] and ("projected revenue goes from " + money(worth0) + " to " + money(one["worth"]) in one["toast"] or "projected revenue stays " + money(one["worth"]) in one["toast"]) and "Undo" in one["toast"] and not (one["saved"] or "").startswith("Saved"), [one["toast"], one["saved"]])
     check("the bed is now being mixed: a pill on the map says so, with its plantings, their feet and Done, and the bed is outlined", one["mixing"] == {"bedId": sub["bedId"], "by": "length"} and bool(one["pill"]) and sub["bed"] in one["pill"] and "2 plantings" in one["pill"] and f"{num(half)} ft each" in one["pill"] and one["pillBox"] and one["marked"] and has("#mixDone"), one)
     hint2 = js("const a = A.preview({ cropId: arg.cropId, varietyId: arg.others[1] }, { bedId: arg.bedId, date: S.date }); return { state: a.state, text: a.text };", sub)
     check("the next crop in the air is told it will split the bed again, and into what", hint2["state"] == "split" and "Splits again" in hint2["text"] and f": {num(round(sub['cap'] / 3, 1))} ft each" in hint2["text"], hint2)   # a third of whatever bed was found, written as the page writes a figure: one decimal, and none when it is whole
@@ -156,7 +156,7 @@ with sync_playwright() as pw:
     check("with the shares no longer equal, a drop would take half of the share it points at and leave the others", bool(hint3) and hint3["equal"] is False and hint3["ops"] == 2 and abs(hint3["each"] - sub["cap"] / 10) < 1e-6, hint3)
     click("#fEqual", 500)
     eq = js("return { list: inBed(arg.bedId), undo: S.undo.length, toast: txt('toast') }", sub)
-    check("“Make them equal” gives five equal shares again, in one step, and says so", all(abs(x["len"] - sub["cap"] / 5) < 1e-6 for x in eq["list"]) and eq["undo"] == 6 and "Equal shares in" in eq["toast"] and "worth" in eq["toast"], eq)
+    check("“Make them equal” gives five equal shares again, in one step, and says so", all(abs(x["len"] - sub["cap"] / 5) < 1e-6 for x in eq["list"]) and eq["undo"] == 6 and "Equal shares in" in eq["toast"] and "projected revenue" in eq["toast"], eq)
     click("#fEqual", 400)
     check("pressed again it changes nothing and says they already are", js("return { undo: S.undo.length, toast: txt('toast') }") == {"undo": 6, "toast": "They already have equal shares."})
 
@@ -199,7 +199,7 @@ with sync_playwright() as pw:
     div = js("return { list: inBed(arg.bedId), undo: S.undo.length, toast: txt('toast'), box: !!$('mixPick'), label: S.undo.length ? S.undo[0].label : '', mates: document.querySelectorAll('#fMates li').length }", sub)
     D = div["list"]
     check("“Divide the bed”: four plantings, a quarter each, each a variety of its own, all on this planting's date, in one step", len(D) == 4 and all(abs(x["len"] - sub["cap"] / 4) < 1e-6 for x in D) and len(set(x["variety"] for x in D)) == 4 and all(x["date"] == sub["pdate"] for x in D) and div["undo"] == 1 and "Divide" in div["label"] and not div["box"] and div["mates"] == 4, div)
-    check("made as copies of it, the four come to the same number of plants; it says so with the season's worth", len(set(x["plants"] for x in D)) == 1 and "4 plantings" in div["toast"] and "worth" in div["toast"], [x["plants"] for x in D])
+    check("made as copies of it, the four come to the same number of plants; it says so with the season's worth", len(set(x["plants"] for x in D)) == 1 and "4 plantings" in div["toast"] and "projected revenue" in div["toast"], [x["plants"] for x in D])
     click("#fSeveral", 250)
     box1 = js("return [...document.querySelectorAll('#mixPickList label')].filter(l => l.querySelector('input').disabled).map(l => l.textContent)")
     check("opened again, the list shows what is already in the bed", len(box1) == 4 and sum("in the bed" in t for t in box1) == 3, box1)
@@ -224,7 +224,7 @@ with sync_playwright() as pw:
     rp = js("return { list: inBed(arg.bedId), waiting: A.waiting().map(w => ({ id: w.id, date: w.date, variety: w.varietyId, bed: w.bedId || null, from: w.wait && w.wait.from, why: w.wait && w.wait.why })), undo: S.undo.length, toast: txt('toast'), mixing: A.mixing(), badge: $('waitBadge').hidden ? '' : txt('waitBadge'), n: S.plan.plantings.length, label: S.undo[S.undo.length - 1].label }", sub)
     mine = [x for x in rp["waiting"] if x["id"] == sub["id"]]
     check("“Replace”: the newcomer has the whole bed and the crop that was there has left it, in one step, with no mixing begun", len(rp["list"]) == 1 and rp["list"][0]["id"] != sub["id"] and abs(rp["list"][0]["len"] - sub["cap"]) < 1e-6 and rp["undo"] == 1 and rp["mixing"] is None and rp["n"] == start["n"] and rp["label"].startswith("Replace "), rp)
-    check("it is not removed: it waits under To place, itself, with its date and its variety, and the header counts it", len(mine) == 1 and mine[0]["date"] == sub["pdate"] and mine[0]["bed"] is None and mine[0]["from"] == sub["bedId"] and len(rp["waiting"]) == start["waiting"] + 1 and "to place" in rp["badge"] and "waits under To place" in rp["toast"] and "worth" in rp["toast"], rp)
+    check("it is not removed: it waits under To place, itself, with its date and its variety, and the header counts it", len(mine) == 1 and mine[0]["date"] == sub["pdate"] and mine[0]["bed"] is None and mine[0]["from"] == sub["bedId"] and len(rp["waiting"]) == start["waiting"] + 1 and "to place" in rp["badge"] and "waits under To place" in rp["toast"] and "projected revenue" in rp["toast"], rp)
     js("A.select({ type: 'waiting', id: arg.id })", sub); wait(400)
     why = js("return txt('wtWhy')")
     check("its own panel says why it waits and that it keeps its date", "took its bed" in why and sub["bed"] in why and "keeps its date" in why, why)
@@ -241,7 +241,7 @@ with sync_playwright() as pw:
         check("its panel says the two are booked into the same ground, not that they share a bed, and offers to share it between them as one way to settle it", bool(said2) and said2["twice"] == "1" and said2["label"].startswith("Booked into the same ground in") and "Shares" not in said2["label"] and said2["button"] == "Share the bed between them" and "To settle" in said2["text"] and said2["rows"] == twice["n"], said2)
         click("#fEqual", 600)
         shared = js("return { list: inBed(arg.bedId).filter(x => true), groups: R.cleanup(eng).groups.length, toast: txt('toast'), undo: S.undo.length, label: (document.querySelector('#fMatesField span') || {}).textContent, twice: ($('fMatesField') || { dataset: {} }).dataset.twice || '' }", twice)
-        check("pressed, the two take half the bed each, that ground is no longer booked twice, and it says so with the season's worth", shared["groups"] == twice["groups"] - 1 and "no longer booked twice" in shared["toast"] and "worth" in shared["toast"] and shared["undo"] == 1 and shared["twice"] == "" and shared["label"].startswith("Shares "), shared)
+        check("pressed, the two take half the bed each, that ground is no longer booked twice, and it says so with the season's worth", shared["groups"] == twice["groups"] - 1 and "no longer booked twice" in shared["toast"] and "projected revenue" in shared["toast"] and shared["undo"] == 1 and shared["twice"] == "" and shared["label"].startswith("Shares "), shared)
         page.evaluate("LRFApp.undo()"); wait(300)
         check("one Undo books it twice again, as it was", js("return { key: A.contentKey(), groups: R.cleanup(eng).groups.length }") == {"key": key0, "groups": twice["groups"]})
     js("A.setDate(E.s2d(arg.date)); A.select(null)", sub); wait(300)

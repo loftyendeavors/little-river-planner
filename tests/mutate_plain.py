@@ -52,6 +52,8 @@ PAGE = [
  ("Cloud sync is used though his own service is set", SE, "function linkHow() { const own = ownService(); if (Reader.serviceBase(own.base) && own.key.trim()) return 'own'; const c", "function linkHow() { const own = ownService(); if (false) return 'own'; const c"),
  ("the reader is handed his own (empty) service, not the cloud's", SE, "return how === 'cloud' ? { base: c.base, key: c.key } : ownService(); }", "return ownService(); }"),
  ("the fetch service of his own cannot be reached any more", SE, "h('button.btn.quiet.small', { type: 'button', id: 'sdSettings', dataset: { hook: 'seeds-fetch-own' }, onclick: () => openSettings() },", "h('button.btn.quiet.small', { type: 'button', id: 'sdSettings', dataset: { hook: 'seeds-fetch-own' } },"),
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: the quiet move's window says the season stays at again", "js/assume.js", "no dollar changes (projected revenue stays at ${money(view.worth[0])})", "no dollar changes (the season stays at ${money(view.worth[0])})"),
 ]
 WORKER = [
  ("a supplier page is read for anyone", "worker/lrf-plan-sync.js", "      const left = await tokenLeft(env, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);\n      if (!left) return json(401, { error: 'signin' }, origin);", "      const left = url.pathname === '/fetch' ? 1e9 : await tokenLeft(env, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);\n      if (!left) return json(401, { error: 'signin' }, origin);"),

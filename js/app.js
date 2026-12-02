@@ -281,7 +281,7 @@
     if (!commit(label, ops, { unchecked: true })) return false;
     const count = (k, words) => k ? `${k} planting${k === 1 ? '' : 's'} ${words}` : '';
     const moved = [count(out, `${out === 1 ? 'is' : 'are'} left out of revenue`), count(back, `${back === 1 ? 'counts' : 'count'} as revenue again`)].filter(Boolean).join(', ') || 'no planting changes';
-    toast(`${label} · ${moved} · ${Math.abs(now - was) >= 0.5 ? `the season’s worth goes from ${dollars(was)} to ${dollars(now)}` : `the season’s worth stays ${dollars(now)}`}`, { label: 'Undo', run: undo });
+    toast(`${label} · ${moved} · ${Math.abs(now - was) >= 0.5 ? `projected revenue goes from ${dollars(was)} to ${dollars(now)}` : `projected revenue stays ${dollars(now)}`}`, { label: 'Undo', run: undo });
     return { was, now, out, back };
   }
   // ───────────────────── which thing a planting is grown for ─────────────────────
@@ -350,7 +350,7 @@
     const line = row => { const c = engine.crop(row.cropId), lo = Math.min(...row.shifts), hi = Math.max(...row.shifts), days = lo === hi ? Math.abs(hi) : `${Math.min(Math.abs(lo), Math.abs(hi))} to ${Math.max(Math.abs(lo), Math.abs(hi))}`; return UI.h('li', UI.h('b', c ? c.name : 'Crop'), ` ${row.n} planting${row.n === 1 ? '' : 's'}, ${lo === 0 && hi === 0 ? 'harvest ends on another day' : `${days} day${hi === 1 || hi === -1 ? '' : 's'} ${lo < 0 && hi > 0 ? 'either way' : hi > 0 ? 'later' : 'sooner'}`}`); };
     const detail = hit.changed ? UI.h('ul.moves', { id: 'assumeMoves' }, hit.byCrop.sort((a, b) => b.n - a.n).map(line)) : null;
     // what the change does to the season's worth, and to ground booked twice, is said with it
-    const worth = Math.abs(hit.worth[1] - hit.worth[0]) >= 0.5 ? `the season’s worth goes from ${dollars(hit.worth[0])} to ${dollars(hit.worth[1])}` : options.shown ? `the season’s worth stays ${dollars(hit.worth[0])}` : '';
+    const worth = Math.abs(hit.worth[1] - hit.worth[0]) >= 0.5 ? `projected revenue goes from ${dollars(hit.worth[0])} to ${dollars(hit.worth[1])}` : options.shown ? `projected revenue stays ${dollars(hit.worth[0])}` : '';
     const settles = hit.settled ? `${hit.settled} double booking${hit.settled === 1 ? ' is' : 's are'} settled` : '';
     const also = [worth, settles].filter(Boolean).join(' · ');
     if (hit.overlaps && !options.shown) {
@@ -587,8 +587,8 @@
     if (on) delete settings.houseKeeps; else settings.houseKeeps = false;
     const was = worthOf(state.engine), now = worthOf(E.create({ ...state.plan, settings }, Lib));
     const ok = await UI.confirm(on
-      ? { title: 'Keep part of some crops for personal use?', confirmLabel: 'Turn it on', body: `Each crop’s own share counts again: what its line says is sold, and the rest is for personal use. ${worthSaid(was, now).replace(/^t/, 'T')}. No date and no yield changes, and one undo takes it back.` }
-      : { title: 'Everything this farm packs is sold?', confirmLabel: 'Sell everything', body: `Nothing is kept for personal use: every crop counts as sold in full, and what is kept for personal use is shown on no page. Each crop’s own share is kept as it is, for the day this is turned on again. ${worthSaid(was, now).replace(/^t/, 'T')}. No date and no yield changes, and one undo takes it back.` });
+      ? { title: 'Keep part of some crops for personal use?', confirmLabel: 'Turn it on', body: `Each crop’s own share counts again: what its line says is sold, and the rest is for personal use. ${worthSaid(was, now).replace(/^p/, 'P')}. No date and no yield changes, and one undo takes it back.` }
+      : { title: 'Everything this farm packs is sold?', confirmLabel: 'Sell everything', body: `Nothing is kept for personal use: every crop counts as sold in full, and what is kept for personal use is shown on no page. Each crop’s own share is kept as it is, for the day this is turned on again. ${worthSaid(was, now).replace(/^p/, 'P')}. No date and no yield changes, and one undo takes it back.` });
     if (!ok) return false;
     const label = on ? 'Part of some crops is for personal use' : 'Everything the farm packs is sold';
     if (!commit(label, [{ kind: 'settings', before: state.plan.settings, after: settings }], { unchecked: true })) return false;
@@ -655,7 +655,7 @@
     }
     if (!says.length) return null;
     const was = worthOf(eng), now = worthOf(next), before = linesOf(eng, cropId), after = linesOf(next, cropId);
-    return { was, now, said: `${says.join(' ')} Today the plan counts ${before.said}. Then: ${after.said}. ${worthTold(was, now).replace(/^t/, 'T')}.` };
+    return { was, now, said: `${says.join(' ')} Today the plan counts ${before.said}. Then: ${after.said}. ${worthTold(was, now).replace(/^p/, 'P')}.` };
   }
   /** Ask before a step that would change what a thing counts as. `options.told`: whoever called has said it already. */
   async function thingsFirst(cropId, label, ops, options) {
@@ -691,7 +691,7 @@
     const ops = thingStep(cropId, things => { things[id] = record; }), worth = worthOf(eng), label = `${c.name}: ${name} added as something else it sells`;
     if (!ops || !commit(label, ops, { unchecked: true })) return false;
     const t = state.engine.thingsOf(cropId).find(x => x.id === id);
-    toast(`${label} · not counted yet: it waits on ${thingWaits(t).join(', ')} · the season’s worth stays ${dollars(worth)}`, { label: 'Undo', run: undo });
+    toast(`${label} · not counted yet: it waits on ${thingWaits(t).join(', ')} · projected revenue stays ${dollars(worth)}`, { label: 'Undo', run: undo });
     return id;
   }
   /**
@@ -775,7 +775,7 @@
         : t2.counts && !t.counts ? `${name} has every figure it needs, and is counted from now on. Today the plan counts ${before.said}. With it: ${after.said}.`
         : !t2.counts && t.counts ? `${name} would no longer be counted (${waits}), and ${c.name} would be forecast as it was before ${name} was added. Today the plan counts ${before.said}. Then: ${after.said}.`
         : `Today the plan counts ${before.said}. Then: ${after.said}.`;
-      const yes = await askFirst({ title: label, confirmLabel: unitTo ? 'Change the unit' : 'Apply', body: `${unitSaid}${what} ${worthTold(was, now).replace(/^t/, 'T')}. No date changes, and one undo takes it back.` });
+      const yes = await askFirst({ title: label, confirmLabel: unitTo ? 'Change the unit' : 'Apply', body: `${unitSaid}${what} ${worthTold(was, now).replace(/^p/, 'P')}. No date changes, and one undo takes it back.` });
       if (options.asked) options.asked(yes);
       if (!yes) return false;
     }
@@ -791,7 +791,7 @@
     if (!ops) return false;
     const next = E.create(withOps(state.plan, ops, 'do'), Lib), before = linesOf(eng, cropId), after = linesOf(next, cropId), was = worthOf(eng), now = worthOf(next), label = `${c.name}: ${t.name} taken away`;
     if (!await UI.confirm({ title: `Take ${t.name} away from ${c.name}?`, confirmLabel: 'Take it away',
-      body: `Its column goes, with the figures typed in it. ${t.counts ? `${c.name} is forecast as it was before ${t.name} was added. Today the plan counts ${before.said}. Then: ${after.said}.` : `${t.name} was not counted yet, so nothing in the forecast changes.`} ${worthTold(was, now).replace(/^t/, 'T')}. One undo brings it back.` })) return false;
+      body: `Its column goes, with the figures typed in it. ${t.counts ? `${c.name} is forecast as it was before ${t.name} was added. Today the plan counts ${before.said}. Then: ${after.said}.` : `${t.name} was not counted yet, so nothing in the forecast changes.`} ${worthTold(was, now).replace(/^p/, 'P')}. One undo brings it back.` })) return false;
     if (!commit(label, ops, { unchecked: true })) return false;
     toast(`${label} · ${worthSaid(was, now)}`, { label: 'Undo', run: undo });
     return { was, now };
@@ -833,7 +833,7 @@
     const label = `${n} planting${n === 1 ? '' : 's'} follow${n === 1 ? 's' : ''} the list`;
     if (!commit(label, step.ops, { unchecked: true })) return false;
     const moved = view.harvest || view.sowing ? `${view.harvest} harvest date${view.harvest === 1 ? '' : 's'} and ${view.sowing} sowing date${view.sowing === 1 ? '' : 's'} moved` : 'no date moved';
-    const worth = Math.abs(view.worth[1] - view.worth[0]) >= 0.5 ? ` · the season’s worth goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : view.yields.length ? ' · the season’s worth is unchanged' : '';
+    const worth = Math.abs(view.worth[1] - view.worth[0]) >= 0.5 ? ` · projected revenue goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : view.yields.length ? ' · projected revenue is unchanged' : '';
     toast(`${label} · ${moved}${worth}`, { label: 'Undo', run: undo });
     return { ...step, ...view };
   }
@@ -860,7 +860,7 @@
     if (!commit(label, [{ kind: 'settings', before: state.plan.settings, after: view.settings }], { unchecked: true })) return false;
     const n = view.harvest.length, moved = n ? `${n} planting${n === 1 ? '’s harvest ends' : 's’ harvests end'} on another day` : 'no planting’s dates change';
     const fresh = view.ground.fresh.length ? ` · ${view.ground.fresh.length} new pair${view.ground.fresh.length === 1 ? '' : 's'} booked into the same ground, under “To settle”` : '';
-    const worth = Math.abs(view.worth[1] - view.worth[0]) >= 0.5 ? ` · the season’s worth goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : '';
+    const worth = Math.abs(view.worth[1] - view.worth[0]) >= 0.5 ? ` · projected revenue goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : '';
     toast(`${label} · ${moved}${fresh}${worth}`, { label: 'Undo', run: undo });
     return view;
   }
@@ -1879,7 +1879,7 @@
     state.mixing = next; emit('mixing');
   }
   const worthOf = eng => root.LRFForecast.build(eng).rows.reduce((n, r) => n + r.worth, 0);
-  const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `the season’s worth goes from ${dollars(was)} to ${dollars(now)}` : `the season’s worth stays ${dollars(now)}`;
+  const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `projected revenue goes from ${dollars(was)} to ${dollars(now)}` : `projected revenue stays ${dollars(now)}`;
   const plantsSaid = x => `${cropLabel(x.p)} goes from ${UI.num(x.was.plants)} plant${x.was.plants === 1 ? '' : 's'} to ${UI.num(x.now.plants)}`;
   /** What each way would do, in a line, said before it is chosen. */
   function shareLines(sh, payload) {

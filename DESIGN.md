@@ -100,8 +100,9 @@ The grower's word of Nov 20: every word on a screen is technical or financial, b
 said as a farm's books say it: **projected revenue** for the season (not "the season's worth"), **revenue** for a week, a kind
 or a crop, **peak week**, and **Harvest** for a span of picking. A term once chosen reads the same on every screen and in every
 message, toast and sheet. A build that names a figure takes its word from the glossary the project keeps, and a new term is
-put to the grower before it is used. The Forecast page speaks this way from 0.80. **Still to change, as a build of its own**:
-"the season's worth" in the messages, sheets and cards of the other pages, and the checks that read those words.
+put to the grower before it is used. The Forecast page speaks this way from 0.80, and every other page's messages, sheets,
+cards and hover texts from the build "projected revenue everywhere" ("projected revenue goes from $A to $B", "projected revenue
+stays $A"). Names in the code (`worth`, `worthOf`, `auWorth`, hooks such as `swap-worth`) keep the old word: they are not read.
 
 ## Loose ends
 

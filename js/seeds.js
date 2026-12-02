@@ -427,11 +427,11 @@
     const part = hc.house.part, sold = root.LRFAssume.fig(hc.house.sold), kept = root.LRFAssume.fig(100 - hc.house.sold);
     return h('div.sd-house', { id: 'sdHouse', dataset: { part: String(part), marked: String(hc.house.marked) } }, h('h3', 'Grown for'),
       h('div.seg', { role: 'group', 'aria-label': 'Grown for' },
-        h('button', { type: 'button', dataset: { house: 'sale' }, 'aria-pressed': String(!part), title: 'All that is packed counts as sold. What that does to the season’s worth is shown before anything changes.', onclick: () => { App.setHouse(crop.id, false); } }, 'For sale'),
+        h('button', { type: 'button', dataset: { house: 'sale' }, 'aria-pressed': String(!part), title: 'All that is packed counts as sold. What that does to projected revenue is shown before anything changes.', onclick: () => { App.setHouse(crop.id, false); } }, 'For sale'),
         h('button', { type: 'button', dataset: { house: 'part' }, 'aria-pressed': String(part), title: 'Part of what is packed is for personal use. Marking a crop so changes no figure.', onclick: () => { App.setHouse(crop.id, true); } }, 'For sale and personal use')),
       h('p.dlg-hint', !part ? 'All that is packed counts as sold.'
         : hc.house.marked ? `Marked as partly kept for personal use${hc.house.sold >= 100 ? '. How much is not set yet: it is typed' : `: ${kept}% of what is packed today. How much is set`} on the Assumptions list, Yield and price.`
-          : `${sold}% of what is packed counts as sold today, so ${crop.name} is shown as partly kept for personal use. “For sale” sells it in full, and shows what that does to the season’s worth first.`,
+          : `${sold}% of what is packed counts as sold today, so ${crop.name} is shown as partly kept for personal use. “For sale” sells it in full, and shows what that does to projected revenue first.`,
         ' This is set at once, apart from Save above.'));
   }
 

@@ -120,7 +120,7 @@ with sync_playwright() as pw:
     check('there is something to move that changes nothing, and something that differs', note['step']['plantings'] > 0 and note['quiet'] and note['differ'] > 0, note)
     sheet(); click('#asTidy'); wait(900)
     ask = js("const d = document.querySelector('dialog[open]'); return d ? { title: d.querySelector('h2').textContent, body: d.querySelector('p').textContent, ok: d.querySelector('.btn.primary').textContent } : null;")
-    check('the press works it out first and says it: how many plantings, how many lines, and that no date, yield or dollar changes', ask is not None and f"{note['step']['plantings']:,} planting" in ask['title'] and f"{note['step']['taken']:,} line" in ask['body'] and 'No harvest date, no sowing date, no yield and no dollar changes' in ask['body'] and f"${note['worth']:,}" in ask['body'] and 'snapshot' in ask['body'] and ask['ok'] == 'Move them', ask)
+    check('the press works it out first and says it: how many plantings, how many lines, and that no date, yield or dollar changes', ask is not None and f"{note['step']['plantings']:,} planting" in ask['title'] and f"{note['step']['taken']:,} line" in ask['body'] and 'No harvest date, no sowing date, no yield and no dollar changes' in ask['body'] and f"(projected revenue stays at ${note['worth']:,})" in ask['body'] and 'snapshot' in ask['body'] and ask['ok'] == 'Move them', ask)
     check('nothing has changed yet', js("return A.contentKey();") == start['key'])
     click('dialog[open] .btn:not(.primary)'); wait(400)
     check('Cancel leaves the plan as it was', js("return A.contentKey();") == start['key'] and not has('dialog[open]'))

@@ -518,7 +518,7 @@
     const F = root.LRFForecast, x = App.previewFailed(p.id, date);
     if (x.why) return x.why;
     return [`Its bed is free from ${day(E.s2d(x.freeFrom))}${x.wasFree ? ` (it was held to ${day(E.addDays(E.s2d(x.wasFree), -1))})` : ''}`,
-      x.units > 0 ? `${F.amount(x.units, x.unit, 'produce')} comes off the forecast${x.worth >= 0.5 ? `, ${dollars(x.worth)} of the season’s worth` : ''}` : 'nothing comes off the forecast',
+      x.units > 0 ? `${F.amount(x.units, x.unit, 'produce')} comes off the forecast${x.worth >= 0.5 ? `, ${dollars(x.worth)} of projected revenue` : ''}` : 'nothing comes off the forecast',
       x.tasks ? `${num(x.tasks)} task${x.tasks === 1 ? '' : 's'} leave${x.tasks === 1 ? 's' : ''} Tasks` : '',
       'it stays on record, greyed'].filter(Boolean).join(' · ') + '.';
   }

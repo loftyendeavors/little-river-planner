@@ -115,7 +115,7 @@ with sync_playwright() as pw:
     check("no planting's dates or ground move", got["dates"] == d1)
     check("the planting grown for it is first picked that many days before its own first picking", got["first"] and got["first"] == got["want"], got)
     check("the forecast is the one worked out on a copy of the plan changed by hand", got["rows"] is True)
-    check("the message says what was done and the season's worth, with Undo", f"first picked {N} days before" in got["toast"] and "season’s worth" in got["toast"] and page.locator("#toast button").count() > 0, got["toast"])
+    check("the message says what was done and the season's worth, with Undo", f"first picked {N} days before" in got["toast"] and "projected revenue" in got["toast"] and page.locator("#toast button").count() > 0, got["toast"])
     c1 = cell()
     check("the box is his now, and the line under it says what it comes to", c1 and c1["mine"] and c1["value"] == str(N) and ("first picked at" in c1["said"] or f"first picked {N} days before" in c1["said"]), c1)
     shot("card-typed")
