@@ -41,7 +41,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, $ = id =>
        "const seen = el => !!el && el.offsetParent !== null;"
        # what the card on show says
        "const card = () => { const c = $('ycCard'); if (!seen(c) || !$('ycGrid')) return c && seen(c) ? { crop: c.dataset.crop, plain: txt('ycPlain') } : null;"
-       " const box = el => ({ value: el.value, placeholder: el.placeholder || '', amber: !!el.closest('.yc-box.amber'), mine: !!el.closest('.yc-box.mine, .yc-sel.mine'), tag: el.tagName, label: el.getAttribute('aria-label') || '' });"
+       " const box = el => ({ value: el.value, placeholder: el.placeholder || '', amber: !!el.closest('.yc-box.amber'), mine: !!el.closest('.yc-box.mine, .yc-sel.mine'), tag: el.tagName, label: el.getAttribute('aria-label') || '', title: el.title || '' });"
        " const rows = {}; for (const tr of c.querySelectorAll('#ycGrid tbody tr')) { const cells = [...tr.querySelectorAll('td')]; rows[tr.dataset.row] = { label: (tr.querySelector('[data-hook=\"card-row-name\"]') || {}).textContent || '', hint: (tr.querySelector('[data-hook=\"card-row-hint\"]') || {}).textContent || '', cells: cells.map(td => ({ place: td.dataset.place || null, span: td.colSpan, text: td.innerText.replace(/\\s+/g, ' ').trim(), inputs: td.querySelectorAll('input, select').length, na: (td.querySelector('.yc-na') || {}).textContent || '', dtm: (td.querySelector('[data-dtm]') || { dataset: {} }).dataset.dtm || null, mark: (td.querySelector('[data-hook=\"card-first-unit\"]') || {}).textContent || '', total: td.querySelector('.yc-total') ? { ...td.querySelector('.yc-total').dataset, text: td.querySelector('.yc-total').textContent } : null })) }; }"
        " const boxes = {}; for (const el of c.querySelectorAll('[data-yk]')) boxes[el.dataset.yk] = box(el);"
        " const house = $('ycHouse'), next = $('ycNext');"
@@ -260,7 +260,7 @@ with sync_playwright() as pw:
         return out
     bad = {names.get(c): comes_ok(c) for c in ids[:nleft + 14] if comes_ok(c)}
     check("under the grid, what it comes to is the forecast's own figure for the crop: how much there is to sell, and what that is worth", bad == {}, dict(list(bad.items())[:4]))
-    bad = [names.get(c) for c in ids if (walk[c]["waits"]["price"] and not any(t == "A price. Until there is one, this crop adds nothing to projected revenue." for t in walk[c]["card"]["waits"])) or (walk[c]["waits"]["yield"] and not any(t.startswith("A yield") for t in walk[c]["card"]["waits"])) or (not walk[c]["waits"]["price"] and any(t.startswith("A price") for t in walk[c]["card"]["waits"]))]
+    bad = [names.get(c) for c in ids if (walk[c]["waits"]["price"] and (not any(t == "A price. Until there is one, this crop adds nothing to projected revenue." for t in walk[c]["card"]["waits"]) or (walk[c]["card"]["boxes"].get("price") or {}).get("title") != "No price is set, so this crop adds nothing to projected revenue.")) or (walk[c]["waits"]["yield"] and not any(t.startswith("A yield") for t in walk[c]["card"]["waits"])) or (not walk[c]["waits"]["price"] and any(t.startswith("A price") for t in walk[c]["card"]["waits"]))]
     check("and what it waits on names the price or the yield that is not set, for the crops that lack one and no other", bad == [], bad[:6])
     def house_wrong(c):
         h = walk[c]["card"]["house"]; part = (not walk[c]["micro"]) and walk[c]["share"] < 100
@@ -521,9 +521,14 @@ with sync_playwright() as pw:
     # the mark, on the crop's record
     page.evaluate("LRFApp.setView('seeds')"); wait(900)
     click("[data-sd-tab=crops]", 500)
+    # first a crop partly kept by its share and not marked: its record says what For sale would do, in Forecast's words
+    pk = js("const c = S.engine.crops().find(c => { const h = S.engine.harvestFor(c.id); return h && !h.micro && h.house.part && !h.house.marked && h.house.farm && !S.engine.isCoverCrop(c); }); return c ? c.id : null;")
+    if pk: page.evaluate("id => { const row = document.querySelector(`#seedsView [data-croprow=\"${CSS.escape(id)}\"]`); if (row) row.click(); }", pk); wait(600)
+    pkh = js("const el = $('sdHouse'); return el ? el.innerText : '';") if pk else ""
     page.evaluate("id => { const row = document.querySelector(`#seedsView [data-croprow=\"${CSS.escape(id)}\"]`); if (row) row.click(); }", cid); wait(600)
     sh = js("const el = $('sdHouse'); return el ? { seen: seen(el), text: el.innerText, pressed: [...el.querySelectorAll('.seg button')].map(b => [b.dataset.house, b.textContent, b.getAttribute('aria-pressed')]), tip: (el.querySelector('[data-house=\"sale\"]') || {}).title || '' } : null;")
-    check("Seeds, a crop's record: “Grown for” is “For sale” or “For sale and personal use”, and says which the crop is", bool(sh) and sh["seen"] is True and sh["pressed"] == [["sale", "For sale", "true"], ["part", "For sale and personal use", "false"]] and sh["tip"] == "All that is packed counts as sold. What that does to projected revenue is shown before anything changes.", sh)
+    check("Seeds, a crop's record: “Grown for” is “For sale” or “For sale and personal use”, and says which the crop is", bool(sh) and sh["seen"] is True and sh["pressed"] == [["sale", "For sale", "true"], ["part", "For sale and personal use", "false"]] and sh["tip"] == "All that is packed counts as sold. What that does to projected revenue is shown before anything changes."
+          and "“For sale” sells it in full, and shows what that does to projected revenue first." in pkh, {**sh, "partly kept": pkh})
     before = snap()
     click('#sdHouse [data-house="part"]', 500)
     mk = js("const hc = S.engine.harvestFor(%s); return { stored: ((S.plan.assumptions || {}).sell || {})[%s], house: hc.house, undo: S.undo.length, label: (S.undo[S.undo.length - 1] || {}).label, asked: !!document.querySelector('dialog[open]'), pressed: [...document.querySelectorAll('#sdHouse .seg button')].map(b => b.getAttribute('aria-pressed')), toast: txt('toast') };" % (json.dumps(cid), json.dumps(cid)))
@@ -548,7 +553,7 @@ with sync_playwright() as pw:
     before = snap()
     click("#ahHouseOn", 500); ask = asking()
     allsold = js("const a = JSON.parse(JSON.stringify(S.plan.assumptions || { v: 1, crops: {}, varieties: {} })); a.sell = a.sell || {}; for (const c of S.engine.crops()) a.sell[c.id] = { ...(a.sell[c.id] || {}), share: 100 }; const e2 = E.create({ ...S.plan, assumptions: a }, LRFLibrary); return { was: money(worthOf(S.engine)), now: money(worthOf(e2)), n: worthOf(e2) };")
-    check("turned off, it first shows the season's worth with every crop sold in full, worked out here crop by crop", bool(ask) and allsold["was"] in ask["text"] and allsold["now"] in ask["text"] and allsold["was"] != allsold["now"] and snap()["key"] == before["key"], {"window": ask, "worth": allsold})
+    check("turned off, it first shows the season's worth with every crop sold in full, worked out here crop by crop", bool(ask) and allsold["was"] in ask["text"] and allsold["now"] in ask["text"] and allsold["was"] != allsold["now"] and f"turned on again. Projected revenue goes from {allsold['was']} to {allsold['now']}" in ask["text"] and snap()["key"] == before["key"], {"window": ask, "worth": allsold})
     answer(False); wait(300)
     check("turned down, the switch is as it was and nothing is changed", js("return $('ahHouseOn').checked;") is True and snap()["key"] == before["key"] and snap()["undo"] == before["undo"])
     click("#ahHouseOn", 500); answer(True, 800)
@@ -559,9 +564,10 @@ with sync_playwright() as pw:
         open_crop(c, 120); lines.append(bool(card()["house"]))
     click('[data-ah-way="list"]', 500)
     hid = js("return { head: [...document.querySelectorAll('#ahHead th')].filter(th => seen(th)).map(th => th.textContent), cells: [...document.querySelectorAll('#ahBody tr.as-crop')].every(r => r.children.length === 13), box: [...document.querySelectorAll('#ahBody [data-hk^=\"share|\"]')].filter(seen).length };")
+    click("#ahHouseOn", 500); on_ask = asking(); answer(False); wait(300)   # turned on again: its window, turned down
     page.evaluate("LRFApp.setView('seeds')"); wait(700)
     sdh = js("const el = $('sdHouse'); return el ? { farm: el.dataset.farm, buttons: el.querySelectorAll('button').length, text: el.innerText } : null;")
-    check("with it off the house is shown on no page: no line on any card, no “Sold %” on the list, nothing to choose on a crop's record", lines == [False, False, False, False] and "Sold %" not in hid["head"] and hid["box"] == 0 and hid["cells"] is True and bool(sdh) and sdh["farm"] == "off" and sdh["buttons"] == 0, {"cards": lines, "list": hid, "seeds": sdh})
+    check("with it off the house is shown on no page: no line on any card, no “Sold %” on the list, nothing to choose on a crop's record", bool(on_ask) and "and the rest is for personal use. Projected revenue goes from " in on_ask["text"] and lines == [False, False, False, False] and "Sold %" not in hid["head"] and hid["box"] == 0 and hid["cells"] is True and bool(sdh) and sdh["farm"] == "off" and sdh["buttons"] == 0, {"cards": lines, "list": hid, "seeds": sdh})
     page.evaluate("LRFApp.setView('assume')"); wait(400); click('[data-as-mode="harvest"]', 300); click('[data-ah-way="card"]', 500)
     # the three things this build adds to a plan travel with it: in the file Backup downloads, in a snapshot, and back from each
     open_crop(sub["multi"], 200); click("#ycNext", 400)
