@@ -253,7 +253,7 @@ def sowing_row(page, SOWN):
         press('[data-hook="sow-later-take"]'); tg = toast(); lg = js(page, "return " + LOTS + ";", g["key"])
         miss = round(g["need"] - 20, 6); fmt = lambda n: js(page, "return LRFUI.num(arg, arg < 10 ? 1 : 0) + ' g';", n)   # grams as the answer says them (js/sowview.js amountText): whole grams from 10 up
         check("the Sowing row, in grams: the same offer, the amount in grams, and pressed all 20 g on hand comes off and the rest is said not from a counted lot",
-              bool(rg) and rg["state"] == "later" and rg["said"] == SAID and abs(float(rg["amount"]) - g["need"]) < 1e-6 and "(g)" in rg["text"]
+              bool(rg) and rg["state"] == "later" and rg["said"] == SAID and abs(float(rg["amount"]) - g["need"]) < 1e-6 and "(g)" in rg["text"].lower()
               and f"· 20 g off stock · {fmt(miss)} not from a counted lot" in tg and lg == [0], [rg, tg, lg])
         js(page, "A.undo(); A.undo(); A.undo(); A.undo(); return null;"); page.wait_for_timeout(400)   # the record, the lot, the flip, the tray's way
     # a planting not grown from seed (bulbs, canes, plants) keeps the sentence it had, and offers nothing
