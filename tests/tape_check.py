@@ -118,8 +118,8 @@ try:
         js(opened)
         setup = js("LRFApp.state.plan.lrfNext.waterFeed.setups?.['g-h0-tunnel'] || null")
         text = page.locator('dialog[open]').inner_text()
-        check('Taken, the garden holds its tape, its zone flows from the planted beds and its run is worked again (0.22 tape: 21.12 gal)',
-              setup and setup['tape'] == 'fc-12-022' and 'from the planted beds' in text and '21.12 gal' in text, [setup, text[:900]])
+        check('Taken, the garden holds its tape, its zone flows from the planted beds (0.35 gpm) and its run is worked again (0.22 tape: 21.12 gal)',
+              setup and setup['tape'] == 'fc-12-022' and '0.35 gal/min today, from the planted beds' in text and '21.12 gal' in text, [setup, text[:900]])
         check('The garden\'s setup says the zone is under the regulator\'s floor', page.locator('dialog[open] [data-hook=wf-setup-warning]').count() == 1)
         ledger = page.locator('dialog[open] [data-hook=wf-ledger]')
         rows = [r.inner_text() for r in ledger.locator('[data-hook=wf-ledger-row]').all()]
