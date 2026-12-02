@@ -217,7 +217,7 @@
 
   "start-plan": 23,
 
-  "step5a": 65,
+  "step5a": 82,
 
   "step5b": 63,
 
@@ -277,9 +277,9 @@
 
   "tlpick": 19,
 
-  "today-first": 97,
+  "today-first": 119,
 
-  "trycard": 95,
+  "trycard": 120,
 
   "year-edge": 23
 
@@ -336,7 +336,7 @@
 
   "step3b-site": 67,
 
-  "step5a-site": 65,
+  "step5a-site": 82,
 
   "wide-site": 28
 
@@ -399,13 +399,13 @@
 
   "step3b-site @1480 dark": 67,
 
-  "step5a-site @1480": 65,
+  "step5a-site @1480": 82,
 
   "step5b-site @1480": 63,
 
   "successions-site": 53,
 
-  "trycard-site": 95
+  "trycard-site": 120
 
  },
  "site5": {
@@ -422,7 +422,7 @@
 
   "step3b-site dark": 67,
 
-  "step5a-site dark": 65,
+  "step5a-site dark": 82,
 
   "step5b-site dark": 63,
 
@@ -432,7 +432,7 @@
 
   "tasks2-site @3440": 88,
 
-  "trycard-site @3440": 95
+  "trycard-site @3440": 120
 
  },
  "site6": {
@@ -453,7 +453,7 @@
 
   "look-site @3440": 33,
 
-  "today-first-site @1707": 97
+  "today-first-site @1707": 119
 
  },
  "site7": {
@@ -576,7 +576,7 @@
 
   "tlpick-site": 19,
 
-  "trycard-site": 95,
+  "trycard-site": 120,
 
   "year-edge-site": 23
 
