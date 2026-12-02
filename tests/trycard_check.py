@@ -838,13 +838,14 @@ def run(pw):
         # laid out: every button under the last line of the words, none cut, at 1280 and at 1707
         LAYOUT = """const s = hook('card-said'), t = hook('card-said-text'); if (!drawn(s) || !t) return null; const r = document.createRange(); r.selectNodeContents(t); const lines = [...r.getClientRects()], last = lines[lines.length - 1], box = s.getBoundingClientRect();
           const bs = [...s.querySelectorAll('button')].map(b => b.getBoundingClientRect()), meets = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
-          return { lines: lines.length, over: bs.filter(b => lines.some(l => meets(b, l))).length, under: bs.every(b => b.top >= last.bottom - 0.5), inside: bs.every(b => b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5 && b.left >= box.left - 0.5 && b.right <= box.right + 0.5), cut: s.scrollHeight > s.clientHeight + 1 || t.scrollHeight > t.clientHeight + 1 };"""
+          return { lines: lines.length, over: bs.filter(b => lines.some(l => meets(b, l))).length, under: bs.every(b => b.top >= last.bottom - 0.5), inside: bs.every(b => b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5 && b.left >= box.left - 0.5 && b.right <= box.right + 0.5), cut: s.scrollHeight > s.clientHeight + 1 || t.scrollHeight > t.clientHeight + 1,
+            gap: bs.length ? Math.min(...bs.map(b => b.top)) - last.bottom : null, step: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--space-8')) };"""
         laid = {}
         for w in (1280, 1707):
             page.set_viewport_size({"width": w, "height": 960}); wait(300); laid[w] = js(LAYOUT)
         page.set_viewport_size({"width": WIDTH, "height": 960}); wait(300)
         check("the card's answer with two buttons: at 1280 and at 1707 the buttons stand under the last line of its words, meet none of them, and nothing of the answer is cut",
-              all(x and x["over"] == 0 and x["under"] and x["inside"] and not x["cut"] for x in laid.values()), laid)
+              all(x and x["over"] == 0 and x["under"] and x["inside"] and not x["cut"] and x["step"] > 0 and x["gap"] >= x["step"] - 0.5 for x in laid.values()), laid)
         # it stands as long as the page's toast would hold an answer with two buttons, not the card's 8 s
         hold = js("return LRFUI.toastFor(2);")
         wait(max(0, int((hold / 1000 - 1.5 - (__import__("time").time() - t0)) * 1000)))
@@ -852,7 +853,44 @@ def run(pw):
         check("the card's answer with two buttons still stands, with both, as long as the page's toast would hold it", hold > 8000 and late["drawn"] and late["buttons"] == a["buttons"], {"hold": hold, **late})
         # its own Undo, pressed: the step goes, and the plan is as before it
         press(page, "[data-hook='card-said'] [data-hook='card-undo']", 600)
-        check("the card's answer: its Undo, pressed, takes the step back: the plan is as it was before it", js("return JSON.stringify(S.plan);") == given["plan"])
+        ud = js("const s = hook('card-said'); return { plan: JSON.stringify(S.plan), said: drawn(s) ? s.textContent : '', offers: [...document.querySelectorAll('button')].filter(b => b.textContent === 'Take seed off stock' && drawn(b)).length, toast: $('toast').classList.contains('show') ? $('toast').textContent : '' };")
+        check("the card's answer: its Undo, pressed, takes the step back: the plan is as it was before it, the card says “Undid: …”, and no offer stands anywhere",
+              ud["plan"] == given["plan"] and ud["said"].startswith("Undid: ") and ud["offers"] == 0 and "Take seed off stock" not in ud["toast"], {k: ud[k] for k in ("said", "offers", "toast")})
+        # an answer with one button (the offer's own) goes after about 8 s, not the two-button answer's time
+        step(cs["id"], cs["kind"], today); press(page, "[data-hook='card-said-action']", 300); t1 = __import__("time").time()
+        one = js(ANSWER)
+        wait(max(0, int((9.3 - (__import__("time").time() - t1)) * 1000)))
+        gone = js(ANSWER)
+        check("the card: an answer with one button (the offer taken) is said, and is gone again by about 9 s", one["buttons"] == [["card-undo", "Undo"]] and not gone["drawn"], {"one": one, "after": gone})
+        js("A.undo(); A.undo(); return null;"); wait(400)
+        # a later change on the same card (its variety) while the answer shows: the answer never comes back when the later line runs out
+        other = js(f"const p = eng.planting({json.dumps(cs['id'])}), v = eng.varietiesOf(p.cropId).find(v => v.id !== p.varietyId); return v ? v.id : null;")
+        step(cs["id"], cs["kind"], today); t2 = __import__("time").time(); wait(800)
+        if other and page.locator("[data-hook='card-variety']").count(): page.select_option("[data-hook='card-variety']", other); wait(400)
+        wait(max(0, int((12.5 - (__import__("time").time() - t2)) * 1000)))
+        back = js("const s = hook('card-said'); return { said: drawn(s) ? s.textContent : '', offers: [...document.querySelectorAll('button')].filter(b => b.textContent === 'Take seed off stock').length, undo: S.undo.length };")
+        check("the card: the variety changed on the same card a second after the step, the step's answer never comes back: 12 s on, no answer of it and no Take seed off stock anywhere",
+              bool(other) and "never recorded" not in back["said"] and back["offers"] == 0, {"other": other, **back})
+        js("A.undo(); A.undo(); return null;"); wait(400)
+        # two answers: a Tasks offer for one planting, then the card's for another; the Tasks offer taken; the card's never comes back
+        two = js(f"""const V = LRFSowView, today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = new Set(V.tasks().filter(t => t.sow && open(t) && t.due < today).flatMap(t => t.items().map(i => i.id)));
+          const t = V.tasks().find(t => !t.sow && open(t) && t.due === today && t.half === 'nursery' && t.items().length === 1 && t.items()[0].id !== {json.dumps(cs['id'])} && late.has(t.items()[0].id)); return t ? {{ key: t.key, id: t.items()[0].id }} : null;""")
+        tw = None
+        if two:
+            js("A.select(null); A.setView('sow'); return null;"); wait(800)
+            js("const r = hooks('tasks-row').find(r => r.dataset.line === arg); if (r) r.scrollIntoView({ block: 'center' }); return null;", two["key"]); wait(200)
+            row_tick = page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(two["key"])}] [data-hook="tasks-tick"]')
+            if row_tick.count(): row_tick.click(); wait(1200)
+            step(cs["id"], cs["kind"], today); t3 = __import__("time").time()
+            tasks_offer = page.locator('#toast [data-hook="toast-action"]', has_text="Take seed off stock")
+            had = tasks_offer.count() > 0
+            if had: js("[...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].find(b => b.textContent === 'Take seed off stock').click(); return null;"); wait(600)
+            wait(max(0, int((11 - (__import__("time").time() - t3)) * 1000)))
+            tw = {"had": had, **js("const s = hook('card-said'); return { said: drawn(s) ? s.textContent : '', offers: hooks('card-said-action').filter(drawn).length, sown: !!(eng.planting(arg).done || {})[LRFSeedLib.sowing(eng, eng.planting(arg)).kind] };", two["id"])}
+            for _ in range(3): js("A.undo(); return null;"); wait(300)
+        check("the card: a Tasks offer taken while the card's answer for another planting shows: that planting's sowing is recorded, and 11 s on the card's answer has not come back",
+              bool(tw) and tw["had"] and tw["sown"] and "never recorded" not in tw["said"] and tw["offers"] == 0, {"subject": two, **(tw or {})})
+        check("the card: the plan is as it was after the answers' walks", js("return JSON.stringify(S.plan);") == given["plan"], None)
         # undone from the header while the answer shows: the answer goes, as the page's toast does; a stale offer pressed draws nothing
         step(cs["id"], cs["kind"], today)
         js("window.__offer = hook('card-said-action') || null; return null;")

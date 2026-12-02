@@ -109,6 +109,8 @@ PAGE = [
  ("review of #133: the panel's stale offer still records the sowing (takeSeed's guard gone)", "js/sowview.js", "return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind", "return s && at && s.kind === at.kind ? { id, kind: at.kind"),
  ("review of #133: the panel says and offers a skipped sowing", "js/sowview.js", "|| asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;", "|| asked.has(p.id + '|' + s.kind)) continue;"),
  ("review of #133: the panel does not pass the day typed", "js/panels.js", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind, date: input.value }]), done = App.recordWork", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind }]), done = App.recordWork"),
+ # the reviewer of #133, second reading
+ ("review of #133, second reading: a two-button toast goes at 9 s", "js/ui.js", "const toastFor = n => (n > 1 ? 14000 : n ? 9000 : 4200);", "const toastFor = n => (n ? 9000 : 4200);"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

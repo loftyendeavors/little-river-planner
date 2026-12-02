@@ -161,7 +161,9 @@ def skipped_or_recorded(page, SOWN):
     said = "%d sowing%s never recorded now count%s as done" % (n, "" if n == 1 else "s", "s" if n == 1 else "")
     check("a sowing skipped, and one recorded, among those today's nursery work closes: Mark all done says only the others, and offers their seed only where there are any",
           ("recorded today" in got["toast"] or "tasks recorded" in got["toast"]) and (said in got["toast"] if n else "never recorded" not in got["toast"]) and got["acts"] == (["Undo", "Take seed off stock"] if n else ["Undo"]), {"want": said if n else None, **got})
-    for _ in range(1 + min(2, len(sub))): js(page, "A.undo(); return null;"); page.wait_for_timeout(300)
+    # Mark all done's own Undo, pressed in its answer; then the skip and the record taken back
+    page.locator('#toast [data-hook="toast-action"]', has_text="Undo").first.click(); page.wait_for_timeout(500)
+    for _ in range(min(2, len(sub))): js(page, "A.undo(); return null;"); page.wait_for_timeout(300)
     check("the plan is exactly as before the sowing was skipped and recorded", snap(page)["plan"] == plan)
 
 def run(pw):

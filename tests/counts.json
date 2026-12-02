@@ -231,7 +231,7 @@
 
   "start-plan": 23,
 
-  "step5a": 81,
+  "step5a": 82,
 
   "step5b": 63,
 
@@ -249,7 +249,7 @@
 
   "today-first": 119,
 
-  "trycard": 116,
+  "trycard": 120,
 
   "typed-dates": 16,
 
@@ -329,7 +329,7 @@
 
   "step3b-site": 67,
 
-  "step5a-site": 81,
+  "step5a-site": 82,
 
   "wide-site": 28
 
@@ -386,7 +386,7 @@
 
   "tour": 4,
 
-  "trycard-site": 116,
+  "trycard-site": 120,
 
   "typed-dates-site": 16,
 
@@ -422,13 +422,13 @@
 
   "step3b-site @1480 dark": 67,
 
-  "step5a-site @1480": 81,
+  "step5a-site @1480": 82,
 
   "step5b-site @1480": 63,
 
   "successions-site": 53,
 
-  "trycard-site": 116
+  "trycard-site": 120
 
  },
  "site5": {
@@ -445,7 +445,7 @@
 
   "step3b-site dark": 67,
 
-  "step5a-site dark": 81,
+  "step5a-site dark": 82,
 
   "step5b-site dark": 63,
 
@@ -455,7 +455,7 @@
 
   "tasks2-site @3440": 88,
 
-  "trycard-site @3440": 116
+  "trycard-site @3440": 120
 
  },
  "site6": {

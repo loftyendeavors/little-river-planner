@@ -90,7 +90,8 @@
     if (!card || !card.isConnected || !standing() || !App.state.sel) return false;
     const last = App.lastChange(), refusedNow = last && last.kind === 'refused' && Date.now() - last.at < 50;   // a change the card asked for, turned down
     if (!acting && !refusedNow) return false;
-    said = { text, actions: actions || [], key: keyOf(App.state.sel), at: Date.now(), press: pressNo };
+    // the answer belongs to one step: the last one on the undo list as it is said (none, for a change turned down)
+    said = { text, actions: actions || [], key: keyOf(App.state.sel), at: Date.now(), press: pressNo, step: App.state.undo[App.state.undo.length - 1] || null };
     draw();   // drawn again whole: after a drop the variety box is ringed when no variety came with it
     return true;
   }
@@ -103,6 +104,15 @@
       seen = last.at; seenKey = card && card.isConnected && standing() ? keyOf(App.state.sel) : '';
     }
   }
+  /**
+   * An answer belongs to one step and shows only while that step is the last change: once a later change is made or said, by any
+   * route (a later step on the undo list, an undo or redo from anywhere, or a later change, refused or saved), it is gone for good and never comes back when the
+   * later one's line runs out (the reviewer of #133, second reading).
+   */
+  function outlived() {
+    const last = App.lastChange();
+    return !!said && ((!!last && last.at > said.at + 50) || (App.state.undo[App.state.undo.length - 1] || null) !== said.step);
+  }
   function fillSaid() {
     const el = card && card.querySelector('.card-said');
     if (!el) return;
@@ -110,6 +120,7 @@
     clear(el);
     note();
     const key = keyOf(App.state.sel), last = App.lastChange();
+    if (outlived()) said = null;
     const mine = said && said.key === key && Date.now() - said.at < sayFor(said);
     const change = last && seenKey === key && Date.now() - last.at < SAID_FOR && (!said || last.at > said.at + 50);
     if (mine && !change) {
@@ -1037,9 +1048,10 @@
       closePops();
       draw();
     });   // an answer belongs to the card it was said on
-    // an undo or a redo made elsewhere (the header's arrows, Ctrl+Z on another page) leaves no change of its own (App.lastChange() is
-    // null): the answer on the card spoke of a step no longer as it was, so it goes, as the page's toast is replaced by "Undid: …"
-    App.on('plan', () => { planTick = true; clearTimeout(tickTimer); tickTimer = setTimeout(() => { planTick = false; }, 0); if (said && !App.lastChange()) said = null; note(); draw(); });
+    // an undo or a redo made elsewhere (the header's arrows, Ctrl+Z on another page), or any other step, changes the last step on the
+    // undo list: the answer on the card then speaks of a step that is no longer the last, and draw() lets it go (outlived), as the
+    // page's toast is replaced by "Undid: …"
+    App.on('plan', () => { planTick = true; clearTimeout(tickTimer); tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });
     App.on('date', () => { if (walking && walkDate && !walkMoving) walkDate.give = E.d2s(App.state.date); if (card) draw(); });   // a date he sets himself mid-walk is the one given back
     App.on('view', () => { closePops(); if (walking && !inView()) endWalk(); draw(); });   // a view where the card does not stand ends the walk
     App.on('photos', () => { if (card) draw(); });
