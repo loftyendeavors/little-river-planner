@@ -418,6 +418,11 @@
     'lrfNext.waterFeed.reports.*.planned': 'null|number',
     'lrfNext.waterFeed.reports.*.meter': 'null|number',
     'lrfNext.waterFeed.reports.*.rate': 'null|number',
+    'lrfNext.waterFeed.reports.*.flow': 'object whole',   // H0: a run's flow, worked once from the plantings on its day and stored: taken whole
+    'lrfNext.waterFeed.reports.*.flow.gpm': 'null|number',
+    'lrfNext.waterFeed.reports.*.flow.why': 'text',
+    'lrfNext.waterFeed.reports.*.flow.beds': 'map',
+    'lrfNext.waterFeed.reports.*.flow.beds.*': 'null|number',
     'lrfNext.waterFeed.reports.*.source': 'text',
     'lrfNext.waterFeed.reports.*.productId': 'text',
     'lrfNext.waterFeed.reports.*.bags': 'number',
@@ -701,7 +706,8 @@
     'plantings[].sowOn': 'text time',
     'plantings[].startFt': 'number place',
     'plantings[].startedFrom': 'text',   // N2: 'seed' or 'plant' (bought in) for this planting, over its crop's Planted from; a fact of its own, by shape
-    'plantings[].tapeLines': 'number',           // H0: lines of drip tape, 1 to 6; plantings in a bed at the same time are set together
+    'plantings[].tapeLines': 'number together',  // H0: lines of drip tape, 1 to 6, this planting's own; a bed's count on a day is resolved from its plantings then
+    'plantings[].tapeLinesAt': 'text together',  // H0: when tapeLines was set: the latest set stands in a bed; one value with tapeLines
     'plantings[].tasks': 'object',
     'plantings[].tasks.delay': 'map',
     'plantings[].tasks.delay.*': 'object whole',
