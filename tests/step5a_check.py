@@ -77,8 +77,8 @@ with sync_playwright() as pw:
         js(f"""A.editStock('Seed for the check', (lib, ctx) => SL.addLot(SL.addLot(lib, {{ key: {json.dumps(ps['key'])}, unit: 'seeds', quantity: {new}, status: 'usable', year: 2026 }}, ctx), {{ key: {json.dumps(ps['key'])}, unit: 'seeds', quantity: {old}, status: 'usable', year: 2025 }}, ctx), 'check'); return null;""")
         given = js(f"return {{ lots: {lots}, plan: JSON.stringify(S.plan) }};")
         js(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(ps['id'])} }}); $('toast').classList.remove('show'); $('toast').textContent = '';"); wait(700)
-        tick = page.locator(f'[data-hook="panel-job"][data-job="{ps["kind"]}"] [data-hook="job-record"]')
-        if tick.count(): tick.click(); wait(300); page.locator('[data-hook="job-save"]').click(); wait(800)
+        tick = page.locator(f'#jobList li[data-job="{ps["kind"]}"] [data-hook="job-record"]')
+        if tick.count(): tick.click(); wait(300); page.locator('#jobList [data-job="save"]').click(); wait(800)
         step = js(f"const p = S.engine.planting({json.dumps(ps['id'])}); return {{ toast: $('toast').textContent, acts: [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent), lots: {lots}, done: (p.done || {{}})[{json.dumps(ps['kind'])}] || null, plan: JSON.stringify(S.plan) }};")
         check("the panel: a later step recorded there says, in Tasks' words, that the sowing never recorded now counts as done and its seed stays in stock, offers Undo and Take seed off stock, and no seed has come off",
               step["done"] == first["today"] and "1 sowing never recorded now counts as done; its seed stays in stock" in step["toast"] and step["acts"] == ["Undo", "Take seed off stock"] and step["lots"] == given["lots"], step)
@@ -110,11 +110,11 @@ with sync_playwright() as pw:
         if not ps: return
         def record(pid, kind, day=None):
             js(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(pid)} }}); $('toast').classList.remove('show'); $('toast').textContent = '';"); wait(600)
-            tick = page.locator(f'[data-hook="panel-job"][data-job="{kind}"] [data-hook="job-record"]')
+            tick = page.locator(f'#jobList li[data-job="{kind}"] [data-hook="job-record"]')
             if not tick.count(): return
             tick.click(); wait(300)
-            if day: page.fill('[data-hook="job-date"]', day)
-            page.locator('[data-hook="job-save"]').click(); wait(800)
+            if day: page.fill('#jobList [data-job="date"]', day)
+            page.locator('#jobList [data-job="save"]').click(); wait(800)
         ANS = "return { toast: $('toast').classList.contains('show') ? $('toast').textContent : '', acts: $('toast').classList.contains('show') ? [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent) : [] };"
         # its own Undo, pressed; before that, the answer with two buttons still stands at 12 s (the toast holds it 14 s)
         record(ps["id"], ps["kind"]); t0 = __import__("time").time()

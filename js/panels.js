@@ -468,8 +468,8 @@
         const said = closes.after();
         toast(`${App.cropLabel(p)}: ${w[1].toLowerCase()} ${dayY(E.s2d(input.value))}${said.text ? ` · ${said.text}` : ''}${done.moved.length ? ` · it goes out ${num(done.moved[0].days)} day${done.moved[0].days === 1 ? '' : 's'} later` : ''}${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see To settle` : ''}${done.planOfRecord ? ' · the plan as it stood is kept under Snapshots as the plan of record' : ''}`, said.actions);
       };
-      const date = open ? h('input', { type: 'date', value: today, max: today, min: E.d2s(E.addDays(st.planned, 1 - root.LRFSeedLib.YEAR_DAYS)), 'aria-label': `${w[1]} on`, dataset: { job: 'date', hook: 'job-date' }, onkeydown: e => { if (e.key === 'Enter') save(e.target); else if (e.key === 'Escape') { e.stopPropagation(); jobOpen = null; render(); } } }) : null;
-      return h('li' + (st.done ? '.done' : st.passed ? '.passed' : ''), { dataset: { hook: 'panel-job', job: st.kind, state: st.done ? 'done' : st.passed ? 'passed' : 'open' } },
+      const date = open ? h('input', { type: 'date', value: today, max: today, min: E.d2s(E.addDays(st.planned, 1 - root.LRFSeedLib.YEAR_DAYS)), 'aria-label': `${w[1]} on`, dataset: { job: 'date' }, onkeydown: e => { if (e.key === 'Enter') save(e.target); else if (e.key === 'Escape') { e.stopPropagation(); jobOpen = null; render(); } } }) : null;
+      return h('li' + (st.done ? '.done' : st.passed ? '.passed' : ''), { dataset: { job: st.kind, state: st.done ? 'done' : st.passed ? 'passed' : 'open' } },
         h('span', st.done ? w[1] : w[0],
           st.kind === 'sow' && r.sowSet && !st.done ? h('button.btn.quiet.small.sow-own', { type: 'button', dataset: { hook: 'job-own-day' }, title: `You set this day. The plan works out ${day(r.sowDefault)}. Click to use the plan’s day.`, onclick: () => App.planSowings([p.id], null) }, 'your day') : null,
           late ? h('small.job-late', late) : null,
@@ -478,7 +478,7 @@
           // the job that uses the seed, the bulbs or the plants is recorded below, with what was used
           !st.done && !st.passed && !st.seed && !open ? h('button.btn.small.job-tick', { type: 'button', dataset: { job: 'tick', hook: 'job-record' }, onclick: () => { jobOpen = { id: p.id, kind: st.kind }; render(); } }, 'record') : null,
           st.done && !st.seed ? h('button.btn.quiet.small.job-tick', { type: 'button', dataset: { job: 'back', hook: 'job-take-back' }, onclick: () => { const done = App.takeBackWork([{ id: p.id, kind: st.kind }]); if (done) toast(`${App.cropLabel(p)}: ${w[0].toLowerCase()} taken back${done.restored ? ' · back on the day first planned' : ''}`, { label: 'Undo', run: App.undo }); } }, 'take back') : null),
-        open ? h('span.job-record', date, h('button.btn.small', { type: 'button', dataset: { job: 'save', hook: 'job-save' }, onclick: () => save(date) }, 'Record'), h('button.icon-btn.job-x', { type: 'button', 'aria-label': 'Leave it', title: 'Leave it', onclick: () => { jobOpen = null; render(); } }, '×'))
+        open ? h('span.job-record', date, h('button.btn.small', { type: 'button', dataset: { job: 'save' }, onclick: () => save(date) }, 'Record'), h('button.icon-btn.job-x', { type: 'button', 'aria-label': 'Leave it', title: 'Leave it', onclick: () => { jobOpen = null; render(); } }, '×'))
           : h('b', day(st.done ? E.s2d(st.done) : st.planned)));
     });
   }
