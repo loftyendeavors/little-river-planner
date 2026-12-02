@@ -1,8 +1,9 @@
 """Deliberate faults of H0, water and feed set-up: drip tape, a planting's lines and the ledger by bed (tape_test.cjs).
 
-  python3 -I mutate_tape.py <app> <work> <tests> <plan.json> list | node [words…]
+  python3 -I mutate_tape.py <app> <work> <tests> <plan.json> list | node | page [words…]
 
-Each fault is put into a copy of the app's js/waterfeed.js or js/merge.js, and the line named for it has to fail.
+node: the arithmetic (tape_test.cjs). page: the lines on a panel and a card, and a garden's tape on the Water page (tape_check.py).
+Each fault is put into a copy of the app, and the line named for it (its first words) has to fail.
 """
 import json
 import os
@@ -62,6 +63,32 @@ faults = {
          "'lrfNext.waterFeed.setups.*',   // H0", "  // H0",
          "two devices that change one garden's setup"),
     ],
+    "page": [
+        ("a planting's panel has no lines", "panels.js",
+         "        linesBox(eng, p, LINES_FIELD),\n", "",
+         "A planting in a soil bed has its lines in its panel"),
+        ("a planting's card has no lines", "card.js",
+         "      P.linesBox(e, p, LINES_BOX),", "      null,",
+         "On a planting's card its lines stand"),
+        ("a press changes the planting and not its bed-mate", "app.js",
+         "return commit(label, ops, { unchecked: true })", "return commit(label, ops.slice(0, 1), { unchecked: true })",
+         "One press gives it and its bed-mate"),
+        ("a tower is given lines", "panels.js",
+         "if (!W || !r || !eng.isSoilBed(r.b) || eng.isPool(r.b)) return null;", "if (!W || !r) return null;",
+         "A tower, a bench or containers"),
+        ("a zone keeps its typed flow after a tape is chosen", "waterview.js",
+         "if(!flow) return zone?W.zoneRate(zone,App.state.plan.beds):null;", "if(flow || !flow) return zone?W.zoneRate(zone,App.state.plan.beds):null;",
+         "Taken, the garden holds its tape"),
+        ("a past run is not worked again from the plantings on its day", "waterview.js",
+         "runs=runGroups(b).filter(x=>x.chosen.gardenId===id)", "runs=W.groups(b,'run').filter(x=>x.chosen.gardenId===id)",
+         "Taken, the garden holds its tape"),
+        ("the old and new gpm are not shown before the tape is taken", "waterview.js",
+         "...flows.map(x=>line(h('b',x.name),'Now '+", "...flows.filter(()=>false).map(x=>line(h('b',x.name),'Now '+",
+         "Choosing a tape shows each zone"),
+        ("the garden's setup does not say a zone under the regulator", "waterview.js",
+         "gardenFlow(id)?W.kitWarnings(", "false?W.kitWarnings(",
+         "The garden's setup says the zone"),
+    ],
 }
 if mode == "list":
     print(json.dumps({k: len(v) for k, v in faults.items()}))
@@ -74,11 +101,14 @@ work.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=work) as tmp:
     copy = Path(tmp) / "app"
     shutil.copytree(app, copy)
-    (copy / "tests").mkdir()
-    check = copy / "tests/tape_test.cjs"
-    shutil.copy2(tests / check.name, check)
-    shutil.copy2(tests / "plan_shape.cjs", copy / "tests/plan_shape.cjs")
-    command = ["node", str(check), str(copy), str(plan)]
+    if mode == "node":
+        (copy / "tests").mkdir()
+        check = copy / "tests/tape_test.cjs"
+        shutil.copy2(tests / check.name, check)
+        shutil.copy2(tests / "plan_shape.cjs", copy / "tests/plan_shape.cjs")
+        command = ["node", str(check), str(copy), str(plan)]
+    else:
+        command = ["python3", "-I", str(tests / "tape_check.py"), str(copy)]
 
     def run():
         result = subprocess.run(command, capture_output=True, text=True, timeout=600)

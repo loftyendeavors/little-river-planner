@@ -113,18 +113,18 @@ try:
         page.locator('[data-hook=wf-kit-tape]').select_option('fc-12-022')
         check('A zone under the regulator\'s floor is said, and the tape can still be taken',
               page.locator('[data-hook=wf-setup-warning]').count() >= 1 and 'under the regulator' in page.locator('[data-hook=wf-setup-warning]').first.inner_text())
-        page.locator('[data-hook=wf-kit-tape]').select_option('fc-12-034')
         page.locator('dialog[open] [data-hook=wf-submit]').click()
         page.wait_for_timeout(100)
         js(opened)
         setup = js("LRFApp.state.plan.lrfNext.waterFeed.setups?.['g-h0-tunnel'] || null")
         text = page.locator('dialog[open]').inner_text()
-        check('Taken, the garden holds its tape, its zone flows from the planted beds and its run is worked again (32.64 gal)',
-              setup and setup['tape'] == 'fc-12-034' and 'from the planted beds' in text and '32.64 gal' in text, [setup, text[:900]])
+        check('Taken, the garden holds its tape, its zone flows from the planted beds and its run is worked again (0.22 tape: 21.12 gal)',
+              setup and setup['tape'] == 'fc-12-022' and 'from the planted beds' in text and '21.12 gal' in text, [setup, text[:900]])
+        check('The garden\'s setup says the zone is under the regulator\'s floor', page.locator('dialog[open] [data-hook=wf-setup-warning]').count() == 1)
         ledger = page.locator('dialog[open] [data-hook=wf-ledger]')
         rows = [r.inner_text() for r in ledger.locator('[data-hook=wf-ledger-row]').all()]
-        check('The ledger by bed: bed T1 had 0.17 in over its share of the floor; the garden\'s row is its beds\' sum (0.04 in over the floor)',
-              any(r.startswith('Bed T1') and '0.17' in r for r in rows) and any(r.startswith('Garden') and '0.04' in r for r in rows), rows)
+        check('The ledger by bed: bed T1 had 0.11 in over its share of the floor; the garden\'s row is its beds\' sum (0.03 in over the floor)',
+              any(r.startswith('Bed T1') and '0.11' in r for r in rows) and any(r.startswith('Garden') and '0.03' in r for r in rows), rows)
         js('LRFApp.undo()')
         check('One Undo takes the garden\'s tape back', js("!LRFApp.state.plan.lrfNext.waterFeed.setups?.['g-h0-tunnel']"))
         page.keyboard.press('Escape')

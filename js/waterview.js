@@ -1104,6 +1104,7 @@
           const rate=zoneRateOn(z,root.LRFEngine.s2d(local().slice(0,10)));
           return line(h('b',z.name),rate==null?'Flow unknown':num(rate,2)+(gardenFlow(id)?' gal/min today, from the planted beds':' gal/min rated'),button('Edit zone',()=>setup(id,'zone',z),'wf-edit-zone'),button('Record run',()=>runForm(z),'wf-run'));
         }),
+        gardenFlow(id)?W.kitWarnings(gardenFlow(id).kit,zones.map(z=>({name:z.name,gpm:zoneRateOn(z,root.LRFEngine.s2d(local().slice(0,10)))}))).map(text=>h('p.wf-note',{dataset:{hook:'wf-setup-warning'}},text)):null,
         line(button('Add tank',()=>setup(id,'tank'),'wf-add-tank'),button('Add zone',()=>setup(id,'zone'),'wf-add-zone'))])], 'Done',null,'wf-garden-sheet');
   }
   function insidePeriod(r) {
@@ -1377,7 +1378,7 @@
     if(!garden) gardenId='';
     const isWater=lens==='Irrigation', tanks=rows('tanks',gardenId), zones=rows('zones',gardenId);
     const dueByTank=new Set(tanks.filter(t=>W.reminder(b,t.id)).map(t=>t.id));
-    const groups=isWater?runGroups(b):W.groups(b,'refill').filter(r=>!gardenId||r.chosen.gardenId===gardenId);
+    const groups=(isWater?runGroups(b):W.groups(b,'refill')).filter(r=>!gardenId||r.chosen.gardenId===gardenId);
     const records=isWater?groups.filter(g=>insidePeriod(g.chosen)):groups, total=isWater?W.runSummary(records):null;
     const configured=new Set((isWater?zones:tanks).map(row=>row.gardenId));
     if(isWater) for(const r of [...activeSoil(),...activeSoil('soilDays')]) configured.add(r.gardenId);
