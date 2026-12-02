@@ -8,7 +8,7 @@
   // Water and feed is shown where it is in use. A browser that has said neither way shows it once the plan holds a record of
   // it, so a device that takes such a plan in has the page without being told; the tick under the Map's "?" says otherwise,
   // either way, for this browser only. Off, nothing recorded is touched: the records stay in the plan and its backups.
-  const KEY = 'lrf.water', TABLES = ['products','recipes','tanks','zones','requests','reports','receipts','targets','labs','soil','soilDays'];
+  const KEY = 'lrf.water', TABLES = ['products','recipes','tanks','zones','tapes','regulators','injectors','setups','requests','reports','receipts','targets','labs','soil','soilDays'];
   const hasRecords = () => TABLES.some(table => Object.keys(book()[table] || {}).length > 0);
   function on() {
     let said = null;
@@ -594,6 +594,8 @@
     },'wf-inline-injector');
     editFeed.append(injector.el,feedFields,add);
     const feedSection=h('div.wf-stack',feedSummary,editFeed);
+    // the day the run started: where the garden has a tape, its flow is the plantings in the ground that day
+    function runDay() { try { return dayOfStamp(whenRecorded(at.get())); } catch { return root.LRFEngine.s2d(local().slice(0,10)); } }
     function usual() {
       if(at.get()!==openedAt || at.get().slice(0,10)!==local().slice(0,10)) return null;
       return W.usualInjector(book(),garden.get(),shownZone,at.get());
@@ -623,7 +625,7 @@
       feedSection.hidden=!garden.get();
       function selectZone(keepOverride=false) {
         shownZone=zones.find(z=>z.id===zone.get()) || (zone.get()===general.id?general:null);
-        const rate=shownZone && W.zoneRate(shownZone,App.state.plan.beds);
+        const rate=shownZone && zoneRateOn(shownZone,runDay());
         useRate.checked=rate!=null; rateChoice.hidden=rate==null;
         rateText.textContent=rate==null?'':'Use '+num(rate,3)+' gal/min to estimate unmetered water for this run';
         if(keepOverride && forThisRun) refresh();else useDefault();
@@ -652,7 +654,7 @@
     function record() {
       if(!garden.get() || !gardens().some(g=>g.id===garden.get())) throw Error('Choose the garden you watered.');
       if(!shownZone) throw Error('Choose a zone or select garden watering.');
-      const rate=W.zoneRate(shownZone,App.state.plan.beds);
+      const rate=zoneRateOn(shownZone,runDay());
       const r=W.run({...shownZone,rate:useRate.checked?rate:null},{id:'',at:whenRecorded(at.get()),elapsed:elapsed.get(),meter:meter.get(),planned:planned.get(),status:status.get(),source:source.get()});
       if(automatic && status.get()!=='Skipped' && (usual()?.id!==shownTank?.id ||
           JSON.stringify(book().constantFeed?.[garden.get()])!==JSON.stringify(prefAtOpen))) throw Error('Constant feed changed. Open the feed options and choose what ran.');
@@ -835,6 +837,117 @@
       return save(next,'Lab readings imported');
     },'wf-wide');
   }
+  // ── H0: drip tape, regulators and injectors; a garden's tape; flow from the plantings in the ground ──
+  const KINDS = [['tapes','Drip tape','tape'],['regulators','Pressure regulators','regulator'],['injectors','Injectors','injector']];
+  const dayOfStamp = stamp => root.LRFEngine.s2d(local(new Date(stamp)).slice(0,10));
+  /** A garden's flow per 100 ft, once a tape is chosen for it; null until then (its zones keep their typed flow). */
+  function gardenFlow(gardenId) {
+    const kit=W.gardenKit(book(),gardenId);
+    return kit.tape ? {kit,...W.zoneFactor(kit.tape,kit.setup)} : null;
+  }
+  /** A zone's flow on a day: from its garden's tape and the plantings in the ground, or its typed figures where no tape is chosen. */
+  function zoneRateOn(zone, date) {
+    const flow=zone && zone.gardenId && gardenFlow(zone.gardenId);
+    if(!flow) return zone?W.zoneRate(zone,App.state.plan.beds):null;
+    return W.zoneFlowOn(App.state.engine,zone,flow.gpm,date).gpm;
+  }
+  /** The runs, their unmetered gallons worked from the plantings on the day each ran where its garden has a tape. */
+  function runGroups(b=book()) {
+    const flows=new Map();
+    return W.groups(b,'run').map(group=>W.retape(group,r=>{
+      if(!flows.has(r.gardenId)) flows.set(r.gardenId,gardenFlow(r.gardenId));
+      const flow=flows.get(r.gardenId), zone=b.zones?.[r.zoneId];
+      if(!flow || !zone) return undefined;
+      return W.zoneFlowOn(App.state.engine,zone,flow.gpm,dayOfStamp(r.at)).gpm;
+    }));
+  }
+  function equipmentForm(kind, afterSave) {
+    const tape=kind==='tapes', reg=kind==='regulators';
+    const fields=tape?[['name','Name'],['spacing','Emitter spacing (in)'],['gpm','Rated flow (gpm per 100 ft)'],['psi','Rated at (psi)'],['exponent','Emitter exponent'],['minPsi','Lowest pressure (psi)'],['maxPsi','Highest pressure (psi)']]:
+      reg?[['name','Name'],['psi','Pressure (psi)'],['minGpm','Lowest flow (gpm)'],['maxGpm','Highest flow (gpm)']]:[['name','Name'],['maxGpm','Highest flow (gpm)'],['minRatio','Strongest ratio (1:…)'],['maxRatio','Weakest ratio (1:…)']];
+    const boxes=fields.map(([key,label])=>[key,field(label,'',key==='name'?'text':'number')]);
+    sheet('Other '+KINDS.find(k=>k[0]===kind)[2],[note('From the maker’s sheet.'),boxes.map(([,f])=>f.el)],'Save',()=>{
+      const row=W.equipmentItem(kind,App.uid(),Object.fromEntries(boxes.map(([key,f])=>[key,f.get()])));
+      const ok=storeRow(kind,row,row.name+' saved'); if(ok && afterSave) afterSave(row); return ok;
+    },'',afterSave?()=>afterSave(null):close);
+  }
+  const kitText = (kind, x) => kind==='tapes'?num(x.gpm,2)+' gpm/100 ft at '+num(x.psi)+' psi · exponent '+num(x.exponent,2)+' · '+num(x.minPsi)+'–'+num(x.maxPsi)+' psi':
+    kind==='regulators'?num(x.psi)+' psi · '+num(x.minGpm,2)+'–'+num(x.maxGpm,2)+' gpm':'up to '+num(x.maxGpm,2)+' gpm · 1:'+num(x.maxRatio)+' to 1:'+num(x.minRatio);
+  /** The three lists, beside Products and recipes: the makers' rows, the grower's own, and the farm's standard of each. */
+  function equipmentLists() {
+    const b=book();
+    sheet('Tape, regulators and injectors',[note('The farm’s standard of each is offered when a garden’s tape is chosen. A garden may differ.'),
+      KINDS.map(([kind,title])=>{
+        const list=W.equipment(b,kind), chosen=W.standard(b,kind);
+        const pick=field('Farm standard',chosen.id,null,opts(list));
+        pick.control.dataset.hook='wf-standard';
+        pick.control.onchange=()=>{const now=book();save({...now,standard:{...now.standard,[kind]:pick.get()}},'Farm standard · '+W.piece(now,kind,pick.get()).name);equipmentLists();};
+        return board(title,list.length,list.map(x=>h('div.wf-entry',{dataset:{hook:'wf-kit-row'}},h('strong',x.name),note(kitText(kind,x)))),pick.el,
+          button('Other…',()=>equipmentForm(kind,()=>equipmentLists()),'wf-kit-other'));
+      })],'Done',null,'wf-wide');
+  }
+  /** A garden's tape: choosing one is what turns its zones' flow over to the plantings. Each zone's old and new gpm is shown first. */
+  function tapeSetup(id) {
+    const b=book(), own=b.setups?.[id], g=gardens().find(x=>x.id===id);
+    const pick=(kind,value)=>{const f=field(KINDS.find(k=>k[0]===kind)[2][0].toUpperCase()+KINDS.find(k=>k[0]===kind)[2].slice(1),value,null,[...opts(W.equipment(b,kind)),['other','Other…']]);
+      f.control.onchange=()=>{if(f.get()==='other') equipmentForm(kind,row=>{tapeSetup(id);});else refresh();};return f;};
+    const tape=pick('tapes',own?.tape || W.standard(b,'tapes').id), regulator=pick('regulators',own?.regulator || W.standard(b,'regulators').id), injector=pick('injectors',own?.injector || W.standard(b,'injectors').id);
+    tape.control.dataset.hook='wf-kit-tape'; regulator.control.dataset.hook='wf-kit-regulator'; injector.control.dataset.hook='wf-kit-injector';
+    const psi=field('Pressure at the tape (psi, optional)',own?.psi ?? '','number'), catchMl=field('Catch test: one emitter, 5 minutes (mL, optional)',own?.catchMl ?? '','number');
+    const result=h('div.wf-stack',{role:'status',dataset:{hook:'wf-setup-preview'}});
+    const today=root.LRFEngine.s2d(local().slice(0,10));
+    function draft() {
+      const read=(f,label)=>f.get()===''?null:W.number(f.get(),label,0.000001);
+      return {gardenId:id,tape:tape.get(),regulator:regulator.get(),injector:injector.get(),psi:read(psi,'the pressure at the tape'),catchMl:read(catchMl,'the millilitres caught')};
+    }
+    function refresh() {
+      try {
+        const d=draft(), next={...b,setups:{...b.setups,[id]:d}}, kit=W.gardenKit(next,id), flow=W.zoneFactor(kit.tape,d);
+        const zones=rows('zones',id), flows=zones.map(z=>({name:z.name,old:W.zoneRate(z,App.state.plan.beds),gpm:W.zoneFlowOn(App.state.engine,z,flow.gpm,today)}));
+        result.replaceChildren(note(num(flow.gpm,3)+' gpm per 100 ft · '+flow.basis+(d.catchMl?' (rated catch '+num(W.ratedCatch(kit.tape),1)+' mL)':'')),
+          ...flows.map(x=>line(h('b',x.name),'Now '+(x.old==null?'flow unknown':num(x.old,3)+' gpm'),'With this tape today '+(x.gpm.gpm==null?x.gpm.why:num(x.gpm.gpm,3)+' gpm'))),
+          zones.length?note('Past runs’ gallons are worked again from the plantings in the ground on the day each ran.'):note('No zones yet. Add one to work out its flow.'),
+          ...W.kitWarnings(kit,flows.map(x=>({name:x.name,gpm:x.gpm.gpm}))).map(text=>h('p.wf-note',{dataset:{hook:'wf-setup-warning'}},text)));
+      } catch(ex) {result.replaceChildren(note(ex.message));}
+    }
+    for(const f of [psi,catchMl]) f.control.addEventListener('input',refresh);
+    refresh();
+    sheet('Drip tape · '+g.name,[note('Lines are set on each planting. Until a tape is chosen here, this garden’s zones keep their typed flow.'),tape.el,line(regulator.el,injector.el),
+      h('details.wf-section',{open:!!(own?.psi || own?.catchMl)},h('summary','Pressure at the tape or a catch test'),line(psi.el,catchMl.el)),result,
+      own?button('Use the typed flow again',()=>{const now=book(), setups={...now.setups};delete setups[id];if(save({...now,setups},'Drip tape cleared · '+g.name)) gardenCard(id);},'wf-setup-clear'):null],
+      own?'Save':'Use this tape',()=>{
+        const d=draft(); if(!W.piece(book(),'tapes',d.tape)) throw Error('Choose a tape.');
+        const now=book(); if(!save({...now,setups:{...now.setups,[id]:d}},'Drip tape · '+g.name+' · '+W.piece(now,'tapes',d.tape).name)) return false;
+        gardenCard(id);
+      },'',()=>gardenCard(id));
+  }
+  /** The ledger by bed and week, from logged waterings, beside the garden's own figures. */
+  function bedBasis(g) {
+    const beds=App.state.plan.beds.filter(b=>b.gardenId===g.id && b.active!==false && App.state.engine.isSoilBed(b));
+    const floor=(g.measuredSize?.widthFt||0)*(g.measuredSize?.lengthFt||0), cover=['tunnel','greenhouse'].includes(g.type), tops=beds.reduce((s,b)=>s+b.w*b.l,0);
+    const path=g.mapLayout?.pathFt>0?g.mapLayout.pathFt:0;
+    const areaOf=id=>{const b=beds.find(x=>x.id===id); if(!b) return 0; return cover && floor>0 && tops>0?floor*b.w*b.l/tops:b.l*(b.w+path);};
+    return {beds,areaOf,area:cover && floor>0?floor:beds.reduce((s,b)=>s+areaOf(b.id),0),label:cover && floor>0?'its share of the floor':path?'bed length × centre-to-centre spacing':'bed length × bed width (no path set)'};
+  }
+  function bedLedger(id) {
+    const g=gardens().find(x=>x.id===id), flow=g && gardenFlow(id);
+    if(!flow) return h('details.wf-section',{dataset:{hook:'wf-ledger'}},h('summary','By bed and week'),note('Choose this garden’s drip tape to see water and feed by bed.'));
+    const year=App.planYear(), basis=bedBasis(g), en=App.state.engine, runs=[];
+    for(const group of runGroups()) {
+      const r=group.chosen, zone=book().zones?.[r.zoneId];
+      if(r.gardenId!==id || new Date(r.at).getFullYear()!==year || !zone) continue;
+      const day=dayOfStamp(r.at), on=W.zoneFlowOn(en,zone,flow.gpm,day), volume=W.water(group), dose=W.feedDelivery(group);
+      const monday=new Date(day); monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
+      runs.push({week:local(monday).slice(0,10),gallons:volume.gallons,totals:!dose || dose.plain?null:dose.totals || {n:null,p:null,k:null},beds:on.beds.filter(x=>x.gpm>0).map(x=>({id:x.bed.id,gpm:x.gpm}))});
+    }
+    const L=W.ledger(runs,basis.areaOf,basis.area), cell=v=>h('td',v==null?'Unknown':num(v,2));
+    const name=bid=>bedNames([bid]);
+    const row=(label,x)=>h('tr',{dataset:{hook:'wf-ledger-row'}},h('th',{scope:'row'},label),cell(x.inches),cell(x.n),cell(x.p),cell(x.k));
+    const head=h('thead',h('tr',['Bed','in',...nutrients.map(([,n])=>n+' lb/acre')].map(t=>h('th',{scope:'col'},t))));
+    return h('details.wf-section',{dataset:{hook:'wf-ledger'}},h('summary','By bed and week · '+year),
+      L.garden?[h('table.wf-nutrients',h('caption','Logged waterings · over '+basis.label),head,h('tbody',L.season.map(x=>row('Bed '+name(x.bed),x)),row('Garden · beds’ sum',L.garden))),
+        h('details.wf-more',h('summary','By week'),h('table.wf-nutrients',head,h('tbody',L.weeks.map(x=>row('Week of '+x.week+' · Bed '+name(x.bed),x)))))]:note('No watering with planted beds logged this season.'));
+  }
   const nutrients = [['n','N'],['p','P₂O₅'],['k','K₂O']];
   function seasonFigures(id) {
     const garden=gardens().find(g=>g.id===id), year=App.planYear(), key=JSON.stringify([id,year]);
@@ -847,7 +960,7 @@
       return {totals, disputed:jobs.some(g=>g.unsettled.length)};
     }
     const byWeek=new Map(), deliveries=[];
-    for(const group of W.groups(book(),'run')) {
+    for(const group of runGroups()) {
       const date=new Date(group.chosen.at);
       if(group.chosen.gardenId!==id || date.getFullYear()!==year) continue;
       const delivery=W.feedDelivery(group);
@@ -965,7 +1078,7 @@
   }
   function gardenCard(id) {
     const g=gardens().find(v=>v.id===id); if(!g) return;
-    const b=book(), tanks=rows('tanks',id), zones=rows('zones',id), mixes=W.groups(b,'refill').filter(x=>x.chosen.gardenId===id).reverse(), runs=W.groups(b,'run').filter(x=>x.chosen.gardenId===id).reverse(), labs=rows('labs',id);
+    const b=book(), tanks=rows('tanks',id), zones=rows('zones',id), mixes=W.groups(b,'refill').filter(x=>x.chosen.gardenId===id).reverse(), runs=runGroups(b).filter(x=>x.chosen.gardenId===id).reverse(), labs=rows('labs',id);
     const measured=g.measuredSize, legacy=g.liquidFeedProfile;
     const details=(title,body,open=false)=>h('details.wf-section',{open},h('summary',title),body);
     const f=seasonFigures(id), due=tanks.filter(t=>W.reminder(b,t.id));
@@ -975,7 +1088,7 @@
       details('This week · '+countOf(due.length,'refill')+' due',[
         tanks.map(t=>line(t.name,W.reminder(b,t.id)?'Refill due':'No refill due')),note(runLine(W.runSummary(weeksRuns))),
         runs.length?details('Irrigation history · '+runs.length,runs.map(x=>history(x,'run'))):null]),
-      details('Season plan · '+f.year,[line(button('View full season',()=>fullSeason(id),'wf-full-season'),button('Season targets',()=>seasonSheet(id),'wf-targets'),button('Record field application',()=>spreadForm(id),'wf-spread')),
+      details('Season plan · '+f.year,[bedLedger(id),line(button('View full season',()=>fullSeason(id),'wf-full-season'),button('Season targets',()=>seasonSheet(id),'wf-targets'),button('Record field application',()=>spreadForm(id),'wf-spread')),
         W.groups(b,'spread').filter(x=>x.chosen.gardenId===id).reverse().map(x=>history(x,'spread')),mixes.map(x=>history(x,'refill'))]),
       details('Soil and tissue tests · '+labs.length,[labHistory(id),button('Review lab result',()=>labForm(id),'wf-lab')]),
       details('Setup · '+countOf(tanks.length,'tank')+', '+countOf(zones.length,'zone'),[
@@ -985,9 +1098,11 @@
         tanks.map(t=>line(h('b',t.name),num(t.gallons,2)+' gal',b.recipes?.[t.recipeId]?.name||'Recipe missing',
           t.ratio && b.recipes?.[t.recipeId] ? '1:'+num(t.ratio,2)+' · recipe contributes '+quantity(W.recipeConcentration(b,t.recipeId,t.ratio).n,'ppm N (estimated)') : null,
           button(t.ratio?'Edit injector':'Edit tank',()=>setup(id,'tank',t),'wf-edit-tank'), W.reminder(b,t.id)?'Refill due':button('Request refill',()=>request(t),'wf-request'))),
+        line(h('b','Drip tape'),gardenFlow(id)?gardenFlow(id).kit.tape.name+' · '+num(gardenFlow(id).gpm,3)+' gpm/100 ft · '+gardenFlow(id).basis:'Not chosen · zones use their typed flow',
+          button(gardenFlow(id)?'Change tape':'Choose tape',()=>tapeSetup(id),'wf-setup-tape')),
         zones.map(z=>{
-          const rate=W.zoneRate(z,App.state.plan.beds);
-          return line(h('b',z.name),rate==null?'Flow unknown':num(rate,2)+' gal/min rated',button('Edit zone',()=>setup(id,'zone',z),'wf-edit-zone'),button('Record run',()=>runForm(z),'wf-run'));
+          const rate=zoneRateOn(z,root.LRFEngine.s2d(local().slice(0,10)));
+          return line(h('b',z.name),rate==null?'Flow unknown':num(rate,2)+(gardenFlow(id)?' gal/min today, from the planted beds':' gal/min rated'),button('Edit zone',()=>setup(id,'zone',z),'wf-edit-zone'),button('Record run',()=>runForm(z),'wf-run'));
         }),
         line(button('Add tank',()=>setup(id,'tank'),'wf-add-tank'),button('Add zone',()=>setup(id,'zone'),'wf-add-zone'))])], 'Done',null,'wf-garden-sheet');
   }
@@ -1175,7 +1290,7 @@
   }
   function seasonBoard(g) {
     const f=seasonFigures(g.id), area=f.target?.basis==='floor'?f.floor:f.areaBeds;
-    return board(g.name,f.year,nitrogen(f),seasonHistory(f),f.target || f.applied || f.injected || f.mixed ? nutrientTable(f,f.target&&area>0?W.targetPounds(area,f.target):null):null,injectorRates(f),
+    return board(g.name,f.year,nitrogen(f),seasonHistory(f),f.target || f.applied || f.injected || f.mixed ? nutrientTable(f,f.target&&area>0?W.targetPounds(area,f.target):null):null,injectorRates(f),bedLedger(g.id),
       f.mixed?[feedNote(f),h('details.wf-section',h('summary','Recent mixes'),
         W.groups(book(),'refill').filter(x=>x.chosen.gardenId===g.id && new Date(x.chosen.at).getFullYear()===f.year).reverse().map(x=>history(x,'refill')))]:null,
       line(button('Edit season targets',()=>seasonSheet(g.id),'wf-targets'),button('Record field application',()=>spreadForm(g.id),'wf-spread'),button('Fertilizer to buy',openSupplies,'wf-open-supplies')));
@@ -1262,7 +1377,7 @@
     if(!garden) gardenId='';
     const isWater=lens==='Irrigation', tanks=rows('tanks',gardenId), zones=rows('zones',gardenId);
     const dueByTank=new Set(tanks.filter(t=>W.reminder(b,t.id)).map(t=>t.id));
-    const groups=W.groups(b,isWater?'run':'refill').filter(r=>!gardenId||r.chosen.gardenId===gardenId);
+    const groups=isWater?runGroups(b):W.groups(b,'refill').filter(r=>!gardenId||r.chosen.gardenId===gardenId);
     const records=isWater?groups.filter(g=>insidePeriod(g.chosen)):groups, total=isWater?W.runSummary(records):null;
     const configured=new Set((isWater?zones:tanks).map(row=>row.gardenId));
     if(isWater) for(const r of [...activeSoil(),...activeSoil('soilDays')]) configured.add(r.gardenId);
@@ -1279,7 +1394,7 @@
       switcher('Fertility view',['Now','Season','Soil tests'],fertilityView,x=>{fertilityView=x;});
     const title=h('header.wf-dashboard-head',h('div',h('div.wf-title',h('h2',lens),navigation),
       note(UI.dayLong(new Date())+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due')))),timeLens);
-    const tools=line(document.body.classList.contains('phone')?button('Back to Tasks',()=>App.setView('sow'),'wf-return-tasks'):null,filter.el,isWater?nativeLink():[button('Products and recipes',library,'wf-products'),button('Fertilizer supplies',openSupplies,'wf-open-supplies')]);
+    const tools=line(document.body.classList.contains('phone')?button('Back to Tasks',()=>App.setView('sow'),'wf-return-tasks'):null,filter.el,isWater?[nativeLink(),button('Tape, regulators and injectors',equipmentLists,'wf-kit')]:[button('Products and recipes',library,'wf-products'),button('Tape, regulators and injectors',equipmentLists,'wf-kit'),button('Fertilizer supplies',openSupplies,'wf-open-supplies')]);
     tools.classList.add('wf-tools');
     const actions=all.length?h('div.wf-work-actions',
       button('Record watering',()=>runForm(null,gardenId),'wf-log-watering',zones.length>0 || tanks.length>0),
