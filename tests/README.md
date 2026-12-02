@@ -61,7 +61,7 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
   `offline` builds. `screens` is the pictures (below, "What a build changed").
 - Nothing may change the repository or the work folder while a part runs: the page is served from them.
 - The parts: `node`, `build` (writes the site and `js/built.js` into the repository with `tools/shared.cjs`, and fails if
-  that changes a file: what is kept here must be what the code and the build's own file write), `app1` to `app4` and `new` (the app folder), `off` (the offline file), `site1` to `site10` (the
+  that changes a file: what is kept here must be what the code and the build's own file write), `app1` to `app5` and `new` (the app folder), `off` (the offline file), `site1` to `site11` (the
   built site, the other window widths, a computer set to dark), `screens` (the pictures).
 - On a small computer the whole run takes an hour or more, and a check that measures timing can stumble while something else
   is running. Run it again alone before believing it. On GitHub the parts run side by side.
