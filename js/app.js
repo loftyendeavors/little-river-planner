@@ -126,6 +126,7 @@
     if (elsewhere()) return refuse(elsewhere(), options.quiet);
     // A sowing day set by hand belongs to the date it was set against: when the planting moves, the plan's own day applies again.
     ops = ops.map(op => { if (op.kind || !op.before || !op.after || !op.after.sowOn || op.after.liveTray || op.before.date === op.after.date || op.before.sowOn !== op.after.sowOn) return op; const after = { ...op.after }; delete after.sowOn; return { ...op, after }; });
+    ops = settleLines(ops);
     if (!isSample()) ops = noted(ops);
     const plan = withOps(state.plan, ops, 'do'), engine = E.create(plan, Lib);
     const no = options.unchecked ? null : Rails.refusal(state.engine, engine, touched(ops, engine));
@@ -235,19 +236,34 @@
     return !!before && commit(label || 'Edit planting', [{ before, after: changed(before, change) }]);
   }
   /**
-   * Lines of drip tape on a planting (H0). A bed has one header, so the plantings in it at the same time hold one count: they
-   * change together, in one step with one Undo, and the answer names them. Moves no date, ground or figure of the plan.
-   * Returns { label, mates } or false.
+   * Lines of drip tape on a planting (H0). A press writes this planting alone: its count and when it was set (tapeLinesAt). A bed
+   * has one header, so on any day the bed's count is resolved from the plantings in it then (LRFWaterFeed.resolveLines): the one
+   * set latest stands, and every planting in the bed at the same time shows it. One step, one Undo; the answer names the plantings
+   * that follow it. Moves no date, ground or figure of the plan. Returns { label, mates } or false.
    */
   function setLines(plantingId, count) {
     const W = root.LRFWaterFeed, p = state.engine.planting(plantingId);
     if (!p || !W) return false;
     let ops;
-    try { ops = W.linesOps(state.engine, p, count); } catch (error) { return refuse(error.message); }
-    if (!ops.length) return false;
-    const mates = ops.filter(op => op.before.id !== plantingId).map(op => cropLabel(op.before));
-    const label = `${cropLabel(p)}: ${count} line${count === 1 ? '' : 's'} of tape${mates.length ? ` · and ${mates.join(', ')}, in the bed at the same time` : ''}`;
+    try { ops = W.linesOps(state.engine, p, count, new Date().toISOString()); } catch (error) { return refuse(error.message); }
+    const mates = W.lineMates(state.engine, p).filter(q => q.id !== plantingId).map(q => cropLabel(q));
+    const label = `${cropLabel(p)}: ${count} line${count === 1 ? '' : 's'} of tape${mates.length ? ` · the bed holds ${count} while it is in, with ${mates.join(', ')}` : ''}`;
     return commit(label, ops, { unchecked: true }) ? { label, mates } : false;
+  }
+  /** A planting moved into a bed that holds another planting at the same time loses its own lines in the same step, and follows the
+   *  bed's count (H0). Moved into an empty bed it keeps them. */
+  function settleLines(ops) {
+    const W = root.LRFWaterFeed;
+    const moved = ops.filter(op => !op.kind && op.before && op.after && op.before.bedId !== op.after.bedId && (op.after.tapeLines != null || op.after.tapeLinesAt != null));
+    if (!W || !moved.length) return ops;
+    const eng = E.create(withOps(state.plan, ops, 'do'), Lib);
+    return ops.map(op => {
+      if (!moved.includes(op)) return op;
+      const p = eng.planting(op.after.id);
+      if (!p || W.lineMates(eng, p).length < 2) return op;
+      const after = { ...op.after }; delete after.tapeLines; delete after.tapeLinesAt;
+      return { ...op, after };
+    });
   }
   function updateBeds(ids, change, label) {
     const ops = ids.map(id => state.engine.bedOf(id)).filter(Boolean).map(before => ({ kind: 'bed', before, after: changed(before, change) }));
@@ -1976,7 +1992,7 @@
     if (!p0 || !bed || !eng.isSoilBed(bed)) return { no: 'Only a bed in the ground can be divided this way.' };
     if (!varietyIds.length) return { no: 'Tick the varieties to add.' };
     // each variety is a copy of the planting: its date and its choices, another variety, no record of work, and ground of its own
-    const drafts = varietyIds.map(varietyId => { const d = { ...p0, id: uid(), varietyId }; for (const key of ['variety', 'done', 'workflow', 'flagReviews', 'planningSource', 'standId', 'plantedIn', 'tasks', 'failed', 'sowOn', 'seat', 'ft', 'startFt', 'bedLayout', 'run']) delete d[key]; return d; });
+    const drafts = varietyIds.map(varietyId => { const d = { ...p0, id: uid(), varietyId }; for (const key of ['variety', 'done', 'workflow', 'flagReviews', 'planningSource', 'standId', 'plantedIn', 'tasks', 'failed', 'sowOn', 'seat', 'ft', 'startFt', 'bedLayout', 'run', 'tapeLines', 'tapeLinesAt']) delete d[key]; return d; });
     const group = Rails.mates(eng, p0), res = Rails.equalize(eng, group.length ? group.map(x => x.p.id) : [p0.id], { extra: drafts, by });
     if (res.no) return { no: res.who ? `${cropLabel(res.who)} cannot give up ground: it ${{ recorded: 'is already recorded as sown or planted', standing: 'stands for years', tray: 'follows weekly demand' }[res.no] || 'is held'}.`
       : res.no === 'rows' ? (by === 'rows' ? 'The rows of this bed do not divide evenly among that many, or the bed is already shared along its length.' : 'This bed is shared by rows: choose By rows.')
