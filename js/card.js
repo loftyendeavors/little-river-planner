@@ -19,6 +19,8 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
   const { h, clear, add, day, num, span } = UI;
   const KEY = 'lrf.tryCard', SAID_FOR = 8000, VIEWS = ['map', 'timeline'];
+  // an answer that asks for a decision (more than one button) stands on the card at least as long as the page's toast would hold it
+  const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);
   const NARROW = root.matchMedia('(max-width: 700px)');
   const DOCKED = root.matchMedia('(min-width: 1200px)');   // the style sheet's docked card (css/app.css, "The card, part 1")
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -29,7 +31,7 @@
   let walking = false, walkAt = 0, ringsOf = null;
   let walkDate = null, walkMoving = false;   // the date to give back when the walk ends; whether the walk itself is moving the date now
   let layoutOn = false;  // Edit layout open, as last seen: closed during a walk, the walk goes on (#130)
-  let said = null;         // the answer to the last action taken while the card was open: { text, action, key, at }
+  let said = null;         // the answer to the last action taken while the card was open: { text, actions, key, at }
   let seen = null, seenKey = '';
   // Whether what is being done now was done on the card: a press or a change on it (or its menu or calendar), or a drop that has
   // just picked what it planted. Only the answer to that is said on the card; any other word (a newer version ready, the plan
@@ -84,11 +86,12 @@
 
   // ── the answer to an action, on the card (rule 3) ──
   // A toast raised while the card is open is said on the card instead, for as long as the panel's "Saved" line would say it.
-  function answer(text, action) {
+  function answer(text, actions) {
     if (!card || !card.isConnected || !standing() || !App.state.sel) return false;
     const last = App.lastChange(), refusedNow = last && last.kind === 'refused' && Date.now() - last.at < 50;   // a change the card asked for, turned down
     if (!acting && !refusedNow) return false;
-    said = { text, action: action || null, key: keyOf(App.state.sel), at: Date.now(), press: pressNo };
+    // the answer belongs to one step: the last one on the undo list as it is said (none, for a change turned down)
+    said = { text, actions: actions || [], key: keyOf(App.state.sel), at: Date.now(), press: pressNo, step: App.state.undo[App.state.undo.length - 1] || null };
     draw();   // drawn again whole: after a drop the variety box is ringed when no variety came with it
     return true;
   }
@@ -101,6 +104,15 @@
       seen = last.at; seenKey = card && card.isConnected && standing() ? keyOf(App.state.sel) : '';
     }
   }
+  /**
+   * An answer belongs to one step and shows only while that step is the last change: once a later change is made or said, by any
+   * route (a later step on the undo list, an undo or redo from anywhere, or a later change, refused or saved), it is gone for good and never comes back when the
+   * later one's line runs out (the reviewer of #133, second reading).
+   */
+  function outlived() {
+    const last = App.lastChange();
+    return !!said && ((!!last && last.at > said.at + 50) || (App.state.undo[App.state.undo.length - 1] || null) !== said.step);
+  }
   function fillSaid() {
     const el = card && card.querySelector('.card-said');
     if (!el) return;
@@ -108,12 +120,15 @@
     clear(el);
     note();
     const key = keyOf(App.state.sel), last = App.lastChange();
-    const mine = said && said.key === key && Date.now() - said.at < SAID_FOR;
+    if (outlived()) said = null;
+    const mine = said && said.key === key && Date.now() - said.at < sayFor(said);
     const change = last && seenKey === key && Date.now() - last.at < SAID_FOR && (!said || last.at > said.at + 50);
     if (mine && !change) {
       el.dataset.state = 'said';
-      const run = said.action;
-      add(el, h('span', said.text), run ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => { said = null; run.run(); } }, run.label) : null);
+      // its buttons: the first (Undo) and, where the answer offers more (Take seed off stock, js/sowview.js), each after it, on a row
+      // of their own under the words, so that a long answer is never covered by them
+      const buttons = said.actions.map((run, i) => h('button.btn.small', { type: 'button', dataset: i ? { hook: 'card-said-action' } : { hook: 'card-undo' }, onclick: () => { said = null; run.run(); } }, run.label));
+      add(el, h('span', { dataset: { hook: 'card-said-text' } }, said.text), buttons.length > 1 ? h('span.card-said-acts', buttons) : buttons);
     } else if (change) {
       el.dataset.state = last.kind;
       if (last.kind === 'saved') add(el, h('b', 'Saved'), h('span', ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo() }, 'Undo') : null);
@@ -121,7 +136,7 @@
     } else { el.dataset.state = 'idle'; el.hidden = true; return; }
     el.hidden = false;
     const at = change ? last.at : said.at;
-    el.lrfTimer = setTimeout(() => { if (el.isConnected) fillSaid(); }, SAID_FOR - (Date.now() - at) + 30);
+    el.lrfTimer = setTimeout(() => { if (el.isConnected) fillSaid(); }, (change ? SAID_FOR : sayFor(said)) - (Date.now() - at) + 30);
   }
 
   // ── the parts of a card ──
@@ -273,6 +288,9 @@
     for (const m of x.moved) out.push(h('p', `it goes out ${plural(m.days, 'day')} later`));
     if (x.overlaps) out.push(h('p.card-cal-warn', `then overlaps ${x.overlaps === 1 ? 'another planting' : plural(x.overlaps, 'planting')}`));
     if (!x.moved.length && !x.failed.length && by > 0) out.push(h('p', 'nothing after it moves'));
+    // a later step closes a sowing never recorded: said before, as Tasks' calendar says it (js/sowview.js)
+    const closes = x.failed.length ? null : root.LRFSowView.closesSowings(items.map(i => ({ ...i, date: value })));
+    if (closes && closes.n) out.push(h('p', closes.ahead));
     return out;
   }
   function workRow(p, r) {
@@ -286,8 +304,9 @@
       const record = ev => pickDay(ev.currentTarget, { title: `${w[1]} on`, sub: App.cropLabel(p), value: today, min: lowOf(st.planned), max: today,
         says: value => workSays(p, [{ id: p.id, kind: st.kind }], value, st.planned),
         pick: value => {
-          const x = App.recordWork([{ id: p.id, kind: st.kind }], { date: value });
-          if (x) UI.toast(`${App.cropLabel(p)}: ${w[1].toLowerCase()} ${dayY(E.s2d(value))}${x.moved.length ? ` · it goes out ${plural(x.moved[0].days, 'day')} later` : ''}${x.overlaps ? ` · it now overlaps ${x.overlaps === 1 ? 'another planting' : x.overlaps + ' plantings'}: see Loose ends` : ''}${x.planOfRecord ? ' · the plan as it stood is kept under Snapshots as the plan of record' : ''}`, { label: 'Undo', run: App.undo });
+          // a later step closes a sowing never recorded: said, and its seed offered, as Tasks does (one reading: js/sowview.js)
+          const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind, date: value }]), x = App.recordWork([{ id: p.id, kind: st.kind }], { date: value }), sown = x && closes.after();
+          if (x) UI.toast(`${App.cropLabel(p)}: ${w[1].toLowerCase()} ${dayY(E.s2d(value))}${sown.text ? ` · ${sown.text}` : ''}${x.moved.length ? ` · it goes out ${plural(x.moved[0].days, 'day')} later` : ''}${x.overlaps ? ` · it now overlaps ${x.overlaps === 1 ? 'another planting' : x.overlaps + ' plantings'}: see Loose ends` : ''}${x.planOfRecord ? ' · the plan as it stood is kept under Snapshots as the plan of record' : ''}`, sown.actions);
           else draw();
         } });
       return h('li' + (st.done ? '.done' : st.passed ? '.passed' : ''), { dataset: { hook: 'card-job', job: st.kind, state: st.done ? 'done' : st.passed ? 'passed' : 'open' } },
@@ -681,7 +700,7 @@
     if (m.opens) { layoutOn = !!(root.LRFMapEdit && root.LRFMapEdit.on()); return; }   // it opens Edit layout with the beds picked: nothing changes until the length is set there; closed, the walk goes on (layoutChanged)
     const last = App.lastChange();
     if (!last || last === before || last.kind !== 'saved') return;
-    const done = mendBed, keep = said && { ...said, text: `${App.bedLabel(done)}: ${said.text}`, action: { label: 'Undo', run: () => { App.undo(); walk(at); } } };
+    const done = mendBed, keep = said && { ...said, text: `${App.bedLabel(done)}: ${said.text}`, actions: [{ label: 'Undo', run: () => { App.undo(); walk(at); } }] };
     if (keep) { said = keep; draw(); }
     const items = settleList();
     if (!items.length) { endWalk(); return; }
@@ -1029,6 +1048,9 @@
       closePops();
       draw();
     });   // an answer belongs to the card it was said on
+    // an undo or a redo made elsewhere (the header's arrows, Ctrl+Z on another page), or any other step, changes the last step on the
+    // undo list: the answer on the card then speaks of a step that is no longer the last, and draw() lets it go (outlived), as the
+    // page's toast is replaced by "Undid: …"
     App.on('plan', () => { planTick = true; clearTimeout(tickTimer); tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });
     App.on('date', () => { if (walking && walkDate && !walkMoving) walkDate.give = E.d2s(App.state.date); if (card) draw(); });   // a date he sets himself mid-walk is the one given back
     App.on('view', () => { closePops(); if (walking && !inView()) endWalk(); draw(); });   // a view where the card does not stand ends the walk
