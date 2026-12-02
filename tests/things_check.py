@@ -144,9 +144,9 @@ with sync_playwright() as pw:
             undo(ms)
     def said(text):
         """The season's worth a window or a message speaks of: (before, after) in dollars as written, or None."""
-        text = str(text or ""); m = re.search(r"goes from \$([\d,]+) to \$([\d,]+)", text)
+        text = str(text or ""); m = re.search(r"[Pp]rojected revenue goes from \$([\d,]+) to \$([\d,]+)", text)
         if m: return (m.group(1), m.group(2))
-        m = re.search(r"worth stays \$([\d,]+)", text)
+        m = re.search(r"[Pp]rojected revenue stays \$([\d,]+)", text)
         return (m.group(1), m.group(1)) if m else None
     def dollars(n): return "{:,}".format(int(round(n))) if isinstance(n, (int, float)) else "?"
     def card_page():
@@ -257,7 +257,7 @@ with sync_playwright() as pw:
     check("Enter goes to the thing's empty box and ticks nothing while it waits; the button pressed with the mouse ticks the crop and says what is still empty", en["focus"] == f"t|{b1}|yield" and not en["looked"] and en["crop"] == B and en["undo"] == 3 and ms["looked"] == year and "still empty" in ms["toast"] and "Small ones: its yield" in ms["toast"] and ms["undo"] == 4, [en, ms])
     undo(); open_crop(B)
     sA = snap(); a3 = fill(b1, "yield", 0.5, yes=False); sB = snap()
-    check("the figure that completes it asks first: the window says it is counted from now on, what the plan counts today and with it, and the season's worth before and after", bool(a3) and "counted from now on" in a3["text"] and "Small ones" in a3["text"] and bool(said(a3["text"])) and said(a3["text"])[0] == dollars(sA["worth"]) and said(a3["text"])[0] != said(a3["text"])[1], a3)
+    check("the figure that completes it asks first: the window says it is counted from now on, what the plan counts today and with it, and the season's worth before and after", bool(a3) and "counted from now on" in a3["text"] and " Projected revenue goes from " in a3["text"] and "Small ones" in a3["text"] and bool(said(a3["text"])) and said(a3["text"])[0] == dollars(sA["worth"]) and said(a3["text"])[0] != said(a3["text"])[1], a3)
     check("turned down, nothing is changed: the plan, the forecast and the list of steps are what they were, and the box is empty again", sB["plan"] == sA["plan"] and sB["whole"] == sA["whole"] and sB["undo"] == sA["undo"] and card()["boxes"][f"t|{b1}|yield"]["value"] == "", {"undo": [sA["undo"], sB["undo"]]})
     typed(box(b1, "yield"), "0.5"); a3 = asking(); f3 = focus(); page.keyboard.press("Enter"); wait(700); sC = snap(); st = last_step(); tC = js("return toast();"); f4 = focus()
     check("the window opens with “Apply” in focus, so that Enter after the figure takes it; it gives the old worth, the new, and the difference in words; when it closes the pointer for typing is in the next empty box, or on “Looks right” where none is left", f3 == "window: Apply" and sC["undo"] == sA["undo"] + 1 and differs(a3["text"], sA["worth"], sC["worth"]) and differs(tC, sA["worth"], sC["worth"]) and f4 == "ycNext" and not asking(), {"focus": [f3, f4], "text": a3["text"], "worth": [sA["worth"], sC["worth"]]})
@@ -282,7 +282,7 @@ with sync_playwright() as pw:
     check("the panel of a planting whose crop sells two things out of one bed asks “This planting is for”: both by shares (pressed), the crop alone, or the thing alone", bool(g0) and g0["now"] == "both" and [b[0] for b in g0["btns"]] == ["both", "first", b1] and [b[2] for b in g0["btns"]] == ["true", "false", "false"] and nth(nth(g0["btns"], 1), 1) == nameB and nth(nth(g0["btns"], 2), 1) == "Small ones", g0)
     click(f"#fGives button[data-gives='{b1}']", 600); g1 = seg(); s1 = snap(); t1g = js("return toast();")
     p1g = js("const p = S.engine.planting(arg[0]), r = S.engine.calc(p), parts = S.engine.soldOf(p, r) || [], q = S.engine.planting(arg[1]), parts2 = S.engine.soldOf(q, S.engine.calc(q)) || []; return { gives: p.gives || '', n: parts.length, thing: (parts[0] || {}).thing || '', unit: (parts[0] || {}).unit || '', beside: parts2.length };", [gp["id"], gp["beside"]])
-    check("pressed for the thing, that planting gives the thing on the whole of it and none of the crop's own line; the planting beside it still gives both; it is one step, and the message says what the season's worth does and offers Undo", p1g == {"gives": b1, "n": 1, "thing": b1, "unit": "lb", "beside": 2} and g1["now"] == b1 and s1["undo"] == u0 + 1 and "Small ones only" in t1g and "season’s worth" in t1g and "Undo" in t1g, {"p": p1g, "toast": t1g})
+    check("pressed for the thing, that planting gives the thing on the whole of it and none of the crop's own line; the planting beside it still gives both; it is one step, and the message says what the season's worth does and offers Undo", p1g == {"gives": b1, "n": 1, "thing": b1, "unit": "lb", "beside": 2} and g1["now"] == b1 and s1["undo"] == u0 + 1 and "Small ones only" in t1g and "projected revenue" in t1g and "Undo" in t1g, {"p": p1g, "toast": t1g})
     check("no planting's days moved by it, and the panel's “Expected” line is the thing's alone", s1["dates"] == snap0["dates"] and "Small ones" in g1["line"] and g1["line"].count(";") == 0, g1)
     click("#fGives button[data-gives='first']", 600); g2 = seg(); p2g = js("const p = S.engine.planting(arg), r = S.engine.calc(p); return { gives: p.gives || '', parts: (S.engine.soldOf(p, r) || []).length };", gp["id"])
     check("pressed for the crop alone, it gives the crop's own line, whole", p2g == {"gives": "first", "parts": 0} and g2["now"] == "first", p2g)
@@ -333,9 +333,9 @@ with sync_playwright() as pw:
     check("one Undo puts the unit back, and one more the tick's step: the plan is what it was before the crop was ticked", sG2["plan"] == sE["plan"], {"undo": [sE["undo"], sG2["undo"]]})
 
     # taken away
-    open_crop(B); click(f'[data-thing-remove="{b1}"]', 400); wt = asking(); answer(False); sT0 = snap()
+    open_crop(B); rt = js("return (document.querySelector('[data-thing-remove=\"' + arg + '\"]') || {}).title || '';", b1); click(f'[data-thing-remove="{b1}"]', 400); wt = asking(); answer(False); sT0 = snap()
     click(f'[data-thing-remove="{b1}"]', 400); wt2 = asking(); answer(True); sT = snap(); stT = last_step(); cT = card()
-    check("“Take away…” asks first, with the season's worth before and after; turned down, the thing stays", bool(wt) and "Take Small ones away" in wt["title"] and said(wt["text"]) == (dollars(sE["worth"]), dollars(snap0["worth"])) and sT0["plan"] == sE["plan"], wt)
+    check("“Take away…” asks first, with the season's worth before and after; turned down, the thing stays", bool(wt) and "Take Small ones away" in wt["title"] and rt.endswith("What that does to projected revenue is shown first.") and ". Projected revenue " in wt["text"] and said(wt["text"]) == (dollars(sE["worth"]), dollars(snap0["worth"])) and sT0["plan"] == sE["plan"], wt)
     check("taken away, it is one step; its column, the share row and its line under the grid are gone; the forecast is the untouched plan's, whole, and the plan holds nothing of it", stT["n"] == sE["undo"] + 1 and all(not h["thing"] for h in cT["heads"]) and "sharebed" not in cT["order"] and sT["whole"] == snap0["whole"] and sT["plan"] == snap0["plan"] and sT["worth"] == snap0["worth"], {"heads": cT["heads"], "order": cT["order"]})
     undo(); sT2 = snap()
     check("one Undo brings it back with every figure, counted as before", sT2["plan"] == sE["plan"] and sT2["whole"] == sE["whole"])
@@ -437,14 +437,14 @@ with sync_playwright() as pw:
 
     # all on one page
     card_page(); click('[data-ah-way="list"]', 800)
-    lst = js("""return [...document.querySelectorAll('#ahBody tr.as-thing')].map(tr => ({ ...tr.dataset, text: tr.innerText.replace(/\\s+/g, ' ').trim(), after: tr.previousElementSibling ? (tr.previousElementSibling.dataset.crop || '') : '', price: (tr.querySelector('input[data-hk]') || {}).value }));""")
+    lst = js("""return [...document.querySelectorAll('#ahBody tr.as-thing')].map(tr => ({ ...tr.dataset, text: tr.innerText.replace(/\\s+/g, ' ').trim(), after: tr.previousElementSibling ? (tr.previousElementSibling.dataset.crop || '') : '', price: (tr.querySelector('input[data-hk]') || {}).value, tip: (tr.querySelector('input[data-hk]') || {}).title || '' }));""")
     eng = {t["id"]: t for cid in (B, P, K) for t in js("return things(arg);", cid)}
     def agrees(row):
         t = eng.get(row["thing"], Missing()); r = next((m for m in mine if m["thing"] == row["thing"]), Missing())
         helper = t["weighs"] if t["from"] != "harvest" or t["way"] == "weighs" else t["holds"]
         return (row["unit"] == t["unit"] and val(row["price"]) == val(t["price"]) and val(row["share"]) == val(t["share"]) and val(row["yield"]) == val(t["yield"]) and val(row["helper"]) == val(helper) and row["counts"] == "true"
                 and val(row["total"]) is not None and abs(val(row["total"]) - r["total"]) < 1e-9 and abs(val(row["worth"]) - r["worth"]) < 1e-9 and t["name"] in row["text"] and "counted" in row["text"] and "not counted" not in row["text"])
-    check("“All on one page” has a line under its crop for each thing, with the same unit, price, share, yield and helper figure as its column on the card, the forecast's own total and worth, and “counted”", len(lst) == 3 and all(agrees(r) for r in lst) and all(r["after"] == r["crop"] or any(o["thing"] != r["thing"] and o["crop"] == r["crop"] for o in lst) for r in lst), lst)
+    check("“All on one page” has a line under its crop for each thing, with the same unit, price, share, yield and helper figure as its column on the card, the forecast's own total and worth, and “counted”", len(lst) == 3 and all(agrees(r) for r in lst) and all(r["tip"].endswith("What a change does to projected revenue is shown first.") for r in lst) and all(r["after"] == r["crop"] or any(o["thing"] != r["thing"] and o["crop"] == r["crop"] for o in lst) for r in lst), lst)
     sL = snap(); typed(f'#ahBody tr.as-thing[data-thing="{k1}"] input[data-hk]', "15"); wl = asking(); tl = js("return toast();"); sL2 = snap()
     check("a price typed on the list is applied at once, as on the card, with a message that gives the worth before and after; the forecast shows that worth", not wl and said(tl) == (dollars(sL["worth"]), dollars(sL2["worth"])) and sL2["worth"] > sL["worth"] and sL2["undo"] == sL["undo"] + 1, {"asked": wl, "toast": tl, "worth": [sL["worth"], sL2["worth"]]})
     # a thing that counts never stops counting without a window: the crop's own unit, changed on the list
@@ -452,7 +452,7 @@ with sync_playwright() as pw:
         if has(sel): page.select_option(sel, value)
         wait(ms); return asking()
     wu1 = choose(f'#ahBody [data-hk="unit|{K}"]', "bunch"); answer(False); sL3 = snap(); shown = js("return (document.querySelector('#ahBody [data-hk=\"unit|' + arg + '\"]') || {}).value;", K)
-    check("on “All on one page”, changing the unit of a crop whose harvest is packed as a thing asks first: the window names the thing, says it would no longer be counted, and gives the season's worth before and after; turned down, nothing changes and the list shows the unit it had", bool(wu1) and "Bouquets would no longer be counted" in wu1["text"] and bool(said(wu1["text"])) and said(wu1["text"])[0] == dollars(sL2["worth"]) and said(wu1["text"])[0] != said(wu1["text"])[1] and sL3["plan"] == sL2["plan"] and shown == sub["units"]["packed"], [wu1, shown])
+    check("on “All on one page”, changing the unit of a crop whose harvest is packed as a thing asks first: the window names the thing, says it would no longer be counted, and gives the season's worth before and after; turned down, nothing changes and the list shows the unit it had", bool(wu1) and "Bouquets would no longer be counted" in wu1["text"] and " Projected revenue goes from " in wu1["text"] and bool(said(wu1["text"])) and said(wu1["text"])[0] == dollars(sL2["worth"]) and said(wu1["text"])[0] != said(wu1["text"])[1] and sL3["plan"] == sL2["plan"] and shown == sub["units"]["packed"], [wu1, shown])
     wu2 = choose(f'#ahBody [data-hk="unit|{K}"]', "bunch"); answer(True); sL4 = snap()
     check("agreed to, it is one step, and the forecast's worth is the figure the window gave, with the difference in words", bool(wu2) and said(wu2["text"]) == (dollars(sL2["worth"]), dollars(sL4["worth"])) and differs(wu2["text"], sL2["worth"], sL4["worth"]) and sL4["undo"] == sL2["undo"] + 1 and k1 not in [r["thing"] for r in js("return rowsOf(arg);", K)], {"said": said(wu2["text"]) if wu2 else None, "worth": [sL2["worth"], sL4["worth"]]})
     undo(); wait(300)

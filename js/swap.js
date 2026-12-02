@@ -236,7 +236,7 @@
         h('p.frame-figs.sw-figs',
           fig('plantings', `${num(view.ticked)} of ${num(view.rows.filter(r => TICKABLE.includes(r.state)).length)}`, { hook: 'swap-count' }),
           fig('harvest', view.ticked ? `${num(harvest.moves)} move${harvest.moves === 1 ? 's' : ''}` : '—', { hook: 'swap-moves' }),
-          fig('season’s worth', worthMoved ? `${money(view.worth[0])} → ${money(view.worth[1])}` : `${money(view.worth[0])}, the same`, { hook: 'swap-worth' }),
+          fig('projected revenue', worthMoved ? `${money(view.worth[0])} → ${money(view.worth[1])}` : `${money(view.worth[0])}, the same`, { hook: 'swap-worth' }),
           fig('overlaps', num(view.overlaps.length), { hook: 'swap-overlaps' }, view.overlaps.length > 0)),
         view.ticked ? h('p.sw-say', { dataset: { hook: 'swap-by' } }, `Every sowing day stays. In ${plural(view.ticked, 'planting')}: ${harvest.said}.`) : h('p.sw-say', 'Nothing is ticked, so nothing would change.'),
         h('p.sw-say' + (sd.short > 0 ? '.warn' : ''), { dataset: { hook: 'swap-seed' } }, `Seed of ${to.name}: ${amount(sd.toNow, sd.unit)} to sow${sd.toWas ? ` (${amount(sd.toWas, sd.unit)} now)` : ''}, ${amount(sd.onHand, sd.unit)} on hand${sd.onOrder ? `, ${amount(sd.onOrder, sd.unit)} ordered` : ''}${sd.short > 0 ? `, ${amount(sd.short, sd.unit)} short` : sd.toNow ? ', enough' : ''}. ${from.name} then needs ${amount(sd.fromNow, sd.unit)}.`),
@@ -278,7 +278,7 @@
     const money = n => '$' + Math.round(n).toLocaleString('en-US'), worthMoved = Math.abs(view.worth[1] - view.worth[0]) >= 0.5;
     const text = [`${view.to.name} is in ${view.ticked} planting${view.ticked === 1 ? '' : 's'} in place of ${view.from.name}`,
       view.moved ? `the harvest moves in ${view.moved} of them` : 'no harvest moves', 'every sowing day stays',
-      worthMoved ? `the season’s worth goes from ${money(view.worth[0])} to ${money(view.worth[1])}` : `the season’s worth stays ${money(view.worth[0])}`,
+      worthMoved ? `projected revenue goes from ${money(view.worth[0])} to ${money(view.worth[1])}` : `projected revenue stays ${money(view.worth[0])}`,
       view.overlaps.length ? `${view.overlaps.length} overlap${view.overlaps.length === 1 ? '' : 's'} to settle` : ''].filter(Boolean).join(' · ');
     said = { fromId, toId, step, text };
     return { step, text, view };

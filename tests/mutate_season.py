@@ -69,6 +69,9 @@ PAGE = [
  ("the label is another build's", "js/built.js", 'label: "' + LABEL + '",', 'label: "' + OTHER + '",'),   # the label is written in js/built.js (tools/shared.cjs)
  ("the changed date is not marked", SE, "inputs[f.key].closest('.fd-row').dataset.changed = String(moved);", "inputs[f.key].closest('.fd-row').dataset.changed = 'false';"),
  ("the window says nothing of setting the date back", SE, "No planting is touched, so setting ${keys.length === 1 ? 'it' : 'them'} back puts everything back, and one undo does the same.", "No planting is touched."),
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: Farm dates says season’s worth again", "js/season.js", "{ id: 'fdWorth', title: 'Projected revenue: the season’s harvest at each crop’s price, before and after' }, h('i', 'projected revenue')", "{ id: 'fdWorth', title: 'What the season’s harvest is worth at each crop’s price, before and after' }, h('i', 'season’s worth')"),
+ ("words: Farm dates applied says the season’s worth again", "js/app.js", "? ` · projected revenue goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : '';", "? ` · the season’s worth goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : '';"),
 ]
 PHOTO = [
  ("the first part of the photo fix is taken back out", AP, *KEEP1),

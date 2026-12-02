@@ -275,7 +275,7 @@ def run(pw):
         box = js(page, "const d = hook('panel-fail-date'), s = hook('panel-fail-says'), want = A.previewFailed(arg, now); return { date: d ? d.value : null, max: d ? d.max : null, min: d ? d.min : null, says: s ? s.textContent : '', want, amount: F.amount(want.units, want.unit, 'produce'), dollars: '$' + Math.round(want.worth).toLocaleString('en-US') };", subj["id"])
         check("it opens on today, and can go no later than today", box["date"] == js(page, "return now;") and box["max"] == box["date"] and box["min"] <= box["date"], box)
         check("before anything is done it says the day its bed is free, what comes off the forecast, and that it stays on record",
-              "free from " in box["says"] and (box["amount"] + " comes off the forecast") in box["says"] and box["dollars"] in box["says"] and "on record" in box["says"] and box["want"]["units"] > 0 and box["want"]["worth"] > 0, box)
+              "free from " in box["says"] and (box["amount"] + " comes off the forecast") in box["says"] and (box["dollars"] + " of projected revenue") in box["says"] and "on record" in box["says"] and box["want"]["units"] > 0 and box["want"]["worth"] > 0, box)
         check("nothing has changed yet", snap(page)["plan"] == before["plan"])
         w0 = js(page, "return worth(S.engine);")
         press(page, '[data-hook="panel-fail-save"]', 900)

@@ -64,7 +64,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, $ = id =>
        "const pickDate = (env, value) => { const el = $('ycCard').querySelector(`[data-hook=\"harvest-until\"][data-place=\"${env}\"]`); if (!el) return false; el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); return true; };"
        "const cardEnds = () => Object.fromEntries(hooks('harvest-end', $('ycCard')).map(el => [el.dataset.place, { from: el.dataset.from, to: el.dataset.to, n: +el.dataset.n }]));"
        "const sheet = () => { const d = document.querySelector('dialog[open]'), m = d && hook('harvest-moves', d); if (!m) return d ? { other: true, title: (d.querySelector('h2') || {}).textContent } : null; const w = hook('harvest-worth', m), t = hook('harvest-twice', m), o = hook('harvest-own', m);"
-       " return { title: (d.querySelector('h2') || {}).textContent || '', text: d.innerText, moves: Object.fromEntries(hooks('harvest-move', m).map(li => [li.dataset.place, { wasFrom: li.dataset.wasFrom, wasTo: li.dataset.wasTo, wasNone: +li.dataset.wasNone, nowFrom: li.dataset.nowFrom, nowTo: li.dataset.nowTo, nowNone: +li.dataset.nowNone, n: +li.dataset.n }])), was: w ? +w.dataset.was : null, now: w ? +w.dataset.now : null, beds: t ? (t.dataset.beds ? t.dataset.beds.split('|').sort() : []) : null, own: o ? +o.dataset.n : 0 }; };")
+       " return { title: (d.querySelector('h2') || {}).textContent || '', text: d.innerText, moves: Object.fromEntries(hooks('harvest-move', m).map(li => [li.dataset.place, { wasFrom: li.dataset.wasFrom, wasTo: li.dataset.wasTo, wasNone: +li.dataset.wasNone, nowFrom: li.dataset.nowFrom, nowTo: li.dataset.nowTo, nowNone: +li.dataset.nowNone, n: +li.dataset.n }])), was: w ? +w.dataset.was : null, now: w ? +w.dataset.now : null, said: w ? w.textContent : '', beds: t ? (t.dataset.beds ? t.dataset.beds.split('|').sort() : []) : null, own: o ? +o.dataset.n : 0 }; };")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
@@ -193,7 +193,7 @@ with sync_playwright() as pw:
     shot("sheet-days")
     check("a press on the other side asks first, and nothing changes while it asks", bool(sh) and isinstance(sh.get("moves"), dict) and asked["key"] == snap0["key"] and asked["undo"] == 0 and f"picked for {offer} days" in str(sh["title"]), sh)
     check("the sheet says, place by place, how the last picking of the plantings that follow the line moves, as the engine works it out on the plan with the list's days set, and how many keep their own", bool(sh) and sh["moves"] == want["moves"] and len(want["moves"]) > 0 and sh["own"] == want["own"], {"sheet": sh.get("moves"), "engine": want["moves"], "own": [sh.get("own"), want["own"]]})
-    check("the season's worth before and after in the sheet is the forecast's, on the plan as it is and on the plan with the change", bool(sh) and abs(sh["was"] - want["was"]) < 0.005 and abs(sh["now"] - want["now"]) < 0.005, {"sheet": [sh.get("was"), sh.get("now")], "engine": [want["was"], want["now"]]})
+    check("the season's worth before and after in the sheet is the forecast's, on the plan as it is and on the plan with the change", bool(sh) and abs(sh["was"] - want["was"]) < 0.005 and abs(sh["now"] - want["now"]) < 0.005 and sh["said"].startswith("Projected revenue "), {"said": sh.get("said"), "sheet": [sh.get("was"), sh.get("now")], "engine": [want["was"], want["now"]]})
     check("the sheet names the beds the change would book twice, and no other", bool(sh) and sh["beds"] == want["beds"], {"sheet": sh.get("beds"), "engine": want["beds"]})
     answer(False)
     after_cancel = js("return { snap: snap(), ch: cardChoice() };")
@@ -207,7 +207,7 @@ with sync_playwright() as pw:
     bad_rest = js("return sameRows(%s, %s, c => c !== %s);" % (json.dumps(rows0), json.dumps(got["rows"]), json.dumps(cid)))
     check("the forecast then is the engine's on the plan with the change, day by day, and every other crop's is as it was", bad_crop == [] and bad_rest == [] and isinstance(got["rows"], dict) and len(got["rows"]) > 20, {"crop": bad_crop, "rest": bad_rest[:4] if isinstance(bad_rest, list) else bad_rest})
     check("the card then stands on the days side, the number his, and Last picking shows the new dates", got["ch"]["on"] == "days" and got["ch"]["days"] == "true" and got["ch"]["value"] == str(offer) and got["ends"] == want["ends"], {"choice": got["ch"], "ends": [got["ends"], want["ends"]]})
-    check("the message says what it did and the season's worth, with Undo", f"picked for {offer} days" in got["toast"] and "season’s worth" in got["toast"] and "Undo" in got["toast"], got["toast"])
+    check("the message says what it did and the season's worth, with Undo", f"picked for {offer} days" in got["toast"] and "projected revenue" in got["toast"] and "Undo" in got["toast"], got["toast"])
     # a year of harvest days runs past the year's end: what is picked after it is not this season's, so the worth moves
     long = js("const id = %s, b = engineOf(withDays(id, 365)); return { was: worthOf(S.engine), now: worthOf(b) };" % json.dumps(cid))
     typed('#ycCard [data-yk="days"]', "365", "Tab", 900)
@@ -320,7 +320,7 @@ with sync_playwright() as pw:
     bad_crop = js("return sameRows(%s, %s, c => c === %s);" % (json.dumps(got["rows"]), json.dumps(want["rows"]), json.dumps(cid)))
     bad_rest = js("return sameRows(%s, %s, c => c !== %s);" % (json.dumps(rows0), json.dumps(got["rows"]), json.dumps(cid)))
     check("the forecast then is the engine's on that plan, day by day, and every other crop's is as it was", bad_crop == [] and bad_rest == [] and isinstance(got["rows"], dict) and len(got["rows"]) > 20, {"crop": bad_crop, "rest": bad_rest[:4] if isinstance(bad_rest, list) else bad_rest})
-    check("the card then stands on the season's end, and Last picking shows the season's end in each place", got["ch"]["on"] == "season" and got["ch"]["season"] == "true" and got["ends"] == want["ends"] and "season’s worth" in got["toast"], {"choice": got["ch"], "ends": [got["ends"], want["ends"]]})
+    check("the card then stands on the season's end, and Last picking shows the season's end in each place", got["ch"]["on"] == "season" and got["ch"]["season"] == "true" and got["ends"] == want["ends"] and "projected revenue" in got["toast"], {"choice": got["ch"], "ends": [got["ends"], want["ends"]]})
     undo_to(0); back = js("return { snap: snap(), ch: cardChoice() };")
     check("Undo puts the plan back as it was, the crop's record with it, and the choice back to its days", back["snap"]["key"] == snap0["key"] and back["snap"]["plan"] == snap0["plan"] and back["ch"]["on"] == "days", back["ch"])
     end = js("return snap();")

@@ -142,7 +142,7 @@
           fig('yields changed', view.yields.length, view.yields.length > 0, 'fdYieldN'),
           fig('new double bookings', view.ground.fresh.length, view.ground.fresh.length > 0, 'fdFreshN'),
           view.ground.settled.length ? fig('double bookings settled', view.ground.settled.length, false, 'fdSettledN') : null,
-          h('span' + (worthMoved ? '.bad' : ''), { id: 'fdWorth', title: 'What the season’s harvest is worth at each crop’s price, before and after' }, h('i', 'season’s worth'), h('b', worthMoved ? `${money(view.worth[0])} → ${money(view.worth[1])}` : money(view.worth[0])))),
+          h('span' + (worthMoved ? '.bad' : ''), { id: 'fdWorth', title: 'Projected revenue: the season’s harvest at each crop’s price, before and after' }, h('i', 'projected revenue'), h('b', worthMoved ? `${money(view.worth[0])} → ${money(view.worth[1])}` : money(view.worth[0])))),
         view.harvest.length ? h('ul.fd-list', { id: 'fdHarvest' }, more(FD.byCrop(view.harvest), 8, harvestLine, n => `and ${plural(n, 'more crop')}`)) : null,
         view.ground.fresh.length ? h('ul.au-new', { id: 'fdNew' }, more(view.ground.fresh, 6, pairLine, n => `and ${UI.num(n)} more`)) : null,
         view.outside.length ? [h('p.fd-line', { id: 'fdOutsideSay' }, h('b', `${plural(view.outside.length, 'planting')} would stand outside these dates.`), ` ${view.outside.length === 1 ? 'It stays where it is' : 'They stay where they are'}: the planner moves nothing and flags nothing. It would not offer ${view.outside.length === 1 ? 'that place' : 'those places'} again.`),

@@ -77,6 +77,8 @@ PAGE = [
  ("the outline is lost on the second drop", MP, "    App.on('plan', drawMixing); App.on('mixing', drawMixing);", "    App.on('mixing', drawMixing);"),
  ("a bed booked twice is called a shared bed", PN, "const twice = eng.conflicts(p, eng.calc(p)).some(o => !o.rest);", "const twice = false;"),
  ("sharing a bed that is booked twice does not say it is settled", AP, "${settled > 0 ? ' · that ground is no longer booked twice' : ''}", ""),
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: a split's answer says the season’s worth again", "js/app.js", "const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `projected revenue goes from ${dollars(was)} to ${dollars(now)}` : `projected revenue stays ${dollars(now)}`;", "const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `the season’s worth goes from ${dollars(was)} to ${dollars(now)}` : `the season’s worth stays ${dollars(now)}`;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
