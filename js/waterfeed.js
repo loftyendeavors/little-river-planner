@@ -309,6 +309,159 @@
     if (!served.length || served.some(bed=>!bed || !(bed.l>0))) return null;
     return tapeFlow(served,zone.lines,zone.tapeRate);
   }
+  // ── H0: drip tape, regulators and injectors, and the lines of tape a planting runs ──
+  // The lists the planner knows from the makers' sheets. They are never written into a plan: a grower's own ("Other…") is kept
+  // under lrfNext.waterFeed beside them, and a garden names the one it uses in its setup (setups, by garden). Nothing reads a
+  // tape until the grower chooses one for a garden: until then its zones keep their typed tapeRate and lines, and its runs the
+  // gallons they were given.
+  const fc = (spacing, gpm) => ({ id: 'fc-' + spacing + '-' + String(gpm).replace('.', ''), name: 'Toro FlowControl · ' + spacing + ' in · ' + gpm + ' gpm/100 ft',
+    spacing, gpm, psi: 10, exponent: 0.3, minPsi: 4, maxPsi: 16, builtIn: true });
+  const BUILT_IN = {
+    tapes: [fc(12, 0.34), fc(12, 0.45), fc(12, 0.22), fc(6, 0.67), fc(8, 0.5)],
+    regulators: [{ id: 'reg-15', name: '15 psi regulator · 0.5–15 gpm', psi: 15, minGpm: 0.5, maxGpm: 15, builtIn: true }],
+    injectors: [{ id: 'inj-14', name: '14 gpm injector · 1:500–1:50', maxGpm: 14, minRatio: 50, maxRatio: 500, builtIn: true }],
+  };
+  const STANDARD = { tapes: 'fc-12-034', regulators: 'reg-15', injectors: 'inj-14' };
+  /** One kind of equipment, the makers' first and then the grower's own. */
+  const equipment = (book, kind) => [...BUILT_IN[kind], ...values(book?.[kind]).sort((a, b) => a.name.localeCompare(b.name))];
+  const piece = (book, kind, id) => (id ? equipment(book, kind).find(x => x.id === id) || null : null);
+  /** The farm's standard of a kind: set once on the Water page, else the makers' default. */
+  const standard = (book, kind) => piece(book, kind, book?.standard?.[kind]) || piece(book, kind, STANDARD[kind]);
+  /** What a garden uses: its own choice, else the farm's standard. A garden "has a tape" only once one is chosen for it. */
+  function gardenKit(book, gardenId) {
+    const own = book?.setups?.[gardenId] || null;
+    return { setup: own, tape: own ? piece(book, 'tapes', own.tape) : null, regulator: piece(book, 'regulators', own?.regulator) || standard(book, 'regulators'),
+      injector: piece(book, 'injectors', own?.injector) || standard(book, 'injectors') };
+  }
+  /** A tape, regulator or injector typed in by the grower ("Other…"). */
+  function equipmentItem(kind, id, f) {
+    const row = { id, name: name(f.name, 'a name') };
+    if (kind === 'tapes') {
+      Object.assign(row, { spacing: number(f.spacing, 'the emitter spacing in inches', 0.000001), gpm: number(f.gpm, 'the rated flow per 100 ft', 0.000001), psi: number(f.psi, 'the rated pressure', 0.000001),
+        exponent: number(f.exponent, 'the emitter exponent from 0 to 1', 0, 1), minPsi: number(f.minPsi, 'the lowest working pressure'), maxPsi: number(f.maxPsi, 'the highest working pressure', 0.000001) });
+      if (row.minPsi > row.maxPsi) throw Error('The lowest working pressure is above the highest.');
+    } else if (kind === 'regulators') {
+      Object.assign(row, { psi: number(f.psi, 'the regulated pressure', 0.000001), minGpm: number(f.minGpm, 'the lowest flow'), maxGpm: number(f.maxGpm, 'the highest flow', 0.000001) });
+      if (row.minGpm > row.maxGpm) throw Error('The lowest flow is above the highest.');
+    } else if (kind === 'injectors') {
+      Object.assign(row, { maxGpm: number(f.maxGpm, 'the highest flow', 0.000001), minRatio: number(f.minRatio, 'the strongest ratio (1:50 is 50)', 1), maxRatio: number(f.maxRatio, 'the weakest ratio (1:500 is 500)', 1) });
+      if (row.minRatio > row.maxRatio) throw Error('The strongest ratio is weaker than the weakest.');
+    } else throw Error('Choose tape, a regulator or an injector.');
+    return row;
+  }
+  /** A tape's flow per 100 ft at a pressure at the tape: rated × (psi ÷ rated psi)^exponent. No pressure: the rating. */
+  function tapeAt(tape, psi) {
+    if (psi == null || psi === '') return tape.gpm;
+    return tape.gpm * Math.pow(number(psi, 'the pressure at the tape', 0.000001) / tape.psi, tape.exponent);
+  }
+  /** mL one emitter gives in so many minutes at the tape's rating: the figure a catch test is held to. */
+  const ratedCatch = (tape, minutes = 5) => tape.gpm * tape.spacing / 1200 * 3785.411784 * minutes;
+  /** The flow per 100 ft a garden's zones run at, and on what it rests: a catch test, a typed pressure, or the rating (Estimated). */
+  function zoneFactor(tape, setup) {
+    if (setup?.catchMl > 0) { const factor = setup.catchMl / ratedCatch(tape); return { gpm: tape.gpm * factor, factor, basis: 'Catch test' }; }
+    if (setup?.psi > 0) { const gpm = tapeAt(tape, setup.psi); return { gpm, factor: gpm / tape.gpm, basis: 'Pressure at the tape' }; }
+    return { gpm: tape.gpm, factor: 1, basis: 'Estimated' };
+  }
+  /** One bed's flow: gpm per 100 ft × its length × its lines ÷ 100. The tape runs the bed's whole length, however it is shared. */
+  const bedGpm = (perHundred, lengthFt, lines) => perHundred * lengthFt * lines / 100;
+  /** Inches of water over an area: US gallons over square feet. */
+  const inchesOver = (gallons, sqft) => gallons * 231 / 144 / sqft;
+  /** Pounds of a nutrient in so many gallons at a ppm. */
+  const poundsAt = (ppm, gallons) => ppm * gallons / mgPerL;
+  const perAcre = (pounds, sqft) => pounds * 43560 / sqft;
+
+  // A planting's lines, on the engine the page holds (eng). "In the ground" is from the day it holds its ground to its last picking.
+  const inGround = (eng, p, r, date) => eng.occupancyFrom(p, r) <= date && date <= Math.min(+eng.occupancyThrough(p, r), +r.last);
+  /** The plantings that share lines with this one: those in its soil bed whose days touch its days, and theirs, and so on. Itself first. */
+  function lineMates(eng, p) {
+    const r = p && eng.calc(p);
+    if (!r || !eng.isSoilBed(r.b)) return p ? [p] : [];
+    const span = (q, x) => [+eng.occupancyFrom(q, x), +Math.min(+eng.occupancyThrough(q, x), +x.last)];
+    const all = eng.plantingsIn(r.b.id).map(q => ({ q, x: eng.calc(q) })).filter(o => o.x && !(o.q.failed && o.q.failed.on && o.q.id !== p.id)).map(o => ({ q: o.q, s: span(o.q, o.x) }));
+    const group = [all.find(o => o.q.id === p.id) || { q: p, s: span(p, r) }];
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const o of all) if (!group.includes(o) && group.some(g => o.s[0] <= g.s[1] && g.s[0] <= o.s[1])) { group.push(o); grew = true; }
+    }
+    return group.map(o => o.q);
+  }
+  /** A planting's lines of tape and where the count comes from: its own, its bed-mates' (one header a bed), its crop's usual, or none. */
+  function linesOf(eng, p) {
+    if (Number.isInteger(p.tapeLines)) return { lines: p.tapeLines, from: 'planting' };
+    const mate = lineMates(eng, p).find(q => q.id !== p.id && Number.isInteger(q.tapeLines));
+    if (mate) return { lines: mate.tapeLines, from: 'bed' };
+    const usual = eng.crop(p.cropId)?.tapeLines;
+    return Number.isInteger(usual) ? { lines: usual, from: 'crop' } : { lines: null, from: null };
+  }
+  /** The steps that give a planting and every planting sharing its lines one count: [{ before, after }]. */
+  function linesOps(eng, p, count) {
+    if (!Number.isInteger(count) || count < 1 || count > 6) throw Error('Choose from 1 to 6 lines of tape.');
+    return lineMates(eng, p).filter(q => q.tapeLines !== count).map(q => ({ before: q, after: { ...q, tapeLines: count } }));
+  }
+  /** A bed's lines on a day: 0 with nothing in the ground (it is not watered), null where something is but its lines are not known. */
+  function bedLinesOn(eng, bed, date) {
+    const here = eng.plantingsIn(bed.id).map(p => ({ p, r: eng.calc(p) })).filter(o => o.r && inGround(eng, o.p, o.r, date));
+    if (!here.length) return { lines: 0, plantings: [] };
+    const known = here.map(o => linesOf(eng, o.p).lines).filter(n => n != null);
+    return { lines: known.length === here.length ? Math.max(...known) : null, plantings: here.map(o => o.p) };
+  }
+  /** A zone's flow on a day: the sum of its served beds that have a planting in the ground. */
+  function zoneFlowOn(eng, zone, perHundred, date) {
+    const beds = (zone.beds || []).map(id => eng.bedOf(id)).filter(b => b && eng.isSoilBed(b));
+    const rows = beds.map(bed => { const on = bedLinesOn(eng, bed, date); return { bed, lines: on.lines, gpm: on.lines == null ? null : bedGpm(perHundred, bed.l, on.lines) }; });
+    if (!rows.length) return { gpm: null, beds: rows, why: 'No served beds' };
+    const unknown = rows.filter(x => x.gpm == null);
+    return { gpm: unknown.length ? null : rows.reduce((s, x) => s + x.gpm, 0), beds: rows, why: unknown.length ? 'Lines not set' : '' };
+  }
+  /** A run group with its rate worked from the plantings on its day, where rateOn gives one (undefined: unchanged). A run saved
+   *  with no rate (the grower chose not to estimate) stays without one. */
+  function retape(group, rateOn) {
+    const r = group.chosen;
+    if (r.kind !== 'run' || !(group.pending || group.reports).some(x => x.rate != null)) return group;
+    const rate = rateOn(r);
+    if (rate === undefined) return group;
+    return { ...group, chosen: { ...r, rate }, rateConflict: false, retaped: true };
+  }
+  /** What a garden's flow says, never refuses: under the regulator's floor, over the injector's top, a regulator above the tape. */
+  function kitWarnings(kit, flows) {
+    const out = [];
+    if (kit.tape && kit.regulator && kit.regulator.psi > kit.tape.maxPsi) out.push('The ' + kit.regulator.psi + ' psi regulator is above this tape’s ' + kit.tape.maxPsi + ' psi limit.');
+    for (const { name: label, gpm } of flows) {
+      if (gpm == null || gpm === 0) continue;
+      if (kit.regulator && gpm < kit.regulator.minGpm) out.push(label + ': ' + gpm.toFixed(2) + ' gpm is under the regulator’s ' + kit.regulator.minGpm + ' gpm floor.');
+      if (kit.injector && gpm > kit.injector.maxGpm) out.push(label + ': ' + gpm.toFixed(2) + ' gpm is over the injector’s ' + kit.injector.maxGpm + ' gpm.');
+    }
+    return out;
+  }
+  /** The ledger by bed and week. runs: [{ week, gallons, totals: { n, p, k } | null, beds: [{ id, gpm }] }]; areaOf(id): a bed's
+   *  basis in sq ft; gardenArea: the garden's (its floor under cover, else its beds' bases), which its figures are over. Each run's
+   *  water and feed go to its beds by their share of its flow. A garden's gallons and pounds are its beds' sums. */
+  function ledger(runs, areaOf, gardenArea) {
+    const cells = new Map(), add = (key, part) => {
+      const c = cells.get(key) || { gallons: 0, n: 0, p: 0, k: 0, unknown: { n: 0, p: 0, k: 0 } };
+      c.gallons += part.gallons;
+      for (const x of ['n', 'p', 'k']) { if (part[x] == null) c.unknown[x]++; else c[x] += part[x]; }
+      cells.set(key, c);
+    };
+    for (const run of runs) {
+      const flow = run.beds.reduce((s, b) => s + b.gpm, 0);
+      if (run.gallons == null || !(flow > 0)) continue;
+      for (const b of run.beds) {
+        if (!(b.gpm > 0)) continue;
+        const share = b.gpm / flow, part = { gallons: run.gallons * share };
+        for (const x of ['n', 'p', 'k']) part[x] = run.totals ? (run.totals[x] == null ? null : run.totals[x] * share) : 0;
+        add(JSON.stringify([b.id, run.week]), part); add(JSON.stringify([b.id, '']), part);
+      }
+    }
+    const rate = (c, area) => ({ gallons: c.gallons, inches: area > 0 ? inchesOver(c.gallons, area) : null,
+      ...Object.fromEntries(['n', 'p', 'k'].map(x => [x, c.unknown[x] || !(area > 0) ? null : perAcre(c[x], area)])), pounds: { n: c.n, p: c.p, k: c.k }, unknown: c.unknown });
+    const rows = [...cells].map(([key, c]) => { const [bed, week] = JSON.parse(key); return { bed, week, area: areaOf(bed), ...rate(c, areaOf(bed)) }; });
+    const season = rows.filter(x => !x.week), weeks = rows.filter(x => x.week).sort((a, b) => a.week.localeCompare(b.week) || String(a.bed).localeCompare(String(b.bed)));
+    const sum = season.reduce((c, x) => ({ gallons: c.gallons + x.gallons, n: c.n + x.pounds.n, p: c.p + x.pounds.p, k: c.k + x.pounds.k,
+      unknown: { n: c.unknown.n + x.unknown.n, p: c.unknown.p + x.unknown.p, k: c.unknown.k + x.unknown.k } }), { gallons: 0, n: 0, p: 0, k: 0, unknown: { n: 0, p: 0, k: 0 } });
+    const area = gardenArea > 0 ? gardenArea : season.reduce((s, x) => s + (x.area || 0), 0);
+    return { season, weeks, garden: season.length ? { area, ...rate(sum, area) } : null };
+  }
   function stockEntry(product, kind, input) {
     if (!['count','delivery'].includes(kind)) throw Error('Choose a shelf count or a delivery.');
     if ([input.bags,input.loose].every(x=>x==null || x==='')) throw Error('Enter a bag count or loose pounds. Enter 0 for an empty shelf.');
@@ -382,6 +535,8 @@
     const nearest=Math.round(packs);
     return {gross,short,bags:nearest>0 && Math.abs(packs-nearest)<=Number.EPSILON*packs*4 ? nearest : Math.ceil(packs)};
   }
-  const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase };
+  const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
+    BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
+    inGround, lineMates, linesOf, linesOps, bedLinesOn, zoneFlowOn, retape, kitWarnings, ledger };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;
 })(typeof self !== 'undefined' ? self : this);
