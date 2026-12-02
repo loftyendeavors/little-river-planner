@@ -224,24 +224,41 @@ def sowing_row(page, SOWN):
     page.fill('[data-hook="sow-later-date"]', sub["planned"]); page.fill('[data-hook="sow-later-quantity"]', "30"); press('[data-hook="sow-later-take"]')
     l6 = js(page, "return " + LOTS + ";", sub["key"])
     check("the Sowing row: an amount of 30 typed takes 30", l6 == [70], l6)
-    js(page, "A.undo(); A.undo(); A.undo(); return null;"); page.wait_for_timeout(400)   # the 30, the lot, the earlier step
+    js(page, "A.undo(); return null;"); panel()
+    page.fill('[data-hook="sow-later-quantity"]', "0"); press('[data-hook="sow-later-take"]')
+    t0 = toast(); d0 = js(page, "return LRFSeedLib.sowing(S.engine, S.engine.planting(arg)).done;", sub["id"])
+    page.fill('[data-hook="sow-later-quantity"]', ""); press('[data-hook="sow-later-take"]')
+    tb = toast(); lb = js(page, "return " + LOTS + ";", sub["key"])
+    check("the Sowing row: 0 typed is refused in a sentence and nothing is recorded; the box emptied takes the plan's own amount and says it",
+          d0 is None and t0.startswith("Nothing taken off stock: type the seed that was used") and f"· {N:,} seeds off stock" in tb and lb == [100 - N], [t0, d0, tb, lb])
+    js(page, "A.undo(); A.undo(); A.undo(); return null;"); page.wait_for_timeout(400)   # the record, the lot, the earlier step
     # the card, from the same code: Mark all done again, the card on
-    js(page, GIVE, sub["key"]); js(page, "V.show(now); A.setView('sow'); return null;"); page.wait_for_timeout(400)
-    page.locator('.tk-list[data-half="nursery"] [data-hook="tasks-mark-all"]').first.click(); page.wait_for_timeout(900)
+    js(page, GIVE, sub["key"]); js(page, "A.recordWork([{ id: arg, kind: 'harden' }], { date: plus(now, -4) }); return null;", sub["id"])
     js(page, "LRFCard.turn(true); return null;"); panel()
     if not js(page, "const r = document.querySelector('[data-hook=\"card-row\"][data-row=\"work\"]'); return !!r && r.classList.contains('open');"): press("[data-hook='card-row'][data-row='work'] .card-row-head", 300)
     c = js(page, "const c = hook('card-sow'); return c ? { state: c.dataset.state, said: (hook('card-sow-later-said') || {}).textContent, amount: (hook('card-sow-later-quantity') || {}).value, buttons: [...c.querySelectorAll('button')].map(b => b.textContent) } : null;")
+    page.fill("[data-hook='card-sow-later-quantity']", "")
     press("[data-hook='card-sow-later-take']", 300)
-    says = js(page, "const s = hook('card-cal-says'); return s ? s.textContent : '';")
-    after_ok = js(page, "return [...document.querySelectorAll('[data-hook=\"card-cal-day\"]')].filter(b => !b.disabled && b.dataset.day > arg).length;", js(page, "return now;"))
+    says = js(page, "const s = hook('card-cal-says'); return s ? s.textContent : '';"); calsub = js(page, "const c = hook('card-cal'); return c ? c.innerText : '';")
+    # the month the later step is in (the month buttons have no hook: found by their names); its days after the step not offered
+    by = js(page, "return plus(now, -4);"); today_ = js(page, "return now;")
+    HAS = "return !!document.querySelector('[data-hook=\"card-cal-day\"][data-day=\"' + arg + '\"]');"
+    for _ in range(12):
+        if js(page, HAS, by): break
+        page.get_by_role("button", name="The month after").first.click(); page.wait_for_timeout(120)
+    days = js(page, "return [...document.querySelectorAll('[data-hook=\"card-cal-day\"]')].filter(b => b.dataset.day >= arg.by && b.dataset.day <= arg.now).map(b => [b.dataset.day, b.disabled]);", {"by": by, "now": today_})
+    after_ok = len([d for d in days if d[0] > by and not d[1]]) + (0 if [by, False] in days else 1)
+    for _ in range(12):
+        if js(page, HAS, sub["planned"]): break
+        page.get_by_role("button", name="The month before").first.click(); page.wait_for_timeout(120)
     press(f"[data-hook='card-cal-day'][data-day='{sub['planned']}']")
     cs = js(page, "const s = hook('card-said'); return { said: s && !s.hidden ? s.textContent : '', lots: " + LOTS.replace("arg", "arg.key") + ", state: (hook('card-sow') || {}).dataset ? hook('card-sow').dataset.state : null };", sub)
     check("the Sowing row, card: the same sentence and amount, one Take off stock…; its calendar opens on the day it was planned and offers no day after the later step; picked, the card says it in the same words and the row reads as recorded",
-          bool(c) and c["state"] == "later" and c["said"] == SAID and float(c["amount"]) == N and c["buttons"] == ["Take off stock…"] and says.endswith("the day it was planned") and after_ok == 0
-          and cs["said"].startswith(f"1 sowing recorded on {sub['said']}, the day it was planned · {N:,} seeds off stock") and cs["lots"] == [100 - N] and cs["state"] == "done", [c, says, after_ok, cs])
+          bool(c) and c["state"] == "later" and c["said"] == SAID and float(c["amount"]) == N and c["buttons"] == ["Take off stock…"] and says.endswith("the day it was planned") and after_ok == 0 and len(days) == 5 and f"{N:,} seeds off stock" in calsub
+          and cs["said"].startswith(f"1 sowing recorded on {sub['said']}, the day it was planned · {N:,} seeds off stock") and cs["lots"] == [100 - N] and cs["state"] == "done", [c, says, days, calsub, cs])
     press("[data-hook='card-said'] [data-hook='card-undo']", 600)
     check("the Sowing row, card: the answer's Undo gives the lot back and the row its offer", js(page, "return " + LOTS + ";", sub["key"]) == [100] and js(page, "return (hook('card-sow') || { dataset: {} }).dataset.state;") == "later")
-    js(page, "LRFCard.turn(false); A.undo(); A.undo(); return null;"); page.wait_for_timeout(400)   # Mark all done, the lot
+    js(page, "LRFCard.turn(false); A.undo(); A.undo(); return null;"); page.wait_for_timeout(400)   # the step four days ago, the lot
     check("the Sowing rows leave the plan as they found it (seeds)", snap(page)["plan"] == start)
     # a sowing in grams: a live tray sown by weight, its flip written by a step (no control writes done.flip today); a lot of 20 g
     g = js(page, """const own = new Set((S.plan.crops || []).filter(c => c.micro).map(c => c.id)); for (const p of S.plan.plantings) { const r = S.engine.calc(p); if (!r || !r.rack || !own.has(p.cropId)) continue; const s = LRFSeedLib.sowing(S.engine, p); if (!s || s.done || s.sown || E.d2s(s.planned) >= now) continue;

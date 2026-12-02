@@ -138,6 +138,9 @@ PAGE = [
  ("sowing row: the card records on its calendar's first day, not the one picked", "js/card.js", "pick: value => root.LRFSowView.takeSeedOn(p.id, value, amount.value) });", "pick: () => root.LRFSowView.takeSeedOn(p.id, App.today(), amount.value) });"),
  ("sowing row: the card keeps the old sentence", "js/card.js", "h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, root.LRFPanels.LATER_SAID)", "h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.')"),
  ("sowing row: grams are drawn as whole seeds", "js/sowview.js", "return { kind: s.kind, planned, by, day, estimate: s.estimate,", "return { kind: s.kind, planned, by, day, estimate: Math.round(s.estimate),"),
+ # the Sowing row (#140), after the first readings: the amount said and refused
+ ("sowing row: an empty amount is said on the card's calendar as no seed", "js/card.js", "${qty(root.LRFSowView.laterAmount(l, amount.value), s.stockUnit)} off stock`", "${qty(Math.max(0, +amount.value || 0), s.stockUnit)} off stock`"),
+ ("sowing row: 0 typed records a sowing with no seed", "js/sowview.js", "    if (typed !== '' && Number(typed) === 0) { UI.toast(", "    if (false) { UI.toast("),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
