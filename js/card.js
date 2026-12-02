@@ -341,7 +341,7 @@
       if (!l) return add(part, h('p.card-note', 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.'));
       const today = App.today(), max = l.by && l.by < today ? l.by : today;
       const amount = h('input', { type: 'number', min: 0, step: l.stockUnit === 'g' ? 'any' : 1, value: l.estimate, dataset: { hook: 'card-sow-later-quantity' }, 'aria-label': `${word} used` });
-      const take = ev => pickDay(ev.currentTarget, { title: 'Sown on', sub: `${App.cropLabel(p)} · ${qty(Math.max(0, +amount.value || 0), s.stockUnit)} off stock`, value: l.day, max,
+      const take = ev => pickDay(ev.currentTarget, { title: 'Sown on', sub: `${App.cropLabel(p)} · ${qty(root.LRFSowView.laterAmount(l, amount.value), s.stockUnit)} off stock`, value: l.day, max,
         min: E.d2s(E.addDays(E.s2d(l.planned), 1 - root.LRFSeedLib.YEAR_DAYS)), hook: 'card-sow-later-cal',
         says: value => [h('p', h('b', WD(E.s2d(value))), ` · ${value === l.planned ? 'the day it was planned' : value === l.day ? 'the day of the step that followed' : `planned ${day(E.s2d(l.planned))}`}`)],
         pick: value => root.LRFSowView.takeSeedOn(p.id, value, amount.value) });
