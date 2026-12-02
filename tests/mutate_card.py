@@ -129,11 +129,11 @@ PAGE = [
  ("words: Sold in full's hover text says the season’s worth again", "js/yieldcard.js", "title: 'Counts all that is packed as sold. What that does to projected revenue is shown first.'", "title: 'Counts all that is packed as sold. What that does to the season’s worth is shown first.'"),
  ("words: Sold in full's window says the season’s worth again", "js/app.js", "const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `projected revenue goes from ${dollars(was)}", "const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `the season’s worth goes from ${dollars(was)}"),
  ("words: Seeds' For sale hover text says the season’s worth again", "js/seeds.js", "What that does to projected revenue is shown before anything changes.", "What that does to the season’s worth is shown before anything changes."),
- # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
  ("words: the switch turned off begins its sentence on the money in lower case", "js/app.js", "for the day this is turned on again. ${worthSaid(was, now).replace(/^p/, 'P')}.", "for the day this is turned on again. ${worthSaid(was, now)}."),
  ("words: the switch turned on begins its sentence on the money in lower case", "js/app.js", "and the rest is for personal use. ${worthSaid(was, now).replace(/^p/, 'P')}.", "and the rest is for personal use. ${worthSaid(was, now)}."),
  ("words: Seeds, a crop partly kept, says the season’s worth again", "js/seeds.js", "“For sale” sells it in full, and shows what that does to projected revenue first.`", "“For sale” sells it in full, and shows what that does to the season’s worth first.`"),
  ("words: the card's price box, with no price, says what the season is worth again", "js/yieldcard.js", "w.price ? 'No price is set, so this crop adds nothing to projected revenue.' :", "w.price ? 'No price is set, so this crop adds nothing to what the season is worth.' :"),
+ ("words: the card's fine line, marked and not set, says the worth of what is packed again", "js/yieldcard.js", "'That is the revenue from what is packed for sale: all of it counts as sold until the part for personal use is typed above.'", "'That is the worth of what is packed for sale: all of it counts as sold until the part for personal use is typed above.'"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
