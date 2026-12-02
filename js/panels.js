@@ -400,6 +400,8 @@
   // ── sowing: the one record that moves seed off the shelf ──
   const qty = (n, unit) => `${num(n, unit === 'g' ? 1 : 0)} ${unit === 'g' ? 'g' : unit}`;
   const dayY = d => day(d) + (E.validDate(d) && d.getFullYear() !== App.planYear() ? `, ${d.getFullYear()}` : '');   // a sowing recorded outside the plan's year says so
+  /** A sowing counted as sown by later work, never recorded, whose seed is still in stock (#140): said on its row, panel and card alike. */
+  const LATER_SAID = 'Counted as sown: later work is recorded. Its seed is still in stock.';
   /** What a recorded sowing took, in words, from the planting's own record. */
   function sownText(s) {
     const mine = s.uses.filter(u => u && u.source === 'sowing' && u.unit === s.stockUnit), total = mine.reduce((n, u) => n + (+u.quantity || 0), 0), loose = mine.filter(u => !u.lotId).reduce((n, u) => n + (+u.quantity || 0), 0);
@@ -423,7 +425,17 @@
           if (done) toast(`${App.cropLabel(p)}: sowing taken back${done.returned ? ` · ${qty(done.returned, done.stockUnit)} returned to stock` : ''}${done.lost ? ` · ${qty(done.lost, done.stockUnit)} could not go back: that lot is gone` : ''}${done.restored ? ' · back on the day first planned' : ''}`, { label: 'Undo', run: App.undo });
         } }, 'Take it back'));
     }
-    if (s.sown) return add(box, h('p.sow-done', h('span', 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.')));
+    if (s.sown) {
+      // seed counted in seeds or grams, closed by later work and never recorded: its seed can still be taken off stock here (#140)
+      const l = root.LRFSowView.laterSowing(p);
+      if (!l) return add(box, h('p.sow-done', h('span', 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.')));
+      const max = l.by && l.by < App.today() ? l.by : App.today();
+      const day = h('input', { type: 'date', value: l.day, max, min: E.d2s(E.addDays(E.s2d(l.planned), 1 - SL.YEAR_DAYS)), 'aria-label': 'Sown on', dataset: { sow: 'date', hook: 'sow-later-date' } });
+      const amount = h('input', { type: 'number', min: 0, step: l.stockUnit === 'g' ? 'any' : 1, value: l.estimate, 'aria-label': `${word} used`, dataset: { sow: 'quantity', hook: 'sow-later-quantity' } });
+      return add(box, h('p.sow-done', { dataset: { hook: 'sow-later-said' } }, h('span', LATER_SAID)),
+        h('div.sow-row', h('label', h('span', 'Sown on'), day), h('label', h('span', `${s.unit === 'g' ? 'Seed' : word.charAt(0).toUpperCase() + word.slice(1)} used${s.unit === 'g' ? ' (g)' : ''}`), amount),
+          h('button.btn', { type: 'button', dataset: { hook: 'sow-later-take' }, onclick: () => root.LRFSowView.takeSeedOn(p.id, day.value, amount.value) }, 'Take off stock')));
+    }
     const lots = SL.lotsToUse(App.inventoryNow(), s.key, s.stockUnit), onHand = lots.reduce((n, l) => n + Number(l.quantity), 0), today = App.today();
     // a day a year or more before the plan's is almost always the wrong year typed: the calendar stops short of it, and the record refuses it
     const date = h('input', { type: 'date', value: today, max: today, min: E.validDate(s.planned) ? E.d2s(E.addDays(s.planned, 1 - SL.YEAR_DAYS)) : undefined, 'aria-label': `${act} on`, dataset: { sow: 'date' } });
@@ -1003,7 +1015,7 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS, redraw: render, standBox, standSays, standWords: STAND_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS, redraw: render, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
     failSays, sownText, rowPicker, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, renderTrayBatch, settleItems };
 })(window);

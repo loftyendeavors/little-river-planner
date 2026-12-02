@@ -527,19 +527,38 @@
    * the plan's own amount drawn from the oldest lots, as a step of its own with its own Undo. Not pressed, nothing changes.
    */
   function takeSeed(ids, sowOn) {
-    const eng = App.state.engine, items = ids.map(id => { const p = eng.planting(id), s = p && SL.sowing(eng, p), at = sowOn.get(id); return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind, date: at.date, early: at.early } : null; }).filter(Boolean);
+    const eng = App.state.engine, items = ids.map(id => { const p = eng.planting(id), s = p && SL.sowing(eng, p), at = sowOn.get(id); return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind, date: at.date, early: at.early, own: !!at.own, ...(at.quantity != null ? { quantity: at.quantity } : {}) } : null; }).filter(Boolean);
     if (!items.length) { UI.toast('Nothing to take off stock: those sowings are recorded already, or taken back.'); return; }
     const first = items.map(i => i.date).sort()[0], units = new Set(items.map(i => SL.sowing(eng, eng.planting(i.id)).stockUnit)), unit = units.size === 1 ? [...units][0] : null;
-    const done = App.recordWork(items.map(({ early, ...i }) => i), { date: first, follow: false });
+    const done = App.recordWork(items.map(({ early, own, ...i }) => i), { date: first, follow: false });
     if (!done) return;
     // the day it was planned, or, where the step that closed it came first, that step's day: said as what it is
     const n = done.done.length, same = new Set(items.map(i => i.date)).size === 1, early = items.filter(i => i.early).length;
-    const when = !early ? (same ? `on ${shortDay(first)}, the day ${n === 1 ? 'it was' : 'they were'} planned` : 'each on the day it was planned')
+    const when = items.some(i => i.own) ? `on ${shortDay(first)}` : !early ? (same ? `on ${shortDay(first)}, the day ${n === 1 ? 'it was' : 'they were'} planned` : 'each on the day it was planned')
       : early === items.length && same ? `on ${shortDay(first)}, the day of the step that followed, as ${n === 1 ? 'it was' : 'they were'} planned later`
         : 'each on the day it was planned, or on the day of the step that followed where that came first';
     UI.toast([`${plural(n, 'sowing')} recorded ${when}`,
       unit ? (done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock: none on hand') + (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : done.used ? 'seed off stock' : 'nothing off stock: none on hand',
       done.failed.length ? `${plural(done.failed.length, 'sowing')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+  }
+  /**
+   * A sowing closed by later work and never recorded, as its own Sowing row offers it (panel and card, #140): read from the plan as it
+   * stands, nothing stored. In seeds or grams, not recorded, counted as sown, not failed. Its day: the day it was planned, or the day
+   * of the first later step where that came first; never after that step (`by`).
+   */
+  function laterSowing(p) {
+    const eng = App.state.engine, s = p && SL.sowing(eng, p);
+    if (!s || s.done || !s.sown || s.failed || !(s.stockUnit === 'seeds' || s.stockUnit === 'g') || !E.validDate(s.planned)) return null;
+    const by = Object.entries(p.done || {}).filter(([k, v]) => k !== s.kind && SL.SOWN_KINDS.includes(k) && E.validDate(E.s2d(String(v)))).map(([, v]) => String(v)).sort()[0] || null;
+    const planned = E.d2s(s.planned), day = by && by < planned ? by : planned;
+    return { kind: s.kind, planned, by, day, estimate: s.estimate, stockUnit: s.stockUnit, unit: s.unit };
+  }
+  /** "Take off stock" on that row: the sowing recorded on the day and with the amount given, drawn as Take seed off stock draws it, and said in its words. */
+  function takeSeedOn(id, date, quantity) {
+    const p = App.state.engine.planting(id), l = laterSowing(p);
+    if (!l) { UI.toast('Nothing to take off stock: that sowing is recorded already, or taken back.'); return; }
+    const early = date === l.day && l.day !== l.planned;
+    takeSeed([id], new Map([[id, { kind: l.kind, date, early, own: date !== l.planned && !early, quantity }]]));
   }
   /** The answer's buttons: Undo, and where the step closed sowings never recorded, the offer to take their seed off stock. */
   const answerActions = (closed, sowOn) => [{ label: 'Undo', run: App.undo }, closed.length ? { label: 'Take seed off stock', run: () => takeSeed(closed, sowOn) } : null].filter(Boolean);
@@ -1142,7 +1161,7 @@
       onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); },
       onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop) hint(restHint()); } }));
   }
-  root.LRFSowView = { init, render, figures, jobs, tasks, weekCounts, setScope, open, scope: () => ui.scope, closesSowings, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
+  root.LRFSowView = { init, render, figures, jobs, tasks, weekCounts, setScope, open, scope: () => ui.scope, closesSowings, laterSowing, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
     fitPhone, leavePhone, openWater, get dirty() { return dirty; } };
 })(window);

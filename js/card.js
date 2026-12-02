@@ -335,7 +335,20 @@
         const x = App.takeBackSowing(p.id);
         if (x) UI.toast(`${App.cropLabel(p)}: sowing taken back${x.returned ? ` · ${qty(x.returned, x.stockUnit)} returned to stock` : ''}${x.lost ? ` · ${qty(x.lost, x.stockUnit)} could not go back: that lot is gone` : ''}${x.restored ? ' · back on the day first planned' : ''}`, { label: 'Undo', run: App.undo });
       } }, 'Take it back'));
-    if (s.sown) return add(part, h('p.card-note', 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.'));
+    if (s.sown) {
+      // seed counted in seeds or grams, closed by later work and never recorded: its seed can still be taken off stock (#140), as on the panel
+      const l = root.LRFSowView.laterSowing(p);
+      if (!l) return add(part, h('p.card-note', 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.'));
+      const today = App.today(), max = l.by && l.by < today ? l.by : today;
+      const amount = h('input', { type: 'number', min: 0, step: l.stockUnit === 'g' ? 'any' : 1, value: l.estimate, dataset: { hook: 'card-sow-later-quantity' }, 'aria-label': `${word} used` });
+      const take = ev => pickDay(ev.currentTarget, { title: 'Sown on', sub: `${App.cropLabel(p)} · ${qty(Math.max(0, +amount.value || 0), s.stockUnit)} off stock`, value: l.day, max,
+        min: E.d2s(E.addDays(E.s2d(l.planned), 1 - root.LRFSeedLib.YEAR_DAYS)), hook: 'card-sow-later-cal',
+        says: value => [h('p', h('b', WD(E.s2d(value))), ` · ${value === l.planned ? 'the day it was planned' : value === l.day ? 'the day of the step that followed' : `planned ${day(E.s2d(l.planned))}`}`)],
+        pick: value => root.LRFSowView.takeSeedOn(p.id, value, amount.value) });
+      return add(part, h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, root.LRFPanels.LATER_SAID),
+        h('div.card-boxes', box(`${s.unit === 'g' ? 'Seed' : s.unit.charAt(0).toUpperCase() + s.unit.slice(1)} used${s.unit === 'g' ? ' (g)' : ''}`, amount),
+          h('div.card-box', h('span', `Sown ${day(E.s2d(l.day))}`), h('button.btn.small', { type: 'button', dataset: { hook: 'card-sow-later-take' }, 'aria-haspopup': 'dialog', onclick: take }, 'Take off stock…'))));
+    }
     const lots = root.LRFSeedLib.lotsToUse(App.inventoryNow(), s.key, s.stockUnit), onHand = lots.reduce((n, l) => n + Number(l.quantity), 0), today = App.today();
     const note = h('p.card-note', { dataset: { hook: 'card-sow-note' } });
     const used = h('input', { type: 'number', min: 0, step: s.stockUnit === 'g' ? 'any' : 1, value: s.estimate, dataset: { hook: 'card-sow-quantity' }, 'aria-label': `${word} used`, oninput: () => says() });
