@@ -257,7 +257,7 @@ def run_surface(context, floating):
     sale.focus()
     page.keyboard.press("Space")
     impact = loc("card-said") if floating else page.locator("#toast")
-    verify("the sale checkbox reports which plantings and season worth changed", not sale.is_checked() and "left out of revenue" in impact.inner_text() and "worth" in impact.inner_text() and "Undo" in impact.inner_text())
+    verify("the sale checkbox reports which plantings and season worth changed", not sale.is_checked() and "left out of revenue" in impact.inner_text() and "projected revenue" in impact.inner_text() and "Undo" in impact.inner_text())
     verify("the sale checkbox keeps keyboard focus after it changes", sale.evaluate("el => document.activeElement === el"))
     undo()
     verify("one Undo restores the previous sale status", sale.is_checked() and key() == initial)
@@ -313,7 +313,7 @@ def run_surface(context, floating):
     shorten = loc("layout-shorten-impact")
     now = worth()
     verify("shortening a planted bed reports the exact before and after forecast values beside Undo",
-           float(length.input_value()) == before - 4 and was != now and shorten.is_visible() and f"goes from ${was:,} to ${now:,}" in shorten.inner_text(), {"before": was, "after": now})
+           float(length.input_value()) == before - 4 and was != now and shorten.is_visible() and f"projected revenue goes from ${was:,} to ${now:,}" in shorten.inner_text(), {"before": was, "after": now})
     loc("layout-shorten-undo").click()
     verify("the layout Undo restores the original length, forecast and plan", float(length.input_value()) == before and worth() == was and key() == initial)
     page.locator("#leDone").click()

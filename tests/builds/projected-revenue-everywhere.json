@@ -1,0 +1,26 @@
+{
+  "code": [
+    "app.js"
+  ],
+  "words": [
+    "assume.js",
+    "mapedit.js",
+    "panels.js",
+    "season.js",
+    "seeds.js",
+    "swap.js",
+    "things.js",
+    "yieldcard.js"
+  ],
+  "screens": [
+    "assumptions-yield"
+  ],
+  "changes": {
+    "did": "Every message, sheet, card and hover text that says what a change does to the money now says projected revenue, as Forecast's head does, in place of the season's worth.",
+    "steps": [
+      "Change a crop's price on All on one page: the answer says projected revenue goes from one figure to another.",
+      "In Edit layout, shorten a bed: the line under it says projected revenue stays, or goes from one figure to another.",
+      "Open Find to place's variety swap or the Assumptions review: the figure is labelled projected revenue."
+    ]
+  }
+}

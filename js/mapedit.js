@@ -761,7 +761,7 @@
         if (undo) {
           const dollars = value => '$' + num(Math.round(value));
           const from = dollars(impact.before), to = dollars(impact.after);
-          undo.before(h('span', { dataset: { hook: 'layout-shorten-impact' } }, from === to ? ` · The season’s worth stays ${to}` : ` · The season’s worth goes from ${from} to ${to}`));
+          undo.before(h('span', { dataset: { hook: 'layout-shorten-impact' } }, from === to ? ` · projected revenue stays ${to}` : ` · projected revenue goes from ${from} to ${to}`));
           undo.dataset.hook = 'layout-shorten-undo';
         }
       }

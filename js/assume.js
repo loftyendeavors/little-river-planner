@@ -243,7 +243,7 @@
       const step = view.step, differ = rows.filter(r => choices[r.key] === 'keep').length;
       if (!step.ops.length || !quiet(view)) { UI.toast(differ ? 'Nothing can go onto the list without something changing. “See what differs…” shows each case.' : 'Every planting already follows your list.'); return false; }
       const ok = await UI.confirm({ title: `Move ${plural(step.plantings, 'planting')} onto your list?`, confirmLabel: 'Move them',
-        body: `Worked out on your plan as it stands: ${plural(step.plantings, 'planting')} stop carrying figures of their own, and ${plural(step.taken, 'line')} of your list take the figures they carried. No harvest date, no sowing date, no yield and no dollar changes (the season stays at ${money(view.worth[0])}), and no ground is booked twice that was not before. ${step.kept ? `${plural(step.kept, 'planting')} that would change stay exactly as they are.` : ''} The plan as it stands is kept as a snapshot first, and one undo takes this back.` });
+        body: `Worked out on your plan as it stands: ${plural(step.plantings, 'planting')} stop carrying figures of their own, and ${plural(step.taken, 'line')} of your list take the figures they carried. No harvest date, no sowing date, no yield and no dollar changes (projected revenue stays at ${money(view.worth[0])}), and no ground is booked twice that was not before. ${step.kept ? `${plural(step.kept, 'planting')} that would change stay exactly as they are.` : ''} The plan as it stands is kept as a snapshot first, and one undo takes this back.` });
       if (!ok) return false;
       return !!(await App.auditApply(rows, choices));
     } finally { if (button && button.isConnected) button.disabled = false; }
@@ -270,7 +270,7 @@
       if (ys.length) {
         const a = ys.reduce((n, y) => n + y.units[0], 0), b = ys.reduce((n, y) => n + y.units[1], 0), wa = ys.reduce((n, y) => n + y.units[0] * y.price[0], 0), wb = ys.reduce((n, y) => n + y.units[1] * y.price[1], 0), unit = ys[0].unit[1];
         if (Math.abs(a - b) > 1e-6) out.push(`yield ${num(a)} → ${num(b)}${unit && unit !== 'each' ? ' ' + unit : ''}`);
-        if (Math.abs(wa - wb) >= 0.5) out.push(`worth ${money(wa)} → ${money(wb)}`);
+        if (Math.abs(wa - wb) >= 0.5) out.push(`revenue ${money(wa)} → ${money(wb)}`);
       }
       const ground = row.ids.map(id => view.gById.get(id)).filter(Boolean).map(g => g.days);
       if (ground.length && !moves.length) out.push(`ground held ${span(ground, 'longer', 'less')}`);
@@ -310,7 +310,7 @@
         h('b.au-sumhead', { id: 'auHead' }, n ? `${plural(n, 'planting')} will follow the list` : 'Nothing will change'),
         h('p.au-figs', { id: 'auFigs' }, fig('list takes', step.taken), fig('harvest dates moved', view.harvest, view.harvest > 0), fig('sowing dates moved', view.sowing, view.sowing > 0), fig('new double bookings', view.fresh.length, view.fresh.length > 0),
           view.settled.length ? fig('double bookings settled', view.settled.length) : null,
-          h('span' + (worthMoved ? '.bad' : ''), { id: 'auWorth', title: 'What the season’s harvest is worth at each crop’s price, before and after this step' }, h('i', 'season’s worth'), h('b', worthMoved ? `${money(view.worth[0])} → ${money(view.worth[1])}` : money(view.worth[0])))),
+          h('span' + (worthMoved ? '.bad' : ''), { id: 'auWorth', title: 'Projected revenue: the season’s harvest at each crop’s price, before and after this step' }, h('i', 'projected revenue'), h('b', worthMoved ? `${money(view.worth[0])} → ${money(view.worth[1])}` : money(view.worth[0])))),
         h('p.au-line', `${plural(step.kept, 'planting')} keep${step.kept === 1 ? 's' : ''} ${step.kept === 1 ? 'its' : 'their'} own figures.${view.harvest ? ` The largest move is ${Math.abs(view.most)} day${Math.abs(view.most) === 1 ? '' : 's'} ${view.most > 0 ? 'later' : 'sooner'}.` : ''}`),
         view.fresh.length ? h('ul.au-new', { id: 'auNew' }, view.fresh.slice(0, 6).map(pairLine), view.fresh.length > 6 ? h('li', `and ${num(view.fresh.length - 6)} more`) : null) : null,
         view.crops.length ? h('ul.au-new.au-crops', { id: 'auCrops' }, view.crops.slice(0, 6).map(c => h('li', `${c.name}: ${num(c.total[0])} → ${num(c.total[1])}${c.unit && c.unit !== 'each' ? ' ' + c.unit : ''}, ${money(c.worth[0])} → ${money(c.worth[1])}`)), view.crops.length > 6 ? h('li', `and ${num(view.crops.length - 6)} more crops`) : null) : null,
@@ -472,7 +472,7 @@
           root.LRFThumbs.el({ cropId: c.id, color: eng.cropColor(c), label: c.name, size: 24, cls: 'key' }),
           h('span.as-nc', h('b', c.name),
             loose ? h('small.as-guess', { title: 'This yield is the starting value a new crop is given, or there is none. Type the real one.' }, hc.cells[main].fallback == null ? 'no yield' : 'yield not checked') : null,
-            hc.open.price && hc.price.mine == null ? h('small.as-guess', { title: 'No price is set, so this crop adds nothing to what the season is worth.' }, 'no price') : null,
+            hc.open.price && hc.price.mine == null ? h('small.as-guess', { title: 'No price is set, so this crop adds nothing to projected revenue.' }, 'no price') : null,
             ownY.get(c.id) ? h('small', { title: `${ownY.get(c.id)} planting${ownY.get(c.id) === 1 ? ' carries its' : 's carry their'} own yield and ${ownY.get(c.id) === 1 ? 'does' : 'do'} not follow this row. “See what differs…” above lets them follow it.` }, `${ownY.get(c.id)} own`) : null))),
         unitCell,
         figCell({ cls: '.ah-price', key: `price|${c.id}`, mine: hc.price.mine, fallback: hc.price.fallback, open: hc.open.price, label: `${c.name}: price`, tip: hc.price.mine != null ? `Your price for one ${unit === 'each' ? 'of them' : unit}. Clear it to go back to ${fig(hc.price.fallback)}.` : `From the crop’s record: $${fig(hc.price.fallback)} for one ${unit === 'each' ? 'of them' : unit}.`,

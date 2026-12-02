@@ -325,7 +325,7 @@ def run(pw):
     a, aback, _ = through_panel(panel_sale)
     b, bback, bsaid, _ = through_card(card_sale)
     check("“Grown for sale” unticked on the card gives the planting what the panel's “Personal use” gives it, and Undo gives the plan back", a == b and '"use":"personal"' in (b or "") and aback and bback, [a, b, aback, bback])
-    check("its answer, with what it does to the season's worth, is said on the card with Undo, and not in a toast as well", "season’s worth" in bsaid["said"] and bsaid["undo"] and not bsaid["toast"], bsaid)
+    check("its answer, with what it does to the season's worth, is said on the card with Undo, and not in a toast as well", "projected revenue" in bsaid["said"] and bsaid["undo"] and not bsaid["toast"], bsaid)
 
     def card_row(name):
         if not page.locator(f"[data-hook='card-row'][data-row='{name}'].open").count(): press(page, f"[data-hook='card-row'][data-row='{name}'] .card-row-head", 300)

@@ -41,7 +41,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, $ = id =>
        "const seen = el => !!el && el.offsetParent !== null;"
        # what the card on show says
        "const card = () => { const c = $('ycCard'); if (!seen(c) || !$('ycGrid')) return c && seen(c) ? { crop: c.dataset.crop, plain: txt('ycPlain') } : null;"
-       " const box = el => ({ value: el.value, placeholder: el.placeholder || '', amber: !!el.closest('.yc-box.amber'), mine: !!el.closest('.yc-box.mine, .yc-sel.mine'), tag: el.tagName, label: el.getAttribute('aria-label') || '' });"
+       " const box = el => ({ value: el.value, placeholder: el.placeholder || '', amber: !!el.closest('.yc-box.amber'), mine: !!el.closest('.yc-box.mine, .yc-sel.mine'), tag: el.tagName, label: el.getAttribute('aria-label') || '', title: el.title || '' });"
        " const rows = {}; for (const tr of c.querySelectorAll('#ycGrid tbody tr')) { const cells = [...tr.querySelectorAll('td')]; rows[tr.dataset.row] = { label: (tr.querySelector('[data-hook=\"card-row-name\"]') || {}).textContent || '', hint: (tr.querySelector('[data-hook=\"card-row-hint\"]') || {}).textContent || '', cells: cells.map(td => ({ place: td.dataset.place || null, span: td.colSpan, text: td.innerText.replace(/\\s+/g, ' ').trim(), inputs: td.querySelectorAll('input, select').length, na: (td.querySelector('.yc-na') || {}).textContent || '', dtm: (td.querySelector('[data-dtm]') || { dataset: {} }).dataset.dtm || null, mark: (td.querySelector('[data-hook=\"card-first-unit\"]') || {}).textContent || '', total: td.querySelector('.yc-total') ? { ...td.querySelector('.yc-total').dataset, text: td.querySelector('.yc-total').textContent } : null })) }; }"
        " const boxes = {}; for (const el of c.querySelectorAll('[data-yk]')) boxes[el.dataset.yk] = box(el);"
        " const house = $('ycHouse'), next = $('ycNext');"
@@ -254,11 +254,13 @@ with sync_playwright() as pw:
         if sorted(got) != sorted(x["unit"] for x in f): out.append("units")
         for x in f:
             g = got.get(x["unit"])
-            if not g or abs(g["total"] - x["total"]) > 1e-6 or abs(g["worth"] - x["worth"]) > 1e-6 or js("return money(%s);" % x["worth"]) not in g["text"]: out.append(x["unit"])
+            if not g or abs(g["total"] - x["total"]) > 1e-6 or abs(g["worth"] - x["worth"]) > 1e-6 or (", revenue " + js("return money(%s);" % x["worth"])) not in g["text"]: out.append(x["unit"])
+        # the line under them, in Forecast's words: revenue, never worth
+        if "packed for sale" in walk[c]["card"]["comesText"] and "That is the revenue from what is packed for sale" not in walk[c]["card"]["comesText"] and "That is what is packed for sale" not in walk[c]["card"]["comesText"]: out.append("fine")
         return out
     bad = {names.get(c): comes_ok(c) for c in ids[:nleft + 14] if comes_ok(c)}
     check("under the grid, what it comes to is the forecast's own figure for the crop: how much there is to sell, and what that is worth", bad == {}, dict(list(bad.items())[:4]))
-    bad = [names.get(c) for c in ids if (walk[c]["waits"]["price"] and not any(t.startswith("A price") for t in walk[c]["card"]["waits"])) or (walk[c]["waits"]["yield"] and not any(t.startswith("A yield") for t in walk[c]["card"]["waits"])) or (not walk[c]["waits"]["price"] and any(t.startswith("A price") for t in walk[c]["card"]["waits"]))]
+    bad = [names.get(c) for c in ids if (walk[c]["waits"]["price"] and (not any(t == "A price. Until there is one, this crop adds nothing to projected revenue." for t in walk[c]["card"]["waits"]) or (walk[c]["card"]["boxes"].get("price") or {}).get("title") != "No price is set, so this crop adds nothing to projected revenue.")) or (walk[c]["waits"]["yield"] and not any(t.startswith("A yield") for t in walk[c]["card"]["waits"])) or (not walk[c]["waits"]["price"] and any(t.startswith("A price") for t in walk[c]["card"]["waits"]))]
     check("and what it waits on names the price or the yield that is not set, for the crops that lack one and no other", bad == [], bad[:6])
     def house_wrong(c):
         h = walk[c]["card"]["house"]; part = (not walk[c]["micro"]) and walk[c]["share"] < 100
@@ -333,7 +335,7 @@ with sync_playwright() as pw:
         uw = "" if u == "each" else " " + u
         # the planner's own rule for a total made into a week's figure: the same amount over the crop's harvest days
         return abs(t["was"] - was) < 1e-9 and abs(t["now"] - t["cell"]) < 1e-9 and abs(t["cell"] - was * 7 / turned["nominal"]) < 1e-3 and js("return fig(%s);" % was) in t["text"] and "in all" in t["text"] and "%s%s in all is now %s%s a week" % (js("return fig(%s);" % was), uw, js("return fig(%s);" % t["cell"]), uw) in turned["toast"]
-    check("changing “Picked” to Gradually says what each yield read and what it reads now, in the message and beside each box: a total made into a week's figure over the harvest days", len(walk[cid]["places"]) > 0 and all(turned_ok(e) for e in walk[cid]["places"]) and "picked gradually" in turned["toast"] and "season’s worth" in turned["toast"], turned)
+    check("changing “Picked” to Gradually says what each yield read and what it reads now, in the message and beside each box: a total made into a week's figure over the harvest days", len(walk[cid]["places"]) > 0 and all(turned_ok(e) for e in walk[cid]["places"]) and "picked gradually" in turned["toast"] and "projected revenue" in turned["toast"], turned)
     opts = js("return [...document.querySelectorAll('#ycCard [data-yk=pick] option')].map(o => [o.value, o.textContent]);")
     check("a crop is picked Gradually, Clear or On demand, in the list's words, and choosing one is the list's own step", opts[:3] == [["weekly", "Gradually"], ["once", "Clear"], ["spread", "On demand"]] and g["n"] == 1 and "picked gradually" in g["label"] and js("return S.engine.sellRule(%s).pattern;" % json.dumps(cid)) == "weekly", {"opts": opts, "step": g})
     check("the box is then a week's picking, and its label says so", kw["rows"]["yield"]["label"] == "Marketable yield per plant per week" and "each week" in kw["rows"]["yield"]["hint"], kw["rows"]["yield"]["label"])
@@ -502,23 +504,31 @@ with sync_playwright() as pw:
     cid = sub["under"]; open_crop(cid); kh = card(); share = walk[cid]["share"]
     said = js("const hc = S.engine.harvestFor(%s); return { house: hc.house, share: hc.share };" % json.dumps(cid))
     check("a crop that sells less than all of it today is shown as partly kept, with no mark on it: no figure had to change for that", said["house"]["part"] is True and said["house"]["marked"] is False and said["house"]["sold"] == share and "counts as sold today" in kh["house"]["why"] and snap()["key"] == snap0["key"], said)
+    ysa = js("return ($('ycSoldAll') || {}).title || '';")
     click("#ycSoldAll", 500)
     ask = asking()
     full = js("const a = JSON.parse(JSON.stringify(S.plan.assumptions || { v: 1, crops: {}, varieties: {} })); a.sell = a.sell || {}; a.sell[%s] = { ...(a.sell[%s] || {}), share: 100 }; const e2 = E.create({ ...S.plan, assumptions: a }, LRFLibrary); return { was: money(worthOf(S.engine)), now: money(worthOf(e2)), moved: Math.abs(worthOf(e2) - worthOf(S.engine)) >= 0.5 };" % (json.dumps(cid), json.dumps(cid)))
-    check("“Sold in full…” first shows what that does to the season's worth: from what it is to what an engine with all of the crop sold makes it", bool(ask) and "sold in full" in ask["title"] and full["moved"] is True and full["was"] in ask["text"] and full["now"] in ask["text"] and f"{js('return fig(%s);' % share)}%" in ask["text"] and snap()["key"] == snap0["key"], {"window": ask, "worth": full})
+    check("“Sold in full…” first shows what that does to the season's worth: from what it is to what an engine with all of the crop sold makes it", bool(ask) and "sold in full" in ask["title"] and full["moved"] is True and ysa == "Counts all that is packed as sold. What that does to projected revenue is shown first." and f"projected revenue goes from {full['was']} to {full['now']}" in ask["text"] and full["was"] in ask["text"] and full["now"] in ask["text"] and f"{js('return fig(%s);' % share)}%" in ask["text"] and snap()["key"] == snap0["key"], {"window": ask, "worth": full})
     answer(False)
     check("turned down, nothing is changed", snap()["key"] == snap0["key"] and snap()["undo"] == 0 and not asking())
     click("#ycSoldAll", 500); answer(True, 700)
     sold = js("const hc = S.engine.harvestFor(%s); return { rule: S.engine.sellRule(%s).share, house: hc.house, worth: money(worthOf(S.engine)), undo: S.undo.length, label: (S.undo[S.undo.length - 1] || {}).label, toast: txt('toast') };" % (json.dumps(cid), json.dumps(cid)))
-    check("agreed, it is one step: all of the crop counts as sold, the season is worth what the window said, and the personal-use line is gone from the card", sold["rule"] == 100 and sold["house"]["part"] is False and sold["worth"] == full["now"] and sold["undo"] == 1 and "sold in full" in sold["label"] and not card()["house"] and full["now"] in sold["toast"], sold)
+    check("agreed, it is one step: all of the crop counts as sold, the season is worth what the window said, and the personal-use line is gone from the card", sold["rule"] == 100 and sold["house"]["part"] is False and sold["worth"] == full["now"] and sold["undo"] == 1 and "sold in full" in sold["label"] and not card()["house"] and full["now"] in sold["toast"]
+          # the line under what it comes to, sold in full, in Forecast's words
+          and "That is the revenue from what is packed for sale: all of it counts as sold." in card()["comesText"], {**sold, "comes": card()["comesText"][-200:]})
     dates = [l.rsplit("|", 3)[0] for l in snap()["sig"].split("\n")]
     check("and no date of any planting moved with it", dates == [l.rsplit("|", 3)[0] for l in snap0["sig"].split("\n")])
     # the mark, on the crop's record
     page.evaluate("LRFApp.setView('seeds')"); wait(900)
     click("[data-sd-tab=crops]", 500)
+    # first a crop partly kept by its share and not marked: its record says what For sale would do, in Forecast's words
+    pk = js("const c = S.engine.crops().find(c => { const h = S.engine.harvestFor(c.id); return h && !h.micro && h.house.part && !h.house.marked && h.house.farm && !S.engine.isCoverCrop(c); }); return c ? c.id : null;")
+    if pk: page.evaluate("id => { const row = document.querySelector(`#seedsView [data-croprow=\"${CSS.escape(id)}\"]`); if (row) row.click(); }", pk); wait(600)
+    pkh = js("const el = $('sdHouse'); return el ? el.innerText : '';") if pk else ""
     page.evaluate("id => { const row = document.querySelector(`#seedsView [data-croprow=\"${CSS.escape(id)}\"]`); if (row) row.click(); }", cid); wait(600)
-    sh = js("const el = $('sdHouse'); return el ? { seen: seen(el), text: el.innerText, pressed: [...el.querySelectorAll('.seg button')].map(b => [b.dataset.house, b.textContent, b.getAttribute('aria-pressed')]) } : null;")
-    check("Seeds, a crop's record: “Grown for” is “For sale” or “For sale and personal use”, and says which the crop is", bool(sh) and sh["seen"] is True and sh["pressed"] == [["sale", "For sale", "true"], ["part", "For sale and personal use", "false"]], sh)
+    sh = js("const el = $('sdHouse'); return el ? { seen: seen(el), text: el.innerText, pressed: [...el.querySelectorAll('.seg button')].map(b => [b.dataset.house, b.textContent, b.getAttribute('aria-pressed')]), tip: (el.querySelector('[data-house=\"sale\"]') || {}).title || '' } : null;")
+    check("Seeds, a crop's record: “Grown for” is “For sale” or “For sale and personal use”, and says which the crop is", bool(sh) and sh["seen"] is True and sh["pressed"] == [["sale", "For sale", "true"], ["part", "For sale and personal use", "false"]] and sh["tip"] == "All that is packed counts as sold. What that does to projected revenue is shown before anything changes."
+          and "“For sale” sells it in full, and shows what that does to projected revenue first." in pkh, {**sh, "partly kept": pkh})
     before = snap()
     click('#sdHouse [data-house="part"]', 500)
     mk = js("const hc = S.engine.harvestFor(%s); return { stored: ((S.plan.assumptions || {}).sell || {})[%s], house: hc.house, undo: S.undo.length, label: (S.undo[S.undo.length - 1] || {}).label, asked: !!document.querySelector('dialog[open]'), pressed: [...document.querySelectorAll('#sdHouse .seg button')].map(b => b.getAttribute('aria-pressed')), toast: txt('toast') };" % (json.dumps(cid), json.dumps(cid)))
@@ -528,7 +538,8 @@ with sync_playwright() as pw:
     page.evaluate("LRFApp.setView('assume')"); wait(400)
     click('[data-as-mode="harvest"]', 400); click('[data-ah-way="card"]', 400); open_crop(cid, 400)
     km = card()
-    check("its card then has the personal-use line, the box amber and empty, and says the crop is marked so on its record", bool(km["house"]) and km["boxes"]["house"]["amber"] is True and km["boxes"]["house"]["value"] == "" and "marked" in km["house"]["why"] and any("personal use" in t for t in km["waits"]), km["house"])
+    check("its card then has the personal-use line, the box amber and empty, and says the crop is marked so on its record", bool(km["house"]) and km["boxes"]["house"]["amber"] is True and km["boxes"]["house"]["value"] == "" and "marked" in km["house"]["why"] and any("personal use" in t for t in km["waits"])
+          and "That is the revenue from what is packed for sale: all of it counts as sold until the part for personal use is typed above." in km["comesText"], {**km["house"], "comes": km["comesText"][-220:]})
     typed('#ycCard [data-yk="house"]', "15"); wait(400)
     hs = last_step(); kh2 = card()
     check("what is kept for personal use, typed there, is the list's sold share: 15 kept is 85 sold, in the list's own words", js("return S.engine.sellRule(%s).share;" % json.dumps(cid)) == 85 and hs["label"] == f"{names[cid]}: 85% sold" and kh2["boxes"]["house"]["value"] == "15" and kh2["boxes"]["house"]["mine"] is True, hs)
@@ -543,7 +554,7 @@ with sync_playwright() as pw:
     before = snap()
     click("#ahHouseOn", 500); ask = asking()
     allsold = js("const a = JSON.parse(JSON.stringify(S.plan.assumptions || { v: 1, crops: {}, varieties: {} })); a.sell = a.sell || {}; for (const c of S.engine.crops()) a.sell[c.id] = { ...(a.sell[c.id] || {}), share: 100 }; const e2 = E.create({ ...S.plan, assumptions: a }, LRFLibrary); return { was: money(worthOf(S.engine)), now: money(worthOf(e2)), n: worthOf(e2) };")
-    check("turned off, it first shows the season's worth with every crop sold in full, worked out here crop by crop", bool(ask) and allsold["was"] in ask["text"] and allsold["now"] in ask["text"] and allsold["was"] != allsold["now"] and snap()["key"] == before["key"], {"window": ask, "worth": allsold})
+    check("turned off, it first shows the season's worth with every crop sold in full, worked out here crop by crop", bool(ask) and allsold["was"] in ask["text"] and allsold["now"] in ask["text"] and allsold["was"] != allsold["now"] and f"turned on again. Projected revenue goes from {allsold['was']} to {allsold['now']}" in ask["text"] and snap()["key"] == before["key"], {"window": ask, "worth": allsold})
     answer(False); wait(300)
     check("turned down, the switch is as it was and nothing is changed", js("return $('ahHouseOn').checked;") is True and snap()["key"] == before["key"] and snap()["undo"] == before["undo"])
     click("#ahHouseOn", 500); answer(True, 800)
@@ -554,9 +565,10 @@ with sync_playwright() as pw:
         open_crop(c, 120); lines.append(bool(card()["house"]))
     click('[data-ah-way="list"]', 500)
     hid = js("return { head: [...document.querySelectorAll('#ahHead th')].filter(th => seen(th)).map(th => th.textContent), cells: [...document.querySelectorAll('#ahBody tr.as-crop')].every(r => r.children.length === 13), box: [...document.querySelectorAll('#ahBody [data-hk^=\"share|\"]')].filter(seen).length };")
+    click("#ahHouseOn", 500); on_ask = asking(); answer(False); wait(300)   # turned on again: its window, turned down
     page.evaluate("LRFApp.setView('seeds')"); wait(700)
     sdh = js("const el = $('sdHouse'); return el ? { farm: el.dataset.farm, buttons: el.querySelectorAll('button').length, text: el.innerText } : null;")
-    check("with it off the house is shown on no page: no line on any card, no “Sold %” on the list, nothing to choose on a crop's record", lines == [False, False, False, False] and "Sold %" not in hid["head"] and hid["box"] == 0 and hid["cells"] is True and bool(sdh) and sdh["farm"] == "off" and sdh["buttons"] == 0, {"cards": lines, "list": hid, "seeds": sdh})
+    check("with it off the house is shown on no page: no line on any card, no “Sold %” on the list, nothing to choose on a crop's record", bool(on_ask) and "and the rest is for personal use. Projected revenue goes from " in on_ask["text"] and lines == [False, False, False, False] and "Sold %" not in hid["head"] and hid["box"] == 0 and hid["cells"] is True and bool(sdh) and sdh["farm"] == "off" and sdh["buttons"] == 0, {"cards": lines, "list": hid, "seeds": sdh})
     page.evaluate("LRFApp.setView('assume')"); wait(400); click('[data-as-mode="harvest"]', 300); click('[data-ah-way="card"]', 500)
     # the three things this build adds to a plan travel with it: in the file Backup downloads, in a snapshot, and back from each
     open_crop(sub["multi"], 200); click("#ycNext", 400)

@@ -66,6 +66,9 @@ PAGE = [
  ("Cancel writes the swap", SW, "dataset: { hook: 'swap-cancel' }, onclick: () => close() }", "dataset: { hook: 'swap-cancel' }, onclick: () => { if (state.to) swap(from.id, state.to, state.ticked); close(); } }"),
  ("the line that says what is left out is never drawn", SW, "      leftLine.hidden = !leftLine.textContent;", "      leftLine.hidden = true;"),
  ("the seed line counts what the old variety needs", SW, "Seed of ${to.name}: ${amount(sd.toNow, sd.unit)} to sow", "Seed of ${to.name}: ${amount(sd.fromWas, sd.unit)} to sow"),
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: the swap sheet's figure says season’s worth again", "js/swap.js", "fig('projected revenue',", "fig('season’s worth',"),
+ ("words: the swap's answer says the season’s worth again", "js/swap.js", "worthMoved ? `projected revenue goes from ${money(view.worth[0])}", "worthMoved ? `the season’s worth goes from ${money(view.worth[0])}"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

@@ -75,7 +75,7 @@
       h('small', whence(t, c, x)),
       h('small.yc-tacts', h('span.yc-tstate' + (t.counts ? '.on' : ''), t.counts ? 'counted' : 'not counted yet'),
         h('button.btn.quiet.small', { type: 'button', dataset: { thingName: t.id, hook: 'thing-rename' }, title: `Call ${t.name} something else. Nothing but the name changes.`, onclick: () => rename(c, t) }, 'Rename…'),
-        h('button.btn.quiet.small', { type: 'button', dataset: { thingRemove: t.id, hook: 'thing-remove' }, title: `Take ${t.name} away again. What that does to the season’s worth is shown first.`, onclick: () => App.removeThing(c.id, t.id) }, 'Take away…'))));
+        h('button.btn.quiet.small', { type: 'button', dataset: { thingRemove: t.id, hook: 'thing-remove' }, title: `Take ${t.name} away again. What that does to projected revenue is shown first.`, onclick: () => App.removeThing(c.id, t.id) }, 'Take away…'))));
 
     const share = (t, kind) => {
       if (t.from !== kind) return why(t.from === 'place' ? 'all of its own plantings' : kind === 'bed' ? `packed from ${c.name}’s own share` : 'has its own share of the bed');
@@ -228,7 +228,7 @@
     };
     const dialog = h('dialog.dialog.th-add', { id: 'thAdd', oncancel: e => { e.preventDefault(); close(); } },
       h('h2', `${c.name}: something else you sell`),
-      h('p', { id: 'thLead' }, `It gets a column of its own on the card, with its own unit, price, yield and way of picking. Nothing is forecast from it until its boxes are filled: the season’s worth stays ${money(worth)}.`),
+      h('p', { id: 'thLead' }, `It gets a column of its own on the card, with its own unit, price, yield and way of picking. Nothing is forecast from it until its boxes are filled: projected revenue stays ${money(worth)}.`),
       h('div.field-pair', h('label.field', h('span', 'What you sell'), name), h('label.field', h('span', 'Sold by'), unit)),
       h('fieldset.th-kinds', h('legend', 'Which is it?'),
         kind('bed', KIND.bed, 'Picked at different times out of one bed.', `A part of each bed of ${c.name} is grown for it. Each has a share of each bed, and its own yield and picking.`),
@@ -261,7 +261,7 @@
         h('td', h('div.as-name', h('span.as-more'), h('span.as-nc', h('button.link.as-tname', { type: 'button', dataset: { hook: 'thing-open' }, title: `Something else ${c.name} sells: ${KIND[t.from].toLowerCase()}. Opens its column on the card, where its figures are typed.`, onclick: () => root.LRFAssume.setMode('harvest', 'card', c.id) }, `↳ ${t.name}`),
           h('small.as-tstate' + (t.counts ? '.on' : ''), state)))),
         h('td.as-start', h('span.as-fixed', { title: `${t.name} is ${soldBy(t.unit)}. Changed on the card.` }, t.unit)),
-        figCell({ cls: '.ah-price' + (t.price == null ? '.amber' : ''), key: `tprice|${t.id}`, mine: t.price, fallback: null, open: t.price == null, label: `${c.name} · ${t.name}: price`, tip: t.price == null ? `No price is set, so ${t.name} is not counted yet.` : `Your price for ${t.unit === 'each' ? 'one' : 'one ' + t.unit} of ${t.name}. What a change does to the season’s worth is shown first.`,
+        figCell({ cls: '.ah-price' + (t.price == null ? '.amber' : ''), key: `tprice|${t.id}`, mine: t.price, fallback: null, open: t.price == null, label: `${c.name} · ${t.name}: price`, tip: t.price == null ? `No price is set, so ${t.name} is not counted yet.` : `Your price for ${t.unit === 'each' ? 'one' : 'one ' + t.unit} of ${t.name}. What a change does to projected revenue is shown first.`,
           save: n => App.setThing(c.id, t.id, { price: n }, `${c.name} · ${t.name}: ${n == null ? 'price emptied' : `$${fig(n)}${each(t.unit)}`}`) }),
         h('td.as-start', h('span.as-fixed', own ? PATTERN[t.pattern] : 'as the crop')),
         h('td.as-cell.none', own && t.days != null ? String(t.days) : '—'),

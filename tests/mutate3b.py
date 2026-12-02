@@ -96,6 +96,11 @@ PAGE = [
  ('a variety cannot be added to the sheet', 'js/seeds.js', "added.add(pick.value); amounts[r.key] = n; draw(); };", "draw(); };"),
  ('marking as ordered puts nothing on order', 'js/seeds.js', "status: 'ordered', supplier: g.key ? g.name : '', year }, ctx), lib));", "status: 'excluded', supplier: g.key ? g.name : '', year }, ctx), lib));"),
  ('the sheet does not say that doubly booked ground is counted twice', 'js/seeds.js', "const notes = [pairs ? `Seed for both plantings is counted", "const notes = [false ? `Seed for both plantings is counted"),
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: the review window's figure says season’s worth again", "js/assume.js", "h('i', 'projected revenue')", "h('i', 'season’s worth')"),
+ ("words: a review row says worth again", "js/assume.js", "out.push(`revenue ${money(wa)} → ${money(wb)}`)", "out.push(`worth ${money(wa)} → ${money(wb)}`)"),
+ ("words: the no price tag says what the season is worth again", "js/assume.js", "'No price is set, so this crop adds nothing to projected revenue.' }, 'no price')", "'No price is set, so this crop adds nothing to what the season is worth.' }, 'no price')"),
+ ("words: a price's answer says the season’s worth again", "js/app.js", "const worth = Math.abs(hit.worth[1] - hit.worth[0]) >= 0.5 ? `projected revenue goes from", "const worth = Math.abs(hit.worth[1] - hit.worth[0]) >= 0.5 ? `the season’s worth goes from"),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE)})); sys.exit(0)
 faults = [f for f in (NODE if mode == 'node' else PAGE) if not only or any(w in f[0] for w in only)]

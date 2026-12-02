@@ -66,6 +66,8 @@ PAGE = [
  ("a list figure takes back rows left by an old device", AP, "if (none || how || !hadYield) {", "if (none || how) {"),
  ("the review takes back rows left by an old device", "js/audit.js", "if (cell.yield == null || cell.yield === '') { delete cell.rows; delete cell.inRow; }", ""),
  ("the planting's panel does not say the row-foot", PN, "a row-foot × ${num(r.rows)} row", "a foot × ${num(r.rows)} row"),
+ # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
+ ("words: the yield sheet says the season’s worth again", "js/yieldcard.js", "const moved = Math.abs(m.worth[1] - m.worth[0]) >= 0.5, worth = moved ? `projected revenue goes from", "const moved = Math.abs(m.worth[1] - m.worth[0]) >= 0.5, worth = moved ? `the season’s worth goes from"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = PAGE if mode == "page" else NODE
