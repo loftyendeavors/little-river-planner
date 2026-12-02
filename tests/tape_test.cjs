@@ -52,10 +52,24 @@ check('a garden has no tape until one is chosen for it; the farm standard does n
   const book = { standard: { tapes: 'fc-12-045' } };
   return W.gardenKit(book, 'g').tape === null && W.gardenKit({ ...book, setups: { g: { tape: 'fc-12-022' } } }, 'g').tape.gpm === 0.22 && W.gardenKit(book, 'g').regulator.psi === 15;
 });
-check('a run\'s rate is worked again only where the garden has a tape; a run saved with no rate stays without', () => {
-  const run = { kind: 'run', rate: 1, elapsed: 60, status: 'Completed' }, g = { chosen: run, reports: [run], pending: [run], rateConflict: true };
-  const re = W.retape(g, () => 2), none = W.retape({ ...g, chosen: { ...run, rate: null }, reports: [{ ...run, rate: null }], pending: [{ ...run, rate: null }] }, () => 2);
-  return W.water(re).gallons === 120 && re.rateConflict === false && W.retape(g, () => undefined) === g && none.chosen.rate === null && W.water(W.retape(g, () => 0)).gallons === 0;
+check('a bed with no length, or lines that are not a count, has no flow: never NaN', () => W.bedGpm(0.34, undefined, 4) === null && W.bedGpm(0.34, 0, 4) === null && W.bedGpm(0.34, 40, 2.5) === null && W.bedGpm(NaN, 40, 4) === null
+  && W.kitWarnings({ regulator: { minGpm: 0.5 } }, [{ name: 'z', gpm: NaN }, { name: 'y', gpm: null }]).length === 0);
+// ── design A: a logged watering is a stored fact ──
+const runOf = (extra = {}) => ({ kind: 'run', rate: 0.64, elapsed: 60, status: 'Completed', at: '2027-04-20T12:00:00.000Z', ...extra });
+const one = r => ({ chosen: r, reports: [r], pending: [r] });
+check('a run carrying a stored flow gives its gallons from it, not from its typed rate', () => W.water(one(runOf({ flow: { gpm: 0.408, beds: { b: 0.408 } } }))).gallons === 0.408 * 60 && W.water(one(runOf())).gallons === 0.64 * 60);
+check('a run whose stored flow is unknown has unknown gallons and says why; its typed rate is kept on it, unused', () => {
+  const r = runOf({ flow: { gpm: null, beds: { b: 0 }, why: W.NOTHING } }), out = W.water(one(r));
+  return out.gallons === null && out.basis === W.NOTHING && r.rate === 0.64;
+});
+check('a metered run stands on its meter, whatever flow it carries', () => W.water(one(runOf({ meter: 50, flow: { gpm: 1, beds: {} } }))).gallons === 50);
+check('the ledger never hands a run\'s water to the beds that are known while one of its beds is not', () => {
+  const L = W.ledger([{ week: 'w', gallons: 100, totals: { n: 1, p: 1, k: 1 }, beds: [{ id: 'a', gpm: 0.5 }, { id: 'b', gpm: null }] }], () => 312, 624);
+  return L.season.length === 2 && L.season.every(x => x.gallons === null && x.inches === null && x.n === null) && L.garden.inches === null;
+});
+check('the ledger: a watering with no fertilizer gives none, though its water is unknown', () => {
+  const L = W.ledger([{ week: 'w', gallons: null, totals: null, beds: [{ id: 'a', gpm: 0.5 }] }], () => 312, 312);
+  return L.season[0].inches === null && L.season[0].n === 0;
 });
 check('the ledger: each bed\'s share of the run by its flow; the garden\'s figures are its beds\' sums over its floor', () => {
   const beds = ['b1', 'b2', 'b3', 'b4'].map(id => ({ id, gpm: tape.gpm * 40 * 4 / 100 })), gallons = tunnelGpm * 60, n = W.poundsAt(150, gallons);
@@ -74,49 +88,105 @@ check('the ledger splits a run unequally where the beds\' flows differ (three li
 });
 
 // ── on the engine: a made-up tunnel added to the made-up farm ──
+const R = require(path.join(appDir, 'js/rails.js'));
 const { core } = IO.split(JSON.parse(fs.readFileSync(planFile, 'utf8')));
 const year = core.settings.year;
 const garden = { id: 'g-h0-tunnel', name: 'Test Tunnel', type: 'tunnel', active: true, order: 99, dtmFactor: 1, frost: true, frostOffset: 21, measuredSize: { v: 1, widthFt: 26, lengthFt: 48 } };
-const beds = [1, 2, 3, 4].map(n => ({ id: 'h0-bed-' + n, bed: 'T' + n, gardenId: garden.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true }));
+const beds = [1, 2, 3, 4, 5, 6].map(n => ({ id: 'h0-bed-' + n, bed: 'T' + n, gardenId: garden.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true }));
+beds[5] = { ...beds[5], l: undefined };   // a bed with no length
+const T1 = `${year}-03-01T10:00:00.000Z`, T2 = `${year}-03-02T10:00:00.000Z`;
 const P = (id, bedId, cropId, date, extra = {}) => ({ id, bedId, cropId, date: `${year}-${date}`, ...extra });
-const radish = P('h0-radish', 'h0-bed-1', 'radish', '04-01', { tapeLines: 3 }), pepper = P('h0-pepper', 'h0-bed-1', 'pepper', '06-01', { tapeLines: 4 });
-const mateA = P('h0-a', 'h0-bed-2', 'lettuce_head', '05-01', { ft: 20, tapeLines: 2 }), mateB = P('h0-b', 'h0-bed-2', 'lettuce_head', '05-01', { ft: 20, startFt: 20 });
-const alone = P('h0-alone', 'h0-bed-3', 'radish', '04-01');
-const plan = { ...core, gardens: [...core.gardens, garden], beds: [...core.beds, ...beds], plantings: [...core.plantings, radish, pepper, mateA, mateB, alone],
-  crops: [...(core.crops || []).filter(c => c.id !== 'radish'), { ...(core.crops || []).find(c => c.id === 'radish'), id: 'radish', tapeLines: 5 }] };
+const radish = P('h0-radish', 'h0-bed-1', 'radish', '04-01', { tapeLines: 3, tapeLinesAt: T1 }), pepper = P('h0-pepper', 'h0-bed-1', 'pepper', '06-01', { tapeLines: 4, tapeLinesAt: T1 });
+const mateA = P('h0-a', 'h0-bed-2', 'lettuce_head', '05-01', { ft: 20, tapeLines: 2, tapeLinesAt: T1 }), mateB = P('h0-b', 'h0-bed-2', 'lettuce_head', '05-01', { ft: 20, startFt: 20 });
+const alone = P('h0-alone', 'h0-bed-3', 'radish', '04-01'), odd = P('h0-odd', 'h0-bed-5', 'lettuce_head', '05-01', { tapeLines: 0 }), short = P('h0-short', 'h0-bed-6', 'lettuce_head', '05-01', { tapeLines: 4, tapeLinesAt: T1 });
+const usual = (crops, id, n) => [...(crops || []).filter(c => c.id !== id), { ...(crops || []).find(c => c.id === id), id, tapeLines: n }];
+const plan = { ...core, gardens: [...core.gardens, garden], beds: [...core.beds, ...beds], plantings: [...core.plantings, radish, pepper, mateA, mateB, alone, odd, short], crops: usual(core.crops, 'radish', 5) };
 const eng = E.create(plan, Lib), D = s => E.s2d(`${year}-${s}`);
+const withP = (base, ps, extra = {}) => E.create({ ...base, plantings: base.plantings.map(p => ps.find(q => q.id === p.id) || p).filter(p => !(extra.drop || []).includes(p.id)), ...(extra.crops ? { crops: extra.crops } : {}) }, Lib);
 const zone = { id: 'z', gardenId: garden.id, name: 'Beds T1 and T4', beds: ['h0-bed-1', 'h0-bed-4'], rate: null, tapeRate: 0.4, lines: 2 };
-check('the made-up tunnel\'s plantings are worked out', () => [radish, pepper, mateA, mateB, alone].every(p => eng.calc(eng.planting(p.id))));
-check('a zone\'s flow on a day is its planted beds only: three-line radishes in April, four-line peppers in July, nothing between', () => {
+check('the made-up tunnel\'s plantings are worked out', () => [radish, pepper, mateA, mateB, alone, short].every(p => eng.calc(eng.planting(p.id))));
+check('a zone\'s flow on a day is its planted beds only: three-line radishes in April, four-line peppers in July', () => {
   const april = W.zoneFlowOn(eng, zone, tape.gpm, D('04-20')), july = W.zoneFlowOn(eng, zone, tape.gpm, D('07-15'));
-  const empty = W.zoneFlowOn(eng, { ...zone, beds: ['h0-bed-4'] }, tape.gpm, D('07-15'));
-  return near(april.gpm, 0.408, 1e-9) && near(july.gpm, 0.544, 1e-9) && empty.gpm === 0 && april.beds.find(x => x.bed.id === 'h0-bed-4').lines === 0;
+  return near(april.gpm, 0.408, 1e-9) && near(july.gpm, 0.544, 1e-9) && april.beds.find(x => x.bed.id === 'h0-bed-4').gpm === 0;
 });
-check('runs of equal minutes in April and July give that bed gallons in the ratio 3 : 4', () => {
-  const flow = d => W.zoneFlowOn(eng, zone, tape.gpm, D(d)).gpm, run = at => ({ kind: 'run', rate: 1, elapsed: 30, status: 'Completed', at });
-  const a = W.water(W.retape({ chosen: run('04-20'), reports: [run('04-20')] }, r => flow(r.at))).gallons, j = W.water(W.retape({ chosen: run('07-15'), reports: [run('07-15')] }, r => flow(r.at))).gallons;
-  return near(a / j, 3 / 4, 1e-12);
+check('a run on a day with nothing in the ground in its zone has unknown flow, the reason said, never 0', () => {
+  const none = W.zoneFlowOn(eng, { beds: ['h0-bed-4'] }, tape.gpm, D('07-15')), winter = W.zoneFlowOn(eng, zone, tape.gpm, D('01-10'));
+  return none.gpm === null && none.why === W.NOTHING && winter.gpm === null && winter.why === W.NOTHING;
 });
-check('in an occupied bed a new planting takes the count of the plantings already there; in an empty bed its crop\'s usual', () => {
-  const b = W.linesOf(eng, eng.planting('h0-b')), lone = W.linesOf(eng, eng.planting('h0-alone')), own = W.linesOf(eng, eng.planting('h0-a'));
-  return b.lines === 2 && b.from === 'bed' && lone.lines === 5 && lone.from === 'crop' && own.from === 'planting';
+check('a bed with no length makes its zone\'s flow unknown with the reason, and nothing NaN is stored', () => {
+  const on = W.zoneFlowOn(eng, { beds: ['h0-bed-6', 'h0-bed-2'] }, tape.gpm, D('05-20')), kept = W.storedFlow(on);
+  return on.gpm === null && /no length/.test(on.why) && !JSON.stringify(kept).includes('NaN') && kept.beds['h0-bed-6'] === null && Object.values(kept.beds).every(v => v === null || Number.isFinite(v));
 });
-check('changing lines on one of two plantings sharing a bed changes both in one step, and undoing it restores both', () => {
-  const ops = W.linesOps(eng, eng.planting('h0-b'), 3), ids = ops.map(op => op.after.id).sort().join(' ');
-  const apply = (list, dir) => ({ ...plan, plantings: plan.plantings.map(p => { const op = ops.find(o => o.before.id === p.id); return op ? (dir ? op.after : op.before) : p; }) });
-  const after = E.create(apply(plan, true), Lib), back = E.create(apply(plan, false), Lib);
-  return ids === 'h0-a h0-b' && W.linesOf(after, after.planting('h0-a')).lines === 3 && W.linesOf(after, after.planting('h0-b')).lines === 3
-    && back.planting('h0-a').tapeLines === 2 && back.planting('h0-b').tapeLines === undefined;
+check('runs of equal minutes in April and July, each stored on its own day, give that bed gallons in the ratio 3 : 4', () => {
+  const stored = d => W.water(one(runOf({ flow: W.storedFlow(W.zoneFlowOn(eng, zone, tape.gpm, D(d))) }))).gallons;
+  return near(stored('04-20') / stored('07-15'), 3 / 4, 1e-12);
 });
-check('plantings at different times in one bed keep their own counts: radishes do not change the peppers', () => {
-  const ops = W.linesOps(eng, eng.planting('h0-radish'), 2);
-  return ops.length === 1 && ops[0].after.id === 'h0-radish' && W.lineMates(eng, eng.planting('h0-pepper')).length === 1;
+// a stored run, and the plan changed under it
+const book0 = { reports: { r1: { ...runOf({ id: 'r1', job: 'j1', gardenId: garden.id, zoneId: 'z', beds: ['h0-bed-2'], entered: T1, source: 'Grower observation', at: `${year}-05-20T12:00:00.000Z` }), flow: W.storedFlow(W.zoneFlowOn(eng, { beds: ['h0-bed-2'] }, tape.gpm, D('05-20'))) },
+  r2: { ...runOf({ id: 'r2', job: 'j2', gardenId: garden.id, zoneId: 'z', beds: ['h0-bed-2'], entered: T1, source: 'Grower observation', at: `${year}-05-21T12:00:00.000Z`, meter: 30 }) },
+  r3: { ...runOf({ id: 'r3', job: 'j3', gardenId: garden.id, zoneId: 'z', beds: ['h0-bed-2'], entered: T1, source: 'Grower observation', at: `${year}-05-22T12:00:00.000Z`, rate: null }) } } };
+const gal = (b, id) => W.water(W.groups(b, 'run').find(g => g.chosen.id === id)).gallons;
+check('a stored run keeps its gallons when a crop\'s usual count, a planting\'s count or date changes, or a planting is deleted', () => {
+  const before = gal(book0, 'r1');
+  const changed = [withP(plan, [{ ...mateA, tapeLines: 6, tapeLinesAt: T2, date: `${year}-05-03` }]), withP(plan, [], { drop: ['h0-a'] }), withP(plan, [], { crops: usual(core.crops, 'lettuce_head', 6) })];
+  return near(before, 0.272 * 60, 1e-9) && changed.every(() => gal(book0, 'r1') === before);
 });
-check('lines are refused outside 1 to 6 and whole numbers', () => { let n = 0; for (const x of [0, 7, 2.5]) try { W.linesOps(eng, eng.planting('h0-a'), x); } catch { n++; } return n === 3; });
+check('working past waterings again is one change, said before and after; metered runs and runs saved with no rate stay', () => {
+  const e2 = withP(plan, [{ ...mateA, tapeLines: 4, tapeLinesAt: T2 }]);
+  const re = W.reflowRuns(book0, garden.id, r => W.storedFlow(W.zoneFlowOn(e2, { beds: r.beds }, tape.gpm, E.s2d(r.at.slice(0, 10)))));
+  const z = re.zones[0];
+  return re.zones.length === 1 && z.runs === 1 && near(z.before, 0.272 * 60, 1e-9) && near(z.after, 0.544 * 60, 1e-9) && near(gal(re.book, 'r1'), 0.544 * 60, 1e-9)
+    && re.book.reports.r2 === book0.reports.r2 && re.book.reports.r3 === book0.reports.r3 && book0.reports.r1.flow.gpm === 0.272;
+});
+check('clearing a garden\'s tape takes the stored flow off its runs: back to their typed rate', () => {
+  const re = W.reflowRuns(book0, garden.id, () => null);
+  return !re.book.reports.r1.flow && gal(re.book, 'r1') === 0.64 * 60 && re.zones[0].after === 0.64 * 60;
+});
+// ── design B: one count per bed, resolved, never copied ──
+check('a planting with no count of its own shows its bed-mate\'s, in the ground at the same time', () => { const b = W.linesOf(eng, eng.planting('h0-b')); return b.lines === 2 && b.from === 'bed' && b.by.id === 'h0-a'; });
+check('a press writes only the planting pressed, its count and when it was set; undoing it restores that planting\'s two fields', () => {
+  const ops = W.linesOps(eng, eng.planting('h0-b'), 3, T2), after = withP(plan, [ops[0].after]), back = withP(plan, [ops[0].before]);
+  return ops.length === 1 && ops[0].after.id === 'h0-b' && ops[0].after.tapeLines === 3 && ops[0].after.tapeLinesAt === T2
+    && W.linesOf(after, after.planting('h0-a')).lines === 3 && W.linesOf(after, after.planting('h0-b')).lines === 3
+    && back.planting('h0-b').tapeLines === undefined && back.planting('h0-b').tapeLinesAt === undefined && back.planting('h0-a').tapeLines === 2;
+});
+check('of two counts set in one bed, the later set stands; set at the same time, the planting whose id sorts first, whatever the list\'s order', () => {
+  const late = withP(plan, [{ ...mateB, tapeLines: 5, tapeLinesAt: T2 }]), tie = [{ ...mateA, tapeLines: 2, tapeLinesAt: T2 }, { ...mateB, tapeLines: 5, tapeLinesAt: T2 }];
+  const fwd = withP(plan, tie), rev = E.create({ ...plan, plantings: [...plan.plantings.filter(p => !['h0-a', 'h0-b'].includes(p.id)), tie[1], tie[0]] }, Lib);
+  return W.linesOf(late, late.planting('h0-a')).lines === 5 && W.bedLinesOn(late, late.bedOf('h0-bed-2'), D('05-20')).lines === 5
+    && W.linesOf(fwd, fwd.planting('h0-b')).lines === 2 && W.linesOf(rev, rev.planting('h0-b')).lines === 2 && W.bedLinesOn(rev, rev.bedOf('h0-bed-2'), D('05-20')).lines === 2;
+});
+check('plantings at different times in one bed keep their own counts: radishes do not change the peppers', () => W.linesOf(eng, eng.planting('h0-radish')).lines === 3 && W.linesOf(eng, eng.planting('h0-pepper')).lines === 4);
+check('a chain of plantings in one bed holds one count only on the days they are in together: in April the radishes\' own, not a later count down the chain', () => {
+  const T3 = `${year}-03-03T10:00:00.000Z`, bed7 = { ...beds[0], id: 'h0-bed-7', bed: 'T7' };
+  const e2 = E.create({ ...plan, beds: [...plan.beds, bed7], plantings: [...plan.plantings, P('h0-c1', 'h0-bed-7', 'radish', '04-01', { ft: 20, tapeLines: 3, tapeLinesAt: T1 }),
+    P('h0-c2', 'h0-bed-7', 'lettuce_head', '04-20', { ft: 20, startFt: 20 }), P('h0-c3', 'h0-bed-7', 'pepper', '06-01', { ft: 20, tapeLines: 4, tapeLinesAt: T3 })] }, Lib);
+  const c1 = e2.planting('h0-c1');
+  return W.lineMates(e2, c1).length === 3 && W.linesOf(e2, c1, D('04-10')).lines === 3 && W.bedLinesOn(e2, e2.bedOf('h0-bed-7'), D('04-10')).lines === 3 && W.bedLinesOn(e2, e2.bedOf('h0-bed-7'), D('07-15')).lines === 4;
+});
+check('in an empty bed a planting with no count takes its crop\'s usual; a count of 0 in a plan is no count', () => {
+  const lone = W.linesOf(eng, eng.planting('h0-alone')), o = W.linesOf(eng, eng.planting('h0-odd'));
+  return lone.lines === 5 && lone.from === 'crop' && o.lines === null && W.bedLinesOn(eng, eng.bedOf('h0-bed-5'), D('05-20')).lines === null;
+});
+check('with no count of its own in the bed, the crop of the planting that went in first gives it', () => {
+  const e2 = E.create({ ...plan, crops: usual(usual(core.crops, 'radish', 5), 'lettuce_head', 2), plantings: [...plan.plantings, P('h0-late', 'h0-bed-3', 'lettuce_head', '04-10')] }, Lib);
+  return W.linesOf(e2, e2.planting('h0-late')).lines === 5 && W.linesOf(e2, e2.planting('h0-late')).by.id === 'h0-alone';
+});
+check('a failed planting\'s count stands for the days it was in, and sets nothing from the day it failed', () => {
+  const failedOn = `${year}-05-25`;
+  const e2 = withP(plan, [{ ...mateB, tapeLines: 6, tapeLinesAt: T2, failed: { on: failedOn, at: T2 } }]);
+  return W.bedLinesOn(e2, e2.bedOf('h0-bed-2'), D('05-20')).lines === 6 && W.bedLinesOn(e2, e2.bedOf('h0-bed-2'), D('06-01')).lines === 2
+    && W.linesOf(e2, e2.planting('h0-a'), D('06-01')).lines === 2;
+});
+check('lines are refused outside 1 to 6 and whole numbers', () => { let n = 0; for (const x of [0, 7, 2.5]) try { W.linesOps(eng, eng.planting('h0-a'), x, T2); } catch { n++; } return n === 3; });
 check('a bed\'s lines on a day where something is in the ground but no count is known are unknown, and its zone\'s flow with them', () => {
   const bare = E.create({ ...plan, crops: core.crops, plantings: [...core.plantings, P('h0-bare', 'h0-bed-4', 'radish', '04-01')] }, Lib);
   const z = W.zoneFlowOn(bare, { ...zone, beds: ['h0-bed-4'] }, tape.gpm, D('04-20'));
-  return z.gpm === null && z.why === 'Lines not set';
+  return z.gpm === null && /Lines not set/.test(z.why);
+});
+check('a copy for a later succession does not carry its lines', () => {
+  const res = R.propose(eng, { plantingId: 'h0-a', copy: true }, { bedId: 'h0-bed-4', date: D('08-01') }, {});
+  return res && res.p && res.p.id !== 'h0-a' && res.p.tapeLines === undefined && res.p.tapeLinesAt === undefined;
 });
 check('nothing moves by itself: with no tape chosen the zone keeps its typed flow', () => W.gardenKit({}, garden.id).tape === null && near(W.zoneRate(zone, plan.beds), 0.4 * 80 * 2 / 100, 1e-12));
 
@@ -124,9 +194,9 @@ check('nothing moves by itself: with no tape chosen the zone keeps its typed flo
 const setupBook = { setups: { [garden.id]: { gardenId: garden.id, tape: 'own', regulator: 'reg-15', injector: 'inj-14', psi: 12, catchMl: null } },
   tapes: { own: W.equipmentItem('tapes', 'own', { name: 'Own tape', spacing: 8, gpm: 0.5, psi: 8, exponent: 0.5, minPsi: 4, maxPsi: 12 }) },
   regulators: { r: W.equipmentItem('regulators', 'r', { name: 'R', psi: 10, minGpm: 1, maxGpm: 9 }) }, injectors: { i: W.equipmentItem('injectors', 'i', { name: 'I', maxGpm: 8, minRatio: 50, maxRatio: 400 }) },
-  standard: { tapes: 'own', regulators: 'r', injectors: 'i' } };
-check('every new field is named in the plan\'s shape: a planting\'s and a crop\'s lines, the three lists, the standard, a garden\'s setup', () => {
-  const shaped = { ...plan, lrfNext: { waterFeed: setupBook } }, out = SH.check(shaped);
+  standard: { tapes: 'own', regulators: 'r', injectors: 'i' }, reports: { ...book0.reports, r4: { ...book0.reports.r1, id: 'r4', job: 'j4', flow: W.storedFlow(W.zoneFlowOn(eng, { beds: ['h0-bed-4'] }, 0.34, D('05-20'))) } } };
+check('every new field is named in the plan\'s shape: a planting\'s and a crop\'s lines and when set, the three lists, the standard, a garden\'s setup, a run\'s stored flow', () => {
+  const shaped = { ...plan, beds: plan.beds.filter(b => b.l > 0), lrfNext: { waterFeed: setupBook } }, out = SH.check(shaped);
   return out.unknown.length === 0 && out.wrong.length === 0 || (console.log(JSON.stringify(out)), false);
 });
 check('two devices that change one garden\'s setup each take one side\'s setup whole, never a tape from one and a pressure from the other', () => {
@@ -135,6 +205,29 @@ check('two devices that change one garden\'s setup each take one side\'s setup w
   const out = M.joinTexts(file(setupBook), file(left), file(right));
   if (!out.ok) return false;
   const got = out.plan.lrfNextKeep.keep.waterFeed.setups[garden.id];
-  return [left, right].some(b => JSON.stringify(b.setups[garden.id]) === JSON.stringify(got)) && M.WHOLE.has('lrfNext.waterFeed.setups.*') && M.WHOLE.has('lrfNext.waterFeed.tapes.*');
+  return [left, right].some(b => JSON.stringify(b.setups[garden.id]) === JSON.stringify(got)) && M.WHOLE.has('lrfNext.waterFeed.setups.*') && M.WHOLE.has('lrfNext.waterFeed.tapes.*') && M.WHOLE.has('lrfNext.waterFeed.reports.*.flow');
+});
+// two devices' plans joined (js/merge.js), the reviewer's three cases and the pair of lines fields
+const join = (s, a, b) => { const r = M.joinTexts(JSON.stringify(s), JSON.stringify(a), JSON.stringify(b)); if (!r.ok) throw Error(r.why); return r.plan; };
+const put = (base, ps, drop = []) => ({ ...base, plantings: base.plantings.map(p => ps.find(q => q.id === p.id) || p).filter(p => !drop.includes(p.id)) });
+const resolved = (pl, ids, day) => { const e = E.create(pl, Lib); return ids.map(id => e.planting(id) ? W.linesOf(e, e.planting(id), D(day)).lines : 'gone'); };
+check('joined: two devices press different plantings of one bed, and on both devices the bed resolves to one count', () => {
+  const a = put(plan, [{ ...mateA, tapeLines: 4, tapeLinesAt: T2 }]), b = put(plan, [{ ...mateB, tapeLines: 6, tapeLinesAt: `${year}-03-03T10:00:00.000Z` }]);
+  const one1 = resolved(join(plan, a, b), ['h0-a', 'h0-b'], '05-20'), one2 = resolved(join(plan, b, a), ['h0-a', 'h0-b'], '05-20');
+  return one1[0] === one1[1] && one2[0] === one2[1] && one1[0] === one2[0] && one1[0] === 6;
+});
+check('joined: one device presses lines on a planting while the other deletes its bed-mate: the bed-mate stays deleted', () => {
+  const a = put(plan, [{ ...mateA, tapeLines: 4, tapeLinesAt: T2 }]), b = put(plan, [], ['h0-b']);
+  return [join(plan, a, b), join(plan, b, a)].every(j => !j.plantings.some(p => p.id === 'h0-b') && j.plantings.find(p => p.id === 'h0-a').tapeLines === 4);
+});
+check('joined: one device presses on a planting while the other moves its bed-mate into another occupied bed: that bed resolves to one count', () => {
+  const s = put(plan, [{ ...mateB, tapeLines: 3, tapeLinesAt: T1 }]), zed = P('h0-z', 'h0-bed-4', 'lettuce_head', '05-01', { ft: 20, tapeLines: 2, tapeLinesAt: T2 });
+  const s2 = { ...s, plantings: [...s.plantings, zed] }, a = put(s2, [{ ...mateA, tapeLines: 4, tapeLinesAt: T2 }]), b = put(s2, [{ ...mateB, bedId: 'h0-bed-4', startFt: 20 }]);
+  return [join(s2, a, b), join(s2, b, a)].every(j => { const r = resolved(j, ['h0-b', 'h0-z'], '05-20'); return r[0] === r[1]; });
+});
+check('joined: a planting\'s count and when it was set are one value, never the count of one device with the time of the other', () => {
+  const a = put(plan, [{ ...mateA, tapeLines: 4, tapeLinesAt: T2 }]), b = put(plan, [{ ...mateA, tapeLines: 5, tapeLinesAt: `${year}-03-03T10:00:00.000Z` }]);
+  const pairs = [join(plan, a, b), join(plan, b, a)].map(j => j.plantings.find(p => p.id === 'h0-a')).map(p => p.tapeLines + '@' + p.tapeLinesAt);
+  return pairs.every(x => [`4@${T2}`, `5@${year}-03-03T10:00:00.000Z`].includes(x)) && M.TOGETHER['plantings[]'].some(g => g.includes('tapeLines') && g.includes('tapeLinesAt'));
 });
 finished = true;

@@ -2,9 +2,11 @@
 
   python3 -I tape_check.py <app folder>
 
-The lines of tape on a planting's panel and card and on a bed's (hook card-lines), one press, bed-mates changed with it and one
-Undo; none on a tower or a bench. On the Water page: the three lists, a garden's tape chosen with each zone's old and new gpm
-shown before it is taken, its past run worked again from the plantings on its day, and the ledger by bed.
+The lines of tape on a planting's panel and card and on a bed's (hook card-lines): one press writes the planting pressed, its
+bed-mates show the bed's one count, one Undo; none on a tower, a bench, containers or a live tray. A planting moved into an
+occupied bed follows that bed's count. The crop's usual count on Seeds. On the Water page: the three lists; a garden's tape
+chosen with each zone's flow now and with the tape, and its past runs' gallons before and after, shown first; a watering's flow
+worked on its own day and stored; "Work past waterings again"; the ledger by bed on the garden and on the Fertility Season board.
 """
 import functools
 import http.server
@@ -30,13 +32,16 @@ def check(label, result, detail=None):
 
 
 TUNNEL = """(() => {
-  const A = LRFApp, y = A.planYear();
+  const A = LRFApp, y = A.planYear(), T1 = y + '-03-01T10:00:00.000Z';
   const g = { id: 'g-h0-tunnel', name: 'Test Tunnel', type: 'tunnel', active: true, order: 99, dtmFactor: 1, frost: true, frostOffset: 21, measuredSize: { v: 1, widthFt: 26, lengthFt: 48 } };
+  const gb = { id: 'g-h0-bench', name: 'Test Bench Room', type: 'greenhouse', active: true, order: 100 };
   const beds = [1, 2, 3, 4].map(n => ({ id: 'h0-bed-' + n, bed: 'T' + n, gardenId: g.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true }));
+  beds.push({ id: 'h0-bench', bed: 'B1', gardenId: gb.id, type: 'bench', w: 3, l: 8, active: true });
   const P = (id, bedId, cropId, date, extra) => ({ id, bedId, cropId, date: y + '-' + date, ...extra });
-  const plantings = [P('h0-radish', 'h0-bed-1', 'radish', '04-01', { tapeLines: 3 }), P('h0-pepper', 'h0-bed-1', 'pepper', '06-01', { tapeLines: 4 }),
-    P('h0-a', 'h0-bed-2', 'lettuce_head', '06-20', { ft: 20, tapeLines: 2 }), P('h0-b', 'h0-bed-2', 'lettuce_head', '06-20', { ft: 20, startFt: 20 })];
-  return A.commit('A made-up tunnel', [{ kind: 'garden', before: null, after: g }, ...beds.map(b => ({ kind: 'bed', before: null, after: b })), ...plantings.map(p => ({ before: null, after: p }))], { unchecked: true });
+  const plantings = [P('h0-radish', 'h0-bed-1', 'radish', '04-01', { tapeLines: 3, tapeLinesAt: T1 }), P('h0-pepper', 'h0-bed-1', 'pepper', '06-01', { tapeLines: 4, tapeLinesAt: T1 }),
+    P('h0-a', 'h0-bed-2', 'lettuce_head', '06-20', { ft: 20, tapeLines: 2, tapeLinesAt: T1 }), P('h0-b', 'h0-bed-2', 'lettuce_head', '06-20', { ft: 20, startFt: 20 }),
+    P('h0-c', 'h0-bed-3', 'lettuce_head', '06-20', { ft: 20, tapeLines: 5, tapeLinesAt: T1 }), P('h0-micro', 'h0-bench', 'mg_radish', '05-01', {})];
+  return A.commit('A made-up tunnel', [{ kind: 'garden', before: null, after: g }, { kind: 'garden', before: null, after: gb }, ...beds.map(b => ({ kind: 'bed', before: null, after: b })), ...plantings.map(p => ({ before: null, after: p }))], { unchecked: true });
 })()"""
 
 try:
@@ -50,35 +55,46 @@ try:
         year = page.evaluate('LRFApp.planYear()')
         page.clock.set_fixed_time(f'{year}-07-15T14:00:00Z')
         js = lambda text: page.evaluate(text)
-        planting = lambda pid: js(f"(LRFApp.state.plan.plantings.find(p => p.id === '{pid}') || {{}}).tapeLines ?? null")
+        field = lambda pid, key='tapeLines': js(f"(LRFApp.state.plan.plantings.find(p => p.id === '{pid}') || {{}}).{key} ?? null")
+        resolved = lambda pid: js(f"LRFWaterFeed.linesOf(LRFApp.state.engine, LRFApp.state.engine.planting('{pid}')).lines")
         check('The made-up tunnel is added to the farm', js(TUNNEL) is True)
 
         # ── the side panel ──
-        js("LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-a' })")
+        js("LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-b' })")
         box = page.locator('[data-hook=card-lines]')
-        check('A planting in a soil bed has its lines in its panel: six buttons, its own count pressed',
-              box.count() == 1 and box.is_visible() and box.locator('button').count() == 6
-              and box.locator('button[aria-pressed=true]').inner_text() == '2', box.count() and box.inner_text())
-        check('Its bed-mate takes the count of the planting already in the bed',
-              js("LRFWaterFeed.linesOf(LRFApp.state.engine, LRFApp.state.engine.planting('h0-b')).lines") == 2)
+        check('A planting with no count of its own shows its bed-mate\'s in its panel: six buttons, 2 pressed, said as the bed\'s',
+              box.count() == 1 and box.is_visible() and box.locator('button').count() == 6 and box.locator('button[aria-pressed=true]').inner_text() == '2'
+              and box.get_attribute('data-from') == 'bed', box.count() and box.inner_text())
         steps = js('LRFApp.state.undo.length')
         box.locator('button[data-lines="3"]').click()
         said = js('LRFApp.lastChange()')
-        check('One press gives it and its bed-mate three lines, in one step, and the answer names the bed-mate',
-              planting('h0-a') == 3 and planting('h0-b') == 3 and js('LRFApp.state.undo.length') == steps + 1
-              and 'in the bed at the same time' in said.get('label', ''), said)
+        check('One press writes the planting pressed alone, with when it was set; its bed-mate shows the bed\'s new count; one step',
+              field('h0-b') == 3 and field('h0-b', 'tapeLinesAt') and field('h0-a') == 2 and resolved('h0-a') == 3 and resolved('h0-b') == 3
+              and js('LRFApp.state.undo.length') == steps + 1 and 'the bed holds 3' in said.get('label', ''), said)
         js('LRFApp.undo()')
-        check('One Undo takes both back', planting('h0-a') == 2 and planting('h0-b') is None)
-        tower = js("(() => { const e = LRFApp.state.engine; const p = LRFApp.state.plan.plantings.find(q => { const r = e.calc(q); return r && !e.isSoilBed(r.b); }); return p ? p.id : null; })()")
-        js(f"LRFApp.select({{ type: 'planting', id: '{tower}' }})")
-        page.wait_for_timeout(100)
-        check('A tower, a bench or containers have no lines', tower is not None and page.locator('[data-hook=card-lines]').count() == 0, tower)
+        check('One Undo restores that planting\'s count and its time', field('h0-b') is None and field('h0-b', 'tapeLinesAt') is None and resolved('h0-b') == 2)
+        kinds = js("""(() => { const e = LRFApp.state.engine, out = {};
+          for (const p of LRFApp.state.plan.plantings) { const r = e.calc(p); if (!r) continue; const b = r.b;
+            const k = e.isPool(b) ? 'live tray' : e.isTower(b) ? 'tower' : e.isCt(b) ? 'containers' : e.isRack(b) ? 'bench' : null; if (k && !out[k]) out[k] = p.id; }
+          return out; })()""")
+        for kind in ['tower', 'bench', 'containers', 'live tray']:
+            pid = kinds.get(kind)
+            js(f"LRFApp.select(null); LRFApp.select({{ type: 'planting', id: '{pid}' }})")
+            page.wait_for_timeout(100)
+            check(f'A planting on a {kind} has no lines in its panel', pid is not None and page.locator('[data-hook=card-lines]').count() == 0, [kind, pid])
         js(f"LRFApp.setDate(new Date({year}, 6, 15)); LRFApp.select({{ type: 'bed', id: 'h0-bed-1' }})")
         bed = page.locator('[data-hook=card-lines]')
         check('A bed\'s panel has the lines of the planting in the ground on the map\'s day (the peppers in July: four)',
               bed.count() == 1 and bed.locator('button[aria-pressed=true]').inner_text() == '4')
+        moved = js("LRFApp.updatePlanting('h0-b', { bedId: 'h0-bed-3', startFt: 20, tapeLines: 6, tapeLinesAt: LRFApp.planYear() + '-03-05T10:00:00.000Z' }, 'Move')")
+        check('A planting moved into a bed that is occupied then loses its own count in the same step and follows that bed',
+              moved is True and field('h0-b') is None and field('h0-b', 'tapeLinesAt') is None and resolved('h0-b') == 5, [moved, field('h0-b')])
+        js('LRFApp.undo()')
+        alone = js("LRFApp.updatePlanting('h0-a', { bedId: 'h0-bed-4' }, 'Move')")
+        check('Moved into an empty bed it keeps its own count', alone is True and field('h0-a') == 2 and resolved('h0-a') == 2)
+        js('LRFApp.undo()')
 
-        # ── the card, ticked on, and the Water page ──
+        # ── the card, ticked on, at a desk's width and a phone's ──
         js("localStorage.setItem('lrf.tryCard', '1'); localStorage.setItem('lrf.water', '1')")
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
@@ -89,49 +105,132 @@ try:
         check('On a planting\'s card its lines stand always shown, outside any folded row',
               card.count() == 1 and card.is_visible() and card.evaluate("el => !el.closest('[data-hook=card-row]')"))
         card.locator('button[data-lines="4"]').click()
-        check('The card\'s one press changes the bed-mate too', planting('h0-a') == 4 and planting('h0-b') == 4)
-        js('LRFApp.undo(); LRFApp.select(null)')
+        check('The card\'s one press changes what its bed-mate shows, and writes only the planting pressed', field('h0-a') == 4 and field('h0-b') is None and resolved('h0-b') == 4)
+        js('LRFApp.undo()')
+        js(f"LRFApp.setDate(new Date({year}, 6, 15)); LRFApp.select({{ type: 'bed', id: 'h0-bed-1' }})")
+        page.wait_for_timeout(200)
+        wide = page.locator('[data-hook=card-lines]')
+        check('A bed\'s card at a desk\'s width (its season) has the lines of the planting in the ground then',
+              wide.count() == 1 and wide.locator('button[aria-pressed=true]').inner_text() == '4', wide.count())
+        page.set_viewport_size({'width': 600, 'height': 900})
+        js("LRFApp.select(null); LRFApp.select({ type: 'bed', id: 'h0-bed-1' })")
+        page.wait_for_timeout(300)
+        narrow = page.locator('[data-hook=card-lines]')
+        check('A bed\'s card at a phone\'s width has them too', narrow.count() == 1 and narrow.locator('button[aria-pressed=true]').inner_text() == '4', narrow.count())
+        page.set_viewport_size({'width': 1480, 'height': 900})
+        js('LRFApp.select(null)')
 
+        # ── the crop's usual count on Seeds ──
+        js("LRFApp.setView('seeds'); LRFSeeds.openCrop(LRFApp.state.engine.crop('radish'))")
+        crop = page.locator('[data-hook=seeds-crop-lines]')
+        hint = crop.evaluate("el => el.closest('label').innerText") if crop.count() else ''
+        crop.fill('5')
+        crop.evaluate("el => el.form.requestSubmit()")
+        page.wait_for_function("(LRFApp.state.plan.crops || []).some(c => c.id === 'radish' && c.tapeLines === 5)", timeout=5000)
+        check('The crop\'s usual count is set on Seeds, and its hint says which plantings follow it',
+              js("(LRFApp.state.plan.crops || []).find(c => c.id === 'radish').tapeLines") == 5 and 'no planting in the bed has lines set' in hint, hint)
+        js('LRFApp.undo()')
+        page.keyboard.press('Escape')
+
+        # ── the Water page ──
         js(f"""(() => {{ const b = LRFApp.state.plan.lrfNext?.waterFeed || {{}};
           const zone = {{ id: 'h0-zone', gardenId: 'g-h0-tunnel', name: 'T1 and T4', beds: ['h0-bed-1', 'h0-bed-4'], rate: null, tapeRate: 0.4, lines: 2 }};
-          const run = {{ id: 'h0-run', job: JSON.stringify(['h0-zone', '{year}-07-15T12:00:00.000Z']), kind: 'run', gardenId: 'g-h0-tunnel', zoneId: 'h0-zone', beds: zone.beds, label: zone.name,
-            at: '{year}-07-15T12:00:00.000Z', entered: '{year}-07-15T13:00:00.000Z', status: 'Completed', elapsed: 60, planned: null, meter: null, rate: 0.64, source: 'Grower observation' }};
-          return LRFApp.saveWaterFeed({{ ...b, zones: {{ ...b.zones, [zone.id]: zone }}, reports: {{ ...b.reports, [run.id]: run }} }}, 'A zone and a run');
+          const run = (id, at, extra) => ({{ id, job: JSON.stringify(['h0-zone', at]), kind: 'run', gardenId: 'g-h0-tunnel', zoneId: 'h0-zone', beds: zone.beds, label: zone.name,
+            at, entered: '{year}-07-15T13:00:00.000Z', status: 'Completed', elapsed: 60, planned: null, meter: null, rate: 0.64, source: 'Grower observation', ...extra }});
+          const r1 = run('h0-run', '{year}-07-15T12:00:00.000Z'), r2 = run('h0-run-metered', '{year}-07-14T12:00:00.000Z', {{ meter: 50 }});
+          return LRFApp.saveWaterFeed({{ ...b, zones: {{ ...b.zones, [zone.id]: zone }}, reports: {{ ...b.reports, [r1.id]: r1, [r2.id]: r2 }} }}, 'A zone and two runs');
         }})()""")
-        js("LRFApp.setView('water'); LRFWaterView.gardenCard('g-h0-tunnel')")
-        sheet = page.locator('dialog[open]')
         opened = "document.querySelectorAll('dialog[open] details').forEach(d => { d.open = true; })"
+        js("LRFApp.setView('water'); LRFWaterView.gardenCard('g-h0-tunnel')")
         js(opened)
+        sheet = page.locator('dialog[open]')
         text = sheet.inner_text()
         check('Before a tape is chosen the garden says so, its zone keeps its typed flow and its run its gallons',
               'Not chosen' in text and '0.64 gal/min rated' in text and '38.4 gal' in text, text[:900])
         sheet.locator('[data-hook=wf-setup-tape]').click()
         preview = page.locator('[data-hook=wf-setup-preview]')
-        check('Choosing a tape shows each zone\'s old and new gpm before it is taken (0.640 now, 0.544 today from the four-line peppers)',
-              'Now 0.64 gpm' in preview.inner_text() and '0.544 gpm' in preview.inner_text()
-              and js("!LRFApp.state.plan.lrfNext.waterFeed.setups"), preview.inner_text())
+        past = [x.inner_text() for x in page.locator('dialog[open] [data-hook=wf-setup-preview] [data-hook=wf-reflow]').all()]
+        check('Choosing a tape first shows each zone\'s flow in use now (0.640) and with the tape today (0.544)',
+              'Now 0.64 gpm' in preview.inner_text() and '0.544 gpm' in preview.inner_text() and js("!LRFApp.state.plan.lrfNext.waterFeed.setups"), preview.inner_text())
+        check('…and its past runs\' gallons before and after (one run, 38.4 → 32.64 gal; the metered run not counted)',
+              len(past) == 1 and '1 past run' in past[0] and '38.4 gal' in past[0] and '32.64 gal' in past[0], past)
         page.locator('[data-hook=wf-kit-tape]').select_option('fc-12-022')
         check('A zone under the regulator\'s floor is said, and the tape can still be taken',
               page.locator('[data-hook=wf-setup-warning]').count() >= 1 and 'under the regulator' in page.locator('[data-hook=wf-setup-warning]').first.inner_text())
+        steps = js('LRFApp.state.undo.length')
         page.locator('dialog[open] [data-hook=wf-submit]').click()
         page.wait_for_timeout(100)
         js(opened)
         setup = js("LRFApp.state.plan.lrfNext.waterFeed.setups?.['g-h0-tunnel'] || null")
+        stored = js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow || null")
         text = page.locator('dialog[open]').inner_text()
-        check('Taken, the garden holds its tape, its zone flows from the planted beds (0.35 gpm) and its run is worked again (0.22 tape: 21.12 gal)',
-              setup and setup['tape'] == 'fc-12-022' and '0.35 gal/min today, from the planted beds' in text and '21.12 gal' in text, [setup, text[:900]])
+        check('Taken in one step, the garden holds its tape, its zone flows from the planted beds (0.35 gpm) and its past run stores its flow (21.12 gal)',
+              bool(setup) and setup['tape'] == 'fc-12-022' and '0.35 gal/min today, from the planted beds' in text and '21.12 gal' in text
+              and bool(stored) and abs(stored['gpm'] - 0.352) < 1e-9 and js('LRFApp.state.undo.length') == steps + 1
+              and not js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-metered'].flow"), [setup, stored, text[:600]])
         check('The garden\'s setup says the zone is under the regulator\'s floor', page.locator('dialog[open] [data-hook=wf-setup-warning]').count() == 1)
-        ledger = page.locator('dialog[open] [data-hook=wf-ledger]')
-        rows = [r.inner_text() for r in ledger.locator('[data-hook=wf-ledger-row]').all()]
+        rows = [r.inner_text() for r in page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-ledger-row]').all()]
         check('The ledger by bed: bed T1 had 0.11 in over its share of the floor; the garden\'s row is its beds\' sum (0.03 in over the floor)',
               any(r.startswith('Bed T1') and '0.11' in r for r in rows) and any(r.startswith('Garden') and '0.03' in r for r in rows), rows)
-        js('LRFApp.undo()')
-        check('One Undo takes the garden\'s tape back', js("!LRFApp.state.plan.lrfNext.waterFeed.setups?.['g-h0-tunnel']"))
+        # a change to the plan leaves the stored run; the garden's own action works it again, shown first
+        js("LRFApp.updatePlanting('h0-pepper', { tapeLines: 2, tapeLinesAt: LRFApp.planYear() + '-07-01T10:00:00.000Z' }, 'Lines')")
+        check('Changing a planting\'s lines later leaves the stored run as it was',
+              abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.352) < 1e-9)
+        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        js(opened)
+        page.locator('dialog[open] [data-hook=wf-reflow-open]').click()
+        again = [x.inner_text() for x in page.locator('dialog[open] [data-hook=wf-reflow]').all()]
+        check('"Work past waterings again" shows before and after and changes nothing until it is confirmed',
+              len(again) == 1 and '21.12 gal' in again[0] and '10.56 gal' in again[0]
+              and abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.352) < 1e-9, again)
+        page.locator('dialog[open] [data-hook=wf-submit]').click()
+        page.wait_for_timeout(100)
+        check('Confirmed, the run is worked again from the plantings as they now stand', abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.176) < 1e-9)
+        page.keyboard.press('Escape')
+        # recording a watering: the flow on the run's own day, stored on it
+        js("LRFApp.setView('water'); LRFWaterView.gardenCard('g-h0-tunnel')")
+        js(opened)
+        page.locator('dialog[open] [data-hook=wf-run]').first.click()
+        page.get_by_text('Use actual minutes', exact=True).click()
+        page.get_by_text('Time, status and controller details', exact=True).click()
+        page.get_by_label('Run started at').fill(f'{year}-04-20T08:00')
+        rate = page.locator('[data-hook=wf-run-rate]')
+        check('The record form offers the flow on the run\'s own day (April: three-line radishes, 0.264 gpm on the 0.22 tape), not today\'s (0.176)',
+              rate.is_visible() and '0.264 gal/min' in rate.inner_text(), rate.inner_text())
+        page.get_by_label('Run started at').fill(f'{year}-01-10T08:00')
+        flow_note = page.locator('[data-hook=wf-run-flow]')
+        check('On a day with nothing in the ground it offers no rate, never 0 gal/min, and says why',
+              not rate.is_visible() and flow_note.is_visible() and 'Nothing was planted' in flow_note.inner_text())
+        page.get_by_label('Actual minutes').fill('30')
+        page.locator('dialog[open] [data-hook=wf-submit]').click()
+        page.wait_for_timeout(100)
+        kept = js("Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).find(r => r.at && r.at.startsWith(LRFApp.planYear() + '-01-10')) || null")
+        check('Saved, that run keeps its typed rate and stores its flow as unknown, with the reason: its gallons are unknown',
+              bool(kept) and kept.get('rate') == 0.64 and bool(kept.get('flow')) and kept['flow']['gpm'] is None and 'Nothing was planted' in kept['flow'].get('why', ''), kept)
+        page.keyboard.press('Escape')
+        # the Fertility lens's Season board carries the ledger beside the garden's figures
+        js("LRFApp.setView('water')")
+        page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
+        page.locator('#wfWrap').get_by_role('button', name='Season', exact=True).click()
+        page.locator('#wfWrap').get_by_label('Garden', exact=True).select_option('g-h0-tunnel')
+        check('The Fertility lens\'s Season board shows the garden\'s water and feed by bed and week', page.locator('#wfWrap [data-hook=wf-ledger]').count() == 1)
+        # a tape typed in with "Other…" is the one chosen when the sheet opens again
+        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        js(opened)
+        page.locator('dialog[open] [data-hook=wf-setup-tape]').click()
+        page.locator('[data-hook=wf-kit-tape]').select_option('other')
+        for label, value in [('Name', 'Own tape'), ('Emitter spacing (in)', '8'), ('Rated flow (gpm per 100 ft)', '0.5'), ('Rated at (psi)', '8'), ('Emitter exponent', '0.5'), ('Lowest pressure (psi)', '4'), ('Highest pressure (psi)', '12')]:
+            page.get_by_label(label, exact=True).fill(value)
+        page.locator('dialog[open] [data-hook=wf-submit]').click()
+        page.wait_for_timeout(100)
+        chosen = page.locator('[data-hook=wf-kit-tape]')
+        own = js("Object.values(LRFApp.state.plan.lrfNext.waterFeed.tapes || {}).find(t => t.name === 'Own tape')?.id || null")
+        check('A tape typed in with "Other…" is the one chosen as the garden\'s sheet opens again', bool(own) and chosen.input_value() == own, [own, chosen.count() and chosen.input_value()])
         page.keyboard.press('Escape')
         js("LRFApp.setView('water')")
         page.locator('[data-hook=wf-kit]').first.click()
-        check('The three lists stand on the Water page: five tapes, a regulator and an injector, each with a farm standard',
-              page.locator('dialog[open] [data-hook=wf-kit-row]').count() == 7 and page.locator('dialog[open] [data-hook=wf-standard]').count() == 3)
+        check('The three lists stand on the Water page: the makers\' tapes and the grower\'s own, a regulator and an injector, each with a farm standard',
+              page.locator('dialog[open] [data-hook=wf-kit-row]').count() == 8 and page.locator('dialog[open] [data-hook=wf-standard]').count() == 3)
         check('No script error on the way', not errors, errors)
         browser.close()
 finally:
