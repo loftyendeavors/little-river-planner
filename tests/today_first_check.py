@@ -79,6 +79,93 @@ def open_page(pw, width, height, phone=False, when=(4, 5)):
 OWN = """const t = document.getElementById('wkTitle'), row = document.querySelector('[data-hook="tasks-row"]');
   return { faces: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/"/g, '')), body: !!row && document.fonts.check(getComputedStyle(row).font) && /^"?Instrument Sans/.test(getComputedStyle(row).fontFamily), title: !!t && /^"?Bricolage Grotesque/.test(getComputedStyle(t).fontFamily) };"""
 
+def amount(n, unit):   # seed as the answers say it (js/sowview.js amountText), for seeds
+    return "%s seed%s" % (f"{n:,}", "" if n == 1 else "s") if unit == "seeds" else None
+# Lots of the subject's varieties, an older and a newer, given in that order the wrong way round (the newer first), so that
+# "oldest first" is the year's doing and not the order they were made in. `case`: "covered" holds more than the plan's amount,
+# "short" less. Returns what was given, a key at a time.
+LOTS_GIVE = """const add = arg.reduce((l, a) => LRFSeedLib.addLot(LRFSeedLib.addLot(l, { key: a.key, unit: a.unit, quantity: a.new, status: 'usable', year: 2026 }, ctx), { key: a.key, unit: a.unit, quantity: a.old, status: 'usable', year: 2025 }, ctx), lib);"""
+LOTS_OF = "const lotsOf = key => ((S.plan.seedInventory || {}).lots || []).filter(l => l.key === key && l.deleted !== true).map(l => ({ id: l.id, year: l.year, q: Number(l.quantity) }));"
+def give_lots(page, subjects, case):
+    keys = {}
+    for s in subjects: keys.setdefault(s["key"], {"key": s["key"], "unit": s["unit"], "need": 0}); keys[s["key"]]["need"] += s["need"]
+    plan = [{**k, "old": max(1, k["need"] // 3), "new": k["need"] * 2 if case == "covered" else max(1, k["need"] // 3)} for k in keys.values()]
+    ok = js(page, "return A.editStock('Seed for the check', (lib, ctx) => { " + LOTS_GIVE + " return add; }, 'check') !== false;", plan)
+    return plan, ok
+def lots_drawn(plan, b0, b1):
+    """Each key: what came off, against the plan's amount and what was on hand; no lot below zero; the older lot drawn first."""
+    out = []
+    for a, x0, x1 in zip(plan, b0, b1):
+        had = sum(l["q"] for l in x0); took = had - sum(l["q"] for l in x1)
+        o0 = next((l for l in x0 if l["year"] == 2025), None); n0 = next((l for l in x0 if l["year"] == 2026), None)
+        o1 = next((l for l in x1 if o0 and l["id"] == o0["id"]), None); n1 = next((l for l in x1 if n0 and l["id"] == n0["id"]), None)
+        out.append({"key": a["key"], "need": a["need"], "had": had, "took": took, "amount": abs(took - min(had, a["need"])) < 1e-6, "zero": all(l["q"] >= 0 for l in x1),
+                    "oldest": bool(o0 and o1 and n0 and n1) and o0["q"] - o1["q"] == min(o0["q"], a["need"]) and (o1["q"] == 0 or n1["q"] == n0["q"])})
+    return out
+
+def seed_on_hand(page, SOWN):
+    """Take seed off stock (#132) with seed of the subject's varieties on hand: the made-up farm holds none, so the lines before see
+    only "none on hand". Mark all done on today's nursery work closes the sowings never recorded; their seed is taken off only on
+    the press, on the day each was planned, the plan's own amount from the oldest lot first, as a step of its own."""
+    sub = js(page, SOWN + """return [...quiet].map(id => { const p = S.engine.planting(id), s = LRFSeedLib.sowing(S.engine, p); return { id, key: s.key, unit: s.stockUnit, need: s.estimate, kind: s.kind, planned: E.d2s(s.planned) }; });""")
+    check("seed on hand: today's nursery work closes sowings never recorded, all counted in seeds and planned before today, for the check", len(sub) >= 1 and all(s["unit"] == "seeds" and s["need"] > 0 and s["planned"] < js(page, "return now;") for s in sub), sub)
+    if not sub: return
+    for case in ("covered", "short"):
+        plan, ok = give_lots(page, sub, case)
+        before = js(page, LOTS_OF + "return { lots: arg.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan) };", plan)
+        check(f"seed on hand [{case}]: each variety holds an older lot and a newer one", ok and all(len(l) == 2 for l in before["lots"]), before["lots"])
+        js(page, "$('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
+        page.locator('.tk-list[data-half="nursery"] [data-hook="tasks-mark-all"]').first.click(); page.wait_for_timeout(900)
+        mid = js(page, LOTS_OF + "return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent), lots: arg.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan) };", plan)
+        check(f"seed on hand [{case}]: Mark all done says the sowings now count as done and their seed stays in stock, offers Undo and Take seed off stock, and no lot has moved",
+              "seed stays in stock" in mid["toast"] and mid["acts"] == ["Undo", "Take seed off stock"] and mid["lots"] == before["lots"], {"toast": mid["toast"], "acts": mid["acts"], "before": before["lots"], "after": mid["lots"]})
+        page.locator('[data-hook="toast-action"]', has_text="Take seed off stock").click(); page.wait_for_timeout(800)
+        post = js(page, LOTS_OF + """return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook="toast-action"]')].map(b => b.textContent), lots: arg.plan.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan),
+          rec: arg.sub.map(w => { const p = S.engine.planting(w.id), u = ((p.workflow || {}).seedUse || []); return { id: w.id, day: (p.done || {})[w.kind] || null, planned: w.planned, date: p.date, need: w.need, used: u.reduce((n, x) => n + (Number(x.quantity) || 0), 0) }; }),
+          dates: S.plan.plantings.map(p => p.id + '|' + p.date).join(',') };""", {"plan": plan, "sub": sub})
+        check(f"seed on hand [{case}]: pressed, each sowing is recorded on the day it was planned, with the plan's own amount as its seed",
+              all(r["day"] == r["planned"] and abs(r["used"] - r["need"]) < 1e-6 for r in post["rec"]), post["rec"])
+        check(f"seed on hand [{case}]: the dates of the plan are as Mark all done left them: taking the seed off moves no planting",
+              post["dates"] == js(page, "const P = JSON.parse(arg); return P.plantings.map(p => p.id + '|' + p.date).join(',');", mid["plan"]))
+        drawn = lots_drawn(plan, before["lots"], post["lots"])
+        check(f"seed on hand [{case}]: off the lots came the plan's amount, or all on hand where that is less; no lot is below zero; the older lot is drawn first", all(d["amount"] and d["zero"] and d["oldest"] for d in drawn), drawn)
+        need = sum(a["need"] for a in plan); had = sum(sum(l["q"] for l in b) for b in before["lots"])
+        if case == "covered": want, bad = [f"· {amount(need, 'seeds')} off stock"], ["not from a counted lot", "none on hand"]
+        else: want, bad = [f"· {amount(had, 'seeds')} off stock · {amount(need - had, 'seeds')} not from a counted lot"], ["none on hand"]
+        check(f"seed on hand [{case}]: the answer says what came off stock" + (" and nothing about seed not from a counted lot" if case == "covered" else " and what was not from a counted lot"),
+              all(w in post["toast"] for w in want) and not any(b in post["toast"] for b in bad), {"want": want, "toast": post["toast"]})
+        # once taken it cannot be taken twice: its answer offers Undo alone, and a button left anywhere is pressed to see
+        left = page.locator('[data-hook="toast-action"], [data-hook="card-said-action"]', has_text="Take seed off stock")
+        stays = left.count() > 0 and left.first.is_visible()
+        if stays: left.first.click(); page.wait_for_timeout(600)
+        again = js(page, LOTS_OF + "return arg.map(a => lotsOf(a.key));", plan)
+        check(f"seed on hand [{case}]: once taken, the offer is gone (its answer offers Undo alone) and no seed comes off a second time", post["acts"] == ["Undo"] and not stays and again == post["lots"], {"acts": post["acts"], "stays": stays})
+        js(page, "A.undo(); return null;"); page.wait_for_timeout(400)
+        one = js(page, LOTS_OF + "return { plan: JSON.stringify(S.plan), lots: arg.map(a => lotsOf(a.key)) };", plan)
+        check(f"seed on hand [{case}]: one Undo gives back the plan and the lots exactly as Mark all done left them", one["plan"] == mid["plan"] and one["lots"] == before["lots"])
+        js(page, "A.undo(); return null;"); page.wait_for_timeout(400)
+        check(f"seed on hand [{case}]: a second Undo gives back the plan exactly as before Mark all done", snap(page)["plan"] == before["plan"])
+        js(page, "A.undo(); return null;"); page.wait_for_timeout(400)   # and the lots the check gave
+
+def skipped_or_recorded(page, SOWN):
+    """A sowing skipped, and one recorded, among the sowings today's nursery work would close: Mark all done neither says them nor
+    offers their seed (the reviewer of #133)."""
+    sub = js(page, SOWN + "return [...quiet].map(id => ({ id, kind: LRFSeedLib.sowing(S.engine, S.engine.planting(id)).kind, planned: E.d2s(LRFSeedLib.sowing(S.engine, S.engine.planting(id)).planned) }));")
+    if not sub: return
+    plan = snap(page)["plan"]
+    js(page, "A.skipWork([{ id: arg[0].id, kind: arg[0].kind }], now); if (arg[1]) A.recordSowing(arg[1].id, { date: arg[1].planned }); return null;", sub[:2]); page.wait_for_timeout(400)
+    js(page, "$('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
+    page.locator('.tk-list[data-half="nursery"] [data-hook="tasks-mark-all"]').first.click(); page.wait_for_timeout(900)
+    got = js(page, "return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent) };")
+    n = len(sub) - min(2, len(sub))
+    said = "%d sowing%s never recorded now count%s as done" % (n, "" if n == 1 else "s", "s" if n == 1 else "")
+    check("a sowing skipped, and one recorded, among those today's nursery work closes: Mark all done says only the others, and offers their seed only where there are any",
+          ("recorded today" in got["toast"] or "tasks recorded" in got["toast"]) and (said in got["toast"] if n else "never recorded" not in got["toast"]) and got["acts"] == (["Undo", "Take seed off stock"] if n else ["Undo"]), {"want": said if n else None, **got})
+    # Mark all done's own Undo, pressed in its answer; then the skip and the record taken back
+    page.locator('#toast [data-hook="toast-action"]', has_text="Undo").first.click(); page.wait_for_timeout(500)
+    for _ in range(min(2, len(sub))): js(page, "A.undo(); return null;"); page.wait_for_timeout(300)
+    check("the plan is exactly as before the sowing was skipped and recorded", snap(page)["plan"] == plan)
+
 def run(pw):
     browser, page = open_page(pw, WIDTH, 960)
     base = js(page, "return { halves: ['nursery', 'field'].map(h => ({ half: h, late: lateOf(h).length, due: dueOf(h).length })), where: V.where(), recorded: S.plan.plantings.some(p => p.done && Object.keys(p.done).length) };")
@@ -420,6 +507,9 @@ def run(pw):
         js(page, "if (lateLine('field').getAttribute('aria-expanded') === 'true') lateLine('field').click(); return null;"); page.wait_for_timeout(200)
     js(page, "V.show(now); return null;"); page.wait_for_timeout(300)
     check("the plan is exactly as the check found it, after the sowings said with later work", snap(page)["plan"] == start["plan"])
+    seed_on_hand(page, SOWN)
+    skipped_or_recorded(page, SOWN)
+    check("the plan is exactly as the check found it, after the seed taken off stock with seed on hand", snap(page)["plan"] == start["plan"])
     browser.close()
 
     # ── Mar 10: nothing due today, a little late work: every figure says nothing is due, and nothing to fill stands above it ──

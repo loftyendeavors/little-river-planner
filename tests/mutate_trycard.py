@@ -45,7 +45,7 @@ PAGE = [
  ("the card writes a variety its own way", CD, "dataset: { hook: 'card-variety' }, onchange: ev => set(Ed.variety(ev.target.value)) }", "dataset: { hook: 'card-variety' }, onchange: ev => set([{ varietyId: ev.target.value, variety: ev.target.selectedOptions[0].text }, 'Change variety']) }"),
  ("the card writes a share of the bed its own way", CD, "onchange: ev => set(Ed.length(e, p, ev.target.value)) }", "onchange: ev => set([{ ft: +ev.target.value + 1 }, 'Change length']) }"),
  ("Grown for sale on a planting's card sets its bed", CD, "if (!App.setUse('planting', [p.id], ev.target.checked ? 'commercial' : 'personal')) draw();", "if (!App.setUse('bed', [bed.id], ev.target.checked ? 'commercial' : 'personal')) draw();"),
- ("an answer is said in a toast as well as on the card", UI, "    if (answerTo && actions.length <= 1 && answerTo(message, actions[0])) return;", "    if (answerTo && actions.length <= 1) answerTo(message, actions[0]);"),
+ ("an answer is said in a toast as well as on the card", UI, "    if (answerTo && answerTo(message, actions)) return;", "    if (answerTo) answerTo(message, actions);"),
  ("Undo on the card's “Saved” does nothing", CD, "onclick: () => App.undo() }, 'Undo')", "onclick: () => {} }, 'Undo')"),
  ("after a drop with no variety the variety box is not ringed", CD, "    if (justPlanted && !p.varietyId && varieties.length) variety.classList.add('ask');\n", ""),
  ("a bar shows no hint", CD, "    hintTimer = setTimeout(() => showHint(bar), 350);", "    hintTimer = 0;"),
@@ -80,6 +80,31 @@ PAGE = [
  ("“Remove planting” in the menu does nothing", CD, "        ['remove', 'Remove planting', () => App.removePlantings([p.id]), null, 'bad']]", "        ['remove', 'Remove planting', () => {}, null, 'bad']]"),
  ("To place's line under the switch is the old one", SR, "'Not in a bed yet, so not in the forecast, seed or sowing lists.'", "'Until it is placed it is not in the forecast, and takes no seed.'"),
  ("the line at the library's foot is the old one", PN, "'Drag one onto a bed or a row. It keeps its date.'", "'Click one to see where it is free, or drag it onto a bed. It keeps its date.'"),
+ # a later step recorded from the card closes a sowing never recorded: said before and after, offered on the card (js/sowview.js closesSowings)
+ ("the card: its calendar says nothing of the sowing a step will close", CD, "    if (closes && closes.n) out.push(h('p', closes.ahead));\n", ""),
+ ("the card: its answer leaves out the sowing the step closed", CD, "${sown.text ? ` · ${sown.text}` : ''}", "${''}"),
+ ("the card: its answer offers no Take seed off stock", CD, "the plan of record' : ''}`, sown.actions);", "the plan of record' : ''}`, { label: 'Undo', run: App.undo });"),
+ ("the card: its answer keeps its first button only", CD, "said.actions.map((run, i) =>", "said.actions.slice(0, 1).map((run, i) =>"),
+ ("the card: an answer with two buttons leaves the card for the page's toast", UI, "    if (answerTo && answerTo(message, actions)) return;", "    if (answerTo && actions.length <= 1 && answerTo(message, actions)) return;"),
+ ("the card: the seed comes off by itself, unpressed", SV, "after: () => { const closed = closedNow(quiet); return {", "after: () => { const closed = closedNow(quiet); if (closed.length) takeSeed(closed, sowOn); return {"),
+ ("the card: the offer records the sowing on the step's day, not the day it was planned", SV, "out.set(id, step && step < planned ? { kind: s.kind, date: step, early: true }", "out.set(id, step ? { kind: s.kind, date: step, early: true }"),
+ ("the card: the newest lot is drawn first", "js/seedlib.js", "(a.year || 9999) - (b.year || 9999)", "(b.year || 0) - (a.year || 0)"),
+ # the reviewer of #133: what the new lines could not fail on
+ # Not here, on purpose: the reviewer's M7 (`s.done ||` taken out of sownWith in js/sowview.js). It is the same program: `sown` counts the
+ # sowing itself (SOWN_KINDS holds 'sow', js/seedlib.js), so a recorded sowing is passed over by `s.sown` whether or not `s.done` is read.
+ ("review of #133: the card's buttons swapped, their hooks kept", "js/card.js", "buttons.length > 1 ? h('span.card-said-acts', buttons) : buttons", "buttons.length > 1 ? h('span.card-said-acts', [...buttons].reverse()) : buttons"),
+ ("review of #133: the card's two buttons back in the line of its words, over them", "css/app.css", ".card-said span.card-said-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }\n.card-said .card-said-acts .btn { margin: 0; }\n", ""),
+ ("review of #133: an answer with two buttons goes from the card after 8 s", "js/card.js", "const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);", "const sayFor = () => SAID_FOR;"),
+ # "an undo from the header leaves the card's answer standing" is now the same fault as "an earlier answer outlives a later change" (one rule, outlived(), js/card.js)
+ ("review of #133: a stale offer still records the sowing (takeSeed's guard gone)", "js/sowview.js", "return s && at && !s.done && s.sown && s.kind === at.kind ? { id, kind: at.kind", "return s && at && s.kind === at.kind ? { id, kind: at.kind"),
+ ("review of #133: a skipped sowing is said and offered", "js/sowview.js", "|| asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;", "|| asked.has(p.id + '|' + s.kind)) continue;"),
+ ("review of #133: the card does not pass the day picked", "js/card.js", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind, date: value }]), x = App.recordWork", "const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind }]), x = App.recordWork"),
+ ("review of #133: the Undo of an answer that closes sowings does nothing", "js/sowview.js", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: App.undo }, closed.length", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: () => {} }, closed.length"),
+ # the reviewer of #133, second reading
+ ("review of #133, second reading: an earlier answer outlives a later change and comes back", "js/card.js", "    return !!said && ((!!last && last.at > said.at + 50) || (App.state.undo[App.state.undo.length - 1] || null) !== said.step);", "    return false && !!last;"),
+ ("review of #133, second reading: the buttons' row touches the words", "css/app.css", "gap: var(--space-8); margin-top: var(--space-8); }", "gap: var(--space-8); margin-top: 0; }"),
+ ("review of #133, second reading: every card answer stays as long as a two-button one", "js/card.js", "const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);", "const sayFor = () => Math.max(SAID_FOR, UI.toastFor(2));"),
+ ("review of #133, second reading: the card's own Undo leaves no answer on the card", "js/card.js", "onclick: () => { said = null; run.run(); } }, run.label));", "onclick: () => { run.run(); said = null; draw(); } }, run.label));"),
 ]
 PAGE += [
  ("#130: Edit layout's boxes stay out of the card", CD, "layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();", "layout ? null : held();"),
@@ -103,7 +128,7 @@ PAGE += [
  ("#130: the map's key carries no figure", CD, "    fig.hidden = !on;", "    fig.hidden = true;"),
  ("#130: the key counts the live trays among the spaces", CD, "const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false && !e.isPool(b));", "const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false);"),
  ("#130: a newer plan is not a row of Loose ends", PN, "    if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());", "    void noticeRows;"),
- ("#130: Work records a job a day after the day picked", CD, "const x = App.recordWork([{ id: p.id, kind: st.kind }], { date: value });", "const x = App.recordWork([{ id: p.id, kind: st.kind }], { date: iso(E.addDays(E.s2d(value), 1)) });"),
+ ("#130: Work records a job a day after the day picked", CD, "x = App.recordWork([{ id: p.id, kind: st.kind }], { date: value }), sown = x && closes.after();", "x = App.recordWork([{ id: p.id, kind: st.kind }], { date: iso(E.addDays(E.s2d(value), 1)) }), sown = x && closes.after();"),
  ("#130: Work's calendar says nothing of the plan's day", CD, "${by > 0 ? 'late' : 'early'} (planned ${day(planned)})`", "${by > 0 ? 'late' : 'early'}`"),
  ("#130: Take back on the card takes nothing back", CD, "const x = App.takeBackWork([{ id: p.id, kind: st.kind }]);", "const x = null;"),
  ("#130: the sowing is recorded with the plan's seed, not what is typed", CD, "App.recordSowing(p.id, { date: value, quantity: used.value })", "App.recordSowing(p.id, { date: value, quantity: s.estimate })"),
