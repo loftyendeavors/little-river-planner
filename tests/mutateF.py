@@ -40,12 +40,12 @@ PAGE = [
  ("the average is not said", SS, "const says = [`Averages ${num(result.average.run, 0)}.`];", "const says = [];"),
  ("the short weeks are not said", SS, "    if (firstShort) says.push(", "    if (false) says.push("),
  ("the spacing is not said", SS, "const spacing = ok && result.every ? `One ${blockName()} every ${plural(result.every, 'day')}.` : '';", "const spacing = '';"),
- ("the Sow column shows the planting day", SS, "h('span.su-col', { dataset: { hook: 'succ-sow' } }, day(x.sow))", "h('span.su-col', { dataset: { hook: 'succ-sow' } }, day(x.plant))"),
+ ("the Sow column shows the planting day", SS, "{ dataset: { hook: 'succ-sow', past: String(gone) } }, day(x.sow))", "{ dataset: { hook: 'succ-sow', past: String(gone) } }, day(x.plant))"),   # the Sow cell carries whether its day is past since 0.100 (#131)
  ("the columns are not ruled", "css/app.css", ".su-col { align-self: stretch; display: flex; align-items: center; padding-left: var(--space-12); border-left: 1px solid var(--line);", ".su-col { align-self: stretch; display: flex; align-items: center; padding-left: var(--space-12);"),
  ("Drop does nothing", SS, "onclick: () => set({ drop: [...D.drop, x.n] }) }, 'Drop')", "onclick: () => set({}) }, 'Drop')"),
  ("the amount typed does not reach the solver", SS, "...(by === 'amount' ? { want: +D.want, margin: +D.margin || 0 } : { every: +D.every }),", "...(by === 'amount' ? { want: 10, margin: +D.margin || 0 } : { every: +D.every }),"),
  ("what the plan already gives is not said", SS, "h('p.su-note', { dataset: { hook: 'succ-have' } }, have > 1e-9 ?", "h('p.su-note', { dataset: { hook: 'succ-have' } }, false ?"),
- ("what has no bed is not said", SS, "    for (const u of result.unplaced) {", "    for (const u of []) {"),
+ ("what has no bed is not said", SS, "const unplaced = result.unplaced.slice().sort((a, b) => a.n - b.n), none = u => {", "const unplaced = [], none = u => {"),   # since 0.100 (#131) a sowing with no bed is said among the rows and after the last: the fault empties the one list both read
  ("the frost is not said on its row", SS, "      if (x.frost) out.push(h('p.su-said', { dataset: { hook: 'succ-frost-said' } }", "      if (false) out.push(h('p.su-said', { dataset: { hook: 'succ-frost-said' } }"),
  ("Add adds without its run", SS, "if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`)) { render(); return; }", "if (!App.addPlantings(result.sowings.map(x => x.p), 'Add')) { render(); return; }"),
  ("the answer has no Undo", SS, "can ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-undo' }", "false ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-undo' }"),
@@ -70,7 +70,7 @@ PAGE = [
  ("a planting of a run sent to To place loses its mark, and is placed again outside the run", AP, "const w = { ...p }, asked =", "const w = (({ run, ...q }) => q)(p), asked ="),
  ("another variety put beside a planting of a run is in the run", AP, "'startFt', 'bedLayout', 'run']) delete d[key];", "'startFt', 'bedLayout']) delete d[key];"),
  ("a copy of a planting of a run, dropped on the page, is in the run", "js/rails.js", "delete next.run; delete next.startedFrom; }", "delete next.startedFrom; }"),
- ("the page says “series”", SS, "'Nothing is added to the plan until you press Add.'", "'Nothing is added to the plan until you press Add. A series.'"),
+ ("the page says “series”", SS, "title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add.')", "title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add. A series.')"),   # the run's own title: the crop's question (0.100) says the same words
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE
