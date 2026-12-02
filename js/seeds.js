@@ -366,7 +366,7 @@
   function toStart(cropId) { App.setView('assume'); root.LRFAssume.setMode('start', null, cropId); }
   // ───────────────────────── a crop ─────────────────────────
   // weeks in nursery, cells a tray, seeds a cell and germination have one home: Assumptions › Starting and nursery (N1)
-  const CROP_NUMBERS = [['inRow', 'In-row spacing (in)', 0.01, 2400], ['rowSp', 'Row spacing (in)', 0.01, 2400], ['rowsPerBed', 'Rows per bed', 1, 1000, true], ['seedsFt', 'Seeds per foot of row (direct sown)', 0, 1000]];
+  const CROP_NUMBERS = [['inRow', 'In-row spacing (in)', 0.01, 2400], ['rowSp', 'Row spacing (in)', 0.01, 2400], ['rowsPerBed', 'Rows per bed', 1, 1000, true], ['seedsFt', 'Seeds per foot of row (direct sown)', 0, 1000], ['tapeLines', 'Lines of drip tape (usual)', 1, 6, true]];
   function openCrop(crop, inPanel) {
     const eng = App.state.engine, plan = App.state.plan, c = crop || {}, own = crop ? (plan.crops || []).find(x => x.id === crop.id) || null : null;
     const n = crop ? plan.plantings.filter(p => p.cropId === crop.id).length : 0;
@@ -375,7 +375,7 @@
       h('div.sd-grid', fld('Crop name', inp('name', c.name, { maxLength: 160, required: true })), fld('Plant family', inp('family', c.family, { maxLength: 160 })),
         fld('How it is planted', sel('method', [['TP', 'Transplanted'], ['DS', 'Direct sown']], c.method || 'TP')),
         fld('Planted from', sel('plantingMaterial', [['seed', 'Seed'], ['plant', 'Bought-in plants'], ['bulb', 'Bulbs'], ['clove', 'Cloves'], ['piece', 'Seed pieces']], c.plantingMaterial || (c.material === 'bulb' ? 'bulb' : 'seed'))),
-        CROP_NUMBERS.map(([key, label, lo, hi, whole]) => fld(label, numIn(key, c[key] == null ? '' : c[key], { min: lo, max: hi, step: whole ? 1 : 'any' }), key === 'rowsPerBed' ? 'Empty: as many as the bed width takes' : key === 'germ' ? 'Empty uses the plan’s' : null))),
+        CROP_NUMBERS.map(([key, label, lo, hi, whole]) => fld(label, numIn(key, c[key] == null ? '' : c[key], { min: lo, max: hi, step: whole ? 1 : 'any' }), key === 'rowsPerBed' ? 'Empty: as many as the bed width takes' : key === 'tapeLines' ? 'A new planting in an empty bed takes it' : key === 'germ' ? 'Empty uses the plan’s' : null))),
       crop ? h('p.dlg-hint', { dataset: { hook: 'seeds-crop-start' } }, 'How it is started (tray, seeds a cell, germination, days from sowing to planting): ', h('button.link', { type: 'button', onclick: () => { d.close(); toStart(crop.id); } }, 'Starting and nursery'), '.') : null,
       actions(h('span.grow'), button(inPanel ? 'Revert' : 'Cancel', () => d.close()), h('button.btn.primary', { type: 'submit' }, crop ? 'Save' : 'Add the crop')));
     d.body.append(form);
@@ -404,7 +404,7 @@
         let changes = 0;
         for (const [key, value] of Object.entries(typed)) {
           const was = key === 'plantingMaterial' ? crop.plantingMaterial || (crop.material === 'bulb' ? 'bulb' : 'seed') : crop[key];
-          if (value === null) { if (was != null && was !== '' && ['rowsPerBed', 'germ'].includes(key)) { after[key] = null; changes++; } continue; }
+          if (value === null) { if (was != null && was !== '' && ['rowsPerBed', 'germ', 'tapeLines'].includes(key)) { after[key] = null; changes++; } continue; }
           if (value === was || (value === '' && was == null)) continue;
           after[key] = value; changes++;
         }

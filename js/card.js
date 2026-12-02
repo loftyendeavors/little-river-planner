@@ -144,6 +144,7 @@
       open ? h('div.card-row-body', body()) : null);
   }
   const box = (label, control) => h('label.card-box', h('span', label), control);
+  const LINES_BOX = (label, control, says) => h('div.card-box', h('span', label), control, h('small.card-note', says));
   const ROW_NAMES = { work: 'Work', share: 'Share of the bed', days: 'Days and yield', nursery: 'In the nursery', succession: 'Successions' }, ROWS = Object.keys(ROW_NAMES);
 
   /** The bar's growing and picking parts, in order: [kind, from, to (the day after)], from the windows it is picked in. */
@@ -228,6 +229,7 @@
       lifeBar(p, r),
       h('p.card-sums', { dataset: { hook: 'card-sums' } }, comesTo(p, r)),
       h('div.card-boxes', box(dateLabel, date), box('Variety', variety)),
+      P.linesBox(e, p, LINES_BOX),   // H0: always shown on a planting in a soil bed; its Rows box is in Share of the bed, folded
       h('div.card-use', h('label.card-tick', sale, h('span', 'Grown for sale')),
         UI.help(null, null, root.LRFPanels.useWords, { label: 'What Grown for means', hook: 'use-help', card: { hook: 'use-help-card' } }),
         saleSays ? h('small', saleSays) : null),
@@ -570,6 +572,7 @@
       h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true }),
       settlePart(bed.id),
       root.LRFMapLens ? root.LRFMapLens.bedLine(bed) : null,   // the figure the map's colour stands for, in a lens other than Crop
+      soil ? root.LRFPanels.bedLinesBox(e, bed, date, LINES_BOX) : null,   // H0: the lines of the planting in the ground on the map's day
       bedSeason(bed, all, status, `${plural(all.length, 'planting')} · ${status.crops.length ? `${num(status.used, 1)} of ${num(status.cap, 1)} ${unit} planted ${day(date)}` : status.resting ? `turning over ${day(date)}` : `free ${day(date)}`}`)];
     const S = root.LRFSuccession, openings = soil && S && all.length ? S.openings(e, { bedId: bed.id }) : [];
     const editable = root.LRFMapEdit && (soil || !pool), use = root.LRFForecast.useOfBed(e, bed);
@@ -595,6 +598,7 @@
       h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true }),
       settlePart(bed.id),
       root.LRFMapLens ? root.LRFMapLens.bedLine(bed) : null,   // the figure the map's colour stands for, in a lens other than Crop
+      soil ? root.LRFPanels.bedLinesBox(e, bed, date, LINES_BOX) : null,   // H0: the lines of the planting in the ground on the map's day
       editable || !e.isRack(bed) ? h('div.card-acts',
         editable ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-layout' }, onclick: () => root.LRFMapEdit.open({ bedId: bed.id }) }, 'Edit layout') : null,
         !root.LRFSuccessions?.canStartHere(e, bed) ? null : h('button.btn.small', { type: 'button', dataset: { hook: 'card-succession' }, onclick: () => App.openAhead({ mode: 'succession', bedId: bed.id, from: E.d2s(App.state.date) }) }, 'Plan a succession here')) : null,
