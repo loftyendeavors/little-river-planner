@@ -1,0 +1,7 @@
+{
+  "code": ["app.js", "card.js", "merge.js", "panels.js", "seeds.js", "waterfeed.js", "waterview.js"],
+  "changes": {
+    "did": "Lines of drip tape on every planting in a soil bed, one press on its card and its panel, and a drip tape, regulator and injector chosen for each garden on the Water page.",
+    "steps": ["Open a planting in a bed and press a number under Tape lines: a planting sharing the bed at the same time changes with it, with one Undo.", "On the Water page open a garden, press Choose tape under Setup and read each zone's flow now and with the tape before pressing Use this tape.", "Open the garden's Season plan and read the water and feed by bed and week."]
+  }
+}
