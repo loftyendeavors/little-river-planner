@@ -115,14 +115,14 @@ with sync_playwright() as pw:
             tick.click(); wait(300)
             if day: page.fill('#jobList [data-job="date"]', day)
             page.locator('#jobList [data-job="save"]').click(); wait(800)
-        ANS = "return { toast: $('toast').classList.contains('show') ? $('toast').textContent : '', acts: [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent) };"
+        ANS = "return { toast: $('toast').classList.contains('show') ? $('toast').textContent : '', acts: $('toast').classList.contains('show') ? [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent) : [] };"
         # its own Undo, pressed; before that, the answer with two buttons still stands at 12 s (the toast holds it 14 s)
         record(ps["id"], ps["kind"]); t0 = __import__("time").time()
         wait(max(0, int((12 - (__import__("time").time() - t0)) * 1000)))
         held = js(ANS)
         check("the panel: its answer with two buttons still stands at 12 s, with both", held["acts"] == ["Undo", "Take seed off stock"], held)
         undo_b = page.locator('#toast [data-hook="toast-action"]', has_text="Undo")
-        if undo_b.count(): undo_b.first.click(); wait(600)
+        if undo_b.count() and undo_b.first.is_visible(): undo_b.first.click(); wait(600)
         check("the panel: the answer's own Undo, pressed, takes the step back: the plan is as it was", js("return JSON.stringify(S.plan);") == ps["plan"])
         # undone from the header while the answer shows: a stale Take seed off stock pressed then records nothing
         record(ps["id"], ps["kind"])
