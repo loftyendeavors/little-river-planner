@@ -365,9 +365,8 @@ def run(pw):
     check("the photo lies on the page as a sheet: exactly under the photo, zoomed out or zoomed in and moved, the planner's plain paper around it, a soft shadow of 32 px under it at any zoom, no dotted ground",
           sheet["fits"] and moved_sheet["fits"] and sheet["shown"] and sheet["blur"] >= 24 and sheet["dots"] == "none" and sheet["under"], [sheet, moved_sheet])
     js("LRFMap.fit(); return null;"); wait(500)
-    # a space under the map's tools, picked: brought below them, the map given room above while it is picked (Codex on #146). The space
-    # is one in the card's column with the photo's top edge at the map's top, so the move needs that room, and lands it beside the card
-    # unless the move is worked out where the space will land
+    # a space under the map's tools, picked: brought below them and not behind the card (Codex on #146). The space is one in the card's
+    # column where the plan has one, so the move lands it beside the card unless the move is worked out where the space will land
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
     col = js("const r = card() ? card().getBoundingClientRect() : null; return r ? Math.round(r.left) : null;")
     js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
@@ -382,11 +381,6 @@ def run(pw):
     for _ in range(16):
         if topped["col"]: break
         page.mouse.move(topped["px"], topped["py"]); page.mouse.wheel(0, -160); wait(250); topped = js(TOP, col)
-    if topped["col"] and topped["pt"] < 0 and topped["free"]:
-        # the photo's top edge brought to the map's top: dragged down past it, it springs back to it
-        f = topped["free"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"], f["y"] + 400, steps=12); page.mouse.up(); wait(700)
-        again = js(TOP, col)
-        if again["col"]: topped = again
     cleared = None
     if topped["id"]:
         js(f"A.select({{ type: 'bed', id: '{topped['id']}' }}); return null;"); wait(800)
@@ -396,8 +390,24 @@ def run(pw):
         js("A.select(null); return null;"); wait(800)
     check("a space under the map's tools, picked: the map brings it below them, though the farm already fills the map, and not behind the card (Codex on #146)",
           bool(topped["id"]) and bool(cleared) and not cleared["under"] and not cleared["behind"], [topped, cleared])
-    check("the space under the tools was in the card's column, with the photo's top edge at the map's top, so the move needed room above and landed beside the card's column (what the line before tests)",
-          bool(topped["id"]) and topped["col"] and abs(topped["pt"]) <= 1.5 and bool(cleared) and cleared["pt"] > 1, [topped, cleared])
+    # while a space is picked the map may be held lower by the height of its tools, so that a space under them can come below them:
+    # the map zoomed until the photo is taller than it, a space picked, the map dragged down past the photo's top and let go
+    js("LRFMap.fit(); return null;"); wait(400)
+    held_low = None
+    tall = js("const m = $('map').getBoundingClientRect(); return { x: Math.round(m.left + m.width * 0.3), y: Math.round(m.top + m.height * 0.5) };")
+    for _ in range(10):
+        if js("const p = $('mapPhoto').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return p.top < m.top - 80 && p.bottom > m.bottom + 80;"): break
+        page.mouse.move(tall["x"], tall["y"]); page.mouse.wheel(0, -200); wait(250)
+    if subj["plain"]:
+        js(f"A.select({{ type: 'bed', id: '{subj['plain']['id']}' }}); return null;"); wait(800)
+        f = js(TOP, col)["free"]
+        if f:
+            page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"], f["y"] + 700, steps=14); page.mouse.up(); wait(800)
+            top_room = js("const t = Math.max(...[document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect().bottom)), m = $('map').getBoundingClientRect(); return Math.round(t - m.top);")
+            held_low = {**js(PHOTO), "tools": top_room}
+        js("A.select(null); return null;"); wait(800)
+    check("a space picked, the map dragged down past the photo's top: it springs back to hold the photo's top lower by about the tools' height, room for a space under them (Codex on #146)",
+          bool(held_low) and held_low["pt"] > 0.5 * held_low["tools"] and held_low["pt"] < held_low["tools"] + 60, held_low)
     js("LRFMap.fit(); return null;"); wait(500)
 
     # below 1200 wide the card floats under the map's tools over the map, as it does wider, and the map keeps its width
