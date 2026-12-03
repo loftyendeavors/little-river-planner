@@ -84,6 +84,7 @@
   /** Taken whole from one side, never half from each. */
   const WHOLE = new Set(['beds[].px', 'beds[].potLayout', 'gardens[].bedOrder', 'gardens[].measuredSize', 'gardens[].liquidFeedProfile',
     'lrfNext.waterFeed.constantFeed.*', 'lrfNext.waterFeed.targets.*', 'lrfNext.waterFeed.products.*', 'lrfNext.waterFeed.recipes.*', 'lrfNext.waterFeed.tanks.*', 'lrfNext.waterFeed.zones.*',
+    'lrfNext.waterFeed.tapes.*', 'lrfNext.waterFeed.regulators.*', 'lrfNext.waterFeed.injectors.*', 'lrfNext.waterFeed.setups.*', 'lrfNext.waterFeed.reports.*.flow',   // H0: an item of equipment, a garden's setup, a run's stored flow
     'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
     'plantings[].bedLayout', 'plantings[].growingDefaults', 'plantings[].liveTray', 'varieties[].supplierPacks', 'varieties[].prices', 'varieties[].webImport',
     // a thing written in one act, or whose parts are read together: a job put off (from, to), a planting marked failed (on, at), what the planner noted of an edit (set, was),
@@ -104,7 +105,7 @@
    * both to different values, the cloud's, and this device's are reported once. (A planting's place and its day are two more
    * such groups, with rules of their own below.)
    */
-  const TOGETHER = { 'nursery.spaces[]': [['from', 'to']], 'crops[]': [['yield', 'yBasis'], ['method', 'prop', 'plantingMaterial'], ['gh', 'startDays']], 'plantings[]': [['yield', 'yieldBasis']],
+  const TOGETHER = { 'nursery.spaces[]': [['from', 'to']], 'crops[]': [['yield', 'yBasis'], ['method', 'prop', 'plantingMaterial'], ['gh', 'startDays']], 'plantings[]': [['yield', 'yieldBasis'], ['tapeLines', 'tapeLinesAt']],   // H0: a planting's lines and when they were set
     // a crop's figure on the list and the rows, or the spacing, it was typed for (E2d): one value, in a cell under keys the data chose
     'assumptions.crops.*.*': [['yield', 'rows', 'inRow']] };
   const STAMPS = new Set(['updatedAt', 'savedAt']);
