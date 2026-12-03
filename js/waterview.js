@@ -667,9 +667,11 @@
       if(!shownZone) throw Error('Choose a zone or select garden watering.');
       // a run keeps its zone's typed rate; where the garden has a tape it also stores its flow on its own day, never worked again
       const typed=W.zoneRate(shownZone,App.state.plan.beds), on=tapeFlowOn();
-      const flow=on && (on.gpm==null || useRate.checked)?W.storedFlow(on):null;
+      // a metered run stores its flow too, only to share its gallons among its beds
+      const flow=on && (on.gpm==null || useRate.checked || meter.get()!=='')?W.storedFlow(on,W.flowBasis(gardenFlow(garden.get()).kit)):null;
       const r=W.run({...shownZone,rate:on?(flow?typed:null):useRate.checked?typed:null},{id:'',at:whenRecorded(at.get()),elapsed:elapsed.get(),meter:meter.get(),planned:planned.get(),status:status.get(),source:source.get()});
       if(flow) r.flow=flow;
+      if(flow && r.meter==null) r.estimated=true;   // an estimated run: a later tape works it again, though it has no typed rate
       if(automatic && status.get()!=='Skipped' && (usual()?.id!==shownTank?.id ||
           JSON.stringify(book().constantFeed?.[garden.get()])!==JSON.stringify(prefAtOpen))) throw Error('Constant feed changed. Open the feed options and choose what ran.');
       if(status.get()!=='Skipped' && injector.get()) {
@@ -871,8 +873,8 @@
   function flowFor(setup, gardenId) {
     const kit=W.gardenKit({...book(),setups:{...book().setups,[gardenId]:setup}},gardenId);
     if(!kit.tape) return ()=>null;
-    const per=W.zoneFactor(kit.tape,setup).gpm, en=App.state.engine;
-    return r=>r.beds?.length?W.storedFlow(W.zoneFlowOn(en,{beds:r.beds},per,dayOfStamp(r.at))):undefined;
+    const per=W.zoneFactor(kit.tape,setup).gpm, en=App.state.engine, basis=W.flowBasis(kit);
+    return r=>r.beds?.length?W.storedFlow(W.zoneFlowOn(en,{beds:r.beds},per,dayOfStamp(r.at)),basis):undefined;
   }
   /** Each zone's past runs before and after, as reflowRuns worked them: said before anything is kept. */
   function reflowLines(zones) {
@@ -974,17 +976,23 @@
     const areaOf=id=>{const b=beds.find(x=>x.id===id); if(!b || !(b.l>0) || !(b.w>0)) return 0; return cover && floor>0 && tops>0?floor*b.w*b.l/tops:b.l*(b.w+path);};
     return {beds,areaOf,area:cover && floor>0?floor:beds.reduce((s,b)=>s+areaOf(b.id),0),label:cover && floor>0?'its share of the floor':path?'bed length × centre-to-centre spacing':'bed length × bed width (no path set)'};
   }
+  /** What a garden's past runs were worked with, against its tape now: said, never changed (only Work past waterings again changes them). */
+  function flowSaid(status) {
+    const parts=[status.other?countOf(status.other,'past run')+' worked with a tape or pressure that is not this garden’s now':'',
+      status.none?countOf(status.none,'past run')+' with no flow by bed':''].filter(Boolean);
+    return parts.length?h('p.wf-note',{dataset:{hook:'wf-flow-status'}},parts.join(' · ')+': Work past waterings again to work them with this tape.'):null;
+  }
   /** Each run is shared among the beds it recorded (r.beds) by the flow stored on it; a run with no stored flow has no share by bed. */
   function bedLedger(id) {
     const g=gardens().find(x=>x.id===id);
     if(!g || !book().setups?.[id]) return h('details.wf-section',{dataset:{hook:'wf-ledger'}},h('summary','By bed and week'),note('Choose this garden’s drip tape to see water and feed by bed.'));
     const year=App.planYear(), basis=bedBasis(g), runs=[];
-    let unshared=0;
+    const status=W.flowStatus(book(),id,W.flowBasis(W.gardenKit(book(),id)));
     for(const group of runGroups()) {
       const r=group.chosen;
       if(r.gardenId!==id || new Date(r.at).getFullYear()!==year || r.status==='Skipped') continue;
       const flow=r.flow || group.reports.find(x=>x.flow)?.flow;
-      if(!flow) { unshared++; continue; }
+      if(!flow) continue;
       const day=dayOfStamp(r.at), volume=W.water(group), dose=W.feedDelivery(group);
       const monday=new Date(day); monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
       runs.push({week:local(monday).slice(0,10),gallons:volume.gallons,totals:!dose || dose.plain?null:dose.totals || {n:null,p:null,k:null},
@@ -995,9 +1003,10 @@
     const row=(label,x)=>h('tr',{dataset:{hook:'wf-ledger-row'}},h('th',{scope:'row'},label),cell(x.inches),cell(x.n),cell(x.p),cell(x.k));
     const head=h('thead',h('tr',['Bed','in',...nutrients.map(([,n])=>n+' lb/acre')].map(t=>h('th',{scope:'col'},t))));
     return h('details.wf-section',{dataset:{hook:'wf-ledger'}},h('summary','By bed and week · '+year),
-      L.garden?[h('table.wf-nutrients',h('caption','Logged waterings · over '+basis.label),head,h('tbody',L.season.map(x=>row('Bed '+name(x.bed),x)),row('Garden · beds’ sum',L.garden))),
+      L.garden?[h('table.wf-nutrients',h('caption','Logged waterings · over '+basis.label),head,h('tbody',L.season.map(x=>row('Bed '+name(x.bed),x)),row('Garden · runs of known gallons',L.garden))),
+        L.garden.notCounted?h('p.wf-note',{dataset:{hook:'wf-ledger-uncounted'}},countOf(L.garden.notCounted,'run')+' of unknown gallons not counted in the garden’s row.'):null,
         h('details.wf-more',h('summary','By week'),h('table.wf-nutrients',head,h('tbody',L.weeks.map(x=>row('Week of '+x.week+' · Bed '+name(x.bed),x)))))]:note('No watering with planted beds logged this season.'),
-      unshared?note(countOf(unshared,'run')+' recorded before this garden’s tape have no flow by bed: Work past waterings again to share them.'):null);
+      flowSaid(status));
   }
   const nutrients = [['n','N'],['p','P₂O₅'],['k','K₂O']];
   function seasonFigures(id) {
@@ -1151,6 +1160,7 @@
           button(t.ratio?'Edit injector':'Edit tank',()=>setup(id,'tank',t),'wf-edit-tank'), W.reminder(b,t.id)?'Refill due':button('Request refill',()=>request(t),'wf-request'))),
         line(h('b','Drip tape'),gardenFlow(id)?gardenFlow(id).kit.tape.name+' · '+num(gardenFlow(id).gpm,3)+' gpm/100 ft · '+gardenFlow(id).basis:'Not chosen · zones use their typed flow',
           button(gardenFlow(id)?'Change tape':'Choose tape',()=>tapeSetup(id),'wf-setup-tape'),gardenFlow(id)?button('Work past waterings again',()=>reflowSheet(id),'wf-reflow-open'):null),
+        gardenFlow(id)?flowSaid(W.flowStatus(b,id,W.flowBasis(gardenFlow(id).kit))):null,
         zones.map(z=>{
           const rate=zoneRateOn(z,root.LRFEngine.s2d(local().slice(0,10)));
           return line(h('b',z.name),rate==null?'Flow unknown':num(rate,2)+(gardenFlow(id)?' gal/min today, from the planted beds':' gal/min rated'),button('Edit zone',()=>setup(id,'zone',z),'wf-edit-zone'),button('Record run',()=>runForm(z),'wf-run'));
