@@ -583,6 +583,8 @@
     } else {
       add(out, noticeOf(eng, crop, result));
       if (n) add(out, bedTable(eng, crop, result.lanes, 'draft'));
+      // every planting left out: no row is left to draw, but the way back still stands (Codex on #157)
+      else if (D.drop.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-dropped' } }, `${plural(D.drop.length, 'planting')} left out. `, h('button.link', { type: 'button', dataset: { hook: 'succ-undrop' }, onclick: () => set({ drop: [] }) }, 'Put them back')));
     }
     add(out, h('div.su-foot',
       h('button.btn.primary', { type: 'button', id: 'suAdd', dataset: { hook: 'succ-add' }, disabled: !n, onclick: addIt }, n ? `Add ${plural(n, 'planting')}` : 'Nothing to add'),

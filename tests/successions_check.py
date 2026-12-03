@@ -166,6 +166,14 @@ with sync_playwright() as pw:
     check("“Leave this planting out” takes exactly that planting out of the proposal, says so, and adds nothing", dropped.get("ns") == [n for n in before.get("ns", []) if n != target] == dropped.get("solved") and dropped.get("said", "").startswith("1 planting left out") and dropped.get("n") == before.get("n"), dropped)
     press("succ-undrop", 1500)
     check("Put them back brings the planting back", js("return qa('succ-bar').map(b => +b.dataset.n).sort((a, b) => a - b);") == before.get("ns"))
+    # every planting left out: the line and its way back stay (Codex on #157)
+    one = js("""const keep = { by: D.by, every: D.every, to: D.to, drop: D.drop.slice() }; Object.assign(D, { by: 'beds', every: '7', to: D.from, drop: [] }); SU.render(); await new Promise(res => setTimeout(res, 1500));
+      const bars = qa('succ-bar'); if (bars.length !== 1) { Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1200)); return { bars: bars.length }; }
+      bars[0].click(); await new Promise(res => setTimeout(res, 500)); q('succ-leave-out').click(); await new Promise(res => setTimeout(res, 1500));
+      const out = { bars: 1, left: qa('succ-bar').length, said: txt('succ-dropped'), back: !!q('succ-undrop') };
+      if (q('succ-undrop')) { q('succ-undrop').click(); await new Promise(res => setTimeout(res, 1500)); } out.again = qa('succ-bar').length;
+      Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1500)); return out;""") or {}
+    check("with its only planting left out, the draft still says so and Put them back brings it back", one == {"bars": 1, "left": 0, "said": "1 planting left out. Put them back", "back": True, "again": 1}, one)
     press("succ-see", 2000)
     ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody .tl-row[data-bed] .tl-ghost-bar').length, n: St.plan.plantings.length };") or {}
     check("See them on the Timeline shows them there as ghosts, one a planting, and adds nothing", ghosts.get("view") == "timeline" and ghosts.get("ghosts") == before.get("rows") and ghosts.get("n") == before.get("n"), ghosts)

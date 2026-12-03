@@ -29,6 +29,7 @@ def alone(cmd, timeout, env=None, cwd=None):
         except OSError: pass
     return out, err
 PAGE = [
+  ("the edit sheet of a kept succession does not open", 'js/successions.js', "onclick: () => editRun(run) }, 'Edit remaining plantings…')", "onclick: () => {} }, 'Edit remaining plantings…')", 'page says “run”'),
   ("the Successions page calls a succession a run again", 'js/successions.js', "onclick: newRun }, 'New succession')),", "onclick: newRun }, 'New run')),", 'page says “run”'),
   ("the Successions page's “?” says the gardens to go on to once a garden", 'js/ui.js', "const rows = [...extra, ...groups, ...said]", "const rows = [...extra, ...said]", 'page says “run”'),
   # (what is put back, file, now, as it was, a word of the line that must fail)

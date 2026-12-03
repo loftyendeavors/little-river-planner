@@ -80,6 +80,7 @@ PAGE = [
  ("the heading of a Back to back draft says days apart", SS, "const title = D.by === 'refill' ?", "const title = false ?"),
  ("Back to back's bars offer to leave a planting out", SS, "if (n) add(out, bedTable(eng, crop, result.lanes, 'refill'));", "if (n) add(out, bedTable(eng, crop, result.lanes, 'draft'));"),
  # ── the page, cleaned up (#148, build 2) ──
+ ("with every planting left out the way back goes (Codex on #157)", SS, "      else if (D.drop.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-dropped' } }", "      else if (false) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-dropped' } }"),
  ("the notice does not tell the succession's own plantings from another crop", SU, "return first.p.run && runId && first.p.run.id === runId ? { own: true, by } : { by };", "return { by };"),
  ("a garden's chip in the notice adds nothing", SS, "onclick: () => set({ then: [...D.then, g.garden.id], drop: [] }) }, `+ ${", "onclick: () => set({ drop: [] }) }, `+ ${"),
  ("Space them out sets another spacing than it says", SS, "onclick: () => set({ every: String(spaced), drop: [] })", "onclick: () => set({ every: String(spaced + 1), drop: [] })"),
