@@ -75,7 +75,7 @@ PAGE = [
  ("the opened Late line scrolls away with its rows", CSS, ".tk-late.open .tk-late-head { position: sticky; top: 0; z-index: 2; background: var(--raised); box-shadow: 0 1px 0 var(--tk-hair); }\n", ""),
  ("the card holds the Late line's sticky head to itself", CSS, "@supports (overflow: clip) { .tk-list { overflow: clip; } }", "@supports (overflow: clip) { .tk-list { overflow: hidden; } }"),
  ("folded from far down, the Late line is left out of view", SV, "    if (!open && line && box && line.getBoundingClientRect().top < box.getBoundingClientRect().top) line.scrollIntoView({ block: 'end', behavior: 'auto' });\n", ""),
- ("a fold waits for a ticked row to finish folding", SV, "    ui.busy = false;   // a fold answers at once", "    // a fold answers at once"),
+ ("a fold waits for a ticked row to finish folding", SV, "    if (completion && act !== 'tick' && act !== 'fold') render();", "    if (completion && act === 'late') return;\n    if (completion && act !== 'tick' && act !== 'fold') render();"),
  ("Upcoming weeks starts at this week when a later day is on screen", SV, "from = ui.week && ui.week > cur ? ui.week : cur", "from = ui.week && !ui.day && ui.week > cur ? ui.week : cur"),
  ("a refused delay still changes the plan", APP, "    if (no) return refuse(refusalText(no, engine), options.quiet);", "    if (no) { if (options.quiet) adopt(plan, engine); return refuse(refusalText(no, engine), options.quiet); }"),
  ("Late is drawn above Today by the style sheet alone", CSS, ".tk-late { border-top: 1px solid var(--tk-hair); margin-top: var(--space-8); }", ".tk-body { display: flex; flex-direction: column; } .tk-late { order: -1; border-top: 1px solid var(--tk-hair); margin-top: var(--space-8); }"),
