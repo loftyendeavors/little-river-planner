@@ -351,44 +351,48 @@ def run(page, url, backup, shots, width, check):
 
         page.set_viewport_size({'width': 320, 'height': 568})
         page.emulate_media(reduced_motion='no-preference')
-        page.clock.run_for(15000)
         closing = page.evaluate("""today => {
           const task = LRFSowView.tasks().find(t => t.id === 'harden' && t.half === 'nursery' && t.state === 'open' &&
             t.due === today && t.items().length === 1 &&
             LRFSowView.closesSowings(t.items().map(item => ({...item, date:today}))).n === 1);
           return task && {key:task.key, ...task.items()[0]};
         }""", today)
-        actions_and_undo = False
-        layout = None
-        if closing:
-            harden = tick(closing)
-            harden.scroll_into_view_if_needed()
-            press_at(*center(harden))
-            page.clock.run_for(300)
-            layout = page.locator('#toast.show').evaluate_all("""([toast]) => {
-              if (!toast) return null;
-              const box = el => el.getBoundingClientRect().toJSON();
-              return {message:box(toast.querySelector('span')),
-                actions:[...toast.querySelectorAll('[data-hook="toast-action"]')].map(action => {
-                  const r = box(action);
-                  const x = r.left + r.width / 2, y = r.top + r.height / 2;
-                  return {label:action.textContent, x, y, box:r, hit:action.contains(document.elementFromPoint(x, y)),
-                    onScreen:r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth};
-                })};
-            }""")
-            if layout and [a['label'] for a in layout['actions']] == ['Undo', 'Take seed off stock']:
-                undo_action = layout['actions'][0]
-                was_recorded = undo_depth() == depth + 1 and row(closing, 'folding').count() == 1
-                if undo_action['hit']:
-                    press_at(undo_action['x'], undo_action['y'])
-                actions_and_undo = (was_recorded and undo_depth() == depth and tick(closing).count() == 1
-                                    and layout['message']['top'] >= 0
-                                    and all(a['hit'] and a['onScreen'] and a['box']['top'] >= layout['message']['bottom']
-                                            for a in layout['actions']))
-        check('a two-action confirmation puts both buttons below the message and within a small phone screen',
-              actions_and_undo, {'task': closing, 'layout': layout})
-        while undo_depth() > depth:
-            undo()
+        for text_size in ('default text', 'double text'):
+            page.clock.run_for(15000)
+            font = page.add_style_tag(content='#toast { font-size: 26px; }') if text_size == 'double text' else None
+            actions_and_undo = False
+            layout = None
+            if closing:
+                harden = tick(closing)
+                harden.scroll_into_view_if_needed()
+                press_at(*center(harden))
+                page.clock.run_for(300)
+                layout = page.locator('#toast.show').evaluate_all("""([toast]) => {
+                  if (!toast) return null;
+                  const box = el => el.getBoundingClientRect().toJSON();
+                  const bounds = box(toast), text = box(toast.querySelector('span'));
+                  return {bounds, text, actions:[...toast.querySelectorAll('[data-hook="toast-action"]')].map(action => {
+                    const r = box(action);
+                    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+                    return {label:action.textContent, x, y, box:r, hit:action.contains(document.elementFromPoint(x, y)),
+                      fits:r.top >= text.bottom && r.left >= bounds.left && r.right <= bounds.right &&
+                        r.bottom <= Math.min(bounds.bottom, innerHeight) && r.height >= 44};
+                  })};
+                }""")
+                if layout and [a['label'] for a in layout['actions']] == ['Undo', 'Take seed off stock']:
+                    undo_action = layout['actions'][0]
+                    was_recorded = undo_depth() == depth + 1 and row(closing, 'folding').count() == 1
+                    if undo_action['hit']:
+                        press_at(undo_action['x'], undo_action['y'])
+                    actions_and_undo = (was_recorded and undo_depth() == depth and tick(closing).count() == 1
+                                        and layout['text']['top'] >= 0
+                                        and all(a['hit'] and a['fits'] for a in layout['actions']))
+            check(f'a two-action confirmation keeps both buttons below the message and inside the panel ({text_size})',
+                  actions_and_undo, {'task': closing, 'layout': layout})
+            while undo_depth() > depth:
+                undo()
+            if font:
+                font.evaluate('el => el.remove()')
         page.set_viewport_size(tall_viewport)
         page.emulate_media(reduced_motion='no-preference')
         page.clock.run_for(15000)

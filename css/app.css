@@ -2306,7 +2306,7 @@ body.phone[data-view="sow"] .toast-action { min-height: var(--control-phone); wh
 body.phone[data-view="sow"] .toast:has(.toast-action + .toast-action) {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  grid-template-rows: minmax(0, auto) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   align-items: stretch;
   row-gap: var(--space-8);
 }
