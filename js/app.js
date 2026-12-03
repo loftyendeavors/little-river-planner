@@ -250,17 +250,31 @@
     const label = `${cropLabel(p)}: ${count} line${count === 1 ? '' : 's'} of tape${mates.length ? ` · the bed holds ${count} while it is in, with ${mates.join(', ')}` : ''}`;
     return commit(label, ops, { unchecked: true }) ? { label, mates } : false;
   }
-  /** A planting moved into a bed that holds another planting at the same time loses its own lines in the same step, and follows the
-   *  bed's count (H0). Moved into an empty bed it keeps them. */
+  /**
+   * A planting moved into a bed loses its own lines in the same step, and follows that bed's count, when the bed is held on its days
+   * by a planting that did not arrive with it: from the same old bed, in the same step (a pair that shared a bed and trade places
+   * together keeps its counts). Moved into an empty bed, or only with those it came with, it keeps them (H0).
+   */
   function settleLines(ops) {
     const W = root.LRFWaterFeed;
-    const moved = ops.filter(op => !op.kind && op.before && op.after && op.before.bedId !== op.after.bedId && (op.after.tapeLines != null || op.after.tapeLinesAt != null));
+    const shifts = ops.filter(op => !op.kind && op.before && op.after && op.before.bedId !== op.after.bedId);
+    const moved = shifts.filter(op => op.after.tapeLines != null || op.after.tapeLinesAt != null);
     if (!W || !moved.length) return ops;
+    const cameFrom = new Map(shifts.map(op => [op.after.id, op.before.bedId]));
     const eng = E.create(withOps(state.plan, ops, 'do'), Lib);
     return ops.map(op => {
       if (!moved.includes(op)) return op;
-      const p = eng.planting(op.after.id);
-      if (!p || W.lineMates(eng, p).length < 2) return op;
+      const p = eng.planting(op.after.id), r = p && eng.calc(p);
+      if (!r) return op;
+      const [a, b] = W.spanOf(eng, p, r);
+      const held = eng.plantingsIn(p.bedId).some(q => {
+        if (q.id === p.id) return false;
+        const x = eng.calc(q);
+        if (!x) return false;
+        const [c, d] = W.spanOf(eng, q, x);
+        return c <= b && a <= d && cameFrom.get(q.id) !== op.before.bedId;
+      });
+      if (!held) return op;
       const after = { ...op.after }; delete after.tapeLines; delete after.tapeLinesAt;
       return { ...op, after };
     });
@@ -2016,7 +2030,7 @@
     const stuck = Rails.fixed(eng, { p });
     if (stuck) { toast(`${cropLabel(p)} ${{ recorded: 'is already recorded as sown or planted', standing: 'stands for years', tray: 'follows weekly demand' }[stuck]}: it stays where it is.`); return false; }
     const w = { ...p }, asked = !p.bedLayout && +p.ft > 0 && r.physicalLength < r.cap - 1e-6 ? +p.ft : null;
-    for (const key of ['bedId', 'ft', 'startFt', 'bedLayout', 'trays', 'shelter', 'out', 'seat']) delete w[key];
+    for (const key of ['bedId', 'ft', 'startFt', 'bedLayout', 'trays', 'shelter', 'out', 'seat', 'tapeLines', 'tapeLinesAt']) delete w[key];   // H0: its lines were its bed's
     if (asked) w.ft = asked;
     const run = p.run && runs().find(x => x.id === p.run.id);
     if (run?.kind === 'containers') w.ft = r.physicalLength;
