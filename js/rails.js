@@ -65,7 +65,7 @@
       return p;
     }
     const next = { ...source, bedId, date: iso };
-    if (payload.copy) { next.id = newId(); delete next.done; delete next.workflow; delete next.flagReviews; delete next.planningSource; delete next.plantedIn; delete next.standId; delete next.tasks; delete next.failed; delete next.run; delete next.startedFrom; }   // a copy is a later succession: it follows its crop (N2), and is in no run (E4)
+    if (payload.copy) { next.id = newId(); delete next.done; delete next.workflow; delete next.flagReviews; delete next.planningSource; delete next.plantedIn; delete next.standId; delete next.tasks; delete next.failed; delete next.run; delete next.startedFrom; delete next.tapeLines; delete next.tapeLinesAt; }   // a copy is a later succession: it follows its crop (N2), and is in no run (E4)
     if (bedId !== source.bedId) {
       // Settings that describe the old space do not follow the planting to a different kind of space.
       const target = eng.bedOf(bedId);
@@ -412,7 +412,7 @@
         else out.replace = { ops, p: got.p, r: t.trial.calc(got.p), shares: t.shares, waiting: others.map(o => {
           // what goes to wait: the planting with its date and its choices, less the ground it stood on. The length it had is the length it asks for.
           const w = { ...o.p }, asked = !o.p.bedLayout && +o.p.ft > 0 && o.r.physicalLength < L - EPS ? +o.p.ft : null;
-          for (const key of ['bedId', 'ft', 'startFt', 'bedLayout', 'trays', 'shelter', 'out', 'seat']) delete w[key];
+          for (const key of ['bedId', 'ft', 'startFt', 'bedLayout', 'trays', 'shelter', 'out', 'seat', 'tapeLines', 'tapeLinesAt']) delete w[key];   // H0: its lines were its bed's
           if (asked) w.ft = asked;
           w.wait = { why: 'Another crop took its bed', from: bed.id };
           return w;

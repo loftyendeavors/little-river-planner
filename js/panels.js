@@ -357,6 +357,7 @@
       h('div.stats', stat(`On ${day(date)}`, status.crops.length ? `${num(status.used, 1)} of ${num(status.cap, 1)} ${unit} planted` : status.resting ? 'Turning over' : 'Free'),
         stat('This season', `${all.length} planting${all.length === 1 ? '' : 's'}`)));
     if (root.LRFMapLens) host.append(root.LRFMapLens.bedLine(bed));   // the figure the map's colour stands for, in a lens other than Crop
+    if (soil) { const lines = bedLinesBox(eng, bed, date, LINES_FIELD); if (lines) host.append(h('section.insp-section.form', lines)); }   // H0: the lines of the planting in the ground on the map's day
     if (root.LRFCard.bedSeasonOn(bed)) { host.append(root.LRFCard.renderBedSeason(bed, all, status)); return; }
     if (root.LRFMapEdit && (soil || !eng.isPool(bed))) host.append(h('p.insp-aside', h('button.btn.small', { type: 'button', id: 'bedLayoutEdit', dataset: { hook: 'bed-layout-edit' },
       title: soil ? 'Sizes are changed in Edit layout: move, turn or resize this bed on the map itself' : 'Move or set out this space on the map itself', onclick: () => root.LRFMapEdit.open({ bedId: bed.id }) }, 'Edit the layout…')));
@@ -382,6 +383,34 @@
     }
   }
 
+  /**
+   * Lines of drip tape (H0): one press, 1 to 6, on a planting in a soil bed, in its panel and on its card. A press sets this planting's
+   * own count; the bed's count on a day is resolved from the plantings in it then (LRFWaterFeed.linesOf), and that is what is shown
+   * pressed, on the map's day where the planting is in the ground then, else its first day in. Null for a tray, a tower, containers
+   * or a bench. wrap: how the caller lays out a labelled box ((label, control, note) → element).
+   */
+  function linesBox(eng, p, wrap) {
+    const W = root.LRFWaterFeed, r = p && eng.calc(p);
+    if (!W || !r || !eng.isSoilBed(r.b) || eng.isPool(r.b)) return null;
+    const now = W.linesOf(eng, p, App.state.date), mates = W.lineMates(eng, p).length - 1;
+    const seg = h('div.seg.lines-seg', { role: 'group', 'aria-label': 'Lines of drip tape', dataset: { lines: String(now.lines ?? '') } });
+    for (let n = 1; n <= 6; n++) seg.append(h('button', { type: 'button', 'aria-pressed': String(now.lines === n), dataset: { lines: String(n) }, onclick: () => {
+      const done = App.setLines(p.id, n);
+      if (done) UI.toast(done.label, { label: 'Undo', run: App.undo });
+    } }, String(n)));
+    const by = now.by && now.by.id !== p.id ? App.cropLabel(now.by) : '';
+    const says = now.from === 'planting' ? (mates ? 'Set on this planting. One header: the plantings in the bed at the same time show this count.' : 'Set on this planting.')
+      : now.from === 'bed' ? `As set on ${by}, in the bed at the same time.` : now.from === 'crop' ? `The usual count of ${by && by !== App.cropLabel(p) ? by : 'its crop'}.` : 'Not set: the bed’s water is not worked out until it is.';
+    return h('div', { dataset: { hook: 'card-lines', from: now.from || 'none' } }, wrap('Tape lines', seg, says));
+  }
+  const LINES_FIELD = (label, control, says) => h('div.field', h('span', label), control, h('small', says));
+  /** A bed's lines on the map's day, for the planting in the ground then: on the bed's card and panel. Null with nothing in it. */
+  function bedLinesBox(eng, bed, date, wrap) {
+    const W = root.LRFWaterFeed;
+    if (!W || !eng.isSoilBed(bed) || eng.isPool(bed)) return null;
+    const on = W.bedLinesOn(eng, bed, date);
+    return on.plantings.length ? linesBox(eng, on.plantings[0], wrap) : null;
+  }
   /** Buttons for the rows across a bed; the pressed ones are this planting's. */
   function rowPicker(p, f, total, set) {
     const start = f.rows ? f.rows.start : 0, count = f.rows ? f.rows.count : total, end = start + count - 1, box = h('div.rows', { role: 'group', 'aria-label': 'Rows this planting uses' });
@@ -811,6 +840,7 @@
           h('input', { type: 'number', id: 'fLength', min: 1, max: r.cap, step: r.ct || r.rack ? 1 : 0.5, value: whole ? '' : +(+p[lengthKey]).toFixed(2), placeholder: `Whole ${r.ct ? 'group' : r.rack ? 'bench' : 'bed'} · ${num(r.cap, 1)}`,
             onchange: e => setLength(e.target.value) }), whereText),
         f && totalRows >= 2 && totalRows <= 12 ? field('Rows', rowPicker(p, f, totalRows, set), split ? `Uses ${f.rows.count} of ${f.rows.total} rows. The others are free for another crop.` : 'Uses every row. Release some to grow another crop alongside.') : null,
+        linesBox(eng, p, LINES_FIELD),
         h('div.field-pair',
           field('Days to harvest', h('input', { type: 'number', id: 'fDtm', min: 1, max: 730, value: p.dtm > 0 ? p.dtm : '', placeholder: String(c.dtm),
             onchange: e => set(...edit.dtm(p, e.target.value)) })),
@@ -1005,5 +1035,5 @@
 
   root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS, redraw: render, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
-    failSays, sownText, rowPicker, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, renderTrayBatch, settleItems };
+    failSays, sownText, rowPicker, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, renderTrayBatch, settleItems };
 })(window);
