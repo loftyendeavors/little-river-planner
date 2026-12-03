@@ -10,7 +10,7 @@ the page shows is held to the solver's own (LRFSuccession.planRun), asked in the
 It finds its subjects on the plan it is given and names nothing of it.
 usage: python3 -I successions_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
 """
-import functools, http.server, json, os, sys, threading
+import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
@@ -37,7 +37,7 @@ PRE = ("const A = LRFApp, St = A.state, E = LRFEngine, S = LRFSuccession, SU = L
        "const ask = () => { const by = D.by === 'beds' ? 'beds' : 'amount'; return { cropId: D.cropId, varietyId: D.varietyId || undefined, thing: by === 'amount' && D.thing ? D.thing : undefined, by, ...(by === 'amount' ? { want: +D.want, margin: +D.margin || 0 } : { every: +D.every }), datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds: D.gardenId ? [D.gardenId] : [], bedIds: [], then: D.then.slice(), drop: D.drop.slice() }; };"
        # the rows as drawn: one a bed, its own bars by number and its Sow, Plant and First pick lines; and as the solver lays them out
        "const shownRows = () => qa('succ-row').map(r => { const lines = hk => [...r.querySelector('[data-hook=\"' + hk + '\"]').children].map(x => x.firstChild ? x.firstChild.textContent : x.textContent); return { bed: r.dataset.bed, n: [...r.querySelectorAll('[data-hook=\"succ-bar\"], [data-hook=\"succ-kept-bar\"]')].map(b => +b.dataset.n).sort((a, b) => a - b), sow: lines('succ-sow'), plant: lines('succ-plant'), first: lines('succ-first') }; });"
-       "const solvedRows = r => r.lanes.map(l => { const xs = l.sowings.slice().sort((a, b) => a.plant - b.plant); return { bed: l.bed.id, n: xs.map(x => x.n).sort((a, b) => a - b), sow: xs.map(x => day(x.sow)), plant: xs.map(x => day(x.plant)), first: xs.map(x => x.firstPick && x.r.harvestDays > 0 ? day(x.firstPick) : '—') }; });"
+       "const solvedRows = r => r.lanes.map(l => { const xs = l.sowings.slice().sort((a, b) => a.plant - b.plant); return { bed: l.bed.id, n: xs.map(x => x.n).sort((a, b) => a - b), sow: xs.map(x => day(x.sow)), plant: xs.map(x => day(x.plant)), first: xs.map(x => x.firstPick && x.r.harvestDays > 0 ? day(x.firstPick) : 'No harvest') }; });"
        "const solve = () => S.planRun(eng, ask());"
        "const day = d => LRFUI.day(d);"
        "const state = () => ({ n: St.plan.plantings.length, undo: St.undo.length, runs: A.runs().length, view: St.view, inRuns: St.plan.plantings.filter(p => p.run).length });")
@@ -269,13 +269,13 @@ with sync_playwright() as pw:
     check("by days apart each week's bar is this succession on top of what the plan already gives, its figure the total, with a key and no sentence under it", beds.get("weeks") and len(beds["weeks"]) == len(beds.get("truth", [])) and all(abs(w["run"] - t["run"]) < 1e-9 and abs(w["have"] - t["have"]) < 1e-9 and abs(w["total"] - (t["have"] + t["run"])) < 1e-9 and w["shown"] == js("return LRFUI.num(arg, 0);", t["have"] + t["run"]) for w, t in zip(beds["weeks"], beds["truth"])) and "this succession" in beds.get("key", "") and "already in the plan" in beds.get("key", "") and not beds.get("haveLine") and beds.get("avg") == "This succession adds about %s a week." % js("return LRFUI.num(arg, 0);", beds.get("run", 0)), [beds.get("weeks", [])[:3], beds.get("truth", [])[:3], beds.get("key"), beds.get("avg")])
     frost = js("""for (const c of S.candidates(eng, true).filter(c => SU.plans(eng, c) && c.frostTender)) for (const g of S.gardensFor(eng, c).filter(g => g.kind === 'bed' && g.garden.type === 'field')) {
         const r = S.planRun(eng, { cropId: c.id, by: 'beds', every: 10, datesFor: 'planting', from: year + '-08-15', to: year + '-09-30', gardenIds: [g.garden.id], then: S.gardensFor(eng, c).filter(x => x.kind === 'bed' && x.garden.id !== g.garden.id).map(x => x.garden.id) });
-        if (!r.error && r.sowings.some(x => x.frost)) return { crop: c.id, garden: g.garden.id, then: r.run.then, frost: r.sowings.filter(x => x.frost).map(x => x.n) }; } return null;""")
+        if (!r.error && r.sowings.some(x => x.frost)) return { crop: c.id, garden: g.garden.id, then: r.run.then, frost: r.sowings.filter(x => x.frost).map(x => x.n), sentences: new Set(r.sowings.filter(x => x.frost).map(x => LRFUI.plainDays(x.frost))).size }; } return null;""")
     check("the plan has a frost-tender crop a run into the fall places where the frost touches it", bool(frost), frost)
     if frost:
         js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); D.gardenId = arg.garden; D.then = arg.then; D.by = 'beds'; D.datesFor = 'planting'; D.every = 10; D.from = year + '-08-15'; D.to = year + '-09-30'; SU.render(); return 1;", frost); wait(2000)
         fr = js("return { marked: qa('succ-bar').filter(r => r.dataset.frost === 'true').map(r => +r.dataset.n).sort((a, b) => a - b), said: qa('succ-frost-said').length, count: txt('succ-frost-count') };") or {}
         frost["frost"] = sorted(frost["frost"])
-        check("a frost date stops no planting of a succession: each it touches is placed, marked “frost” on its line and said", fr.get("marked") == frost["frost"] and fr.get("said") == len(frost["frost"]) and "frost date" in fr.get("count", ""), [fr, frost])
+        check("a frost date stops no planting of a succession: each it touches is placed, marked “frost” on its line, and each sentence of the frost said once", fr.get("marked") == frost["frost"] and fr.get("said") == frost["sentences"] and "frost date" in fr.get("count", ""), [fr, frost])
 
     # ── a yield nobody has checked ──
     open_crop = js("const c = S.candidates(eng, false).find(c => SU.plans(eng, c) && (eng.harvestFor(c.id).open || {}).yield); return c ? c.id : null;")
@@ -311,8 +311,17 @@ with sync_playwright() as pw:
     if bb:
         js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", bb); wait(1500)
         page.select_option('[data-hook="succ-garden"]', bb["garden"]); wait(900)
+        # the runs at the left, the heading and the field say the same number of beds on every drawing (the rail was drawn a step behind)
+        agree = "const num = t => (t.match(/(\\d+) beds?, back to back/) || [])[1] || null; return [num((document.querySelector('[data-hook=\"succ-run\"][data-run=\"draft\"]') || {}).textContent || ''), num(txt('succ-title')), (q('succ-refill-beds') || {}).value || null];"
         page.locator('[data-hook="succ-plan-by"] [data-value="refill"]').click(); wait(1200)
+        said = [js(agree)]
+        page.locator('[data-hook="succ-dates-are-for"] [data-value="%s"]' % ("picking" if js("return D.datesFor;") == "planting" else "planting")).click(); wait(900)
+        said.append(js(agree))
         page.locator('[data-hook="succ-dates-are-for"] [data-value="planting"]').click(); wait(900)
+        said.append(js(agree))
+        check("back to back: the draft at the left, the heading and the beds field say the same number of beds as soon as it is chosen, and after a field changes", all(x and x[0] and x[0] == x[1] == x[2] for x in said), said)
+        fit = js("return qa('succ-choice').filter(b => b.closest('[data-hook=\"succ-plan-by\"]')).map(b => { const r = document.createRange(); r.selectNodeContents(b); return [b.textContent, r.getClientRects().length, b.scrollWidth <= b.clientWidth + 1]; });") or []
+        check("Plan by's three choices each stand on one line, inside the control", len(fit) == 3 and all(x[1] == 1 and x[2] for x in fit), fit)
         setv(page, '[data-hook="succ-from"]', "%s-04-20" % js("return year;")); setv(page, '[data-hook="succ-to"]', "%s-09-10" % js("return year;")); wait(900)
         page.screenshot(path=str(shots / "succ-back-to-back.png"), full_page=True)
         B2 = "const askB = () => ({ cropId: D.cropId, by: 'beds', reach: 'refill', beds: +D.beds, ...(D.even ? {} : { every: +D.gap }), datesFor: D.datesFor, from: D.from, to: D.to, gardenIds: [D.gardenId], bedIds: [], then: D.then.slice() }), rb = S.planRun(eng, askB());"
@@ -344,6 +353,40 @@ with sync_playwright() as pw:
               while (St.undo.length > u0) A.undo(); await new Promise(r => setTimeout(r, 1200)); return out; } } return null;""") or {}
         w0 = other.get("waited") or {}
         check("the plan's other plantings in a bed are drawn in its row, muted; a bed that waits for one says how long and for what", other.get("muted") and other["muted"][0][0] == "b2b-other" and abs(other["muted"][0][1] - 0.5) < 0.01 and w0.get("what") == other.get("name") and other.get("note") == "Waited %d days: %s" % (w0.get("days", -1), other.get("name")) and other.get("bars") == other.get("plantings"), other)
+        # a bed whose chain the season ends says why in the page's own days, never in ISO dates
+        season = js(B2 + """const a = { ...askB(), datesFor: 'picking', from: year + '-06-01', to: year + '-09-30' }, r = S.planRun(eng, a), l = r.error ? null : r.lanes.find(x => x.stop && !x.stop.end && /\\d{4}-\\d{2}-\\d{2}/.test(x.stop.why));
+          if (!l) return { none: r.error || r.lanes.map(x => x.stop && x.stop.why) };
+          const keep = { datesFor: D.datesFor, from: D.from, to: D.to }; Object.assign(D, { datesFor: 'picking', from: a.from, to: a.to }); SU.render(); await new Promise(res => setTimeout(res, 1500));
+          const row = qa('succ-row').find(x => x.dataset.bed === l.bed.id), note = row ? (row.querySelector('[data-hook="succ-bed-note"]') || {}).textContent || '' : '';
+          Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1500)); return { why: l.stop.why, note, plain: LRFUI.plainDays(l.stop.why) };""") or {}
+        check("back to back: a bed the season stops says why in the page's days, not in ISO dates", not season.get("none") and season.get("note") == season.get("plain") and not re.search(r"\d{4}-\d{2}-\d{2}", season.get("note", "0000-00-00")), season)
+        # the frost, picking past the last day asked, and fewer beds than asked, each said on the page in the page's days
+        said3 = js("""const keep = { cropId: D.cropId, datesFor: D.datesFor, from: D.from, to: D.to, beds: D.beds, bedsHand: D.bedsHand }, out = {}, pause = () => new Promise(res => setTimeout(res, 1500));
+          const show = async change => { Object.assign(D, change); SU.render(); await pause(); return S.planRun(St.engine, { cropId: D.cropId, by: 'beds', reach: 'refill', beds: +D.beds, datesFor: D.datesFor, from: D.from, to: D.to, gardenIds: [D.gardenId], bedIds: [], then: D.then.slice() }); };
+          const md = t => { const m = /([A-Z][a-z]{2}) (\\d{1,2})/.exec(t); return m ? LRFUI.MONTHS.indexOf(m[1]) * 100 + +m[2] : null; };
+          // a frost-tender crop late in the season: a planting with no harvest and plantings the frost touches
+          const c = S.candidates(eng, true).filter(c => c.frostTender && SU.plans(eng, c)).find(c => { const r = S.planRun(eng, { cropId: c.id, by: 'beds', reach: 'refill', beds: 2, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01', gardenIds: [D.gardenId], then: [] }); return !r.error && r.sowings.some(x => !(x.r.harvestDays > 0)) && r.sowings.some(x => x.frost); });
+          if (c) {
+            const r = await show({ cropId: c.id, beds: '2', bedsHand: true, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01' });
+            const titles = qa('succ-bar').map(b => b.title), spans = titles.map(t => /harvest ([A-Z][a-z]{2} \\d+) to ([A-Z][a-z]{2} \\d+)/.exec(t)).filter(Boolean);
+            const firsts = qa('succ-first').flatMap(col => [...col.children].map(x => x.firstChild ? x.firstChild.textContent : ''));
+            const order = r.lanes.flatMap(l => l.sowings);
+            out.frost = { titles, reversed: spans.filter(m => md(m[2]) < md(m[1])).length, none: titles.filter(t => /no harvest/.test(t)).length, want: order.filter(x => !(x.r.harvestDays > 0)).length,
+              firsts, firstsOk: firsts.length === order.length && order.every((x, i) => x.r.harvestDays > 0 ? firsts[i] === day(x.firstPick) : firsts[i] === 'No harvest'),
+              marks: qa('succ-frost').length, frosts: order.filter(x => x.frost).length, said: qa('succ-frost-said').map(x => x.textContent), sentences: [...new Set(order.filter(x => x.frost).map(x => LRFUI.plainDays(x.frost)))] };
+          }
+          Object.assign(D, { cropId: keep.cropId });
+          // picking past the last day asked: one bed, a stretch of three picking days
+          const o = await show({ beds: '1', bedsHand: true, datesFor: 'picking', from: year + '-06-01', to: year + '-06-03' });
+          out.over = { said: txt('succ-overshoot'), want: o.overshoot ? 'Picked to ' + day(o.overshoot.lastPick) + ', ' + o.overshoot.days + ' days past the last day asked.' : null };
+          // more beds than the garden has
+          const u = (await show({ beds: String(St.plan.beds.filter(b => b.gardenId === D.gardenId).length + 2), datesFor: 'planting', from: keep.from, to: keep.to })).unplaced[0];
+          out.short = { said: txt('succ-refill-short'), want: u ? 'Only ' + u.started + ' of ' + u.asked + ' beds had room by ' + day(u.to) + '.' + (u.room.length ? ' Room on ' + day(u.on) + ' in ' + u.room.map(g => g.garden.name + ' (' + g.beds + ' bed' + (g.beds === 1 ? '' : 's') + ')').join(', ') + '.' : '') : null, room: u ? u.room.length : 0 };
+          await show(keep); return out;""") or {}
+        fz = said3.get("frost") or {}
+        check("back to back: a planting with no harvest shows none, no harvest reads backwards, and what the frost touches is marked on its line and said once", fz and fz.get("want", 0) >= 1 and fz.get("none") == fz.get("want") and fz.get("reversed") == 0 and fz.get("firstsOk") and fz.get("marks") == fz.get("frosts") >= 1 and sorted(x.strip() for x in fz.get("said", [])) == sorted(fz.get("sentences", [])), fz)
+        check("back to back: picking past the last day asked is said, in days", said3.get("over", {}).get("want") and said3["over"]["said"] == said3["over"]["want"], said3.get("over"))
+        check("back to back: fewer beds than asked is one line with the last date and the day the room is for", said3.get("short", {}).get("want") and said3["short"]["room"] > 0 and said3["short"]["said"] == said3["short"]["want"] and "—" not in said3["short"]["said"], said3.get("short"))
         n_b2b = js(B2 + "return rb.sowings.length;")
         press("succ-see", 2000)
         gh = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody .tl-row[data-bed] .tl-ghost-bar').length, n: St.plan.plantings.length };") or {}

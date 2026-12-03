@@ -48,8 +48,7 @@ PAGE = [
  ("the amount typed does not reach the solver", SS, "...(by === 'amount' ? { want: +D.want, margin: +D.margin || 0 } : { every: +D.every }),", "...(by === 'amount' ? { want: 10, margin: +D.margin || 0 } : { every: +D.every }),"),
  ("what the plan already gives is not said", SS, "h('p.su-note', { dataset: { hook: 'succ-have' } }, have > 1e-9 ?", "h('p.su-note', { dataset: { hook: 'succ-have' } }, false ?"),
  ("what has no bed is not said", SS, "const list = result.unplaced.slice().sort((a, b) => a.n - b.n);", "const list = [];"),
- ("the frost is not said", SS, "for (const x of all.filter(x => x.frost).sort(", "for (const x of all.filter(x => false).sort("),
- ("Add adds without its run", SS, "if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`)) { render(); return; }", "if (!App.addPlantings(result.sowings.map(x => x.p), 'Add')) { render(); return; }"),
+  ("Add adds without its run", SS, "if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`)) { render(); return; }", "if (!App.addPlantings(result.sowings.map(x => x.p), 'Add')) { render(); return; }"),
  ("the answer has no Undo", SS, "can ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-undo' }", "false ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-undo' }"),
  ("the kept run's plantings are not links", SS, "title: 'Open this planting on the Timeline', onclick: open(x) }", "title: 'Open this planting on the Timeline', onclick: () => App.setView('timeline') }"),
  ("Remove run takes its plantings without being asked", SS, "const eng = App.state.engine, crop = eng.crop(run.cropId), all = UI_STATE.removeAll && n > 0;", "const eng = App.state.engine, crop = eng.crop(run.cropId), all = n > 0;"),
@@ -94,6 +93,13 @@ PAGE = [
  ("the plan's other plantings in a bed are drawn at full strength", "css/app.css", ".su-lane .tl-bar.su-other { opacity: 0.5; }", ".su-lane .tl-bar.su-other { opacity: 1; }"),
  ("the run's bars lose the edge of what is not added yet", "css/app.css", ".su-lane .tl-bar.su-new { outline: 1.5px dashed var(--flag);", ".su-lane .tl-bar.su-new { outline: none;"),
  ("a bed that waits does not say so", SS, "...mine.filter(x => x.waited).map(", "...mine.filter(x => false).map("),
+ ("Plan by's three choices break onto two lines in a card of three (Back to back)", "css/app.css", ".su-card .seg button { flex: 1 1 auto; padding-inline: var(--space-4); white-space: nowrap; }", ".su-card .seg button { }"),
+ ("the draft at the left says the number of beds from the drawing before (Back to back)", SS, "    if (UI_STATE.planning) settle(eng);\n", ""),
+ ("a bed the season stops says why in ISO dates (Back to back)", SS, "[UI.plainDays(lane.stop.why)]", "[lane.stop.why]"),
+ ("a planting with no harvest shows a first pick day (Back to back)", SS, "x.r.harvestDays > 0 ? day(x.firstPick) : 'No harvest'", "day(x.firstPick)"),
+ ("the frost is not said under the table (Back to back)", SS, "new Set(all.filter(x => x.frost).sort((a, b) => a.plant - b.plant).map(x => UI.plainDays(x.frost)))", "new Set([])"),
+ ("picking past the last day asked is not said (Back to back)", SS, "      if (o) said.push(h('p.su-said', { dataset: { hook: 'succ-overshoot' } }", "      if (false) said.push(h('p.su-said', { dataset: { hook: 'succ-overshoot' } }"),
+ ("fewer beds than asked reads its last date again as text (Back to back)", SS, "had room by ${day(u.to)}.", "had room by ${day(E.s2d(u.to))}."),
  ("a kept Back to back run's edit offers Every", SS, "      run.reach === 'refill' ? h('div.su-pair'", "      false ? h('div.su-pair'"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
