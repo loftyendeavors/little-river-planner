@@ -281,7 +281,7 @@ def run(pw):
         ok_x = (p["pl"] <= tol and p["pr"] <= tol) if p["pw"] >= p["mw"] - tol else (p["pl"] >= -tol and p["pr"] >= -tol)
         ok_y = (p["pt"] <= tol and p["pb"] <= tol) if p["ph"] >= p["mh"] - tol else (p["pt"] >= -tol and p["pb"] >= -tol)
         return ok_x and ok_y
-    fitted = js(PHOTO)
+    fitted = js(PHOTO); fit_z = js("return LRFMap.zoom();")
     g2 = js("""const v = $('mapView').getBoundingClientRect(); let p = null; for (let y = v.top + v.height * 0.4; y < v.bottom - 120 && !p; y += 17) for (let x = v.left + 40; x < v.left + v.width * 0.5 && !p; x += 17) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) p = { x: Math.round(x), y: Math.round(y) }; } return p;""")
     # dragged to the right: free until the photo's right edge meets the map's (smaller) or its left edge does (larger), then 400 px past
     slack = (fitted["pr"] if fitted["pw"] < fitted["mw"] - 1.5 else -fitted["pl"]) if fitted else 0
@@ -305,9 +305,10 @@ def run(pw):
     check("a drag past the photo's edge that is cancelled part way springs back too (Codex on #146)",
           bool(cancelled) and cancelled["out"]["pl"] > sprung["pl"] + 20 and covers(cancelled["after"]), cancelled)
     for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
-    wait(300); out = js(PHOTO)
-    check("zoomed out as far as the wheel goes: the whole photo, touching the map's edges on one axis, and no further",
-          covers(out) and out["pw"] <= out["mw"] + 1.5 and out["ph"] <= out["mh"] + 1.5 and (abs(out["pw"] - out["mw"]) <= 1.5 or abs(out["ph"] - out["mh"]) <= 1.5), out)
+    wait(300); out = js(PHOTO); out_z = js("return LRFMap.zoom();")
+    # the floor is the whole photo, or Fit farm's own view of every space where that is the further out (a wide, short window)
+    check("zoomed out as far as the wheel goes: the whole photo, touching the map's edges on one axis, or Fit farm's own view where that is further out, and no further",
+          covers(out) and out["pw"] <= out["mw"] + 1.5 and out["ph"] <= out["mh"] + 1.5 and (abs(out["pw"] - out["mw"]) <= 1.5 or abs(out["ph"] - out["mh"]) <= 1.5 or abs(out_z - fit_z) < 1e-6), [out, out_z, fit_z])
     # zoomed all the way out on the photo, the photo hidden: the view is held to the beds at once, not left tiny in blank paper (Codex on #146)
     page.click("#mapPhotoToggle"); wait(500)
     BARE = ("""const m = $('map').getBoundingClientRect(); let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;

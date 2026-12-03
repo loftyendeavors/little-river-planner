@@ -81,6 +81,7 @@ def run(page, width):
 
     def pick(bed):   # a click on a space opens its card
         page.keyboard.press('Escape')
+        page.wait_for_timeout(350)   # a card closed: the map glides back where a pick had moved it (240 ms, #146), then the next is aimed at
         box = page.locator(f'#mapBeds [data-bed="{bed}"] .bed-base').bounding_box()
         page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         page.wait_for_timeout(300)
