@@ -138,7 +138,7 @@ PAGE = [
  ("sowing row: the answer leaves out the year", "js/sowview.js", "(iso.slice(0, 4) !== String(App.planYear()) ? `, ${iso.slice(0, 4)}` : '');", "'';"),
  ("sowing row: the amount typed is not used", "js/sowview.js", "return t === '' ? l.estimate : Number.isFinite(n)", "return true ? l.estimate : Number.isFinite(n)"),
  ("sowing row: 0 typed records a sowing with no seed", "js/sowview.js", "Number.isFinite(n) && n > 0 && (l.stockUnit === 'g'", "Number.isFinite(n) && n >= 0 && (l.stockUnit === 'g'"),
- ("sowing row: a sowing with seed use on record is offered", "js/sowview.js", "|| s.prior > 0 || !(s.estimate > 0)) return null;", "|| !(s.estimate > 0)) return null;"),
+ ("sowing row: a sowing with seed use on record is offered", "js/sowview.js", "|| used || s.prior > 0 || !(s.estimate > 0)) return null;", "|| !(s.estimate > 0)) return null;"),
  ("sowing row: a planting not grown from seed is offered too", "js/sowview.js", "!(s.unit === 'seeds' || s.unit === 'g') || !E.validDate(s.planned) || used", "!(s.unit === 'seeds' || s.unit === 'g' || s.unit === 'bulbs' || s.unit === 'plants') || !E.validDate(s.planned) || used"),
  ("sowing row: grams are drawn as whole seeds", "js/sowview.js", "estimate: s.estimate, stockUnit: s.stockUnit, unit: s.unit };", "estimate: Math.round(s.estimate), stockUnit: s.stockUnit, unit: s.unit };"),
  ("sowing row: the card keeps the old sentence", "js/card.js", "h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, root.LRFPanels.LATER_SAID)", "h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.')"),
