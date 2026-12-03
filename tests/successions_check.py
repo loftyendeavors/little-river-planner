@@ -175,7 +175,7 @@ with sync_playwright() as pw:
       Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1500)); return out;""") or {}
     check("with its only planting left out, the draft still says so and Put them back brings it back", one == {"bars": 1, "left": 0, "said": "1 planting left out. Put them back", "back": True, "again": 1}, one)
     press("succ-see", 2000)
-    ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody .tl-row[data-bed] .tl-ghost-bar').length, n: St.plan.plantings.length };") or {}
+    ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}
     check("See them on the Timeline shows them there as ghosts, one a planting, and adds nothing", ghosts.get("view") == "timeline" and ghosts.get("ghosts") == before.get("rows") and ghosts.get("n") == before.get("n"), ghosts)
     page.screenshot(path=str(shots / "succ-ghosts.png"))
     page.click('[data-view-btn="succession"]'); wait(1500)
@@ -418,7 +418,7 @@ with sync_playwright() as pw:
         check("back to back: on the Timeline, the ghost of a planting the frost leaves nothing to pick says no harvest, and no harvest there ends before it starts", tl.get("want", 0) >= 1 and tl.get("none") == tl.get("want") and not tl.get("reversed"), tl)
         n_b2b = js(B2 + "return rb.sowings.length;")
         press("succ-see", 2000)
-        gh = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody .tl-row[data-bed] .tl-ghost-bar').length, n: St.plan.plantings.length };") or {}
+        gh = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}
         check("See them on the Timeline draws each planting of the table as a ghost in its bed's row, and adds nothing", gh.get("view") == "timeline" and gh.get("ghosts") == n_b2b and gh.get("n") == plan0.get("n"), [gh, n_b2b])
         page.click('[data-view-btn="succession"]'); wait(1500)
         u0 = js("return St.undo.length;")
