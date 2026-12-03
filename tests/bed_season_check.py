@@ -429,10 +429,11 @@ def run_surface(context, floating):
     # the row stays open behind another view: a Delete pressed there removes nothing (Codex on #152)
     page.evaluate("LRFApp.setView('seeds')")
     page.locator("body").press("Delete")
-    away = key() == before and record(sample["id"]) is not None
+    helper = page.evaluate("LRFCard.removeOpenRow()")   # the row's own helper, asked straight: no Remove drawn, nothing removed
+    away = key() == before and record(sample["id"]) is not None and helper is False
     page.evaluate("LRFApp.setView('map')")
     select_bed(sample["bed"])
-    verify("with the row open and another view on screen, Delete removes nothing", away and row.get_attribute("aria-expanded") == "true")
+    verify("with the row open and another view on screen, Delete removes nothing, nor does the row's own Remove asked straight", away and row.get_attribute("aria-expanded") == "true")
     # a day focused in the open row's date picker: Delete and Backspace are the picker's, and remove nothing (#152, the running review)
     picker = page.locator(item(sample["id"])).locator(hook("bed-planting-date"))
     picker.click()
