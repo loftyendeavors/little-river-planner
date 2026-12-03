@@ -102,6 +102,80 @@ if (roomy) {
 const room = S.benchRoom(eng);
 check('bench room is what the benches hold less the fullest day of each week', room.cap === eng.heatedTraySpaces() && room.weeks.length >= 52 && room.weeks.every(w => w.free >= 0 && near(w.free, Math.max(0, room.cap - w.most))) && room.least && room.weeks.every(w => w.free >= room.least.free));
 
+// ── Back to back (#148): a set of beds, each planted again the day it clears (planRun with reach 'refill') ──
+// The subject is found on the plan: a crop the plan grows, a field garden of three beds or more with nothing planted in it all year,
+// and a stretch in which every bed of it is planted twice at least. The cases of another crop holding a bed are made on a copy in memory.
+const b2b = (() => {
+  for (const c of S.candidates(eng, true)) for (const g of S.gardensFor(eng, c)) {
+    if (g.kind !== 'bed' || g.garden.type !== 'field' || g.spaces < 3 || g.planted || (eng.plan.beds || []).some(b => b.gardenId === g.garden.id && eng.plantingsIn(b.id).length)) continue;
+    const input = { id: 'run-b2b', cropId: c.id, by: 'beds', reach: 'refill', beds: g.spaces, datesFor: 'planting', from: `${year}-04-20`, to: `${year}-09-10`, gardenIds: [g.garden.id], then: [] };
+    const r = S.planRun(eng, input);
+    if (!r.error && r.started.beds === g.spaces && r.lanes.every(l => l.sowings.length >= 2) && r.hold.days < 100) return { c, g, input, r };
+  }
+  return null;
+})();
+check('back to back: the plan has a crop and an empty field garden where every bed is planted twice or more', !!b2b);
+if (b2b) {
+  const { input, r } = b2b, from = E.s2d(input.from), to = E.s2d(input.to);
+  const chained = res => res.lanes.every(l => l.sowings.every((x, i) => i === 0 || iso(x.plant) === iso(E.addDays(l.sowings[i - 1].through, 1 + (x.waited ? x.waited.days : 0)))) && l.sowings.every((x, i) => x.cycle === i + 1));
+  check('back to back: each bed is planted again the day after its last planting of the run stops holding it, turnover included', chained(r) && r.sowings.every(x => !x.waited && iso(x.through) === iso(eng.occupancyThrough(x.p, x.r))), r.lanes.map(l => l.sowings.map(x => [iso(x.plant), iso(x.through)])));
+  const v = verdict(eng, r.sowings.map(x => x.p)), kept = E.create({ ...eng.plan, plantings: [...eng.plan.plantings, ...r.sowings.map(x => x.p)] }, Lib);
+  const moved = eng.plan.plantings.filter(p => { const a = eng.calc(p), b = kept.calc(p); return !!a !== !!b || (a && (iso(a.field) !== iso(b.field) || iso(a.first) !== iso(b.first) || iso(a.last) !== iso(b.last) || iso(eng.occupancyThrough(p, a)) !== iso(kept.occupancyThrough(p, b)))); });
+  check('back to back: no two plantings share ground, the guard rails and the season take every one, and nothing already in the plan moves', v.ok && !moved.length && eng.plan.plantings.every(p => !p.run || p.run.id !== 'run-b2b'), { ok: v.ok, refused: v.refused, clashes: v.clashes, moved: moved.length });
+  check('back to back: spread evenly, the first plantings are the hold of a bed divided by the beds, rounded up, and the record keeps no spacing of its own', r.even && r.every === Math.max(1, Math.ceil(r.hold.days / input.beds)) && r.spread === r.every && !('every' in r.run) && r.run.reach === 'refill' && r.run.beds === input.beds
+    && r.hold.days === r.hold.grow + r.hold.pick + r.hold.turn && r.lanes.map(l => l.sowings[0]).every(x => E.dayDiff(x.plant, from) % r.every === 0) && new Set(r.lanes.map(l => iso(l.sowings[0].plant))).size === input.beds, { every: r.every, hold: r.hold, run: r.run });
+  // the rounding seen where it matters: fewer beds, the hold not a whole number of times each
+  const fewer = [2, 3, 4, 5].filter(n => n < input.beds).map(n => ({ n, x: S.planRun(eng, { ...input, beds: n }) }));
+  check('back to back: spread evenly rounds up where the hold does not divide by the beds', fewer.some(f => f.x.hold && f.x.hold.days % f.n) && fewer.every(f => !f.x.error && f.x.every === Math.ceil(f.x.hold.days / f.n)), fewer.map(f => [f.n, f.x.error || f.x.every, f.x.hold && f.x.hold.days]));
+  const own = S.planRun(eng, { ...input, every: r.every + 3 });
+  check('back to back: a spacing of the grower’s own is kept in the record and used for the first plantings', !own.error && !own.even && own.run.every === r.every + 3 && own.lanes.map(l => l.sowings[0]).every(x => E.dayDiff(x.plant, from) % (r.every + 3) === 0), own.error || own.run);
+  const order = r.sowings.every((x, i) => x.n === i + 1 && x.p.run.n === x.n && x.p.run.gap === r.every && x.p.run.id === 'run-b2b' && (i === 0 || r.sowings[i - 1].plant <= x.plant));
+  check('back to back: the plantings are numbered in order of planting day, each carrying the run and its spacing', order);
+  check('back to back: the chain ends at the last date: nothing is planted after it, and each bed stops where its next planting would be past it', r.sowings.every(x => x.plant <= to) && r.stops.length === input.beds && r.lanes.every(l => l.stop && l.stop.end && E.addDays(l.sowings[l.sowings.length - 1].through, 1) > to), r.stops.map(x => x.why));
+  // another crop in the second bed, a few days after its first planting clears: the bed waits for it and says so
+  const lane = r.lanes[1], gapFrom = E.addDays(lane.sowings[0].through, 4), other = S.candidates(eng, true).map(c => ({ c, p: { id: 'b2b-other', bedId: lane.bed.id, cropId: c.id, date: iso(gapFrom) } }))
+    .map(x => ({ ...x, f: eng.fit(x.p) })).find(x => x.f.ok && x.f.through !== Infinity && x.c.id !== b2b.c.id && E.addDays(x.f.through, 1) < E.s2d(b2b.input.to));
+  check('back to back: the made-up case has a short crop that fits the second bed between two of its plantings', !!other);
+  if (other) {
+    const busy = E.create({ ...eng.plan, plantings: [...eng.plan.plantings, other.p] }, Lib), name = other.c.name.toLowerCase();
+    const w = S.planRun(busy, input), l2 = w.lanes && w.lanes.find(l => l.bed.id === lane.bed.id), second = l2 && l2.sowings[1];
+    check('back to back: a bed another crop holds when it clears waits for it, the first day it is clear, and says how long and for what', !w.error && second && iso(second.plant) === iso(E.addDays(other.f.through, 1)) && second.waited && second.waited.days === E.dayDiff(second.plant, E.addDays(lane.sowings[0].through, 1)) && second.waited.what === name && chained(w) && verdict(busy, w.sowings.map(x => x.p)).ok,
+      second ? { plant: iso(second.plant), other: [iso(other.f.from), iso(other.f.through)], waited: second.waited } : { error: w.error, lane: l2 && l2.sowings.map(x => iso(x.plant)), stop: l2 && l2.stop, other: [other.c.name, iso(other.f.from), iso(other.f.through)] });
+    const early = S.planRun(busy, { ...input, to: iso(E.addDays(other.f.through, -1)) }), l3 = early.lanes && early.lanes.find(l => l.bed.id === lane.bed.id);
+    check('back to back: where what holds a bed does not clear by the last date, the bed stops, naming the crop and its day', !early.error && l3 && l3.sowings.length === 1 && l3.stop && !l3.stop.end && l3.stop.why === `Stops for ${name}, ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][other.f.from.getMonth()]} ${other.f.from.getDate()}`, l3 && l3.stop);
+  }
+  // fewer beds than asked had room: said once, never a line a date
+  const many = S.planRun(eng, { ...input, beds: input.beds + 2 });
+  check('back to back: fewer beds started than asked is said in one entry, with the beds that were started', !many.error && many.started.beds === input.beds && many.unplaced.length === 1 && many.unplaced[0].started === input.beds && many.unplaced[0].asked === input.beds + 2 && Array.isArray(many.unplaced[0].room), many.error || many.unplaced);
+  // the frost-tender crops of the plan in the same garden, into the fall: what the frost does to a run laid back to back
+  const tender = S.candidates(eng, true).filter(c => c.frostTender).map(c => ({ c,
+    pick: S.planRun(eng, { ...input, id: 'run-b2b-fall', cropId: c.id, beds: 3, datesFor: 'picking', from: `${year}-09-01`, to: `${year}-10-01` }),
+    plant: S.planRun(eng, { ...input, id: 'run-b2b-fall', cropId: c.id, beds: 1, datesFor: 'planting', from: `${year}-06-01`, to: `${year}-10-15` }) }));
+  const read = tender.filter(t => !t.pick.error && t.pick.sowings.length && t.pick.sowings[0].bed.id === t.pick.lanes[0].bed.id);
+  check('back to back, dates for picking: a bed is held for the days of the planting proposed, dated back from its picking day, and spread evenly is worked from those', read.some(t => t.pick.sowings.some(x => x.frost)) && read.every(t => { const x = t.pick.sowings[0]; return t.pick.hold.days === E.dayDiff(x.through, x.plant) + 1 && t.pick.every === Math.max(1, Math.ceil(t.pick.hold.days / 3)); }),
+    read.map(t => [t.c.id, t.pick.hold.days, t.pick.every, iso(t.pick.sowings[0].plant), E.dayDiff(t.pick.sowings[0].through, t.pick.sowings[0].plant) + 1]));
+  const cut = tender.filter(t => !t.plant.error);
+  check('back to back: a replanting the frost would leave nothing to pick is not placed; the bed stops, saying the frost’s day', cut.every(t => t.plant.sowings.every(x => x.cycle === 1 || x.r.harvestDays > 0)) && cut.some(t => t.plant.stops.some(x => /^Stops: frost [A-Z][a-z]{2} \d{1,2}, before a first picking$/.test(x.why))),
+    cut.map(t => [t.c.id, t.plant.sowings.map(x => [x.cycle, x.r.harvestDays]), t.plant.stops.map(x => x.why)]));
+  // what the solver refuses
+  const refusals = [S.planRun(eng, { ...input, by: 'amount', want: 10 }), S.planRun(eng, { ...input, beds: 0 }), S.planRun(eng, { ...input, beds: 2.5 }), S.planRun(eng, { ...input, reach: 'bogus' }), S.planRun(eng, { ...input, kind: 'tower' })];
+  check('back to back: an amount a week, a count of beds that is not whole, an unknown way of laying and a tower are each refused in a sentence', refusals.every(x => typeof x.error === 'string' && /\.$/.test(x.error) && !x.sowings), refusals.map(x => x.error));
+}
+// a spacing run gives what it gave before this build, figure for figure (the scripts of the build before, when given)
+const oldDir = process.argv[4];
+if (oldDir && fs.existsSync(path.join(oldDir, 'succession.js'))) {
+  const OE = require(path.join(oldDir, 'engine.js')), OS = require(path.join(oldDir, 'succession.js')), OL = require(path.join(oldDir, 'library.js')), oeng = OE.create(core, OL);
+  const brief = res => res.error ? { error: res.error } : { run: res.run, every: res.every, sowings: res.sowings.map(x => [x.n, x.bed.id, iso(x.sow), iso(x.plant), iso(x.firstPick), iso(x.lastPick), x.units, x.frost, x.p.run]), unplaced: res.unplaced.map(u => [u.n, iso(u.target), u.why, (u.room || []).map(g => [g.garden.id, g.beds])]),
+    weeks: res.weeks.map(w => [w.key, w.days, w.have, w.run, w.wanted, w.short]), totals: res.totals, overshoot: res.overshoot && [res.overshoot.days, iso(res.overshoot.lastPick)] };
+  const asked = [];
+  for (const c of S.candidates(eng, true).slice(0, 12)) for (const g of S.gardensFor(eng, c).filter(x => x.kind === 'bed').slice(0, 2)) {
+    asked.push({ id: 'run-same', cropId: c.id, by: 'beds', every: 10, datesFor: 'planting', from: `${year}-05-01`, to: `${year}-08-01`, gardenIds: [g.garden.id], then: [] });
+    if (!(eng.harvestFor(c.id).open || {}).yield) asked.push({ id: 'run-same', cropId: c.id, by: 'amount', want: 20, datesFor: 'picking', from: `${year}-07-01`, to: `${year}-08-15`, gardenIds: [g.garden.id], then: [] });
+  }
+  const differ = asked.filter(a => JSON.stringify(brief(S.planRun(eng, a))) !== JSON.stringify(brief(OS.planRun(oeng, a))));
+  check('a run by days apart or by a weekly amount gives what it gave before this build, figure for figure', asked.length >= 12 && !differ.length, { asked: asked.length, differ: differ.slice(0, 3) });
+}
+
 console.log(results.join('\n'));
 console.log(JSON.stringify({ passed: results.length - fail.length, of: results.length, failed: fail, openings: open.length, withFits, fits: fitCount }));
 process.exit(fail.length ? 1 : 0);

@@ -39,7 +39,7 @@
       const cropArmed = armed && armed.cropId === c.id && !armed.varietyId;
       // One line per crop. How it is grown shows on hover and when the crop is opened.
       const row = h('div.lib-crop' + (open ? '.open' : ''),
-        h('div.lib-row' + (cropArmed ? '.armed' : ''), { dataset: { crop: c.id }, role: 'button', tabindex: 0, title: `${c.name} · ${cropMeta(c)}${c.inRow && c.rowSp ? ` · ${num(c.inRow, 1)} in apart in rows ${num(c.rowSp, 1)} in apart` : ''}\nDrag onto a bed, or click and then click beds.` },
+        h('div.lib-row' + (cropArmed ? '.armed' : ''), { dataset: { crop: c.id }, role: 'button', tabindex: 0, title: `${c.name} · ${cropMeta(c)}${c.inRow && c.rowSp ? ` · ${num(c.inRow, 1)} in apart in rows ${num(c.rowSp, 1)} in apart` : ''}\nDrag onto a bed, or click it and then a bed.` },
           root.LRFThumbs.el({ cropId: c.id, color, label: c.name, size: 24, cls: 'key' }),
           h('b.lib-name', c.name),
           n ? h('span.lib-count', { title: `${n} planting${n === 1 ? '' : 's'} in this plan` }, n) : null,
@@ -58,8 +58,24 @@
     }
     if (!shown) host.append(h('p.empty', q ? `No crop or variety matches “${lib.query}”.` : 'No crops yet.'));
     // While a crop is carried, Done at the foot puts it down (L3); Esc still does
-    $('libHint').textContent = App.state.armed ? (App.state.view === 'timeline' ? 'Click where it fits, or on any row at a date.' : 'Click beds to plant.') : 'Drag a crop onto a bed. Or click it, then click beds.';
+    $('libHint').textContent = App.state.armed ? (App.state.view === 'timeline' ? 'Click where it fits, or on any row at a date.' : 'Click a bed to plant it. Shift-click to plant more.') : 'Drag a crop onto a bed. Or click it, then a bed.';
     $('libDone').hidden = !App.state.armed;
+  }
+  /**
+   * On the Map, a crop carried from the library is named at the foot of the map, where the pointer is, with Done: until it is
+   * planted or put down a click on a bed plants it instead of picking the bed, and the pointer is a cross (the grower, Dec 3).
+   * It stands above the mixing pill when a bed is being mixed as well.
+   */
+  let handPill = null;
+  function drawHand() {
+    const carried = App.state.ready && App.state.armed, on = !!carried && App.state.view === 'map' && !document.body.dataset.layout && !!$('mapView');
+    if (!handPill) { if (!on) return; handPill = h('div.le-pill.hand-pill', { id: 'handPill', dataset: { hook: 'hand-pill' } }); $('mapView').append(handPill); }
+    handPill.hidden = !on;
+    if (!on) return;
+    const m = App.mixing && App.mixing();   // read from the plan, not from the mixing pill, which may be drawn after this
+    handPill.classList.toggle('over', !!(m && App.state.engine.bedOf(m.bedId)));
+    clear(handPill).append(h('b', 'Planting'), h('span', `${App.cropLabel(carried)} · click a bed · Shift-click to plant more`),
+      h('button.btn.primary', { type: 'button', dataset: { hook: 'hand-done' }, title: 'Put it down: a click picks a bed again (Esc)', onclick: () => App.arm(null) }, 'Done'));
   }
   /** Turn the library's switch: 'mine', 'all', or 'wait' (To place). */
   function setScope(scope) {
@@ -113,6 +129,7 @@
     App.on('plan', renderLibrary);
     App.on('armed', renderLibrary);
     App.on('view', () => { if (App.state.armed) renderLibrary(); });
+    for (const kind of ['armed', 'view', 'mixing', 'plan']) App.on(kind, drawHand);
   }
 
   // ═════════════════════════════ inspector ═════════════════════════════

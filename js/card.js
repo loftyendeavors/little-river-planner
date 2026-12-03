@@ -22,7 +22,8 @@
   // an answer that asks for a decision (more than one button) stands on the card at least as long as the page's toast would hold it
   const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);
   const NARROW = root.matchMedia('(max-width: 700px)');
-  const DOCKED = root.matchMedia('(min-width: 1200px)');   // the style sheet's docked card (css/app.css, "The card, part 1")
+  const DOCKED = root.matchMedia('(min-width: 1200px)');   // the style sheet's docked card, on the Timeline only (css/app.css, "The card, part 1")
+  const docked = () => DOCKED.matches && App.state.view === 'timeline';   // on the Map the card floats over a map that never changes size
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   let on = false;
@@ -455,7 +456,7 @@
 
   /** A line of detail that breaks only between its parts, never inside a date or a range. */
   const parts = text => String(text).split(' · ').flatMap((s, i) => i ? [' · ', h('span.dpart', s)] : [h('span.dpart', s)]);
-  function bedPlantingFields(p, r, redraw, readOnly) {
+  function bedPlantingFields(p, r, redraw, readOnly, stood) {
     const e = eng(), Ed = root.LRFPanels.edit, varieties = e.varietiesOf(p.cropId), v = e.variety(p.varietyId), sow = App.sowingOf(p);
     const set = ed => { if (!ed || !App.updatePlanting(p.id, ...ed)) redraw(); };
     const label = r.c.method === 'TP' ? 'Transplant date' : sow && sow.kind === 'field' && sow.done ? 'Planned sowing date' : 'Sowing date';
@@ -466,9 +467,45 @@
       onchange: ev => set(Ed.variety(ev.target.value)) }, h('option', { value: '' }, 'No variety chosen'));
     if (v && !varieties.includes(v)) variety.append(h('option', { value: v.id, selected: true }, `${v.name} (retired)`));
     for (const item of varieties) variety.append(h('option', { value: item.id, selected: item.id === p.varietyId }, item.name));
+    // what the row's head cannot hold: when it holds the bed (its head says when it is picked), and how it stands on the map's date
+    const from = e.occupancyFrom(p, r), through = e.occupancyThrough(p, r);
+    const held = through === Infinity ? `From ${day(from)}, standing` : E.validDate(through) ? span(from, through) : `From ${day(from)}`;
     return h('div.bed-planting-fields',
+      h('dl.bed-planting-said', { dataset: { hook: 'bed-planting-said' } },
+        h('dt', 'In the bed'), h('dd', { dataset: { hook: 'bed-planting-held' } }, held),
+        h('dt', `On ${day(App.state.date)}`), h('dd', stood)),
       h('div.card-boxes', h('label.card-box', h('span', label), date), h('label.card-box', h('span', 'Variety'), variety), standCardBox(p, r, redraw, readOnly)),
-      h('button.link', { type: 'button', dataset: { hook: 'bed-planting-full' }, onclick: () => App.select({ type: 'planting', id: p.id, fromBedSeason: true }) }, 'Planting details'));
+      h('div.bed-planting-acts',
+        h('button.btn.small', { type: 'button', dataset: { hook: 'bed-planting-full' }, onclick: () => App.select({ type: 'planting', id: p.id, fromBedSeason: true }) },
+          'Planting details', h('span', { 'aria-hidden': 'true' }, ' ›')),
+        readOnly ? null : h('button.btn.quiet.small.bed-planting-remove', { type: 'button', dataset: { hook: 'bed-planting-remove', planting: p.id },
+          'aria-haspopup': recordedWork(p) ? 'menu' : null, title: recordedWork(p) ? 'Its work is recorded: choose whether it failed or goes' : 'Remove this planting. Undo brings it back.',
+          onclick: ev => removeRow(p, ev.currentTarget) }, BIN(), recordedWork(p) ? 'Remove…' : 'Remove')));
+  }
+
+  /** A planting whose sowing, planting out or other step is recorded (or a stand already established): removing it would take
+   *  that record with it, so its Remove asks first (the rails' own reading of "recorded"). */
+  const recordedWork = p => root.LRFRails.fixed(eng(), { p }) === 'recorded';
+  const BIN = () => UI.s('svg', { viewBox: '0 0 16 16', width: 15, height: 15, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'aria-hidden': 'true' },
+    UI.s('path', { d: 'M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4' }));
+  /** Remove from a bed's open row: in one step with Undo; one with recorded work asks first, offering Mark as failed (which keeps
+   *  its record and frees the bed) before Remove anyway. */
+  function removeRow(p, anchor) {
+    if (!recordedWork(p)) { App.removePlantings([p.id]); return; }
+    const e = eng(), r = e.calc(p), canFail = !!r && !e.isPool(r.b) && !(p.failed && p.failed.on) && !!App.failedRange(p);
+    openMenu({ title: `Remove ${App.cropLabel(p)}?`, sub: 'Its work is recorded. Removing it takes that record with it; seed already used stays off stock.',
+      items: [
+        canFail ? ['fail', 'Mark as failed…', () => markFailed(p, anchor)] : null,
+        ['remove', 'Remove anyway', () => App.removePlantings([p.id]), null, 'bad']].filter(Boolean) }, anchor);
+  }
+  /** The open row's planting, for the Delete key (js/main.js): only through that row's active Remove, so
+   *  a key pressed during the card's exit or in a view or window without Remove leaves the plan alone. */
+  function removeOpenRow() {
+    const id = openRow(), p = id && eng().planting(id);
+    const btn = p && [...document.querySelectorAll('.bed-planting-remove')].find(b => b.dataset.planting === p.id && b.getClientRects().length > 0 && !b.closest('[hidden], [inert]'));
+    if (!btn) return false;
+    removeRow(p, btn);
+    return true;
   }
 
   // ── the year a cane stand was planted (E2c part 2): the panel's own box (LRFPanels.standBox), as a box of the row ──
@@ -504,9 +541,12 @@
       } },
       root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: e.cropColor(r.c), label: r.c.vname || r.c.name, size: 40 }),
       h('span.bed-planting-copy', h('span.row-name', r.c.vname ? `${r.c.name} · ${r.c.vname}` : r.c.name), h('span.row-detail', parts(`${day(r.field)} · pick ${pickedSaid(p, r)}${part}`))),
-      h('span.bed-planting-tail', word ? h('span.row-word', { dataset: { hook: 'bed-planting-status', state } }, word) : null,
+      // open, the row's word moves down into it, beside the day it is said for, and the head keeps its line
+      h('span.bed-planting-tail', word && !expanded ? h('span.row-word', { dataset: { hook: 'bed-planting-status', state } }, word) : null,
         h('span.bed-planting-chevron', { 'aria-hidden': 'true' }, '›')));
-    return h('div.bed-planting', { dataset: { state } }, trigger, expanded ? bedPlantingFields(p, r, redraw, readOnly) : null);
+    const from = e.occupancyFrom(p, r);
+    const stood = word ? h('span.row-word', { dataset: { hook: 'bed-planting-status', state } }, word) : h('span', { dataset: { hook: 'bed-planting-status', state: date < from ? 'ahead' : 'out' } }, date < from ? 'Not in yet' : 'Out of the bed');
+    return h('div.bed-planting', { dataset: { state, hook: 'bed-planting-item', planting: p.id } }, trigger, expanded ? bedPlantingFields(p, r, redraw, readOnly, stood) : null);
   }
 
   function bedOpeningCard(bed, item, date) {
@@ -802,11 +842,16 @@
     const stage = card.parentElement, view = document.getElementById(App.state.view === 'map' ? 'mapView' : 'timelineView');
     const tools = view && view.querySelector(App.state.view === 'map' ? '.map-tools' : '.tl-tools');
     if (!stage || !view) return;
-    if (DOCKED.matches) { card.style.top = ''; card.style.maxHeight = ''; return; }   // docked beside the view: the style sheet places it
+    if (docked()) { card.style.top = ''; card.style.maxHeight = ''; return; }   // docked beside the Timeline: the style sheet places it
+    // floating: under the view's tools (on the Map, under "Colour by" too), and on the Map above its key, so nothing of either is under it
     const s = stage.getBoundingClientRect(), v = view.getBoundingClientRect(), t = tools ? tools.getBoundingClientRect() : v;
-    const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);
+    const lens = App.state.view === 'map' ? view.querySelector('.map-lens') : null, l = lens ? lens.getBoundingClientRect() : null;
+    // what stands at the map's foot: its key, or while the layout is edited the bar with Done (the key is hidden then)
+    const feet = App.state.view === 'map' ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height) : [];
+    const top = Math.round(Math.max(v.top, t.bottom, l && l.height ? l.bottom : 0) - s.top + 8);
+    const foot = feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
     card.style.top = top + 'px';
-    card.style.maxHeight = Math.max(160, Math.round(v.bottom - s.top - top - 12)) + 'px';
+    card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
   }
   /** What the card is made of for what it holds: null where there is nothing to show (an opening or a waiting planting gone). */
   function partsOf(what) {
@@ -822,20 +867,20 @@
     const standingNow = sync(), Edit = root.LRFMapEdit, layout = standingNow && Edit && Edit.on();
     const what = !standingNow ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
     homeLayout(what && what.kind);
-    if (layout) { if (!what) { if (card) { card.remove(); card = null; } shown = ''; closePops(); return; } }
+    if (layout) { if (!what) { if (card) { leave(card); card = null; } shown = ''; closePops(); return; } }
     if (what && what.kind === 'layout') {
       // Edit layout's own panel, moved into the card once and left there while it changes, so the box being typed in keeps the keyboard
       const stage = document.querySelector('.stage'), panel = layoutPanel();
-      if (!card) { card = watchActs(h('aside.card.float.lrf-card', { role: 'dialog', 'aria-label': 'Details', dataset: { hook: 'card' } })); stage.append(card); }
+      if (!card) card = freshCard(stage);
       card.dataset.kind = 'layout';
       if (card.firstChild !== panel || card.childNodes.length !== 1) { clear(card); card.append(panel); }
       place(); shown = 'layout';
       return;
     }
     const parts = what ? partsOf(what) : null;
-    if (!parts) { if (card) { card.remove(); card = null; } shown = ''; closePops(); return; }
+    if (!parts) { if (card) { leave(card); card = null; } shown = ''; closePops(); return; }
     const stage = document.querySelector('.stage');
-    if (!card) { card = watchActs(h('aside.card.float.lrf-card', { role: 'dialog', 'aria-label': 'Details', dataset: { hook: 'card' } })); stage.append(card); }
+    if (!card) card = freshCard(stage);
     const controls = () => [...card.querySelectorAll('button, input, select')];
     const keep = card.scrollTop, focus = document.activeElement && card.contains(document.activeElement) ? controls().indexOf(document.activeElement) : -1;
     const restore = keepBedFocus(card);
@@ -843,11 +888,11 @@
     card.dataset.kind = what.kind;
     add(card, parts);
     place();
-    // docked, the map is narrower by the card's width: a space just picked, a bench or a tower as much as a bed, is moved clear of it
-    // as the card first comes or turns to it, and as the Map is come back to with the card open (Codex on #85); a bed picked on the
-    // map asks the same itself (openBedFromMap)
+    // over the map, a space just picked, a bench or a tower as much as a bed, is moved clear of the card as the card first comes or
+    // turns to it, and as the Map is come back to with the card open (Codex on #85); a bed picked on the map asks the same itself
+    // (openBedFromMap). The map moves only when the card would hide the space (js/map.js, reveal)
     const key = App.state.view + ' ' + keyOf(App.state.sel);
-    if (DOCKED.matches && key !== shown) revealPicked();
+    if (key !== shown) revealPicked();
     card.scrollTop = key === shown ? keep : 0;   // another pick opens at its head
     shown = key;
     fillSaid();
@@ -855,14 +900,37 @@
     else if (focus >= 0) { const again = controls()[focus]; if (again) again.focus({ preventScroll: true }); }   // the box that was in use keeps the keyboard
   }
   /** The space picked, or the space of the planting picked, moved clear of the card in the next frame, once however often it is
-   *  asked in this one: docked by a wider window, a pick the docked card comes for, a bed opened from the map (Codex on #85). */
+   *  asked in this one: a window made larger or smaller, a pick the card comes for, a bed opened from the map (Codex on #85). */
   function revealPicked() {
     if (revealing) return;
     revealing = requestAnimationFrame(() => {
       revealing = 0;
       const sel = App.state.sel, p = sel && sel.type === 'planting' ? eng().planting(sel.id) : null, id = sel && sel.type === 'bed' ? sel.id : p && p.bedId;
-      if (id && card && App.state.view === 'map') root.LRFMap.revealBed(id, card.getBoundingClientRect());
+      if (id && card && App.state.view === 'map') root.LRFMap.revealBed(id, p && p.id);
     });
+  }
+
+  /** The card, made when something is picked. One still on its way out is taken back instead, so a pick made while the last one
+   *  leaves never puts two cards in the page. */
+  function freshCard(stage) {
+    const old = stage.querySelector(':scope > .lrf-card.leaving');
+    if (old) {
+      clearTimeout(old.lrfGone); old.removeEventListener('animationend', old.lrfEnd);
+      old.classList.remove('leaving'); old.inert = false; old.dataset.hook = 'card';
+      return old;
+    }
+    const made = watchActs(h('aside.card.float.lrf-card', { role: 'dialog', 'aria-label': 'Details', dataset: { hook: 'card' } }));
+    stage.append(made);
+    return made;
+  }
+  /** The card goes as it came: the same short slide, then out of the page. On its way it is inert and has no hook, so no press,
+   *  key or check reaches it. With reduced motion it goes at once. */
+  function leave(el) {
+    if (root.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.remove(); return; }
+    el.inert = true; el.classList.add('leaving'); delete el.dataset.hook;
+    el.lrfEnd = e => { if (e.target === el) el.remove(); };
+    el.addEventListener('animationend', el.lrfEnd);
+    el.lrfGone = setTimeout(() => el.remove(), 400);   // a page in the background runs no animation: it goes all the same
   }
 
   // ── the menu: the card's "⋯", and a right-click on a bed or a planting ──
@@ -1081,15 +1149,15 @@
     document.addEventListener('pointerdown', () => { if (hint || hintBar) hideHint(); });
     document.addEventListener('wheel', () => { if (hint || hintBar) hideHint(); }, { passive: true });
     NARROW.addEventListener('change', () => { draw(); root.LRFPanels.redraw(); });
-    // docked or floating: placed again, not drawn again, so a box being typed in keeps what is typed (Codex on #85); the view makes room
-    // or takes it back, and docked, a space it would hide is moved clear (Codex on #85)
-    DOCKED.addEventListener('change', () => { place(); if (DOCKED.matches) revealPicked(); });
+    // docked or floating: placed again, not drawn again, so a box being typed in keeps what is typed (Codex on #85); the Timeline makes
+    // room or takes it back, and on the Map a space the card would hide is moved clear (Codex on #85)
+    DOCKED.addEventListener('change', () => { place(); revealPicked(); });
     root.addEventListener('resize', () => { if (card) place(); closePops(); });
     // Edit layout opened, changed and closed: it asks the card to draw again itself (LRFCard.layout, from js/mapedit.js)
     draw();
   }
 
-  root.LRFCard = { init, tick, on: () => on, docked: () => !!card && DOCKED.matches, turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, menu: (spec, anchor) => openMenu(spec, anchor),
+  root.LRFCard = { init, tick, on: () => on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
     walk, walking: () => walking, ringed, keyFigure, layout: layoutChanged };
   init();
 })(window);

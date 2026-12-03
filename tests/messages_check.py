@@ -131,7 +131,7 @@ def run(pw):
       A.setView('map'); await sleep(300);
       hook('lib-done').click(); await sleep(250);
       return { before, armed, onTl, after: { armed: S.armed, done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent } };""")
-    check("with no crop carried the library's foot says “Drag a crop onto a bed. Or click it, then click beds.”, with no Done", lib["before"]["done"] is False and lib["before"]["hint"] == "Drag a crop onto a bed. Or click it, then click beds.", lib)
+    check("with no crop carried the library's foot says “Drag a crop onto a bed. Or click it, then a bed.”, with no Done", lib["before"]["done"] is False and lib["before"]["hint"] == "Drag a crop onto a bed. Or click it, then a bed.", lib)
     check("while a crop is carried, Done stands at the foot of the library, on the Map and on the Timeline", lib["armed"]["done"] is True and lib["armed"]["text"] == "Done" and lib["onTl"]["done"] is True and "Esc" not in lib["armed"]["hint"], lib)
     check("Done puts the crop down, and goes", lib["after"]["armed"] is None and lib["after"]["done"] is False and lib["after"]["hint"] == lib["before"]["hint"], lib)
 
@@ -149,9 +149,11 @@ def run(pw):
         check("the plan has a planting standing in part of a bed on the map, for the check to drag its end (%s)" % where, bool(rs), rs)
         if not rs: return
         page.mouse.move(rs["x"], rs["y"])
-        for _ in range(7): page.mouse.wheel(0, -300); wait(70)
+        # close enough to drag an end, not so close that both ends run off the map: a pick moves no planting that fills the map (Dec 3)
+        for _ in range(4): page.mouse.wheel(0, -300); wait(70)
         wait(400)
-        grip = js("""A.select({ type: 'planting', id: arg.id }); await sleep(600); const g = hooks('planting-end').find(x => x.getAttribute('data-handle') === 'end') || hooks('planting-end')[0];
+        grip = js("""A.select({ type: 'planting', id: arg.id }); await sleep(600); const mr = document.getElementById('map').getBoundingClientRect(), inView = x => { const r = x.getBoundingClientRect(); return r.top > mr.top + 40 && r.bottom < mr.bottom - 80 && r.left > mr.left && r.right < mr.right; };
+          const g = hooks('planting-end').filter(inView).find(x => x.getAttribute('data-handle') === 'end') || hooks('planting-end').filter(inView)[0];
           const fill = document.querySelector('#mapBeds [data-planting="' + CSS.escape(arg.id) + '"]');
           if (!g || !fill) return null; const b = g.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), h: fill.getBoundingClientRect().height, edge: g.getAttribute('data-handle'), card: drawn(hook('card')) };""", rs)
         check("a planting picked on the map, drawn large enough, has its ends to drag (%s)" % where, bool(grip) and grip["card"] == (where == "card"), grip)
@@ -315,7 +317,7 @@ def run(pw):
       const chips = hooks('legend-chip'), shown = chips.filter(x => !x.hidden), more = hook('legend-more'), tops = [...new Set(shown.map(x => x.offsetTop))].sort((a, b) => a - b);
       const svg = document.getElementById('map').getBoundingClientRect(), view = document.getElementById('mapView').getBoundingClientRect();
       return { n: chips.length, shown: shown.length, lines: tops.length, first: shown.filter(x => x.offsetTop === tops[0]).length, more: more.textContent, hidden: chips.length - shown.length,
-        still: Math.abs(svg.height - view.height) < 1.5 && Math.abs(svg.top - view.top) < 1.5, docked: !!(window.LRFCard && LRFCard.docked && LRFCard.docked()) };"""
+        still: Math.abs(svg.height - view.height) < 1.5 && Math.abs(svg.top - view.top) < 1.5, card: drawn(hook('card')) };"""
     keys = {}
     for w in (3440, 1480, 800):
         page.set_viewport_size({"width": w, "height": 960}); wait(600); keys[w] = js(KEY)
@@ -341,7 +343,7 @@ def run(pw):
     page.evaluate("try { localStorage.removeItem('lrf.tryCard'); } catch (_) {}")
     ok_lines = lambda k: k["lines"] <= 2 and (k["hidden"] == 0 or k["lines"] == 2) and k["more"] == ("+%d" % k["hidden"] if k["hidden"] else "Key")
     check("at 1480 the key's groups stand on two lines rather than hide: more show than one line holds, and “+n” counts only what two lines cannot", ok_lines(keys[1480]) and keys[1480]["lines"] == 2 and keys[1480]["shown"] > keys[1480]["first"], keys)
-    check("at 1707 with a bed's card docked beside the map, the same: two lines before any group waits behind “+n”", keys["docked"]["docked"] and ok_lines(keys["docked"]) and (keys["docked"]["hidden"] == 0 or keys["docked"]["shown"] > keys["docked"]["first"]), keys)
+    check("at 1707 with a bed's card open over the map, the same: two lines before any group waits behind “+n”", keys["docked"]["card"] and ok_lines(keys["docked"]) and (keys["docked"]["hidden"] == 0 or keys["docked"]["shown"] > keys["docked"]["first"]), keys)
     check("on a wide window every group shows on one line, and on a narrow one what two lines cannot hold waits behind “+n”", keys[3440]["lines"] == 1 and keys[3440]["hidden"] == 0 and keys[3440]["more"] == "Key" and ok_lines(keys[800]) and keys[800]["hidden"] >= 1, keys)
     check("the key stands over the map: a second line takes nothing from the map's own size", all(k["still"] for k in keys.values()), keys)
     check("a map moved by hand holds still while its key goes from two lines to fewer", bool(lines2) and held1["lines"] == 2 and lines2["frame"] == held1["frame"], {"two": held1, "fewer": lines2})

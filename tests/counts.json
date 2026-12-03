@@ -93,7 +93,7 @@
 
   "store": 31,
 
-  "succession": 20,
+  "succession": 36,
 
   "swap, backup": 32,
 
@@ -185,7 +185,7 @@
 
   "ask": 33,
 
-  "bed-season": 79,
+  "bed-season": 105,
 
   "bedpanel": 59,
 
@@ -223,7 +223,7 @@
 
   "succession-spaces": 33,
 
-  "successions": 53,
+  "successions": 72,
 
   "typed-dates": 16,
 
@@ -261,6 +261,8 @@
 
   "forecast": 61,
 
+  "hand": 14,
+
   "messages": 56,
 
   "n1": 71,
@@ -281,7 +283,7 @@
 
   "today-first": 143,
 
-  "trycard": 120,
+  "trycard": 146,
 
   "year-edge": 23
 
@@ -363,7 +365,7 @@
 
   "succession-spaces-site": 33,
 
-  "successions-site": 53,
+  "successions-site": 72,
 
   "sync-site": 92,
 
@@ -405,9 +407,9 @@
 
   "step5b-site @1480": 63,
 
-  "successions-site": 53,
+  "successions-site": 72,
 
-  "trycard-site": 120
+  "trycard-site": 146
 
  },
  "site5": {
@@ -428,18 +430,18 @@
 
   "step5b-site dark": 63,
 
-  "successions-site @3440": 53,
+  "successions-site @3440": 72,
 
   "swap-site @3440": 32,
 
   "tasks2-site @3440": 88,
 
-  "trycard-site @3440": 120
+  "trycard-site @3440": 146
 
  },
  "site6": {
 
-  "bed-season-site": 79,
+  "bed-season-site": 105,
 
   "bedpanel @1707": 59,
 
@@ -560,6 +562,8 @@
 
   "forecast-site": 61,
 
+  "hand-site": 14,
+
   "harvest-site": 44,
 
   "messages-site @1480": 56,
@@ -580,7 +584,7 @@
 
   "tlpick-site": 19,
 
-  "trycard-site": 120,
+  "trycard-site": 146,
 
   "year-edge-site": 23
 

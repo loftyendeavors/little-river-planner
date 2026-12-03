@@ -44,6 +44,10 @@ def planting(pid):
     return hook('card-planting') + f'[data-planting={json.dumps(pid)}]'
 
 
+def item(pid):
+    return hook('bed-planting-item') + f'[data-planting={json.dumps(pid)}]'
+
+
 def opening(oid):
     return hook('card-opening') + f'[data-opening={json.dumps(oid)}]'
 
@@ -148,7 +152,8 @@ def run_surface(context, floating):
            and loc("card-planting").evaluate_all("rows => rows.map(r => r.dataset.planting)") == sample["rows"], months)
     image = row.locator("img")
     verify("a kept variety photo renders at 40 px in the row", image.count() == 1 and image.get_attribute("src") == sample["photo"] and image.evaluate("el => el.getBoundingClientRect().width") == 40)
-    picking = row.locator(hook("bed-planting-status") + '[data-state="picking"]')
+    # the row's word: in its head while it is shut, in its open part (beside the map's date) while it is open
+    picking = page.locator(item(sample["id"])).locator(hook("bed-planting-status") + '[data-state="picking"]')
     verify("the picking row is marked in words", picking.is_visible() and picking.inner_text() == "Picking")
     page.screenshot(path=str(shots / ("floating-card.png" if floating else "sidebar.png")))
     if row.get_attribute("aria-expanded") == "true":
@@ -203,7 +208,7 @@ def run_surface(context, floating):
 
     date(sample["turnover"]["day"])
     turn = sample["turnover"]
-    marker = page.locator(planting(turn["id"])).locator(hook("bed-planting-status") + '[data-state="turnover"]')
+    marker = page.locator(item(turn["id"])).locator(hook("bed-planting-status") + '[data-state="turnover"]')
     hatch = page.evaluate("id => LRFMap.element(id).classList.contains('is-resting')", sample["bed"])
     verify("on a hatched day, the corresponding row shows the engine's turnover date", hatch and marker.is_visible() and turn["clear"] in marker.inner_text())
     gap = sample["gap"]
@@ -345,7 +350,7 @@ def run_surface(context, floating):
       }
       return null;
     }""", sample["id"])
-    failed_marker = row.locator(hook("bed-planting-status") + '[data-state="failed"]')
+    failed_marker = page.locator(item(sample["id"])).locator(hook("bed-planting-status") + '[data-state="failed"]')
     strip_title = season.locator(hook("card-year")).evaluate("el => Array.from(el.querySelectorAll('[title]'), item => item.title)")
     verify("an older failed planting has a Failed row and is marked on the season strip",
            failed_date and failed_marker.is_visible() and failed_marker.inner_text() == "Failed" and
@@ -354,6 +359,89 @@ def run_surface(context, floating):
         undo()
     verify("Undo restores the crop's picking status and plan", key() == initial and picking.is_visible())
 
+    # an open row: what its head cannot hold, then its two ways out, Remove at the far end of the line from Planting details
+    select_bed(sample["bed"])
+    if row.get_attribute("aria-expanded") != "true":
+        row.click()
+    mine = page.locator(item(sample["id"]))
+    held = mine.locator(hook("bed-planting-held"))
+    want = page.evaluate("""id => { const e = LRFApp.state.engine, p = e.planting(id), r = e.calc(p), t = e.occupancyThrough(p, r);
+      return t === Infinity || !LRFEngine.validDate(t) ? null : LRFUI.span(e.occupancyFrom(p, r), t); }""", sample["id"])
+    verify("an open row says the days it holds the bed and how it stands on the map's date, and its head no longer carries that word",
+           held.is_visible() and want is not None and held.inner_text() == want and mine.locator(hook("bed-planting-said")).locator(hook("bed-planting-status")).is_visible()
+           and row.locator(hook("bed-planting-status")).count() == 0, [held.inner_text() if held.count() else None, want])
+    remove = mine.locator(hook("bed-planting-remove"))
+    spot = page.evaluate("""() => { const q = n => document.querySelector('[data-hook="' + n + '"]'), f = q('bed-planting-full'), x = q('bed-planting-remove');
+      if (!f || !x || f.parentElement !== x.parentElement) return null; const a = f.getBoundingClientRect(), b = x.getBoundingClientRect(), o = x.parentElement.getBoundingClientRect(), cs = getComputedStyle(f);
+      return { line: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2), gap: b.left - a.right, ends: Math.abs(a.left - o.left) < 2 && Math.abs(b.right - o.right) < 2, under: cs.textDecorationLine.includes('underline'), edge: parseFloat(cs.borderTopWidth) > 0, tag: f.tagName }; }""")
+    plain = page.evaluate("id => LRFRails.fixed(LRFApp.state.engine, { p: LRFApp.state.engine.planting(id) }) !== 'recorded'", sample["id"])
+    verify("Planting details is a bordered button and Remove stands on its line at the far end, said plainly for a planting with no recorded work",
+           bool(spot) and spot["line"] < 2 and spot["ends"] and spot["gap"] > 24 and not spot["under"] and spot["edge"] and spot["tag"] == "BUTTON" and plain and remove.inner_text().strip() == "Remove", spot)
+    answer = (lambda: loc("card-said").inner_text()) if floating else (lambda: page.locator("#toast").inner_text())
+    before, rows_before = key(), loc("card-planting").count()
+    remove.click()
+    verify("one click on Remove takes the planting out, the bed stays picked, its row is gone, and the answer offers Undo",
+           record(sample["id"]) is None and selection() == {"type": "bed", "id": sample["bed"]} and loc("card-planting").count() == rows_before - 1
+           and "Removed" in answer() and "Undo" in answer(), [selection(), answer()])
+    undo()
+    verify("one Undo after Remove brings the planting back with its row open", key() == before and row.get_attribute("aria-expanded") == "true")
+    row.focus()
+    page.keyboard.press("Delete")
+    by_key = record(sample["id"]) is None and selection() == {"type": "bed", "id": sample["bed"]}
+    undo()
+    back = key() == before
+    if row.get_attribute("aria-expanded") == "true":
+        row.click()
+    row.focus()
+    page.keyboard.press("Delete")
+    verify("the Delete key removes an open row's planting (Undo brings it back), and with no row open it removes nothing", by_key and back and key() == before, [by_key, back])
+    row.click()
+    # Press Delete during the view change, before the floating card's exit animation can remove its controls.
+    leaving = page.evaluate("""() => {
+      LRFApp.setView('seeds');
+      const button = document.querySelector('[inert] [data-hook="bed-planting-remove"]');
+      const stillDrawn = !!button && button.getClientRects().length > 0;
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true, cancelable: true}));
+      return stillDrawn;
+    }""")
+    away = key() == before and record(sample["id"]) is not None
+    page.evaluate("LRFApp.setView('map')")
+    select_bed(sample["bed"])
+    verify("with the row open and another view on screen, Delete removes nothing", away and leaving == floating and row.get_attribute("aria-expanded") == "true", {"leaving": leaving, "kept": away})
+    # recorded work: Remove asks first, Mark as failed before Remove anyway, and Escape leaves the plan alone
+    page.evaluate("""id => { const a = LRFApp, p = a.state.engine.planting(id);
+      return a.updatePlanting(id, { done: { ...(p.done || {}), sow: a.today() } }, 'Record a sowing'); }""", sample["id"])
+    kept = key()
+    can_fail = page.evaluate("id => !!LRFApp.failedRange(LRFApp.state.engine.planting(id))", sample["id"])
+    remove = page.locator(item(sample["id"])).locator(hook("bed-planting-remove"))
+    label = remove.inner_text().strip() if remove.count() else None
+    remove.click()
+    menu = loc("card-menu")
+    acts = menu.locator(hook("card-menu-item")).evaluate_all("items => items.map(b => b.dataset.act)") if menu.count() else []
+    verify("with its work recorded, Remove reads Remove… and asks first: Mark as failed… (where it can fail) before Remove anyway, and nothing is removed yet",
+           label == "Remove…" and acts == (["fail", "remove"] if can_fail else ["remove"]) and key() == kept and can_fail, [acts, can_fail])
+    page.keyboard.press("Escape")
+    verify("Escape closes that question and leaves the plan alone", not menu.is_visible() and key() == kept)
+    # the Delete key asks the same question (Codex on #152)
+    row.focus()
+    page.keyboard.press("Delete")
+    keyed = menu.locator(hook("card-menu-item")).evaluate_all("items => items.map(b => b.dataset.act)") if menu.count() else []
+    asked = key() == kept and keyed == acts
+    page.keyboard.press("Escape")
+    verify("with its work recorded, the Delete key asks the same question first, and Escape leaves the plan alone", asked and not menu.is_visible() and key() == kept, keyed)
+    if can_fail:
+        remove.click()
+        menu.locator(hook("card-menu-item") + '[data-act="fail"]').click()
+        verify("Mark as failed… from that question opens the failure calendar, which says what the day would do", page.locator(hook("card-cal") + '[data-use="card-fail-cal"]').is_visible() and key() == kept)
+        page.keyboard.press("Escape")
+    remove.click()
+    menu.locator(hook("card-menu-item") + '[data-act="remove"]').click()
+    gone = record(sample["id"]) is None
+    undo()
+    verify("Remove anyway takes it out, and Undo brings it back with its record", gone and key() == kept, gone)
+    undo()
+    verify("Undo of the recorded sowing leaves the plan as it was", key() == before)
+
     select_bed(sample["bed"])
     second_page = context.new_page()
     load(second_page)
@@ -361,6 +449,7 @@ def run_surface(context, floating):
     second_page.evaluate("id => { LRFApp.setView('map'); LRFApp.select({type: 'bed', id}); }", sample["bed"])
     second_page.locator(planting(sample["id"])).click()
     verify("a secondary window can browse the season but cannot change date, variety, or sale use", second_page.locator(hook("bed-season")).is_visible() and second_page.locator(hook("bed-planting-date")).is_disabled() and second_page.locator(hook("bed-planting-variety")).is_disabled() and second_page.locator(hook("card-sale")).is_disabled())
+    verify("a secondary window has no Remove on an open row", second_page.locator(hook("bed-season")).is_visible() and second_page.locator(hook("bed-planting-remove")).count() == 0)
 
 
 def run():

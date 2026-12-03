@@ -95,60 +95,399 @@ def run(pw):
     again = js("return { on: LRFCard.on(), attr: document.body.dataset.card || null, panel: panel() };")
     check("the tick is still on after the page is opened again", again["on"] and again["attr"] == "on" and not again["panel"], again)
 
-    # ══ the Map: a bed's card ══
-    js(f"A.setView('map'); A.select(null); return null;"); wait(500)
+    # ══ the Map: a bed's card, over a map that runs the whole width under it (his word, Dec 2) and moves only when it must (Dec 3) ══
+    js(f"A.setView('map'); A.select(null); return null;"); wait(700)
     zoom0 = js("return LRFMap.zoom();")
+    VIEW = "const v = LRFMap.view(), m = $('mapView').getBoundingClientRect();"
+    def where():
+        return js(VIEW + " return { x: v.x, y: v.y, z: v.z, w: Math.round(m.width), h: Math.round(m.height) };")
+    def same(a, b, tol=1.0):
+        return bool(a) and bool(b) and abs(a["x"] - b["x"]) <= tol and abs(a["y"] - b["y"]) <= tol and abs(a["z"] - b["z"]) < 1e-9
+    # the subjects on the map as the page fits it: a space in plain view in the map's left half, and a space at its right, where the card stands
+    SPACES = """const m = $('mapView').getBoundingClientRect(), t = document.querySelector('.map-tools').getBoundingClientRect(), l = document.querySelector('.map-lens'), lr = l ? l.getBoundingClientRect() : t, k = $('mapBar').getBoundingClientRect();
+      const top = Math.max(t.bottom, lr.bottom) + 40, bottom = k.top - 40;
+      const found = S.plan.beds.filter(b => b.active !== false && !eng.isPool(b)).map(b => ({ id: b.id, el: document.querySelector(`#map [data-bed="${b.id}"] .bed-base`) })).filter(x => x.el)
+        .map(x => { const r = x.el.getBoundingClientRect(); return { id: x.id, l: r.left, r: r.right, t: r.top, b: r.bottom, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })
+        .filter(x => x.r - x.l >= 8 && x.b - x.t >= 8 && x.t > top && x.b < bottom && x.l > m.left + 24)
+        .filter(x => { const e = document.elementFromPoint(x.x, x.y); return e && e.closest('[data-bed]')?.dataset.bed === x.id; });
+      const plain = found.filter(x => x.r < m.left + m.width * 0.5).sort((a, b) => a.l - b.l)[0] || null;
+      // in the card's upper part, where even a short card stands over it
+      const right = found.filter(x => x.l > m.right - 384 - 24 && x.r < m.right - 12 && x.b < Math.max(top + 60, m.top + 360)).sort((a, b) => b.r - a.r)[0] || null;
+      return { plain, right };"""
+    subj = js(SPACES)
+    PHOTO_NOW = "const p = $('mapPhoto').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return { pl: p.left - m.left, pr: m.right - p.right, pt: p.top - m.top, pb: m.bottom - p.bottom, pw: p.width, ph: p.height, mw: m.width, mh: m.height };"
+    v0 = where()
+    if subj["plain"]: page.mouse.click(subj["plain"]["x"], subj["plain"]["y"]); wait(700)
+    plain = js(VIEW + " const sel = S.sel, p = sel && sel.type === 'planting' ? eng.planting(sel.id) : null; return { x: v.x, y: v.y, z: v.z, w: Math.round(m.width), card: !!card(), of: sel ? (sel.type === 'planting' ? p && p.bedId : sel.id) : null };")
+    check("a space clicked in plain view: its card comes, and the map neither moves, zooms nor changes size",
+          bool(subj["plain"]) and plain["card"] and plain["of"] == subj["plain"]["id"] and same(v0, plain) and plain["w"] == v0["w"], [subj["plain"], v0, plain])
+
     box = js(f"const el = document.querySelector('#map [data-bed=\"{BED}\"]'); if (!el) return null; const r = el.getBoundingClientRect(); return {{ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }};")
-    if box: page.mouse.click(box["x"], box["y"]); wait(500)
+    if box: page.mouse.click(box["x"], box["y"]); wait(700)
     bed = js(f"""const c = card(); if (!c) return null; const r = c.getBoundingClientRect(), v = $('mapView').getBoundingClientRect(), t = document.querySelector('.map-tools').getBoundingClientRect(), use = LRFForecast.useOfBed(eng, eng.bedOf('{BED}'));
+      const ln = document.querySelector('.map-lens'), lr = ln && ln.getBoundingClientRect().height ? ln.getBoundingClientRect() : t, k = $('mapBar').getBoundingClientRect(), s = document.querySelector('.stage').getBoundingClientRect(), b = document.querySelector('#map [data-bed="{BED}"] .bed-base').getBoundingClientRect();
+      const probe = document.createElement('div'); probe.style.boxShadow = 'var(--shadow-float)'; document.body.append(probe); const floatShadow = getComputedStyle(probe).boxShadow; probe.remove();
       return {{ kind: c.dataset.kind, title: hook('card-title').textContent, rows: hooks('card-planting').length, opens: hooks('card-opening').length, year: drawn(hook('card-year')), layout: drawn(hook('card-layout')), sale: hook('card-sale') ? hook('card-sale').checked : null, saleWant: !use.personal,
-        panel: panel(), sel: S.sel && S.sel.id, w: Math.round(r.width), radius: getComputedStyle(c).borderTopLeftRadius, zoom: LRFMap.zoom(),
-        ...(() => {{ const s = document.querySelector('.stage').getBoundingClientRect(), k = $('mapBar'), kr = k ? k.getBoundingClientRect() : null, b = document.querySelector('#map [data-bed="{BED}"]').getBoundingClientRect();
-          return {{ top: Math.round(r.top - s.top), bottom: Math.round(s.bottom - r.bottom), right: Math.round(s.right - r.right), clear: Math.round(r.left - v.right), toolsClear: Math.round(r.left - t.right), keyClear: kr ? Math.round(r.left - kr.right) : null, bedSeen: b.left >= v.left && b.right <= v.right }}; }})() }};""")
+        panel: panel(), sel: S.sel && S.sel.id, w: Math.round(r.width), radius: getComputedStyle(c).borderTopLeftRadius, zoom: LRFMap.zoom(), mapW: Math.round(v.width), pad: getComputedStyle(document.querySelector('.stage')).paddingRight,
+        right: Math.round(v.right - r.right), under: Math.round(r.top - lr.bottom), above: Math.round(k.top - (r.top + parseFloat(getComputedStyle(c).maxHeight))), shadow: getComputedStyle(c).boxShadow === floatShadow,
+        clear: b.right <= r.left - 11 || b.left >= r.right || b.bottom <= r.top || b.top >= r.bottom }};""")
     check("a click on a bed on the map opens its card in place of the side panel: the bed's name, Edit layout as a button, the bed's year, its plantings and its openings, Grown for sale as a tick",
           bool(bed) and bed["kind"] == "bed" and bed["title"].endswith(" " + pick["bedName"]) and bed["rows"] == pick["n"] and bed["opens"] == pick["open"] and bed["year"] and bed["layout"] and bed["sale"] == bed["saleWant"] and not bed["panel"] and bed["sel"] == BED, [bed, pick])
-    check("the card is docked at the top right, never taller than the view, 384 wide, on a corner of 20, and the map, its tools and its key make room for it: nothing of them under it",
-          bool(bed) and bed["w"] == min(384, WIDTH) and bed["radius"] == "20px" and 8 <= bed["right"] <= 16 and 8 <= bed["top"] <= 16 and bed["bottom"] >= 8 and bed["clear"] >= 0 and bed["toolsClear"] >= 0 and (bed["keyClear"] is None or bed["keyClear"] >= 0), bed)
-    # what follows from the card in the page's own layout (on GitHub at 1280 the key wrapped on the narrower map) moves nothing either
+    check("on the Map the card floats over the map, which keeps its whole width: 384 wide on a corner of 20 at the right, under the map's tools and Colour by, never reaching down to its key, with a floating thing's shadow",
+          bool(bed) and bed["w"] == min(384, WIDTH) and bed["radius"] == "20px" and 8 <= bed["right"] <= 16 and bed["under"] >= 4 and bed["above"] >= 4 and bed["mapW"] == v0["w"] and bed["pad"] == "0px" and bed["shadow"], [bed, v0])
+    # what follows from the card in the page's own layout (the key wrapping) moves nothing either
     js("$('mapBar').style.paddingBottom = '40px'; return null;"); wait(400)
     zoom2 = js("const z = LRFMap.zoom(); $('mapBar').style.paddingBottom = ''; return z;"); wait(300)
-    check("the card coming leaves the map's zoom as it was, and the bed clicked still in view; the map's height changing beside it (the key wrapping) leaves it too",
-          bool(bed) and abs(bed["zoom"] - zoom0) < 1e-9 and bed["bedSeen"] and zoom2 is not None and abs(zoom2 - zoom0) < 1e-9, [bed, zoom0, zoom2])
-    shade = js("const c = card(), t = document.createElement('div'); t.style.boxShadow = 'var(--shadow-card)'; document.body.append(t); const want = getComputedStyle(t).boxShadow; t.remove(); return { got: c ? getComputedStyle(c).boxShadow : null, want };")
-    check("the docked card rests beside the view with a card's soft shadow, not a floating one's (Codex on #85)", shade["got"] == shade["want"], shade)
-    # below 1200 wide the view would be left too narrow beside it: the card floats under the map's tools, and the map keeps its width
+    check("the card coming leaves the map's zoom as it was, and the bed clicked in view and not under the card; the key changing height under it leaves the zoom too",
+          bool(bed) and abs(bed["zoom"] - zoom0) < 1e-9 and bed["clear"] and zoom2 is not None and abs(zoom2 - zoom0) < 1e-9, [bed, zoom0, zoom2])
+    js("A.select(null); return null;"); wait(800)
+    back0 = where()
+    check("nothing picked: the map is where it was before the first card came", same(v0, back0), [v0, back0])
+
+    # a space at the map's right, where the card stands: the map slides it clear, the least distance, eased, the zoom as it was.
+    # On a wide screen the fitted farm may stand clear of where the card comes: zoomed in about the map's left edge until a space is there
+    def under_card():
+        js("A.select(null); LRFMap.fit(); return null;"); wait(500)
+        for _ in range(14):
+            got = js(SPACES)["right"]
+            if got: wait(300); return got
+            m0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + 30), y: Math.round(m.top + m.height / 2) };")
+            page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); wait(250)
+        return None
+    subj["right"] = under_card()
+    check("the map has a space in plain view in its left half and one at its right, where the card stands, for the check to click", bool(subj["plain"]) and bool(subj["right"]), subj)
+    ON_RIGHT = (f"const c = card(), el = document.querySelector('#map [data-bed=\"{subj['right']['id']}\"] .bed-base');" if subj["right"] else "const c = card(), el = null;") + \
+        " if (!c || !el) return null; const r = c.getBoundingClientRect(), b = el.getBoundingClientRect(); return { gap: Math.round(r.left - b.right), over: b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom };"
+    v1 = where(); mid = None; slid = None
+    if subj["right"]:
+        # the first frame in which the map has moved at all: an eased slide is somewhere between, a jump is already where it stops
+        page.mouse.click(subj["right"]["x"], subj["right"]["y"])
+        mid = page.evaluate("async (v0) => { for (let k = 0; k < 90; k++) { await new Promise(r => requestAnimationFrame(r)); const v = LRFMap.view(); if (Math.abs(v.x - v0.x) > 0.5 || Math.abs(v.y - v0.y) > 0.5) return v; } return LRFMap.view(); }", v1)
+        wait(700)
+        slid = {**where(), **(js(ON_RIGHT) or {})}
+    check("a space the card would cover: the map slides it out from under the card, only as far as it must (a gap of 36 px), and keeps its zoom",
+          bool(slid) and slid.get("over") is False and 30 <= slid.get("gap", -1) <= 42 and abs(slid["z"] - v1["z"]) < 1e-9 and slid["x"] < v1["x"] - 1, [subj["right"], v1, slid])
+    check("the slide is eased: a moment after the click the map is on its way, neither where it was nor where it stops",
+          bool(mid) and bool(slid) and slid["x"] + 1 < mid["x"] < v1["x"] - 1, [v1, mid, slid])
+    gone = None
+    if press(page, "[data-hook='card-close']", 40):
+        gone = js("const l = document.querySelector('.stage > .lrf-card.leaving'); return { leaving: !!l, inert: !!l && l.inert, hooked: !!card(), presses: !!l && getComputedStyle(l).pointerEvents === 'none' };")
+    wait(700)
+    after = {**where(), "cards": js("return document.querySelectorAll('.stage > .lrf-card').length;")}
+    check("× : the card goes with a slide, inert and with no hook on its way, then leaves the page",
+          bool(gone) and gone["leaving"] and gone["inert"] and not gone["hooked"] and gone["presses"] and after["cards"] == 0, [gone, after])
+    check("as the card goes the map glides back to where it was before the space was picked", same(v1, after), [v1, after])
+    # moved by hand while the card is open, the map stays where the hand put it when the card goes
+    hand = None
+    if subj["right"]:
+        page.mouse.click(subj["right"]["x"], subj["right"]["y"]); wait(700)
+        g = js("""const v = $('mapView').getBoundingClientRect(), c = card() ? card().getBoundingClientRect() : v; let p = null;
+          for (let y = v.top + v.height * 0.45; y < v.bottom - 120 && !p; y += 17) for (let x = v.left + 40; x < c.left - 40 && !p; x += 17) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) p = { x: Math.round(x), y: Math.round(y) }; }
+          return p;""")
+        if g:
+            page.mouse.move(g["x"], g["y"]); page.mouse.down()
+            for k in range(1, 11): page.mouse.move(g["x"] + 6 * k, g["y"] - 2 * k); wait(20)
+            page.mouse.up(); wait(700)
+            held = where(); js("A.select(null); return null;"); wait(700)
+            hand = {"held": held, "after": where(), "photo": js(PHOTO_NOW)}
+    def on_farm(p, tol=1.5):
+        """the photo covers the map on an axis where it is the larger, and lies wholly on it where it is the smaller"""
+        ax = lambda lo_gap, hi_gap, w, size: (lo_gap <= tol and hi_gap <= tol) if w >= size - tol else (lo_gap >= -tol and hi_gap >= -tol)
+        return ax(p["pl"], p["pr"], p["pw"], p["mw"]) and ax(p["pt"], p["pb"], p["ph"], p["mh"])
+    # where the hand left it inside the room the card gave, the card's going holds it to the farm, and no further (Codex on #146)
+    check("moved by hand while the card is open: when it goes the map stays where the hand put it, held only to the farm, and does not go back to where the pick found it",
+          bool(hand) and (same(hand["held"], hand["after"]) or on_farm(hand["photo"])) and abs(hand["after"]["z"] - hand["held"]["z"]) < 1e-9 and not same(hand["after"], v1), hand)
+    # moved by the wheel while the card is open (not by a drag): when it goes the map stays at the wheel's zoom (the reviewer of #146)
+    wheeled = None
+    if subj["right"]:
+        js("A.select(null); return null;"); wait(700); vw = where()
+        js(f"A.select({{ type: 'bed', id: '{subj['right']['id']}' }}); return null;"); wait(700)
+        c0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + m.width * 0.3), y: Math.round(m.top + m.height * 0.5) };")
+        page.mouse.move(c0["x"], c0["y"]); page.mouse.wheel(0, -100); wait(400)
+        z1 = where(); js("A.select(null); return null;"); wait(800)
+        wheeled = {"before": vw, "wheeled": z1, "after": where()}
+    check("moved by the wheel while the card is open: when the card goes the map keeps the wheel's zoom and does not glide back (the reviewer of #146)",
+          bool(wheeled) and abs(wheeled["after"]["z"] - wheeled["wheeled"]["z"]) < 1e-9 and abs(wheeled["after"]["z"] - wheeled["before"]["z"]) > 1e-6, wheeled)
+    # Fit farm with the card open frames the farm left of it: no space under the card (the reviewer of #146)
+    fitted_open = None
+    subj["right"] = under_card()
+    if subj["right"]:
+        js(f"A.select({{ type: 'bed', id: '{subj['right']['id']}' }}); return null;"); wait(700)
+        page.click("#mapFit"); wait(800)
+        fitted_open = js("""const c = card(); if (!c) return null; const r = c.getBoundingClientRect(); let n = 0;
+          for (const el of document.querySelectorAll('#map [data-bed] .bed-base')) { const b = el.getBoundingClientRect(); if (b.width && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) n++; } return { under: n };""")
+        js("A.select(null); return null;"); wait(800)
+    check("Fit farm pressed with the card open frames the farm in the part left of the card: no space under it (the reviewer of #146)", bool(fitted_open) and fitted_open["under"] == 0, fitted_open)
+    # a space below a short card, picked: not under the card, so the map does not move (Codex on #146)
+    beside = None
+    js("LRFMap.fit(); const s = document.createElement('style'); s.id = '__short'; s.textContent = '.lrf-card { max-height: 180px !important; }'; document.head.append(s); return null;"); wait(400)
+    if subj["plain"]:
+        js(f"A.select({{ type: 'bed', id: '{subj['plain']['id']}' }}); return null;"); wait(700)
+        BELOW = """const c = card(); if (!c) return null; const r = c.getBoundingClientRect(), k = $('mapBar').getBoundingClientRect(), m = $('map').getBoundingClientRect();
+          const sp = [...document.querySelectorAll('#map [data-bed]')].map(g => ({ id: g.dataset.bed, b: g.querySelector('.bed-base').getBoundingClientRect() }))
+            .filter(x => x.b.width >= 6 && x.b.height >= 6 && x.b.left > r.left + 4 && x.b.right < r.right - 4 && x.b.top > r.bottom + 30 && x.b.bottom < k.top - 30)
+            .filter(x => { const e = document.elementFromPoint(x.b.left + x.b.width / 2, x.b.top + x.b.height / 2); return e && e.closest('[data-bed]')?.dataset.bed === x.id; });
+          if (sp[0]) return { id: sp[0].id, x: Math.round(sp[0].b.left + sp[0].b.width / 2), y: Math.round(sp[0].b.top + sp[0].b.height / 2) };
+          // none there (a window so wide that the framed farm stops short of the card): where to take hold of the map, and how far to move it
+          let right = -Infinity; for (const g of document.querySelectorAll('#mapBeds > g')) { const b = g.getBoundingClientRect(); if (b.width) right = Math.max(right, b.right); }
+          let free = null; for (let y = m.top + m.height * 0.45; y < m.bottom - 120 && !free; y += 13) for (let x = m.left + 40; x < m.left + m.width * 0.5 && !free; x += 13) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) free = { x: Math.round(x), y: Math.round(y) }; }
+          return { id: null, free, dx: Math.round(r.right - 8 - right) };"""
+        below = js(BELOW)
+        if below and not below["id"] and below["free"] and below["dx"] > 0:
+            f = below["free"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"] + below["dx"], f["y"], steps=12); page.mouse.up(); wait(700)
+            below = js(BELOW)
+        if below and not below["id"]: below = None
+        if below:
+            vb = where(); page.mouse.click(below["x"], below["y"]); wait(700)
+            beside = {"space": below, "before": vb, "after": where(), "sel": js("const s = S.sel, p = s && s.type === 'planting' ? eng.planting(s.id) : null; return s ? (p ? p.bedId : s.id) : null;")}
+    js("document.getElementById('__short').remove(); A.select(null); return null;"); wait(600)
+    check("a space below a short card, picked: it is not under the card, so the map does not move (Codex on #146)",
+          bool(beside) and beside["sel"] == beside["space"]["id"] and same(beside["before"], beside["after"]), beside)
+    # a pick made while the card is on its way out takes it back: one card in the page, never two
+    twice = None
+    if subj["right"]:
+        js(f"A.select({{ type: 'bed', id: '{subj['right']['id']}' }}); return null;"); wait(600)
+        if press(page, "[data-hook='card-close']", 30):
+            COUNT = "return { n: document.querySelectorAll('.stage > .lrf-card').length, leaving: document.querySelectorAll('.stage > .lrf-card.leaving').length, kind: card() && card().dataset.kind, sel: S.sel && S.sel.id };"
+            soon = js(f"A.select({{ type: 'bed', id: '{BED}' }}); return new Promise(ok => requestAnimationFrame(() => ok((() => {{ {COUNT} }})())));"); wait(600)
+            twice = {**js(COUNT), "soon": soon}
+    check("a bed picked while the last card is on its way out: one card in the page, the bed's, at once and after, and none left leaving", bool(twice) and twice["soon"]["n"] == 1 and twice["n"] == 1 and twice["leaving"] == 0 and twice["kind"] == "bed" and twice["sel"] == BED, twice)
+
+    # panned into the room the card gives at the right, then the card closed: the map is held to the farm again (Codex on #146)
+    roomy = None
+    if subj["right"]:
+        js(f"A.select({{ type: 'bed', id: '{subj['right']['id']}' }}); return null;"); wait(700)
+        g3 = js("""const v = $('mapView').getBoundingClientRect(), c = card() ? card().getBoundingClientRect() : v; let p = null;
+          for (let y = v.top + v.height * 0.45; y < v.bottom - 120 && !p; y += 17) for (let x = c.left - 60; x > v.left + 40 && !p; x -= 17) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) p = { x: Math.round(x), y: Math.round(y) }; }
+          return p;""")
+        if g3:
+            page.mouse.move(g3["x"], g3["y"]); page.mouse.down()
+            for k in range(1, 16): page.mouse.move(g3["x"] - 60 * k, g3["y"]); wait(20)
+            page.mouse.up(); wait(700)
+            open_ = js(PHOTO_NOW); js("A.select(null); return null;"); wait(800)
+            roomy = {"open": open_, "closed": js(PHOTO_NOW)}
+    check("panned into the room the card gives at the right, then the card closed: the map is held to the farm again, the photo's right edge no further in than the map's (Codex on #146)",
+          # on a screen so wide that the photo already lies clear of the card, the card gives no room and there is nothing to take back
+          bool(roomy) and (roomy["open"]["pr"] > 1.5 + max(0, roomy["open"]["mw"] - roomy["open"]["pw"]) or roomy["open"]["pw"] <= roomy["open"]["mw"] - 420) and on_farm(roomy["closed"]), roomy)
+
+    # moved clear, then the Timeline, and nothing picked there: back on the Map, the map is where the pick found it (Codex on #146)
+    away = None
+    subj["right"] = under_card()
+    if subj["right"]:
+        before = where()
+        js(f"A.select({{ type: 'bed', id: '{subj['right']['id']}' }}); return null;"); wait(700)
+        moved = where()
+        js("A.setView('timeline'); return null;"); wait(400); js("A.select(null); return null;"); wait(400)
+        js("A.setView('map'); return null;"); wait(800)
+        away = {"before": before, "moved": moved, "after": where()}
+    check("a space moved clear of the card, then the Timeline, nothing picked there: back on the Map, the map is where the pick found it (Codex on #146)",
+          bool(away) and not same(away["before"], away["moved"]) and same(away["before"], away["after"]), away)
+
+    # the map held to the farm: a drag past the photo's edge gives a little and springs back; zoomed out, the whole photo and no further
+    js("A.select(null); LRFMap.fit(); return null;"); wait(700)
+    PHOTO = "const p = $('mapPhoto').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return { pl: p.left - m.left, pr: m.right - p.right, pt: p.top - m.top, pb: m.bottom - p.bottom, pw: p.width, ph: p.height, mw: m.width, mh: m.height, photo: !!S.mapImageUrl && $('mapPhoto').style.display !== 'none' };"
+    def covers(p, tol=1.5):
+        """the photo covers the map on an axis where it is the larger, and lies wholly on it where it is the smaller"""
+        ok_x = (p["pl"] <= tol and p["pr"] <= tol) if p["pw"] >= p["mw"] - tol else (p["pl"] >= -tol and p["pr"] >= -tol)
+        ok_y = (p["pt"] <= tol and p["pb"] <= tol) if p["ph"] >= p["mh"] - tol else (p["pt"] >= -tol and p["pb"] >= -tol)
+        return ok_x and ok_y
+    fitted = js(PHOTO); fit_z = js("return LRFMap.zoom();")
+    g2 = js("""const v = $('mapView').getBoundingClientRect(); let p = null; for (let y = v.top + v.height * 0.4; y < v.bottom - 120 && !p; y += 17) for (let x = v.left + 40; x < v.left + v.width * 0.5 && !p; x += 17) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) p = { x: Math.round(x), y: Math.round(y) }; } return p;""")
+    # dragged to the right: free until the photo's right edge meets the map's (smaller) or its left edge does (larger), then 400 px past
+    slack = (fitted["pr"] if fitted["pw"] < fitted["mw"] - 1.5 else -fitted["pl"]) if fitted else 0
+    DX = slack + 400
+    pulled = sprung = None
+    if g2:
+        page.mouse.move(g2["x"], g2["y"]); page.mouse.down()
+        for k in range(1, 16): page.mouse.move(g2["x"] + DX * k / 15, g2["y"]); wait(20)
+        pulled = js(PHOTO); page.mouse.up(); wait(700); sprung = js(PHOTO)
+    check("the map as the page fits it holds the farm photo edge to edge, or wholly on the map where the photo is the smaller", fitted["photo"] and covers(fitted), fitted)
+    check("dragged 400 px past the photo's edge the map gives a little, not all, and springs back when let go, the photo's edge at the map's",
+          bool(pulled) and slack + 40 <= pulled["pl"] - fitted["pl"] <= slack + 300 and covers(sprung) and (abs(sprung["pl"]) <= 1.5 or abs(sprung["pr"]) <= 1.5), [fitted, pulled, sprung])
+    # the same drag cancelled part way (a touch interrupted, the pointer lost) springs back as well (Codex on #146)
+    cancelled = None
+    if g2:
+        page.mouse.move(g2["x"], g2["y"]); page.mouse.down()
+        for k in range(1, 16): page.mouse.move(g2["x"] + DX * k / 15, g2["y"]); wait(20)
+        held_out = js(PHOTO)
+        js("$('map').dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true })); return null;"); wait(700)
+        cancelled = {"out": held_out, "after": js(PHOTO)}; page.mouse.up(); wait(300)
+    check("a drag past the photo's edge that is cancelled part way springs back too (Codex on #146)",
+          bool(cancelled) and cancelled["out"]["pl"] > sprung["pl"] + 20 and covers(cancelled["after"]), cancelled)
+    for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
+    wait(300); out = js(PHOTO); out_z = js("return LRFMap.zoom();")
+    # the floor is the whole photo, or Fit farm's own view of every space where that is the further out (a wide, short window)
+    check("zoomed out as far as the wheel goes: the whole photo, touching the map's edges on one axis, or Fit farm's own view where that is further out, and no further",
+          covers(out) and out["pw"] <= out["mw"] + 1.5 and out["ph"] <= out["mh"] + 1.5 and (abs(out["pw"] - out["mw"]) <= 1.5 or abs(out["ph"] - out["mh"]) <= 1.5 or abs(out_z - fit_z) < 1e-6), [out, out_z, fit_z])
+    # zoomed all the way out on the photo, the photo hidden: the view is held to the beds at once, not left tiny in blank paper (Codex on #146)
+    page.click("#mapPhotoToggle"); wait(500)
+    BARE = ("""const m = $('map').getBoundingClientRect(); let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+      for (const g of document.querySelectorAll('#mapBeds > g')) { const x = g.getBoundingClientRect(); if (!x.width) continue; l = Math.min(l, x.left); t = Math.min(t, x.top); r = Math.max(r, x.right); b = Math.max(b, x.bottom); }
+      return { inside: l >= m.left - 1.5 && r <= m.right + 1.5 && t >= m.top - 1.5 && b <= m.bottom + 1.5, fw: (r - l) / m.width, fh: (b - t) / m.height, photo: $('mapPhoto').style.display };""")
+    bare = js(BARE)
+    page.click("#mapPhotoToggle"); wait(500)
+    # the photo hidden while a zoom glides: the bounds are taken again when it lands (Codex on #146)
+    js("LRFMap.fit(); return null;"); wait(400)
+    for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
+    wait(300); js("$('mapZoomOut').click(); $('mapPhotoToggle').click(); return null;"); wait(900)
+    bare2 = js(BARE)
+    page.click("#mapPhotoToggle"); wait(500)
+    check("the photo hidden while a zoom is still gliding: once it lands the beds fill most of the map, every one in view (Codex on #146)",
+          bare2["photo"] == "none" and bare2["inside"] and max(bare2["fw"], bare2["fh"]) >= 0.6, bare2)
+    check("zoomed all the way out with the photo, then the photo hidden: the beds fill most of the map at once, every one in view (Codex on #146)",
+          bare["photo"] == "none" and bare["inside"] and max(bare["fw"], bare["fh"]) >= 0.6, bare)
+    # the other way: the photo hidden, the map zoomed out as far as the beds allow, which is further out than the photo allows; the photo
+    # shown again: the map is held to the photo at once, and so when it is shown while a zoom glides (Codex on #146)
+    page.click("#mapPhotoToggle"); wait(500); js("LRFMap.fit(); return null;"); wait(400)
+    for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
+    wait(300); low_z = js("return LRFMap.zoom();")
+    page.click("#mapPhotoToggle"); wait(500); shown = {**js(PHOTO), "z": js("return LRFMap.zoom();"), "low_z": low_z, "floor": min(out_z, fit_z)}
+    page.click("#mapPhotoToggle"); wait(500)
+    for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
+    wait(300); page.click("#mapZoomIn"); wait(500)
+    js("$('mapZoomOut').click(); $('mapPhotoToggle').click(); return null;"); wait(900)
+    shown2 = {**js(PHOTO), "z": js("return LRFMap.zoom();"), "low_z": low_z, "floor": min(out_z, fit_z)}
+    # held to the photo: on the map as the photo's bounds ask, and zoomed in again from where the beds' bounds let it go, as far as the
+    # wheel's floor with the photo (the photo meeting the map's edges, or Fit farm's view where that is further out)
+    held_to = lambda p: covers(p) and p["z"] > p["low_z"] + 1e-6 and p["z"] >= p["floor"] - 1e-6
+    check("zoomed out further than the photo allows while it is hidden, then the photo shown: the map is held to the photo at once, zoomed in again as far as the photo asks (Codex on #146)",
+          shown["photo"] and low_z < min(out_z, fit_z) - 1e-6 and held_to(shown), shown)
+    check("the photo shown while a zoom out past it is still gliding: once the zoom lands the map is held to the photo (Codex on #146)",
+          shown2["photo"] and held_to(shown2), shown2)
+    SHEET = ("""const sh = $('mapSheet'), m = $('map'), a = sh.getBoundingClientRect(), p = $('mapPhoto').getBoundingClientRect(), s = getComputedStyle(sh).boxShadow;
+      const blurs = [...s.matchAll(/(-?[\\d.]+)px (-?[\\d.]+)px (-?[\\d.]+)px/g)].map(x => +x[3]);
+      return { fits: Math.abs(a.left - p.left) < 1.5 && Math.abs(a.top - p.top) < 1.5 && Math.abs(a.width - p.width) < 1.5 && Math.abs(a.height - p.height) < 1.5, shown: getComputedStyle(sh).display !== 'none', blur: Math.max(0, ...blurs), dots: getComputedStyle(m).backgroundImage, under: getComputedStyle(sh).position === 'absolute' && sh.nextElementSibling === m };""")
+    sheet = js(SHEET)
+    # and again zoomed in and moved: the sheet follows the photo (the reviewer of #146: an svg has no offsetLeft)
+    s0 = js("const m = $('map').getBoundingClientRect(); return { x: Math.round(m.left + m.width * 0.4), y: Math.round(m.top + m.height * 0.5) };")
+    page.mouse.move(s0["x"], s0["y"])
+    for _ in range(4): page.mouse.wheel(0, -200); wait(80)
+    page.mouse.down(); page.mouse.move(s0["x"] - 90, s0["y"] - 40, steps=8); page.mouse.up(); wait(600)
+    moved_sheet = js(SHEET)
+    check("the photo lies on the page as a sheet: exactly under the photo, zoomed out or zoomed in and moved, the planner's plain paper around it, a soft shadow of 32 px under it at any zoom, no dotted ground",
+          sheet["fits"] and moved_sheet["fits"] and sheet["shown"] and sheet["blur"] >= 24 and sheet["dots"] == "none" and sheet["under"], [sheet, moved_sheet])
+    js("LRFMap.fit(); return null;"); wait(500)
+    # Put a bed under Colour by but wholly above the card. Moving down alone would put it behind the card.
+    js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
+    col = js("const r = card() ? card().getBoundingClientRect() : null; return r ? { l: r.left, t: r.top } : null;")
+    js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
+    TOP = """const [column, id] = arg, m = $('map').getBoundingClientRect(), lens = $('mapLens').getBoundingClientRect();
+      const photo = $('mapPhoto').getBoundingClientRect(), x = (lens.left + lens.right) / 2;
+      const bed = key => {
+        const shape = LRFMap.element(key)?.querySelector('.bed-base');
+        if (!shape) return null;
+        const r = shape.getBoundingClientRect(), y = Math.min((lens.top + lens.bottom) / 2, column.t - r.height / 2 - 16);
+        const dx = x - (r.left + r.right) / 2, dy = y - (r.top + r.bottom) / 2;
+        const under = lens.left < r.right && lens.right > r.left && lens.top < r.bottom && lens.bottom > r.top;
+        const fits = r.width >= 6 && r.height >= 6 && r.width < 150 && y > lens.top + 3 && x + r.width / 2 > column.l + 4 &&
+          photo.left + dx <= m.left + 2 && photo.right + dx >= m.right - 2 && photo.top + dy <= m.top + 2 && photo.bottom + dy >= m.bottom - 2;
+        return { id: key, dx, dy, fits, under, above: r.bottom < column.t - 12, inColumn: r.right > column.l + 4 };
+      };
+      const beds = column ? (id ? [bed(id)] : LRFMap.spaces().filter(key => !eng.isPool(eng.bedOf(key))).map(bed)) : [];
+      const candidate = id ? beds[0] : beds.filter(b => b && b.fits).sort((a,b) => Math.hypot(a.dx,a.dy) - Math.hypot(b.dx,b.dy))[0];
+      return { candidate: candidate || null, x: (m.left + m.right) / 2, y: (m.top + m.bottom) / 2 };"""
+
+    def bare_map_point(dx=0, dy=0):
+        return js("""const [dx, dy] = arg, m = $('map').getBoundingClientRect();
+          for (let y = m.top + m.height * 0.45; y < m.bottom - 120; y += 13) {
+            for (let x = m.left + 40; x < m.left + m.width * 0.5; x += 13) {
+              if (x + dx < m.left + 12 || x + dx > m.right - 12 || y + dy < m.top + 12 || y + dy > m.bottom - 12) continue;
+              const el = document.elementFromPoint(x, y);
+              if (el?.closest('#map') && !el.closest('#mapBeds > g, .garden-label')) return { x: Math.round(x), y: Math.round(y) };
+            }
+          } return null;""", [dx, dy])
+
+    scene = js(TOP, [col, None])
+    for _ in range(12):
+        if scene["candidate"]: break
+        page.mouse.move(scene["x"], scene["y"]); page.mouse.wheel(0, -160); wait(290); scene = js(TOP, [col, None])
+    topped = scene["candidate"]
+    if topped:
+        for _ in range(12):
+            if abs(topped["dx"]) < 6 and abs(topped["dy"]) < 6: break
+            dx, dy = (max(-300, min(300, topped[k])) for k in ("dx", "dy"))
+            start = bare_map_point(dx, dy)
+            if not start: break
+            x, y = start["x"], start["y"]
+            page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + dx, y + dy, steps=12); page.mouse.up(); wait(350)
+            topped = js(TOP, [col, topped["id"]])["candidate"]
+    cleared = None
+    in_place = topped and topped["under"] and topped["above"] and topped["inColumn"]
+    if in_place:
+        zoom_before = js("return LRFMap.zoom();")
+        js("A.select({type: 'bed', id: arg});", topped["id"]); wait(800)
+        cleared = js("""const b = LRFMap.element(arg).querySelector('.bed-base').getBoundingClientRect(), c = card();
+          const overlaps = r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+          return { under: [document.querySelector('.map-tools'), $('mapLens')].some(el => el && overlaps(el.getBoundingClientRect())),
+            behind: c && overlaps(c.getBoundingClientRect()), card: !!c, zoom: LRFMap.zoom() };""", topped["id"])
+        js("A.select(null); return null;"); wait(800)
+    check("a space under the map's tools, picked: the map brings it below them, though the farm already fills the map, and not behind the card (Codex on #146)",
+          in_place and cleared and cleared["card"] and not cleared["under"] and not cleared["behind"] and abs(cleared["zoom"] - zoom_before) < 1e-6, [topped, cleared])
+    # while a space is picked the map may be held lower by the height of its tools, so that a space under them can come below them:
+    # the map zoomed until the photo is taller than it, a space picked, the map dragged down past the photo's top and let go
+    js("LRFMap.fit(); return null;"); wait(400)
+    held_low = None
+    tall = js("const m = $('map').getBoundingClientRect(); return { x: Math.round(m.left + m.width * 0.3), y: Math.round(m.top + m.height * 0.5) };")
+    for _ in range(10):
+        if js("const p = $('mapPhoto').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return p.top < m.top - 80 && p.bottom > m.bottom + 80;"): break
+        page.mouse.move(tall["x"], tall["y"]); page.mouse.wheel(0, -200); wait(250)
+    if subj["plain"]:
+        js(f"A.select({{ type: 'bed', id: '{subj['plain']['id']}' }}); return null;"); wait(800)
+        f = bare_map_point()
+        if f:
+            # with the map's labels selected, as a double-click or a sweep can leave them: the drag still pans, the browser does not take it
+            js("getSelection().selectAllChildren($('mapBeds')); return null;")
+            pre = js(PHOTO)["pt"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"], f["y"] + 350, steps=7); mid = js(PHOTO)["pt"]
+            page.mouse.move(f["x"], f["y"] + 700, steps=7); page.mouse.up(); wait(800)
+            top_room = js("const t = Math.max(...[document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect().bottom)), m = $('map').getBoundingClientRect(); return Math.round(t - m.top);")
+            held_low = {**js(PHOTO), "tools": top_room, "before": pre, "mid": mid}
+            js("getSelection().removeAllRanges(); return null;")
+        js("A.select(null); return null;"); wait(800)
+    check("a space picked, the map dragged down past the photo's top with its labels selected: it pans all the way, then springs back to hold the photo's top lower by about the tools' height, room for a space under them (Codex on #146)",
+          bool(held_low) and held_low["mid"] > held_low["before"] + 150 and held_low["pt"] > 0.5 * held_low["tools"] and held_low["pt"] < held_low["tools"] + 60, held_low)
+    js("LRFMap.fit(); return null;"); wait(500)
+
+    # below 1200 wide the card floats under the map's tools over the map, as it does wider, and the map keeps its width
+    js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     page.set_viewport_size({"width": 1100, "height": 960}); wait(500)
     narrow = js("""const c = card(), s = document.querySelector('.stage'), v = $('mapView').getBoundingClientRect(), t = document.querySelector('.map-tools').getBoundingClientRect(), r = c ? c.getBoundingClientRect() : null;
       return { card: !!c, pad: getComputedStyle(s).paddingRight, over: r ? r.left < v.right && r.right <= v.right + 1 : null, under: r ? r.top >= t.bottom : null, mapW: Math.round(v.width) };""")
     check("below 1200 wide the card floats under the map's tools over the map, and the map keeps the stage's width (Codex on #85)", narrow["card"] and narrow["pad"] == "0px" and narrow["over"] and narrow["under"] and narrow["mapW"] > 700, narrow)
-    # the bed dragged to the map's right edge while the card floats; then the window widened past 1200: docked, the card hides it not
-    grab = js(f"""const v = $('mapView').getBoundingClientRect(), b = document.querySelector('#map [data-bed="{BED}"]').getBoundingClientRect(), c = card() ? card().getBoundingClientRect() : null;
-      let p = null; for (let y = v.bottom - 140; y > v.top + 80 && !p; y -= 23) for (let x = v.left + 30; x < v.left + v.width / 2 && !p; x += 23) {{ const e = document.elementFromPoint(x, y);
-        if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !(c && x >= c.left && x <= c.right && y >= c.top && y <= c.bottom)) p = {{ x, y }}; }}
-      return p && {{ x: Math.round(p.x), y: Math.round(p.y), dx: Math.round(v.right - 8 - b.right) }};""")
-    def pan(g):
-        """The map dragged by hand on empty ground, a move at a time as a hand moves it (a burst of moves can be taken as one)."""
-        page.mouse.move(g["x"], g["y"]); page.mouse.down()
-        for k in range(1, 15):
-            page.mouse.move(g["x"] + g["dx"] * k / 14, g["y"]); wait(20)
-        page.mouse.up(); wait(400)
-    if grab:
-        pan(grab)
-    edge = js(f"const v = $('mapView').getBoundingClientRect(), b = document.querySelector('#map [data-bed=\"{BED}\"]').getBoundingClientRect(); return {{ gap: Math.round(v.right - b.right), sel: S.sel && S.sel.id }};")
-    # widened to 1280 whatever the check's width: docked there, the map is narrower than it was at 1100, so the bed is at stake
-    page.set_viewport_size({"width": 1280, "height": 960}); wait(900)
-    redock = js(f"""const c = card(), v = $('mapView').getBoundingClientRect(), b = document.querySelector('#map [data-bed="{BED}"]').getBoundingClientRect(), r = c ? c.getBoundingClientRect() : null;
-      return {{ card: !!c, sel: S.sel && S.sel.id, seen: b.left >= v.left - 1 && b.right <= v.right + 1, clear: r ? Math.round(r.left - v.right) : null }};""")
-    check("a bed at the map's right edge while the card floats is moved clear when the window widens and the card docks (Codex on #85)",
-          bool(grab) and 0 <= edge["gap"] <= 40 and edge["sel"] == BED and redock["card"] and redock["sel"] == BED and redock["seen"] and redock["clear"] is not None and redock["clear"] >= 0, [grab, edge, redock])
-    # the same with a planting of that bed picked: docked by the wider window, the map is asked to move that planting's bed clear,
-    # as it is for a bed picked (the moving itself is the line above) (Codex on #85, on 4cf52d7)
+    # a window made narrower and wider with a space picked just left of the card: narrower, the card would come over it unless the
+    # map moves it clear; the map framed when it was picked is not framed again (it keeps its zoom, which the farm's bounds allow)
+    resized = None; kept = None
+    page.set_viewport_size({"width": 1480, "height": 960}); js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
+    js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
+    wide_card = js("const r = card() ? card().getBoundingClientRect() : null; return r ? { l: r.left, t: r.top, b: r.bottom } : null;")
+    # Fit farm pressed with the card open, nothing moved since: narrower, the map is not framed again and keeps its zoom
+    page.click("#mapFit"); wait(800); held = js("return LRFMap.view();")
+    page.set_viewport_size({"width": 1280, "height": 960}); wait(900); kept = [held, js("return LRFMap.view();")]
+    page.set_viewport_size({"width": 1480, "height": 960}); wait(700)
+    js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
+    if wide_card:
+        right_id = js(f"""const m = $('map').getBoundingClientRect(), top = Math.max(...[document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect().bottom)), C = {json.dumps(wide_card)};
+          const list = S.plan.beds.filter(b => b.active !== false && !eng.isPool(b)).map(b => ({{ id: b.id, el: document.querySelector(`#map [data-bed="${{b.id}}"] .bed-base`) }})).filter(x => x.el).map(x => ({{ id: x.id, r: x.el.getBoundingClientRect() }}))
+            .filter(x => x.r.width >= 6 && x.r.height >= 6 && x.r.width < 120 && x.r.right > C.l + 4 && x.r.top > Math.max(top, C.t) + 8 && x.r.bottom < C.b - 8 && x.r.bottom < m.bottom - 60);
+          list.sort((a, b) => a.r.left - b.r.left); return list.length ? list[0].id : null;""")
+        if right_id:
+            AT = f"""const c = card(), el = document.querySelector('#map [data-bed="{right_id}"] .bed-base'); if (!c || !el) return null; const r = c.getBoundingClientRect(), b = el.getBoundingClientRect();
+              return {{ left: Math.round(r.left), right: Math.round(b.right), over: b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom }};"""
+            js(f"A.select({{ type: 'bed', id: '{right_id}' }}); return null;"); wait(800); wide = js(AT)
+            page.set_viewport_size({"width": 1280, "height": 960}); wait(900); two = js(AT)
+            page.set_viewport_size({"width": 1480, "height": 960}); wait(900); one = js(AT)
+            resized = {"id": right_id, "wide": wide, "narrow": two, "wide again": one}
+    page.set_viewport_size({"width": 1280, "height": 960}); wait(700)
+    check("a space picked just left of the card, the window made narrower, so the card would come over it, and wider again: it is never left under the card (Codex on #85)",
+          bool(resized) and all(resized[k] and resized[k]["over"] is False for k in ("wide", "narrow", "wide again")) and resized["wide"]["right"] > resized["narrow"]["left"], resized)
+    check("Fit farm pressed with a card open, then the window made narrower: the farm is not framed again, the map keeps its zoom",
+          bool(kept) and abs(kept[0]["z"] - kept[1]["z"]) < 1e-6, kept)
+    # the same with a planting picked: a window made wider asks the map to move the planting's bed clear, as it does for a bed picked (Codex on #85, on 4cf52d7)
     page.set_viewport_size({"width": 1100, "height": 960}); wait(500)
     js(f"A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(500)
     js("window.__asked = []; const o = LRFMap.revealBed; window.__putBack = () => { LRFMap.revealBed = o; }; LRFMap.revealBed = function (id) { window.__asked.push(id); return o.apply(this, arguments); }; return null;")
     page.set_viewport_size({"width": 1280, "height": 960}); wait(900)
     asked = js("const a = window.__asked; window.__putBack(); return { asked: a, kind: card() && card().dataset.kind, sel: S.sel && S.sel.type + ':' + S.sel.id };")
-    check("a planting picked while the card floats: widened to dock the card, the map is asked to move the planting's bed clear of it (Codex on #85)",
+    check("a planting picked: the window made wider asks the map to move the planting's bed clear of the card (Codex on #85)",
           asked["asked"] == [BED] and asked["kind"] == "planting" and asked["sel"] == "planting:" + PID, asked)
     # a length being typed in the card when the window narrows past 1200: the card is placed again, not drawn again, so the box keeps
     # what is typed and the keyboard, and gives it to the planting when it is left (Codex on #85, on 84db107)
@@ -161,53 +500,38 @@ def run(pw):
     page.keyboard.press("Tab"); wait(500)
     left = js(f"return {{ moved: rec('{PID}') !== arg, box: hook('card-length') ? hook('card-length').value : null }};", was)
     js("A.undo(); return null;"); wait(400)
-    check("a length typed in the card and not yet left is kept when the window narrows past 1200 and the card floats: the same box, with the keyboard, and given to the planting when it is left (Codex on #85)",
+    check("a length typed in the card and not yet left is kept when the window narrows past 1200: the same box, with the keyboard, and given to the planting when it is left (Codex on #85)",
           mid["same"] and mid["focus"] and mid["value"] == typed and mid["held"] and left["moved"] and left["box"] == typed, [typed, mid, left])
-    # a bench, a tower or containers clicked at the map's right edge with no card open: the docked card comes and the map, the card's
-    # width narrower, moves that space clear, as it does a bed (Codex on #85, on 84db107)
-    page.set_viewport_size({"width": 1280, "height": 960}); js("A.select(null); return null;"); wait(600)
-    sp = js("""const v = $('mapView').getBoundingClientRect(), tools = document.querySelector('.map-tools').getBoundingClientRect();
+    # a bench, a tower or containers clicked with no card open: the card comes and the map is asked to keep that space clear of it, as a bed (Codex on #85)
+    page.set_viewport_size({"width": 1280, "height": 960}); js("A.select(null); LRFMap.fit(); return null;"); wait(700)
+    sp = js("""const v = $('mapView').getBoundingClientRect(), t = document.querySelector('.map-tools').getBoundingClientRect(), k = $('mapBar').getBoundingClientRect();
       const list = S.plan.beds.filter(b => b.active !== false && !eng.isSoilBed(b) && !eng.isPool(b)).map(b => ({ id: b.id, el: document.querySelector(`#map [data-bed="${b.id}"] .bed-base`) })).filter(x => x.el)
-        .map(x => { const r = x.el.getBoundingClientRect(); return { id: x.id, kind: eng.spaceKind(eng.bedOf(x.id)), w: r.width, h: r.height, right: r.right, cy: r.top + r.height / 2 }; })
-        .filter(x => x.w >= 12 && x.h >= 12 && x.w < v.width / 3).sort((a, b) => b.w - a.w);
-      const s = list[0]; if (!s) return null;
-      let g = null; for (let y = v.bottom - 140; y > v.top + 80 && !g; y -= 23) for (let x = v.left + 30; x < v.left + v.width / 2 && !g; x += 23) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g')) g = { x, y }; }
-      const ty = Math.min(Math.max(s.cy, tools.bottom + 80), v.bottom - 140);
-      return g && { id: s.id, kind: s.kind, x: Math.round(g.x), y: Math.round(g.y), dx: Math.round(v.right - 8 - s.right), dy: Math.round(ty - s.cy) };""")
-    def pan2(g):
-        page.mouse.move(g["x"], g["y"]); page.mouse.down()
-        for k in range(1, 15):
-            page.mouse.move(g["x"] + g["dx"] * k / 14, g["y"] + g["dy"] * k / 14); wait(20)
-        page.mouse.up(); wait(400)
-    spot = None
+        .map(x => { const r = x.el.getBoundingClientRect(); return { id: x.id, kind: eng.spaceKind(eng.bedOf(x.id)), w: r.width, h: r.height, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), t: r.top, b: r.bottom }; })
+        .filter(x => x.w >= 12 && x.h >= 12 && x.t > t.bottom + 50 && x.b < k.top - 10).filter(x => { const e = document.elementFromPoint(x.x, x.y); return e && e.closest('[data-bed]')?.dataset.bed === x.id; }).sort((a, b) => b.x - a.x);
+      return list[0] || null;""")
     if sp:
-        pan2(sp)
-        spot = js(f"""const el = document.querySelector('#map [data-bed="{sp['id']}"] .bed-base'), r = el.getBoundingClientRect(), v = $('mapView').getBoundingClientRect();
-          const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2), at = document.elementFromPoint(x, y);
-          return {{ x, y, hit: !!at && at.closest('[data-bed]')?.dataset.bed === '{sp['id']}', gap: Math.round(v.right - r.right), card: !!card() }};""")
-    if spot and spot["hit"]:
         js("window.__asked = []; const o = LRFMap.revealBed; window.__putBack = () => { LRFMap.revealBed = o; }; LRFMap.revealBed = function (id) { window.__asked.push(id); return o.apply(this, arguments); }; return null;")
-        page.mouse.click(spot["x"], spot["y"]); wait(900)
-    bench = js(f"""const a = window.__asked || []; if (window.__putBack) window.__putBack(); const c = card(), v = $('mapView').getBoundingClientRect(), el = document.querySelector('#map [data-bed="{sp['id'] if sp else ''}"] .bed-base'), r = el ? el.getBoundingClientRect() : null, sel = S.sel, p = sel && sel.type === 'planting' ? eng.planting(sel.id) : null;
-      return {{ asked: a, card: !!c, of: sel ? (sel.type === 'bed' ? sel.id : p && p.bedId) : null, seen: !!r && r.left >= v.left - 1 && r.right <= v.right + 1, clear: c ? Math.round(c.getBoundingClientRect().left - v.right) : null }};""")
-    check("a bench, a tower or containers clicked at the map's right edge with no card open: the docked card comes, and the map moves that space clear of it (Codex on #85)",
-          bool(sp) and bool(spot) and spot["hit"] and 0 <= spot["gap"] <= 40 and not spot["card"] and bench["card"] and bench["of"] == sp["id"] and bench["asked"] == [sp["id"]] and bench["seen"] and bench["clear"] is not None and bench["clear"] >= 0, [sp, spot, bench])
-    # a planting picked on the Timeline, its bed at the map's right edge as the map was left with no card: back on the Map with the card
-    # docked, the map, the card's width narrower, moves that bed clear (Codex on #85, on 98154ee)
+        page.mouse.click(sp["x"], sp["y"]); wait(900)
+    bench = js(f"""const a = window.__asked || []; if (window.__putBack) window.__putBack(); const c = card(), el = document.querySelector('#map [data-bed="{sp['id'] if sp else ''}"] .bed-base'), b = el ? el.getBoundingClientRect() : null, r = c ? c.getBoundingClientRect() : null, sel = S.sel, p = sel && sel.type === 'planting' ? eng.planting(sel.id) : null;
+      return {{ asked: a, card: !!c, of: sel ? (sel.type === 'bed' ? sel.id : p && p.bedId) : null, over: !!b && !!r && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom }};""")
+    check("a bench, a tower or containers clicked with no card open: the card comes, the map is asked to keep that space clear, and it is not under the card (Codex on #85)",
+          bool(sp) and bench["card"] and bench["of"] == sp["id"] and bench["asked"] == [sp["id"]] and not bench["over"], [sp, bench])
+    # a planting picked on the Timeline: back on the Map with its card, the map is asked to keep its bed clear, and it is not under the card (Codex on #85)
     js("A.select(null); return null;"); wait(600)
-    bk = js(f"""const v = $('mapView').getBoundingClientRect(), b = document.querySelector('#map [data-bed="{BED}"] .bed-base').getBoundingClientRect();
-      let g = null; for (let y = v.bottom - 140; y > v.top + 80 && !g; y -= 23) for (let x = v.left + 30; x < v.left + v.width / 2 && !g; x += 23) {{ const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g')) g = {{ x, y }}; }}
-      return g && {{ x: Math.round(g.x), y: Math.round(g.y), dx: Math.round(v.right - 8 - b.right), dy: 0 }};""")
-    if bk: pan2(bk)
-    left_at = js(f"const v = $('mapView').getBoundingClientRect(), b = document.querySelector('#map [data-bed=\"{BED}\"] .bed-base').getBoundingClientRect(); return {{ gap: Math.round(v.right - b.right), card: !!card() }};")
     js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(600)
     on_tl = js("return { kind: card() && card().dataset.kind, docked: LRFCard.docked() };")
     js("window.__asked = []; const o = LRFMap.revealBed; window.__putBack = () => { LRFMap.revealBed = o; }; LRFMap.revealBed = function (id) { window.__asked.push(id); return o.apply(this, arguments); }; return null;")
     js("A.setView('map'); return null;"); wait(900)
-    back_map = js(f"""const a = window.__asked; window.__putBack(); const c = card(), v = $('mapView').getBoundingClientRect(), b = document.querySelector('#map [data-bed="{BED}"] .bed-base').getBoundingClientRect();
-      return {{ asked: a, kind: c && c.dataset.kind, seen: b.left >= v.left - 1 && b.right <= v.right + 1, clear: c ? Math.round(c.getBoundingClientRect().left - v.right) : null }};""")
-    check("a planting picked on the Timeline, its bed at the map's right edge: back on the Map with the card docked, the map moves that bed clear of it (Codex on #85)",
-          bool(bk) and 0 <= left_at["gap"] <= 40 and not left_at["card"] and on_tl["kind"] == "planting" and on_tl["docked"] and back_map["asked"] == [BED] and back_map["kind"] == "planting" and back_map["seen"] and back_map["clear"] is not None and back_map["clear"] >= 0, [bk, left_at, on_tl, back_map])
+    back_map = js(f"""const a = window.__asked; window.__putBack(); const c = card(), m = $('mapView').getBoundingClientRect(), b = document.querySelector('#map [data-bed="{BED}"] .bed-base').getBoundingClientRect(), r = c ? c.getBoundingClientRect() : null;
+      return {{ asked: a, kind: c && c.dataset.kind, docked: LRFCard.docked(), seen: b.left >= m.left - 1 && b.right <= m.right + 1 && b.top >= m.top - 1 && b.bottom <= m.bottom + 1, over: !!r && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom }};""")
+    check("a planting picked on the Timeline, where the card is docked: back on the Map the card floats, and the planting's bed is in view and not under it (Codex on #85)",
+          on_tl["kind"] == "planting" and on_tl["docked"] and back_map["asked"] == [BED] and back_map["kind"] == "planting" and not back_map["docked"] and back_map["seen"] and not back_map["over"], [on_tl, back_map])
+    # below 1200 wide on the Timeline the card floats too: it does not dock, and the Timeline keeps its width
+    js("A.setView('timeline'); return null;"); page.set_viewport_size({"width": 1100, "height": 960}); wait(600)
+    tl_narrow = js("const c = card(); return { card: !!c, docked: LRFCard.docked(), pad: c ? getComputedStyle(c.parentElement).paddingRight : null };")
+    page.set_viewport_size({"width": 1280, "height": 960}); js("A.setView('map'); return null;"); wait(900)
+    check("below 1200 wide on the Timeline the card floats over it: it does not dock, and the Timeline keeps its width (Codex on #85)",
+          tl_narrow["card"] and not tl_narrow["docked"] and tl_narrow["pad"] == "0px", tl_narrow)
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(300)
     page.set_viewport_size({"width": WIDTH, "height": 960}); wait(500)
     page.screenshot(path=str(shots / f"map-bed-{WIDTH}.png"))

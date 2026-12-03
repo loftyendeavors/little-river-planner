@@ -8,6 +8,7 @@ app, scratch, tests, plan = sys.argv[1:5]
 rest = sys.argv[5:]; mode = rest.pop(0) if rest and rest[0] in ('node', 'page', 'list') else 'node'
 only = rest
 node_test = os.path.join(tests, 'run_test.cjs')
+b2b_test = os.path.join(tests, 'succession_test.cjs')   # Back to back's laying rule (#148), with the scripts of the build before (OLD) where given
 page_check = os.path.join(tests, 'run_check.py')
 def alone(cmd, timeout, env=None, cwd=None):
     """Runs one check in a process group of its own. When it is done or out of time, that group is stopped, and so is whatever it
@@ -56,7 +57,23 @@ FAULTS = [
  (N, 'the margin is not added', SU, "wanted: want == null ? null : want * (1 + margin / 100)", "wanted: want == null ? null : want"),
  (N, 'a yield nobody has checked plans an amount', SU, "      if (rests.open) return { unchecked: true, error: openWhy(o.crop) };\n", ""),
  (N, 'the short weeks are not named', SU, "short: weeks.weeks.filter(w => w.short)", "short: []"),
- (N, 'a run may make sizes of a sowing', SU, "if (reach !== 'spacing') return", "if (reach === 'none') return"),
+ (N, 'a run may make sizes of a sowing', SU, "if (!RUN_REACH.includes(reach)) return", "if (reach === 'none') return"),
+ # ── Back to back (#148): the laying rule, held by succession_test.cjs ──
+ (N, 'back to back plants a bed again a week after it clears', SU, "return through === Infinity ? null : E.addDays(through, 1);", "return through === Infinity ? null : E.addDays(through, 8);"),
+ (N, 'back to back spreads the first plantings rounded down', SU, "Math.max(1, Math.ceil(hold.days / o.beds))", "Math.max(1, Math.floor(hold.days / o.beds))"),
+ (N, 'back to back keeps the spacing it worked out in the record', SU, "return { run: { ...o.record }, every, even: !o.every,", "return { run: { ...o.record, every }, every, even: !o.every,"),
+ (N, 'back to back first plantings are off the spacing', SU, "const target = E.addDays(o.from, k * gap);\n      if (target > end) break;", "const target = E.addDays(o.from, k * (gap + 1));\n      if (target > end) break;"),
+ (N, 'a bed held by another crop stops instead of waiting', SU, "        date = E.addDays(h.through, 1);\n", "        stop = { why: says }; break;\n"),
+ (N, 'a bed that waits does not say how long', SU, "waited && { days: E.dayDiff(date, q.next),", "waited && { days: 0,"),
+ (N, 'a bed that stops does not name what stops it', SU, "says = `Stops for ${what}, ${day(h.from)}`;", "says = 'Stops';"),
+ (N, 'back to back plants past the last date', SU, "        if (date > end) {", "        if (date > E.addDays(end, 30)) {"),
+ (N, 'back to back numbers its plantings bed by bed', SU, "placed.sort((x, y) => x.r.field - y.r.field || index.get(x.bed.id) - index.get(y.bed.id));", "placed.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id) || x.r.field - y.r.field);"),
+ (N, 'two plantings laid back to back may take the same ground', SU, "      work = { ...work, plantings: work.plantings.concat([p]) };\n      probe = E.create(work, eng.lib, PROBE);", "      work = { ...work, plantings: work.plantings.concat([p]) };"),
+ (N, 'back to back may be planned to an amount', SU, "    if (refill && by !== 'beds') return", "    if (false) return"),
+ (N, 'fewer beds than asked is said for each', SU, "const unplaced = laid.started < o.beds ? [{", "const unplaced = laid.started < o.beds ? [{}, {"),
+ (N, 'back to back reads the days a bed is held off a planting not dated back from its picking day', SU, "planRefill(eng, o, base, a, z, ref, rests, unit)", "planRefill(eng, o, base, a, z, lead, rests, unit)"),
+ (N, 'back to back replants where the frost leaves nothing to pick', SU, "          if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost", "          if (false) { stop = { why: `Stops: frost"),
+ (N, 'a run by days apart writes the beds into its record', SU, "reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}),", "reach: refill ? 'refill' : 'spacing', beds,"),
  (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom; }", "delete next.startedFrom; }"),
  # ── the steps (run_check.py) ──
  (P, 'adding a run leaves its record out', AP, "[...ps.map(p => ({ before: null, after: p })), runsOp([...runs(), result.run])]", "ps.map(p => ({ before: null, after: p }))"),
@@ -83,9 +100,11 @@ for kind, name, rel, a, b in ([(mode, None, None, None, None)] if faults else []
         if s.count(a) != 1: broken.append(name); print('BROKEN [' + kind + '] ' + name + ': the text to change is there %d times' % s.count(a), flush=True); continue
         open(p, 'w', encoding='utf-8').write(s.replace(a, b))
     if kind == N:
-        run = subprocess.run(['node', node_test, work, plan], capture_output=True, text=True, timeout=600)
-        try: tail = json.loads(run.stdout.strip().split('\n')[-1])
-        except Exception: tail = {'failed': [], 'crash': (run.stderr or run.stdout)[-300:]}
+        tail = {'failed': []}
+        for cmd in (['node', node_test, work, plan], ['node', b2b_test, work, plan] + ([os.environ['OLD']] if os.environ.get('OLD') else [])):
+            run = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            try: tail['failed'] += json.loads(run.stdout.strip().split('\n')[-1]).get('failed') or []
+            except Exception: tail['crash'] = (run.stderr or run.stdout)[-300:]
     else:
         out, err = alone([sys.executable, '-I', page_check, work, os.path.join(scratch, 'mutant-shots')], 600)
         try: tail = json.loads(out.strip().split('\n')[-1])

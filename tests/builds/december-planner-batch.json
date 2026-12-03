@@ -1,0 +1,14 @@
+{
+  "words": ["find.js"],
+  "code": ["app.js", "card.js", "drag.js", "main.js", "map.js", "panels.js", "succession.js", "successions.js"],
+  "page": ["css/app.css", "index.html"],
+  "screens": ["map", "timeline"],
+  "changes": {
+    "did": "The Map card opens over the farm photo, a carried crop is put down after planting, bed rows offer Remove, and Successions can replant beds as they clear.",
+    "steps": [
+      "Try the floating Map card and pick a bed near the edge. Open a planting row to see its dates and the Remove action.",
+      "Click a library crop and plant it once on the Map. The next click picks the bed. Hold Shift to plant the same crop again.",
+      "Choose Back to back on Successions. Compare the bed schedule, add the plantings as one step, and use Undo to take it back."
+    ]
+  }
+}
