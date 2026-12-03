@@ -89,6 +89,8 @@ PAGE = [
  ("the frost is not said under the table (Back to back)", SS, "new Set(result.sowings.filter(x => x.frost).map(x => UI.plainDays(x.frost)))", "new Set([])"),
  ("picking past the last day asked is not said (Back to back)", SS, "    if (result.overshoot) out.push(", "    if (false) out.push("),
  ("fewer beds than asked reads its last date again as text (Back to back)", SS, "had room by ${day(u.to)}.", "had room by ${day(E.s2d(u.to))}."),
+ ("fewer beds for want of dates is said as want of room (Back to back)", SS, "      if (u.passed) says.push(`Only", "      if (true) says.push(`Only"),
+ ("the Timeline's ghost of a planting with no harvest says a harvest that ends before it starts (Back to back)", "js/timeline.js", "would go in ${day(r.field)} · ${r.harvestDays > 0 ? 'harvest ' + span(r.first, r.last) : 'no harvest'}`", "would go in ${day(r.field)} · harvest ${span(r.first, r.last)}`"),
  ("a kept Back to back run's edit offers Every", SS, "      run.reach === 'refill' ? h('div.su-pair'", "      false ? h('div.su-pair'"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)

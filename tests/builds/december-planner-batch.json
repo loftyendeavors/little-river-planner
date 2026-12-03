@@ -1,6 +1,6 @@
 {
   "words": ["find.js"],
-  "code": ["app.js", "card.js", "drag.js", "main.js", "map.js", "panels.js", "succession.js", "successions.js"],
+  "code": ["app.js", "card.js", "drag.js", "main.js", "map.js", "panels.js", "succession.js", "successions.js", "timeline.js"],
   "page": ["css/app.css", "index.html"],
   "screens": ["map", "timeline"],
   "changes": {

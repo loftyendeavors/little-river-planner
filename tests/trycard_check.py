@@ -509,10 +509,13 @@ def run(pw):
             js(f"A.select({{ type: 'bed', id: '{right_id}' }}); return null;"); wait(800); wide = js(AT)
             page.set_viewport_size({"width": 1280, "height": 960}); wait(900); two = js(AT)
             page.set_viewport_size({"width": 1480, "height": 960}); wait(900); one = js(AT)
-            resized = {"id": right_id, "wide": wide, "narrow": two, "wide again": one}
+            # narrowed while the pick's own glide is still going: where the glide lands, it is not under the card (Codex on #146, abe414d)
+            js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
+            js(f"A.select({{ type: 'bed', id: '{right_id}' }}); return null;"); page.set_viewport_size({"width": 1280, "height": 960}); wait(900); glid = js(AT)
+            resized = {"id": right_id, "wide": wide, "narrow": two, "wide again": one, "narrowed mid-glide": glid}
     page.set_viewport_size({"width": 1280, "height": 960}); wait(700)
     check("a space picked just left of the card, the window made narrower, so the card would come over it, and wider again: it is never left under the card (Codex on #85)",
-          bool(resized) and all(resized[k] and resized[k]["over"] is False for k in ("wide", "narrow", "wide again")) and resized["wide"]["right"] > resized["narrow"]["left"], resized)
+          bool(resized) and all(resized[k] and resized[k]["over"] is False for k in ("wide", "narrow", "wide again", "narrowed mid-glide")) and resized["wide"]["right"] > resized["narrow"]["left"], resized)
     check("Fit farm pressed with a card open, then the window made narrower: the farm is not framed again, the map keeps its zoom",
           bool(kept) and abs(kept[0]["z"] - kept[1]["z"]) < 1e-6, kept)
     # the same with a planting picked: a window made wider asks the map to move the planting's bed clear, as it does for a bed picked (Codex on #85, on 4cf52d7)

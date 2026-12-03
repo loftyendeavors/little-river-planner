@@ -26,7 +26,8 @@
 
   const view = { x: 0, y: 0, z: 1, home: 1, fitted: false, moved: false };   // moved: the grower has panned or zoomed since the farm was last fitted
   // the view a pick moved the map away from, to glide back to when nothing is picked; forgotten as soon as the grower moves the map
-  let returnTo = null, revealRaf = 0;
+  // revealDue: a pick asked to be kept clear while the view was gliding, looked at again where the glide lands (Codex on #146)
+  let returnTo = null, revealRaf = 0, revealDue = false;
   const beds = new Map();       // bedId -> { bed, geo, g, base, fills, tag, parts, status, drop }
   const gardenSize = new Map(); // gardenId -> number of spaces drawn
   const DIM_KEY = 'lrf.map.dimPhoto';
@@ -542,6 +543,7 @@
       if (k >= 1) { view.x = to.x; view.y = to.y; view.z = to.z; gliding = 0; } else gliding = requestAnimationFrame(step);
       applyView();
       if (!gliding && reboundDue) { reboundDue = false; rebound(false); }
+      if (!gliding && revealDue) { revealDue = false; revealPick(); }   // a window resized mid-glide: the pick against the card as it now stands
     };
     gliding = requestAnimationFrame(step);
   }
@@ -585,7 +587,7 @@
   }
   function zoomAt(cx, cy, factor) {
     const to = bounded(zoomed(cx, cy, factor));
-    view.x = to.x; view.y = to.y; view.z = to.z; view.moved = true; returnTo = null;
+    view.x = to.x; view.y = to.y; view.z = to.z; view.moved = true; returnTo = null; revealDue = false;
     applyView();
   }
 
@@ -666,6 +668,7 @@
       const g = beds.get(bedId)?.g, fill = plantingId && g ? g.querySelector(`[data-planting="${CSS.escape(plantingId)}"]`) : null;
       const shape = fill && fill.getBoundingClientRect().width ? fill : g && g.querySelector('.bed-base');
       if (!shape || locked || gesture || root.LRFDrag.active() || App.state.view !== 'map') return;
+      if (gliding) { revealDue = true; return; }   // the view is still moving: looked at where it lands, not where it is now
       const m = $('map').getBoundingClientRect(), r = shape.getBoundingClientRect(), pad = 24;
       const x0 = r.left - m.left, x1 = r.right - m.left, y0 = r.top - m.top, y1 = r.bottom - m.top, a = clearArea(x0, x1, y0, y1);
       if (!m.width || a.r <= a.l || a.b <= a.t) return;   // a narrow clear part still takes a space that fits it (GPT Zoom Out on #146: 720 wide)
@@ -735,7 +738,7 @@
     if (e.button === 1) e.preventDefault();   // no browser auto-scroll on a middle-button pan
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     $('map').setPointerCapture(e.pointerId);
-    hideTip(); settle();
+    hideTip(); settle(); revealDue = false;
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; gesture = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: view.z }; return; }
     if (pointers.size !== 1) return;
     const start = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, target: e.target }, mouse = e.pointerType !== 'touch', free = e.button === 0 && !spaceDown && !locked;
