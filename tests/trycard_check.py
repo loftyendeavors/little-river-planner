@@ -438,14 +438,18 @@ def run(pw):
             # with the map's labels selected, as a double-click or a sweep can leave them: the drag still pans, the browser does not take it
             # the whole map selected, so the press is inside the selection wherever it lands (on the photo, or on paper at 3440)
             js("getSelection().selectAllChildren($('map')); return null;")
+            # A pointer on paper may never start a native drag. Also exercise the guard with a label's cancelable event.
+            blocked = js("""const label = $('map').querySelector('.garden-label');
+              const drag = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
+              return !!label && !label.dispatchEvent(drag);""")
             pre = js(PHOTO)["pt"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"], f["y"] + 350, steps=7); mid = js(PHOTO)["pt"]
             page.mouse.move(f["x"], f["y"] + 700, steps=7); page.mouse.up(); wait(800)
             top_room = js("const t = Math.max(...[document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect().bottom)), m = $('map').getBoundingClientRect(); return Math.round(t - m.top);")
-            held_low = {**js(PHOTO), "tools": top_room, "before": pre, "mid": mid}
+            held_low = {**js(PHOTO), "tools": top_room, "before": pre, "mid": mid, "blocked": blocked}
             js("getSelection().removeAllRanges(); return null;")
         js("A.select(null); return null;"); wait(800)
     check("a space picked, the map dragged down past the photo's top with its labels selected: it pans all the way, then springs back to hold the photo's top lower by about the tools' height, room for a space under them (Codex on #146)",
-          bool(held_low) and held_low["mid"] > held_low["before"] + 150 and held_low["pt"] > 0.5 * held_low["tools"] and held_low["pt"] < held_low["tools"] + 60, held_low)
+          bool(held_low) and held_low["blocked"] and held_low["mid"] > held_low["before"] + 150 and held_low["pt"] > 0.5 * held_low["tools"] and held_low["pt"] < held_low["tools"] + 60, held_low)
     js("LRFMap.fit(); return null;"); wait(500)
 
     # the map's key opened with a card open: the card is placed again above it, and the key's "Less" can be pressed (GPT Zoom Out on #146)
