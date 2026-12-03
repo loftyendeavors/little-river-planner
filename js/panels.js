@@ -371,7 +371,7 @@
     const list = h('ul.p-list');
     for (const { p, r } of all) list.append(plantingRow(p, r));
     host.append(h('section.insp-section', h('h3', 'Plantings'), all.length ? list : h('p.note', 'Nothing planned here yet. Drag a crop onto this bed.'),
-      !root.LRFSuccessions?.canStartHere(eng, bed) ? null : h('button.btn.small', { type: 'button', id: 'bedSeries', dataset: { hook: 'bed-succession' }, title: 'Plan a run in this garden from this day', onclick: () => App.openAhead({ mode: 'succession', bedId: bed.id, from: E.d2s(App.state.date) }) }, 'Plan a succession here…')));
+      !root.LRFSuccessions?.canStartHere(eng, bed) ? null : h('button.btn.small', { type: 'button', id: 'bedSeries', dataset: { hook: 'bed-succession' }, title: 'Plan a succession in this garden from this day', onclick: () => App.openAhead({ mode: 'succession', bedId: bed.id, from: E.d2s(App.state.date) }) }, 'Plan a succession here…')));
     // room before, after and between what is planned here, and what would go in it
     const Ahead = root.LRFSuccession;
     if (soil && Ahead && all.length) {
@@ -877,7 +877,7 @@
         sowingNote(r)),
       root.LRFSuccessions?.plans(eng, eng.crop(p.cropId), p) ? h('section.insp-section',
         h('h3', 'Successions'),
-        h('button.btn.quiet.small', { type: 'button', id: 'fSeriesLink', dataset: { hook: 'panel-succession' }, title: 'Plan a run of this crop and variety after this planting', onclick: () => App.openAhead({ mode: 'succession', sourceId: p.id }) }, 'Plan a succession of this…')) : null);
+        h('button.btn.quiet.small', { type: 'button', id: 'fSeriesLink', dataset: { hook: 'panel-succession' }, title: 'Plan a succession of this crop and variety after this planting', onclick: () => App.openAhead({ mode: 'succession', sourceId: p.id }) }, 'Plan a succession of this…')) : null);
   }
   /** "⋯" at the head of a planting's panel: what takes it out of its bed, as its card's menu has it (L3). */
   function plantingMore(p, bed, r) {

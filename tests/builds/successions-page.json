@@ -1,0 +1,10 @@
+{
+  "code": ["app.js", "succession.js", "successions.js", "ui.js"],
+  "words": ["ahead.js", "card.js", "harvestview.js", "panels.js"],
+  "page": ["css/app.css"],
+  "screens": ["successions"],
+  "changes": {
+    "did": "Successions is one table a bed in every way of planning, says once which dates find no bed and what would give them one, and calls a succession and its plantings by one name each.",
+    "steps": ["On Successions plan a crop by Days apart a few days apart: one row a bed, its plantings drawn as on the Timeline, and one notice above the rows with the gardens that have room, Space them out and Back to back.", "Press a planting's bar and choose Leave this planting out, or press a bed's square under Where to leave the bed out.", "Read the chart: each week is this succession on top of what the plan already gives of the crop."]
+  }
+}
