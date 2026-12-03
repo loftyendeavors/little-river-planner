@@ -671,7 +671,6 @@
       const flow=on && (on.gpm==null || useRate.checked || meter.get()!=='')?W.storedFlow(on,W.flowBasis(gardenFlow(garden.get()).kit)):null;
       const r=W.run({...shownZone,rate:on?(flow?typed:null):useRate.checked?typed:null},{id:'',at:whenRecorded(at.get()),elapsed:elapsed.get(),meter:meter.get(),planned:planned.get(),status:status.get(),source:source.get()});
       if(flow) r.flow=flow;
-      if(flow && r.meter==null) r.estimated=true;   // an estimated run: a later tape works it again, though it has no typed rate
       if(automatic && status.get()!=='Skipped' && (usual()?.id!==shownTank?.id ||
           JSON.stringify(book().constantFeed?.[garden.get()])!==JSON.stringify(prefAtOpen))) throw Error('Constant feed changed. Open the feed options and choose what ran.');
       if(status.get()!=='Skipped' && injector.get()) {
@@ -939,11 +938,12 @@
       try {
         const {d,next,zones:past}=proposed(), kit=W.gardenKit(next,id), flow=W.zoneFactor(kit.tape,d);
         const zones=rows('zones',id), flows=zones.map(z=>({name:z.name,old:zoneRateOn(z,today),gpm:W.zoneFlowOn(App.state.engine,z,flow.gpm,today)}));
-        result.replaceChildren(note(num(flow.gpm,3)+' gpm per 100 ft · '+flow.basis+(d.catchMl?' (rated catch '+num(W.ratedCatch(kit.tape),1)+' mL)':'')),
+        // replaceChildren writes a null as the word "null": only what is there goes in
+        result.replaceChildren(...[note(num(flow.gpm,3)+' gpm per 100 ft · '+flow.basis+(d.catchMl?' (rated catch '+num(W.ratedCatch(kit.tape),1)+' mL)':'')),
           ...flows.map(x=>line(h('b',x.name),'Now '+(x.old==null?'flow unknown':num(x.old,3)+' gpm'),'With this tape today '+(x.gpm.gpm==null?x.gpm.why:num(x.gpm.gpm,3)+' gpm'))),
           zones.length?null:note('No zones yet. Add one to work out its flow.'),
-          note('Past unmetered runs, worked again from the plantings in the ground on the day each ran:'),...reflowLines(past),
-          ...W.kitWarnings(kit,flows.map(x=>({name:x.name,gpm:x.gpm.gpm}))).map(text=>h('p.wf-note',{dataset:{hook:'wf-setup-warning'}},text)));
+          note(PAST_RUNS),...reflowLines(past),
+          ...W.kitWarnings(kit,flows.map(x=>({name:x.name,gpm:x.gpm.gpm}))).map(text=>h('p.wf-note',{dataset:{hook:'wf-setup-warning'}},text))].filter(Boolean));
       } catch(ex) {result.replaceChildren(note(ex.message));}
     }
     for(const f of [psi,catchMl]) f.control.addEventListener('input',refresh);
@@ -965,7 +965,7 @@
     const g=gardens().find(x=>x.id===id), own=book().setups?.[id];
     if(!own) return;
     const re=W.reflowRuns(book(),id,flowFor(own,id));
-    sheet('Work past waterings again · '+g.name,[note('Each past unmetered run is worked again from the plantings in the ground on its day, as they now stand.'),...reflowLines(re.zones)],
+    sheet('Work past waterings again · '+g.name,[note(PAST_RUNS),...reflowLines(re.zones)],
       'Work them again',()=>{ if(re.zones.length && !save(re.book,'Past waterings worked again · '+g.name)) return false; gardenCard(id); },'',()=>gardenCard(id));
   }
   /** The ledger by bed and week, from logged waterings, beside the garden's own figures. */
@@ -977,10 +977,11 @@
     return {beds,areaOf,area:cover && floor>0?floor:beds.reduce((s,b)=>s+areaOf(b.id),0),label:cover && floor>0?'its share of the floor':path?'bed length × centre-to-centre spacing':'bed length × bed width (no path set)'};
   }
   /** What a garden's past runs were worked with, against its tape now: said, never changed (only Work past waterings again changes them). */
+  const PAST_RUNS='Past runs, worked again from the plantings in the ground on the day each ran. A metered run keeps its metered gallons and only gains its shares by bed:';
   function flowSaid(status, hook='wf-flow-status') {
     const parts=[status.other?countOf(status.other,'past run')+' worked with a tape or pressure that is not this garden’s now':'',
       status.none?countOf(status.none,'past run')+' with no flow by bed':''].filter(Boolean);
-    return parts.length?h('p.wf-note',{dataset:{hook}},parts.join(' · ')+': Work past waterings again to work them with this tape.'):null;
+    return parts.length?h('p.wf-note',{dataset:{hook}},'In all years: '+parts.join(' · ')+'. Work past waterings again to work them with this tape.'):null;
   }
   /** Each run is shared among the beds it recorded (r.beds) by the flow stored on it; a run with no stored flow has no share by bed. */
   function bedLedger(id) {
@@ -1005,6 +1006,7 @@
     return h('details.wf-section',{dataset:{hook:'wf-ledger'}},h('summary','By bed and week · '+year),
       L.garden?[h('table.wf-nutrients',h('caption','Logged waterings · over '+basis.label),head,h('tbody',L.season.map(x=>row('Bed '+name(x.bed),x)),row('Garden · runs of known gallons',L.garden))),
         L.garden.notCounted?h('p.wf-note',{dataset:{hook:'wf-ledger-uncounted'}},countOf(L.garden.notCounted,'run')+' of unknown gallons not counted in the garden’s row.'):null,
+        L.garden.feedUnknown?h('p.wf-note',{dataset:{hook:'wf-ledger-feed-unknown'}},countOf(L.garden.feedUnknown,'run')+' with feed not known: the garden’s nutrients are unknown where those runs’ are.'):null,
         h('details.wf-more',h('summary','By week'),h('table.wf-nutrients',head,h('tbody',L.weeks.map(x=>row('Week of '+x.week+' · Bed '+name(x.bed),x)))))]:note('No watering with planted beds logged this season.'),
       flowSaid(status));
   }
