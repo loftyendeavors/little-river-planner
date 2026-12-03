@@ -370,12 +370,12 @@ def run(pw):
     # a space under the map's tools, picked: brought below them and not behind the card (Codex on #146). The space is one in the card's
     # column where the plan has one, so the move lands it beside the card unless the move is worked out where the space will land
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
-    col = js("const r = card() ? card().getBoundingClientRect() : null; return r ? Math.round(r.left) : null;")
+    col = js("const r = card() ? card().getBoundingClientRect() : null; return r ? { l: Math.round(r.left), t: Math.round(r.top) } : null;")
     js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
     TOP = """const m = $('map').getBoundingClientRect(), tops = [document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect()).filter(r => r.height);
       const hit = id => { const el = document.querySelector(`#map [data-bed="${id}"] .bed-base`); if (!el) return null; const b = el.getBoundingClientRect(); return tops.some(r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) ? b : null; };
       const list = S.plan.beds.filter(x => x.active !== false && !eng.isPool(x)).map(x => ({ id: x.id, b: hit(x.id) })).filter(x => x.b && x.b.width >= 6 && x.b.height >= 6 && x.b.bottom > m.top + 4);
-      const inCol = list.filter(x => arg != null && x.b.right > arg + 4).sort((a, b) => a.b.top - b.b.top), pick = inCol[0] || list[0];
+      const inCol = list.filter(x => arg != null && x.b.right > arg.l + 4 && x.b.bottom < arg.t - 14).sort((a, b) => a.b.top - b.b.top), pick = inCol[0] || list[0];
       const lens = tops[tops.length - 1], ph = $('mapPhoto').getBoundingClientRect();
       let free = null; for (let y = m.top + m.height * 0.45; y < m.bottom - 120 && !free; y += 13) for (let x = m.left + 40; x < m.left + m.width * 0.5 && !free; x += 13) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) free = { x: Math.round(x), y: Math.round(y) }; }
       return { id: pick ? pick.id : null, col: !!inCol.length, px: Math.round((lens.left + lens.right) / 2), py: Math.round(Math.min(m.bottom - 140, lens.bottom + 260)), pt: Math.round(ph.top - m.top), free };"""
@@ -428,6 +428,10 @@ def run(pw):
     page.set_viewport_size({"width": 1480, "height": 960}); js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
     wide_card = js("const r = card() ? card().getBoundingClientRect() : null; return r ? { l: r.left, t: r.top, b: r.bottom } : null;")
+    # Fit farm pressed with the card open, nothing moved since: narrower, the map is not framed again and keeps its zoom
+    page.click("#mapFit"); wait(800); held = js("return LRFMap.view();")
+    page.set_viewport_size({"width": 1280, "height": 960}); wait(900); kept = [held, js("return LRFMap.view();")]
+    page.set_viewport_size({"width": 1480, "height": 960}); wait(700)
     js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
     if wide_card:
         right_id = js(f"""const m = $('map').getBoundingClientRect(), top = Math.max(...[document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect().bottom)), C = {json.dumps(wide_card)};
@@ -437,14 +441,14 @@ def run(pw):
         if right_id:
             AT = f"""const c = card(), el = document.querySelector('#map [data-bed="{right_id}"] .bed-base'); if (!c || !el) return null; const r = c.getBoundingClientRect(), b = el.getBoundingClientRect();
               return {{ left: Math.round(r.left), right: Math.round(b.right), over: b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom }};"""
-            js(f"A.select({{ type: 'bed', id: '{right_id}' }}); return null;"); wait(800); wide = js(AT); held = js("return LRFMap.view();")
-            page.set_viewport_size({"width": 1280, "height": 960}); wait(900); two = js(AT); kept = [held, js("return LRFMap.view();")]
+            js(f"A.select({{ type: 'bed', id: '{right_id}' }}); return null;"); wait(800); wide = js(AT)
+            page.set_viewport_size({"width": 1280, "height": 960}); wait(900); two = js(AT)
             page.set_viewport_size({"width": 1480, "height": 960}); wait(900); one = js(AT)
             resized = {"id": right_id, "wide": wide, "narrow": two, "wide again": one}
     page.set_viewport_size({"width": 1280, "height": 960}); wait(700)
     check("a space picked just left of the card, the window made narrower, so the card would come over it, and wider again: it is never left under the card (Codex on #85)",
           bool(resized) and all(resized[k] and resized[k]["over"] is False for k in ("wide", "narrow", "wide again")) and resized["wide"]["right"] > resized["narrow"]["left"], resized)
-    check("the window made narrower with a card open over a framed map: the farm is not framed again, the map keeps its zoom",
+    check("Fit farm pressed with a card open, then the window made narrower: the farm is not framed again, the map keeps its zoom",
           bool(kept) and abs(kept[0]["z"] - kept[1]["z"]) < 1e-6, kept)
     # the same with a planting picked: a window made wider asks the map to move the planting's bed clear, as it does for a bed picked (Codex on #85, on 4cf52d7)
     page.set_viewport_size({"width": 1100, "height": 960}); wait(500)
