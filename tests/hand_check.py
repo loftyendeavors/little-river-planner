@@ -83,6 +83,16 @@ with sync_playwright() as pw:
         page.mouse.click(spot["x"], spot["y"])
         if shift: page.keyboard.up("Shift")
         wait(600); return True
+    def pill_bounds():
+        return js("""const bounds = el => {
+          if (!drawn(el)) return null;
+          const { top, bottom } = el.getBoundingClientRect();
+          return bottom > top ? { top, bottom } : null;
+        };
+        return { hand: bounds(hook('hand-pill')), mix: bounds($('mixPill')), footer: bounds($('mapBar')) };""")
+
+    def above(pills, upper, lower):
+        return pills[upper] and pills[lower] and pills[upper]["bottom"] <= pills[lower]["top"]
 
     before = js("return state();")
     check("to begin, nothing is carried and the map has no Planting pill", before["armed"] is None and not before["pill"]["shown"] and not before["body"], before)
@@ -92,6 +102,8 @@ with sync_playwright() as pw:
     held = js("return state();")
     check("a crop clicked in the library is carried: its row is in ink and the pointer over the map is a cross", held["armed"] and held["armed"]["cropId"] == sub["cropId"] and held["row"] and held["cursor"] == "crosshair", held)
     check("the map names it, with Done: “Planting”, the crop, a click on a bed, Shift-click for more", held["pill"]["shown"] and held["pill"]["done"] and held["pill"]["text"].startswith("Planting") and sub["label"] in held["pill"]["text"] and "Shift-click to plant more" in held["pill"]["text"], held["pill"])
+    pills = pill_bounds()
+    check("the Planting pill on its own clears the Map footer", above(pills, "hand", "footer") and not pills["mix"], pills)
     shot("hand-carried")
 
     # ── dragged from the library onto a free bed (the grower's case): planted, and nothing stays carried ──
@@ -136,8 +148,12 @@ with sync_playwright() as pw:
     was, asked, carried, way, split = share(sub["beds"][0])
     check("a click on a held bed asks how to share it, with the crop still carried until a way is chosen", bool(asked) and bool(way) and carried, [asked, carried])
     check("a way chosen plants it in that bed, and puts the crop down", split["n"] == was["n"] + 1 and split["bed"] == sub["beds"][0] and split["armed"] is None and not split["pill"]["shown"], split)
+    pills = pill_bounds()
+    check("the Mixing pill on its own clears the Map footer", above(pills, "mix", "footer") and not pills["hand"], pills)
     was, asked, carried, way, kept2 = share(sub["beds"][1], shift=True)
     check("on a held bed a Shift-click, once a way is chosen, plants it and keeps it carried", bool(way) and kept2["n"] == was["n"] + 1 and kept2["bed"] == sub["beds"][1] and kept2["armed"] and kept2["pill"]["shown"], [asked, kept2])
+    pills = pill_bounds()
+    check("with both pills shown, Planting clears Mixing and Mixing clears the Map footer", above(pills, "hand", "mix") and above(pills, "mix", "footer"), pills)
     js("A.arm(null); A.endMixing(); return null;"); wait(300)
 
     # ── Undo takes all of it back, one step each ──
