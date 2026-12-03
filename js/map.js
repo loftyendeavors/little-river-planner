@@ -671,7 +671,13 @@
       if (!m.width || a.r - a.l < 80 || a.b - a.t < 80) return;
       const away = x1 < 0 || x0 > m.width || y1 < 0 || y0 > m.height;   // off the map altogether, not merely under the card
       const need = (lo, hi, A, B) => (away ? (A + B - lo - hi) / 2 : hi - lo > B - A - 2 * pad ? 0 : lo < A + pad ? A + pad - lo : hi > B - pad ? B - pad - hi : 0);
-      const dx = need(x0, x1, a.l, a.r), dy = need(y0, y1, a.t, a.b);
+      // the move worked out where the space will land, not where it stands: clearing the tools by moving down must not put it
+      // behind the card, nor clearing the card by moving left put it under the tools (Codex on #146). Twice settles it.
+      let dx = need(x0, x1, a.l, a.r), dy = need(y0, y1, a.t, a.b);
+      for (let k = 0; k < 2; k++) {
+        const ax = clearArea(x0, x1, y0 + dy, y1 + dy); dx = need(x0, x1, ax.l, ax.r);
+        const ay = clearArea(x0 + dx, x1 + dx, y0, y1); dy = need(y0, y1, ay.t, ay.b);
+      }
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
       if (!returnTo) returnTo = { x: view.x, y: view.y, z: view.z };
       view.moved = true;

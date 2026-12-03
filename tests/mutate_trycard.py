@@ -89,6 +89,7 @@ PAGE = [
  ("the reviewer of #146: Fit farm with the card open settles the photo on the whole map", MP, "    const card = cardOnMap(), rect = card && card.offsetWidth ? { width: Math.max(120, cardLeft(card) - whole.left - 12) } : whole;", "    const rect = whole;"),
  ("Codex on #146: the card's whole column counts, a space below a short card is moved", MP, "      if (y0 < cb + 12 && y1 > ct - 12) a.r = Math.min(a.r, cardLeft(c) - m.left - 12);", "      a.r = Math.min(a.r, cardLeft(c) - m.left - 12);"),
  ("Codex on #146: a rebound asked during a glide is dropped", MP, "      if (!gliding && reboundDue) { reboundDue = false; rebound(false); }", "      if (!gliding && reboundDue) { reboundDue = false; }"),
+ ("Codex on #146: the move is worked out where the space stands, so clearing the tools can put it behind the card", MP, "        const ax = clearArea(x0, x1, y0 + dy, y1 + dy); dx = need(x0, x1, ax.l, ax.r);", "        const ax = clearArea(x0, x1, y0, y1); dx = need(x0, x1, ax.l, ax.r);"),
  ("Dec 3: the card runs down over the map's key", CD, "    const foot = feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;", "    const foot = v.bottom - 12;"),
  ("Codex on #66: a change made with no card open is said on the next card", CD, "tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });", "tickTimer = setTimeout(() => { planTick = false; }, 0); draw(); });"),
  ("Codex on #66: any word at all is said on the card, and goes with it", CD, "    if (!acting && !refusedNow) return false;\n", ""),

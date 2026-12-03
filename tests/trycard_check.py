@@ -353,10 +353,11 @@ def run(pw):
     if topped["id"]:
         js(f"A.select({{ type: 'bed', id: '{topped['id']}' }}); return null;"); wait(800)
         cleared = js(f"""const b = document.querySelector('#map [data-bed="{topped['id']}"] .bed-base').getBoundingClientRect(), tops = [document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect()).filter(r => r.height);
-          return {{ under: tops.some(r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top), top: Math.round(b.top), below: Math.round(Math.max(...tops.map(r => r.bottom))) }};""")
+          const c = card() ? card().getBoundingClientRect() : null;
+          return {{ under: tops.some(r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top), behind: !!c && b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top, top: Math.round(b.top), below: Math.round(Math.max(...tops.map(r => r.bottom))) }};""")
         js("A.select(null); return null;"); wait(800)
-    check("a space under the map's tools, picked: the map brings it below them, though the farm already fills the map (Codex on #146)",
-          bool(topped["id"]) and bool(cleared) and not cleared["under"], [topped, cleared])
+    check("a space under the map's tools, picked: the map brings it below them, though the farm already fills the map, and not behind the card (Codex on #146)",
+          bool(topped["id"]) and bool(cleared) and not cleared["under"] and not cleared["behind"], [topped, cleared])
     js("LRFMap.fit(); return null;"); wait(500)
 
     # below 1200 wide the card floats under the map's tools over the map, as it does wider, and the map keeps its width
