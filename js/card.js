@@ -330,23 +330,36 @@
   function sowPart(p) {
     const s = App.sowingOf(p);
     if (!s || (s.failed && !s.done)) return null;
-    const seed = s.unit === 'seeds' || s.unit === 'g', act = s.kind === 'sow' || seed ? 'Sown' : 'Planted', word = s.unit === 'g' ? 'g of seed' : s.unit, name = s.variety ? s.variety.name : s.crop.name;
+    const seed = s.unit === 'seeds' || s.unit === 'g', act = s.kind === 'sow' || seed ? 'Sown' : 'Planted', word = s.unit === 'g' ? 'g of seed' : s.unit;
     const part = h('div.card-sow', { dataset: { hook: 'card-sow', state: s.done ? 'done' : s.sown ? 'later' : 'open' } }, h('h3', s.kind === 'sow' || s.unit === 'seeds' ? 'Sowing' : 'Planting'));
     if (s.done) return add(part, h('p.sow-done', h('b', `✓ ${act} ${dayY(E.s2d(s.done))}`), h('span', root.LRFPanels.sownText(s))),
       h('button.btn.small', { type: 'button', dataset: { hook: 'card-sow-back' }, onclick: () => {
         const x = App.takeBackSowing(p.id);
         if (x) UI.toast(`${App.cropLabel(p)}: sowing taken back${x.returned ? ` · ${qty(x.returned, x.stockUnit)} returned to stock` : ''}${x.lost ? ` · ${qty(x.lost, x.stockUnit)} could not go back: that lot is gone` : ''}${x.restored ? ' · back on the day first planned' : ''}`, { label: 'Undo', run: App.undo });
       } }, 'Take it back'));
-    if (s.sown) return add(part, h('p.card-note', 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.'));
-    const lots = root.LRFSeedLib.lotsToUse(App.inventoryNow(), s.key, s.stockUnit), onHand = lots.reduce((n, l) => n + Number(l.quantity), 0), today = App.today();
+    if (s.sown) {
+      // seed counted in seeds or grams, closed by later work and never recorded: its seed can still be taken off stock (#140), as on the panel
+      const l = root.LRFSowView.laterSowing(p);
+      if (!l) return add(part, h('p.card-note', 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.'));
+      const V = root.LRFSowView, said = () => { const n = V.laterAmount(l, amount.value); return n == null ? V.laterRefused(l) : root.LRFPanels.onHandSays(s, n); };
+      const note = h('p.card-note', { dataset: { hook: 'card-sow-later-note' } });
+      const amount = h('input', { type: 'number', min: 0, step: l.stockUnit === 'g' ? 'any' : 1, value: l.estimate, dataset: { hook: 'card-sow-later-quantity' }, 'aria-label': `${word} used`, oninput: () => { note.textContent = said(); } });
+      note.textContent = said();
+      const used = () => { const n = V.laterAmount(l, amount.value); return n == null ? App.cropLabel(p) : `${App.cropLabel(p)} · ${qty(n, s.stockUnit)} used`; };
+      const take = ev => pickDay(ev.currentTarget, { title: 'Sown on', sub: used(), value: l.day, max: l.max,
+        min: E.d2s(E.addDays(E.s2d(l.planned), 1 - root.LRFSeedLib.YEAR_DAYS)), hook: 'card-sow-later-cal',
+        says: value => [h('p', h('b', WD(E.s2d(value))), ` · ${value === l.planned ? 'the day it was planned' : value === l.day ? 'the day of the step that followed' : `planned ${day(E.s2d(l.planned))}`}`), h('p', said())],
+        pick: value => V.takeSeedOn(p.id, value, amount.value) });
+      // the plan's day, and where the later step came first, that step's day said as what it is: nothing here is recorded yet
+      const when = `Planned ${day(E.s2d(l.planned))}` + (l.day !== l.planned ? ` · ${root.LRFSeedLib.DONE_WORD[l.byKind] || 'later work'} ${day(E.s2d(l.day))}` : '');
+      return add(part, h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, root.LRFPanels.LATER_SAID),
+        h('div.card-boxes', box(`${s.unit === 'g' ? 'Seed' : s.unit.charAt(0).toUpperCase() + s.unit.slice(1)} used${s.unit === 'g' ? ' (g)' : ''}`, amount),
+          h('div.card-box', h('span', { dataset: { hook: 'card-sow-later-when' } }, when), h('button.btn.small', { type: 'button', dataset: { hook: 'card-sow-later-take' }, 'aria-haspopup': 'dialog', onclick: take }, 'Take off stock…'))), note);
+    }
+    const today = App.today();
     const note = h('p.card-note', { dataset: { hook: 'card-sow-note' } });
     const used = h('input', { type: 'number', min: 0, step: s.stockUnit === 'g' ? 'any' : 1, value: s.estimate, dataset: { hook: 'card-sow-quantity' }, 'aria-label': `${word} used`, oninput: () => says() });
-    function says() {
-      const n = Math.max(0, +used.value || 0);
-      note.textContent = !onHand ? `No ${s.unit === 'g' ? 'seed' : word} on hand ${s.variety ? 'for ' + name : 'with no variety chosen'}, so nothing comes off stock.`
-        : n <= onHand ? `${qty(onHand, s.stockUnit)} on hand${lots.length > 1 ? ` in ${lots.length} lots, oldest used first` : ''}: ${qty(Math.round((onHand - n) * 1e6) / 1e6, s.stockUnit)} left after this.`
-          : `Only ${qty(onHand, s.stockUnit)} on hand: the other ${qty(Math.round((n - onHand) * 1e6) / 1e6, s.stockUnit)} is recorded as used without a counted lot.`;
-    }
+    function says() { note.textContent = root.LRFPanels.onHandSays(s, Math.max(0, +used.value || 0)); }
     says();
     const planned = s.planned;
     const record = ev => pickDay(ev.currentTarget, { title: `${act} on`, sub: `${App.cropLabel(p)} · ${qty(Math.max(0, +used.value || 0), s.stockUnit)} used`, value: today,
