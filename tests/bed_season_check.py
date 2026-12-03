@@ -409,11 +409,12 @@ def run_surface(context, floating):
     kept = key()
     can_fail = page.evaluate("id => !!LRFApp.failedRange(LRFApp.state.engine.planting(id))", sample["id"])
     remove = page.locator(item(sample["id"])).locator(hook("bed-planting-remove"))
+    label = remove.inner_text().strip() if remove.count() else None
     remove.click()
     menu = loc("card-menu")
     acts = menu.locator(hook("card-menu-item")).evaluate_all("items => items.map(b => b.dataset.act)") if menu.count() else []
     verify("with its work recorded, Remove reads Remove… and asks first: Mark as failed… (where it can fail) before Remove anyway, and nothing is removed yet",
-           remove.inner_text().strip() == "Remove…" and acts == (["fail", "remove"] if can_fail else ["remove"]) and key() == kept and can_fail, [acts, can_fail])
+           label == "Remove…" and acts == (["fail", "remove"] if can_fail else ["remove"]) and key() == kept and can_fail, [acts, can_fail])
     page.keyboard.press("Escape")
     verify("Escape closes that question and leaves the plan alone", not menu.is_visible() and key() == kept)
     # the Delete key asks the same question (Codex on #152)
