@@ -112,7 +112,7 @@ PAGE = [
  ("calendar: one day for all of them leaves out the sowings", SV, "[said.length ? said.join(' · ') : 'nothing moves', sownText(sown, true)].filter(Boolean).join(' · ')", "said.length ? said.join(' · ') : 'nothing moves'"),
  ("calendar: each on the day it was due leaves out the sowings when pointed at", SV, "` · ${sown ? `nothing moves · ${sownText(sown, true)}` : 'nothing moves'}`", "' · nothing moves'"),
  ("calendar: the Each on the day it was due button leaves out the sowings", SV, "eachSown ? `nothing moves · ${plural(eachSown, 'sowing')} ${eachSown === 1 ? 'counts' : 'count'} as done` : 'nothing moves'", "'nothing moves'"),
- ("seed offer: a sowing recorded on the later step's day is said to be on the day it was planned", SV, "? `on ${shortDay(first)}` : !early ?", "? `on ${shortDay(first)}` : true ?"),
+ ("seed offer: a sowing recorded on the later step's day is said to be on the day it was planned", SV, "? `on ${onDay(first)}` : !early ?", "? `on ${onDay(first)}` : true ?"),
  # with seed on hand (seed_on_hand in the check): the lots it is drawn from, the amount, the answer, and the offer taken once
  ("seed on hand: the seed comes off by itself, unpressed", SV, "after: () => { const closed = closedNow(quiet); return {", "after: () => { const closed = closedNow(quiet); if (closed.length) takeSeed(closed, sowOn); return {"),
  ("seed on hand: the newest lot is drawn first", SLIB, "(a.year || 9999) - (b.year || 9999)", "(b.year || 0) - (a.year || 0)"),
@@ -124,23 +124,32 @@ PAGE = [
  ("review of #133: Mark all done says and offers a skipped sowing", "js/sowview.js", "|| asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;", "|| asked.has(p.id + '|' + s.kind)) continue;"),
  # the reviewer of #133, second reading
  ("review of #133, second reading: Mark all done's Undo does nothing", "js/sowview.js", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: App.undo }, closed.length", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: () => {} }, closed.length"),
- # the Sowing row's offer (#140): each thing its lines claim, taken away
- ("sowing row: it offers nothing (no sowing is found closed by later work)", "js/sowview.js", "    if (!s || s.done || !s.sown || s.failed || !(s.unit === 'seeds' || s.unit === 'g') || !E.validDate(s.planned)) return null;", "    return null;"),
- ("sowing row: it still says the old sentence", "js/panels.js", "const LATER_SAID = 'Counted as sown: later work is recorded. Its seed is still in stock.';", "const LATER_SAID = 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.';"),
- ("sowing row: it offers the later step's day, not the day it was planned", "js/sowview.js", "const planned = E.d2s(s.planned), day = by && by < planned ? by : planned;", "const planned = E.d2s(s.planned), day = by || planned;"),
- ("sowing row: it offers one seed, not the plan's amount", "js/panels.js", "step: l.stockUnit === 'g' ? 'any' : 1, value: l.estimate, 'aria-label': `${word} used`, dataset: { sow: 'quantity', hook: 'sow-later-quantity' }", "step: l.stockUnit === 'g' ? 'any' : 1, value: 1, 'aria-label': `${word} used`, dataset: { sow: 'quantity', hook: 'sow-later-quantity' }"),
+ # the Sowing row's offer (#140): each thing its lines claim, taken away. Not here, being the same program through the page: the offer
+ # on a failed planting (a failed planting draws no Sowing row), and the record made with follow: true (an early record pulls nothing).
+ ("sowing row: it offers nothing (no sowing is found closed by later work)", "js/sowview.js", "|| !E.validDate(s.planned) || s.prior > 0 || !(s.estimate > 0)) return null;", "|| true) return null;"),
+ ("sowing row: it still says the old sentence", "js/panels.js", "const LATER_SAID = 'Counted as sown: later work is recorded. No seed was taken off stock for it.';", "const LATER_SAID = 'Counted as sown: later work is recorded. Its seed is still in stock.';"),
+ ("sowing row: the panel says nothing of what is on hand", "js/panels.js", "      tell();\n      return add(box,", "      return add(box,"),
+ ("sowing row: it offers the later step's day, not the day it was planned", "js/sowview.js", "planned = E.d2s(s.planned), day = by && by < planned ? by : planned, today", "planned = E.d2s(s.planned), day = by || planned, today"),
+ ("sowing row: the first later step is taken as the last", "js/sowview.js", ".map(([k, v]) => [String(v), k]).sort()[0] || null;", ".map(([k, v]) => [String(v), k]).sort().pop() || null;"),
+ ("sowing row: its day may go past the later step", "js/sowview.js", "max: by && by < today ? by : today,", "max: today,"),
+ ("sowing row: it offers one seed, not the plan's amount", "js/panels.js", "value: l.estimate, 'aria-label': `${word} used`, dataset: { sow: 'quantity', hook: 'sow-later-quantity' }", "value: 1, 'aria-label': `${word} used`, dataset: { sow: 'quantity', hook: 'sow-later-quantity' }"),
  ("sowing row: Take off stock records on today, not the day given", "js/sowview.js", "takeSeed([id], new Map([[id, { kind: l.kind, date, early,", "takeSeed([id], new Map([[id, { kind: l.kind, date: App.today(), early,"),
- ("sowing row: the answer does not say it is the day it was planned", "js/sowview.js", "own: date !== l.planned && !early, quantity }", "own: true, quantity }"),
- ("sowing row: the amount typed is not used", "js/sowview.js", "own: date !== l.planned && !early, quantity }", "own: date !== l.planned && !early }"),
- ("sowing row: the panel's day may go past the later step", "js/panels.js", "      const max = l.by && l.by < App.today() ? l.by : App.today();\n", "      const max = App.today();\n"),
- ("sowing row: a planting not grown from seed is offered too", "js/sowview.js", "!(s.unit === 'seeds' || s.unit === 'g') || !E.validDate(s.planned)) return null;", "!(s.unit === 'seeds' || s.unit === 'g' || s.unit === 'bulbs' || s.unit === 'plants') || !E.validDate(s.planned)) return null;"),
- ("sowing row: the card's calendar offers days after the later step", "js/card.js", "const today = App.today(), max = l.by && l.by < today ? l.by : today;", "const today = App.today(), max = today;"),
- ("sowing row: the card records on its calendar's first day, not the one picked", "js/card.js", "pick: value => root.LRFSowView.takeSeedOn(p.id, value, amount.value) });", "pick: () => root.LRFSowView.takeSeedOn(p.id, App.today(), amount.value) });"),
+ ("sowing row: a day of his own is said as the day it was planned", "js/sowview.js", "own: date !== l.planned && !early, quantity }", "own: false, quantity }"),
+ ("sowing row: the answer leaves out the year", "js/sowview.js", "(iso.slice(0, 4) !== String(App.planYear()) ? `, ${iso.slice(0, 4)}` : '');", "'';"),
+ ("sowing row: the amount typed is not used", "js/sowview.js", "return t === '' ? l.estimate : Number.isFinite(n)", "return true ? l.estimate : Number.isFinite(n)"),
+ ("sowing row: 0 typed records a sowing with no seed", "js/sowview.js", "Number.isFinite(n) && n > 0 && (l.stockUnit === 'g'", "Number.isFinite(n) && n >= 0 && (l.stockUnit === 'g'"),
+ ("sowing row: a sowing with seed use on record is offered", "js/sowview.js", "|| s.prior > 0 || !(s.estimate > 0)) return null;", "|| !(s.estimate > 0)) return null;"),
+ ("sowing row: a planting not grown from seed is offered too", "js/sowview.js", "!(s.unit === 'seeds' || s.unit === 'g') || !E.validDate(s.planned) || s.prior", "!(s.unit === 'seeds' || s.unit === 'g' || s.unit === 'bulbs' || s.unit === 'plants') || !E.validDate(s.planned) || s.prior"),
+ ("sowing row: grams are drawn as whole seeds", "js/sowview.js", "estimate: s.estimate, stockUnit: s.stockUnit, unit: s.unit };", "estimate: Math.round(s.estimate), stockUnit: s.stockUnit, unit: s.unit };"),
  ("sowing row: the card keeps the old sentence", "js/card.js", "h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, root.LRFPanels.LATER_SAID)", "h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.')"),
- ("sowing row: grams are drawn as whole seeds", "js/sowview.js", "return { kind: s.kind, planned, by, day, estimate: s.estimate,", "return { kind: s.kind, planned, by, day, estimate: Math.round(s.estimate),"),
- # the Sowing row (#140), after the first readings: the amount said and refused
- ("sowing row: an empty amount is said on the card's calendar as no seed", "js/card.js", "${qty(root.LRFSowView.laterAmount(l, amount.value), s.stockUnit)} off stock`", "${qty(Math.max(0, +amount.value || 0), s.stockUnit)} off stock`"),
- ("sowing row: 0 typed records a sowing with no seed", "js/sowview.js", "    if (typed !== '' && Number(typed) === 0) { UI.toast(", "    if (false) { UI.toast("),
+ ("sowing row: the card's box says the day as sown", "js/card.js", "const when = `Planned ${day(E.s2d(l.planned))}`", "const when = `Sown ${day(E.s2d(l.planned))}`"),
+ ("sowing row: the card's box says the planned day where the later step came first", "js/card.js", "${root.LRFSeedLib.DONE_WORD[l.byKind] || 'later work'} ${day(E.s2d(l.day))}", "${root.LRFSeedLib.DONE_WORD[l.byKind] || 'later work'} ${day(E.s2d(l.planned))}"),
+ ("sowing row: the card's calendar opens on the planned day where the later step came first", "js/card.js", "sub: used(), value: l.day, max: l.max,", "sub: used(), value: l.planned, max: l.max,"),
+ ("sowing row: the card's calendar offers days after the later step", "js/card.js", "sub: used(), value: l.day, max: l.max,", "sub: used(), value: l.day, max: App.today(),"),
+ ("sowing row: the card records on today, not the day picked", "js/card.js", "pick: value => V.takeSeedOn(p.id, value, amount.value) });", "pick: () => V.takeSeedOn(p.id, App.today(), amount.value) });"),
+ ("sowing row: the card's calendar says the plan's amount whatever is typed", "js/card.js", "const used = () => { const n = V.laterAmount(l, amount.value);", "const used = () => { const n = l.estimate;"),
+ ("sowing row: the card says an amount it will refuse as an amount", "js/card.js", "return n == null ? App.cropLabel(p) : `${App.cropLabel(p)} · ${qty(n, s.stockUnit)} used`; };", "return `${App.cropLabel(p)} · ${qty(n || 0, s.stockUnit)} used`; };"),
+ ("sowing row: the card's note says nothing of what is on hand", "js/card.js", "      note.textContent = said();\n      const used", "      const used"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
