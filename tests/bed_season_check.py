@@ -400,8 +400,21 @@ def run_surface(context, floating):
     verify("a removal refused for a recorded harvest keeps the planting and its harvest, says why, and offers no Undo",
            bool(harvested) and record(sample["id"]) is not None and key() == with_harvest and entries == harvested and "Removed" not in refused and "harvest" in refused and undo_offered == 0,
            [harvested, entries, refused, undo_offered])
+    # the same refusal from a picked planting (Delete with the keyboard on the map): the pick stays on it and the refusal is said there
+    page.evaluate("id => LRFApp.select({ type: 'planting', id })", sample["id"])
+    page.locator("body").focus()
+    page.keyboard.press("Delete")
+    page.wait_for_timeout(200)
+    told = answer()
+    undo_there = page.evaluate("""() => [...document.querySelectorAll('[data-hook="card-undo"], [data-hook="toast-action"]')].filter(b => b.getClientRects().length > 0 && /undo/i.test(b.textContent)).length""")
+    verify("Delete on a picked planting with a recorded harvest keeps it picked, says why, and offers no Undo",
+           record(sample["id"]) is not None and key() == with_harvest and selection() == {"type": "planting", "id": sample["id"]} and "harvest" in told and "Removed" not in told and undo_there == 0,
+           [selection(), told, undo_there])
     page.evaluate("LRFApp.undo()")
     verify("Undo then takes back the harvest, and the plan is as it was", key() == before, key() == with_harvest)
+    select_bed(sample["bed"])
+    if row.get_attribute("aria-expanded") != "true":
+        row.click()
     row.focus()
     page.keyboard.press("Delete")
     by_key = record(sample["id"]) is None and selection() == {"type": "bed", "id": sample["bed"]}
