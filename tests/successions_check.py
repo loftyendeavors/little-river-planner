@@ -125,7 +125,7 @@ with sync_playwright() as pw:
     press("succ-undrop", 1500)
     check("Put them back brings the sowing back", js("return qa('succ-row').length;") == before.get("rows"))
     press("succ-see", 2000)
-    ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody .tl-row[data-bed] .tl-ghost-bar').length, n: St.plan.plantings.length };") or {}
+    ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}
     check("See them on the Timeline shows them there as ghosts, one a sowing, and adds nothing", ghosts.get("view") == "timeline" and ghosts.get("ghosts") == before.get("rows") and ghosts.get("n") == before.get("n"), ghosts)
     page.screenshot(path=str(shots / "succ-ghosts.png"))
     page.click('[data-view-btn="succession"]'); wait(1500)
@@ -259,6 +259,11 @@ with sync_playwright() as pw:
     if bb:
         js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", bb); wait(1500)
         page.select_option('[data-hook="succ-garden"]', bb["garden"]); wait(900)
+        # asked first, by name: with the choice missing, the press below would wait for it and stop the whole check with no line failed
+        offered = js("return qa('succ-choice').filter(b => b.closest('[data-hook=\"succ-plan-by\"]')).map(b => b.dataset.value);") or []
+        check("back to back: Plan by offers it, as its third choice, for a crop grown in beds", offered[2:] == ["refill"] and len(offered) == 3, offered)
+        if "refill" not in offered: bb = None
+    if bb:
         # the runs at the left, the heading and the field say the same number of beds on every drawing (the rail was drawn a step behind)
         agree = "const num = t => (t.match(/(\\d+) beds?, back to back/) || [])[1] || null; return [num((document.querySelector('[data-hook=\"succ-run\"][data-run=\"draft\"]') || {}).textContent || ''), num(txt('succ-title')), (q('succ-refill-beds') || {}).value || null];"
         page.locator('[data-hook="succ-plan-by"] [data-value="refill"]').click(); wait(1200)
@@ -357,7 +362,7 @@ with sync_playwright() as pw:
         check("back to back: on the Timeline, the ghost of a planting the frost leaves nothing to pick says no harvest, and no harvest there ends before it starts", tl.get("want", 0) >= 1 and tl.get("none") == tl.get("want") and not tl.get("reversed"), tl)
         n_b2b = js(B2 + "return rb.sowings.length;")
         press("succ-see", 2000)
-        gh = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody .tl-row[data-bed] .tl-ghost-bar').length, n: St.plan.plantings.length };") or {}
+        gh = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}
         check("See them on the Timeline draws each planting of the table as a ghost in its bed's row, and adds nothing", gh.get("view") == "timeline" and gh.get("ghosts") == n_b2b and gh.get("n") == plan0.get("n"), [gh, n_b2b])
         page.click('[data-view-btn="succession"]'); wait(1500)
         u0 = js("return St.undo.length;")
