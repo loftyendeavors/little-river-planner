@@ -310,6 +310,11 @@ def sowing_row(page, SOWN):
         js(page, "A.updatePlanting(arg, { workflow: { ...(S.engine.planting(arg).workflow || {}), seedUse: [{ lotId: null, quantity: 5, unit: 'seeds', date: now, source: 'sowing', untracked: true }] } }, 'seed use, for the check'); return null;", two["id"]); panel()
         ru = js(page, ROW, two["id"])
         check("the Sowing row: a sowing with seed use already on record is not offered, and keeps today's sentence", bool(ru) and ru["state"] == "later" and "no longer counted as still to sow" in ru["text"] and ru["buttons"] == [], ru)
+        # the same in the other unit (a live tray changed between cells and an open tray keeps its old lines), which `prior` does not count
+        js(page, "A.undo(); A.updatePlanting(arg, { workflow: { ...(S.engine.planting(arg).workflow || {}), seedUse: [{ lotId: null, quantity: 2.5, unit: 'g', date: now, source: 'sowing', untracked: true }] } }, 'seed use in grams, for the check'); return null;", two["id"]); panel()
+        rg2 = js(page, ROW, two["id"]); pr = js(page, "return LRFSeedLib.sowing(S.engine, S.engine.planting(arg)).prior;", two["id"])
+        check("the Sowing row: a sowing in seeds with seed use on record in grams (which its own count of seed used passes over) is not offered either",
+              pr == 0 and bool(rg2) and rg2["state"] == "later" and "no longer counted as still to sow" in rg2["text"] and rg2["buttons"] == [], [pr, rg2])
         js(page, "A.undo(); A.undo(); A.undo(); return null;"); page.wait_for_timeout(400)   # the seed use, the hardening off, the potting up
     # closed by moving out alone, which the record's order rule does not hold against a sowing: a day typed after it is still refused
     mv = js(page, """for (const p of S.plan.plantings) { const s = LRFSeedLib.sowing(S.engine, p), st = LRFWeek.steps(S.engine, p).map(x => x.kind), r = S.engine.calc(p);

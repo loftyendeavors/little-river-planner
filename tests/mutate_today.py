@@ -151,6 +151,7 @@ PAGE = [
  ("sowing row: the card says an amount it will refuse as an amount", "js/card.js", "return n == null ? App.cropLabel(p) : `${App.cropLabel(p)} · ${qty(n, s.stockUnit)} used`; };", "return `${App.cropLabel(p)} · ${qty(n || 0, s.stockUnit)} used`; };"),
  ("sowing row: the card's note says nothing of what is on hand", "js/card.js", "      note.textContent = said();\n      const used", "      const used"),
  ("sowing row: a day after the later step is recorded where the order rule does not hold it", "js/sowview.js", "    if (l.by && date > l.by) { UI.toast(", "    if (false) { UI.toast("),
+ ("sowing row: seed use in another unit is passed over", "js/sowview.js", "|| !E.validDate(s.planned) || used || s.prior > 0", "|| !E.validDate(s.planned) || s.prior > 0"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
