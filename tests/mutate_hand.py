@@ -38,6 +38,8 @@ PAGE = [
  ("the map does not name the carried crop", PN, "    for (const kind of ['armed', 'view', 'mixing', 'plan']) App.on(kind, drawHand);\n", ""),
  ("the pill has no Done", PN, "      h('button.btn.primary', { type: 'button', dataset: { hook: 'hand-done' }", "      h('button.btn.primary', { type: 'button', hidden: true, dataset: { hook: 'hand-done' }"),
  ("Done on the map puts nothing down", PN, "onclick: () => App.arm(null) }, 'Done'));\n  }", "onclick: () => {} }, 'Done'));\n  }"),
+ ("the pills stand over the map's foot, as before", CSS, ".mix-pill, .hand-pill { bottom: 80px; }\n.hand-pill.over { bottom: 130px; }\n", ".mix-pill { bottom: 14px; }\n"),
+ ("the Planting pill sits on the mixing pill when both stand", CSS, ".hand-pill.over { bottom: 130px; }\n", ""),
  ("the pointer is no cross while a crop is carried", CSS, "body.armed #map, body.armed #map * { cursor: crosshair; }", "body.armed #map * { cursor: crosshair; }"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

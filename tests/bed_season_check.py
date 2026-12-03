@@ -408,6 +408,20 @@ def run_surface(context, floating):
     page.evaluate("LRFApp.setView('map')")
     select_bed(sample["bed"])
     verify("with the row open and another view on screen, Delete removes nothing", away and leaving == floating and row.get_attribute("aria-expanded") == "true", {"leaving": leaving, "kept": away})
+    # A real modal leaves the row drawn behind it, but the row's shortcut must be out of reach.
+    dialog = page.locator("dialog:modal")
+    in_dialog = lambda: dialog.is_visible() and dialog.evaluate("sheet => sheet.contains(document.activeElement)")
+    kept_behind_dialog = {}
+    for shortcut in ("Delete", "Backspace"):
+        page.locator("#buildChip").click()
+        focused = in_dialog()
+        page.keyboard.press(shortcut)
+        kept_behind_dialog[shortcut] = focused and in_dialog() and key() == before and record(sample["id"]) is not None
+        page.keyboard.press("Escape")
+        if record(sample["id"]) is None:
+            undo()
+    verify("Delete and Backspace in What changed leave the open row and its planting alone",
+           all(kept_behind_dialog.values()) and row.get_attribute("aria-expanded") == "true", kept_behind_dialog)
     # recorded work: Remove asks first, Mark as failed before Remove anyway, and Escape leaves the plan alone
     page.evaluate("""id => { const a = LRFApp, p = a.state.engine.planting(id);
       return a.updatePlanting(id, { done: { ...(p.done || {}), sow: a.today() } }, 'Record a sowing'); }""", sample["id"])
