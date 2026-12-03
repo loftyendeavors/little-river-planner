@@ -1113,6 +1113,8 @@
     // docked or floating: placed again, not drawn again, so a box being typed in keeps what is typed (Codex on #85); the Timeline makes
     // room or takes it back, and on the Map a space the card would hide is moved clear (Codex on #85)
     DOCKED.addEventListener('change', () => { place(); revealPicked(); });
+    // the map's key opened or closed ("+3", "Less") changes how far down the card may reach: placed again, so the key stays clear (GPT Zoom Out on #146)
+    if (root.ResizeObserver) { const feet = new ResizeObserver(() => { if (card && App.state.view === 'map') place(); }); for (const id of ['mapBar', 'lePill']) { const el = document.getElementById(id); if (el) feet.observe(el); } }
     root.addEventListener('resize', () => { if (card) place(); closePops(); });
     // Edit layout opened, changed and closed: it asks the card to draw again itself (LRFCard.layout, from js/mapedit.js)
     draw();
