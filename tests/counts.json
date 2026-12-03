@@ -267,6 +267,8 @@
 
   "openings": 29,
 
+  "rapid-tick": 29,
+
   "seedcard": 47,
 
   "swap": 32,
@@ -565,6 +567,8 @@
   "n1-site": 71,
 
   "polish-site": 54,
+
+  "rapid-tick-site @390": 33,
 
   "seedcard-site": 47,
 
