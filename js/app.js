@@ -2074,11 +2074,18 @@
     const n = was && now ? E.dayDiff(now, was) : 0;
     return n ? `${Math.abs(n)} day${Math.abs(n) === 1 ? '' : 's'} ${n > 0 ? 'later' : 'earlier'}, ${day(was)} → ${day(now)}` : '';
   }
+  /**
+   * `aim.putDown`: once a crop from the library is planted, nothing is carried any more, so the next click on the map picks a bed
+   * again (the grower, Dec 3: after a drop the "+" stayed and it was not clear how to get back to picking). A drop asks it, and so
+   * does a click on the map unless Shift is held. The Timeline's openings keep the crop carried: its line says so and puts it down.
+   */
   function place(payload, bedId, date, aim = {}) {
+    const { putDown, ...at } = aim, down = () => { if (putDown && state.armed && !payload.plantingId && !payload.waitingId) arm(null); };
+    aim = at;
     if (payload.waitingId) { placeWaiting(payload.waitingId, bedId, aim); return null; }   // it may ask how to share the bed first
     const result = preview(payload, { bedId, date, ...aim }), bed = state.engine.bedOf(bedId);
     if (state.mixing && state.mixing.bedId !== bedId) setMixing(null);   // a drop somewhere else ends the mixing of a bed
-    if (result.state === 'split') { shareDrop(payload, { bedId, date, ...aim }, result); return null; }   // it asks first, unless this bed is being mixed
+    if (result.state === 'split') { shareDrop(payload, { bedId, date, ...aim }, result).then(p => { if (p) down(); }); return null; }   // it asks first, unless this bed is being mixed
     if (result.state === 'blocked') { toast(bed && result.why === 'held' ? heldSaid(bed, result, payload, date) : result.text); return null; }
     const p = result.p, before = payload.plantingId && !payload.copy ? state.engine.planting(payload.plantingId) : null;
     if (before && sameSpot(before, p)) return null;
@@ -2086,6 +2093,7 @@
     const ops = result.state === 'swap' ? result.ops : [{ before, after: p }];
     const label = result.state === 'swap' ? `Trade ${what} with ${names(result.traded.map(q => cropLabel(q)))}` : before ? `Move ${what}` : payload.copy ? `Copy ${what}` : `Plant ${what}`;
     if (!commit(label, ops, { page: true })) return null;
+    down();
     select({ type: 'planting', id: p.id });
     const r = state.engine.calc(p), size = result.state === 'partial' || r.partial ? ` · ${UI.num(r.physicalLength, 1)} ${unit}` : '';
     const moved = result.state !== 'swap' && r0 ? movedSaid(r0.field, r.field) : '';
