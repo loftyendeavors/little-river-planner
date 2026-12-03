@@ -223,11 +223,20 @@ def run(pw):
     js("LRFMap.fit(); const s = document.createElement('style'); s.id = '__short'; s.textContent = '.lrf-card { max-height: 180px !important; }'; document.head.append(s); return null;"); wait(400)
     if subj["plain"]:
         js(f"A.select({{ type: 'bed', id: '{subj['plain']['id']}' }}); return null;"); wait(700)
-        below = js("""const c = card(); if (!c) return null; const r = c.getBoundingClientRect(), k = $('mapBar').getBoundingClientRect();
+        BELOW = """const c = card(); if (!c) return null; const r = c.getBoundingClientRect(), k = $('mapBar').getBoundingClientRect(), m = $('map').getBoundingClientRect();
           const sp = [...document.querySelectorAll('#map [data-bed]')].map(g => ({ id: g.dataset.bed, b: g.querySelector('.bed-base').getBoundingClientRect() }))
             .filter(x => x.b.width >= 6 && x.b.height >= 6 && x.b.left > r.left + 4 && x.b.right < r.right - 4 && x.b.top > r.bottom + 30 && x.b.bottom < k.top - 30)
             .filter(x => { const e = document.elementFromPoint(x.b.left + x.b.width / 2, x.b.top + x.b.height / 2); return e && e.closest('[data-bed]')?.dataset.bed === x.id; });
-          return sp[0] ? { id: sp[0].id, x: Math.round(sp[0].b.left + sp[0].b.width / 2), y: Math.round(sp[0].b.top + sp[0].b.height / 2) } : null;""")
+          if (sp[0]) return { id: sp[0].id, x: Math.round(sp[0].b.left + sp[0].b.width / 2), y: Math.round(sp[0].b.top + sp[0].b.height / 2) };
+          // none there (a window so wide that the framed farm stops short of the card): where to take hold of the map, and how far to move it
+          let right = -Infinity; for (const g of document.querySelectorAll('#mapBeds > g')) { const b = g.getBoundingClientRect(); if (b.width) right = Math.max(right, b.right); }
+          let free = null; for (let y = m.top + m.height * 0.45; y < m.bottom - 120 && !free; y += 13) for (let x = m.left + 40; x < m.left + m.width * 0.5 && !free; x += 13) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) free = { x: Math.round(x), y: Math.round(y) }; }
+          return { id: null, free, dx: Math.round(r.right - 8 - right) };"""
+        below = js(BELOW)
+        if below and not below["id"] and below["free"] and below["dx"] > 0:
+            f = below["free"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"] + below["dx"], f["y"], steps=12); page.mouse.up(); wait(700)
+            below = js(BELOW)
+        if below and not below["id"]: below = None
         if below:
             vb = where(); page.mouse.click(below["x"], below["y"]); wait(700)
             beside = {"space": below, "before": vb, "after": where(), "sel": js("const s = S.sel, p = s && s.type === 'planting' ? eng.planting(s.id) : null; return s ? (p ? p.bedId : s.id) : null;")}
