@@ -138,6 +138,12 @@ def run(page, url, backup, shots, width, check):
     def tick(task, state='open'):
         return row(task, state).locator('[data-hook="tasks-tick"]')
 
+    def center(button):
+        return button.evaluate("""el => {
+          const {left, top, width, height} = el.getBoundingClientRect();
+          return [left + width / 2, top + height / 2];
+        }""", timeout=1500)
+
     def press(button):
         button.evaluate('el => el.click()', timeout=1500)
 
@@ -302,6 +308,50 @@ def run(page, url, backup, shots, width, check):
 
     # A tap must land on the row the grower saw when choosing the next spot. Clicking a locator would follow a moved row.
     press_at = page.touchscreen.tap if width <= 700 else page.mouse.click
+    if width <= 700:
+        tall_viewport = page.viewport_size
+        page.set_viewport_size({'width': width, 'height': 844})
+        for motion in ('no-preference', 'reduce'):
+            page.emulate_media(reduced_motion=motion)
+            page.clock.run_for(15000)
+            # Put the second checkbox in the vertical band occupied by a long seed confirmation.
+            tick(b).evaluate("""el => {
+              const pane = document.getElementById('swWrap').parentElement;
+              const r = el.getBoundingClientRect();
+              pane.scrollTop += r.top + r.height / 2 - (innerHeight - 174);
+            }""")
+            next_tick = tick(b)
+            first_point, second_point = center(tick(a)), center(next_tick)
+            next_box = next_tick.bounding_box()
+            press_at(*first_point)
+            page.clock.run_for(300)
+            confirmation = page.locator('#toast.show').evaluate_all("""([toast]) =>
+              toast && toast.getBoundingClientRect().toJSON()""")
+            second_target = page.evaluate("""([x, y]) => {
+              const hit = document.elementFromPoint(x, y);
+              return hit?.closest('[data-hook="tasks-tick"]')?.closest('[data-hook="tasks-row"]')?.dataset.line
+                ?? (hit?.closest('#toast') ? '#toast' : hit?.tagName);
+            }""", second_point)
+            press_at(*second_point)
+            recorded = read()
+            recorded_depth = undo_depth()
+            toast_undo = page.locator('#toast.show').get_by_role('button', name='Undo', exact=True)
+            if toast_undo.count() == 1:
+                press_at(*center(toast_undo))
+            after_toast_undo = read()
+            check(f'a short phone keeps the next checkbox and the confirmation’s Undo reachable ({motion})',
+                  bool(confirmation) and confirmation['top'] <= second_point[1] <= confirmation['bottom']
+                  and next_box and confirmation['left'] >= next_box['x'] + next_box['width'] and second_target == b['key']
+                  and recorded == done and recorded_depth == depth + 2
+                  and after_toast_undo == one_done and undo_depth() == depth + 1,
+                  {'next tap': second_point, 'target': second_target, 'confirmation': confirmation,
+                   'recorded': recorded, 'after Undo': after_toast_undo})
+            while undo_depth() > depth:
+                undo()
+        page.set_viewport_size(tall_viewport)
+        page.emulate_media(reduced_motion='no-preference')
+        page.clock.run_for(15000)
+
     for motion in ('no-preference', 'reduce'):
         page.emulate_media(reduced_motion=motion)
         burst = page.evaluate(FIND_BURST)
@@ -357,14 +407,8 @@ def run(page, url, backup, shots, width, check):
           return {height:el.getBoundingClientRect().height, opacity:Number(getComputedStyle(el).opacity), moving:moving.length};
         }""", timeout=1500) if folding_row.count() == 1 else None
 
-        def center(task):
-            return tick(task).evaluate("""el => {
-              const r = el.getBoundingClientRect();
-              return [r.left + r.width / 2, r.top + r.height / 2];
-            }""", timeout=1500)
-
         if partial and partial['moving'] == 2 and 0 < partial['height'] < full_height and timer_count(300) > old_end:
-            second_point, third_point = center(second), center(third)
+            second_point, third_point = center(tick(second)), center(tick(third))
             press_at(*second_point)
             # Any old transitions that were left running can finish. The old JS timer must be harmless too.
             held = folding_row.evaluate("""el => {
@@ -373,7 +417,7 @@ def run(page, url, backup, shots, width, check):
             }""", timeout=1500) if folding_row.count() == 1 else None
             replay_timer(300, old_end)
             page.clock.run_for(300)
-            at_third = center(third) if tick(third).count() == 1 else None
+            at_third = center(tick(third)) if tick(third).count() == 1 else None
             both_held = folding_row.count() == row(second, 'folding').count() == 1
             press_at(*third_point)
             after_resume = page.evaluate(READ_BURST, burst)

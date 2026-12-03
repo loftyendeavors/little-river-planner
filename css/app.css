@@ -2285,6 +2285,17 @@ body.phone .first-run-actions { flex-wrap: wrap; }
 body.phone .dialog { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--space-16); }
 body.phone .toast { top: auto; bottom: 150px; max-width: calc(100vw - 16px); width: max-content; }
 
+/* The Tasks confirmation leaves room for the checkbox column and its touch targets. */
+body.phone[data-view="sow"] .toast {
+  left: auto;
+  right: var(--space-8);
+  max-width: calc(100vw - var(--space-8) - var(--space-32) - var(--control-phone));
+  transform: translateY(-14px);
+}
+body.phone[data-view="sow"] .toast.show { transform: translateY(0); }
+body.phone[data-view="sow"] .toast > span { min-width: 0; overflow-wrap: anywhere; }
+body.phone[data-view="sow"] .toast-action { min-height: var(--control-phone); }
+
 /* a planting's jobs, ticked where the planting is */
 .schedule li { align-items: baseline; gap: var(--space-8); }
 .schedule li > span:first-child { display: flex; align-items: baseline; gap: var(--space-8); flex-wrap: wrap; min-width: 0; }
