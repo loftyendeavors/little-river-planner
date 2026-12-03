@@ -650,7 +650,7 @@
   const calm = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
   /** A tick: at once when the task is not late, with the row struck through and folded away first; a late task is asked its day. */
   function tick(t, row) {
-    if (!isOpen(t)) { takeBack(t); return; }
+    if (!isOpen(t)) { if (completion) render(); takeBack(t); return; }
     const now = App.today();
     if (t.due < now) { openPop('done', t); return; }
     if (diff(t.due, now) >= AHEAD_ASK) { openPop('ahead', t); return; }
@@ -682,29 +682,57 @@
     ui.open = null; finishAll(list.map(t => t.key), now);
   }
   let completion = null;
+  function stopCompletionTimers(fold) {
+    root.clearTimeout(fold.waiting);
+    root.clearTimeout(fold.collapsing);
+  }
   function cancelCompletion() {
     if (!completion) return;
-    root.clearTimeout(completion.waiting);
-    root.clearTimeout(completion.collapsing);
+    stopCompletionTimers(completion);
     completion = null;
   }
-  /** The record is made in the press. Only the redraw waits for this row to fold. */
+  /** Record each press now. Keep the other targets in place until the grower pauses. */
   function strike(t, row, date) {
     ui.open = null;
-    if (!row || !row.isConnected || calm()) { finishTick(t, date); render(); return; }
-    const fold = { key: t.key, engine: null, waiting: null, collapsing: null };
+    if (!row || !row.isConnected) { finishTick(t, date); render(); return; }
+    const previous = completion;
+    const fold = { rows: previous ? previous.rows : new Map(), engine: null, waiting: null, collapsing: null };
+    if (previous) {
+      stopCompletionTimers(previous);
+      // If the grower starts again during the collapse, hold the rows where they are now.
+      if (previous.collapsing !== null) {
+        const sizes = Array.from(fold.rows.values(), held => [held, held.getBoundingClientRect().height, root.getComputedStyle(held).opacity]);
+        for (const [held, height, opacity] of sizes) {
+          held.style.transition = 'none';
+          held.style.height = height + 'px';
+          held.style.opacity = opacity;
+        }
+      }
+    }
     completion = fold;
     let recorded = false;
     try { recorded = finishTick(t, date); }
-    finally { if (completion === fold && (!recorded || !row.isConnected)) render(); }
+    catch (error) { if (completion === fold) render(); throw error; }
     if (completion !== fold) return;
+    if (!row.isConnected) { render(); return; }
     fold.engine = App.state.engine;
-    row.classList.remove('open', 'pending'); row.classList.add('ticking'); row.dataset.state = 'folding';
-    row.querySelector('.tk-tick').setAttribute('aria-checked', 'true');
+    if (recorded) {
+      row.style.height = row.getBoundingClientRect().height + 'px';
+      const reduced = calm();
+      row.classList.remove('open', 'pending');
+      row.classList.add(reduced ? 'done' : 'ticking');
+      row.dataset.state = reduced ? 'held' : 'folding';
+      row.querySelector('.tk-tick').setAttribute('aria-checked', 'true');
+      fold.rows.set(t.key, row);
+    }
+    if (!fold.rows.size) { render(); return; }
     fold.waiting = root.setTimeout(() => {
       if (completion !== fold) return;
-      row.style.height = row.offsetHeight + 'px'; void row.offsetHeight;
-      row.style.height = '0px'; row.style.opacity = '0';
+      if (calm()) { render(); return; }
+      const rows = [...fold.rows.values()];
+      for (const held of rows) held.style.transition = '';
+      void rows[0].offsetHeight;
+      for (const held of rows) { held.style.height = '0px'; held.style.opacity = '0'; }
       fold.collapsing = root.setTimeout(() => { if (completion === fold) render(); }, 300);
     }, 480);
   }
@@ -990,14 +1018,17 @@
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const act = el.dataset.act, row = el.closest('.tk-row'), key = row && row.dataset.line, now = App.today();
-    if (completion && completion.key === key) return;
+    if (completion && completion.rows.has(key)) return;
     const wasOpen = row && (row.dataset.state === 'open' || row.dataset.state === 'part' || row.dataset.state === 'folding');
-    if (completion && act !== 'fold') render();
+    if (completion && act !== 'tick' && act !== 'fold') render();
     const t = key ? byKey(key) : null;
     // Keep the action offered by the row. The previous record may already have closed the work on an old open row.
     if (key && (!t || isOpen(t) !== wasOpen)) return;
-    if (ui.said) { ui.said = null; for (const x of document.querySelectorAll('#swWrap .tk-said')) x.remove(); }   // it answered the press before
-    if (act === 'tick') { if (t) tick(t, row.isConnected ? row : rowOf(key)); }
+    if (ui.said) {
+      ui.said = null;
+      if (act !== 'tick') for (const x of document.querySelectorAll('#swWrap .tk-said')) x.remove();
+    }
+    if (act === 'tick') { if (t) tick(t, row); }
     else if (act === 'open') { if (t && isOpen(t)) { ui.open = ui.open === t.key ? null : t.key; render(); } }
     else if (act === 'delay') { if (t && isOpen(t)) openPop('delay', t); }
     else if (act === 'skip') { if (t && isOpen(t)) skipTask(t); }

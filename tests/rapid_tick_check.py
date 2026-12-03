@@ -49,6 +49,35 @@ READ_PAIR = """pair => pair.map(t => {
     planned: [p.date, +r.field, +r.first, LRFApp.state.engine.yieldOf(p, r), r.seeds]
   };
 })"""
+FIND_BURST = """() => {
+  const now = LRFApp.today(), tasks = new Map(LRFSowView.tasks().map(t => [t.key, t])), stock = LRFApp.stockNow();
+  const rows = [...document.querySelectorAll('[data-hook="tasks-row"]')];
+  const run = rows.map(row => {
+    const t = tasks.get(row.dataset.line);
+    if (!t || t.due !== now || t.state !== 'open' || !t.sow || t.half !== 'nursery' || t.line.stockUnit !== 'seeds') return null;
+    const items = t.items();
+    if (items.length !== 1) return null;
+    const stockKey = t.line.stockKey + '|seeds';
+    return {key:t.key, ...items[0], stock:stockKey, have:stock[stockKey]?.onHand ?? 0, need:t.line.estimate};
+  });
+  for (let i = 0; i + 3 < run.length; i++) {
+    const four = run.slice(i, i + 4), neighbor = four[3];
+    if (four.some(t => !t) || new Set(four.map(t => t.stock)).size !== 4 ||
+      new Set(four.map(t => t.id)).size !== 4 || !(neighbor.need > 0 && neighbor.have >= neighbor.need)) continue;
+    rows[i + 1].scrollIntoView({block:'center', behavior:'instant'});
+    const points = rows.slice(i, i + 4).map(row => {
+      const button = row.querySelector('[data-hook="tasks-tick"]'), r = button.getBoundingClientRect();
+      const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+      return button.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
+    });
+    if (points.every(Boolean)) return four.map((t, j) => ({...t, point:points[j]}));
+  }
+  return [];
+}"""
+READ_BURST = """rows => rows.map(t => {
+  const p = LRFApp.state.engine.planting(t.id);
+  return {actual:p.done?.[t.kind] ?? null, recorded:p.workflow?.seedUse ?? [], onHand:LRFApp.stockNow()[t.stock]?.onHand ?? 0};
+})"""
 WATCH_FOLDS = """() => {
   window.foldTimers = [];
   const schedule = window.setTimeout;
@@ -149,7 +178,7 @@ def run(page, url, backup, shots, width, check):
     after_second = read()
     check('the distinct press at 300 ms makes its own actual date, deduction and Undo',
           page.evaluate('performance.now()') - first_time == 300 and after_second == done and undo_depth() == depth + 2, after_second)
-    check('the first fold is settled and the second row can fold', row(a, 'folding').count() == 0 and row(b, 'folding').count() == 1)
+    check('both checked rows stay in place until the presses pause', row(a, 'folding').count() == 1 and row(b, 'folding').count() == 1)
     if timer_count(480) >= 2:
         ends_before = timer_count(300)
         replay_timer(480, 0)
@@ -269,6 +298,41 @@ def run(page, url, backup, shots, width, check):
     check('reduced motion records exactly the same work and seed without a fold', read() == done and row(a, 'folding').count() == row(b, 'folding').count() == 0)
     undo()
     undo()
+    page.emulate_media(reduced_motion='no-preference')
+
+    # A tap must land on the row the grower saw when choosing the next spot. Clicking a locator would follow a moved row.
+    for motion in ('no-preference', 'reduce'):
+        page.emulate_media(reduced_motion=motion)
+        burst = page.evaluate(FIND_BURST)
+        before_burst = page.evaluate(READ_BURST, burst)
+        hit = []
+        settled = False
+        if len(burst) == 4:
+            page.evaluate("""() => {
+              const hits = [], host = document.getElementById('swWrap');
+              const look = e => {
+                const button = e.target.closest('[data-hook="tasks-tick"]');
+                if (e.isTrusted && button) hits.push(button.closest('[data-hook="tasks-row"]').dataset.line);
+              };
+              host.addEventListener('click', look);
+              window.readBurstHits = () => { host.removeEventListener('click', look); return hits; };
+            }""")
+            press_at = page.touchscreen.tap if width <= 700 else page.mouse.click
+            for elapsed, subject in zip((0, 80, 220, 300), [burst[0], *burst[:3]]):
+                if elapsed:
+                    page.clock.run_for(elapsed)
+                press_at(*subject['point'])
+            hit = page.evaluate('window.readBurstHits()')
+            page.clock.run_for(900)
+            settled = all(row(t, 'done').count() == 1 for t in burst[:3])
+        after_burst = page.evaluate(READ_BURST, burst)
+        check(f'three presses at the original positions record the intended rows and leave the neighbor’s stock alone ({motion})',
+              len(burst) == 4 and hit == [t['key'] for t in [burst[0], *burst[:3]]] and undo_depth() == depth + 3 and settled
+              and all(t['actual'] is None for t in before_burst) and all(t['actual'] == today for t in after_burst[:3])
+              and before_burst[3] == after_burst[3] and before_burst[3]['onHand'] >= burst[3]['need'],
+              {'subjects': burst, 'hit': hit, 'before': before_burst, 'after': after_burst, 'settled': settled})
+        while undo_depth() > depth:
+            undo()
     page.emulate_media(reduced_motion='no-preference')
 
     # Reload with two new presses, while the second is still folding, through the browser's ordinary save path.

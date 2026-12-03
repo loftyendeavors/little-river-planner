@@ -1,10 +1,10 @@
 {
- "build": "Tasks records a second job while the first row folds. Repeating the press on the folding row leaves its record alone. Undo, navigation and a replacement plan settle the fold at once. The recording, dates and stock rules are the same.",
+ "build": "Tasks records each job in its press and keeps the rows in place while the grower works down the list. A repeated press on a checked row leaves its record alone. Undo, navigation and a replacement plan settle the list at once. The recording, dates and stock rules are the same.",
  "changes": {
-  "did": "You can tick a second task while the first row folds away. Each tick records its work as soon as you press it.",
+  "did": "You can tick several tasks in quick succession. Each tick records the work immediately, and the rows wait until you pause before moving out of the list.",
   "steps": [
-   "Tick two different tasks on Today, one right after the other. Both are recorded and appear under Completed today.",
-   "Tick the same row again while it is folding. Its work stays recorded. Use Undo to take back the most recent record."
+   "Tick three tasks in a row on Today. The rows stay in place as you tick them, then move to Completed today.",
+   "Press a just checked row again before it moves. Its work stays recorded. Use Undo to take back the most recent record."
   ]
  },
  "words": [],
