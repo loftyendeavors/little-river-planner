@@ -66,7 +66,7 @@ PAGE = [
  # Dec 3: the map moves only when the card would hide the space, eased, and back; held to the farm; the card goes as it came
  ("Dec 3: a picked space in plain view is moved to the middle all the same", MP, "const need = (lo, hi, A, B) => (away ?", "const need = (lo, hi, A, B) => (true ?"),
  ("Dec 3: the map jumps in one frame to clear the card", MP, "      glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 240);", "      glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 0);"),
- ("Dec 3: nothing picked, the map stays where the pick moved it", MP, "if (App.state.sel) revealPick(); else requestAnimationFrame(goBack); });", "if (App.state.sel) revealPick(); });"),
+ ("Dec 3: nothing picked, the map stays where the pick moved it", MP, "if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });", "if (App.state.sel) { backDue = false; revealPick(); } });"),
  ("Dec 3: a move by hand is undone when the card goes", MP, "view.y = held.y + (want.y - held.y) * 0.3; view.moved = true; returnTo = null; applyView();", "view.y = held.y + (want.y - held.y) * 0.3; view.moved = true; applyView();"),
  ("Dec 3: the card goes in one frame", CD, "    el.inert = true; el.classList.add('leaving'); delete el.dataset.hook;", "    el.remove(); return;"),
  ("Dec 3: a card on its way out still takes presses", CD, "    el.inert = true; el.classList.add('leaving');", "    el.classList.add('leaving');"),
