@@ -147,6 +147,10 @@ if (b2b) {
   // fewer beds than asked had room: said once, never a line a date
   const many = S.planRun(eng, { ...input, beds: input.beds + 2 });
   check('back to back: fewer beds started than asked is said in one entry, with the beds that were started', !many.error && many.started.beds === input.beds && many.unplaced.length === 1 && many.unplaced[0].started === input.beds && many.unplaced[0].asked === input.beds + 2 && Array.isArray(many.unplaced[0].room), many.error || many.unplaced);
+  // dates for planting: the weeks take in every picking of the run's own plantings, so they add up to what it gives (to half a percent)
+  const oneBed = S.planRun(eng, { ...input, beds: 1, to: input.from }), adds = x => !x.error && Math.abs(x.weeks.reduce((n, w) => n + w.run, 0) - x.totals.units) <= 0.005 * x.totals.units;
+  check('back to back, dates for planting: the weeks run through the last picking, and what they give adds up to the plantings’ own', adds(r) && adds(oneBed) && oneBed.weeks.length >= 2,
+    [r, oneBed].map(x => x.error || [x.weeks.length, x.weeks.reduce((n, w) => n + w.run, 0), x.totals.units]));
   // the frost-tender crops of the plan in the same garden, into the fall: what the frost does to a run laid back to back
   const tender = S.candidates(eng, true).filter(c => c.frostTender).map(c => ({ c,
     pick: S.planRun(eng, { ...input, id: 'run-b2b-fall', cropId: c.id, beds: 3, datesFor: 'picking', from: `${year}-09-01`, to: `${year}-10-01` }),
@@ -154,6 +158,12 @@ if (b2b) {
   const read = tender.filter(t => !t.pick.error && t.pick.sowings.length && t.pick.sowings[0].bed.id === t.pick.lanes[0].bed.id);
   check('back to back, dates for picking: a bed is held for the days of the planting proposed, dated back from its picking day, and spread evenly is worked from those', read.some(t => t.pick.sowings.some(x => x.frost)) && read.every(t => { const x = t.pick.sowings[0]; return t.pick.hold.days === E.dayDiff(x.through, x.plant) + 1 && t.pick.every === Math.max(1, Math.ceil(t.pick.hold.days / 3)); }),
     read.map(t => [t.c.id, t.pick.hold.days, t.pick.every, iso(t.pick.sowings[0].plant), E.dayDiff(t.pick.sowings[0].through, t.pick.sowings[0].plant) + 1]));
+  // fewer beds than asked: for want of dates (every date of the window took a bed and the window ran out), or for want of room
+  const ranOut = tender.find(t => !t.pick.error && t.pick.started.beds < 3 && t.pick.started.passed === 0), few = S.planRun(eng, { ...input, beds: input.beds + 2 });
+  check('back to back: fewer beds for want of dates is told from fewer beds for want of room, and only want of room offers another garden', !!ranOut && ranOut.pick.started.ranOut && ranOut.pick.unplaced.length === 1 && !ranOut.pick.unplaced[0].room.length
+    && ranOut.pick.started.dates === Math.floor(E.dayDiff(E.s2d(`${year}-10-01`), E.s2d(`${year}-09-01`)) / ranOut.pick.every) + 1 && ranOut.pick.started.next > E.s2d(`${year}-10-01`)
+    && few.started.passed > 0 && !few.started.ranOut && few.unplaced[0].passed === few.started.passed && few.unplaced[0].room.length > 0,
+    { ranOut: ranOut && ranOut.pick.started, few: few.started });
   const cut = tender.filter(t => !t.plant.error);
   check('back to back: a replanting the frost would leave nothing to pick is not placed; the bed stops, saying the frost’s day', cut.every(t => t.plant.sowings.every(x => x.cycle === 1 || x.r.harvestDays > 0)) && cut.some(t => t.plant.stops.some(x => /^Stops: frost [A-Z][a-z]{2} \d{1,2}, before a first picking$/.test(x.why))),
     cut.map(t => [t.c.id, t.plant.sowings.map(x => [x.cycle, x.r.harvestDays]), t.plant.stops.map(x => x.why)]));

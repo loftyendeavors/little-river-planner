@@ -73,6 +73,9 @@ FAULTS = [
  (N, 'fewer beds than asked is said for each', SU, "const unplaced = laid.started < o.beds ? [{", "const unplaced = laid.started < o.beds ? [{}, {"),
  (N, 'back to back reads the days a bed is held off a planting not dated back from its picking day', SU, "planRefill(eng, o, base, a, z, ref, rests, unit)", "planRefill(eng, o, base, a, z, lead, rests, unit)"),
  (N, 'back to back replants where the frost leaves nothing to pick', SU, "          if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost", "          if (false) { stop = { why: `Stops: frost"),
+ (N, 'back to back offers another garden where the dates ran out', SU, "room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }", "room: roomElse(laid.probe, o, o.from) }"),
+ (N, 'back to back counts a date no bed took as one that did', SU, "      if (!lastTook) passed++;\n", ""),
+ (N, 'back to back, dates for planting: the weeks stop at the first picking of the last date', SU, "    if (o.datesFor === 'planting') for (const x of laid.sowings)", "    if (false) for (const x of laid.sowings)"),
  (N, 'a run by days apart writes the beds into its record', SU, "reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}),", "reach: refill ? 'refill' : 'spacing', beds,"),
  (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom; }", "delete next.startedFrom; }"),
  # ── the steps (run_check.py) ──

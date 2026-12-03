@@ -453,10 +453,12 @@
       return through === Infinity ? null : E.addDays(through, 1);
     };
     const queue = [];
-    // a. the first plantings, on the spacing
+    // a. the first plantings, on the spacing; a date no bed takes is counted as passed over, to tell want of room from want of dates
+    let passed = 0, lastTook = false;
     for (let k = 0; lanes.size < o.beds; k++) {
       const target = E.addDays(o.from, k * gap);
       if (target > end) break;
+      lastTook = false;
       for (const s of o.spaces) {
         if (lanes.has(s.bed.id)) continue;
         const t = sowIn(probe, o, s.bed, target);
@@ -465,10 +467,12 @@
         const next = put(t, s, target, 1, null);
         if (next === false) return { error: true };
         if (next) queue.push({ s, next, cycle: 2 });
+        lastTook = true;
         break;
       }
+      if (!lastTook) passed++;
     }
-    const started = lanes.size;
+    const started = lanes.size, dates = Math.floor(E.dayDiff(end, o.from) / gap) + 1;
     // b. then each bed again the day after it clears, earliest first (ties in the list's order), the plan worked again after each
     let guard = 0;
     while (queue.length) {
@@ -509,7 +513,7 @@
     });
     stops.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id));
     const order = [...lanes.values()].sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id));
-    return { sowings, started, stops, lanes: order.map(s => ({ bed: s.bed, then: s.then, sowings: sowings.filter(x => x.bed.id === s.bed.id).sort((x, y) => x.cycle - y.cycle), stop: stops.find(x => x.bed.id === s.bed.id) || null })),
+    return { sowings, started, dates, passed, lastTook, next: E.addDays(o.from, dates * gap), stops, lanes: order.map(s => ({ bed: s.bed, then: s.then, sowings: sowings.filter(x => x.bed.id === s.bed.id).sort((x, y) => x.cycle - y.cycle), stop: stops.find(x => x.bed.id === s.bed.id) || null })),
       work: { ...eng.plan, plantings: [...eng.plan.plantings, ...sowings.map(x => x.p)] }, probe };
   }
   /** planRun for a run laid back to back (reach 'refill'). */
@@ -520,6 +524,9 @@
     const spread = Math.max(1, Math.ceil(hold.days / o.beds)), every = o.every || spread;
     const laid = layRefill(eng, o, every, o.to);
     if (laid.error) return { error: `That is more than ${LIMIT} plantings. Plan up to ${LIMIT} at a time: shorten the dates or use fewer beds.` };
+    // dates for planting: the weeks run on through the last picking of the run's own plantings (dates for picking keep the weeks asked,
+    // and what is picked after them is the overshoot)
+    if (o.datesFor === 'planting') for (const x of laid.sowings) { const y = given(eng, o, x.p, x.r), keep = Math.round(((y && y.keep) || 0) * 7), end = E.addDays(x.lastPick, keep > 0 ? keep - 1 : 0); if (end > z) z = end; }
     const list = laid.sowings, weeks = runWeeks(eng, o, base, laid.work, unit, a, z), perDay = key => (weeks.days ? sumOf(weeks.weeks, key) * 7 / weeks.days : 0);
     const latest = list.reduce((m, x) => !m || x.lastPick > m.lastPick ? x : m, null);
     const overshoot = o.datesFor === 'picking' && latest && latest.lastPick > z ? { days: E.dayDiff(latest.lastPick, z), lastPick: latest.lastPick, end: z } : null;
@@ -531,9 +538,12 @@
       row.spaces++;
       if (list.some(x => x.bed.id === s.bed.id)) row.used++;
     }
-    // fewer beds started than asked: said once, with the gardens outside the run that have a bed free for it on the first date
-    const unplaced = laid.started < o.beds ? [{ started: laid.started, asked: o.beds, to: o.to, on: o.from, room: roomElse(laid.probe, o, o.from) }] : [];
-    return { run: { ...o.record }, every, even: !o.every, spread, hold, started: { beds: laid.started, asked: o.beds }, stops: laid.stops, lanes: laid.lanes,
+    // fewer beds started than asked: said once. For want of room (dates passed over, no bed of the run free), with the gardens outside
+    // the run that have a bed free for it on the first date; for want of dates (the last first-planting date of the window took a bed
+    // and the window holds no more), with the date the next would have had
+    const short = laid.started < o.beds, started = { beds: laid.started, asked: o.beds, dates: laid.dates, passed: laid.passed, ranOut: short && laid.lastTook, next: laid.next };
+    const unplaced = short ? [{ started: laid.started, asked: o.beds, to: o.to, on: o.from, passed: laid.passed, ranOut: started.ranOut, next: laid.next, every, room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }] : [];
+    return { run: { ...o.record }, every, even: !o.every, spread, hold, started, stops: laid.stops, lanes: laid.lanes,
       sowings: list, unplaced, count: list.length, picking: { from: a, to: z },
       weeks: weeks.weeks, average: { wanted: o.wanted, have: perDay('have'), run: perDay('run'), total: perDay('total') }, short: weeks.weeks.filter(x => x.short), overshoot,
       totals: { sowings: list.length, beds: new Set(list.map(x => x.bed.id)).size, feet: list.reduce((n, x) => n + (eng.isSoilBed(x.bed) ? x.r.physicalLength : 0), 0), units: sumOf(list, 'units'), unit, frost: list.filter(x => x.frost).length },
