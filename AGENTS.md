@@ -6,20 +6,22 @@ Follow `tests/README.md` for builds and checks and `DESIGN.md` for screen change
 
 The smallest process that fits the change (the owner's word of Dec 3, 2026). One agent builds each change. A second reviewer, a second round or another agent needs a concrete reason, said on the pull request. A change that fits two lines below takes the stricter.
 
-- **Wording and polish.** One agent changes it and checks it in the app. It merges when **All checks** is green and does not wait for a review. It owes no new check and no deliberate faults.
-- **A contained feature or fix.** One agent builds and tests it, and an agent of the other vendor reviews the pull request: Codex for a build by Claude, Claude for a build by Codex. One reviewer, one round: the reading of the pull request as it was opened, with each finding mended or answered on its thread with evidence. The merge waits for that reading and those answers. A mend is not read again unless it changes a planning figure, saved data or sync. It owes a check of the job it adds or mends, done once from start to finish, and no deliberate faults.
-- **Saved data, sync or planning figures.** A short design note on the issue first: the goal in the grower's words, the baseline, the scope and one expected example in farming units. Tests are required, with the deliberate faults for the checks that cover what it changed (`tests/README.md`, "Deliberate faults"). The other vendor's review as above, and here the reading is of the exact head being merged: its summary comment says "Completed" for that commit, and every finding is mended or answered on its thread before the merge. A reading still running is waited for. Green checks alone are not this gate: Codex's reading is not a status check. (On #138 the merge came 150 seconds before Codex's reading posted, and its two findings were found only afterwards; they are carried on #142.)
+- **Wording and polish.** One agent changes it and checks it in the app. It merges when **All checks** is green and does not wait for a review.
+- **A contained feature or fix.** One agent builds and tests it, and an agent of the other vendor reviews the pull request: Codex for a build by Claude, Claude for a build by Codex. One reviewer, one round: the reading of the pull request as it was opened, with each finding mended or answered on its thread with evidence. The merge waits for that reading and those answers. A mend is not read again unless it changes a planning figure, saved data or sync.
+- **Saved data, sync or planning figures.** A short design note on the issue first: the goal in the grower's words, the baseline, the scope and one expected example in farming units. Targeted automated tests are required, with the deliberate faults for the checks that cover what it changed (`tests/README.md`, "Deliberate faults"). The other vendor's review as above, and here the reading is of the exact head being merged: its summary comment says "Completed" for that commit, and every finding is mended or answered on its thread before the merge. A reading still running is waited for. Green checks alone are not this gate: Codex's reading is not a status check. (On #138 the merge came 150 seconds before Codex's reading posted, and its two findings were found only afterwards; they are carried on #142.)
+- **A change to a whole grower workflow** (the steps of a job change across more than one screen, not a change inside one screen). Beside its review above, a separate, independent end-to-end review before the merge: a reviewer that did not build it, of the other vendor, walks that job across the affected screens on a running build and posts its verdict ("Zoom Out" below). The merge waits for a verdict of Ready, or for its findings to be mended or answered.
 - **Anything visual.** The owner sees a rough private preview on his own farm map before it is polished or reviewed. What he turns down is not polished, checked or read. Nothing of his farm goes into this repository for it ("Privacy" below).
+- **Test by what could break.** A wording tweak gets a quick check in the app and no new test. A focused regression check is added when a failure on the screen could block work, such as a confirmation button hidden on a small phone. Targeted automated tests are kept for every change that can affect a planning figure, a saved record or sync, and only those owe deliberate faults.
 - **One owner per change.** For overlapping work, agree the merge order; the later change owns the check of the two together. Settle a disagreement about facts against the running app, the code or a reproducible test.
 - **The owner is brought only material product choices**, each as one decision with a recommendation.
 
 ## Zoom Out
 
-A read-only walk of a whole grower job on a running build. It runs **once for a batch of merged builds, before the owner's review of them, or when the owner asks for a "Zoom out"** of a proposal, a build or a set of changes. It holds no single merge. **It is never run by the agent family that built the change**: Codex walks what Claude built, Claude walks what Codex built, and a batch built by both is split that way.
+A read-only walk of a whole grower job on a running build. **Before its merge, for a change to a whole grower workflow** (above): that job, on that build. **For every other change, once for a batch of merged builds before the owner's review of them, or when the owner asks for a "Zoom out"** of a proposal, a build or a set of changes; a batch walk holds no single merge. **It is never run by the agent family that built the change**: Codex walks what Claude built, Claude walks what Codex built, and a batch built by both is split that way.
 
 Codex runs it as a cloud task in this repository's environment, which builds the site and runs the planner on the made-up farm. Claude runs it in a browser on the made-up farm. A reader that can only read the code says so as a verification gap. Record the model used. Keep it distinct from code review.
 
-It walks the affected job end to end across screens, calculations, saving, reopening, Undo and the relevant devices; derives the figures independently; keeps planned, estimated, measured and recorded quantities distinct; and checks that terminology and figures agree across views, that the next action is clear under field conditions, and that mistakes are visible and reversible. It looks for duplicate controls, extra steps, missing handoffs and interactions between the builds of the batch. Only the data, sync and devices the batch touches are checked.
+It walks the affected job end to end across screens, calculations, saving, reopening, Undo and the relevant devices; derives the figures independently; keeps planned, estimated, measured and recorded quantities distinct; and checks that terminology and figures agree across views, that the next action is clear under field conditions, and that mistakes are visible and reversible. It looks for duplicate controls, extra steps, missing handoffs and interactions with nearby builds. Only the data, sync and devices the change or the batch touches are checked.
 
 **Post the verdict as a comment on the issue or pull request** (for a batch, an issue that names its builds). Choose **Ready**, **Revise** or **Needs an owner decision**. Give the example walked, the most important findings and what should happen next. Carry forward open issues with an owner or a linked follow-up. Keep private farm data and previews out of public handoffs. The owner decides product tradeoffs and approvals under the existing release process.
 
@@ -60,10 +62,13 @@ It walks the affected job end to end across screens, calculations, saving, reope
   Tests use the made-up farm under tests/farm.
 
 ### Checks
-- Flag a change to a planning figure, a record, saving or sync, or to the
-  main path of a job, with no line under tests/ that would fail without
-  it, and a check that passes whether or not its subject exists.
-  Do not flag wording, layout or look for having no check.
+- Test by what could break. Flag a change that can affect a planning
+  figure, a saved record or sync with no line under tests/ that would
+  fail without it. Flag a change to a screen whose failure could block
+  work (a control hidden or unreachable at a width the planner serves)
+  with no focused check of it. Flag a check that passes whether or not
+  its subject exists. Do not flag wording, layout or look for having no
+  check otherwise.
 - Flag a check that finds a thing by its classes or its place where the
   thing has a hook (data-hook), and a style rule or a planner script that
   reads a hook. Why: hooks are what let a change of look leave the checks
