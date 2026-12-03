@@ -403,6 +403,20 @@ def run_surface(context, floating):
     page.evaluate("LRFApp.setView('map')")
     select_bed(sample["bed"])
     verify("with the row open and another view on screen, Delete removes nothing", away and row.get_attribute("aria-expanded") == "true")
+    # a day focused in the open row's date picker: Delete and Backspace are the picker's, and remove nothing (#152, the running review)
+    picker = page.locator(item(sample["id"])).locator(hook("bed-planting-date"))
+    picker.click()
+    cal = loc("card-cal")
+    days = cal.locator(hook("card-cal-day"))
+    has_days = days.count() > 0
+    if has_days:
+        days.first.focus()
+    kept_keys = []
+    for k in ("Delete", "Backspace"):
+        page.keyboard.press(k)
+        kept_keys.append(key() == before and record(sample["id"]) is not None and cal.is_visible())
+    page.keyboard.press("Escape")
+    verify("with a day focused in the open row's date picker, Delete and Backspace remove nothing", has_days and all(kept_keys), kept_keys)
     # A real modal leaves the row drawn behind it, but the row's shortcut must be out of reach.
     dialog = page.locator("dialog:modal")
     in_dialog = lambda: dialog.is_visible() and dialog.evaluate("sheet => sheet.contains(document.activeElement)")
@@ -438,6 +452,14 @@ def run_surface(context, floating):
     asked = key() == kept and keyed == acts
     page.keyboard.press("Escape")
     verify("with its work recorded, the Delete key asks the same question first, and Escape leaves the plan alone", asked and not menu.is_visible() and key() == kept, keyed)
+    # with the question open, a Delete or Backspace in it neither removes nor closes it (#152)
+    remove.click()
+    stays = []
+    for k in ("Delete", "Backspace"):
+        page.keyboard.press(k)
+        stays.append(key() == kept and menu.is_visible())
+    page.keyboard.press("Escape")
+    verify("with the question open, Delete and Backspace remove nothing", all(stays) and key() == kept, stays)
     if can_fail:
         remove.click()
         menu.locator(hook("card-menu-item") + '[data-act="fail"]').click()
