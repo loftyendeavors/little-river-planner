@@ -429,6 +429,15 @@
   // ── sowing: the one record that moves seed off the shelf ──
   const qty = (n, unit) => `${num(n, unit === 'g' ? 1 : 0)} ${unit === 'g' ? 'g' : unit}`;
   const dayY = d => day(d) + (E.validDate(d) && d.getFullYear() !== App.planYear() ? `, ${d.getFullYear()}` : '');   // a sowing recorded outside the plan's year says so
+  /** A sowing counted as sown by later work, never recorded, whose seed is still in stock (#140): said on its row, panel and card alike. */
+  const LATER_SAID = 'Counted as sown: later work is recorded. No seed was taken off stock for it.';
+  /** What is on hand for a sowing, and what recording n of it would leave: said under a sowing's form, in the panel and on the card. */
+  function onHandSays(s, n) {
+    const lots = SL.lotsToUse(App.inventoryNow(), s.key, s.stockUnit), onHand = lots.reduce((k, l) => k + Number(l.quantity), 0), word = s.unit === 'g' ? 'g of seed' : s.unit, name = s.variety ? s.variety.name : s.crop.name;
+    return !onHand ? `No ${s.unit === 'g' ? 'seed' : word} on hand ${s.variety ? 'for ' + name : 'with no variety chosen'}, so nothing comes off stock.`
+      : n <= onHand ? `${qty(onHand, s.stockUnit)} on hand${lots.length > 1 ? ` in ${lots.length} lots, oldest used first` : ''}: ${qty(Math.round((onHand - n) * 1e6) / 1e6, s.stockUnit)} left after this.`
+        : `Only ${qty(onHand, s.stockUnit)} on hand: the other ${qty(Math.round((n - onHand) * 1e6) / 1e6, s.stockUnit)} is recorded as used without a counted lot.`;
+  }
   /** What a recorded sowing took, in words, from the planting's own record. */
   function sownText(s) {
     const mine = s.uses.filter(u => u && u.source === 'sowing' && u.unit === s.stockUnit), total = mine.reduce((n, u) => n + (+u.quantity || 0), 0), loose = mine.filter(u => !u.lotId).reduce((n, u) => n + (+u.quantity || 0), 0);
@@ -443,7 +452,7 @@
   function sowingBox(p) {
     const s = App.sowingOf(p);
     if (!s) return null;
-    const seed = s.unit === 'seeds' || s.unit === 'g', act = s.kind === 'sow' || seed ? 'Sown' : 'Planted', name = s.variety ? s.variety.name : s.crop.name, word = s.unit === 'g' ? 'g of seed' : s.unit;
+    const seed = s.unit === 'seeds' || s.unit === 'g', act = s.kind === 'sow' || seed ? 'Sown' : 'Planted', word = s.unit === 'g' ? 'g of seed' : s.unit;
     const box = h('div.sow', { dataset: { sowing: p.id, state: s.done ? 'done' : s.sown ? 'later' : 'open' } });
     if (s.done) {
       return add(box, h('p.sow-done', h('b', `✓ ${act} ${dayY(E.s2d(s.done))}`), h('span', sownText(s))),
@@ -452,18 +461,24 @@
           if (done) toast(`${App.cropLabel(p)}: sowing taken back${done.returned ? ` · ${qty(done.returned, done.stockUnit)} returned to stock` : ''}${done.lost ? ` · ${qty(done.lost, done.stockUnit)} could not go back: that lot is gone` : ''}${done.restored ? ' · back on the day first planned' : ''}`, { label: 'Undo', run: App.undo });
         } }, 'Take it back'));
     }
-    if (s.sown) return add(box, h('p.sow-done', h('span', 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.')));
-    const lots = SL.lotsToUse(App.inventoryNow(), s.key, s.stockUnit), onHand = lots.reduce((n, l) => n + Number(l.quantity), 0), today = App.today();
+    if (s.sown) {
+      // seed counted in seeds or grams, closed by later work and never recorded: its seed can still be taken off stock here (#140)
+      const l = root.LRFSowView.laterSowing(p);
+      if (!l) return add(box, h('p.sow-done', h('span', 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.')));
+      const day = h('input', { type: 'date', value: l.day, max: l.max, min: E.d2s(E.addDays(E.s2d(l.planned), 1 - SL.YEAR_DAYS)), 'aria-label': 'Sown on', dataset: { sow: 'date', hook: 'sow-later-date' } });
+      const note = h('p.help', { dataset: { hook: 'sow-later-note' } }), tell = () => { const n = root.LRFSowView.laterAmount(l, amount.value); note.textContent = n == null ? root.LRFSowView.laterRefused(l) : onHandSays(s, n); };
+      const amount = h('input', { type: 'number', min: 0, step: l.stockUnit === 'g' ? 'any' : 1, value: l.estimate, 'aria-label': `${word} used`, dataset: { sow: 'quantity', hook: 'sow-later-quantity' }, oninput: () => tell() });
+      tell();
+      return add(box, h('p.sow-done', { dataset: { hook: 'sow-later-said' } }, h('span', LATER_SAID)),
+        h('div.sow-row', h('label', h('span', 'Sown on'), day), h('label', h('span', `${s.unit === 'g' ? 'Seed' : word.charAt(0).toUpperCase() + word.slice(1)} used${s.unit === 'g' ? ' (g)' : ''}`), amount),
+          h('button.btn', { type: 'button', dataset: { hook: 'sow-later-take' }, onclick: () => root.LRFSowView.takeSeedOn(p.id, day.value, amount.value) }, 'Take off stock')), note);
+    }
+    const today = App.today();
     // a day a year or more before the plan's is almost always the wrong year typed: the calendar stops short of it, and the record refuses it
     const date = h('input', { type: 'date', value: today, max: today, min: E.validDate(s.planned) ? E.d2s(E.addDays(s.planned, 1 - SL.YEAR_DAYS)) : undefined, 'aria-label': `${act} on`, dataset: { sow: 'date' } });
     const used = h('input', { type: 'number', min: 0, step: s.stockUnit === 'g' ? 'any' : 1, value: s.estimate, 'aria-label': `${word} used`, dataset: { sow: 'quantity' }, oninput: () => says() });
     const note = h('p.help', { dataset: { sow: 'note' } });
-    function says() {
-      const n = Math.max(0, +used.value || 0);
-      note.textContent = `Planned for ${day(s.planned)}. ` + (!onHand ? `No ${s.unit === 'g' ? 'seed' : word} on hand ${s.variety ? 'for ' + name : 'with no variety chosen'}, so nothing comes off stock.`
-        : n <= onHand ? `${qty(onHand, s.stockUnit)} on hand${lots.length > 1 ? ` in ${lots.length} lots, oldest used first` : ''}: ${qty(Math.round((onHand - n) * 1e6) / 1e6, s.stockUnit)} left after this.`
-          : `Only ${qty(onHand, s.stockUnit)} on hand: the other ${qty(Math.round((n - onHand) * 1e6) / 1e6, s.stockUnit)} is recorded as used without a counted lot.`);
-    }
+    function says() { note.textContent = `Planned for ${day(s.planned)}. ` + onHandSays(s, Math.max(0, +used.value || 0)); }
     says();
     return add(box,
       h('div.sow-row', h('label', h('span', `${act} on`), date), h('label', h('span', `${s.unit === 'g' ? 'Seed' : s.unit.charAt(0).toUpperCase() + s.unit.slice(1)} used${s.unit === 'g' ? ' (g)' : ''}`), used),
@@ -1033,7 +1048,7 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS, redraw: render, standBox, standSays, standWords: STAND_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS, redraw: render, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
     failSays, sownText, rowPicker, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, renderTrayBatch, settleItems };
 })(window);
