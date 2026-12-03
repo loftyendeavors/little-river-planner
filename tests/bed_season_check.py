@@ -434,6 +434,37 @@ def run_surface(context, floating):
         kept_keys.append(key() == before and record(sample["id"]) is not None and cal.is_visible())
     page.keyboard.press("Escape")
     verify("with a day focused in the open row's date picker, Delete and Backspace remove nothing", has_days and all(kept_keys), kept_keys)
+    # the other things that can stand over the pick (Codex on #152): the share question on the map, the backup menu, and another view
+    def both_keys(still):
+        out = []
+        for k in ("Delete", "Backspace"):
+            page.keyboard.press(k)
+            out.append(key() == before and record(sample["id"]) is not None and still())
+        return out
+    asked_here = page.evaluate("""a => { const p = LRFApp.state.engine.planting(a.id); LRFApp.setDate(LRFEngine.s2d(a.day));
+      LRFApp.place({ cropId: p.cropId, varietyId: p.varietyId || undefined }, a.bed, LRFEngine.s2d(a.day), {}); return !!document.getElementById('shareAsk'); }""",
+      {"id": sample["id"], "bed": sample["bed"], "day": sample["picking"]})
+    share_keys = both_keys(lambda: page.locator("#shareAsk").count() == 1) if asked_here else []
+    page.keyboard.press("Escape")
+    verify("with the share question open, Delete and Backspace remove nothing and leave it open", asked_here and all(share_keys) and page.locator("#shareAsk").count() == 0, [asked_here, share_keys])
+    select_bed(sample["bed"])
+    if row.get_attribute("aria-expanded") != "true":
+        row.click()
+    page.click("#dataBtn")
+    menu_open = page.evaluate("!document.getElementById('dataMenu').hidden")
+    menu_keys = both_keys(lambda: page.evaluate("!document.getElementById('dataMenu').hidden")) if menu_open else []
+    page.keyboard.press("Escape")
+    page.evaluate("(() => { document.getElementById('dataMenu').hidden = true; })()")
+    verify("with the backup menu open, Delete and Backspace remove nothing", menu_open and all(menu_keys), [menu_open, menu_keys])
+    page.evaluate("id => LRFApp.select({ type: 'planting', id })", sample["id"])
+    page.evaluate("LRFApp.setView('sow')")
+    page.locator("body").focus()
+    task_keys = both_keys(lambda: True)
+    page.evaluate("LRFApp.setView('map')")
+    select_bed(sample["bed"])
+    if row.get_attribute("aria-expanded") != "true":
+        row.click()
+    verify("with a planting picked and Tasks on screen, Delete and Backspace remove nothing", all(task_keys), task_keys)
     # A real modal leaves the row drawn behind it, but the row's shortcut must be out of reach.
     dialog = page.locator("dialog:modal")
     in_dialog = lambda: dialog.is_visible() and dialog.evaluate("sheet => sheet.contains(document.activeElement)")
