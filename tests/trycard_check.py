@@ -114,6 +114,7 @@ def run(pw):
       const right = found.filter(x => x.l > m.right - 384 - 24 && x.r < m.right - 12).sort((a, b) => b.r - a.r)[0] || null;
       return { plain, right };"""
     subj = js(SPACES)
+    PHOTO_NOW = "const p = $('mapPhoto').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return { pl: p.left - m.left, pr: m.right - p.right, pt: p.top - m.top, pb: m.bottom - p.bottom, pw: p.width, ph: p.height, mw: m.width, mh: m.height };"
     v0 = where()
     if subj["plain"]: page.mouse.click(subj["plain"]["x"], subj["plain"]["y"]); wait(700)
     plain = js(VIEW + " const sel = S.sel, p = sel && sel.type === 'planting' ? eng.planting(sel.id) : null; return { x: v.x, y: v.y, z: v.z, w: Math.round(m.width), card: !!card(), of: sel ? (sel.type === 'planting' ? p && p.bedId : sel.id) : null };")
@@ -187,8 +188,14 @@ def run(pw):
             for k in range(1, 11): page.mouse.move(g["x"] + 6 * k, g["y"] - 2 * k); wait(20)
             page.mouse.up(); wait(700)
             held = where(); js("A.select(null); return null;"); wait(700)
-            hand = {"held": held, "after": where()}
-    check("moved by hand while the card is open: when it goes the map stays where the hand put it", bool(hand) and same(hand["held"], hand["after"]) and not same(hand["after"], v1), hand)
+            hand = {"held": held, "after": where(), "photo": js(PHOTO_NOW)}
+    def on_farm(p, tol=1.5):
+        """the photo covers the map on an axis where it is the larger, and lies wholly on it where it is the smaller"""
+        ax = lambda lo_gap, hi_gap, w, size: (lo_gap <= tol and hi_gap <= tol) if w >= size - tol else (lo_gap >= -tol and hi_gap >= -tol)
+        return ax(p["pl"], p["pr"], p["pw"], p["mw"]) and ax(p["pt"], p["pb"], p["ph"], p["mh"])
+    # where the hand left it inside the room the card gave, the card's going holds it to the farm, and no further (Codex on #146)
+    check("moved by hand while the card is open: when it goes the map stays where the hand put it, held only to the farm, and does not go back to where the pick found it",
+          bool(hand) and (same(hand["held"], hand["after"]) or on_farm(hand["photo"])) and abs(hand["after"]["z"] - hand["held"]["z"]) < 1e-9 and not same(hand["after"], v1), hand)
     # a pick made while the card is on its way out takes it back: one card in the page, never two
     twice = None
     if subj["right"]:
@@ -197,6 +204,22 @@ def run(pw):
             js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(600)
             twice = js("const cards = document.querySelectorAll('.stage > .lrf-card'); return { n: cards.length, leaving: document.querySelectorAll('.stage > .lrf-card.leaving').length, kind: card() && card().dataset.kind, sel: S.sel && S.sel.id };")
     check("a bed picked while the last card is on its way out: one card in the page, the bed's, and none left leaving", bool(twice) and twice["n"] == 1 and twice["leaving"] == 0 and twice["kind"] == "bed" and twice["sel"] == BED, twice)
+
+    # panned into the room the card gives at the right, then the card closed: the map is held to the farm again (Codex on #146)
+    roomy = None
+    if subj["right"]:
+        js(f"A.select({{ type: 'bed', id: '{subj['right']['id']}' }}); return null;"); wait(700)
+        g3 = js("""const v = $('mapView').getBoundingClientRect(), c = card() ? card().getBoundingClientRect() : v; let p = null;
+          for (let y = v.top + v.height * 0.45; y < v.bottom - 120 && !p; y += 17) for (let x = c.left - 60; x > v.left + 40 && !p; x -= 17) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) p = { x: Math.round(x), y: Math.round(y) }; }
+          return p;""")
+        if g3:
+            page.mouse.move(g3["x"], g3["y"]); page.mouse.down()
+            for k in range(1, 16): page.mouse.move(g3["x"] - 60 * k, g3["y"]); wait(20)
+            page.mouse.up(); wait(700)
+            open_ = js(PHOTO_NOW); js("A.select(null); return null;"); wait(800)
+            roomy = {"open": open_, "closed": js(PHOTO_NOW)}
+    check("panned into the room the card gives at the right, then the card closed: the map is held to the farm again, the photo's right edge no further in than the map's (Codex on #146)",
+          bool(roomy) and roomy["open"]["pr"] > 1.5 + max(0, roomy["open"]["mw"] - roomy["open"]["pw"]) and (roomy["closed"]["pr"] <= 1.5 if roomy["closed"]["pw"] >= roomy["closed"]["mw"] - 1.5 else roomy["closed"]["pr"] >= -1.5 and roomy["closed"]["pl"] >= -1.5), roomy)
 
     # moved clear, then the Timeline, and nothing picked there: back on the Map, the map is where the pick found it (Codex on #146)
     away = None

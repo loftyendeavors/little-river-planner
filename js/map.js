@@ -657,6 +657,7 @@
    *  view is shown, the way back is kept, and taken when the Map is shown again with still nothing picked (Codex on #146). */
   let backDue = false;
   function goBack() {
+    if (!returnTo && !locked && App.state.view === 'map') { rebound(true); return; }   // the card's room gone: held to the farm again (Codex on #146)
     if (!returnTo || locked) { returnTo = null; backDue = false; return; }
     if (App.state.view !== 'map') { backDue = true; return; }
     const to = returnTo; returnTo = null; backDue = false; glide(to, 240);
@@ -665,6 +666,14 @@
   function revealPick() {
     const sel = App.state.sel, p = sel && sel.type === 'planting' ? App.state.engine.planting(sel.id) : null;
     if (sel && App.state.view === 'map') reveal(p ? p.bedId : sel.type === 'opening' ? sel.bedId : sel.id, p && p.id);
+  }
+  /** The view held to the bounds as they stand now, moved only as far as they require: after the card's room has gone or the map
+   *  has changed size. A view that is still within them is left exactly where it is (Codex on #146). */
+  function rebound(eased) {
+    if (locked) return;
+    const held = bounded(view);
+    if (Math.abs(held.x - view.x) < 0.5 && Math.abs(held.y - view.y) < 0.5 && Math.abs(held.z - view.z) < 1e-9) return;
+    if (eased) glide(held, 240); else { settle(); Object.assign(view, { x: held.x, y: held.y, z: held.z }); applyView(); }
   }
   /** Asked by the card as it comes or turns to a space (js/card.js): the space is brought clear of it. */
   function revealBed(id, plantingId) { reveal(id, plantingId); }
@@ -938,6 +947,7 @@
     new ResizeObserver(() => {
       if (root.LRFCard && (root.LRFCard.docked() || cardOnMap())) view.moved = true;
       if (App.state.ready && App.state.view === 'map' && (!view.fitted || !view.moved)) fit();
+      else if (App.state.ready && App.state.view === 'map') rebound(false);   // moved by hand: kept, only held to the farm (Codex on #146)
       if (App.state.ready && cardOnMap()) revealPick();   // a window made larger or smaller keeps what is picked clear of the card
       if (App.state.ready) fitLegend();
     }).observe(svg);

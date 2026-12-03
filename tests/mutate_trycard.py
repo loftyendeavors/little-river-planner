@@ -80,6 +80,7 @@ PAGE = [
  ("Dec 3: the card is measured mid-entrance, so the map stops short of clearing it", MP, "if (c && c.offsetWidth) a.r = Math.min(a.r, cardLeft(c) - m.left - 12);", "if (c && c.offsetWidth) a.r = Math.min(a.r, c.getBoundingClientRect().left + 16 - m.left - 12);"),
  ("Codex on #146: nothing picked while another view is shown, the way back is lost", MP, "    if (App.state.view !== 'map') { backDue = true; return; }", "    if (App.state.view !== 'map') { returnTo = null; return; }"),
  ("Codex on #146: a pan cancelled part way is left past the photo's edge", MP, "    if (done && done.kind === 'pan') {", "    if (done && done.kind === 'pan' && e.type !== 'pointercancel') {"),
+ ("Codex on #146: the card's room is kept after it closes, paper beside the photo", MP, "    if (!returnTo && !locked && App.state.view === 'map') { rebound(true); return; }", "    void 0;"),
  ("Dec 3: the card runs down over the map's key", CD, "    const foot = feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;", "    const foot = v.bottom - 12;"),
  ("Codex on #66: a change made with no card open is said on the next card", CD, "tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });", "tickTimer = setTimeout(() => { planTick = false; }, 0); draw(); });"),
  ("Codex on #66: any word at all is said on the card, and goes with it", CD, "    if (!acting && !refusedNow) return false;\n", ""),
