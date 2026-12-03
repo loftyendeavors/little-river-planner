@@ -402,14 +402,26 @@ def run_surface(context, floating):
            [harvested, entries, refused, undo_offered])
     # the same refusal from a picked planting (Delete with the keyboard on the map): the pick stays on it and the refusal is said there
     page.evaluate("id => LRFApp.select({ type: 'planting', id })", sample["id"])
+    # Restoring the selected planting can redraw a busy map and card before the refusal is shown.
+    page.evaluate("""id => {
+      const a = LRFApp;
+      window.harvestRefusalReselected = false;
+      a.on('sel', () => {
+        if (window.harvestRefusalReselected || a.state.sel?.type !== 'planting' || a.state.sel.id !== id) return;
+        window.harvestRefusalReselected = true;
+        const until = performance.now() + 80;
+        while (performance.now() < until) { /* mimic a slow redraw */ }
+      });
+    }""", sample["id"])
     page.locator("body").focus()
     page.keyboard.press("Delete")
     page.wait_for_timeout(200)
     told = answer()
+    delayed = page.evaluate("window.harvestRefusalReselected")
     undo_there = page.evaluate("""() => [...document.querySelectorAll('[data-hook="card-undo"], [data-hook="toast-action"]')].filter(b => b.getClientRects().length > 0 && /undo/i.test(b.textContent)).length""")
     verify("Delete on a picked planting with a recorded harvest keeps it picked, says why, and offers no Undo",
-           record(sample["id"]) is not None and key() == with_harvest and selection() == {"type": "planting", "id": sample["id"]} and "harvest" in told and "Removed" not in told and undo_there == 0,
-           [selection(), told, undo_there])
+           delayed and record(sample["id"]) is not None and key() == with_harvest and selection() == {"type": "planting", "id": sample["id"]} and "harvest" in told and "Removed" not in told and undo_there == 0,
+           [selection(), delayed, told, undo_there])
     page.evaluate("LRFApp.undo()")
     verify("Undo then takes back the harvest, and the plan is as it was", key() == before, key() == with_harvest)
     select_bed(sample["bed"])
