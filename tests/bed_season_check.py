@@ -385,6 +385,23 @@ def run_surface(context, floating):
            and "Removed" in answer() and "Undo" in answer(), [selection(), answer()])
     undo()
     verify("one Undo after Remove brings the planting back with its row open", key() == before and row.get_attribute("aria-expanded") == "true")
+    # a removal refused for a recorded harvest says why, keeps the harvest, and offers no Undo: an Undo there would take back the
+    # harvest (#152, the running review)
+    harvested = page.evaluate("""id => { const a = LRFApp, p = a.state.engine.planting(id), x = (a.harvestProducts(p) || [])[0];
+      if (!x) return null;
+      const ok = a.recordHarvest({ id: 'h-check-152', plantingId: id, thing: x.thing, unit: x.unit, date: a.today(), marketable: 10, culls: 1 });
+      return ok === false ? null : a.harvestEntries().filter(h => h.plantingId === id).length; }""", sample["id"])
+    with_harvest = key()
+    page.locator(item(sample["id"])).locator(hook("bed-planting-remove")).click()
+    refused = answer()
+    undo_offered = page.evaluate("""() => { const q = n => [...document.querySelectorAll('[data-hook="' + n + '"]')].filter(b => b.getClientRects().length > 0);
+      return q('card-undo').length + q('toast-action').filter(b => /undo/i.test(b.textContent)).length; }""")
+    entries = page.evaluate("id => LRFApp.harvestEntries().filter(h => h.plantingId === id).length", sample["id"])
+    verify("a removal refused for a recorded harvest keeps the planting and its harvest, says why, and offers no Undo",
+           bool(harvested) and record(sample["id"]) is not None and key() == with_harvest and entries == harvested and "Removed" not in refused and "harvest" in refused and undo_offered == 0,
+           [harvested, entries, refused, undo_offered])
+    page.evaluate("LRFApp.undo()")
+    verify("Undo then takes back the harvest, and the plan is as it was", key() == before, key() == with_harvest)
     row.focus()
     page.keyboard.press("Delete")
     by_key = record(sample["id"]) is None and selection() == {"type": "bed", "id": sample["bed"]}
@@ -396,18 +413,67 @@ def run_surface(context, floating):
     page.keyboard.press("Delete")
     verify("the Delete key removes an open row's planting (Undo brings it back), and with no row open it removes nothing", by_key and back and key() == before, [by_key, back])
     row.click()
-    # Press Delete during the view change, before the floating card's exit animation can remove its controls.
+    # Check the shortcut and its row-removal helper during the view change, before the floating card has finished leaving.
     leaving = page.evaluate("""() => {
       LRFApp.setView('seeds');
       const button = document.querySelector('[inert] [data-hook="bed-planting-remove"]');
       const stillDrawn = !!button && button.getClientRects().length > 0;
       document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true, cancelable: true}));
-      return stillDrawn;
+      return { stillDrawn, acted: LRFCard.removeOpenRow() };
     }""")
     away = key() == before and record(sample["id"]) is not None
+    if not away and record(sample["id"]) is None:
+        page.evaluate("LRFApp.undo()")
     page.evaluate("LRFApp.setView('map')")
     select_bed(sample["bed"])
-    verify("with the row open and another view on screen, Delete removes nothing", away and leaving == floating and row.get_attribute("aria-expanded") == "true", {"leaving": leaving, "kept": away})
+    verify("with the row open and another view on screen, Delete removes nothing and the row's Remove is inactive",
+           away and not leaving["acted"] and leaving["stillDrawn"] == floating and row.get_attribute("aria-expanded") == "true",
+           {"leaving": leaving, "kept": away})
+    # a day focused in the open row's date picker: Delete and Backspace are the picker's, and remove nothing (#152, the running review)
+    picker = page.locator(item(sample["id"])).locator(hook("bed-planting-date"))
+    picker.click()
+    cal = loc("card-cal")
+    days = cal.locator(hook("card-cal-day"))
+    has_days = days.count() > 0
+    if has_days:
+        days.first.focus()
+    kept_keys = []
+    for k in ("Delete", "Backspace"):
+        page.keyboard.press(k)
+        kept_keys.append(key() == before and record(sample["id"]) is not None and cal.is_visible())
+    page.keyboard.press("Escape")
+    verify("with a day focused in the open row's date picker, Delete and Backspace remove nothing", has_days and all(kept_keys), kept_keys)
+    # the other things that can stand over the pick (Codex on #152): the share question on the map, the backup menu, and another view
+    def both_keys(still):
+        out = []
+        for k in ("Delete", "Backspace"):
+            page.keyboard.press(k)
+            out.append(key() == before and record(sample["id"]) is not None and still())
+        return out
+    asked_here = page.evaluate("""a => { const p = LRFApp.state.engine.planting(a.id); LRFApp.setDate(LRFEngine.s2d(a.day));
+      LRFApp.place({ cropId: p.cropId, varietyId: p.varietyId || undefined }, a.bed, LRFEngine.s2d(a.day), {}); return !!document.getElementById('shareAsk'); }""",
+      {"id": sample["id"], "bed": sample["bed"], "day": sample["picking"]})
+    share_keys = both_keys(lambda: page.locator("#shareAsk").count() == 1) if asked_here else []
+    page.keyboard.press("Escape")
+    verify("with the share question open, Delete and Backspace remove nothing and leave it open", asked_here and all(share_keys) and page.locator("#shareAsk").count() == 0, [asked_here, share_keys])
+    select_bed(sample["bed"])
+    if row.get_attribute("aria-expanded") != "true":
+        row.click()
+    page.click("#dataBtn")
+    menu_open = page.evaluate("!document.getElementById('dataMenu').hidden")
+    menu_keys = both_keys(lambda: page.evaluate("!document.getElementById('dataMenu').hidden")) if menu_open else []
+    page.keyboard.press("Escape")
+    page.evaluate("(() => { document.getElementById('dataMenu').hidden = true; })()")
+    verify("with the backup menu open, Delete and Backspace remove nothing", menu_open and all(menu_keys), [menu_open, menu_keys])
+    page.evaluate("id => LRFApp.select({ type: 'planting', id })", sample["id"])
+    page.evaluate("LRFApp.setView('sow')")
+    page.locator("body").focus()
+    task_keys = both_keys(lambda: True)
+    page.evaluate("LRFApp.setView('map')")
+    select_bed(sample["bed"])
+    if row.get_attribute("aria-expanded") != "true":
+        row.click()
+    verify("with a planting picked and Tasks on screen, Delete and Backspace remove nothing", all(task_keys), task_keys)
     # A real modal leaves the row drawn behind it, but the row's shortcut must be out of reach.
     dialog = page.locator("dialog:modal")
     in_dialog = lambda: dialog.is_visible() and dialog.evaluate("sheet => sheet.contains(document.activeElement)")
@@ -443,6 +509,14 @@ def run_surface(context, floating):
     asked = key() == kept and keyed == acts
     page.keyboard.press("Escape")
     verify("with its work recorded, the Delete key asks the same question first, and Escape leaves the plan alone", asked and not menu.is_visible() and key() == kept, keyed)
+    # with the question open, a Delete or Backspace in it neither removes nor closes it (#152)
+    remove.click()
+    stays = []
+    for k in ("Delete", "Backspace"):
+        page.keyboard.press(k)
+        stays.append(key() == kept and menu.is_visible())
+    page.keyboard.press("Escape")
+    verify("with the question open, Delete and Backspace remove nothing", all(stays) and key() == kept, stays)
     if can_fail:
         remove.click()
         menu.locator(hook("card-menu-item") + '[data-act="fail"]').click()

@@ -189,6 +189,9 @@
   // The boxes that hold typing the plan has not taken: from a box's first keystroke until its typing is taken (its "change") or
   // the box is left. The undo and redo keys below are read against it.
   const unsent = new WeakSet();
+  /** What can stand over the pick and take the removal keys: a sheet, a card's calendar or question (or a seed card's menu), the
+   *  share question on the map. */
+  const OVER = ['dialog:modal', '.card-cal', '.card-menu', '#shareAsk'].join(', ');
   document.addEventListener('input', e => { if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '')) unsent.add(e.target); }, true);
   for (const kind of ['change', 'focusout']) document.addEventListener(kind, e => { if (e.target) unsent.delete(e.target); }, true);
   document.addEventListener('keydown', e => {
@@ -206,7 +209,11 @@
     if (e.key === 'Escape') { if (!menu.hidden) closeMenu(); else if (App.state.armed) App.arm(null); else if (App.state.sel && !typing) App.select(null); return; }
     if (typing || !App.state.ready) return;
     const removing = e.key === 'Delete' || e.key === 'Backspace';
-    if (removing && document.querySelector('dialog:modal')) return;   // the selected item is behind the dialog
+    // the selected item is behind whatever is open over it: a sheet, a card's calendar or question, a menu, the share question, a
+    // Tasks pop-up. Their keys are theirs, and a Delete pressed in one removes nothing (#152: a day focused in the date picker)
+    if (removing && (document.querySelector(OVER) || !menu.hidden)) return;
+    // and only where the pick is drawn: the Map and the Timeline. On Tasks, Seeds or any other view a Delete removes nothing (#152)
+    if (removing && App.state.view !== 'map' && App.state.view !== 'timeline') return;
     if (removing && App.state.sel && App.state.sel.type === 'planting') { e.preventDefault(); App.removePlantings([App.state.sel.id]); return; }
     // a bed's season with a planting's row open: Delete is that row's Remove (one with recorded work asks first)
     if (removing && App.state.sel && App.state.sel.type === 'bed' && root.LRFCard && root.LRFCard.removeOpenRow()) { e.preventDefault(); return; }
