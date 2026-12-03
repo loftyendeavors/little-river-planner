@@ -566,6 +566,9 @@
     // an empty box is the plan's own amount, as the record reads it, and is said as that amount; nothing is no seed to take off
     quantity = laterAmount(l, quantity);
     if (quantity == null) { UI.toast(laterRefused(l)); return; }
+    // never after the later work that closed it: refused here, in the order rule's words, whatever the box allowed (the record's own
+    // order rule has no pair for every later kind: moving out, an imported harvest or flip)
+    if (l.by && date > l.by) { UI.toast(`That is after the ${SL.DONE_WORD[l.byKind] || 'later work'} already recorded for this planting (${l.by}).`); return; }
     const early = date === l.day && l.day !== l.planned;
     takeSeed([id], new Map([[id, { kind: l.kind, date, early, own: date !== l.planned && !early, quantity }]]));
   }

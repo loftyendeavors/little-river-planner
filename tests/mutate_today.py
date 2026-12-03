@@ -150,6 +150,7 @@ PAGE = [
  ("sowing row: the card's calendar says the plan's amount whatever is typed", "js/card.js", "const used = () => { const n = V.laterAmount(l, amount.value);", "const used = () => { const n = l.estimate;"),
  ("sowing row: the card says an amount it will refuse as an amount", "js/card.js", "return n == null ? App.cropLabel(p) : `${App.cropLabel(p)} · ${qty(n, s.stockUnit)} used`; };", "return `${App.cropLabel(p)} · ${qty(n || 0, s.stockUnit)} used`; };"),
  ("sowing row: the card's note says nothing of what is on hand", "js/card.js", "      note.textContent = said();\n      const used", "      const used"),
+ ("sowing row: a day after the later step is recorded where the order rule does not hold it", "js/sowview.js", "    if (l.by && date > l.by) { UI.toast(", "    if (false) { UI.toast("),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

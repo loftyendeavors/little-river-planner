@@ -311,6 +311,17 @@ def sowing_row(page, SOWN):
         ru = js(page, ROW, two["id"])
         check("the Sowing row: a sowing with seed use already on record is not offered, and keeps today's sentence", bool(ru) and ru["state"] == "later" and "no longer counted as still to sow" in ru["text"] and ru["buttons"] == [], ru)
         js(page, "A.undo(); A.undo(); A.undo(); return null;"); page.wait_for_timeout(400)   # the seed use, the hardening off, the potting up
+    # closed by moving out alone, which the record's order rule does not hold against a sowing: a day typed after it is still refused
+    mv = js(page, """for (const p of S.plan.plantings) { const s = LRFSeedLib.sowing(S.engine, p), st = LRFWeek.steps(S.engine, p).map(x => x.kind), r = S.engine.calc(p);
+        if (!s || s.unit !== 'seeds' || s.done || s.sown || s.prior > 0 || !st.includes('move') || !r || S.engine.isPool(r.b) || E.d2s(s.planned) > plus(now, -3)) continue;
+        if (A.recordWork([{ id: p.id, kind: 'move' }], { date: plus(now, -3) })) return { id: p.id, move: plus(now, -3) }; } return null;""")
+    check("the Sowing row: a planting whose sowing was closed by moving out alone, for the check", mv, mv)
+    if mv:
+        sub = mv; panel(); page.fill('[data-hook="sow-later-date"]', js(page, "return plus(now, -1);")); press('[data-hook="sow-later-take"]')
+        tm = toast(); dm = js(page, "return LRFSeedLib.sowing(S.engine, S.engine.planting(arg)).done;", mv["id"])
+        check("the Sowing row: a day typed after the moving out that closed it is refused in a sentence, though the record's order rule does not hold moving out against a sowing; nothing is recorded",
+              dm is None and tm.startswith(f"That is after the moving out already recorded for this planting ({mv['move']})"), [tm, dm])
+        js(page, "A.undo(); return null;"); page.wait_for_timeout(300)
     # a planting not grown from seed (bulbs, canes, plants) keeps the sentence it had, and offers nothing
     nb = js(page, """for (const p of S.plan.plantings) { const s = LRFSeedLib.sowing(S.engine, p); if (!s || s.unit === 'seeds' || s.unit === 'g' || s.done || s.sown) continue; const st = LRFWeek.steps(S.engine, p).find(x => x.kind !== s.kind && !x.seed && !x.done); if (!st) continue;
       if (A.recordWork([{ id: p.id, kind: st.kind }], { date: now })) return { id: p.id, unit: s.unit }; } return null;""")
