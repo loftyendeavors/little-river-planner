@@ -77,7 +77,7 @@ PAGE = [
  ("Dec 3: the photo lies on dotted ground again", CSS, "#map.on-photo { background: transparent; }\n", ""),
  ("Dec 3: the map narrows for the card again", CSS, "  body[data-card=\"on\"][data-view=\"timeline\"] .stage:has(> .lrf-card:not(.leaving)) {", "  body[data-card=\"on\"] .stage:has(> .lrf-card:not(.leaving)) {"),
  ("Dec 3: a window made larger or smaller leaves the pick under the card", MP, "      if (App.state.ready && cardOnMap()) revealPick();", "      void 0;"),
- ("Dec 3: the card is measured mid-entrance, so the map stops short of clearing it", MP, "if (c && c.offsetWidth) a.r = Math.min(a.r, cardLeft(c) - m.left - 12);", "if (c && c.offsetWidth) a.r = Math.min(a.r, c.getBoundingClientRect().left + 16 - m.left - 12);"),
+ ("Dec 3: the card is measured mid-entrance, so the map stops short of clearing it", MP, "      if (y0 < cb + 12 && y1 > ct - 12) a.r = Math.min(a.r, cardLeft(c) - m.left - 12);", "      if (y0 < cb + 12 && y1 > ct - 12) a.r = Math.min(a.r, c.getBoundingClientRect().left + 16 - m.left - 12);"),
  ("Codex on #146: nothing picked while another view is shown, the way back is lost", MP, "    if (App.state.view !== 'map') { backDue = true; return; }", "    if (App.state.view !== 'map') { returnTo = null; return; }"),
  ("Codex on #146: a pan cancelled part way is left past the photo's edge", MP, "    if (done && done.kind === 'pan') {", "    if (done && done.kind === 'pan' && e.type !== 'pointercancel') {"),
  ("Codex on #146: the card's room is kept after it closes, paper beside the photo", MP, "    if (!returnTo && !locked && App.state.view === 'map') { rebound(true); return; }", "    void 0;"),
