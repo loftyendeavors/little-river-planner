@@ -333,7 +333,7 @@ with sync_playwright() as pw:
           const fc = S.candidates(eng, true).filter(c => c.frostTender && SU.plans(eng, c)).find(c => { const r = S.planRun(eng, { cropId: c.id, by: 'beds', reach: 'refill', beds: 3, datesFor: 'picking', from: year + '-09-01', to: year + '-10-01', gardenIds: [D.gardenId], then: [] }); return !r.error && r.started.beds < 3 && r.started.passed === 0; });
           if (fc) {
             const d = (await show({ cropId: fc.id, beds: '3', bedsHand: true, datesFor: 'picking', from: year + '-09-01', to: year + '-10-01' })).unplaced[0], ord = ['first', 'second', 'third'][d.started];
-            out.dates = { said: txt('succ-refill-short'), want: d.started + ' of 3 beds start by ' + day(d.to) + ': at ' + d.every + ' days apart the ' + ord + ' would be first picked ' + day(d.next) + '. Ask for fewer beds, a later last day, or first plantings closer together.',
+            out.dates = { said: txt('succ-refill-short'), want: d.started + ' of 3 beds start by ' + day(d.to) + ': at ' + d.every + " days apart the target for the " + ord + " bed's first pick is " + day(d.next) + '. Ask for fewer beds, a later last day, or first plantings closer together.',
               gardens: St.plan.gardens.filter(g => txt('succ-refill-short').includes(g.name)).map(g => g.name) };
             Object.assign(D, { cropId: keep.cropId });
           }
@@ -342,7 +342,7 @@ with sync_playwright() as pw:
         check("back to back: a planting with no harvest shows none, no harvest reads backwards, and what the frost touches is marked on its line and said once", fz and fz.get("want", 0) >= 1 and fz.get("none") == fz.get("want") and fz.get("reversed") == 0 and fz.get("firstsOk") and fz.get("marks") == fz.get("frosts") >= 1 and sorted(x.strip() for x in fz.get("said", [])) == sorted(fz.get("sentences", [])), fz)
         check("back to back: picking past the last day asked is said, in days", said3.get("over", {}).get("want") and said3["over"]["said"] == said3["over"]["want"], said3.get("over"))
         check("back to back: fewer beds than asked is one line with the last date and the day the room is for", said3.get("short", {}).get("want") and said3["short"]["room"] > 0 and said3["short"]["said"] == said3["short"]["want"] and "—" not in said3["short"]["said"], said3.get("short"))
-        check("back to back: fewer beds for want of dates says when the next would have been, and offers no garden", said3.get("dates", {}).get("want") and said3["dates"]["said"] == said3["dates"]["want"] and not said3["dates"]["gardens"], said3.get("dates"))
+        check("back to back: fewer beds for want of dates gives the next first-pick target and offers no garden", said3.get("dates", {}).get("want") and said3["dates"]["said"] == said3["dates"]["want"] and not said3["dates"]["gardens"], said3.get("dates"))
         # the Timeline's ghost of a planting the frost leaves nothing to pick says "no harvest", never a harvest that ends before it starts
         tl = js("""const keep = { cropId: D.cropId, datesFor: D.datesFor, from: D.from, to: D.to, beds: D.beds, bedsHand: D.bedsHand }, pause = () => new Promise(res => setTimeout(res, 1500));
           const ask1 = c => ({ cropId: c.id, by: 'beds', reach: 'refill', beds: 2, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01', gardenIds: [D.gardenId], then: [] });
