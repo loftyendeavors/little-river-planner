@@ -461,7 +461,7 @@
     const sheet = $('mapSheet'), photo = $('mapPhoto');
     if (sheet.style.display !== 'none') {
       sheet.style.width = (+photo.getAttribute('width') * view.z) + 'px'; sheet.style.height = (+photo.getAttribute('height') * view.z) + 'px';
-      sheet.style.transform = `translate(${view.x + map.offsetLeft}px, ${view.y + map.offsetTop}px)`;
+      sheet.style.transform = `translate(${view.x}px, ${view.y}px)`;   // the map's svg stands at the sheet's own origin, the view's top left
     }
     map.style.setProperty('--label-size', (10.5 / view.z) + 'px');
     map.style.setProperty('--tag-size', (9.5 / view.z) + 'px');
@@ -541,6 +541,7 @@
       view.z = z; view.x = rect.width / 2 - cx * z; view.y = rect.height / 2 - cy * z;
       if (k >= 1) { view.x = to.x; view.y = to.y; view.z = to.z; gliding = 0; } else gliding = requestAnimationFrame(step);
       applyView();
+      if (!gliding && reboundDue) { reboundDue = false; rebound(false); }
     };
     gliding = requestAnimationFrame(step);
   }
@@ -555,7 +556,9 @@
    * shows beside it while its other side runs off the screen. Either way every bed stays in view.
    */
   function settlePhoto(v) {
-    const photo = $('mapPhoto'), rect = $('map').getBoundingClientRect(), w = +photo.getAttribute('width') * v.z;
+    const photo = $('mapPhoto'), whole = $('map').getBoundingClientRect(), w = +photo.getAttribute('width') * v.z;
+    // with a card open on the map, the photo is settled in the part left of it, as the beds were framed there (the reviewer of #146)
+    const card = cardOnMap(), rect = card && card.offsetWidth ? { width: Math.max(120, cardLeft(card) - whole.left - 12) } : whole;
     if (!App.state.mapImageUrl || !layers.photo || !(w > 0) || !beds.size) return v;
     const box = bounds([...beds.values()]), lo = 12 - box.x0 * v.z, hi = rect.width - 12 - box.x1 * v.z;
     if (lo > hi) return v;
@@ -600,11 +603,16 @@
   }
   /** The part of the map a space from x0 to x1 can be seen in: below whatever stands over the map's top above that stretch, above
    *  whatever stands at its foot below it, left of the card. */
-  function clearArea(x0 = -Infinity, x1 = Infinity) {
+  function clearArea(x0 = -Infinity, x1 = Infinity, y0 = -Infinity, y1 = Infinity) {
     const { m, top, foot } = overlays(), a = { l: 12, t: 12, r: m.width - 12, b: m.height - 12 }, over = o => o.l < x1 && o.r > x0;
     for (const o of top) if (over(o)) a.t = Math.max(a.t, o.b + 8);
     for (const o of foot) if (over(o)) a.b = Math.min(a.b, o.t - 8);
-    const c = cardOnMap(); if (c && c.offsetWidth) a.r = Math.min(a.r, cardLeft(c) - m.left - 12);
+    // the card only where it stands: a space above or below a short card is not under it (Codex on #146)
+    const c = cardOnMap();
+    if (c && c.offsetWidth) {
+      const ct = c.parentElement.getBoundingClientRect().top + c.offsetTop - m.top, cb = ct + c.offsetHeight;
+      if (y0 < cb + 12 && y1 > ct - 12) a.r = Math.min(a.r, cardLeft(c) - m.left - 12);
+    }
     return a;
   }
   /** What the map can show: the farm photo and every space drawn on it. With no photo, the spaces with a quarter of their size about them. */
@@ -659,7 +667,7 @@
       const shape = fill && fill.getBoundingClientRect().width ? fill : g && g.querySelector('.bed-base');
       if (!shape || locked || gesture || root.LRFDrag.active() || App.state.view !== 'map') return;
       const m = $('map').getBoundingClientRect(), r = shape.getBoundingClientRect(), pad = 24;
-      const x0 = r.left - m.left, x1 = r.right - m.left, y0 = r.top - m.top, y1 = r.bottom - m.top, a = clearArea(x0, x1);
+      const x0 = r.left - m.left, x1 = r.right - m.left, y0 = r.top - m.top, y1 = r.bottom - m.top, a = clearArea(x0, x1, y0, y1);
       if (!m.width || a.r - a.l < 80 || a.b - a.t < 80) return;
       const away = x1 < 0 || x0 > m.width || y1 < 0 || y0 > m.height;   // off the map altogether, not merely under the card
       const need = (lo, hi, A, B) => (away ? (A + B - lo - hi) / 2 : hi - lo > B - A - 2 * pad ? 0 : lo < A + pad ? A + pad - lo : hi > B - pad ? B - pad - hi : 0);
@@ -686,8 +694,11 @@
   }
   /** The view held to the bounds as they stand now, moved only as far as they require: after the card's room has gone or the map
    *  has changed size. A view that is still within them is left exactly where it is (Codex on #146). */
+  let reboundDue = false;
   function rebound(eased) {
-    if (locked || gliding) return;   // a glide on its way lands inside the bounds already: a resize must not cut it short
+    if (locked) return;
+    // a glide on its way is not cut short: the bounds are taken again when it lands, as they stand then (Codex on #146)
+    if (gliding) { reboundDue = true; return; }
     const held = bounded(view);
     if (Math.abs(held.x - view.x) < 0.5 && Math.abs(held.y - view.y) < 0.5 && Math.abs(held.z - view.z) < 1e-9) return;
     if (eased) glide(held, 240); else { settle(); Object.assign(view, { x: held.x, y: held.y, z: held.z }); applyView(); }

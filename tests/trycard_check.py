@@ -111,7 +111,8 @@ def run(pw):
         .filter(x => x.r - x.l >= 8 && x.b - x.t >= 8 && x.t > top && x.b < bottom && x.l > m.left + 24)
         .filter(x => { const e = document.elementFromPoint(x.x, x.y); return e && e.closest('[data-bed]')?.dataset.bed === x.id; });
       const plain = found.filter(x => x.r < m.left + m.width * 0.5).sort((a, b) => a.l - b.l)[0] || null;
-      const right = found.filter(x => x.l > m.right - 384 - 24 && x.r < m.right - 12).sort((a, b) => b.r - a.r)[0] || null;
+      // in the card's upper part, where even a short card stands over it
+      const right = found.filter(x => x.l > m.right - 384 - 24 && x.r < m.right - 12 && x.b < Math.max(top + 60, m.top + 360)).sort((a, b) => b.r - a.r)[0] || null;
       return { plain, right };"""
     subj = js(SPACES)
     PHOTO_NOW = "const p = $('mapPhoto').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return { pl: p.left - m.left, pr: m.right - p.right, pt: p.top - m.top, pb: m.bottom - p.bottom, pw: p.width, ph: p.height, mw: m.width, mh: m.height };"
@@ -207,6 +208,32 @@ def run(pw):
         wheeled = {"before": vw, "wheeled": z1, "after": where()}
     check("moved by the wheel while the card is open: when the card goes the map keeps the wheel's zoom and does not glide back (the reviewer of #146)",
           bool(wheeled) and abs(wheeled["after"]["z"] - wheeled["wheeled"]["z"]) < 1e-9 and abs(wheeled["after"]["z"] - wheeled["before"]["z"]) > 1e-6, wheeled)
+    # Fit farm with the card open frames the farm left of it: no space under the card (the reviewer of #146)
+    fitted_open = None
+    subj["right"] = under_card()
+    if subj["right"]:
+        js(f"A.select({{ type: 'bed', id: '{subj['right']['id']}' }}); return null;"); wait(700)
+        page.click("#mapFit"); wait(800)
+        fitted_open = js("""const c = card(); if (!c) return null; const r = c.getBoundingClientRect(); let n = 0;
+          for (const el of document.querySelectorAll('#map [data-bed] .bed-base')) { const b = el.getBoundingClientRect(); if (b.width && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) n++; } return { under: n };""")
+        js("A.select(null); return null;"); wait(800)
+    check("Fit farm pressed with the card open frames the farm in the part left of the card: no space under it (the reviewer of #146)", bool(fitted_open) and fitted_open["under"] == 0, fitted_open)
+    # a space below a short card, picked: not under the card, so the map does not move (Codex on #146)
+    beside = None
+    js("LRFMap.fit(); const s = document.createElement('style'); s.id = '__short'; s.textContent = '.lrf-card { max-height: 180px !important; }'; document.head.append(s); return null;"); wait(400)
+    if subj["plain"]:
+        js(f"A.select({{ type: 'bed', id: '{subj['plain']['id']}' }}); return null;"); wait(700)
+        below = js("""const c = card(); if (!c) return null; const r = c.getBoundingClientRect(), k = $('mapBar').getBoundingClientRect();
+          const sp = [...document.querySelectorAll('#map [data-bed]')].map(g => ({ id: g.dataset.bed, b: g.querySelector('.bed-base').getBoundingClientRect() }))
+            .filter(x => x.b.width >= 6 && x.b.height >= 6 && x.b.left > r.left + 4 && x.b.right < r.right - 4 && x.b.top > r.bottom + 30 && x.b.bottom < k.top - 30)
+            .filter(x => { const e = document.elementFromPoint(x.b.left + x.b.width / 2, x.b.top + x.b.height / 2); return e && e.closest('[data-bed]')?.dataset.bed === x.id; });
+          return sp[0] ? { id: sp[0].id, x: Math.round(sp[0].b.left + sp[0].b.width / 2), y: Math.round(sp[0].b.top + sp[0].b.height / 2) } : null;""")
+        if below:
+            vb = where(); page.mouse.click(below["x"], below["y"]); wait(700)
+            beside = {"space": below, "before": vb, "after": where(), "sel": js("const s = S.sel, p = s && s.type === 'planting' ? eng.planting(s.id) : null; return s ? (p ? p.bedId : s.id) : null;")}
+    js("document.getElementById('__short').remove(); A.select(null); return null;"); wait(600)
+    check("a space below a short card, picked: it is not under the card, so the map does not move (Codex on #146)",
+          bool(beside) and beside["sel"] == beside["space"]["id"] and same(beside["before"], beside["after"]), beside)
     # a pick made while the card is on its way out takes it back: one card in the page, never two
     twice = None
     if subj["right"]:
@@ -283,17 +310,33 @@ def run(pw):
           covers(out) and out["pw"] <= out["mw"] + 1.5 and out["ph"] <= out["mh"] + 1.5 and (abs(out["pw"] - out["mw"]) <= 1.5 or abs(out["ph"] - out["mh"]) <= 1.5), out)
     # zoomed all the way out on the photo, the photo hidden: the view is held to the beds at once, not left tiny in blank paper (Codex on #146)
     page.click("#mapPhotoToggle"); wait(500)
-    bare = js("""const m = $('map').getBoundingClientRect(); let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    BARE = ("""const m = $('map').getBoundingClientRect(); let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
       for (const g of document.querySelectorAll('#mapBeds > g')) { const x = g.getBoundingClientRect(); if (!x.width) continue; l = Math.min(l, x.left); t = Math.min(t, x.top); r = Math.max(r, x.right); b = Math.max(b, x.bottom); }
       return { inside: l >= m.left - 1.5 && r <= m.right + 1.5 && t >= m.top - 1.5 && b <= m.bottom + 1.5, fw: (r - l) / m.width, fh: (b - t) / m.height, photo: $('mapPhoto').style.display };""")
+    bare = js(BARE)
     page.click("#mapPhotoToggle"); wait(500)
+    # the photo hidden while a zoom glides: the bounds are taken again when it lands (Codex on #146)
+    js("LRFMap.fit(); return null;"); wait(400)
+    for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
+    wait(300); page.click("#mapZoomOut"); page.click("#mapPhotoToggle"); wait(900)
+    bare2 = js(BARE)
+    page.click("#mapPhotoToggle"); wait(500)
+    check("the photo hidden while a zoom is still gliding: once it lands the beds fill most of the map, every one in view (Codex on #146)",
+          bare2["photo"] == "none" and bare2["inside"] and max(bare2["fw"], bare2["fh"]) >= 0.6, bare2)
     check("zoomed all the way out with the photo, then the photo hidden: the beds fill most of the map at once, every one in view (Codex on #146)",
           bare["photo"] == "none" and bare["inside"] and max(bare["fw"], bare["fh"]) >= 0.6, bare)
-    sheet = js("""const sh = $('mapSheet'), m = $('map'), a = sh.getBoundingClientRect(), p = $('mapPhoto').getBoundingClientRect(), s = getComputedStyle(sh).boxShadow;
+    SHEET = ("""const sh = $('mapSheet'), m = $('map'), a = sh.getBoundingClientRect(), p = $('mapPhoto').getBoundingClientRect(), s = getComputedStyle(sh).boxShadow;
       const blurs = [...s.matchAll(/(-?[\\d.]+)px (-?[\\d.]+)px (-?[\\d.]+)px/g)].map(x => +x[3]);
       return { fits: Math.abs(a.left - p.left) < 1.5 && Math.abs(a.top - p.top) < 1.5 && Math.abs(a.width - p.width) < 1.5 && Math.abs(a.height - p.height) < 1.5, shown: getComputedStyle(sh).display !== 'none', blur: Math.max(0, ...blurs), dots: getComputedStyle(m).backgroundImage, under: getComputedStyle(sh).position === 'absolute' && sh.nextElementSibling === m };""")
-    check("the photo lies on the page as a sheet: exactly under the photo, the planner's plain paper around it, a soft shadow of 32 px under it at any zoom, no dotted ground",
-          sheet["fits"] and sheet["shown"] and sheet["blur"] >= 24 and sheet["dots"] == "none" and sheet["under"], sheet)
+    sheet = js(SHEET)
+    # and again zoomed in and moved: the sheet follows the photo (the reviewer of #146: an svg has no offsetLeft)
+    s0 = js("const m = $('map').getBoundingClientRect(); return { x: Math.round(m.left + m.width * 0.4), y: Math.round(m.top + m.height * 0.5) };")
+    page.mouse.move(s0["x"], s0["y"])
+    for _ in range(4): page.mouse.wheel(0, -200); wait(80)
+    page.mouse.down(); page.mouse.move(s0["x"] - 90, s0["y"] - 40, steps=8); page.mouse.up(); wait(600)
+    moved_sheet = js(SHEET)
+    check("the photo lies on the page as a sheet: exactly under the photo, zoomed out or zoomed in and moved, the planner's plain paper around it, a soft shadow of 32 px under it at any zoom, no dotted ground",
+          sheet["fits"] and moved_sheet["fits"] and sheet["shown"] and sheet["blur"] >= 24 and sheet["dots"] == "none" and sheet["under"], [sheet, moved_sheet])
     js("LRFMap.fit(); return null;"); wait(500)
     # a space under the map's tools, picked: brought below them, the map given room above while it is picked (Codex on #146)
     TOP = """const m = $('map').getBoundingClientRect(), tops = [document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect()).filter(r => r.height);
