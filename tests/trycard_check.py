@@ -341,15 +341,17 @@ def run(pw):
     page.click("#mapPhotoToggle"); wait(500); js("LRFMap.fit(); return null;"); wait(400)
     for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
     wait(300); low_z = js("return LRFMap.zoom();")
-    page.click("#mapPhotoToggle"); wait(500); shown = {**js(PHOTO), "low_z": low_z, "photo_floor": out_z}
+    page.click("#mapPhotoToggle"); wait(500); shown = {**js(PHOTO), "z": js("return LRFMap.zoom();"), "low_z": low_z, "floor": min(out_z, fit_z)}
     page.click("#mapPhotoToggle"); wait(500)
     for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
     wait(300); page.click("#mapZoomIn"); wait(500)
     js("$('mapZoomOut').click(); $('mapPhotoToggle').click(); return null;"); wait(900)
-    shown2 = js(PHOTO)
-    held_to = lambda p: covers(p) and (p["pw"] >= p["mw"] - 1.5 or p["ph"] >= p["mh"] - 1.5)
-    check("zoomed out further than the photo allows while it is hidden, then the photo shown: the map is held to the photo at once, the photo meeting the map's edges (Codex on #146)",
-          shown["photo"] and low_z < out_z - 1e-6 and held_to(shown), shown)
+    shown2 = {**js(PHOTO), "z": js("return LRFMap.zoom();"), "low_z": low_z, "floor": min(out_z, fit_z)}
+    # held to the photo: on the map as the photo's bounds ask, and zoomed in again from where the beds' bounds let it go, as far as the
+    # wheel's floor with the photo (the photo meeting the map's edges, or Fit farm's view where that is further out)
+    held_to = lambda p: covers(p) and p["z"] > p["low_z"] + 1e-6 and p["z"] >= p["floor"] - 1e-6
+    check("zoomed out further than the photo allows while it is hidden, then the photo shown: the map is held to the photo at once, zoomed in again as far as the photo asks (Codex on #146)",
+          shown["photo"] and low_z < min(out_z, fit_z) - 1e-6 and held_to(shown), shown)
     check("the photo shown while a zoom out past it is still gliding: once the zoom lands the map is held to the photo (Codex on #146)",
           shown2["photo"] and held_to(shown2), shown2)
     SHEET = ("""const sh = $('mapSheet'), m = $('map'), a = sh.getBoundingClientRect(), p = $('mapPhoto').getBoundingClientRect(), s = getComputedStyle(sh).boxShadow;
