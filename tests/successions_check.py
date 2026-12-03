@@ -382,11 +382,32 @@ with sync_playwright() as pw:
           // more beds than the garden has
           const u = (await show({ beds: String(St.plan.beds.filter(b => b.gardenId === D.gardenId).length + 2), datesFor: 'planting', from: keep.from, to: keep.to })).unplaced[0];
           out.short = { said: txt('succ-refill-short'), want: u ? 'Only ' + u.started + ' of ' + u.asked + ' beds had room by ' + day(u.to) + '.' + (u.room.length ? ' Room on ' + day(u.on) + ' in ' + u.room.map(g => g.garden.name + ' (' + g.beds + ' bed' + (g.beds === 1 ? '' : 's') + ')').join(', ') + '.' : '') : null, room: u ? u.room.length : 0 };
+          // fewer beds for want of dates: a frost-tender crop picked in the fall at three beds, where every date of the window took a bed
+          const fc = S.candidates(eng, true).filter(c => c.frostTender && SU.plans(eng, c)).find(c => { const r = S.planRun(eng, { cropId: c.id, by: 'beds', reach: 'refill', beds: 3, datesFor: 'picking', from: year + '-09-01', to: year + '-10-01', gardenIds: [D.gardenId], then: [] }); return !r.error && r.started.beds < 3 && r.started.passed === 0; });
+          if (fc) {
+            const d = (await show({ cropId: fc.id, beds: '3', bedsHand: true, datesFor: 'picking', from: year + '-09-01', to: year + '-10-01' })).unplaced[0], ord = ['first', 'second', 'third'][d.started];
+            out.dates = { said: txt('succ-refill-short'), want: d.started + ' of 3 beds start by ' + day(d.to) + ': at ' + d.every + ' days apart the ' + ord + ' would be first picked ' + day(d.next) + '. Ask for fewer beds, a later last day, or first plantings closer together.',
+              gardens: St.plan.gardens.filter(g => txt('succ-refill-short').includes(g.name)).map(g => g.name) };
+            Object.assign(D, { cropId: keep.cropId });
+          }
           await show(keep); return out;""") or {}
         fz = said3.get("frost") or {}
         check("back to back: a planting with no harvest shows none, no harvest reads backwards, and what the frost touches is marked on its line and said once", fz and fz.get("want", 0) >= 1 and fz.get("none") == fz.get("want") and fz.get("reversed") == 0 and fz.get("firstsOk") and fz.get("marks") == fz.get("frosts") >= 1 and sorted(x.strip() for x in fz.get("said", [])) == sorted(fz.get("sentences", [])), fz)
         check("back to back: picking past the last day asked is said, in days", said3.get("over", {}).get("want") and said3["over"]["said"] == said3["over"]["want"], said3.get("over"))
         check("back to back: fewer beds than asked is one line with the last date and the day the room is for", said3.get("short", {}).get("want") and said3["short"]["room"] > 0 and said3["short"]["said"] == said3["short"]["want"] and "—" not in said3["short"]["said"], said3.get("short"))
+        check("back to back: fewer beds for want of dates says when the next would have been, and offers no garden", said3.get("dates", {}).get("want") and said3["dates"]["said"] == said3["dates"]["want"] and not said3["dates"]["gardens"], said3.get("dates"))
+        # the Timeline's ghost of a planting the frost leaves nothing to pick says "no harvest", never a harvest that ends before it starts
+        tl = js("""const keep = { cropId: D.cropId, datesFor: D.datesFor, from: D.from, to: D.to, beds: D.beds, bedsHand: D.bedsHand }, pause = () => new Promise(res => setTimeout(res, 1500));
+          const ask1 = c => ({ cropId: c.id, by: 'beds', reach: 'refill', beds: 2, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01', gardenIds: [D.gardenId], then: [] });
+          const c = S.candidates(eng, true).filter(c => c.frostTender && SU.plans(eng, c)).find(c => { const r = S.planRun(eng, ask1(c)); return !r.error && r.sowings.some(x => !(x.r.harvestDays > 0)); });
+          if (!c) return null;
+          Object.assign(D, { cropId: c.id, beds: '2', bedsHand: true, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01' }); SU.render(); await pause();
+          const want = S.planRun(eng, ask1(c)).sowings.filter(x => !(x.r.harvestDays > 0)).length; q('succ-see').click(); await pause(); await pause();
+          const md = t => { const m = /([A-Z][a-z]{2}) (\\d{1,2})/.exec(t); return m ? LRFUI.MONTHS.indexOf(m[1]) * 100 + +m[2] : null; };
+          const titles = [...document.querySelectorAll('#tlBody .tl-ghost-bar')].map(b => b.title), spans = titles.map(t => /harvest ([A-Z][a-z]{2} \\d+)\\D+([A-Z][a-z]{2} \\d+)/.exec(t)).filter(Boolean);
+          const out = { want, none: titles.filter(t => /no harvest/.test(t)).length, reversed: spans.filter(m => md(m[2]) < md(m[1])).map(m => m[0]), ghosts: titles.length };
+          A.setView('succession'); await pause(); Object.assign(D, keep); SU.render(); await pause(); return out;""") or {}
+        check("back to back: on the Timeline, the ghost of a planting the frost leaves nothing to pick says no harvest, and no harvest there ends before it starts", tl.get("want", 0) >= 1 and tl.get("none") == tl.get("want") and not tl.get("reversed"), tl)
         n_b2b = js(B2 + "return rb.sowings.length;")
         press("succ-see", 2000)
         gh = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody .tl-row[data-bed] .tl-ghost-bar').length, n: St.plan.plantings.length };") or {}

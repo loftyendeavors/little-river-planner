@@ -571,9 +571,13 @@
     if (amount || result.weeks.length) add(out, weeksChart(eng, crop, result));
     if (D.by === 'refill') {
       // fewer beds than asked had room for a first planting: one line, with the gardens that have room
+      // fewer beds than asked: for want of room (with the gardens that have it), for want of dates (with the date the next would have had), or both
+      const noun = spaceName(D.kind), NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'], nth = k => NTH[k - 1] || `${num(k)}th`;
       for (const u of result.unplaced) {
-        const room = (u.room || []).map(g => `${g.garden.name} (${plural(g.beds, spaceName(D.kind))})`).join(', ');
-        add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-refill-short' } }, h('i.dot.amber'), `Only ${num(u.started)} of ${plural(u.asked, spaceName(D.kind))} had room by ${day(u.to)}.${room ? ` Room on ${day(u.on)} in ${room}.` : ''}`));
+        const room = (u.room || []).map(g => `${g.garden.name} (${plural(g.beds, noun)})`).join(', '), says = [];
+        if (u.passed) says.push(`Only ${num(u.started)} of ${plural(u.asked, noun)} had room by ${day(u.to)}.${room ? ` Room on ${day(u.on)} in ${room}.` : ''}`);
+        if (u.ranOut) says.push(`${num(u.started)} of ${plural(u.asked, noun)} start by ${day(u.to)}: at ${plural(u.every, 'day')} apart the ${nth(u.started + 1)} would be ${D.datesFor === 'picking' ? 'first picked' : 'planted'} ${day(u.next)}. Ask for fewer ${noun}s, a later last day, or first plantings closer together.`);
+        add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-refill-short' } }, h('i.dot.amber'), says.join(' ')));
       }
       if (n) add(out, bedTable(eng, crop, result.lanes, 'refill'));
     } else {
