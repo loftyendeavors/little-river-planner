@@ -203,7 +203,7 @@ faults = {
          "const re=W.reflowRuns(now,id,flowFor(d,id));", "const re=W.reflowRuns(now,id,()=>undefined);",
          "Taken in one step, the garden holds its tape"),
         ("the past runs' gallons are not shown before the tape is taken", "waterview.js",
-         "note('Past unmetered runs, worked again from the plantings in the ground on the day each ran:'),...reflowLines(past),", "",
+         "note(PAST_RUNS),...reflowLines(past),", "",
          "…and its past runs' gallons before and after"),
         ("the old and new gpm are not shown before the tape is taken", "waterview.js",
          "...flows.map(x=>line(h('b',x.name),'Now '+", "...flows.filter(()=>false).map(x=>line(h('b',x.name),'Now '+",

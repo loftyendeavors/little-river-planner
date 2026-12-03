@@ -256,6 +256,8 @@ try:
         page.get_by_text('Time, status and controller details', exact=True).click()
         page.get_by_label('Run started at').fill(f'{year}-07-15T06:00')
         page.get_by_label('Metered gallons').fill('40')
+        page.get_by_text('Use actual minutes', exact=True).click()
+        page.locator('[data-hook=wf-run-rate] input').uncheck()   # metered, with no estimate asked for: its flow is still kept, for its shares
         page.locator('dialog[open] [data-hook=wf-submit]').click()
         page.wait_for_timeout(100)
         met = js("Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).find(r => r.meter === 40) || null")
