@@ -69,7 +69,7 @@ faults = {
          "    if (removing && App.state.view !== 'map' && App.state.view !== 'timeline') return;\n", "",
          "with a planting picked and Tasks on screen"),
         ("a refused removal still says Removed and offers Undo", "app.js",
-         "ops)) {\n      if (was !== state.sel) select(was);\n      return false;\n    }", "ops) && false) {\n      if (was !== state.sel) select(was);\n      return false;\n    }",
+         " : `Remove ${ops.length} plantings`), ops)) {", " : `Remove ${ops.length} plantings`), ops) && false) {",
          "a removal refused for a recorded harvest"),
         ("the days in the bed end a day late", "card.js",
          "E.validDate(through) ? span(from, through) :", "E.validDate(through) ? span(from, E.addDays(through, 1)) :",
