@@ -404,12 +404,16 @@ def run(pw):
         js(f"A.select({{ type: 'bed', id: '{subj['plain']['id']}' }}); return null;"); wait(800)
         f = js(TOP, col)["free"]
         if f:
-            page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"], f["y"] + 700, steps=14); page.mouse.up(); wait(800)
+            # with the map's labels selected, as a double-click or a sweep can leave them: the drag still pans, the browser does not take it
+            js("getSelection().selectAllChildren($('mapBeds')); return null;")
+            pre = js(PHOTO)["pt"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"], f["y"] + 350, steps=7); mid = js(PHOTO)["pt"]
+            page.mouse.move(f["x"], f["y"] + 700, steps=7); page.mouse.up(); wait(800)
             top_room = js("const t = Math.max(...[document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect().bottom)), m = $('map').getBoundingClientRect(); return Math.round(t - m.top);")
-            held_low = {**js(PHOTO), "tools": top_room}
+            held_low = {**js(PHOTO), "tools": top_room, "before": pre, "mid": mid}
+            js("getSelection().removeAllRanges(); return null;")
         js("A.select(null); return null;"); wait(800)
-    check("a space picked, the map dragged down past the photo's top: it springs back to hold the photo's top lower by about the tools' height, room for a space under them (Codex on #146)",
-          bool(held_low) and held_low["pt"] > 0.5 * held_low["tools"] and held_low["pt"] < held_low["tools"] + 60, held_low)
+    check("a space picked, the map dragged down past the photo's top with its labels selected: it pans all the way, then springs back to hold the photo's top lower by about the tools' height, room for a space under them (Codex on #146)",
+          bool(held_low) and held_low["mid"] > held_low["before"] + 150 and held_low["pt"] > 0.5 * held_low["tools"] and held_low["pt"] < held_low["tools"] + 60, held_low)
     js("LRFMap.fit(); return null;"); wait(500)
 
     # below 1200 wide the card floats under the map's tools over the map, as it does wider, and the map keeps its width

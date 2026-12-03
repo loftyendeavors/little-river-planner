@@ -168,7 +168,7 @@ body.armed .lib-foot { background: var(--flag-soft); }
 
 /* ── map ── */
 .view-map { background: var(--paper); overflow: hidden; }
-#map { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; background:
+#map { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; background:
   radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 0) 0 0 / 22px 22px; }
 /* with the farm photo, the map is the planner's plain paper and the photo lies on it as a sheet: a crisp edge with a soft shadow
    under it (his word, Dec 3, over a blurred edge and a tone matched to the photo). Where the photo is larger than the map it covers

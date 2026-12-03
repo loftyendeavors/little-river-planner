@@ -945,6 +945,9 @@
     svg.addEventListener('wheel', onWheel, { passive: false });
     svg.addEventListener('dblclick', e => { if (!e.target.closest('.garden-label')) { view.moved = true; returnTo = null; glide(zoomed(e.clientX, e.clientY, 1.8), 220); } });
     svg.addEventListener('auxclick', e => e.preventDefault());
+    // text selected on the page (a double-click's word, a label swept over) is never dragged off the map: the browser would take the
+    // pointer from the pan, which then stops part way (found by the check at 3440, Dec 3)
+    svg.addEventListener('dragstart', e => e.preventDefault());
     const typing = e => /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test((e.target && e.target.tagName) || '');
     root.addEventListener('keydown', e => { if (e.code === 'Space' && !typing(e) && App.state.view === 'map') { spaceDown = true; svg.classList.add('pan-ready'); e.preventDefault(); } });
     root.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; svg.classList.remove('pan-ready'); } });

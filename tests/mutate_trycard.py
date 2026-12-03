@@ -82,6 +82,7 @@ PAGE = [
  ("Codex on #146: a pan cancelled part way is left past the photo's edge", MP, "    if (done && done.kind === 'pan') {", "    if (done && done.kind === 'pan' && e.type !== 'pointercancel') {"),
  ("Codex on #146: the card's room is kept after it closes, paper beside the photo", MP, "    if (!returnTo && !locked && App.state.view === 'map') { rebound(true); return; }", "    void 0;"),
  ("Codex on #146: the photo hidden, the view is left as it was", MP, "build(); rebound(false); });", "build(); });"),
+ ("Dec 3: text selected on the page is dragged off the map by the browser, so a pan stops part way", MP, "    svg.addEventListener('dragstart', e => e.preventDefault());\n", ""),
  ("Codex on #146: a pick gives the map no room above, so a space under the tools stays under them", MP, "    if (App.state.sel) { const o = overlays();", "    if (false) { const o = overlays();"),
  ("the reviewer of #146: the wheel leaves the way back standing", MP, "    view.x = to.x; view.y = to.y; view.z = to.z; view.moved = true; returnTo = null;\n    applyView();", "    view.x = to.x; view.y = to.y; view.z = to.z; view.moved = true;\n    applyView();"),
  ("the reviewer of #146: the sheet's shadow is drawn inside the map and scales with it", CSS, ".map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); box-shadow: 0 2px 4px rgba(19, 36, 28, 0.16), 0 12px 32px rgba(19, 36, 28, 0.22);", ".map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); box-shadow: 0 1px 2px rgba(19, 36, 28, 0.16), 0 3px 8px rgba(19, 36, 28, 0.22);"),
