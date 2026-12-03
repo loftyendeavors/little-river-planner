@@ -385,6 +385,23 @@ def run_surface(context, floating):
            and "Removed" in answer() and "Undo" in answer(), [selection(), answer()])
     undo()
     verify("one Undo after Remove brings the planting back with its row open", key() == before and row.get_attribute("aria-expanded") == "true")
+    # a removal refused for a recorded harvest says why, keeps the harvest, and offers no Undo: an Undo there would take back the
+    # harvest (#152, the running review)
+    harvested = page.evaluate("""id => { const a = LRFApp, p = a.state.engine.planting(id), x = (a.harvestProducts(p) || [])[0];
+      if (!x) return null;
+      const ok = a.recordHarvest({ id: 'h-check-152', plantingId: id, thing: x.thing, unit: x.unit, date: a.today(), marketable: 10, culls: 1 });
+      return ok === false ? null : a.harvestEntries().filter(h => h.plantingId === id).length; }""", sample["id"])
+    with_harvest = key()
+    page.locator(item(sample["id"])).locator(hook("bed-planting-remove")).click()
+    refused = answer()
+    undo_offered = page.evaluate("""() => { const q = n => [...document.querySelectorAll('[data-hook="' + n + '"]')].filter(b => b.getClientRects().length > 0);
+      return q('card-undo').length + q('toast-action').filter(b => /undo/i.test(b.textContent)).length; }""")
+    entries = page.evaluate("id => LRFApp.harvestEntries().filter(h => h.plantingId === id).length", sample["id"])
+    verify("a removal refused for a recorded harvest keeps the planting and its harvest, says why, and offers no Undo",
+           bool(harvested) and record(sample["id"]) is not None and key() == with_harvest and entries == harvested and "Removed" not in refused and "harvest" in refused and undo_offered == 0,
+           [harvested, entries, refused, undo_offered])
+    page.evaluate("LRFApp.undo()")
+    verify("Undo then takes back the harvest, and the plan is as it was", key() == before, key() == with_harvest)
     row.focus()
     page.keyboard.press("Delete")
     by_key = record(sample["id"]) is None and selection() == {"type": "bed", "id": sample["bed"]}

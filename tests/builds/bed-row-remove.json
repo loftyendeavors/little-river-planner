@@ -2,12 +2,22 @@
   "build": "A bed's open row, with Remove. Opened in the bed's season (on the card or in the side panel), a planting's row says the days it holds the bed and how it stands on the map's date (the word moves down out of its head, which keeps its line), then its date and variety, then one line with Planting details as a bordered button at one end and Remove at the other. Remove takes the planting out in one step with Undo; a planting with recorded work reads Remove… and asks first, offering Mark as failed (which keeps the record and frees the bed) before Remove anyway. The Delete key does the same for the open row while its bed is picked. A second window has no Remove.",
   "changes": {
     "did": "A planting's open row on a bed says when it holds the bed, and has Remove at the end of the Planting details line; one with recorded work asks first and offers Mark as failed.",
-    "steps": ["Click a bed and open one of its plantings: under its name it says In the bed and how it stands on the map's date, and Planting details and Remove sit on one line at the bottom.", "Press Remove: the planting goes, the bed stays open, and Undo brings it back with its row open. The Delete key does the same.", "On a planting whose sowing is recorded, Remove reads Remove…: it asks first, with Mark as failed before Remove anyway."]
+    "steps": [
+      "Click a bed and open one of its plantings: under its name it says In the bed and how it stands on the map's date, and Planting details and Remove sit on one line at the bottom.",
+      "Press Remove: the planting goes, the bed stays open, and Undo brings it back with its row open. The Delete key does the same.",
+      "On a planting whose sowing is recorded, Remove reads Remove…: it asks first, with Mark as failed before Remove anyway."
+    ]
   },
   "words": [],
-  "code": ["card.js", "main.js"],
+  "code": [
+    "app.js",
+    "card.js",
+    "main.js"
+  ],
   "added": [],
   "removed": [],
-  "page": ["css/app.css"],
+  "page": [
+    "css/app.css"
+  ],
   "screens": []
 }

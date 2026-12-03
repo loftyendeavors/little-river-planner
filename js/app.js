@@ -1633,9 +1633,16 @@
     if (kept.length && !free.length) return refuse(`${cropLabel(kept[0])} follows the weekly demand in ${demand(kept[0])}: it stays. Change its weeks or trays on Live trays, in Nursery.`);
     const ops = free.map(id => state.engine.planting(id)).filter(Boolean).map(before => ({ before, after: null }));
     if (!ops.length) return;
+    const was = state.sel;
     if (state.sel && state.sel.type === 'planting' && ids.includes(state.sel.id)) select({ type: 'bed', id: ops[0].before.bedId });
-    commit(label || (ops.length === 1 ? `Remove ${cropLabel(ops[0].before)}` : `Remove ${ops.length} plantings`), ops);
+    // a refused removal (a recorded harvest, another window) says why and stops: no "Removed", and no Undo that would take back
+    // the step before it (#152, the running review)
+    if (!commit(label || (ops.length === 1 ? `Remove ${cropLabel(ops[0].before)}` : `Remove ${ops.length} plantings`), ops)) {
+      if (was !== state.sel) select(was);
+      return false;
+    }
     toast((ops.length === 1 ? `Removed ${cropLabel(ops[0].before)}` : `Removed ${ops.length} plantings`) + (kept.length ? ` · ${kept.length} live-tray batch${kept.length === 1 ? '' : 'es'} stay${kept.length === 1 ? 's' : ''}: ${kept.length === 1 ? 'it follows' : 'they follow'} weekly demand` : ''), { label: 'Undo', run: undo });
+    return true;
   }
 
   // ─────────────────── placing plantings (drag, tap, move) ───────────────────
