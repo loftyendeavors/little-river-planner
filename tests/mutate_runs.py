@@ -38,13 +38,13 @@ FAULTS = [
  (N, 'a bench accepts a weekly amount', SU, "kind !== 'bench' || !o0.sourceId || o0.by === 'amount'", "kind !== 'bench' || !o0.sourceId"),
  (N, 'a frost date stops a sowing', SU, "    const trouble = seasonTrouble(probe, res.p, res.r);\n", "    const trouble = seasonTrouble(probe, res.p, res.r) || frostNote(probe, res.p, res.r);\n"),
  (N, 'a run holds back a sowing the frost leaves nothing to pick', SU, "if (!(res.r.harvestDays > 0) && !res.r.frostCut) return { why: 'Nothing would be ready before the season ends' };", "if (!(res.r.harvestDays > 0)) return { why: 'Nothing would be ready before the season ends' };"),
- (N, 'a run counts every sowing as crossing a frost date', SU, "frost: list.filter(x => x.frost).length },", "frost: list.length },"),
+ (N, 'a run counts every sowing as crossing a frost date', SU, ("frost: list.filter(x => x.frost).length },", 1, 2), "frost: list.length },"),
  (N, 'a sowing the frost touches is not marked', SU, "frost: frostNote(probe, p, r) || null });", "frost: null });"),
  (N, 'field dates and closed houses no longer stop a sowing', SU, "    const trouble = seasonTrouble(probe, res.p, res.r);\n", "    const trouble = null;\n"),
  (N, 'two sowings may take the same ground', SU, "      work = { ...work, plantings: [...work.plantings, p] };\n      probe = E.create(work, eng.lib, PROBE);", "      work = { ...work, plantings: [...work.plantings, p] };"),
  (N, 'the solver writes into the plan it is given', SU, "      work = { ...work, plantings: [...work.plantings, p] };\n      probe = E.create(work, eng.lib, PROBE);", "      work.plantings.push(p); work = { ...work };\n      probe = E.create(work, eng.lib, PROBE);"),
  (N, 'picking dates are not dated back', SU, "      date = E.addDays(target, -E.dayDiff(first.r.first, first.r.field));   // dated back", "      date = target;   // dated back"),
- (N, 'a trial planting does not carry its spacing', SU, "run: { id: o.record.id, n, gap } }", "run: { id: o.record.id, n } }"),
+ (N, 'a trial planting does not carry its spacing', SU, "{ ...got.p, run: { id: o.record.id, n, gap } }", "{ ...got.p, run: { id: o.record.id, n } }"),
  (N, 'what has no bed is not told the gardens that have room', SU, "...(say ? { room: roomElse(probe, o, target) } : {})", "...(say ? { room: [] } : {})"),
  (N, 'the beds named are not taken in their order', SU, "if (bedIds.length) bedIds.map(id => eng.bedOf(id)).forEach(take);", "if (bedIds.length) bedIds.slice().reverse().map(id => eng.bedOf(id)).forEach(take);"),
  (N, 'the gardens for when room runs out come first', SU, "list.push({ bed: b, then: true }); }", "list.unshift({ bed: b, then: true }); }"),
@@ -68,16 +68,18 @@ FAULTS = [
  (N, 'a bed that stops does not name what stops it', SU, "says = `Stops for ${what}, ${day(h.from)}`;", "says = 'Stops';"),
  (N, 'back to back plants past the last date', SU, "        if (date > end) {", "        if (date > E.addDays(end, 30)) {"),
  (N, 'back to back numbers its plantings bed by bed', SU, "placed.sort((x, y) => x.r.field - y.r.field || index.get(x.bed.id) - index.get(y.bed.id));", "placed.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id) || x.r.field - y.r.field);"),
- (N, 'two plantings laid back to back may take the same ground', SU, "      work = { ...work, plantings: work.plantings.concat([p]) };\n      probe = E.create(work, eng.lib, PROBE);", "      work = { ...work, plantings: work.plantings.concat([p]) };"),
+ (N, 'a bed is planted again on ground another crop holds', SU, "const t = sowIn(probe, asPlanting, bed, date);", "const t = sowIn(E.create({ ...probe.plan, plantings: probe.plan.plantings.filter(p => p.bedId !== bed.id) }, eng.lib, PROBE), asPlanting, bed, date);"),
  (N, 'back to back may be planned to an amount', SU, "    if (refill && by !== 'beds') return", "    if (false) return"),
- (N, 'fewer beds than asked is said for each', SU, "const unplaced = laid.started < o.beds ? [{", "const unplaced = laid.started < o.beds ? [{}, {"),
+ (N, 'fewer beds than asked is said for each', SU, "const unplaced = short ? [{", "const unplaced = short ? [{}, {"),
  (N, 'back to back reads the days a bed is held off a planting not dated back from its picking day', SU, "planRefill(eng, o, base, a, z, ref, rests, unit)", "planRefill(eng, o, base, a, z, lead, rests, unit)"),
  (N, 'back to back replants where the frost leaves nothing to pick', SU, "          if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost", "          if (false) { stop = { why: `Stops: frost"),
  (N, 'back to back offers another garden where the dates ran out', SU, "room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }", "room: roomElse(laid.probe, o, o.from) }"),
  (N, 'back to back counts a date no bed took as one that did', SU, "      if (!lastTook) passed++;\n", ""),
  (N, 'back to back, dates for planting: the weeks stop at the first picking of the last date', SU, "    if (o.datesFor === 'planting') for (const x of laid.sowings)", "    if (false) for (const x of laid.sowings)"),
  (N, 'a run by days apart writes the beds into its record', SU, "reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}),", "reach: refill ? 'refill' : 'spacing', beds,"),
- (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom; }", "delete next.startedFrom; }"),
+ (N, 'back to back counts every planting as crossing a frost date', SU, ("frost: list.filter(x => x.frost).length },", 2, 2), "frost: list.length },"),
+ (N, 'a planting laid back to back does not carry its spacing', SU, "{ ...x.p, run: { id: o.record.id, n, gap } }", "{ ...x.p, run: { id: o.record.id, n } }"),
+ (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom;", "delete next.startedFrom;"),
  # ── the steps (run_check.py) ──
  (P, 'adding a run leaves its record out', AP, "[...ps.map(p => ({ before: null, after: p })), runsOp([...runs(), result.run])]", "ps.map(p => ({ before: null, after: p }))"),
  (P, 'adding a run is not held to the guard rails', AP, "runsOp([...runs(), result.run])]);\n  }", "runsOp([...runs(), result.run])], { unchecked: true });\n  }"),
@@ -100,8 +102,11 @@ for kind, name, rel, a, b in ([(mode, None, None, None, None)] if faults else []
     shutil.rmtree(work, ignore_errors=True); shutil.copytree(app, work)
     if name is not None:
         p = os.path.join(work, rel); s = open(p, encoding='utf-8').read()
-        if s.count(a) != 1: broken.append(name); print('BROKEN [' + kind + '] ' + name + ': the text to change is there %d times' % s.count(a), flush=True); continue
-        open(p, 'w', encoding='utf-8').write(s.replace(a, b))
+        a, nth, of = a if isinstance(a, tuple) else (a, 1, 1)   # a line that stands in two places is named with which one, of how many
+        if s.count(a) != of: broken.append(name); print('BROKEN [' + kind + '] ' + name + ': the text to change is there %d times' % s.count(a), flush=True); continue
+        at = -1
+        for _ in range(nth): at = s.index(a, at + 1)
+        open(p, 'w', encoding='utf-8').write(s[:at] + b + s[at + len(a):])
     if kind == N:
         tail = {'failed': []}
         for cmd in (['node', node_test, work, plan], ['node', b2b_test, work, plan] + ([os.environ['OLD']] if os.environ.get('OLD') else [])):

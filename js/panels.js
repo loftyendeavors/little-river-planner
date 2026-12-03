@@ -76,7 +76,32 @@
     handPill.classList.toggle('over', !!(m && App.state.engine.bedOf(m.bedId)));
     clear(handPill).append(h('b', 'Planting'), h('span', `${App.cropLabel(carried)} · click a bed · Shift-click to plant more`),
       h('button.btn.primary', { type: 'button', dataset: { hook: 'hand-done' }, title: 'Put it down: a click picks a bed again (Esc)', onclick: () => App.arm(null) }, 'Done'));
+    placePills();
   }
+  /**
+   * The Planting and mixing pills stand in the part of the map that nothing covers: where a card floats over the map (the details
+   * panel below 1080 wide, the card below 1200, or over the whole map), they are centred in what is left to its left, so the card
+   * never lies over Done (Codex on #151: a click on Done landed on the card, the crop stayed carried and the next bed was planted).
+   * Measured from what is drawn, once at once and once the card has slid in.
+   */
+  function placePills() {
+    const view = $('mapView'), pills = [handPill, $('mixPill')].filter(p => p && !p.hidden);
+    if (!view || !pills.length) return;
+    const v = view.getBoundingClientRect();
+    let right = v.right;
+    for (const el of document.querySelectorAll('.inspector, .lrf-card')) {
+      if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && r.left > v.left && r.left < right && r.bottom > v.top && r.top < v.bottom) right = r.left;
+    }
+    const free = right - v.left;
+    for (const p of pills) {
+      p.style.left = right < v.right ? `${Math.round(free / 2)}px` : '';
+      p.style.maxWidth = right < v.right ? `${Math.max(0, Math.round(free - 24))}px` : '';
+    }
+  }
+  let settle = 0;
+  const placeSoon = () => { placePills(); requestAnimationFrame(placePills); clearTimeout(settle); settle = setTimeout(placePills, 320); };   // the card slides in over --speed-move
   /** Turn the library's switch: 'mine', 'all', or 'wait' (To place). */
   function setScope(scope) {
     if (!['mine', 'all', 'wait'].includes(scope)) return;
@@ -130,6 +155,8 @@
     App.on('armed', renderLibrary);
     App.on('view', () => { if (App.state.armed) renderLibrary(); });
     for (const kind of ['armed', 'view', 'mixing', 'plan']) App.on(kind, drawHand);
+    for (const kind of ['sel', 'mixing', 'view']) App.on(kind, placeSoon);
+    root.addEventListener('resize', placeSoon);
   }
 
   // ═════════════════════════════ inspector ═════════════════════════════
