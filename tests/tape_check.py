@@ -196,10 +196,12 @@ try:
           return LRFApp.saveWaterFeed({{ ...b, reports: {{ ...b.reports, [odd.id]: odd }} }}, 'A run recorded on another device on the old tape'); }})()""")
         js("LRFWaterView.gardenCard('g-h0-tunnel')")
         js(opened)
-        said = page.locator('dialog[open] [data-hook=wf-flow-status]')
+        said = page.locator('dialog[open] [data-hook=wf-setup-flow-status]')
         check('The garden\'s Setup says how many past runs were worked with a tape or pressure that is not its own now, and changes nothing',
               said.count() >= 1 and '1 past run worked with a tape or pressure that is not this garden’s now' in said.first.inner_text()
               and js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-old'].flow.tape") == 'fc-12-045', said.count() and said.first.inner_text())
+        ledger_said = page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-flow-status]')
+        check('The ledger\'s note says it too', ledger_said.count() == 1 and '1 past run worked with a tape or pressure that is not this garden’s now' in ledger_said.inner_text())
         check('Changing a planting\'s lines later leaves the stored run as it was',
               abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.352) < 1e-9)
         js("LRFWaterView.gardenCard('g-h0-tunnel')")
@@ -213,7 +215,7 @@ try:
         page.wait_for_timeout(100)
         check('Confirmed, the runs are worked again from the plantings as they now stand, with the garden\'s tape: nothing is left to say',
               abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.176) < 1e-9 and js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-old'].flow.tape") == 'fc-12-022'
-              and page.locator('dialog[open] [data-hook=wf-flow-status]').count() == 0)
+              and page.locator('dialog[open] [data-hook=wf-setup-flow-status]').count() == 0 and page.locator('dialog[open] [data-hook=wf-flow-status]').count() == 0)
         page.keyboard.press('Escape')
         # recording a watering: the flow on the run's own day, stored on it
         js("LRFApp.setView('water'); LRFWaterView.gardenCard('g-h0-tunnel')")

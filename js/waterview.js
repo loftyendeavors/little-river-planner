@@ -977,10 +977,10 @@
     return {beds,areaOf,area:cover && floor>0?floor:beds.reduce((s,b)=>s+areaOf(b.id),0),label:cover && floor>0?'its share of the floor':path?'bed length × centre-to-centre spacing':'bed length × bed width (no path set)'};
   }
   /** What a garden's past runs were worked with, against its tape now: said, never changed (only Work past waterings again changes them). */
-  function flowSaid(status) {
+  function flowSaid(status, hook='wf-flow-status') {
     const parts=[status.other?countOf(status.other,'past run')+' worked with a tape or pressure that is not this garden’s now':'',
       status.none?countOf(status.none,'past run')+' with no flow by bed':''].filter(Boolean);
-    return parts.length?h('p.wf-note',{dataset:{hook:'wf-flow-status'}},parts.join(' · ')+': Work past waterings again to work them with this tape.'):null;
+    return parts.length?h('p.wf-note',{dataset:{hook}},parts.join(' · ')+': Work past waterings again to work them with this tape.'):null;
   }
   /** Each run is shared among the beds it recorded (r.beds) by the flow stored on it; a run with no stored flow has no share by bed. */
   function bedLedger(id) {
@@ -1160,7 +1160,7 @@
           button(t.ratio?'Edit injector':'Edit tank',()=>setup(id,'tank',t),'wf-edit-tank'), W.reminder(b,t.id)?'Refill due':button('Request refill',()=>request(t),'wf-request'))),
         line(h('b','Drip tape'),gardenFlow(id)?gardenFlow(id).kit.tape.name+' · '+num(gardenFlow(id).gpm,3)+' gpm/100 ft · '+gardenFlow(id).basis:'Not chosen · zones use their typed flow',
           button(gardenFlow(id)?'Change tape':'Choose tape',()=>tapeSetup(id),'wf-setup-tape'),gardenFlow(id)?button('Work past waterings again',()=>reflowSheet(id),'wf-reflow-open'):null),
-        gardenFlow(id)?flowSaid(W.flowStatus(b,id,W.flowBasis(gardenFlow(id).kit))):null,
+        gardenFlow(id)?flowSaid(W.flowStatus(b,id,W.flowBasis(gardenFlow(id).kit)),'wf-setup-flow-status'):null,
         zones.map(z=>{
           const rate=zoneRateOn(z,root.LRFEngine.s2d(local().slice(0,10)));
           return line(h('b',z.name),rate==null?'Flow unknown':num(rate,2)+(gardenFlow(id)?' gal/min today, from the planted beds':' gal/min rated'),button('Edit zone',()=>setup(id,'zone',z),'wf-edit-zone'),button('Record run',()=>runForm(z),'wf-run'));
