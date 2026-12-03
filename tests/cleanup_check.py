@@ -93,7 +93,17 @@ with sync_playwright() as pw:
     js("A.openAhead({ mode: 'succession', cropId: S.plan.plantings.find(p => /lettuce/i.test(p.cropId)).cropId }); return 1;"); wait(1800); look("the Successions page")
     su = js("return { view: S.view, title: (document.querySelector('[data-hook=\"succ-page-title\"]') || {}).textContent || '', series: /\\bseries\\b/i.test(($('suWrap') || {}).textContent || '') };") or {}
     check("the Successions page opens in its own view, says nothing of a series, and has a “?”", su.get("view") == "succession" and su.get("title") == "Successions" and su.get("series") is False and bool(js("return !!document.querySelector('[data-hook=\"succ-help\"]');")), su)
-    page.click('[data-hook="succ-help"]'); wait(300); look("the Successions page's “?”"); page.keyboard.press("Escape"); wait(200)
+    page.click('[data-hook="succ-help"]'); wait(300); look("the Successions page's “?”")
+    # one name each (#148, build 2): a succession and its plantings, never a run or sowings, in every way of planning, a kept one, its edit, its titles and its "?"
+    words = js("""const SU = LRFSuccessions, D = SU.state.D, bad = [], sleep = ms => new Promise(r => setTimeout(r, ms)), help = $('suHelpCard'), groups = help ? [...help.querySelectorAll('dt')].map(x => x.textContent) : [];
+      const read = where => { const host = $('suWrap'), text = [host.innerText, ...[...host.querySelectorAll('[title], [aria-label]')].map(el => (el.title || '') + ' ' + (el.getAttribute('aria-label') || '')), ...[...document.querySelectorAll('.hint, dialog[open]')].map(el => el.innerText)].join(' \\n ');
+        const hit = text.replace(/runs out of room/gi, '').match(/\\b(runs?|sowings?)\\b/gi); if (hit) bad.push([where, [...new Set(hit)]]); };
+      read('help'); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await sleep(200);
+      for (const by of ['beds', 'amount', 'refill']) { D.by = by; SU.render(); await sleep(1200); read(by); }
+      D.by = 'beds'; SU.render(); await sleep(1000); const add = document.querySelector('[data-hook="succ-add"]'); if (add && !add.disabled) { add.click(); await sleep(1200); read('kept'); const edit = document.querySelector('[data-hook="succ-edit"]'); if (edit) { edit.click(); await sleep(900); read('edit'); const d = document.querySelector('dialog[open]'); if (d) d.close(); await sleep(300); } A.undo(); await sleep(600); }
+      return { bad, gardens: groups.filter(t => /run out of room|runs out of room/.test(t)).length, rows: groups.length, kept: !!add };""") or {}
+    check("no screen of the Successions page says “run” or “sowings” for a succession and its plantings, and its “?” says the gardens to go on to in one line", words.get("kept") and words.get("bad") == [] and words.get("gardens") == 1, words)
+    page.keyboard.press("Escape"); wait(200)
     js("A.setView('map'); A.select(null); return 1;"); wait(400)
 
     # ── the season bar ──

@@ -1,10 +1,12 @@
-"""E4 part 1 (0.84), the Successions page, in a real browser (#102's finish line, #90 section 9).
-A run of one crop is planned onto whole beds on a page of its own between the Timeline and the Forecast: by an amount a week (the
-spacing found, never the size) or by beds every so many days; the run's own amount a week against what is wanted, its average and its
-short weeks said; one row a bed with Sow, Plant and First pick in ruled columns; Drop; the frost said on its row, never stopping a
-sowing; what has no bed said with the gardens that have room; Add as one step with one Undo; See them on the Timeline as ghosts; a kept
-run listed and opened to its plantings; Remove run keeping its plantings unless asked; every way in opening the page filled in, and
-the series tool gone. Every figure the page shows is held to the solver's own (LRFSuccession.planRun), asked in the same page.
+"""E4 part 1 (0.84), the Successions page, in a real browser (#102's finish line, #90 section 9; #148, builds 1 and 2).
+A succession of one crop is planned onto whole beds on a page of its own between the Timeline and the Forecast: by an amount a week
+(the spacing found, never the size), by days apart, or back to back; the amount a week (the succession alone against what is wanted;
+by days apart and back to back on top of what the plan already gives); one row a bed in every way of planning, its plantings drawn as
+the Timeline draws them, with Sow, Plant and First pick one line a planting in ruled columns; a planting's bar that leaves it out; the
+frost said, never stopping a planting; the dates no bed takes said once, with what would give them one; the beds of the garden pressed
+to leave one out; Add as one step with one Undo; See them on the Timeline as ghosts; a kept succession opened to the same rows;
+Remove succession keeping its plantings unless asked; every way in opening the page filled in, and the series tool gone. Every figure
+the page shows is held to the solver's own (LRFSuccession.planRun), asked in the same page.
 It finds its subjects on the plan it is given and names nothing of it.
 usage: python3 -I successions_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
 """
@@ -33,6 +35,9 @@ PRE = ("const A = LRFApp, St = A.state, E = LRFEngine, S = LRFSuccession, SU = L
        "const q = h => document.querySelector('[data-hook=\"' + h + '\"]'), qa = h => [...document.querySelectorAll('[data-hook=\"' + h + '\"]')];"
        "const txt = h => (q(h) || {}).textContent || '';"
        "const ask = () => { const by = D.by === 'beds' ? 'beds' : 'amount'; return { cropId: D.cropId, varietyId: D.varietyId || undefined, thing: by === 'amount' && D.thing ? D.thing : undefined, by, ...(by === 'amount' ? { want: +D.want, margin: +D.margin || 0 } : { every: +D.every }), datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds: D.gardenId ? [D.gardenId] : [], bedIds: [], then: D.then.slice(), drop: D.drop.slice() }; };"
+       # the rows as drawn: one a bed, its own bars by number and its Sow, Plant and First pick lines; and as the solver lays them out
+       "const shownRows = () => qa('succ-row').map(r => { const lines = hk => [...r.querySelector('[data-hook=\"' + hk + '\"]').children].map(x => x.firstChild ? x.firstChild.textContent : x.textContent); return { bed: r.dataset.bed, n: [...r.querySelectorAll('[data-hook=\"succ-bar\"], [data-hook=\"succ-kept-bar\"]')].map(b => +b.dataset.n).sort((a, b) => a - b), sow: lines('succ-sow'), plant: lines('succ-plant'), first: lines('succ-first') }; });"
+       "const solvedRows = r => r.lanes.map(l => { const xs = l.sowings.slice().sort((a, b) => a.plant - b.plant); return { bed: l.bed.id, n: xs.map(x => x.n).sort((a, b) => a - b), sow: xs.map(x => day(x.sow)), plant: xs.map(x => day(x.plant)), first: xs.map(x => x.firstPick && x.r.harvestDays > 0 ? day(x.firstPick) : '—') }; });"
        "const solve = () => S.planRun(eng, ask());"
        "const day = d => LRFUI.day(d);"
        "const state = () => ({ n: St.plan.plantings.length, undo: St.undo.length, runs: A.runs().length, view: St.view, inRuns: St.plan.plantings.filter(p => p.run).length });")
@@ -70,7 +75,7 @@ with sync_playwright() as pw:
     check("opened from its tab, the page asks for the crop and drafts nothing", asked.get("ask") and asked.get("cards") == 0, asked)
     page.locator('[data-hook="succ-crop"]').select_option(index=1); wait(1200)
     frame = js("return { view: St.view, title: txt('succ-page-title'), help: !!q('succ-help'), figs: txt('succ-figs'), runs: !!q('succ-runs'), nothing: txt('succ-nothing-yet'), cards: qa('succ-card').map(c => c.getAttribute('aria-label')) };") or {}
-    check("the page stands in the frame: its title, “?”, one line of figures, the runs at the left and the three numbered cards", frame.get("view") == "succession" and frame.get("title") == "Successions" and frame.get("help") and "runs in the plan" in frame.get("figs", "") and frame.get("runs") and frame.get("cards") == ["What and how much", "When", "Where"], frame)
+    check("the page stands in the frame: its title, “?”, one line of figures, the successions at the left and the three numbered cards", frame.get("view") == "succession" and frame.get("title") == "Successions" and frame.get("help") and "successions in the plan" in frame.get("figs", "") and frame.get("runs") and frame.get("cards") == ["What and how much", "When", "Where"], frame)
     check("it says that nothing is added until Add is pressed", frame.get("nothing") == "Nothing is added to the plan until you press Add.", frame.get("nothing"))
 
     # ── the subject: a crop the plan grows, counted, with a checked yield, and a field garden where a run to an amount a week places at least four whole beds ──
@@ -87,62 +92,100 @@ with sync_playwright() as pw:
     if not sub: finish()
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
     page.select_option('[data-hook="succ-garden"]', sub["garden"]); wait(1200)
+    if page.locator('[data-hook="succ-then-all"]').count(): page.locator('[data-hook="succ-then-all"]').click(); wait(600)   # every garden, those with no bed free on the first date too
     for g in sub["then"]: page.locator(f'[data-hook="succ-then-garden"][data-garden="{g}"]').click(); wait(600)
     if js("return D.by;") != "amount": press("succ-choice", 1200, nth=1)
     if js("return D.datesFor;") != "picking": page.locator('[data-hook="succ-dates-are-for"] [data-value="picking"]').click(); wait(900)
     setv(page, '[data-hook="succ-want"]', sub["want"]); setv(page, '[data-hook="succ-from"]', "%s-08-02" % js("return year;")); setv(page, '[data-hook="succ-to"]', "%s-09-30" % js("return year;")); wait(1200)
     page.screenshot(path=str(shots / "succ-planned.png"), full_page=True)
     seen = js("""const r = solve(); if (r.error) return { err: r.error };
-      const weeks = qa('succ-week').map(w => ({ run: +w.dataset.run, short: w.dataset.short === 'true', shown: w.querySelector('b').textContent }));
-      const rows = qa('succ-row').map(row => ({ n: +row.dataset.n, bed: row.dataset.bed, sow: row.querySelector('[data-hook="succ-sow"]').textContent, plant: row.querySelector('[data-hook="succ-plant"]').textContent, first: row.querySelector('[data-hook="succ-first"]').textContent,
-        ruled: ['succ-sow', 'succ-plant', 'succ-first'].every(h => parseFloat(getComputedStyle(row.querySelector('[data-hook="' + h + '"]')).borderLeftWidth) >= 1) }));
+      const weeks = qa('succ-week').map(w => { const b = w.querySelector('b'), i = w.querySelector('i'); return { run: +w.dataset.run, total: +w.dataset.total, short: w.dataset.short === 'true', shown: b.textContent, clear: b.getBoundingClientRect().bottom <= i.getBoundingClientRect().top + 0.5 }; });
+      const ruled = qa('succ-row').every(row => ['succ-sow', 'succ-plant', 'succ-first'].every(h => parseFloat(getComputedStyle(row.querySelector('[data-hook="' + h + '"]')).borderLeftWidth) >= 1));
       return { every: r.every, sowings: r.sowings.map(x => ({ n: x.n, bed: x.bed.id, sow: day(x.sow), plant: day(x.plant), first: day(x.firstPick), units: x.units, gap: x.p.run.gap })), weeks: r.weeks.map(w => ({ run: w.run, short: !!w.short })), average: r.average, short: r.short.map(w => day(w.start)),
-        firstShort: r.short[0] === r.weeks[0], shownWeeks: weeks, rows, spacing: txt('succ-spacing'), avg: txt('succ-average'), totals: txt('succ-totals'), title: txt('succ-title'), add: txt('succ-add'), unit: r.totals.unit, units: r.totals.units, have: r.average.have, haveSaid: txt('succ-have'),
-        unplaced: r.unplaced.length, unplacedSaid: qa('succ-unplaced').length, beds: txt('succ-beds-used'), used: new Set(r.sowings.filter(x => x.bed.gardenId === D.gardenId).map(x => x.bed.id)).size, n0: St.plan.plantings.length };""") or {}
+        firstShort: r.short[0] === r.weeks[0], shownWeeks: weeks, rows: shownRows(), want: solvedRows(r), ruled, wantLabelOnBars: !!document.querySelector('[data-hook="succ-weeks"] .su-bars [data-hook="succ-want-line"]'), wantSaid: txt('succ-want-line'), spacing: txt('succ-spacing'), avg: txt('succ-average'), totals: txt('succ-totals'), title: txt('succ-title'), add: txt('succ-add'), unit: r.totals.unit, units: r.totals.units, have: r.average.have, haveSaid: txt('succ-have'),
+        hold: txt('succ-hold'), h: r.hold, unplaced: r.unplaced.length, unplacedSaid: +((q('succ-unplaced') || { dataset: {} }).dataset.count || 0), beds: txt('succ-beds-used'), used: new Set(r.sowings.filter(x => x.bed.gardenId === D.gardenId).map(x => x.bed.id)).size, n0: St.plan.plantings.length };""") or {}
     check("the page asks the solver what it asks: no error, and one whole bed every so many days, said in words", not seen.get("err") and seen.get("every", 0) >= 2 and seen.get("spacing") == "One whole bed every %s days." % seen.get("every"), [seen.get("err"), seen.get("every"), seen.get("spacing")])
     check("the title says it in his words: the crop, the amount a week and its unit", seen.get("title", "").startswith(sub["name"] + ": %s " % sub["want"]) and seen.get("title", "").endswith(" a week"), seen.get("title"))
-    check("one bar a week, each the run's own amount that week as the forecast gives it, short weeks marked", [round(w["run"], 6) for w in seen.get("shownWeeks", [])] == [round(w["run"], 6) for w in seen.get("weeks", [])] and [w["shown"] for w in seen.get("shownWeeks", [])] == [js("return LRFUI.num(arg, 0);", w["run"]) for w in seen.get("weeks", [])] and [w["short"] for w in seen.get("shownWeeks", [])] == [w["short"] for w in seen.get("weeks", [])] and len(seen.get("weeks", [])) >= 8, [seen.get("shownWeeks"), seen.get("weeks")])
+    check("one bar a week, each the succession's own amount that week as the forecast gives it and nothing else (Weekly amount), short weeks marked", [round(w["run"], 6) for w in seen.get("shownWeeks", [])] == [round(w["run"], 6) for w in seen.get("weeks", [])] and all(abs(w["total"] - w["run"]) < 1e-9 for w in seen.get("shownWeeks", [])) and [w["shown"] for w in seen.get("shownWeeks", [])] == [js("return LRFUI.num(arg, 0);", w["run"]) for w in seen.get("weeks", [])] and [w["short"] for w in seen.get("shownWeeks", [])] == [w["short"] for w in seen.get("weeks", [])] and len(seen.get("weeks", [])) >= 8, [seen.get("shownWeeks"), seen.get("weeks")])
+    check("each week's figure stands clear above its own bar, and the amount wanted is said in the key, not on the bars", seen.get("shownWeeks") and all(w["clear"] for w in seen["shownWeeks"]) and not seen.get("wantLabelOnBars") and seen.get("wantSaid", "").endswith("a week wanted"), [seen.get("wantSaid"), [w for w in seen.get("shownWeeks", []) if not w["clear"]][:3]])
     check("the average is said, and it is at least the amount wanted (the widest spacing that gives it)", ("Averages %d." % round(seen.get("average", {}).get("run", -1))) in seen.get("avg", "") and seen.get("average", {}).get("run", 0) >= sub["want"] - 1e-6, [seen.get("avg"), seen.get("average")])
     check("the short first week is said, with what it gives", seen.get("firstShort") and ("The first week gives" in seen.get("avg", "") or seen.get("short", [""])[0] in seen.get("avg", "")), [seen.get("avg"), seen.get("short")])
-    check("what the plan already gives is said beside the run, and not taken off", ("already gives" in seen.get("haveSaid", "") and "not taken off" in seen.get("haveSaid", "")) if seen.get("have", 0) > 1e-9 else "gives no" in seen.get("haveSaid", ""), seen.get("haveSaid"))
-    check("one row a bed: each sowing's bed, and its Sow, Plant and First pick days as the engine works them out", [(r["n"], r["bed"], r["sow"], r["plant"], r["first"]) for r in seen.get("rows", [])] == [(x["n"], x["bed"], x["sow"], x["plant"], x["first"]) for x in seen.get("sowings", [])] and len(seen.get("rows", [])) >= 4, [seen.get("rows"), seen.get("sowings")])
-    check("Sow, Plant and First pick stand in ruled columns", seen.get("rows") and all(r["ruled"] for r in seen["rows"]), seen.get("rows"))
-    check("every sowing is one whole bed, the same number of days apart, and the totals say how many beds and about how much", all(x["gap"] == seen.get("every") for x in seen.get("sowings", [])) and ("%d sowings" % len(seen.get("sowings", []))) in seen.get("totals", "") and "whole bed" in seen.get("totals", ""), [seen.get("totals"), seen.get("sowings")])
+    check("what the plan already gives is said beside the succession, and not taken off", ("already gives" in seen.get("haveSaid", "") and "not taken off" in seen.get("haveSaid", "")) if seen.get("have", 0) > 1e-9 else "gives no" in seen.get("haveSaid", ""), seen.get("haveSaid"))
+    check("Weekly amount: one row a bed the succession uses, a bar for each of its plantings there, and Sow, Plant and First pick one line a planting, as the solver gives them", seen.get("rows") == seen.get("want") and len(seen.get("rows") or []) >= 2 and sum(len(r["n"]) for r in seen.get("rows", [])) == len(seen.get("sowings", [])) >= 4, [seen.get("rows"), seen.get("want")])
+    check("Sow, Plant and First pick stand in ruled columns", seen.get("rows") and seen.get("ruled"), seen.get("ruled"))
+    check("what a planting holds its bed for is said in Weekly amount too, in the solver's figures", seen.get("h") and seen.get("hold") == "A planting holds its bed %s days: %s growing, %s picking, %s turnover." % (seen["h"]["days"], seen["h"]["grow"], seen["h"]["pick"], seen["h"]["turn"]), [seen.get("hold"), seen.get("h")])
+    check("every planting is one whole bed, the same number of days apart, and the totals say how many beds and about how much", all(x["gap"] == seen.get("every") for x in seen.get("sowings", [])) and ("%d plantings" % len(seen.get("sowings", []))) in seen.get("totals", "") and "whole bed" in seen.get("totals", ""), [seen.get("totals"), seen.get("sowings")])
     check("the garden's beds used are said, against how many it has", seen.get("beds", "").startswith("%d of " % seen.get("used", -1)), [seen.get("beds"), seen.get("used")])
-    check("what finds no bed in the run's gardens is said, row for row", seen.get("unplaced") == seen.get("unplacedSaid"), [seen.get("unplaced"), seen.get("unplacedSaid")])
+    check("what finds no bed in the succession's gardens is counted as the solver counts it", seen.get("unplaced") == seen.get("unplacedSaid"), [seen.get("unplaced"), seen.get("unplacedSaid")])
     check("“Add N plantings” names how many, and nothing is in the plan yet", seen.get("add") == "Add %d plantings" % len(seen.get("sowings", [])) and js("return state();")["n"] == plan0.get("n") and js("return St.undo.length;") == 0, [seen.get("add"), js("return state();")])
-    room = js("""// a run that outgrows its garden: the same crop at twice the amount, in its garden alone
-      const ask2 = { ...ask(), want: +D.want * 3, then: [] }, r = S.planRun(eng, ask2), u = r.error ? null : r.unplaced.find(x => x.room && x.room.length); if (!u) return { none: r.error || 'nothing went without a bed' };
-      const keepThen = D.then.slice(); D.want = String(ask2.want); D.then = []; SU.render(); await new Promise(res => setTimeout(res, 1500)); const said = qa('succ-unplaced').find(el => +el.dataset.n === u.n);
-      const out = { said: said ? said.textContent : '', names: u.room.map(g => g.garden.name) }; D.want = String(ask2.want / 3); D.then = keepThen; SU.render(); await new Promise(res => setTimeout(res, 1500)); return out;""") or {}
-    check("a sowing with no bed is said, never moved, with the gardens that have room for it then", bool(room.get("names")) and all(name in room.get("said", "") for name in room["names"]) and "has no bed" in room.get("said", ""), room)
+    # ── the dates no bed takes, said once (#148, build 2): the same crop and garden by days apart, closer than its beds are held ──
+    nb = js("""const g = D.gardenId, base = { ...ask(), by: 'beds', every: 2, want: undefined, margin: undefined, thing: undefined, datesFor: 'planting', from: year + '-05-01', to: year + '-07-20', then: [] }, r = S.planRun(eng, base);
+      if (r.error || !r.unplaced.length) return { none: r.error || 'every date found a bed' };
+      const keep = { by: D.by, every: D.every, datesFor: D.datesFor, from: D.from, to: D.to, then: D.then.slice() };
+      Object.assign(D, { by: 'beds', every: '2', datesFor: 'planting', from: base.from, to: base.to, then: [], drop: [] }); SU.render(); await new Promise(res => setTimeout(res, 1500));
+      const el = q('succ-unplaced'), own = Math.max(0, ...r.unplaced.flatMap(u => (u.held || []).filter(w => w.own).map(w => w.spaces)));
+      const room = new Map(); for (const u of r.unplaced) for (const x of u.room || []) room.set(x.garden.id, Math.max(room.get(x.garden.id) || 0, x.beds));
+      const out = { n: r.unplaced.length, ns: r.unplaced.map(u => u.n).join(','), count: el ? +el.dataset.count : -1, shownNs: el ? el.dataset.ns : '', said: el ? el.querySelector('p').textContent : '', own, ownSaid: el ? +el.dataset.own : -1, lines: qa('succ-unplaced').length,
+        chips: qa('succ-room-garden').map(c => [c.dataset.garden, +c.dataset.beds]).sort(), room: [...room].sort(), every: (q('succ-space-out') || { dataset: {} }).dataset.every, b2b: !!q('succ-to-b2b'), oldLines: document.querySelectorAll('[data-hook="succ-unplaced"][data-n]').length };
+      out.solved = S.spaceOut(eng, base);
+      if (out.solved) { const r2 = S.planRun(eng, { ...base, every: out.solved }), r1 = S.planRun(eng, { ...base, every: out.solved - 1 }); out.spaced = r2.unplaced.length; out.closer = out.solved - 1 > 2 ? r1.unplaced.length : 1; }
+      const chip = q('succ-room-garden'); if (chip) { const gid = chip.dataset.garden; chip.click(); await new Promise(res => setTimeout(res, 1500)); out.added = D.then.includes(gid) && S.planRun(eng, ask()).unplaced.length < r.unplaced.length; D.then = []; SU.render(); await new Promise(res => setTimeout(res, 1200)); }
+      const sp = q('succ-space-out'); if (sp) { sp.click(); await new Promise(res => setTimeout(res, 1500)); out.after = { every: +D.every, unplaced: S.planRun(eng, ask()).unplaced.length, notice: !!q('succ-unplaced') }; }
+      Object.assign(D, keep, { drop: [] }); SU.render(); await new Promise(res => setTimeout(res, 1500)); return out;""") or {}
+    check("by days apart, the dates no bed takes are said in one notice above the rows, counted, dated and numbered as the solver has them", not nb.get("none") and nb.get("lines") == 1 and nb.get("count") == nb.get("n") >= 2 and nb.get("shownNs") == nb.get("ns") and nb.get("oldLines") == 0 and ("%d plantings" % nb.get("n", -1)) in nb.get("said", "") and "find no free bed" in nb.get("said", ""), nb)
+    check("the notice names the beds held by this succession's own plantings as such, by the solver's flag", nb.get("own", 0) >= 1 and nb.get("ownSaid") == nb.get("own") and ("this succession’s own plantings hold %d bed" % nb.get("own", -1)) in nb.get("said", ""), [nb.get("own"), nb.get("ownSaid"), nb.get("said")])
+    check("its chips are the gardens outside the succession with room on those dates, each with the most beds free on any one of them, and one pressed adds its garden", nb.get("chips") and nb.get("chips") == nb.get("room") and nb.get("added") is True, [nb.get("chips"), nb.get("room"), nb.get("added")])
+    check("“Space them out” offers the closest spacing at which no date is left without a bed, and pressing it leaves none", nb.get("solved") and nb.get("every") == str(nb.get("solved")) and nb.get("spaced") == 0 and nb.get("closer", 0) > 0 and nb.get("after") == {"every": nb.get("solved"), "unplaced": 0, "notice": False} and nb.get("b2b"), nb)
 
-    # ── drop a row, see them on the Timeline ──
-    before = js("return { rows: qa('succ-row').length, n: St.plan.plantings.length };") or {}
-    press("succ-drop", 1500, nth=1)
-    dropped = js("const r = solve(); return { rows: qa('succ-row').length, n: St.plan.plantings.length, solved: r.sowings.length, gone: !r.sowings.some(x => x.n === 2), said: !!q('succ-dropped'), add: txt('succ-add') };") or {}
-    check("Drop leaves that sowing out of the proposal, says so, and adds nothing", dropped.get("rows") == before.get("rows", 0) - 1 == dropped.get("solved") and dropped.get("gone") and dropped.get("said") and dropped.get("n") == before.get("n"), dropped)
+    # ── a bed of the garden pressed is left out: sent as the garden's other beds, and no planting goes in it ──
+    bp = js("""const sq = qa('succ-bed-pick'), first = sq[0]; if (!first) return { none: true }; const bed = first.dataset.bed, all = sq.map(b => b.dataset.bed);
+      // the page's own input is read where it is made: its answer, as Add would keep it
+      first.click(); await new Promise(res => setTimeout(res, 1500));
+      const sq2 = qa('succ-bed-pick').find(b => b.dataset.bed === bed), r = SU.current ? SU.current() : null;
+      const out = { pressed: sq2 ? sq2.getAttribute('aria-pressed') : null, out: D.out.slice(), rowsBed: qa('succ-row').some(x => x.dataset.bed === bed), solverBed: !r || r.sowings.some(x => x.bed.id === bed), title: sq2 ? sq2.title : '',
+        record: r && r.run ? r.run.bedIds : null, want: all.filter(id => id !== bed), rows: qa('succ-row').length };
+      sq2.click(); await new Promise(res => setTimeout(res, 1200)); out.back = D.out.length === 0; return out;""") or {}
+    check("a bed pressed in Where is left out: the page sends the garden's other beds as bedIds, and no planting goes in it", not bp.get("none") and bp.get("pressed") == "true" and bp.get("out") and not bp.get("rowsBed") and not bp.get("solverBed") and bp.get("record") == bp.get("want") and bp.get("rows", 0) >= 1 and "left out" in bp.get("title", "") and bp.get("back"), bp)
+    ov = js("""if (SU.state.UI.allGardens) { q('succ-then-all').click(); await new Promise(res => setTimeout(res, 1200)); }
+      const listed = qa('succ-then-garden').map(c => [c.dataset.garden, +c.dataset.free, c.getAttribute('aria-pressed')]);
+      const truth = listed.map(([id]) => [id, S.freeOn(eng, { cropId: D.cropId, kind: D.kind, varietyId: D.varietyId || undefined, datesFor: D.datesFor, from: D.from, gardenIds: [id] })]);
+      const others = S.runGardens(eng, eng.crop(D.cropId)).filter(g => g.kind === D.kind && g.garden.id !== D.gardenId), hidden = others.filter(g => !listed.some(([id]) => id === g.garden.id));
+      return { listed, truth, hiddenFree: hidden.map(g => S.freeOn(eng, { cropId: D.cropId, kind: D.kind, varietyId: D.varietyId || undefined, datesFor: D.datesFor, from: D.from, gardenIds: [g.garden.id] })), all: !!q('succ-then-all') && hidden.length > 0 };""") or {}
+    check("“If it runs out of room” lists the gardens with a whole bed free on the first date, or chosen, each with its count; the rest only under All gardens", ov.get("listed") and all(x[1] == t[1] and (x[1] > 0 or x[2] == "true") for x, t in zip(ov["listed"], ov.get("truth", []))) and all(n == 0 for n in ov.get("hiddenFree", [1])) and (ov.get("all") or not ov.get("hiddenFree")), ov)
+
+    # ── leave one planting out from its bar, see them on the Timeline ──
+    before = js("return { rows: qa('succ-bar').length, ns: qa('succ-bar').map(b => +b.dataset.n).sort((a, b) => a - b), n: St.plan.plantings.length, drop: qa('succ-drop').length };") or {}
+    target = before.get("ns", [0, 0])[1] if len(before.get("ns", [])) > 1 else -1
+    page.locator(f'[data-hook="succ-bar"][data-n="{target}"]').focus(); page.keyboard.press("Enter"); wait(600)
+    menu = js("return { items: qa('succ-leave-out').map(b => [b.textContent, +b.dataset.n]), focus: (document.activeElement || { dataset: {} }).dataset.hook };") or {}
+    page.keyboard.press("Escape"); wait(600)
+    closed = js("return { items: qa('succ-leave-out').length, focus: (document.activeElement || { dataset: {} }).dataset.hook };") or {}
+    page.locator(f'[data-hook="succ-bar"][data-n="{target}"]').click(); wait(600); press("succ-leave-out", 1500)
+    dropped = js("const r = solve(); return { ns: qa('succ-bar').map(b => +b.dataset.n).sort((a, b) => a - b), n: St.plan.plantings.length, solved: r.sowings.map(x => x.n), said: txt('succ-dropped'), add: txt('succ-add') };") or {}
+    check("a planting's bar, pressed or reached by the keyboard, offers “Leave this planting out”, and Escape closes it; there is no Drop column", before.get("drop") == 0 and len(menu.get("items") or []) == 1 and menu["items"][0][1] == target and menu["items"][0][0].startswith("Leave this planting out") and menu.get("focus") == "succ-leave-out" and closed == {"items": 0, "focus": "succ-bar"}, [before, menu, closed])
+    check("“Leave this planting out” takes exactly that planting out of the proposal, says so, and adds nothing", dropped.get("ns") == [n for n in before.get("ns", []) if n != target] == dropped.get("solved") and dropped.get("said", "").startswith("1 planting left out") and dropped.get("n") == before.get("n"), dropped)
     press("succ-undrop", 1500)
-    check("Put them back brings the sowing back", js("return qa('succ-row').length;") == before.get("rows"))
+    check("Put them back brings the planting back", js("return qa('succ-bar').map(b => +b.dataset.n).sort((a, b) => a - b);") == before.get("ns"))
     press("succ-see", 2000)
     ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody .tl-row[data-bed] .tl-ghost-bar').length, n: St.plan.plantings.length };") or {}
-    check("See them on the Timeline shows them there as ghosts, one a sowing, and adds nothing", ghosts.get("view") == "timeline" and ghosts.get("ghosts") == before.get("rows") and ghosts.get("n") == before.get("n"), ghosts)
+    check("See them on the Timeline shows them there as ghosts, one a planting, and adds nothing", ghosts.get("view") == "timeline" and ghosts.get("ghosts") == before.get("rows") and ghosts.get("n") == before.get("n"), ghosts)
     page.screenshot(path=str(shots / "succ-ghosts.png"))
     page.click('[data-view-btn="succession"]'); wait(1500)
-    check("back on the page, the ghosts are gone from the Timeline and the run is still being planned", js("return !SU.ghosts() && qa('succ-row').length;") == before.get("rows"))
+    check("back on the page, the ghosts are gone from the Timeline and the succession is still being planned", js("return !SU.ghosts() && qa('succ-bar').length;") == before.get("rows"))
 
     # ── Add: one step, one Undo ──
     want_rows = js("const r = solve(); return r.sowings.map(x => [x.bed.id, x.p.date, x.n, x.p.run.gap]);") or []
     press("succ-add", 2000)
     added = js("""const run = A.runs()[A.runs().length - 1], mine = run ? S.runPlantings(St.plan, run.id) : [];
       return { s: state(), run: run || null, plantings: mine.map(p => [p.bedId, p.date, p.run.n, p.run.gap]), answer: txt('succ-answer'), undoBtn: !!q('succ-undo'), picked: (document.querySelector('[data-hook="succ-run"][aria-pressed="true"]') || { dataset: {} }).dataset.run,
-        kept: qa('succ-kept-row').map(r => r.dataset.planting), links: qa('succ-kept-link').length, keys: Object.keys(run || {}).sort() };""") or {}
+        kept: qa('succ-kept-bar').map(r => r.dataset.planting), solid: qa('succ-kept-bar').every(b => getComputedStyle(b).outlineStyle !== 'dashed' && +getComputedStyle(b).opacity === 1), rows: shownRows(), want: solvedRows({ lanes: (() => { const ls = []; for (const p of mine) { const r = eng.calc(p); let l = ls.find(x => x.bed.id === p.bedId); if (!l) ls.push(l = { bed: eng.bedOf(p.bedId), sowings: [] }); l.sowings.push({ n: p.run.n, sow: r.sow || r.field, plant: r.field, firstPick: r.first, r }); } return ls; })() }),
+        links: qa('succ-kept-link').length, keys: Object.keys(run || {}).sort() };""") or {}
     s1 = added.get("s", {})
     check("Add puts the run's plantings in the plan as one step", s1.get("n") == plan0.get("n") + len(want_rows) and s1.get("undo") == 1 and s1.get("runs") == 1, s1)
     check("each carries its run: the run's id, its number and the spacing, on the bed and day it was shown with", sorted(map(tuple, added.get("plantings") or [])) == sorted(map(tuple, want_rows)), [added.get("plantings"), want_rows])
     check("the run is kept as the record #90 names: crop, by, amount, margin, dates for, from, to, spacing, whole beds, gardens", added.get("run") and all(k in added["keys"] for k in ["id", "cropId", "by", "want", "margin", "datesFor", "from", "to", "reach", "every", "wholeBeds", "gardenIds", "then"]) and added["run"]["wholeBeds"] is True and added["run"]["reach"] == "spacing", added.get("keys"))
     check("the answer is said where the action happened, with its Undo", added.get("answer", "").startswith("Added %d plantings" % len(want_rows)) and added.get("undoBtn"), added.get("answer"))
-    check("the run is then in the list at the left, picked, and opens to those plantings, each a link", added.get("run") and added.get("picked") == added["run"]["id"] and len(added.get("kept") or []) == len(want_rows) == added.get("links"), [added.get("picked"), added.get("kept")])
+    check("the succession is then in the list at the left, picked, and opens as the same table: one row a bed, a solid bar and a line for each of its plantings", added.get("run") and added.get("picked") == added["run"]["id"] and len(added.get("kept") or []) == len(want_rows) == added.get("links") and added.get("solid") and added.get("rows") == added.get("want"), [added.get("picked"), added.get("kept"), added.get("solid"), added.get("rows"), added.get("want")])
     page.screenshot(path=str(shots / "succ-kept.png"), full_page=True)
     press("succ-undo", 1500)
     undone = js("return { s: state(), key: A.contentKey(), answer: !!q('succ-answer') };") or {}
@@ -152,9 +195,14 @@ with sync_playwright() as pw:
 
     # ── the kept run: its links, Remove run ──
     js("const run = A.runs()[0]; document.querySelector('[data-hook=\"succ-run\"][data-run=\"' + run.id + '\"]').click(); return 1;"); wait(1000)
-    first = js("return (qa('succ-kept-row')[0] || { dataset: {} }).dataset.planting;")
+    first = js("return (qa('succ-kept-link')[0] || { dataset: {} }).dataset.planting;")
     press("succ-kept-link", 1200)
-    check("a planting of the run is a link to it: the Timeline, with the planting picked", js("return { v: St.view, sel: St.sel && St.sel.type === 'planting' && St.sel.id };") == {"v": "timeline", "sel": first})
+    check("a planting of the succession is a link to it: the Timeline, with the planting picked", js("return { v: St.view, sel: St.sel && St.sel.type === 'planting' && St.sel.id };") == {"v": "timeline", "sel": first})
+    page.click('[data-view-btn="succession"]'); wait(1200)
+    js("const run = A.runs()[0]; document.querySelector('[data-hook=\"succ-run\"][data-run=\"' + run.id + '\"]').click(); return 1;"); wait(1000)
+    bar = js("return (qa('succ-kept-bar')[1] || qa('succ-kept-bar')[0] || { dataset: {} }).dataset.planting;")
+    page.locator(f'[data-hook="succ-kept-bar"][data-planting="{bar}"]').click(); wait(1200)
+    check("and so is its bar", bar and js("return { v: St.view, sel: St.sel && St.sel.type === 'planting' && St.sel.id };") == {"v": "timeline", "sel": bar}, bar)
     page.click('[data-view-btn="succession"]'); wait(1200)
     js("const run = A.runs()[0]; document.querySelector('[data-hook=\"succ-run\"][data-run=\"' + run.id + '\"]').click(); return 1;"); wait(1000)
     u0 = js("return St.undo.length;")
@@ -184,7 +232,7 @@ with sync_playwright() as pw:
       while (St.undo.length > u0) A.undo(); await new Promise(r => setTimeout(r, 600)); out.placedAgain = S.runPlantings(St.plan, run.id).length;
       document.querySelector('[data-hook="succ-run"][data-run="' + run.id + '"]').click(); await new Promise(r => setTimeout(r, 900)); return out;""") or {}
     n_all = every.get("n", 0)
-    check("every planting of a run under To place: the run is still listed with its sowings counted, the page counts them in runs, says they wait, and the tick counts them", n_all >= 2 and every.get("placed") == 0 and ("%d sowings" % n_all) in every.get("word", "") and ("%d plantings in runs" % n_all) in every.get("figs", "") and ("%d plantings of it wait under To place" % n_all) in every.get("said", "") and ("Take its %d plantings out too" % n_all) in every.get("tick", ""), every)
+    check("every planting of a run under To place: the run is still listed with its sowings counted, the page counts them in runs, says they wait, and the tick counts them", n_all >= 2 and every.get("placed") == 0 and ("%d plantings" % n_all) in every.get("word", "") and ("%d plantings in them" % n_all) in every.get("figs", "") and ("%d plantings of it wait under To place" % n_all) in every.get("said", "") and ("Take its %d plantings out too" % n_all) in every.get("tick", ""), every)
     check("and Remove run with the tick takes the run and all of them as one step; one Undo puts them back, and the rest of the undoing places them again", every.get("removed") == {"runs": 0, "waiting": 0, "steps": n_all + 1} and every.get("back") == {"runs": 1, "waiting": n_all} and every.get("placedAgain") == n_all, every)
     # the page's own steps on a planting of a run: placed again from To place it is still in the run; a copy of it, and the plantings
     # of another variety put beside it, are in no run (the run's plantings are counted by their mark, so these must not carry it)
@@ -204,7 +252,7 @@ with sync_playwright() as pw:
     remove_says = page.locator('[data-hook="succ-remove-effect"]').inner_text()
     press("succ-remove", 1500)
     gone = js("return state();") or {}
-    check("asked to, Remove run takes its plantings out too, as one step", "run and its plantings go" in remove_says and gone.get("runs") == 0 and gone.get("n") == plan0.get("n") and gone.get("undo") == u0 + 1, [remove_says, gone])
+    check("asked to, Remove run takes its plantings out too, as one step", "succession and its plantings go" in remove_says and gone.get("runs") == 0 and gone.get("n") == plan0.get("n") and gone.get("undo") == u0 + 1, [remove_says, gone])
     js("A.undo(); return 1;"); wait(900); js("A.undo(); return 1;"); wait(900); js("A.undo(); return 1;"); wait(1200)
     check("undoing every step leaves the plan as it was", js("return A.contentKey();") == plan0.get("key"), js("return state();"))
 
@@ -214,16 +262,20 @@ with sync_playwright() as pw:
     page.locator('[data-hook="succ-plan-by"] [data-value="beds"]').click(); wait(900)
     page.locator('[data-hook="succ-dates-are-for"] [data-value="planting"]').click(); wait(900)
     setv(page, '[data-hook="succ-from"]', "%s-06-01" % js("return year;")); setv(page, '[data-hook="succ-to"]', "%s-07-27" % js("return year;")); setv(page, '[data-hook="succ-every"]', 14); wait(900)
-    beds = js("const r = solve(); return { err: r.error || null, plants: qa('succ-row').map(row => row.querySelector('[data-hook=succ-plant]').textContent), want: r.sowings.map(x => day(x.plant)), onDay: r.sowings.every(x => E.dayDiff(x.plant, E.s2d(year + '-06-01')) === (x.n - 1) * 14), every: txt('succ-spacing') };") or {}
-    check("by beds, one whole bed every so many days typed: each planted on its number's day", not beds.get("err") and beds.get("plants") == beds.get("want") and len(beds.get("want") or []) >= 2 and beds.get("onDay") and beds.get("every") == "One whole bed every 14 days.", beds)
+    beds = js("""const r = solve(), weeks = qa('succ-week').map(w => ({ run: +w.dataset.run, have: +w.dataset.have, total: +w.dataset.total, shown: w.querySelector('b').textContent }));
+      return { err: r.error || null, rows: shownRows(), want: solvedRows(r), onDay: r.sowings.every(x => E.dayDiff(x.plant, E.s2d(year + '-06-01')) === (x.n - 1) * 14), each: txt('succ-each'), everyIn01: !!(q('succ-every') && q('succ-every').closest('[data-hook="succ-card"]').getAttribute('aria-label') === 'What and how much'), spacing: !!q('succ-spacing'),
+        weeks, truth: r.weeks.map(w => ({ run: w.run, have: w.have })), hold: txt('succ-hold'), h: r.hold, key: txt('succ-weeks-key'), haveLine: !!q('succ-have'), avg: txt('succ-average'), run: r.average.run };""") or {}
+    check("by days apart, one whole bed every so many days typed in card 01, under Plan by: one row a bed, each planted on its number's day", not beds.get("err") and beds.get("rows") == beds.get("want") and sum(len(r["n"]) for r in beds.get("rows", [])) >= 2 and beds.get("onDay") and beds.get("each") == "Each planting is one whole bed." and beds.get("everyIn01") and not beds.get("spacing") and beds.get("hold", "").startswith("A planting holds its bed %s days" % (beds.get("h") or {}).get("days")), beds)
+    check("by days apart each week's bar is this succession on top of what the plan already gives, its figure the total, with a key and no sentence under it", beds.get("weeks") and len(beds["weeks"]) == len(beds.get("truth", [])) and all(abs(w["run"] - t["run"]) < 1e-9 and abs(w["have"] - t["have"]) < 1e-9 and abs(w["total"] - (t["have"] + t["run"])) < 1e-9 and w["shown"] == js("return LRFUI.num(arg, 0);", t["have"] + t["run"]) for w, t in zip(beds["weeks"], beds["truth"])) and "this succession" in beds.get("key", "") and "already in the plan" in beds.get("key", "") and not beds.get("haveLine") and beds.get("avg") == "This succession adds about %s a week." % js("return LRFUI.num(arg, 0);", beds.get("run", 0)), [beds.get("weeks", [])[:3], beds.get("truth", [])[:3], beds.get("key"), beds.get("avg")])
     frost = js("""for (const c of S.candidates(eng, true).filter(c => SU.plans(eng, c) && c.frostTender)) for (const g of S.gardensFor(eng, c).filter(g => g.kind === 'bed' && g.garden.type === 'field')) {
         const r = S.planRun(eng, { cropId: c.id, by: 'beds', every: 10, datesFor: 'planting', from: year + '-08-15', to: year + '-09-30', gardenIds: [g.garden.id], then: S.gardensFor(eng, c).filter(x => x.kind === 'bed' && x.garden.id !== g.garden.id).map(x => x.garden.id) });
         if (!r.error && r.sowings.some(x => x.frost)) return { crop: c.id, garden: g.garden.id, then: r.run.then, frost: r.sowings.filter(x => x.frost).map(x => x.n) }; } return null;""")
     check("the plan has a frost-tender crop a run into the fall places where the frost touches it", bool(frost), frost)
     if frost:
         js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); D.gardenId = arg.garden; D.then = arg.then; D.by = 'beds'; D.datesFor = 'planting'; D.every = 10; D.from = year + '-08-15'; D.to = year + '-09-30'; SU.render(); return 1;", frost); wait(2000)
-        fr = js("return { marked: qa('succ-row').filter(r => r.dataset.frost === 'true').map(r => +r.dataset.n), said: qa('succ-frost-said').length, count: txt('succ-frost-count') };") or {}
-        check("a frost date stops no sowing of a run: each it touches is placed, marked “frost” on its row and said", fr.get("marked") == frost["frost"] and fr.get("said") == len(frost["frost"]) and "frost date" in fr.get("count", ""), [fr, frost])
+        fr = js("return { marked: qa('succ-bar').filter(r => r.dataset.frost === 'true').map(r => +r.dataset.n).sort((a, b) => a - b), said: qa('succ-frost-said').length, count: txt('succ-frost-count') };") or {}
+        frost["frost"] = sorted(frost["frost"])
+        check("a frost date stops no planting of a succession: each it touches is placed, marked “frost” on its line and said", fr.get("marked") == frost["frost"] and fr.get("said") == len(frost["frost"]) and "frost date" in fr.get("count", ""), [fr, frost])
 
     # ── a yield nobody has checked ──
     open_crop = js("const c = S.candidates(eng, false).find(c => SU.plans(eng, c) && (eng.harvestFor(c.id).open || {}).yield); return c ? c.id : null;")
@@ -266,7 +318,7 @@ with sync_playwright() as pw:
         B2 = "const askB = () => ({ cropId: D.cropId, by: 'beds', reach: 'refill', beds: +D.beds, ...(D.even ? {} : { every: +D.gap }), datesFor: D.datesFor, from: D.from, to: D.to, gardenIds: [D.gardenId], bedIds: [], then: D.then.slice() }), rb = S.planRun(eng, askB());"
         f = js(B2 + """const opts = qa('succ-choice').filter(b => b.closest('[data-hook="succ-plan-by"]')), first = q('succ-refill-first');
           return { err: rb.error || null, choices: opts.map(b => [b.dataset.value, b.textContent, b.getAttribute('aria-pressed')]), beds: (q('succ-refill-beds') || {}).value, free: S.freeOn(eng, { cropId: D.cropId, datesFor: D.datesFor, from: D.from, gardenIds: [D.gardenId] }),
-            first: first ? first.selectedOptions[0].textContent : '', every: rb.every, even: rb.even, says: txt('succ-refill-says'), hold: txt('succ-refill-hold'), h: rb.hold, n: rb.sowings.length, title: txt('succ-title'), totals: txt('succ-totals'), everyBox: !!q('succ-every'),
+            first: first ? first.selectedOptions[0].textContent : '', every: rb.every, even: rb.even, says: txt('succ-refill-says'), hold: txt('succ-hold'), h: rb.hold, n: rb.sowings.length, title: txt('succ-title'), totals: txt('succ-totals'), everyBox: !!q('succ-every'),
             runWord: (document.querySelector('[data-hook="succ-run"][data-run="draft"]') || {}).textContent || '' };""") or {}
         h0 = f.get("h") or {}
         check("back to back is the third way to plan: Days apart, Weekly amount, Back to back", [c[:2] for c in f.get("choices", [])] == [["beds", "Days apart"], ["amount", "Weekly amount"], ["refill", "Back to back"]] and f["choices"][2][2] == "true", f.get("choices"))
@@ -274,20 +326,21 @@ with sync_playwright() as pw:
         check("it says what it comes to, in the solver's figures: the beds, the days apart, and how long a planting holds its bed", f.get("says") == "%d beds, first planted %s days apart, then each planted again the day it clears." % (bb["beds"], f.get("every")) and f.get("hold") == "A planting holds its bed %s days: %s growing, %s picking, %s turnover." % (h0.get("days"), h0.get("grow"), h0.get("pick"), h0.get("turn")), [f.get("says"), f.get("hold")])
         check("the heading, the draft at the left and the figures say back to back, in plantings", f.get("title") == "%s: %d beds, back to back" % (bb["name"], bb["beds"]) and "%d beds, back to back" % bb["beds"] in f.get("runWord", "") and ("%d plantings" % f.get("n", -1)) in f.get("totals", ""), [f.get("title"), f.get("runWord"), f.get("totals")])
         rows = js(B2 + """const day2 = d => day(d);
-          return { want: rb.lanes.map(l => ({ bed: l.bed.id, n: l.sowings.map(x => x.n), sow: l.sowings.map(x => day2(x.sow)), plant: l.sowings.map(x => day2(x.plant)), first: l.sowings.map(x => day2(x.firstPick)) })),
-            shown: qa('succ-refill-row').map(r => { const lines = hk => [...r.querySelector('[data-hook="' + hk + '"]').children].map(x => x.textContent), bars = [...r.querySelectorAll('[data-hook="succ-refill-bar"]')];
-              return { bed: r.dataset.bed, n: bars.map(b => +b.dataset.n), sow: lines('succ-sow'), plant: lines('succ-plant'), first: lines('succ-first'), dashed: bars.every(b => getComputedStyle(b).outlineStyle === 'dashed' && +getComputedStyle(b).opacity === 1), drag: bars.every(b => b.draggable !== true), drop: !!r.querySelector('[data-hook="succ-drop"]') }; }),
-            oldRows: qa('succ-row').length };""") or {}
+          return { want: solvedRows(rb),
+            shown: qa('succ-row').map(r => { const lines = hk => [...r.querySelector('[data-hook="' + hk + '"]').children].map(x => x.firstChild ? x.firstChild.textContent : x.textContent), bars = [...r.querySelectorAll('[data-hook="succ-bar"]')];
+              return { bed: r.dataset.bed, n: bars.map(b => +b.dataset.n).sort((a, b) => a - b), sow: lines('succ-sow'), plant: lines('succ-plant'), first: lines('succ-first'), dashed: bars.every(b => getComputedStyle(b).outlineStyle === 'dashed' && +getComputedStyle(b).opacity === 1), drag: bars.every(b => b.draggable !== true), pressable: bars.some(b => b.getAttribute('role') === 'button' || b.tabIndex >= 0) }; }) };""") or {}
+        if rows.get("shown"): page.locator('[data-hook="succ-bar"]').first.click(); wait(600)
+        offers = js("return qa('succ-leave-out').length;")
         shown = rows.get("shown") or []
-        check("one row a bed, with as many bars as that bed's plantings, and Sow, Plant and First pick one line a planting, as the solver gives them", len(shown) == bb["beds"] and [{k: x[k] for k in ("bed", "n", "sow", "plant", "first")} for x in shown] == rows.get("want") and rows.get("oldRows") == 0, rows)
-        check("the run's own bars are at full strength with the dashed edge of what is not added yet, and no row has Drop", shown and all(x["dashed"] and x["drag"] and not x["drop"] for x in shown), shown)
+        check("one row a bed, with as many bars as that bed's plantings, and Sow, Plant and First pick one line a planting, as the solver gives them", len(shown) == bb["beds"] and [{k: x[k] for k in ("bed", "n", "sow", "plant", "first")} for x in shown] == rows.get("want"), rows)
+        check("the succession's own bars are at full strength with the dashed edge of what is not added yet; pressed, a bar offers nothing", shown and all(x["dashed"] and x["drag"] and not x["pressable"] for x in shown) and offers == 0, [shown, offers])
         # another crop in the second bed between two of its plantings: drawn there muted, and the bed waits for it and says so
         other = js(B2 + """const l = rb.lanes[1], at = E.addDays(l.sowings[0].through, 4);
           for (const c of S.candidates(eng, true)) { if (c.id === D.cropId) continue; const p = { id: 'b2b-other', bedId: l.bed.id, cropId: c.id, date: E.d2s(at) }, f = eng.fit(p);
             if (f.ok && f.through !== Infinity && E.addDays(f.through, 1) < E.s2d(D.to)) { const u0 = St.undo.length; A.addPlantings([p], 'A crop between'); await new Promise(r => setTimeout(r, 1500));
-              const rb2 = S.planRun(St.engine, askB()), row = qa('succ-refill-row').find(r => r.dataset.bed === l.bed.id), muted = row ? [...row.querySelectorAll('[data-hook="succ-refill-other"]')] : [];
-              const out = { name: c.name.toLowerCase(), muted: muted.map(m => [m.dataset.planting, +getComputedStyle(m).opacity]), note: row ? (row.querySelector('[data-hook="succ-refill-note"]') || {}).textContent || '' : '',
-                waited: (rb2.lanes.find(x => x.bed.id === l.bed.id).sowings.find(x => x.waited) || {}).waited || null, bars: row ? row.querySelectorAll('[data-hook="succ-refill-bar"]').length : -1, plantings: rb2.lanes.find(x => x.bed.id === l.bed.id).sowings.length };
+              const rb2 = S.planRun(St.engine, askB()), row = qa('succ-row').find(r => r.dataset.bed === l.bed.id), muted = row ? [...row.querySelectorAll('[data-hook="succ-other"]')] : [];
+              const out = { name: c.name.toLowerCase(), muted: muted.map(m => [m.dataset.planting, +getComputedStyle(m).opacity]), note: row ? (row.querySelector('[data-hook="succ-bed-note"]') || {}).textContent || '' : '',
+                waited: (rb2.lanes.find(x => x.bed.id === l.bed.id).sowings.find(x => x.waited) || {}).waited || null, bars: row ? row.querySelectorAll('[data-hook="succ-bar"]').length : -1, plantings: rb2.lanes.find(x => x.bed.id === l.bed.id).sowings.length };
               while (St.undo.length > u0) A.undo(); await new Promise(r => setTimeout(r, 1200)); return out; } } return null;""") or {}
         w0 = other.get("waited") or {}
         check("the plan's other plantings in a bed are drawn in its row, muted; a bed that waits for one says how long and for what", other.get("muted") and other["muted"][0][0] == "b2b-other" and abs(other["muted"][0][1] - 0.5) < 0.01 and w0.get("what") == other.get("name") and other.get("note") == "Waited %d days: %s" % (w0.get("days", -1), other.get("name")) and other.get("bars") == other.get("plantings"), other)
@@ -306,11 +359,11 @@ with sync_playwright() as pw:
         p2 = ctx.new_page(); p2.goto(url); p2.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000); p2.wait_for_timeout(1500)
         again = p2.evaluate("(id) => { const r = LRFApp.runs().find(x => x.id === id); return r ? { reach: r.reach, beds: r.beds, n: LRFSuccession.runPlantings(LRFApp.state.plan, id).length } : null; }", rr.get("id")); p2.close()
         check("opened again, the plan keeps the run back to back, with its beds and its plantings", again == {"reach": "refill", "beds": bb["beds"], "n": n_b2b}, again)
-        kept_b = js("return { title: txt('succ-title'), rows: qa('succ-kept-row').length, gaps: qa('succ-kept-gap').length };") or {}
+        kept_b = js("return { title: txt('succ-title'), rows: qa('succ-kept-bar').length, gaps: qa('succ-kept-gap').length };") or {}
         press("succ-edit", 1500)
         ed = js("const d = document.querySelector('dialog[open]'); return { open: !!d, shift: !!d && [...d.querySelectorAll('label')].some(l => l.textContent.includes('Shift')), every: !!q('succ-edit-every'), why: txt('succ-edit-no-every') };") or {}
         page.keyboard.press("Escape"); wait(600)
-        check("the kept run says back to back and lists its plantings; its edit offers Shift, and says in a line why it is not spaced again", "%d beds, back to back" % bb["beds"] in kept_b.get("title", "") and kept_b.get("rows") == n_b2b and kept_b.get("gaps") == 0 and ed.get("open") and ed.get("shift") and not ed.get("every") and "follow each bed as it clears" in ed.get("why", ""), [kept_b, ed])
+        check("the kept succession says back to back and draws its plantings; its edit offers Shift, and says in a line why it is not spaced again", "%d beds, back to back" % bb["beds"] in kept_b.get("title", "") and kept_b.get("rows") == n_b2b and kept_b.get("gaps") == 0 and ed.get("open") and ed.get("shift") and not ed.get("every") and "follow each bed as it clears" in ed.get("why", ""), [kept_b, ed])
         press("succ-undo", 1500)
         check("one Undo takes the back to back run back whole", js("return { key: A.contentKey(), runs: A.runs().length };") == {"key": plan0.get("key"), "runs": 0})
 
@@ -387,6 +440,17 @@ with sync_playwright() as pw:
       const labels = [...document.querySelectorAll('#timeline [title], .tl-wait [title], .tl-waithead')].map(el => (el.title || '') + ' ' + el.textContent);
       return bad.concat(labels.filter(t => /the series|a series/i.test(t)));""")
     check("no screen visited says “series” for a succession, nor “Plan to a weekly amount”", words == [], words)
+    # a phone's width, in the full planner (a review of #150): every control of the three cards in each way of planning is in view and on top
+    page.set_viewport_size({"width": 390, "height": 844}); wait(1500)
+    if page.locator("#wkFull").is_visible(): page.click("#wkFull"); wait(1000)
+    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
+    narrow = js("""const out = [], seen = { n: 0 }; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200));
+        for (const el of document.querySelectorAll('[data-hook="succ-card"] :is(button, select, input)')) { if (el.disabled || !el.getClientRects().length) continue; seen.n++;
+          el.scrollIntoView({ block: 'center', inline: 'center' }); const b = el.getBoundingClientRect(), top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          if (!(b.width > 0 && b.left >= 0 && b.right <= innerWidth + 0.5 && top && (top === el || el.contains(top)))) out.push([mode, el.dataset.hook || el.id, Math.round(b.left), Math.round(b.right)]); } }
+      return { phone: document.body.classList.contains('phone'), view: St.view, n: seen.n, covered: out };""") or {}
+    check("at a phone's width in the full planner, every control of cards 01 to 03 is in view and uncovered, in each way of planning", narrow.get("phone") is False and narrow.get("view") == "succession" and narrow.get("n", 0) >= 20 and narrow.get("covered") == [], narrow)
+    page.set_viewport_size({"width": WIDTH, "height": 1000}); wait(800)
     check("the plan is as it was: nothing was added by looking", js("return A.contentKey();") == plan0.get("key"))
     check("no error on the page", not [e for e in errors if "Failed to load resource" not in e], errors[:4])
     finish()

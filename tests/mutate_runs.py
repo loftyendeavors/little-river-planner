@@ -76,7 +76,7 @@ FAULTS = [
  # ── the steps (run_check.py) ──
  (P, 'adding a run leaves its record out', AP, "[...ps.map(p => ({ before: null, after: p })), runsOp([...runs(), result.run])]", "ps.map(p => ({ before: null, after: p }))"),
  (P, 'adding a run is not held to the guard rails', AP, "runsOp([...runs(), result.run])]);\n  }", "runsOp([...runs(), result.run])], { unchecked: true });\n  }"),
- (P, 'the same run can be added twice', AP, "    if (runs().some(r => r.id === result.run.id)) return refuse('That run is already in the plan.');\n    const ps = result.sowings.map(s => s.p);\n    if (ps.some(p => !p || !p.run || p.run.id !== result.run.id || state.engine.planting(p.id))) return", "    const ps = result.sowings.map(s => s.p);\n    if (false) return"),
+ (P, 'the same run can be added twice', AP, "    if (runs().some(r => r.id === result.run.id)) return refuse('That succession is already in the plan.');\n    const ps = result.sowings.map(s => s.p);\n    if (ps.some(p => !p || !p.run || p.run.id !== result.run.id || state.engine.planting(p.id))) return", "    const ps = result.sowings.map(s => s.p);\n    if (false) return"),
  (P, 'a run taken out leaves its mark on its plantings', AP, "const after = { ...before }; delete after.run; return { before, after };", "return { before, after: before };"),
  (P, 'a run taken out with its plantings leaves them', AP, "if (options.plantings) return { before, after: null };", "if (false) return { before, after: null };"),
  (P, 'a run taken out leaves its waiting planting marked (Codex on #103)', AP, "    if (held.length) ops.push(waitingOp(", "    if (false) ops.push(waitingOp("),
