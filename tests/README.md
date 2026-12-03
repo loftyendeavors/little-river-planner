@@ -260,8 +260,10 @@ FROM=0 TO=12 sh tests/faults.sh r1 page
 ```
 
 Each run ends with one line: how many faults, how many caught, and by name any that were missed or could not be put in.
-A fault that is missed is a weak check: mend the check. A build that adds a check adds its faults; a build that changes a
-piece of the planner runs the faults of the checks that cover it before it asks to be merged.
+A fault that is missed is a weak check: mend the check. **Faults are owed by a build that changes a planning figure, saved
+data or sync** (`AGENTS.md`, "Claude and Codex development workflow"): it adds the faults of the checks it adds, and runs the
+faults of the checks that cover what it changed before it asks to be merged. A build of wording or polish, and a contained
+feature or fix that touches none of the three, owes none.
 
 ## Making a build
 
@@ -287,7 +289,7 @@ piece of the planner runs the faults of the checks that cover it before it asks 
    do not belong on it, and an entry in `screens_check.py`. Push: GitHub runs everything. Write the new numbers of the
    checks the build changed into `counts.json` (the run's "counts" has them). Look at the run's "screens": a picture named
    before, now or side-by-side is a screen the build changed (a picture named take is a screen that did not hold still).
-   Run the deliberate faults for what was touched.
+   Run the deliberate faults where the build owes them ("Deliberate faults").
 5. **Nothing private.** No plan, photo, garden or variety name, address, email or service address goes into this
    repository. Search the lines the build adds before asking for a merge.
 6. **Take `main` in** before the merge if it has moved: `node tools/take_main.cjs . <fonts> --commit` ("Two builds side by
