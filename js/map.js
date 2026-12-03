@@ -668,9 +668,10 @@
       if (!shape || locked || gesture || root.LRFDrag.active() || App.state.view !== 'map') return;
       const m = $('map').getBoundingClientRect(), r = shape.getBoundingClientRect(), pad = 24;
       const x0 = r.left - m.left, x1 = r.right - m.left, y0 = r.top - m.top, y1 = r.bottom - m.top, a = clearArea(x0, x1, y0, y1);
-      if (!m.width || a.r - a.l < 80 || a.b - a.t < 80) return;
+      if (!m.width || a.r <= a.l || a.b <= a.t) return;   // a narrow clear part still takes a space that fits it (GPT Zoom Out on #146: 720 wide)
       const away = x1 < 0 || x0 > m.width || y1 < 0 || y0 > m.height;   // off the map altogether, not merely under the card
-      const need = (lo, hi, A, B) => (away ? (A + B - lo - hi) / 2 : hi - lo > B - A - 2 * pad ? 0 : lo < A + pad ? A + pad - lo : hi > B - pad ? B - pad - hi : 0);
+      // a space that fits the clear part only with less than the whole gap is still brought clear, with what gap there is (GPT Zoom Out on #146: 720 wide)
+      const need = (lo, hi, A, B) => { if (away) return (A + B - lo - hi) / 2; const room = B - A - (hi - lo); if (room < 0) return 0; const p = Math.min(pad, room / 2); return lo < A + p ? A + p - lo : hi > B - p ? B - p - hi : 0; };
       // the move worked out where the space will land, not where it stands: clearing the tools by moving down must not put it
       // behind the card, nor clearing the card by moving left put it under the tools (Codex on #146). Twice settles it.
       let dx = need(x0, x1, a.l, a.r), dy = need(y0, y1, a.t, a.b);

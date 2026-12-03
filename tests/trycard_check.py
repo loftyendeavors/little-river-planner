@@ -436,7 +436,8 @@ def run(pw):
         f = bare_map_point()
         if f:
             # with the map's labels selected, as a double-click or a sweep can leave them: the drag still pans, the browser does not take it
-            js("getSelection().selectAllChildren($('mapBeds')); return null;")
+            # the whole map selected, so the press is inside the selection wherever it lands (on the photo, or on paper at 3440)
+            js("getSelection().selectAllChildren($('map')); return null;")
             pre = js(PHOTO)["pt"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"], f["y"] + 350, steps=7); mid = js(PHOTO)["pt"]
             page.mouse.move(f["x"], f["y"] + 700, steps=7); page.mouse.up(); wait(800)
             top_room = js("const t = Math.max(...[document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect().bottom)), m = $('map').getBoundingClientRect(); return Math.round(t - m.top);")
@@ -447,6 +448,39 @@ def run(pw):
           bool(held_low) and held_low["mid"] > held_low["before"] + 150 and held_low["pt"] > 0.5 * held_low["tools"] and held_low["pt"] < held_low["tools"] + 60, held_low)
     js("LRFMap.fit(); return null;"); wait(500)
 
+    # the map's key opened with a card open: the card is placed again above it, and the key's "Less" can be pressed (GPT Zoom Out on #146)
+    js("A.select(null); LRFMap.fit(); return null;"); wait(700)
+    js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
+    KEY = """const c = card(), k = $('mapBar').getBoundingClientRect(), b = $('legendMore'), r = c ? c.getBoundingClientRect() : null, q = b.getBoundingClientRect();
+      const e = q.width ? document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) : null;
+      return { shown: !b.hidden && q.width > 0, open: b.getAttribute('aria-expanded'), gap: r ? Math.round(k.top - r.bottom) : null, reach: !!e && (e === b || b.contains(e)) };"""
+    key_shut = js(KEY); key_open = None
+    if key_shut["shown"]:
+        page.click("#legendMore"); wait(400); key_open = js(KEY)
+        if key_open["reach"]: page.click("#legendMore"); wait(300)
+        else: js("$('legendMore').click(); return null;"); wait(300)
+    check("the map's key opened with a card open: the card stands above the opened key, and its Less can be pressed (GPT Zoom Out on #146)",
+          bool(key_open) and key_open["open"] == "true" and key_open["gap"] is not None and key_open["gap"] >= 4 and key_open["reach"], [key_shut, key_open])
+    js("A.select(null); return null;"); wait(600)
+    # 720 wide: the widest space under the card that still fits in the clear part left of it is brought clear, with what gap there is (GPT Zoom Out on #146)
+    page.set_viewport_size({"width": 720, "height": 900}); wait(600); js("LRFMap.fit(); return null;"); wait(500)
+    js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
+    narrow_room = js("""const c = card(), m = $('map').getBoundingClientRect(); if (!c) return null; const r = c.getBoundingClientRect(); return { l: r.left, t: r.top, b: r.bottom, clear: r.left - 12 - (m.left + 12) };""")
+    js("A.select(null); return null;"); wait(700); js("LRFMap.fit(); return null;"); wait(500)
+    tight = None
+    if narrow_room:
+        cand = js(f"""const C = {json.dumps(narrow_room)}, m = $('map').getBoundingClientRect();
+          const list = S.plan.beds.filter(b => b.active !== false && !eng.isPool(b)).map(b => ({{ id: b.id, el: document.querySelector(`#map [data-bed="${{b.id}}"] .bed-base`) }})).filter(x => x.el).map(x => ({{ id: x.id, r: x.el.getBoundingClientRect() }}))
+            .filter(x => x.r.width >= 6 && x.r.height >= 6 && x.r.right > C.l + 4 && x.r.top > C.t + 4 && x.r.bottom < C.b - 4 && x.r.width < C.clear - 2).sort((a, b) => b.r.width - a.r.width);
+          return list.length ? {{ id: list[0].id, w: Math.round(list[0].r.width) }} : null;""")
+        if cand:
+            js(f"A.select({{ type: 'bed', id: '{cand['id']}' }}); return null;"); wait(900)
+            tight = {**cand, "clear": round(narrow_room["clear"]), **js(f"""const c = card(), b = document.querySelector('#map [data-bed="{cand['id']}"] .bed-base').getBoundingClientRect(), r = c.getBoundingClientRect(), m = $('map').getBoundingClientRect();
+              return {{ over: b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom, left: Math.round(b.left - m.left), gap: Math.round(r.left - b.right) }};""")}
+            js("A.select(null); return null;"); wait(700)
+    page.set_viewport_size({"width": 1280, "height": 960}); wait(700); js("LRFMap.fit(); return null;"); wait(500)
+    check("720 wide, the widest space under the card that fits left of it, picked: it is brought clear of the card, inside the map (GPT Zoom Out on #146)",
+          bool(tight) and tight["over"] is False and tight["left"] >= 0, tight)
     # below 1200 wide the card floats under the map's tools over the map, as it does wider, and the map keeps its width
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     page.set_viewport_size({"width": 1100, "height": 960}); wait(500)
