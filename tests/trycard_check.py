@@ -144,12 +144,15 @@ def run(pw):
 
     # a space at the map's right, where the card stands: the map slides it clear, the least distance, eased, the zoom as it was.
     # On a wide screen the fitted farm may stand clear of where the card comes: zoomed in about the map's left edge until a space is there
-    for _ in range(14):
-        subj["right"] = js(SPACES)["right"]
-        if subj["right"]: break
-        m0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + 30), y: Math.round(m.top + m.height / 2) };")
-        page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); wait(250)
-    wait(300)
+    def under_card():
+        js("A.select(null); LRFMap.fit(); return null;"); wait(500)
+        for _ in range(14):
+            got = js(SPACES)["right"]
+            if got: wait(300); return got
+            m0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + 30), y: Math.round(m.top + m.height / 2) };")
+            page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); wait(250)
+        return None
+    subj["right"] = under_card()
     check("the map has a space in plain view in its left half and one at its right, where the card stands, for the check to click", bool(subj["plain"]) and bool(subj["right"]), subj)
     ON_RIGHT = (f"const c = card(), el = document.querySelector('#map [data-bed=\"{subj['right']['id']}\"] .bed-base');" if subj["right"] else "const c = card(), el = null;") + \
         " if (!c || !el) return null; const r = c.getBoundingClientRect(), b = el.getBoundingClientRect(); return { gap: Math.round(r.left - b.right), over: b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom };"
@@ -195,24 +198,50 @@ def run(pw):
             twice = js("const cards = document.querySelectorAll('.stage > .lrf-card'); return { n: cards.length, leaving: document.querySelectorAll('.stage > .lrf-card.leaving').length, kind: card() && card().dataset.kind, sel: S.sel && S.sel.id };")
     check("a bed picked while the last card is on its way out: one card in the page, the bed's, and none left leaving", bool(twice) and twice["n"] == 1 and twice["leaving"] == 0 and twice["kind"] == "bed" and twice["sel"] == BED, twice)
 
+    # moved clear, then the Timeline, and nothing picked there: back on the Map, the map is where the pick found it (Codex on #146)
+    away = None
+    subj["right"] = under_card()
+    if subj["right"]:
+        before = where()
+        js(f"A.select({{ type: 'bed', id: '{subj['right']['id']}' }}); return null;"); wait(700)
+        moved = where()
+        js("A.setView('timeline'); return null;"); wait(400); js("A.select(null); return null;"); wait(400)
+        js("A.setView('map'); return null;"); wait(800)
+        away = {"before": before, "moved": moved, "after": where()}
+    check("a space moved clear of the card, then the Timeline, nothing picked there: back on the Map, the map is where the pick found it (Codex on #146)",
+          bool(away) and not same(away["before"], away["moved"]) and same(away["before"], away["after"]), away)
+
     # the map held to the farm: a drag past the photo's edge gives a little and springs back; zoomed out, the whole photo and no further
     js("A.select(null); LRFMap.fit(); return null;"); wait(700)
     PHOTO = "const p = $('mapPhoto').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return { pl: p.left - m.left, pr: m.right - p.right, pt: p.top - m.top, pb: m.bottom - p.bottom, pw: p.width, ph: p.height, mw: m.width, mh: m.height, photo: !!S.mapImageUrl && $('mapPhoto').style.display !== 'none' };"
     def covers(p, tol=1.5):
-        """the photo covers the map on an axis where it is the larger, and sits in the middle where it is the smaller"""
-        ok_x = (p["pl"] <= tol and p["pr"] <= tol) if p["pw"] >= p["mw"] - tol else abs(p["pl"] - p["pr"]) <= tol
-        ok_y = (p["pt"] <= tol and p["pb"] <= tol) if p["ph"] >= p["mh"] - tol else abs(p["pt"] - p["pb"]) <= tol
+        """the photo covers the map on an axis where it is the larger, and lies wholly on it where it is the smaller"""
+        ok_x = (p["pl"] <= tol and p["pr"] <= tol) if p["pw"] >= p["mw"] - tol else (p["pl"] >= -tol and p["pr"] >= -tol)
+        ok_y = (p["pt"] <= tol and p["pb"] <= tol) if p["ph"] >= p["mh"] - tol else (p["pt"] >= -tol and p["pb"] >= -tol)
         return ok_x and ok_y
     fitted = js(PHOTO)
     g2 = js("""const v = $('mapView').getBoundingClientRect(); let p = null; for (let y = v.top + v.height * 0.4; y < v.bottom - 120 && !p; y += 17) for (let x = v.left + 40; x < v.left + v.width * 0.5 && !p; x += 17) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) p = { x: Math.round(x), y: Math.round(y) }; } return p;""")
+    # dragged to the right: free until the photo's right edge meets the map's (smaller) or its left edge does (larger), then 400 px past
+    slack = (fitted["pr"] if fitted["pw"] < fitted["mw"] - 1.5 else -fitted["pl"]) if fitted else 0
+    DX = slack + 400
     pulled = sprung = None
     if g2:
         page.mouse.move(g2["x"], g2["y"]); page.mouse.down()
-        for k in range(1, 16): page.mouse.move(g2["x"] + 40 * k, g2["y"]); wait(20)
+        for k in range(1, 16): page.mouse.move(g2["x"] + DX * k / 15, g2["y"]); wait(20)
         pulled = js(PHOTO); page.mouse.up(); wait(700); sprung = js(PHOTO)
-    check("the map as the page fits it holds the farm photo edge to edge, or in the middle where the photo is the smaller", fitted["photo"] and covers(fitted), fitted)
-    check("dragged 600 px past the photo's edge the map gives a little, not all, and springs back when let go",
-          bool(pulled) and 20 <= pulled["pl"] - fitted["pl"] <= 300 and covers(sprung), [fitted, pulled, sprung])
+    check("the map as the page fits it holds the farm photo edge to edge, or wholly on the map where the photo is the smaller", fitted["photo"] and covers(fitted), fitted)
+    check("dragged 400 px past the photo's edge the map gives a little, not all, and springs back when let go, the photo's edge at the map's",
+          bool(pulled) and slack + 40 <= pulled["pl"] - fitted["pl"] <= slack + 300 and covers(sprung) and (abs(sprung["pl"]) <= 1.5 or abs(sprung["pr"]) <= 1.5), [fitted, pulled, sprung])
+    # the same drag cancelled part way (a touch interrupted, the pointer lost) springs back as well (Codex on #146)
+    cancelled = None
+    if g2:
+        page.mouse.move(g2["x"], g2["y"]); page.mouse.down()
+        for k in range(1, 16): page.mouse.move(g2["x"] + DX * k / 15, g2["y"]); wait(20)
+        held_out = js(PHOTO)
+        js("$('map').dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true })); return null;"); wait(700)
+        cancelled = {"out": held_out, "after": js(PHOTO)}; page.mouse.up(); wait(300)
+    check("a drag past the photo's edge that is cancelled part way springs back too (Codex on #146)",
+          bool(cancelled) and cancelled["out"]["pl"] > sprung["pl"] + 20 and covers(cancelled["after"]), cancelled)
     for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
     wait(300); out = js(PHOTO)
     check("zoomed out as far as the wheel goes: the whole photo, touching the map's edges on one axis, and no further",

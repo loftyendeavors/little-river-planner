@@ -526,9 +526,12 @@
     to = bounded(to);
     const rect = $('map').getBoundingClientRect();
     if (calm() || !(ms > 0) || !rect.width) { view.x = to.x; view.y = to.y; view.z = to.z; applyView(); return; }
-    const mid = v => [(rect.width / 2 - v.x) / v.z, (rect.height / 2 - v.y) / v.z], from = { x: view.x, y: view.y, z: view.z }, a = mid(from), b = mid(to), t0 = performance.now();
+    const mid = v => [(rect.width / 2 - v.x) / v.z, (rect.height / 2 - v.y) / v.z], from = { x: view.x, y: view.y, z: view.z }, a = mid(from), b = mid(to);
+    let t0 = 0;
     const step = now => {
-      const k = clamp((now - t0) / ms, 0, 1), e = 1 - Math.pow(1 - k, 3);   // a frame's own clock can read a hair before the click that started this
+      // the clock starts at the motion's first frame: a heavy frame before it (a card drawn on a large map) cannot eat the motion
+      if (!t0) t0 = now;
+      const k = clamp((now - t0) / ms, 0, 1), e = 1 - Math.pow(1 - k, 3);
       const z = Math.exp(Math.log(from.z) + (Math.log(to.z) - Math.log(from.z)) * e), cx = a[0] + (b[0] - a[0]) * e, cy = a[1] + (b[1] - a[1]) * e;
       view.z = z; view.x = rect.width / 2 - cx * z; view.y = rect.height / 2 - cy * z;
       if (k >= 1) { view.x = to.x; view.y = to.y; view.z = to.z; gliding = 0; } else gliding = requestAnimationFrame(step);
@@ -605,19 +608,20 @@
     return { x0: b.x0 - px, y0: b.y0 - py, x1: b.x1 + px, y1: b.y1 + py };
   }
   /**
-   * A view held to the farm: where the photo is larger than the map it covers it, edge to edge; where it is smaller it sits in the
-   * middle. Never zoomed out past the whole photo. A card open on the Map adds room at the right, enough to slide a space out from
-   * under it. While the layout is edited the view is free: a new garden can be drawn past the photo.
+   * A view held to the farm: where the photo is larger than the map it covers it, edge to edge; where it is smaller it stays wholly
+   * on the map, free to move within it (the wheel still zooms about the pointer). Never zoomed out past the whole photo. A card open
+   * on the Map adds room at the right, enough to slide a space out from under it. While the layout is edited the view is free: a new
+   * garden can be drawn past the photo.
    */
   function bounded(v) {
     const m = $('map').getBoundingClientRect(), c = contentBox();
     if (!m.width || !m.height || !c || locked) return v;
     const z = Math.max(v.z, Math.min(m.width / (c.x1 - c.x0), m.height / (c.y1 - c.y0)));
     const card = cardOnMap(), room = card && card.offsetWidth ? Math.max(0, m.right - cardLeft(card) + 12) : 0;
-    // the content's near edge on screen may go from where it fills (or sits in the middle of) the part clear of the card,
-    // to where it fills (or sits in the middle of) the map
+    // the content's near edge on screen: larger than the map, from where its far edge meets the part clear of the card to where its
+    // near edge meets the map's; smaller, anywhere that leaves it wholly on the map (or, with the card open, clear of it if it can)
     const axis = (at, lo, hi, size, extra) => {
-      const w = (hi - lo) * z, near = Math.min((size - extra - w) / 2, size - extra - w), far = Math.max(0, (size - w) / 2);
+      const w = (hi - lo) * z, near = Math.min(0, size - extra - w), far = Math.max(0, size - w);
       return clamp(at, near - lo * z, far - lo * z);
     };
     const k = z / v.z, cx = m.width / 2, cy = m.height / 2;   // a zoom raised to the floor is raised about the middle of the map
@@ -649,10 +653,13 @@
       glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 240);
     });
   }
-  /** Nothing picked: the map glides back to where the pick found it, if the grower has not moved it since. */
+  /** Nothing picked: the map glides back to where the pick found it, if the grower has not moved it since. Asked while another
+   *  view is shown, the way back is kept, and taken when the Map is shown again with still nothing picked (Codex on #146). */
+  let backDue = false;
   function goBack() {
-    if (!returnTo || App.state.view !== 'map' || locked) { returnTo = null; return; }
-    const to = returnTo; returnTo = null; glide(to, 240);
+    if (!returnTo || locked) { returnTo = null; backDue = false; return; }
+    if (App.state.view !== 'map') { backDue = true; return; }
+    const to = returnTo; returnTo = null; backDue = false; glide(to, 240);
   }
   /** What is picked, brought into view: a space, an opening's space, or a planting in its space. */
   function revealPick() {
@@ -732,8 +739,8 @@
     pointers.delete(e.pointerId);
     const done = gesture; if (!pointers.size) gesture = null;
     $('map').classList.remove('panning', 'stretching');
+    if (done && done.kind === 'pan') { const held = bounded(view); if (Math.abs(held.x - view.x) > 0.5 || Math.abs(held.y - view.y) > 0.5) glide(held, 240); }   // let go or cancelled alike (Codex on #146)
     if (!done || e.type === 'pointercancel') { paintHandles(); return; }
-    if (done.kind === 'pan') { const held = bounded(view); if (Math.abs(held.x - view.x) > 0.5 || Math.abs(held.y - view.y) > 0.5) glide(held, 240); }
     if (done.kind === 'stretch') {
       hideTip();
       const res = done.result, label = res && !res.same ? stretchSaid(done.cur, res) : '';
@@ -931,7 +938,6 @@
     new ResizeObserver(() => {
       if (root.LRFCard && (root.LRFCard.docked() || cardOnMap())) view.moved = true;
       if (App.state.ready && App.state.view === 'map' && (!view.fitted || !view.moved)) fit();
-      else if (App.state.ready && App.state.view === 'map') { const held = bounded(view); if (held.x !== view.x || held.y !== view.y || held.z !== view.z) { settle(); Object.assign(view, { x: held.x, y: held.y, z: held.z }); applyView(); } }
       if (App.state.ready && cardOnMap()) revealPick();   // a window made larger or smaller keeps what is picked clear of the card
       if (App.state.ready) fitLegend();
     }).observe(svg);
@@ -945,7 +951,8 @@
     let ghostsStale = false;
     App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!wholeSeason) paint(); });
     App.on('view', () => { if (App.state.view === 'map' && ghostsStale) { ghostsStale = false; if (!wholeSeason) paint(); } });
-    App.on('sel', () => { paint(); if (App.state.sel) revealPick(); else requestAnimationFrame(goBack); });
+    App.on('sel', () => { paint(); if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });
+    App.on('view', () => { if (App.state.view === 'map' && backDue && !App.state.sel) requestAnimationFrame(goBack); });
     App.on('view', () => { if (App.state.view === 'map' && !view.fitted) requestAnimationFrame(() => fit()); });
     if (root.LRFMapLens) root.LRFMapLens.init();   // "Colour by" and the year, under the tools (js/maplens.js)
   }
