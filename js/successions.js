@@ -576,7 +576,7 @@
       for (const u of result.unplaced) {
         const room = (u.room || []).map(g => `${g.garden.name} (${plural(g.beds, noun)})`).join(', '), says = [];
         if (u.passed) says.push(`Only ${num(u.started)} of ${plural(u.asked, noun)} had room by ${day(u.to)}.${room ? ` Room on ${day(u.on)} in ${room}.` : ''}`);
-        if (u.ranOut) says.push(`${num(u.started)} of ${plural(u.asked, noun)} start by ${day(u.to)}: at ${plural(u.every, 'day')} apart the ${nth(u.started + 1)} would be ${D.datesFor === 'picking' ? 'first picked' : 'planted'} ${day(u.next)}. Ask for fewer ${noun}s, a later last day, or first plantings closer together.`);
+        if (u.ranOut) says.push(`${num(u.started)} of ${plural(u.asked, noun)} start by ${day(u.to)}: at ${plural(u.every, 'day')} apart the target for the ${nth(u.started + 1)} ${noun}'s ${D.datesFor === 'picking' ? 'first pick' : 'planting'} is ${day(u.next)}. Ask for fewer ${noun}s, a later last day, or first plantings closer together.`);
         add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-refill-short' } }, h('i.dot.amber'), says.join(' ')));
       }
       if (n) add(out, bedTable(eng, crop, result.lanes, 'refill'));
