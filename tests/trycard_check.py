@@ -512,7 +512,10 @@ def run(pw):
             page.set_viewport_size({"width": 1480, "height": 960}); wait(900); one = js(AT)
             # narrowed while the pick's own glide is still going: where the glide lands, it is not under the card (Codex on #146, abe414d)
             js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
-            js(f"A.select({{ type: 'bed', id: '{right_id}' }}); return null;"); page.set_viewport_size({"width": 1280, "height": 960}); wait(900); glid = js(AT)
+            # the map narrowed a few frames into the glide, from inside the page, so the change lands while the glide is surely going
+            js(f"""A.select({{ type: 'bed', id: '{right_id}' }}); return new Promise(ok => {{ let n = 0; const f = () => {{ if (++n < 4) return requestAnimationFrame(f);
+              const s = document.createElement('style'); s.id = '__narrow'; s.textContent = '.stage {{ margin-right: 200px !important; }}'; document.head.append(s); ok(null); }}; requestAnimationFrame(f); }});""")
+            wait(900); glid = js(AT); js("document.getElementById('__narrow').remove(); return null;"); wait(700)
             resized = {"id": right_id, "wide": wide, "narrow": two, "wide again": one, "narrowed mid-glide": glid}
     page.set_viewport_size({"width": 1280, "height": 960}); wait(700)
     check("a space picked just left of the card, the window made narrower, so the card would come over it, and wider again: it is never left under the card (Codex on #85)",
