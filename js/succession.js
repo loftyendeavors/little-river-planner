@@ -179,7 +179,7 @@
   // changes, a date is never moved to make one fit, and a frost date stops none (it is placed and marked). The yield of a bed
   // is asked of the engine (yieldOf) on a trial planting of that whole bed, and the weeks are read off the forecast itself, built
   // with the trial plantings in the plan, less the forecast without them: nothing here multiplies a stored figure.
-  const RUN_BY = ['beds', 'amount'], RUN_DATES = ['picking', 'planting'];
+  const RUN_BY = ['beds', 'amount'], RUN_DATES = ['picking', 'planting'], RUN_REACH = ['spacing', 'refill'];
   const isRun = x => !!x && typeof x === 'object' && !Array.isArray(x) && typeof x.id === 'string' && !!x.id && typeof x.cropId === 'string';
   /** The runs a plan keeps (lrfNext.runs), in the order they were added. */
   function runs(plan) {
@@ -208,13 +208,24 @@
     const by = o0.by || 'beds', datesFor = o0.datesFor || 'picking', reach = o0.reach || 'spacing';
     if (!RUN_BY.includes(by)) return { error: 'Plan by beds each sowing, or by an amount a week.' };
     if (!RUN_DATES.includes(datesFor)) return { error: 'The dates are for picking, or for planting.' };
-    if (reach !== 'spacing') return { error: 'A sowing is one whole bed: only the spacing changes to reach the amount.' };
+    if (!RUN_REACH.includes(reach)) return { error: 'A sowing is one whole bed: only the spacing changes to reach the amount.' };
+    const refill = reach === 'refill';
+    if (refill && by !== 'beds') return { error: 'Back to back is planned by beds, not by an amount a week.' };
+    if (refill && kind !== 'bed') return { error: `Back to back is for beds: a ${kindWord[kind]} is planned by days apart.` };
     if (o0.wholeBeds === false) return { error: 'A sowing of a run is one whole bed.' };
     const from = E.s2d(o0.from), to = E.s2d(o0.to);
     if (!E.validDate(from)) return { error: 'Choose the first date.' };
     if (!E.validDate(to) || to < from) return { error: 'Choose a last date on or after the first.' };
-    let every = null, want = null, margin = 0;
-    if (by === 'beds') {
+    let every = null, want = null, margin = 0, beds = null;
+    if (refill) {
+      // back to back: how many beds, and (only where the grower gives it) the days between their first plantings
+      beds = +o0.beds;
+      if (!(Number.isInteger(beds) && beds >= 1 && beds <= LIMIT)) return { error: `Beds: a whole number from 1 to ${LIMIT}.` };
+      if (o0.every != null && o0.every !== '') {
+        every = Math.round(+o0.every);
+        if (!(every >= 1 && every <= 366)) return { error: 'Days apart: a whole number from 1 to 366.' };
+      }
+    } else if (by === 'beds') {
       every = Math.round(+o0.every);
       if (!(every >= 1 && every <= 366)) return { error: 'Days apart: a whole number from 1 to 366.' };
       const count = Math.floor(E.dayDiff(to, from) / every) + 1;
@@ -234,10 +245,10 @@
     if (!list.length) return { error: bedIds.length ? 'This crop cannot go in the beds chosen.' : 'Choose a garden with ground this crop can go in.' };
     const thing = by === 'amount' && o0.thing ? String(o0.thing) : '';
     const record = { ...(kind !== 'bed' ? { kind } : {}), ...(source ? { sourceId: source.id } : {}), id: typeof o0.id === 'string' && o0.id ? o0.id : 'run-' + newId(), cropId: crop.id, ...(variety ? { varietyId: variety.id } : {}), ...(thing ? { thing } : {}), by,
-      ...(by === 'amount' ? { want, margin } : {}), datesFor, from: E.d2s(from), to: E.d2s(to), reach: 'spacing', ...(every ? { every } : {}), wholeBeds: true, gardenIds, bedIds, then };
+      ...(by === 'amount' ? { want, margin } : {}), datesFor, from: E.d2s(from), to: E.d2s(to), reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}), ...(every ? { every } : {}), wholeBeds: true, gardenIds, bedIds, then };
     // the sowings the grower dropped from the proposal, by their number: left out of what is laid, never of the spacing found
     const drop = new Set((Array.isArray(o0.drop) ? o0.drop : []).map(Number).filter(n => Number.isInteger(n) && n >= 1));
-    return { record, drop, crop, variety, thing, by, datesFor, from, to, every, want, margin, wanted: want == null ? null : want * (1 + margin / 100), spaces: list, named: first, source, kind, size };
+    return { record, drop, crop, variety, thing, by, datesFor, from, to, every, want, margin, wanted: want == null ? null : want * (1 + margin / 100), spaces: list, named: first, source, kind, size, reach, beds };
   }
   /** One sowing tried in one whole bed, on the date of the run it is numbered for: { p, r } or { why }. A date is never moved. */
   function sowIn(probe, o, bed, target) {
@@ -356,6 +367,7 @@
       if (!rests.y.set || !(rests.y.units > 0)) return { error: `${o.crop.name} has no yield to plan an amount from. Set it under Assumptions, Yield and price.`, unchecked: true };
       unit = rests.y.unit;
     }
+    if (o.reach === 'refill') return planRefill(eng, o, base, a, z, lead, rests, unit);
     // the last numbered date: picking or planting, as the dates are
     const end = o.to;
     let laid = null, every = o.every, weeks = null;
@@ -404,6 +416,131 @@
       weeks: weeks.weeks, average: { wanted: o.wanted, have: perDay('have'), run: perDay('run'), total: perDay('total') }, short: weeks.weeks.filter(w => w.short), overshoot,
       totals: { sowings: list.length, beds: new Set(list.map(x => x.bed.id)).size, feet: list.reduce((n, x) => n + (eng.isSoilBed(x.bed) ? x.r.physicalLength : 0), 0), units: sumOf(list, 'units'), unit, frost: list.filter(x => x.frost).length },
       rests: rests ? { units: rests.y.units, unit: rests.y.unit, by: rests.y.by, open: rests.open, bed: rests.bed, days: rests.there } : null, where };
+  }
+
+  // ── back to back (#148) ──
+  // A set of beds, each planted again the day it clears. The first plantings go on the spacing (from `from`, every so many days,
+  // dated as the run's dates say), each into the first bed of the list that has none of this run yet and takes a whole planting
+  // that day, until the beds asked have one; a date no such bed takes is passed over. Then bed by bed, earliest first: the day
+  // after a planting of the run stops holding its bed (turnover included) that bed is planted again, a planting day, never dated
+  // back. Where something else in the plan holds it then, it waits until that clears, and says so; it stops, and says why, where
+  // the season refuses it, where what holds it does not clear in time, or past the last date. Nothing in the plan moves.
+  const lowerName = (eng, p) => { const c = p && eng.crop(p.cropId); return c ? c.name.toLowerCase() : 'another crop'; };
+  /** What else holds a whole bed planted on a day: the first of it, by the day it takes the bed; null when nothing does. */
+  function heldAt(probe, o, bed, date) {
+    const res = draftFor(probe, o, bed, date), r = res.r || (res.p ? probe.evaluate(res.p) : null);
+    if (!r) return null;
+    const list = probe.holders(bed, probe.occupancyFrom(res.p, r), probe.occupancyThrough(res.p, r), res.p.id).sort((x, y) => x.from - y.from);
+    return list[0] || null;
+  }
+  /** How long one whole bed is held by one planting of the run: from its day into the bed through its turnover, and the parts. */
+  function holdOf(eng, lead) {
+    if (!lead || !lead.r) return null;
+    const r = lead.r, through = eng.occupancyThrough(lead.p, r);
+    if (through === Infinity) return null;
+    const first = r.harvestDays > 0 ? r.first : E.addDays(r.last, 1), last = r.harvestDays > 0 ? r.last : E.addDays(first, -1);
+    return { days: E.dayDiff(through, r.field) + 1, grow: E.dayDiff(first, r.field), pick: Math.max(0, E.dayDiff(last, first) + 1), turn: Math.max(0, E.dayDiff(through, last)) };
+  }
+  function layRefill(eng, o, gap, end) {
+    const index = new Map(o.spaces.map((s, i) => [s.bed.id, i])), placed = [], lanes = new Map(), stops = [], asPlanting = { ...o, datesFor: 'planting' };
+    let work = eng.plan, probe = eng;
+    const put = (t, s, target, cycle, waited) => {
+      const p = t.p, r = t.r, through = probe.occupancyThrough(p, r);
+      placed.push({ p, r, bed: s.bed, then: s.then, target, cycle, waited, through });
+      work = { ...work, plantings: [...work.plantings, p] };
+      probe = E.create(work, eng.lib, PROBE);
+      if (placed.length > LIMIT) return false;
+      return through === Infinity ? null : E.addDays(through, 1);
+    };
+    const queue = [];
+    // a. the first plantings, on the spacing
+    for (let k = 0; lanes.size < o.beds; k++) {
+      const target = E.addDays(o.from, k * gap);
+      if (target > end) break;
+      for (const s of o.spaces) {
+        if (lanes.has(s.bed.id)) continue;
+        const t = sowIn(probe, o, s.bed, target);
+        if (!t.p) continue;
+        lanes.set(s.bed.id, s);
+        const next = put(t, s, target, 1, null);
+        if (next === false) return { error: true };
+        if (next) queue.push({ s, next, cycle: 2 });
+        break;
+      }
+    }
+    const started = lanes.size;
+    // b. then each bed again the day after it clears, earliest first (ties in the list's order), the plan worked again after each
+    let guard = 0;
+    while (queue.length) {
+      queue.sort((x, y) => x.next - y.next || index.get(x.s.bed.id) - index.get(y.s.bed.id));
+      const q = queue.shift(), bed = q.s.bed;
+      let date = q.next, waited = null, stop = null;
+      while (!stop) {
+        if (++guard > 2000) { stop = { why: 'No room for these dates' }; break; }
+        if (date > end) { stop = waited ? { why: waited.stops } : { why: `Its next planting, ${day(date)}, is after the last date`, end: true }; break; }
+        const t = sowIn(probe, asPlanting, bed, date);
+        if (t.p) {
+          if (o.datesFor === 'picking' && t.r.first > end) { stop = waited ? { why: waited.stops } : { why: `Its next planting would be first picked ${day(t.r.first)}, after the last day asked`, end: true }; break; }
+          const next = put(t, q.s, q.next, q.cycle, waited && { days: E.dayDiff(date, q.next), why: waited.why, what: waited.what });
+          if (next === false) return { error: true };
+          if (next) queue.push({ s: q.s, next, cycle: q.cycle + 1 });
+          break;
+        }
+        // something else in the plan holds the bed then: the first day it is clear, unless that never comes
+        const h = heldAt(probe, asPlanting, bed, date);
+        if (!h) { stop = { why: t.why }; break; }
+        const what = h.rest ? 'a rest' : lowerName(probe, h.p), says = `Stops for ${what}, ${day(h.from)}`;
+        if (!waited) waited = { why: h.rest ? 'Resting then' : `Held by ${what}`, what, stops: says };
+        if (h.through === Infinity) { stop = { why: says }; break; }
+        waited.stops = says;
+        date = E.addDays(h.through, 1);
+      }
+      if (stop) stops.push({ bed, ...stop });
+    }
+    for (const s of o.spaces) if (lanes.has(s.bed.id) && !stops.some(x => x.bed.id === s.bed.id)) stops.push({ bed: s.bed, why: 'Its planting holds the bed with no end', end: true });
+    // numbered in order of planting day, ties in the list's order
+    placed.sort((x, y) => x.r.field - y.r.field || index.get(x.bed.id) - index.get(y.bed.id));
+    const sowings = placed.map((x, i) => {
+      const n = i + 1, p = { ...x.p, run: { id: o.record.id, n, gap } }, y = given(eng, o, p, x.r);
+      return { p, r: x.r, bed: x.bed, garden: eng.gardenOf(x.bed), then: x.then, n, target: x.target, sow: x.r.sow || x.r.field, plant: x.r.field, nursery: !!x.r.sow, firstPick: x.r.first, lastPick: x.r.last,
+        units: y ? y.units : 0, unit: y ? y.unit : '', frost: frostNote(probe, p, x.r) || null, cycle: x.cycle, through: x.through, ...(x.waited ? { waited: x.waited } : {}) };
+    });
+    stops.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id));
+    const order = [...lanes.values()].sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id));
+    return { sowings, started, stops, lanes: order.map(s => ({ bed: s.bed, then: s.then, sowings: sowings.filter(x => x.bed.id === s.bed.id).sort((x, y) => x.cycle - y.cycle), stop: stops.find(x => x.bed.id === s.bed.id) || null })),
+      work: { ...eng.plan, plantings: [...eng.plan.plantings, ...sowings.map(x => x.p)] }, probe };
+  }
+  /** planRun for a run laid back to back (reach 'refill'). */
+  function planRefill(eng, o, base, a, z, lead, rests, unit) {
+    const hold = holdOf(eng, lead);
+    if (!lead.r) return { error: 'This crop cannot be worked out where it is headed.' };
+    if (!hold) return { error: `${o.crop.name} holds its bed with no end, so a bed cannot be planted again after it.` };
+    const spread = Math.max(1, Math.ceil(hold.days / o.beds)), every = o.every || spread;
+    const laid = layRefill(eng, o, every, o.to);
+    if (laid.error) return { error: `That is more than ${LIMIT} plantings. Plan up to ${LIMIT} at a time: shorten the dates or use fewer beds.` };
+    const list = laid.sowings, weeks = runWeeks(eng, o, base, laid.work, unit, a, z), perDay = key => (weeks.days ? sumOf(weeks.weeks, key) * 7 / weeks.days : 0);
+    const latest = list.reduce((m, x) => !m || x.lastPick > m.lastPick ? x : m, null);
+    const overshoot = o.datesFor === 'picking' && latest && latest.lastPick > z ? { days: E.dayDiff(latest.lastPick, z), lastPick: latest.lastPick, end: z } : null;
+    const where = [];
+    for (const s of o.spaces) {
+      const g = eng.gardenOf(s.bed);
+      let row = where.find(x => x.garden.id === g.id);
+      if (!row) where.push(row = { garden: g, spaces: 0, used: 0, then: s.then });
+      row.spaces++;
+      if (list.some(x => x.bed.id === s.bed.id)) row.used++;
+    }
+    // fewer beds started than asked: said once, with the gardens outside the run that have a bed free for it on the first date
+    const unplaced = laid.started < o.beds ? [{ started: laid.started, asked: o.beds, to: o.to, room: roomElse(laid.probe, o, o.from) }] : [];
+    return { run: { ...o.record }, every, even: !o.every, spread, hold, started: { beds: laid.started, asked: o.beds }, stops: laid.stops, lanes: laid.lanes,
+      sowings: list, unplaced, count: list.length, picking: { from: a, to: z },
+      weeks: weeks.weeks, average: { wanted: o.wanted, have: perDay('have'), run: perDay('run'), total: perDay('total') }, short: weeks.weeks.filter(x => x.short), overshoot,
+      totals: { sowings: list.length, beds: new Set(list.map(x => x.bed.id)).size, feet: list.reduce((n, x) => n + (eng.isSoilBed(x.bed) ? x.r.physicalLength : 0), 0), units: sumOf(list, 'units'), unit, frost: list.filter(x => x.frost).length },
+      rests: rests ? { units: rests.y.units, unit: rests.y.unit, by: rests.y.by, open: rests.open, bed: rests.bed, days: rests.there } : null, where };
+  }
+  /** How many spaces of a run's own gardens a whole planting of it could go into on its first date (Back to back starts from this many beds). */
+  function freeOn(eng, input) {
+    const o = runOptions(eng, { ...input, reach: 'spacing', by: 'beds', every: 1, to: input && input.from, then: [] });
+    return o.error ? 0 : o.spaces.filter(s => sowIn(eng, o, s.bed, o.from).p).length;
   }
 
   // ───────────────────────────── plantings with no bed yet ─────────────────────────────
@@ -714,6 +851,6 @@
     return { cap, weeks, least };
   }
 
-  return { planRun, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, benchRoom, seasonTrouble, frostNote, kindWord, unitOfKind, LIMIT,
+  return { planRun, freeOn, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, benchRoom, seasonTrouble, frostNote, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });

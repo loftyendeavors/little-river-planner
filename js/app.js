@@ -1809,6 +1809,7 @@
     if (!run) return { error: 'This run is no longer in the plan.' };
     const shift = Number(input.shift), every = input.every === '' ? null : Number(input.every);
     if (!Number.isInteger(shift) || Math.abs(shift) > 366 || (every !== null && (!Number.isInteger(every) || every < 1 || every > 366))) return { error: 'Enter whole days. Shift up to 366 days or space plantings 1–366 days apart.' };
+    if (every !== null && run.reach === 'refill') return { error: 'Back to back plantings follow each bed as it clears: shift them, they are not spaced again.' };
     const members = editMembers(id, records), first = members.find(x => !x.locked && !input.drop.includes(x.p.id));
     const rows = [], ops = [], held = new Map();
     for (const { p, locked } of members) {

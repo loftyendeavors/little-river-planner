@@ -1,0 +1,8 @@
+{
+  "code": ["app.js", "succession.js", "successions.js"],
+  "page": ["css/app.css"],
+  "changes": {
+    "did": "Successions has a third way to plan, Back to back: a set of beds, each planted again the day it clears.",
+    "steps": ["On Successions choose a crop and a garden, then Plan by: Back to back. The beds and Spread evenly are filled in, with how long a planting holds its bed.", "Read the table: one row a bed, its plantings drawn as on the Timeline and anything else in that bed muted beside them.", "Press Add: every planting goes in as one step, and one Undo takes it back."]
+  }
+}

@@ -71,6 +71,18 @@ PAGE = [
  ("another variety put beside a planting of a run is in the run", AP, "'startFt', 'bedLayout', 'run', 'tapeLines',", "'startFt', 'bedLayout', 'tapeLines',"),
  ("a copy of a planting of a run, dropped on the page, is in the run", "js/rails.js", "delete next.run; delete next.startedFrom;", "delete next.startedFrom;"),
  ("the page says “series”", SS, "title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add.')", "title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add. A series.')"),   # the run's own title: the crop's question (0.100) says the same words
+ # ── Back to back (#148) ──
+ ("Back to back is not offered", SS, "...(D.kind === 'bed' ? [['refill', 'Back to back', 'A set of beds, each planted again the day it clears']] : [])", "...[]"),
+ ("Back to back's beds do not start from those free on the first date", SS, "D.beds = String(Math.max(1, S.freeOn(", "D.beds = String(Math.max(1, 1 + S.freeOn("),
+ ("Back to back's hold line is not the solver's", SS, "${num(result.hold.grow)} growing", "${num(result.hold.pick)} growing"),
+ ("Every is shown under When for Back to back", SS, "D.by === 'refill' ? null : amount ? h('p.su-line'", "false ? null : amount ? h('p.su-line'"),
+ ("the heading of a Back to back draft says days apart", SS, "const title = D.by === 'refill' ?", "const title = false ?"),
+ ("Back to back draws the table of Days apart", SS, "if (D.by === 'refill') { if (n || result.unplaced.length) add(out, refillTable(eng, crop, result)); }", "if (false) {}"),
+ ("the plan's other plantings are not drawn in a bed's row", SS, "        if (!r || ids.has(p.id)) continue;\n", "        continue;\n"),
+ ("the plan's other plantings in a bed are drawn at full strength", "css/app.css", ".su-lane .tl-bar.su-other { opacity: 0.5; }", ".su-lane .tl-bar.su-other { opacity: 1; }"),
+ ("the run's bars lose the edge of what is not added yet", "css/app.css", ".su-lane .tl-bar.su-new { outline: 1.5px dashed var(--flag);", ".su-lane .tl-bar.su-new { outline: none;"),
+ ("a bed that waits does not say so", SS, "...mine.filter(x => x.waited).map(", "...mine.filter(x => false).map("),
+ ("a kept Back to back run's edit offers Every", SS, "      run.reach === 'refill' ? h('div.su-pair'", "      false ? h('div.su-pair'"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE
