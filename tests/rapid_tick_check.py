@@ -79,8 +79,18 @@ def run(page, url, backup, shots, width, check):
     page.goto(url)
     page.wait_for_function(ready)
     if backup:
+        # Wait for the ordinary file import to finish writing the fixture and its stock before making edits.
+        page.evaluate("""() => {
+          const load = LRFApp.importBackup;
+          LRFApp.importBackup = (...args) => {
+            LRFApp.importBackup = load;
+            window.fixtureImport = load(...args);
+            return window.fixtureImport;
+          };
+        }""")
         page.locator('#importFile').set_input_files(fixture_backup(backup))
-        page.wait_for_function('!LRFApp.isSample()')
+        if not page.evaluate('window.fixtureImport'):
+            raise RuntimeError('The made-up farm backup could not be imported')
     page.evaluate('LRFApp.loadInventory()')
     page.wait_for_function('LRFApp.inventoryNow().lots.length > 0')
     page.evaluate("() => { LRFApp.setView('sow'); LRFSowView.setScope('nursery'); }")
@@ -199,16 +209,24 @@ def run(page, url, backup, shots, width, check):
     press(page.locator(f'[data-hook="tasks-day"][data-day="{today}"]'))
     press(tick(b))
     if width <= 700:
-        press(page.locator('#wkFull'))
-    press(page.locator('[data-hook="view-tab"][data-view-btn="map"]'))
-    went_to_map = page.evaluate('LRFApp.state.view') == 'map'
-    press(page.locator('[data-hook="view-tab"][data-view-btn="sow"]'))
+        # The phone stays in phone mode. Use its route through Water in the sample browser.
+        page.evaluate("() => { localStorage.setItem('lrf.water', '1'); LRFSowView.openWater(); }")
+        went_away = page.evaluate("LRFApp.state.view === 'water' && document.body.classList.contains('phone')")
+        press(page.locator('[data-hook="wf-return-tasks"]'))
+    else:
+        press(page.locator('[data-hook="view-tab"][data-view-btn="map"]'))
+        went_away = page.evaluate("LRFApp.state.view === 'map'")
+        press(page.locator('[data-hook="view-tab"][data-view-btn="sow"]'))
+    returned = read()
     check('leaving Tasks and returning draws the current records without the old fold',
-          went_to_map and page.evaluate('LRFSowView.where().day') == today and row(b, 'folding').count() == 0 and read() == done)
+          went_away and page.evaluate('LRFSowView.where().day') == today and row(b, 'folding').count() == 0 and returned == done,
+          {'left Tasks': went_away, 'day': page.evaluate('LRFSowView.where().day'), 'records': returned, 'undo': undo_depth()})
     undo_depth_before = undo_depth()
-    press(page.locator('#undoBtn'))
-    press(page.locator('#undoBtn'))
-    check('the two records made across navigation can both be undone', undo_depth() == undo_depth_before - 2 and read() == before)
+    undo()
+    undo()
+    after_navigation_undo = read()
+    check('the two records made across navigation can both be undone', undo_depth() == undo_depth_before - 2 and after_navigation_undo == before,
+          {'records': after_navigation_undo, 'undo before': undo_depth_before, 'undo after': undo_depth()})
 
     mark_all = next((button for button in page.locator('[data-hook="tasks-mark-all"]').all()
                      if all(t['key'] in json.loads(button.get_attribute('data-keys')) for t in pair)), None)
@@ -272,17 +290,21 @@ def run(page, url, backup, shots, width, check):
     page.clock.pause_at(datetime.fromtimestamp((at + 1000) / 1000, timezone.utc))
     page.evaluate(WATCH_FOLDS)
     press(next_tick)
+    earlier_fold = page.locator('[data-hook="tasks-row"][data-state="folding"]').count()
     replaced = page.evaluate("""async () => {
       const plan = {...LRFApp.state.plan, plantings:[]};
       return LRFApp.importBackup(new File([JSON.stringify(plan)], 'replacement-fixture.json'), {asked:true, quiet:true, exact:true});
     }""")
-    no_old_rows = page.locator('[data-hook="tasks-row"]').count() == 0
+    rows_before_old_timer = page.locator('[data-hook="tasks-row"]').count()
     if timer_count(480):
         replay_timer(480, 0)
     page.clock.run_for(900)
+    rows_after_old_timer = page.locator('[data-hook="tasks-row"]').count()
     check('a replacement plan shows its own rows immediately and survives the old timer',
-          bool(replaced) and no_old_rows and timer_count(480) == 1 and not timer_count(300)
-          and page.locator('[data-hook="tasks-row"]').count() == 0 and undo_depth() == 0)
+          bool(replaced) and earlier_fold == 1 and rows_before_old_timer == rows_after_old_timer == 0
+          and timer_count(480) == 1 and not timer_count(300) and undo_depth() == 0,
+          {'replaced': replaced, 'fold before replacement': earlier_fold, 'rows before timer': rows_before_old_timer,
+           'rows after timer': rows_after_old_timer, 'starts': timer_count(480), 'ends': timer_count(300), 'undo': undo_depth()})
 
 
 def main():
