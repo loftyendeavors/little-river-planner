@@ -1,0 +1,297 @@
+"""Rapid Tasks completion on the made-up farm, with both presses delivered to the page's handler.
+
+Usage: python3 -I rapid_tick_check.py <app-or-built-site> <shots-dir> [backup.zip]
+Set WIDTH=390 for the phone view. The clock is held still between actions so a press at 300 ms stays inside the fold.
+"""
+import functools
+import http.server
+import io
+import json
+import os
+import sys
+import threading
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+FIND_PAIR = """() => {
+  const app = LRFApp, today = app.today(), lots = app.inventoryNow().lots;
+  const candidates = LRFSowView.tasks().filter(t => t.sow && t.half === 'nursery' && t.state === 'open' && t.due === today);
+  const subjects = candidates.flatMap(t => {
+    if (t.line.open.length !== 1 || t.line.stockUnit !== 'seeds') return [];
+    const {p, r, s} = t.line.open[0], plan = r.sowing;
+    if (!plan || !plan.cells || s.prior || s.sown || p.workflow?.seedUse?.length) return [];
+    const quantity = Math.ceil(plan.cells * plan.seedsPerCell / (plan.legacy && !plan.station ? plan.germination : 1));
+    const available = lots.filter(l => l.key === t.line.stockKey && l.unit === 'seeds' && l.usable &&
+      !l.deleted && (!l.status || l.status === 'usable') && Number(l.quantity) > 0);
+    if (available.length !== 1 || Number(available[0].quantity) < quantity) return [];
+    const lot = available[0];
+    return [{key:t.key, id:p.id, kind:s.kind, lot:lot.id, stock:lot.key + '|seeds', have:Number(lot.quantity), quantity}];
+  });
+  const a = subjects.find(a => subjects.some(b => a.stock !== b.stock));
+  return a ? [a, subjects.find(b => b.stock !== a.stock)] : [];
+}"""
+READ_PAIR = """pair => pair.map(t => {
+  const p = LRFApp.state.engine.planting(t.id), r = LRFApp.state.engine.calc(p);
+  return {
+    actual: p.done?.[t.kind] || null,
+    recorded: (p.workflow?.seedUse || []).map(x => [x.lotId, x.quantity]),
+    lot: Number(LRFApp.inventoryNow().lots.find(l => l.id === t.lot)?.quantity),
+    onHand: LRFApp.stockNow()[t.stock]?.onHand,
+    planned: [p.date, +r.field, +r.first, LRFApp.state.engine.yieldOf(p, r), r.seeds]
+  };
+})"""
+WATCH_FOLDS = """() => {
+  window.foldTimers = [];
+  const schedule = window.setTimeout;
+  window.setTimeout = (callback, ms, ...args) => {
+    if ((ms === 480 || ms === 300) && new Error().stack.includes('/js/sowview.js')) {
+      window.foldTimers.push({callback, ms});
+    }
+    return schedule(callback, ms, ...args);
+  };
+}"""
+
+
+def fixture_backup(backup):
+    inventory = Path(__file__).parent / 'farm' / 'data' / 'inventory.json'
+    data = io.BytesIO()
+    with zipfile.ZipFile(backup) as source, zipfile.ZipFile(data, 'w', zipfile.ZIP_DEFLATED) as output:
+        plan = json.loads(source.read('plan.json'))
+        plan['seedInventory'] = json.loads(inventory.read_text(encoding='utf-8'))
+        for name in source.namelist():
+            output.writestr(name, json.dumps(plan) if name == 'plan.json' else source.read(name))
+    return {'name': 'tasks-fixture.zip', 'mimeType': 'application/zip', 'buffer': data.getvalue()}
+
+
+def run(page, url, backup, shots, width, check):
+    ready = "window.LRFApp && LRFApp.state.ready"
+    morning = datetime(2027, 5, 5, 14, tzinfo=timezone.utc)
+    page.clock.install(time=morning)
+    page.goto(url)
+    page.wait_for_function(ready)
+    if backup:
+        page.locator('#importFile').set_input_files(fixture_backup(backup))
+        page.wait_for_function('!LRFApp.isSample()')
+    page.evaluate('LRFApp.loadInventory()')
+    page.wait_for_function('LRFApp.inventoryNow().lots.length > 0')
+    page.evaluate("() => { LRFApp.setView('sow'); LRFSowView.setScope('nursery'); }")
+    page.clock.pause_at(morning + timedelta(minutes=10))
+    page.evaluate(WATCH_FOLDS)
+    today = page.evaluate('LRFApp.today()')
+    pair = page.evaluate(FIND_PAIR)
+    check('two separate sowings due today have enough seed in distinct counted lots', len(pair) == 2, pair)
+    if len(pair) != 2:
+        return
+    a, b = pair
+
+    def row(task, state):
+        return page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(task["key"])}][data-state="{state}"]')
+
+    def tick(task, state='open'):
+        return row(task, state).locator('[data-hook="tasks-tick"]')
+
+    def press(button):
+        button.evaluate('el => el.click()', timeout=1500)
+
+    def read():
+        return page.evaluate(READ_PAIR, pair)
+
+    def undo_depth():
+        return page.evaluate('LRFApp.state.undo.length')
+
+    def undo():
+        press(page.locator('#undoBtn'))
+
+    def timer_count(ms):
+        return page.evaluate('ms => foldTimers.filter(t => t.ms === ms).length', ms)
+
+    def replay_timer(ms, index):
+        page.evaluate('([ms, i]) => foldTimers.filter(t => t.ms === ms)[i].callback()', [ms, index])
+
+    before = read()
+    done = [{**old, 'actual': today, 'recorded': [[t['lot'], t['quantity']]],
+             'lot': t['have'] - t['quantity'], 'onHand': t['have'] - t['quantity']} for t, old in zip(pair, before)]
+    one_done = [done[0], before[1]]
+    check('the open rows agree with the starting lots and have no recorded use',
+          all(tick(t).count() == 1 and old['actual'] is None and old['recorded'] == []
+              and old['lot'] == old['onHand'] == t['have'] for t, old in zip(pair, before)), before)
+    depth = undo_depth()
+    first_time = page.evaluate('performance.now()')
+    press(tick(a))
+    at_first_press = read()
+    check('the first press records its date and one seed deduction immediately', at_first_press == one_done and undo_depth() == depth + 1, at_first_press)
+    check('the recorded row still folds and its tick reads checked', tick(a, 'folding').get_attribute('aria-checked', timeout=1500) == 'true')
+    page.clock.run_for(80)
+    press(tick(a, 'folding'))
+    after_repeat = read()
+    check('repeating the same press keeps its record and its fold', after_repeat == one_done and undo_depth() == depth + 1 and row(a, 'folding').count() == 1, after_repeat)
+    page.clock.run_for(220)
+    press(tick(b))
+    after_second = read()
+    check('the distinct press at 300 ms makes its own actual date, deduction and Undo',
+          page.evaluate('performance.now()') - first_time == 300 and after_second == done and undo_depth() == depth + 2, after_second)
+    check('the first fold is settled and the second row can fold', row(a, 'folding').count() == 0 and row(b, 'folding').count() == 1)
+    if timer_count(480) >= 2:
+        ends_before = timer_count(300)
+        replay_timer(480, 0)
+        check('a superseded start cannot schedule another collapse or disturb the new row', timer_count(300) == ends_before and row(b, 'folding').count() == 1)
+    else:
+        check('two folds provided timers to verify a superseded start', False)
+
+    page.clock.run_for(480)
+    old_end = timer_count(300) - 1
+    press(page.locator('[data-hook="toast-action"]').filter(has_text='Undo'))
+    after_undo = read()
+    check('Undo during the collapse restores the second row and lot while keeping the first',
+          after_undo == one_done and row(b, 'open').count() == 1 and undo_depth() == depth + 1, after_undo)
+    if row(b, 'open').count() != 1:
+        return
+    press(tick(b))
+    if old_end >= 0:
+        replay_timer(300, old_end)
+    check('a superseded collapse cannot redraw the new fold', old_end >= 0 and row(b, 'folding').count() == 1 and read() == done)
+    undo()
+    undo()
+    check('the earlier completion is still separately undoable, including its stock', read() == before and undo_depth() == depth)
+
+    press(tick(a))
+    other = page.locator(f'[data-hook="tasks-day"]:not([data-day="{today}"])').first
+    other_day = other.get_attribute('data-day')
+    press(other)
+    check('changing the Tasks date settles the fold on the press', page.evaluate('LRFSowView.where().day') == other_day and row(a, 'folding').count() == 0)
+    press(page.locator(f'[data-hook="tasks-day"][data-day="{today}"]'))
+    press(tick(b))
+    if width <= 700:
+        press(page.locator('#wkFull'))
+    press(page.locator('[data-hook="view-tab"][data-view-btn="map"]'))
+    went_to_map = page.evaluate('LRFApp.state.view') == 'map'
+    press(page.locator('[data-hook="view-tab"][data-view-btn="sow"]'))
+    check('leaving Tasks and returning draws the current records without the old fold',
+          went_to_map and page.evaluate('LRFSowView.where().day') == today and row(b, 'folding').count() == 0 and read() == done)
+    undo_depth_before = undo_depth()
+    press(page.locator('#undoBtn'))
+    press(page.locator('#undoBtn'))
+    check('the two records made across navigation can both be undone', undo_depth() == undo_depth_before - 2 and read() == before)
+
+    mark_all = next((button for button in page.locator('[data-hook="tasks-mark-all"]').all()
+                     if all(t['key'] in json.loads(button.get_attribute('data-keys')) for t in pair)), None)
+    check('a Today group includes the two sowings and has Mark all done', mark_all is not None)
+    if mark_all:
+        press(tick(a))
+        press(mark_all)
+        after_group = read()
+        check('Mark all done during the fold records the remaining group in one step',
+              all(seen['actual'] == today and seen['recorded'] == expected['recorded'] for seen, expected in zip(after_group, done))
+              and undo_depth() == depth + 2 and row(a, 'folding').count() == 0, after_group)
+        undo()
+        check('taking back the group leaves the already recorded row and its seed deduction', read() == one_done, read())
+        undo()
+
+    late = page.evaluate("""() => {
+      const now = LRFApp.today();
+      const t = LRFSowView.tasks().filter(t => t.half === 'nursery' && t.state === 'open' && !t.before &&
+        t.due < now && t.due.slice(0, 7) === now.slice(0, 7)).at(-1);
+      return t ? {key:t.key, due:t.due, items:t.items()} : null;
+    }""")
+    check('the fixture has a late Nursery task with an actual date to choose', late is not None)
+    if late:
+        press(page.locator('[data-hook="tasks-late"][data-half="nursery"]'))
+        press(tick(a))
+        press(tick(late))
+        check('a late task opens its date prompt during a fold without recording prematurely',
+              page.evaluate('LRFSowView.where().pop') == 'done' and undo_depth() == depth + 1)
+        press(page.locator(f'#tkPop [data-pick="{late["due"]}"]'))
+        actual_dates = page.evaluate('items => items.map(i => LRFApp.state.engine.planting(i.id).done?.[i.kind])', late['items'])
+        check('choosing the actual day records the late work on that day and keeps the first record',
+              actual_dates == [late['due']] * len(late['items']) and read()[0] == done[0] and undo_depth() == depth + 2, actual_dates)
+        undo()
+        undo()
+
+    page.emulate_media(reduced_motion='reduce')
+    old_tick = tick(a).element_handle(timeout=1500)
+    press(tick(a))
+    old_tick.evaluate('el => el.click()')
+    check('repeating the same press with reduced motion leaves a single record', read() == one_done and undo_depth() == depth + 1)
+    page.clock.run_for(300)
+    press(tick(b))
+    check('reduced motion records exactly the same work and seed without a fold', read() == done and row(a, 'folding').count() == row(b, 'folding').count() == 0)
+    undo()
+    undo()
+    page.emulate_media(reduced_motion='no-preference')
+
+    # Reload with two new presses, while the second is still folding, through the browser's ordinary save path.
+    press(tick(a))
+    page.clock.run_for(300)
+    press(tick(b))
+    folding = row(b, 'folding').count() == 1
+    page.screenshot(path=str(shots / f'rapid-tasks-{width}.png'), animations='disabled')
+    page.reload(wait_until='commit')
+    page.clock.resume()
+    page.wait_for_function(ready)
+    page.wait_for_function('LRFApp.inventoryNow().lots.length > 0')
+    check('reload during the second fold keeps both actual dates and exactly one deduction for each', folding and read() == done, read())
+
+    # Replace the plan in place while another fold is held. The replacement has no plantings.
+    page.evaluate("() => { LRFApp.setView('sow'); LRFSowView.setScope('nursery'); }")
+    next_tick = page.locator(f'[data-hook="tasks-row"][data-state="open"][data-due="{today}"] [data-hook="tasks-tick"]').first
+    at = page.evaluate('Date.now()')
+    page.clock.pause_at(datetime.fromtimestamp((at + 1000) / 1000, timezone.utc))
+    page.evaluate(WATCH_FOLDS)
+    press(next_tick)
+    replaced = page.evaluate("""async () => {
+      const plan = {...LRFApp.state.plan, plantings:[]};
+      return LRFApp.importBackup(new File([JSON.stringify(plan)], 'replacement-fixture.json'), {asked:true, quiet:true, exact:true});
+    }""")
+    no_old_rows = page.locator('[data-hook="tasks-row"]').count() == 0
+    if timer_count(480):
+        replay_timer(480, 0)
+    page.clock.run_for(900)
+    check('a replacement plan shows its own rows immediately and survives the old timer',
+          bool(replaced) and no_old_rows and timer_count(480) == 1 and not timer_count(300)
+          and page.locator('[data-hook="tasks-row"]').count() == 0 and undo_depth() == 0)
+
+
+def main():
+    target, shots = map(Path, sys.argv[1:3])
+    backup = sys.argv[3] if len(sys.argv) > 3 else None
+    width = int(os.environ.get('WIDTH', '1280'))
+    shots.mkdir(parents=True, exist_ok=True)
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(target)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address = f'http://127.0.0.1:{server.server_address[1]}'
+    results, errors = [], []
+
+    def check(name, ok, detail=None):
+        results.append((name, bool(ok), detail))
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='chrome', args=['--no-sandbox'])
+        context = browser.new_context(viewport={'width': width, 'height': 1000}, timezone_id='America/New_York',
+                                      has_touch=width <= 700, is_mobile=width <= 700, service_workers='block')
+        context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(address + '/') else route.abort())
+        page = context.new_page()
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        try:
+            run(page, address + '/index.html', backup, shots, width, check)
+        except Exception as error:
+            check('the Tasks check ran to its end', False, str(error)[:500])
+        finally:
+            browser.close()
+    check('no uncaught error from the page', not errors, errors[:3])
+    failed = [(name, detail) for name, ok, detail in results if not ok]
+    print(json.dumps({'passed': len(results) - len(failed), 'of': len(results), 'failed': [name for name, _ in failed],
+                      'details': [{'name': name, 'detail': detail} for name, detail in failed]}, ensure_ascii=False))
+    return bool(failed)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -41,7 +41,7 @@
     ['move', 'Move out', 'Sheltered containers going out to where they stand for the season.']
   ];
   // What is on screen: a day (or, with no day, the whole week), the row that is opened, the list a phone shows, the popup.
-  const ui = { day: null, week: null, open: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, busy: false, said: null };
+  const ui = { day: null, week: null, open: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null };
   // The two halves of the list. Nursery is the raising of the plant. Field is planting, wherever the plant goes, and seed sown in place.
   const GROUPS = [
     ['nursery', 'Nursery', 'Raising the plant: sowing in trays and rockwool, live trays, potting up, hardening off.', ['plugs', 'rockwool', 'live'], ['potup', 'harden']],
@@ -650,12 +650,11 @@
   const calm = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
   /** A tick: at once when the task is not late, with the row struck through and folded away first; a late task is asked its day. */
   function tick(t, row) {
-    if (ui.busy) return;
     if (!isOpen(t)) { takeBack(t); return; }
     const now = App.today();
     if (t.due < now) { openPop('done', t); return; }
     if (diff(t.due, now) >= AHEAD_ASK) { openPop('ahead', t); return; }
-    strike(row, () => finishTick(t, now));
+    strike(t, row, now);
   }
   /** A tick this many days or more before a task's day asks first; within a week it records at once. */
   const AHEAD_ASK = 7;
@@ -677,26 +676,43 @@
       done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), said.actions);
   }
   function markAll(keys, el) {
-    if (ui.busy) return;
     const list = keys.map(byKey).filter(t => t && isOpen(t)), now = App.today();
     if (!list.length) return;
     if (list.some(t => t.due < now)) { openPop('all', null, el && el.id, list.map(t => t.key)); return; }
     ui.open = null; finishAll(list.map(t => t.key), now);
   }
-  /**
-   * A tick: the work is recorded at once, then its row is struck through and folded away, then the list is drawn again.
-   * (Recorded after the fold, as it was until 0.92, a tick was lost when the page was closed, reloaded or put away within
-   * the fold's three quarters of a second, and the header said "Saved" of a plan the tick was not yet in.) While the row
-   * folds the list is not drawn again: `render` waits on `ui.busy`. `record` gives false when nothing was recorded.
-   */
-  function strike(row, record) {
+  let completion = null;
+  function cancelCompletion() {
+    if (!completion) return;
+    root.clearTimeout(completion.waiting);
+    root.clearTimeout(completion.collapsing);
+    completion = null;
+  }
+  /** The record is made in the press. Only the redraw waits for this row to fold. */
+  function strike(t, row, date) {
     ui.open = null;
-    const fold = !!row && !calm();
-    if (fold) ui.busy = true;
-    const recorded = record() !== false;
-    if (!fold || !recorded || !row.isConnected) { ui.busy = false; render(); return; }
-    row.classList.remove('open', 'pending'); row.classList.add('ticking'); row.dataset.state = 'folding';   // recorded, and on its way off the list
-    root.setTimeout(() => { row.style.height = row.offsetHeight + 'px'; void row.offsetHeight; row.style.height = '0px'; row.style.opacity = '0'; root.setTimeout(() => { ui.busy = false; render(); }, 300); }, 480);
+    if (!row || !row.isConnected || calm()) { finishTick(t, date); render(); return; }
+    const fold = { key: t.key, engine: null, waiting: null, collapsing: null };
+    completion = fold;
+    let recorded = false;
+    try { recorded = finishTick(t, date); }
+    finally { if (completion === fold && (!recorded || !row.isConnected)) render(); }
+    if (completion !== fold) return;
+    fold.engine = App.state.engine;
+    row.classList.remove('open', 'pending'); row.classList.add('ticking'); row.dataset.state = 'folding';
+    row.querySelector('.tk-tick').setAttribute('aria-checked', 'true');
+    fold.waiting = root.setTimeout(() => {
+      if (completion !== fold) return;
+      row.style.height = row.offsetHeight + 'px'; void row.offsetHeight;
+      row.style.height = '0px'; row.style.opacity = '0';
+      fold.collapsing = root.setTimeout(() => { if (completion === fold) render(); }, 300);
+    }, 480);
+  }
+  function refresh() {
+    // Recording emits a plan update synchronously. Cosmetic refreshes can wait too. A later engine change, such as Undo,
+    // needs to show the new list at once.
+    if (completion && (!completion.engine || completion.engine === App.state.engine)) return;
+    render();
   }
 
   // ── the popup calendar: the one place a day is chosen (when it was done, what to put it off to, which day to look at) ──
@@ -803,10 +819,10 @@
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
     if (p.mode === 'all') { ui.open = null; finishAll(p.keys, k); render(); return; }
-    if (!t) { render(); return; }
+    if (!t || !isOpen(t)) { render(); return; }
     if (p.mode === 'delay') { ui.open = null; delayTo(t, k); render(); return; }
     if (row) row.classList.remove('pending');
-    strike(row, () => finishTick(t, k));
+    strike(t, row, k);
   }
 
   // ── which day or week is on screen ──
@@ -840,6 +856,7 @@
   const span = (a, names) => { const x = d(a), y = d(plus(a, 6)); return `${names[x.getMonth()]} ${x.getDate()} – ${y.getMonth() === x.getMonth() ? '' : names[y.getMonth()] + ' '}${y.getDate()}`; };
 
   function harvestSheet() {
+    if (completion) render();
     const eng = App.state.engine, today = App.today(), chosen = ui.day && ui.day <= today ? ui.day : today;
     const date = h('input', {type:'date',value:chosen,max:today,'aria-label':'Harvest date'});
     const search = h('input', {type:'search', placeholder:'Crop, variety, or bed', 'aria-label':'Find planting'});
@@ -898,8 +915,8 @@
     document.body.append(dialog); list(); dayEntries(); dialog.showModal();
   }
   function render() {
+    cancelCompletion();
     if (!App.state.ready || App.state.view !== 'sow') { dirty = true; return; }
-    if (ui.busy) return;   // a ticked row is folding away: the list is drawn again when it has (strike)
     dirty = false;
     const host = $('swWrap'), keep = host.parentElement.scrollTop, now = App.today(), phone = isPhone(), stock = App.stockNow(), cur = T.monday(now);
     if (!ui.week) { ui.day = now; ui.week = cur; }
@@ -972,14 +989,24 @@
   function onClick(e) {
     const el = e.target.closest('[data-act]');
     if (!el) return;
-    const act = el.dataset.act, row = el.closest('.tk-row'), t = row ? byKey(row.dataset.line) : null, now = App.today();
+    const act = el.dataset.act, row = el.closest('.tk-row'), key = row && row.dataset.line, now = App.today();
+    if (completion && completion.key === key) return;
+    const wasOpen = row && (row.dataset.state === 'open' || row.dataset.state === 'part' || row.dataset.state === 'folding');
+    if (completion && act !== 'fold') render();
+    const t = key ? byKey(key) : null;
+    // Keep the action offered by the row. The previous record may already have closed the work on an old open row.
+    if (key && (!t || isOpen(t) !== wasOpen)) return;
     if (ui.said) { ui.said = null; for (const x of document.querySelectorAll('#swWrap .tk-said')) x.remove(); }   // it answered the press before
-    if (act === 'tick') { if (t) tick(t, row); }
-    else if (act === 'open') { if (t && isOpen(t) && !ui.busy) { ui.open = ui.open === t.key ? null : t.key; render(); } }
-    else if (act === 'delay') { if (t && !ui.busy) openPop('delay', t); }
-    else if (act === 'skip') { if (t && !ui.busy) skipTask(t); }
+    if (act === 'tick') { if (t) tick(t, row.isConnected ? row : rowOf(key)); }
+    else if (act === 'open') { if (t && isOpen(t)) { ui.open = ui.open === t.key ? null : t.key; render(); } }
+    else if (act === 'delay') { if (t && isOpen(t)) openPop('delay', t); }
+    else if (act === 'skip') { if (t && isOpen(t)) skipTask(t); }
     else if (act === 'map') { if (t) showOnMap(t.line.members[0]); }
-    else if (act === 'fold') { const on = !ui.shown[el.dataset.half]; ui.shown[el.dataset.half] = on; el.setAttribute('aria-expanded', String(on)); el.nextElementSibling.classList.toggle('shut', !on); }
+    else if (act === 'fold') {
+      const on = !ui.shown[el.dataset.half]; ui.shown[el.dataset.half] = on;
+      if (completion) render();
+      else { el.setAttribute('aria-expanded', String(on)); el.nextElementSibling.classList.toggle('shut', !on); }
+    }
     else if (act === 'late') toggleLate(el.dataset.half);
     else if (act === 'jump') jumpLate(el.dataset.half);
     else if (act === 'jumpall') jumpAll();
@@ -1007,7 +1034,6 @@
     ui.shown[key] = open;
     if (!open && ui.open && byKey(ui.open) && byKey(ui.open).due < App.today()) ui.open = null;
     lateArrive = open && !calm() ? half : null;
-    ui.busy = false;   // a fold answers at once, even while a ticked row folds away: that tick was recorded in its press (strike)
     render();
     lateArrive = null;
     // folded from its line held at the top while its rows were read, the line comes back into view with today's rows above it
@@ -1024,7 +1050,7 @@
     if (!halves.length) return;
     let drawn = moved;   // the list gone to is drawn even when its Late line was left open: a press that changes the list on screen always shows it
     for (const id of halves) if (!ui.shown[id + ':late']) { ui.shown[id + ':late'] = true; drawn = true; }
-    if (drawn) { lateArrive = null; ui.busy = false; render(); }
+    if (drawn) { lateArrive = null; render(); }
     // of several lists, the Late line that stands highest is the one brought to the top: no list's oldest late rows are then left above the view,
     // under a line held at the top
     const lines = halves.map(id => document.querySelector(`#swWrap .tk-late[data-half="${id}"]`)).filter(Boolean).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top);
@@ -1043,7 +1069,7 @@
   /** A note is kept when the box is left, and Enter leaves it. */
   function onChange(e) {
     const key = e.target && e.target.dataset && e.target.dataset.note, t = key ? byKey(key) : null;
-    if (t) App.noteWork(membersOf(t).map(m => ({ id: m.p.id, kind: m.kind })), e.target.value);
+    if (t && isOpen(t)) App.noteWork(membersOf(t).map(m => ({ id: m.p.id, kind: m.kind })), e.target.value);
   }
   function onKey(e) {
     if (App.state.view !== 'sow') return;
@@ -1061,7 +1087,7 @@
     if (m) { const to = new Date(p.y, p.m + (+m.dataset.month), 1); p.y = to.getFullYear(); p.m = to.getMonth(); drawPop(); return; }
     const cell = e.target.closest('[data-pick]');
     if (cell) { pick(cell.dataset.pick); return; }
-    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(row, () => finishTick(t, App.today())); else render(); return; }
+    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today()); else render(); return; }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
   }
 
@@ -1161,8 +1187,9 @@
     render();
   }
   function init() {
-    App.on('plan', render); App.on('view', onView); App.on('nursery', render);
-    Thumbs.on(() => { if (App.state.view === 'sow') render(); });
+    App.on('plan', refresh); App.on('view', onView); App.on('nursery', refresh);
+    App.on('date', () => { if (completion) render(); });
+    Thumbs.on(() => { if (App.state.view === 'sow') refresh(); });
     if (narrow) { narrow.addEventListener('change', fitPhone); App.on('plan', fitPhone); App.on('view', fitPhone); fitPhone(); }
     const full = $('wkFull'), host = $('swWrap');
     if (full) full.addEventListener('click', leavePhone);
