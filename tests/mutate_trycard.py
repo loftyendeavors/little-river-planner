@@ -66,6 +66,7 @@ PAGE = [
  # Dec 3: the map moves only when the card would hide the space, eased, and back; held to the farm; the card goes as it came
  ("Dec 3: a picked space in plain view is moved to the middle all the same", MP, "const need = (lo, hi, A, B) => { if (away) return", "const need = (lo, hi, A, B) => { if (true) return"),
  ("GPT Zoom Out on #146: a space that fits beside the card only with a smaller gap is left under it", MP, "const p = Math.min(pad, room / 2);", "const p = room < 2 * pad ? -1e6 : pad;"),
+ ("GPT Zoom Out on #146: a clear part narrower than 80 px takes nothing, so a narrow space is left under the card at 720 wide", MP, "if (!m.width || a.r <= a.l || a.b <= a.t) return;", "if (!m.width || a.r - a.l < 80 || a.b - a.t < 80) return;"),
  ("GPT Zoom Out on #146: the key opened with a card open goes under the card", CD, "if (card && App.state.view === 'map') place(); });", "});"),
  ("Dec 3: the map jumps in one frame to clear the card", MP, "      glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 240);", "      glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 0);"),
  ("Dec 3: nothing picked, the map stays where the pick moved it", MP, "if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });", "if (App.state.sel) { backDue = false; revealPick(); } });"),

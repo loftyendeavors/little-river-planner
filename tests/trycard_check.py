@@ -367,34 +367,62 @@ def run(pw):
     check("the photo lies on the page as a sheet: exactly under the photo, zoomed out or zoomed in and moved, the planner's plain paper around it, a soft shadow of 32 px under it at any zoom, no dotted ground",
           sheet["fits"] and moved_sheet["fits"] and sheet["shown"] and sheet["blur"] >= 24 and sheet["dots"] == "none" and sheet["under"], [sheet, moved_sheet])
     js("LRFMap.fit(); return null;"); wait(500)
-    # a space under the map's tools, picked: brought below them and not behind the card (Codex on #146). The space is one in the card's
-    # column where the plan has one, so the move lands it beside the card unless the move is worked out where the space will land
+    # Put a bed under Colour by but wholly above the card. Moving down alone would put it behind the card.
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
-    col = js("const r = card() ? card().getBoundingClientRect() : null; return r ? { l: Math.round(r.left), t: Math.round(r.top) } : null;")
+    col = js("const r = card() ? card().getBoundingClientRect() : null; return r ? { l: r.left, t: r.top } : null;")
     js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
-    TOP = """const m = $('map').getBoundingClientRect(), tops = [document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect()).filter(r => r.height);
-      const hit = id => { const el = document.querySelector(`#map [data-bed="${id}"] .bed-base`); if (!el) return null; const b = el.getBoundingClientRect(); return tops.some(r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) ? b : null; };
-      const list = S.plan.beds.filter(x => x.active !== false && !eng.isPool(x)).map(x => ({ id: x.id, b: hit(x.id) })).filter(x => x.b && x.b.width >= 6 && x.b.height >= 6 && x.b.bottom > m.top + 4);
-      const inCol = list.filter(x => arg != null && x.b.right > arg.l + 4).sort((a, b) => a.b.bottom - b.b.bottom), pick = inCol[0] || list[0];
-      const lens = tops[tops.length - 1], ph = $('mapPhoto').getBoundingClientRect();
-      let free = null; for (let y = m.top + m.height * 0.45; y < m.bottom - 120 && !free; y += 13) for (let x = m.left + 40; x < m.left + m.width * 0.5 && !free; x += 13) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) free = { x: Math.round(x), y: Math.round(y) }; }
-      return { id: pick ? pick.id : null, bb: pick ? Math.round(pick.b.bottom) : null, col: !!inCol.length, px: Math.round((lens.left + lens.right) / 2), py: Math.round(Math.min(m.bottom - 140, lens.bottom + 260)), pt: Math.round(ph.top - m.top), free };"""
-    topped = js(TOP, col)
-    for _ in range(16):
-        if topped["col"]: break
-        page.mouse.move(topped["px"], topped["py"]); page.mouse.wheel(0, -160); wait(250); topped = js(TOP, col)
+    TOP = """const [column, id] = arg, m = $('map').getBoundingClientRect(), lens = $('mapLens').getBoundingClientRect();
+      const photo = $('mapPhoto').getBoundingClientRect(), x = (lens.left + lens.right) / 2;
+      const bed = key => {
+        const shape = LRFMap.element(key)?.querySelector('.bed-base');
+        if (!shape) return null;
+        const r = shape.getBoundingClientRect(), y = Math.min((lens.top + lens.bottom) / 2, column.t - r.height / 2 - 16);
+        const dx = x - (r.left + r.right) / 2, dy = y - (r.top + r.bottom) / 2;
+        const under = lens.left < r.right && lens.right > r.left && lens.top < r.bottom && lens.bottom > r.top;
+        const fits = r.width >= 6 && r.height >= 6 && r.width < 150 && y > lens.top + 3 && x + r.width / 2 > column.l + 4 &&
+          photo.left + dx <= m.left + 2 && photo.right + dx >= m.right - 2 && photo.top + dy <= m.top + 2 && photo.bottom + dy >= m.bottom - 2;
+        return { id: key, dx, dy, fits, under, above: r.bottom < column.t - 12, inColumn: r.right > column.l + 4 };
+      };
+      const beds = column ? (id ? [bed(id)] : LRFMap.spaces().filter(key => !eng.isPool(eng.bedOf(key))).map(bed)) : [];
+      const candidate = id ? beds[0] : beds.filter(b => b && b.fits).sort((a,b) => Math.hypot(a.dx,a.dy) - Math.hypot(b.dx,b.dy))[0];
+      return { candidate: candidate || null, x: (m.left + m.right) / 2, y: (m.top + m.bottom) / 2 };"""
+
+    def bare_map_point(dx=0, dy=0):
+        return js("""const [dx, dy] = arg, m = $('map').getBoundingClientRect();
+          for (let y = m.top + m.height * 0.45; y < m.bottom - 120; y += 13) {
+            for (let x = m.left + 40; x < m.left + m.width * 0.5; x += 13) {
+              if (x + dx < m.left + 12 || x + dx > m.right - 12 || y + dy < m.top + 12 || y + dy > m.bottom - 12) continue;
+              const el = document.elementFromPoint(x, y);
+              if (el?.closest('#map') && !el.closest('#mapBeds > g, .garden-label')) return { x: Math.round(x), y: Math.round(y) };
+            }
+          } return null;""", [dx, dy])
+
+    scene = js(TOP, [col, None])
+    for _ in range(12):
+        if scene["candidate"]: break
+        page.mouse.move(scene["x"], scene["y"]); page.mouse.wheel(0, -160); wait(290); scene = js(TOP, [col, None])
+    topped = scene["candidate"]
+    if topped:
+        for _ in range(12):
+            if abs(topped["dx"]) < 6 and abs(topped["dy"]) < 6: break
+            dx, dy = (max(-300, min(300, topped[k])) for k in ("dx", "dy"))
+            start = bare_map_point(dx, dy)
+            if not start: break
+            x, y = start["x"], start["y"]
+            page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + dx, y + dy, steps=12); page.mouse.up(); wait(350)
+            topped = js(TOP, [col, topped["id"]])["candidate"]
     cleared = None
-    if topped["id"]:
-        # the card set down just below the space, so the space is clear of it where it stands and beside it once moved below the tools
-        drop = max(0, topped["bb"] + 16 - col["t"]) if col and topped["bb"] is not None else 0
-        js(f"const s = document.createElement('style'); s.id = '__lower'; s.textContent = '.lrf-card {{ margin-top: {drop}px !important; }}'; document.head.append(s); return null;")
-        js(f"A.select({{ type: 'bed', id: '{topped['id']}' }}); return null;"); wait(800)
-        cleared = js(f"""const b = document.querySelector('#map [data-bed="{topped['id']}"] .bed-base').getBoundingClientRect(), tops = [document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect()).filter(r => r.height);
-          const c = card() ? card().getBoundingClientRect() : null, m = $('map').getBoundingClientRect(), ph = $('mapPhoto').getBoundingClientRect();
-          return {{ under: tops.some(r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top), behind: !!c && b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top, top: Math.round(b.top), below: Math.round(Math.max(...tops.map(r => r.bottom))), pt: Math.round(ph.top - m.top) }};""")
-        js("document.getElementById('__lower').remove(); A.select(null); return null;"); wait(800)
+    in_place = topped and topped["under"] and topped["above"] and topped["inColumn"]
+    if in_place:
+        zoom_before = js("return LRFMap.zoom();")
+        js("A.select({type: 'bed', id: arg});", topped["id"]); wait(800)
+        cleared = js("""const b = LRFMap.element(arg).querySelector('.bed-base').getBoundingClientRect(), c = card();
+          const overlaps = r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+          return { under: [document.querySelector('.map-tools'), $('mapLens')].some(el => el && overlaps(el.getBoundingClientRect())),
+            behind: c && overlaps(c.getBoundingClientRect()), card: !!c, zoom: LRFMap.zoom() };""", topped["id"])
+        js("A.select(null); return null;"); wait(800)
     check("a space under the map's tools, picked: the map brings it below them, though the farm already fills the map, and not behind the card (Codex on #146)",
-          bool(topped["id"]) and bool(cleared) and not cleared["under"] and not cleared["behind"], [topped, cleared])
+          in_place and cleared and cleared["card"] and not cleared["under"] and not cleared["behind"] and abs(cleared["zoom"] - zoom_before) < 1e-6, [topped, cleared])
     # while a space is picked the map may be held lower by the height of its tools, so that a space under them can come below them:
     # the map zoomed until the photo is taller than it, a space picked, the map dragged down past the photo's top and let go
     js("LRFMap.fit(); return null;"); wait(400)
@@ -405,7 +433,7 @@ def run(pw):
         page.mouse.move(tall["x"], tall["y"]); page.mouse.wheel(0, -200); wait(250)
     if subj["plain"]:
         js(f"A.select({{ type: 'bed', id: '{subj['plain']['id']}' }}); return null;"); wait(800)
-        f = js(TOP, col)["free"]
+        f = bare_map_point()
         if f:
             # with the map's labels selected, as a double-click or a sweep can leave them: the drag still pans, the browser does not take it
             # the whole map selected, so the press is inside the selection wherever it lands (on the photo, or on paper at 3440)

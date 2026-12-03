@@ -668,7 +668,7 @@
       if (!shape || locked || gesture || root.LRFDrag.active() || App.state.view !== 'map') return;
       const m = $('map').getBoundingClientRect(), r = shape.getBoundingClientRect(), pad = 24;
       const x0 = r.left - m.left, x1 = r.right - m.left, y0 = r.top - m.top, y1 = r.bottom - m.top, a = clearArea(x0, x1, y0, y1);
-      if (!m.width || a.r - a.l < 80 || a.b - a.t < 80) return;
+      if (!m.width || a.r <= a.l || a.b <= a.t) return;   // a narrow clear part still takes a space that fits it (GPT Zoom Out on #146: 720 wide)
       const away = x1 < 0 || x0 > m.width || y1 < 0 || y0 > m.height;   // off the map altogether, not merely under the card
       // a space that fits the clear part only with less than the whole gap is still brought clear, with what gap there is (GPT Zoom Out on #146: 720 wide)
       const need = (lo, hi, A, B) => { if (away) return (A + B - lo - hi) / 2; const room = B - A - (hi - lo); if (room < 0) return 0; const p = Math.min(pad, room / 2); return lo < A + p ? A + p - lo : hi > B - p ? B - p - hi : 0; };
