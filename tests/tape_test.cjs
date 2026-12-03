@@ -72,6 +72,10 @@ check('the garden\'s row adds the runs whose gallons are known and counts the re
     { week: 'v', gallons: null, totals: null, beds: [{ id: 'a', gpm: 0.5 }] }], () => 312, 624);
   return L.garden.gallons === 150 && near(L.garden.inches, W.inchesOver(150, 624), 1e-12) && L.garden.notCounted === 1 && L.season.find(x => x.bed === 'b').inches === null && L.garden.n === 0;
 });
+check('the garden\'s row gives no nutrient figure where a counted run\'s amount of it is unknown, and says how many runs\' feed is not known', () => {
+  const L = W.ledger([{ week: 'w', gallons: 100, totals: { n: null, p: 0.2, k: null }, beds: [{ id: 'a', gpm: 0.5 }] }, { week: 'w', gallons: 50, totals: { n: 1, p: 0.1, k: 0 }, beds: [{ id: 'a', gpm: 0.5 }] }], () => 312, 624);
+  return L.garden.n === null && L.garden.k === null && near(L.garden.p, W.perAcre(0.3, 624), 1e-12) && L.garden.feedUnknown === 1 && near(L.garden.inches, W.inchesOver(150, 624), 1e-12) && L.season[0].n === null;
+});
 check('the ledger: a watering with no fertilizer gives none, though its water is unknown', () => {
   const L = W.ledger([{ week: 'w', gallons: null, totals: null, beds: [{ id: 'a', gpm: 0.5 }] }], () => 312, 312);
   return L.season[0].inches === null && L.season[0].n === 0;
@@ -147,6 +151,8 @@ check('a flow says what it was worked with; a run worked with a tape or pressure
   const k34 = W.gardenKit({ setups: { g: { tape: 'fc-12-034' } } }, 'g'), k22 = W.gardenKit({ setups: { g: { tape: 'fc-12-022', psi: 15 } } }, 'g');
   const b34 = W.flowBasis(k34), b22 = W.flowBasis(k22), f = W.storedFlow(W.zoneFlowOn(eng, { beds: ['h0-bed-2'] }, 0.34, D('05-20')), b34);
   const book = { reports: { r1: { ...book0.reports.r1, flow: f } } };
+  const k34p = W.gardenKit({ setups: { g: { tape: 'fc-12-034', psi: 15 } } }, 'g'), k34c = W.gardenKit({ setups: { g: { tape: 'fc-12-034', catchMl: 50 } } }, 'g');
+  if (W.flowStatus(book, garden.id, W.flowBasis(k34p)).other !== 1 || W.flowStatus(book, garden.id, W.flowBasis(k34c)).other !== 1) return false;   // the same tape at another pressure, or after a catch test
   return f.tape === 'fc-12-034' && f.rated === 0.34 && f.factor === 1 && f.basis === 'Estimated' && near(b22.factor, Math.pow(1.5, 0.3), 1e-12)
     && W.flowStatus(book, garden.id, b34).other === 0 && W.flowStatus(book, garden.id, b22).other === 1 && W.flowStatus(book, garden.id, null).other === 1 && near(gal(book, 'r1'), 0.272 * 60, 1e-9);
 });
@@ -216,7 +222,9 @@ check('a count set at no valid time loses to one set at a time; two with none go
   const none = withP(plan, [{ ...mateA, tapeLines: 2, tapeLinesAt: undefined }, { ...mateB, tapeLines: 5, tapeLinesAt: T1 }]);
   const both = withP(plan, [{ ...mateA, tapeLines: 2, tapeLinesAt: 'x' }, { ...mateB, tapeLines: 5, tapeLinesAt: undefined }]);
   const okLate = withP(plan, [{ ...mateA, tapeLines: 2, tapeLinesAt: late }, { ...mateB, tapeLines: 5, tapeLinesAt: T1 }]);
+  const early = withP(plan, [{ ...mateA, tapeLines: 2, tapeLinesAt: undefined }, { ...mateB, tapeLines: 5, tapeLinesAt: 'not a time' }]);   // a bad time is no time, not an early one
   return [bad, none].every(e => W.bedLinesOn(e, e.bedOf('h0-bed-2'), D('05-20')).lines === 5) && W.bedLinesOn(both, both.bedOf('h0-bed-2'), D('05-20')).lines === 2
+    && W.bedLinesOn(early, early.bedOf('h0-bed-2'), D('05-20')).lines === 2
     && W.bedLinesOn(okLate, okLate.bedOf('h0-bed-2'), D('05-20')).lines === 2;
 });
 check('lines are refused outside 1 to 6 and whole numbers', () => { let n = 0; for (const x of [0, 7, 2.5]) try { W.linesOps(eng, eng.planting('h0-a'), x, T2); } catch { n++; } return n === 3; });
