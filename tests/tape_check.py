@@ -35,12 +35,13 @@ TUNNEL = """(() => {
   const A = LRFApp, y = A.planYear(), T1 = y + '-03-01T10:00:00.000Z';
   const g = { id: 'g-h0-tunnel', name: 'Test Tunnel', type: 'tunnel', active: true, order: 99, dtmFactor: 1, frost: true, frostOffset: 21, measuredSize: { v: 1, widthFt: 26, lengthFt: 48 } };
   const gb = { id: 'g-h0-bench', name: 'Test Bench Room', type: 'greenhouse', active: true, order: 100 };
-  const beds = [1, 2, 3, 4].map(n => ({ id: 'h0-bed-' + n, bed: 'T' + n, gardenId: g.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true }));
+  const beds = [1, 2, 3, 4, 5].map(n => ({ id: 'h0-bed-' + n, bed: 'T' + n, gardenId: g.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true }));
   beds.push({ id: 'h0-bench', bed: 'B1', gardenId: gb.id, type: 'bench', w: 3, l: 8, active: true });
   const P = (id, bedId, cropId, date, extra) => ({ id, bedId, cropId, date: y + '-' + date, ...extra });
   const plantings = [P('h0-radish', 'h0-bed-1', 'radish', '04-01', { tapeLines: 3, tapeLinesAt: T1 }), P('h0-pepper', 'h0-bed-1', 'pepper', '06-01', { tapeLines: 4, tapeLinesAt: T1 }),
     P('h0-a', 'h0-bed-2', 'lettuce_head', '06-20', { ft: 20, tapeLines: 2, tapeLinesAt: T1 }), P('h0-b', 'h0-bed-2', 'lettuce_head', '06-20', { ft: 20, startFt: 20 }),
-    P('h0-c', 'h0-bed-3', 'lettuce_head', '06-20', { ft: 20, tapeLines: 5, tapeLinesAt: T1 }), P('h0-micro', 'h0-bench', 'mg_radish', '05-01', {})];
+    P('h0-c', 'h0-bed-3', 'lettuce_head', '06-20', { ft: 20, tapeLines: 5, tapeLinesAt: T1 }), P('h0-micro', 'h0-bench', 'mg_radish', '05-01', {}),
+    P('h0-e', 'h0-bed-5', 'lettuce_head', '06-20', { tapeLines: 6, tapeLinesAt: T1 })];
   return A.commit('A made-up tunnel', [{ kind: 'garden', before: null, after: g }, { kind: 'garden', before: null, after: gb }, ...beds.map(b => ({ kind: 'bed', before: null, after: b })), ...plantings.map(p => ({ before: null, after: p }))], { unchecked: true });
 })()"""
 
@@ -89,6 +90,15 @@ try:
         moved = js("LRFApp.updatePlanting('h0-b', { bedId: 'h0-bed-3', startFt: 20, tapeLines: 6, tapeLinesAt: LRFApp.planYear() + '-03-05T10:00:00.000Z' }, 'Move')")
         check('A planting moved into a bed that is occupied then loses its own count in the same step and follows that bed',
               moved is True and field('h0-b') is None and field('h0-b', 'tapeLinesAt') is None and resolved('h0-b') == 5, [moved, field('h0-b')])
+        js('LRFApp.undo()')
+        traded = js(f"!!LRFApp.place({{ plantingId: 'h0-e' }}, 'h0-bed-2', new Date({year}, 5, 20))")
+        check('A trade: the pair that shared a bed moves together into the empty one and keeps its count; the one it traded with keeps its own',
+              traded and js("LRFApp.lastChange().label").startswith('Trade') and field('h0-a') == 2 and field('h0-a', 'tapeLinesAt') and js("LRFApp.state.plan.plantings.find(p => p.id === 'h0-a').bedId") == 'h0-bed-5'
+              and field('h0-e') == 6 and resolved('h0-b') == 2, [traded, js("LRFApp.lastChange()"), field('h0-a'), field('h0-e')])
+        js('LRFApp.undo()')
+        sent = js("LRFApp.sendToWait('h0-c')")
+        waiting = js("((LRFApp.state.plan.lrfNext || {}).waiting || []).find(w => w.id === 'h0-c') || null")
+        check('A planting sent to wait drops its count and when it was set', bool(sent) and bool(waiting) and 'tapeLines' not in waiting and 'tapeLinesAt' not in waiting, waiting)
         js('LRFApp.undo()')
         alone = js("LRFApp.updatePlanting('h0-a', { bedId: 'h0-bed-4' }, 'Move')")
         check('Moved into an empty bed it keeps its own count', alone is True and field('h0-a') == 2 and resolved('h0-a') == 2)
@@ -156,8 +166,8 @@ try:
         past = [x.inner_text() for x in page.locator('dialog[open] [data-hook=wf-setup-preview] [data-hook=wf-reflow]').all()]
         check('Choosing a tape first shows each zone\'s flow in use now (0.640) and with the tape today (0.544)',
               'Now 0.64 gpm' in preview.inner_text() and '0.544 gpm' in preview.inner_text() and js("!LRFApp.state.plan.lrfNext.waterFeed.setups"), preview.inner_text())
-        check('…and its past runs\' gallons before and after (one run, 38.4 → 32.64 gal; the metered run not counted)',
-              len(past) == 1 and '1 past run' in past[0] and '38.4 gal' in past[0] and '32.64 gal' in past[0], past)
+        check('…and its past runs\' gallons before and after (two runs, the metered one keeping its 50 gal: 88.4 → 82.64 gal)',
+              len(past) == 1 and '2 past runs' in past[0] and '88.4 gal' in past[0] and '82.64 gal' in past[0], past)
         page.locator('[data-hook=wf-kit-tape]').select_option('fc-12-022')
         check('A zone under the regulator\'s floor is said, and the tape can still be taken',
               page.locator('[data-hook=wf-setup-warning]').count() >= 1 and 'under the regulator' in page.locator('[data-hook=wf-setup-warning]').first.inner_text())
@@ -170,14 +180,26 @@ try:
         text = page.locator('dialog[open]').inner_text()
         check('Taken in one step, the garden holds its tape, its zone flows from the planted beds (0.35 gpm) and its past run stores its flow (21.12 gal)',
               bool(setup) and setup['tape'] == 'fc-12-022' and '0.35 gal/min today, from the planted beds' in text and '21.12 gal' in text
-              and bool(stored) and abs(stored['gpm'] - 0.352) < 1e-9 and js('LRFApp.state.undo.length') == steps + 1
-              and not js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-metered'].flow"), [setup, stored, text[:600]])
+              and bool(stored) and abs(stored['gpm'] - 0.352) < 1e-9 and stored.get('tape') == 'fc-12-022' and stored.get('rated') == 0.22 and stored.get('factor') == 1
+              and js('LRFApp.state.undo.length') == steps + 1, [setup, stored, text[:600]])
         check('The garden\'s setup says the zone is under the regulator\'s floor', page.locator('dialog[open] [data-hook=wf-setup-warning]').count() == 1)
+        metered = js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-metered'].flow || null")
+        check('A metered run gets its shares by bed when the tape is taken, and keeps its meter\'s gallons',
+              bool(metered) and abs(metered['beds']['h0-bed-1'] - 0.352) < 1e-9 and '50 gal' in text, metered)
         rows = [r.inner_text() for r in page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-ledger-row]').all()]
-        check('The ledger by bed: bed T1 had 0.11 in over its share of the floor; the garden\'s row is its beds\' sum (0.03 in over the floor)',
-              any(r.startswith('Bed T1') and '0.11' in r for r in rows) and any(r.startswith('Garden') and '0.03' in r for r in rows), rows)
+        check('The ledger by bed: bed T1 had 0.46 in over its share of the floor (21.12 gal estimated and 50 gal metered); the garden\'s row 0.09 in over the floor',
+              any(r.startswith('Bed T1') and '0.46' in r for r in rows) and any(r.startswith('Garden') and '0.09' in r for r in rows), rows)
         # a change to the plan leaves the stored run; the garden's own action works it again, shown first
         js("LRFApp.updatePlanting('h0-pepper', { tapeLines: 2, tapeLinesAt: LRFApp.planYear() + '-07-01T10:00:00.000Z' }, 'Lines')")
+        js(f"""(() => {{ const b = LRFApp.state.plan.lrfNext.waterFeed, r = b.reports['h0-run'];
+          const odd = {{ ...r, id: 'h0-run-old', job: JSON.stringify(['h0-zone', '{year}-07-13T12:00:00.000Z']), at: '{year}-07-13T12:00:00.000Z', flow: {{ ...r.flow, tape: 'fc-12-045', rated: 0.45 }} }};
+          return LRFApp.saveWaterFeed({{ ...b, reports: {{ ...b.reports, [odd.id]: odd }} }}, 'A run recorded on another device on the old tape'); }})()""")
+        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        js(opened)
+        said = page.locator('dialog[open] [data-hook=wf-flow-status]')
+        check('The garden\'s Setup says how many past runs were worked with a tape or pressure that is not its own now, and changes nothing',
+              said.count() >= 1 and '1 past run worked with a tape or pressure that is not this garden’s now' in said.first.inner_text()
+              and js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-old'].flow.tape") == 'fc-12-045', said.count() and said.first.inner_text())
         check('Changing a planting\'s lines later leaves the stored run as it was',
               abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.352) < 1e-9)
         js("LRFWaterView.gardenCard('g-h0-tunnel')")
@@ -185,11 +207,13 @@ try:
         page.locator('dialog[open] [data-hook=wf-reflow-open]').click()
         again = [x.inner_text() for x in page.locator('dialog[open] [data-hook=wf-reflow]').all()]
         check('"Work past waterings again" shows before and after and changes nothing until it is confirmed',
-              len(again) == 1 and '21.12 gal' in again[0] and '10.56 gal' in again[0]
+              len(again) == 1 and '3 past runs' in again[0] and '92.24 gal' in again[0] and '71.12 gal' in again[0]
               and abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.352) < 1e-9, again)
         page.locator('dialog[open] [data-hook=wf-submit]').click()
         page.wait_for_timeout(100)
-        check('Confirmed, the run is worked again from the plantings as they now stand', abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.176) < 1e-9)
+        check('Confirmed, the runs are worked again from the plantings as they now stand, with the garden\'s tape: nothing is left to say',
+              abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.176) < 1e-9 and js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-old'].flow.tape") == 'fc-12-022'
+              and page.locator('dialog[open] [data-hook=wf-flow-status]').count() == 0)
         page.keyboard.press('Escape')
         # recording a watering: the flow on the run's own day, stored on it
         js("LRFApp.setView('water'); LRFWaterView.gardenCard('g-h0-tunnel')")

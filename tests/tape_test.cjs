@@ -65,7 +65,12 @@ check('a run whose stored flow is unknown has unknown gallons and says why; its 
 check('a metered run stands on its meter, whatever flow it carries', () => W.water(one(runOf({ meter: 50, flow: { gpm: 1, beds: {} } }))).gallons === 50);
 check('the ledger never hands a run\'s water to the beds that are known while one of its beds is not', () => {
   const L = W.ledger([{ week: 'w', gallons: 100, totals: { n: 1, p: 1, k: 1 }, beds: [{ id: 'a', gpm: 0.5 }, { id: 'b', gpm: null }] }], () => 312, 624);
-  return L.season.length === 2 && L.season.every(x => x.gallons === null && x.inches === null && x.n === null) && L.garden.inches === null;
+  return L.season.length === 2 && L.season.every(x => x.gallons === null && x.inches === null && x.n === null) && near(L.garden.inches, W.inchesOver(100, 624), 1e-12) && L.garden.notCounted === 0;
+});
+check('the garden\'s row adds the runs whose gallons are known and counts the rest; a bed\'s row stays unknown where its share is', () => {
+  const L = W.ledger([{ week: 'w', gallons: 100, totals: null, beds: [{ id: 'a', gpm: 0.5 }, { id: 'b', gpm: null }] }, { week: 'w', gallons: 50, totals: null, beds: [{ id: 'a', gpm: 0.5 }] },
+    { week: 'v', gallons: null, totals: null, beds: [{ id: 'a', gpm: 0.5 }] }], () => 312, 624);
+  return L.garden.gallons === 150 && near(L.garden.inches, W.inchesOver(150, 624), 1e-12) && L.garden.notCounted === 1 && L.season.find(x => x.bed === 'b').inches === null && L.garden.n === 0;
 });
 check('the ledger: a watering with no fertilizer gives none, though its water is unknown', () => {
   const L = W.ledger([{ week: 'w', gallons: null, totals: null, beds: [{ id: 'a', gpm: 0.5 }] }], () => 312, 312);
@@ -131,12 +136,39 @@ check('a stored run keeps its gallons when a crop\'s usual count, a planting\'s 
   const changed = [withP(plan, [{ ...mateA, tapeLines: 6, tapeLinesAt: T2, date: `${year}-05-03` }]), withP(plan, [], { drop: ['h0-a'] }), withP(plan, [], { crops: usual(core.crops, 'lettuce_head', 6) })];
   return near(before, 0.272 * 60, 1e-9) && changed.every(() => gal(book0, 'r1') === before);
 });
-check('working past waterings again is one change, said before and after; metered runs and runs saved with no rate stay', () => {
+check('working past waterings again is one change, said before and after; a metered run gets its shares by bed and keeps its meter\'s gallons; a run saved with no rate stays', () => {
   const e2 = withP(plan, [{ ...mateA, tapeLines: 4, tapeLinesAt: T2 }]);
   const re = W.reflowRuns(book0, garden.id, r => W.storedFlow(W.zoneFlowOn(e2, { beds: r.beds }, tape.gpm, E.s2d(r.at.slice(0, 10)))));
   const z = re.zones[0];
-  return re.zones.length === 1 && z.runs === 1 && near(z.before, 0.272 * 60, 1e-9) && near(z.after, 0.544 * 60, 1e-9) && near(gal(re.book, 'r1'), 0.544 * 60, 1e-9)
-    && re.book.reports.r2 === book0.reports.r2 && re.book.reports.r3 === book0.reports.r3 && book0.reports.r1.flow.gpm === 0.272;
+  return re.zones.length === 1 && z.runs === 2 && near(z.before, 0.272 * 60 + 30, 1e-9) && near(z.after, 0.544 * 60 + 30, 1e-9) && near(gal(re.book, 'r1'), 0.544 * 60, 1e-9)
+    && gal(re.book, 'r2') === 30 && re.book.reports.r2.flow.beds['h0-bed-2'] === 0.544 && re.book.reports.r3 === book0.reports.r3 && book0.reports.r1.flow.gpm === 0.272;
+});
+check('a flow says what it was worked with; a run worked with a tape or pressure not the garden\'s now is counted, and reading changes nothing', () => {
+  const k34 = W.gardenKit({ setups: { g: { tape: 'fc-12-034' } } }, 'g'), k22 = W.gardenKit({ setups: { g: { tape: 'fc-12-022', psi: 15 } } }, 'g');
+  const b34 = W.flowBasis(k34), b22 = W.flowBasis(k22), f = W.storedFlow(W.zoneFlowOn(eng, { beds: ['h0-bed-2'] }, 0.34, D('05-20')), b34);
+  const book = { reports: { r1: { ...book0.reports.r1, flow: f } } };
+  return f.tape === 'fc-12-034' && f.rated === 0.34 && f.factor === 1 && f.basis === 'Estimated' && near(b22.factor, Math.pow(1.5, 0.3), 1e-12)
+    && W.flowStatus(book, garden.id, b34).other === 0 && W.flowStatus(book, garden.id, b22).other === 1 && W.flowStatus(book, garden.id, null).other === 1 && near(gal(book, 'r1'), 0.272 * 60, 1e-9);
+});
+check('joined: a run recorded on the old tape while the other device changed the tape is counted as worked with another tape', () => {
+  const pa = { gardens: [], beds: [], plantings: [] }, file = b => JSON.stringify({ ...pa, lrfNextKeep: { v: 1, keep: { waterFeed: b } } });
+  const b34 = W.flowBasis(W.gardenKit({ setups: { g: { tape: 'fc-12-034' } } }, 'g')), b22 = W.flowBasis(W.gardenKit({ setups: { g: { tape: 'fc-12-022' } } }, 'g'));
+  const flow = b => W.storedFlow(W.zoneFlowOn(eng, { beds: ['h0-bed-2'] }, b.rated, D('05-20')), b);
+  const s0 = { setups: { [garden.id]: { gardenId: garden.id, tape: 'fc-12-034' } }, reports: { r1: { ...book0.reports.r1, flow: flow(b34) } } };
+  const a = { ...s0, reports: { ...s0.reports, r5: { ...book0.reports.r1, id: 'r5', job: 'j5', at: `${year}-05-21T12:00:00.000Z`, flow: flow(b34) } } };
+  const b = { ...s0, setups: { [garden.id]: { gardenId: garden.id, tape: 'fc-12-022' } }, reports: { r1: { ...s0.reports.r1, flow: flow(b22) } } };
+  const out = M.joinTexts(file(s0), file(a), file(b)).plan.lrfNextKeep.keep.waterFeed;
+  return out.setups[garden.id].tape === 'fc-12-022' && W.flowStatus(out, garden.id, b22).other === 1 && out.reports.r5.flow.tape === 'fc-12-034';
+});
+check('a run with no flow that a tape could share is counted; one saved with no rate and no meter is not', () => {
+  const st = W.flowStatus(book0, garden.id, W.flowBasis(W.gardenKit({ setups: { g: { tape: 'fc-12-034' } } }, 'g')));
+  return st.none === 1 && st.other === 1;   // r2, metered with no flow; r1's flow says nothing of what it was worked with; r3 has no rate and no meter
+});
+check('clearing a tape and choosing one again keeps a run\'s estimate: an estimated run with no typed rate is worked again', () => {
+  const est = { ...book0.reports.r1, id: 'r6', job: 'j6', rate: null };   // estimated from a flow, with no typed rate
+  const cleared = W.reflowRuns({ reports: { r6: est } }, garden.id, () => null).book;
+  const again = W.reflowRuns(cleared, garden.id, r => W.storedFlow(W.zoneFlowOn(eng, { beds: r.beds }, 0.34, E.s2d(r.at.slice(0, 10)))));
+  return !cleared.reports.r6.flow && cleared.reports.r6.estimated === true && gal(cleared, 'r6') === null && again.zones.length === 1 && again.zones[0].unknownBefore === 1 && near(again.zones[0].after, 0.272 * 60, 1e-9);
 });
 check('clearing a garden\'s tape takes the stored flow off its runs: back to their typed rate', () => {
   const re = W.reflowRuns(book0, garden.id, () => null);
@@ -177,6 +209,15 @@ check('a failed planting\'s count stands for the days it was in, and sets nothin
   const e2 = withP(plan, [{ ...mateB, tapeLines: 6, tapeLinesAt: T2, failed: { on: failedOn, at: T2 } }]);
   return W.bedLinesOn(e2, e2.bedOf('h0-bed-2'), D('05-20')).lines === 6 && W.bedLinesOn(e2, e2.bedOf('h0-bed-2'), D('06-01')).lines === 2
     && W.linesOf(e2, e2.planting('h0-a'), D('06-01')).lines === 2;
+});
+check('a count set at no valid time loses to one set at a time; two with none go by the id rule', () => {
+  const late = `${year}-03-09T10:00:00.000Z`;
+  const bad = withP(plan, [{ ...mateA, tapeLines: 2, tapeLinesAt: 'not a time' }, { ...mateB, tapeLines: 5, tapeLinesAt: T1 }]);
+  const none = withP(plan, [{ ...mateA, tapeLines: 2, tapeLinesAt: undefined }, { ...mateB, tapeLines: 5, tapeLinesAt: T1 }]);
+  const both = withP(plan, [{ ...mateA, tapeLines: 2, tapeLinesAt: 'x' }, { ...mateB, tapeLines: 5, tapeLinesAt: undefined }]);
+  const okLate = withP(plan, [{ ...mateA, tapeLines: 2, tapeLinesAt: late }, { ...mateB, tapeLines: 5, tapeLinesAt: T1 }]);
+  return [bad, none].every(e => W.bedLinesOn(e, e.bedOf('h0-bed-2'), D('05-20')).lines === 5) && W.bedLinesOn(both, both.bedOf('h0-bed-2'), D('05-20')).lines === 2
+    && W.bedLinesOn(okLate, okLate.bedOf('h0-bed-2'), D('05-20')).lines === 2;
 });
 check('lines are refused outside 1 to 6 and whole numbers', () => { let n = 0; for (const x of [0, 7, 2.5]) try { W.linesOps(eng, eng.planting('h0-a'), x, T2); } catch { n++; } return n === 3; });
 check('a bed\'s lines on a day where something is in the ground but no count is known are unknown, and its zone\'s flow with them', () => {
