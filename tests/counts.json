@@ -261,7 +261,7 @@
 
   "forecast": 61,
 
-  "hand": 17,
+  "hand": 21,
 
   "messages": 56,
 
@@ -562,7 +562,9 @@
 
   "forecast-site": 61,
 
-  "hand-site": 17,
+  "hand-site": 21,
+
+  "hand-site @1080": 21,
 
   "harvest-site": 44,
 

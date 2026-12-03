@@ -2,7 +2,7 @@
 has planted it, Shift-click keeps it, and the map names it with Done while it is carried. Each is put into a copy of the app folder,
 and a line of hand_check.py that passed with no fault in it must fail.
 usage: python3 -I mutate_hand.py <app> <scratch> <tests-dir> [page | list] [words…]     env FROM=, TO= to run a part
-page: against hand_check.py (about half a minute a fault).
+page: against hand_check.py (about half a minute a fault). Run it with WIDTH=1080: the card lies over the map only below 1200.
 list: how many faults there are, and nothing else.
 """
 import json, os, shutil, signal, subprocess, sys, time
@@ -37,9 +37,10 @@ PAGE = [
  ("nothing is ever put down after it is planted", AP, "if (putDown && state.armed && !payload.plantingId && !payload.waitingId) arm(null);", "if (false) arm(null);"),
  ("the map does not name the carried crop", PN, "    for (const kind of ['armed', 'view', 'mixing', 'plan']) App.on(kind, drawHand);\n", ""),
  ("the pill has no Done", PN, "      h('button.btn.primary', { type: 'button', dataset: { hook: 'hand-done' }", "      h('button.btn.primary', { type: 'button', hidden: true, dataset: { hook: 'hand-done' }"),
- ("Done on the map puts nothing down", PN, "onclick: () => App.arm(null) }, 'Done'));\n  }", "onclick: () => {} }, 'Done'));\n  }"),
+ ("Done on the map puts nothing down", PN, "onclick: () => App.arm(null) }, 'Done'));\n    placePills();", "onclick: () => {} }, 'Done'));\n    placePills();"),
  ("the pills stand over the map's foot, as before", CSS, ".mix-pill, .hand-pill { bottom: 80px; }\n.hand-pill.over { bottom: 130px; }\n", ".mix-pill { bottom: 14px; }\n"),
  ("the Planting pill sits on the mixing pill when both stand", CSS, ".hand-pill.over { bottom: 130px; }\n", ""),
+ ("the pills ignore a card over the map, which lies over Done (at 1080 or under, or the card under 1200)", PN, "    if (!view || !pills.length) return;\n    const v = view", "    if (!view || !pills.length || true) return;\n    const v = view"),
  ("the pointer is no cross while a crop is carried", CSS, "body.armed #map, body.armed #map * { cursor: crosshair; }", "body.armed #map * { cursor: crosshair; }"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

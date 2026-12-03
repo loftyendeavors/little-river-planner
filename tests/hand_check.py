@@ -3,14 +3,14 @@ it was not clear how to get back to picking a bed). A real mouse throughout: a c
 map with Done, and the pointer is a cross; a drag of it onto a free bed plants it and nothing stays carried, so the next click on
 a bed picks the bed and plants nothing; a click on a bed plants once and puts it down; a Shift-click plants and keeps it carried;
 Done on the map puts it down; on a bed that is held, the same once the share question is answered.
-usage: python3 -I hand_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
+usage: python3 -I hand_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1080, HEIGHT=550, CARD=1 (the card ticked on), STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
-WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
+WIDTH = int(os.environ.get("WIDTH", "1280")); HEIGHT = int(os.environ.get("HEIGHT", "900")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(target)))
@@ -33,7 +33,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, $ = id => document.getElem
        "  body: document.body.classList.contains('armed'), row: !!document.querySelector('#libList .lib-row.armed'), pill: pill(), cursor: getComputedStyle($('map')).cursor });")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900})
+    ctx = browser.new_context(viewport={"width": WIDTH, "height": HEIGHT})
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
@@ -45,6 +45,7 @@ with sync_playwright() as pw:
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     wait = lambda ms=300: page.wait_for_timeout(ms)
     shot = lambda name: page.screenshot(path=str(shots / f"{name}-{WIDTH}.png"))
+    if os.environ.get("CARD") == "1": js("LRFCard.turn(true); return null;"); wait(300)   # the card in place of the details panel ("Try the card")
     js("A.setView('map'); return null;"); wait(500)
 
     # ── a subject: a crop in the library and three soil beds of one garden that are wholly free for it on one day ──
@@ -130,10 +131,17 @@ with sync_playwright() as pw:
     kept = js("const now = state(), p = now.sel && now.sel.type === 'planting' ? eng.planting(now.sel.id) : null; return { ...now, bed: p ? p.bedId : null };")
     check("a Shift-click plants it and keeps it carried, still named on the map", kept["n"] == once["n"] + 1 and kept["bed"] == sub["beds"][2] and kept["armed"] and kept["armed"]["cropId"] == sub["cropId"] and kept["pill"]["shown"], kept)
     if not kept["armed"]: press_row()   # under a fault the Shift-click put it down: carried again, so that Done is still tried
-    shown = js("return pill();")
-    if shown["done"]: page.locator('[data-hook="hand-done"]').click(); wait(400)
+    wait(400)   # the new planting's card (or the details panel) has slid in by now
+    shown = js("""const p = pill(), b = hook('hand-done'); if (!p.done) return { ...p, clear: false };
+      const r = b.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2), at = document.elementFromPoint(x, y);
+      return { ...p, x, y, clear: !!at && (at === b || b.contains(at)), on: at ? (at.closest('[data-hook]') || at).getAttribute('data-hook') || at.tagName : null };""")
+    check("with the new planting's card open, nothing lies over Done: its centre is the button", shown["clear"], shown)
+    if shown["done"]: page.mouse.click(shown["x"], shown["y"]); wait(400)   # where a hand would press, whatever lies there
     down = js("return state();")
     check("Done on the map puts it down: nothing carried, the pill gone, nothing planted", shown["done"] and down["armed"] is None and not down["pill"]["shown"] and not down["row"] and down["n"] == kept["n"], [shown, down])
+    click_bed(sub["beds"][0])
+    after = js("return state();")
+    check("after Done, a click on a bed plants nothing", after["n"] == down["n"] and after["armed"] is None, [down["n"], after])
 
     # ── a bed that is held asks first; once a way is chosen it is planted, and put down the same as on free ground (Codex on #151) ──
     def share(bed_id, shift=False):
@@ -154,6 +162,15 @@ with sync_playwright() as pw:
     check("on a held bed a Shift-click, once a way is chosen, plants it and keeps it carried", bool(way) and kept2["n"] == was["n"] + 1 and kept2["bed"] == sub["beds"][1] and kept2["armed"] and kept2["pill"]["shown"], [asked, kept2])
     pills = pill_bounds()
     check("with both pills shown, Planting clears Mixing and Mixing clears the Map footer", above(pills, "hand", "mix") and above(pills, "mix", "footer"), pills)
+    wait(400)
+    centre = """const b = arg === 'hand' ? hook('hand-done') : $('mixDone'); if (!b || !drawn(b)) return { clear: false };
+      const r = b.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2), at = document.elementFromPoint(x, y);
+      return { x, y, clear: !!at && (at === b || b.contains(at)), on: at ? (at.closest('[data-hook]') || at).getAttribute('data-hook') || at.tagName : null };"""
+    two = {"hand": js(centre, "hand"), "mix": js(centre, "mix")}
+    check("with both pills shown and the card open, nothing lies over either Done", two["hand"]["clear"] and two["mix"]["clear"], two)
+    if two["mix"].get("x") is not None: page.mouse.click(two["mix"]["x"], two["mix"]["y"]); wait(400)
+    mixed = js("return { mixing: !!A.mixing(), armed: !!S.armed };")
+    check("the mixing pill's Done, pressed at its centre, ends the mixing and leaves the crop carried", not mixed["mixing"] and mixed["armed"], mixed)
     js("A.arm(null); A.endMixing(); return null;"); wait(300)
 
     # ── Undo takes all of it back, one step each ──
