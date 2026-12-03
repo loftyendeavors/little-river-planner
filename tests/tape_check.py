@@ -101,7 +101,7 @@ try:
         page.clock.set_fixed_time(f'{year}-07-15T14:00:00Z')
         js("LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-a' })")
         page.wait_for_timeout(200)
-        card = page.locator('[data-hook=card-lines]')
+        card = page.locator('[data-hook=card] [data-hook=card-lines]')
         check('On a planting\'s card its lines stand always shown, outside any folded row',
               card.count() == 1 and card.is_visible() and card.evaluate("el => !el.closest('[data-hook=card-row]')"))
         card.locator('button[data-lines="4"]').click()
@@ -109,27 +109,31 @@ try:
         js('LRFApp.undo()')
         js(f"LRFApp.setDate(new Date({year}, 6, 15)); LRFApp.select({{ type: 'bed', id: 'h0-bed-1' }})")
         page.wait_for_timeout(200)
-        wide = page.locator('[data-hook=card-lines]')
+        wide = page.locator('[data-hook=card] [data-hook=card-lines]')
         check('A bed\'s card at a desk\'s width (its season) has the lines of the planting in the ground then',
               wide.count() == 1 and wide.locator('button[aria-pressed=true]').inner_text() == '4', wide.count())
         page.set_viewport_size({'width': 600, 'height': 900})
-        js("LRFApp.select(null); LRFApp.select({ type: 'bed', id: 'h0-bed-1' })")
+        js("LRFSowView.leavePhone(); LRFApp.setView('map'); LRFApp.select(null); LRFApp.select({ type: 'bed', id: 'h0-bed-1' })")   # "Full planner" in a narrow window
         page.wait_for_timeout(300)
-        narrow = page.locator('[data-hook=card-lines]')
-        check('A bed\'s card at a phone\'s width has them too', narrow.count() == 1 and narrow.locator('button[aria-pressed=true]').inner_text() == '4', narrow.count())
+        narrow = page.locator('[data-hook=card] [data-hook=card-lines]')
+        check('A bed\'s card in a narrow window (Full planner) has them too', narrow.count() == 1 and narrow.locator('button[aria-pressed=true]').inner_text() == '4', narrow.count())
         page.set_viewport_size({'width': 1480, 'height': 900})
         js('LRFApp.select(null)')
 
         # ── the crop's usual count on Seeds ──
         js("LRFApp.setView('seeds'); LRFSeeds.openCrop(LRFApp.state.engine.crop('radish'))")
+        page.wait_for_timeout(200)
         crop = page.locator('[data-hook=seeds-crop-lines]')
-        hint = crop.evaluate("el => el.closest('label').innerText") if crop.count() else ''
-        crop.fill('5')
-        crop.evaluate("el => el.form.requestSubmit()")
-        page.wait_for_function("(LRFApp.state.plan.crops || []).some(c => c.id === 'radish' && c.tapeLines === 5)", timeout=5000)
-        check('The crop\'s usual count is set on Seeds, and its hint says which plantings follow it',
-              js("(LRFApp.state.plan.crops || []).find(c => c.id === 'radish').tapeLines") == 5 and 'no planting in the bed has lines set' in hint, hint)
-        js('LRFApp.undo()')
+        hint, saved = '', None
+        if crop.count():
+            hint = crop.evaluate("el => el.closest('label').innerText")
+            crop.fill('5')
+            crop.evaluate("el => el.form.requestSubmit()")
+            page.wait_for_timeout(500)
+            saved = js("((LRFApp.state.plan.crops || []).find(c => c.id === 'radish') || {}).tapeLines ?? null")
+        check('The crop\'s usual count is set on Seeds, and its hint says which plantings follow it', saved == 5 and 'no planting in the bed has lines set' in hint, [saved, hint])
+        if saved == 5:
+            js('LRFApp.undo()')
         page.keyboard.press('Escape')
 
         # ── the Water page ──
