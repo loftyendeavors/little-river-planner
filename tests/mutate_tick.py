@@ -39,6 +39,7 @@ TICK = [
 RAPID = [
  ("the second press is lost while a different row folds", SV, REPEAT, "    if (completion) return;"),
  ("repeating the same press takes the work back", SV, REPEAT, "    if (completion && completion.key === key) { takeBack(byKey(key)); return; }"),
+ ("a stale open row reverses the work already recorded", SV, "    if (key && (!t || isOpen(t) !== wasOpen)) return;", "    if (key && !t) return;"),
  ("a superseded timer starts a collapse", SV, "      if (completion !== fold) return;\n", ""),
  ("a superseded collapse redraws the list", SV, END, END.replace("if (completion === fold) ", "")),
  ("Undo waits for the recorded row's fold", SV, HOLD, "    if (completion) return;"),

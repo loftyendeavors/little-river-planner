@@ -163,6 +163,34 @@ def run(page, url, backup, shots, width, check):
     undo()
     check('the earlier completion is still separately undoable, including its stock', read() == before and undo_depth() == depth)
 
+    # Include the second work item in the first press's real recording call. This leaves its old open row
+    # attached during the first fold while the plan already holds both actuals and their counted seed use.
+    page.evaluate("""task => {
+      const record = LRFApp.recordWork;
+      LRFApp.recordWork = (items, input) => {
+        LRFApp.recordWork = record;
+        return record([...items, {id:task.id, kind:task.kind}], input);
+      };
+    }""", b)
+    press(tick(a))
+    stale = tick(b)
+    stale_on_screen = stale.count() == 1 and row(a, 'folding').count() == 1
+    check('the updated plan has both records while the old open row is still on screen',
+          stale_on_screen and read() == done and undo_depth() == depth + 1, read())
+    delivered = stale.evaluate("""button => {
+      const host = document.getElementById('swWrap');
+      let reached = false;
+      const observe = event => { reached = event.target === button; };
+      host.addEventListener('click', observe, {once:true});
+      button.click();
+      host.removeEventListener('click', observe);
+      return reached;
+    }""", timeout=1500) if stale_on_screen else False
+    check('a stale open row press reaches Tasks and leaves both records, stock and Undo intact',
+          delivered and read() == done and undo_depth() == depth + 1, read())
+    for _ in range(undo_depth() - depth):
+        undo()
+
     press(tick(a))
     other = page.locator(f'[data-hook="tasks-day"]:not([data-day="{today}"])').first
     other_day = other.get_attribute('data-day')
@@ -217,10 +245,7 @@ def run(page, url, backup, shots, width, check):
         undo()
 
     page.emulate_media(reduced_motion='reduce')
-    old_tick = tick(a).element_handle(timeout=1500)
     press(tick(a))
-    old_tick.evaluate('el => el.click()')
-    check('repeating the same press with reduced motion leaves a single record', read() == one_done and undo_depth() == depth + 1)
     page.clock.run_for(300)
     press(tick(b))
     check('reduced motion records exactly the same work and seed without a fold', read() == done and row(a, 'folding').count() == row(b, 'folding').count() == 0)
