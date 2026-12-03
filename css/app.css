@@ -1302,6 +1302,7 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-said i { display: inline-block; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--bad); vertical-align: 1px; }
 .tk-said b { font-weight: 600; color: var(--bad); }
 .tk-row { position: relative; overflow: hidden; transition: height var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease), background var(--speed-move) var(--ease); }
+.tk-row.paused { transition: none; }
 .tk-row + .tk-row::before { content: ''; position: absolute; left: 112px; right: 0; top: 0; height: 1px; background: var(--tk-hair); }
 .tk-main { display: grid; grid-template-columns: 30px 42px minmax(0, 1fr) auto; gap: var(--space-12); align-items: start; padding: var(--space-12) var(--space-16); min-height: 58px; }
 .tk-row:not(.done):not(.open):not(.pending) .tk-main:hover { background: color-mix(in srgb, var(--ink) 2.5%, transparent); }
@@ -2290,7 +2291,34 @@ body.phone .tr-scroll { overflow: visible; }
 body.phone .first-run { padding: var(--space-8) var(--space-12); font-size: var(--type-13); }
 body.phone .first-run-actions { flex-wrap: wrap; }
 body.phone .dialog { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--space-16); }
-body.phone .toast { top: auto; bottom: 150px; max-width: calc(100vw - 16px); width: max-content; }
+body.phone .toast { --toast-bottom: 150px; top: auto; bottom: var(--toast-bottom); max-width: calc(100vw - 16px); width: max-content; }
+
+/* The Tasks confirmation leaves room for the checkbox column and its touch targets. */
+body.phone[data-view="sow"] .toast {
+  left: auto;
+  right: var(--space-8);
+  max-width: calc(100vw - var(--space-8) - var(--space-32) - var(--control-phone));
+  max-height: calc(100dvh - var(--toast-bottom) - var(--space-8));
+  transform: translateY(-14px);
+}
+body.phone[data-view="sow"] .toast.show { transform: translateY(0); }
+body.phone[data-view="sow"] .toast > span {
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(100dvh - var(--toast-bottom) - var(--space-24));
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+body.phone[data-view="sow"] .toast-action { min-height: var(--control-phone); white-space: normal; overflow-wrap: anywhere; }
+/* Two actions share a row under the message, leaving the full width for its text. */
+body.phone[data-view="sow"] .toast:has(.toast-action + .toast-action) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: stretch;
+  row-gap: var(--space-8);
+}
+body.phone[data-view="sow"] .toast:has(.toast-action + .toast-action) > span { grid-column: 1 / -1; }
 
 /* a planting's jobs, ticked where the planting is */
 .schedule li { align-items: baseline; gap: var(--space-8); }
