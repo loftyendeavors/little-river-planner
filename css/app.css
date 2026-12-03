@@ -173,8 +173,11 @@ body.armed .lib-foot { background: var(--flag-soft); }
 /* with the farm photo, the map is the planner's plain paper and the photo lies on it as a sheet: a crisp edge with a soft shadow
    under it (his word, Dec 3, over a blurred edge and a tone matched to the photo). Where the photo is larger than the map it covers
    it edge to edge, and only a wide screen, the map zoomed all the way out or a drag past the edge shows the paper (js/map.js, bounded) */
-#map.on-photo { background: var(--paper); }
-.map-sheet { fill: var(--paper); filter: drop-shadow(0 2px 4px rgba(19, 36, 28, 0.16)) drop-shadow(0 12px 32px rgba(19, 36, 28, 0.22)); pointer-events: none; }
+#map.on-photo { background: transparent; }
+#map { position: relative; }
+/* the sheet: a box under the map, placed in screen pixels by js/map.js (applyView), so its shadow keeps its size at any zoom and is
+   not drawn again on every frame of a pan, as a filter inside the map's own drawing would be (the reviewer of #146) */
+.map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); box-shadow: 0 2px 4px rgba(19, 36, 28, 0.16), 0 12px 32px rgba(19, 36, 28, 0.22); transform-origin: 0 0; pointer-events: none; will-change: transform; }
 #map.panning, #map.pan-ready, #map.pan-ready * { cursor: grabbing; }
 body.armed #map, body.armed #map * { cursor: crosshair; }
 /* a plate under each garden lifts its beds off the photo, which keeps its own colour: the beds' colours are read against
