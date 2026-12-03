@@ -371,7 +371,7 @@
    *  or at another key or the pointer. */
   const GUARD = 1500;   // the moment after a jump in which a Backspace or Delete is taken for a slip of the typing just done
   function settle() {
-    const held = document.querySelector('.lrf-card');
+    const held = document.querySelector('.lrf-card:not(.leaving)');
     if (held && App.state.sel && ['map', 'timeline'].includes(App.state.view)) { if (!held.hasAttribute('tabindex')) held.tabIndex = -1; held.focus({ preventScroll: true }); }
     if (guard) guard();
     if (!App.state.sel || App.state.sel.type !== 'planting') return;   // only a planting picked can be removed by those keys
