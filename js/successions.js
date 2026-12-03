@@ -382,9 +382,9 @@
     if (n < 1) return null;
     const part = (a, b) => { a = a < lo ? lo : a; b = b > hi ? hi : b; return b < a ? null : { left: `${((E.dayDiff(a, lo) / n) * 100).toFixed(3)}%`, width: `${(((E.dayDiff(b, a) + 1) / n) * 100).toFixed(3)}%` }; };
     const seg = (cls, a, b) => { const at = part(a, b); return at ? h('i.' + cls, { style: at }) : null; };
-    const r = x.r, color = eng.cropColor(r.c), pic = pictureOf(x.p);
+    const r = x.r, color = eng.cropColor(r.c), pic = pictureOf(x.p), beforePick = E.addDays(r.first, -1);
     const el = h('div.tl-bar.su-tlbar' + x.cls, { dataset: x.data, title: x.title, style: { left: `${((E.dayDiff(lo, sp.lo) / sp.days) * 100).toFixed(3)}%`, width: `${((n / sp.days) * 100).toFixed(3)}%`, top: `${lane * 22 + 3}px`, '--crop': color, color: UI.inkOn(color) } },
-      seg('ph-grow', r.field, E.addDays(r.first, -1)), r.last >= r.first ? seg('ph-pick', r.first, r.last) : null,
+      seg('ph-grow', r.field, r.last < beforePick ? r.last : beforePick), r.harvestDays > 0 ? seg('ph-pick', r.first, r.last) : null,
       x.to > r.last ? seg('ph-turn', E.addDays(r.last < r.field ? r.field : r.last, 1), x.to) : null,
       h('span.tl-name' + (pic ? '.pic' : ''), pic ? T.el({ ...pic, color, label: r.c.name, size: 14 }) : null, r.c.vname ? `${r.c.name} · ${r.c.vname}` : r.c.name));
     // the nursery is off the bed: a lead-in line before the bar, as on the Timeline
@@ -398,13 +398,15 @@
     // fewer beds than asked had room for a first planting: one line, with the gardens that have room
     for (const u of result.unplaced) {
       const room = (u.room || []).map(g => `${g.garden.name} (${plural(g.beds, noun)})`).join(', ');
-      out.push(h('p.su-said.su-none', { dataset: { hook: 'succ-refill-short' } }, h('i.dot.amber'), `Only ${num(u.started)} of ${plural(u.asked, noun)} had room by ${day(E.s2d(u.to))}.${room ? ` Room then in ${room}.` : ''}`));
+      const first = D.datesFor === 'picking' ? 'first picking' : 'planting';
+      out.push(h('p.su-said.su-none', { dataset: { hook: 'succ-refill-short' } }, h('i.dot.amber'), `Only ${num(u.started)} of ${plural(u.asked, noun)} had room by ${day(u.to)}.${room ? ` For ${first} on ${day(E.s2d(result.run.from))}, there is room in ${room}.` : ''}`));
     }
     const rules = [];
     for (let d = new Date(sp.lo); d < sp.hi; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) rules.push(`${((E.dayDiff(d, sp.lo) / sp.days) * 100).toFixed(3)}%`);
     for (const lane of result.lanes) {
       const mine = lane.sowings, ids = new Set(mine.map(x => x.p.id));
-      const items = mine.map(x => ({ p: x.p, r: x.r, from: x.plant, to: x.through, cls: '.su-new', data: { hook: 'succ-refill-bar', n: String(x.n) }, title: `Not added yet: ${App.cropLabel(x.p)} would go in ${day(x.plant)} · harvest ${day(x.firstPick)} to ${day(x.lastPick)}` }));
+      const items = mine.map(x => ({ p: x.p, r: x.r, from: x.plant, to: x.through, cls: '.su-new', data: { hook: 'succ-refill-bar', n: String(x.n) },
+        title: `Not added yet: ${App.cropLabel(x.p)} would go in ${day(x.plant)} · ${x.r.harvestDays > 0 ? `harvest ${day(x.firstPick)} to ${day(x.lastPick)}` : 'no harvest'}${x.frost ? ` · ${UI.plainDays(x.frost)}` : ''}` }));
       for (const p of eng.plantingsIn(lane.bed.id)) {
         const r = eng.calc(p);
         if (!r || ids.has(p.id)) continue;
@@ -416,14 +418,20 @@
       const ends = [];
       for (const it of items.sort((a, b) => a.from - b.from)) { let k = ends.findIndex(e => e < it.from); if (k < 0) { k = ends.length; ends.push(0); } ends[k] = it.to; it.lane = k; }
       const notes = [...mine.filter(x => x.waited).map(x => `Waited ${plural(x.waited.days, 'day')}: ${x.waited.what}`), ...(lane.stop && !lane.stop.end ? [lane.stop.why] : [])];
+      const frost = mine.filter(x => x.frost).map(x => `Planting ${day(x.plant)}: ${UI.plainDays(x.frost)}`);
       const r0 = mine[0] && mine[0].r, size = eng.isSoilBed(lane.bed) ? `${num(r0 ? r0.physicalLength : eng.capOf(lane.bed), 1)} ft` : `${num(eng.capOf(lane.bed))} ${eng.capUnit(lane.bed)}`;
-      const lines = (hook, f) => h('span.su-col.su-lines', { dataset: { hook } }, mine.map(x => h('span', day(f(x)))));
+      const lines = (hook, text) => h('span.su-col.su-lines', { dataset: { hook } }, mine.map(x => h('span', text(x))));
       out.push(h('div.su-row.su-b2b-row', { dataset: { hook: 'succ-refill-row', bed: lane.bed.id, plantings: String(mine.length) } },
         h('span.su-bed.su-bed-stack', h('b', App.bedLabel(lane.bed, eng)), h('small', `${size} · ${plural(mine.length, 'planting')}`),
-          notes.length ? h('small.su-bed-note', { dataset: { hook: 'succ-refill-note' } }, notes.join('; ')) : null),
+          notes.length ? h('small.su-bed-note', { dataset: { hook: 'succ-refill-note' } }, notes.join('; ')) : null,
+          frost.length ? h('small.su-bed-note', { dataset: { hook: 'succ-refill-frost' } }, frost.join(' ')) : null),
         h('div.su-lane', { dataset: { hook: 'succ-refill-strip' }, style: { height: `${Math.max(1, ends.length) * 22 + 4}px` } },
           rules.map(left => h('i.su-rule', { style: { left } })), items.map(it => tlBar(eng, sp, it, it.lane))),
-        lines('succ-sow', x => x.sow), lines('succ-plant', x => x.plant), lines('succ-first', x => x.firstPick), h('span')));
+        lines('succ-sow', x => day(x.sow)), lines('succ-plant', x => day(x.plant)), lines('succ-first', x => x.r.harvestDays > 0 ? day(x.firstPick) : 'None'), h('span')));
+    }
+    if (result.overshoot) {
+      const { lastPick, days } = result.overshoot;
+      out.push(h('p.su-said', { dataset: { hook: 'succ-overshoot' } }, h('i.dot.amber'), `Picking is expected through ${day(lastPick)}, ${plural(days, 'day')} past the last day asked for.`));
     }
     const KEY_B2B = [['su-k-nursery', 'nursery'], ['su-k-grow', 'growing'], ['su-k-pick', 'harvest'], ['su-k-turn', 'turnover'], ['su-k-new', 'not added yet'], ['su-k-other', 'already in the plan']];
     return h('div.su-table', { dataset: { hook: 'succ-table' } }, out, h('p.su-key', { dataset: { hook: 'succ-refill-key' }, style: { '--crop': eng.cropColor(crop) } }, KEY_B2B.map(([cls, text]) => h('span', h('i.' + cls), text))));

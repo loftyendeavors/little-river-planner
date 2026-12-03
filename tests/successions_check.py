@@ -274,7 +274,7 @@ with sync_playwright() as pw:
         check("it says what it comes to, in the solver's figures: the beds, the days apart, and how long a planting holds its bed", f.get("says") == "%d beds, first planted %s days apart, then each planted again the day it clears." % (bb["beds"], f.get("every")) and f.get("hold") == "A planting holds its bed %s days: %s growing, %s picking, %s turnover." % (h0.get("days"), h0.get("grow"), h0.get("pick"), h0.get("turn")), [f.get("says"), f.get("hold")])
         check("the heading, the draft at the left and the figures say back to back, in plantings", f.get("title") == "%s: %d beds, back to back" % (bb["name"], bb["beds"]) and "%d beds, back to back" % bb["beds"] in f.get("runWord", "") and ("%d plantings" % f.get("n", -1)) in f.get("totals", ""), [f.get("title"), f.get("runWord"), f.get("totals")])
         rows = js(B2 + """const day2 = d => day(d);
-          return { want: rb.lanes.map(l => ({ bed: l.bed.id, n: l.sowings.map(x => x.n), sow: l.sowings.map(x => day2(x.sow)), plant: l.sowings.map(x => day2(x.plant)), first: l.sowings.map(x => day2(x.firstPick)) })),
+          return { want: rb.lanes.map(l => ({ bed: l.bed.id, n: l.sowings.map(x => x.n), sow: l.sowings.map(x => day2(x.sow)), plant: l.sowings.map(x => day2(x.plant)), first: l.sowings.map(x => x.r.harvestDays > 0 ? day2(x.firstPick) : 'None') })),
             shown: qa('succ-refill-row').map(r => { const lines = hk => [...r.querySelector('[data-hook="' + hk + '"]').children].map(x => x.textContent), bars = [...r.querySelectorAll('[data-hook="succ-refill-bar"]')];
               return { bed: r.dataset.bed, n: bars.map(b => +b.dataset.n), sow: lines('succ-sow'), plant: lines('succ-plant'), first: lines('succ-first'), dashed: bars.every(b => getComputedStyle(b).outlineStyle === 'dashed' && +getComputedStyle(b).opacity === 1), drag: bars.every(b => b.draggable !== true), drop: !!r.querySelector('[data-hook="succ-drop"]') }; }),
             oldRows: qa('succ-row').length };""") or {}
@@ -313,6 +313,59 @@ with sync_playwright() as pw:
         check("the kept run says back to back and lists its plantings; its edit offers Shift, and says in a line why it is not spaced again", "%d beds, back to back" % bb["beds"] in kept_b.get("title", "") and kept_b.get("rows") == n_b2b and kept_b.get("gaps") == 0 and ed.get("open") and ed.get("shift") and not ed.get("every") and "follow each bed as it clears" in ed.get("why", ""), [kept_b, ed])
         press("succ-undo", 1500)
         check("one Undo takes the back to back run back whole", js("return { key: A.contentKey(), runs: A.runs().length };") == {"key": plan0.get("key"), "runs": 0})
+
+    # The draft should tell the grower about the harvest window and room before anything is added.
+    limits = js("""const out = {};
+      for (const c of S.candidates(eng, true).filter(c => SU.plans(eng, c))) {
+        for (const g of S.gardensFor(eng, c).filter(g => g.kind === 'bed' && g.garden.type === 'field' && g.spaces >= 2)) {
+          const trial = (datesFor, from, to, beds, want) => {
+            const input = {crop: c.id, garden: g.garden.id, datesFor, from: year + from, to: year + to, beds};
+            const x = S.planRun(eng, { cropId: input.crop, gardenIds: [input.garden], by: 'beds', reach: 'refill',
+              datesFor, from: input.from, to: input.to, beds, then: [] });
+            return !x.error && want(x) ? input : null;
+          };
+          if (!out.frost && c.frostTender) out.frost = trial('planting', '-08-15', '-11-08', 2, x => x.sowings.some(s => s.frost && s.r.harvestDays === 0));
+          if (!out.short) out.short = trial('planting', '-04-15', '-09-01', g.spaces + 2, x => x.unplaced.some(u => u.room.length));
+          if (!out.over) out.over = trial('picking', '-05-30', '-06-01', 1, x => !!x.overshoot);
+          if (out.frost && out.short && out.over) return out;
+        }
+      }
+      return out;""") or {}
+
+    def refill_preview(subject, read):
+        if not subject: return None
+        return js("""void A.openAhead({ mode: 'succession', cropId: arg.crop });
+          Object.assign(D, { kind: 'bed', by: 'refill', varietyId: '', gardenId: arg.garden, beds: arg.beds, bedsHand: true,
+            even: true, datesFor: arg.datesFor, from: arg.from, to: arg.to, then: [] });
+          SU.render();
+          const result = S.planRun(eng, { cropId: D.cropId, gardenIds: [D.gardenId], by: 'beds', reach: 'refill',
+            beds: +D.beds, datesFor: D.datesFor, from: D.from, to: D.to, then: [] });
+          if (result.error) return null;
+          """ + read, subject)
+
+    no_pick = refill_preview(limits.get('frost'), """return result.lanes.flatMap(lane => lane.sowings.flatMap((x, i) => {
+        if (!x.frost || x.r.harvestDays !== 0) return [];
+        const row = qa('succ-refill-row').find(el => el.dataset.bed === lane.bed.id);
+        const bar = qa('succ-refill-bar').find(el => +el.dataset.n === x.n);
+        const lines = row?.querySelector('[data-hook="succ-first"]');
+        return { first: lines?.children[i]?.textContent, tip: bar?.title, wouldMature: day(x.firstPick),
+          note: row?.querySelector('[data-hook="succ-refill-frost"]')?.textContent, want: LRFUI.plainDays(x.frost) };
+      }));""") or []
+    check("back to back gives no first pick or harvest range for a planting that cannot be picked before frost, and says why",
+          no_pick and all(x.get('first') == 'None' and 'no harvest' in x.get('tip', '') and x['want'] in x.get('note', '')
+                          and ('harvest ' + x['wouldMature']) not in x.get('tip', '') for x in no_pick), no_pick)
+
+    shortage = refill_preview(limits.get('short'), """const u = result.unplaced[0];
+      return u?.room.length ? { shown: txt('succ-refill-short'), deadline: day(u.to), first: day(E.s2d(result.run.from)),
+        started: u.started, asked: u.asked, garden: u.room[0].garden.name } : null;""") or {}
+    check("back to back says by which date the requested beds did not fit, and dates the other garden's room separately",
+          bool(shortage) and 'Only %d of %d beds had room by %s.' % (shortage['started'], shortage['asked'], shortage['deadline']) in shortage['shown']
+          and 'For planting on %s, there is room in %s' % (shortage['first'], shortage['garden']) in shortage['shown'], shortage)
+
+    over = refill_preview(limits.get('over'), """const x = result.overshoot;
+      return x ? { shown: txt('succ-overshoot'), last: day(x.lastPick), days: x.days } : null;""") or {}
+    check("back to back says when picking is forecast beyond the requested date and by how many days",
+          bool(over) and ('Picking is expected through %s, %s day' % (over['last'], over['days'])) in over['shown'], over)
 
     # ── Cancel ──
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1500)
