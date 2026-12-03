@@ -190,6 +190,7 @@
     'crops[].station': 'bool',                  // N1: a cell of several seeds is one station, no cells over for germination; set only by "Use it"
     'crops[].tower': 'bool',
     'crops[].towerDays': 'number',
+    'crops[].tapeLines': 'null|number',          // H0: lines of drip tape a new planting in an empty bed takes; null is the crop's own cleared
     'crops[].tray': 'number',
     'crops[].yBasis': 'text together',
     'crops[].yield': 'number together',
@@ -322,6 +323,43 @@
     'lrfNext.waterFeed.tanks.*.gallons': 'number',
     'lrfNext.waterFeed.tanks.*.ratio': 'null|number',
     'lrfNext.waterFeed.tanks.*.beds': 'list',
+    // H0: drip tape, regulators and injectors the grower typed in ("Other…"), the farm's standard of each, and each garden's choice
+    'lrfNext.waterFeed.tapes': 'map',
+    'lrfNext.waterFeed.tapes.*': 'object whole',
+    'lrfNext.waterFeed.tapes.*.id': 'text',
+    'lrfNext.waterFeed.tapes.*.name': 'text',
+    'lrfNext.waterFeed.tapes.*.spacing': 'number',
+    'lrfNext.waterFeed.tapes.*.gpm': 'number',
+    'lrfNext.waterFeed.tapes.*.psi': 'number',
+    'lrfNext.waterFeed.tapes.*.exponent': 'number',
+    'lrfNext.waterFeed.tapes.*.minPsi': 'number',
+    'lrfNext.waterFeed.tapes.*.maxPsi': 'number',
+    'lrfNext.waterFeed.regulators': 'map',
+    'lrfNext.waterFeed.regulators.*': 'object whole',
+    'lrfNext.waterFeed.regulators.*.id': 'text',
+    'lrfNext.waterFeed.regulators.*.name': 'text',
+    'lrfNext.waterFeed.regulators.*.psi': 'number',
+    'lrfNext.waterFeed.regulators.*.minGpm': 'number',
+    'lrfNext.waterFeed.regulators.*.maxGpm': 'number',
+    'lrfNext.waterFeed.injectors': 'map',
+    'lrfNext.waterFeed.injectors.*': 'object whole',
+    'lrfNext.waterFeed.injectors.*.id': 'text',
+    'lrfNext.waterFeed.injectors.*.name': 'text',
+    'lrfNext.waterFeed.injectors.*.maxGpm': 'number',
+    'lrfNext.waterFeed.injectors.*.minRatio': 'number',
+    'lrfNext.waterFeed.injectors.*.maxRatio': 'number',
+    'lrfNext.waterFeed.standard': 'object',        // each kind chosen by itself: one key each, joined key by key
+    'lrfNext.waterFeed.standard.tapes': 'text',
+    'lrfNext.waterFeed.standard.regulators': 'text',
+    'lrfNext.waterFeed.standard.injectors': 'text',
+    'lrfNext.waterFeed.setups': 'map',             // by garden: its tape and what its flow rests on, read together
+    'lrfNext.waterFeed.setups.*': 'object whole',
+    'lrfNext.waterFeed.setups.*.gardenId': 'text',
+    'lrfNext.waterFeed.setups.*.tape': 'text',
+    'lrfNext.waterFeed.setups.*.regulator': 'null|text',
+    'lrfNext.waterFeed.setups.*.injector': 'null|text',
+    'lrfNext.waterFeed.setups.*.psi': 'null|number',
+    'lrfNext.waterFeed.setups.*.catchMl': 'null|number',
     'lrfNext.waterFeed.zones': 'map',
     'lrfNext.waterFeed.zones.*': 'object whole',
     'lrfNext.waterFeed.zones.*.id': 'text',
@@ -380,6 +418,16 @@
     'lrfNext.waterFeed.reports.*.planned': 'null|number',
     'lrfNext.waterFeed.reports.*.meter': 'null|number',
     'lrfNext.waterFeed.reports.*.rate': 'null|number',
+    'lrfNext.waterFeed.reports.*.flow': 'object whole',   // H0: a run's flow, worked once from the plantings on its day and stored: taken whole
+    'lrfNext.waterFeed.reports.*.flow.gpm': 'null|number',
+    'lrfNext.waterFeed.reports.*.flow.why': 'text',
+    'lrfNext.waterFeed.reports.*.flow.beds': 'map',
+    'lrfNext.waterFeed.reports.*.flow.beds.*': 'null|number',
+    'lrfNext.waterFeed.reports.*.flow.tape': 'text',       // what the flow was worked with: the tape's id, its rated gpm per 100 ft,
+    'lrfNext.waterFeed.reports.*.flow.rated': 'number',    // the factor of a typed pressure or a catch test (1 at the rating), and which
+    'lrfNext.waterFeed.reports.*.flow.factor': 'number',
+    'lrfNext.waterFeed.reports.*.flow.basis': 'text',
+    'lrfNext.waterFeed.reports.*.estimated': 'bool',       // H0: an unmetered run estimated from a flow: a later tape works it again, rate or none
     'lrfNext.waterFeed.reports.*.source': 'text',
     'lrfNext.waterFeed.reports.*.productId': 'text',
     'lrfNext.waterFeed.reports.*.bags': 'number',
@@ -663,6 +711,8 @@
     'plantings[].sowOn': 'text time',
     'plantings[].startFt': 'number place',
     'plantings[].startedFrom': 'text',   // N2: 'seed' or 'plant' (bought in) for this planting, over its crop's Planted from; a fact of its own, by shape
+    'plantings[].tapeLines': 'number together',  // H0: lines of drip tape, 1 to 6, this planting's own; a bed's count on a day is resolved from its plantings then
+    'plantings[].tapeLinesAt': 'text together',  // H0: when tapeLines was set: the latest set stands in a bed; one value with tapeLines
     'plantings[].tasks': 'object',
     'plantings[].tasks.delay': 'map',
     'plantings[].tasks.delay.*': 'object whole',

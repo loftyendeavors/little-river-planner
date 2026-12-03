@@ -126,6 +126,7 @@
     if (elsewhere()) return refuse(elsewhere(), options.quiet);
     // A sowing day set by hand belongs to the date it was set against: when the planting moves, the plan's own day applies again.
     ops = ops.map(op => { if (op.kind || !op.before || !op.after || !op.after.sowOn || op.after.liveTray || op.before.date === op.after.date || op.before.sowOn !== op.after.sowOn) return op; const after = { ...op.after }; delete after.sowOn; return { ...op, after }; });
+    ops = settleLines(ops);
     if (!isSample()) ops = noted(ops);
     const plan = withOps(state.plan, ops, 'do'), engine = E.create(plan, Lib);
     const no = options.unchecked ? null : Rails.refusal(state.engine, engine, touched(ops, engine));
@@ -233,6 +234,50 @@
   function updatePlanting(id, change, label) {
     const before = state.engine.planting(id);
     return !!before && commit(label || 'Edit planting', [{ before, after: changed(before, change) }]);
+  }
+  /**
+   * Lines of drip tape on a planting (H0). A press writes this planting alone: its count and when it was set (tapeLinesAt). A bed
+   * has one header, so on any day the bed's count is resolved from the plantings in it then (LRFWaterFeed.resolveLines): the one
+   * set latest stands, and every planting in the bed at the same time shows it. One step, one Undo; the answer names the plantings
+   * that follow it. Moves no date, ground or figure of the plan. Returns { label, mates } or false.
+   */
+  function setLines(plantingId, count) {
+    const W = root.LRFWaterFeed, p = state.engine.planting(plantingId);
+    if (!p || !W) return false;
+    let ops;
+    try { ops = W.linesOps(state.engine, p, count, new Date().toISOString()); } catch (error) { return refuse(error.message); }
+    const mates = W.lineMates(state.engine, p).filter(q => q.id !== plantingId).map(q => cropLabel(q));
+    const label = `${cropLabel(p)}: ${count} line${count === 1 ? '' : 's'} of tape${mates.length ? ` · the bed holds ${count} while it is in, with ${mates.join(', ')}` : ''}`;
+    return commit(label, ops, { unchecked: true }) ? { label, mates } : false;
+  }
+  /**
+   * A planting moved into a bed loses its own lines in the same step, and follows that bed's count, when the bed is held on its days
+   * by a planting that did not arrive with it: from the same old bed, in the same step (a pair that shared a bed and trade places
+   * together keeps its counts). Moved into an empty bed, or only with those it came with, it keeps them (H0).
+   */
+  function settleLines(ops) {
+    const W = root.LRFWaterFeed;
+    const shifts = ops.filter(op => !op.kind && op.before && op.after && op.before.bedId !== op.after.bedId);
+    const moved = shifts.filter(op => op.after.tapeLines != null || op.after.tapeLinesAt != null);
+    if (!W || !moved.length) return ops;
+    const cameFrom = new Map(shifts.map(op => [op.after.id, op.before.bedId]));
+    const eng = E.create(withOps(state.plan, ops, 'do'), Lib);
+    return ops.map(op => {
+      if (!moved.includes(op)) return op;
+      const p = eng.planting(op.after.id), r = p && eng.calc(p);
+      if (!r) return op;
+      const [a, b] = W.spanOf(eng, p, r);
+      const held = eng.plantingsIn(p.bedId).some(q => {
+        if (q.id === p.id) return false;
+        const x = eng.calc(q);
+        if (!x) return false;
+        const [c, d] = W.spanOf(eng, q, x);
+        return c <= b && a <= d && cameFrom.get(q.id) !== op.before.bedId;
+      });
+      if (!held) return op;
+      const after = { ...op.after }; delete after.tapeLines; delete after.tapeLinesAt;
+      return { ...op, after };
+    });
   }
   function updateBeds(ids, change, label) {
     const ops = ids.map(id => state.engine.bedOf(id)).filter(Boolean).map(before => ({ kind: 'bed', before, after: changed(before, change) }));
@@ -1961,7 +2006,7 @@
     if (!p0 || !bed || !eng.isSoilBed(bed)) return { no: 'Only a bed in the ground can be divided this way.' };
     if (!varietyIds.length) return { no: 'Tick the varieties to add.' };
     // each variety is a copy of the planting: its date and its choices, another variety, no record of work, and ground of its own
-    const drafts = varietyIds.map(varietyId => { const d = { ...p0, id: uid(), varietyId }; for (const key of ['variety', 'done', 'workflow', 'flagReviews', 'planningSource', 'standId', 'plantedIn', 'tasks', 'failed', 'sowOn', 'seat', 'ft', 'startFt', 'bedLayout', 'run']) delete d[key]; return d; });
+    const drafts = varietyIds.map(varietyId => { const d = { ...p0, id: uid(), varietyId }; for (const key of ['variety', 'done', 'workflow', 'flagReviews', 'planningSource', 'standId', 'plantedIn', 'tasks', 'failed', 'sowOn', 'seat', 'ft', 'startFt', 'bedLayout', 'run', 'tapeLines', 'tapeLinesAt']) delete d[key]; return d; });
     const group = Rails.mates(eng, p0), res = Rails.equalize(eng, group.length ? group.map(x => x.p.id) : [p0.id], { extra: drafts, by });
     if (res.no) return { no: res.who ? `${cropLabel(res.who)} cannot give up ground: it ${{ recorded: 'is already recorded as sown or planted', standing: 'stands for years', tray: 'follows weekly demand' }[res.no] || 'is held'}.`
       : res.no === 'rows' ? (by === 'rows' ? 'The rows of this bed do not divide evenly among that many, or the bed is already shared along its length.' : 'This bed is shared by rows: choose By rows.')
@@ -1985,7 +2030,7 @@
     const stuck = Rails.fixed(eng, { p });
     if (stuck) { toast(`${cropLabel(p)} ${{ recorded: 'is already recorded as sown or planted', standing: 'stands for years', tray: 'follows weekly demand' }[stuck]}: it stays where it is.`); return false; }
     const w = { ...p }, asked = !p.bedLayout && +p.ft > 0 && r.physicalLength < r.cap - 1e-6 ? +p.ft : null;
-    for (const key of ['bedId', 'ft', 'startFt', 'bedLayout', 'trays', 'shelter', 'out', 'seat']) delete w[key];
+    for (const key of ['bedId', 'ft', 'startFt', 'bedLayout', 'trays', 'shelter', 'out', 'seat', 'tapeLines', 'tapeLinesAt']) delete w[key];   // H0: its lines were its bed's
     if (asked) w.ft = asked;
     const run = p.run && runs().find(x => x.id === p.run.id);
     if (run?.kind === 'containers') w.ft = r.physicalLength;
@@ -2899,7 +2944,7 @@
 
   root.LRFApp = {
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
-    commit, undo, redo, lastChange, refuse, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
+    commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
     auditSurvey, auditStudy, auditPreview, auditApply,
     waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !cloudMayHoldPlan(),
     revise: assume, impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (store ? store.backend : 'memory'),
