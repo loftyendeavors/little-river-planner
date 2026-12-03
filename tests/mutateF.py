@@ -82,6 +82,13 @@ PAGE = [
  ("the plan's other plantings in a bed are drawn at full strength", "css/app.css", ".su-lane .tl-bar.su-other { opacity: 0.5; }", ".su-lane .tl-bar.su-other { opacity: 1; }"),
  ("the run's bars lose the edge of what is not added yet", "css/app.css", ".su-lane .tl-bar.su-new { outline: 1.5px dashed var(--flag);", ".su-lane .tl-bar.su-new { outline: none;"),
  ("a bed that waits does not say so", SS, "...mine.filter(x => x.waited).map(", "...mine.filter(x => false).map("),
+ ("Plan by's three choices break onto two lines in a card of three (Back to back)", "css/app.css", ".su-card .seg button { flex: 1 1 auto; padding-inline: var(--space-4); white-space: nowrap; }", ".su-card .seg button { }"),
+ ("the draft at the left says the number of beds from the drawing before (Back to back)", SS, "    if (UI_STATE.planning) settle(eng);\n", ""),
+ ("a bed the season stops says why in ISO dates (Back to back)", SS, "[UI.plainDays(lane.stop.why)]", "[lane.stop.why]"),
+ ("a planting with no harvest shows a first pick day (Back to back)", SS, "x.r.harvestDays > 0 ? day(x.firstPick) : 'No harvest'", "day(x.firstPick)"),
+ ("the frost is not said under the table (Back to back)", SS, "new Set(result.sowings.filter(x => x.frost).map(x => UI.plainDays(x.frost)))", "new Set([])"),
+ ("picking past the last day asked is not said (Back to back)", SS, "    if (result.overshoot) out.push(", "    if (false) out.push("),
+ ("fewer beds than asked reads its last date again as text (Back to back)", SS, "had room by ${day(u.to)}.", "had room by ${day(E.s2d(u.to))}."),
  ("a kept Back to back run's edit offers Every", SS, "      run.reach === 'refill' ? h('div.su-pair'", "      false ? h('div.su-pair'"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)

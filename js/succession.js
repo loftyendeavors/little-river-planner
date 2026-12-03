@@ -367,7 +367,7 @@
       if (!rests.y.set || !(rests.y.units > 0)) return { error: `${o.crop.name} has no yield to plan an amount from. Set it under Assumptions, Yield and price.`, unchecked: true };
       unit = rests.y.unit;
     }
-    if (o.reach === 'refill') return planRefill(eng, o, base, a, z, lead, rests, unit);
+    if (o.reach === 'refill') return planRefill(eng, o, base, a, z, ref, rests, unit);   // the days a bed is held: the planting proposed (dated back where the dates are for picking)
     // the last numbered date: picking or planting, as the dates are
     const end = o.to;
     let laid = null, every = o.every, weeks = null;
@@ -447,7 +447,7 @@
     const put = (t, s, target, cycle, waited) => {
       const p = t.p, r = t.r, through = probe.occupancyThrough(p, r);
       placed.push({ p, r, bed: s.bed, then: s.then, target, cycle, waited, through });
-      work = { ...work, plantings: [...work.plantings, p] };
+      work = { ...work, plantings: work.plantings.concat([p]) };
       probe = E.create(work, eng.lib, PROBE);
       if (placed.length > LIMIT) return false;
       return through === Infinity ? null : E.addDays(through, 1);
@@ -481,6 +481,8 @@
         const t = sowIn(probe, asPlanting, bed, date);
         if (t.p) {
           if (o.datesFor === 'picking' && t.r.first > end) { stop = waited ? { why: waited.stops } : { why: `Its next planting would be first picked ${day(t.r.first)}, after the last day asked`, end: true }; break; }
+          // a replanting the frost leaves nothing to pick ends the bed's chain (a first planting is placed and marked, as the frost stops none)
+          if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost ${day(t.r.frostCut ? t.r.frostCut.day : t.r.last)}, before a first picking` }; break; }
           const next = put(t, q.s, q.next, q.cycle, waited && { days: E.dayDiff(date, q.next), why: waited.why, what: waited.what });
           if (next === false) return { error: true };
           if (next) queue.push({ s: q.s, next, cycle: q.cycle + 1 });
@@ -530,7 +532,7 @@
       if (list.some(x => x.bed.id === s.bed.id)) row.used++;
     }
     // fewer beds started than asked: said once, with the gardens outside the run that have a bed free for it on the first date
-    const unplaced = laid.started < o.beds ? [{ started: laid.started, asked: o.beds, to: o.to, room: roomElse(laid.probe, o, o.from) }] : [];
+    const unplaced = laid.started < o.beds ? [{ started: laid.started, asked: o.beds, to: o.to, on: o.from, room: roomElse(laid.probe, o, o.from) }] : [];
     return { run: { ...o.record }, every, even: !o.every, spread, hold, started: { beds: laid.started, asked: o.beds }, stops: laid.stops, lanes: laid.lanes,
       sowings: list, unplaced, count: list.length, picking: { from: a, to: z },
       weeks: weeks.weeks, average: { wanted: o.wanted, have: perDay('have'), run: perDay('run'), total: perDay('total') }, short: weeks.weeks.filter(x => x.short), overshoot,

@@ -68,9 +68,11 @@ FAULTS = [
  (N, 'a bed that stops does not name what stops it', SU, "says = `Stops for ${what}, ${day(h.from)}`;", "says = 'Stops';"),
  (N, 'back to back plants past the last date', SU, "        if (date > end) {", "        if (date > E.addDays(end, 30)) {"),
  (N, 'back to back numbers its plantings bed by bed', SU, "placed.sort((x, y) => x.r.field - y.r.field || index.get(x.bed.id) - index.get(y.bed.id));", "placed.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id) || x.r.field - y.r.field);"),
- (N, 'two plantings laid back to back may take the same ground', SU, "      work = { ...work, plantings: [...work.plantings, p] };\n      probe = E.create(work, eng.lib, PROBE);\n      if (placed.length", "      work = { ...work, plantings: [...work.plantings, p] };\n      if (placed.length"),
+ (N, 'two plantings laid back to back may take the same ground', SU, "      work = { ...work, plantings: work.plantings.concat([p]) };\n      probe = E.create(work, eng.lib, PROBE);", "      work = { ...work, plantings: work.plantings.concat([p]) };"),
  (N, 'back to back may be planned to an amount', SU, "    if (refill && by !== 'beds') return", "    if (false) return"),
  (N, 'fewer beds than asked is said for each', SU, "const unplaced = laid.started < o.beds ? [{", "const unplaced = laid.started < o.beds ? [{}, {"),
+ (N, 'back to back reads the days a bed is held off a planting not dated back from its picking day', SU, "planRefill(eng, o, base, a, z, ref, rests, unit)", "planRefill(eng, o, base, a, z, lead, rests, unit)"),
+ (N, 'back to back replants where the frost leaves nothing to pick', SU, "          if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost", "          if (false) { stop = { why: `Stops: frost"),
  (N, 'a run by days apart writes the beds into its record', SU, "reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}),", "reach: refill ? 'refill' : 'spacing', beds,"),
  (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom; }", "delete next.startedFrom; }"),
  # ── the steps (run_check.py) ──

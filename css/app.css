@@ -2856,6 +2856,7 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-wrap .dot.amber { background: var(--warn); }
 .su-wrap .dot.red { background: var(--bad); }
 /* Back to back (#148): its own fields under Plan by, and one row a bed drawn as the Timeline draws a bed (its bars, read-only here) */
+.su-card .seg button { flex: 1 1 auto; padding-inline: var(--space-4); white-space: nowrap; }   /* Plan by's three choices, each on one line in a card of the three (#148) */
 .su-refill { display: grid; gap: var(--space-8); }
 .su-refill-fields { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: var(--space-8); }
 .su-refill-fields.own { grid-template-columns: 80px minmax(0, 1fr) 96px; }
@@ -2869,6 +2870,7 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-lane .tl-bar.su-new { outline: 1.5px dashed var(--flag); outline-offset: 0; z-index: 2; }
 .su-lane .tl-bar.su-other { opacity: 0.5; }
 .su-col.su-lines { flex-direction: column; align-items: flex-start; justify-content: center; }
+.su-lines small.frost { font: 600 var(--type-11) var(--body); margin-left: var(--space-4); color: color-mix(in srgb, var(--frost) 70%, var(--ink)); }
 .su-key i.su-k-nursery { height: 2px !important; background: var(--crop); }
 .su-key i.su-k-grow { background: color-mix(in srgb, var(--crop) 48%, var(--surface)); }
 .su-key i.su-k-pick { background: var(--crop); }
