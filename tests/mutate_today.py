@@ -126,7 +126,7 @@ PAGE = [
  ("review of #133, second reading: Mark all done's Undo does nothing", "js/sowview.js", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: App.undo }, closed.length", "const answerActions = (closed, sowOn) => [{ label: 'Undo', run: () => {} }, closed.length"),
  # the Sowing row's offer (#140): each thing its lines claim, taken away. Not here, being the same program through the page: the offer
  # on a failed planting (a failed planting draws no Sowing row), and the record made with follow: true (an early record pulls nothing).
- ("sowing row: it offers nothing (no sowing is found closed by later work)", "js/sowview.js", "|| !E.validDate(s.planned) || s.prior > 0 || !(s.estimate > 0)) return null;", "|| true) return null;"),
+ ("sowing row: it offers nothing (no sowing is found closed by later work)", "js/sowview.js", "|| !E.validDate(s.planned) || used || s.prior > 0 || !(s.estimate > 0)) return null;", "|| true) return null;"),
  ("sowing row: it still says the old sentence", "js/panels.js", "const LATER_SAID = 'Counted as sown: later work is recorded. No seed was taken off stock for it.';", "const LATER_SAID = 'Counted as sown: later work is recorded. Its seed is still in stock.';"),
  ("sowing row: the panel says nothing of what is on hand", "js/panels.js", "      tell();\n      return add(box,", "      return add(box,"),
  ("sowing row: it offers the later step's day, not the day it was planned", "js/sowview.js", "planned = E.d2s(s.planned), day = by && by < planned ? by : planned, today", "planned = E.d2s(s.planned), day = by || planned, today"),
@@ -139,7 +139,7 @@ PAGE = [
  ("sowing row: the amount typed is not used", "js/sowview.js", "return t === '' ? l.estimate : Number.isFinite(n)", "return true ? l.estimate : Number.isFinite(n)"),
  ("sowing row: 0 typed records a sowing with no seed", "js/sowview.js", "Number.isFinite(n) && n > 0 && (l.stockUnit === 'g'", "Number.isFinite(n) && n >= 0 && (l.stockUnit === 'g'"),
  ("sowing row: a sowing with seed use on record is offered", "js/sowview.js", "|| s.prior > 0 || !(s.estimate > 0)) return null;", "|| !(s.estimate > 0)) return null;"),
- ("sowing row: a planting not grown from seed is offered too", "js/sowview.js", "!(s.unit === 'seeds' || s.unit === 'g') || !E.validDate(s.planned) || s.prior", "!(s.unit === 'seeds' || s.unit === 'g' || s.unit === 'bulbs' || s.unit === 'plants') || !E.validDate(s.planned) || s.prior"),
+ ("sowing row: a planting not grown from seed is offered too", "js/sowview.js", "!(s.unit === 'seeds' || s.unit === 'g') || !E.validDate(s.planned) || used", "!(s.unit === 'seeds' || s.unit === 'g' || s.unit === 'bulbs' || s.unit === 'plants') || !E.validDate(s.planned) || used"),
  ("sowing row: grams are drawn as whole seeds", "js/sowview.js", "estimate: s.estimate, stockUnit: s.stockUnit, unit: s.unit };", "estimate: Math.round(s.estimate), stockUnit: s.stockUnit, unit: s.unit };"),
  ("sowing row: the card keeps the old sentence", "js/card.js", "h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, root.LRFPanels.LATER_SAID)", "h('p.card-note', { dataset: { hook: 'card-sow-later-said' } }, 'Later work is already recorded for this planting, so its seed is no longer counted as still to sow.')"),
  ("sowing row: the card's box says the day as sown", "js/card.js", "const when = `Planned ${day(E.s2d(l.planned))}`", "const when = `Sown ${day(E.s2d(l.planned))}`"),
