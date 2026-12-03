@@ -560,16 +560,18 @@
     const season = rows.filter(x => !x.week), weeks = rows.filter(x => x.week).sort((a, b) => a.week.localeCompare(b.week) || String(a.bed).localeCompare(String(b.bed)));
     // the garden's row adds what it knows: every run whose gallons are known, though a bed's share of it is not; the rest are counted
     const sum = blank();
-    let notCounted = 0;
+    let notCounted = 0, feedUnknown = 0;
     for (const run of runs) {
       if (run.gallons == null) { notCounted++; continue; }
       sum.gallons += run.gallons;
-      for (const x of ['n', 'p', 'k']) { const v = run.totals ? run.totals[x] : 0; if (v == null) sum.unknown[x]++; else sum[x] += v; }
+      let unsure = false;
+      for (const x of ['n', 'p', 'k']) { const v = run.totals ? run.totals[x] : 0; if (v == null) { sum.unknown[x]++; unsure = true; } else sum[x] += v; }
+      if (unsure) feedUnknown++;
     }
     const area = gardenArea > 0 ? gardenArea : season.reduce((s, x) => s + (x.area || 0), 0), known = runs.length - notCounted;
-    const garden = runs.length ? { area, notCounted, gallons: sum.gallons, inches: known && area > 0 ? inchesOver(sum.gallons, area) : null,
-      // a nutrient no counted run knows is unknown; one some runs know is their sum, the others said in unknown
-      ...Object.fromEntries(['n', 'p', 'k'].map(x => [x, known && area > 0 && sum.unknown[x] < known ? perAcre(sum[x], area) : null])), pounds: { n: sum.n, p: sum.p, k: sum.k }, unknown: sum.unknown } : null;
+    const garden = runs.length ? { area, notCounted, feedUnknown, gallons: sum.gallons, inches: known && area > 0 ? inchesOver(sum.gallons, area) : null,
+      // a nutrient is a figure only where no counted run's amount of it is unknown: a sum short of a run would read too low
+      ...Object.fromEntries(['n', 'p', 'k'].map(x => [x, known && area > 0 && !sum.unknown[x] ? perAcre(sum[x], area) : null])), pounds: { n: sum.n, p: sum.p, k: sum.k }, unknown: sum.unknown } : null;
     return { season, weeks, garden };
   }
   function stockEntry(product, kind, input) {
