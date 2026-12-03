@@ -185,7 +185,7 @@
 
   "ask": 33,
 
-  "bed-season": 101,
+  "bed-season": 105,
 
   "bedpanel": 59,
 
@@ -437,7 +437,7 @@
  },
  "site6": {
 
-  "bed-season-site": 101,
+  "bed-season-site": 105,
 
   "bedpanel @1707": 59,
 

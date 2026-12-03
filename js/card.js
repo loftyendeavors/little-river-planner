@@ -477,7 +477,7 @@
       h('div.bed-planting-acts',
         h('button.btn.small', { type: 'button', dataset: { hook: 'bed-planting-full' }, onclick: () => App.select({ type: 'planting', id: p.id, fromBedSeason: true }) },
           'Planting details', h('span', { 'aria-hidden': 'true' }, ' ›')),
-        readOnly ? null : h('button.btn.quiet.small.bed-planting-remove', { type: 'button', dataset: { hook: 'bed-planting-remove' },
+        readOnly ? null : h('button.btn.quiet.small.bed-planting-remove', { type: 'button', dataset: { hook: 'bed-planting-remove', planting: p.id },
           'aria-haspopup': recordedWork(p) ? 'menu' : null, title: recordedWork(p) ? 'Its work is recorded: choose whether it failed or goes' : 'Remove this planting. Undo brings it back.',
           onclick: ev => removeRow(p, ev.currentTarget) }, BIN(), recordedWork(p) ? 'Remove…' : 'Remove')));
   }
@@ -497,14 +497,13 @@
         canFail ? ['fail', 'Mark as failed…', () => markFailed(p, anchor)] : null,
         ['remove', 'Remove anyway', () => App.removePlantings([p.id]), null, 'bad']].filter(Boolean) }, anchor);
   }
-  /** The open row's planting, for the Delete key while a bed's season is shown (js/main.js). */
+  /** The open row's planting, for the Delete key (js/main.js): only through that row's Remove as it stands drawn on the screen, so
+   *  a key pressed on another view, or in a window that cannot change the plan, removes nothing (Codex on #152). */
   function removeOpenRow() {
     const id = openRow(), p = id && eng().planting(id);
-    if (!p) return false;
-    const btn = document.querySelector('.bed-planting-remove');
-    if (recordedWork(p) && btn) { removeRow(p, btn); return true; }
-    if (recordedWork(p)) return false;
-    App.removePlantings([p.id]);
+    const btn = p && [...document.querySelectorAll('.bed-planting-remove')].find(b => b.dataset.planting === p.id && b.getClientRects().length > 0 && !b.closest('[hidden]'));
+    if (!btn) return false;
+    removeRow(p, btn);
     return true;
   }
 

@@ -396,6 +396,13 @@ def run_surface(context, floating):
     page.keyboard.press("Delete")
     verify("the Delete key removes an open row's planting (Undo brings it back), and with no row open it removes nothing", by_key and back and key() == before, [by_key, back])
     row.click()
+    # the row stays open behind another view: a Delete pressed there removes nothing (Codex on #152)
+    page.evaluate("LRFApp.setView('seeds')")
+    page.locator("body").press("Delete")
+    away = key() == before and record(sample["id"]) is not None
+    page.evaluate("LRFApp.setView('map')")
+    select_bed(sample["bed"])
+    verify("with the row open and another view on screen, Delete removes nothing", away and row.get_attribute("aria-expanded") == "true")
     # recorded work: Remove asks first, Mark as failed before Remove anyway, and Escape leaves the plan alone
     page.evaluate("""id => { const a = LRFApp, p = a.state.engine.planting(id);
       return a.updatePlanting(id, { done: { ...(p.done || {}), sow: a.today() } }, 'Record a sowing'); }""", sample["id"])
@@ -409,6 +416,13 @@ def run_surface(context, floating):
            remove.inner_text().strip() == "Remove…" and acts == (["fail", "remove"] if can_fail else ["remove"]) and key() == kept and can_fail, [acts, can_fail])
     page.keyboard.press("Escape")
     verify("Escape closes that question and leaves the plan alone", not menu.is_visible() and key() == kept)
+    # the Delete key asks the same question (Codex on #152)
+    row.focus()
+    page.keyboard.press("Delete")
+    keyed = menu.locator(hook("card-menu-item")).evaluate_all("items => items.map(b => b.dataset.act)") if menu.count() else []
+    asked = key() == kept and keyed == acts
+    page.keyboard.press("Escape")
+    verify("with its work recorded, the Delete key asks the same question first, and Escape leaves the plan alone", asked and not menu.is_visible() and key() == kept, keyed)
     if can_fail:
         remove.click()
         menu.locator(hook("card-menu-item") + '[data-act="fail"]').click()
