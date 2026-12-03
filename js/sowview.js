@@ -691,12 +691,9 @@
     stopCompletionTimers(completion);
     completion = null;
   }
-  /** Record each press now. Keep the other targets in place until the grower pauses. */
-  function strike(t, row, date) {
-    ui.open = null;
-    if (!row || !row.isConnected) { finishTick(t, date); render(); return; }
+  function holdCompletion() {
     const previous = completion;
-    const fold = { rows: previous ? previous.rows : new Map(), engine: null, waiting: null, collapsing: null };
+    const fold = { rows: previous ? previous.rows : new Map(), engine: App.state.engine, waiting: null, collapsing: null };
     if (previous) {
       stopCompletionTimers(previous);
       // If the grower starts again during the collapse, hold the rows where they are now.
@@ -710,6 +707,26 @@
       }
     }
     completion = fold;
+    return fold;
+  }
+  function waitToCollapse(fold) {
+    if (!fold.rows.size) { render(); return; }
+    fold.waiting = root.setTimeout(() => {
+      if (completion !== fold) return;
+      if (calm()) { render(); return; }
+      const rows = [...fold.rows.values()];
+      for (const held of rows) held.style.transition = '';
+      void rows[0].offsetHeight;
+      for (const held of rows) { held.style.height = '0px'; held.style.opacity = '0'; }
+      fold.collapsing = root.setTimeout(() => { if (completion === fold) render(); }, 300);
+    }, 480);
+  }
+  /** Record each press now. Keep the other targets in place until the grower pauses. */
+  function strike(t, row, date) {
+    ui.open = null;
+    if (!row || !row.isConnected) { finishTick(t, date); render(); return; }
+    const fold = holdCompletion();
+    fold.engine = null;
     let recorded = false;
     try { recorded = finishTick(t, date); }
     catch (error) { if (completion === fold) render(); throw error; }
@@ -725,16 +742,7 @@
       row.querySelector('.tk-tick').setAttribute('aria-checked', 'true');
       fold.rows.set(t.key, row);
     }
-    if (!fold.rows.size) { render(); return; }
-    fold.waiting = root.setTimeout(() => {
-      if (completion !== fold) return;
-      if (calm()) { render(); return; }
-      const rows = [...fold.rows.values()];
-      for (const held of rows) held.style.transition = '';
-      void rows[0].offsetHeight;
-      for (const held of rows) { held.style.height = '0px'; held.style.opacity = '0'; }
-      fold.collapsing = root.setTimeout(() => { if (completion === fold) render(); }, 300);
-    }, 480);
+    waitToCollapse(fold);
   }
   function refresh() {
     // Recording emits a plan update synchronously. Cosmetic refreshes can wait too. A later engine change, such as Undo,
@@ -1018,7 +1026,10 @@
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const act = el.dataset.act, row = el.closest('.tk-row'), key = row && row.dataset.line, now = App.today();
-    if (completion && completion.rows.has(key)) return;
+    if (completion && completion.rows.has(key)) {
+      if (act === 'tick') waitToCollapse(holdCompletion());
+      return;
+    }
     const wasOpen = row && (row.dataset.state === 'open' || row.dataset.state === 'part' || row.dataset.state === 'folding');
     if (completion && act !== 'tick' && act !== 'fold') render();
     const t = key ? byKey(key) : null;

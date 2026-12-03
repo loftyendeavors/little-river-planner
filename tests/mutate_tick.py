@@ -28,7 +28,10 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 SV = "js/sowview.js"
 HOLD = "    if (completion && (!completion.engine || completion.engine === App.state.engine)) return;"
-REPEAT = "    if (completion && completion.rows.has(key)) return;"
+REPEAT = """    if (completion && completion.rows.has(key)) {
+      if (act === 'tick') waitToCollapse(holdCompletion());
+      return;
+    }"""
 END = "fold.collapsing = root.setTimeout(() => { if (completion === fold) render(); }, 300);"
 TICK = [
  ("the work is recorded after the row has folded, as it was", SV, "    try { recorded = finishTick(t, date); }", "    try { recorded = true; root.setTimeout(() => finishTick(t, date), 780); }"),
@@ -39,8 +42,10 @@ TICK = [
 RAPID = [
  ("the second press is lost while a different row folds", SV, REPEAT, "    if (completion) return;"),
  ("repeating the same press takes the work back", SV, REPEAT, "    if (completion && completion.rows.has(key)) { takeBack(byKey(key)); return; }"),
+ ("a repeated press leaves the old deadline to move the rows", SV, "      if (act === 'tick') waitToCollapse(holdCompletion());", ""),
  ("a new tick redraws early and moves the targets down the list", SV, "    if (completion && act !== 'tick' && act !== 'fold') render();", "    if (completion && act !== 'fold') render();"),
  ("reduced motion redraws on every tick and moves the remaining targets", SV, "    if (!row || !row.isConnected) { finishTick(t, date); render(); return; }", "    if (!row || !row.isConnected || calm()) { finishTick(t, date); render(); return; }"),
+ ("an interrupted collapse keeps moving the rows", SV, "      if (previous.collapsing !== null) {", "      if (false) {"),
  ("a stale open row reverses the work already recorded", SV, "    if (key && (!t || isOpen(t) !== wasOpen)) return;", "    if (key && !t) return;"),
  ("a superseded timer starts a collapse", SV, "      if (completion !== fold) return;\n", ""),
  ("a superseded collapse redraws the list", SV, END, END.replace("if (completion === fold) ", "")),

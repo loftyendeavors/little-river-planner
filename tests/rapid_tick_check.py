@@ -301,12 +301,14 @@ def run(page, url, backup, shots, width, check):
     page.emulate_media(reduced_motion='no-preference')
 
     # A tap must land on the row the grower saw when choosing the next spot. Clicking a locator would follow a moved row.
+    press_at = page.touchscreen.tap if width <= 700 else page.mouse.click
     for motion in ('no-preference', 'reduce'):
         page.emulate_media(reduced_motion=motion)
         burst = page.evaluate(FIND_BURST)
         before_burst = page.evaluate(READ_BURST, burst)
         hit = []
         settled = False
+        kept_still = False
         if len(burst) == 4:
             page.evaluate("""() => {
               const hits = [], host = document.getElementById('swWrap');
@@ -317,23 +319,74 @@ def run(page, url, backup, shots, width, check):
               host.addEventListener('click', look);
               window.readBurstHits = () => { host.removeEventListener('click', look); return hits; };
             }""")
-            press_at = page.touchscreen.tap if width <= 700 else page.mouse.click
-            for elapsed, subject in zip((0, 80, 220, 300), [burst[0], *burst[:3]]):
+            starts = timer_count(300)
+            for elapsed, subject in zip((0, 300, 300, 300), [burst[0], *burst[:3]]):
                 if elapsed:
                     page.clock.run_for(elapsed)
                 press_at(*subject['point'])
+            kept_still = timer_count(300) == starts
             hit = page.evaluate('window.readBurstHits()')
             page.clock.run_for(900)
             settled = all(row(t, 'done').count() == 1 for t in burst[:3])
         after_burst = page.evaluate(READ_BURST, burst)
         check(f'three presses at the original positions record the intended rows and leave the neighbor’s stock alone ({motion})',
-              len(burst) == 4 and hit == [t['key'] for t in [burst[0], *burst[:3]]] and undo_depth() == depth + 3 and settled
+              len(burst) == 4 and hit == [t['key'] for t in [burst[0], *burst[:3]]] and undo_depth() == depth + 3 and settled and kept_still
               and all(t['actual'] is None for t in before_burst) and all(t['actual'] == today for t in after_burst[:3])
               and before_burst[3] == after_burst[3] and before_burst[3]['onHand'] >= burst[3]['need'],
-              {'subjects': burst, 'hit': hit, 'before': before_burst, 'after': after_burst, 'settled': settled})
+              {'subjects': burst, 'hit': hit, 'before': before_burst, 'after': after_burst, 'settled': settled, 'kept still': kept_still})
         while undo_depth() > depth:
             undo()
     page.emulate_media(reduced_motion='no-preference')
+
+    # Resume ticking with the first row already partway through a real CSS transition.
+    burst = page.evaluate(FIND_BURST)
+    resumed = False
+    detail = {'subjects': burst}
+    if len(burst) == 4:
+        first, second, third, _ = burst
+        before_resume = page.evaluate(READ_BURST, burst)
+        full_height = row(first, 'open').evaluate('el => el.getBoundingClientRect().height')
+        press_at(*first['point'])
+        old_end = timer_count(300)
+        page.clock.run_for(480)
+        folding_row = row(first, 'folding')
+        partial = folding_row.evaluate("""el => {
+          void el.offsetHeight;
+          const moving = el.getAnimations().filter(a => ['height', 'opacity'].includes(a.transitionProperty));
+          for (const a of moving) { a.pause(); a.currentTime = a.effect.getComputedTiming().duration / 2; }
+          return {height:el.getBoundingClientRect().height, opacity:Number(getComputedStyle(el).opacity), moving:moving.length};
+        }""", timeout=1500) if folding_row.count() == 1 else None
+
+        def center(task):
+            return tick(task).evaluate("""el => {
+              const r = el.getBoundingClientRect();
+              return [r.left + r.width / 2, r.top + r.height / 2];
+            }""", timeout=1500)
+
+        if partial and partial['moving'] == 2 and 0 < partial['height'] < full_height and timer_count(300) > old_end:
+            second_point, third_point = center(second), center(third)
+            press_at(*second_point)
+            # Any old transitions that were left running can finish. The old JS timer must be harmless too.
+            held = folding_row.evaluate("""el => {
+              for (const a of el.getAnimations()) if (['height', 'opacity'].includes(a.transitionProperty)) a.finish();
+              return {height:el.getBoundingClientRect().height, opacity:Number(getComputedStyle(el).opacity)};
+            }""", timeout=1500) if folding_row.count() == 1 else None
+            replay_timer(300, old_end)
+            page.clock.run_for(300)
+            at_third = center(third) if tick(third).count() == 1 else None
+            both_held = folding_row.count() == row(second, 'folding').count() == 1
+            press_at(*third_point)
+            after_resume = page.evaluate(READ_BURST, burst)
+            resumed = (bool(held) and abs(held['height'] - partial['height']) < 0.5
+                       and abs(held['opacity'] - partial['opacity']) < 0.01 and both_held
+                       and at_third is not None and all(abs(a - b) < 0.5 for a, b in zip(at_third, third_point))
+                       and [t['actual'] for t in after_resume[:3]] == [today] * 3
+                       and after_resume[3] == before_resume[3] and undo_depth() == depth + 3)
+            detail.update(held=held, still=both_held, third_before=third_point, third_after=at_third, records=after_resume)
+        detail.update(partial=partial, full_height=full_height)
+    check('a press during the collapse holds its current position and ignores the old timer through the next press', resumed, detail)
+    while undo_depth() > depth:
+        undo()
 
     # Reload with two new presses, while the second is still folding, through the browser's ordinary save path.
     press(tick(a))
