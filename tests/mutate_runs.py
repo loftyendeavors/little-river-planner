@@ -75,6 +75,7 @@ FAULTS = [
  (N, 'back to back replants where the frost leaves nothing to pick', SU, "          if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost", "          if (false) { stop = { why: `Stops: frost"),
  (N, 'a run by days apart writes the beds into its record', SU, "reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}),", "reach: refill ? 'refill' : 'spacing', beds,"),
  (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom; }", "delete next.startedFrom; }"),
+ (N, 'the chart of days apart on planting days stops at the first picking of the last day (#148, build 2)', SU, "weeks = runWeeks(eng, o, base, laid.work, unit, wa, wz);", "weeks = runWeeks(eng, o, base, laid.work, unit, a, z);"),
  # ── the steps (run_check.py) ──
  (P, 'adding a run leaves its record out', AP, "[...ps.map(p => ({ before: null, after: p })), runsOp([...runs(), result.run])]", "ps.map(p => ({ before: null, after: p }))"),
  (P, 'adding a run is not held to the guard rails', AP, "runsOp([...runs(), result.run])]);\n  }", "runsOp([...runs(), result.run])], { unchecked: true });\n  }"),

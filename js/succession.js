@@ -384,7 +384,15 @@
     // the last numbered date: picking or planting, as the dates are
     const end = o.to;
     let laid = null, every = o.every, weeks = null;
-    if (o.by === 'beds') { laid = layRun(eng, o, every, end, true); weeks = runWeeks(eng, o, base, laid.work, unit, a, z); }
+    if (o.by === 'beds') {
+      laid = layRun(eng, o, every, end, true);
+      // planting days: the weeks run through every picking day of the succession's own plantings, so that the chart adds up to what it
+      // plants (the weeks from the first picking of a bed planted on the first day to that of one planted on the last left the last
+      // plantings' harvest off it). Picking days keep the weeks asked. Only the chart and its average read these weeks.
+      let wa = a, wz = z;
+      if (o.datesFor === 'planting') for (const x of laid.sowings) { if (x.r.harvestDays > 0 && x.firstPick < wa) wa = x.firstPick; if (x.r.harvestDays > 0 && x.lastPick > wz) wz = x.lastPick; }
+      weeks = runWeeks(eng, o, base, laid.work, unit, wa, wz);
+    }
     else {
       const asked = runWeeks(eng, o, base, eng.plan, unit, a, z), need = sumOf(asked.weeks, 'need');
       if (!(need > EPS)) return { error: 'The first and last picking days give no week to plan for.' };

@@ -51,9 +51,9 @@
 
   "rows in the figure, compact": 31,
 
-  "runs, backup": 37,
+  "runs, backup": 38,
 
-  "runs, compact": 37,
+  "runs, compact": 38,
 
   "scale": 8,
 
@@ -191,7 +191,7 @@
 
   "card": 110,
 
-  "cleanup": 38,
+  "cleanup": 39,
 
   "f053": 22,
 
@@ -223,7 +223,7 @@
 
   "succession-spaces": 33,
 
-  "successions": 72,
+  "successions": 83,
 
   "typed-dates": 16,
 
@@ -242,7 +242,7 @@
 
   "mapgeo": 81,
 
-  "polish": 54,
+  "polish": 53,
 
   "r1 @1480": 66,
 
@@ -361,7 +361,7 @@
 
   "succession-spaces-site": 33,
 
-  "successions-site": 72,
+  "successions-site": 83,
 
   "sync-site": 92,
 
@@ -403,7 +403,7 @@
 
   "step5b-site @1480": 63,
 
-  "successions-site": 72,
+  "successions-site": 83,
 
   "trycard-site": 120
 
@@ -426,7 +426,7 @@
 
   "step5b-site dark": 63,
 
-  "successions-site @3440": 72,
+  "successions-site @3440": 83,
 
   "swap-site @3440": 32,
 
@@ -525,19 +525,19 @@
 
   "card-site @3440": 110,
 
-  "cleanup @1480": 38,
+  "cleanup @1480": 39,
 
-  "cleanup @1707": 38,
+  "cleanup @1707": 39,
 
-  "cleanup @3440": 38,
+  "cleanup @3440": 39,
 
-  "cleanup-site": 38,
+  "cleanup-site": 39,
 
-  "cleanup-site @1480": 38,
+  "cleanup-site @1480": 39,
 
-  "cleanup-site @1707": 38,
+  "cleanup-site @1707": 39,
 
-  "cleanup-site @3440": 38,
+  "cleanup-site @3440": 39,
 
   "forecast-site @1707": 61,
 
@@ -564,7 +564,7 @@
 
   "n1-site": 71,
 
-  "polish-site": 54,
+  "polish-site": 53,
 
   "seedcard-site": 47,
 

@@ -307,6 +307,14 @@ tryCase('60 runs at random, by beds and to an amount, picking and planting dates
   });
 }
 
+// ── the chart adds up (#148, build 2): planting days, the weeks run through the last picking of the succession's own plantings ──
+tryCase('by days apart on planting days, the weeks the chart is drawn from add up to what the succession plants, its last plantings too', () => {
+  if (!pick) return [false, 'no subject'];
+  const r = S.planRun(eng, { cropId: pick.c.id, by: 'beds', every: 14, datesFor: 'planting', from: `${year}-06-01`, to: `${year}-07-27`, gardenIds: pick.g.slice(0, 1), then: pick.g.slice(1) });
+  const run = r.weeks.reduce((n, w) => n + w.run, 0), last = r.sowings[r.sowings.length - 1];
+  return [!r.error && r.sowings.length >= 4 && Math.abs(run - r.totals.units) <= 1e-6 * Math.max(1, r.totals.units) && iso(r.weeks[r.weeks.length - 1].start) <= iso(last.lastPick) && last.lastPick > r.picking.to, r.error || { run, units: r.totals.units, weeks: r.weeks.length, to: iso(r.picking.to), last: iso(last.lastPick) }];
+});
+
 // ── nothing changes ──
 check('the solver changes nothing in the plan it is given', JSON.stringify(core) === before && JSON.stringify(eng.plan) === before);
 check('a plan with no run has no runs, and a run\'s plantings are read by its id', S.runs(core).length === 0 && S.runs({ lrfNext: { runs: [B.run, { nothing: 1 }] } }).length === 1 && S.runPlantings({ plantings: B.sowings.map(x => x.p).reverse() }, B.run.id).map(p => p.run.n).join() === B.sowings.map(x => x.n).join());
