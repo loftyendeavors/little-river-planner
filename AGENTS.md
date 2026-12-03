@@ -2,15 +2,20 @@
 
 Follow `tests/README.md` for builds and checks and `DESIGN.md` for screen changes.
 
-## Claude and Codex development workflow
+## Development workflow: Claude only, Codex paused
 
-- **Small changes** such as wording or local visual polish use one implementer and a focused check in the app. Keep the usual checks that apply. No separate design review or GPT Zoom Out by default.
-- **Contained features and fixes** use one implementer and an independent pull request reviewer. Choose the builder with the strongest context for the task. The reviewer verifies the actual change on the current branch and runs or checks evidence for the relevant grower workflow.
-- **Consequential changes** to grower workflows, shared behavior across builds or views, planning figures, or saved data and sync get a short Claude–Codex design review first. On the issue or pull request, record the goal in the grower's words, baseline, scope, overlapping builds or files, and the expected result in a realistic example. Prefer one round of feedback. Assign one owner per change and agree on merge order for overlapping work. The later change owns verification of the combined behavior. Resolve factual disagreements against the running app, code or a reproducible test. Bring material product tradeoffs to the owner in one decision with a recommendation.
+**From Dec 3, 2026, Codex and GPT are not available.** Work runs on Claude alone until the owner names a replacement agent or gives new credentials. Do not ask for `@codex review`, wait for a Codex reading, or claim a GPT Zoom Out. A Codex reading that arrives anyway is a finding like any other. Comments in `tests/` that cite "Codex on #N" are a record of earlier reviews and stay.
 
-## GPT Zoom Out
+Every reviewer below is a fresh Claude agent: it was not the builder and has seen none of the builder's conversation. It gets the issue (goal, baseline, scope, expected example), the branch head, the diff and the checks' own output, and verifies the change itself. Use a different model from the builder where one is available. Two Claude readers share more blind spots than Claude and Codex did, so agreement between them proves little: a finding or an approval rests on a check that fails without the change, a reproducible test or the planner run in a browser.
 
-For consequential changes, Codex owns a read-only GPT Zoom Out before the preview or merge decision. The owner can also ask for **“Zoom out”** at any time to review a proposal, a build or a set of changes. Delegate the check to a fresh GPT reviewer where supported. Use the strongest available GPT with high reasoning or higher. Record the actual model and any verification gaps. Keep this pass distinct from code review and use a test plan or authorized private preview.
+- **Small changes** such as wording or local visual polish use one implementer and a focused check in the app. Keep the usual checks that apply. No separate design review or Zoom Out by default.
+- **Contained features and fixes** use one implementer and one reviewer, on the last commit that changes behavior. The reviewer runs or checks evidence for the relevant grower workflow.
+- **A build that records work, saves or syncs a plan, or can move a figure** gets two reviewers, one of them on a different model from the builder. This takes the place of Codex's reading. A small build that records is not a small review.
+- **Consequential changes** to grower workflows, shared behavior across builds or views, planning figures, or saved data and sync: before building, record on the issue or pull request the goal in the grower's words, baseline, scope, overlapping builds or files, and the expected result in a realistic example. A reviewer reads that record before any code and answers in one round. Assign one owner per change and agree on merge order for overlapping work. The later change owns verification of the combined behavior. Resolve factual disagreements against the running app, code or a reproducible test. Bring material product tradeoffs to the owner in one decision with a recommendation.
+
+## Zoom Out
+
+For consequential changes, a fresh read-only Claude agent on the strongest available model does a Zoom Out before the preview or merge decision. It is not the code reviewer. The owner can also ask for **“Zoom out”** at any time to review a proposal, a build or a set of changes. Call it a **Claude Zoom Out** in the handoff, record the model and any verification gaps, and do not describe it as a cross-model check. Use a test plan, the made-up farm or an authorized private preview.
 
 Compare the current app, the proposal or preview, relevant design decisions, nearby builds and unresolved findings from earlier reviews. Walk through a real grower job end to end on the affected views and devices. Check that the next action is clear under field conditions, terminology and figures agree across views, recorded work stays distinct from plans, and mistakes are visible and reversible. Only check data, sync and devices relevant to the change. Look for duplicate controls, extra steps, missing handoffs and changes that should be sequenced or deferred.
 
