@@ -1638,8 +1638,12 @@
     // a refused removal (a recorded harvest, another window) says why and stops: no "Removed", and no Undo that would take back
     // the step before it (#152, the running review)
     if (!commit(label || (ops.length === 1 ? `Remove ${cropLabel(ops[0].before)}` : `Remove ${ops.length} plantings`), ops)) {
-      // the pick goes back to the planting, and the refusal is said again there: moving the pick let go of the answer (Codex on #152)
-      if (was !== state.sel) { const why = state.last && state.last.kind === 'refused' ? state.last.text : null; select(was); if (why) { toast(why); emit('refused'); } }
+      // Restore the pick before saying the refusal again so a slow redraw cannot age the answer out of the card.
+      if (was !== state.sel) {
+        const last = state.last;
+        select(was);
+        if (last?.kind === 'refused') return refuse(last.text);
+      }
       return false;
     }
     toast((ops.length === 1 ? `Removed ${cropLabel(ops[0].before)}` : `Removed ${ops.length} plantings`) + (kept.length ? ` · ${kept.length} live-tray batch${kept.length === 1 ? '' : 'es'} stay${kept.length === 1 ? 's' : ''}: ${kept.length === 1 ? 'it follows' : 'they follow'} weekly demand` : ''), { label: 'Undo', run: undo });

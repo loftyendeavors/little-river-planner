@@ -60,7 +60,7 @@ faults = {
          "'.card-cal', '.card-menu', '#shareAsk']", "'.card-cal', '#shareAsk']",
          "with the question open, Delete and Backspace"),
         ("a refusal from a picked planting is said nowhere", "app.js",
-         "select(was); if (why) { toast(why); emit('refused'); } }", "select(was); }",
+         "        if (last?.kind === 'refused') return refuse(last.text);\n", "",
          "Delete on a picked planting with a recorded harvest"),
         ("Delete under the share question removes the open row", "main.js",
          "'.card-menu', '#shareAsk']", "'.card-menu']",
