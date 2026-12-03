@@ -455,7 +455,7 @@
 
   /** A line of detail that breaks only between its parts, never inside a date or a range. */
   const parts = text => String(text).split(' · ').flatMap((s, i) => i ? [' · ', h('span.dpart', s)] : [h('span.dpart', s)]);
-  function bedPlantingFields(p, r, redraw, readOnly) {
+  function bedPlantingFields(p, r, redraw, readOnly, stood) {
     const e = eng(), Ed = root.LRFPanels.edit, varieties = e.varietiesOf(p.cropId), v = e.variety(p.varietyId), sow = App.sowingOf(p);
     const set = ed => { if (!ed || !App.updatePlanting(p.id, ...ed)) redraw(); };
     const label = r.c.method === 'TP' ? 'Transplant date' : sow && sow.kind === 'field' && sow.done ? 'Planned sowing date' : 'Sowing date';
@@ -466,9 +466,46 @@
       onchange: ev => set(Ed.variety(ev.target.value)) }, h('option', { value: '' }, 'No variety chosen'));
     if (v && !varieties.includes(v)) variety.append(h('option', { value: v.id, selected: true }, `${v.name} (retired)`));
     for (const item of varieties) variety.append(h('option', { value: item.id, selected: item.id === p.varietyId }, item.name));
+    // what the row's head cannot hold: when it holds the bed (its head says when it is picked), and how it stands on the map's date
+    const from = e.occupancyFrom(p, r), through = e.occupancyThrough(p, r);
+    const held = through === Infinity ? `From ${day(from)}, standing` : E.validDate(through) ? span(from, through) : `From ${day(from)}`;
     return h('div.bed-planting-fields',
+      h('dl.bed-planting-said', { dataset: { hook: 'bed-planting-said' } },
+        h('dt', 'In the bed'), h('dd', { dataset: { hook: 'bed-planting-held' } }, held),
+        h('dt', `On ${day(App.state.date)}`), h('dd', stood)),
       h('div.card-boxes', h('label.card-box', h('span', label), date), h('label.card-box', h('span', 'Variety'), variety), standCardBox(p, r, redraw, readOnly)),
-      h('button.link', { type: 'button', dataset: { hook: 'bed-planting-full' }, onclick: () => App.select({ type: 'planting', id: p.id, fromBedSeason: true }) }, 'Planting details'));
+      h('div.bed-planting-acts',
+        h('button.btn.small', { type: 'button', dataset: { hook: 'bed-planting-full' }, onclick: () => App.select({ type: 'planting', id: p.id, fromBedSeason: true }) },
+          'Planting details', h('span', { 'aria-hidden': 'true' }, ' ›')),
+        readOnly ? null : h('button.btn.quiet.small.bed-planting-remove', { type: 'button', dataset: { hook: 'bed-planting-remove' },
+          'aria-haspopup': recordedWork(p) ? 'menu' : null, title: recordedWork(p) ? 'Its work is recorded: choose whether it failed or goes' : 'Remove this planting. Undo brings it back.',
+          onclick: ev => removeRow(p, ev.currentTarget) }, BIN(), recordedWork(p) ? 'Remove…' : 'Remove')));
+  }
+
+  /** A planting whose sowing, planting out or other step is recorded (or a stand already established): removing it would take
+   *  that record with it, so its Remove asks first (the rails' own reading of "recorded"). */
+  const recordedWork = p => root.LRFRails.fixed(eng(), { p }) === 'recorded';
+  const BIN = () => UI.s('svg', { viewBox: '0 0 16 16', width: 15, height: 15, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'aria-hidden': 'true' },
+    UI.s('path', { d: 'M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4' }));
+  /** Remove from a bed's open row: in one step with Undo; one with recorded work asks first, offering Mark as failed (which keeps
+   *  its record and frees the bed) before Remove anyway. */
+  function removeRow(p, anchor) {
+    if (!recordedWork(p)) { App.removePlantings([p.id]); return; }
+    const e = eng(), r = e.calc(p), canFail = !!r && !e.isPool(r.b) && !(p.failed && p.failed.on) && !!App.failedRange(p);
+    openMenu({ title: `Remove ${App.cropLabel(p)}?`, sub: 'Its work is recorded. Removing it takes that record with it; seed already used stays off stock.',
+      items: [
+        canFail ? ['fail', 'Mark as failed…', () => markFailed(p, anchor)] : null,
+        ['remove', 'Remove anyway', () => App.removePlantings([p.id]), null, 'bad']].filter(Boolean) }, anchor);
+  }
+  /** The open row's planting, for the Delete key while a bed's season is shown (js/main.js). */
+  function removeOpenRow() {
+    const id = openRow(), p = id && eng().planting(id);
+    if (!p) return false;
+    const btn = document.querySelector('.bed-planting-remove');
+    if (recordedWork(p) && btn) { removeRow(p, btn); return true; }
+    if (recordedWork(p)) return false;
+    App.removePlantings([p.id]);
+    return true;
   }
 
   // ── the year a cane stand was planted (E2c part 2): the panel's own box (LRFPanels.standBox), as a box of the row ──
@@ -504,9 +541,12 @@
       } },
       root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: e.cropColor(r.c), label: r.c.vname || r.c.name, size: 40 }),
       h('span.bed-planting-copy', h('span.row-name', r.c.vname ? `${r.c.name} · ${r.c.vname}` : r.c.name), h('span.row-detail', parts(`${day(r.field)} · pick ${pickedSaid(p, r)}${part}`))),
-      h('span.bed-planting-tail', word ? h('span.row-word', { dataset: { hook: 'bed-planting-status', state } }, word) : null,
+      // open, the row's word moves down into it, beside the day it is said for, and the head keeps its line
+      h('span.bed-planting-tail', word && !expanded ? h('span.row-word', { dataset: { hook: 'bed-planting-status', state } }, word) : null,
         h('span.bed-planting-chevron', { 'aria-hidden': 'true' }, '›')));
-    return h('div.bed-planting', { dataset: { state } }, trigger, expanded ? bedPlantingFields(p, r, redraw, readOnly) : null);
+    const from = e.occupancyFrom(p, r);
+    const stood = word ? h('span.row-word', { dataset: { hook: 'bed-planting-status', state } }, word) : h('span', { dataset: { hook: 'bed-planting-status', state: date < from ? 'ahead' : 'out' } }, date < from ? 'Not in yet' : 'Out of the bed');
+    return h('div.bed-planting', { dataset: { state, hook: 'bed-planting-item', planting: p.id } }, trigger, expanded ? bedPlantingFields(p, r, redraw, readOnly, stood) : null);
   }
 
   function bedOpeningCard(bed, item, date) {
@@ -1089,7 +1129,7 @@
     draw();
   }
 
-  root.LRFCard = { init, tick, on: () => on, docked: () => !!card && DOCKED.matches, turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, menu: (spec, anchor) => openMenu(spec, anchor),
+  root.LRFCard = { init, tick, on: () => on, docked: () => !!card && DOCKED.matches, turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
     walk, walking: () => walking, ringed, keyFigure, layout: layoutChanged };
   init();
 })(window);
