@@ -2,7 +2,7 @@
 it was not clear how to get back to picking a bed). A real mouse throughout: a crop clicked in the library is carried, named on the
 map with Done, and the pointer is a cross; a drag of it onto a free bed plants it and nothing stays carried, so the next click on
 a bed picks the bed and plants nothing; a click on a bed plants once and puts it down; a Shift-click plants and keeps it carried;
-Done on the map puts it down.
+Done on the map puts it down; on a bed that is held, the same once the share question is answered.
 usage: python3 -I hand_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, sys, threading
@@ -123,8 +123,26 @@ with sync_playwright() as pw:
     down = js("return state();")
     check("Done on the map puts it down: nothing carried, the pill gone, nothing planted", shown["done"] and down["armed"] is None and not down["pill"]["shown"] and not down["row"] and down["n"] == kept["n"], [shown, down])
 
-    # ── Undo takes back the three, one step each ──
-    for _ in range(down["undo"] - before["undo"]): js("A.undo(); return null;"); wait(250)
+    # ── a bed that is held asks first; once a way is chosen it is planted, and put down the same as on free ground (Codex on #151) ──
+    def share(bed_id, shift=False):
+        press_row()
+        was = js("return state();")
+        click_bed(bed_id, shift)
+        asked = js("const el = $('shareAsk'); return el ? [...el.querySelectorAll('.fix-btn')].map(b => b.dataset.way) : null;")
+        carried = js("return !!S.armed;")   # still carried while the question waits: nothing is planted yet
+        way = next((w for w in (asked or []) if w != "replace"), None)
+        if way: page.locator('#shareAsk .fix-btn[data-way="%s"]' % way).click(); wait(600)
+        return was, asked, carried, way, js("const now = state(), p = now.sel && now.sel.type === 'planting' ? eng.planting(now.sel.id) : null; return { ...now, bed: p ? p.bedId : null };")
+    was, asked, carried, way, split = share(sub["beds"][0])
+    check("a click on a held bed asks how to share it, with the crop still carried until a way is chosen", bool(asked) and bool(way) and carried, [asked, carried])
+    check("a way chosen plants it in that bed, and puts the crop down", split["n"] == was["n"] + 1 and split["bed"] == sub["beds"][0] and split["armed"] is None and not split["pill"]["shown"], split)
+    was, asked, carried, way, kept2 = share(sub["beds"][1], shift=True)
+    check("on a held bed a Shift-click, once a way is chosen, plants it and keeps it carried", bool(way) and kept2["n"] == was["n"] + 1 and kept2["bed"] == sub["beds"][1] and kept2["armed"] and kept2["pill"]["shown"], [asked, kept2])
+    js("A.arm(null); A.endMixing(); return null;"); wait(300)
+
+    # ── Undo takes all of it back, one step each ──
+    end = js("return state();")
+    for _ in range(end["undo"] - before["undo"]): js("A.undo(); return null;"); wait(250)
     back = js("return state();")
-    check("Undo, once for each planting, takes the three out again", down["n"] == before["n"] + 3 and back["n"] == before["n"], [down["n"], back])
+    check("Undo, once for each step, takes the five plantings out again", end["n"] == before["n"] + 5 and back["n"] == before["n"], [end["n"], back])
     finish()
