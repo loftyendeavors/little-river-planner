@@ -27,33 +27,54 @@ def alone(cmd, timeout, env=None, cwd=None):
         except OSError: pass
     return out, err
 SV = "js/sowview.js"
-PAGE = [
- ("the work is recorded after the row has folded, as it was", SV, "    const recorded = record() !== false;\n    if (!fold || !recorded || !row.isConnected) { ui.busy = false; render(); return; }\n", "    if (!fold) { record(); ui.busy = false; render(); return; }\n    root.setTimeout(record, 780);\n"),
- ("the list is drawn again at once, so the row never folds", SV, "    if (ui.busy) return;   // a ticked row is folding away: the list is drawn again when it has (strike)\n", ""),
- ("the list is not drawn again when the row has folded", SV, "root.setTimeout(() => { ui.busy = false; render(); }, 300); }, 480);", "root.setTimeout(() => { ui.busy = false; }, 300); }, 480);"),
- ("the list stays held after the fold", SV, "root.setTimeout(() => { ui.busy = false; render(); }, 300); }, 480);", "root.setTimeout(() => { render(); }, 300); }, 480);"),
+HOLD = "    if (completion && (!completion.engine || completion.engine === App.state.engine)) return;"
+REPEAT = """    if (completion && completion.rows.has(key)) {
+      if (act === 'tick') waitToCollapse(holdCompletion());
+      return;
+    }"""
+END = "fold.collapsing = root.setTimeout(() => { if (completion === fold) render(); }, 300);"
+TICK = [
+ ("the work is recorded after the row has folded, as it was", SV, "    try { recorded = finishTick(t, date); }", "    try { recorded = true; root.setTimeout(() => finishTick(t, date), 780); }"),
+ ("the list is drawn again at once, so the row never folds", SV, HOLD, ""),
+ ("the list is not drawn again when the row has folded", SV, END, END.replace("render()", "cancelCompletion()")),
+ ("the list stays held after the fold", SV, END, END.replace("render()", "refresh()")),
 ]
+RAPID = [
+ ("the second press is lost while a different row folds", SV, REPEAT, "    if (completion) return;"),
+ ("repeating the same press takes the work back", SV, REPEAT, "    if (completion && completion.rows.has(key)) { takeBack(byKey(key)); return; }"),
+ ("a repeated press leaves the old deadline to move the rows", SV, "      if (act === 'tick') waitToCollapse(holdCompletion());", ""),
+ ("a new tick redraws early and moves the targets down the list", SV, "    if (completion && act !== 'tick' && act !== 'fold') render();", "    if (completion && act !== 'fold') render();"),
+ ("reduced motion redraws on every tick and moves the remaining targets", SV, "    if (!row || !row.isConnected) { finishTick(t, date); render(); return; }", "    if (!row || !row.isConnected || calm()) { finishTick(t, date); render(); return; }"),
+ ("an interrupted collapse keeps moving the rows", SV, "      if (previous.collapsing !== null) {", "      if (false) {"),
+ ("a stale open row reverses the work already recorded", SV, "    if (key && (!t || isOpen(t) !== wasOpen)) return;", "    if (key && !t) return;"),
+ ("a superseded timer starts a collapse", SV, "      if (completion !== fold) return;\n", ""),
+ ("a superseded collapse redraws the list", SV, END, END.replace("if (completion === fold) ", "")),
+ ("Undo waits for the recorded row's fold", SV, HOLD, "    if (completion) return;"),
+]
+PAGE = [("tick_check.py", *fault) for fault in TICK] + [("rapid_tick_check.py", *fault) for fault in RAPID]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
-if words: faults = [f for f in faults if any(w in f[0].lower() for w in words)]
+if words: faults = [f for f in faults if any(w in f[1].lower() for w in words)]
 faults = faults[int(os.environ.get("FROM", "0")):int(os.environ.get("TO", "999"))]
 def unfaulted(names, ran):
     """What the check does with no fault in it, which is looked at first. A line that fails then can catch nothing, and a check that gives no result can catch nothing at all."""
     if not ran: print("with no fault in it the check gives no result: nothing can be shown to be caught", flush=True); return None
     if names: print("with no fault in it the check already fails, so these lines catch nothing: " + "; ".join(names)[:700], flush=True)
     return set(names)
-copy = scratch / "mutant-tick"; caught, missed, broken = [], [], []
-for name, rel, was, new in ([(None, None, None, None)] if faults else []) + faults:
+copy = scratch / "mutant-tick"; caught, missed, broken, baseline = [], [], [], {}
+clean = [(script, None, None, None, None) for script in dict.fromkeys(f[0] for f in faults)]
+for script, name, rel, was, new in clean + faults:
     if copy.exists(): shutil.rmtree(copy)
     shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
     if name is not None:
         f = copy / rel; s = f.read_text(encoding="utf-8")
         if s.count(was) != 1 or was == new: broken.append((name, s.count(was))); print(f"BROKEN {name} :: the text to change is there {s.count(was)} times", flush=True); continue
         f.write_text(s.replace(was, new), encoding="utf-8")
-    out = alone([sys.executable, "-I", str(tests / "tick_check.py"), str(copy), str(scratch / "mutant-tick-shots")], 600)[0]
+    out = alone([sys.executable, "-I", str(tests / script), str(copy), str(scratch / "mutant-tick-shots")], 600)[0]
     try: d = json.loads(out[out.rfind('{"passed"'):]); names = [x["name"] if isinstance(x, dict) else str(x) for x in d["failed"]]; ran = True
     except Exception: names = []; ran = False; print("   no result: " + out[-300:].replace("\n", " "), flush=True)
-    if name is None: already = unfaulted(names, ran); continue
+    if name is None: baseline[script] = unfaulted(names, ran); continue
+    already = baseline[script]
     fails = len(names); names = [n for n in names if already is not None and n not in already]
     (caught if names else missed).append(name)
     print(("caught " if names else "MISSED ") + name + " :: " + ("; ".join(names[:2])[:200] if names or not fails else "(only what fails with no fault in it too)"), flush=True)
