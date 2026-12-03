@@ -68,6 +68,9 @@ PAGE = [
  ("GPT Zoom Out on #146: a space that fits beside the card only with a smaller gap is left under it", MP, "const p = Math.min(pad, room / 2);", "const p = room < 2 * pad ? -1e6 : pad;"),
  ("GPT Zoom Out on #146: a clear part narrower than 80 px takes nothing, so a narrow space is left under the card at 720 wide", MP, "if (!m.width || a.r <= a.l || a.b <= a.t) return;", "if (!m.width || a.r - a.l < 80 || a.b - a.t < 80) return;"),
  ("Codex on #146 (abe414d): a pick asked to be kept clear mid-glide is never looked at again where the glide lands", MP, "      if (!gliding && revealDue) { revealDue = false; revealPick(); }", "      if (!gliding && revealDue) { revealDue = false; }"),
+ # The move is checked where it lands and, if not clear there, each axis keeps the move it needed on its own (86b4ab5). That check
+ # also rescues a move worked out where the space stands, so the older fault of that alone no longer has anything to catch.
+ ("Codex on #146 (86b4ab5): the two moves undo each other and the space is left behind the card", MP, "if (!away && !clearAt(dx, dy)) {", "if (false) {"),
  ("GPT Zoom Out on #146: the key opened with a card open goes under the card", CD, "if (card && App.state.view === 'map') place(); });", "});"),
  ("Dec 3: the map jumps in one frame to clear the card", MP, "      glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 240);", "      glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 0);"),
  ("Dec 3: nothing picked, the map stays where the pick moved it", MP, "if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });", "if (App.state.sel) { backDue = false; revealPick(); } });"),
@@ -94,7 +97,6 @@ PAGE = [
  ("the reviewer of #146: Fit farm with the card open settles the photo on the whole map", MP, "    const card = cardOnMap(), rect = card && card.offsetWidth ? { width: Math.max(120, cardLeft(card) - whole.left - 12) } : whole;", "    const rect = whole;"),
  ("Codex on #146: the card's whole column counts, a space below a short card is moved", MP, "      if (y0 < cb + 12 && y1 > ct - 12) a.r = Math.min(a.r, cardLeft(c) - m.left - 12);", "      a.r = Math.min(a.r, cardLeft(c) - m.left - 12);"),
  ("Codex on #146: a rebound asked during a glide is dropped", MP, "      if (!gliding && reboundDue) { reboundDue = false; rebound(false); }", "      if (!gliding && reboundDue) { reboundDue = false; }"),
- ("Codex on #146: the move is worked out where the space stands, so clearing the tools can put it behind the card", MP, "        const ax = clearArea(x0, x1, y0 + dy, y1 + dy); dx = need(x0, x1, ax.l, ax.r);", "        const ax = clearArea(x0, x1, y0, y1); dx = need(x0, x1, ax.l, ax.r);"),
  ("Dec 3: the card runs down over the map's key", CD, "    const foot = feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;", "    const foot = v.bottom - 12;"),
  ("Codex on #66: a change made with no card open is said on the next card", CD, "tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });", "tickTimer = setTimeout(() => { planTick = false; }, 0); draw(); });"),
  ("Codex on #66: any word at all is said on the card, and goes with it", CD, "    if (!acting && !refusedNow) return false;\n", ""),

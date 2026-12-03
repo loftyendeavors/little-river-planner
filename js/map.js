@@ -682,6 +682,10 @@
         const ax = clearArea(x0, x1, y0 + dy, y1 + dy); dx = need(x0, x1, ax.l, ax.r);
         const ay = clearArea(x0 + dx, x1 + dx, y0, y1); dy = need(y0, y1, ay.t, ay.b);
       }
+      // where the two undo each other (the move left that clears the card takes the space from under the tools, so the move down is
+      // dropped, and it lands behind the card), each keeps the move it needed on its own (Codex on #146, 86b4ab5)
+      const clearAt = (mx, my) => { const c = clearArea(x0 + mx, x1 + mx, y0 + my, y1 + my); return x0 + mx >= c.l - 0.5 && x1 + mx <= c.r + 0.5 && y0 + my >= c.t - 0.5 && y1 + my <= c.b + 0.5; };
+      if (!away && !clearAt(dx, dy)) { const sy = need(y0, y1, a.t, a.b), ax = clearArea(x0, x1, y0 + sy, y1 + sy), sx = need(x0, x1, ax.l, ax.r); if (clearAt(sx, sy)) { dx = sx; dy = sy; } }
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
       if (!returnTo) returnTo = { x: view.x, y: view.y, z: view.z };
       view.moved = true;

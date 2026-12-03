@@ -397,32 +397,42 @@ def run(pw):
             }
           } return null;""", [dx, dy])
 
-    scene = js(TOP, [col, None])
-    for _ in range(12):
-        if scene["candidate"]: break
-        page.mouse.move(scene["x"], scene["y"]); page.mouse.wheel(0, -160); wait(290); scene = js(TOP, [col, None])
-    topped = scene["candidate"]
-    if topped:
+    def lens_pick():
+        scene = js(TOP, [col, None])
         for _ in range(12):
-            if abs(topped["dx"]) < 6 and abs(topped["dy"]) < 6: break
-            dx, dy = (max(-300, min(300, topped[k])) for k in ("dx", "dy"))
-            start = bare_map_point(dx, dy)
-            if not start: break
-            x, y = start["x"], start["y"]
-            page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + dx, y + dy, steps=12); page.mouse.up(); wait(350)
-            topped = js(TOP, [col, topped["id"]])["candidate"]
-    cleared = None
-    in_place = topped and topped["under"] and topped["above"] and topped["inColumn"]
-    if in_place:
-        zoom_before = js("return LRFMap.zoom();")
-        js("A.select({type: 'bed', id: arg});", topped["id"]); wait(800)
-        cleared = js("""const b = LRFMap.element(arg).querySelector('.bed-base').getBoundingClientRect(), c = card();
-          const overlaps = r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
-          return { under: [document.querySelector('.map-tools'), $('mapLens')].some(el => el && overlaps(el.getBoundingClientRect())),
-            behind: c && overlaps(c.getBoundingClientRect()), card: !!c, zoom: LRFMap.zoom() };""", topped["id"])
-        js("A.select(null); return null;"); wait(800)
+            if scene["candidate"]: break
+            page.mouse.move(scene["x"], scene["y"]); page.mouse.wheel(0, -160); wait(290); scene = js(TOP, [col, None])
+        topped = scene["candidate"]
+        if topped:
+            for _ in range(12):
+                if abs(topped["dx"]) < 6 and abs(topped["dy"]) < 6: break
+                dx, dy = (max(-300, min(300, topped[k])) for k in ("dx", "dy"))
+                start = bare_map_point(dx, dy)
+                if not start: break
+                x, y = start["x"], start["y"]
+                page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + dx, y + dy, steps=12); page.mouse.up(); wait(350)
+                topped = js(TOP, [col, topped["id"]])["candidate"]
+        cleared = None; zoom_before = None
+        in_place = topped and topped["under"] and topped["above"] and topped["inColumn"]
+        if in_place:
+            zoom_before = js("return LRFMap.zoom();")
+            js("A.select({type: 'bed', id: arg});", topped["id"]); wait(800)
+            cleared = js("""const b = LRFMap.element(arg).querySelector('.bed-base').getBoundingClientRect(), c = card();
+              const overlaps = r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+              return { under: [document.querySelector('.map-tools'), $('mapLens')].some(el => el && overlaps(el.getBoundingClientRect())),
+                behind: c && overlaps(c.getBoundingClientRect()), card: !!c, zoom: LRFMap.zoom() };""", topped["id"])
+            js("A.select(null); return null;"); wait(800)
+        return topped, cleared, in_place, zoom_before
+    topped, cleared, in_place, zoom_before = lens_pick()
     check("a space under the map's tools, picked: the map brings it below them, though the farm already fills the map, and not behind the card (Codex on #146)",
           in_place and cleared and cleared["card"] and not cleared["under"] and not cleared["behind"] and abs(cleared["zoom"] - zoom_before) < 1e-6, [topped, cleared])
+    # the same with the map's tools and Colour by narrowed, so the move left that clears the card also takes the space out from under them: the two moves
+    # must not undo each other and leave it behind the card (Codex on #146, 86b4ab5)
+    js("const s = document.createElement('style'); s.id = '__lens'; s.textContent = '#mapLens, .map-tools { max-width: 150px !important; overflow: hidden !important; }'; document.head.append(s); LRFMap.fit(); return null;"); wait(600)
+    n_topped, n_cleared, n_in_place, n_zoom = lens_pick()
+    js("document.getElementById('__lens').remove(); LRFMap.fit(); return null;"); wait(500)
+    check("the tools and Colour by narrowed, a space under them and wholly above the card, picked: moved down and left together, under neither and not behind the card (Codex on #146, 86b4ab5)",
+          n_in_place and n_cleared and n_cleared["card"] and not n_cleared["under"] and not n_cleared["behind"] and abs(n_cleared["zoom"] - n_zoom) < 1e-6, [n_topped, n_cleared])
     # while a space is picked the map may be held lower by the height of its tools, so that a space under them can come below them:
     # the map zoomed until the photo is taller than it, a space picked, the map dragged down past the photo's top and let go
     js("LRFMap.fit(); return null;"); wait(400)
