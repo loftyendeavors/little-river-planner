@@ -399,8 +399,17 @@
     return group.map(o => o.q);
   }
   /** The one count of the plantings given, all in the ground in one bed on one day: { lines, from, by }. */
+  // The time a count was set is each device's own clock, so a device whose clock runs ahead wins a race it lost in real time: that
+  // skew is accepted (a press is a statement of the bed, and the bed always resolves to one count on every device). A time that is
+  // not a valid time is no time; a count with no time loses to any count with one, and among themselves those go by the id rule.
+  const setAt = p => { const t = Date.parse(p.tapeLinesAt); return Number.isFinite(t) ? t : null; };
   function resolveLines(eng, here) {
-    const own = here.filter(p => ownLines(p) != null).sort((a, b) => String(b.tapeLinesAt || '').localeCompare(String(a.tapeLinesAt || '')) || String(a.id).localeCompare(String(b.id)));
+    const own = here.filter(p => ownLines(p) != null).sort((a, b) => {
+      const ta = setAt(a), tb = setAt(b);
+      if (ta != null && tb != null && ta !== tb) return tb - ta;   // the later set first
+      if ((ta == null) !== (tb == null)) return ta == null ? 1 : -1;   // a count with a time before one without
+      return String(a.id).localeCompare(String(b.id));   // the same time, or neither has one: the id that sorts first
+    });
     if (own.length) return { lines: ownLines(own[0]), from: 'planting', by: own[0] };
     const first = here.map(p => ({ p, r: eng.calc(p) })).filter(o => o.r).sort((a, b) => (+eng.occupancyFrom(a.p, a.r) - +eng.occupancyFrom(b.p, b.r)) || String(a.p.id).localeCompare(String(b.p.id)))
       .find(o => Number.isInteger(eng.crop(o.p.cropId)?.tapeLines));
@@ -452,23 +461,50 @@
     return gpm > 0 ? { gpm, beds: rows, why: '' } : { gpm: null, beds: rows, why: NOTHING };
   }
   /** What a run stores of its flow (design A): worked once from the plantings on its day, then read and never worked again. */
-  const storedFlow = on => ({ gpm: on.gpm, beds: Object.fromEntries(on.beds.map(x => [x.bed.id, x.gpm])), ...(on.gpm == null ? { why: on.why } : {}) });
+  // basis: what the flow was worked with (flowBasis): the tape, its rated gpm per 100 ft, and the factor of a pressure or a catch test.
+  const storedFlow = (on, basis = {}) => ({ gpm: on.gpm, beds: Object.fromEntries(on.beds.map(x => [x.bed.id, x.gpm])), ...(on.gpm == null ? { why: on.why } : {}), ...basis });
+  /** What a garden's flow is worked with now: { tape, rated, factor, basis }, or null with no tape. */
+  function flowBasis(kit) {
+    if (!kit?.tape) return null;
+    const f = zoneFactor(kit.tape, kit.setup);
+    return { tape: kit.tape.id, rated: kit.tape.gpm, factor: f.factor, basis: f.basis };
+  }
+  const sameBasis = (flow, basis) => !!basis && flow.tape === basis.tape && flow.rated === basis.rated && Math.abs((flow.factor ?? NaN) - basis.factor) < 1e-9;
+  /** Whether a report of a run is one a tape's flow is worked for: every report of a metered run (its flow only shares it among its
+   *  beds), and an unmetered report that was estimated (a typed rate, a flow, or marked estimated when a tape was taken off it). */
+  const reflowable = (group, r) => group.reports.some(x => x.meter != null) || r.rate != null || !!r.flow || r.estimated === true;
+  /** A garden's runs whose flow is not what its tape gives now: worked with another tape or pressure (or with one it no longer has),
+   *  and those that could carry a flow and carry none. Counted, never changed: only the grower works them again. */
+  function flowStatus(book, gardenId, basis) {
+    let other = 0, none = 0;
+    for (const group of groups(book, 'run')) {
+      if (group.chosen.gardenId !== gardenId || group.chosen.status === 'Skipped') continue;
+      const own = group.reports.filter(r => reflowable(group, r));
+      if (!own.length) continue;
+      const flows = own.map(r => r.flow).filter(Boolean);
+      if (!flows.length) { if (basis && group.chosen.beds?.length) none++; continue; }
+      if (flows.some(f => !sameBasis(f, basis))) other++;
+    }
+    return { other, none };
+  }
   /**
-   * A garden's past unmetered runs with their flow worked again, once, as one change: flowOf(report) gives the flow to store, null to
-   * take a stored flow off (back to the run's own typed rate), or undefined to leave it. Only runs that were estimated (a rate or a
-   * flow) are touched. Returns { book, zones: [{ zoneId, label, runs, before, after }] }: what changes, before anything is kept.
+   * A garden's past runs with their flow worked again, once, as one change: flowOf(report) gives the flow to store, null to take a
+   * stored flow off (back to the run's own typed rate), or undefined to leave it. Unmetered runs that were estimated are touched (see
+   * reflowable), and metered runs too: their flow only shares their metered gallons among their beds. Returns { book, zones: [{ zoneId, label, runs, before, after }] }: what changes, before anything is kept.
    */
   function reflowRuns(book, gardenId, flowOf) {
     const reports = { ...book.reports }, touched = new Map();
     for (const group of groups(book, 'run')) {
-      if (group.chosen.gardenId !== gardenId || group.reports.some(r => r.meter != null)) continue;
+      if (group.chosen.gardenId !== gardenId) continue;
+      const metered = group.reports.some(r => r.meter != null);
       let changed = false;
       for (const r of group.reports) {
-        if (r.rate == null && !r.flow) continue;
+        if (!reflowable(group, r)) continue;
         const flow = flowOf(r);
         if (flow === undefined) continue;
         const next = { ...r };
-        if (flow) next.flow = flow; else delete next.flow;
+        if (flow) next.flow = flow;
+        else { delete next.flow; if (!metered) next.estimated = true; }   // a tape taken off: it stays an estimated run, for a later tape
         if (JSON.stringify(next) !== JSON.stringify(r)) { reports[r.id] = next; changed = true; }
       }
       if (changed) touched.set(group.id, group);
@@ -522,10 +558,19 @@
     const raw = [...cells].map(([key, c]) => { const [bed, week] = JSON.parse(key); return { bed, week, c }; });
     const rows = raw.map(x => ({ bed: x.bed, week: x.week, area: areaOf(x.bed), ...rate(x.c, areaOf(x.bed)) }));
     const season = rows.filter(x => !x.week), weeks = rows.filter(x => x.week).sort((a, b) => a.week.localeCompare(b.week) || String(a.bed).localeCompare(String(b.bed)));
-    const sum = raw.filter(x => !x.week).reduce((t, { c }) => ({ gallons: t.gallons + c.gallons, n: t.n + c.n, p: t.p + c.p, k: t.k + c.k,
-      unknown: Object.fromEntries(['water', 'n', 'p', 'k'].map(x => [x, t.unknown[x] + c.unknown[x]])) }), blank());
-    const area = gardenArea > 0 ? gardenArea : season.reduce((s, x) => s + (x.area || 0), 0);
-    return { season, weeks, garden: season.length ? { area, ...rate(sum, area) } : null };
+    // the garden's row adds what it knows: every run whose gallons are known, though a bed's share of it is not; the rest are counted
+    const sum = blank();
+    let notCounted = 0;
+    for (const run of runs) {
+      if (run.gallons == null) { notCounted++; continue; }
+      sum.gallons += run.gallons;
+      for (const x of ['n', 'p', 'k']) { const v = run.totals ? run.totals[x] : 0; if (v == null) sum.unknown[x]++; else sum[x] += v; }
+    }
+    const area = gardenArea > 0 ? gardenArea : season.reduce((s, x) => s + (x.area || 0), 0), known = runs.length - notCounted;
+    const garden = runs.length ? { area, notCounted, gallons: sum.gallons, inches: known && area > 0 ? inchesOver(sum.gallons, area) : null,
+      // a nutrient no counted run knows is unknown; one some runs know is their sum, the others said in unknown
+      ...Object.fromEntries(['n', 'p', 'k'].map(x => [x, known && area > 0 && sum.unknown[x] < known ? perAcre(sum[x], area) : null])), pounds: { n: sum.n, p: sum.p, k: sum.k }, unknown: sum.unknown } : null;
+    return { season, weeks, garden };
   }
   function stockEntry(product, kind, input) {
     if (!['count','delivery'].includes(kind)) throw Error('Choose a shelf count or a delivery.');
@@ -602,6 +647,6 @@
   }
   const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
-    inGround, lineMates, resolveLines, dayFor, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING };
+    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;
 })(typeof self !== 'undefined' ? self : this);

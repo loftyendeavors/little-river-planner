@@ -423,6 +423,11 @@
     'lrfNext.waterFeed.reports.*.flow.why': 'text',
     'lrfNext.waterFeed.reports.*.flow.beds': 'map',
     'lrfNext.waterFeed.reports.*.flow.beds.*': 'null|number',
+    'lrfNext.waterFeed.reports.*.flow.tape': 'text',       // what the flow was worked with: the tape's id, its rated gpm per 100 ft,
+    'lrfNext.waterFeed.reports.*.flow.rated': 'number',    // the factor of a typed pressure or a catch test (1 at the rating), and which
+    'lrfNext.waterFeed.reports.*.flow.factor': 'number',
+    'lrfNext.waterFeed.reports.*.flow.basis': 'text',
+    'lrfNext.waterFeed.reports.*.estimated': 'bool',       // H0: an unmetered run estimated from a flow: a later tape works it again, rate or none
     'lrfNext.waterFeed.reports.*.source': 'text',
     'lrfNext.waterFeed.reports.*.productId': 'text',
     'lrfNext.waterFeed.reports.*.bags': 'number',
