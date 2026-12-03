@@ -158,6 +158,10 @@ if (b2b) {
   const read = tender.filter(t => !t.pick.error && t.pick.sowings.length && t.pick.sowings[0].bed.id === t.pick.lanes[0].bed.id);
   check('back to back, dates for picking: a bed is held for the days of the planting proposed, dated back from its picking day, and spread evenly is worked from those', read.some(t => t.pick.sowings.some(x => x.frost)) && read.every(t => { const x = t.pick.sowings[0]; return t.pick.hold.days === E.dayDiff(x.through, x.plant) + 1 && t.pick.every === Math.max(1, Math.ceil(t.pick.hold.days / 3)); }),
     read.map(t => [t.c.id, t.pick.hold.days, t.pick.every, iso(t.pick.sowings[0].plant), E.dayDiff(t.pick.sowings[0].through, t.pick.sowings[0].plant) + 1]));
+  // the totals' count of plantings the frost touches: those the run marks, in a run the frost touches and in one it does not
+  const laidRuns = [r, ...tender.flatMap(t => [t.pick, t.plant])].filter(x => !x.error && x.sowings.length), marked = x => x.sowings.filter(s => s.frost).length;
+  check('back to back: the totals count the plantings the frost touches, those marked and no others', laidRuns.every(x => x.totals.frost === marked(x)) && laidRuns.some(x => marked(x) > 0) && laidRuns.some(x => marked(x) < x.sowings.length),
+    laidRuns.map(x => [x.totals.frost, marked(x), x.sowings.length]).slice(0, 8));
   // fewer beds than asked: for want of dates (every date of the window took a bed and the window ran out), or for want of room
   const ranOut = tender.find(t => !t.pick.error && t.pick.started.beds < 3 && t.pick.started.passed === 0), few = S.planRun(eng, { ...input, beds: input.beds + 2 });
   check('back to back: fewer beds for want of dates is told from fewer beds for want of room, and only want of room offers another garden', !!ranOut && ranOut.pick.started.ranOut && ranOut.pick.unplaced.length === 1 && !ranOut.pick.unplaced[0].room.length

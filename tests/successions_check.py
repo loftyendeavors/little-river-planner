@@ -319,6 +319,11 @@ with sync_playwright() as pw:
     if bb:
         js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", bb); wait(1500)
         page.select_option('[data-hook="succ-garden"]', bb["garden"]); wait(900)
+        # asked first, by name: with the choice missing, the press below would wait for it and stop the whole check with no line failed
+        offered = js("return qa('succ-choice').filter(b => b.closest('[data-hook=\"succ-plan-by\"]')).map(b => b.dataset.value);") or []
+        check("back to back: Plan by offers it, as its third choice, for a crop grown in beds", offered[2:] == ["refill"] and len(offered) == 3, offered)
+        if "refill" not in offered: bb = None
+    if bb:
         # the runs at the left, the heading and the field say the same number of beds on every drawing (the rail was drawn a step behind)
         agree = "const num = t => (t.match(/(\\d+) beds?, back to back/) || [])[1] || null; return [num((document.querySelector('[data-hook=\"succ-run\"][data-run=\"draft\"]') || {}).textContent || ''), num(txt('succ-title')), (q('succ-refill-beds') || {}).value || null];"
         page.locator('[data-hook="succ-plan-by"] [data-value="refill"]').click(); wait(1200)
