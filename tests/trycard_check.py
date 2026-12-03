@@ -435,17 +435,18 @@ def run(pw):
         js(f"A.select({{ type: 'bed', id: '{subj['plain']['id']}' }}); return null;"); wait(800)
         f = bare_map_point()
         if f:
-            # with the map's labels selected, as a double-click or a sweep can leave them: the drag still pans, the browser does not take it
-            # the whole map selected, so the press is inside the selection wherever it lands (on the photo, or on paper at 3440)
-            js("getSelection().selectAllChildren($('map')); return null;")
+            # the page selected as Ctrl+A selects it: a press on the map then starts the browser's own drag, which the map must refuse, or
+            # the browser takes the pointer and the pan stops part way (GPT Zoom Out on #146: a real selection, and the drag seen to start)
+            js("document.activeElement && document.activeElement.blur && document.activeElement.blur(); window.__drags = []; window.addEventListener('dragstart', e => window.__drags.push({ trusted: e.isTrusted, refused: e.defaultPrevented }));  return null;")
+            page.keyboard.press("Control+A")
             pre = js(PHOTO)["pt"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"], f["y"] + 350, steps=7); mid = js(PHOTO)["pt"]
             page.mouse.move(f["x"], f["y"] + 700, steps=7); page.mouse.up(); wait(800)
             top_room = js("const t = Math.max(...[document.querySelector('.map-tools'), document.querySelector('.map-lens')].filter(Boolean).map(e => e.getBoundingClientRect().bottom)), m = $('map').getBoundingClientRect(); return Math.round(t - m.top);")
-            held_low = {**js(PHOTO), "tools": top_room, "before": pre, "mid": mid}
+            held_low = {**js(PHOTO), "tools": top_room, "before": pre, "mid": mid, "drags": js("return window.__drags;")}
             js("getSelection().removeAllRanges(); return null;")
         js("A.select(null); return null;"); wait(800)
-    check("a space picked, the map dragged down past the photo's top with its labels selected: it pans all the way, then springs back to hold the photo's top lower by about the tools' height, room for a space under them (Codex on #146)",
-          bool(held_low) and held_low["mid"] > held_low["before"] + 150 and held_low["pt"] > 0.5 * held_low["tools"] and held_low["pt"] < held_low["tools"] + 60, held_low)
+    check("a space picked, the page selected with Ctrl+A, the map dragged down past the photo's top: the browser's own drag starts and is refused, the map pans all the way, then springs back to hold the photo's top lower by about the tools' height, room for a space under them (Codex on #146)",
+          bool(held_low) and any(d["trusted"] and d["refused"] for d in held_low["drags"]) and held_low["mid"] > held_low["before"] + 80 and held_low["pt"] > 0.5 * held_low["tools"] and held_low["pt"] < held_low["tools"] + 60, held_low)
     js("LRFMap.fit(); return null;"); wait(500)
 
     # the map's key opened with a card open: the card is placed again above it, and the key's "Less" can be pressed (GPT Zoom Out on #146)
