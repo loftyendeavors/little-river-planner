@@ -482,11 +482,14 @@ def run_surface(context, floating):
     page.evaluate("LRFApp.setView('sow')")
     page.locator("body").focus()
     task_keys = both_keys(lambda: True)
+    verify("with a planting picked and Tasks on screen, Delete and Backspace remove nothing", all(task_keys), task_keys)
+    for _ in range(2):   # a fault removed it (once for each key at most): put it back before reading its row
+        if key() != before:
+            page.evaluate("LRFApp.undo()")
     page.evaluate("LRFApp.setView('map')")
     select_bed(sample["bed"])
-    if row.get_attribute("aria-expanded") != "true":
+    if row.count() and row.get_attribute("aria-expanded") != "true":
         row.click()
-    verify("with a planting picked and Tasks on screen, Delete and Backspace remove nothing", all(task_keys), task_keys)
     # A real modal leaves the row drawn behind it, but the row's shortcut must be out of reach.
     dialog = page.locator("dialog:modal")
     in_dialog = lambda: dialog.is_visible() and dialog.evaluate("sheet => sheet.contains(document.activeElement)")
