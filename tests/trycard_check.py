@@ -367,15 +367,19 @@ def run(pw):
       return { card: !!c, pad: getComputedStyle(s).paddingRight, over: r ? r.left < v.right && r.right <= v.right + 1 : null, under: r ? r.top >= t.bottom : null, mapW: Math.round(v.width) };""")
     check("below 1200 wide the card floats under the map's tools over the map, and the map keeps the stage's width (Codex on #85)", narrow["card"] and narrow["pad"] == "0px" and narrow["over"] and narrow["under"] and narrow["mapW"] > 700, narrow)
     # a window made wider or narrower with a space picked at the map's right: it stays clear of the card
-    resized = None
+    resized = None; kept = None
     if subj["right"]:
         page.set_viewport_size({"width": 1280, "height": 960}); js("LRFMap.fit(); return null;"); wait(500)
         js(f"A.select({{ type: 'bed', id: '{subj['right']['id']}' }}); return null;"); wait(700)
+        held = js("return LRFMap.view();")
         page.set_viewport_size({"width": 1480, "height": 960}); wait(900); one = js(ON_RIGHT)
+        kept = [held, js("return LRFMap.view();")]
         page.set_viewport_size({"width": 1280, "height": 960}); wait(900); two = js(ON_RIGHT)
         resized = [one, two]
     check("a space picked at the map's right, the window made wider and then narrower with its card open: it is never left under the card (Codex on #85)",
           bool(resized) and all(x and x["over"] is False for x in resized), resized)
+    check("the window made wider with a card open over a framed map: the farm is not framed again, the map keeps its zoom and place",
+          bool(kept) and abs(kept[0]["z"] - kept[1]["z"]) < 1e-6 and abs(kept[0]["x"] - kept[1]["x"]) <= 1 and abs(kept[0]["y"] - kept[1]["y"]) <= 1, kept)
     # the same with a planting picked: a window made wider asks the map to move the planting's bed clear, as it does for a bed picked (Codex on #85, on 4cf52d7)
     page.set_viewport_size({"width": 1100, "height": 960}); wait(500)
     js(f"A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(500)
@@ -421,6 +425,12 @@ def run(pw):
       return {{ asked: a, kind: c && c.dataset.kind, docked: LRFCard.docked(), seen: b.left >= m.left - 1 && b.right <= m.right + 1 && b.top >= m.top - 1 && b.bottom <= m.bottom + 1, over: !!r && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom }};""")
     check("a planting picked on the Timeline, where the card is docked: back on the Map the card floats, and the planting's bed is in view and not under it (Codex on #85)",
           on_tl["kind"] == "planting" and on_tl["docked"] and back_map["asked"] == [BED] and back_map["kind"] == "planting" and not back_map["docked"] and back_map["seen"] and not back_map["over"], [on_tl, back_map])
+    # below 1200 wide on the Timeline the card floats too: it does not dock, and the Timeline keeps its width
+    js("A.setView('timeline'); return null;"); page.set_viewport_size({"width": 1100, "height": 960}); wait(600)
+    tl_narrow = js("const c = card(); return { card: !!c, docked: LRFCard.docked(), pad: c ? getComputedStyle(c.parentElement).paddingRight : null };")
+    page.set_viewport_size({"width": 1280, "height": 960}); js("A.setView('map'); return null;"); wait(900)
+    check("below 1200 wide on the Timeline the card floats over it: it does not dock, and the Timeline keeps its width (Codex on #85)",
+          tl_narrow["card"] and not tl_narrow["docked"] and tl_narrow["pad"] == "0px", tl_narrow)
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(300)
     page.set_viewport_size({"width": WIDTH, "height": 960}); wait(500)
     page.screenshot(path=str(shots / f"map-bed-{WIDTH}.png"))
