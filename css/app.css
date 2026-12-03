@@ -1294,6 +1294,7 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-said i { display: inline-block; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--bad); vertical-align: 1px; }
 .tk-said b { font-weight: 600; color: var(--bad); }
 .tk-row { position: relative; overflow: hidden; transition: height var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease), background var(--speed-move) var(--ease); }
+.tk-row.paused { transition: none; }
 .tk-row + .tk-row::before { content: ''; position: absolute; left: 112px; right: 0; top: 0; height: 1px; background: var(--tk-hair); }
 .tk-main { display: grid; grid-template-columns: 30px 42px minmax(0, 1fr) auto; gap: var(--space-12); align-items: start; padding: var(--space-12) var(--space-16); min-height: 58px; }
 .tk-row:not(.done):not(.open):not(.pending) .tk-main:hover { background: color-mix(in srgb, var(--ink) 2.5%, transparent); }

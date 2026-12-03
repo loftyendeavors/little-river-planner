@@ -700,7 +700,7 @@
       if (previous.collapsing !== null) {
         const sizes = Array.from(fold.rows.values(), held => [held, held.getBoundingClientRect().height, root.getComputedStyle(held).opacity]);
         for (const [held, height, opacity] of sizes) {
-          held.style.transition = 'none';
+          held.classList.add('paused');
           held.style.height = height + 'px';
           held.style.opacity = opacity;
         }
@@ -715,7 +715,7 @@
       if (completion !== fold) return;
       if (calm()) { render(); return; }
       const rows = [...fold.rows.values()];
-      for (const held of rows) held.style.transition = '';
+      for (const held of rows) held.classList.remove('paused');
       void rows[0].offsetHeight;
       for (const held of rows) { held.style.height = '0px'; held.style.opacity = '0'; }
       fold.collapsing = root.setTimeout(() => { if (completion === fold) render(); }, 300);

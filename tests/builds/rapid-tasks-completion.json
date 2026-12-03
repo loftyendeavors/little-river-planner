@@ -8,8 +8,8 @@
   ]
  },
  "words": [],
- "code": ["sowview.js"],
+ "code": ["sowview.js", "waterview.js"],
  "added": [],
  "removed": [],
- "page": []
+ "page": ["css/app.css"]
 }
