@@ -95,6 +95,7 @@ PAGE = [
  ("the plan's other plantings in a bed are drawn at full strength", "css/app.css", ".su-lane .tl-bar.su-other { opacity: 0.5; }", ".su-lane .tl-bar.su-other { opacity: 1; }"),
  ("the run's bars lose the edge of what is not added yet", "css/app.css", ".su-lane .tl-bar.su-new { outline: 1.5px dashed var(--flag);", ".su-lane .tl-bar.su-new { outline: none;"),
  ("a bed that waits does not say so", SS, "...mine.filter(x => x.waited).map(", "...mine.filter(x => false).map("),
+ ("at a phone's width the cards' drop-downs are not drawn, the Garden among them", "css/app.css", ".su-card .seg button { flex: 1 1 auto;", "@media (max-width: 420px) { .su-card select { display: none; } }\n.su-card .seg button { flex: 1 1 auto;"),
  ("Plan by's three choices break onto two lines in a card of three (Back to back)", "css/app.css", ".su-card .seg button { flex: 1 1 auto; padding-inline: var(--space-4); white-space: nowrap; }", ".su-card .seg button { }"),
  ("the draft at the left says the number of beds from the drawing before (Back to back)", SS, "    if (UI_STATE.planning) settle(eng);\n", ""),
  ("a bed the season stops says why in ISO dates (Back to back)", SS, "[UI.plainDays(lane.stop.why)]", "[lane.stop.why]"),

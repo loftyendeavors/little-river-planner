@@ -573,16 +573,27 @@ with sync_playwright() as pw:
       const labels = [...document.querySelectorAll('#timeline [title], .tl-wait [title], .tl-waithead')].map(el => (el.title || '') + ' ' + el.textContent);
       return bad.concat(labels.filter(t => /the series|a series/i.test(t)));""")
     check("no screen visited says “series” for a succession, nor “Plan to a weekly amount”", words == [], words)
-    # a phone's width, in the full planner (a review of #150): every control of the three cards in each way of planning is in view and on top
+    # a phone's width, in the full planner (a review of #150): every control of the three cards in each way of planning is in view and on top.
+    # The controls are named first at the wide page, way by way: one that is there wide and not drawn at a phone's width is said, by name,
+    # and not passed over for having no place on the screen (Codex on #157)
+    CTRL = """const ctrl = () => { const count = new Map(); return [...document.querySelectorAll('[data-hook="succ-card"] :is(button, select, input)')].filter(el => !el.disabled).map(el => {
+        const k = (el.dataset.hook || el.id || el.tagName) + ':' + (el.dataset.value || el.dataset.bed || el.dataset.garden || el.dataset.n || ''), i = count.get(k) || 0; count.set(k, i + 1); return { el, key: k + '#' + i }; }); };"""
+    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
+    wide = js(CTRL + """const out = {}; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200)); out[mode] = ctrl().filter(c => c.el.getClientRects().length).map(c => c.key); } return out;""") or {}
     page.set_viewport_size({"width": 390, "height": 844}); wait(1500)
     if page.locator("#wkFull").is_visible(): page.click("#wkFull"); wait(1000)
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
-    narrow = js("""const out = [], seen = { n: 0 }; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200));
-        for (const el of document.querySelectorAll('[data-hook="succ-card"] :is(button, select, input)')) { if (el.disabled || !el.getClientRects().length) continue; seen.n++;
+    narrow = js(CTRL + """const out = [], seen = { n: 0 }, wide = arg; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200));
+        const drawn = new Set();
+        for (const { el, key } of ctrl()) { if (!el.getClientRects().length) continue; drawn.add(key); seen.n++;
           el.scrollIntoView({ block: 'center', inline: 'center' }); const b = el.getBoundingClientRect(), top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-          if (!(b.width > 0 && b.left >= 0 && b.right <= innerWidth + 0.5 && top && (top === el || el.contains(top)))) out.push([mode, el.dataset.hook || el.id, Math.round(b.left), Math.round(b.right)]); } }
-      return { phone: document.body.classList.contains('phone'), view: St.view, n: seen.n, covered: out };""") or {}
-    check("at a phone's width in the full planner, every control of cards 01 to 03 is in view and uncovered, in each way of planning", narrow.get("phone") is False and narrow.get("view") == "succession" and narrow.get("n", 0) >= 20 and narrow.get("covered") == [], narrow)
+          if (!(b.width > 0 && b.left >= 0 && b.right <= innerWidth + 0.5 && top && (top === el || el.contains(top)))) out.push([mode, key, Math.round(b.left), Math.round(b.right)]); }
+        for (const key of wide[mode] || []) if (!drawn.has(key)) out.push([mode, key, 'there at the wide page, not drawn here']); }
+      return { phone: document.body.classList.contains('phone'), view: St.view, n: seen.n, covered: out };""", wide) or {}
+    named = {m: len(wide.get(m) or []) for m in ("beds", "amount", "refill")}
+    check("at a phone's width in the full planner, every control the wide page has in cards 01 to 03 is drawn, in view and uncovered, in each way of planning",
+          narrow.get("phone") is False and narrow.get("view") == "succession" and min(named.values()) >= 12 and narrow.get("n", 0) >= sum(named.values()) and narrow.get("covered") == []
+          and all(any(k.startswith(h + ":") for k in wide.get(m) or []) for m in named for h in ("succ-crop", "succ-variety", "succ-choice", "succ-from", "succ-to", "succ-garden", "succ-bed-pick")), [named, narrow])
     page.set_viewport_size({"width": WIDTH, "height": 1000}); wait(800)
     check("the plan is as it was: nothing was added by looking", js("return A.contentKey();") == plan0.get("key"))
     check("no error on the page", not [e for e in errors if "Failed to load resource" not in e], errors[:4])
