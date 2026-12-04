@@ -883,6 +883,9 @@
     'settings.towerNut': 'number',
     'settings.trayCost': 'number',
     'settings.turnover': 'number',
+    'settings.weeklyOverplanting': 'object whole',
+    'settings.weeklyOverplanting.v': 'number',
+    'settings.weeklyOverplanting.pct': 'null|number',
     'settings.year': 'number',
 
     'v': 'number',

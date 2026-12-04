@@ -93,7 +93,7 @@
     // a run of successions (E4): its record is read as one (its dates, its amount and its spacing were worked out together), and a
     // planting's place in it (which run, its number, the spacing it was made at) is one fact
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
-    'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
+    'settings.weeklyOverplanting', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
    * file, whether it has the farm photo): the cloud's, and nothing is said. A device that takes a joined plan in keeps its own.

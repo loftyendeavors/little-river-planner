@@ -242,7 +242,7 @@
     } else {
       want = +o0.want; margin = o0.margin == null || o0.margin === '' ? 0 : +o0.margin;
       if (!(want > 0 && want <= 1e6)) return { error: 'Wanted a week: a number above zero.' };
-      if (!(margin >= 0 && margin <= 1000)) return { error: 'Margin: a percentage, zero or more.' };
+      if (!(margin >= 0 && margin <= 1000)) return { error: 'Weekly overplanting: a percentage from 0 to 1000.' };
     }
     // where the sowings go: the beds named, in that order; else the gardens named; then the gardens to use if those run out of room
     const bedIds = ids(o0.bedIds), gardenIds = ids(o0.gardenIds), then = ids(o0.then), seen = new Set(), list = [];
@@ -259,7 +259,7 @@
       ...(by === 'amount' ? { want, margin } : {}), datesFor, from: E.d2s(from), to: E.d2s(to), reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}), ...(every ? { every } : {}), wholeBeds: true, gardenIds, bedIds, then };
     // the sowings the grower dropped from the proposal, by their number: left out of what is laid, never of the spacing found
     const drop = new Set((Array.isArray(o0.drop) ? o0.drop : []).map(Number).filter(n => Number.isInteger(n) && n >= 1));
-    return { record, drop, crop, variety, thing, by, datesFor, from, to, every, want, margin, wanted: want == null ? null : want * (1 + margin / 100), spaces: list, named: first, source, kind, size, reach, beds };
+    return { record, drop, crop, variety, thing, by, datesFor, from, to, every, want, margin, wanted: want == null ? null : weeklyTarget(want, margin), spaces: list, named: first, source, kind, size, reach, beds };
   }
   /** One sowing tried in one whole bed, on the date of the run it is numbered for: { p, r } or { why }. A date is never moved. */
   function sowIn(probe, o, bed, target) {
@@ -905,6 +905,8 @@
     return { cap, weeks, least };
   }
 
-  return { planRun, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, benchRoom, seasonTrouble, frostNote, kindWord, unitOfKind, LIMIT,
+  const weeklyTarget = (want, margin) => want * (1 + margin / 100);
+
+  return { planRun, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, benchRoom, seasonTrouble, frostNote, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });
