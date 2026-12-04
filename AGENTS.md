@@ -25,6 +25,21 @@ Codex builds, pushes and merges while Claude's use is kept low. This section end
 - **The owner is never asked** to run a command, push, merge or approve anything on GitHub or Cloudflare. Auto-merge is on for this repository: turn it on for a pull request once its required review is in, and it merges when **All checks** is green.
 - **Worker changes** are deployed through Cloudflare only after their pull request has merged with its review answered.
 
+## Which farm a build is run on
+
+The owner's word of Dec 4, 2026: development runs on his live plan, not the made-up farm, wherever a person or a reviewer looks at the result. Backups do not cover this risk: a build that quietly changes figures is saved and backed up just like a good one. So the live plan is read and never written by anything but his own live page.
+
+| Use | Farm |
+|---|---|
+| Previews for the owner, drawings, mock-ups, a Zoom Out walked by Claude, checking a figure | A fresh read-only copy of his live plan |
+| A change to saved data, sync or planning figures | The same copy, and a before/after table on the pull request of what the change does to his plan: dates moved, seed drawn, yield, projected revenue, beds booked twice. "Nothing changed" is a result too. Counts and figures only, no garden or variety names |
+| Automated checks under tests/ | The made-up farm (tests/farm). They need a fixed input, and the repository is public |
+| A new grower's first steps (the tester stage) | An empty farm |
+
+- **Read-only.** The copy is a backup file or a cloud copy of the day, opened in a browser profile that is not signed in to Cloud sync. A development build, a preview or an agent never signs in to his sync, and never sends a plan, a snapshot or a photo to it. The passphrase is never given to an agent.
+- **Nothing of it leaves the session.** The copy, its photos and screenshots of it are never committed, never put in a public comment, issue or pull request, and are deleted when the work is done ("Privacy" below).
+- **Codex cannot reach his plan.** Codex's Zoom Out stays on the made-up farm, and says so as a verification gap where the change touches his figures. Claude adds the before/after table on his plan for those changes.
+
 ## Handoffs between chats
 
 Start implementation in a repository-backed Codex Cloud workspace or a checkout with authenticated Git push access. Verify the path to the feature branch before editing. If the current workspace depends on a desktop connection that is unavailable, open the repository-backed workspace for implementation.
@@ -35,7 +50,7 @@ Push the scoped commit to its feature branch as soon as it is ready to share and
 
 A read-only walk of a whole grower job on a running build. **Before its merge, for a change to a whole grower workflow** (above): that job, on that build. **For every other change, once for a batch of merged builds before the owner's review of them, or when the owner asks for a "Zoom out"** of a proposal, a build or a set of changes; a batch walk holds no single merge. **It is never run by the agent family that built the change**: Codex walks what Claude built, Claude walks what Codex built, and a batch built by both is split that way.
 
-Codex runs it as a cloud task in this repository's environment, which builds the site and runs the planner on the made-up farm. Claude runs it in a browser on the made-up farm. A reader that can only read the code says so as a verification gap. Record the model used. Keep it distinct from code review.
+Codex runs it as a cloud task in this repository's environment, which builds the site and runs the planner on the made-up farm. Claude runs it in a browser on a read-only copy of the owner's plan ("Which farm a build is run on" above). A reader that can only read the code says so as a verification gap. Record the model used. Keep it distinct from code review.
 
 It walks the affected job end to end across screens, calculations, saving, reopening, Undo and the relevant devices; derives the figures independently; keeps planned, estimated, measured and recorded quantities distinct; and checks that terminology and figures agree across views, that the next action is clear under field conditions, and that mistakes are visible and reversible. It looks for duplicate controls, extra steps, missing handoffs and interactions with nearby builds. Only the data, sync and devices the change or the batch touches are checked.
 
@@ -75,7 +90,8 @@ It walks the affected job end to end across screens, calculations, saving, reope
 ### Privacy
 - Flag any added line holding a real name, address, email, passphrase,
   service address, or a garden or variety name from a real farm.
-  Tests use the made-up farm under tests/farm.
+  Tests use the made-up farm under tests/farm. Work on the owner's
+  plan stays out of the repository and out of public comments.
 
 ### Checks
 - Test by what could break. Flag a change that can affect a planning
