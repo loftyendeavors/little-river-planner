@@ -82,7 +82,7 @@
   }
   function onUp() {
     const done = finish(), t = done && done.target;
-    if (t) App.place(done.base.plantingId ? { ...done.base, copy: done.copy || undefined } : done.base, t.bedId, t.date, { along: t.along, across: t.across });
+    if (t) App.place(done.base.plantingId ? { ...done.base, copy: done.copy || undefined } : done.base, t.bedId, t.date, { along: t.along, across: t.across, putDown: true });   // a drop is one placing: nothing stays carried after it
   }
   function cancel() { finish(); }
 
