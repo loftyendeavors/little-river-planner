@@ -18,9 +18,11 @@ FAULTS = [
      "Add saves exactly the 12 ft at the correct end without changing the first planting"),
     ("the phone confirmation lies below the card", "NARROW.matches && bedAdd ? root.innerHeight - 8", "false ? root.innerHeight - 8",
      "the fit and confirmation are visible when the form opens"),
-    ("the next date cuts occupancy off in December", "find(d => bedAddFit(bed, crop, E.d2s(d)).state === 'ok')",
-     "find(d => { const f = bedAddFit(bed, crop, E.d2s(d)); return f.state === 'ok' && f.through <= end; })",
+    ("the next date cuts occupancy off in December", "return fit.state === 'ok' && fit.r.harvestDays > 0;",
+     "return fit.state === 'ok' && fit.r.harvestDays > 0 && fit.through <= end;",
      "the later full-bed date can hold ground past New Year"),
+    ("the next date offers no forecast harvest", "return fit.state === 'ok' && fit.r.harvestDays > 0;", "return fit.state === 'ok';",
+     "a suggested date always has a forecast harvest"),
 ]
 
 app, scratch, tests, mode, *words = sys.argv[1:]

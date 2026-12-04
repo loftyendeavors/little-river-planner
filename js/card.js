@@ -675,7 +675,10 @@
     for (const { through } of e.holders(bed, from, end, null)) {
       if (through < end) days.add(+E.addDays(through, 1));
     }
-    return [...days].sort((a, b) => a - b).map(d => new Date(d)).find(d => bedAddFit(bed, crop, E.d2s(d)).state === 'ok') || null;
+    return [...days].sort((a, b) => a - b).map(d => new Date(d)).find(d => {
+      const fit = bedAddFit(bed, crop, E.d2s(d));
+      return fit.state === 'ok' && fit.r.harvestDays > 0;
+    }) || null;
   }
 
   const bedAddKey = fit => fit?.rect ? JSON.stringify([fit.state, fit.p.date, fit.rect.a0, fit.rect.a1, fit.from, fit.through, fit.r.first, fit.r.last]) : '';

@@ -184,6 +184,33 @@ def run(page):
         offer = hook("bed-add-next")
         check("the later full-bed date can hold ground past New Year", not hook("bed-add-save").is_enabled() and
               offer.count() == 1 and offer.get_attribute("data-date") == winter["next"])
+        hook("bed-add-cancel").click()
+    late = js("""A.updateBeds([arg], { restPeriods: null }, 'Clear the test rest');
+      const e = S.engine, b = e.bedOf(arg), y = A.planYear();
+      for (const m of [7, 8, 9]) for (const crop of e.crops()) {
+        if (crop.micro || e.isPerennial(crop)) continue;
+        const next = new Date(y, m, 18), bookedThrough = E.addDays(next, -1), date = E.addDays(next, -7);
+        const p = { id: A.uid(), bedId: b.id, cropId: crop.id, date: E.d2s(next) }, fit = e.fit(p);
+        if (fit.ok && !fit.r.harvestDays && fit.r.frostCut && !LRFSuccession.seasonTrouble(e, p, fit.r)) {
+          return { crop: crop.id, name: crop.name, date: E.d2s(date), to: E.d2s(bookedThrough), next: E.d2s(next) };
+        }
+      }
+      return null;""", bed)
+    check("the made-up farm supplies a late date with ground but no forecast harvest", late)
+    if late:
+        js("""A.updateBeds([arg.bed], { restPeriods: [{ from: arg.date, to: arg.to }] }, 'Rest the test bed');
+          A.setDate(E.s2d(arg.date)); A.select({ type: 'bed', id: arg.bed });""", {"bed": bed, **late})
+        hook("bed-add-open").click()
+        hook("bed-add-query").fill(late["name"])
+        hook("bed-add-choice").and_(page.locator(f'[data-crop="{late["crop"]}"][data-variety=""]')).click()
+        offer = hook("bed-add-next")
+        if offer.count():
+            offer.click()
+        check("a suggested date always has a forecast harvest", "Full bed" not in hook("bed-add-fit").inner_text() or
+              "None" not in hook("bed-add-fit").inner_text())
+        hook("bed-add-date").fill(late["next"])
+        check("the grower can still choose the no-harvest date and see the frost warning",
+              hook("bed-add-save").is_enabled() and "None" in hook("bed-add-fit").inner_text() and "frost" in hook("bed-add-fit").inner_text().lower())
 
 
 with sync_playwright() as pw:
