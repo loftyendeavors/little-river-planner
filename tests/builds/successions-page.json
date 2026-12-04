@@ -1,7 +1,7 @@
 {
   "code": ["app.js", "succession.js", "successions.js", "ui.js"],
   "words": ["ahead.js", "card.js", "harvestview.js", "panels.js"],
-  "page": ["css/app.css"],
+  "page": ["css/app.css", "index.html"],
   "screens": ["successions"],
   "changes": {
     "did": "Successions is one table a bed in every way of planning, says once which dates find no bed and what would give them one, and calls a succession and its plantings by one name each.",

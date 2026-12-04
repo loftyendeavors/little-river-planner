@@ -479,7 +479,8 @@
       if (placed.length > LIMIT) return false;
       return through === Infinity ? null : E.addDays(through, 1);
     };
-    const queue = [];
+    // the days from planting out to a first picking of the planting a bed has now: what its next would need, near enough to say why it ends
+    const queue = [], growOf = r => r.harvestDays > 0 ? E.dayDiff(r.first, r.field) : null;
     // a. the first plantings, on the spacing; a date no bed takes is counted as passed over, to tell want of room from want of dates
     let passed = 0, lastTook = false;
     for (let k = 0; lanes.size < o.beds; k++) {
@@ -493,7 +494,7 @@
         lanes.set(s.bed.id, s);
         const next = put(t, s, target, 1, null);
         if (next === false) return { error: true };
-        if (next) queue.push({ s, next, cycle: 2 });
+        if (next) queue.push({ s, next, cycle: 2, grow: growOf(t.r) });
         lastTook = true;
         break;
       }
@@ -516,12 +517,15 @@
           if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost ${day(t.r.frostCut ? t.r.frostCut.day : t.r.last)}, before a first picking` }; break; }
           const next = put(t, q.s, q.next, q.cycle, waited && { days: E.dayDiff(date, q.next), why: waited.why, what: waited.what });
           if (next === false) return { error: true };
-          if (next) queue.push({ s: q.s, next, cycle: q.cycle + 1 });
+          if (next) queue.push({ s: q.s, next, cycle: q.cycle + 1, grow: growOf(t.r) });
           break;
         }
         // something else in the plan holds the bed then: the first day it is clear, unless that never comes
         const h = heldAt(probe, asPlanting, bed, date);
-        if (!h) { stop = { why: t.why }; break; }
+        // nothing holds the bed: the season refuses the day. With dates for picking, a planting that late would also be first picked
+        // after the last day asked, which is where every bed's chain ends: that is the reason, and not the season's (the walk on #157:
+        // "Outdoor planting ends…" was said of a planting no window would have taken, in some beds and not in others)
+        if (!h) { const pick = q.grow == null ? null : E.addDays(date, q.grow); stop = o.datesFor === 'picking' && pick && pick > end ? { why: `Its next planting would be first picked ${day(pick)}, after the last day asked`, end: true } : { why: t.why }; break; }
         const what = h.rest ? 'a rest' : lowerName(probe, h.p), says = `Stops for ${what}, ${day(h.from)}`;
         if (!waited) waited = { why: h.rest ? 'Resting then' : `Held by ${what}`, what, stops: says };
         if (h.through === Infinity) { stop = { why: says }; break; }

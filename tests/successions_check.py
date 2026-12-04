@@ -187,7 +187,7 @@ with sync_playwright() as pw:
       const out = { bars: 1, left: qa('succ-bar').length, said: txt('succ-dropped'), back: !!q('succ-undrop') };
       if (q('succ-undrop')) { q('succ-undrop').click(); await new Promise(res => setTimeout(res, 1500)); } out.again = qa('succ-bar').length;
       Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1500)); return out;""") or {}
-    check("with its only planting left out, the draft still says so and Put them back brings it back", one == {"bars": 1, "left": 0, "said": "1 planting left out. Put them back", "back": True, "again": 1}, one)
+    check("with its only planting left out, the draft still says so, of one planting as “it”, and Put it back brings it back", one == {"bars": 1, "left": 0, "said": "1 planting left out. Put it back", "back": True, "again": 1}, one)
     press("succ-see", 2000)
     ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}
     check("See them on the Timeline shows them there as ghosts, one a planting, and adds nothing", ghosts.get("view") == "timeline" and ghosts.get("ghosts") == before.get("rows") and ghosts.get("n") == before.get("n"), ghosts)
@@ -380,10 +380,11 @@ with sync_playwright() as pw:
               while (St.undo.length > u0) A.undo(); await new Promise(r => setTimeout(r, 1200)); return out; } } return null;""") or {}
         w0 = other.get("waited") or {}
         check("the plan's other plantings in a bed are drawn in its row, muted; a bed that waits for one says how long and for what", other.get("muted") and other["muted"][0][0] == "b2b-other" and abs(other["muted"][0][1] - 0.5) < 0.01 and w0.get("what") == other.get("name") and other.get("note") == "Waited %d days: %s" % (w0.get("days", -1), other.get("name")) and other.get("bars") == other.get("plantings"), other)
-        # a bed whose chain the season ends says why in the page's own days, never in ISO dates
-        season = js(B2 + """const a = { ...askB(), datesFor: 'picking', from: year + '-06-01', to: year + '-09-30' }, r = S.planRun(eng, a), l = r.error ? null : r.lanes.find(x => x.stop && !x.stop.end && /\\d{4}-\\d{2}-\\d{2}/.test(x.stop.why));
+        # a bed whose chain the season ends says why in the page's own days, never in ISO dates. Dates for planting, to a day after the open
+        # ground's season: with dates for picking such a bed ends for the last day asked, which is said of every bed alike
+        season = js(B2 + """const a = { ...askB(), datesFor: 'planting', from: year + '-06-01', to: year + '-10-31' }, r = S.planRun(eng, a), l = r.error ? null : r.lanes.find(x => x.stop && !x.stop.end && /\\d{4}-\\d{2}-\\d{2}/.test(x.stop.why));
           if (!l) return { none: r.error || r.lanes.map(x => x.stop && x.stop.why) };
-          const keep = { datesFor: D.datesFor, from: D.from, to: D.to }; Object.assign(D, { datesFor: 'picking', from: a.from, to: a.to }); SU.render(); await new Promise(res => setTimeout(res, 1500));
+          const keep = { datesFor: D.datesFor, from: D.from, to: D.to }; Object.assign(D, { datesFor: 'planting', from: a.from, to: a.to }); SU.render(); await new Promise(res => setTimeout(res, 1500));
           const row = qa('succ-row').find(x => x.dataset.bed === l.bed.id), note = row ? (row.querySelector('[data-hook="succ-bed-note"]') || {}).textContent || '' : '';
           Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1500)); return { why: l.stop.why, note, plain: LRFUI.plainDays(l.stop.why) };""") or {}
         check("back to back: a bed the season stops says why in the page's days, not in ISO dates", not season.get("none") and season.get("note") == season.get("plain") and not re.search(r"\d{4}-\d{2}-\d{2}", season.get("note", "0000-00-00")), season)

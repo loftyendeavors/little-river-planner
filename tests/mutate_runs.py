@@ -79,6 +79,7 @@ FAULTS = [
  (B, 'back to back plants past the last date', SU, "        if (date > end) {", "        if (date > E.addDays(end, 30)) {"),
  (B, 'back to back numbers its plantings bed by bed', SU, "placed.sort((x, y) => x.r.field - y.r.field || index.get(x.bed.id) - index.get(y.bed.id));", "placed.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id) || x.r.field - y.r.field);"),
  (B, 'a bed is planted again on ground another crop holds', SU, "const t = sowIn(probe, asPlanting, bed, date);", "const t = sowIn(E.create({ ...probe.plan, plantings: probe.plan.plantings.filter(p => p.bedId !== bed.id) }, eng.lib, PROBE), asPlanting, bed, date);"),
+ (B, 'a bed the season ends is said to end for the season though its next planting would be picked past the last day', SU, "stop = o.datesFor === 'picking' && pick && pick > end ?", "stop = false ?"),
  (B, 'back to back may be planned to an amount', SU, "    if (refill && by !== 'beds') return", "    if (false) return"),
  (B, 'fewer beds than asked is said for each', SU, "const unplaced = short ? [{", "const unplaced = short ? [{}, {"),
  (B, 'back to back reads the days a bed is held off a planting not dated back from its picking day', SU, "planRefill(eng, o, base, a, z, ref, rests, unit)", "planRefill(eng, o, base, a, z, lead, rests, unit)"),

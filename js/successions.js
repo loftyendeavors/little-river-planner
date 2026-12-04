@@ -344,7 +344,9 @@
           listed.map(g => { const k = D.then.indexOf(g.garden.id), n = free.get(g.garden.id) || 0;
             return h('button.chip', { type: 'button', 'aria-pressed': String(k >= 0), dataset: { hook: 'succ-then-garden', garden: g.garden.id, free: String(n) },
               onclick: () => set({ then: k >= 0 ? D.then.filter(x => x !== g.garden.id) : [...D.then, g.garden.id], drop: [] }) }, k >= 0 ? `${num(k + 2)} · ${g.garden.name}` : g.garden.name, h('small', ` · ${num(n)} free`)); }),
-          listed.length < others.length || UI_STATE.allGardens ? h('button.link', { type: 'button', dataset: { hook: 'succ-then-all' }, onclick: () => { UI_STATE.allGardens = !UI_STATE.allGardens; render(); } }, UI_STATE.allGardens ? 'Only gardens with room' : 'All gardens') : null)) : null);
+          listed.length < others.length || UI_STATE.allGardens ? h('button.link', { type: 'button', dataset: { hook: 'succ-then-all' }, onclick: () => { UI_STATE.allGardens = !UI_STATE.allGardens; render(); } }, UI_STATE.allGardens ? 'Only gardens with room' : 'All gardens') : null),
+        // the count is of one day, and a garden with none that day may still take a later planting: said, so the two do not contradict
+        listed.length ? h('p.su-line', { dataset: { hook: 'succ-then-note' } }, `“Free” counts the ${noun}s free for the first planting. Later dates can have more or fewer.`) : null) : null);
   }
 
   /** The months the bed rows are drawn over: from the first planting's sowing to the end of the month of the last one's turnover. */
@@ -514,10 +516,10 @@
       const o = memo.result && !memo.result.error ? memo.result.overshoot : null;
       if (o) said.push(h('p.su-said', { dataset: { hook: 'succ-overshoot' } }, h('i.dot.amber'), `Picked to ${day(o.lastPick)}, ${plural(o.days, 'day')} past the last day asked.${mode === 'draft' ? ' Leave the last planting out to end the succession sooner.' : ''}`));
       if (past.length) said.push(h('p.su-said', { dataset: { hook: 'succ-past-said' } }, h('i.dot.amber'), `${past.length === 1 ? `The planting sown ${day(past[0].sow)} is` : `${plural(past.length, 'planting')} are`} due before the planning day, ${day(planning)}: ${past.length === 1 ? 'its day has' : 'their days have'} passed. Sow now, or leave ${past.length === 1 ? 'it' : 'them'} out.`));
-      if (mode === 'draft' && D.drop.length) said.push(h('p.su-said', { dataset: { hook: 'succ-dropped' } }, `${plural(D.drop.length, 'planting')} left out. `, h('button.link', { type: 'button', dataset: { hook: 'succ-undrop' }, onclick: () => set({ drop: [] }) }, 'Put them back')));
+      if (mode === 'draft' && D.drop.length) said.push(h('p.su-said', { dataset: { hook: 'succ-dropped' } }, `${plural(D.drop.length, 'planting')} left out. `, h('button.link', { type: 'button', dataset: { hook: 'succ-undrop' }, onclick: () => set({ drop: [] }) }, D.drop.length === 1 ? 'Put it back' : 'Put them back')));
     }
     const KEY = [['su-k-nursery', 'nursery'], ['su-k-grow', 'growing'], ['su-k-pick', 'harvest'], ['su-k-turn', 'turnover'], kept ? null : ['su-k-new', 'not added yet'], ['su-k-other', 'already in the plan']].filter(Boolean);
-    return h('div.su-table', { dataset: { hook: 'succ-table', helpGroup: kept ? 'A planting' : mode === 'draft' ? 'A planting’s bar' : '', helpText: kept ? 'Press its bar or its sow date to open it on the Timeline.' : mode === 'draft' ? 'Press it to leave that planting out. Nothing else moves.' : '' } },
+    return h('div.su-table', { dataset: { hook: 'succ-table', helpGroup: kept ? 'A planting' : mode === 'draft' ? 'A planting’s bar' : '', helpText: kept ? 'Press its bar or its sow date to open it on the Timeline.' : mode === 'draft' ? 'Press it to leave that planting out. The others keep their dates; a later one may take its bed.' : '' } },
       out, said, h('p.su-key', { dataset: { hook: 'succ-key' }, style: { '--crop': eng.cropColor(crop) } }, KEY.map(([cls, text]) => h('span', h('i.' + cls), text))));
   }
   /** The one choice a draft planting's bar offers, under the bar: leave it out. Escape, or a press elsewhere, closes it. */
@@ -528,7 +530,7 @@
     if (!x) { UI_STATE.menu = null; return; }
     const close = () => { UI_STATE.menu = null; render(); const again = $('suWrap').querySelector(`.su-press[data-n="${n}"]`); if (again) again.focus(); };
     const btn = h('button', { type: 'button', role: 'menuitem', dataset: { hook: 'succ-leave-out', n: String(n) }, onclick: () => set({ drop: [...D.drop, n] }) },
-      h('span', 'Leave this planting out'), h('small', `In ${day(x.plant)}, ${App.bedLabel(x.bed, App.state.engine)}. Nothing else moves.`));
+      h('span', 'Leave this planting out'), h('small', `Planted ${day(x.plant)} in ${App.bedLabel(x.bed, App.state.engine)}. The others keep their dates; a later one may take its bed.`));
     const menu = h('div.menu-pop.su-menu', { role: 'menu', 'aria-label': 'This planting', dataset: { hook: 'succ-bar-menu' }, onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); close(); } } }, btn);
     const a = bar.getBoundingClientRect(), c = card.getBoundingClientRect();
     menu.style.left = `${Math.round(Math.max(0, Math.min(a.left - c.left, c.width - 300)))}px`;
@@ -584,7 +586,7 @@
       add(out, noticeOf(eng, crop, result));
       if (n) add(out, bedTable(eng, crop, result.lanes, 'draft'));
       // every planting left out: no row is left to draw, but the way back still stands (Codex on #157)
-      else if (D.drop.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-dropped' } }, `${plural(D.drop.length, 'planting')} left out. `, h('button.link', { type: 'button', dataset: { hook: 'succ-undrop' }, onclick: () => set({ drop: [] }) }, 'Put them back')));
+      else if (D.drop.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-dropped' } }, `${plural(D.drop.length, 'planting')} left out. `, h('button.link', { type: 'button', dataset: { hook: 'succ-undrop' }, onclick: () => set({ drop: [] }) }, D.drop.length === 1 ? 'Put it back' : 'Put them back')));
     }
     add(out, h('div.su-foot',
       h('button.btn.primary', { type: 'button', id: 'suAdd', dataset: { hook: 'succ-add' }, disabled: !n, onclick: addIt }, n ? `Add ${plural(n, 'planting')}` : 'Nothing to add'),
