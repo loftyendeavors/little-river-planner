@@ -58,10 +58,12 @@ PAGE = [
  ("on the Map the card rests with a card's soft shadow, not a floating thing's", CSS, "  body[data-view=\"timeline\"] .card.float.lrf-card { box-shadow: var(--shadow-card); }", "  .card.float.lrf-card { box-shadow: var(--shadow-card); }"),
  ("Codex on #85: the card docks however narrow the window", CSS, "@media (min-width: 1200px) {\n  body[data-card", "@media (min-width: 701px) {\n  body[data-card"),
  ("the map frames the farm again when the window changes size with a card open on it", MP, "      if (root.LRFCard && (root.LRFCard.docked() || cardOnMap())) view.moved = true;\n", ""),
- ("Codex on #85: a bed is left under the card when the window widens to dock it", CD, "place(); revealPicked(); });", "place(); });"),
  ("Codex on #85: a box being typed in loses what is typed when the card docks", CD, "DOCKED.addEventListener('change', () => { place();", "DOCKED.addEventListener('change', () => { draw();"),
+ # Retired with 325f08c: "a bed is left under the card when the window widens to dock it" and "back on the Map from the
+ # Timeline, the docked card's planting's bed is left past the map's edge". Each took away a reveal at a moment the card's own
+ # size changes too (across 1200 on the Timeline, docked to floating), and the card's growth watch asks the same then: the
+ # grower's space is kept clear either way, so neither had anything of its own left to catch.
  ("Codex on #85: a bench clicked is not asked to be kept clear of the card as it comes", CD, "    if (key !== shown) revealPicked();\n", ""),
- ("Codex on #85: back on the Map from the Timeline, the docked card's planting's bed is left past the map's edge", CD, "    const key = App.state.view + ' ' + keyOf(App.state.sel);", "    const key = keyOf(App.state.sel);"),
  ("Codex on #85: a planting's bed is left under the card when the window widens to dock it", CD, "id = sel && sel.type === 'bed' ? sel.id : p && p.bedId;", "id = sel && sel.type === 'bed' ? sel.id : null;"),
  # Dec 3: the map moves only when the card would hide the space, eased, and back; held to the farm; the card goes as it came
  ("Dec 3: a picked space in plain view is moved to the middle all the same", MP, "const need = (lo, hi, A, B) => { if (away) return", "const need = (lo, hi, A, B) => { if (true) return"),

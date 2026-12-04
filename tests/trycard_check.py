@@ -160,15 +160,19 @@ def run(pw):
         " if (!c || !el) return null; const r = c.getBoundingClientRect(), b = el.getBoundingClientRect(); return { gap: Math.round(r.left - b.right), over: b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom };"
     v1 = where(); mid = None; slid = None
     if subj["right"]:
-        # the first frame in which the map has moved at all: an eased slide is somewhere between, a jump is already where it stops
+        # every frame's view, recorded from before the click (a recorder started after the click returns can first see the slide
+        # already landed, Codex on #146): an eased slide has frames strictly between where it was and where it stops; a jump has none
+        page.evaluate("() => { window.__frames = []; const f = () => { window.__frames.push(LRFMap.view().x); if (window.__frames.length < 120) requestAnimationFrame(f); }; requestAnimationFrame(f); }")
         page.mouse.click(subj["right"]["x"], subj["right"]["y"])
-        mid = page.evaluate("async (v0) => { for (let k = 0; k < 90; k++) { await new Promise(r => requestAnimationFrame(r)); const v = LRFMap.view(); if (Math.abs(v.x - v0.x) > 0.5 || Math.abs(v.y - v0.y) > 0.5) return v; } return LRFMap.view(); }", v1)
         wait(700)
         slid = {**where(), **(js(ON_RIGHT) or {})}
+        xs = page.evaluate("() => window.__frames")
+        between = [x for x in xs if slid["x"] + 1 < x < v1["x"] - 1]
+        mid = {"x": between[0], "frames": len(xs), "between": len(between)} if between else {"x": None, "frames": len(xs), "between": 0}
     check("a space the card would cover: the map slides it out from under the card, only as far as it must (a gap of 36 px), and keeps its zoom",
           bool(slid) and slid.get("over") is False and 30 <= slid.get("gap", -1) <= 42 and abs(slid["z"] - v1["z"]) < 1e-9 and slid["x"] < v1["x"] - 1, [subj["right"], v1, slid])
     check("the slide is eased: a moment after the click the map is on its way, neither where it was nor where it stops",
-          bool(mid) and bool(slid) and slid["x"] + 1 < mid["x"] < v1["x"] - 1, [v1, mid, slid])
+          bool(mid) and bool(slid) and mid["x"] is not None and slid["x"] + 1 < mid["x"] < v1["x"] - 1, [v1, mid, slid])
     gone = None
     if press(page, "[data-hook='card-close']", 40):
         gone = js("const l = document.querySelector('.stage > .lrf-card.leaving'); return { leaving: !!l, inert: !!l && l.inert, hooked: !!card(), presses: !!l && getComputedStyle(l).pointerEvents === 'none' };")
