@@ -1,0 +1,17 @@
+{
+ "build": "The selected soil bed's Map card can add one planting. The Map date and full bed are the starting point. Check the crop's time in the ground, explicitly choose a part-bed opening or a date for the full bed, and add through the planner's regular commit and Undo.",
+ "changes": {
+  "did": "Add one planting from a bed on the Map. Start with the full bed and the Map date.",
+  "steps": [
+   "Pick a soil bed on the Map and click Add planting. Choose a crop or variety and check the estimated harvest.",
+   "If the full bed is booked, choose the offered full-bed date or explicitly choose the free part of the bed.",
+   "Click Add planting. One planting appears in the bed, with Undo on its card."
+  ]
+ },
+ "words": [],
+ "code": ["card.js"],
+ "added": [],
+ "removed": [],
+ "page": ["css/app.css"],
+ "screens": []
+}
