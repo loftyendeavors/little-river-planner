@@ -93,7 +93,7 @@
 
   "store": 31,
 
-  "succession": 41,
+  "succession": 42,
 
   "swap, backup": 32,
 
@@ -225,7 +225,7 @@
 
   "succession-spaces": 33,
 
-  "successions": 90,
+  "successions": 91,
 
   "typed-dates": 16,
 
@@ -244,7 +244,7 @@
 
   "mapgeo": 81,
 
-  "polish": 53,
+  "polish": 54,
 
   "r1 @1480": 66,
 
@@ -369,7 +369,7 @@
 
   "succession-spaces-site": 33,
 
-  "successions-site": 90,
+  "successions-site": 91,
 
   "sync-site": 92,
 
@@ -411,7 +411,7 @@
 
   "step5b-site @1480": 63,
 
-  "successions-site": 90,
+  "successions-site": 91,
 
   "trycard-site": 150
 
@@ -434,7 +434,7 @@
 
   "step5b-site dark": 63,
 
-  "successions-site @3440": 90,
+  "successions-site @3440": 91,
 
   "swap-site @3440": 32,
 
@@ -578,7 +578,7 @@
 
   "n1-site": 71,
 
-  "polish-site": 53,
+  "polish-site": 54,
 
   "rapid-tick-site @390": 33,
 
