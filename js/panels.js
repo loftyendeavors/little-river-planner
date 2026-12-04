@@ -82,17 +82,23 @@
    * The Planting and mixing pills stand in the part of the map that nothing covers: where a card floats over the map (the details
    * panel below 1080 wide, the card below 1200, or over the whole map), they are centred in what is left to its left, so the card
    * never lies over Done (Codex on #151: a click on Done landed on the card, the crop stayed carried and the next bed was planted).
-   * Measured from what is drawn, once at once and once the card has slid in.
+   * Use the opening panel's resting edge, so Done is reachable during the slide too.
    */
   function placePills() {
     const view = $('mapView'), pills = [handPill, $('mixPill')].filter(p => p && !p.hidden);
     if (!view || !pills.length) return;
     const v = view.getBoundingClientRect();
     let right = v.right;
-    for (const el of document.querySelectorAll('.inspector, .lrf-card')) {
-      if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+    const details = document.querySelector('.inspector'), card = document.querySelector('.lrf-card:not(.leaving)');
+    for (const el of [details, card]) {
+      if (!el || !el.getClientRects().length) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden') continue;
       const r = el.getBoundingClientRect();
-      if (r.width && r.height && r.left > v.left && r.left < right && r.bottom > v.top && r.top < v.bottom) right = r.left;
+      let left = r.left;
+      if (el === card && el.offsetParent) left = el.offsetParent.getBoundingClientRect().left + el.offsetLeft;
+      if (el === details && style.position === 'fixed' && App.state.sel) left = document.documentElement.clientWidth - el.offsetWidth - (parseFloat(style.right) || 0);
+      if (r.width && r.height && left > v.left && left < right && r.bottom > v.top && r.top < v.bottom) right = left;
     }
     const free = right - v.left;
     for (const p of pills) {
@@ -1092,7 +1098,9 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS, redraw: render, standBox, standSays, standWords: STAND_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS,
+    // The Map can switch between the details panel and the card without changing the selection.
+    redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
     failSays, sownText, rowPicker, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, renderTrayBatch, settleItems };
 })(window);

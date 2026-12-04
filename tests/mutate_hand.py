@@ -40,6 +40,8 @@ PAGE = [
  ("Done on the map puts nothing down", PN, "onclick: () => App.arm(null) }, 'Done'));\n    placePills();", "onclick: () => {} }, 'Done'));\n    placePills();"),
  ("the pills stand over the map's foot, as before", CSS, ".mix-pill, .hand-pill { bottom: 80px; }\n.hand-pill.over { bottom: 130px; }\n", ".mix-pill { bottom: 14px; }\n"),
  ("the Planting pill sits on the mixing pill when both stand", CSS, ".hand-pill.over { bottom: 130px; }\n", ""),
+ ("switching to the card leaves Done where it stood with classic Details", PN, "redraw() { render(); if (App.state.view === 'map') placeSoon(); }", "redraw: render"),
+ ("the opening Details panel covers Done until it settles", PN, "      if (el === details && style.position === 'fixed' && App.state.sel) left = document.documentElement.clientWidth - el.offsetWidth - (parseFloat(style.right) || 0);\n", ""),
  ("the pills ignore a card over the map, which lies over Done (at 1080 or under, or the card under 1200)", PN, "    if (!view || !pills.length) return;\n    const v = view", "    if (!view || !pills.length || true) return;\n    const v = view"),
  ("the pointer is no cross while a crop is carried", CSS, "body.armed #map, body.armed #map * { cursor: crosshair; }", "body.armed #map * { cursor: crosshair; }"),
 ]
