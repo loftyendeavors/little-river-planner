@@ -78,7 +78,7 @@ PAGE = [
  ("Back to back is not offered", SS, "...(D.kind === 'bed' ? [['refill', 'Back to back', 'A set of beds, each planted again the day it clears']] : [])", "...[]"),
  ("Back to back's beds do not start from those free on the first date", SS, "D.beds = String(Math.max(1, S.freeOn(", "D.beds = String(Math.max(1, 1 + S.freeOn("),
  ("Back to back's hold line is not the solver's", SS, "${num(result.hold.grow)} growing", "${num(result.hold.pick)} growing"),
- ("Every is shown for Back to back", SS, "refill ? refillFields(eng, result) : amount ? h('div.su-three',", "refill ? [refillFields(eng, result), h('input', { dataset: { hook: 'succ-every' } })] : amount ? h('div.su-three',"),
+ ("Every is shown for Back to back", SS, "refill ? refillFields(eng, result) : amount ? h('div.su-pair',", "refill ? [refillFields(eng, result), h('input', { dataset: { hook: 'succ-every' } })] : amount ? h('div.su-pair',"),
  ("the heading of a Back to back draft says days apart", SS, "const title = D.by === 'refill' ?", "const title = false ?"),
  ("Back to back's bars offer to leave a planting out", SS, "if (n) add(out, bedTable(eng, crop, result.lanes, 'refill'));", "if (n) add(out, bedTable(eng, crop, result.lanes, 'draft'));"),
  # ── the page, cleaned up (#148, build 2) ──

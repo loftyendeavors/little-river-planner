@@ -395,6 +395,30 @@
     toast(`${label} · ${hit.changed || !also ? moves.charAt(0).toLowerCase() + moves.slice(1) : ''}${hit.changed && also ? ' · ' : ''}${also}${options.more ? ' · ' + options.more : ''}`, [{ label: 'Undo', run: undo }, ...(options.offers || [])]);
     return true;
   }
+  // Keep this in settings: older planners can remove the assumptions list when its last crop figure is cleared.
+  const validOverplanting = pct => Number.isFinite(pct) && pct >= 0 && pct <= 1000;
+  function weeklyOverplanting(plan = state.plan) {
+    const setting = plan.settings?.weeklyOverplanting;
+    return setting?.v === 1 && validOverplanting(setting.pct) ? setting.pct : null;
+  }
+  async function setWeeklyOverplanting(pct) {
+    if (elsewhere()) return refuse(elsewhere());
+    if (pct !== null && !validOverplanting(pct)) return refuse('Enter a percentage from 0 to 1000, or leave it blank.');
+    const plan = state.plan, before = plan.settings, setting = before.weeklyOverplanting;
+    if (setting != null && setting.v !== 1) return refuse('Open this plan in a planner that supports its weekly overplanting setting.');
+    if (pct === weeklyOverplanting(plan)) return false;
+    if (!setting && !isSample()) {
+      const kept = await snapshot('Before setting weekly overplanting', { plan, quiet: true });
+      if (!kept) return refuse('Weekly overplanting could not be saved because the plan snapshot could not be kept.');
+      if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept. Enter the weekly overplanting again.');
+    }
+    const label = pct == null ? 'Weekly overplanting cleared' : `Weekly overplanting set to ${pct}%`;
+    const after = { ...before, weeklyOverplanting: { v: 1, pct } };
+    if (!commit(label, [{ kind: 'settings', before, after }], { unchecked: true, page: true })) return false;
+    toast(label, { label: 'Undo', run: undo });
+    return true;
+  }
+
   const blankList = () => ({ v: 1, crops: {}, varieties: {} });
   const emptyList = a => !['crops', 'varieties', 'starts', 'sell', 'sellV', 'nursery'].some(k => a[k] && Object.keys(a[k]).length);
   /** One change to the list, as a step: `edit` is handed a copy to change. Empty groups are dropped, and an empty list is no list. */
@@ -2495,7 +2519,7 @@
       if (!record.auto) sendSnapshot(record, made.text);
       return record;
     } catch (error) {
-      if (!options.auto) toast(`The snapshot could not be kept: ${(error && error.message) || 'the browser refused'}`);
+      if (!options.auto && !options.quiet) toast(`The snapshot could not be kept: ${(error && error.message) || 'the browser refused'}`);
       return null;
     }
   }
@@ -2987,7 +3011,7 @@
 
   root.LRFApp = {
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
-    commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
+    commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, weeklyOverplanting, setWeeklyOverplanting, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
     auditSurvey, auditStudy, auditPreview, auditApply,
     waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !cloudMayHoldPlan(),
     revise: assume, impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (store ? store.backend : 'memory'),

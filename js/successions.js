@@ -4,7 +4,7 @@
  *
  *   In the plan   listed at the left: the succession being planned, and each the plan keeps. "New succession" starts one.
  *   01 What       the crop, its variety, and Plan by: Days apart (one whole bed every so many days, the days typed here),
- *                 Weekly amount (with a margin; the days apart are found) or Back to back (a set of beds, each planted again the
+ *                 Weekly amount (with weekly overplanting; the days apart are found) or Back to back (a set of beds, each planted again the
  *                 day it clears); then how long a planting holds its bed.
  *   02 When       whether the dates are for picking or for planting, the first and the last, and the spacing found.
  *   03 Where      the garden, its beds as squares a press leaves out, and the gardens with room to go on to.
@@ -153,7 +153,7 @@
       const inGarden = c => ok(c) && (!focus.gardenId || bedGardens(eng, c).some(g => g.garden.id === focus.gardenId));
       crop = [eng.crop(D.cropId), list.find(c => used.has(c.id) && inGarden(c)), list.find(inGarden)].find(inGarden) || list.find(ok);
     }
-    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', margin: 0, drop: [], out: [], then: [], fresh: false, gardenHand: false });
+    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', drop: [], out: [], then: [], fresh: false, gardenHand: false });
     if (!crop) return;
     if (source && source.varietyId) D.varietyId = source.varietyId;
     else if (focus.varietyId && eng.varietiesOf(crop.id).some(v => v.id === focus.varietyId)) D.varietyId = focus.varietyId;
@@ -226,8 +226,7 @@
     if (!App.state.ready) return;
     const f = focus || {}, eng = App.state.engine, from = f.sourceId ? eng.planting(f.sourceId) : null, asked = eng.crop(from ? from.cropId : f.cropId);
     if (asked && !plans(eng, asked, from)) { UI.toast(asked.micro ? `${asked.name} is planned from weekly demand, under Live trays in the Nursery view.` : `${asked.name} has no harvest to plan a succession by.`); return; }
-    if (asked || from || f.bedId || f.gardenId) seed(f); else blank();
-    Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false });
+    startDraft(asked || from || f.bedId || f.gardenId ? f : null);
     App.setView('succession');
     render();
     const view = $('suWrap') && $('suWrap').parentElement;
@@ -277,16 +276,15 @@
       h('div.fld', h('span', 'Plan by', planBy),
         seg('Plan by', { hook: 'succ-plan-by' }, D.by, [['beds', 'Days apart', `One ${blockName()} every so many days`], ...(D.kind === 'bench' ? [] : [['amount', 'Weekly amount', 'So much a week: the spacing is found']]),
           ...(D.kind === 'bed' ? [['refill', 'Back to back', 'A set of beds, each planted again the day it clears']] : [])], by => { if (by === 'amount' && !(+D.want > 0)) D.want = String(round(wantedFor(eng, crop))); set({ by, drop: [] }); })),
-      refill ? refillFields(eng, result) : amount ? h('div.su-three',
+      refill ? refillFields(eng, result) : amount ? h('div.su-pair',
         fld('Wanted a week', h('input', { type: 'number', id: 'suWant', min: 0, step: 'any', value: D.want, dataset: { hook: 'succ-want' }, onchange: e => set({ want: e.target.value, drop: [] }) })),
         sold.length ? fld('Sold by', h('select', { id: 'suThing', dataset: { hook: 'succ-thing' }, onchange: e => set({ thing: e.target.value, drop: [] }) },
           h('option', { value: '', selected: !D.thing }, `${word(2, crop, unitFor(eng, crop, '', D.varietyId))} · ${crop.name}`), sold.map(t => h('option', { value: t.id, selected: t.id === D.thing }, `${word(2, crop, t.unit)} · ${t.name}`))))
-          : fld('Sold by', h('input', { type: 'text', id: 'suUnit', disabled: true, value: word(2, crop, unit), dataset: { hook: 'succ-unit' } })),
-        fld('Margin %', h('input', { type: 'number', id: 'suMargin', min: 0, max: 1000, step: 1, value: D.margin, dataset: { hook: 'succ-margin' }, onchange: e => set({ margin: e.target.value, drop: [] }) }),
-          term('Margin', 'is planted on top of the amount wanted a week, as a share of it: 10 % on 100 a week plans for 110.')))
+          : fld('Sold by', h('input', { type: 'text', id: 'suUnit', disabled: true, value: word(2, crop, unit), dataset: { hook: 'succ-unit' } })))
         // Days apart: the days are its own figure, beside the choice that owns it
         : h('div.su-every', fld('Every (days)', h('input', { type: 'number', id: 'suEvery', min: 1, max: 366, step: 1, value: D.every, dataset: { hook: 'succ-every' }, onchange: e => set({ every: e.target.value, drop: [] }) })),
           h('p.su-line', { dataset: { hook: 'succ-each' } }, `Each planting is one ${blockName()}.`)),
+      amount ? weeklyOverplantingLine(crop, unit, +D.want, D.margin) : null,
       refill ? null : holdLine(result));
   }
   /** Back to back's own fields under Plan by: how many beds, and the days between their first plantings; then what it comes to. */
@@ -614,10 +612,17 @@
   }
   /** A new succession with nothing to start from: the page asks for the crop first, and fills the rest in from it (see seed). */
   function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', drop: [], out: [], then: [], fresh: false, gardenHand: false }); }
-  function newRun() {
-    blank();
+  function startDraft(focus) {
+    D.margin = App.weeklyOverplanting() ?? 0;
+    if (focus) seed(focus); else blank();
     Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false });
-    render();
+  }
+  function newRun() { startDraft(); render(); }
+
+  function weeklyOverplantingLine(crop, unit, want, margin) {
+    const target = S.weeklyTarget(want, margin);
+    return h('p.su-line', { dataset: { hook: 'succ-weekly-target' } }, `${margin}% weekly overplanting`,
+      target > 0 && Number.isFinite(target) ? [' · target ', h('b', `${num(target, 3)} ${word(target, crop, unit)} a week`)] : null);
   }
 
   /** A kept succession's line in its own words: "1 bed every 14 days · Jun 1 to Jul 13", or its amount a week. */
@@ -631,7 +636,8 @@
     const crop = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId }, list = S.runPlantings(App.state.plan, run.id).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r);
     add(host, h('div.su-title', h('h2', { id: 'suTitle', dataset: { hook: 'succ-title' } }, `${crop.name}: original request · ${runLine(eng, run, crop).split(' · ')[0]}`)),
       h('p.frame-figs', { dataset: { hook: 'succ-kept-figs' } }, h('span', h('b', num(list.length)), list.length === 1 ? ' planting in the plan' : ' plantings in the plan'),
-        h('span', 'original request from ', h('b', day(E.s2d(run.from))), ' to ', h('b', day(E.s2d(run.to)))), run.datesFor === 'picking' ? h('span', 'dates for picking') : h('span', 'dates for planting')));
+        h('span', 'original request from ', h('b', day(E.s2d(run.from))), ' to ', h('b', day(E.s2d(run.to)))), run.datesFor === 'picking' ? h('span', 'dates for picking') : h('span', 'dates for planting')),
+      run.by === 'amount' ? weeklyOverplantingLine(crop, unitFor(eng, crop, run.thing, run.varietyId), run.want, run.margin ?? 0) : null);
     const out = h('section.card.su-out', { dataset: { hook: 'succ-kept' }, 'aria-label': 'Its plantings' });
     add(host, out);
     add(out, h('div.su-out-head', h('h3', 'Its plantings'), h('button.btn', { type: 'button', dataset: { hook: 'succ-edit' }, onclick: () => editRun(run) }, 'Edit remaining plantings…')));
@@ -760,7 +766,8 @@
     dirty = false;
     const host = $('suWrap'), eng = App.state.engine, keep = host.parentElement.scrollTop;
     // the page opened from its tab asks for the crop (it opened on a draft of the first crop listed, 0.97); a crop gone from the plan is asked again
-    if (UI_STATE.planning && (D.fresh || !eng.crop(D.cropId))) blank();
+    if (UI_STATE.planning && D.fresh) startDraft();
+    else if (UI_STATE.planning && !eng.crop(D.cropId)) blank();
     if (UI_STATE.pick !== 'draft' && !App.runs().some(r => r.id === UI_STATE.pick)) UI_STATE.pick = 'draft';
     if (UI_STATE.planning) settle(eng);
     if (!helpBtn) helpBtn = UI.help(() => h('p', h('b', 'A succession'), ' is one crop planted again and again through the season so that it is picked without a gap, kept as one. Each ', h('b', 'planting'), ' of it is one whole bed or tower, a block of containers, or a planting’s trays on a bench. Nothing is added until Add is pressed, and one Undo takes a succession back.'),

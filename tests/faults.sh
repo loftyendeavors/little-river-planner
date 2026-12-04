@@ -76,6 +76,7 @@ lenses
 bedrow
 polish
 runs
+weekly-overplanting
 merge
 join
 shape
@@ -145,6 +146,7 @@ script() {
     bedrow) SCRIPT=$T/mutate_bedrow.py; ARGS="$APP $F $T" ;;   # a bed's open row with Remove (page)
     polish) SCRIPT=$T/mutate_polish.py; ARGS="$APP $F $T" ;;   # the polish release (0.99): its look, measured in the planner's own typefaces (page)
     runs) SCRIPT=$T/mutate_runs.py; ARGS="$APP $F $T $PLAN" ;;   # E4 stage 1: the solver of a run (node), Back to back's laying rule (b2b) and the two steps (page)
+    weekly-overplanting) SCRIPT=$T/mutate_weekly_overplanting.py; ARGS="$APP $F $T/weekly_overplanting_check.py $W/weekly-0.112" ;;
     tlpick) SCRIPT=$T/mutate_tlpick.py; ARGS="$APP $F $T" ;;
     openings) SCRIPT=$T/mutate_openings.py; ARGS="$APP $F $T" ;;   # every opening on the farm in one list (#118)
     find) SCRIPT=$T/mutate_find.py; ARGS="$APP $F $T" ;;   # Find: one card that finds anything in the plan

@@ -2605,6 +2605,10 @@ body.phone .bn-line { display: none; }
 /* ── Yield and price, one crop at a time (js/yieldcard.js): a checklist of crops down the left, one crop's card beside it ── */
 .as-tools .seg.as-way { width: 300px; order: -1; }
 .as-house { align-items: center; white-space: nowrap; }
+.as-overplant { display: inline-flex; align-items: center; gap: var(--space-8); font-weight: 600; }
+.as-overplant input { width: 80px; font: 600 var(--type-13) var(--body); }
+.as-overplant input::placeholder { font-weight: 500; color: var(--muted); }
+@media (max-width: 760px) { .as-overplant input { min-height: var(--control-phone); } }
 .as.ah tr.as-at td { background: color-mix(in srgb, var(--flag) 9%, transparent); }
 .as.ah tr.as-at td:first-child { box-shadow: inset 3px 0 0 var(--flag); }
 /* With the card on show the heading gives it its room: the title and the two halves on one line, the tools under them, and
@@ -2615,6 +2619,8 @@ body.phone .bn-line { display: none; }
 /* the card's page hid its eyebrow and its lead and set its title at 24 before any other: every page of the list now does (the frame, at the foot of this sheet) */
 .view-assume[data-way="card"] .as-wrap > .as-mode { flex: 0 0 330px; margin: 0; }
 .view-assume[data-way="card"] .as-tools { margin: 10px 0 6px; }
+.view-assume[data-mode="harvest"][data-way="card"] .as-tools .seg { width: auto; }
+.view-assume[data-mode="harvest"][data-way="card"] #asSearch { flex: 1 1 180px; min-width: 0; max-width: 250px; }
 .view-assume[data-way="card"] .as-places { order: 3; }
 .view-assume[data-way="card"] .as-key { display: none; }
 .yc { display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: var(--space-16); align-items: start; margin-top: 2px; }
@@ -2831,7 +2837,6 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-card .fld .help-btn { width: 20px; height: 20px; font-size: var(--type-11); }
 .su-card input[type="number"] { text-align: right; font-family: var(--mono); }
 .su-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); }
-.su-three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-8); }
 .su-variety { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-8); align-items: end; }
 .su-variety .thumb { border-radius: var(--corner-12); }
 .su-beds { display: grid; gap: var(--space-4); }
@@ -2930,7 +2935,7 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-key i.su-k-other { background: color-mix(in srgb, var(--ink) 18%, var(--raised)); }
 @media (max-width: 1360px) { .su-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .su-body { grid-template-columns: 240px minmax(0, 1fr); } }
 /* a phone's width, in the full planner: the cards, the rail and the work one above the other, so that no control of a card is covered */
-@media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-three, .su-pair { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-pair { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Assumptions › Starting and nursery (N1): the list and the card of js/startcard.js, on the yield card's parts ── */
 .view-assume .as-mode { width: 480px; }
