@@ -532,6 +532,9 @@
     $('ahWay').hidden = !harvest; $('ycHost').hidden = !card || start; $('ahHouseFarm').hidden = !harvest;
     for (const b of document.querySelectorAll('[data-ah-way]')) b.setAttribute('aria-pressed', String(b.dataset.ahWay === ui.way));
     $('ahHouseOn').checked = App.state.plan.settings.houseKeeps !== false;
+    $('ahWeeklyOverplanting').hidden = !harvest;
+    const overplanting = $('ahWeeklyOverplantingPct');
+    if (document.activeElement !== overplanting || overplanting.disabled) overplanting.value = App.weeklyOverplanting() ?? '';
   }
 
   function render() {
@@ -634,7 +637,7 @@
         ['Days from sowing to planting', 'How long a crop is in the nursery before it goes in the bed.'], ['Days in rockwool', 'How long a tower crop is in its rockwool sheet before it goes in a tower.'], ['Pots a carrier', 'How many pots one carrying tray holds: 10 or 15.']],
       days: [['Transplanting', 'Days count from the day the crop goes in the bed.'], ['Seeding in trays', 'Days count from sowing in the nursery, so the nursery time comes off.'],
         ['Direct seeding', 'A figure for seed sown in place. As a transplant the crop is in the bed about two weeks less.'], ['Seed to harvest', 'Days in the nursery plus days in the bed, where the crop mostly grows.']],
-      harvest: [['Marketable yield', 'What is packed and fit to sell: from a plant, from a tray, or, for a crop sown in rows, from a whole bed whose length and rows the box says.'], ['Row-foot', 'One foot of one row. A sown crop’s yield typed for a bed is kept a row-foot, so a bed gives it by its rows and its length. A figure that does not say its rows is a bed-foot: every bed gives it by its length alone.'], ['Gradually', 'The yield is a week’s picking, every week of the harvest window.'],
+      harvest: [['Weekly overplanting', 'Extra planned for new Weekly amount successions. Blank uses 0%. A draft keeps the percentage it started with. Nursery spare plants are counted separately.'], ['Marketable yield', 'What is packed and fit to sell: from a plant, from a tray, or, for a crop sown in rows, from a whole bed whose length and rows the box says.'], ['Row-foot', 'One foot of one row. A sown crop’s yield typed for a bed is kept a row-foot, so a bed gives it by its rows and its length. A figure that does not say its rows is a bed-foot: every bed gives it by its length alone.'], ['Gradually', 'The yield is a week’s picking, every week of the harvest window.'],
         ['Clear', 'The yield is a total, all of it on the day it is ready.'], ['On demand', 'The yield is a total, spread evenly over the harvest window.'], ['Harvest window', 'The days a planting is picked: to the season’s end, or a set number.'],
         ['Days before', 'How many days before the crop’s days to harvest something else it sells is first picked, as baby carrots are before the big ones. Empty: picked with the crop. No date moves.'],
         ['A young stand', 'A cane stand gives a share of a mature stand’s yield the year it is planted and the year after, all of it from the third. The grey figures are published ones and count only once a stand’s year is typed on its planting; yours replace them. An empty year is a mature stand.']]
@@ -651,6 +654,15 @@
     if (kept === 'list' || kept === 'card') ui.way = kept;
     // "All on one page" opens at the crop the card was on
     for (const button of document.querySelectorAll('[data-ah-way]')) button.addEventListener('click', () => { const was = ui.way; ui.way = button.dataset.ahWay; wayKept(ui.way); render(); if (ui.way === 'list' && was === 'card') showRow(root.LRFYieldCard.current()); });
+    $('ahWeeklyOverplantingPct').addEventListener('change', async e => {
+      const input = e.currentTarget;
+      if (!input.validity.badInput) {
+        input.disabled = true;
+        await App.setWeeklyOverplanting(input.value === '' ? null : input.valueAsNumber);
+        input.disabled = false;
+      }
+      input.value = App.weeklyOverplanting() ?? '';
+    });
     $('ahHouseOn').addEventListener('change', async e => { if (!await App.setHouseFarm(e.target.checked)) schedule(); });
     App.on('plan', () => { if (audit) audit.close(); if (App.state.view === 'assume') schedule(); else ui.dirty = true; });
     App.on('view', () => { if (App.state.view !== 'assume') { root.LRFYieldCard.reset(); root.LRFStartCard.reset(); } else if (ui.dirty) render(); });
