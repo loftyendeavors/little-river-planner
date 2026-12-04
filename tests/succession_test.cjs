@@ -172,6 +172,21 @@ if (b2b) {
     && ranOut.pick.started.dates === Math.floor(E.dayDiff(E.s2d(`${year}-10-01`), E.s2d(`${year}-09-01`)) / ranOut.pick.every) + 1 && ranOut.pick.started.next > E.s2d(`${year}-10-01`)
     && few.started.passed > 0 && !few.started.ranOut && few.unplaced[0].passed === few.started.passed && few.unplaced[0].room.length > 0,
     { ranOut: ranOut && ranOut.pick.started, few: few.started });
+  const nextCases = new Map();
+  for (const { c } of tender) for (const end of ['09-15', '10-01', '10-15']) {
+    const request = { ...input, cropId: c.id, beds: 3, datesFor: 'picking', from: `${year}-09-01`, to: `${year}-${end}` };
+    const draft = S.planRun(eng, request);
+    if (!draft.started?.ranOut) continue;
+    const next = draft.started.next, extended = S.planRun(eng, { ...request, to: iso(next) });
+    const sowing = extended.sowings?.find(x => x.cycle === 1 && +x.target === +next);
+    if (sowing) {
+      const outcome = sowing.r.harvestDays > 0 ? 'harvest' : sowing.r.frostCut ? 'frost' : 'none';
+      nextCases.set(outcome, [...(nextCases.get(outcome) || []), draft.started.nextHarvest]);
+    }
+  }
+  check('back to back: extending through the next target confirms the harvest and frost advice',
+    nextCases.has('harvest') && nextCases.has('frost') && [...nextCases].every(([outcome, advice]) => advice.every(x => x === outcome)),
+    [...nextCases]);
   const cut = tender.filter(t => !t.plant.error);
   check('back to back: a replanting the frost would leave nothing to pick is not placed; the bed stops, saying the frost’s day', cut.every(t => t.plant.sowings.every(x => x.cycle === 1 || x.r.harvestDays > 0)) && cut.some(t => t.plant.stops.some(x => /^Stops: frost [A-Z][a-z]{2} \d{1,2}, before a first picking$/.test(x.why))),
     cut.map(t => [t.c.id, t.plant.sowings.map(x => [x.cycle, x.r.harvestDays]), t.plant.stops.map(x => x.why)]));
