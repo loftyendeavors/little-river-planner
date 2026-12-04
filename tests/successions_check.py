@@ -42,7 +42,9 @@ PRE = ("const A = LRFApp, St = A.state, E = LRFEngine, S = LRFSuccession, SU = L
        "const day = d => LRFUI.day(d);"
        "const state = () => ({ n: St.plan.plantings.length, undo: St.undo.length, runs: A.runs().length, view: St.view, inRuns: St.plan.plantings.filter(p => p.run).length });")
 def setv(page, sel, value):
-    page.fill(sel, str(value)); page.dispatch_event(sel, "change"); page.wait_for_timeout(900)
+    page.fill(sel, str(value))
+    page.keyboard.press("Tab")  # Let the browser commit the field on blur.
+    page.wait_for_timeout(900)
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
