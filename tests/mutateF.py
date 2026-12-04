@@ -43,6 +43,7 @@ PAGE = [
  ("the spacing is not said", SS, "const spacing = ok && result.every ? `One ${blockName()} every ${plural(result.every, 'day')}.` : '';", "const spacing = '';"),
  ("the Sow column shows the planting day", SS, "{ dataset: { n: String(x.n), past: String(past.includes(x)) } }, day(x.sow))", "{ dataset: { n: String(x.n), past: String(past.includes(x)) } }, day(x.plant))"),
  ("the columns are not ruled", "css/app.css", ".su-col { align-self: stretch; display: flex; align-items: center; padding-left: var(--space-12); border-left: 1px solid var(--line);", ".su-col { align-self: stretch; display: flex; align-items: center; padding-left: var(--space-12);"),
+ ("a press elsewhere with a planting's menu open draws the page again under the press", SS, "      for (const m of document.querySelectorAll('.su-menu')) m.remove();\n", "      render();\n"),
  ("Leave this planting out does nothing", SS, "onclick: () => set({ drop: [...D.drop, n] }) }", "onclick: () => set({}) }"),
  ("Leave this planting out takes out another", SS, "onclick: () => set({ drop: [...D.drop, n] }) }", "onclick: () => set({ drop: [...D.drop, n + 1] }) }"),
  ("Escape leaves a planting's choice open", SS, "if (e.key === 'Escape') { e.preventDefault(); close(); }", "if (e.key === 'Escape') { e.preventDefault(); }"),

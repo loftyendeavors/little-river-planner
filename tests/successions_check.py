@@ -187,6 +187,18 @@ with sync_playwright() as pw:
       const out = { bars: 1, left: qa('succ-bar').length, said: txt('succ-dropped'), back: !!q('succ-undrop') };
       if (q('succ-undrop')) { q('succ-undrop').click(); await new Promise(res => setTimeout(res, 1500)); } out.again = qa('succ-bar').length;
       Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1500)); return out;""") or {}
+    # a planting's menu open, and a real press on another control of the page: the menu closes and that one press does its work (Codex on
+    # #157: the page was drawn again under the press, and the control lost its click). A press of the mouse, not a click called on the element
+    js("const b = qa('succ-bar')[0]; if (b) b.click(); return 1;"); wait(900)
+    opened = js("return { menu: !!q('succ-bar-menu'), expanded: (qa('succ-bar')[0] || { getAttribute() {} }).getAttribute('aria-expanded'), then: D.then.slice() };") or {}
+    chip = page.locator('[data-hook="succ-then-garden"]').first   # pressed or not: one press turns its garden on or off
+    gid = chip.get_attribute("data-garden") if chip.count() else None
+    if gid: chip.click(); wait(1500)
+    pressed = js("return { menu: !!q('succ-bar-menu'), open: document.querySelectorAll('.su-press[aria-expanded=\"true\"]').length, then: D.then.slice() };") or {}
+    was, now = opened.get("then", []), pressed.get("then", [])
+    check("with a planting's menu open, one press on another control of the page closes the menu and does that control's work", opened.get("menu") and opened.get("expanded") == "true" and gid and pressed.get("menu") is False and pressed.get("open") == 0
+          and ((gid in was) != (gid in now)) and sorted(set(was) ^ set(now)) == [gid], [opened, gid, pressed])
+    js("D.then = arg.slice(); SU.render(); return 1;", was); wait(1200)
     check("with its only planting left out, the draft still says so, of one planting as “it”, and Put it back brings it back", one == {"bars": 1, "left": 0, "said": "1 planting left out. Put it back", "back": True, "again": 1}, one)
     press("succ-see", 2000)
     ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}

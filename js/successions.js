@@ -779,8 +779,14 @@
     App.on('plan', () => { memo = { eng: null, key: '', result: null }; render(); });
     App.on('view', () => { if (App.state.view === 'succession') { if (UI_STATE.shown) { UI_STATE.shown = false; App.emit('ghost'); } render(); } else if (dirty) { /* drawn when it is opened */ } });
     App.on('date', () => { if (App.state.view === 'succession') render(); });
-    // a planting's choice closes on a press anywhere else
-    document.addEventListener('pointerdown', e => { if (UI_STATE.menu != null && !e.target.closest('.su-menu, .su-press')) { UI_STATE.menu = null; render(); } }, true);
+    // a planting's choice closes on a press anywhere else. It is closed where it stands: drawing the page again here would take away the
+    // control under the press before its click, and that press (Add, Cancel, a garden) would be lost (Codex on #157)
+    document.addEventListener('pointerdown', e => {
+      if (UI_STATE.menu == null || e.target.closest('.su-menu, .su-press')) return;
+      UI_STATE.menu = null;
+      for (const m of document.querySelectorAll('.su-menu')) m.remove();
+      for (const b of document.querySelectorAll('.su-press[aria-expanded="true"]')) b.setAttribute('aria-expanded', 'false');
+    }, true);
   }
   root.LRFSuccessions = { init, open, ghosts, plans, canStartHere, render, current, state: { D, UI: UI_STATE } };
 })(window);
