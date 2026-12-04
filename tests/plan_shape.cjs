@@ -530,6 +530,7 @@
     'lrfNext.runs': 'records',          // a run of successions kept as one (E4, #90 section 9): joined run by run, each taken whole
     'lrfNext.runs[]': 'object whole',
     'lrfNext.runs[].bedIds': 'list',
+    'lrfNext.runs[].beds': 'number',     // Back to back: how many beds the run takes (reach 'refill')
     'lrfNext.runs[].bedIds[]': 'text',
     'lrfNext.runs[].by': 'text',
     'lrfNext.runs[].cropId': 'text',
@@ -542,6 +543,7 @@
     'lrfNext.runs[].kind': 'text',
     'lrfNext.runs[].sourceId': 'text',
     'lrfNext.runs[].margin': 'number',
+    'lrfNext.runs[].placedSlots': 'number', // positions actually planted when a Back to back run was added
     'lrfNext.runs[].reach': 'text',
     'lrfNext.runs[].then': 'list',
     'lrfNext.runs[].then[]': 'text',

@@ -8,7 +8,7 @@ the series tool gone. Every figure the page shows is held to the solver's own (L
 It finds its subjects on the plan it is given and names nothing of it.
 usage: python3 -I successions_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
 """
-import functools, http.server, json, os, sys, threading
+import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
@@ -125,7 +125,7 @@ with sync_playwright() as pw:
     press("succ-undrop", 1500)
     check("Put them back brings the sowing back", js("return qa('succ-row').length;") == before.get("rows"))
     press("succ-see", 2000)
-    ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody .tl-row[data-bed] .tl-ghost-bar').length, n: St.plan.plantings.length };") or {}
+    ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}
     check("See them on the Timeline shows them there as ghosts, one a sowing, and adds nothing", ghosts.get("view") == "timeline" and ghosts.get("ghosts") == before.get("rows") and ghosts.get("n") == before.get("n"), ghosts)
     page.screenshot(path=str(shots / "succ-ghosts.png"))
     page.click('[data-view-btn="succession"]'); wait(1500)
@@ -248,6 +248,180 @@ with sync_playwright() as pw:
       if (!r.error && r.sowings.length && A.addRun(r)) { SU.render(); await new Promise(res => setTimeout(res, 900)); const row = document.querySelector('[data-hook="succ-run"][data-run="' + r.run.id + '"]'); out.kept = row ? row.textContent : ''; }
       while (St.undo.length > u0) A.undo(); return out;""", sub) or {}
     check("a variety sold in a unit of its own: the amount wanted does not start from the crop's own unit, “Sold by” says the variety's unit, and a kept run of it is listed in that unit", not vu.get("none") and vu.get("variety") and vu.get("baseAvg") is not None and vu.get("want") != vu.get("baseAvg") and vu.get("word", "?") in vu.get("said", "") and (vu.get("word", "?") + " a week") in vu.get("kept", ""), vu)
+
+    # ── Back to back (#148): a set of beds, each planted again the day it clears ──
+    # the subject: a crop the plan grows and a field garden with nothing planted in it, where every bed is planted twice or more
+    bb = js("""for (const c of S.candidates(eng, true).filter(c => SU.plans(eng, c))) for (const g of S.gardensFor(eng, c)) {
+        if (g.kind !== 'bed' || g.garden.type !== 'field' || g.spaces < 3 || g.planted || St.plan.beds.some(b => b.gardenId === g.garden.id && eng.plantingsIn(b.id).length)) continue;
+        const r = S.planRun(eng, { cropId: c.id, by: 'beds', reach: 'refill', beds: g.spaces, datesFor: 'planting', from: year + '-04-20', to: year + '-09-10', gardenIds: [g.garden.id], then: [] });
+        if (!r.error && r.started.beds === g.spaces && r.lanes.every(l => l.sowings.length >= 2)) return { crop: c.id, name: c.name, garden: g.garden.id, beds: g.spaces }; } return null;""")
+    check("back to back: the plan has a crop and an empty field garden where every bed is planted twice or more", bool(bb), bb)
+    if bb:
+        js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", bb); wait(1500)
+        page.select_option('[data-hook="succ-garden"]', bb["garden"]); wait(900)
+        # asked first, by name: with the choice missing, the press below would wait for it and stop the whole check with no line failed
+        offered = js("return qa('succ-choice').filter(b => b.closest('[data-hook=\"succ-plan-by\"]')).map(b => b.dataset.value);") or []
+        check("back to back: Plan by offers it, as its third choice, for a crop grown in beds", offered[2:] == ["refill"] and len(offered) == 3, offered)
+        if "refill" not in offered: bb = None
+    if bb:
+        # the runs at the left, the heading and the field say the same number of beds on every drawing (the rail was drawn a step behind)
+        agree = "const num = t => (t.match(/(\\d+) beds?, back to back/) || [])[1] || null; return [num((document.querySelector('[data-hook=\"succ-run\"][data-run=\"draft\"]') || {}).textContent || ''), num(txt('succ-title')), (q('succ-refill-beds') || {}).value || null];"
+        page.locator('[data-hook="succ-plan-by"] [data-value="refill"]').click(); wait(1200)
+        said = [js(agree)]
+        page.locator('[data-hook="succ-dates-are-for"] [data-value="%s"]' % ("picking" if js("return D.datesFor;") == "planting" else "planting")).click(); wait(900)
+        said.append(js(agree))
+        page.locator('[data-hook="succ-dates-are-for"] [data-value="planting"]').click(); wait(900)
+        said.append(js(agree))
+        check("back to back: the draft at the left, the heading and the beds field say the same number of beds as soon as it is chosen, and after a field changes", all(x and x[0] and x[0] == x[1] == x[2] for x in said), said)
+        fit = js("return qa('succ-choice').filter(b => b.closest('[data-hook=\"succ-plan-by\"]')).map(b => { const r = document.createRange(); r.selectNodeContents(b); return [b.textContent, r.getClientRects().length, b.scrollWidth <= b.clientWidth + 1]; });") or []
+        check("Plan by's three choices each stand on one line, inside the control", len(fit) == 3 and all(x[1] == 1 and x[2] for x in fit), fit)
+        setv(page, '[data-hook="succ-from"]', "%s-04-20" % js("return year;")); setv(page, '[data-hook="succ-to"]', "%s-09-10" % js("return year;")); wait(900)
+        page.screenshot(path=str(shots / "succ-back-to-back.png"), full_page=True)
+        B2 = "const askB = () => ({ cropId: D.cropId, by: 'beds', reach: 'refill', beds: +D.beds, ...(D.even ? {} : { every: +D.gap }), datesFor: D.datesFor, from: D.from, to: D.to, gardenIds: [D.gardenId], bedIds: [], then: D.then.slice() }), rb = S.planRun(eng, askB());"
+        f = js(B2 + """const opts = qa('succ-choice').filter(b => b.closest('[data-hook="succ-plan-by"]')), first = q('succ-refill-first');
+          return { err: rb.error || null, choices: opts.map(b => [b.dataset.value, b.textContent, b.getAttribute('aria-pressed')]), beds: (q('succ-refill-beds') || {}).value, free: S.freeOn(eng, { cropId: D.cropId, datesFor: D.datesFor, from: D.from, gardenIds: [D.gardenId] }),
+            first: first ? first.selectedOptions[0].textContent : '', every: rb.every, even: rb.even, says: txt('succ-refill-says'), hold: txt('succ-refill-hold'), h: rb.hold, n: rb.sowings.length, title: txt('succ-title'), totals: txt('succ-totals'), everyBox: !!q('succ-every'),
+            runWord: (document.querySelector('[data-hook="succ-run"][data-run="draft"]') || {}).textContent || '' };""") or {}
+        h0 = f.get("h") or {}
+        check("back to back is the third way to plan: Days apart, Weekly amount, Back to back", [c[:2] for c in f.get("choices", [])] == [["beds", "Days apart"], ["amount", "Weekly amount"], ["refill", "Back to back"]] and f["choices"][2][2] == "true", f.get("choices"))
+        check("its fields: the beds free on the first date, first plantings spread evenly as the solver works them out, and no Every under When", not f.get("err") and f.get("beds") == str(bb["beds"]) == str(f.get("free")) and f.get("even") and f.get("first") == "Spread evenly: %s days apart" % f.get("every") and not f.get("everyBox"), f)
+        check("it says what it comes to, in the solver's figures: the beds, the days apart, and how long a planting holds its bed", f.get("says") == "%d beds, first planted %s days apart, then each planted again the day it clears." % (bb["beds"], f.get("every")) and f.get("hold") == "A planting holds its bed %s days: %s growing, %s picking, %s turnover." % (h0.get("days"), h0.get("grow"), h0.get("pick"), h0.get("turn")), [f.get("says"), f.get("hold")])
+        check("the heading, the draft at the left and the figures say back to back, in plantings", f.get("title") == "%s: %d beds, back to back" % (bb["name"], bb["beds"]) and "%d beds, back to back" % bb["beds"] in f.get("runWord", "") and ("%d plantings" % f.get("n", -1)) in f.get("totals", ""), [f.get("title"), f.get("runWord"), f.get("totals")])
+        rows = js(B2 + """const day2 = d => day(d);
+          return { want: rb.lanes.map(l => ({ bed: l.bed.id, n: l.sowings.map(x => x.n), sow: l.sowings.map(x => day2(x.sow)), plant: l.sowings.map(x => day2(x.plant)), first: l.sowings.map(x => x.r.harvestDays > 0 ? day2(x.firstPick) : 'No harvest') })),
+            shown: qa('succ-refill-row').map(r => { const lines = hk => [...r.querySelector('[data-hook="' + hk + '"]').children].map(x => x.textContent), bars = [...r.querySelectorAll('[data-hook="succ-refill-bar"]')];
+              return { bed: r.dataset.bed, n: bars.map(b => +b.dataset.n), sow: lines('succ-sow'), plant: lines('succ-plant'), first: lines('succ-first'), dashed: bars.every(b => getComputedStyle(b).outlineStyle === 'dashed' && +getComputedStyle(b).opacity === 1), drag: bars.every(b => b.draggable !== true), drop: !!r.querySelector('[data-hook="succ-drop"]') }; }),
+            oldRows: qa('succ-row').length };""") or {}
+        shown = rows.get("shown") or []
+        check("one row a bed, with as many bars as that bed's plantings, and Sow, Plant and First pick one line a planting, as the solver gives them", len(shown) == bb["beds"] and [{k: x[k] for k in ("bed", "n", "sow", "plant", "first")} for x in shown] == rows.get("want") and rows.get("oldRows") == 0, rows)
+        check("the run's own bars are at full strength with the dashed edge of what is not added yet, and no row has Drop", shown and all(x["dashed"] and x["drag"] and not x["drop"] for x in shown), shown)
+        # another crop in the second bed between two of its plantings: drawn there muted, and the bed waits for it and says so
+        other = js(B2 + """const l = rb.lanes[1], at = E.addDays(l.sowings[0].through, 4);
+          for (const c of S.candidates(eng, true)) { if (c.id === D.cropId) continue; const p = { id: 'b2b-other', bedId: l.bed.id, cropId: c.id, date: E.d2s(at) }, f = eng.fit(p);
+            if (f.ok && f.through !== Infinity && E.addDays(f.through, 1) < E.s2d(D.to)) { const u0 = St.undo.length; A.addPlantings([p], 'A crop between'); await new Promise(r => setTimeout(r, 1500));
+              const rb2 = S.planRun(St.engine, askB()), row = qa('succ-refill-row').find(r => r.dataset.bed === l.bed.id), muted = row ? [...row.querySelectorAll('[data-hook="succ-refill-other"]')] : [];
+              const out = { name: c.name.toLowerCase(), muted: muted.map(m => [m.dataset.planting, +getComputedStyle(m).opacity]), note: row ? (row.querySelector('[data-hook="succ-refill-note"]') || {}).textContent || '' : '',
+                waited: (rb2.lanes.find(x => x.bed.id === l.bed.id).sowings.find(x => x.waited) || {}).waited || null, bars: row ? row.querySelectorAll('[data-hook="succ-refill-bar"]').length : -1, plantings: rb2.lanes.find(x => x.bed.id === l.bed.id).sowings.length };
+              while (St.undo.length > u0) A.undo(); await new Promise(r => setTimeout(r, 1200)); return out; } } return null;""") or {}
+        w0 = other.get("waited") or {}
+        check("the plan's other plantings in a bed are drawn in its row, muted; a bed that waits for one says how long and for what", other.get("muted") and other["muted"][0][0] == "b2b-other" and abs(other["muted"][0][1] - 0.5) < 0.01 and w0.get("what") == other.get("name") and other.get("note") == "Waited %d days: %s" % (w0.get("days", -1), other.get("name")) and other.get("bars") == other.get("plantings"), other)
+        # a bed whose chain the season ends says why in the page's own days, never in ISO dates
+        season = js(B2 + """const a = { ...askB(), datesFor: 'picking', from: year + '-06-01', to: year + '-09-30' }, r = S.planRun(eng, a), l = r.error ? null : r.lanes.find(x => x.stop && !x.stop.end && /\\d{4}-\\d{2}-\\d{2}/.test(x.stop.why));
+          if (!l) return { none: r.error || r.lanes.map(x => x.stop && x.stop.why) };
+          const keep = { datesFor: D.datesFor, from: D.from, to: D.to }; Object.assign(D, { datesFor: 'picking', from: a.from, to: a.to }); SU.render(); await new Promise(res => setTimeout(res, 1500));
+          const row = qa('succ-refill-row').find(x => x.dataset.bed === l.bed.id), note = row ? (row.querySelector('[data-hook="succ-refill-note"]') || {}).textContent || '' : '';
+          Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1500)); return { why: l.stop.why, note, plain: LRFUI.plainDays(l.stop.why) };""") or {}
+        check("back to back: a bed the season stops says why in the page's days, not in ISO dates", not season.get("none") and season.get("note") == season.get("plain") and not re.search(r"\d{4}-\d{2}-\d{2}", season.get("note", "0000-00-00")), season)
+        # the frost, picking past the last day asked, and fewer beds than asked, each said on the page in the page's days
+        said3 = js("""const keep = { cropId: D.cropId, datesFor: D.datesFor, from: D.from, to: D.to, beds: D.beds, bedsHand: D.bedsHand }, out = {}, pause = () => new Promise(res => setTimeout(res, 1500));
+          const show = async change => { Object.assign(D, change); SU.render(); await pause(); return S.planRun(St.engine, { cropId: D.cropId, by: 'beds', reach: 'refill', beds: +D.beds, datesFor: D.datesFor, from: D.from, to: D.to, gardenIds: [D.gardenId], bedIds: [], then: D.then.slice() }); };
+          const md = t => { const m = /([A-Z][a-z]{2}) (\\d{1,2})/.exec(t); return m ? LRFUI.MONTHS.indexOf(m[1]) * 100 + +m[2] : null; };
+          // a frost-tender crop late in the season: a planting with no harvest and plantings the frost touches
+          const c = S.candidates(eng, true).filter(c => c.frostTender && SU.plans(eng, c)).find(c => { const r = S.planRun(eng, { cropId: c.id, by: 'beds', reach: 'refill', beds: 2, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01', gardenIds: [D.gardenId], then: [] }); return !r.error && r.sowings.some(x => !(x.r.harvestDays > 0)) && r.sowings.some(x => x.frost); });
+          if (c) {
+            const r = await show({ cropId: c.id, beds: '2', bedsHand: true, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01' });
+            const titles = qa('succ-refill-bar').map(b => b.title), spans = titles.map(t => /harvest ([A-Z][a-z]{2} \\d+) to ([A-Z][a-z]{2} \\d+)/.exec(t)).filter(Boolean);
+            const firsts = qa('succ-first').flatMap(col => [...col.children].map(x => x.firstChild ? x.firstChild.textContent : ''));
+            const order = r.lanes.flatMap(l => l.sowings);
+            out.frost = { titles, reversed: spans.filter(m => md(m[2]) < md(m[1])).length, none: titles.filter(t => /no harvest/.test(t)).length, want: order.filter(x => !(x.r.harvestDays > 0)).length,
+              firsts, firstsOk: firsts.length === order.length && order.every((x, i) => x.r.harvestDays > 0 ? firsts[i] === day(x.firstPick) : firsts[i] === 'No harvest'),
+              marks: qa('succ-frost').length, frosts: order.filter(x => x.frost).length, said: qa('succ-frost-said').map(x => x.textContent), sentences: [...new Set(order.filter(x => x.frost).map(x => LRFUI.plainDays(x.frost)))] };
+          }
+          Object.assign(D, { cropId: keep.cropId });
+          // picking past the last day asked: one bed, a stretch of three picking days
+          const o = await show({ beds: '1', bedsHand: true, datesFor: 'picking', from: year + '-06-01', to: year + '-06-03' });
+          out.over = { said: txt('succ-overshoot'), want: o.overshoot ? 'Picked to ' + day(o.overshoot.lastPick) + ', ' + o.overshoot.days + ' days past the last day asked.' : null };
+          // more beds than the garden has
+          const u = (await show({ beds: String(St.plan.beds.filter(b => b.gardenId === D.gardenId).length + 2), datesFor: 'planting', from: keep.from, to: keep.to })).unplaced[0];
+          out.short = { said: txt('succ-refill-short'), want: u ? 'Only ' + u.started + ' of ' + u.asked + ' beds had room by ' + day(u.to) + '.' + (u.room.length ? ' Room on ' + day(u.on) + ' in ' + u.room.map(g => g.garden.name + ' (' + g.beds + ' bed' + (g.beds === 1 ? '' : 's') + ')').join(', ') + '.' : '') : null, room: u ? u.room.length : 0 };
+          // fewer beds for want of dates: a frost-tender crop picked in the fall at three beds, where every date of the window took a bed
+          const fc = S.candidates(eng, true).filter(c => c.frostTender && SU.plans(eng, c)).find(c => { const r = S.planRun(eng, { cropId: c.id, by: 'beds', reach: 'refill', beds: 3, datesFor: 'picking', from: year + '-09-01', to: year + '-10-01', gardenIds: [D.gardenId], then: [] }); return !r.error && r.started.beds < 3 && r.started.passed === 0; });
+          if (fc) {
+            const d = (await show({ cropId: fc.id, beds: '3', bedsHand: true, datesFor: 'picking', from: year + '-09-01', to: year + '-10-01' })).unplaced[0], ord = ['first', 'second', 'third'][d.started];
+            out.dates = { said: txt('succ-refill-short'), want: d.started + ' of 3 beds start by ' + day(d.to) + ': at ' + d.every + " days apart the target for the " + ord + " bed's first pick is " + day(d.next) + '. Ask for fewer beds, a later last day, or first plantings closer together.',
+              gardens: St.plan.gardens.filter(g => txt('succ-refill-short').includes(g.name)).map(g => g.name) };
+            Object.assign(D, { cropId: keep.cropId });
+          }
+          await show(keep); return out;""") or {}
+        fz = said3.get("frost") or {}
+        check("back to back: a planting with no harvest shows none, no harvest reads backwards, and what the frost touches is marked on its line and said once", fz and fz.get("want", 0) >= 1 and fz.get("none") == fz.get("want") and fz.get("reversed") == 0 and fz.get("firstsOk") and fz.get("marks") == fz.get("frosts") >= 1 and sorted(x.strip() for x in fz.get("said", [])) == sorted(fz.get("sentences", [])), fz)
+        check("back to back: picking past the last day asked is said, in days", said3.get("over", {}).get("want") and said3["over"]["said"] == said3["over"]["want"], said3.get("over"))
+        check("back to back: fewer beds than asked is one line with the last date and the day the room is for", said3.get("short", {}).get("want") and said3["short"]["room"] > 0 and said3["short"]["said"] == said3["short"]["want"] and "—" not in said3["short"]["said"], said3.get("short"))
+        check("back to back: fewer beds for want of dates gives the next first-pick target and offers no garden", said3.get("dates", {}).get("want") and said3["dates"]["said"] == said3["dates"]["want"] and not said3["dates"]["gardens"], said3.get("dates"))
+        # the Timeline's ghost of a planting the frost leaves nothing to pick says "no harvest", never a harvest that ends before it starts
+        tl = js("""const keep = { cropId: D.cropId, datesFor: D.datesFor, from: D.from, to: D.to, beds: D.beds, bedsHand: D.bedsHand }, pause = () => new Promise(res => setTimeout(res, 1500));
+          const ask1 = c => ({ cropId: c.id, by: 'beds', reach: 'refill', beds: 2, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01', gardenIds: [D.gardenId], then: [] });
+          const c = S.candidates(eng, true).filter(c => c.frostTender && SU.plans(eng, c)).find(c => { const r = S.planRun(eng, ask1(c)); return !r.error && r.sowings.some(x => !(x.r.harvestDays > 0)); });
+          if (!c) return null;
+          Object.assign(D, { cropId: c.id, beds: '2', bedsHand: true, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01' }); SU.render(); await pause();
+          const want = S.planRun(eng, ask1(c)).sowings.filter(x => !(x.r.harvestDays > 0)).length; q('succ-see').click(); await pause(); await pause();
+          const md = t => { const m = /([A-Z][a-z]{2}) (\\d{1,2})/.exec(t); return m ? LRFUI.MONTHS.indexOf(m[1]) * 100 + +m[2] : null; };
+          const titles = [...document.querySelectorAll('#tlBody .tl-ghost-bar')].map(b => b.title), spans = titles.map(t => /harvest ([A-Z][a-z]{2} \\d+)\\D+([A-Z][a-z]{2} \\d+)/.exec(t)).filter(Boolean);
+          const out = { want, none: titles.filter(t => /no harvest/.test(t)).length, reversed: spans.filter(m => md(m[2]) < md(m[1])).map(m => m[0]), ghosts: titles.length };
+          A.setView('succession'); await pause(); Object.assign(D, keep); SU.render(); await pause(); return out;""") or {}
+        check("back to back: on the Timeline, the ghost of a planting the frost leaves nothing to pick says no harvest, and no harvest there ends before it starts", tl.get("want", 0) >= 1 and tl.get("none") == tl.get("want") and not tl.get("reversed"), tl)
+        n_b2b = js(B2 + "return rb.sowings.length;")
+        press("succ-see", 2000)
+        gh = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}
+        check("See them on the Timeline draws each planting of the table as a ghost in its bed's row, and adds nothing", gh.get("view") == "timeline" and gh.get("ghosts") == n_b2b and gh.get("n") == plan0.get("n"), [gh, n_b2b])
+        page.click('[data-view-btn="succession"]'); wait(1500)
+        u0 = js("return St.undo.length;")
+        press("succ-add", 2000)
+        ad = js("const run = A.runs()[A.runs().length - 1]; return { run: run || null, n: run ? S.runPlantings(St.plan, run.id).length : 0, steps: St.undo.length };") or {}
+        rr = ad.get("run") or {}
+        check("Add puts the back to back run in the plan as one step: its plantings, and its record with the way it is laid and its beds", ad.get("n") == n_b2b and ad.get("steps") == u0 + 1 and rr.get("reach") == "refill" and rr.get("beds") == bb["beds"] and "every" not in rr, ad)
+        # a page opened again on the same browser reads the run back from where the plan is stored
+        wait(2500)
+        p2 = ctx.new_page(); p2.goto(url); p2.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000); p2.wait_for_timeout(1500)
+        again = p2.evaluate("(id) => { const r = LRFApp.runs().find(x => x.id === id); return r ? { reach: r.reach, beds: r.beds, n: LRFSuccession.runPlantings(LRFApp.state.plan, id).length } : null; }", rr.get("id")); p2.close()
+        check("opened again, the plan keeps the run back to back, with its beds and its plantings", again == {"reach": "refill", "beds": bb["beds"], "n": n_b2b}, again)
+        kept_b = js("return { title: txt('succ-title'), rows: qa('succ-kept-row').length, gaps: qa('succ-kept-gap').length };") or {}
+        press("succ-edit", 1500)
+        ed = js("const d = document.querySelector('dialog[open]'); return { open: !!d, shift: !!d && [...d.querySelectorAll('label')].some(l => l.textContent.includes('Shift')), every: !!q('succ-edit-every'), why: txt('succ-edit-no-every') };") or {}
+        page.keyboard.press("Escape"); wait(600)
+        check("the kept run says back to back and lists its plantings; its edit offers Shift, and says in a line why it is not spaced again", "%d beds, back to back" % bb["beds"] in kept_b.get("title", "") and kept_b.get("rows") == n_b2b and kept_b.get("gaps") == 0 and ed.get("open") and ed.get("shift") and not ed.get("every") and "follow each bed as it clears" in ed.get("why", ""), [kept_b, ed])
+        # Keep the last actual position when its planting is removed from a bed row and the run is opened again.
+        member = js("""const list = S.runPlantings(St.plan, arg), p = list.reduce((last, p) => !last || p.run.n > last.run.n ? p : last, null);
+          return p && { id: p.id, bed: p.bedId, date: p.date, n: p.run.n, key: A.contentKey(), card: LRFCard.on() };""", rr.get("id"))
+        taken = resumed = returned = None
+        if member:
+            run_button = '[data-hook="succ-run"][data-run="%s"]' % rr["id"]
+            planting = '[data-planting="%s"]' % member["id"]
+            js("""LRFCard.turn(true); A.setView('map'); A.setDate(E.s2d(arg.date)); A.select({ type: 'bed', id: arg.bed }); return null;""", member); wait(650)
+            row = page.locator('[data-hook="card-planting"]' + planting)
+            if row.is_visible():
+                row.click(); wait(400)
+                remove = page.locator('[data-hook="bed-planting-remove"]' + planting)
+                if remove.is_visible():
+                    remove.click(); wait(1000)
+            page.locator('[data-view-btn="succession"]').click()
+            page.locator(run_button).click(); wait(500)
+            observed = """const A = LRFApp, run = A.runs().find(r => r.id === arg.run);
+              return { count: run?.placedSlots, rows: [...document.querySelectorAll('[data-hook="succ-kept-row"]')].map(e => +e.dataset.n),
+                gaps: [...document.querySelectorAll('[data-hook="succ-kept-gap"]')].map(e => +e.dataset.n), hasPlanting: !!A.state.engine.planting(arg.id), key: A.contentKey() };"""
+            args = { "run": rr["id"], "id": member["id"] }
+            taken = page.evaluate("(arg) => { " + observed + " }", args)
+            if not taken["hasPlanting"]:
+                wait(2500)
+                p2 = ctx.new_page(); p2.goto(url)
+                p2.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000)
+                p2.locator('[data-view-btn="succession"]').click()
+                p2.locator(run_button).click()
+                resumed = p2.evaluate("(arg) => { " + observed + " }", args)
+                p2.close()
+                js("A.undo(); return null;"); wait(650)
+                returned = page.evaluate("(arg) => { " + observed + " }", args)
+            js("LRFCard.turn(arg); return null;", member["card"])
+        check("after removing the final planting of a kept back to back run, its position is shown after reopening and Undo restores the plan",
+              member and member["n"] == n_b2b and taken and resumed and returned
+              and taken["rows"] == resumed["rows"] == list(range(1, n_b2b))
+              and taken["gaps"] == resumed["gaps"] == [n_b2b] and taken["count"] == resumed["count"] == n_b2b
+              and not resumed["hasPlanting"] and returned["hasPlanting"] and returned["key"] == member["key"]
+              and returned["rows"] == list(range(1, n_b2b + 1)) and returned["gaps"] == [],
+              [member, taken, resumed, returned])
+        if not press("succ-undo", 1500):
+            js("A.undo(); return null;"); wait(650)
+        check("one Undo takes the back to back run back whole", js("return { key: A.contentKey(), runs: A.runs().length };") == {"key": plan0.get("key"), "runs": 0})
 
     # ── Cancel ──
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1500)
