@@ -2541,7 +2541,10 @@ body.phone .bn-line { display: none; }
 .share-ask .fix-actions { display: grid; gap: var(--space-4); }
 .share-ask .help { margin: 0; }
 .bed[data-mixing] .bed-edge { stroke: var(--flag); stroke-width: 2px; }
-.mix-pill { bottom: 14px; }
+/* the mixing pill and the Planting pill (panels.js drawHand) stand above the map's foot, its legend and key, not over them;
+   the Planting pill above the mixing pill when both stand */
+.mix-pill, .hand-pill { bottom: 80px; }
+.hand-pill.over { bottom: 130px; }
 /* several varieties ticked in a planting's panel, and who it shares its bed with */
 .mix-pick { border: 1px solid var(--line); border-radius: var(--corner-8); padding: var(--space-8) var(--space-8); display: grid; gap: var(--space-4); background: var(--raised); }
 .mix-pick > b { font-size: var(--type-13); }

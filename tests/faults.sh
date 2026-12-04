@@ -64,6 +64,7 @@ tlpick
 openings
 find
 messages
+hand
 controls
 early
 e2d
@@ -145,6 +146,7 @@ script() {
     openings) SCRIPT=$T/mutate_openings.py; ARGS="$APP $F $T" ;;   # every opening on the farm in one list (#118)
     find) SCRIPT=$T/mutate_find.py; ARGS="$APP $F $T" ;;   # Find: one card that finds anything in the plan
     messages) SCRIPT=$T/mutate_messages.py; ARGS="$APP $F $T" ;;
+    hand) SCRIPT=$T/mutate_hand.py; ARGS="$APP $F $T" ;;   # a crop carried from the library onto the Map: put down once planted (page)
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
     *) return 1 ;;
   esac
