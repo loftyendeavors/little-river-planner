@@ -364,25 +364,40 @@ def run(pw):
     again = js(ASKS)
     check("11. New succession asks for the crop too", again["ask"] == 1 and again["cards"] == 0 and again["D"] == "", again)
 
-    # ══ 10. a sowing day already past the planning day is said; one due on the planning day is not ══
-    TRUTH = "const D = LRFSuccessions.state.D, r = LRFSuccession.planRun(A.state.engine, { cropId: D.cropId, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, by: D.by, every: +D.every, want: +D.want, margin: +D.margin, datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds: [D.gardenId], bedIds: [], then: D.then, drop: D.drop }), day = LRFEngine.d2s(A.state.date); return r.sowings.filter(x => LRFEngine.d2s(x.sow) < day).length;"
-    past = js("""const SU = LRFSuccessions, eng = A.state.engine, day = LRFEngine.d2s(A.state.date);
+    # ══ 10. a sowing day already past the real day is said; one due on the real day is not ══
+    TRUTH = "const D = LRFSuccessions.state.D, r = LRFSuccession.planRun(A.state.engine, { cropId: D.cropId, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, by: D.by, every: +D.every, want: +D.want, margin: +D.margin, datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds: [D.gardenId], bedIds: [], then: D.then, drop: D.drop }), day = LRFEngine.d2s(new Date()); return r.sowings.filter(x => LRFEngine.d2s(x.sow) < day).length;"
+    past = js("""const SU = LRFSuccessions, eng = A.state.engine, day = LRFEngine.d2s(new Date());
       for (const c of eng.crops().filter(c => SU.plans(eng, c) && c.method === 'TP')) { SU.open({ cropId: c.id, by: 'beds' });
         const sows = [...document.querySelectorAll('[data-hook="succ-sow"] > span')], flagged = sows.filter(x => x.dataset.past === 'true');   // one line a planting, in its bed's row
         if (flagged.length) return { crop: c.id, day, n: sows.length, flagged: flagged.length, words: flagged.map(x => x.textContent + ' ' + getComputedStyle(x, '::after').content), said: (document.querySelector('[data-hook="succ-past-said"]') || {}).textContent || '' }; }
       return null;""")
-    check("10. a subject: a run drafted on the planning day with a sowing day already past", bool(past), past)
+    check("10. a subject: a run drafted on the real day with a sowing day already past", bool(past), past)
     if past:
         truth = js(TRUTH)
-        check("10. each planting due before the planning day says past on its line, and one line says they have passed", past["flagged"] == truth and all(w.endswith('"past"') for w in past["words"]) and "before the planning day" in past["said"] and "passed" in past["said"], [past, truth])
-    else: check("10. each planting due before the planning day says past on its line, and one line says they have passed", False, "no subject")
-    # on a page whose planning day was never set by hand (it carries the time of day the page opened), a run from a bed starts that day
+        check("10. each planting due before the real day says past on its line, and one line says they have passed", past["flagged"] == truth and all(w.endswith('"past"') for w in past["words"]) and "sowing date" in past["said"] and "passed" in past["said"], [past, truth])
+    else: check("10. each planting due before the real day says past on its line, and one line says they have passed", False, "no subject")
+    # The Map still shows today, including the time at which the page opened.
     today = js("""const SU = LRFSuccessions, eng = A.state.engine, E = LRFEngine, day = E.d2s(A.state.date), hour = A.state.date.getHours() + A.state.date.getMinutes();
       for (const b of A.state.plan.beds.filter(b => eng.isSoilBed(b))) { if (!SU.canStartHere(eng, b)) continue; SU.open({ bedId: b.id, from: day });
         const line = [...document.querySelectorAll('[data-hook="succ-sow"] > span')].find(x => x.textContent === LRFUI.day(A.state.date));
         if (line) return { bed: b.id, day, hour, past: line.dataset.past, said: (document.querySelector('[data-hook="succ-past-said"]') || {}).textContent || '' }; }
       return null;""")
-    check("10. a sowing due on the planning day itself, on a page whose day carries the hour it opened, is not said past", bool(today) and today["hour"] > 0 and today["past"] == "false" and "Sowing 1 " not in today["said"], today)
+    check("10. a sowing due on the real day itself, on a page whose day carries the hour it opened, is not said past", bool(today) and today["hour"] > 0 and today["past"] == "false" and "Sowing 1 " not in today["said"], today)
+
+    future_page = open_page(1280, 720, day=(2026, 11, 4))
+    future = future_page.evaluate("(arg) => { " + PRE + """const SU = LRFSuccessions, E = LRFEngine, year = A.planYear(), eng = A.state.engine;
+      const c = eng.crop(arg);
+      if (!c || E.d2s(S.date) !== year + '-06-15' || new Date().getFullYear() >= year) return null;
+      for (const g of LRFSuccession.gardensFor(eng, c).filter(g => g.kind === 'bed' && g.garden.type === 'field')) {
+        SU.open({ cropId: c.id, by: 'beds', gardenId: g.garden.id, from: year + '-05-01' });
+        const sows = [...document.querySelectorAll('[data-hook="succ-sow"] > span')];
+        if (SU.current()?.sowings.some(x => x.sow < S.date && x.sow >= new Date()))
+          return { n: sows.length, marked: sows.filter(x => x.dataset.past === 'true').length, said: !!document.querySelector('[data-hook="succ-past-said"]') };
+      }
+      return null; }""", past["crop"] if past else None)
+    future_page.context.close()
+    check("10. a later plan year shows no past sowings or notice even before the Map day", bool(future) and future["n"] > 0
+          and future["marked"] == 0 and not future["said"], future)
 
     # ══ 9. a kept run says which numbers are missing, those after its last kept one too ══
     kept = js("""const SU = LRFSuccessions, eng = A.state.engine;
