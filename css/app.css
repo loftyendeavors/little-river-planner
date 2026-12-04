@@ -2894,6 +2894,28 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-wrap .dot.green { background: var(--good); }
 .su-wrap .dot.amber { background: var(--warn); }
 .su-wrap .dot.red { background: var(--bad); }
+/* Back to back (#148): its own fields under Plan by, and one row a bed drawn as the Timeline draws a bed (its bars, read-only here) */
+.su-card .seg button { flex: 1 1 auto; padding-inline: var(--space-4); white-space: nowrap; }   /* Plan by's three choices, each on one line in a card of the three (#148) */
+.su-refill { display: grid; gap: var(--space-8); }
+.su-refill-fields { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: var(--space-8); }
+.su-refill-fields.own { grid-template-columns: 80px minmax(0, 1fr) 96px; }
+.su-line.su-ink { color: var(--ink-2); }
+.su-bed.su-bed-stack { flex-direction: column; align-items: flex-start; gap: 0; }
+.su-bed small.su-bed-note { font: 600 var(--type-11) var(--body); color: color-mix(in srgb, var(--warn) 65%, var(--ink)); white-space: normal; }
+.su-lane { position: relative; min-width: 0; }
+.su-lane .su-rule { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--line-soft); }
+.su-lane .tl-bar { cursor: default; z-index: 1; }
+.su-lane .tl-name { position: relative; left: auto; }
+.su-lane .tl-bar.su-new { outline: 1.5px dashed var(--flag); outline-offset: 0; z-index: 2; }
+.su-lane .tl-bar.su-other { opacity: 0.5; }
+.su-col.su-lines { flex-direction: column; align-items: flex-start; justify-content: center; }
+.su-lines small.frost { font: 600 var(--type-11) var(--body); margin-left: var(--space-4); color: color-mix(in srgb, var(--frost) 70%, var(--ink)); }
+.su-key i.su-k-nursery { height: 2px !important; background: var(--crop); }
+.su-key i.su-k-grow { background: color-mix(in srgb, var(--crop) 48%, var(--surface)); }
+.su-key i.su-k-pick { background: var(--crop); }
+.su-key i.su-k-turn { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--crop) 70%, transparent) 0 2px, transparent 2px 5px); }
+.su-key i.su-k-new { outline: 1.5px dashed var(--flag); outline-offset: -1.5px; }
+.su-key i.su-k-other { background: color-mix(in srgb, var(--ink) 18%, var(--raised)); }
 @media (max-width: 1360px) { .su-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .su-body { grid-template-columns: 240px minmax(0, 1fr); } }
 
 /* ── Assumptions › Starting and nursery (N1): the list and the card of js/startcard.js, on the yield card's parts ── */

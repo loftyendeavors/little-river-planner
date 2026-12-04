@@ -93,7 +93,7 @@
 
   "store": 31,
 
-  "succession": 20,
+  "succession": 40,
 
   "swap, backup": 32,
 
@@ -223,7 +223,7 @@
 
   "succession-spaces": 33,
 
-  "successions": 53,
+  "successions": 76,
 
   "typed-dates": 16,
 
@@ -365,7 +365,7 @@
 
   "succession-spaces-site": 33,
 
-  "successions-site": 53,
+  "successions-site": 76,
 
   "sync-site": 92,
 
@@ -407,7 +407,7 @@
 
   "step5b-site @1480": 63,
 
-  "successions-site": 53,
+  "successions-site": 76,
 
   "trycard-site": 150
 
@@ -430,7 +430,7 @@
 
   "step5b-site dark": 63,
 
-  "successions-site @3440": 53,
+  "successions-site @3440": 76,
 
   "swap-site @3440": 32,
 

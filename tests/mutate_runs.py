@@ -8,6 +8,7 @@ app, scratch, tests, plan = sys.argv[1:5]
 rest = sys.argv[5:]; mode = rest.pop(0) if rest and rest[0] in ('node', 'page', 'list') else 'node'
 only = rest
 node_test = os.path.join(tests, 'run_test.cjs')
+b2b_test = os.path.join(tests, 'succession_test.cjs')   # Back to back's laying rule (#148), with the scripts of the build before (OLD) where given
 page_check = os.path.join(tests, 'run_check.py')
 def alone(cmd, timeout, env=None, cwd=None):
     """Runs one check in a process group of its own. When it is done or out of time, that group is stopped, and so is whatever it
@@ -37,13 +38,13 @@ FAULTS = [
  (N, 'a bench accepts a weekly amount', SU, "kind !== 'bench' || !o0.sourceId || o0.by === 'amount'", "kind !== 'bench' || !o0.sourceId"),
  (N, 'a frost date stops a sowing', SU, "    const trouble = seasonTrouble(probe, res.p, res.r);\n", "    const trouble = seasonTrouble(probe, res.p, res.r) || frostNote(probe, res.p, res.r);\n"),
  (N, 'a run holds back a sowing the frost leaves nothing to pick', SU, "if (!(res.r.harvestDays > 0) && !res.r.frostCut) return { why: 'Nothing would be ready before the season ends' };", "if (!(res.r.harvestDays > 0)) return { why: 'Nothing would be ready before the season ends' };"),
- (N, 'a run counts every sowing as crossing a frost date', SU, "frost: list.filter(x => x.frost).length },", "frost: list.length },"),
+ (N, 'a run counts every sowing as crossing a frost date', SU, ("frost: list.filter(x => x.frost).length },", 1, 2), "frost: list.length },"),
  (N, 'a sowing the frost touches is not marked', SU, "frost: frostNote(probe, p, r) || null });", "frost: null });"),
  (N, 'field dates and closed houses no longer stop a sowing', SU, "    const trouble = seasonTrouble(probe, res.p, res.r);\n", "    const trouble = null;\n"),
  (N, 'two sowings may take the same ground', SU, "      work = { ...work, plantings: [...work.plantings, p] };\n      probe = E.create(work, eng.lib, PROBE);", "      work = { ...work, plantings: [...work.plantings, p] };"),
  (N, 'the solver writes into the plan it is given', SU, "      work = { ...work, plantings: [...work.plantings, p] };\n      probe = E.create(work, eng.lib, PROBE);", "      work.plantings.push(p); work = { ...work };\n      probe = E.create(work, eng.lib, PROBE);"),
  (N, 'picking dates are not dated back', SU, "      date = E.addDays(target, -E.dayDiff(first.r.first, first.r.field));   // dated back", "      date = target;   // dated back"),
- (N, 'a trial planting does not carry its spacing', SU, "run: { id: o.record.id, n, gap } }", "run: { id: o.record.id, n } }"),
+ (N, 'a trial planting does not carry its spacing', SU, "{ ...got.p, run: { id: o.record.id, n, gap } }", "{ ...got.p, run: { id: o.record.id, n } }"),
  (N, 'what has no bed is not told the gardens that have room', SU, "...(say ? { room: roomElse(probe, o, target) } : {})", "...(say ? { room: [] } : {})"),
  (N, 'the beds named are not taken in their order', SU, "if (bedIds.length) bedIds.map(id => eng.bedOf(id)).forEach(take);", "if (bedIds.length) bedIds.slice().reverse().map(id => eng.bedOf(id)).forEach(take);"),
  (N, 'the gardens for when room runs out come first', SU, "list.push({ bed: b, then: true }); }", "list.unshift({ bed: b, then: true }); }"),
@@ -56,8 +57,31 @@ FAULTS = [
  (N, 'the margin is not added', SU, "wanted: want == null ? null : want * (1 + margin / 100)", "wanted: want == null ? null : want"),
  (N, 'a yield nobody has checked plans an amount', SU, "      if (rests.open) return { unchecked: true, error: openWhy(o.crop) };\n", ""),
  (N, 'the short weeks are not named', SU, "short: weeks.weeks.filter(w => w.short)", "short: []"),
- (N, 'a run may make sizes of a sowing', SU, "if (reach !== 'spacing') return", "if (reach === 'none') return"),
- (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom; }", "delete next.startedFrom; }"),
+ (N, 'a run may make sizes of a sowing', SU, "if (!RUN_REACH.includes(reach)) return", "if (reach === 'none') return"),
+ # ── Back to back (#148): the laying rule, held by succession_test.cjs ──
+ (N, 'back to back plants a bed again a week after it clears', SU, "return through === Infinity ? null : E.addDays(through, 1);", "return through === Infinity ? null : E.addDays(through, 8);"),
+ (N, 'back to back spreads the first plantings rounded down', SU, "Math.max(1, Math.ceil(hold.days / o.beds))", "Math.max(1, Math.floor(hold.days / o.beds))"),
+ (N, 'back to back keeps the spacing it worked out in the record', SU, "return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every,", "return { run: { ...o.record, placedSlots: list.length, every }, every, even: !o.every,"),
+ (N, 'back to back does not keep the last number it laid in the record', SU, "return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every,", "return { run: { ...o.record }, every, even: !o.every,"),
+ (N, 'back to back keeps the plantings of its first bed alone as the last number', SU, "run: { ...o.record, placedSlots: list.length }, every,", "run: { ...o.record, placedSlots: laid.lanes[0].sowings.length }, every,"),
+ (N, 'back to back first plantings are off the spacing', SU, "const target = E.addDays(o.from, k * gap);\n      if (target > end) break;", "const target = E.addDays(o.from, k * (gap + 1));\n      if (target > end) break;"),
+ (N, 'a bed held by another crop stops instead of waiting', SU, "        date = E.addDays(h.through, 1);\n", "        stop = { why: says }; break;\n"),
+ (N, 'a bed that waits does not say how long', SU, "waited && { days: E.dayDiff(date, q.next),", "waited && { days: 0,"),
+ (N, 'a bed that stops does not name what stops it', SU, "says = `Stops for ${what}, ${day(h.from)}`;", "says = 'Stops';"),
+ (N, 'back to back plants past the last date', SU, "        if (date > end) {", "        if (date > E.addDays(end, 30)) {"),
+ (N, 'back to back numbers its plantings bed by bed', SU, "placed.sort((x, y) => x.r.field - y.r.field || index.get(x.bed.id) - index.get(y.bed.id));", "placed.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id) || x.r.field - y.r.field);"),
+ (N, 'a bed is planted again on ground another crop holds', SU, "const t = sowIn(probe, asPlanting, bed, date);", "const t = sowIn(E.create({ ...probe.plan, plantings: probe.plan.plantings.filter(p => p.bedId !== bed.id) }, eng.lib, PROBE), asPlanting, bed, date);"),
+ (N, 'back to back may be planned to an amount', SU, "    if (refill && by !== 'beds') return", "    if (false) return"),
+ (N, 'fewer beds than asked is said for each', SU, "const unplaced = short ? [{", "const unplaced = short ? [{}, {"),
+ (N, 'back to back reads the days a bed is held off a planting not dated back from its picking day', SU, "planRefill(eng, o, base, a, z, ref, rests, unit)", "planRefill(eng, o, base, a, z, lead, rests, unit)"),
+ (N, 'back to back replants where the frost leaves nothing to pick', SU, "          if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost", "          if (false) { stop = { why: `Stops: frost"),
+ (N, 'back to back offers another garden where the dates ran out', SU, "room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }", "room: roomElse(laid.probe, o, o.from) }"),
+ (N, 'back to back counts a date no bed took as one that did', SU, "      if (!lastTook) passed++;\n", ""),
+ (N, 'back to back, dates for planting: the weeks stop at the first picking of the last date', SU, "    if (o.datesFor === 'planting') for (const x of laid.sowings)", "    if (false) for (const x of laid.sowings)"),
+ (N, 'a run by days apart writes the beds into its record', SU, "reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}),", "reach: refill ? 'refill' : 'spacing', beds,"),
+ (N, 'back to back counts every planting as crossing a frost date', SU, ("frost: list.filter(x => x.frost).length },", 2, 2), "frost: list.length },"),
+ (N, 'a planting laid back to back does not carry its spacing', SU, "{ ...x.p, run: { id: o.record.id, n, gap } }", "{ ...x.p, run: { id: o.record.id, n } }"),
+ (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom;", "delete next.startedFrom;"),
  # ── the steps (run_check.py) ──
  (P, 'adding a run leaves its record out', AP, "[...ps.map(p => ({ before: null, after: p })), runsOp([...runs(), result.run])]", "ps.map(p => ({ before: null, after: p }))"),
  (P, 'adding a run is not held to the guard rails', AP, "runsOp([...runs(), result.run])]);\n  }", "runsOp([...runs(), result.run])], { unchecked: true });\n  }"),
@@ -80,12 +104,17 @@ for kind, name, rel, a, b in ([(mode, None, None, None, None)] if faults else []
     shutil.rmtree(work, ignore_errors=True); shutil.copytree(app, work)
     if name is not None:
         p = os.path.join(work, rel); s = open(p, encoding='utf-8').read()
-        if s.count(a) != 1: broken.append(name); print('BROKEN [' + kind + '] ' + name + ': the text to change is there %d times' % s.count(a), flush=True); continue
-        open(p, 'w', encoding='utf-8').write(s.replace(a, b))
+        a, nth, of = a if isinstance(a, tuple) else (a, 1, 1)   # a line that stands in two places is named with which one, of how many
+        if s.count(a) != of: broken.append(name); print('BROKEN [' + kind + '] ' + name + ': the text to change is there %d times' % s.count(a), flush=True); continue
+        at = -1
+        for _ in range(nth): at = s.index(a, at + 1)
+        open(p, 'w', encoding='utf-8').write(s[:at] + b + s[at + len(a):])
     if kind == N:
-        run = subprocess.run(['node', node_test, work, plan], capture_output=True, text=True, timeout=600)
-        try: tail = json.loads(run.stdout.strip().split('\n')[-1])
-        except Exception: tail = {'failed': [], 'crash': (run.stderr or run.stdout)[-300:]}
+        tail = {'failed': []}
+        for cmd in (['node', node_test, work, plan], ['node', b2b_test, work, plan] + ([os.environ['OLD']] if os.environ.get('OLD') else [])):
+            run = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            try: tail['failed'] += json.loads(run.stdout.strip().split('\n')[-1]).get('failed') or []
+            except Exception: tail['crash'] = (run.stderr or run.stdout)[-300:]
     else:
         out, err = alone([sys.executable, '-I', page_check, work, os.path.join(scratch, 'mutant-shots')], 600)
         try: tail = json.loads(out.strip().split('\n')[-1])
