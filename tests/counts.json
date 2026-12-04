@@ -253,6 +253,8 @@
  },
  "app5": {
 
+  "bed-add": 25,
+
   "bought": 45,
 
   "e2d": 32,
@@ -555,6 +557,8 @@
 
  },
  "site11": {
+
+  "bed-add-site @390": 25,
 
   "bought-site": 45,
 
