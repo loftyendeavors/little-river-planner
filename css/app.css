@@ -3256,6 +3256,20 @@ body[data-card="on"] .stage { position: relative; }
 .card-repeat input { width: 56px; height: var(--control-in); padding: 0 var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); }
 .card-foot, .card-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .card-foot { border-top: 1px solid var(--line-soft); padding-top: var(--space-12); }
+.bed-add { display: grid; gap: var(--space-12); padding-bottom: var(--space-12); }
+.bed-add h3 { margin: 0; font: 700 var(--type-18)/1.1 var(--display); color: var(--ink); }
+.bed-add-results, .bed-add-fit { display: grid; gap: var(--space-4); }
+.bed-add-results:empty { display: none; }
+.bed-add-results .btn { display: flex; gap: var(--space-8); align-items: center; text-align: left; padding: var(--space-4) var(--space-8); }
+.bed-add-results .row-name, .bed-add-results .row-detail { display: block; overflow-wrap: anywhere; }
+.bed-add-chosen { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--control-in); padding-left: var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); overflow-wrap: anywhere; }
+.bed-add-fit { border-top: 1px solid var(--line-soft); padding-top: var(--space-8); }
+.bed-add-line, .bed-add-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); }
+.bed-add-line b { color: var(--ink); }
+.bed-add-fit[data-state="fits"] .bed-add-line:first-child b::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-8); border-radius: var(--corner-pill); background: var(--good); }
+.bed-add-length { position: relative; height: 8px; border-radius: var(--corner-pill); background: var(--paper); }
+.bed-add-length i { position: absolute; height: 100%; border: 1px solid var(--flag); border-radius: var(--corner-pill); }
+.bed-add-actions { justify-content: flex-end; border-top: 1px solid var(--line-soft); padding-top: var(--space-8); }
 /* a bed's year, its plantings and its openings */
 .card-year { display: grid; gap: var(--space-4); }
 /* white, a hairline a month; the open row's bar in full colour with an orange edge, so the row and its bar are seen as one */
