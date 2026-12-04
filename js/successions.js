@@ -630,14 +630,19 @@
     add(host, out);
     add(out, h('div.su-out-head', h('h3', 'Its plantings'), h('button.btn', { type: 'button', dataset: { hook: 'succ-edit' }, onclick: () => editRun(run) }, 'Edit remaining plantings…')));
     // a number missing from the succession (1, 2, 3, 5) is said once, above the rows: the plan does not keep whether a planting found no
-    // bed, was left out or was taken out later, so the line names the three
+    // bed, was left out or was taken out later, so the line names the three (back to back, the two: every number it laid had its bed)
     const held0 = App.waiting().filter(w => w.run && w.run.id === run.id), have = new Set([...list.map(x => x.p.run.n), ...held0.map(w => w.run.n)]);
-    // how many plantings it was drafted with is known from its own record, as the solver lays it out: from its first date to its last,
-    // every so many days (LRFSuccession layRun); so a number missing after the last one kept is said too
-    const span = run.reach !== 'refill' && E.validDate(E.s2d(run.from)) && E.validDate(E.s2d(run.to)) && +run.every > 0 ? Math.floor(E.dayDiff(E.s2d(run.to), E.s2d(run.from)) / +run.every) + 1 : 0;
+    // how many plantings it was drafted with: by days apart, from its own record as the solver lays it out (from its first date to its
+    // last, every so many days); back to back, the last number it laid, which its record keeps (placedSlots, never more than the solver
+    // lays at a time). So a number missing after the last one kept is said too. A succession added before the record kept that number
+    // says only the numbers missing below its last kept one.
+    const refill = run.reach === 'refill';
+    const spaced = E.validDate(E.s2d(run.from)) && E.validDate(E.s2d(run.to)) && +run.every > 0 ? Math.floor(E.dayDiff(E.s2d(run.to), E.s2d(run.from)) / +run.every) + 1 : 0;
+    const placed = Number.isInteger(run.placedSlots) && run.placedSlots > 0 && run.placedSlots <= S.LIMIT ? run.placedSlots : 0;
+    const span = refill ? placed : spaced;
     const gaps = []; for (let k = 1; k <= Math.max(span, Math.max(0, ...have) - 1); k++) if (!have.has(k)) gaps.push(k);
     if (gaps.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-kept-gap', n: gaps.join(',') } }, h('i.dot.amber'),
-      `${gaps.length === 1 ? `Planting ${num(gaps[0])} is` : `Plantings ${gaps.slice(0, -1).map(k => num(k)).join(', ')} and ${num(gaps[gaps.length - 1])} are`} not in the plan: no bed was found when the succession was added, or ${gaps.length === 1 ? 'it was' : 'they were'} left out or taken out since.`));
+      `${gaps.length === 1 ? `Planting ${num(gaps[0])} is` : `Plantings ${gaps.slice(0, -1).map(k => num(k)).join(', ')} and ${num(gaps[gaps.length - 1])} are`} not in the plan: ${refill ? '' : 'no bed was found when the succession was added, or '}${gaps.length === 1 ? 'it was' : 'they were'} left out or taken out since${refill ? ' the succession was added' : ''}.`));
     // one row a bed, in the order the succession first takes them
     const lanes = [];
     for (const x of list.sort((a, b) => a.p.run.n - b.p.run.n)) {

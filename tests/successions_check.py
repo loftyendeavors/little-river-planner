@@ -441,7 +441,48 @@ with sync_playwright() as pw:
         ed = js("const d = document.querySelector('dialog[open]'); return { open: !!d, shift: !!d && [...d.querySelectorAll('label')].some(l => l.textContent.includes('Shift')), every: !!q('succ-edit-every'), why: txt('succ-edit-no-every') };") or {}
         page.keyboard.press("Escape"); wait(600)
         check("the kept succession says back to back and draws its plantings; its edit offers Shift, and says in a line why it is not spaced again", "%d beds, back to back" % bb["beds"] in kept_b.get("title", "") and kept_b.get("rows") == n_b2b and kept_b.get("gaps") == 0 and ed.get("open") and ed.get("shift") and not ed.get("every") and "follow each bed as it clears" in ed.get("why", ""), [kept_b, ed])
-        press("succ-undo", 1500)
+        # Keep the last actual position when its planting is removed from a bed row and the run is opened again.
+        member = js("""const list = S.runPlantings(St.plan, arg), p = list.reduce((last, p) => !last || p.run.n > last.run.n ? p : last, null);
+          return p && { id: p.id, bed: p.bedId, date: p.date, n: p.run.n, key: A.contentKey(), card: LRFCard.on() };""", rr.get("id"))
+        taken = resumed = returned = None
+        if member:
+            run_button = '[data-hook="succ-run"][data-run="%s"]' % rr["id"]
+            planting = '[data-planting="%s"]' % member["id"]
+            js("""LRFCard.turn(true); A.setView('map'); A.setDate(E.s2d(arg.date)); A.select({ type: 'bed', id: arg.bed }); return null;""", member); wait(650)
+            row = page.locator('[data-hook="card-planting"]' + planting)
+            if row.is_visible():
+                row.click(); wait(400)
+                remove = page.locator('[data-hook="bed-planting-remove"]' + planting)
+                if remove.is_visible():
+                    remove.click(); wait(1000)
+            page.locator('[data-view-btn="succession"]').click()
+            page.locator(run_button).click(); wait(500)
+            observed = """const A = LRFApp, run = A.runs().find(r => r.id === arg.run);
+              return { count: run?.placedSlots, rows: [...document.querySelectorAll('[data-hook="succ-kept-bar"]')].map(e => +e.dataset.n).sort((x, y) => x - y),
+                gaps: [...document.querySelectorAll('[data-hook="succ-kept-gap"]')].flatMap(e => e.dataset.n.split(',').map(Number)), said: (document.querySelector('[data-hook="succ-kept-gap"]') || {}).textContent || '', hasPlanting: !!A.state.engine.planting(arg.id), key: A.contentKey() };"""
+            args = { "run": rr["id"], "id": member["id"] }
+            taken = page.evaluate("(arg) => { " + observed + " }", args)
+            if not taken["hasPlanting"]:
+                wait(2500)
+                p2 = ctx.new_page(); p2.goto(url)
+                p2.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000)
+                p2.locator('[data-view-btn="succession"]').click()
+                p2.locator(run_button).click()
+                resumed = p2.evaluate("(arg) => { " + observed + " }", args)
+                p2.close()
+                js("A.undo(); return null;"); wait(650)
+                returned = page.evaluate("(arg) => { " + observed + " }", args)
+            js("LRFCard.turn(arg); return null;", member["card"])
+        check("after removing the final planting of a kept back to back run, its position is shown after reopening and Undo restores the plan",
+              member and member["n"] == n_b2b and taken and resumed and returned
+              and taken["rows"] == resumed["rows"] == list(range(1, n_b2b))
+              and taken["gaps"] == resumed["gaps"] == [n_b2b] and taken["count"] == resumed["count"] == n_b2b
+              and taken["said"] == "Planting %d is not in the plan: it was left out or taken out since the succession was added." % n_b2b
+              and not resumed["hasPlanting"] and returned["hasPlanting"] and returned["key"] == member["key"]
+              and returned["rows"] == list(range(1, n_b2b + 1)) and returned["gaps"] == [],
+              [member, taken, resumed, returned])
+        if not press("succ-undo", 1500):
+            js("A.undo(); return null;"); wait(650)
         check("one Undo takes the back to back run back whole", js("return { key: A.contentKey(), runs: A.runs().length };") == {"key": plan0.get("key"), "runs": 0})
 
     # ── Cancel ──
