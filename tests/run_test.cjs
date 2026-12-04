@@ -196,6 +196,24 @@ tryCase('what has no bed is never moved to another date: each sowing placed is o
   const days = [...r.sowings.map(x => [x.n, x.plant]), ...r.unplaced.map(u => [u.n, u.target])];
   return [!r.error && r.unplaced.length >= 1 && days.length === r.count && days.every(([n, d]) => iso(d) === iso(E.addDays(E.s2d(`${year}-06-01`), (n - 1) * 3))), r.error || days.length];
 });
+tryCase('a bed left out stays out: its garden is not offered as room on the dates with no bed, and that garden named for when room runs out puts nothing in it', () => {
+  // a garden with a bed left out that is free on the day asked, the beds left named one by one, and a sowing a day until they are all taken
+  const day = n => `${year}-06-${String(n).padStart(2, '0')}`, freeOn = (b, d) => S.planRun(eng, { cropId: C.id, by: 'beds', every: 1, datesFor: 'planting', from: d, to: d, bedIds: [b.id] }).sowings.length === 1;
+  let subject = null;
+  for (const id of G) {
+    const all = (core.beds || []).filter(b => b.gardenId === id && S.suits(eng, C, b));
+    if (all.length < 2 || all.length > 20) continue;
+    const to = day(all.length + 2), out = all.find(b => freeOn(b, to));
+    if (out) { subject = { id, out, named: all.filter(b => b.id !== out.id).map(b => b.id), to }; break; }
+  }
+  if (!subject) return [false, 'the farm has no garden with two beds or more and one free in June'];
+  const ask = { cropId: C.id, by: 'beds', every: 1, datesFor: 'planting', from: day(1), to: subject.to, gardenIds: [subject.id], bedIds: subject.named };
+  const r = S.planRun(eng, ask), again = S.planRun(eng, { ...ask, then: [subject.id] }), other = G.find(id => id !== subject.id), wide = other ? S.planRun(eng, { ...ask, then: [subject.id, other] }) : null;
+  return [!r.error && r.unplaced.length >= 1 && r.unplaced.every(u => !u.room.some(x => x.garden.id === subject.id)) && r.sowings.every(x => x.bed.id !== subject.out.id)
+    && !again.error && again.sowings.length === r.sowings.length && again.sowings.every(x => x.bed.id !== subject.out.id)
+    && (!wide || (!wide.error && wide.sowings.every(x => x.bed.id !== subject.out.id) && wide.sowings.length >= r.sowings.length)),
+    r.error || { garden: subject.id, out: subject.out.id, placed: r.sowings.length, unplaced: r.unplaced.length, room: r.unplaced.map(u => u.room.map(x => x.garden.id)).slice(0, 2), again: again.error || again.sowings.filter(x => x.bed.id === subject.out.id).length }];
+});
 tryCase('the gardens to use if the first run out of room are used only then', () => {
   const g1 = B.sowings[0].bed.gardenId, rest = G.filter(id => id !== g1);
   const r = S.planRun(eng, { cropId: C.id, by: 'beds', every: 3, datesFor: 'planting', from: `${year}-06-01`, to: `${year}-07-30`, gardenIds: [g1], then: rest });

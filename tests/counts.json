@@ -51,9 +51,9 @@
 
   "rows in the figure, compact": 31,
 
-  "runs, backup": 38,
+  "runs, backup": 39,
 
-  "runs, compact": 38,
+  "runs, compact": 39,
 
   "scale": 8,
 
@@ -223,7 +223,7 @@
 
   "succession-spaces": 33,
 
-  "successions": 88,
+  "successions": 89,
 
   "typed-dates": 16,
 
@@ -365,7 +365,7 @@
 
   "succession-spaces-site": 33,
 
-  "successions-site": 88,
+  "successions-site": 89,
 
   "sync-site": 92,
 
@@ -407,7 +407,7 @@
 
   "step5b-site @1480": 63,
 
-  "successions-site": 88,
+  "successions-site": 89,
 
   "trycard-site": 120
 
@@ -430,7 +430,7 @@
 
   "step5b-site dark": 63,
 
-  "successions-site @3440": 88,
+  "successions-site @3440": 89,
 
   "swap-site @3440": 32,
 

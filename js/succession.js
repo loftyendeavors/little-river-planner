@@ -250,7 +250,9 @@
     if (bedIds.length) bedIds.map(id => eng.bedOf(id)).forEach(take);
     else spaces(eng, crop, gardenIds).forEach(take);
     const first = list.length;
-    for (const b of spaces(eng, crop, then)) if (eng.spaceKind(b) === kind && !seen.has(b.id)) { seen.add(b.id); list.push({ bed: b, then: true }); }
+    // a garden whose beds were named one by one is not opened again by "then": a bed left out of it stays out (Codex on #157)
+    const named = new Set(bedIds.length ? list.map(x => x.bed.gardenId) : []);
+    for (const b of spaces(eng, crop, then)) if (eng.spaceKind(b) === kind && !seen.has(b.id) && !named.has(b.gardenId)) { seen.add(b.id); list.push({ bed: b, then: true }); }
     if (!list.length) return { error: bedIds.length ? 'This crop cannot go in the beds chosen.' : 'Choose a garden with ground this crop can go in.' };
     const thing = by === 'amount' && o0.thing ? String(o0.thing) : '';
     const record = { ...(kind !== 'bed' ? { kind } : {}), ...(source ? { sourceId: source.id } : {}), id: typeof o0.id === 'string' && o0.id ? o0.id : 'run-' + newId(), cropId: crop.id, ...(variety ? { varietyId: variety.id } : {}), ...(thing ? { thing } : {}), by,
@@ -322,8 +324,10 @@
   }
   /** The gardens outside a run with a whole bed free for one of its sowings on its day: [{ garden, beds }]. */
   function roomElse(probe, o, target) {
-    const mine = new Set(o.spaces.map(s => s.bed.id)), out = [];
+    // the gardens outside the succession: one it already has ground in is not offered, so a bed left out of it is not counted as room
+    const mine = new Set(o.spaces.map(s => s.bed.id)), own = new Set(o.spaces.map(s => s.bed.gardenId)), out = [];
     for (const g of gardensFor(probe, o.crop)) {
+      if (own.has(g.garden.id)) continue;
       let beds = 0;
       for (const b of probe.plan.beds || []) if (b.gardenId === g.garden.id && !mine.has(b.id) && probe.spaceKind(b) === o.kind && suits(probe, o.crop, b) && sowIn(probe, o, b, target).p) beds++;
       if (beds) out.push({ garden: g.garden, beds });

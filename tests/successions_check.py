@@ -146,6 +146,20 @@ with sync_playwright() as pw:
         record: r && r.run ? r.run.bedIds : null, want: all.filter(id => id !== bed), rows: qa('succ-row').length };
       sq2.click(); await new Promise(res => setTimeout(res, 1200)); out.back = D.out.length === 0; return out;""") or {}
     check("a bed pressed in Where is left out: the page sends the garden's other beds as bedIds, and no planting goes in it", not bp.get("none") and bp.get("pressed") == "true" and bp.get("out") and not bp.get("rowsBed") and not bp.get("solverBed") and bp.get("record") == bp.get("want") and bp.get("rows", 0) >= 1 and "left out" in bp.get("title", "") and bp.get("back"), bp)
+    # ── a bed left out and dates with no bed, together (Codex on #157): the notice does not offer the succession's own garden, and a garden it
+    #    does offer brings no planting into the bed left out. Read off the page's own answer, as Add would keep it ──
+    lo = js("""const sq = qa('succ-bed-pick'); if (!sq.length) return { none: true };
+      const keep = { by: D.by, every: D.every, datesFor: D.datesFor, from: D.from, to: D.to, then: D.then.slice(), out: D.out.slice() };
+      // a bed of the garden that is free on the last day asked: left out, it would be counted as room were its own garden offered
+      const to = year + '-07-20', free = sq.map(b => b.dataset.bed).find(id => S.planRun(eng, { cropId: D.cropId, varietyId: D.varietyId || undefined, by: 'beds', every: 1, datesFor: 'planting', from: to, to, bedIds: [id] }).sowings.length === 1);
+      if (!free) return { none: 'no bed of the garden is free on the last day' };
+      Object.assign(D, { by: 'beds', every: '2', datesFor: 'planting', from: year + '-05-01', to, then: [], drop: [], out: [free] }); SU.render(); await new Promise(res => setTimeout(res, 1500));
+      const r = SU.current(), out = { bed: free, own: D.gardenId, unplaced: r ? r.unplaced.length : -1, notice: !!q('succ-unplaced'), chips: qa('succ-room-garden').map(c => c.dataset.garden), inBed: r ? r.sowings.filter(x => x.bed.id === free).length : -1 };
+      const chip = q('succ-room-garden'); if (chip) { chip.click(); await new Promise(res => setTimeout(res, 1500)); const r2 = SU.current(); out.after = { then: D.then.slice(), inBed: r2 ? r2.sowings.filter(x => x.bed.id === free).length : -1, out: D.out.slice() }; }
+      Object.assign(D, keep, { drop: [] }); SU.render(); await new Promise(res => setTimeout(res, 1500)); return out;""") or {}
+    check("with a bed left out, the notice for the dates with no bed does not offer the succession's own garden, and a garden it offers brings no planting into that bed",
+          not lo.get("none") and lo.get("notice") and lo.get("unplaced", 0) >= 1 and lo.get("own") and lo.get("own") not in lo.get("chips", [lo.get("own")]) and lo.get("inBed") == 0
+          and (not lo.get("chips") or (lo.get("after") and lo["after"].get("inBed") == 0 and lo["after"].get("out") == [lo.get("bed")] and len(lo["after"].get("then", [])) == 1)), lo)
     ov = js("""if (SU.state.UI.allGardens) { q('succ-then-all').click(); await new Promise(res => setTimeout(res, 1200)); }
       const listed = qa('succ-then-garden').map(c => [c.dataset.garden, +c.dataset.free, c.getAttribute('aria-pressed')]);
       const truth = listed.map(([id]) => [id, S.freeOn(eng, { cropId: D.cropId, kind: D.kind, varietyId: D.varietyId || undefined, datesFor: D.datesFor, from: D.from, gardenIds: [id] })]);

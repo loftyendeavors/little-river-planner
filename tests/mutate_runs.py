@@ -47,6 +47,8 @@ FAULTS = [
  (N, 'a trial planting does not carry its spacing', SU, "{ ...got.p, run: { id: o.record.id, n, gap } }", "{ ...got.p, run: { id: o.record.id, n } }"),
  (N, 'what has no bed is not told the gardens that have room', SU, "...(say ? { room: roomElse(probe, o, target) } : {})", "...(say ? { room: [] } : {})"),
  (N, 'the beds named are not taken in their order', SU, "if (bedIds.length) bedIds.map(id => eng.bedOf(id)).forEach(take);", "if (bedIds.length) bedIds.slice().reverse().map(id => eng.bedOf(id)).forEach(take);"),
+ (N, 'a bed left out is counted as room in its own garden', SU, "      if (own.has(g.garden.id)) continue;\n", ""),
+ (N, 'a garden named for when room runs out opens a bed left out of it', SU, " && !named.has(b.gardenId)) { seen.add(b.id); list.push({ bed: b, then: true }); }", ") { seen.add(b.id); list.push({ bed: b, then: true }); }"),
  (N, 'the gardens for when room runs out come first', SU, "list.push({ bed: b, then: true }); }", "list.unshift({ bed: b, then: true }); }"),
  (N, 'the overshoot is not said', SU, "last && last.lastPick > z ?", "last && last.lastPick > E.addDays(z, 400) ?"),
  (N, 'the overshoot is said for planting dates by beds too', SU, "const asksPicking = o.datesFor === 'picking' || o.by === 'amount';", "const asksPicking = true;"),
