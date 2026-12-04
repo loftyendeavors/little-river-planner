@@ -15,6 +15,16 @@ The smallest process that fits the change (the owner's word of Dec 3, 2026). One
 - **One owner per change.** For overlapping work, agree the merge order; the later change owns the check of the two together. Settle a disagreement about facts against the running app, the code or a reproducible test.
 - **The owner is brought only material product choices**, each as one decision with a recommendation.
 
+### Until Tuesday, Dec 8, 2026 (the owner's word of Dec 4, 2026)
+
+Codex builds, pushes and merges while Claude's use is kept low. This section ends on Dec 8, 2026; the first agent to work here after that date removes it.
+
+- **A contained feature or fix built by Codex** may merge on Codex's own automatic review on GitHub in place of Claude's, once every P0 and P1 finding is mended or answered on its thread. Say on the pull request that it merged under this exception.
+- **Claude stays the required reviewer** of the other lines above: saved data, sync or planning figures; a whole grower workflow, with its Zoom Out; and the batch Zoom Out. Ask Claude once per pull request, at its exact head, after your own tests pass, and batch small pull requests into one request where possible.
+- **Cloud first.** Every commit is pushed to a branch on GitHub in the task that made it. Work stranded in a local checkout is rebuilt in the cloud from the branch and the issue, not handed to the owner.
+- **The owner is never asked** to run a command, push, merge or approve anything on GitHub or Cloudflare. Auto-merge is on for this repository: turn it on for a pull request once its required review is in, and it merges when **All checks** is green.
+- **Worker changes** are deployed through Cloudflare only after their pull request has merged with its review answered.
+
 ## Which farm a build is run on
 
 The owner's word of Dec 4, 2026: development runs on his live plan, not the made-up farm, wherever a person or a reviewer looks at the result. Backups do not cover this risk: a build that quietly changes figures is saved and backed up just like a good one. So the live plan is read and never written by anything but his own live page.
