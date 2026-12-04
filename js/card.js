@@ -269,7 +269,7 @@
         h('p.card-figs', { dataset: { hook: 'card-quantities' } }, [[r.tw ? 'Sites' : 'Plants', num(r.plants)], r.tw || r.rack || r.ct ? null : ['Rows', num(r.rows)], r.tw || r.rack || r.ct ? null : ['In-row spacing', `${num(r.inRow, 1)} in`],
           r.cells ? [r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)] : r.seeds ? ['Seeds', num(r.seeds)] : null].filter(Boolean).map(([k, x]) => h('span', `${k} `, h('b', x)))),
         P.sowingNote(r) || h('p.card-note', 'Nothing to sow in trays.')]),
-      canSeries ? fold('succession', 'A run, on its own page', () => [h('p.card-note', 'Plan the next sowings of this crop and variety from this planting.'),
+      canSeries ? fold('succession', 'A succession, on its own page', () => [h('p.card-note', 'Plan the next plantings of this crop and variety from this planting.'),
         h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'card-succession' }, onclick: () => App.openAhead({ mode: 'succession', sourceId: p.id }) }, 'Plan a succession of this…')]) : null,
       h('div.card-foot', h('button.link', { type: 'button', dataset: { hook: 'card-full' }, title: 'Every box and record of this planting, as rows of this card', onclick: () => openFull() }, 'Planting details'))];
   }

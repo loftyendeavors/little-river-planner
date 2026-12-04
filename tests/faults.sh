@@ -141,7 +141,7 @@ script() {
     lenses) SCRIPT=$T/mutate_lenses.py; ARGS="$APP $F $T" ;;   # The map's lenses and the year (page)
     bedrow) SCRIPT=$T/mutate_bedrow.py; ARGS="$APP $F $T" ;;   # a bed's open row with Remove (page)
     polish) SCRIPT=$T/mutate_polish.py; ARGS="$APP $F $T" ;;   # the polish release (0.99): its look, measured in the planner's own typefaces (page)
-    runs) SCRIPT=$T/mutate_runs.py; ARGS="$APP $F $T $PLAN" ;;   # E4 stage 1: the solver of a run (node) and its two steps (page)
+    runs) SCRIPT=$T/mutate_runs.py; ARGS="$APP $F $T $PLAN" ;;   # E4 stage 1: the solver of a run (node), Back to back's laying rule (b2b) and the two steps (page)
     tlpick) SCRIPT=$T/mutate_tlpick.py; ARGS="$APP $F $T" ;;
     openings) SCRIPT=$T/mutate_openings.py; ARGS="$APP $F $T" ;;   # every opening on the farm in one list (#118)
     find) SCRIPT=$T/mutate_find.py; ARGS="$APP $F $T" ;;   # Find: one card that finds anything in the plan

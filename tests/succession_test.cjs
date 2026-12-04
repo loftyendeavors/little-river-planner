@@ -177,6 +177,13 @@ if (b2b) {
     cut.map(t => [t.c.id, t.plant.sowings.map(x => [x.cycle, x.r.harvestDays]), t.plant.stops.map(x => x.why)]));
   // what the solver refuses
   const refusals = [S.planRun(eng, { ...input, by: 'amount', want: 10 }), S.planRun(eng, { ...input, beds: 0 }), S.planRun(eng, { ...input, beds: 2.5 }), S.planRun(eng, { ...input, reach: 'bogus' }), S.planRun(eng, { ...input, kind: 'tower' })];
+  // dates for picking, to a day the open ground's season ends before: a bed whose next planting the season would refuse is one whose
+  // next planting would be first picked after the last day asked anyway, and that is the reason kept, in every bed alike (the walk on #157)
+  const lateTo = `${year}-10-31`, late = S.planRun(eng, { ...input, id: 'run-b2b-late', datesFor: 'picking', from: `${year}-06-15`, to: lateTo });
+  const refused = late.error ? [] : late.lanes.filter(l => { const last = l.sowings[l.sowings.length - 1], next = E.addDays(last.through, 1);
+    return next <= E.s2d(lateTo) && !S.planRun(eng, { cropId: input.cropId, by: 'beds', every: 1, datesFor: 'planting', from: iso(next), to: iso(next), bedIds: [l.bed.id] }).sowings.length; });
+  check('back to back, dates for picking: a bed whose next planting the season would refuse, and which would be first picked after the last day asked, ends for the last day and not for the season',
+    !late.error && refused.length >= 1 && late.stops.length === input.beds && late.stops.every(x => x.end && /after the last/.test(x.why)), late.error || { refused: refused.length, stops: late.stops.map(x => [x.end || false, x.why]) });
   check('back to back: an amount a week, a count of beds that is not whole, an unknown way of laying and a tower are each refused in a sentence', refusals.every(x => typeof x.error === 'string' && /\.$/.test(x.error) && !x.sowings), refusals.map(x => x.error));
 }
 // a spacing run gives what it gave before this build, figure for figure (the scripts of the build before, when given)

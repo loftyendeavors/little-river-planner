@@ -1752,10 +1752,10 @@
    * the guard rails turn down any one of its plantings (the plan changed after it was worked out). True when it was added.
    */
   function addRun(result, label) {
-    if (!result || result.error || !result.run || !Ahead.isRun(result.run) || !Array.isArray(result.sowings) || !result.sowings.length) return refuse((result && result.error) || 'Nothing to add: no sowing of this run has a bed.');
-    if (runs().some(r => r.id === result.run.id)) return refuse('That run is already in the plan.');
+    if (!result || result.error || !result.run || !Ahead.isRun(result.run) || !Array.isArray(result.sowings) || !result.sowings.length) return refuse((result && result.error) || 'Nothing to add: no planting of this succession has a bed.');
+    if (runs().some(r => r.id === result.run.id)) return refuse('That succession is already in the plan.');
     const ps = result.sowings.map(s => s.p);
-    if (ps.some(p => !p || !p.run || p.run.id !== result.run.id || state.engine.planting(p.id))) return refuse('That run was worked out on another plan. Nothing was added.');
+    if (ps.some(p => !p || !p.run || p.run.id !== result.run.id || state.engine.planting(p.id))) return refuse('That succession was worked out on another plan. Nothing was added.');
     const crop = state.engine.crop(result.run.cropId), n = ps.length;
     return commit(label || `Add a succession of ${crop ? crop.name.toLowerCase() : 'a crop'}: ${n} planting${n === 1 ? '' : 's'}`, [...ps.map(p => ({ before: null, after: p })), runsOp([...runs(), result.run])]);
   }
@@ -1817,7 +1817,7 @@
   }
   function previewRunEdit(id, input, records) {
     const plan = state.plan, eng = state.engine, run = runs().find(x => x.id === id);
-    if (!run) return { error: 'This run is no longer in the plan.' };
+    if (!run) return { error: 'This succession is no longer in the plan.' };
     const shift = Number(input.shift), every = input.every === '' ? null : Number(input.every);
     if (!Number.isInteger(shift) || Math.abs(shift) > 366 || (every !== null && (!Number.isInteger(every) || every < 1 || every > 366))) return { error: 'Enter whole days. Shift up to 366 days or space plantings 1–366 days apart.' };
     if (every !== null && run.reach === 'refill') return { error: 'Back to back plantings follow each bed as it clears: shift them, they are not spaced again.' };
@@ -1883,7 +1883,7 @@
     return { plan, ops, rows, next, weeks, error };
   }
   function applyRunEdit(preview) {
-    if (!preview || preview.plan !== state.plan) return refuse('The plan changed. Preview the run again.');
+    if (!preview || preview.plan !== state.plan) return refuse('The plan changed. Preview the succession again.');
     if (preview.error || !preview.ops.length) return false;
     return commit('Edit remaining succession plantings', preview.ops, { page: true });
   }

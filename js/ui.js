@@ -150,9 +150,11 @@
       if (hintOpen) hintOpen();
       const text = typeof lead === 'function' ? lead() : lead, host = typeof from === 'function' ? from() : from, extra = (typeof more === 'function' ? more() : more) || [];
       const shown = el => !!(el.offsetWidth || el.offsetHeight) && !el.closest('table, [hidden]');
-      const said = host ? [...host.querySelectorAll('button[title], select[title], input[title], summary[title], a[title]')].filter(el => el !== btn && el.title && shown(el))
+      // a set of like controls (a garden each, a bed each) is said once, by the name and words its group gives (data-help-group, data-help-text)
+      const groups = host ? [...host.querySelectorAll('[data-help-group]')].filter(el => el.dataset.helpGroup && shown(el)).map(el => [el.dataset.helpGroup, el.dataset.helpText || '']) : [];
+      const said = host ? [...host.querySelectorAll('button[title], select[title], input[title], summary[title], a[title]')].filter(el => el !== btn && el.title && shown(el) && !el.closest('[data-help-group]'))
         .map(el => [(el.getAttribute('aria-label') || el.textContent || el.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 48), el.title]) : [];
-      const rows = [...extra, ...said].filter(([name], i, all) => name && all.findIndex(x => x[0] === name) === i).slice(0, 14);
+      const rows = [...extra, ...groups, ...said].filter(([name], i, all) => name && all.findIndex(x => x[0] === name) === i).slice(0, 14);
       box = h('div.hint' + (opts.cols ? '.cols' : ''), { role: 'note', id: opts.id ? opts.id + 'Card' : null, dataset: opts.card || {} }, text ? (text.nodeType ? text : h('p', text)) : null, rows.length ? h('dl', rows.map(([name, what]) => [h('dt', name), h('dd', what)])) : null);
       box.addEventListener('click', e => { if (e.target.closest('button')) close(); });
       document.body.append(box);
