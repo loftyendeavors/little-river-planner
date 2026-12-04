@@ -71,6 +71,7 @@ PAGE = [
  # The move is checked where it lands and, if not clear there, each axis keeps the move it needed on its own (86b4ab5). That check
  # also rescues a move worked out where the space stands, so the older fault of that alone no longer has anything to catch.
  ("Codex on #146 (86b4ab5): the two moves undo each other and the space is left behind the card", MP, "if (!away && !clearAt(dx, dy)) {", "if (false) {"),
+ ("Codex on #146 (6f8c670): a card grown where it stands covers the pick", CD, "    if (grown) grown.observe(made);\n", ""),
  ("GPT Zoom Out on #146: the key opened with a card open goes under the card", CD, "if (card && App.state.view === 'map') place(); });", "});"),
  ("Dec 3: the map jumps in one frame to clear the card", MP, "      glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 240);", "      glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 0);"),
  ("Dec 3: nothing picked, the map stays where the pick moved it", MP, "if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });", "if (App.state.sel) { backDue = false; revealPick(); } });"),
