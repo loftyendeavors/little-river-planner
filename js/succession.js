@@ -261,15 +261,18 @@
     const drop = new Set((Array.isArray(o0.drop) ? o0.drop : []).map(Number).filter(n => Number.isInteger(n) && n >= 1));
     return { record, drop, crop, variety, thing, by, datesFor, from, to, every, want, margin, wanted: want == null ? null : weeklyTarget(want, margin), spaces: list, named: first, source, kind, size, reach, beds };
   }
+  /** Try the planting for a target date, dating back from a first-pick target in this bed. */
+  function draftOn(probe, o, bed, target) {
+    if (o.datesFor !== 'picking') return draftFor(probe, o, bed, target);
+    const first = draftFor(probe, o, bed, target);
+    if (!first.r) return null;
+    const date = E.addDays(target, -E.dayDiff(first.r.first, first.r.field));
+    return draftFor(probe, o, bed, date);
+  }
   /** One sowing tried in one whole bed, on the date of the run it is numbered for: { p, r } or { why }. A date is never moved. */
   function sowIn(probe, o, bed, target) {
-    let date = target;
-    if (o.datesFor === 'picking') {
-      const first = draftFor(probe, o, bed, target);
-      if (!first.r) return { why: 'This crop cannot be worked out here' };
-      date = E.addDays(target, -E.dayDiff(first.r.first, first.r.field));   // dated back by the crop's own days in this bed
-    }
-    const res = draftFor(probe, o, bed, date);
+    const res = draftOn(probe, o, bed, target);
+    if (!res) return { why: 'This crop cannot be worked out here' };
     if (res.state === 'blocked' || !res.r) return res.why === 'held' ? { why: heldWhy(probe, res), ...heldBy(probe, res, o.record && o.record.id) } : { why: res.why === 'too-long' ? 'Does not fit the space' : 'This crop cannot go here' };
     if (res.p.bedLayout) return { why: 'Only some of the rows are free' };
     if (!(res.r.tw || res.r.physicalLength >= (o.size ?? res.r.cap) - EPS)) return { why: `Only part of it is free (${Math.floor(res.r.physicalLength)} ${probe.capUnit(bed)})` };
@@ -547,6 +550,19 @@
     return { sowings, started, dates, passed, lastTook, next: E.addDays(o.from, dates * gap), stops, lanes: order.map(s => ({ bed: s.bed, then: s.then, sowings: sowings.filter(x => x.bed.id === s.bed.id).sort((x, y) => x.cycle - y.cycle), stop: stops.find(x => x.bed.id === s.bed.id) || null })),
       work: { ...eng.plan, plantings: [...eng.plan.plantings, ...sowings.map(x => x.p)] }, probe };
   }
+  /** Could the next first planting give a harvest in a bed the run has not started? Room is reported separately. */
+  function nextFirstHarvest(eng, o, laid) {
+    const started = new Set(laid.lanes.map(lane => lane.bed.id));
+    let frost = false;
+    for (const { bed } of o.spaces) {
+      if (started.has(bed.id)) continue;
+      const trial = draftOn(eng, o, bed, laid.next);
+      if (!trial || !trial.r || seasonTrouble(eng, trial.p, trial.r)) continue;
+      if (trial.r.harvestDays > 0) return 'harvest';
+      if (trial.r.frostCut) frost = true;
+    }
+    return frost ? 'frost' : 'none';
+  }
   /** planRun for a run laid back to back (reach 'refill'). */
   function planRefill(eng, o, base, a, z, lead, rests, unit) {
     const hold = holdOf(eng, lead);
@@ -573,6 +589,7 @@
     // the run that have a bed free for it on the first date; for want of dates (the last first-planting date of the window took a bed
     // and the window holds no more), with the date the next would have had
     const short = laid.started < o.beds, started = { beds: laid.started, asked: o.beds, dates: laid.dates, passed: laid.passed, ranOut: short && laid.lastTook, next: laid.next };
+    if (started.ranOut) started.nextHarvest = nextFirstHarvest(eng, o, laid);
     const unplaced = short ? [{ started: laid.started, asked: o.beds, to: o.to, on: o.from, passed: laid.passed, ranOut: started.ranOut, next: laid.next, every, room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }] : [];
     return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every, spread, hold, started, stops: laid.stops, lanes: laid.lanes,
       sowings: list, unplaced, count: list.length, picking: { from: a, to: z },

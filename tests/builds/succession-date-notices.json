@@ -1,0 +1,10 @@
+{
+  "code": ["succession.js", "successions.js"],
+  "changes": {
+    "did": "Successions marks sowings past by today’s date and checks for a harvest before suggesting a later end date.",
+    "steps": [
+      "Draft a succession for next season. Its future sowing dates do not say past.",
+      "Plan a Back to back succession into fall. If frost leaves nothing to pick on the next date, the notice explains why."
+    ]
+  }
+}

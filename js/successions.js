@@ -462,7 +462,7 @@
    */
   function bedTable(eng, crop, lanes, mode) {
     const all = lanes.flatMap(l => l.sowings), sp = spanOf(all), noun = spaceName(mode === 'kept' ? (lanes[0] && eng.spaceKind(lanes[0].bed)) || 'bed' : D.kind), out = [], kept = mode === 'kept';
-    const planning = App.state.date, past = kept ? [] : all.filter(x => E.validDate(x.sow) && E.d2s(x.sow) < E.d2s(planning));   // days, not instants: a planting due on the planning day is not past
+    const today = new Date(), past = kept ? [] : all.filter(x => E.validDate(x.sow) && E.d2s(x.sow) < E.d2s(today));   // a sowing due today is not past
     out.push(h('div.su-row.su-row-head', h('span', noun.replace(/^./, c => c.toUpperCase())), months(sp), h('span.su-col', 'Sow'), h('span.su-col', 'Plant'), h('span.su-col', 'First pick')));
     const rules = [];
     for (let d = new Date(sp.lo); d < sp.hi; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) rules.push(`${((E.dayDiff(d, sp.lo) / sp.days) * 100).toFixed(3)}%`);
@@ -513,7 +513,7 @@
       for (const text of new Set(all.filter(x => x.frost).sort((a, b) => a.plant - b.plant).map(x => UI.plainDays(x.frost)))) said.push(h('p.su-said', { dataset: { hook: 'succ-frost-said' } }, h('i.dot.amber'), text));
       const o = memo.result && !memo.result.error ? memo.result.overshoot : null;
       if (o) said.push(h('p.su-said', { dataset: { hook: 'succ-overshoot' } }, h('i.dot.amber'), `Picked to ${day(o.lastPick)}, ${plural(o.days, 'day')} past the last day asked.${mode === 'draft' ? ' Leave the last planting out to end the succession sooner.' : ''}`));
-      if (past.length) said.push(h('p.su-said', { dataset: { hook: 'succ-past-said' } }, h('i.dot.amber'), `${past.length === 1 ? `The planting sown ${day(past[0].sow)} is` : `${plural(past.length, 'planting')} are`} due before the planning day, ${day(planning)}: ${past.length === 1 ? 'its day has' : 'their days have'} passed. Sow now, or leave ${past.length === 1 ? 'it' : 'them'} out.`));
+      if (past.length) said.push(h('p.su-said', { dataset: { hook: 'succ-past-said' } }, h('i.dot.amber'), `${past.length === 1 ? `The sowing date, ${day(past[0].sow)}, has passed.` : `The sowing dates for ${plural(past.length, 'planting')} have passed.`} Sow now, or leave ${past.length === 1 ? 'it' : 'them'} out.`));
       if (mode === 'draft' && D.drop.length) said.push(h('p.su-said', { dataset: { hook: 'succ-dropped' } }, `${plural(D.drop.length, 'planting')} left out. `, h('button.link', { type: 'button', dataset: { hook: 'succ-undrop' }, onclick: () => set({ drop: [] }) }, D.drop.length === 1 ? 'Put it back' : 'Put them back')));
     }
     const KEY = [['su-k-nursery', 'nursery'], ['su-k-grow', 'growing'], ['su-k-pick', 'harvest'], ['su-k-turn', 'turnover'], kept ? null : ['su-k-new', 'not added yet'], ['su-k-other', 'already in the plan']].filter(Boolean);
@@ -576,7 +576,11 @@
       for (const u of result.unplaced) {
         const room = (u.room || []).map(g => `${g.garden.name} (${plural(g.beds, noun)})`).join(', '), says = [];
         if (u.passed) says.push(`Only ${num(u.started)} of ${plural(u.asked, noun)} had room by ${day(u.to)}.${room ? ` Room on ${day(u.on)} in ${room}.` : ''}`);
-        if (u.ranOut) says.push(`${num(u.started)} of ${plural(u.asked, noun)} start by ${day(u.to)}: at ${plural(u.every, 'day')} apart the target for the ${nth(u.started + 1)} ${noun}'s ${D.datesFor === 'picking' ? 'first pick' : 'planting'} is ${day(u.next)}. Ask for fewer ${noun}s, a later last day, or first plantings closer together.`);
+        if (u.ranOut) {
+          const canExtend = result.started.nextHarvest === 'harvest', frost = result.started.nextHarvest === 'frost';
+          const choices = canExtend ? `fewer ${noun}s, a later last day, or first plantings closer together` : `fewer ${noun}s or first plantings closer together`;
+          says.push(`${num(u.started)} of ${plural(u.asked, noun)} start by ${day(u.to)}: at ${plural(u.every, 'day')} apart the target for the ${nth(u.started + 1)} ${noun}'s ${D.datesFor === 'picking' ? 'first pick' : 'planting'} is ${day(u.next)}. ${frost ? 'Frost ends the season for this crop by that date. ' : ''}Ask for ${choices}.`);
+        }
         add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-refill-short' } }, h('i.dot.amber'), says.join(' ')));
       }
       if (n) add(out, bedTable(eng, crop, result.lanes, 'refill'));
