@@ -93,7 +93,24 @@ with sync_playwright() as pw:
     js("A.openAhead({ mode: 'succession', cropId: S.plan.plantings.find(p => /lettuce/i.test(p.cropId)).cropId }); return 1;"); wait(1800); look("the Successions page")
     su = js("return { view: S.view, title: (document.querySelector('[data-hook=\"succ-page-title\"]') || {}).textContent || '', series: /\\bseries\\b/i.test(($('suWrap') || {}).textContent || '') };") or {}
     check("the Successions page opens in its own view, says nothing of a series, and has a “?”", su.get("view") == "succession" and su.get("title") == "Successions" and su.get("series") is False and bool(js("return !!document.querySelector('[data-hook=\"succ-help\"]');")), su)
-    page.click('[data-hook="succ-help"]'); wait(300); look("the Successions page's “?”"); page.keyboard.press("Escape"); wait(200)
+    page.click('[data-hook="succ-help"]'); wait(300); look("the Successions page's “?”")
+    # one name each (#148, build 2): a succession and its plantings, never a run or sowings, in every way of planning, a kept one, its edit, its titles and its "?"
+    words = page.evaluate("(async () => { " + PRE + """const SU = LRFSuccessions, D = SU.state.D, bad = [], sleep = ms => new Promise(r => setTimeout(r, ms)), help = $('suHelpCard'), groups = help ? [...help.querySelectorAll('dt')].map(x => x.textContent) : [];
+      const read = where => { const host = $('suWrap'), text = [host.innerText, ...[...host.querySelectorAll('[title], [aria-label]')].map(el => (el.title || '') + ' ' + (el.getAttribute('aria-label') || '')), ...[...document.querySelectorAll('.hint, dialog[open]')].map(el => el.innerText)].join(' \\n ');
+        const hit = text.replace(/runs out of room/gi, '').match(/\\b(runs?|sowings?)\\b/gi); if (hit) bad.push([where, [...new Set(hit)]]); };
+      read('help'); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await sleep(200);
+      for (const by of ['beds', 'amount', 'refill']) { D.by = by; SU.render(); await sleep(1200); read(by); }
+      // the kept succession and its edit sheet must be read: a step that does not happen fails the line (Codex on #157)
+      // a draft by days apart that places plantings: the crop's first garden where one every 14 days from May finds beds
+      const yr = A.planYear(), g = LRFSuccession.gardensFor(eng, eng.crop(D.cropId)).filter(x => x.kind === 'bed').find(x => { const r = LRFSuccession.planRun(eng, { cropId: D.cropId, by: 'beds', every: 14, datesFor: 'planting', from: yr + '-05-01', to: yr + '-06-15', gardenIds: [x.garden.id], then: [] }); return !r.error && r.sowings.length >= 2; });
+      if (g) Object.assign(D, { gardenId: g.garden.id, kind: 'bed', then: [], out: [], every: '14', datesFor: 'planting', from: yr + '-05-01', to: yr + '-06-15', drop: [] });
+      D.by = 'beds'; SU.render(); await sleep(1000); const runs0 = A.runs().length, add = document.querySelector('[data-hook="succ-add"]'); let kept = false, edited = false;
+      if (add && !add.disabled) { add.click(); await sleep(1200); kept = A.runs().length === runs0 + 1 && !!document.querySelector('[data-hook="succ-kept"]'); if (kept) read('kept');
+        const edit = document.querySelector('[data-hook="succ-edit"]'); if (edit) { edit.click(); await sleep(900); const d = document.querySelector('dialog[open]'); edited = !!d; if (d) { read('edit'); d.close(); } await sleep(300); }
+        if (A.runs().length > runs0) { A.undo(); await sleep(600); } }
+      return { bad, gardens: groups.filter(t => /run out of room|runs out of room/.test(t)).length, rows: groups.length, kept, edited }; })()""") or {}
+    check("no screen of the Successions page says “run” or “sowings” for a succession and its plantings, and its “?” says the gardens to go on to in one line", words.get("kept") is True and words.get("edited") is True and words.get("bad") == [] and words.get("gardens") == 1, words)
+    page.keyboard.press("Escape"); wait(200)
     js("A.setView('map'); A.select(null); return 1;"); wait(400)
 
     # ── the season bar ──

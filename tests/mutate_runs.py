@@ -1,11 +1,16 @@
 """Deliberate faults for a run of successions (E4, stage 1). Each is put into a copy of the app folder, and a line that passed with
-no fault in it must fail: of run_test.cjs (node: the solver, LRFSuccession.planRun, seconds a fault) or of run_check.py (page: the
-steps LRFApp.addRun and LRFApp.removeRun, half a minute a fault). The faults of the joins are in mutate_merge.py, those of the
-plan's shape in mutate_shape.py.
-usage: python3 -I mutate_runs.py <app-dir> <scratch-dir> <tests-dir> <plan.json> [node | page | list] [words…]     env FROM=, TO= to run a part"""
+no fault in it must fail: of run_test.cjs (node: the solver, LRFSuccession.planRun, about 20 seconds a fault), of
+succession_test.cjs (b2b: Back to back's laying rule, about 35 seconds a fault) or of run_check.py (page: the steps LRFApp.addRun
+and LRFApp.removeRun, half a minute a fault). The faults of the joins are in mutate_merge.py, those of the plan's shape in
+mutate_shape.py.
+A solver fault is put to its own test first and to the other only where the first names no line, so a fault either test would
+catch is still caught and one test's time is spent on most. The two used to run for every fault: with Back to back's faults that
+was 50 faults at close to a minute each in one job, which the Faults job's 30 minutes could not hold (#157). Back to back's are a
+mode of their own for the same reason: a mode that is not "node" is cut into pieces by the workflow.
+usage: python3 -I mutate_runs.py <app-dir> <scratch-dir> <tests-dir> <plan.json> [node | b2b | page | list] [words…]     env FROM=, TO= to run a part"""
 import json, os, shutil, signal, subprocess, sys, time
 app, scratch, tests, plan = sys.argv[1:5]
-rest = sys.argv[5:]; mode = rest.pop(0) if rest and rest[0] in ('node', 'page', 'list') else 'node'
+rest = sys.argv[5:]; mode = rest.pop(0) if rest and rest[0] in ('node', 'b2b', 'page', 'list') else 'node'
 only = rest
 node_test = os.path.join(tests, 'run_test.cjs')
 b2b_test = os.path.join(tests, 'succession_test.cjs')   # Back to back's laying rule (#148), with the scripts of the build before (OLD) where given
@@ -28,7 +33,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-N, P = 'node', 'page'
+N, B, P = 'node', 'b2b', 'page'
 SU, AP = 'js/succession.js', 'js/app.js'
 FAULTS = [
  # ── the solver (run_test.cjs) ──
@@ -39,7 +44,7 @@ FAULTS = [
  (N, 'a frost date stops a sowing', SU, "    const trouble = seasonTrouble(probe, res.p, res.r);\n", "    const trouble = seasonTrouble(probe, res.p, res.r) || frostNote(probe, res.p, res.r);\n"),
  (N, 'a run holds back a sowing the frost leaves nothing to pick', SU, "if (!(res.r.harvestDays > 0) && !res.r.frostCut) return { why: 'Nothing would be ready before the season ends' };", "if (!(res.r.harvestDays > 0)) return { why: 'Nothing would be ready before the season ends' };"),
  (N, 'a run counts every sowing as crossing a frost date', SU, ("frost: list.filter(x => x.frost).length },", 1, 2), "frost: list.length },"),
- (N, 'a sowing the frost touches is not marked', SU, "frost: frostNote(probe, p, r) || null });", "frost: null });"),
+ (N, 'a sowing the frost touches is not marked', SU, "frost: frostNote(probe, p, r) || null, through: probe.occupancyThrough(p, r) });", "frost: null, through: probe.occupancyThrough(p, r) });"),
  (N, 'field dates and closed houses no longer stop a sowing', SU, "    const trouble = seasonTrouble(probe, res.p, res.r);\n", "    const trouble = null;\n"),
  (N, 'two sowings may take the same ground', SU, "      work = { ...work, plantings: [...work.plantings, p] };\n      probe = E.create(work, eng.lib, PROBE);", "      work = { ...work, plantings: [...work.plantings, p] };"),
  (N, 'the solver writes into the plan it is given', SU, "      work = { ...work, plantings: [...work.plantings, p] };\n      probe = E.create(work, eng.lib, PROBE);", "      work.plantings.push(p); work = { ...work };\n      probe = E.create(work, eng.lib, PROBE);"),
@@ -47,6 +52,8 @@ FAULTS = [
  (N, 'a trial planting does not carry its spacing', SU, "{ ...got.p, run: { id: o.record.id, n, gap } }", "{ ...got.p, run: { id: o.record.id, n } }"),
  (N, 'what has no bed is not told the gardens that have room', SU, "...(say ? { room: roomElse(probe, o, target) } : {})", "...(say ? { room: [] } : {})"),
  (N, 'the beds named are not taken in their order', SU, "if (bedIds.length) bedIds.map(id => eng.bedOf(id)).forEach(take);", "if (bedIds.length) bedIds.slice().reverse().map(id => eng.bedOf(id)).forEach(take);"),
+ (N, 'a bed left out is counted as room in its own garden', SU, "      if (own.has(g.garden.id)) continue;\n", ""),
+ (N, 'a garden named for when room runs out opens a bed left out of it', SU, " && !named.has(b.gardenId)) { seen.add(b.id); list.push({ bed: b, then: true }); }", ") { seen.add(b.id); list.push({ bed: b, then: true }); }"),
  (N, 'the gardens for when room runs out come first', SU, "list.push({ bed: b, then: true }); }", "list.unshift({ bed: b, then: true }); }"),
  (N, 'the overshoot is not said', SU, "last && last.lastPick > z ?", "last && last.lastPick > E.addDays(z, 400) ?"),
  (N, 'the overshoot is said for planting dates by beds too', SU, "const asksPicking = o.datesFor === 'picking' || o.by === 'amount';", "const asksPicking = true;"),
@@ -58,40 +65,42 @@ FAULTS = [
  (N, 'a yield nobody has checked plans an amount', SU, "      if (rests.open) return { unchecked: true, error: openWhy(o.crop) };\n", ""),
  (N, 'the short weeks are not named', SU, "short: weeks.weeks.filter(w => w.short)", "short: []"),
  (N, 'a run may make sizes of a sowing', SU, "if (!RUN_REACH.includes(reach)) return", "if (reach === 'none') return"),
- # ── Back to back (#148): the laying rule, held by succession_test.cjs ──
- (N, 'back to back plants a bed again a week after it clears', SU, "return through === Infinity ? null : E.addDays(through, 1);", "return through === Infinity ? null : E.addDays(through, 8);"),
- (N, 'back to back spreads the first plantings rounded down', SU, "Math.max(1, Math.ceil(hold.days / o.beds))", "Math.max(1, Math.floor(hold.days / o.beds))"),
- (N, 'back to back keeps the spacing it worked out in the record', SU, "return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every,", "return { run: { ...o.record, placedSlots: list.length, every }, every, even: !o.every,"),
- (N, 'back to back does not keep the last number it laid in the record', SU, "return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every,", "return { run: { ...o.record }, every, even: !o.every,"),
- (N, 'back to back keeps the plantings of its first bed alone as the last number', SU, "run: { ...o.record, placedSlots: list.length }, every,", "run: { ...o.record, placedSlots: laid.lanes[0].sowings.length }, every,"),
- (N, 'back to back first plantings are off the spacing', SU, "const target = E.addDays(o.from, k * gap);\n      if (target > end) break;", "const target = E.addDays(o.from, k * (gap + 1));\n      if (target > end) break;"),
- (N, 'a bed held by another crop stops instead of waiting', SU, "        date = E.addDays(h.through, 1);\n", "        stop = { why: says }; break;\n"),
- (N, 'a bed that waits does not say how long', SU, "waited && { days: E.dayDiff(date, q.next),", "waited && { days: 0,"),
- (N, 'a bed that stops does not name what stops it', SU, "says = `Stops for ${what}, ${day(h.from)}`;", "says = 'Stops';"),
- (N, 'back to back plants past the last date', SU, "        if (date > end) {", "        if (date > E.addDays(end, 30)) {"),
- (N, 'back to back numbers its plantings bed by bed', SU, "placed.sort((x, y) => x.r.field - y.r.field || index.get(x.bed.id) - index.get(y.bed.id));", "placed.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id) || x.r.field - y.r.field);"),
- (N, 'a bed is planted again on ground another crop holds', SU, "const t = sowIn(probe, asPlanting, bed, date);", "const t = sowIn(E.create({ ...probe.plan, plantings: probe.plan.plantings.filter(p => p.bedId !== bed.id) }, eng.lib, PROBE), asPlanting, bed, date);"),
- (N, 'back to back may be planned to an amount', SU, "    if (refill && by !== 'beds') return", "    if (false) return"),
- (N, 'fewer beds than asked is said for each', SU, "const unplaced = short ? [{", "const unplaced = short ? [{}, {"),
- (N, 'back to back reads the days a bed is held off a planting not dated back from its picking day', SU, "planRefill(eng, o, base, a, z, ref, rests, unit)", "planRefill(eng, o, base, a, z, lead, rests, unit)"),
- (N, 'back to back replants where the frost leaves nothing to pick', SU, "          if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost", "          if (false) { stop = { why: `Stops: frost"),
- (N, 'back to back offers another garden where the dates ran out', SU, "room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }", "room: roomElse(laid.probe, o, o.from) }"),
- (N, 'back to back counts a date no bed took as one that did', SU, "      if (!lastTook) passed++;\n", ""),
- (N, 'back to back, dates for planting: the weeks stop at the first picking of the last date', SU, "    if (o.datesFor === 'planting') for (const x of laid.sowings)", "    if (false) for (const x of laid.sowings)"),
- (N, 'a run by days apart writes the beds into its record', SU, "reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}),", "reach: refill ? 'refill' : 'spacing', beds,"),
- (N, 'back to back counts every planting as crossing a frost date', SU, ("frost: list.filter(x => x.frost).length },", 2, 2), "frost: list.length },"),
- (N, 'a planting laid back to back does not carry its spacing', SU, "{ ...x.p, run: { id: o.record.id, n, gap } }", "{ ...x.p, run: { id: o.record.id, n } }"),
  (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom;", "delete next.startedFrom;"),
+ # ── Back to back (#148): the laying rule, held by succession_test.cjs ──
+ (B, 'back to back plants a bed again a week after it clears', SU, "return through === Infinity ? null : E.addDays(through, 1);", "return through === Infinity ? null : E.addDays(through, 8);"),
+ (B, 'back to back spreads the first plantings rounded down', SU, "Math.max(1, Math.ceil(hold.days / o.beds))", "Math.max(1, Math.floor(hold.days / o.beds))"),
+ (B, 'back to back keeps the spacing it worked out in the record', SU, "return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every,", "return { run: { ...o.record, placedSlots: list.length, every }, every, even: !o.every,"),
+ (B, 'back to back does not keep the last number it laid in the record', SU, "return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every,", "return { run: { ...o.record }, every, even: !o.every,"),
+ (B, 'back to back keeps the plantings of its first bed alone as the last number', SU, "run: { ...o.record, placedSlots: list.length }, every,", "run: { ...o.record, placedSlots: laid.lanes[0].sowings.length }, every,"),
+ (B, 'back to back first plantings are off the spacing', SU, "const target = E.addDays(o.from, k * gap);\n      if (target > end) break;", "const target = E.addDays(o.from, k * (gap + 1));\n      if (target > end) break;"),
+ (B, 'a bed held by another crop stops instead of waiting', SU, "        date = E.addDays(h.through, 1);\n", "        stop = { why: says }; break;\n"),
+ (B, 'a bed that waits does not say how long', SU, "waited && { days: E.dayDiff(date, q.next),", "waited && { days: 0,"),
+ (B, 'a bed that stops does not name what stops it', SU, "says = `Stops for ${what}, ${day(h.from)}`;", "says = 'Stops';"),
+ (B, 'back to back plants past the last date', SU, "        if (date > end) {", "        if (date > E.addDays(end, 30)) {"),
+ (B, 'back to back numbers its plantings bed by bed', SU, "placed.sort((x, y) => x.r.field - y.r.field || index.get(x.bed.id) - index.get(y.bed.id));", "placed.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id) || x.r.field - y.r.field);"),
+ (B, 'a bed is planted again on ground another crop holds', SU, "const t = sowIn(probe, asPlanting, bed, date);", "const t = sowIn(E.create({ ...probe.plan, plantings: probe.plan.plantings.filter(p => p.bedId !== bed.id) }, eng.lib, PROBE), asPlanting, bed, date);"),
+ (B, 'a bed the season ends is said to end for the season though its next planting would be picked past the last day', SU, "stop = o.datesFor === 'picking' && pick && pick > end ?", "stop = false ?"),
+ (B, 'back to back may be planned to an amount', SU, "    if (refill && by !== 'beds') return", "    if (false) return"),
+ (B, 'fewer beds than asked is said for each', SU, "const unplaced = short ? [{", "const unplaced = short ? [{}, {"),
+ (B, 'back to back reads the days a bed is held off a planting not dated back from its picking day', SU, "planRefill(eng, o, base, a, z, ref, rests, unit)", "planRefill(eng, o, base, a, z, lead, rests, unit)"),
+ (B, 'back to back replants where the frost leaves nothing to pick', SU, "          if (!(t.r.harvestDays > 0)) { stop = { why: `Stops: frost", "          if (false) { stop = { why: `Stops: frost"),
+ (B, 'back to back offers another garden where the dates ran out', SU, "room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }", "room: roomElse(laid.probe, o, o.from) }"),
+ (B, 'back to back counts a date no bed took as one that did', SU, "      if (!lastTook) passed++;\n", ""),
+ (B, 'back to back, dates for planting: the weeks stop at the first picking of the last date', SU, "\n    if (o.datesFor === 'planting') for (const x of laid.sowings)", "\n    if (false) for (const x of laid.sowings)"),
+ (B, 'a run by days apart writes the beds into its record', SU, "reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}),", "reach: refill ? 'refill' : 'spacing', beds,"),
+ (B, 'back to back counts every planting as crossing a frost date', SU, ("frost: list.filter(x => x.frost).length },", 2, 2), "frost: list.length },"),
+ (B, 'a planting laid back to back does not carry its spacing', SU, "{ ...x.p, run: { id: o.record.id, n, gap } }", "{ ...x.p, run: { id: o.record.id, n } }"),
+ (B, 'the chart of days apart on planting days stops at the first picking of the last day (#148, build 2)', SU, "weeks = runWeeks(eng, o, base, laid.work, unit, wa, wz);", "weeks = runWeeks(eng, o, base, laid.work, unit, a, z);"),
  # ── the steps (run_check.py) ──
  (P, 'adding a run leaves its record out', AP, "[...ps.map(p => ({ before: null, after: p })), runsOp([...runs(), result.run])]", "ps.map(p => ({ before: null, after: p }))"),
  (P, 'adding a run is not held to the guard rails', AP, "runsOp([...runs(), result.run])]);\n  }", "runsOp([...runs(), result.run])], { unchecked: true });\n  }"),
- (P, 'the same run can be added twice', AP, "    if (runs().some(r => r.id === result.run.id)) return refuse('That run is already in the plan.');\n    const ps = result.sowings.map(s => s.p);\n    if (ps.some(p => !p || !p.run || p.run.id !== result.run.id || state.engine.planting(p.id))) return", "    const ps = result.sowings.map(s => s.p);\n    if (false) return"),
+ (P, 'the same run can be added twice', AP, "    if (runs().some(r => r.id === result.run.id)) return refuse('That succession is already in the plan.');\n    const ps = result.sowings.map(s => s.p);\n    if (ps.some(p => !p || !p.run || p.run.id !== result.run.id || state.engine.planting(p.id))) return", "    const ps = result.sowings.map(s => s.p);\n    if (false) return"),
  (P, 'a run taken out leaves its mark on its plantings', AP, "const after = { ...before }; delete after.run; return { before, after };", "return { before, after: before };"),
  (P, 'a run taken out with its plantings leaves them', AP, "if (options.plantings) return { before, after: null };", "if (false) return { before, after: null };"),
  (P, 'a run taken out leaves its waiting planting marked (Codex on #103)', AP, "    if (held.length) ops.push(waitingOp(", "    if (false) ops.push(waitingOp("),
  (P, 'a run taken out leaves an empty list behind', AP, "after: after.length ? after : null });\n  /**\n   * Add a run", "after });\n  /**\n   * Add a run"),
 ]
-if mode == 'list': print(json.dumps({k: len([f for f in FAULTS if f[0] == k]) for k in (N, P)})); sys.exit(0)
+if mode == 'list': print(json.dumps({k: len([f for f in FAULTS if f[0] == k]) for k in (N, B, P)})); sys.exit(0)
 faults = [f for f in FAULTS if f[0] == mode and (not only or any(word in f[1] for word in only))]
 faults = faults[int(os.environ.get('FROM', '0')):int(os.environ.get('TO', '999'))]
 def unfaulted(names, ran):
@@ -109,12 +118,16 @@ for kind, name, rel, a, b in ([(mode, None, None, None, None)] if faults else []
         at = -1
         for _ in range(nth): at = s.index(a, at + 1)
         open(p, 'w', encoding='utf-8').write(s[:at] + b + s[at + len(a):])
-    if kind == N:
+    if kind in (N, B):
         tail = {'failed': []}
-        for cmd in (['node', node_test, work, plan], ['node', b2b_test, work, plan] + ([os.environ['OLD']] if os.environ.get('OLD') else [])):
+        suites = [['node', node_test, work, plan], ['node', b2b_test, work, plan] + ([os.environ['OLD']] if os.environ.get('OLD') else [])]
+        for cmd in (suites if kind == N else suites[::-1]):   # its own test first
             run = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
             try: tail['failed'] += json.loads(run.stdout.strip().split('\n')[-1]).get('failed') or []
             except Exception: tail['crash'] = (run.stderr or run.stdout)[-300:]
+            # with a fault in it, a line that passed before and fails now is the catch: the other test is not needed. With no fault
+            # in it both run, since what already fails in either catches nothing
+            if name is not None and already is not None and any(str(f.get('name') if isinstance(f, dict) else f) not in already and not str(f.get('name') if isinstance(f, dict) else f).startswith('(the test stopped') for f in tail['failed']): break
     else:
         out, err = alone([sys.executable, '-I', page_check, work, os.path.join(scratch, 'mutant-shots')], 600)
         try: tail = json.loads(out.strip().split('\n')[-1])

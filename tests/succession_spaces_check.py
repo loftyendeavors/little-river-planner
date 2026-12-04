@@ -123,26 +123,27 @@ def run_case(page, fixture, kind, check):
     set_field('succ-from', start)
     set_field('succ-every', 1)
     rows = hook('succ-row')
-    preview = rows.evaluate_all("els => els.map(el => ({n:+el.dataset.n,bed:el.dataset.bed}))")
-    unplaced = hook('succ-unplaced').evaluate_all("els => els.map(el => +el.dataset.n)")
+    bars = "els => els.flatMap(row => [...row.querySelectorAll('[data-hook=\"succ-bar\"]')].map(b => ({n:+b.dataset.n,bed:row.dataset.bed})))"
+    preview = rows.evaluate_all(bars)
+    unplaced = hook('succ-unplaced').evaluate_all("els => els.map(el => el.dataset.ns)")
     explanation = hook('succ-unplaced').all_text_contents()
     check('the first sowing fits and the unplaced date names the reserve garden',
-          preview == [{'n': 1, 'bed': expected_bed}] and unplaced == [2]
+          preview == [{'n': 1, 'bed': expected_bed}] and unplaced == ['2']
           and any(fixture['reserveName'] in message for message in explanation), [preview, unplaced, explanation])
-    reserve = hook('succ-then-garden').and_(page.locator('[data-garden="' + fixture['reserve'] + '"]'))
-    reserve.click()
+    # the notice's chip adds the garden with room; pressed again under "If it runs out of room", it is taken off
+    hook('succ-room-garden').and_(page.locator('[data-garden="' + fixture['reserve'] + '"]')).click()
     overflow = rows.evaluate_all("els => els.map(el => el.dataset.bed)")
-    reserve.click()
+    hook('succ-then-garden').and_(page.locator('[data-garden="' + fixture['reserve'] + '"]')).click()
     check('trying the suggested garden puts the second sowing in the right kind of space without changing the plan',
           overflow == [expected_bed, 'reserve-' + kind] and hook('succ-unplaced').count() == 1
           and value('LRFApp.contentKey()') == before and undo_depth() == depth, overflow)
     hook('succ-add').click()
-    page.wait_for_selector('[data-hook="succ-kept-row"]')
+    page.wait_for_selector('[data-hook="succ-kept-bar"]')
     saved = value("""() => {const A=LRFApp, r=A.runs().at(-1);
       return {id:r.id, kind:r.kind, source:r.sourceId, ids:A.state.plan.plantings.filter(p=>p.run?.id===r.id).map(p=>p.id)};}""")
     check('Add saves the one placed sowing in a kept run as one step',
           saved['kind'] == kind and saved['source'] == source and len(saved['ids']) == 1
-          and hook('succ-kept-row').count() == 1 and undo_depth() == depth + 1, saved)
+          and hook('succ-kept-bar').count() == 1 and undo_depth() == depth + 1, saved)
     member = saved['ids'][0]
     initial = value(READ_MEMBER, member)
     if kind == 'tower':

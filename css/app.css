@@ -1547,7 +1547,7 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 .ah-fit:hover { border-color: var(--ink-2); }
 .ah-fit[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .ah-fit[aria-pressed="true"] small { color: inherit; opacity: 0.75; }
-.ah-fit:not([aria-pressed="true"]) small.ah-frost, .p-open small.frost, .ah-review .ah-frost, .su-bed small.frost { color: color-mix(in srgb, var(--frost) 70%, var(--ink)); }   /* a frost date, marked quietly (#100) */
+.ah-fit:not([aria-pressed="true"]) small.ah-frost, .p-open small.frost, .ah-review .ah-frost, .su-lines small.frost { color: color-mix(in srgb, var(--frost) 70%, var(--ink)); }   /* a frost date, marked quietly (#100) */
 .ah-fit.gap { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
 .ah-fit.rot { color: var(--ink-2); font-weight: 500; border-style: dashed; }
 .ah-more { border: 0; background: none; color: var(--muted); font: 600 var(--type-13) var(--body); text-decoration: underline; text-underline-offset: 2px; padding: var(--space-4) var(--space-4); }
@@ -2837,10 +2837,13 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-beds { display: grid; gap: var(--space-4); }
 .su-beds-head { display: flex; justify-content: space-between; font-size: var(--type-13); color: var(--ink-2); }
 .su-beds-head span:first-child { font-weight: 600; color: var(--ink); }
-.su-strip { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; height: 32px; }
-.su-strip i { border: 1px solid var(--line); border-radius: var(--corner-4); background: var(--raised); }
-.su-strip i.on { background: var(--crop); border-color: var(--ink); }
-.su-then { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.su-bed-pick { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--space-4); }
+.su-bed-sq { min-width: 0; height: var(--control-in); border: 1px solid var(--line); border-radius: var(--corner-4); background: var(--raised); color: var(--ink); font: 500 var(--type-11) var(--mono); padding: 0; cursor: pointer; transition: background var(--speed-press) var(--ease); }
+.su-bed-sq.on { background: color-mix(in srgb, var(--good) 70%, var(--raised)); border-color: var(--good); color: var(--raised); }
+.su-bed-sq[aria-pressed="true"] { background: none; border-style: dashed; color: var(--muted); text-decoration: line-through; }
+.su-bed-sq:disabled { cursor: default; }
+.su-then { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.su-then .chip small { font: 500 var(--type-11) var(--mono); color: inherit; opacity: 0.75; }
 .su-then .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .su-out { display: grid; gap: var(--space-16); padding: var(--space-16); }
 .su-out-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
@@ -2850,15 +2853,21 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-weeks-head p { margin: 0; font-size: var(--type-13); }
 .su-bars { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--space-4); align-items: end; height: 96px; border-bottom: 1px solid var(--ink); }
 .su-bars::before { content: ""; position: absolute; left: 0; right: 0; bottom: var(--line); border-top: 1px dashed var(--ink-2); }
-.su-want { position: absolute; left: var(--space-4); bottom: var(--line); font: 500 var(--type-11) var(--mono); color: var(--ink-2); background: var(--raised); padding: 0 var(--space-4); }
-.su-bar { position: relative; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
-.su-bar i { width: 100%; background: color-mix(in srgb, var(--ink) 55%, var(--raised)); border-radius: var(--corner-4) var(--corner-4) 0 0; }
-.su-bar.short i { background: color-mix(in srgb, var(--ink) 22%, var(--raised)); box-shadow: inset 0 2px 0 var(--warn); }
-.su-bar b { position: absolute; top: 0; font: 500 var(--type-11) var(--mono); color: var(--ink); }
+/* a week's figure stands in the flow above its bar, so it never prints on a bar or on the line of the amount wanted */
+.su-bar { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.su-bar b { flex: none; text-align: center; font: 500 var(--type-11)/1.4 var(--mono); color: var(--ink); white-space: nowrap; }
+.su-bar i { flex: none; width: 100%; }
+.su-bar i.su-mine { background: color-mix(in srgb, var(--ink) 55%, var(--raised)); border-radius: var(--corner-4) var(--corner-4) 0 0; }
+.su-bar i.su-have { background: color-mix(in srgb, var(--ink) 14%, var(--raised)); }
+.su-bar.short i.su-mine { background: color-mix(in srgb, var(--ink) 22%, var(--raised)); box-shadow: inset 0 2px 0 var(--warn); }
 .su-bar.short b { color: var(--warn); }
+.su-key i.su-k-mine { background: color-mix(in srgb, var(--ink) 55%, var(--raised)); }
+.su-key i.su-k-have { background: color-mix(in srgb, var(--ink) 14%, var(--raised)); }
+.su-key i.su-k-line { height: 0 !important; border-top: 1px dashed var(--ink-2); }
+.su-key i.su-k-short { background: color-mix(in srgb, var(--ink) 22%, var(--raised)); box-shadow: inset 0 2px 0 var(--warn); }
 .su-ticks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--space-4); font: 500 var(--type-11) var(--mono); color: var(--muted); text-align: center; }
 .su-table { display: grid; overflow-x: auto; }
-.su-row { display: grid; grid-template-columns: 190px minmax(240px, 1fr) 76px 76px 92px 64px; column-gap: var(--space-12); align-items: center; padding: var(--space-4) 0; border-bottom: 1px solid var(--line-soft); font-size: var(--type-13); min-width: 820px; }
+.su-row { display: grid; grid-template-columns: 190px minmax(240px, 1fr) 100px 76px 108px; column-gap: var(--space-12); align-items: center; padding: var(--space-4) 0; border-bottom: 1px solid var(--line-soft); font-size: var(--type-13); min-width: 820px; }
 .su-row-head { font: 500 var(--type-11) var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom-color: var(--line); }
 .su-col { align-self: stretch; display: flex; align-items: center; padding-left: var(--space-12); border-left: 1px solid var(--line); font-family: var(--mono); }
 .su-row-head .su-col { font-family: var(--mono); }
@@ -2867,26 +2876,25 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-bed small { font: 500 var(--type-11) var(--mono); color: var(--muted); white-space: nowrap; }
 .su-months { position: relative; height: 16px; }
 .su-months span { position: absolute; }
-.su-season { position: relative; height: 20px; }
-.su-season span { position: absolute; top: 2px; height: 16px; }
-.su-asked { top: 0 !important; height: 20px !important; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--line-soft); }
-.su-had { background: var(--line-soft); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--corner-4); }
-.su-nursery { top: 0 !important; height: 2px !important; background: var(--crop); }
-.su-grow { background: color-mix(in srgb, var(--crop) 40%, var(--raised)); border-radius: var(--corner-4) 0 0 var(--corner-4); }
-.su-pick { background: var(--crop); border-radius: 0 var(--corner-4) var(--corner-4) 0; }
 .su-said { margin: 0; padding: var(--space-4) 0 var(--space-8) 202px; font-size: var(--type-13); color: var(--ink-2); border-bottom: 1px solid var(--line-soft); min-width: 820px; }
 .su-said.su-none { padding-left: 0; }
-.su-col.su-past::after { content: "past"; margin-left: var(--space-4); font: 600 var(--type-11) var(--body); color: color-mix(in srgb, var(--warn) 65%, var(--ink)); }   /* a sowing day before the planning day: said beside it, the day itself stays the cell's text */
+.su-out > .su-said { min-width: 0; }   /* a line said above the rows is as wide as the card, not as the table */
+.su-out > * { min-width: 0; }
+.su-lines .su-past::after { content: "past"; margin-left: var(--space-4); font: 600 var(--type-11) var(--body); color: color-mix(in srgb, var(--warn) 65%, var(--ink)); }   /* a sowing day before the planning day: said beside it, the day itself stays the cell's text */
 .su-key { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-16); margin: var(--space-8) 0 0; font-size: var(--type-13); color: var(--ink-2); --crop: var(--ink-2); }
 .su-key span { display: inline-flex; align-items: center; gap: var(--space-4); }
 .su-key i { position: static !important; display: inline-block; width: 18px; height: 10px !important; top: auto; }
-.su-key i.su-nursery { height: 2px !important; }
 .su-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line); }
 .su-foot-note { margin-left: auto; }
 .su-tick { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--type-13); }
-.su-kept-row, .su-kept-head { grid-template-columns: 40px minmax(0, 1fr) 76px 76px 92px; }
-.su-kept-row .thumb { border-radius: var(--corner-12); }
-.su-kept-row .su-bed { flex-direction: column; gap: 0; }
+.su-notice { display: grid; gap: var(--space-8); }
+.su-notice p { margin: 0; font-size: var(--type-13); color: var(--ink-2); }
+.su-notice-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-size: var(--type-13); color: var(--ink-2); }
+.su-menu { position: absolute; right: auto; width: 290px; }
+.su-menu button { width: 100%; font: inherit; color: var(--ink); cursor: pointer; }
+.su-out { position: relative; }
+.su-every { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: end; gap: var(--space-8); }
+.su-pair.su-what { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }   /* the variety's box has the room to say "No variety chosen" */
 .su-answer { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: var(--type-13); }
 .su-error { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: var(--type-15); }
 .su-empty { font-size: var(--type-15); color: var(--muted); }
@@ -2908,8 +2916,12 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-lane .tl-name { position: relative; left: auto; }
 .su-lane .tl-bar.su-new { outline: 1.5px dashed var(--flag); outline-offset: 0; z-index: 2; }
 .su-lane .tl-bar.su-other { opacity: 0.5; }
+.su-lane .tl-bar.su-press { cursor: pointer; }
+.su-lane .tl-bar.su-mine { z-index: 2; }
 .su-col.su-lines { flex-direction: column; align-items: flex-start; justify-content: center; }
 .su-lines small.frost { font: 600 var(--type-11) var(--body); margin-left: var(--space-4); color: color-mix(in srgb, var(--frost) 70%, var(--ink)); }
+.su-col.su-lines > * { white-space: nowrap; }
+.su-col.su-lines .link { font: inherit; }
 .su-key i.su-k-nursery { height: 2px !important; background: var(--crop); }
 .su-key i.su-k-grow { background: color-mix(in srgb, var(--crop) 48%, var(--surface)); }
 .su-key i.su-k-pick { background: var(--crop); }
@@ -2917,6 +2929,8 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-key i.su-k-new { outline: 1.5px dashed var(--flag); outline-offset: -1.5px; }
 .su-key i.su-k-other { background: color-mix(in srgb, var(--ink) 18%, var(--raised)); }
 @media (max-width: 1360px) { .su-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .su-body { grid-template-columns: 240px minmax(0, 1fr); } }
+/* a phone's width, in the full planner: the cards, the rail and the work one above the other, so that no control of a card is covered */
+@media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-three, .su-pair { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Assumptions › Starting and nursery (N1): the list and the card of js/startcard.js, on the yield card's parts ── */
 .view-assume .as-mode { width: 480px; }

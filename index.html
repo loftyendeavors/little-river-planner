@@ -23,7 +23,7 @@
   <nav class="views" aria-label="Views">
     <button type="button" data-view-btn="map" data-hook="view-tab" aria-pressed="true" title="The plan on the farm: where each crop goes">Map</button>
     <button type="button" data-view-btn="timeline" data-hook="view-tab" aria-pressed="false" title="The plan through the season: when each crop goes in and comes out">Timeline</button>
-    <button type="button" data-view-btn="succession" data-hook="view-tab" aria-pressed="false" title="Runs of a crop sown again and again: one whole bed every so many days, or to an amount a week">Successions</button>
+    <button type="button" data-view-btn="succession" data-hook="view-tab" aria-pressed="false" title="A crop planted again and again: whole beds a number of days apart, to an amount a week, or back to back">Successions</button>
     <button type="button" data-view-btn="harvest" data-hook="view-tab" aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Forecast</button>
     <i class="views-sep" aria-hidden="true"></i>
     <button type="button" data-view-btn="sow" data-hook="view-tab" aria-pressed="false" title="The week’s work, nursery and field, ticked as it is done">Tasks</button>
@@ -82,7 +82,7 @@
       <div class="seg" role="group" aria-label="Which crops to list">
         <button type="button" data-lib-scope="mine" aria-pressed="true" title="Crops you have planted this season, or keep varieties of">My crops</button>
         <button type="button" data-lib-scope="all" aria-pressed="false" title="Every crop the planner knows, including ones you have never grown">All crops</button>
-        <button type="button" data-lib-scope="wait" aria-pressed="false" data-hook="lib-to-place" title="Plantings a series made that have no bed yet">To place<small class="lib-wait-n" data-hook="lib-to-place-count" hidden></small></button>
+        <button type="button" data-lib-scope="wait" aria-pressed="false" data-hook="lib-to-place" title="Plantings of a succession that have no bed yet">To place<small class="lib-wait-n" data-hook="lib-to-place-count" hidden></small></button>
       </div>
     </header>
     <div class="lib-list" id="libList"></div>
