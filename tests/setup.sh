@@ -41,6 +41,10 @@ fi
 mkdir -p "$W/pre-nursery"
 git -C "$REPO" archive ade8ff903f4f2b7ea5135db5e5e35aea5cbf2b0a js/engine.js js/sowing.js js/nursery.js js/seedlib.js | tar -x -C "$W/pre-nursery"
 
+# Read and write a current backup with the exact older release that could drop the last crop assumption.
+mkdir -p "$W/weekly-0.112"
+git -C "$REPO" archive 0f7cb8a46316a4111658829b58e10e7b15153019 $PAGE | tar -x -C "$W/weekly-0.112"
+
 # 4. typefaces for the built site, and the parser that compares two scripts
 if [ ! -d "$FONTS/bricolage-grotesque" ] || [ ! -d "$SCRATCH/node_modules/acorn" ]; then
   (cd "$SCRATCH" && npm i --no-audit --no-fund --silent @fontsource-variable/bricolage-grotesque @fontsource-variable/instrument-sans @fontsource-variable/jetbrains-mono acorn > /dev/null)
