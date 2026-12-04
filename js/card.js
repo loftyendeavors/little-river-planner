@@ -661,15 +661,21 @@
   }
 
   function bedAddNext(bed, crop, date) {
-    const at = E.s2d(date), e = eng(), S = root.LRFSuccession, type = e.crop(crop.cropId);
-    if (!E.validDate(at) || at.getFullYear() !== App.planYear() || !S.suits(e, type, bed)) return null;
-    const openings = S.openings(e, { bedId: bed.id, from: E.d2s(E.addDays(at, 1)), minDays: 1, minFt: 1, empty: true, unheatedFrom: null });
-    for (const o of openings) {
-      if (!o.whole) continue;
-      const t = S.tryCrop(e, o, type, { varietyId: crop.varietyId, inner: true });
-      if (t.ok && bedAddFit(bed, crop, t.p.date).state === 'ok') return E.s2d(t.p.date);
+    const at = E.s2d(date), e = eng(), year = App.planYear(), type = e.crop(crop.cropId);
+    if (!E.validDate(at) || at.getFullYear() !== year || !root.LRFSuccession.suits(e, type, bed)) return null;
+    const from = E.addDays(at, 1), end = new Date(year, 11, 31);
+    if (from > end) return null;
+    // The first possible dates are tomorrow, a season opening and the first day after a booking.
+    // Only the planting date is bounded by the plan year. The same fit check still looks through turnover,
+    // including any ground held after New Year.
+    const days = new Set([+from]);
+    for (const open of [e.firstFieldDate(type, bed, year), e.fieldPlantingWindow(bed, year).from, e.gWindow(e.gardenOf(bed), year).open]) {
+      if (open && open > from && open <= end) days.add(+open);
     }
-    return null;
+    for (const { through } of e.holders(bed, from, end, null)) {
+      if (through < end) days.add(+E.addDays(through, 1));
+    }
+    return [...days].sort((a, b) => a - b).map(d => new Date(d)).find(d => bedAddFit(bed, crop, E.d2s(d)).state === 'ok') || null;
   }
 
   const bedAddKey = fit => fit?.rect ? JSON.stringify([fit.state, fit.p.date, fit.rect.a0, fit.rect.a1, fit.from, fit.through, fit.r.first, fit.r.last]) : '';
@@ -722,7 +728,7 @@
     const date = UI.dateTyped(h('input', { type: 'date', id: 'bedAddDate', value: draft.date, min: `${App.planYear()}-01-01`, max: `${App.planYear()}-12-31`, dataset: { hook: 'bed-add-date' } }), setDate);
     const commit = () => {
       const current = eng().bedOf(draft.bedId);
-      if (!fits || bedAdd !== draft || !canAddToBed(current)) return;
+      if (!fits || bedAdd !== draft || draft.crop !== crop || !canAddToBed(current)) return;
       const fresh = bedAddFit(current, crop, draft.date);
       if (bedAddKey(fresh) !== key) { draft.part = ''; draw(); App.refuse('The fit changed. Check it again before adding.'); return; }
       const p = { ...fresh.p, id: App.uid() };
@@ -972,7 +978,7 @@
     // what stands at the map's foot: its key, or while the layout is edited the bar with Done (the key is hidden then)
     const feet = App.state.view === 'map' ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height) : [];
     const top = Math.round(Math.max(v.top, t.bottom, l && l.height ? l.bottom : 0) - s.top + 8);
-    const foot = feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
+    const foot = NARROW.matches && bedAdd ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
     card.style.top = top + 'px';
     card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
   }

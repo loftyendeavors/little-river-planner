@@ -3270,6 +3270,9 @@ body[data-card="on"] .stage { position: relative; }
 .bed-add-length { position: relative; height: 8px; border-radius: var(--corner-pill); background: var(--paper); }
 .bed-add-length i { position: absolute; height: 100%; border: 1px solid var(--flag); border-radius: var(--corner-pill); }
 .bed-add-actions { justify-content: flex-end; border-top: 1px solid var(--line-soft); padding-top: var(--space-8); }
+@media (max-width: 700px) {
+  .bed-add-actions { position: sticky; bottom: 0; z-index: 1; padding-bottom: var(--space-8); background: var(--raised); }
+}
 /* a bed's year, its plantings and its openings */
 .card-year { display: grid; gap: var(--space-4); }
 /* white, a hairline a month; the open row's bar in full colour with an orange edge, so the row and its bar are seen as one */

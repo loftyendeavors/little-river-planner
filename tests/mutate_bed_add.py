@@ -16,6 +16,11 @@ FAULTS = [
      "a changed fitting stretch requires a fresh confirmation"),
     ("the saved part starts at the wrong end", "const p = { ...fresh.p, id: App.uid() };", "const p = { ...fresh.p, startFt: 0, id: App.uid() };",
      "Add saves exactly the 12 ft at the correct end without changing the first planting"),
+    ("the phone confirmation lies below the card", "NARROW.matches && bedAdd ? root.innerHeight - 8", "false ? root.innerHeight - 8",
+     "the fit and confirmation are visible when the form opens"),
+    ("the next date cuts occupancy off in December", "find(d => bedAddFit(bed, crop, E.d2s(d)).state === 'ok')",
+     "find(d => { const f = bedAddFit(bed, crop, E.d2s(d)); return f.state === 'ok' && f.through <= end; })",
+     "the later full-bed date can hold ground past New Year"),
 ]
 
 app, scratch, tests, mode, *words = sys.argv[1:]
@@ -33,6 +38,7 @@ with tempfile.TemporaryDirectory(prefix="bed-add-faults-", dir=scratch) as folde
 
     def run(path, shots):
         result = subprocess.run([sys.executable, "-I", str(tests / "bed_add_check.py"), str(path), str(shots)],
+                                env={**os.environ, "WIDTH": "390"},
                                 capture_output=True, text=True, timeout=90, check=False)
         try:
             return json.loads(result.stdout.splitlines()[-1])

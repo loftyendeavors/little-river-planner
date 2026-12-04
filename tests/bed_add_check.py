@@ -13,6 +13,7 @@ target, shots = map(Path, sys.argv[1:3])
 shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 width = int(os.environ.get("WIDTH", "1280"))
+height = int(os.environ.get("HEIGHT", "720"))
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -94,6 +95,14 @@ def run(page):
         return
     choice.click()
     check("a free 40 ft bed is offered in full before saving", "Full bed" in hook("bed-add-fit").inner_text() and not records(bed) and hook("bed-add-save").is_enabled())
+    hook("card").evaluate("card => { card.scrollTop = 0; }")
+    check("the fit and confirmation are visible when the form opens", hook("bed-add-save").evaluate("""button => {
+      const card = button.closest('[data-hook="card"]'), f = card.querySelector('[data-hook="bed-add-fit"]');
+      const box = card.getBoundingClientRect(), fit = f.getBoundingClientRect(), action = button.getBoundingClientRect();
+      const bottom = Math.min(box.bottom, innerHeight);
+      const hit = document.elementFromPoint((action.left + action.right) / 2, (action.top + action.bottom) / 2);
+      return fit.top >= box.top && fit.bottom <= bottom && action.bottom <= bottom && button.contains(hit);
+    }"""))
     page.screenshot(path=str(shots / "whole-bed.png"))
     undo = js("return S.undo.length;")
     hook("bed-add-save").click()
@@ -152,11 +161,34 @@ def run(page):
     check("the saved part-bed planting persists on reload", len(saved) == 2 and records(bed) == saved)
     js("A.setView('timeline'); A.select({ type: 'bed', id: arg });", bed)
     check("the Timeline does not offer this Map action", not hook("bed-add-open").count())
+    if full.is_visible():
+        full.click()
+    winter = js("""const e = S.engine, b = e.bedOf(arg), y = A.planYear(), end = new Date(y, 11, 31);
+      for (const m of [7, 8, 9]) for (const crop of e.crops()) {
+        if (crop.micro || e.isPerennial(crop)) continue;
+        const date = new Date(y, m, 15), to = E.addDays(date, 5), next = E.addDays(to, 1);
+        const p = { id: A.uid(), bedId: b.id, cropId: crop.id, date: E.d2s(next) }, fit = e.fit(p);
+        if (fit.ok && fit.r.harvestDays > 0 && fit.through !== Infinity && fit.through > end && !LRFSuccession.seasonTrouble(e, p, fit.r)) {
+          return { crop: crop.id, name: crop.name, date: E.d2s(date), to: E.d2s(to), next: E.d2s(next) };
+        }
+      }
+      return null;""", bed)
+    check("the made-up farm supplies a crop that can hold ground into next year", winter)
+    if winter:
+        js("""const b = S.engine.bedOf(arg.bed);
+          A.updateBeds([arg.bed], { restPeriods: [{ from: arg.date, to: arg.to }] }, 'Rest the test bed');
+          A.setView('map'); A.setDate(E.s2d(arg.date)); LRFCard.turn(true); A.select({ type: 'bed', id: b.id });""", {"bed": bed, **winter})
+        hook("bed-add-open").click()
+        hook("bed-add-query").fill(winter["name"])
+        hook("bed-add-choice").and_(page.locator(f'[data-crop="{winter["crop"]}"][data-variety=""]')).click()
+        offer = hook("bed-add-next")
+        check("the later full-bed date can hold ground past New Year", not hook("bed-add-save").is_enabled() and
+              offer.count() == 1 and offer.get_attribute("data-date") == winter["next"])
 
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("LRF_CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
-    page = browser.new_page(viewport={"width": width, "height": 720})
+    page = browser.new_page(viewport={"width": width, "height": height})
     page.set_default_timeout(6000)
     try:
         run(page)
