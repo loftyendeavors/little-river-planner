@@ -35,6 +35,7 @@ NODE = [
 ]
 # page: the Successions page (successions_check.py), where the series tool was (about a minute and a half each)
 PAGE = [
+ ("a kept back to back run forgets its last removed position", SU, "run: { ...o.record, placedSlots: list.length },", "run: { ...o.record },"),
  ("the page shows what the plan gives with the run, not the run's own", SS, "h('i', { style: { height: `${Math.min(100, (w.run / top) * 100).toFixed(2)}%` } }), h('b', num(w.run, 0))", "h('i', { style: { height: `${Math.min(100, (w.total / top) * 100).toFixed(2)}%` } }), h('b', num(w.total, 0))"),
  ("a week marked short is not marked", SS, "h('div.su-bar' + (w.short ? '.short' : ''), { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), short: String(!!w.short) },", "h('div.su-bar', { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), short: 'false' },"),
  ("the average is not said", SS, "const says = [`Averages ${num(result.average.run, 0)}.`];", "const says = [];"),
@@ -71,6 +72,27 @@ PAGE = [
  ("another variety put beside a planting of a run is in the run", AP, "'startFt', 'bedLayout', 'run', 'tapeLines',", "'startFt', 'bedLayout', 'tapeLines',"),
  ("a copy of a planting of a run, dropped on the page, is in the run", "js/rails.js", "delete next.run; delete next.startedFrom;", "delete next.startedFrom;"),
  ("the page says “series”", SS, "title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add.')", "title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add. A series.')"),   # the run's own title: the crop's question (0.100) says the same words
+ # ── Back to back (#148) ──
+ ("Back to back is not offered", SS, "...(D.kind === 'bed' ? [['refill', 'Back to back', 'A set of beds, each planted again the day it clears']] : [])", "...[]"),
+ ("Back to back's beds do not start from those free on the first date", SS, "D.beds = String(Math.max(1, S.freeOn(", "D.beds = String(Math.max(1, 1 + S.freeOn("),
+ ("Back to back's hold line is not the solver's", SS, "${num(result.hold.grow)} growing", "${num(result.hold.pick)} growing"),
+ ("Every is shown under When for Back to back", SS, "D.by === 'refill' ? null : amount ? h('p.su-line'", "false ? null : amount ? h('p.su-line'"),
+ ("the heading of a Back to back draft says days apart", SS, "const title = D.by === 'refill' ?", "const title = false ?"),
+ ("Back to back draws the table of Days apart", SS, "if (D.by === 'refill') { if (n || result.unplaced.length) add(out, refillTable(eng, crop, result)); }", "if (false) {}"),
+ ("the plan's other plantings are not drawn in a bed's row", SS, "        if (!r || ids.has(p.id)) continue;\n", "        continue;\n"),
+ ("the plan's other plantings in a bed are drawn at full strength", "css/app.css", ".su-lane .tl-bar.su-other { opacity: 0.5; }", ".su-lane .tl-bar.su-other { opacity: 1; }"),
+ ("the run's bars lose the edge of what is not added yet", "css/app.css", ".su-lane .tl-bar.su-new { outline: 1.5px dashed var(--flag);", ".su-lane .tl-bar.su-new { outline: none;"),
+ ("a bed that waits does not say so", SS, "...mine.filter(x => x.waited).map(", "...mine.filter(x => false).map("),
+ ("Plan by's three choices break onto two lines in a card of three (Back to back)", "css/app.css", ".su-card .seg button { flex: 1 1 auto; padding-inline: var(--space-4); white-space: nowrap; }", ".su-card .seg button { }"),
+ ("the draft at the left says the number of beds from the drawing before (Back to back)", SS, "    if (UI_STATE.planning) settle(eng);\n", ""),
+ ("a bed the season stops says why in ISO dates (Back to back)", SS, "[UI.plainDays(lane.stop.why)]", "[lane.stop.why]"),
+ ("a planting with no harvest shows a first pick day (Back to back)", SS, "x.r.harvestDays > 0 ? day(x.firstPick) : 'No harvest'", "day(x.firstPick)"),
+ ("the frost is not said under the table (Back to back)", SS, "new Set(result.sowings.filter(x => x.frost).map(x => UI.plainDays(x.frost)))", "new Set([])"),
+ ("picking past the last day asked is not said (Back to back)", SS, "    if (result.overshoot) out.push(", "    if (false) out.push("),
+ ("fewer beds than asked reads its last date again as text (Back to back)", SS, "had room by ${day(u.to)}.", "had room by ${day(E.s2d(u.to))}."),
+ ("fewer beds for want of dates is said as want of room (Back to back)", SS, "      if (u.passed) says.push(`Only", "      if (true) says.push(`Only"),
+ ("the Timeline's ghost of a planting with no harvest says a harvest that ends before it starts (Back to back)", "js/timeline.js", "would go in ${day(r.field)} · ${r.harvestDays > 0 ? 'harvest ' + span(r.first, r.last) : 'no harvest'}`", "would go in ${day(r.field)} · harvest ${span(r.first, r.last)}`"),
+ ("a kept Back to back run's edit offers Every", SS, "      run.reach === 'refill' ? h('div.su-pair'", "      false ? h('div.su-pair'"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

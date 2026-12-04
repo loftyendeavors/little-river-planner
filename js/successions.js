@@ -30,7 +30,8 @@
   // D: the run being planned, as the solver is asked it. pick: what the main part shows, 'draft' or a kept run's id.
   // answer: the one answer to the last action taken here (Add, Remove), with its Undo. shown: the run being planned is drawn on
   // the Timeline as ghosts, after "See them on the Timeline", until it is added, cancelled or opened here again.
-  const D = { cropId: '', varietyId: '', thing: '', by: 'amount', want: '', margin: 0, every: 14, datesFor: 'picking', from: '', to: '', gardenId: '', kind: 'bed', sourceId: '', then: [], drop: [], fresh: true };
+  // by: 'beds' (Days apart), 'amount' (Weekly amount) or 'refill' (Back to back: `beds` of them, first planted `gap` days apart unless `even`)
+  const D = { cropId: '', varietyId: '', thing: '', by: 'amount', want: '', margin: 0, every: 14, datesFor: 'picking', from: '', to: '', gardenId: '', kind: 'bed', sourceId: '', then: [], drop: [], fresh: true, beds: '', bedsHand: false, even: true, gap: '' };
   // planning: a run is being planned (the page opened on one, or New run); after Add or Cancel none is, until New run
   const UI_STATE = { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true };
   let dirty = true;
@@ -48,6 +49,7 @@
   const sowingName = kind => ({ bed: 'whole bed', tower: 'whole tower', containers: 'whole group', bench: 'bench place' })[kind] || 'whole bed';
   const blockName = () => D.kind === 'containers' && D.sourceId ? 'block of containers' : sowingName(D.kind);
   const sourceOf = eng => D.sourceId ? eng.planting(D.sourceId) : null;
+  const backToBack = (n, kind) => `${plural(n, spaceName(kind))}, back to back`;
   const canStartHere = (eng, bed) => !!bed && !eng.isPool(bed) && (!eng.isRack(bed) || eng.plantingsIn(bed.id).some(p => plans(eng, eng.crop(p.cropId), p)));
   const thingsFor = (eng, cropId) => (eng.thingsOf ? eng.thingsOf(cropId) : []).filter(t => t.counts);
   const groupOf = (crop, unit) => F.groupOf(crop, unit, (App.state.plan.lrfNext || {}).groups);
@@ -63,19 +65,30 @@
     D.sourceId = source?.id || '';
     const allowed = new Set(bedGardens(eng, crop).filter(g => g.kind === D.kind).map(g => g.garden.id));
     D.then = D.then.filter(id => id !== D.gardenId && allowed.has(id));
-    if (D.kind === 'bench') D.by = 'beds';
+    if (D.kind === 'bench' || (D.kind !== 'bed' && D.by === 'refill')) D.by = 'beds';
+    D.bedsHand = false;   // the number of beds Back to back starts from follows the garden until it is typed
   }
   /** The input the solver is given for the run being planned. */
   function ask() {
+    if (D.by === 'refill') return { cropId: D.cropId, kind: D.kind, varietyId: D.varietyId || undefined, by: 'beds', reach: 'refill', beds: +D.beds, ...(D.even ? {} : { every: +D.gap }),
+      datesFor: D.datesFor, from: D.from, to: D.to, wholeBeds: true, gardenIds: D.gardenId ? [D.gardenId] : [], bedIds: [], then: D.then.slice(), drop: [] };
     const by = D.by === 'beds' ? 'beds' : 'amount';
     return { cropId: D.cropId, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, thing: by === 'amount' && D.thing ? D.thing : undefined, by, ...(by === 'amount' ? { want: +D.want, margin: +D.margin || 0 } : { every: +D.every }),
       datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds: D.gardenId ? [D.gardenId] : [], bedIds: [], then: D.then.slice(), drop: D.drop.slice() };
+  }
+  /**
+   * Back to back starts from the beds of the garden a planting could go into on the first date, until a number is typed. Settled
+   * before anything of the page is drawn, so that the runs at the left, the heading and the fields say the same number.
+   */
+  function settle(eng) {
+    if (D.by === 'refill' && !D.bedsHand && eng.crop(D.cropId)) D.beds = String(Math.max(1, S.freeOn(eng, { cropId: D.cropId, kind: D.kind, varietyId: D.varietyId || undefined, datesFor: D.datesFor, from: D.from, gardenIds: D.gardenId ? [D.gardenId] : [] })));
   }
   // the run worked out for the page as it stands, kept until the page or the plan changes
   let memo = { eng: null, key: '', result: null };
   function current() {
     const eng = App.state.engine;
     if (!eng.crop(D.cropId)) return null;
+    settle(eng);
     const input = ask(), key = JSON.stringify(input);
     if (memo.eng !== eng || memo.key !== key) memo = { eng, key, result: S.planRun(eng, input) };
     return memo.result;
@@ -222,12 +235,16 @@
     }, disabled: D.kind === 'bench' }, h('option', { value: '' }, 'No variety chosen'), eng.varietiesOf(crop.id).map(x => h('option', { value: x.id, selected: x.id === D.varietyId }, x.name)));
     const photo = T.el({ varietyId: D.varietyId || undefined, cropId: crop.id, color: eng.cropColor(crop), label: (v && v.name) || crop.name, size: 40, cls: 'su-photo' });
     photo.dataset.hook = 'succ-photo';
-    const amount = D.by === 'amount';
+    const amount = D.by === 'amount', refill = D.by === 'refill';
+    const planBy = D.kind === 'bench' ? term('Plan by', 'Repeat this planting’s trays every so many days. Weekly live-tray demand is set in Nursery.')
+      : UI.help(() => h('div', h('p', h('b', 'Days apart'), ': a planting every so many days, in the first free bed'), h('p', h('b', 'Weekly amount'), ': so much a week; the days apart are found'),
+        ...(D.kind === 'bed' ? [h('p', h('b', 'Back to back'), ': a set of beds, each planted again the day it clears')] : [])), null, null, { label: 'What “Plan by” means' });
     return cardOf('01', 'What and how much',
       h('div.su-pair', fld('Crop', cropSel), h('div.su-variety', photo, fld('Variety', varSel))),
-      h('div.fld', h('span', 'Plan by', term('Plan by', D.kind === 'bench' ? 'Repeat this planting’s trays every so many days. Weekly live-tray demand is set in Nursery.' : 'Choose the days between sowings, or give a weekly amount and let the planner find the spacing.')),
-        seg('Plan by', { hook: 'succ-plan-by' }, D.by, [['beds', D.kind === 'bed' ? 'Beds each sowing' : 'Days apart', `One ${blockName()} every so many days`], ...(D.kind === 'bench' ? [] : [['amount', 'A weekly amount', 'So much a week: the spacing is found']])], by => { if (by === 'amount' && !(+D.want > 0)) D.want = String(round(wantedFor(eng, crop))); set({ by, drop: [] }); })),
-      amount ? h('div.su-three',
+      h('div.fld', h('span', 'Plan by', planBy),
+        seg('Plan by', { hook: 'succ-plan-by' }, D.by, [['beds', 'Days apart', `One ${blockName()} every so many days`], ...(D.kind === 'bench' ? [] : [['amount', 'Weekly amount', 'So much a week: the spacing is found']]),
+          ...(D.kind === 'bed' ? [['refill', 'Back to back', 'A set of beds, each planted again the day it clears']] : [])], by => { if (by === 'amount' && !(+D.want > 0)) D.want = String(round(wantedFor(eng, crop))); set({ by, drop: [] }); })),
+      refill ? refillFields(eng, result) : amount ? h('div.su-three',
         fld('Wanted a week', h('input', { type: 'number', id: 'suWant', min: 0, step: 'any', value: D.want, dataset: { hook: 'succ-want' }, onchange: e => set({ want: e.target.value, drop: [] }) })),
         sold.length ? fld('Sold by', h('select', { id: 'suThing', dataset: { hook: 'succ-thing' }, onchange: e => set({ thing: e.target.value, drop: [] }) },
           h('option', { value: '', selected: !D.thing }, `${word(2, crop, unitFor(eng, crop, '', D.varietyId))} · ${crop.name}`), sold.map(t => h('option', { value: t.id, selected: t.id === D.thing }, `${word(2, crop, t.unit)} · ${t.name}`))))
@@ -236,6 +253,18 @@
           term('Margin', 'is planted on top of the amount wanted a week, as a share of it: 10 % on 100 a week plans for 110.')))
         : h('p.su-line', { dataset: { hook: 'succ-each' } }, `Each sowing is one ${blockName()}.`));
   }
+  /** Back to back's own fields under Plan by: how many beds, and the days between their first plantings; then what it comes to. */
+  function refillFields(eng, result) {
+    const ok = result && !result.error && result.hold, noun = spaceName(D.kind), n = +D.beds || 0;
+    const beds = h('input', { type: 'number', id: 'suBeds', min: 1, max: S.LIMIT, step: 1, value: D.beds, dataset: { hook: 'succ-refill-beds' }, onchange: e => set({ beds: e.target.value, bedsHand: true }) });
+    const first = h('select', { id: 'suFirst', dataset: { hook: 'succ-refill-first' }, onchange: e => set(e.target.value === 'even' ? { even: true } : { even: false, gap: D.gap || String(ok ? result.spread : D.every) }) },
+      h('option', { value: 'even', selected: D.even }, ok ? `Spread evenly: ${plural(result.spread, 'day')} apart` : 'Spread evenly'), h('option', { value: 'own', selected: !D.even }, 'Days apart of my own'));
+    const own = D.even ? null : fld('Days apart', h('input', { type: 'number', id: 'suGap', min: 1, max: 366, step: 1, value: D.gap, dataset: { hook: 'succ-refill-every' }, onchange: e => set({ gap: e.target.value }) }));
+    return h('div.su-refill', { dataset: { hook: 'succ-refill' } },
+      h('div.su-refill-fields' + (own ? '.own' : ''), fld(noun.replace(/^./, c => c.toUpperCase()) + 's', beds), fld('First plantings', first), own),
+      ok ? h('p.su-line.su-ink', { dataset: { hook: 'succ-refill-says' } }, `${plural(n, noun)}, first planted ${plural(result.every, 'day')} apart, then each planted again the day it clears.`) : null,
+      ok ? h('p.su-line', { dataset: { hook: 'succ-refill-hold' } }, `A planting holds its ${noun} ${plural(result.hold.days, 'day')}: ${num(result.hold.grow)} growing, ${num(result.hold.pick)} picking, ${num(result.hold.turn)} turnover.`) : null);
+  }
   /** 02 When */
   function whenCard(eng, crop, result) {
     const picking = D.datesFor === 'picking', amount = D.by === 'amount', ok = result && !result.error;
@@ -243,7 +272,7 @@
     return cardOf('02', 'When',
       h('div.fld', h('span', 'Dates are for'), seg('Dates are for', { hook: 'succ-dates-are-for' }, D.datesFor, [['picking', 'Picking', 'The first and the last day of picking'], ['planting', 'Planting', 'The first and the last day a bed is planted']], v => set({ datesFor: v, drop: [] }))),
       h('div.su-pair', fld(picking ? 'First picking' : 'First planting', dateBox('suFrom', { hook: 'succ-from' }, D.from, v => set({ from: v, drop: [] }))), fld(picking ? 'Picked through' : 'Last planting', dateBox('suTo', { hook: 'succ-to' }, D.to, v => set({ to: v, drop: [] })))),
-      amount ? h('p.su-line', { dataset: { hook: 'succ-spacing' } }, spacing || 'The spacing is found from the amount.')
+      D.by === 'refill' ? null : amount ? h('p.su-line', { dataset: { hook: 'succ-spacing' } }, spacing || 'The spacing is found from the amount.')
         : h('div.su-pair', fld('Every (days)', h('input', { type: 'number', id: 'suEvery', min: 1, max: 366, step: 1, value: D.every, dataset: { hook: 'succ-every' }, onchange: e => set({ every: e.target.value, drop: [] }) })),
           h('p.su-line', { dataset: { hook: 'succ-spacing' } }, ok ? spacing : '')));
   }
@@ -341,6 +370,80 @@
     return h('div.su-table', { dataset: { hook: 'succ-table' } }, out, h('p.su-key', KEY.map(([cls, text]) => h('span', h('i.' + cls), text))));
   }
 
+  // ── Back to back: one row a bed, its strip drawn as the Timeline draws a bed ──
+  /** The months a Back to back draft is drawn over: from its first sowing to the end of the month of its last planting's turnover. */
+  function spanB2B(result) {
+    const ds = result.sowings.flatMap(x => [x.sow, x.through]).filter(E.validDate);
+    const a = new Date(Math.min(...ds.map(Number))), z = new Date(Math.max(...ds.map(Number)));
+    const lo = new Date(a.getFullYear(), a.getMonth(), 1), hi = new Date(z.getFullYear(), z.getMonth() + 1, 1);
+    return { lo, hi, days: E.dayDiff(hi, lo) };
+  }
+  const pictureOf = p => p.varietyId && T.has(p.varietyId) ? { varietyId: p.varietyId } : T.cropHas(p.cropId) ? { cropId: p.cropId } : null;
+  /**
+   * One bar in the Timeline's own look (tl-bar, ph-grow, ph-pick, ph-turn, ph-nursery, tl-name), placed by share of the strip rather
+   * than by the Timeline's pixels a day. Read-only: it is not a planting of the Timeline, so nothing picks it up or selects it.
+   */
+  function tlBar(eng, sp, x, lane) {
+    const lo = x.from < sp.lo ? sp.lo : x.from, last = E.addDays(sp.hi, -1), hi = x.to > last ? last : x.to, n = E.dayDiff(hi, lo) + 1;
+    if (n < 1) return null;
+    const part = (a, b) => { a = a < lo ? lo : a; b = b > hi ? hi : b; return b < a ? null : { left: `${((E.dayDiff(a, lo) / n) * 100).toFixed(3)}%`, width: `${(((E.dayDiff(b, a) + 1) / n) * 100).toFixed(3)}%` }; };
+    const seg = (cls, a, b) => { const at = part(a, b); return at ? h('i.' + cls, { style: at }) : null; };
+    const r = x.r, color = eng.cropColor(r.c), pic = pictureOf(x.p), beforePick = E.addDays(r.first, -1);   // a planting with no harvest grows to its last day, and is picked never (8b0ca2d)
+    const el = h('div.tl-bar.su-tlbar' + x.cls, { dataset: x.data, title: x.title, style: { left: `${((E.dayDiff(lo, sp.lo) / sp.days) * 100).toFixed(3)}%`, width: `${((n / sp.days) * 100).toFixed(3)}%`, top: `${lane * 22 + 3}px`, '--crop': color, color: UI.inkOn(color) } },
+      seg('ph-grow', r.field, r.last < beforePick ? r.last : beforePick), r.harvestDays > 0 ? seg('ph-pick', r.first, r.last) : null,
+      x.to > r.last ? seg('ph-turn', E.addDays(r.last < r.field ? r.field : r.last, 1), x.to) : null,
+      h('span.tl-name' + (pic ? '.pic' : ''), pic ? T.el({ ...pic, color, label: r.c.name, size: 14 }) : null, r.c.vname ? `${r.c.name} · ${r.c.vname}` : r.c.name));
+    // the nursery is off the bed: a lead-in line before the bar, as on the Timeline
+    if (r.sow && r.sow < r.field && r.sow >= sp.lo) { const d = E.dayDiff(r.field, r.sow); el.append(h('i.ph-nursery', { style: { left: `${((-d / n) * 100).toFixed(3)}%`, width: `${((d / n) * 100).toFixed(3)}%` }, title: `Sow ${day(r.sow)}` })); }
+    return el;
+  }
+  /** Back to back: one row a bed, with the bed's plantings of the run and what else the plan has in it, and Sow, Plant and First pick. */
+  function refillTable(eng, crop, result) {
+    const sp = spanB2B(result), noun = spaceName(D.kind), out = [];
+    out.push(h('div.su-row.su-row-head', h('span', noun.replace(/^./, c => c.toUpperCase())), months(sp), h('span.su-col', 'Sow'), h('span.su-col', 'Plant'), h('span.su-col', 'First pick'), h('span')));
+    // fewer beds than asked had room for a first planting: one line, with the gardens that have room
+    // fewer beds than asked: for want of room (with the gardens that have it), for want of dates (with the date the next would have had), or both
+    const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'], nth = n => NTH[n - 1] || `${num(n)}th`;
+    for (const u of result.unplaced) {
+      const room = (u.room || []).map(g => `${g.garden.name} (${plural(g.beds, noun)})`).join(', '), says = [];
+      if (u.passed) says.push(`Only ${num(u.started)} of ${plural(u.asked, noun)} had room by ${day(u.to)}.${room ? ` Room on ${day(u.on)} in ${room}.` : ''}`);
+      if (u.ranOut) says.push(`${num(u.started)} of ${plural(u.asked, noun)} start by ${day(u.to)}: at ${plural(u.every, 'day')} apart the target for the ${nth(u.started + 1)} ${noun}'s ${D.datesFor === 'picking' ? 'first pick' : 'planting'} is ${day(u.next)}. Ask for fewer ${noun}s, a later last day, or first plantings closer together.`);
+      out.push(h('p.su-said.su-none', { dataset: { hook: 'succ-refill-short' } }, h('i.dot.amber'), says.join(' ')));
+    }
+    const rules = [];
+    for (let d = new Date(sp.lo); d < sp.hi; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) rules.push(`${((E.dayDiff(d, sp.lo) / sp.days) * 100).toFixed(3)}%`);
+    for (const lane of result.lanes) {
+      const mine = lane.sowings, ids = new Set(mine.map(x => x.p.id));
+      const items = mine.map(x => ({ p: x.p, r: x.r, from: x.plant, to: x.through, cls: '.su-new', data: { hook: 'succ-refill-bar', n: String(x.n) }, title: `Not added yet: ${App.cropLabel(x.p)} would go in ${day(x.plant)} · ${x.r.harvestDays > 0 ? `harvest ${day(x.firstPick)} to ${day(x.lastPick)}` : 'no harvest'}` }));
+      for (const p of eng.plantingsIn(lane.bed.id)) {
+        const r = eng.calc(p);
+        if (!r || ids.has(p.id)) continue;
+        const from = eng.occupancyFrom(p, r), through = eng.occupancyThrough(p, r), to = through === Infinity ? E.addDays(sp.hi, -1) : through;
+        if (to < sp.lo || from >= sp.hi) continue;
+        items.push({ p, r, from, to, cls: '.su-other', data: { hook: 'succ-refill-other', planting: p.id }, title: `Already in the plan: ${App.cropLabel(p)} · in ${day(r.field)}` });
+      }
+      // lanes as the Timeline stacks plantings that share a bed at the same time
+      const ends = [];
+      for (const it of items.sort((a, b) => a.from - b.from)) { let k = ends.findIndex(e => e < it.from); if (k < 0) { k = ends.length; ends.push(0); } ends[k] = it.to; it.lane = k; }
+      const notes = [...mine.filter(x => x.waited).map(x => `Waited ${plural(x.waited.days, 'day')}: ${x.waited.what}`), ...(lane.stop && !lane.stop.end ? [UI.plainDays(lane.stop.why)] : [])];
+      const r0 = mine[0] && mine[0].r, size = eng.isSoilBed(lane.bed) ? `${num(r0 ? r0.physicalLength : eng.capOf(lane.bed), 1)} ft` : `${num(eng.capOf(lane.bed))} ${eng.capUnit(lane.bed)}`;
+      const lines = (hook, f) => h('span.su-col.su-lines', { dataset: { hook } }, mine.map(x => h('span', f(x))));
+      out.push(h('div.su-row.su-b2b-row', { dataset: { hook: 'succ-refill-row', bed: lane.bed.id, plantings: String(mine.length) } },
+        h('span.su-bed.su-bed-stack', h('b', App.bedLabel(lane.bed, eng)), h('small', `${size} · ${plural(mine.length, 'planting')}`),
+          notes.length ? h('small.su-bed-note', { dataset: { hook: 'succ-refill-note' } }, notes.join('; ')) : null),
+        h('div.su-lane', { dataset: { hook: 'succ-refill-strip' }, style: { height: `${Math.max(1, ends.length) * 22 + 4}px` } },
+          rules.map(left => h('i.su-rule', { style: { left } })), items.map(it => tlBar(eng, sp, it, it.lane))),
+        lines('succ-sow', x => day(x.sow)), lines('succ-plant', x => day(x.plant)),
+        // a planting the frost leaves nothing to pick has no first pick; one the frost touches is marked on its line
+        lines('succ-first', x => [x.r.harvestDays > 0 ? day(x.firstPick) : 'No harvest', x.frost ? h('small.frost', { dataset: { hook: 'succ-frost' }, title: UI.plainDays(x.frost) }, 'frost') : null]), h('span')));
+    }
+    // what the frost does, each sentence said once; and picking past the last day asked (there is no Drop here)
+    for (const said of new Set(result.sowings.filter(x => x.frost).map(x => UI.plainDays(x.frost)))) out.push(h('p.su-said', { dataset: { hook: 'succ-frost-said' } }, h('i.dot.amber'), said));
+    if (result.overshoot) out.push(h('p.su-said', { dataset: { hook: 'succ-overshoot' } }, h('i.dot.amber'), `Picked to ${day(result.overshoot.lastPick)}, ${plural(result.overshoot.days, 'day')} past the last day asked.`));
+    const KEY_B2B = [['su-k-nursery', 'nursery'], ['su-k-grow', 'growing'], ['su-k-pick', 'harvest'], ['su-k-turn', 'turnover'], ['su-k-new', 'not added yet'], ['su-k-other', 'already in the plan']];
+    return h('div.su-table', { dataset: { hook: 'succ-table' } }, out, h('p.su-key', { dataset: { hook: 'succ-refill-key' }, style: { '--crop': eng.cropColor(crop) } }, KEY_B2B.map(([cls, text]) => h('span', h('i.' + cls), text))));
+  }
+
   /** The main part while a run is being planned. */
   function draftView(host, eng) {
     const crop = eng.crop(D.cropId), list = crops(eng, null);
@@ -358,7 +461,7 @@
     }
     const result = current(), ok = result && !result.error, amount = D.by === 'amount';
     const unit = ok ? result.totals.unit : unitFor(eng, crop, D.thing, D.varietyId);
-    const title = amount ? `${crop.name}: ${num(+D.want || 0, 1)} ${word(+D.want || 0, crop, unit)} a week` : `${crop.name}: one ${D.kind === 'bed' ? 'bed' : blockName()} every ${plural(+D.every || 0, 'day')}`;
+    const title = D.by === 'refill' ? `${crop.name}: ${backToBack(+D.beds || 0, D.kind)}` : amount ? `${crop.name}: ${num(+D.want || 0, 1)} ${word(+D.want || 0, crop, unit)} a week` : `${crop.name}: one ${D.kind === 'bed' ? 'bed' : blockName()} every ${plural(+D.every || 0, 'day')}`;
     add(host, h('div.su-title', h('h2', { id: 'suTitle', dataset: { hook: 'succ-title' } }, title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add.')),
       h('div.su-cards', whatCard(eng, crop, result), whenCard(eng, crop, result), whereCard(eng, crop, result)));
     const out = h('section.card.su-out', { dataset: { hook: 'succ-plant-out' }, 'aria-label': 'What it would plant' });
@@ -370,10 +473,11 @@
     }
     const t = result.totals, n = result.sowings.length;
     add(out, h('div.su-out-head', h('h3', 'What it would plant'),
-      h('p.frame-figs', { dataset: { hook: 'succ-totals' } }, h('span', h('b', num(n)), n === 1 ? ' sowing' : ' sowings'), h('span', h('b', num(t.beds)), D.kind === 'bed' ? (t.beds === 1 ? ' whole bed' : ' whole beds') : ` ${spaceName(D.kind)}${t.beds === 1 ? '' : (D.kind === 'bench' ? 'es' : 's')}`),
+      h('p.frame-figs', { dataset: { hook: 'succ-totals' } }, h('span', h('b', num(n)), D.by === 'refill' ? (n === 1 ? ' planting' : ' plantings') : n === 1 ? ' sowing' : ' sowings'), h('span', h('b', num(t.beds)), D.kind === 'bed' ? (t.beds === 1 ? ' whole bed' : ' whole beds') : ` ${spaceName(D.kind)}${t.beds === 1 ? '' : (D.kind === 'bench' ? 'es' : 's')}`),
         t.feet > 0 ? h('span', h('b', num(Math.round(t.feet))), ' ft') : null, h('span', 'about ', h('b', F.amount(t.units, t.unit, groupOf(crop, t.unit)))), t.frost ? h('span', { dataset: { hook: 'succ-frost-count' } }, h('b', num(t.frost)), ` cross${t.frost === 1 ? 'es' : ''} a frost date`) : null)));
     if (amount || result.weeks.length) add(out, weeksChart(eng, crop, result));
-    if (n || result.unplaced.length) add(out, rowsTable(eng, crop, result, spanOf(result), true));
+    if (D.by === 'refill') { if (n || result.unplaced.length) add(out, refillTable(eng, crop, result)); }
+    else if (n || result.unplaced.length) add(out, rowsTable(eng, crop, result, spanOf(result), true));
     add(out, h('div.su-foot',
       h('button.btn.primary', { type: 'button', id: 'suAdd', dataset: { hook: 'succ-add' }, disabled: !n, onclick: addIt }, n ? `Add ${plural(n, 'planting')}` : 'Nothing to add'),
       n ? h('button.link', { type: 'button', dataset: { hook: 'succ-see' }, title: 'Drawn as ghosts on the Timeline, where they would go. Nothing is added.', onclick: () => { UI_STATE.shown = true; App.setView('timeline'); App.emit('ghost'); if (root.LRFTimeline && root.LRFTimeline.showGhosts) setTimeout(() => root.LRFTimeline.showGhosts(), 60); } }, 'See them on the Timeline') : null,
@@ -405,6 +509,7 @@
   /** A kept run's line in its own words: "1 bed every 14 days · Jun 1 to Jul 13", or its amount a week. */
   function runLine(eng, run, crop) {
     const noun = run.kind === 'containers' && run.sourceId ? 'block' : run.kind === 'bench' ? 'bench place' : spaceName(run.kind), unit = unitFor(eng, crop, run.thing, run.varietyId), dates = `${day(E.s2d(run.from))} to ${day(E.s2d(run.to))}`;
+    if (run.reach === 'refill') return `${backToBack(+run.beds || 0, run.kind)} · ${dates}`;
     return run.by === 'amount' && run.want > 0 ? `${num(run.want, 1)} ${word(run.want, crop, unit)} a week${run.every ? `, a ${noun} every ${plural(run.every, 'day')}` : ''} · ${dates}` : `1 ${noun} every ${plural(run.every || 0, 'day')} · ${dates}`;
   }
   /** The main part for a run the plan keeps: its plantings, read-only, each a link to the planting; and Remove run. */
@@ -420,9 +525,11 @@
     // a number missing from the run (1, 2, 3, 5) is said in its place: the plan does not keep which sowing found no bed, was dropped
     // or was taken out later, so the line names the three
     const held0 = App.waiting().filter(w => w.run && w.run.id === run.id), have = new Set([...list.map(x => x.p.run.n), ...held0.map(w => w.run.n)]);
-    // how many sowings the run was drafted with is known from its own record, as the solver lays it out: from its first date to its
-    // last, every so many days (LRFSuccession layRun); so a number missing after the last one kept is said too
-    const span = E.validDate(E.s2d(run.from)) && E.validDate(E.s2d(run.to)) && +run.every > 0 ? Math.floor(E.dayDiff(E.s2d(run.to), E.s2d(run.from)) / +run.every) + 1 : 0;
+    // For Back to back the saved span is the number actually placed. Older runs without it still show gaps between surviving positions.
+    // Spaced runs derive their span from the original dates and interval.
+    const spaced = E.validDate(E.s2d(run.from)) && E.validDate(E.s2d(run.to)) && +run.every > 0 ? Math.floor(E.dayDiff(E.s2d(run.to), E.s2d(run.from)) / +run.every) + 1 : 0;
+    const placed = Number.isInteger(run.placedSlots) && run.placedSlots > 0 && run.placedSlots <= S.LIMIT ? run.placedSlots : 0;
+    const span = run.reach === 'refill' ? placed : spaced;
     const gaps = []; for (let k = 1; k <= Math.max(span, Math.max(0, ...have) - 1); k++) if (!have.has(k)) gaps.push(k);
     const gap = k => h('p.su-said.su-none', { dataset: { hook: 'succ-kept-gap', n: String(k) } }, h('i.dot.amber'), `${num(k)} · not in the plan: no bed was found for it when the run was added, or it was dropped or taken out since.`);
     list.sort((a, b) => a.p.run.n - b.p.run.n);
@@ -499,7 +606,8 @@
     };
     shift.oninput = every.oninput = refresh;
     add(sheet, h('h2', 'Edit remaining sowings'), h('p', 'Recorded work stays in place. Skipping a sowing leaves its slot open.'),
-      h('div.su-pair', h('label.fld', 'Shift planting dates by days', shift), h('label.fld', 'Days between planting slots', every)), previewArea,
+      run.reach === 'refill' ? h('div.su-pair', h('label.fld', 'Shift planting dates by days', shift), h('p.su-line', { dataset: { hook: 'succ-edit-no-every' } }, 'Back to back plantings follow each bed as it clears, so they are not spaced again here. Shift moves them all by the same days.'))
+        : h('div.su-pair', h('label.fld', 'Shift planting dates by days', shift), h('label.fld', { dataset: { hook: 'succ-edit-every' } }, 'Days between planting slots', every)), previewArea,
       h('div.dialog-actions', h('button.btn', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), apply));
     sheet.addEventListener('close', () => sheet.remove(), { once: true });
     document.body.append(sheet); refresh(); sheet.showModal();
@@ -518,7 +626,7 @@
     return h('aside.card.su-runs', { 'aria-label': 'Runs', dataset: { hook: 'succ-runs' } },
       h('div.su-runs-head', h('h3', 'Runs'), h('button.btn.small', { type: 'button', dataset: { hook: 'succ-new' }, title: 'Start planning a new run', onclick: newRun }, 'New run')),
       crop && UI_STATE.planning ? row(UI_STATE.pick === 'draft', T.el({ varietyId: D.varietyId || undefined, cropId: crop.id, color: eng.cropColor(crop), label: crop.name, size: 40 }), crop.name,
-        D.by === 'amount' ? `${num(+D.want || 0, 1)} ${unitWord} a week · ${day(E.s2d(D.from))} to ${day(E.s2d(D.to))}` : `1 ${D.kind === 'bed' ? 'bed' : blockName()} every ${plural(+D.every || 0, 'day')} · ${day(E.s2d(D.from))} to ${day(E.s2d(D.to))}`,
+        D.by === 'refill' ? `${backToBack(+D.beds || 0, D.kind)} · ${day(E.s2d(D.from))} to ${day(E.s2d(D.to))}` : D.by === 'amount' ? `${num(+D.want || 0, 1)} ${unitWord} a week · ${day(E.s2d(D.from))} to ${day(E.s2d(D.to))}` : `1 ${D.kind === 'bed' ? 'bed' : blockName()} every ${plural(+D.every || 0, 'day')} · ${day(E.s2d(D.from))} to ${day(E.s2d(D.to))}`,
         'Being planned', { hook: 'succ-run', run: 'draft' }, () => { UI_STATE.pick = 'draft'; render(); }) : null,
       kept.map(run => { const c = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId }, n = S.runPlantings(App.state.plan, run.id).length + App.waiting().filter(w => w.run && w.run.id === run.id).length;   // placed and under To place
         return row(UI_STATE.pick === run.id, T.el({ varietyId: run.varietyId, cropId: c.id, color: eng.cropColor(c), label: c.name, size: 40 }), c.name, 'Requested: ' + runLine(eng, run, c), plural(n, 'sowing'), { hook: 'succ-run', run: run.id }, () => { if (UI_STATE.pick !== run.id) UI_STATE.removeAll = false; UI_STATE.pick = run.id; render(); }); }),
@@ -539,6 +647,7 @@
     // the page opened from its tab asks for the crop (it opened on a draft of the first crop listed, 0.97); a crop gone from the plan is asked again
     if (UI_STATE.planning && (D.fresh || !eng.crop(D.cropId))) blank();
     if (UI_STATE.pick !== 'draft' && !App.runs().some(r => r.id === UI_STATE.pick)) UI_STATE.pick = 'draft';
+    if (UI_STATE.planning) settle(eng);
     if (!helpBtn) helpBtn = UI.help(() => h('p', h('b', 'A succession'), ' is a crop sown again and again through the season so that it is picked without a gap. ', h('b', 'A run'), ' is one set of those sowings, kept as one: one whole bed or tower, a block of containers, or a planting’s trays on a bench. Nothing is added until Add is pressed, and one Undo takes a run back.'),
       () => $('suWrap'), null, { id: 'suHelp', label: 'What a succession is', hook: 'succ-help' });
     const kept = App.runs(), ids = new Set(kept.map(r => r.id)), inRuns = [...App.state.plan.plantings, ...App.waiting()].filter(p => p.run && ids.has(p.run.id)).length;   // placed and under To place, of the runs kept
