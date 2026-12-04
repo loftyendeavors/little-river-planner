@@ -175,6 +175,7 @@ PAGE = [
  ("the list gives a thing another share than the card", TH, "share: t.share == null ? '' : String(t.share), yield:", "share: t.share == null ? '' : String(t.share + 1), yield:"),
  ("a price typed on the list is written to nothing", TH, "save: n => App.setThing(c.id, t.id, { price: n }, `${c.name} · ${t.name}: ${n == null ? 'price emptied' : `$${fig(n)}${each(t.unit)}`}`) }),", "save: n => App.setThing(c.id, t.id, {}, `${c.name} · ${t.name}: ${n == null ? 'price emptied' : `$${fig(n)}${each(t.unit)}`}`) }),"),
  # a laptop's screen, and travelling with the plan
+ ("Weekly overplanting wraps the Yield and price toolbar onto another row", CSS, '.view-assume[data-mode="harvest"][data-way="card"] .as-tools .seg { width: auto; }', ""),
  ("a card with three columns is cut off at a laptop's width", CSS, ".yc-grid td.yc-thing .yc-box input { width: 72px; }", ".yc-grid td.yc-thing .yc-box input { width: 320px; }"),
  ("a backup loaded over the plan does not carry the list", IO, "      plan.assumptions = prev.assumptions; const n = figures(prev.assumptions);", "      const n = figures(prev.assumptions);"),
  ("a planting's days move when a thing counts", EN, "    const effective = p => withHarvestRule(p, effectiveDays(p));", "    const effective = p => { const e = withHarvestRule(p, effectiveDays(p)); return e && !e.micro && thingsOf(p.cropId).some(t => t.counts) ? { ...e, dtm: e.dtm + 1 } : e; };"),

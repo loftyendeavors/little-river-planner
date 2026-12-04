@@ -33,6 +33,7 @@ for n in "$@"; do
     season-work) python3 -I $T/season_work_check.py $APP 2>&1 | tally season-work ;;
     succession-spaces) python3 -I $T/succession_spaces_check.py $APP $S/succession-spaces 2>&1 | tally succession-spaces ;;
     succession-spaces-site) python3 -I $T/succession_spaces_check.py $SITE $S/succession-spaces-site $ZIP 2>&1 | tally succession-spaces-site ;;
+    weekly-overplanting) python3 -I $T/weekly_overplanting_check.py $APP $W/weekly-0.112 2>&1 | tally weekly-overplanting ;;
     successions) python3 -I $T/successions_check.py $APP $S/successions 2>&1 | tally successions ;;   # E4 part 1 (0.84): the Successions page, where the series tool and stepF_check were
     plain) python3 -I $T/plain_check.py $APP $S/plain 2>&1 | tally plain-words ;;
     importer) python3 -I $T/importer_check.py $APP $S/imp 2>&1 | tally importer ;;
