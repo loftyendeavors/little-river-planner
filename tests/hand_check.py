@@ -178,4 +178,52 @@ with sync_playwright() as pw:
     for _ in range(end["undo"] - before["undo"]): js("A.undo(); return null;"); wait(250)
     back = js("return state();")
     check("Undo, once for each step, takes the five plantings out again", end["n"] == before["n"] + 5 and back["n"] == before["n"], [end["n"], back])
+
+    def carry_in_details(width, height):
+        page.set_viewport_size({"width": width, "height": height})
+        js("A.arm(null); A.select(null); LRFCard.turn(false); LRFMap.fitGarden(arg.gardenId); return null;", sub); wait(700)
+        press_row()
+
+    # Below the card's docked width, Try the card replaces the side panel without making another selection.
+    carry_in_details(1150, 800)
+    click_bed(sub["beds"][0], shift=True)
+    before_switch = js("return state();")
+    page.locator('#mapHelp').click()
+    tick = page.locator('[data-hook="card-try"]')
+    if tick.is_visible(): tick.check()
+    page.locator('#libSearch').click(); wait(600)   # dismiss help while the crop is still carried
+    floating = js("return LRFCard.on() && drawn(hook('card')) && hook('card').dataset.kind === 'planting';")
+    centre_after_switch = js(centre, 'hand')
+    if centre_after_switch.get("x") is not None:
+        page.mouse.click(centre_after_switch["x"], centre_after_switch["y"]); wait(400)
+    stopped = js("return state();")
+    click_bed(sub["beds"][1])
+    next_bed = js("return state();")
+    check("switch to the floating Map card while carrying a crop: Done puts it down and the next bed click adds nothing",
+          before_switch["n"] == back["n"] + 1 and before_switch["armed"] and floating and centre_after_switch["clear"]
+          and stopped["sel"] == before_switch["sel"] and stopped["armed"] is None and not stopped["pill"]["shown"]
+          and next_bed["sel"] == {"type": "bed", "id": sub["beds"][1]} and next_bed["n"] == before_switch["n"],
+          [before_switch, centre_after_switch, stopped, next_bed])
+
+    # Observe a real opening transition in its first frames. Set it partway through before reading what the button would hit.
+    carry_in_details(1080, 720)
+    js("""A.on('sel', () => {
+      if (S.sel?.type !== 'planting' || !S.armed) return;
+      const panel = document.querySelector('.inspector');
+      const watch = (tries = 0) => {
+        const slide = panel.getAnimations().find(a => a.transitionProperty === 'transform');
+        if (!slide) { if (tries < 8) requestAnimationFrame(() => watch(tries + 1)); return; }
+        slide.pause(); slide.currentTime = slide.effect.getTiming().duration * 0.72;
+        const b = hook('hand-done'), r = b && b.getBoundingClientRect();
+        const at = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        const edge = panel.getBoundingClientRect().left, rest = document.documentElement.clientWidth - panel.offsetWidth;
+        window.doneDuringSlide = { moving: edge > rest + 0.5 && edge < window.innerWidth, clear: !!(b && b.contains(at)), edge, rest };
+        slide.play();
+      };
+      requestAnimationFrame(() => watch());
+    }); return null;""")
+    click_bed(sub["beds"][2], shift=True)
+    during = js("return window.doneDuringSlide || null;")
+    check("while classic Details slide in after a Shift-plant, the center of Done stays reachable",
+          during and during["moving"] and during["clear"], during)
     finish()
