@@ -61,7 +61,7 @@ FAULTS = [
  (N, 'the spacing found is not the widest that gives enough', SU, "if (at(mid).enough) good = mid; else bad = mid;", "bad = mid;"),
  (N, 'what the plan already gives is taken off the amount', SU, "need: wanted, short", "need: wanted == null ? null : Math.max(0, wanted - have), short"),
  (N, 'a week is judged short on what the plan gives with the run', SU, "short: wanted != null && run < wanted * (1 - NEAR) };", "short: wanted != null && have + run < wanted * (1 - NEAR) };"),
- (N, 'the margin is not added', SU, "wanted: want == null ? null : want * (1 + margin / 100)", "wanted: want == null ? null : want"),
+ (N, 'the margin is not added', SU, "wanted: want == null ? null : weeklyTarget(want, margin)", "wanted: want == null ? null : want"),
  (N, 'a yield nobody has checked plans an amount', SU, "      if (rests.open) return { unchecked: true, error: openWhy(o.crop) };\n", ""),
  (N, 'the short weeks are not named', SU, "short: weeks.weeks.filter(w => w.short)", "short: []"),
  (N, 'a run may make sizes of a sowing', SU, "if (!RUN_REACH.includes(reach)) return", "if (reach === 'none') return"),
