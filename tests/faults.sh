@@ -65,6 +65,7 @@ openings
 find
 messages
 hand
+bed-add
 controls
 early
 e2d
@@ -147,6 +148,7 @@ script() {
     find) SCRIPT=$T/mutate_find.py; ARGS="$APP $F $T" ;;   # Find: one card that finds anything in the plan
     messages) SCRIPT=$T/mutate_messages.py; ARGS="$APP $F $T" ;;
     hand) SCRIPT=$T/mutate_hand.py; ARGS="$APP $F $T" ;;   # a crop carried from the library onto the Map: put down once planted (page)
+    bed-add) SCRIPT=$T/mutate_bed_add.py; ARGS="$APP $F $T" ;;
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
     *) return 1 ;;
   esac
