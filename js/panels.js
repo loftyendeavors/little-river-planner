@@ -39,7 +39,7 @@
       const cropArmed = armed && armed.cropId === c.id && !armed.varietyId;
       // One line per crop. How it is grown shows on hover and when the crop is opened.
       const row = h('div.lib-crop' + (open ? '.open' : ''),
-        h('div.lib-row' + (cropArmed ? '.armed' : ''), { dataset: { crop: c.id }, role: 'button', tabindex: 0, title: `${c.name} · ${cropMeta(c)}${c.inRow && c.rowSp ? ` · ${num(c.inRow, 1)} in apart in rows ${num(c.rowSp, 1)} in apart` : ''}\nDrag onto a bed, or click and then click beds.` },
+        h('div.lib-row' + (cropArmed ? '.armed' : ''), { dataset: { crop: c.id }, role: 'button', tabindex: 0, title: `${c.name} · ${cropMeta(c)}${c.inRow && c.rowSp ? ` · ${num(c.inRow, 1)} in apart in rows ${num(c.rowSp, 1)} in apart` : ''}\nDrag onto a bed, or click it and then a bed.` },
           root.LRFThumbs.el({ cropId: c.id, color, label: c.name, size: 24, cls: 'key' }),
           h('b.lib-name', c.name),
           n ? h('span.lib-count', { title: `${n} planting${n === 1 ? '' : 's'} in this plan` }, n) : null,
@@ -58,9 +58,56 @@
     }
     if (!shown) host.append(h('p.empty', q ? `No crop or variety matches “${lib.query}”.` : 'No crops yet.'));
     // While a crop is carried, Done at the foot puts it down (L3); Esc still does
-    $('libHint').textContent = App.state.armed ? (App.state.view === 'timeline' ? 'Click where it fits, or on any row at a date.' : 'Click beds to plant.') : 'Drag a crop onto a bed. Or click it, then click beds.';
+    $('libHint').textContent = App.state.armed ? (App.state.view === 'timeline' ? 'Click where it fits, or on any row at a date.' : 'Click a bed to plant it. Shift-click to plant more.') : 'Drag a crop onto a bed. Or click it, then a bed.';
     $('libDone').hidden = !App.state.armed;
   }
+  /**
+   * On the Map, a crop carried from the library is named at the foot of the map, where the pointer is, with Done: until it is
+   * planted or put down a click on a bed plants it instead of picking the bed, and the pointer is a cross (the grower, Dec 3).
+   * It stands above the mixing pill when a bed is being mixed as well.
+   */
+  let handPill = null;
+  function drawHand() {
+    const carried = App.state.ready && App.state.armed, on = !!carried && App.state.view === 'map' && !document.body.dataset.layout && !!$('mapView');
+    if (!handPill) { if (!on) return; handPill = h('div.le-pill.hand-pill', { id: 'handPill', dataset: { hook: 'hand-pill' } }); $('mapView').append(handPill); }
+    handPill.hidden = !on;
+    if (!on) return;
+    const m = App.mixing && App.mixing();   // read from the plan, not from the mixing pill, which may be drawn after this
+    handPill.classList.toggle('over', !!(m && App.state.engine.bedOf(m.bedId)));
+    clear(handPill).append(h('b', 'Planting'), h('span', `${App.cropLabel(carried)} · click a bed · Shift-click to plant more`),
+      h('button.btn.primary', { type: 'button', dataset: { hook: 'hand-done' }, title: 'Put it down: a click picks a bed again (Esc)', onclick: () => App.arm(null) }, 'Done'));
+    placePills();
+  }
+  /**
+   * The Planting and mixing pills stand in the part of the map that nothing covers: where a card floats over the map (the details
+   * panel below 1080 wide, the card below 1200, or over the whole map), they are centred in what is left to its left, so the card
+   * never lies over Done (Codex on #151: a click on Done landed on the card, the crop stayed carried and the next bed was planted).
+   * Use the opening panel's resting edge, so Done is reachable during the slide too.
+   */
+  function placePills() {
+    const view = $('mapView'), pills = [handPill, $('mixPill')].filter(p => p && !p.hidden);
+    if (!view || !pills.length) return;
+    const v = view.getBoundingClientRect();
+    let right = v.right;
+    const details = document.querySelector('.inspector'), card = document.querySelector('.lrf-card:not(.leaving)');
+    for (const el of [details, card]) {
+      if (!el || !el.getClientRects().length) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      let left = r.left;
+      if (el === card && el.offsetParent) left = el.offsetParent.getBoundingClientRect().left + el.offsetLeft;
+      if (el === details && style.position === 'fixed' && App.state.sel) left = document.documentElement.clientWidth - el.offsetWidth - (parseFloat(style.right) || 0);
+      if (r.width && r.height && left > v.left && left < right && r.bottom > v.top && r.top < v.bottom) right = left;
+    }
+    const free = right - v.left;
+    for (const p of pills) {
+      p.style.left = right < v.right ? `${Math.round(free / 2)}px` : '';
+      p.style.maxWidth = right < v.right ? `${Math.max(0, Math.round(free - 24))}px` : '';
+    }
+  }
+  let settle = 0;
+  const placeSoon = () => { placePills(); requestAnimationFrame(placePills); clearTimeout(settle); settle = setTimeout(placePills, 320); };   // the card slides in over --speed-move
   /** Turn the library's switch: 'mine', 'all', or 'wait' (To place). */
   function setScope(scope) {
     if (!['mine', 'all', 'wait'].includes(scope)) return;
@@ -113,6 +160,9 @@
     App.on('plan', renderLibrary);
     App.on('armed', renderLibrary);
     App.on('view', () => { if (App.state.armed) renderLibrary(); });
+    for (const kind of ['armed', 'view', 'mixing', 'plan']) App.on(kind, drawHand);
+    for (const kind of ['sel', 'mixing', 'view']) App.on(kind, placeSoon);
+    root.addEventListener('resize', placeSoon);
   }
 
   // ═════════════════════════════ inspector ═════════════════════════════
@@ -1048,7 +1098,9 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS, redraw: render, standBox, standSays, standWords: STAND_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS,
+    // The Map can switch between the details panel and the card without changing the selection.
+    redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
     failSays, sownText, rowPicker, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, renderTrayBatch, settleItems };
 })(window);
