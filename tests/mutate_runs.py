@@ -48,7 +48,7 @@ FAULTS = [
  (N, 'field dates and closed houses no longer stop a sowing', SU, "    const trouble = seasonTrouble(probe, res.p, res.r);\n", "    const trouble = null;\n"),
  (N, 'two sowings may take the same ground', SU, "      work = { ...work, plantings: [...work.plantings, p] };\n      probe = E.create(work, eng.lib, PROBE);", "      work = { ...work, plantings: [...work.plantings, p] };"),
  (N, 'the solver writes into the plan it is given', SU, "      work = { ...work, plantings: [...work.plantings, p] };\n      probe = E.create(work, eng.lib, PROBE);", "      work.plantings.push(p); work = { ...work };\n      probe = E.create(work, eng.lib, PROBE);"),
- (N, 'picking dates are not dated back', SU, "      date = E.addDays(target, -E.dayDiff(first.r.first, first.r.field));   // dated back", "      date = target;   // dated back"),
+ (N, 'picking dates are not dated back', SU, "const date = E.addDays(target, -E.dayDiff(first.r.first, first.r.field));", "const date = target;"),
  (N, 'a trial planting does not carry its spacing', SU, "{ ...got.p, run: { id: o.record.id, n, gap } }", "{ ...got.p, run: { id: o.record.id, n } }"),
  (N, 'what has no bed is not told the gardens that have room', SU, "...(say ? { room: roomElse(probe, o, target) } : {})", "...(say ? { room: [] } : {})"),
  (N, 'the beds named are not taken in their order', SU, "if (bedIds.length) bedIds.map(id => eng.bedOf(id)).forEach(take);", "if (bedIds.length) bedIds.slice().reverse().map(id => eng.bedOf(id)).forEach(take);"),
