@@ -61,7 +61,9 @@ FAULTS = [
  # ── Back to back (#148): the laying rule, held by succession_test.cjs ──
  (N, 'back to back plants a bed again a week after it clears', SU, "return through === Infinity ? null : E.addDays(through, 1);", "return through === Infinity ? null : E.addDays(through, 8);"),
  (N, 'back to back spreads the first plantings rounded down', SU, "Math.max(1, Math.ceil(hold.days / o.beds))", "Math.max(1, Math.floor(hold.days / o.beds))"),
- (N, 'back to back keeps the spacing it worked out in the record', SU, "return { run: { ...o.record }, every, even: !o.every,", "return { run: { ...o.record, every }, every, even: !o.every,"),
+ (N, 'back to back keeps the spacing it worked out in the record', SU, "return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every,", "return { run: { ...o.record, placedSlots: list.length, every }, every, even: !o.every,"),
+ (N, 'back to back does not keep the last number it laid in the record', SU, "return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every,", "return { run: { ...o.record }, every, even: !o.every,"),
+ (N, 'back to back keeps the plantings of its first bed alone as the last number', SU, "run: { ...o.record, placedSlots: list.length }, every,", "run: { ...o.record, placedSlots: laid.lanes[0].sowings.length }, every,"),
  (N, 'back to back first plantings are off the spacing', SU, "const target = E.addDays(o.from, k * gap);\n      if (target > end) break;", "const target = E.addDays(o.from, k * (gap + 1));\n      if (target > end) break;"),
  (N, 'a bed held by another crop stops instead of waiting', SU, "        date = E.addDays(h.through, 1);\n", "        stop = { why: says }; break;\n"),
  (N, 'a bed that waits does not say how long', SU, "waited && { days: E.dayDiff(date, q.next),", "waited && { days: 0,"),
