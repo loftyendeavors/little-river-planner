@@ -261,6 +261,8 @@
 
   "forecast": 61,
 
+  "hand": 23,
+
   "messages": 56,
 
   "n1": 71,
@@ -559,6 +561,10 @@
   "early-young-site": 51,
 
   "forecast-site": 61,
+
+  "hand-site": 23,
+
+  "hand-site @1080": 23,
 
   "harvest-site": 44,
 

@@ -97,6 +97,8 @@ for n in "$@"; do
     messages-site) python3 -I $T/messages_check.py $SITE $S/messages-site $ZIP 2>&1 | tally l3-messages-built-site ;;
     controls) python3 -I $T/controls_check.py $APP $S/controls 2>&1 | tally l3-controls ;;   # #91, L3 part 2: the plain controls
     controls-site) python3 -I $T/controls_check.py $SITE $S/controls-site $ZIP 2>&1 | tally l3-controls-built-site ;;
+    hand) python3 -I $T/hand_check.py $APP $S/hand 2>&1 | tally carried-crop ;;   # a crop carried from the library onto the Map: put down once planted, Shift keeps it, named on the map with Done
+    hand-site) python3 -I $T/hand_check.py $SITE $S/hand-site $ZIP 2>&1 | tally carried-crop-built-site ;;
     swap) python3 -I $T/swap_check.py $APP $S/swap 2>&1 | tally variety-swap ;;   # the variety swap: one variety put in the place of another, the sowing days kept
     swap-site) python3 -I $T/swap_check.py $SITE $S/swap-site $ZIP 2>&1 | tally variety-swap-built-site ;;
     tasks2) python3 -I $T/tasks2_check.py $APP $S/tasks2 2>&1 | tally tasks-part-2 ;;   # Tasks part 2: Upcoming weeks, Trays to fill, Mark all done, the bed flag, a tick ahead asked first, everything recorded taken back, a planting marked failed
