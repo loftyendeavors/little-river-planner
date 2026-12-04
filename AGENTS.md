@@ -25,6 +25,12 @@ Codex builds, pushes and merges while Claude's use is kept low. This section end
 - **The owner is never asked** to run a command, push, merge or approve anything on GitHub or Cloudflare. Auto-merge is on for this repository: turn it on for a pull request once its required review is in, and it merges when **All checks** is green.
 - **Worker changes** are deployed through Cloudflare only after their pull request has merged with its review answered.
 
+## Handoffs between chats
+
+Start implementation in a repository-backed Codex Cloud workspace or a checkout with authenticated Git push access. Verify the path to the feature branch before editing. If the current workspace depends on a desktop connection that is unavailable, open the repository-backed workspace for implementation.
+
+Push the scoped commit to its feature branch as soon as it is ready to share and before handing it to another chat or agent. Confirm the commit is reachable on GitHub and include the branch or pull request link and full SHA in the handoff. Keep private farm previews and data outside the repository.
+
 ## Zoom Out
 
 A read-only walk of a whole grower job on a running build. **Before its merge, for a change to a whole grower workflow** (above): that job, on that build. **For every other change, once for a batch of merged builds before the owner's review of them, or when the owner asks for a "Zoom out"** of a proposal, a build or a set of changes; a batch walk holds no single merge. **It is never run by the agent family that built the change**: Codex walks what Claude built, Claude walks what Codex built, and a batch built by both is split that way.
