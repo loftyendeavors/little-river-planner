@@ -80,6 +80,7 @@ weekly-overplanting
 merge
 join
 shape
+backup-save
 shared
 "
 # the script of a set and what it is given; F is the folder its copies are made in
@@ -116,6 +117,7 @@ script() {
     join) SCRIPT=$T/mutate_join.py; ARGS="$APP $REPO $F $T" ;;
     shape) SCRIPT=$T/mutate_shape.py; ARGS="$APP $F $T $PLAN $FARM/inventory.json $SCRATCH" ;;
     shared) SCRIPT=$T/mutate_shared.py; ARGS="$REPO $F $FONTS" ;;
+    backup-save) SCRIPT=$T/mutate_backup_save.py; ARGS="$APP $REPO $F $ZIP" ;;
     scale) SCRIPT=$T/mutate_scale.py; ARGS="$REPO $F" ;;
     loose) SCRIPT=$T/mutate_loose.py; ARGS="$APP $F $T" ;;
     f053) SCRIPT=$T/mutate_f053.py; ARGS="$APP $F $T" ;;
