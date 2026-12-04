@@ -1578,6 +1578,22 @@
     // Undo of a physical observation keeps its identity as void. A delayed upload cannot restore the debit.
     return commit(label, [{ kind: 'own', key: 'waterFeed', before: undoBook || before, after }], { unchecked: true });
   }
+  async function importControllerRead(payload) {
+    const W = root.LRFWaterFeed, plan = state.plan, before = plan?.lrfNext?.waterFeed || {};
+    if (!W || !plan) return { ok: false, why: 'The plan is not ready.' };
+    let out;
+    try { out = W.controllerRead(before, payload, state.engine); }
+    catch (error) { return { ok: false, why: error.message }; }
+    if (JSON.stringify(out.book) === JSON.stringify(before)) return { ok: true, unchanged: true, added: 0 };
+    if (out.added && !before.controllerSnapshotAt) {
+      const kept = await snapshot('Before the first controller run import', { plan, why: 'controller-runs' });
+      if (!kept) return { ok: false, why: 'The plan could not be snapshotted, so no controller runs were imported.' };
+      if (state.plan !== plan) return { ok: false, later: true, why: 'The plan changed while its snapshot was being kept.' };
+      out.book = { ...out.book, controllerSnapshotAt: kept.at || new Date().toISOString() };
+    }
+    const saved = saveWaterFeed(out.book, out.added ? 'Controller runs read' : 'Controller read checked');
+    return saved ? { ok: true, added: out.added } : { ok: false, why: 'The controller read could not be saved.' };
+  }
   // ───────────────────────── the nursery ─────────────────────────
   // The benches are a statement about the farm, like the list of assumptions: a change is never refused, it moves no
   // planting, and what it does to the room is said when it is made.
@@ -3017,7 +3033,7 @@
     revise: assume, impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (store ? store.backend : 'memory'),
     yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
     saveTrays, removeTrays, trayRecords, useBundled, keepMine, exportBackup, importBackup, retrySave: () => { if (elsewhere()) { refuse(elsewhere()); return null; } if (state.unreadable) { toast('The plan stored in this browser could not be opened. The choices are at the top of the page.'); return null; } const f = folderInfo(); if (f.needsPermission) return reconnectFolder(); if (f.error && f.connected) return saveToFolder(); return store && store.retry(); },
-    saveNow, chooseFolder, reconnectFolder, openFolderPlan, openMyFolder, downloadStored, useShown, overwriteFolder, leaveFolder, folder: folderInfo, saveToFolder, isSample, setOwn, saveWaterFeed, setGardenFloor, editNursery, setSupply, setLiveSow, traysToMonday: () => applyTrayStart(),
+    saveNow, chooseFolder, reconnectFolder, openFolderPlan, openMyFolder, downloadStored, useShown, overwriteFolder, leaveFolder, folder: folderInfo, saveToFolder, isSample, setOwn, saveWaterFeed, importControllerRead, setGardenFloor, editNursery, setSupply, setLiveSow, traysToMonday: () => applyTrayStart(),
     snapshot, snapshots, restoreSnapshot, deleteSnapshot, downloadSnapshot, contentKey, joined: () => state.joined || null, useMine, doneJoined: () => { state.joined = null; emit('joined'); }, windowState: () => (store ? store.readOnly : ''), useThisWindow, sync: () => sync, syncInfo, linkService: () => (sync && sync.linkService ? sync.linkService() : null), snapshotsKept: () => !!Snaps
   };
 })(window);

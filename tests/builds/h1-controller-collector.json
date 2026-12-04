@@ -1,0 +1,28 @@
+{
+  "build": "An inactive, read-only controller collector and a planner import path. No Worker is deployed and no controller login is configured.",
+  "changes": {
+    "did": "A stand-in collector keeps completed controller runs in its own store. The planner deduplicates and links unambiguous runs, snapshots before the first import, and lists odd runs for review.",
+    "steps": [
+      "Open Irrigation before any collector read and confirm it says No controller read.",
+      "Import the stand-in read twice: one provider event appears once, a matching typed run remains one watering, and the first import keeps one named snapshot.",
+      "Review an unknown or removed controller station under Needs attention, then confirm the page says Last read N days ago."
+    ]
+  },
+  "words": [],
+  "code": [
+    "app.js",
+    "merge.js",
+    "waterfeed.js",
+    "waterview.js"
+  ],
+  "added": [
+    "controller.js"
+  ],
+  "removed": [],
+  "page": [
+    "index.html"
+  ],
+  "screens": [
+    "water"
+  ]
+}

@@ -82,7 +82,8 @@
         kind === 'spread' && JSON.stringify(r.items) !== JSON.stringify(chosen.items) ||
         (kind === 'delivery' || kind === 'count') && (r.items[r.productId].lb !== chosen.items[chosen.productId].lb ||
           kind === 'delivery' && r.at.slice(0,16) !== chosen.at.slice(0,16))));
-      return { id, chosen, reports, unsettled, meterConflict, workConflict, rateConflict, scopeConflict, feedConflict, elapsed, planned, pending };
+      const odd = pending.find(r => r.controllerOdd)?.controllerOdd || '';
+      return { id, chosen, reports, unsettled, meterConflict, workConflict, rateConflict, scopeConflict, feedConflict, elapsed, planned, pending, odd };
     }).sort((a, b) => sortTime(a.chosen, b.chosen));
     if (kind === 'run') {
       const byStationTime = new Map();
@@ -182,7 +183,7 @@
       metered: null, estimated: null, unknown: 0, reviews: [] };
     for (const group of groups) {
       const r = group.chosen;
-      if (group.unsettled.length || group.overlap) total.reviews.push(group);
+      if (group.unsettled.length || group.overlap || group.odd) total.reviews.push(group);
       if (group.workConflict) {
         total.disputed++;
       } else if (r.status === 'Skipped') {
@@ -647,7 +648,83 @@
     const nearest=Math.round(packs);
     return {gross,short,bags:nearest>0 && Math.abs(packs-nearest)<=Number.EPSILON*packs*4 ? nearest : Math.ceil(packs)};
   }
-  const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
+  const minuteStamp = stamp => {
+    const time = Date.parse(stamp);
+    return Number.isFinite(time) ? new Date(Math.floor(time / 60000) * 60000).toISOString() : '';
+  };
+  const controllerLink = (controller, station, stamp) => JSON.stringify([String(controller || '').trim().toLowerCase(), Number(station), minuteStamp(stamp)]);
+  const providerReportId = run => 'controller:' + encodeURIComponent(String(run.controller)) + ':' + encodeURIComponent(String(run.providerId));
+  const sameController = (zone, remote) => [remote.controller, remote.controllerName].some(value => value && String(zone.controller || '').trim().toLowerCase() === String(value).trim().toLowerCase());
+  /** Bring one immutable collector read into the plan. Provider IDs prevent replay; controller/station/start-minute links one
+   * unambiguous controller report to a run the grower already typed. Flow and served beds are worked once, on import. */
+  function controllerRead(book, payload, eng, receivedAt = new Date().toISOString()) {
+    if (!payload || payload.version !== 1 || !Array.isArray(payload.zones) || !Array.isArray(payload.runs)) throw Error('The controller read is not a supported record.');
+    if (payload.lastRead != null && !Number.isFinite(Date.parse(payload.lastRead))) throw Error('The controller read time is invalid.');
+    const remoteZones = payload.zones.filter(z => z && z.controller && Number.isInteger(Number(z.station)) && Number(z.station) > 0);
+    const zones = values(book.zones), reports = { ...(book.reports || {}) }, controllerZones = { ...(book.controllerZones || {}) };
+    const mapZone = remote => zones.find(zone => zone.station === Number(remote.station) && sameController(zone, remote));
+    for (const remote of remoteZones) {
+      const key = JSON.stringify([String(remote.controller), Number(remote.station)]), matched = mapZone(remote);
+      controllerZones[key] = { controller: String(remote.controller), controllerName: String(remote.controllerName || ''), providerZoneId: String(remote.providerZoneId || ''), station: Number(remote.station), name: String(remote.name || ''), ...(matched ? { zoneId: matched.id, gardenId: matched.gardenId } : {}) };
+    }
+    const incoming = payload.runs.filter(run => run && run.providerId && run.controller && Number.isInteger(Number(run.station)) && Number.isFinite(Date.parse(run.startedAt)) && Number(run.durationMinutes) >= 0);
+    const linkCounts = new Map();
+    for (const remote of incoming) {
+      const link = remote.linkKey || controllerLink(remote.controller, remote.station, remote.startedAt);
+      linkCounts.set(link, (linkCounts.get(link) || 0) + 1);
+    }
+    const typed = groups(book, 'run').filter(group => group.reports.some(report => report.source !== 'Controller record'));
+    let added = 0;
+    for (const remote of incoming) {
+      const id = providerReportId(remote);
+      if (reports[id]) continue;
+      const mapped = mapZone(remote), startMinute = remote.startMinute || minuteStamp(remote.startedAt);
+      const linkKey = remote.linkKey || controllerLink(remote.controller, remote.station, remote.startedAt);
+      const plannerController = mapped?.controller || remote.controllerName || remote.controller;
+      const typedMatches = mapped ? typed.filter(group => group.pending.some(report => report.zoneId === mapped.id && controllerLink(report.controller || mapped.controller, report.station || mapped.station, report.at) === controllerLink(plannerController, mapped.station, remote.startedAt))) : [];
+      const ambiguous = (linkCounts.get(linkKey) || 0) > 1 || typedMatches.length > 1;
+      const job = !ambiguous && typedMatches.length === 1 ? typedMatches[0].id : id;
+      let controllerOdd = '';
+      if (!mapped) controllerOdd = 'No matched planner zone';
+      else if (ambiguous) controllerOdd = 'More than one run shares this controller station and start minute';
+      let flow = null, match = { beds: [...(mapped?.beds || [])], tapeId: null, tapeName: '', ratedGpm: null, flowGpm: null };
+      if (mapped && eng) {
+        const kit = gardenKit(book, mapped.gardenId), basis = flowBasis(kit);
+        if (basis) {
+          flow = storedFlow(zoneFlowOn(eng, mapped, kit.tape.gpm * basis.factor, new Date(remote.startedAt)), basis);
+          match = { beds: [...(mapped.beds || [])], tapeId: kit.tape.id, tapeName: kit.tape.name, ratedGpm: kit.tape.gpm, flowGpm: flow.gpm };
+        }
+      }
+      reports[id] = {
+        id, job, kind: 'run', gardenId: mapped?.gardenId || '', zoneId: mapped?.id || '', beds: [...(mapped?.beds || [])], label: mapped?.name || remote.zoneName || 'Unmatched controller run',
+        at: new Date(remote.startedAt).toISOString(), entered: receivedAt, status: remote.status === 'Interrupted' ? 'Interrupted' : 'Completed', elapsed: Number(remote.durationMinutes), planned: null,
+        meter: remote.meteredGallons != null && Number.isFinite(Number(remote.meteredGallons)) ? Number(remote.meteredGallons) : null, rate: mapped?.rate ?? null, source: 'Controller record',
+        controller: plannerController, providerController: String(remote.controller), controllerName: String(remote.controllerName || ''), station: Number(remote.station), providerId: String(remote.providerId), providerZoneId: String(remote.providerZoneId || ''),
+        startMinute, linkKey, receivedAt, startedText: String(remote.startedText || ''), timeZone: String(remote.timeZone || ''), offsetMinutes: Number(remote.offsetMinutes) || 0,
+        reportedWater: remote.reportedWater && Number.isFinite(Number(remote.reportedWater.value)) ? { value: Number(remote.reportedWater.value), unit: String(remote.reportedWater.unit || '') } : null,
+        match, ...(flow ? { flow } : {}), ...(controllerOdd ? { controllerOdd } : {})
+      };
+      added++;
+    }
+    // A station mapped in the plan but absent from the latest provider zone list is retained for review, never discarded.
+    for (const report of Object.values(reports)) {
+      if (report.source !== 'Controller record' || !report.zoneId || (report.controllerOdd && report.controllerOdd !== 'Controller station was removed')) continue;
+      const zone = book.zones?.[report.zoneId];
+      const present = zone?.controller && remoteZones.some(remote => Number(remote.station) === Number(zone.station) && sameController(zone, remote));
+      if (!present) reports[report.id] = { ...report, controllerOdd: 'Controller station was removed' };
+      else if (report.controllerOdd === 'Controller station was removed') { const next = { ...report }; delete next.controllerOdd; reports[report.id] = next; }
+    }
+    const controller = { version: 1, lastRead: payload.lastRead || null, from: payload.from || null, through: payload.through || null, runs: payload.runs.length, zones: payload.zones.length };
+    return { book: { ...book, reports, controllerZones, controller }, added };
+  }
+  function controllerStatus(book, now = new Date()) {
+    const stamp = book?.controller?.lastRead;
+    if (!stamp || !Number.isFinite(Date.parse(stamp))) return 'No controller read';
+    const days = Math.max(0, Math.floor((new Date(now).getTime() - Date.parse(stamp)) / 86400000));
+    return 'Last read ' + days + ' days ago';
+  }
+
+  const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runSummary, sameRunEvidence, controllerRead, controllerStatus, controllerLink, providerReportId, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;

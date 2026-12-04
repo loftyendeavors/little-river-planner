@@ -775,6 +775,13 @@
         button('Take back this run',()=>sheet('Take back '+g.chosen.label+'?',[note(gardenName(g.chosen.gardenId)+' · '+when(g.chosen.at))],'Take back',()=>takeBack(g)),'wf-overlap-remove')))],'Done');
       return;
     }
+    if (group.odd) {
+      const r=group.chosen;
+      sheet('Review controller run',[note(group.odd+'.'),note((r.controllerName || r.controller)+' · station '+r.station+' · '+when(r.at)+' · '+duration(r.elapsed)),
+        r.zoneId?note('Matched planner zone · '+r.label):note('This run is retained without a planner zone; its figures are not silently assigned.'),
+        button('Take back this run',()=>sheet('Take back controller run?',[note('Remove this controller run from totals. Its report stays in the plan.')],'Take back',()=>takeBack(group)),'wf-overlap-remove')],'Done');
+      return;
+    }
     const describe=r=>supply ? amounts(r.items)+(r.bagLb?' · '+num(r.bags)+' bags × '+num(r.bagLb,3)+' lb + '+num(r.loose,3)+' lb loose':'')+(r.reference?' · '+r.reference:'') : isRun ? [r.status, quantity(r.elapsed,'min')+' elapsed', (r.planned==null?'Planned time unknown':quantity(r.planned,'min')+' planned'),
       (r.meter==null?'Meter reading unknown':quantity(r.meter,'gal')+' metered'),
       r.rate==null?'No rated flow':num(r.rate,3)+' gal/min rated',r.beds?.length?'Beds '+bedNames(r.beds):'Served beds unknown',r.source,stationText(r),r.reference,r.feed?deliveryLine(W.feedDelivery({chosen:r,reports:[r]})):'Injector use unspecified'].filter(Boolean).join(' · ') :
@@ -804,7 +811,7 @@
       run && W.feedDelivery(group)?note(deliveryLine(W.feedDelivery(group))):null,
       run || kind==='refill' ? note(r.beds?.length?'Served beds '+bedNames(r.beds):'Served beds unknown') : null,
       run && !group.workConflict && r.status!=='Skipped'?button('Attach Hunter meter reading',()=>attachMeter(group),'wf-hunter-meter'):null,
-      line(group.reports.length>1 || group.overlap?button('Review reports',()=>reconcile(group,kind),'wf-review'):null,button('Take back entry',()=>sheet('Take back '+r.label+'?',[note('Remove this physical job from totals. Its reports stay in the plan.')],'Take back',()=>takeBack(group)),'wf-take-back')));
+      line(group.reports.length>1 || group.overlap || group.odd?button('Review reports',()=>reconcile(group,kind),'wf-review'):null,button('Take back entry',()=>sheet('Take back '+r.label+'?',[note('Remove this physical job from totals. Its reports stay in the plan.')],'Take back',()=>takeBack(group)),'wf-take-back')));
   }
   function labKey(row) {
     return JSON.stringify([row.kind,row.date,row.source,row.method,row.analyte,row.value,row.unit,[...(row.beds || [])].sort()]);
@@ -1457,7 +1464,8 @@
     const timeLens=isWater?switcher('Irrigation period',['Today','Last 7 days','Season'],period,x=>{period=x;}):
       switcher('Fertility view',['Now','Season','Soil tests'],fertilityView,x=>{fertilityView=x;});
     const title=h('header.wf-dashboard-head',h('div',h('div.wf-title',h('h2',lens),navigation),
-      note(UI.dayLong(new Date())+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due')))),timeLens);
+      note(UI.dayLong(new Date())+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due'))),
+      isWater?h('p.wf-note',{dataset:{hook:'wf-controller-read'}},W.controllerStatus(b)):null),timeLens);
     const backToTasks=document.body.classList.contains('phone')?button('Back to Tasks',()=>App.setView('sow')):null;
     if(backToTasks) backToTasks.dataset.hook='wf-return-tasks';
     const tools=line(backToTasks,filter.el,isWater?[nativeLink(),button('Tape, regulators and injectors',equipmentLists,'wf-kit')]:[button('Products and recipes',library,'wf-products'),button('Tape, regulators and injectors',equipmentLists,'wf-kit'),button('Fertilizer supplies',openSupplies,'wf-open-supplies')]);
@@ -1518,6 +1526,6 @@
     }
     host.replaceChildren(...content.filter(Boolean));
   }
-  function init() { App.on('view',()=>{close();render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); }
+  function init() { App.on('view',()=>{close();if(App.state.view==='water') root.LRFController?.daily();render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); }
   root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,on,tick};
 })(window);
