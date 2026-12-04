@@ -19,6 +19,7 @@ for n in "$@"; do
     sowing) python3 -I $T/sowing_view_check.py $APP $S/sow 2>&1 | tally sowing ;;
     trays) python3 -I $T/trays_check.py $APP $S/trays 2>&1 | tally trays ;;
     step1) python3 -I $T/step1_check.py $APP $W/backup $ZIP $S/step1 2>&1 | tally step1 ;;
+    backup-save) python3 -I $T/backup_save_check.py $APP $ZIP 2>&1 | tally backup-save ;;
     folder) python3 -I $T/folder_check.py $APP $S/folder 2>&1 | tally folder ;;
     step2a) python3 -I $T/step2a_check.py $APP $S/step2a 2>&1 | tally step2a ;;
     f018) python3 -I $T/fixes_018_check.py $APP $S/f018 2>&1 | tally fixes-0.18 ;;

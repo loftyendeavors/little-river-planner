@@ -265,14 +265,16 @@
       const text = await unpack(new Uint8Array(await res.arrayBuffer()), meta.enc);
       let photos = { image: null, thumbs: null, etags: {} };
       try { photos = await fetchPhotos(st.files); } catch (error) { st.photoNote = error.message; }
-      const ok = await host.open(text, { image: photos.image, thumbs: photos.thumbs, why: why || 'Before opening the plan from the cloud', from: 'the cloud' });
-      if (!ok) return false;
-      keep({ base: etag, key: host.key(), savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, extrasKey: await host.extrasKey() });
+      const opened = await host.open(text, { image: photos.image, thumbs: photos.thumbs, why: why || 'Before opening the plan from the cloud', from: 'the cloud' });
+      if (!opened) return false;
+      // The cloud has the plan that opened, even if an edit was made in this browser while its photos were being stored.
+      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, extrasKey: await host.extrasKey() });
       const now = stored();
       keep(words(now, now && now.ok)); noted = true; behind = false;
-      st.cloud = { ...(st.cloud || {}), etag, meta }; st.first = false; st.snoozed = null; st.loads = host.loads(); st.joinNote = '';
-      await keepPlan(etag, text, host.key());
+      st.cloud = { ...(st.cloud || {}), etag, meta }; st.first = false; st.snoozed = null; st.loads = opened.loads; st.joinNote = '';
+      await keepPlan(etag, text, opened.key);
       set('in-step');
+      if (host.key() !== opened.key) schedule('change', timing.push);
       return true;
     }
 

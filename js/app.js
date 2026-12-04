@@ -2214,7 +2214,20 @@
       showMapImage(bytes, info.mime); emit('plan');
     } catch (_) { /* the plan is still usable without its photo */ }
   }
-  async function importBackup(file, extra = {}) {
+  let backupBusy = null, backupApplying = false;
+  async function loadBackup(file, extra = {}) {
+    // Whole backups share the same photo and record storage. Apply them in order while ordinary edits can still be made.
+    while (backupBusy) await backupBusy;
+    let done;
+    backupBusy = new Promise(resolve => { done = resolve; });
+    try { return await applyBackup(file, extra); }
+    finally {
+      backupApplying = false; backupBusy = null; done();
+      if (statusNow) showStatus(statusNow);
+    }
+  }
+  const importBackup = async (file, extra) => !!(await loadBackup(file, extra));
+  async function applyBackup(file, extra) {
     while (joinBusy) await joinBusy;   // another device's changes are being taken in: a whole plan is loaded after that, never across it
     if (elsewhere()) return refuse(elsewhere());   // a whole plan is never loaded in a window that only shows the plan: nothing is kept, replaced or saved
     let parsed;
@@ -2263,7 +2276,9 @@
     core.lrfNext = extra.fresh ? { attic: cloud ? 'cloud' : 'session', source: 'new', startedAt: new Date().toISOString() }   // a plan started here from nothing (startPlan): it came from no file
       : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...carried.keep, ...ownKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
     core = tidy(core);
-    planLoads++;
+    const opened = { key: contentKey(core), loads: ++planLoads };
+    backupApplying = cloud;
+    if (backupApplying) showStatus({ backend: store.backend, state: 'saving' });
     state.plan = core; state.attic = attic; state.extras = emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
     if (!keepMap) showMapImage(parsed.image && parsed.image.bytes, parsed.image && parsed.image.mime);
     rebuild(); state.date = defaultDate(); root.LRFMap.fit(true);
@@ -2274,28 +2289,35 @@
       if (!extra.thumbs) return;
       try { const kept = JSON.parse(extra.thumbs); state.keptThumbs = kept; Thumbs.set(kept); Thumbs.index(state.plan); emit('plan'); if (store.backend !== 'memory') await store.saveBlob('thumbs', extra.thumbs); } catch (_) { /* the plan is open without its small photos */ }
     };
-    if (!cloud) { store.save(core); await importPhotos(parsed, 'memory'); await ownThumbs(); rebuildThumbs(); if (sync) sync.touch(); return true; }
+    if (!cloud) { store.save(core); await importPhotos(parsed, 'memory'); await ownThumbs(); rebuildThumbs(); if (sync) sync.touch(); return opened; }
     const where = store.backend;
     try { await store.clearBlob('attic-new'); } catch (_) { /* nothing was kept */ }
     // The plan itself is saved first; the bulky extras follow and may fail without harming it.
-    try { await store.saveNow(core); } catch (error) { toast('The plan is open but could not be saved here yet. Use the save indicator to retry.'); return true; }
+    try { await store.saveNow(state.plan); } catch (error) { toast('The plan is open but could not be saved here yet. Use the save indicator to retry.'); return opened; }
+    const imported = {};
     try {
       await store.saveBlob('attic', JSON.stringify(attic), (i, n) => showStatus({ backend: where, state: 'saving', label: `Storing records ${i}/${n}` }));
       if (parsed.image) {
         await store.saveBlob('mapimage', toBase64(parsed.image.bytes), (i, n) => showStatus({ backend: where, state: 'saving', label: `Storing map photo ${i}/${n}` }));
-        core.lrfNext.mapImage = { mime: parsed.image.mime, sha256: parsed.image.sha256 };
+        imported.mapImage = { mime: parsed.image.mime, sha256: parsed.image.sha256 };
       }
     } catch (error) {
-      core.lrfNext.attic = 'session';
+      imported.attic = 'session';
       toast('The plan is saved, but the extra backup records could not be stored here. Keep the backup file.');
     }
     await importPhotos(parsed, where);
     await ownThumbs();
-    store.save(core);
+    // Only carry over the import's storage notes. Plantings and other edits may have been saved while the photos were read.
+    if (imported.mapImage && state.plan.lrfNext.mapImage !== core.lrfNext.mapImage) delete imported.mapImage;
+    if (Object.keys(imported).length) {
+      state.plan = { ...state.plan, lrfNext: { ...state.plan.lrfNext, ...imported } };
+      rebuild();
+    }
+    store.save(state.plan);
     folderSoon();
     if (sync) sync.touch();
     rebuildThumbs();
-    return true;
+    return opened;
   }
 
   /** Files dropped on the page, sorted by what they are: pictures and photo files join the open plan; a plan or a backup replaces it, after asking. */
@@ -2762,7 +2784,7 @@
       key: () => contentKey(),
       payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
       extrasKey, extras: () => photoFiles(), photos: takePhotos,
-      open: (text, o = {}) => importBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, image: o.image, thumbs: o.thumbs }),
+      open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, image: o.image, thumbs: o.thumbs }),
       loads: () => planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message)
     });
     sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
@@ -2780,6 +2802,7 @@
     const el = document.getElementById('saveState');
     if (!el) return;
     statusNow = info;
+    if (backupApplying && info.state === 'saved') info = { ...info, state: 'saving' };
     // A window that only shows the plan says so here whatever was last reported: nothing is saved from it.
     if (elsewhere()) { sayStatus(el, 'Not saving in this window', 'error', elsewhere(), '', false); return; }
     const f = folderInfo(), where = info.backend === 'cloud' ? 'Saved' : info.backend === 'device' ? 'Saved on this device' : 'Not saved';

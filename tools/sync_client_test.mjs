@@ -39,7 +39,7 @@ function browser(w, name, plan, Impl = Sync) {
     extrasKey: async () => fnv(JSON.stringify([b.map ? Array.from(b.map.bytes) : null, b.thumbs])),
     extras: async () => ({ map: b.map, thumbs: b.thumbs }),
     photos: async ({ image, thumbs }) => { b.gotPhotos.push({ image: !!image, thumbs: !!thumbs }); if (image) b.map = { bytes: image.bytes, mime: image.mime }; if (thumbs) b.thumbs = thumbs; },
-    open: async (text, o) => { b.opened.push(o); if (!b.openOk) return false; b.plan = JSON.parse(text); b.loads++; if (o.image) b.map = { bytes: o.image.bytes, mime: o.image.mime }; if (o.thumbs) b.thumbs = o.thumbs; return true; },
+    open: async (text, o) => { b.opened.push(o); if (!b.openOk) return false; b.plan = JSON.parse(text); b.loads++; if (o.image) b.map = { bytes: o.image.bytes, mime: o.image.mime }; if (o.thumbs) b.thumbs = o.thumbs; return { key: host.key(), loads: b.loads }; },
     loads: () => b.loads, device: () => 'd-' + name, say: m => b.said.push(m)
   };
   const env = { supported: true, fetch: (...args) => w.fetch(...args), storage: { get: () => b.saved, set: v => { b.saved = v; } }, setTimeout: (fn, ms) => { const t = { fn, ms }; b.timers.push(t); return t; }, clearTimeout: t => { b.timers = b.timers.filter(x => x !== t); } };
@@ -108,6 +108,24 @@ check('a browser with no plan connects and opens the cloud\'s', info.status === 
 let puts = w.calls.filter(c => c === 'PUT /plan').length;
 info = await b.sync.run('poll'); await a.sync.run('poll');
 check('in step: a look at the cloud sends nothing', info.status === 'in-step' && w.calls.filter(c => c === 'PUT /plan').length === puts);
+
+// An edit accepted while the received plan's photos are still being opened belongs to the next send.
+{
+  const worldOfPull = world(), sender = browser(worldOfPull, 'out', planOf(5, 'out'));
+  await sender.sync.connect(URL_, KEY);
+  const receiver = keeping(browser(worldOfPull, 'in')), open = receiver.host.open;
+  receiver.host.open = async (...args) => {
+    const opened = await open(...args);
+    receiver.plan = { ...receiver.plan, plantings: [...receiver.plan.plantings, { id: 'added-during-open' }] };
+    return opened;
+  };
+  await receiver.sync.connect(URL_, KEY);
+  check('a cloud open keeps the received plan and key as its sync base', receiver.keptRec?.key === sender.host.key()
+    && !receiver.keptRec.text.includes('added-during-open') && JSON.parse(receiver.saved).key === sender.host.key());
+  await receiver.tick();
+  check('an edit made during a cloud open is sent as an ordinary change', (await worldOfPull.text('plan')).includes('added-during-open')
+    && ![...worldOfPull.store.keys()].some(k => k.startsWith('snap/auto-')));
+}
 
 // ── a change travels ──
 info = await a.change('a-new-1');
