@@ -6,9 +6,10 @@
 (function (root) {
   'use strict';
   root.LRFBuilt = {
-    label: "0.116",
+    label: "0.117",
     builds: [
-      {"label":"0.116","on":"2026-12-04","did":"Grower account backups can be downloaded and reopened from the planner, including saved photos and sowing records.","steps":["In the grower beta, save the first field to see its beds on Map, or sign in again to reopen the farm.","Use Backup to download the plan. Open the file or drop it into the grower planner to restore it after confirmation."]},
+      {"label":"0.117","on":"2026-12-04","did":"Grower account backups can be downloaded and reopened from the planner, including saved photos and sowing records.","steps":["In the grower beta, save the first field to see its beds on Map, or sign in again to reopen the farm.","Use Backup to download the plan. Open the file or drop it into the grower planner to restore it after confirmation."]},
+      {"label":"0.116","on":"2026-12-04","did":"Edits made while a backup is loading stay saved.","steps":["Load a backup with photos and add a planting while the photos are still loading.","Wait for Saved and reopen the planner. The planting is still there."]},
       {"label":"0.115","on":"2026-12-04","did":"New Weekly amount successions use Weekly overplanting from Yield and price.","steps":["In Assumptions, open Yield and price and set Weekly overplanting to 10%.","Start a Weekly amount succession for 100 heads a week. The target is 110 heads a week.","Save it, set Weekly overplanting to 20%, and start another succession. The new target is 120 heads a week. Reopen the saved succession to see its original target."]},
       {"label":"0.114","on":"2026-12-04","did":"Successions marks sowings past by today’s date and checks for a harvest before suggesting a later end date.","steps":["Draft a succession for next season. Its future sowing dates do not say past.","Plan a Back to back succession into fall. If frost leaves nothing to pick on the next date, the notice explains why."]},
       {"label":"0.113","on":"2026-12-04","did":"Add one planting from a bed on the Map. Start with the full bed and the Map date.","steps":["Pick a soil bed on the Map and click Add planting. Choose a crop or variety and check the estimated harvest.","If the full bed is booked, choose the offered full-bed date or explicitly choose the free part of the bed.","Click Add planting. One planting appears in the bed, with Undo on its card."]},
