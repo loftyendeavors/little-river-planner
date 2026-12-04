@@ -22,7 +22,8 @@
   // an answer that asks for a decision (more than one button) stands on the card at least as long as the page's toast would hold it
   const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);
   const NARROW = root.matchMedia('(max-width: 700px)');
-  const DOCKED = root.matchMedia('(min-width: 1200px)');   // the style sheet's docked card (css/app.css, "The card, part 1")
+  const DOCKED = root.matchMedia('(min-width: 1200px)');   // the style sheet's docked card, on the Timeline only (css/app.css, "The card, part 1")
+  const docked = () => DOCKED.matches && App.state.view === 'timeline';   // on the Map the card floats over a map that never changes size
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   let on = false;
@@ -497,11 +498,11 @@
         canFail ? ['fail', 'Mark as failed…', () => markFailed(p, anchor)] : null,
         ['remove', 'Remove anyway', () => App.removePlantings([p.id]), null, 'bad']].filter(Boolean) }, anchor);
   }
-  /** The open row's planting, for the Delete key (js/main.js): only through that row's Remove as it stands drawn on the screen, so
-   *  a key pressed on another view, or in a window that cannot change the plan, removes nothing (Codex on #152). */
+  /** The open row's planting, for the Delete key (js/main.js): only through that row's active Remove, so
+   *  a key pressed during the card's exit or in a view or window without Remove leaves the plan alone. */
   function removeOpenRow() {
     const id = openRow(), p = id && eng().planting(id);
-    const btn = p && [...document.querySelectorAll('.bed-planting-remove')].find(b => b.dataset.planting === p.id && b.getClientRects().length > 0 && !b.closest('[hidden]'));
+    const btn = p && [...document.querySelectorAll('.bed-planting-remove')].find(b => b.dataset.planting === p.id && b.getClientRects().length > 0 && !b.closest('[hidden], [inert]'));
     if (!btn) return false;
     removeRow(p, btn);
     return true;
@@ -841,11 +842,16 @@
     const stage = card.parentElement, view = document.getElementById(App.state.view === 'map' ? 'mapView' : 'timelineView');
     const tools = view && view.querySelector(App.state.view === 'map' ? '.map-tools' : '.tl-tools');
     if (!stage || !view) return;
-    if (DOCKED.matches) { card.style.top = ''; card.style.maxHeight = ''; return; }   // docked beside the view: the style sheet places it
+    if (docked()) { card.style.top = ''; card.style.maxHeight = ''; return; }   // docked beside the Timeline: the style sheet places it
+    // floating: under the view's tools (on the Map, under "Colour by" too), and on the Map above its key, so nothing of either is under it
     const s = stage.getBoundingClientRect(), v = view.getBoundingClientRect(), t = tools ? tools.getBoundingClientRect() : v;
-    const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);
+    const lens = App.state.view === 'map' ? view.querySelector('.map-lens') : null, l = lens ? lens.getBoundingClientRect() : null;
+    // what stands at the map's foot: its key, or while the layout is edited the bar with Done (the key is hidden then)
+    const feet = App.state.view === 'map' ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height) : [];
+    const top = Math.round(Math.max(v.top, t.bottom, l && l.height ? l.bottom : 0) - s.top + 8);
+    const foot = feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
     card.style.top = top + 'px';
-    card.style.maxHeight = Math.max(160, Math.round(v.bottom - s.top - top - 12)) + 'px';
+    card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
   }
   /** What the card is made of for what it holds: null where there is nothing to show (an opening or a waiting planting gone). */
   function partsOf(what) {
@@ -861,20 +867,20 @@
     const standingNow = sync(), Edit = root.LRFMapEdit, layout = standingNow && Edit && Edit.on();
     const what = !standingNow ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
     homeLayout(what && what.kind);
-    if (layout) { if (!what) { if (card) { card.remove(); card = null; } shown = ''; closePops(); return; } }
+    if (layout) { if (!what) { if (card) { leave(card); card = null; } shown = ''; closePops(); return; } }
     if (what && what.kind === 'layout') {
       // Edit layout's own panel, moved into the card once and left there while it changes, so the box being typed in keeps the keyboard
       const stage = document.querySelector('.stage'), panel = layoutPanel();
-      if (!card) { card = watchActs(h('aside.card.float.lrf-card', { role: 'dialog', 'aria-label': 'Details', dataset: { hook: 'card' } })); stage.append(card); }
+      if (!card) card = freshCard(stage);
       card.dataset.kind = 'layout';
       if (card.firstChild !== panel || card.childNodes.length !== 1) { clear(card); card.append(panel); }
       place(); shown = 'layout';
       return;
     }
     const parts = what ? partsOf(what) : null;
-    if (!parts) { if (card) { card.remove(); card = null; } shown = ''; closePops(); return; }
+    if (!parts) { if (card) { leave(card); card = null; } shown = ''; closePops(); return; }
     const stage = document.querySelector('.stage');
-    if (!card) { card = watchActs(h('aside.card.float.lrf-card', { role: 'dialog', 'aria-label': 'Details', dataset: { hook: 'card' } })); stage.append(card); }
+    if (!card) card = freshCard(stage);
     const controls = () => [...card.querySelectorAll('button, input, select')];
     const keep = card.scrollTop, focus = document.activeElement && card.contains(document.activeElement) ? controls().indexOf(document.activeElement) : -1;
     const restore = keepBedFocus(card);
@@ -882,11 +888,11 @@
     card.dataset.kind = what.kind;
     add(card, parts);
     place();
-    // docked, the map is narrower by the card's width: a space just picked, a bench or a tower as much as a bed, is moved clear of it
-    // as the card first comes or turns to it, and as the Map is come back to with the card open (Codex on #85); a bed picked on the
-    // map asks the same itself (openBedFromMap)
+    // over the map, a space just picked, a bench or a tower as much as a bed, is moved clear of the card as the card first comes or
+    // turns to it, and as the Map is come back to with the card open (Codex on #85); a bed picked on the map asks the same itself
+    // (openBedFromMap). The map moves only when the card would hide the space (js/map.js, reveal)
     const key = App.state.view + ' ' + keyOf(App.state.sel);
-    if (DOCKED.matches && key !== shown) revealPicked();
+    if (key !== shown) revealPicked();
     card.scrollTop = key === shown ? keep : 0;   // another pick opens at its head
     shown = key;
     fillSaid();
@@ -894,14 +900,48 @@
     else if (focus >= 0) { const again = controls()[focus]; if (again) again.focus({ preventScroll: true }); }   // the box that was in use keeps the keyboard
   }
   /** The space picked, or the space of the planting picked, moved clear of the card in the next frame, once however often it is
-   *  asked in this one: docked by a wider window, a pick the docked card comes for, a bed opened from the map (Codex on #85). */
+   *  asked in this one: a window made larger or smaller, a pick the card comes for, a bed opened from the map (Codex on #85). */
   function revealPicked() {
     if (revealing) return;
     revealing = requestAnimationFrame(() => {
       revealing = 0;
       const sel = App.state.sel, p = sel && sel.type === 'planting' ? eng().planting(sel.id) : null, id = sel && sel.type === 'bed' ? sel.id : p && p.bedId;
-      if (id && card && App.state.view === 'map') root.LRFMap.revealBed(id, card.getBoundingClientRect());
+      if (id && card && App.state.view === 'map') root.LRFMap.revealBed(id, p && p.id);
     });
+  }
+
+  /** The card, made when something is picked. One still on its way out is taken back instead, so a pick made while the last one
+   *  leaves never puts two cards in the page. */
+  // the card grown where it stands (a section opened, a bed's row opened, the window's height): a pick it now covers is moved clear,
+  // as a new pick is (Codex on #146, 6f8c670: a space left below a short card was covered once the card grew)
+  // The first report of a new card's size is not a change: the pick it comes for is kept clear when it comes, so only a later change asks again.
+  const sizes = new WeakMap();
+  const grown = root.ResizeObserver ? new ResizeObserver(list => {
+    for (const x of list) {
+      const was = sizes.get(x.target), now = Math.round(x.contentRect.height); sizes.set(x.target, now);
+      if (was !== undefined && Math.abs(now - was) > 1 && x.target === card && !card.classList.contains('leaving') && !docked()) revealPicked();
+    }
+  }) : null;
+  function freshCard(stage) {
+    const old = stage.querySelector(':scope > .lrf-card.leaving');
+    if (old) {
+      clearTimeout(old.lrfGone); old.removeEventListener('animationend', old.lrfEnd);
+      old.classList.remove('leaving'); old.inert = false; old.dataset.hook = 'card';
+      return old;
+    }
+    const made = watchActs(h('aside.card.float.lrf-card', { role: 'dialog', 'aria-label': 'Details', dataset: { hook: 'card' } }));
+    stage.append(made);
+    if (grown) grown.observe(made);
+    return made;
+  }
+  /** The card goes as it came: the same short slide, then out of the page. On its way it is inert and has no hook, so no press,
+   *  key or check reaches it. With reduced motion it goes at once. */
+  function leave(el) {
+    if (root.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.remove(); return; }
+    el.inert = true; el.classList.add('leaving'); delete el.dataset.hook;
+    el.lrfEnd = e => { if (e.target === el) el.remove(); };
+    el.addEventListener('animationend', el.lrfEnd);
+    el.lrfGone = setTimeout(() => el.remove(), 400);   // a page in the background runs no animation: it goes all the same
   }
 
   // ── the menu: the card's "⋯", and a right-click on a bed or a planting ──
@@ -1120,15 +1160,17 @@
     document.addEventListener('pointerdown', () => { if (hint || hintBar) hideHint(); });
     document.addEventListener('wheel', () => { if (hint || hintBar) hideHint(); }, { passive: true });
     NARROW.addEventListener('change', () => { draw(); root.LRFPanels.redraw(); });
-    // docked or floating: placed again, not drawn again, so a box being typed in keeps what is typed (Codex on #85); the view makes room
-    // or takes it back, and docked, a space it would hide is moved clear (Codex on #85)
-    DOCKED.addEventListener('change', () => { place(); if (DOCKED.matches) revealPicked(); });
+    // docked or floating: placed again, not drawn again, so a box being typed in keeps what is typed (Codex on #85); the Timeline makes
+    // room or takes it back, and on the Map a space the card would hide is moved clear (Codex on #85)
+    DOCKED.addEventListener('change', () => { place(); revealPicked(); });
+    // the map's key opened or closed ("+3", "Less") changes how far down the card may reach: placed again, so the key stays clear (GPT Zoom Out on #146)
+    if (root.ResizeObserver) { const feet = new ResizeObserver(() => { if (card && App.state.view === 'map') place(); }); for (const id of ['mapBar', 'lePill']) { const el = document.getElementById(id); if (el) feet.observe(el); } }
     root.addEventListener('resize', () => { if (card) place(); closePops(); });
     // Edit layout opened, changed and closed: it asks the card to draw again itself (LRFCard.layout, from js/mapedit.js)
     draw();
   }
 
-  root.LRFCard = { init, tick, on: () => on, docked: () => !!card && DOCKED.matches, turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
+  root.LRFCard = { init, tick, on: () => on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
     walk, walking: () => walking, ringed, keyFigure, layout: layoutChanged };
   init();
 })(window);

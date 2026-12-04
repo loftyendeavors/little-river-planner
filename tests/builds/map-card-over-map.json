@@ -1,0 +1,17 @@
+{
+ "build": "The card over a full-width Map, and a map held to the farm (his word, Dec 2 and Dec 3). With \"Try the card\" on, the card on the Map floats over the map, which runs the whole width under it and never changes size: under the map's tools and Colour by, above its key, with a floating thing's shadow. It comes and goes with the same short slide at every width; on its way out it is inert and has no hook, and a pick made then takes it back, so there is never a second card. On the Timeline it stays docked as before. For everyone, tick on or off: a space picked is left exactly where it is when it is in plain view, and otherwise moved the least distance that clears the card, the tools and the key, eased, the zoom never changed; a space wholly out of sight is brought to the middle of the clear part; when nothing is picked the map glides back to where the pick found it unless it was moved by hand since. In place of the jump that centred a picked space near the map's edge. The view is held to the farm: where the photo is larger than the map it covers it, where it is smaller it stays wholly on the map, never zoomed out past the whole photo; a drag past the edge gives a little and springs back. The photo lies on the planner's plain paper as a sheet with a soft shadow, in place of the dotted ground. Look and movement only: nothing stored, no figure moves.",
+ "changes": {
+  "did": "Picking a bed no longer throws the map around: it moves only when the card would hide the bed, just far enough, and glides back when the card closes. The farm photo lies on the page as a sheet and the map can no longer be dragged off it.",
+  "steps": [
+   "Tick Try the card under the Map's ?, then click a bed in the middle of the map: the card slides in over the map and the map does not move at all.",
+   "Click a bed at the map's right edge: the map slides just far enough that the bed sits beside the card. Close the card: it slides out and the map glides back.",
+   "Drag the map hard past the edge of the photo and let go: it gives a little and springs back, so the photo always fills the map."
+  ]
+ },
+ "words": ["find.js"],
+ "code": ["card.js", "map.js"],
+ "added": [],
+ "removed": [],
+ "page": ["css/app.css", "index.html"],
+ "screens": ["map"]
+}

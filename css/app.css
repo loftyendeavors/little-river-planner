@@ -168,8 +168,16 @@ body.armed .lib-foot { background: var(--flag-soft); }
 
 /* ── map ── */
 .view-map { background: var(--paper); overflow: hidden; }
-#map { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; background:
+#map { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; background:
   radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 0) 0 0 / 22px 22px; }
+/* with the farm photo, the map is the planner's plain paper and the photo lies on it as a sheet: a crisp edge with a soft shadow
+   under it (his word, Dec 3, over a blurred edge and a tone matched to the photo). Where the photo is larger than the map it covers
+   it edge to edge, and only a wide screen, the map zoomed all the way out or a drag past the edge shows the paper (js/map.js, bounded) */
+#map.on-photo { background: transparent; }
+#map { position: relative; }
+/* the sheet: a box under the map, placed in screen pixels by js/map.js (applyView), so its shadow keeps its size at any zoom and is
+   not drawn again on every frame of a pan, as a filter inside the map's own drawing would be (the reviewer of #146) */
+.map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); box-shadow: 0 2px 4px rgba(19, 36, 28, 0.16), 0 12px 32px rgba(19, 36, 28, 0.22); transform-origin: 0 0; pointer-events: none; will-change: transform; }
 #map.panning, #map.pan-ready, #map.pan-ready * { cursor: grabbing; }
 body.armed #map, body.armed #map * { cursor: crosshair; }
 /* a plate under each garden lifts its beds off the photo, which keeps its own colour: the beds' colours are read against
@@ -3168,9 +3176,11 @@ body.phone .top { padding-block: var(--space-4); }   /* the header stays one sho
 
 /* ───────────────────────────── The card, part 1 (DESIGN.md, rule 2), behind "Try the card" ─────────────────────────────
    Only while the tick is on (body[data-card="on"], set by js/card.js): the side panel leaves the Map and the Timeline, and a
-   bed or a planting picked opens one card. On a screen 1200 wide or more it is docked at the right, the same on Map and
-   Timeline, as tall as what it holds and never taller than the view, and the view makes room for it; narrower, it floats
-   under the view's tools.
+   bed or a planting picked opens one card. On the Map it floats over the map, which runs the whole width under it and never
+   changes size: under the map's tools, above its key, as tall as what it holds (his word, Dec 2: the card stays if the map shows
+   behind it). On the Timeline, on a screen 1200 wide or more, it is docked at the right and the rows make room for it, since a
+   row's late season cannot be panned to the way a map can; narrower, it floats under the Timeline's tools. It comes and goes
+   with the same short slide at every width.
    Off, none of this applies. */
 body[data-card="on"] .inspector { display: none; }
 body[data-card="on"] .work { grid-template-columns: 268px minmax(0, 1fr); }
@@ -3182,15 +3192,20 @@ body[data-card="on"] .stage { position: relative; }
 /* docked from 1200 wide (below it the view would be left too narrow: the card floats as on a phone): the view's tools, key,
    header and date bar end at the card's left edge; its head and foot stay while the middle scrolls */
 @media (min-width: 1200px) {
-  body[data-card="on"] .stage:has(> .lrf-card) { padding-right: calc(384px + 2 * var(--space-12)); }
-  .lrf-card { top: var(--space-12); max-height: calc(100% - 2 * var(--space-12)); padding-top: 0; padding-bottom: 0; animation: card-in var(--speed-move) var(--ease); }
-  .card.float.lrf-card { box-shadow: var(--shadow-card); }   /* resting beside the view, not floating over it */
+  body[data-card="on"][data-view="timeline"] .stage:has(> .lrf-card:not(.leaving)) { padding-right: calc(384px + 2 * var(--space-12)); }
+  body[data-view="timeline"] .lrf-card { top: var(--space-12); max-height: calc(100% - 2 * var(--space-12)); }
+  .lrf-card { padding-top: 0; padding-bottom: 0; }
+  body[data-view="timeline"] .card.float.lrf-card { box-shadow: var(--shadow-card); }   /* resting beside the Timeline, not floating over it */
   .lrf-card > .card-head { position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * var(--space-16)); padding: var(--space-16) var(--space-16) var(--space-8); background: var(--raised); box-shadow: 0 1px 0 var(--line-soft); }
   .lrf-card > :last-child:not(.card-foot):not(.bed-season) { margin-bottom: var(--space-12); }
   .lrf-card .card-foot { position: sticky; bottom: 0; z-index: 3; margin: 0 calc(-1 * var(--space-16)); padding: var(--space-12) var(--space-16); background: var(--raised); border-top: 0; box-shadow: 0 -1px 0 var(--line-soft); }
 }
+/* in and out with the same short slide from the right; on its way out it takes no press (js/card.js makes it inert) */
+.lrf-card { animation: card-in var(--speed-move) var(--ease); }
+.lrf-card.leaving { animation: card-out var(--speed-move) var(--ease) forwards; pointer-events: none; }
 @keyframes card-in { from { opacity: 0; transform: translateX(var(--space-16)); } }
-@media (prefers-reduced-motion: reduce) { .lrf-card { animation: none; } }
+@keyframes card-out { to { opacity: 0; transform: translateX(var(--space-16)); } }
+@media (prefers-reduced-motion: reduce) { .lrf-card, .lrf-card.leaving { animation: none; } }
 .card-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-8); }
 .lrf-card .card-head:not(:has(> .thumb)) { grid-template-columns: minmax(0, 1fr) auto auto; }   /* no photograph: "⋯" and × stay together at the right */
 .card-head > .thumb { border-radius: var(--corner-12); }
@@ -3388,8 +3403,6 @@ body[data-card="on"] .stage { position: relative; }
 .bar-fig { font-size: var(--type-13); font-weight: 600; line-height: 18px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .le-pill .le-figs { color: var(--ink); font-weight: 600; }
 .le-pill .help-btn { flex: none; }
-/* docked, the map is narrower and its tools reach further left: the scale stands under them, never over a tool (rule 3) */
-body[data-card="on"] .stage:has(> .lrf-card) .map-scale { top: 63px; }
 /* on a phone, whatever is pressed on the card is 44 high */
 @media (max-width: 700px) {
   .lrf-card .card-head .icon-btn { width: var(--control-phone); height: var(--control-phone); }
