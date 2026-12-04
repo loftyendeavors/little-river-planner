@@ -362,48 +362,44 @@ def run(pw):
     else: check("11. the garden the planner chose for the second crop is not kept for a third as though it were picked", False, "no subject")
     page.click('[data-hook="succ-new"]'); page.wait_for_timeout(500)
     again = js(ASKS)
-    check("11. New run asks for the crop too", again["ask"] == 1 and again["cards"] == 0 and again["D"] == "", again)
+    check("11. New succession asks for the crop too", again["ask"] == 1 and again["cards"] == 0 and again["D"] == "", again)
 
     # ══ 10. a sowing day already past the planning day is said; one due on the planning day is not ══
     TRUTH = "const D = LRFSuccessions.state.D, r = LRFSuccession.planRun(A.state.engine, { cropId: D.cropId, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, by: D.by, every: +D.every, want: +D.want, margin: +D.margin, datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds: [D.gardenId], bedIds: [], then: D.then, drop: D.drop }), day = LRFEngine.d2s(A.state.date); return r.sowings.filter(x => LRFEngine.d2s(x.sow) < day).length;"
     past = js("""const SU = LRFSuccessions, eng = A.state.engine, day = LRFEngine.d2s(A.state.date);
-      for (const c of eng.crops().filter(c => SU.plans(eng, c) && c.method === 'TP')) { SU.open({ cropId: c.id, by: 'beds' }); const rows = [...document.querySelectorAll('[data-hook="succ-row"]')];
-        const sows = rows.map(r => r.querySelector('[data-hook="succ-sow"]')), flagged = sows.filter(x => x.dataset.past === 'true');
-        if (flagged.length) return { crop: c.id, day, n: rows.length, flagged: flagged.length, words: flagged.map(x => x.textContent + ' ' + getComputedStyle(x, '::after').content), said: (document.querySelector('[data-hook="succ-past-said"]') || {}).textContent || '' }; }
+      for (const c of eng.crops().filter(c => SU.plans(eng, c) && c.method === 'TP')) { SU.open({ cropId: c.id, by: 'beds' });
+        const sows = [...document.querySelectorAll('[data-hook="succ-sow"] > span')], flagged = sows.filter(x => x.dataset.past === 'true');   // one line a planting, in its bed's row
+        if (flagged.length) return { crop: c.id, day, n: sows.length, flagged: flagged.length, words: flagged.map(x => x.textContent + ' ' + getComputedStyle(x, '::after').content), said: (document.querySelector('[data-hook="succ-past-said"]') || {}).textContent || '' }; }
       return null;""")
     check("10. a subject: a run drafted on the planning day with a sowing day already past", bool(past), past)
     if past:
         truth = js(TRUTH)
-        check("10. each sowing due before the planning day says past on its row, and one line says they have passed", past["flagged"] == truth and all(w.endswith('"past"') for w in past["words"]) and "before the planning day" in past["said"] and "passed" in past["said"], [past, truth])
-    else: check("10. each sowing due before the planning day says past on its row, and one line says they have passed", False, "no subject")
+        check("10. each planting due before the planning day says past on its line, and one line says they have passed", past["flagged"] == truth and all(w.endswith('"past"') for w in past["words"]) and "before the planning day" in past["said"] and "passed" in past["said"], [past, truth])
+    else: check("10. each planting due before the planning day says past on its line, and one line says they have passed", False, "no subject")
     # on a page whose planning day was never set by hand (it carries the time of day the page opened), a run from a bed starts that day
     today = js("""const SU = LRFSuccessions, eng = A.state.engine, E = LRFEngine, day = E.d2s(A.state.date), hour = A.state.date.getHours() + A.state.date.getMinutes();
       for (const b of A.state.plan.beds.filter(b => eng.isSoilBed(b))) { if (!SU.canStartHere(eng, b)) continue; SU.open({ bedId: b.id, from: day });
-        const row = [...document.querySelectorAll('[data-hook="succ-row"]')].find(r => r.querySelector('[data-hook="succ-sow"]').textContent === LRFUI.day(A.state.date));
-        if (row) return { bed: b.id, day, hour, past: row.querySelector('[data-hook="succ-sow"]').dataset.past, said: (document.querySelector('[data-hook="succ-past-said"]') || {}).textContent || '' }; }
+        const line = [...document.querySelectorAll('[data-hook="succ-sow"] > span')].find(x => x.textContent === LRFUI.day(A.state.date));
+        if (line) return { bed: b.id, day, hour, past: line.dataset.past, said: (document.querySelector('[data-hook="succ-past-said"]') || {}).textContent || '' }; }
       return null;""")
     check("10. a sowing due on the planning day itself, on a page whose day carries the hour it opened, is not said past", bool(today) and today["hour"] > 0 and today["past"] == "false" and "Sowing 1 " not in today["said"], today)
 
     # ══ 9. a kept run says which numbers are missing, those after its last kept one too ══
     kept = js("""const SU = LRFSuccessions, eng = A.state.engine;
-      for (const c of eng.crops().filter(c => SU.plans(eng, c))) { SU.open({ cropId: c.id, by: 'beds' }); const rows = document.querySelectorAll('[data-hook="succ-row"]'); if (rows.length >= 4 && !document.querySelector('[data-hook="succ-unplaced"]')) return { crop: c.id, n: rows.length }; }
+      for (const c of eng.crops().filter(c => SU.plans(eng, c))) { SU.open({ cropId: c.id, by: 'beds' }); const bars = document.querySelectorAll('[data-hook="succ-bar"]'); if (bars.length >= 4 && !document.querySelector('[data-hook="succ-unplaced"]')) return { crop: c.id, n: bars.length }; }
       return null;""")
-    check("9. a subject: a run of four sowings or more, every one placed", bool(kept), kept)
+    check("9. a subject: a succession of four plantings or more, every one placed", bool(kept), kept)
     if kept:
-        page.locator('[data-hook="succ-drop"]').nth(1).click(); page.wait_for_timeout(600)
-        page.locator('[data-hook="succ-drop"]').last.click(); page.wait_for_timeout(600)
-        page.click('[data-hook="succ-add"]'); page.wait_for_timeout(900)
-        gap = js("const rows = [...document.querySelectorAll('[data-hook=\"succ-kept-row\"], [data-hook=\"succ-kept-gap\"]')]; return rows.map(r => (r.dataset.hook === 'succ-kept-gap' ? 'gap ' : '') + r.dataset.n);")
-        said = js("return (document.querySelector('[data-hook=\"succ-kept-gap\"]') || {}).textContent || '';")
         n = kept["n"]
-        check("9. a kept run with a number missing says it, in its place among the rows, and the last one dropped after them", gap[:3] == ["1", "gap 2", "3"] and gap[-1] == f"gap {n}" and said.startswith("2 · not in the plan"), [gap, said, n])
+        for k in (2, n):   # the second and the last left out, each from its bar
+            page.locator(f'[data-hook="succ-bar"][data-n="{k}"]').click(); page.wait_for_timeout(500)
+            page.click('[data-hook="succ-leave-out"]'); page.wait_for_timeout(600)
+        page.click('[data-hook="succ-add"]'); page.wait_for_timeout(900)
+        gap = js("return [...document.querySelectorAll('[data-hook=\"succ-kept-gap\"]')].map(r => r.dataset.n);")
+        said = js("return (document.querySelector('[data-hook=\"succ-kept-gap\"]') || {}).textContent || '';")
+        check("9. a kept succession with numbers missing says them once, those after its last kept one too", gap == [f"2,{n}"] and said.startswith(f"Plantings 2 and {n} are not in the plan"), [gap, said, n])
         js("A.undo(); return 1;"); page.wait_for_timeout(500)
-    else: check("9. a kept run with a number missing says it, in its place among the rows, and the last one dropped after them", False, "no subject")
-    order = js("""const SU = LRFSuccessions, eng = A.state.engine;
-      for (const c of eng.crops().filter(c => SU.plans(eng, c))) { SU.open({ cropId: c.id }); const ns = [...document.querySelectorAll('[data-hook="succ-row"], [data-hook="succ-unplaced"]')].map(r => +r.dataset.n), un = document.querySelectorAll('[data-hook="succ-unplaced"]').length;
-        if (un && ns.length > un && Math.min(...[...document.querySelectorAll('[data-hook="succ-unplaced"]')].map(r => +r.dataset.n)) < Math.max(...[...document.querySelectorAll('[data-hook="succ-row"]')].map(r => +r.dataset.n))) return { crop: c.id, ns }; }
-      return null;""")
-    check("9. in a draft a sowing with no bed is said in its place among the rows, by its number", bool(order) and order["ns"] == sorted(order["ns"]), order)
+    else: check("9. a kept succession with numbers missing says them once, those after its last kept one too", False, "no subject")
     page.close()
 
 with sync_playwright() as pw:

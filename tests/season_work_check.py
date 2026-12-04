@@ -71,7 +71,7 @@ with sync_playwright() as pw:
     page.get_by_label("Shift planting dates by days").fill("7")
     assert not hook("succ-edit-apply").is_enabled()
     assert "overlap" in page.get_by_role("alert").inner_text()
-    page.get_by_label("Skip sowing 8", exact=True).check()
+    page.get_by_label("Skip planting 8", exact=True).check()
     assert hook("succ-edit-apply").is_enabled()
     page.get_by_label("Days between planting slots").fill("8")
     hook("succ-edit-apply").click()
