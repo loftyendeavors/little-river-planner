@@ -525,9 +525,11 @@
     // a number missing from the run (1, 2, 3, 5) is said in its place: the plan does not keep which sowing found no bed, was dropped
     // or was taken out later, so the line names the three
     const held0 = App.waiting().filter(w => w.run && w.run.id === run.id), have = new Set([...list.map(x => x.p.run.n), ...held0.map(w => w.run.n)]);
-    // how many sowings the run was drafted with is known from its own record, as the solver lays it out: from its first date to its
-    // last, every so many days (LRFSuccession layRun); so a number missing after the last one kept is said too
-    const span = run.reach !== 'refill' && E.validDate(E.s2d(run.from)) && E.validDate(E.s2d(run.to)) && +run.every > 0 ? Math.floor(E.dayDiff(E.s2d(run.to), E.s2d(run.from)) / +run.every) + 1 : 0;
+    // For Back to back the saved span is the number actually placed. Older runs without it still show gaps between surviving positions.
+    // Spaced runs derive their span from the original dates and interval.
+    const spaced = E.validDate(E.s2d(run.from)) && E.validDate(E.s2d(run.to)) && +run.every > 0 ? Math.floor(E.dayDiff(E.s2d(run.to), E.s2d(run.from)) / +run.every) + 1 : 0;
+    const placed = Number.isInteger(run.placedSlots) && run.placedSlots > 0 && run.placedSlots <= S.LIMIT ? run.placedSlots : 0;
+    const span = run.reach === 'refill' ? placed : spaced;
     const gaps = []; for (let k = 1; k <= Math.max(span, Math.max(0, ...have) - 1); k++) if (!have.has(k)) gaps.push(k);
     const gap = k => h('p.su-said.su-none', { dataset: { hook: 'succ-kept-gap', n: String(k) } }, h('i.dot.amber'), `${num(k)} · not in the plan: no bed was found for it when the run was added, or it was dropped or taken out since.`);
     list.sort((a, b) => a.p.run.n - b.p.run.n);

@@ -35,6 +35,7 @@ NODE = [
 ]
 # page: the Successions page (successions_check.py), where the series tool was (about a minute and a half each)
 PAGE = [
+ ("a kept back to back run forgets its last removed position", SU, "run: { ...o.record, placedSlots: list.length },", "run: { ...o.record },"),
  ("the page shows what the plan gives with the run, not the run's own", SS, "h('i', { style: { height: `${Math.min(100, (w.run / top) * 100).toFixed(2)}%` } }), h('b', num(w.run, 0))", "h('i', { style: { height: `${Math.min(100, (w.total / top) * 100).toFixed(2)}%` } }), h('b', num(w.total, 0))"),
  ("a week marked short is not marked", SS, "h('div.su-bar' + (w.short ? '.short' : ''), { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), short: String(!!w.short) },", "h('div.su-bar', { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), short: 'false' },"),
  ("the average is not said", SS, "const says = [`Averages ${num(result.average.run, 0)}.`];", "const says = [];"),

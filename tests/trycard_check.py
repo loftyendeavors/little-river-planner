@@ -240,9 +240,15 @@ def run(pw):
         if below:
             vb = where(); page.mouse.click(below["x"], below["y"]); wait(700)
             beside = {"space": below, "before": vb, "after": where(), "sel": js("const s = S.sel, p = s && s.type === 'planting' ? eng.planting(s.id) : null; return s ? (p ? p.bedId : s.id) : null;")}
-    js("document.getElementById('__short').remove(); A.select(null); return null;"); wait(600)
+    # the card then grows over it where it stands (its full height again, as a section or a bed's row opening makes it): the space is moved clear
+    js("document.getElementById('__short').remove(); return null;"); wait(900)
+    grew = js(f"""const c = card(), el = document.querySelector('#map [data-bed="{beside['space']['id'] if beside else ''}"] .bed-base'); if (!c || !el) return null;
+      const r = c.getBoundingClientRect(), b = el.getBoundingClientRect(); return {{ h: Math.round(r.height), over: b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom }};""") if beside else None
+    js("A.select(null); return null;"); wait(600)
     check("a space below a short card, picked: it is not under the card, so the map does not move (Codex on #146)",
           bool(beside) and beside["sel"] == beside["space"]["id"] and same(beside["before"], beside["after"]), beside)
+    check("the card then grown over that space where it stands: the space is moved clear of it (Codex on #146, 6f8c670)",
+          bool(grew) and grew["over"] is False and grew["h"] > 200, grew)
     # a pick made while the card is on its way out takes it back: one card in the page, never two
     twice = None
     if subj["right"]:
@@ -539,7 +545,7 @@ def run(pw):
     page.set_viewport_size({"width": 1280, "height": 960}); wait(900)
     asked = js("const a = window.__asked; window.__putBack(); return { asked: a, kind: card() && card().dataset.kind, sel: S.sel && S.sel.type + ':' + S.sel.id };")
     check("a planting picked: the window made wider asks the map to move the planting's bed clear of the card (Codex on #85)",
-          asked["asked"] == [BED] and asked["kind"] == "planting" and asked["sel"] == "planting:" + PID, asked)
+          asked["asked"] and set(asked["asked"]) == {BED} and asked["kind"] == "planting" and asked["sel"] == "planting:" + PID, asked)
     # a length being typed in the card when the window narrows past 1200: the card is placed again, not drawn again, so the box keeps
     # what is typed and the keyboard, and gives it to the planting when it is left (Codex on #85, on 84db107)
     typed = js(f"const p = eng.planting('{PID}'), r = eng.calc(p); let n = Math.round(r.cap * 0.3); if (Math.abs(n - r.physicalLength) < 1) n = Math.round(r.cap * 0.7); return String(Math.max(1, n));")
@@ -566,7 +572,7 @@ def run(pw):
     bench = js(f"""const a = window.__asked || []; if (window.__putBack) window.__putBack(); const c = card(), el = document.querySelector('#map [data-bed="{sp['id'] if sp else ''}"] .bed-base'), b = el ? el.getBoundingClientRect() : null, r = c ? c.getBoundingClientRect() : null, sel = S.sel, p = sel && sel.type === 'planting' ? eng.planting(sel.id) : null;
       return {{ asked: a, card: !!c, of: sel ? (sel.type === 'bed' ? sel.id : p && p.bedId) : null, over: !!b && !!r && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom }};""")
     check("a bench, a tower or containers clicked with no card open: the card comes, the map is asked to keep that space clear, and it is not under the card (Codex on #85)",
-          bool(sp) and bench["card"] and bench["of"] == sp["id"] and bench["asked"] == [sp["id"]] and not bench["over"], [sp, bench])
+          bool(sp) and bench["card"] and bench["of"] == sp["id"] and bench["asked"] and set(bench["asked"]) == {sp["id"]} and not bench["over"], [sp, bench])
     # a planting picked on the Timeline: back on the Map with its card, the map is asked to keep its bed clear, and it is not under the card (Codex on #85)
     js("A.select(null); return null;"); wait(600)
     js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(600)
@@ -576,7 +582,7 @@ def run(pw):
     back_map = js(f"""const a = window.__asked; window.__putBack(); const c = card(), m = $('mapView').getBoundingClientRect(), b = document.querySelector('#map [data-bed="{BED}"] .bed-base').getBoundingClientRect(), r = c ? c.getBoundingClientRect() : null;
       return {{ asked: a, kind: c && c.dataset.kind, docked: LRFCard.docked(), seen: b.left >= m.left - 1 && b.right <= m.right + 1 && b.top >= m.top - 1 && b.bottom <= m.bottom + 1, over: !!r && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom }};""")
     check("a planting picked on the Timeline, where the card is docked: back on the Map the card floats, and the planting's bed is in view and not under it (Codex on #85)",
-          on_tl["kind"] == "planting" and on_tl["docked"] and back_map["asked"] == [BED] and back_map["kind"] == "planting" and not back_map["docked"] and back_map["seen"] and not back_map["over"], [on_tl, back_map])
+          on_tl["kind"] == "planting" and on_tl["docked"] and back_map["asked"] and set(back_map["asked"]) == {BED} and back_map["kind"] == "planting" and not back_map["docked"] and back_map["seen"] and not back_map["over"], [on_tl, back_map])
     # below 1200 wide on the Timeline the card floats too: it does not dock, and the Timeline keeps its width
     js("A.setView('timeline'); return null;"); page.set_viewport_size({"width": 1100, "height": 960}); wait(600)
     tl_narrow = js("const c = card(); return { card: !!c, docked: LRFCard.docked(), pad: c ? getComputedStyle(c.parentElement).paddingRight : null };")

@@ -912,6 +912,16 @@
 
   /** The card, made when something is picked. One still on its way out is taken back instead, so a pick made while the last one
    *  leaves never puts two cards in the page. */
+  // the card grown where it stands (a section opened, a bed's row opened, the window's height): a pick it now covers is moved clear,
+  // as a new pick is (Codex on #146, 6f8c670: a space left below a short card was covered once the card grew)
+  // The first report of a new card's size is not a change: the pick it comes for is kept clear when it comes, so only a later change asks again.
+  const sizes = new WeakMap();
+  const grown = root.ResizeObserver ? new ResizeObserver(list => {
+    for (const x of list) {
+      const was = sizes.get(x.target), now = Math.round(x.contentRect.height); sizes.set(x.target, now);
+      if (was !== undefined && Math.abs(now - was) > 1 && x.target === card && !card.classList.contains('leaving') && !docked()) revealPicked();
+    }
+  }) : null;
   function freshCard(stage) {
     const old = stage.querySelector(':scope > .lrf-card.leaving');
     if (old) {
@@ -921,6 +931,7 @@
     }
     const made = watchActs(h('aside.card.float.lrf-card', { role: 'dialog', 'aria-label': 'Details', dataset: { hook: 'card' } }));
     stage.append(made);
+    if (grown) grown.observe(made);
     return made;
   }
   /** The card goes as it came: the same short slide, then out of the page. On its way it is inert and has no hook, so no press,

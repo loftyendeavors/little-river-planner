@@ -543,6 +543,7 @@
     'lrfNext.runs[].kind': 'text',
     'lrfNext.runs[].sourceId': 'text',
     'lrfNext.runs[].margin': 'number',
+    'lrfNext.runs[].placedSlots': 'number', // positions actually planted when a Back to back run was added
     'lrfNext.runs[].reach': 'text',
     'lrfNext.runs[].then': 'list',
     'lrfNext.runs[].then[]': 'text',
