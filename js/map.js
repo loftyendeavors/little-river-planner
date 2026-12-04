@@ -25,6 +25,9 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   const view = { x: 0, y: 0, z: 1, home: 1, fitted: false, moved: false };   // moved: the grower has panned or zoomed since the farm was last fitted
+  // the view a pick moved the map away from, to glide back to when nothing is picked; forgotten as soon as the grower moves the map
+  // revealDue: a pick asked to be kept clear while the view was gliding, looked at again where the glide lands (Codex on #146)
+  let returnTo = null, revealRaf = 0, revealDue = false;
   const beds = new Map();       // bedId -> { bed, geo, g, base, fills, tag, parts, status, drop }
   const gardenSize = new Map(); // gardenId -> number of spaces drawn
   const DIM_KEY = 'lrf.map.dimPhoto';
@@ -66,6 +69,8 @@
     const photo = $('mapPhoto');
     if (hasPhoto) { photo.setAttribute('href', App.state.mapImageUrl); photo.setAttribute('width', map.imgW || 2000); photo.setAttribute('height', map.imgH || 1200); }
     photo.style.display = hasPhoto && layers.photo ? '' : 'none';
+    // the photo lies on the page as a sheet: a crisp edge with a soft shadow under it, the planner's own paper around it (his word, Dec 3)
+    $('mapSheet').style.display = photo.style.display;
     $('map').classList.toggle('on-photo', hasPhoto && layers.photo);
     $('map').classList.toggle('photo-dim', hasPhoto && layers.photo && layers.dim);
     $('mapPhotoToggle').hidden = !hasPhoto;
@@ -454,6 +459,11 @@
   function applyView() {
     const map = $('map'), ftPx = view.z / feetPerPx, rel = view.z / (view.home || view.z);
     $('mapWorld').setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.z})`);
+    const sheet = $('mapSheet'), photo = $('mapPhoto');
+    if (sheet.style.display !== 'none') {
+      sheet.style.width = (+photo.getAttribute('width') * view.z) + 'px'; sheet.style.height = (+photo.getAttribute('height') * view.z) + 'px';
+      sheet.style.transform = `translate(${view.x}px, ${view.y}px)`;   // the map's svg stands at the sheet's own origin, the view's top left
+    }
     map.style.setProperty('--label-size', (10.5 / view.z) + 'px');
     map.style.setProperty('--tag-size', (9.5 / view.z) + 'px');
     map.style.setProperty('--garden-size', (11 / view.z) + 'px');
@@ -503,9 +513,11 @@
   function framed(items, pad, top = 30, most = 60) {
     const rect = $('map').getBoundingClientRect();
     if (!rect.width || !items.length) return null;
+    // with a card open on the map, framed in the part left of it (the reviewer of #146)
+    const card = cardOnMap(), wide = card && card.offsetWidth ? Math.max(120, cardLeft(card) - rect.left - 12) : rect.width;
     const box = bounds(items), w = (box.x1 - box.x0) || 100, hgt = (box.y1 - box.y0) || 100;
-    const z = Math.min(60, most, rect.width / (w * (1 + 2 * pad)), (rect.height - top - 46) / (hgt * (1 + 2 * pad)));
-    return { z, x: rect.width / 2 - (box.x0 + w / 2) * z, y: (rect.height - 46 + top) / 2 - (box.y0 + hgt / 2) * z };
+    const z = Math.min(60, most, wide / (w * (1 + 2 * pad)), (rect.height - top - 46) / (hgt * (1 + 2 * pad)));
+    return { z, x: wide / 2 - (box.x0 + w / 2) * z, y: (rect.height - 46 + top) / 2 - (box.y0 + hgt / 2) * z };
   }
   // ── moving the view smoothly ──
   const calm = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -517,15 +529,21 @@
    */
   function glide(to, ms = 280) {
     settle();
+    to = bounded(to);
     const rect = $('map').getBoundingClientRect();
     if (calm() || !(ms > 0) || !rect.width) { view.x = to.x; view.y = to.y; view.z = to.z; applyView(); return; }
-    const mid = v => [(rect.width / 2 - v.x) / v.z, (rect.height / 2 - v.y) / v.z], from = { x: view.x, y: view.y, z: view.z }, a = mid(from), b = mid(to), t0 = performance.now();
+    const mid = v => [(rect.width / 2 - v.x) / v.z, (rect.height / 2 - v.y) / v.z], from = { x: view.x, y: view.y, z: view.z }, a = mid(from), b = mid(to);
+    let t0 = 0;
     const step = now => {
-      const k = clamp((now - t0) / ms, 0, 1), e = 1 - Math.pow(1 - k, 3);   // a frame's own clock can read a hair before the click that started this
+      // the clock starts at the motion's first frame: a heavy frame before it (a card drawn on a large map) cannot eat the motion
+      if (!t0) t0 = now;
+      const k = clamp((now - t0) / ms, 0, 1), e = 1 - Math.pow(1 - k, 3);
       const z = Math.exp(Math.log(from.z) + (Math.log(to.z) - Math.log(from.z)) * e), cx = a[0] + (b[0] - a[0]) * e, cy = a[1] + (b[1] - a[1]) * e;
       view.z = z; view.x = rect.width / 2 - cx * z; view.y = rect.height / 2 - cy * z;
       if (k >= 1) { view.x = to.x; view.y = to.y; view.z = to.z; gliding = 0; } else gliding = requestAnimationFrame(step);
       applyView();
+      if (!gliding && reboundDue) { reboundDue = false; rebound(false); }
+      if (!gliding && revealDue) { revealDue = false; revealPick(); }   // a window resized mid-glide: the pick against the card as it now stands
     };
     gliding = requestAnimationFrame(step);
   }
@@ -540,7 +558,9 @@
    * shows beside it while its other side runs off the screen. Either way every bed stays in view.
    */
   function settlePhoto(v) {
-    const photo = $('mapPhoto'), rect = $('map').getBoundingClientRect(), w = +photo.getAttribute('width') * v.z;
+    const photo = $('mapPhoto'), whole = $('map').getBoundingClientRect(), w = +photo.getAttribute('width') * v.z;
+    // with a card open on the map, the photo is settled in the part left of it, as the beds were framed there (the reviewer of #146)
+    const card = cardOnMap(), rect = card && card.offsetWidth ? { width: Math.max(120, cardLeft(card) - whole.left - 12) } : whole;
     if (!App.state.mapImageUrl || !layers.photo || !(w > 0) || !beds.size) return v;
     const box = bounds([...beds.values()]), lo = 12 - box.x0 * v.z, hi = rect.width - 12 - box.x1 * v.z;
     if (lo > hi) return v;
@@ -552,13 +572,13 @@
     if (later === true) { view.fitted = false; return; }
     const to = framed([...beds.values()], 0.05);
     if (!to) return;
-    const home = settlePhoto(to);
-    view.home = home.z; view.fitted = true; view.moved = false;
+    const home = bounded(settlePhoto(to));
+    view.home = home.z; view.fitted = true; view.moved = false; returnTo = null;
     go(home, eased === true);
   }
   function fitGarden(id, eased) {
     const to = framed([...beds.values()].filter(x => x.bed.gardenId === id), 0.22, 54);
-    if (to) { view.moved = true; go(to, eased === true); }
+    if (to) { view.moved = true; returnTo = null; go(to, eased === true); }
   }
   /** Frame some spaces by id: the layout editor brings what is being worked on into view. It never zooms closer than is useful. */
   function fitSpaces(ids, eased, pad = 0.3) {
@@ -566,33 +586,139 @@
     if (to) { view.moved = true; go(to, eased === true); }
   }
   function zoomAt(cx, cy, factor) {
-    const to = zoomed(cx, cy, factor);
-    view.x = to.x; view.y = to.y; view.z = to.z; view.moved = true;
+    const to = bounded(zoomed(cx, cy, factor));
+    view.x = to.x; view.y = to.y; view.z = to.z; view.moved = true; returnTo = null; revealDue = false;
     applyView();
   }
 
-  /** Leave the zoom alone. Move only far enough to clear the bed card: a floating card over the map, or, docked beside it,
-   *  everything past the map's right edge, where the card stands (Codex on #85). */
-  function revealBed(id, card) {
-    if (locked || gesture || root.LRFDrag.active()) return;
-    const shape = beds.get(id)?.g.querySelector('.bed-base');
-    if (!shape) return;
-    const a = shape.getBoundingClientRect(), b = $('map').getBoundingClientRect();
-    const cover = card.left >= b.right - 1 ? { left: b.right, right: Infinity, top: -Infinity, bottom: Infinity } : card;
-    if (a.right <= cover.left || a.left >= cover.right || a.bottom <= cover.top || a.top >= cover.bottom) return;
-    const gap = 12, left = cover.left - gap - a.right, down = cover.bottom + gap - a.top;
-    const xFits = a.left + left >= b.left + gap, yFits = a.bottom + down <= b.bottom - gap;
-    if (!xFits && !yFits) return;
-    const sideways = xFits && (!yFits || -left <= down);
-    view.moved = true;
-    glide({ x: view.x + (sideways ? left : 0), y: view.y + (sideways ? 0 : down), z: view.z }, 240);
+  // ── the view's bounds, and a pick brought into view ──
+  /** The card on the Map, when one stands there (not one on its way out). */
+  const cardOnMap = () => (App.state.view === 'map' ? document.querySelector('.stage > .lrf-card:not(.leaving)') : null);
+  /** Where the card stands once it has come: its place in the page, not where its entrance has it this frame. */
+  const cardLeft = c => c.parentElement.getBoundingClientRect().left + c.offsetLeft;
+  /** The part of the map a space can be seen in, in the map's own pixels: below its tools, above its key, left of the card. */
+  /** What stands over the map, in the map's own pixels: at its top (the tools, Colour by, the scale) and at its foot (the key, or
+   *  Edit layout's bar). */
+  function overlays() {
+    const m = $('map').getBoundingClientRect(), at = el => { const r = el && !el.hidden && el.getBoundingClientRect(); return r && r.height ? { l: r.left - m.left, r: r.right - m.left, t: r.top - m.top, b: r.bottom - m.top } : null; };
+    return { m, top: [document.querySelector('.map-tools'), document.querySelector('.map-lens'), $('mapScale')].map(at).filter(Boolean), foot: [$('mapBar'), $('lePill')].map(at).filter(Boolean) };
   }
-  function focusBed(bedId) {
-    const item = beds.get(bedId), rect = $('map').getBoundingClientRect();
-    if (!item || !rect.width) return;
-    const sx = item.geo.x * view.z + view.x, sy = item.geo.y * view.z + view.y;
-    if (sx < 40 || sy < 40 || sx > rect.width - 40 || sy > rect.height - 40) { view.x += rect.width / 2 - sx; view.y += rect.height / 2 - sy; applyView(); }
+  /** The part of the map a space from x0 to x1 can be seen in: below whatever stands over the map's top above that stretch, above
+   *  whatever stands at its foot below it, left of the card. */
+  function clearArea(x0 = -Infinity, x1 = Infinity, y0 = -Infinity, y1 = Infinity) {
+    const { m, top, foot } = overlays(), a = { l: 12, t: 12, r: m.width - 12, b: m.height - 12 }, over = o => o.l < x1 && o.r > x0;
+    for (const o of top) if (over(o)) a.t = Math.max(a.t, o.b + 8);
+    for (const o of foot) if (over(o)) a.b = Math.min(a.b, o.t - 8);
+    // the card only where it stands: a space above or below a short card is not under it (Codex on #146)
+    const c = cardOnMap();
+    if (c && c.offsetWidth) {
+      const ct = c.parentElement.getBoundingClientRect().top + c.offsetTop - m.top, cb = ct + c.offsetHeight;
+      if (y0 < cb + 12 && y1 > ct - 12) a.r = Math.min(a.r, cardLeft(c) - m.left - 12);
+    }
+    return a;
   }
+  /** What the map can show: the farm photo and every space drawn on it. With no photo, the spaces with a quarter of their size about them. */
+  function contentBox() {
+    const photo = $('mapPhoto'), b = beds.size ? bounds([...beds.values()]) : null;
+    if (App.state.mapImageUrl && layers.photo) {
+      const w = +photo.getAttribute('width'), hgt = +photo.getAttribute('height');
+      return b ? { x0: Math.min(0, b.x0), y0: Math.min(0, b.y0), x1: Math.max(w, b.x1), y1: Math.max(hgt, b.y1) } : { x0: 0, y0: 0, x1: w, y1: hgt };
+    }
+    if (!b) return null;
+    const px = Math.max(40, (b.x1 - b.x0) * 0.25), py = Math.max(40, (b.y1 - b.y0) * 0.25);
+    return { x0: b.x0 - px, y0: b.y0 - py, x1: b.x1 + px, y1: b.y1 + py };
+  }
+  /**
+   * A view held to the farm: where the photo is larger than the map it covers it, edge to edge; where it is smaller it stays wholly
+   * on the map, free to move within it (the wheel still zooms about the pointer). Never zoomed out past the whole photo. A card open
+   * on the Map adds room at the right, enough to slide a space out from under it. While the layout is edited the view is free: a new
+   * garden can be drawn past the photo.
+   */
+  function bounded(v) {
+    const m = $('map').getBoundingClientRect(), c = contentBox();
+    if (!m.width || !m.height || !c || locked) return v;
+    // never zoomed out past the whole photo, nor kept from Fit farm's own view of every space (the reviewer of #146)
+    const all = beds.size ? framed([...beds.values()], 0.05) : null;
+    const z = Math.max(v.z, Math.min(m.width / (c.x1 - c.x0), m.height / (c.y1 - c.y0), all ? all.z : Infinity));
+    const card = cardOnMap(), room = card && card.offsetWidth ? Math.max(0, m.right - cardLeft(card) + 12) : 0;
+    // while something is picked, room above and below too, so a space under the tools or the key can be brought clear of them
+    // (Codex on #146); with nothing picked the map glides back, or is held to the farm again
+    let up = 0, down = 0;
+    if (App.state.sel) { const o = overlays(); for (const r of o.top) up = Math.max(up, r.b + 8); for (const r of o.foot) down = Math.max(down, m.height - r.t + 8); }
+    // the content's near edge on screen: larger than the map, from where its far edge meets the part clear of the card (or the key)
+    // to where its near edge meets the map's (or the tools'); smaller, anywhere that leaves it wholly on the map, or clear of them
+    const axis = (at, lo, hi, size, far, near) => {
+      const w = (hi - lo) * z, from = Math.min(0, size - far - w), to = Math.max(0, size - w) + near;
+      return clamp(at, from - lo * z, to - lo * z);
+    };
+    const k = z / v.z, cx = m.width / 2, cy = m.height / 2;   // a zoom raised to the floor is raised about the middle of the map
+    return { ...v, z, x: axis(cx - (cx - v.x) * k, c.x0, c.x1, m.width, room, 0), y: axis(cy - (cy - v.y) * k, c.y0, c.y1, m.height, down, up) };
+  }
+  /**
+   * A space just picked, on the map or anywhere else. Left exactly where it is when it is in plain view: the grower just clicked it.
+   * Otherwise moved the least distance that clears the card, the tools and the key, eased, as the card comes; a space wholly out of
+   * sight (picked in Find, on the Timeline, from Loose ends) is brought to the middle of the part that is clear. The zoom never
+   * changes. A planting picked is kept clear itself, not the whole of its bed; a space larger than the clear part is in view
+   * enough and is not moved. The view it left is kept, and given back when nothing is picked, unless the grower has moved the map since.
+   */
+  function reveal(bedId, plantingId) {
+    cancelAnimationFrame(revealRaf);
+    revealRaf = requestAnimationFrame(() => {
+      revealRaf = 0;
+      const g = beds.get(bedId)?.g, fill = plantingId && g ? g.querySelector(`[data-planting="${CSS.escape(plantingId)}"]`) : null;
+      const shape = fill && fill.getBoundingClientRect().width ? fill : g && g.querySelector('.bed-base');
+      if (!shape || locked || gesture || root.LRFDrag.active() || App.state.view !== 'map') return;
+      if (gliding) { revealDue = true; return; }   // the view is still moving: looked at where it lands, not where it is now
+      const m = $('map').getBoundingClientRect(), r = shape.getBoundingClientRect(), pad = 24;
+      const x0 = r.left - m.left, x1 = r.right - m.left, y0 = r.top - m.top, y1 = r.bottom - m.top, a = clearArea(x0, x1, y0, y1);
+      if (!m.width || a.r <= a.l || a.b <= a.t) return;   // a narrow clear part still takes a space that fits it (GPT Zoom Out on #146: 720 wide)
+      const away = x1 < 0 || x0 > m.width || y1 < 0 || y0 > m.height;   // off the map altogether, not merely under the card
+      // a space that fits the clear part only with less than the whole gap is still brought clear, with what gap there is (GPT Zoom Out on #146: 720 wide)
+      const need = (lo, hi, A, B) => { if (away) return (A + B - lo - hi) / 2; const room = B - A - (hi - lo); if (room < 0) return 0; const p = Math.min(pad, room / 2); return lo < A + p ? A + p - lo : hi > B - p ? B - p - hi : 0; };
+      // the move worked out where the space will land, not where it stands: clearing the tools by moving down must not put it
+      // behind the card, nor clearing the card by moving left put it under the tools (Codex on #146). Twice settles it.
+      let dx = need(x0, x1, a.l, a.r), dy = need(y0, y1, a.t, a.b);
+      for (let k = 0; k < 2; k++) {
+        const ax = clearArea(x0, x1, y0 + dy, y1 + dy); dx = need(x0, x1, ax.l, ax.r);
+        const ay = clearArea(x0 + dx, x1 + dx, y0, y1); dy = need(y0, y1, ay.t, ay.b);
+      }
+      // where the two undo each other (the move left that clears the card takes the space from under the tools, so the move down is
+      // dropped, and it lands behind the card), each keeps the move it needed on its own (Codex on #146, 86b4ab5)
+      const clearAt = (mx, my) => { const c = clearArea(x0 + mx, x1 + mx, y0 + my, y1 + my); return x0 + mx >= c.l - 0.5 && x1 + mx <= c.r + 0.5 && y0 + my >= c.t - 0.5 && y1 + my <= c.b + 0.5; };
+      if (!away && !clearAt(dx, dy)) { const sy = need(y0, y1, a.t, a.b), ax = clearArea(x0, x1, y0 + sy, y1 + sy), sx = need(x0, x1, ax.l, ax.r); if (clearAt(sx, sy)) { dx = sx; dy = sy; } }
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      if (!returnTo) returnTo = { x: view.x, y: view.y, z: view.z };
+      view.moved = true;
+      glide({ x: view.x + dx, y: view.y + dy, z: view.z }, 240);
+    });
+  }
+  /** Nothing picked: the map glides back to where the pick found it, if the grower has not moved it since. Asked while another
+   *  view is shown, the way back is kept, and taken when the Map is shown again with still nothing picked (Codex on #146). */
+  let backDue = false;
+  function goBack() {
+    if (!returnTo && !locked && App.state.view === 'map') { rebound(true); return; }   // the card's room gone: held to the farm again (Codex on #146)
+    if (!returnTo || locked) { returnTo = null; backDue = false; return; }
+    if (App.state.view !== 'map') { backDue = true; return; }
+    const to = returnTo; returnTo = null; backDue = false; glide(to, 240);
+  }
+  /** What is picked, brought into view: a space, an opening's space, or a planting in its space. */
+  function revealPick() {
+    const sel = App.state.sel, p = sel && sel.type === 'planting' ? App.state.engine.planting(sel.id) : null;
+    if (sel && App.state.view === 'map') reveal(p ? p.bedId : sel.type === 'opening' ? sel.bedId : sel.id, p && p.id);
+  }
+  /** The view held to the bounds as they stand now, moved only as far as they require: after the card's room has gone or the map
+   *  has changed size. A view that is still within them is left exactly where it is (Codex on #146). */
+  let reboundDue = false;
+  function rebound(eased) {
+    if (locked) return;
+    // a glide on its way is not cut short: the bounds are taken again when it lands, as they stand then (Codex on #146)
+    if (gliding) { reboundDue = true; return; }
+    const held = bounded(view);
+    if (Math.abs(held.x - view.x) < 0.5 && Math.abs(held.y - view.y) < 0.5 && Math.abs(held.z - view.z) < 1e-9) return;
+    if (eased) glide(held, 240); else { settle(); Object.assign(view, { x: held.x, y: held.y, z: held.z }); applyView(); }
+  }
+  /** Asked by the card as it comes or turns to a space (js/card.js): the space is brought clear of it. */
+  function revealBed(id, plantingId) { reveal(id, plantingId); }
   /** A screen point in a bed's own terms: feet along it and 0..1 across it. */
   function inBed(item, cx, cy) {
     const { geo } = item, rect = $('map').getBoundingClientRect(), a = -geo.rot * Math.PI / 180;
@@ -616,7 +742,7 @@
     if (e.button === 1) e.preventDefault();   // no browser auto-scroll on a middle-button pan
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     $('map').setPointerCapture(e.pointerId);
-    hideTip(); settle();
+    hideTip(); settle(); revealDue = false;
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; gesture = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: view.z }; return; }
     if (pointers.size !== 1) return;
     const start = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, target: e.target }, mouse = e.pointerType !== 'touch', free = e.button === 0 && !spaceDown && !locked;
@@ -652,7 +778,11 @@
     } else if (gesture.kind === 'tap' || gesture.kind === 'pan') {
       const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
       if (gesture.kind === 'tap' && Math.hypot(dx, dy) > 4) { gesture.kind = 'pan'; $('map').classList.add('panning'); }
-      if (gesture.kind === 'pan') { view.x = gesture.vx + dx; view.y = gesture.vy + dy; view.moved = true; applyView(); }
+      if (gesture.kind === 'pan') {
+        // past the photo's edge the map gives a little under the hand and springs back when let go, as a photo does on a phone
+        const want = { x: gesture.vx + dx, y: gesture.vy + dy, z: view.z }, held = bounded(want);
+        view.x = held.x + (want.x - held.x) * 0.3; view.y = held.y + (want.y - held.y) * 0.3; view.moved = true; returnTo = null; applyView();
+      }
     }
   }
   function onUp(e) {
@@ -660,6 +790,7 @@
     pointers.delete(e.pointerId);
     const done = gesture; if (!pointers.size) gesture = null;
     $('map').classList.remove('panning', 'stretching');
+    if (done && done.kind === 'pan') { const held = bounded(view); if (Math.abs(held.x - view.x) > 0.5 || Math.abs(held.y - view.y) > 0.5) glide(held, 240); }   // let go or cancelled alike (Codex on #146)
     if (!done || e.type === 'pointercancel') { paintHandles(); return; }
     if (done.kind === 'stretch') {
       hideTip();
@@ -820,16 +951,20 @@
     svg.addEventListener('pointercancel', onUp);
     svg.addEventListener('pointerleave', hideTip);
     svg.addEventListener('wheel', onWheel, { passive: false });
-    svg.addEventListener('dblclick', e => { if (!e.target.closest('.garden-label')) { view.moved = true; glide(zoomed(e.clientX, e.clientY, 1.8), 220); } });
+    svg.addEventListener('dblclick', e => { if (!e.target.closest('.garden-label')) { view.moved = true; returnTo = null; glide(zoomed(e.clientX, e.clientY, 1.8), 220); } });
     svg.addEventListener('auxclick', e => e.preventDefault());
+    // text selected on the page (a double-click's word, a label swept over) is never dragged off the map: the browser would take the
+    // pointer from the pan, which then stops part way (found by the check at 3440, Dec 3)
+    svg.addEventListener('dragstart', e => e.preventDefault());
     const typing = e => /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test((e.target && e.target.tagName) || '');
     root.addEventListener('keydown', e => { if (e.code === 'Space' && !typing(e) && App.state.view === 'map') { spaceDown = true; svg.classList.add('pan-ready'); e.preventDefault(); } });
     root.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; svg.classList.remove('pan-ready'); } });
     const center = () => { const r = svg.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-    $('mapZoomIn').addEventListener('click', () => { view.moved = true; glide(zoomed(...center(), 1.5), 200); });
-    $('mapZoomOut').addEventListener('click', () => { view.moved = true; glide(zoomed(...center(), 1 / 1.5), 200); });
+    $('mapZoomIn').addEventListener('click', () => { view.moved = true; returnTo = null; glide(zoomed(...center(), 1.5), 200); });
+    $('mapZoomOut').addEventListener('click', () => { view.moved = true; returnTo = null; glide(zoomed(...center(), 1 / 1.5), 200); });
     $('mapFit').addEventListener('click', () => fit(false, true));
-    $('mapPhotoToggle').addEventListener('click', e => { layers.photo = !layers.photo; e.currentTarget.setAttribute('aria-pressed', layers.photo); build(); });
+    // the photo shown or hidden changes what the map can show: the view is held to it again at once (Codex on #146)
+    $('mapPhotoToggle').addEventListener('click', e => { layers.photo = !layers.photo; e.currentTarget.setAttribute('aria-pressed', layers.photo); build(); rebound(false); });
     // "Dim photo" is how this computer likes to see the map, not part of the plan: it is kept in the browser and nowhere else
     try { layers.dim = root.localStorage.getItem(DIM_KEY) === '1'; } catch (_) { /* a browser that keeps nothing still works */ }
     $('mapDimToggle').checked = layers.dim;
@@ -852,13 +987,14 @@
       ...(root.LRFWaterView ? [['Water and feed', root.LRFWaterView.tick()]] : [])
     ], { id: 'mapHelp', label: 'What can be done on the map', cols: true }));
     // A window that changes size (dragged to the other monitor, made full screen) is fitted again, unless the grower has moved the view since.
-    // Untouched by hand, the map frames the farm again when its size changes. A docked card is work in hand: from its coming the
-    // map holds its zoom and place as after a move by hand, through what follows in the page's own layout (the key wrapping on
-    // the narrower map, Codex on #85) and through the card's going; the card moves a bed it would cover (revealBed). Fit farm
-    // frames it again.
+    // Untouched by hand, the map frames the farm again when its size changes. A card open on the map is work in hand: while it stands
+    // the map holds its zoom and place as after a move by hand, only held to the farm's bounds, and the card moves a space it would
+    // cover (revealBed). Fit farm frames it again.
     new ResizeObserver(() => {
-      if (root.LRFCard && root.LRFCard.docked()) view.moved = true;
+      if (root.LRFCard && (root.LRFCard.docked() || cardOnMap())) view.moved = true;
       if (App.state.ready && App.state.view === 'map' && (!view.fitted || !view.moved)) fit();
+      else if (App.state.ready && App.state.view === 'map') rebound(false);   // moved by hand: kept, only held to the farm (Codex on #146)
+      if (App.state.ready && cardOnMap()) revealPick();   // a window made larger or smaller keeps what is picked clear of the card
       if (App.state.ready) fitLegend();
     }).observe(svg);
     $('legendMore').addEventListener('click', () => { legendOpen = !legendOpen; fitLegend(); });
@@ -871,7 +1007,8 @@
     let ghostsStale = false;
     App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!wholeSeason) paint(); });
     App.on('view', () => { if (App.state.view === 'map' && ghostsStale) { ghostsStale = false; if (!wholeSeason) paint(); } });
-    App.on('sel', () => { paint(); const sel = App.state.sel; if (sel && App.state.view === 'map') { const p = sel.type === 'planting' ? App.state.engine.planting(sel.id) : null; focusBed(p ? p.bedId : sel.type === 'opening' ? sel.bedId : sel.id); } });
+    App.on('sel', () => { paint(); if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });
+    App.on('view', () => { if (App.state.view === 'map' && backDue && !App.state.sel) requestAnimationFrame(goBack); });
     App.on('view', () => { if (App.state.view === 'map' && !view.fitted) requestAnimationFrame(() => fit()); });
     if (root.LRFMapLens) root.LRFMapLens.init();   // "Colour by" and the year, under the tools (js/maplens.js)
   }
@@ -882,10 +1019,10 @@
   const toWorld = (cx, cy) => { const rect = $('map').getBoundingClientRect(); return [(cx - rect.left - view.x) / view.z, (cy - rect.top - view.y) / view.z]; };
   /** A map point on the page, measured from the map's own top left corner. */
   const toScreen = (x, y) => [x * view.z + view.x, y * view.z + view.y];
-  function lock(on) { locked = !!on; hideTip(); $('map').classList.toggle('locked', locked); }
+  function lock(on) { locked = !!on; hideTip(); $('map').classList.toggle('locked', locked); if (!locked) rebound(true); }   // Done in Edit layout: held to the farm again (the reviewer of #146)
 
   root.LRFMap = { init, targetAt, showDrop, fit, fitGarden, revealBed, repaint: () => paint(), wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return wholeSeason; }, seasonOf,
     lock, watch: fn => { watchers.push(fn); }, shapeOf, spaces: () => [...beds.keys()], element: id => (beds.get(id) || {}).g || null, toWorld, toScreen, nearest, fitSpaces,
-    zoom: () => view.z, feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
+    zoom: () => view.z, view: () => ({ x: view.x, y: view.y, z: view.z }), feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
     cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; } };
 })(window);

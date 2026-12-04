@@ -438,14 +438,22 @@ def run_surface(context, floating):
     page.keyboard.press("Delete")
     verify("the Delete key removes an open row's planting (Undo brings it back), and with no row open it removes nothing", by_key and back and key() == before, [by_key, back])
     row.click()
-    # the row stays open behind another view: a Delete pressed there removes nothing (Codex on #152)
-    page.evaluate("LRFApp.setView('seeds')")
-    page.locator("body").press("Delete")
-    helper = page.evaluate("LRFCard.removeOpenRow()")   # the row's own helper, asked straight: no Remove drawn, nothing removed
-    away = key() == before and record(sample["id"]) is not None and helper is False
+    # Check the shortcut and its row-removal helper during the view change, before the floating card has finished leaving.
+    leaving = page.evaluate("""() => {
+      LRFApp.setView('seeds');
+      const button = document.querySelector('[inert] [data-hook="bed-planting-remove"]');
+      const stillDrawn = !!button && button.getClientRects().length > 0;
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true, cancelable: true}));
+      return { stillDrawn, acted: LRFCard.removeOpenRow() };
+    }""")
+    away = key() == before and record(sample["id"]) is not None
+    if not away and record(sample["id"]) is None:
+        page.evaluate("LRFApp.undo()")
     page.evaluate("LRFApp.setView('map')")
     select_bed(sample["bed"])
-    verify("with the row open and another view on screen, Delete removes nothing, nor does the row's own Remove asked straight", away and row.get_attribute("aria-expanded") == "true")
+    verify("with the row open and another view on screen, Delete removes nothing and the row's Remove is inactive",
+           away and not leaving["acted"] and leaving["stillDrawn"] == floating and row.get_attribute("aria-expanded") == "true",
+           {"leaving": leaving, "kept": away})
     # a day focused in the open row's date picker: Delete and Backspace are the picker's, and remove nothing (#152, the running review)
     picker = page.locator(item(sample["id"])).locator(hook("bed-planting-date"))
     picker.click()
