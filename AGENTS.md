@@ -15,6 +15,12 @@ The smallest process that fits the change (the owner's word of Dec 3, 2026). One
 - **One owner per change.** For overlapping work, agree the merge order; the later change owns the check of the two together. Settle a disagreement about facts against the running app, the code or a reproducible test.
 - **The owner is brought only material product choices**, each as one decision with a recommendation.
 
+## Handoffs between chats
+
+Start implementation in a repository-backed Codex Cloud workspace or a checkout with authenticated Git push access. Verify the path to the feature branch before editing. If the current workspace depends on a desktop connection that is unavailable, open the repository-backed workspace for implementation.
+
+Push the scoped commit to its feature branch as soon as it is ready to share and before handing it to another chat or agent. Confirm the commit is reachable on GitHub and include the branch or pull request link and full SHA in the handoff. Keep private farm previews and data outside the repository.
+
 ## Zoom Out
 
 A read-only walk of a whole grower job on a running build. **Before its merge, for a change to a whole grower workflow** (above): that job, on that build. **For every other change, once for a batch of merged builds before the owner's review of them, or when the owner asks for a "Zoom out"** of a proposal, a build or a set of changes; a batch walk holds no single merge. **It is never run by the agent family that built the change**: Codex walks what Claude built, Claude walks what Codex built, and a batch built by both is split that way.
