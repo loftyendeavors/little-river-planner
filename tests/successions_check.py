@@ -194,9 +194,9 @@ with sync_playwright() as pw:
     chip = page.locator('[data-hook="succ-then-garden"]').first   # pressed or not: one press turns its garden on or off
     gid = chip.get_attribute("data-garden") if chip.count() else None
     if gid: chip.click(); wait(1500)
-    pressed = js("return { menu: !!q('succ-bar-menu'), open: document.querySelectorAll('.su-press[aria-expanded=\"true\"]').length, then: D.then.slice() };") or {}
+    pressed = js("return { menu: !!q('succ-bar-menu'), open: qa('succ-bar').filter(b => b.getAttribute('aria-expanded') === 'true').length, bars: qa('succ-bar').length, then: D.then.slice() };") or {}
     was, now = opened.get("then", []), pressed.get("then", [])
-    check("with a planting's menu open, one press on another control of the page closes the menu and does that control's work", opened.get("menu") and opened.get("expanded") == "true" and gid and pressed.get("menu") is False and pressed.get("open") == 0
+    check("with a planting's menu open, one press on another control of the page closes the menu and does that control's work", opened.get("menu") and opened.get("expanded") == "true" and gid and pressed.get("menu") is False and pressed.get("bars", 0) >= 1 and pressed.get("open") == 0
           and ((gid in was) != (gid in now)) and sorted(set(was) ^ set(now)) == [gid], [opened, gid, pressed])
     js("D.then = arg.slice(); SU.render(); return 1;", was); wait(1200)
     check("with its only planting left out, the draft still says so, of one planting as “it”, and Put it back brings it back", one == {"bars": 1, "left": 0, "said": "1 planting left out. Put it back", "back": True, "again": 1}, one)
@@ -444,7 +444,7 @@ with sync_playwright() as pw:
           Object.assign(D, { cropId: c.id, beds: '2', bedsHand: true, datesFor: 'planting', from: year + '-08-15', to: year + '-10-01' }); SU.render(); await pause();
           const want = S.planRun(eng, ask1(c)).sowings.filter(x => !(x.r.harvestDays > 0)).length; q('succ-see').click(); await pause(); await pause();
           const md = t => { const m = /([A-Z][a-z]{2}) (\\d{1,2})/.exec(t); return m ? LRFUI.MONTHS.indexOf(m[1]) * 100 + +m[2] : null; };
-          const titles = [...document.querySelectorAll('#tlBody .tl-ghost-bar')].map(b => b.title), spans = titles.map(t => /harvest ([A-Z][a-z]{2} \\d+)\\D+([A-Z][a-z]{2} \\d+)/.exec(t)).filter(Boolean);
+          const titles = [...document.querySelectorAll('#tlBody [data-ghost]')].map(b => b.title), spans = titles.map(t => /harvest ([A-Z][a-z]{2} \\d+)\\D+([A-Z][a-z]{2} \\d+)/.exec(t)).filter(Boolean);
           const out = { want, none: titles.filter(t => /no harvest/.test(t)).length, reversed: spans.filter(m => md(m[2]) < md(m[1])).map(m => m[0]), ghosts: titles.length };
           A.setView('succession'); await pause(); Object.assign(D, keep); SU.render(); await pause(); return out;""") or {}
         check("back to back: on the Timeline, the ghost of a planting the frost leaves nothing to pick says no harvest, and no harvest there ends before it starts", tl.get("want", 0) >= 1 and tl.get("none") == tl.get("want") and not tl.get("reversed"), tl)
