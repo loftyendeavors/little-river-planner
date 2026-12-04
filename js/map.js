@@ -817,7 +817,7 @@
     if (label) { fitGarden(label.dataset.garden, true); return; }
     const fill = at.closest('#mapBeds [data-planting]'), bedEl = at.closest('[data-bed]');
     const bedId = bedEl ? bedEl.dataset.bed : nearest(e.clientX, e.clientY, 10);
-    if (App.state.armed) { if (bedId) App.place(App.state.armed, bedId, App.state.date, aimAt(bedId, e.clientX, e.clientY)); return; }
+    if (App.state.armed) { if (bedId) App.place(App.state.armed, bedId, App.state.date, { ...aimAt(bedId, e.clientX, e.clientY), putDown: !e.shiftKey }); return; }   // Shift keeps the crop carried for the next bed
     if (bedId && root.LRFCard.bedSeasonOn(beds.get(bedId)?.bed)) {
       root.LRFCard.openBedFromMap(bedId, fill?.dataset.planting);
     } else if (fill) App.select({ type: 'planting', id: fill.dataset.planting });

@@ -131,7 +131,7 @@ def run(pw):
       A.setView('map'); await sleep(300);
       hook('lib-done').click(); await sleep(250);
       return { before, armed, onTl, after: { armed: S.armed, done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent } };""")
-    check("with no crop carried the library's foot says “Drag a crop onto a bed. Or click it, then click beds.”, with no Done", lib["before"]["done"] is False and lib["before"]["hint"] == "Drag a crop onto a bed. Or click it, then click beds.", lib)
+    check("with no crop carried the library's foot says “Drag a crop onto a bed. Or click it, then a bed.”, with no Done", lib["before"]["done"] is False and lib["before"]["hint"] == "Drag a crop onto a bed. Or click it, then a bed.", lib)
     check("while a crop is carried, Done stands at the foot of the library, on the Map and on the Timeline", lib["armed"]["done"] is True and lib["armed"]["text"] == "Done" and lib["onTl"]["done"] is True and "Esc" not in lib["armed"]["hint"], lib)
     check("Done puts the crop down, and goes", lib["after"]["armed"] is None and lib["after"]["done"] is False and lib["after"]["hint"] == lib["before"]["hint"], lib)
 
