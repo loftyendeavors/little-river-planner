@@ -131,6 +131,10 @@ if (b2b) {
   check('back to back: a spacing of the grower’s own is kept in the record and used for the first plantings', !own.error && !own.even && own.run.every === r.every + 3 && own.lanes.map(l => l.sowings[0]).every(x => E.dayDiff(x.plant, from) % (r.every + 3) === 0), own.error || own.run);
   const order = r.sowings.every((x, i) => x.n === i + 1 && x.p.run.n === x.n && x.p.run.gap === r.every && x.p.run.id === 'run-b2b' && (i === 0 || r.sowings[i - 1].plant <= x.plant));
   check('back to back: the plantings are numbered in order of planting day, each carrying the run and its spacing', order);
+  // the record keeps the last number laid (the run's own view says a planting taken out after the last one kept); days apart keeps none
+  const { beds: _beds, ...noBeds } = input, apart = S.planRun(eng, { ...noBeds, id: 'run-apart', reach: 'spacing', every: 14 }), counted = [r, ...fewer.map(f => f.x), own];
+  check('back to back: the record keeps the last number the run laid; a run by days apart keeps neither that nor a number of beds', counted.every(x => !x.error && x.sowings.length >= 2 && x.run.placedSlots === x.sowings.length && x.run.placedSlots === x.sowings[x.sowings.length - 1].n)
+    && !apart.error && apart.sowings.length >= 2 && !('placedSlots' in apart.run) && !('beds' in apart.run), [counted.map(x => x.error || [x.run.placedSlots, x.sowings.length]), apart.error || apart.run]);
   check('back to back: the chain ends at the last date: nothing is planted after it, and each bed stops where its next planting would be past it', r.sowings.every(x => x.plant <= to) && r.stops.length === input.beds && r.lanes.every(l => l.stop && l.stop.end && E.addDays(l.sowings[l.sowings.length - 1].through, 1) > to), r.stops.map(x => x.why));
   // another crop in the second bed, a few days after its first planting clears: the bed waits for it and says so
   const lane = r.lanes[1], gapFrom = E.addDays(lane.sowings[0].through, 4), other = S.candidates(eng, true).map(c => ({ c, p: { id: 'b2b-other', bedId: lane.bed.id, cropId: c.id, date: iso(gapFrom) } }))
