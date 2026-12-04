@@ -175,6 +175,32 @@ def run():
         check("Undo restores the setting without changing the succession",
               page.evaluate("LRFApp.weeklyOverplanting()") == 20 and page.evaluate(RUN, run_id) == saved)
 
+        page.evaluate("LRFApp.setWeeklyOverplanting(10)")
+        draft()
+        page.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'list')")
+        set_field(field, '20')
+        page.wait_for_function("LRFApp.weeklyOverplanting() === 20")
+        page.evaluate("LRFApp.setView('succession')")
+        crop = hook('succ-crop')
+        other = crop.evaluate("select => [...select.options].find(option => option.value && option.value !== select.value)?.value")
+        if other:
+            crop.select_option(other)
+            set_field(hook('succ-want'), '100')
+        check("switching crops in an open draft keeps its original 10%",
+              other and crop.input_value() == other and target.count() == 1
+              and '10% weekly overplanting · target 110 ' in target.inner_text())
+
+        page.evaluate("LRFApp.setWeeklyOverplanting(10)")
+        page.evaluate("LRFSuccessions.open()")
+        page.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'list')")
+        set_field(field, '20')
+        page.wait_for_function("LRFApp.weeklyOverplanting() === 20")
+        page.evaluate("LRFApp.setView('succession')")
+        crop.select_option(focus['cropId'])
+        set_field(hook('succ-want'), '100')
+        check("a draft already open at Choose a crop keeps its starting 10%",
+              target.count() == 1 and '10% weekly overplanting · target 110 heads a week' in target.inner_text())
+
         with page.expect_download() as download:
             page.evaluate("LRFApp.exportBackup()")
         backup = download.value.path().read_text()
@@ -219,6 +245,22 @@ def run():
            { v: 1, pct: 20 }, { v: 1, pct: null }, { v: 2, pct: 20 })""")
         check("sync takes a conflicting percentage and its version together",
               conflict['value'] == {'v': 2, 'pct': 20} and len(conflict['items']) == 1)
+
+        sample = browser.new_page()
+        sample.route('**/data/**', lambda route: route.abort())
+        open_plan(sample, page.url)
+        sample.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'card')")
+        sample_field = sample.get_by_test_id('weekly-overplanting')
+        if sample_field.count() == 1 and sample_field.is_visible():
+            sample_before = sample_field.input_value()
+            set_field(sample_field, '10')
+            expect(sample_field).to_be_enabled()
+            sample_after = sample_field.input_value()
+        else:
+            sample_before, sample_after = None, None
+        check("the temporary sample can set overplanting from blank to 10% without a snapshot",
+              sample_before == '' and sample_after == '10' and sample.evaluate("""async () =>
+                  LRFApp.isSample() && LRFApp.weeklyOverplanting() === 10 && (await LRFSnaps.list()).length === 0"""))
 
 try:
     run()

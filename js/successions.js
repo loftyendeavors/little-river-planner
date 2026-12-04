@@ -153,7 +153,7 @@
       const inGarden = c => ok(c) && (!focus.gardenId || bedGardens(eng, c).some(g => g.garden.id === focus.gardenId));
       crop = [eng.crop(D.cropId), list.find(c => used.has(c.id) && inGarden(c)), list.find(inGarden)].find(inGarden) || list.find(ok);
     }
-    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', margin: App.weeklyOverplanting() ?? 0, drop: [], out: [], then: [], fresh: false, gardenHand: false });
+    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', drop: [], out: [], then: [], fresh: false, gardenHand: false });
     if (!crop) return;
     if (source && source.varietyId) D.varietyId = source.varietyId;
     else if (focus.varietyId && eng.varietiesOf(crop.id).some(v => v.id === focus.varietyId)) D.varietyId = focus.varietyId;
@@ -226,8 +226,7 @@
     if (!App.state.ready) return;
     const f = focus || {}, eng = App.state.engine, from = f.sourceId ? eng.planting(f.sourceId) : null, asked = eng.crop(from ? from.cropId : f.cropId);
     if (asked && !plans(eng, asked, from)) { UI.toast(asked.micro ? `${asked.name} is planned from weekly demand, under Live trays in the Nursery view.` : `${asked.name} has no harvest to plan a succession by.`); return; }
-    if (asked || from || f.bedId || f.gardenId) seed(f); else blank();
-    Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false });
+    startDraft(asked || from || f.bedId || f.gardenId ? f : null);
     App.setView('succession');
     render();
     const view = $('suWrap') && $('suWrap').parentElement;
@@ -609,11 +608,12 @@
   }
   /** A new succession with nothing to start from: the page asks for the crop first, and fills the rest in from it (see seed). */
   function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', drop: [], out: [], then: [], fresh: false, gardenHand: false }); }
-  function newRun() {
-    blank();
+  function startDraft(focus) {
+    D.margin = App.weeklyOverplanting() ?? 0;
+    if (focus) seed(focus); else blank();
     Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false });
-    render();
   }
+  function newRun() { startDraft(); render(); }
 
   function weeklyOverplantingLine(crop, unit, want, margin) {
     const target = S.weeklyTarget(want, margin);
@@ -762,7 +762,8 @@
     dirty = false;
     const host = $('suWrap'), eng = App.state.engine, keep = host.parentElement.scrollTop;
     // the page opened from its tab asks for the crop (it opened on a draft of the first crop listed, 0.97); a crop gone from the plan is asked again
-    if (UI_STATE.planning && (D.fresh || !eng.crop(D.cropId))) blank();
+    if (UI_STATE.planning && D.fresh) startDraft();
+    else if (UI_STATE.planning && !eng.crop(D.cropId)) blank();
     if (UI_STATE.pick !== 'draft' && !App.runs().some(r => r.id === UI_STATE.pick)) UI_STATE.pick = 'draft';
     if (UI_STATE.planning) settle(eng);
     if (!helpBtn) helpBtn = UI.help(() => h('p', h('b', 'A succession'), ' is one crop planted again and again through the season so that it is picked without a gap, kept as one. Each ', h('b', 'planting'), ' of it is one whole bed or tower, a block of containers, or a planting’s trays on a bench. Nothing is added until Add is pressed, and one Undo takes a succession back.'),

@@ -2619,6 +2619,8 @@ body.phone .bn-line { display: none; }
 /* the card's page hid its eyebrow and its lead and set its title at 24 before any other: every page of the list now does (the frame, at the foot of this sheet) */
 .view-assume[data-way="card"] .as-wrap > .as-mode { flex: 0 0 330px; margin: 0; }
 .view-assume[data-way="card"] .as-tools { margin: 10px 0 6px; }
+.view-assume[data-mode="harvest"][data-way="card"] .as-tools .seg { width: auto; }
+.view-assume[data-mode="harvest"][data-way="card"] #asSearch { flex: 1 1 180px; min-width: 0; max-width: 250px; }
 .view-assume[data-way="card"] .as-places { order: 3; }
 .view-assume[data-way="card"] .as-key { display: none; }
 .yc { display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: var(--space-16); align-items: start; margin-top: 2px; }

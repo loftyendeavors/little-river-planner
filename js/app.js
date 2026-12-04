@@ -407,7 +407,7 @@
     const plan = state.plan, before = plan.settings, setting = before.weeklyOverplanting;
     if (setting != null && setting.v !== 1) return refuse('Open this plan in a planner that supports its weekly overplanting setting.');
     if (pct === weeklyOverplanting(plan)) return false;
-    if (!setting) {
+    if (!setting && !isSample()) {
       const kept = await snapshot('Before setting weekly overplanting', { plan, quiet: true });
       if (!kept) return refuse('Weekly overplanting could not be saved because the plan snapshot could not be kept.');
       if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept. Enter the weekly overplanting again.');
