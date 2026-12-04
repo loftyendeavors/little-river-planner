@@ -543,7 +543,7 @@
     // and the window holds no more), with the date the next would have had
     const short = laid.started < o.beds, started = { beds: laid.started, asked: o.beds, dates: laid.dates, passed: laid.passed, ranOut: short && laid.lastTook, next: laid.next };
     const unplaced = short ? [{ started: laid.started, asked: o.beds, to: o.to, on: o.from, passed: laid.passed, ranOut: started.ranOut, next: laid.next, every, room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }] : [];
-    return { run: { ...o.record }, every, even: !o.every, spread, hold, started, stops: laid.stops, lanes: laid.lanes,
+    return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every, spread, hold, started, stops: laid.stops, lanes: laid.lanes,
       sowings: list, unplaced, count: list.length, picking: { from: a, to: z },
       weeks: weeks.weeks, average: { wanted: o.wanted, have: perDay('have'), run: perDay('run'), total: perDay('total') }, short: weeks.weeks.filter(x => x.short), overshoot,
       totals: { sowings: list.length, beds: new Set(list.map(x => x.bed.id)).size, feet: list.reduce((n, x) => n + (eng.isSoilBed(x.bed) ? x.r.physicalLength : 0), 0), units: sumOf(list, 'units'), unit, frost: list.filter(x => x.frost).length },
