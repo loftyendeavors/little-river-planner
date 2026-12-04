@@ -49,6 +49,7 @@
   const opened = new Set();   // the rows of a planting's card that are open, by name: they stay open as the card is drawn again
   let bedRow = null;
   let openingSource = null;
+  let bedAdd = null;
 
   const keyOf = sel => (sel ? `${sel.type}:${sel.id}` : '');
   const inView = () => VIEWS.includes(App.state.view);
@@ -634,14 +635,144 @@
     revealPicked();
   }
 
+  const canAddToBed = bed => App.state.view === 'map' && App.state.sel?.type === 'bed' && App.state.sel.id === bed?.id &&
+    eng().isSoilBed(bed) && bed.active !== false && eng().gardenOf(bed)?.active !== false && !App.windowState() && !root.LRFMapEdit?.on();
+
+  function bedAddButton(bed) {
+    if (!canAddToBed(bed)) return null;
+    return h('button.btn.primary.small', { type: 'button', dataset: { hook: 'bed-add-open' }, onclick: () => {
+      bedAdd = { bedId: bed.id, date: E.d2s(App.state.date), query: '', crop: null, part: '' };
+      draw();
+    } }, 'Add planting');
+  }
+
+  // Use the Library's placement rules for the entire time the crop holds the ground. This form only offers
+  // full-width ground: shared rows and changes to existing plantings belong to the Map's separate sharing tool.
+  function bedAddFit(bed, crop, date) {
+    const e = eng(), at = E.s2d(date), type = e.crop(crop.cropId);
+    if (!E.validDate(at) || at.getFullYear() !== App.planYear()) return { why: 'Choose a date in this plan’s year.' };
+    if (!root.LRFSuccession.suits(e, type, bed) || !e.isSoilBed(bed) ||
+      (crop.varietyId && !e.varietiesOf(crop.cropId).some(v => v.id === crop.varietyId))) return { why: 'This crop cannot be planned here.' };
+    const fit = root.LRFRails.propose(e, crop, { bedId: bed.id, date: at });
+    const why = fit.r && root.LRFSuccession.seasonTrouble(e, fit.p, fit.r);
+    if (why) return { why: UI.plainDays(why) };
+    if (fit.state === 'blocked' || fit.strip) return { why: 'No full-width ground fits on this date.' };
+    return fit;
+  }
+
+  function bedAddNext(bed, crop, date) {
+    const at = E.s2d(date), e = eng(), year = App.planYear(), type = e.crop(crop.cropId);
+    if (!E.validDate(at) || at.getFullYear() !== year || !root.LRFSuccession.suits(e, type, bed)) return null;
+    const from = E.addDays(at, 1), end = new Date(year, 11, 31);
+    if (from > end) return null;
+    // The first possible dates are tomorrow, a season opening and the first day after a booking.
+    // Only the planting date is bounded by the plan year. The same fit check still looks through turnover,
+    // including any ground held after New Year.
+    const days = new Set([+from]);
+    for (const open of [e.firstFieldDate(type, bed, year), e.fieldPlantingWindow(bed, year).from, e.gWindow(e.gardenOf(bed), year).open]) {
+      if (open && open > from && open <= end) days.add(+open);
+    }
+    for (const { through } of e.holders(bed, from, end, null)) {
+      if (through < end) days.add(+E.addDays(through, 1));
+    }
+    return [...days].sort((a, b) => a - b).map(d => new Date(d)).find(d => {
+      const fit = bedAddFit(bed, crop, E.d2s(d));
+      return fit.state === 'ok' && fit.r.harvestDays > 0;
+    }) || null;
+  }
+
+  const bedAddKey = fit => fit?.rect ? JSON.stringify([fit.state, fit.p.date, fit.rect.a0, fit.rect.a1, fit.from, fit.through, fit.r.first, fit.r.last]) : '';
+
+  function bedAddChoices(query) {
+    const e = eng(), q = query.trim().toLowerCase();
+    const found = [];
+    for (const crop of e.crops()) {
+      if (crop.micro) continue;
+      if (crop.name.toLowerCase().includes(q)) found.push({ cropId: crop.id, name: crop.name, cropName: crop.name });
+      if (q) for (const v of e.varietiesOf(crop.id)) {
+        if (v.name.toLowerCase().includes(q) || `${v.name} · ${crop.name}`.toLowerCase().includes(q)) {
+          found.push({ cropId: crop.id, varietyId: v.id, name: v.name, cropName: crop.name });
+        }
+      }
+    }
+    return found.sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name)).slice(0, 6);
+  }
+
+  function bedAddForm(bed, draft) {
+    const e = eng(), crop = draft.crop, type = crop && e.crop(crop.cropId);
+    const fit = crop && bedAddFit(bed, crop, draft.date), key = bedAddKey(fit);
+    const partial = fit?.state === 'partial', fits = fit?.state === 'ok' || (partial && key === draft.part);
+    const next = crop && fit?.state !== 'ok' && bedAddNext(bed, crop, draft.date);
+    const frost = fits && root.LRFSuccession.frostNote(e, fit.p, fit.r);
+    const setDate = date => { draft.date = date; draft.part = ''; draw(); };
+    const pick = choice => {
+      draft.crop = { cropId: choice.cropId, ...(choice.varietyId ? { varietyId: choice.varietyId } : {}) };
+      draft.query = ''; draft.part = ''; draw();
+    };
+    const results = h('div.bed-add-results', { dataset: { hook: 'bed-add-results' } });
+    const renderMatches = query => {
+      const choices = query.trim() ? bedAddChoices(query) : [];
+      clear(results);
+      if (query.trim()) add(results, choices.length ? choices.map(choice =>
+        h('button.btn.row', { type: 'button', dataset: { hook: 'bed-add-choice', crop: choice.cropId, variety: choice.varietyId || '' }, onclick: () => pick(choice) },
+          root.LRFThumbs.el({ cropId: choice.cropId, varietyId: choice.varietyId, color: e.cropColor(e.crop(choice.cropId)), label: choice.name, size: 40 }),
+          h('span', h('span.row-name', choice.name), choice.varietyId ? h('span.row-detail', choice.cropName) : null))) : h('p.card-note', 'No crop or variety matches.'));
+      return choices;
+    };
+    const input = h('input', { type: 'text', id: 'bedAddCrop', autocomplete: 'off', spellcheck: false, value: draft.query, placeholder: 'Search crops and varieties',
+      dataset: { hook: 'bed-add-query' }, oninput: event => { draft.query = event.target.value; renderMatches(draft.query); },
+      onkeydown: event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        const choices = bedAddChoices(draft.query);
+        if (draft.query.trim() && choices.length === 1) pick(choices[0]);
+      } });
+    if (!crop) renderMatches(draft.query);
+    const date = UI.dateTyped(h('input', { type: 'date', id: 'bedAddDate', value: draft.date, min: `${App.planYear()}-01-01`, max: `${App.planYear()}-12-31`, dataset: { hook: 'bed-add-date' } }), setDate);
+    const commit = () => {
+      const current = eng().bedOf(draft.bedId);
+      if (!fits || bedAdd !== draft || draft.crop !== crop || !canAddToBed(current)) return;
+      const fresh = bedAddFit(current, crop, draft.date);
+      if (bedAddKey(fresh) !== key) { draft.part = ''; draw(); App.refuse('The fit changed. Check it again before adding.'); return; }
+      const p = { ...fresh.p, id: App.uid() };
+      if (!App.addPlantings([p], `Add ${App.cropLabel(p)}`, { page: true })) return;
+      bedAdd = null;
+      UI.toast(`${App.cropLabel(p)} added · ${day(fresh.r.field)} · ${fresh.state === 'ok' ? 'Full bed' : UI.feet(fresh.r.physicalLength)}`, { label: 'Undo', run: App.undo });
+    };
+    return h('section.bed-add', { dataset: { hook: 'bed-add-form' }, 'aria-labelledby': 'bedAddTitle' },
+      h('h3', { id: 'bedAddTitle' }, 'Add planting'),
+      h('label.card-box', h('span', type ? (fit.r?.c.method || type.method) === 'TP' ? 'Transplant date' : 'Sowing date' : 'Planting date'), date),
+      crop ? h('div.card-box', h('span', 'Crop or variety'), h('div.bed-add-chosen',
+        h('b', e.variety(crop.varietyId) ? `${e.variety(crop.varietyId).name} · ${type?.name || ''}` : type?.name || 'Crop'),
+        h('button.btn.quiet.small', { type: 'button', 'aria-label': 'Clear crop or variety', onclick: () => { draft.crop = null; draft.part = ''; draw(); document.getElementById('bedAddCrop')?.focus(); } }, '×')))
+        : h('label.card-box', h('span', 'Crop or variety'), input),
+      !crop ? results : null,
+      crop ? h('div.bed-add-fit', { role: 'status', dataset: { hook: 'bed-add-fit', state: fits ? 'fits' : 'held' } },
+        h('div.bed-add-line', h('b', fits ? 'Fits in this bed' : partial ? 'Full bed is booked' : fit.why),
+          fits ? h('span', partial ? UI.feet(fit.r.physicalLength) : 'Full bed') : null),
+        fits ? h('div.bed-add-length', { 'aria-hidden': 'true' }, h('i', { style: {
+          left: `${100 * fit.rect.a0 / fit.r.cap}%`, width: `${100 * (fit.rect.a1 - fit.rect.a0) / fit.r.cap}%`
+        } })) : null,
+        fits ? h('div.bed-add-line', h('span', 'Estimated harvest'), h('b', fit.r.harvestDays > 0 ? span(fit.r.first, fit.r.last) : 'None')) : null,
+        frost ? h('p.card-note', UI.plainDays(frost)) : null) : null,
+      partial && !fits ? h('button.btn.small', { type: 'button', dataset: { hook: 'bed-add-part' }, onclick: () => { draft.part = key; draw(); } }, `Use ${UI.feet(fit.r.physicalLength)} on this date`) : null,
+      next ? h('button.btn.small', { type: 'button', dataset: { hook: 'bed-add-next', date: E.d2s(next) }, onclick: () => setDate(E.d2s(next)) }, `Full bed on ${day(next)}`) : null,
+      h('div.bed-add-actions', h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'bed-add-cancel' }, onclick: () => { bedAdd = null; draw(); } }, 'Cancel'),
+        h('button.btn.primary.small', { type: 'button', disabled: !fits, dataset: { hook: 'bed-add-save' }, onclick: commit }, 'Add planting')));
+  }
+
   function bedCard(bed) {
     const e = eng(), date = App.state.date, status = e.bedStatus(bed, date), g = e.gardenOf(bed) || {}, unit = e.capUnit(bed), soil = e.isSoilBed(bed), pool = e.isPool(bed);
     const all = e.plantingsIn(bed.id).map(p => ({ p, r: e.calc(p) })).filter(x => x.r).sort((x, y) => x.r.field - y.r.field);
     const kind = { bed: 'Bed', tower: 'Tower', bench: 'Bench', containers: 'Containers' }[e.spaceKind(bed)] || 'Bed';
     const size = soil ? `${num(bed.w, 2)} × ${num(bed.l, 2)} ft · ${num(bed.w * bed.l)} sq ft` : `${num(status.cap)} ${unit}`;
+    const said = () => h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true });
+    if (bedAdd?.bedId === bed.id && canAddToBed(bed)) return [
+      head(`${kind} ${bed.bed}`, `${g.name || 'Garden'} · ${size}`, null, () => bedMenu(bed)), said(), bedAddForm(bed, bedAdd)];
     if (bedSeasonOn(bed)) return [
       head(`${kind} ${bed.bed}`, `${g.name || 'Garden'} · ${size}`, null, () => bedMenu(bed)),
-      h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true }),
+      said(),
+      bedAddButton(bed),
       settlePart(bed.id),
       root.LRFMapLens ? root.LRFMapLens.bedLine(bed) : null,   // the figure the map's colour stands for, in a lens other than Crop
       soil ? root.LRFPanels.bedLinesBox(e, bed, date, LINES_BOX) : null,   // H0: the lines of the planting in the ground on the map's day
@@ -667,7 +798,8 @@
     const gkind = (e.lib.gardenTypeLabels || {})[g.type] || g.type || '';
     return [
       head(`${kind} ${bed.bed}`, `${g.name || 'Garden'}${gkind ? ` (${String(gkind).toLowerCase()})` : ''} · ${size}`, null, () => bedMenu(bed)),
-      h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true }),
+      said(),
+      bedAddButton(bed),
       settlePart(bed.id),
       root.LRFMapLens ? root.LRFMapLens.bedLine(bed) : null,   // the figure the map's colour stands for, in a lens other than Crop
       soil ? root.LRFPanels.bedLinesBox(e, bed, date, LINES_BOX) : null,   // H0: the lines of the planting in the ground on the map's day
@@ -849,7 +981,7 @@
     // what stands at the map's foot: its key, or while the layout is edited the bar with Done (the key is hidden then)
     const feet = App.state.view === 'map' ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height) : [];
     const top = Math.round(Math.max(v.top, t.bottom, l && l.height ? l.bottom : 0) - s.top + 8);
-    const foot = feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
+    const foot = NARROW.matches && bedAdd ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
     card.style.top = top + 'px';
     card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
   }
@@ -866,6 +998,7 @@
   function draw() {
     const standingNow = sync(), Edit = root.LRFMapEdit, layout = standingNow && Edit && Edit.on();
     const what = !standingNow ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
+    if (bedAdd && (what?.kind !== 'bed' || what.bed.id !== bedAdd.bedId || !canAddToBed(what.bed))) bedAdd = null;
     homeLayout(what && what.kind);
     if (layout) { if (!what) { if (card) { leave(card); card = null; } shown = ''; closePops(); return; } }
     if (what && what.kind === 'layout') {
