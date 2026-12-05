@@ -1,6 +1,7 @@
 """Deliberate faults for Tasks, part 2: a planting marked failed (js/engine.js failedOn, js/week.js fail, the panel), a day a year
 before its plan refused (js/seedlib.js), and on Tasks Upcoming weeks, Trays to fill, Mark all done, the bed flag, a tick ahead
-asked first and "Take back everything recorded…" (js/sowview.js, js/app.js). Each is put into a copy of the app folder, and a line
+asked first and "Take back everything recorded…" (js/sowview.js, js/app.js); what a late planting out does to the first harvest,
+said before (Tasks and the card), and a planting with no harvest (its Schedule, its card, its Timeline bar). Each is put into a copy of the app folder, and a line
 of the check that passed with no fault in it must fail.
 usage: python3 -I mutate_tasks2.py <app> <scratch> <tests-dir> <plan.json> [node | page | list] [words…]     env FROM=, TO= to run a part
 node: against failed_test.cjs (a second or two a fault).
@@ -102,6 +103,20 @@ PAGE = [
  ("a bed another planting goes into the same day is not flagged", SV, "!(o.from <= m.r.field) || !(o.through >= m.r.field)) continue;", "!(o.from < m.r.field) || !(o.through >= m.r.field)) continue;"),
  ("Take back everything commits what it worked out before its snapshot, over a change made meanwhile", AP, "    if (state.plan !== plan) { if (elsewhere())", "    if (false) { if (elsewhere())"),
  ("the panel's sowing calendar goes back further than a year", PN, "min: E.validDate(s.planned) ? E.d2s(E.addDays(s.planned, 1 - SL.YEAR_DAYS)) : undefined,", "min: undefined,"),
+ # a planting out recorded late moves its first harvest, said before (#155); a planting with no harvest shows none (#153)
+ ("Tasks' calendar says nothing moves for a planting out recorded late", SV, "{ impact: false, firsts: true }), moved = pre.moved || [], pairs", "{ impact: false }), moved = pre.moved || [], pairs"),
+ ("the card's Record calendar says nothing of the first harvest a late day moves", "js/card.js", "    for (const f of x.firsts) out.push(", "    for (const f of []) out.push("),
+ ("the Schedule gives a planting with no harvest a first harvest day", PN, "    if (!(r.harvestDays > 0)) return h('li', { dataset: { hook: 'schedule-first', none: '1' } }", "    if (false) return h('li', { dataset: { hook: 'schedule-first', none: '1' } }"),
+ ("the card gives a planting with no harvest a picking day", "js/card.js", ".join(', ') : 'none'; };", ".join(', ') : picked(r); };"),
+ ("the Timeline's growing tint of a planting with no harvest runs to the day before its first harvest, past its bar", TL, "seg('ph-grow', x.field, grownTo > to ? to : grownTo)", "seg('ph-grow', x.field, E.addDays(x.first, -1))"),
+ ("the Timeline draws a planting with no harvest growing over its turnover", TL, "grownTo = x.last < beforePick ? x.last : beforePick;", "grownTo = beforePick;"),
+ # a day so late that the frost comes first is said as no harvest, never as a first harvest day (#176, the review's finding 1)
+ ("a day that leaves nothing to pick is previewed as a first harvest after the frost", AP, "const none = !(b.harvestDays > 0), lost = none && a.harvestDays > 0;", "const none = false, lost = false;"),
+ ("Tasks' calendar names a first harvest day for a planting the frost leaves nothing", SV, "const list = (firsts || []).filter(f => !f.none), pairs", "const list = (firsts || []).filter(f => true), pairs"),
+ ("the card's Record calendar names a first harvest day for a planting the frost leaves nothing", "js/card.js", "f.none ? `no harvest · ", "false ? `no harvest · "),
+ # the review's own faults (B) and (C)
+ ("the Schedule's no harvest does not name the frost", PN, "(r.frostCut ? `frost ${day(r.frostCut.day)}` :", "(false ? `frost ${day(r.frostCut.day)}` :"),
+ ("a planting picked on one day only reads No harvest", PN, "    if (!(r.harvestDays > 0)) return h('li'", "    if (!(r.harvestDays > 1)) return h('li'"),
  # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
  ("words: Mark as failed says the season’s worth again", "js/panels.js", ", ${dollars(x.worth)} of projected revenue` : ''}", ", ${dollars(x.worth)} of the season’s worth` : ''}"),
 ]

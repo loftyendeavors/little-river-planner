@@ -173,8 +173,11 @@
     const seg = (cls, s, e) => { s = clampDay(s); e = clampDay(e); return e < s ? null : h('i.' + cls, { style: at(idx(s) - a, idx(e) - idx(s) + 1) }); };
     const T = root.LRFThumbs, icon = x.pictured ? T.el({ ...x.pictured, color: x.color, label: x.alt || '', size: ICON }) : null, text = document.createTextNode('');
     const name = h('span.tl-name', icon, text);
+    // growing runs to the day before the first picking; with nothing picked (the frost first, #153) to its last day, and never past
+    // the bar's own end, so that neither its tint nor where it takes a click runs beyond the days it holds the ground
+    const beforePick = E.addDays(x.first, -1), grownTo = x.last < beforePick ? x.last : beforePick;
     const el = h('div.tl-bar' + (x.cls || ''), { style: { ...at(a, n), top: (x.lane * LANE_H + 3) + 'px', '--crop': x.color, color: UI.inkOn(x.color) }, dataset: x.dataset || {}, title: x.title || '' },
-      seg('ph-grow', x.field, E.addDays(x.first, -1)),
+      seg('ph-grow', x.field, grownTo > to ? to : grownTo),
       x.last >= x.first ? seg('ph-pick', x.first, x.last) : null,
       x.through !== Infinity && x.through > x.last ? seg('ph-turn', E.addDays(x.last < x.field ? x.field : x.last, 1), x.through) : null,
       name);

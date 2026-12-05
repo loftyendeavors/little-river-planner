@@ -1,0 +1,12 @@
+{
+  "build": "Two display fixes before the season (#155, #153). Tasks' calendar for a task done late, and the Record calendar in a planting's card, now say the first harvest a late or early planting out moves, worked out by the record's own step (App.previewWork with its first harvests), where they said that nothing moves. A planting the engine gives no day to pick (the frost first, a failure or a clear) says No harvest and why in its Schedule, in place of a first harvest day after its bed is free; on the Timeline its growing tint runs to its last day and never past its bar, so the bar takes no click beyond the days it holds the ground. No date, yield, price, seed count or bench figure changes.",
+  "code": ["app.js", "card.js", "panels.js", "sowview.js", "timeline.js"],
+  "changes": {
+    "did": "A planting out recorded late says, before the day is picked, how its first harvest moves. A planting the frost leaves nothing to pick says No harvest in its Schedule.",
+    "steps": [
+      "On Tasks, tick a transplant that is late and point at a later day: the calendar says first harvest, from and to, where it said nothing moves.",
+      "Open a planting the frost leaves nothing to pick: its Schedule says No harvest and the frost's day, with no first harvest day.",
+      "On the Timeline its bar's growing tint stops where its bed is free."
+    ]
+  }
+}
