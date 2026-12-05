@@ -698,7 +698,7 @@
       const cropText = `${crop.name} ${crop.family || ''}`.toLowerCase(), varieties = e.varietiesOf(crop.id).slice().sort(byName);
       const cropHit = has(cropText), hits = cropHit ? varieties : varieties.filter(v => has(`${v.name} ${cropText}`.toLowerCase()));
       if (!cropHit && !hits.length) continue;
-      found.push({ cropId: crop.id, name: crop.name, cropName: crop.name, count: varieties.length });
+      found.push({ cropId: crop.id, name: crop.name, cropName: crop.name, count: varieties.length, hit: cropHit });
       for (const v of hits) found.push({ cropId: crop.id, varietyId: v.id, name: v.name, cropName: crop.name });
     }
     return found;
@@ -713,19 +713,19 @@
     const setDate = date => { draft.date = date; draft.part = ''; draw(); };
     const pick = choice => {
       draft.crop = { cropId: choice.cropId, ...(choice.varietyId ? { varietyId: choice.varietyId } : {}) };
-      draft.query = ''; draft.part = ''; draw();
+      draft.query = ''; draft.part = ''; draft.at = -1; draw();
     };
     // The crop picker: every crop and variety listed at once under the box, narrowed as the grower types (#178).
     const results = h('div.bed-add-results', { id: 'bedAddList', role: 'listbox', 'aria-label': 'Crops and varieties', dataset: { hook: 'bed-add-results' } });
     let choices = [], at = -1;
     const mark = (i, scroll) => {
-      at = i;
+      at = i; draft.at = i;
       results.querySelectorAll('[role="option"]').forEach((el, n) => { el.setAttribute('aria-selected', String(n === i)); el.classList.toggle('on', n === i); });
       const el = results.querySelector(`#bedAddO${i}`);
       if (el) { input.setAttribute('aria-activedescendant', el.id); if (scroll) el.scrollIntoView({ block: 'nearest' }); }
       else input.removeAttribute('aria-activedescendant');
     };
-    const renderMatches = query => {
+    const renderMatches = (query, keep) => {
       choices = bedAddChoices(query);
       clear(results);
       add(results, choices.length ? choices.map((choice, i) =>
@@ -734,8 +734,10 @@
           root.LRFThumbs.el({ cropId: choice.cropId, varietyId: choice.varietyId, color: e.cropColor(e.crop(choice.cropId)), label: choice.name, size: choice.varietyId ? 24 : 32 }),
           h('span', h('span.row-name', choice.name), choice.varietyId ? null : h('span.row-detail', `Any variety${choice.count ? ` · ${num(choice.count)} ${choice.count === 1 ? 'variety' : 'varieties'}` : ''}`))))
         : h('p.card-note', 'No crop or variety matches.'));
-      mark(query.trim() && choices.length ? 0 : -1, false);
-      results.scrollTop = 0;
+      // What was typed is lit first: the crop row only when the crop itself matched, else the first variety that did (#179).
+      const first = choices.findIndex(c => c.varietyId || c.hit);
+      if (keep && draft.at >= 0 && draft.at < choices.length) { mark(draft.at, false); requestAnimationFrame(() => results.querySelector('.on')?.scrollIntoView({ block: 'nearest' })); }
+      else { mark(query.trim() && choices.length ? first : -1, false); results.scrollTop = 0; }
     };
     const input = h('input', { type: 'text', id: 'bedAddCrop', autocomplete: 'off', spellcheck: false, value: draft.query, placeholder: 'Type to narrow, or pick below',
       role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'bedAddList', 'aria-autocomplete': 'list',
@@ -752,7 +754,7 @@
           draft.query = ''; input.value = ''; renderMatches('');
         }
       } });
-    if (!crop) renderMatches(draft.query);
+    if (!crop) renderMatches(draft.query, true);   // a redraw (a sync, a date, the window) keeps the row lit
     const date = UI.dateTyped(h('input', { type: 'date', id: 'bedAddDate', value: draft.date, min: `${App.planYear()}-01-01`, max: `${App.planYear()}-12-31`, dataset: { hook: 'bed-add-date' } }), setDate);
     const commit = () => {
       const current = eng().bedOf(draft.bedId);

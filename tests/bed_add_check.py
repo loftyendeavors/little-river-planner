@@ -105,6 +105,17 @@ def run(page):
     hook("bed-add-query").press("Enter")
     check("the arrow keys and Enter pick from the list", f'· {want["name"]}' in page.locator(".bed-add-chosen b").inner_text())
     hook("bed-add-cancel").click()
+    hook("bed-add-open").click()
+    only = js("""const e = S.engine;
+      for (const c of e.crops().filter(c => !c.micro)) for (const v of e.varietiesOf(c.id)) {
+        const own = `${c.name} ${c.family || ''}`.toLowerCase();
+        if (!v.name.toLowerCase().split(/\\s+/).every(w => own.includes(w))) return { name: v.name, crop: c.name };
+      }
+      return null;""")
+    hook("bed-add-query").fill(only["name"])
+    hook("bed-add-query").press("Enter")
+    check("a variety's name and Enter pick that variety, not its crop", page.locator(".bed-add-chosen b").inner_text() == f'{only["name"]} · {only["crop"]}')
+    hook("bed-add-cancel").click()
     choice = start(pick=False)
     check("the form starts on the Map date and waits for a crop", hook("bed-add-date").input_value() == subject["date"] and not hook("bed-add-save").is_enabled())
     check("the crop search finds the saved variety", choice.count() == 1)
