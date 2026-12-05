@@ -70,7 +70,7 @@ NODE = [
  ("a skipped job is still listed as open", "js/week.js", "const open = line.members.filter(m => !m.st.done && !m.st.passed && !m.st.skipped), dated", "const open = line.members.filter(m => !m.st.done && !m.st.passed), dated"),
 ]
 PAGE = [
- ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? 'nothing moves' : pairs.length === 1", "${true ? 'nothing moves' : pairs.length === 1"),
+ ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),
  ("a late job recorded from the calendar pushes nothing", "js/sowview.js", "const done = App.recordWork(items, { date, follow: true });\n    if (!done) return false;\n", "const done = App.recordWork(items, { date, follow: false });\n    if (!done) return false;\n"),
  ("the plan of record is taken every time", "js/app.js", "const same = options.why ? kept.find(s => s.why === options.why) : null;", "const same = null;"),
  ("the plan of record is never taken", "js/app.js", "if (done && first) { done.planOfRecord = true; keepPlanOfRecord(before); }", "if (false) { done.planOfRecord = true; keepPlanOfRecord(before); }"),
