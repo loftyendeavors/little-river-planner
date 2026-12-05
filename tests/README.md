@@ -261,7 +261,7 @@ FROM=0 TO=12 sh tests/faults.sh r1 page
 
 Each run ends with one line: how many faults, how many caught, and by name any that were missed or could not be put in.
 A fault that is missed is a weak check: mend the check. **Faults are owed by a build that changes a planning figure, saved
-data or sync** (`AGENTS.md`, "Claude and Codex development workflow"): it adds the faults of the checks it adds, and runs the
+data or sync** (`AGENTS.md`, "Development workflow"): it adds the faults of the checks it adds, and runs the
 faults of the checks that cover what it changed before it asks to be merged. Any other build owes none: a wording tweak
 gets a quick check in the app, and a screen whose failure could block work gets one focused check of that failure.
 
