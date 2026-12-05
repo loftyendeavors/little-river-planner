@@ -4,6 +4,7 @@ usage: python3 -I fixes_018_check.py <app-dir-or-offline.html> <shots-dir>
 """
 import functools, http.server, json, os, pathlib, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = sys.argv[1], sys.argv[2]
 os.makedirs(shots, exist_ok=True)
@@ -44,6 +45,7 @@ DRAWN = """(() => { const out = {}; for (const g of document.querySelectorAll('#
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = browser.new_context(viewport={'width': 1480, 'height': 900})
+    ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))

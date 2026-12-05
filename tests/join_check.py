@@ -20,6 +20,7 @@ The rules under test:
 """
 import functools, http.server, json, os, socket, socketserver, subprocess, sys, threading, time, urllib.request
 from playwright.sync_api import sync_playwright
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots, repo = sys.argv[1], sys.argv[2], sys.argv[3]
 PLAN_FILE = sys.argv[4] if len(sys.argv) > 4 else None
@@ -70,6 +71,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     def device(width, sample=False):
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, accept_downloads=True)
+        ctx.add_init_script(SIDE_PANEL)
         page = ctx.new_page(); page.set_default_timeout(25000)
         # the page's clock: late in the plan's year, so that the season's work can be recorded (work that has not happened yet is refused)
         page.add_init_script("(() => { const R = Date, off = new R(2027, 11, 20, 10).getTime() - R.now(); class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; })();")

@@ -265,6 +265,7 @@ with sync_playwright() as pw:
         check("the page database holds exactly the plan on screen, demand plan included", cloud["backend"] == "cloud" and cloud["same"] and cloud["plans"] == truth["plans"] and cloud["summer"] == first_row["summer"] + 1 and cloud["largestDocBytes"] < 256 * 1024, cloud)
     # a copy of the page built from a newer backup than the plan saved here says so, and switches on request
     if js("A.storage()") == "device":
+        page.evaluate("localStorage.setItem('lrf.tryCard', '0')")   # the newer-plan notice is read in the side panel; the card is the default since #175
         js("(() => { const p = JSON.parse(localStorage.getItem('lrf-next:plan')); p.lrfNext = {...p.lrfNext, backup: '2026-11-01T00:00:00.000Z'}; p.plantings = p.plantings.slice(0, p.plantings.length - 100); localStorage.setItem('lrf-next:plan', JSON.stringify(p)); return true; })()")
         page.reload()
         ready()

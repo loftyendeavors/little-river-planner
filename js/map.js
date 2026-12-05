@@ -1105,7 +1105,7 @@
       ['Zoom and pan', 'Wheel · drag · Space and drag · click a garden’s name.'],
       ['Colours', 'Pale: growing · Full: being picked · Hatched: turnover. Click a group in the bar under the map to show only that group.'],
       ['The key’s heading', 'Chooses what the colours show: In the ground on the map’s date, Through the season, Projected revenue or In use. Kept in this browser.'],
-      ...(root.LRFCard ? [['Try the card', root.LRFCard.tick()]] : []),
+      ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : []),
       ...(root.LRFWaterView ? [['Water and feed', root.LRFWaterView.tick()]] : [])
     ], { id: 'mapHelp', label: 'What can be done on the map', cols: true }));
     // A window that changes size (dragged to the other monitor, made full screen) is fitted again, unless the grower has moved the view since.

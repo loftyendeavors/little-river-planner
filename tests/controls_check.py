@@ -74,7 +74,7 @@ def run(pw):
             if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
             page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); wait(1500)
     open_page()
-    page.evaluate("try { localStorage.removeItem('lrf.tryCard'); } catch (_) {}")
+    page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
     open_page()
     js("A.state.undo.length = 0; A.state.redo.length = 0; LRFCard.turn(false); return 1;")
     key0 = js("return A.contentKey();")

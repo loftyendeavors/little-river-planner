@@ -1,4 +1,4 @@
-"""The card, part 1 (redesign build 5), in a real browser, behind its tick "Try the card".
+"""The card, part 1 (redesign build 5), in a real browser: on by default since #170, its tick "Floating card".
 Off (as the page opens with nothing kept): nothing of the card is drawn, the side panel holds a bed and a planting as before.
 The tick is in the Map's "?", and the browser keeps it across a reload. On: on the Map and the Timeline the side panel leaves; a
 bed or a planting picked opens one floating card; the bed's name in a planting's card is the way back; x closes. Every change made
@@ -73,23 +73,33 @@ def run(pw):
     if not pick: finish()
     BED, PID = pick["bed"], pick["p"]
 
-    # ══ off ══
-    off = js(f"""A.setView('map'); A.select({{ type: 'bed', id: '{BED}' }}); await new Promise(r => setTimeout(r, 400));
-      const bed = {{ card: !!card(), panel: panel(), dims: !!$('bedDims'), attr: document.body.dataset.card || null }};
-      A.select({{ type: 'planting', id: '{PID}' }}); await new Promise(r => setTimeout(r, 400));
-      const pl = {{ card: !!card(), panel: panel(), date: !!$('fDate') }};
-      let kept = 'x'; try {{ kept = localStorage.getItem('lrf.tryCard'); }} catch (_) {{}}
-      A.select(null); return {{ bed, pl, kept, on: LRFCard.on() }};""".replace("await new Promise(r => setTimeout(r, 400));", "") )
-    check("off, as the page opens with nothing kept: a bed and a planting open in the side panel as before, and nothing of the card is drawn",
-          off and not off["bed"]["card"] and off["bed"]["panel"] and off["bed"]["dims"] and not off["bed"]["attr"] and not off["pl"]["card"] and off["pl"]["panel"] and off["pl"]["date"] and off["kept"] is None and not off["on"], off)
+    # ══ on by default (his word, Dec 4): nothing kept, the card ══
+    def opened():
+        return js(f"""A.setView('map'); A.select({{ type: 'bed', id: '{BED}' }}); await new Promise(r => setTimeout(r, 400));
+          const bed = {{ card: !!card(), panel: panel(), dims: !!$('bedDims'), attr: document.body.dataset.card || null }};
+          A.select({{ type: 'planting', id: '{PID}' }}); await new Promise(r => setTimeout(r, 400));
+          const pl = {{ card: !!card(), panel: panel(), date: !!$('fDate') }};
+          let kept = 'x'; try {{ kept = localStorage.getItem('lrf.tryCard'); }} catch (_) {{}}
+          A.select(null); return {{ bed, pl, kept, on: LRFCard.on() }};""".replace("await new Promise(r => setTimeout(r, 400));", ""))
+    first = opened()
+    check("on, as the page opens with nothing kept: a bed and a planting open in the card, with no side panel, and nothing is written to the browser",
+          first and first["bed"]["card"] and not first["bed"]["panel"] and first["bed"]["attr"] == "on" and first["pl"]["card"] and not first["pl"]["panel"] and first["kept"] is None and first["on"], first)
 
-    # ══ the tick, in the Map's "?" ══
+    # ══ the tick, in the Map's "?": unticked keeps 0 and gives the side panel back, past a reopening ══
     press(page, "#mapHelp", 400)
     tick = js("const t = hook('card-try'), c = $('mapHelpCard'); return { there: !!t && !!c && c.contains(t), checked: t ? t.checked : null, said: t ? t.closest('dd').previousElementSibling.textContent : '' };")
-    check("the Map's “?” holds a tick, “Try the card”, not ticked", tick["there"] and tick["checked"] is False and tick["said"] == "Try the card", tick)
+    check("the Map's “?” holds a tick, “Floating card”, ticked", tick["there"] and tick["checked"] is True and tick["said"] == "Floating card", tick)
+    press(page, "[data-hook='card-try']", 400)
+    page.keyboard.press("Escape"); wait(200)
+    open_page(); wait(300)
+    off = opened()
+    check("unticked and opened again: the browser keeps 0, and a bed and a planting open in the side panel as before, with nothing of the card",
+          off and not off["bed"]["card"] and off["bed"]["panel"] and off["bed"]["dims"] and not off["bed"]["attr"] and not off["pl"]["card"] and off["pl"]["panel"] and off["pl"]["date"] and off["kept"] == "0" and not off["on"], off)
+    js("A.setView('map'); return null;"); wait(300)
+    press(page, "#mapHelp", 400)
     press(page, "[data-hook='card-try']", 400)
     turned = js("let kept = null; try { kept = localStorage.getItem('lrf.tryCard'); } catch (_) {} return { kept, attr: document.body.dataset.card || null, panel: panel(), card: !!card() };")
-    check("ticked: the browser keeps it, and with nothing picked there is no side panel and no card", turned["kept"] == "1" and turned["attr"] == "on" and not turned["panel"] and not turned["card"], turned)
+    check("ticked again: the browser keeps 1, and with nothing picked there is no side panel and no card", turned["kept"] == "1" and turned["attr"] == "on" and not turned["panel"] and not turned["card"], turned)
     page.keyboard.press("Escape"); wait(200)
     open_page(); wait(300)
     again = js("return { on: LRFCard.on(), attr: document.body.dataset.card || null, panel: panel() };")
@@ -1131,7 +1141,7 @@ def run(pw):
     press(page, "#mapHelp", 400); press(page, "[data-hook='card-try']", 400); page.keyboard.press("Escape"); wait(200)
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     un = js("let kept = 'x'; try { kept = localStorage.getItem('lrf.tryCard'); } catch (_) {} return { kept, card: !!card(), panel: panel(), dims: drawn($('bedDims')), attr: document.body.dataset.card || null };")
-    check("unticked, the browser forgets it and a bed opens in the side panel again, with nothing of the card", un["kept"] is None and not un["card"] and un["panel"] and un["dims"] and not un["attr"], un)
+    check("unticked, the browser keeps 0 and a bed opens in the side panel again, with nothing of the card", un["kept"] == "0" and not un["card"] and un["panel"] and un["dims"] and not un["attr"], un)
     js("A.select(null); return null;")
 
     # ══ Work, on a pretended day in the season (May 5 of the plan's year, ten in the morning): jobs, the sowing and a failure, each

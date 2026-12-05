@@ -3197,7 +3197,7 @@ body.phone .top { padding-block: var(--space-4); }   /* the header stays one sho
 .nu-stats .tr-stat.over small { display: inline; }
 .nu-week .link { margin-top: 0; }
 
-/* ───────────────────────────── The card, part 1 (DESIGN.md, rule 2), behind "Try the card" ─────────────────────────────
+/* ───────────────────────────── The card, part 1 (DESIGN.md, rule 2), on by default, its tick "Floating card" ─────────────────────────────
    Only while the tick is on (body[data-card="on"], set by js/card.js): the side panel leaves the Map and the Timeline, and a
    bed or a planting picked opens one card. On the Map it floats over the map, which runs the whole width under it and never
    changes size: under the map's tools, above its key, as tall as what it holds (his word, Dec 2: the card stays if the map shows

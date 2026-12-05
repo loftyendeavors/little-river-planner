@@ -14,6 +14,7 @@ The rules under test:
 """
 import functools, http.server, json, os, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = sys.argv[1], sys.argv[2]
 BACKUP = sys.argv[3] if len(sys.argv) > 3 else None
@@ -611,6 +612,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     for width in [int(w) for w in (os.environ.get('WIDTHS') or '1480').split(',')]:
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, service_workers='block')
+        ctx.add_init_script(SIDE_PANEL)
         page = ctx.new_page()
         if BACKUP:
             page.route('**/*', lambda r: r.continue_() if r.request.url.startswith('http://127.0.0.1') else r.abort())
