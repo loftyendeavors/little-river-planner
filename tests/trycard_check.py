@@ -223,7 +223,7 @@ def run(pw):
         js("A.select(null); return null;"); wait(800)
     check("Fit farm pressed with the card open frames the farm in the part left of the card: no space under it (the reviewer of #146)", bool(fitted_open) and fitted_open["under"] == 0, fitted_open)
     # a space below a short card, picked: not under the card, so the map does not move (Codex on #146)
-    beside = None
+    beside = None; zoomed_in = False
     js("LRFMap.fit(); const s = document.createElement('style'); s.id = '__short'; s.textContent = '.lrf-card { max-height: 180px !important; }'; document.head.append(s); return null;"); wait(400)
     if subj["plain"]:
         js(f"A.select({{ type: 'bed', id: '{subj['plain']['id']}' }}); return null;"); wait(700)
@@ -240,6 +240,14 @@ def run(pw):
         if below and not below["id"] and below["free"] and below["dx"] > 0:
             f = below["free"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"] + below["dx"], f["y"], steps=12); page.mouse.up(); wait(700)
             below = js(BELOW)
+        if below and not below["id"] and below["free"]:
+            # a photo smaller than the map is held in the middle of it and cannot be dragged aside (the Map study, Dec 4): zoomed in
+            # until the photo is the larger, the map can be taken hold of and a space brought below the card
+            f = below["free"]; page.mouse.move(f["x"], f["y"]); page.mouse.wheel(0, -400); wait(900); zoomed_in = True
+            below = js(BELOW)
+            if below and not below["id"] and below["free"] and below["dx"] > 0:
+                f = below["free"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"] + below["dx"], f["y"], steps=12); wait(80); page.mouse.up(); wait(900)
+                below = js(BELOW)
         if below and not below["id"]: below = None
         if below:
             vb = where(); page.mouse.click(below["x"], below["y"]); wait(700)
@@ -249,6 +257,7 @@ def run(pw):
     grew = js(f"""const c = card(), el = document.querySelector('#map [data-bed="{beside['space']['id'] if beside else ''}"] .bed-base'); if (!c || !el) return null;
       const r = c.getBoundingClientRect(), b = el.getBoundingClientRect(); return {{ h: Math.round(r.height), over: b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom }};""") if beside else None
     js("A.select(null); return null;"); wait(600)
+    if zoomed_in: js("LRFMap.fit(); return null;"); wait(500)
     check("a space below a short card, picked: it is not under the card, so the map does not move (Codex on #146)",
           bool(beside) and beside["sel"] == beside["space"]["id"] and same(beside["before"], beside["after"]), beside)
     check("the card then grown over that space where it stands: the space is moved clear of it (Codex on #146, 6f8c670)",
@@ -304,7 +313,9 @@ def run(pw):
     fitted = js(PHOTO); fit_z = js("return LRFMap.zoom();")
     g2 = js("""const v = $('mapView').getBoundingClientRect(); let p = null; for (let y = v.top + v.height * 0.4; y < v.bottom - 120 && !p; y += 17) for (let x = v.left + 40; x < v.left + v.width * 0.5 && !p; x += 17) { const e = document.elementFromPoint(x, y); if (e && e.closest('#map') && !e.closest('#mapBeds > g') && !e.closest('.garden-label')) p = { x: Math.round(x), y: Math.round(y) }; } return p;""")
     # dragged to the right: free until the photo's right edge meets the map's (smaller) or its left edge does (larger), then 400 px past
-    slack = (fitted["pr"] if fitted["pw"] < fitted["mw"] - 1.5 else -fitted["pl"]) if fitted else 0
+    # (a photo smaller than the map is held in the middle of it, the Map study of Dec 4: no free travel, it gives from the first pixel)
+    small = bool(fitted) and fitted["pw"] < fitted["mw"] - 1.5
+    slack = (0 if small else -fitted["pl"]) if fitted else 0
     DX = slack + 400
     pulled = sprung = None
     if g2:
@@ -312,8 +323,8 @@ def run(pw):
         for k in range(1, 16): page.mouse.move(g2["x"] + DX * k / 15, g2["y"]); wait(20)
         pulled = js(PHOTO); page.mouse.up(); wait(700); sprung = js(PHOTO)
     check("the map as the page fits it holds the farm photo edge to edge, or wholly on the map where the photo is the smaller", fitted["photo"] and covers(fitted), fitted)
-    check("dragged 400 px past the photo's edge the map gives a little, not all, and springs back when let go, the photo's edge at the map's",
-          bool(pulled) and slack + 40 <= pulled["pl"] - fitted["pl"] <= slack + 300 and covers(sprung) and (abs(sprung["pl"]) <= 1.5 or abs(sprung["pr"]) <= 1.5), [fitted, pulled, sprung])
+    check("dragged 400 px past the photo's edge the map gives a little, not all, and springs back when let go, the photo's edge at the map's (or the photo in the middle of a map wider than it)",
+          bool(pulled) and slack + 40 <= pulled["pl"] - fitted["pl"] <= slack + 300 and covers(sprung) and (abs(sprung["pl"] - sprung["pr"]) <= 1.5 if small else (abs(sprung["pl"]) <= 1.5 or abs(sprung["pr"]) <= 1.5)), [fitted, pulled, sprung])
     # the same drag cancelled part way (a touch interrupted, the pointer lost) springs back as well (Codex on #146)
     cancelled = None
     if g2:
