@@ -28,6 +28,7 @@
   // the view a pick moved the map away from, to glide back to when nothing is picked; forgotten as soon as the grower moves the map
   // revealDue: a pick asked to be kept clear while the view was gliding, looked at again where the glide lands (Codex on #146)
   let returnTo = null, revealRaf = 0, revealDue = false;
+  let photoSeen = null;   // the photo the view was last fitted to: one that arrives after the first fit is fitted to in its turn
   const beds = new Map();       // bedId -> { bed, geo, g, base, fills, tag, parts, status, drop }
   const gardenSize = new Map(); // gardenId -> number of spaces drawn
   const DIM_KEY = 'lrf.map.dimPhoto';
@@ -103,8 +104,13 @@
       const box = bounds(own);
       labels.append(s('text.garden-label', { x: (box.x0 + box.x1) / 2, y: box.y0, 'text-anchor': 'middle', 'data-garden': garden.id }, s('title', `Zoom to ${garden.name}`), garden.name));
     }
-    if (!view.fitted) fit();
+    // The photo kept in the browser is read after the plan is ready: the first fit frames the spaces alone. When it comes (or goes,
+    // or changes shape) the farm is framed again with it, unless the grower has moved the map since; then it is only held to it.
+    const photoNow = hasPhoto ? `${map.imgW || 2000}x${map.imgH || 1200}` : '', photoCame = view.fitted && photoSeen !== null && photoNow !== photoSeen;
+    photoSeen = photoNow;
+    if (!view.fitted || (photoCame && !view.moved && !cardOnMap())) fit();
     paint(); applyView();
+    if (photoCame) rebound(false);
     tell('build');
   }
   function corners(geo) {
@@ -467,6 +473,7 @@
     map.style.setProperty('--label-size', (10.5 / view.z) + 'px');
     map.style.setProperty('--tag-size', (9.5 / view.z) + 'px');
     map.style.setProperty('--garden-size', (11 / view.z) + 'px');
+    map.style.setProperty('--sheet-corner', (8 / view.z) + 'px');   // the sheet's corner (css/app.css, .map-sheet) in the map's own measure
     map.classList.toggle('z-rows', ftPx >= 4.2);
     map.classList.toggle('z-tags', ftPx >= 2.6);
     // Close in, the photo is only a blur: let it fall back so the beds read.
@@ -477,7 +484,15 @@
     scheduleLabels();
     tell('view');
   }
-  function scheduleLabels() { cancelAnimationFrame(raf); raf = requestAnimationFrame(updateLabels); }
+  // While the view is in motion (a glide, the wheel's chase) the names keep their size but are not fitted and set against each other
+  // on every frame: once in a while, and once when it stops.
+  let labelsLater = 0, labelsAt = 0;
+  function scheduleLabels() {
+    cancelAnimationFrame(raf); clearTimeout(labelsLater);
+    const now = performance.now();
+    if ((gliding || chase.raf) && now - labelsAt < 120) { labelsLater = setTimeout(scheduleLabels, 120); return; }
+    labelsAt = now; raf = requestAnimationFrame(updateLabels);
+  }
   function updateLabels() {
     const z = view.z;
     for (const { geo, parts, tag, planted: holds, lensEl } of beds.values()) {
@@ -522,7 +537,18 @@
   // ── moving the view smoothly ──
   const calm = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
   let gliding = 0;
-  function settle() { if (gliding) { cancelAnimationFrame(gliding); gliding = 0; } }
+  // the wheel's chase: where the zoom is headed, and the point of the map held under the pointer on the way
+  const WHEEL = { step: 1.25, tau: 90, fine: 40, idle: 140, give: 0.9 };
+  const chase = { raf: 0, tz: 1, px: 0, py: 0, wx: 0, wy: 0, t: 0, tau: 0, last: 0 };
+  function settle(keepChase) {
+    if (gliding) { cancelAnimationFrame(gliding); gliding = 0; }
+    if (!keepChase && chase.raf) {
+      cancelAnimationFrame(chase.raf); chase.raf = 0;
+      // cut short while the wheel had it past the floor (a press, a drag): it is not left there (Codex on #173)
+      const held = bounded(view);
+      if (held.z !== view.z) { view.x = held.x; view.y = held.y; view.z = held.z; applyView(); }
+    }
+  }
   /**
    * Take the view to `to` in one eased motion. The point in the middle of the map is carried in a straight line while the
    * zoom changes by equal ratios, so near and far moves both read as one movement and not a slide followed by a jump.
@@ -566,13 +592,28 @@
     if (lo > hi) return v;
     return { ...v, x: clamp(w <= rect.width ? (rect.width - w) / 2 : clamp(v.x, rect.width - w, 0), lo, hi) };
   }
+  /**
+   * A strip of paper beside the photo is either absent or generous. Where framing the spaces leaves the photo a little short of the
+   * map's width or height, the view is drawn in until the photo meets the map, as long as every space still fits.
+   */
+  function noSliver(v) {
+    const photo = $('mapPhoto'), m = $('map').getBoundingClientRect(), pw = +photo.getAttribute('width'), ph = +photo.getAttribute('height');
+    if (!App.state.mapImageUrl || !layers.photo || !(pw > 0) || !(ph > 0) || !beds.size || cardOnMap()) return v;
+    const thin = gap => gap > 0.5 && gap < 2 * SLIVER, gx = m.width - pw * v.z, gy = m.height - ph * v.z;
+    if (!thin(gx) && !thin(gy)) return v;
+    const z = Math.max(thin(gx) ? m.width / pw : 0, thin(gy) ? m.height / ph : 0), most = framed([...beds.values()], 0);
+    if (!most || z > most.z) return v;
+    const tight = framed([...beds.values()], 0.05), k = z / tight.z, box = bounds([...beds.values()]), cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
+    return { z, x: tight.x + cx * tight.z * (1 - k), y: tight.y + cy * tight.z * (1 - k) };
+  }
+  const SLIVER = 56, MARGIN = 48;   // the narrowest strip of paper left beside the photo; the paper about the whole photo, zoomed all the way out
   /** Take the view somewhere: at once, or eased when the grower asked for it by hand. */
   function go(to, eased) { if (eased) glide(to); else { settle(); view.x = to.x; view.y = to.y; view.z = to.z; applyView(); } }
   function fit(later, eased) {
     if (later === true) { view.fitted = false; return; }
     const to = framed([...beds.values()], 0.05);
     if (!to) return;
-    const home = bounded(settlePhoto(to));
+    const home = bounded(settlePhoto(noSliver(to)));
     view.home = home.z; view.fitted = true; view.moved = false; returnTo = null;
     go(home, eased === true);
   }
@@ -630,16 +671,21 @@
   }
   /**
    * A view held to the farm: where the photo is larger than the map it covers it, edge to edge; where it is smaller it stays wholly
-   * on the map, free to move within it (the wheel still zooms about the pointer). Never zoomed out past the whole photo. A card open
+   * on the map, in the middle of it. Never zoomed out past the whole photo with a margin of paper about it. A card open
    * on the Map adds room at the right, enough to slide a space out from under it. While the layout is edited the view is free: a new
    * garden can be drawn past the photo.
    */
-  function bounded(v) {
+  function zoomFloor() {
+    const m = $('map').getBoundingClientRect(), c = contentBox();
+    if (!m.width || !m.height || !c || locked) return 0;
+    // never zoomed out past the whole photo with a margin of paper about it, nor kept from Fit farm's own view of every space (the reviewer of #146)
+    const all = beds.size ? framed([...beds.values()], 0.05) : null, edge = App.state.mapImageUrl && layers.photo ? 2 * MARGIN : 0;
+    return Math.min(Math.max(120, m.width - edge) / (c.x1 - c.x0), Math.max(120, m.height - edge) / (c.y1 - c.y0), all ? all.z : Infinity);
+  }
+  function bounded(v, give = 1) {
     const m = $('map').getBoundingClientRect(), c = contentBox();
     if (!m.width || !m.height || !c || locked) return v;
-    // never zoomed out past the whole photo, nor kept from Fit farm's own view of every space (the reviewer of #146)
-    const all = beds.size ? framed([...beds.values()], 0.05) : null;
-    const z = Math.max(v.z, Math.min(m.width / (c.x1 - c.x0), m.height / (c.y1 - c.y0), all ? all.z : Infinity));
+    const z = Math.max(v.z, zoomFloor() * give);   // give: the wheel may pass the floor a little on its way, and is brought back
     const card = cardOnMap(), room = card && card.offsetWidth ? Math.max(0, m.right - cardLeft(card) + 12) : 0;
     // while something is picked, room above and below too, so a space under the tools or the key can be brought clear of them
     // (Codex on #146); with nothing picked the map glides back, or is held to the farm again
@@ -648,7 +694,8 @@
     // the content's near edge on screen: larger than the map, from where its far edge meets the part clear of the card (or the key)
     // to where its near edge meets the map's (or the tools'); smaller, anywhere that leaves it wholly on the map, or clear of them
     const axis = (at, lo, hi, size, far, near) => {
-      const w = (hi - lo) * z, from = Math.min(0, size - far - w), to = Math.max(0, size - w) + near;
+      // smaller than the map it sits in the middle of it, and moves from there only as far as the card, the tools or the key ask
+      const w = (hi - lo) * z, mid = Math.max(0, (size - w) / 2), from = Math.min(mid, size - far - w), to = mid + near;
       return clamp(at, from - lo * z, to - lo * z);
     };
     const k = z / v.z, cx = m.width / 2, cy = m.height / 2;   // a zoom raised to the floor is raised about the middle of the map
@@ -734,6 +781,40 @@
     return { along: clamp(at.along, 0, item.geo.ft), across: item.geo.W * view.z >= 26 ? clamp(at.across, 0, 1) : undefined };
   }
 
+  /** How far the map gives when pulled `over` past a bound on a map `size` across: nearly all of a small pull, ever less of a long one. */
+  const rubber = (over, size) => Math.sign(over) * (1 - 1 / (Math.abs(over) * 0.55 / size + 1)) * size;
+  /**
+   * A drag let go: the map coasts a short way at the speed it was moving and comes to rest, and anything past a bound is drawn
+   * back to it. It counts as a glide: a pick or a resize in the meantime waits for it to land. Reduced motion: at once.
+   */
+  function coast(trail) {
+    settle();
+    let sx = 0, sy = 0;
+    const a = trail && trail[0], b = trail && trail[trail.length - 1];
+    if (a && b && b.t - a.t > 12 && performance.now() - b.t < 60 && !calm()) {
+      sx = (b.x - a.x) / (b.t - a.t); sy = (b.y - a.y) / (b.t - a.t);
+      const speed = Math.hypot(sx, sy), most = 2.4;
+      if (speed < 0.15) sx = sy = 0; else if (speed > most) { sx *= most / speed; sy *= most / speed; }
+    }
+    const first = bounded(view);
+    if (!sx && !sy && Math.abs(first.x - view.x) < 0.5 && Math.abs(first.y - view.y) < 0.5) return;
+    if (calm()) { view.x = first.x; view.y = first.y; applyView(); return; }
+    let last = 0;
+    const step = now => {
+      const dt = last ? Math.min(50, now - last) : 16; last = now;
+      view.x += sx * dt; view.y += sy * dt;
+      const slow = Math.exp(-dt / 230); sx *= slow; sy *= slow;
+      const held = bounded(view), ox = view.x - held.x, oy = view.y - held.y, pull = 1 - Math.exp(-dt / 70);
+      if (ox) { sx *= Math.exp(-dt / 45); view.x -= ox * pull; }
+      if (oy) { sy *= Math.exp(-dt / 45); view.y -= oy * pull; }
+      if (Math.hypot(sx, sy) < 0.01 && Math.abs(ox) < 0.6 && Math.abs(oy) < 0.6) { view.x = held.x; view.y = held.y; gliding = 0; } else gliding = requestAnimationFrame(step);
+      applyView();
+      if (!gliding && reboundDue) { reboundDue = false; rebound(false); }
+      if (!gliding && revealDue) { revealDue = false; revealPick(); }
+    };
+    gliding = requestAnimationFrame(step);
+  }
+
   // ── pointer: pan, pinch, click, pick up, stretch ──
   const pointers = new Map();
   let gesture = null;
@@ -779,9 +860,12 @@
       const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
       if (gesture.kind === 'tap' && Math.hypot(dx, dy) > 4) { gesture.kind = 'pan'; $('map').classList.add('panning'); }
       if (gesture.kind === 'pan') {
-        // past the photo's edge the map gives a little under the hand and springs back when let go, as a photo does on a phone
-        const want = { x: gesture.vx + dx, y: gesture.vy + dy, z: view.z }, held = bounded(want);
-        view.x = held.x + (want.x - held.x) * 0.3; view.y = held.y + (want.y - held.y) * 0.3; view.moved = true; returnTo = null; applyView();
+        // past the photo's edge the map gives under the hand, less the further it is pulled, and comes back when let go, as a photo does on a phone
+        const want = { x: gesture.vx + dx, y: gesture.vy + dy, z: view.z }, held = bounded(want), m = $('map').getBoundingClientRect();
+        view.x = held.x + rubber(want.x - held.x, m.width); view.y = held.y + rubber(want.y - held.y, m.height); view.moved = true; returnTo = null;
+        const now = performance.now(), trail = gesture.trail || (gesture.trail = []);
+        trail.push({ t: now, x: e.clientX, y: e.clientY }); while (trail.length > 2 && now - trail[0].t > 90) trail.shift();
+        applyView();
       }
     }
   }
@@ -790,7 +874,7 @@
     pointers.delete(e.pointerId);
     const done = gesture; if (!pointers.size) gesture = null;
     $('map').classList.remove('panning', 'stretching');
-    if (done && done.kind === 'pan') { const held = bounded(view); if (Math.abs(held.x - view.x) > 0.5 || Math.abs(held.y - view.y) > 0.5) glide(held, 240); }   // let go or cancelled alike (Codex on #146)
+    if (done && done.kind === 'pan') coast(e.type === 'pointercancel' ? null : done.trail);   // let go or cancelled alike (Codex on #146)
     if (!done || e.type === 'pointercancel') { paintHandles(); return; }
     if (done.kind === 'stretch') {
       hideTip();
@@ -824,9 +908,43 @@
     else if (bedId) App.select({ type: 'bed', id: bedId });
     else if (App.state.sel) App.select(null);
   }
-  // The wheel zooms at once, about the pointer: a notch of a mouse wheel, a trackpad and a pinch alike. (Easing it was tried and
-  // taken out: a wheel that lags the hand reads as slow.) A glide still on its way, from a button or a double click, gives way to it.
-  function onWheel(e) { e.preventDefault(); settle(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016))); }
+  // The wheel sets where the zoom is headed, and the view closes a share of what is left on every frame, the first of them at once:
+  // no timed motion begun again at each notch (that was tried and taken out: it lagged the hand). More notches move the target.
+  // The point of the map under the pointer is held, and kept while the pointer rests, so out and in again lands where it began.
+  // A trackpad, a pinch and a free-spinning wheel send many small moves and are followed almost directly. A glide still on its
+  // way, from a button or a double click, gives way to it. Reduced motion: at once.
+  function onWheel(e) {
+    e.preventDefault(); settle(true);
+    const rect = $('map').getBoundingClientRect(), px = e.clientX - rect.left, py = e.clientY - rect.top, now = performance.now();
+    const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * rect.height : e.deltaY, fine = e.ctrlKey || Math.abs(d) < 50;
+    if (!chase.raf || now - chase.t > 400 || Math.hypot(px - chase.px, py - chase.py) > 3) {
+      chase.px = px; chase.py = py; chase.wx = (px - view.x) / view.z; chase.wy = (py - view.y) / view.z;
+      if (!chase.raf) chase.tz = view.z;
+    }
+    const floor = zoomFloor();
+    chase.tz = clamp(chase.tz * Math.exp(-d * (e.ctrlKey ? 0.01 : Math.log(WHEEL.step) / 100)), floor ? floor * WHEEL.give : 0.05, 60);
+    chase.t = now; chase.tau = calm() ? 0 : fine ? Math.min(WHEEL.tau, WHEEL.fine) : WHEEL.tau;
+    view.moved = true; returnTo = null; revealDue = false;
+    cancelAnimationFrame(chase.raf); chase.raf = 0; chase.last = 0;
+    chaseStep(now);
+  }
+  function chaseStep(now) {
+    const dt = chase.last ? Math.min(50, now - chase.last) : 16, floor = zoomFloor(), idle = performance.now() - chase.t > WHEEL.idle;
+    chase.last = now;
+    // past the floor it gives a little while the wheel turns, and is taken back when the wheel rests
+    if ((idle || !chase.tau) && floor && chase.tz < floor) { chase.tz = floor; if (chase.tau) chase.tau = Math.max(chase.tau, 110); }
+    // a share of what is left, and never slower than a steady least pace: the last few per cent arrive, they do not creep
+    const a = chase.tau > 0 ? 1 - Math.exp(-dt / chase.tau) : 1, lz = Math.log(view.z), lt = Math.log(chase.tz), gap = lt - lz;
+    const share = gap * a, least = Math.sign(gap) * Math.min(Math.abs(gap), 0.0006 * dt);
+    let z = Math.exp(lz + (Math.abs(share) > Math.abs(least) ? share : least));
+    if (Math.abs(lt - Math.log(z)) < 0.0006) z = chase.tz;
+    const to = bounded({ x: chase.px - chase.wx * z, y: chase.py - chase.wy * z, z }, WHEEL.give);
+    view.x = to.x; view.y = to.y; view.z = to.z;
+    const done = z === chase.tz && (idle || !chase.tau) && (!floor || chase.tz >= floor);
+    chase.raf = done ? 0 : requestAnimationFrame(chaseStep);
+    applyView();
+    if (done && reboundDue) { reboundDue = false; rebound(false); }
+  }
 
   // ── hover card ──
   /** What an end dragged along its bed did, from the feet it held to the feet it holds: the step's label and its answer (L3). */
