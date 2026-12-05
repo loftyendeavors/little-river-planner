@@ -731,6 +731,17 @@
       UI.help(null, null, STAND_WORDS, { label: 'What Stand planted in means', hook: 'stand-help', card: { hook: 'stand-help-card' } })),
       standBox(eng, p, r, { id: 'fStand', onFail: () => render() }), h('small', { dataset: { hook: 'stand-said' } }, standSays(eng, p, r)));
   }
+  /** Why a planting has no harvest, in a few words: the frost, a failure or a clear before its first day, or a harvest period that ends first. */
+  const noHarvestWhy = r => (r.frostCut ? `frost ${day(r.frostCut.day)}` : r.failed ? `failed ${day(E.s2d(r.failed))}` : r.actualClear && r.actualClear < r.first ? `cleared ${day(r.actualClear)}` : `harvest ends ${day(r.last)}`);
+  /**
+   * The Schedule's lines for its own harvest: its first and last day, or, where the engine gives it no day to pick (harvestDays 0),
+   * one line that says so and why, in place of a first harvest after its bed is free (#153; the Timeline says "no harvest" too).
+   */
+  function harvestItems(eng, p, r) {
+    if (!(r.harvestDays > 0)) return h('li', { dataset: { hook: 'schedule-first', none: '1' } }, h('span', 'No harvest'), h('b', noHarvestWhy(r)));
+    return [h('li', { dataset: { hook: 'schedule-first' } }, h('span', eng.soldOf(p, r)?.some(x => x.ahead) ? 'Days to harvest' : 'First harvest'), h('b', day(r.first))),
+      h('li', h('span', 'Last harvest'), h('b', day(r.last)))];
+  }
   /** Lines of the Schedule for what it sells that is first picked before its days to harvest (E2c part 2): before the planting's own
    *  first harvest, which then reads "Days to harvest", so that the Schedule stays in order and names each day for what it is. */
   function earlyPicks(eng, p, r) {
@@ -891,8 +902,7 @@
         h('ol.schedule', { id: 'jobList' },
           jobItems(p, r, c, sow),
           earlyPicks(eng, p, r),
-          h('li', { dataset: { hook: 'schedule-first' } }, h('span', eng.soldOf(p, r)?.some(x => x.ahead) ? 'Days to harvest' : 'First harvest'), h('b', day(r.first))),
-          h('li', h('span', 'Last harvest'), h('b', r.harvestDays ? day(r.last) : 'None before the season ends')),
+          harvestItems(eng, p, r),
           h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),
         yieldLine(eng, p, r)),
       h('section.insp-section.form',

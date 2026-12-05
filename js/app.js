@@ -1312,19 +1312,27 @@
    */
   function previewWork(items, input, options = {}) {
     const { ops, done, failed } = workOps(items, jobWork(input));
-    const moved = done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held = done.filter(r => r.held).length;
-    // asked for: whose first harvest the record moves (a planting put in its bed early is picked from that day)
-    if (options.firsts && ops.length) {
-      const after = E.create(withOps(state.plan, ops, 'do'), Lib), firsts = [];
-      // a planting with two of its jobs in the step is one first harvest
-      for (const id of new Set(done.map(r => r.id))) { const a = state.engine.calc(state.engine.planting(id)), b = after.calc(after.planting(id)); if (a && b && E.validDate(a.first) && E.validDate(b.first) && +a.first !== +b.first) firsts.push({ id, from: E.d2s(a.first), to: E.d2s(b.first) }); }
-      return { n: done.length, moved, held, overlaps: 0, failed, firsts };
+    const moved = done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held = done.filter(r => r.held).length, out = { n: done.length, moved, held, overlaps: 0, failed };
+    // the plan as the record would leave it, worked out once for what is asked of it below
+    let after = null;
+    const worked = () => after || (after = E.create(withOps(state.plan, ops, 'do'), Lib));
+    // asked for: whose first harvest the record moves (a planting put in its bed early or late is picked from that day)
+    if (options.firsts) {
+      out.firsts = [];
+      // a planting with two of its jobs in the step is one first harvest (with nothing done, nothing is worked out)
+      for (const id of new Set(done.map(r => r.id))) { const a = state.engine.calc(state.engine.planting(id)), b = worked().calc(worked().planting(id));
+        if (!a || !b || !E.validDate(a.first) || !E.validDate(b.first)) continue;
+        // a day the record leaves nothing to pick (the frost comes first) is said as that, never as a first harvest (#176)
+        const none = !(b.harvestDays > 0), lost = none && a.harvestDays > 0;
+        if (+a.first !== +b.first || lost) out.firsts.push({ id, from: E.d2s(a.first), to: E.d2s(b.first), ...(none ? { none: true, frost: b.frostCut ? E.d2s(b.frostCut.day) : null, last: E.d2s(b.last) } : {}) });
+      }
     }
     // the ground is looked at only when something is pushed: a day recorded for planting is a fact, and its overlaps are said when it is recorded
-    if (!ops.length || !moved.length || options.impact === false) return { n: done.length, moved, held, overlaps: 0, failed };
-    const engine = E.create(withOps(state.plan, ops, 'do'), Lib), pairs = eng => { const set = new Set(); for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); } return set; };
+    if (!ops.length || !moved.length || options.impact === false) return out;
+    const pairs = eng => { const set = new Set(); for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); } return set; };
     const was = pairs(state.engine);
-    return { n: done.length, moved, held, overlaps: [...pairs(engine)].filter(k => !was.has(k)).length, failed };
+    out.overlaps = [...pairs(worked())].filter(k => !was.has(k)).length;
+    return out;
   }
   /** Take recorded jobs back, as one step: items [{ id, kind }]. */
   const takeBackWork = items => sowingSteps(n => `${n} task${n === 1 ? '' : 's'} taken back`, items || [], (p, item, inventory, ctx) => Week.takeBack(state.engine, inventory, p, item.kind, ctx));
