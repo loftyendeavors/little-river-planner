@@ -245,8 +245,9 @@ def run(pw):
             # until the photo is the larger, the map can be taken hold of and a space brought below the card
             f = below["free"]; page.mouse.move(f["x"], f["y"]); page.mouse.wheel(0, -400); wait(900); zoomed_in = True
             below = js(BELOW)
-            if below and not below["id"] and below["free"] and below["dx"] > 0:
-                f = below["free"]; page.mouse.move(f["x"], f["y"]); page.mouse.down(); page.mouse.move(f["x"] + below["dx"], f["y"], steps=12); wait(80); page.mouse.up(); wait(900)
+            if below and not below["id"] and below["free"] and below["dx"]:   # zoomed in, the spaces may now run past the card: either way
+                f = below["free"]; g = max(f["x"], f["x"] - below["dx"]) if below["dx"] < 0 else f["x"]
+                page.mouse.move(g, f["y"]); page.mouse.down(); page.mouse.move(g + below["dx"], f["y"], steps=12); wait(80); page.mouse.up(); wait(900)
                 below = js(BELOW)
         if below and not below["id"]: below = None
         if below:
