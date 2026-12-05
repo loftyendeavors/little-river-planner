@@ -127,8 +127,8 @@ with sync_playwright() as pw:
     check("with nothing shown alone no bed steps back and no crop is listed in the line", js("return { dim: dim(), on: q('#mapLegend .legend-chip.on').length, crops: q('#mapLegend .legend-chip.crop').length };") == {"dim": 0, "on": 0, "crops": 0})
 
     # ── the whole season: the same colours ──
-    season = js("""$('mapSeasonToggle').click(); const bands = q('#mapBeds .bed-fill.season[data-crop]'), bad = bands.filter(el => { const c = eng.crop(el.dataset.crop); return (el.getAttribute('fill') || '').toLowerCase() !== (c.color || eng.colorGroup(c).color); }).length;
-      const out = { on: $('mapSeasonToggle').getAttribute('aria-pressed'), bands: bands.length, bad, groups: Object.keys(chips()).length }; $('mapSeasonToggle').click(); out.off = $('mapSeasonToggle').getAttribute('aria-pressed'); return out;""") or {}
+    season = js("""LRFMap.wholeSeason(true); const bands = q('#mapBeds .bed-fill.season[data-crop]'), bad = bands.filter(el => { const c = eng.crop(el.dataset.crop); return (el.getAttribute('fill') || '').toLowerCase() !== (c.color || eng.colorGroup(c).color); }).length;
+      const out = { on: String(LRFMap.wholeSeason()), bands: bands.length, bad, groups: Object.keys(chips()).length }; LRFMap.wholeSeason(false); out.off = String(LRFMap.wholeSeason()); return out;""") or {}
     check("in the whole-season picture every band is its group’s colour in full", season.get("on") == "true" and season.get("bands", 0) >= 100 and season.get("bad") == 0 and season.get("groups", 0) >= 8 and season.get("off") == "false", season)
     wait(300)
 

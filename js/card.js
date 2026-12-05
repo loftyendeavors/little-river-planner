@@ -975,12 +975,11 @@
     const tools = view && view.querySelector(App.state.view === 'map' ? '.map-tools' : '.tl-tools');
     if (!stage || !view) return;
     if (docked()) { card.style.top = ''; card.style.maxHeight = ''; return; }   // docked beside the Timeline: the style sheet places it
-    // floating: under the view's tools (on the Map, under "Colour by" too), and on the Map above its key, so nothing of either is under it
+    // floating: under the view's tools, and on the Map above its key, so nothing of either is under it
     const s = stage.getBoundingClientRect(), v = view.getBoundingClientRect(), t = tools ? tools.getBoundingClientRect() : v;
-    const lens = App.state.view === 'map' ? view.querySelector('.map-lens') : null, l = lens ? lens.getBoundingClientRect() : null;
     // what stands at the map's foot: its key, or while the layout is edited the bar with Done (the key is hidden then)
     const feet = App.state.view === 'map' ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height) : [];
-    const top = Math.round(Math.max(v.top, t.bottom, l && l.height ? l.bottom : 0) - s.top + 8);
+    const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);
     const foot = NARROW.matches && bedAdd ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
     card.style.top = top + 'px';
     card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
@@ -1162,8 +1161,9 @@
   }
   /** The one calendar: a month of days, each saying what it would do while it is pointed at or has the keyboard, before it is
    *  picked. `value` is the day it opens on (marked), `min` and `max` the days that can be picked (others are greyed), `says(day)`
-   *  what that day would do, `pick(day)` what picking it does. */
-  function pickDay(anchor, { title, sub, value, min, max, says: tellOf, pick, hook }) {
+   *  what that day would do, `pick(day)` what picking it does. `above`: it opens over its anchor and not beside the card (the map's
+   *  date, at the foot of the window). */
+  function pickDay(anchor, { title, sub, value, min, max, says: tellOf, pick, hook, above }) {
     const again = cal && cal.lrfAnchor === anchor;
     closePops();
     if (again) return;
@@ -1175,6 +1175,7 @@
     const keepInView = () => {
       if (!cal.isConnected) return;
       const r = cal.getBoundingClientRect();
+      if (above) { const t = anchor.getBoundingClientRect().top - 6 - r.height; if (Math.abs(r.top - t) > 0.5) popAt(cal, r.left, t); return; }   // it grows upward, clear of its anchor
       if (r.bottom > root.innerHeight - 8) popAt(cal, r.left, r.top);
     };
     const tell = value => {
@@ -1206,10 +1207,10 @@
       h('div.card-cal-month', head, h('button.icon-btn', { type: 'button', 'aria-label': 'The month before', onclick: () => step(-1) }, '‹'), h('button.icon-btn', { type: 'button', 'aria-label': 'The month after', onclick: () => step(1) }, '›')),
       grid, says);
     fill(); tell(null);
-    const a = anchor.getBoundingClientRect(), c = card ? card.getBoundingClientRect() : a;
+    const a = anchor.getBoundingClientRect(), c = card && !above ? card.getBoundingClientRect() : a;
     document.body.append(cal);
-    const w = cal.offsetWidth, x = c.left - w - 12 >= 8 ? c.left - w - 12 : Math.max(8, Math.min(a.left, root.innerWidth - w - 8));
-    popAt(cal, x, c.left - w - 12 >= 8 ? a.top - 40 : a.bottom + 6);
+    const w = cal.offsetWidth, x = c.left - w - 12 >= 8 && !above ? c.left - w - 12 : Math.max(8, Math.min(a.left, root.innerWidth - w - 8));
+    popAt(cal, x, above ? a.top - 6 - cal.offsetHeight : c.left - w - 12 >= 8 ? a.top - 40 : a.bottom + 6);
     const cur = cal.querySelector('.card-cal-day.cur:not(:disabled)') || cal.querySelector('.card-cal-day:not(:disabled)');
     if (cur) cur.focus({ preventScroll: true });
   }
@@ -1304,6 +1305,6 @@
   }
 
   root.LRFCard = { init, tick, on: () => on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
-    walk, walking: () => walking, ringed, keyFigure, layout: layoutChanged };
+    walk, walking: () => walking, ringed, keyFigure, layout: layoutChanged, pickDay };
   init();
 })(window);

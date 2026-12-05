@@ -1,18 +1,20 @@
 /* Little River Farm Planner — the map's lenses, and the year in twelve maps.
  *
- * "Colour by", a switch among the map's tools, colours every growing space by one figure the planner already works out:
- *   Crop       the map as it always was (the default)
- *   Revenue    the space's projected revenue for the season, per bed-foot; towers, containers and benches per place, on a
- *              scale of their own. The figures are the forecast's own (LRFForecast.kept, the Forecast page's model): each
- *              planting's revenue in the year, added up by the space it stands in. Ground grown for personal use earns nothing.
- *   In use     the share of the farm's season (the first day of field planting to the first fall frost, the farm's dates) on
- *              which the space holds a crop, as the map draws it on that day (engine.cropsAt). Idle ground is the lightest.
- *   Grown for  sale or personal use (LRFForecast.useOfBed), two plain tones.
- * The space's card and the map's hint say the figure the colour stands for. The lens is how this browser likes to see the map:
- * it is kept in the browser and nowhere else, never in the plan.
+ * The heading of the map's key is a menu ("In the ground ▾", build 1 of the look, #139): how the map is coloured, one of four.
+ *   In the ground        the crops standing on the map's date: the map as it always was (the default)
+ *   Through the season   every crop each space grows this year, in bands (js/map.js, paintSeason; once "Whole season")
+ *   Projected revenue    the space's projected revenue for the season, per bed-foot; towers, containers and benches per place,
+ *                        on a scale of their own. The figures are the forecast's own (LRFForecast.kept, the Forecast page's
+ *                        model): each planting's revenue in the year, added up by the space it stands in. Ground grown for
+ *                        personal use earns nothing, and is drawn with a dashed edge.
+ *   In use               the share of the farm's season (the first day of field planting to the first fall frost, the farm's
+ *                        dates) on which the space holds a crop, as the map draws it on that day (engine.cropsAt).
+ * One value for the four, so the season's bands and a lens can never both be asked for. The two last are lenses: the space's
+ * card and the map's hint say the figure the colour stands for. The choice is how this browser likes to see the map: it is
+ * kept in the browser and nowhere else, never in the plan. A value this build does not know (once "for", Grown for) is In the ground.
  *
- * "Year" opens the farm as twelve small maps, one a month, each drawn in the lens in hand for the 15th of its month, with the
- * month's figure under it. A press on a month closes the year and takes the map to that day.
+ * "Year", beside the map's date, opens the farm as twelve small maps, one a month, each drawn in the lens in hand for the 15th of
+ * its month, with the month's figure under it. A press on a month closes the year and takes the map to that day.
  *
  * Nothing here changes the plan: it reads the engine and the forecast, and it moves the map's date through App.setDate.
  */
@@ -22,12 +24,20 @@
   const { h, s, clear, num, day } = UI;
   const $ = id => document.getElementById(id);
   const KEY = 'lrf.map.lens';
-  const LENSES = [['crop', 'Crop'], ['revenue', 'Revenue'], ['use', 'In use'], ['for', 'Grown for']];
+  // the four ways the map is coloured, in the order the menu lists them: [value, heading, what it shows]
+  const CHOICES = [
+    ['crop', 'In the ground', 'The crops standing on the map’s date'],
+    ['season', 'Through the season', 'Every crop each space grows this year, in bands'],
+    ['revenue', 'Projected revenue', 'Each space’s projected revenue for the season, per bed-foot'],
+    ['use', 'In use', 'The share of the season each space holds a crop']];
+  const known = key => CHOICES.some(([k]) => k === key);
+  /** The lens a choice colours the ground by: the two crop maps colour by the crop. */
+  const lensOf = key => (key === 'revenue' || key === 'use' ? key : 'crop');
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const STEPS = 5;   // a scale in five steps above nothing: a step can be told from its neighbour over the photo and on the plates
 
-  let lens = 'crop';
-  try { const kept = root.localStorage.getItem(KEY); if (LENSES.some(([k]) => k === kept)) lens = kept; } catch (_) { /* a browser that keeps nothing: Crop */ }
+  let choice = 'crop', lens = 'crop';
+  try { const kept = root.localStorage.getItem(KEY); if (known(kept)) { choice = kept; lens = lensOf(kept); } } catch (_) { /* a browser that keeps nothing: In the ground */ }
 
   const money = n => '$' + Math.round(n).toLocaleString('en-US');
   const cents = n => '$' + (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -96,17 +106,14 @@
     const { eng, year, m } = fig, out = [];
     for (let k = 0; k < 12; k++) {
       const date = new Date(year, k, 15), i0 = m.index(new Date(year, k, 1)), i1 = m.index(new Date(year, k + 1, 0)), spaces = new Map();
-      let planted = 0, revenue = 0, sale = 0, personal = 0;
+      let planted = 0, revenue = 0;
       for (const [id, x] of fig.spaces) {
         const status = eng.bedStatus(x.bed, date), here = status.crops.length > 0, earned = x.entries.reduce((n, e) => n + F.share(e, i0, i1) * e.price, 0);
-        // whom the ground is grown for this month: the crops standing on the 15th, each by its own word (a spring crop for the house
-        // and a fall crop for sale make the space both over the season, and one or the other in a month)
-        const house = status.crops.filter(r => F.useOf(eng, r.planting).personal).length, grown = !here ? null : house && house < status.crops.length ? 'both' : house ? 'personal' : 'sale';
-        spaces.set(id, { status, here, grown, revenue: earned, per: x.cap > 0 ? earned / x.cap : 0 });
+        spaces.set(id, { status, here, revenue: earned, per: x.cap > 0 ? earned / x.cap : 0 });
         revenue += earned;
-        if (here) { planted++; if (grown !== 'sale') personal++; if (grown !== 'personal') sale++; }
+        if (here) planted++;
       }
-      out.push({ k, date, i0, i1, spaces, planted, revenue, sale, personal });
+      out.push({ k, date, i0, i1, spaces, planted, revenue });
     }
     const per = soil => out.flatMap(mo => [...mo.spaces].filter(([id, x]) => x.here && fig.spaces.get(id).soil === soil).map(([, x]) => x.per));
     fig.months = { list: out, top: { ft: topOf(per(true)), place: topOf(per(false)) } };
@@ -131,14 +138,9 @@
       const k = x.held >= fig.season.days ? 5 : x.held <= 0 ? 0 : Math.min(4, Math.max(1, Math.ceil(x.share * 4 - 1e-9)));
       return { fill: `var(--use-${k})`, cls: `lens-use-${k}`, label: pct(x.share), step: k };
     }
-    if (which === 'for') {
-      if (month && !month.here) return { fill: 'var(--lens-empty)', cls: 'lens-empty', label: '' };
-      return { sale: { fill: 'var(--for-sale)', cls: 'lens-for-sale', label: 'Sale' }, personal: { fill: 'var(--for-personal)', cls: 'lens-for-personal', label: 'Personal' },
-        both: { fill: 'var(--for-both)', cls: 'lens-for-both', label: 'Both' } }[month ? month.grown : x.grown];
-    }
     return null;
   }
-  /** The figure a space's colour stands for, in words: "Revenue $412 · $18.70 per bed-foot". Empty on Crop. */
+  /** The figure a space's colour stands for, in words: "Revenue $412 · $18.70 per bed-foot". Empty on the two crop maps. */
   function said(eng, b, which = lens) {
     const fig = figures(eng), x = fig.spaces.get(b.id);
     if (!x || which === 'crop') return '';
@@ -154,12 +156,11 @@
       return `Revenue ${money(x.revenue)} · ${cents(x.per)} per ${x.soil ? 'bed-foot' : placeWord(eng, b)}${mixed}`;
     }
     if (which === 'use') return `In use ${pct(x.share)} of the season · ${plural(x.free, 'day')} free`;
-    if (x.grown === 'both') return `Sale and personal use · ${plural(x.sale, 'planting')} for sale, ${num(x.house)} for personal use`;
-    return `Grown for ${x.grown === 'personal' ? 'personal use' : 'sale'}${x.use.by === 'garden' && x.use.personal === (x.grown === 'personal') ? ', as all of its garden' : ''}`;
+    return '';
   }
 
   // ── the line on a space's card and in the side panel ──
-  /** An element that says the figure of the lens in hand for a space: hidden on Crop, kept up to date as the lens changes. */
+  /** An element that says the figure of the lens in hand for a space: hidden on the crop maps, kept up to date as the lens changes. */
   function bedLine(b) {
     const el = h('p.lens-line', { dataset: { hook: 'lens-line', bed: b.id } });
     fillLine(el);
@@ -194,7 +195,7 @@
     return words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}` : words[0] || 'place';
   }
   const dollars = n => n >= 100 ? money(n) : '$' + (Math.round(n * 10) / 10).toLocaleString('en-US');
-  const TITLES = { revenue: 'Projected revenue', use: 'In use', for: 'Grown for' };
+  const TITLE = Object.fromEntries(CHOICES.map(([k, t]) => [k, t]));
   /** The key for the lens in hand, drawn into the map's bar in place of the crops in the ground. */
   function legend(host) {
     const eng = App.state.engine, fig = figures(eng), list = [...fig.spaces.values()], places = list.filter(x => !x.soil);
@@ -213,11 +214,6 @@
       ['free all season', 'in use under 25%', '25 to 50%', '50 to 75%', '75% or more', 'all season'].forEach((t, k) => { steps[k].title = t; });
       parts.push(h('span.lens-scale', { dataset: { hook: 'lens-scale' } }, h('span.lens-unit', `${day(fig.season.from)} – ${day(fig.season.to)}`), h('small', '0%'), h('span.lens-ramp', steps), h('small', '100%')));
       parts.push(h('span.lens-sum', { dataset: { hook: 'lens-total', idle: String(idle) } }, h('b', plural(idle, 'space')), ' free all season'), h('span.lens-sum', h('b', num(full)), ' in use all season'));
-    } else if (lens === 'for') {
-      const count = k => num(list.filter(x => x.grown === k).length), both = list.some(x => x.grown === 'both');
-      parts.push(h('span.lens-scale', { dataset: { hook: 'lens-scale' } }, h('i.lens-step', { style: { background: 'var(--for-sale)' } }), h('span', 'Sale'), h('b', count('sale')),
-        h('i.lens-step', { style: { background: 'var(--for-personal)' } }), h('span', 'Personal use'), h('b', count('personal')),
-        both ? [h('i.lens-step', { style: { background: 'var(--for-both)' } }), h('span', 'Sale and personal use (“Both” on the bed)'), h('b', count('both'))] : null));
     }
     clear(host).append(...parts, UI.help(null, null, () => helpRows(fig), { id: 'lensHelp', label: 'What the colours stand for', hook: 'lens-help', card: { hook: 'lens-help-card' } }));
     // the hint opens over the key, not under it: the key stands at the foot of the map
@@ -228,7 +224,7 @@
       const r = btn.getBoundingClientRect(), hgt = Math.min(box.scrollHeight, r.top - 24);
       box.style.maxHeight = Math.round(hgt) + 'px'; box.style.top = Math.round(r.top - 6 - box.offsetHeight) + 'px';
     });
-    return TITLES[lens] || '';
+    return TITLE[lens] || '';
   }
   function helpRows(fig) {
     const estimates = ['Projected', 'Worked out from the yield and price estimates under Assumptions, not from what has sold.'];
@@ -240,32 +236,63 @@
       ['Dashed edge', 'Ground grown for personal use.'],
       ['On the map', `${money(fig.onMap)} of ${money(fig.all)} projected revenue${fig.off > 0.5 ? `; ${money(fig.off)} more is on the heated benches, which the map does not draw` : ''}.`],
       estimates];
-    if (lens === 'use') return [
+    return [
       ['In use', `The share of the season, ${day(fig.season.from)} to ${day(fig.season.to)}, on which a crop stands in the space. The palest ground stands idle: room for a crop.`],
       ['The season', 'From the first day of field planting to the first fall frost: the farm’s dates, under Season… on the ribbon.'],
       ['Turnover', 'Days a space is turning over between crops are not counted as in use.']];
-    return [
-      ['Grown for', 'Sale, or the farm’s own table. Set for a space or a whole garden in Edit layout; a planting can say otherwise on its own card.'],
-      ['Personal use', 'Picked like any other crop, and counted as no revenue.'],
-      ['Sale and personal use', 'Ground that holds plantings of both (“Both” written on the bed): its card says how many of each.']];
   }
 
-  // ── the switch, and Year, under the map's tools ──
-  let row = null;
+  // ── the key's heading: the menu of the four, and the year's own switch of the three lenses ──
+  /** The year's switch: the three ways a month's map can be coloured (the season's bands are a whole year already). */
   function segOf(onPick) {
     return h('div.seg.lens-seg', { role: 'group', 'aria-label': 'Colour by', dataset: { hook: 'lens-switch' } },
-      LENSES.map(([key, label]) => h('button', { type: 'button', dataset: { lens: key, hook: 'lens-choice' }, 'aria-pressed': String(key === lens),
-        title: { crop: 'Each space by what stands in it on the map’s date', revenue: 'Each space by its projected revenue for the season, per bed-foot', use: 'Each space by the share of the season it holds a crop', for: 'Each space by whom it is grown for: sale or personal use' }[key],
-        onclick: () => onPick(key) }, label)));
+      CHOICES.filter(([key]) => key !== 'season').map(([key, label, says]) => h('button', { type: 'button', dataset: { lens: key, hook: 'lens-choice' }, 'aria-pressed': String(key === lens),
+        title: says, onclick: () => onPick(key) }, label)));
   }
-  function setLens(key) {
-    if (!LENSES.some(([k]) => k === key) || key === lens) return;
-    lens = key;
-    try { root.localStorage.setItem(KEY, lens); } catch (_) { /* as above */ }
+  /** One of the four chosen: kept in this browser, the map drawn in it, the key's heading and every figure line said again. */
+  function setChoice(key) {
+    if (!known(key) || key === choice) return;
+    choice = key; lens = lensOf(key);
+    try { root.localStorage.setItem(KEY, choice); } catch (_) { /* as above */ }
     for (const el of document.querySelectorAll('.lens-seg button')) el.setAttribute('aria-pressed', String(el.dataset.lens === lens));
     for (const el of document.querySelectorAll('.lens-line')) fillLine(el);
-    root.LRFMap.repaint();
+    const btn = $('mapLensBtn');
+    if (btn) btn.textContent = TITLE[choice];
+    root.LRFMap.chosen();
     if (year) drawYear();
+  }
+  /** A lens picked in the year: the crop map there is In the ground (a month's map is one day), and a pick of the lens in hand changes nothing. */
+  const setLens = key => { if (lensOf(choice) !== key) setChoice(key); };
+
+  let menu = null;
+  function closeMenu(focus) {
+    if (!menu) return;
+    menu.remove(); menu = null;
+    const btn = $('mapLensBtn');
+    btn.setAttribute('aria-expanded', 'false');
+    if (focus) btn.focus({ preventScroll: true });
+  }
+  /** The menu over the key's heading: the four, one line each with what it shows, the one in hand ticked. It opens upward: the key stands at the map's foot. */
+  function openMenu(focusFirst) {
+    const btn = $('mapLensBtn');
+    if (menu) { closeMenu(true); return; }
+    if (!btn || !App.state.ready) return;
+    menu = h('div.menu-pop.lens-menu', { id: 'mapLensMenu', role: 'menu', 'aria-labelledby': 'mapLensBtn', dataset: { hook: 'lens-menu-list' } },
+      CHOICES.map(([key, label, says]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(key === choice), tabIndex: -1, dataset: { lens: key, hook: 'lens-choice' },
+        onclick: () => { closeMenu(true); setChoice(key); } }, h('span.lens-menu-name', label), h('small', says))));
+    menu.addEventListener('keydown', e => {
+      const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement), n = items.length;
+      const to = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); items[to].focus(); return; }
+      if (e.key === 'Tab') closeMenu(false);
+    });
+    document.body.append(menu);
+    const r = btn.getBoundingClientRect();
+    menu.style.left = Math.round(Math.max(8, Math.min(r.left, root.innerWidth - menu.offsetWidth - 8))) + 'px';
+    menu.style.bottom = Math.round(root.innerHeight - r.top + 6) + 'px';
+    btn.setAttribute('aria-expanded', 'true');
+    const items = [...menu.querySelectorAll('button')];
+    (focusFirst === 'last' ? items[items.length - 1] : items.find(el => el.dataset.lens === choice) || items[0]).focus({ preventScroll: true });
   }
 
   // ── the year: twelve small maps ──
@@ -274,7 +301,7 @@
     if (year || !App.state.ready) return;
     const bar = h('div.year-head',
       h('div.year-lead', h('h2', { id: 'yearTitle' }), h('p.frame-figs.year-figs', { id: 'yearFigs', dataset: { hook: 'year-figs' } }), h('p.year-key', { id: 'yearKey', dataset: { hook: 'year-key' } })),
-      h('div.year-acts', h('span.lens-label', { 'aria-hidden': 'true' }, 'Colour by'), segOf(setLens),
+      h('div.year-acts', segOf(setLens),
       h('button.btn', { type: 'button', id: 'yearDone', dataset: { hook: 'year-done' }, title: 'Back to the map (Esc)', onclick: closeYear }, 'Done')));
     year = h('section.year', { id: 'mapYear', role: 'dialog', 'aria-labelledby': 'yearTitle', dataset: { hook: 'year' } }, bar, h('div.year-grid', { id: 'yearGrid', role: 'list' }));
     // the year takes the window under the header: twelve maps need the room, and a press on any of them is the way back to the map
@@ -338,7 +365,6 @@
     const n = fig.spaces.size;
     if (lens === 'revenue') return [h('b', money(mo.revenue)), ' revenue'];
     if (lens === 'use') return [h('b', pct(n ? mo.planted / n : 0)), ' of spaces planted'];
-    if (lens === 'for') return [h('b', num(mo.sale)), ' for sale', mo.personal ? [' · ', h('b', num(mo.personal)), ' personal use'] : null];
     return [h('b', num(mo.planted)), ` of ${num(n)} planted`];
   }
   function yearFigs(fig, list) {
@@ -346,7 +372,6 @@
     const fig1 = (value, words) => h('span.fig', h('b', value), words ? ' ' + words : '');
     if (lens === 'revenue') return [fig1(money(fig.onMap), 'projected revenue on the map'), best.revenue > 0 ? fig1(`${UI.MONTHS[best.k]}, ${money(best.revenue)}`, 'best month') : null];
     if (lens === 'use') return [fig1(pct([...fig.spaces.values()].reduce((t, x) => t + x.share, 0) / (n || 1)), 'of the season in use, on average'), fig1(`${pct(n ? peak.planted / n : 0)}`, `planted in ${MONTHS_LONG[peak.k]}`)];
-    if (lens === 'for') { const all = [...fig.spaces.values()], count = k => all.filter(x => x.grown === k).length; return [fig1(num(count('sale')), 'spaces for sale'), fig1(num(count('personal')), 'for personal use'), count('both') ? fig1(num(count('both')), 'for sale and personal use') : null]; }
     return [fig1(`${num(peak.planted)} of ${num(n)}`, `planted at the peak, ${MONTHS_LONG[peak.k]}`)];
   }
   /** The key of the small maps: their own scale in Revenue (a month earns a twelfth of a season, near enough), and what free ground looks like. */
@@ -359,7 +384,6 @@
       return [scale('rev', top.ft, dollars, 'per bed-foot in the month'), places ? scale('rev', top.place, dollars, `per ${placesSaid(fig)} in the month`) : null, ...swatch('var(--rev-idle)', 'planted, no revenue'), ...empty].filter(Boolean);
     }
     if (lens === 'use') return [...swatch('var(--use-5)', 'planted on the 15th'), ...empty];
-    if (lens === 'for') return [...swatch('var(--for-sale)', 'for sale'), ...swatch('var(--for-personal)', 'personal use'), ...swatch('var(--for-both)', 'sale and personal use'), ...empty];
     return [...swatch('var(--lens-empty)', 'free on the 15th · crops as the map draws them')];
   }
   function drawYear() {
@@ -402,28 +426,38 @@
     year.style.setProperty('--year-span', (best.cols * w + GAP * (best.cols - 1) + 48) + 'px');
   }
   function pickMonth(k) {
-    if (root.LRFMap.wholeSeason()) root.LRFMap.wholeSeason(false);
+    if (choice === 'season') setChoice('crop');   // a month is one day of the map
     App.setDate(new Date(App.planYear(), k, 15));
     closeYear();
   }
 
   function init() {
-    // Colour by and Year are a row of their own under the map's tools: beside Whole season, Year pushed the tools onto the map's scale
-    // at 1280 wide, and the row of 0.92 stays as it was. Year is drawn in the lens in hand, so it stands at the switch's end
+    // the key's heading is the menu (#139, build 1): "In the ground ▾". The map's tools keep one row, and nothing else stands over the map's top
+    const btn = $('mapLensBtn');
+    btn.textContent = TITLE[choice];
+    btn.addEventListener('click', () => openMenu());
+    btn.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!menu) openMenu(e.key === 'ArrowUp' ? 'last' : null); }
+    });
+    // Year moves the map through time, so it stands beside the map's date (shown with the Map only)
     const yearBtn = h('button.tool-btn', { type: 'button', id: 'mapYearBtn', dataset: { hook: 'year-open' }, 'aria-pressed': 'false',
       title: 'The farm as twelve small maps, one a month, in the colours in hand', onclick: () => (year ? closeYear() : openYear()) }, 'Year');
-    row = h('div.map-lens', { id: 'mapLens' }, h('span.lens-label', { 'aria-hidden': 'true' }, 'Colour by'), segOf(setLens), yearBtn);
-    document.querySelector('.map-tools').after(row);
-    // Escape closes the year and does nothing else: heard first (capture), so the page's own Escape does not also let go of what is picked
-    root.addEventListener('keydown', e => { if (e.key === 'Escape' && year && !document.querySelector('dialog[open]')) { e.preventDefault(); e.stopImmediatePropagation(); closeYear(); } }, true);
+    $('dateNext').after(yearBtn);
+    // Escape closes the menu or the year and does nothing else: heard first (capture), so the page's own Escape does not also let go of what is picked
+    root.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+      if (menu) { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(true); return; }
+      if (year) { e.preventDefault(); e.stopImmediatePropagation(); closeYear(); }
+    }, true);
+    document.addEventListener('pointerdown', e => { if (menu && !menu.contains(e.target) && !$('mapLensBtn').contains(e.target)) closeMenu(false); }, true);
     App.on('plan', () => { if (year) drawYear(); for (const el of document.querySelectorAll('.lens-line')) fillLine(el); });
     // anything asked for outside the year (Loose ends, a bed, a sheet, the header) closes it first, so what opens is there to see
     document.addEventListener('pointerdown', e => { if (year && !year.contains(e.target) && !e.target.closest('dialog, .hint, .menu-pop')) closeYear(); }, true);
     App.on('sel', () => { if (year && App.state.sel) closeYear(); });
     App.on('date', () => { if (year) for (const el of year.querySelectorAll('.year-month')) el.classList.toggle('now', +el.dataset.month === App.state.date.getMonth()); });
-    App.on('view', () => { if (App.state.view !== 'map') closeYear(); for (const el of document.querySelectorAll('.lens-line')) fillLine(el); });
+    App.on('view', () => { if (App.state.view !== 'map') { closeYear(); closeMenu(false); } for (const el of document.querySelectorAll('.lens-line')) fillLine(el); });
   }
 
-  root.LRFMapLens = { init, lens: () => lens, set: setLens, look: b => look(App.state.engine, b), said: b => said(App.state.engine, b), bedLine, tip, legend,
+  root.LRFMapLens = { init, lens: () => lens, choice: () => choice, set: setChoice, title: () => TITLE[choice], look: b => look(App.state.engine, b), said: b => said(App.state.engine, b), bedLine, tip, legend,
     figures: () => figures(App.state.engine), months: () => months(figures(App.state.engine)), openYear, closeYear, yearOpen: () => !!year };
 })(window);

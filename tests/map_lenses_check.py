@@ -3,12 +3,16 @@
 usage: python3 -I map_lenses_check.py <app-dir-or-built-site-dir> <shots-dir> [backup.zip]
 Everything is found by its hook (data-hook) or by the space it is drawn for (data-bed); every subject is found on the plan.
 The rules under test:
-  - Crop is the default, and the map in Crop is the map as it always was (no lens class, no figure drawn on a space);
+  - the key's heading is the one control for how the map is coloured ("In the ground ▾", #139 build 1): a menu of four, In the
+    ground, Through the season, Projected revenue and In use, one at a time; it works from the keyboard; a kept value it does not
+    know (once "for", Grown for) is In the ground; the season's bands and a lens can never both be on;
+  - the map's top right is one row of seven tools; Year stands beside the map's date; the date opens the planner's calendar;
+  - In the ground is the default, and the map in it is the map as it always was (no lens class, no figure drawn on a space);
   - Revenue: the spaces' season figures add up, to the cent, to the Forecast page's projected revenue less what grows on the
     shared benches the map does not draw; a space's card says its own revenue and revenue per bed-foot; empty ground reads $0;
     ground marked for personal use earns nothing and reads so, and the map's total follows the Forecast's;
   - In use: a space's share of the season is the days a crop stands in it; empty ground reads 0%, ground planted all season 100%;
-  - the lens is kept for the browser across a reload, and the plan holds no trace of it;
+  - the choice is kept for the browser across a reload, Through the season too, and the plan holds no trace of it;
   - picking, dragging and Edit layout work in a lens as on any day;
   - the year: twelve months, quick to open, each space drawn empty in the months it is empty; a press on a month takes the map
     there; it fits at 1280 with no sideways scrolling and stands centred at 3440.
@@ -77,7 +81,24 @@ def run(page, width):
     page.evaluate('LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10)); LRFMap.fit()')
     page.wait_for_timeout(400)
     js = page.evaluate
-    choose = lambda key: (page.locator(f'[data-hook=lens-switch] [data-hook=lens-choice][data-lens="{key}"]').click(), page.wait_for_timeout(250))
+    def choose(key):   # through the key's heading: its menu, and the line for the one wanted
+        page.locator('[data-hook=lens-menu]').click()
+        page.wait_for_timeout(150)
+        page.locator(f'[data-hook=lens-menu-list] [data-hook=lens-choice][data-lens="{key}"]').click()
+        page.wait_for_timeout(250)
+
+    def chosen():   # what the key's menu has ticked, read with the menu open, then closed again
+        page.locator('[data-hook=lens-menu]').click()
+        page.wait_for_timeout(150)
+        out = js("""(() => { const on = [...document.querySelectorAll('[data-hook=lens-menu-list] [data-hook=lens-choice][aria-checked=true]')];
+            return on.length === 1 ? on[0].dataset.lens : on.map(e => e.dataset.lens).join(','); })()""")
+        page.keyboard.press('Escape')
+        page.wait_for_timeout(100)
+        return out
+    # what the map is drawn in: the heading, the season's bands, the lens's colours
+    STATE = """(() => { const b = document.querySelector('[data-hook=lens-menu]');
+        return { title: b ? b.textContent : null, bands: document.querySelectorAll('#mapBeds .bed-fill.season').length, dated: document.querySelectorAll('#mapBeds .bed-fill[data-planting]').length,
+          lensed: document.querySelectorAll('#mapBeds .lensed').length, figs: document.querySelectorAll('#mapBeds .lens-fig').length }; })()"""
 
     def pick(bed):   # a click on a space opens its card
         page.keyboard.press('Escape')
@@ -87,11 +108,93 @@ def run(page, width):
         page.wait_for_timeout(300)
         return js('T.line()')
 
-    # ── Crop, the default ──
-    crop0 = js("""({ pressed: document.querySelector('[data-hook=lens-choice][aria-pressed=true]')?.dataset.lens,
-        lensed: document.querySelectorAll('#mapBeds .lensed, #mapBeds .lens-fig').length, plan: T.planJson(),
+    # ── In the ground, the default ──
+    crop0 = js("""({ lensed: document.querySelectorAll('#mapBeds .lensed, #mapBeds .lens-fig').length, plan: T.planJson(),
         fills: T.drawn().map(id => T.fill(id)).join('|'), byBed: Object.fromEntries(T.drawn().map(id => [id, T.fill(id)])) })""")
-    check('opens in Crop, with no space coloured or written on by a lens', crop0['pressed'] == 'crop' and crop0['lensed'] == 0, crop0['pressed'])
+    crop0['pressed'] = chosen()
+    check('opens In the ground, with no space coloured or written on by a lens', crop0['pressed'] == 'crop' and crop0['lensed'] == 0, crop0['pressed'])
+
+    # ── the key's heading: one control, its menu of four ──
+    head = js("""(() => { const b = document.querySelector('[data-hook=lens-menu]'); if (!b) return null; const r = b.getBoundingClientRect(), k = document.getElementById('mapBar').getBoundingClientRect(), after = getComputedStyle(b, '::after');
+        return { tag: b.tagName, text: b.textContent, popup: b.getAttribute('aria-haspopup'), expanded: b.getAttribute('aria-expanded'), inKey: r.top >= k.top - 1 && r.bottom <= k.bottom + 1 && r.left >= k.left - 1,
+          chevron: after.content !== 'none' && parseFloat(after.width) > 0, edge: getComputedStyle(b).borderTopStyle !== 'none' && parseFloat(getComputedStyle(b).borderTopWidth) > 0, h: Math.round(r.height) }; })()""")
+    page.locator('[data-hook=lens-menu]').hover()
+    page.wait_for_timeout(250)
+    hovered = js("getComputedStyle(document.querySelector('[data-hook=lens-menu]')).borderTopColor")
+    page.mouse.move(5, 300)
+    page.wait_for_timeout(250)
+    rest = js("getComputedStyle(document.querySelector('[data-hook=lens-menu]')).borderTopColor")
+    check('the key\'s heading is one pressable control, "In the ground", on the key: a button with an edge and a chevron that changes under the pointer, and says it opens a menu',
+          bool(head) and head['tag'] == 'BUTTON' and head['text'] == 'In the ground' and head['popup'] == 'menu' and head['expanded'] == 'false' and head['inKey'] and head['chevron'] and head['edge'] and head['h'] >= 24 and hovered != rest,
+          {'head': head, 'hover': hovered, 'rest': rest})
+    page.locator('[data-hook=lens-menu]').click()
+    page.wait_for_timeout(200)
+    menu = js("""(() => { const m = document.querySelector('[data-hook=lens-menu-list]'), b = document.querySelector('[data-hook=lens-menu]'); if (!m) return null; const r = m.getBoundingClientRect(), br = b.getBoundingClientRect();
+        const items = [...m.querySelectorAll('[data-hook=lens-choice]')];
+        return { role: m.getAttribute('role'), keys: items.map(e => e.dataset.lens), names: items.map(e => e.firstChild.textContent), roles: items.map(e => e.getAttribute('role')), checked: items.filter(e => e.getAttribute('aria-checked') === 'true').map(e => e.dataset.lens),
+          expanded: b.getAttribute('aria-expanded'), above: r.bottom <= br.top + 1, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, focus: document.activeElement && document.activeElement.dataset.lens }; })()""")
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(150)
+    check('the menu holds the four, one line each, In the ground ticked and holding the keyboard, over the heading and inside the window',
+          bool(menu) and menu['role'] == 'menu' and menu['keys'] == ['crop', 'season', 'revenue', 'use'] and menu['names'] == ['In the ground', 'Through the season', 'Projected revenue', 'In use']
+          and menu['roles'] == ['menuitemradio'] * 4 and menu['checked'] == ['crop'] and menu['expanded'] == 'true' and menu['above'] and menu['inside'] and menu['focus'] == 'crop', menu)
+    # each of the four, one at a time: the heading says it, the menu ticks it alone, and the map is drawn in it and in nothing else
+    WANT = {'season': ('Through the season', True, False), 'revenue': ('Projected revenue', False, True), 'use': ('In use', False, True), 'crop': ('In the ground', False, False)}
+    seen = {}
+    for key in ['season', 'revenue', 'use', 'crop']:
+        choose(key)
+        st = js(STATE)
+        st['ticked'] = chosen()
+        title, bands, lensed = WANT[key]
+        st['ok'] = st['title'] == title and st['ticked'] == key and (st['bands'] > 0) == bands and (st['dated'] == 0) == bands and (st['lensed'] > 0) == lensed
+        seen[key] = st
+    check('each of the four, chosen one at a time: the heading says it, the menu ticks it alone, and the map is drawn in it',
+          all(x['ok'] for x in seen.values()), seen)
+    # the season's bands and a lens: one value, so asking for one puts the other away, whichever way it is asked
+    choose('revenue')
+    js('LRFMap.wholeSeason(true)')
+    page.wait_for_timeout(300)
+    a = js(STATE)
+    a['ticked'] = chosen()
+    choose('use')
+    b = js(STATE)
+    b['ticked'] = chosen()
+    b['season'] = js('LRFMap.wholeSeason()')
+    choose('crop')
+    check('Through the season and a lens cannot both be on: the season asked for over Projected revenue puts the lens away, and In use chosen puts the bands away',
+          a['title'] == 'Through the season' and a['bands'] > 0 and a['lensed'] == 0 and a['ticked'] == 'season' and b['title'] == 'In use' and b['bands'] == 0 and b['lensed'] > 0 and b['ticked'] == 'use' and b['season'] is False,
+          {'season over revenue': a, 'use over season': b})
+    # from the keyboard: down opens it on the line ticked, the arrows go round, Escape closes it, gives the heading the keyboard back
+    # and lets go of nothing else (a bed picked stays picked), Enter picks
+    some = js("T.drawn()[0]")
+    js(f"LRFApp.select({{ type: 'bed', id: {json.dumps(some)} }})")
+    page.wait_for_timeout(400)
+    js("document.querySelector('[data-hook=lens-menu]').focus()")
+    page.keyboard.press('ArrowDown')
+    page.wait_for_timeout(150)
+    k1 = js("({ open: !!document.querySelector('[data-hook=lens-menu-list]'), focus: document.activeElement.dataset.lens || null })")
+    page.keyboard.press('ArrowDown')
+    page.keyboard.press('ArrowDown')
+    k2 = js("document.activeElement.dataset.lens || null")
+    page.keyboard.press('ArrowUp')
+    page.keyboard.press('ArrowUp')
+    page.keyboard.press('ArrowUp')
+    k3 = js("document.activeElement.dataset.lens || null")
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(150)
+    k4 = js("({ open: !!document.querySelector('[data-hook=lens-menu-list]'), focus: document.activeElement.dataset.hook || null, sel: (LRFApp.state.sel || {}).id || null })")
+    page.keyboard.press('Enter')
+    page.wait_for_timeout(150)
+    page.keyboard.press('ArrowDown')
+    page.keyboard.press('Enter')
+    page.wait_for_timeout(300)
+    k5 = js(STATE)
+    choose('crop')
+    js('LRFApp.select(null)')
+    page.wait_for_timeout(300)
+    check('the menu works from the keyboard: down opens it on the line ticked, the arrows go round it, Escape closes it, keeps what is picked and gives the heading the keyboard back, Enter picks',
+          k1 == {'open': True, 'focus': 'crop'} and k2 == 'revenue' and k3 == 'use' and k4 == {'open': False, 'focus': 'lens-menu', 'sel': some} and k5['title'] == 'Through the season' and k5['bands'] > 0,
+          {'down': k1, 'down twice': k2, 'up thrice': k3, 'escape': k4, 'enter': k5})
 
     # ── Revenue ──
     choose('revenue')
@@ -152,12 +255,9 @@ def run(page, width):
     rev3 = js('T.revenue()')
     said = pick(planted['id'])
     want = js(f'`Revenue ${{T.money({rev3["by"].get(planted["id"], 0)})}}`')
-    choose('for')
-    said_for = js('T.line()')
-    choose('revenue')
     check('Revenue: a planting for sale in ground for the house earns, and its bed says the Forecast\'s figure and that it holds both',
-          rev3['by'].get(planted['id'], 0) > 0 and bool(said) and said.startswith(want + ' · ') and 'for sale' in said and bool(said_for) and said_for.startswith('Sale and personal use'),
-          {'said': said, 'want': want, 'for': said_for})
+          rev3['by'].get(planted['id'], 0) > 0 and bool(said) and said.startswith(want + ' · ') and 'for sale' in said and 'for personal use' in said,
+          {'said': said, 'want': want})
     page.keyboard.press('Escape')
     page.keyboard.press('Control+z')
     page.wait_for_timeout(300)
@@ -185,9 +285,32 @@ def run(page, width):
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
     page.wait_for_timeout(1000)
     page.evaluate(HELPERS)
-    kept = js("document.querySelector('[data-hook=lens-choice][aria-pressed=true]')?.dataset.lens")
+    kept = chosen()
     check('the lens is kept across a reload in this browser, and the plan holds no trace of it',
           kept == 'use' and plan1 == crop0['plan'] and 'lrf.map.lens' not in plan1 and '"lens"' not in plan1, {'kept': kept, 'same plan': plan1 == crop0['plan']})
+
+    def reload():
+        page.reload()
+        page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
+        page.wait_for_timeout(1000)
+        page.evaluate(HELPERS)
+    choose('season')
+    reload()
+    season_kept = js(STATE)
+    season_kept['ticked'] = chosen()
+    check('Through the season is kept across a reload too: the heading says it and the bands are drawn',
+          season_kept['title'] == 'Through the season' and season_kept['ticked'] == 'season' and season_kept['bands'] > 0 and season_kept['lensed'] == 0, season_kept)
+    # a value this build does not know, as an older build kept it (Grown for, "for"), or one no build wrote: In the ground
+    falls = {}
+    for value in ['for', 'grown', '']:
+        js(f'localStorage.setItem("lrf.map.lens", {json.dumps(value)})')
+        reload()
+        st = js(STATE)
+        st['ticked'] = chosen()
+        falls[value or 'empty'] = st
+    check('a kept value this build does not know ("for", once Grown for) opens In the ground, drawn as it always was',
+          all(st['title'] == 'In the ground' and st['ticked'] == 'crop' and st['bands'] == 0 and st['lensed'] == 0 and st['figs'] == 0 and st['dated'] > 0 for st in falls.values()), falls)
+    choose('use')
     page.evaluate('LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10)); LRFMap.fit()')
     page.wait_for_timeout(300)
 
@@ -216,7 +339,8 @@ def run(page, width):
     page.locator('#mapEditToggle').click()
     page.wait_for_timeout(400)
     layout = js(f"""(() => {{ const g = document.querySelector('#mapBeds [data-bed="{planted['id']}"]'), base = g.querySelector('.bed-base');
-        return {{ lensFill: getComputedStyle(g).getPropertyValue('--lens').trim(), fill: getComputedStyle(base).fill, row: !!document.querySelector('[data-hook=lens-switch]').getClientRects().length }}; }})()""")
+        return {{ lensFill: getComputedStyle(g).getPropertyValue('--lens').trim(), fill: getComputedStyle(base).fill,
+          row: !!document.querySelector('[data-hook=lens-menu]').getClientRects().length || !!document.querySelector('[data-hook=year-open]').getClientRects().length }}; }})()""")
     check('Edit layout draws the ground as always and puts the lens away until it closes', not layout['row'] and layout['fill'] == crop0['byBed'][planted['id']], {**layout, 'crop': crop0['byBed'][planted['id']]})
     page.locator('#mapEditToggle').click()
     page.wait_for_timeout(300)
@@ -293,32 +417,46 @@ def run(page, width):
     esc = js("({ open: !!document.querySelector('[data-hook=year]'), sel: (LRFApp.state.sel || {}).id || null })")
     check('Escape closes the year and keeps the bed that was picked', not esc['open'] and esc['sel'] == planted['id'], esc)
     page.keyboard.press('Escape')
-    # a month's Grown for is the crops standing on its 15th: a spring crop for the house, a later one for sale
-    pair = js("""(() => { const e = LRFApp.state.engine, y = LRFApp.planYear(), on = (id, k) => e.bedStatus(e.bedOf(id), new Date(y, k, 15)).crops.map(r => r.planting.id);
-        for (const id of T.drawn()) { for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) { const A = on(id, a), B = on(id, b);
-          if (A.length === 1 && B.length === 1 && A[0] !== B[0] && on(id, a).every(p => !B.includes(p))) return { id, a, b, first: A[0] }; } } return null; })()""")
-    js(f"LRFApp.setUse('planting', [{json.dumps(pair['first'])}], 'personal')")
-    page.wait_for_timeout(300)
-    page.locator('[data-hook=year-open]').click()
-    page.wait_for_timeout(300)
-    page.locator('#mapYear [data-hook=lens-choice][data-lens="for"]').click()
-    page.wait_for_timeout(300)
-    tones = js(f"""(() => {{ const at = k => getComputedStyle(document.querySelector('[data-hook=year-month][data-month="' + k + '"] [data-hook=year-bed][data-bed="{pair['id']}"]').firstChild).fill;
-        return {{ first: at({pair['a']}), later: at({pair['b']}) }}; }})()""")
-    check('the year in Grown for: each month shows whom the crop standing then is grown for',
-          tones['first'] == 'rgb(216, 203, 174)' and tones['later'] == 'rgb(52, 66, 75)', {**tones, **pair})
-    page.locator('[data-hook=year-done]').click()
-    page.wait_for_timeout(200)
-    page.keyboard.press('Control+z')
-    page.wait_for_timeout(300)
     choose('revenue')
 
-    # ── the controls fit, and Crop is the map as it was ──
-    fit = js("""(() => { const map = document.getElementById('mapView').getBoundingClientRect(), row = document.querySelector('[data-hook=lens-switch]').closest('div:not([data-hook])').getBoundingClientRect(),
-        tools = document.querySelector('.map-tools').getBoundingClientRect(), legend = document.getElementById('mapBar').getBoundingClientRect();
-        return { inside: row.left >= map.left && row.right <= map.right + 1, under: row.top >= tools.bottom - 1, legend: legend.right <= map.right + 1,
-          wraps: [...document.querySelectorAll('[data-hook=lens-choice], [data-hook=year-open]')].some(b => b.getClientRects().length !== 1 || b.scrollWidth > b.clientWidth + 1) }; })()""")
-    check('Colour by and Year stand whole inside the map, under its tools, and the key does not spill', fit['inside'] and fit['under'] and fit['legend'] and not fit['wraps'], fit)
+    # ── the frame: one row of seven at the top right, Year beside the date, the date's own calendar ──
+    top = js("""(() => { const tools = document.querySelector('.map-tools'), shown = [...tools.children].filter(e => e.getClientRects().length), map = document.getElementById('mapView').getBoundingClientRect();
+        const r = shown.map(e => e.getBoundingClientRect()), view = document.getElementById('mapView');
+        return { names: shown.map(e => e.getAttribute('aria-label') || e.textContent.trim()), row: r.every(x => Math.abs(x.top - r[0].top) < 2), inside: r.every(x => x.left >= map.left && x.right <= map.right + 1),
+          whole: shown.every(b => b.scrollWidth <= b.clientWidth + 1),
+          more: [...view.querySelectorAll('button')].filter(b => b.getClientRects().length && !tools.contains(b) && !b.closest('#mapBar, #mapBeds, .lrf-card')).map(b => b.textContent.trim()).slice(0, 6),
+          words: ['Colour by', 'Whole season', 'Grown for'].filter(w => view.innerText.includes(w)) }; })()""")
+    check('the map\'s top right is one row of seven: Edit layout, +, −, Fit farm, Photo, Labels and ?, whole and inside the map; no Colour by, Whole season or Grown for over the map',
+          len(top['names']) == 7 and top['names'][0] == 'Edit layout' and top['names'][3:6] == ['Fit farm', 'Photo', 'Labels'] and top['row'] and top['inside'] and top['whole'] and not top['more'] and not top['words'], top)
+    yr = js("""(() => { const y = document.querySelector('[data-hook=year-open]'), d = document.querySelector('[data-hook=map-date]'); if (!y || !d) return null;
+        const a = y.getBoundingClientRect(), b = d.getBoundingClientRect(), m = document.getElementById('mapView').getBoundingClientRect();
+        return { beside: a.left > b.right && a.left - b.right < 80 && a.top < b.bottom && a.bottom > b.top, offMap: a.top >= m.bottom - 1, whole: y.scrollWidth <= y.clientWidth + 1 }; })()""")
+    js("LRFApp.setView('timeline')")
+    page.wait_for_timeout(400)
+    yr_tl = js("({ year: document.querySelector('[data-hook=year-open]').getClientRects().length, date: document.querySelector('[data-hook=map-date]').getClientRects().length })")
+    js("LRFApp.setView('map')")
+    page.wait_for_timeout(400)
+    check('Year stands beside the map\'s date, under the map, and only with the Map: on the Timeline the date stays and Year goes',
+          bool(yr) and yr['beside'] and yr['offMap'] and yr['whole'] and yr_tl == {'year': 0, 'date': 1}, {'map': yr, 'timeline': yr_tl})
+    # the date: the planner's calendar, over the date, each day saying what the map would show on it; a day picked is the map's date
+    js("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10))")
+    page.wait_for_timeout(300)
+    cal_in = js("""(() => { const d = document.querySelector('[data-hook=map-date]'); d.click(); const c = document.querySelector('[data-hook=card-cal][data-use=map-date]'); if (!c) return null;
+        const r = c.getBoundingClientRect(), b = d.getBoundingClientRect();
+        return { above: r.bottom <= b.top + 1, inside: r.top >= 0 && r.left >= 0 && r.right <= innerWidth, focus: document.activeElement.dataset.day || null, today: LRFEngine.d2s(LRFApp.state.date),
+          says: c.querySelector('[data-hook=card-cal-says]').textContent, native: document.querySelectorAll('.season input[type=date]').length, popup: d.getAttribute('aria-haspopup') }; })()""")
+    want_n = js("""(() => { const e = LRFApp.state.engine, d = LRFApp.state.date, all = LRFApp.state.plan.beds.filter(b => b.active !== false && !e.isPool(b));
+        return `${all.filter(b => e.cropsAt(b.id, d).length).length} of ${all.length} spaces planted`; })()""")
+    check('the map\'s date opens the planner\'s own calendar over it, on the map\'s date, saying what the map shows on the day the keyboard is on; no browser date box',
+          bool(cal_in) and cal_in['above'] and cal_in['inside'] and cal_in['focus'] == cal_in['today'] and want_n in cal_in['says'] and cal_in['native'] == 0 and cal_in['popup'] == 'dialog', {'cal': cal_in, 'want': want_n})
+    to = js("LRFEngine.d2s(new Date(LRFApp.planYear(), 7, 20))")
+    js("document.querySelector('[data-hook=card-cal] .card-cal-month .icon-btn:last-child').click()")
+    page.wait_for_timeout(150)
+    page.locator(f'[data-hook=card-cal] [data-hook=card-cal-day][data-day="{to}"]').click()
+    page.wait_for_timeout(300)
+    picked = js("({ date: LRFEngine.d2s(LRFApp.state.date), open: !!document.querySelector('[data-hook=card-cal]'), focus: document.activeElement.dataset.hook || null })")
+    check('a day picked in the calendar is the map\'s date, and the calendar closes with the keyboard back on the date',
+          picked['date'] == to and not picked['open'] and picked['focus'] == 'map-date', {'picked': picked, 'want': to})
     choose('crop')
     page.evaluate('LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10)); LRFMap.fit()')
     page.wait_for_timeout(400)
