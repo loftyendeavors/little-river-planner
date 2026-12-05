@@ -687,19 +687,21 @@
 
   const bedAddKey = fit => fit?.rect ? JSON.stringify([fit.state, fit.p.date, fit.rect.a0, fit.rect.a1, fit.from, fit.through, fit.r.first, fit.r.last]) : '';
 
+  /** Every crop the form may add, each followed by its varieties, narrowed by what is typed. Every word typed must be found in
+   *  the crop's name or family, or in the variety's name with its crop's: "lettuce" keeps every lettuce crop with all its
+   *  varieties, "red lettuce" the red ones. Nothing is cut off: the list scrolls (#178). */
   function bedAddChoices(query) {
-    const e = eng(), q = query.trim().toLowerCase();
+    const e = eng(), words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const has = text => words.every(w => text.includes(w)), byName = (a, b) => String(a.name).localeCompare(String(b.name));
     const found = [];
-    for (const crop of e.crops()) {
-      if (crop.micro) continue;
-      if (crop.name.toLowerCase().includes(q)) found.push({ cropId: crop.id, name: crop.name, cropName: crop.name });
-      if (q) for (const v of e.varietiesOf(crop.id)) {
-        if (v.name.toLowerCase().includes(q) || `${v.name} · ${crop.name}`.toLowerCase().includes(q)) {
-          found.push({ cropId: crop.id, varietyId: v.id, name: v.name, cropName: crop.name });
-        }
-      }
+    for (const crop of e.crops().filter(c => !c.micro).sort(byName)) {
+      const cropText = `${crop.name} ${crop.family || ''}`.toLowerCase(), varieties = e.varietiesOf(crop.id).slice().sort(byName);
+      const cropHit = has(cropText), hits = cropHit ? varieties : varieties.filter(v => has(`${v.name} ${cropText}`.toLowerCase()));
+      if (!cropHit && !hits.length) continue;
+      found.push({ cropId: crop.id, name: crop.name, cropName: crop.name, count: varieties.length });
+      for (const v of hits) found.push({ cropId: crop.id, varietyId: v.id, name: v.name, cropName: crop.name });
     }
-    return found.sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name)).slice(0, 6);
+    return found;
   }
 
   function bedAddForm(bed, draft) {
@@ -713,23 +715,42 @@
       draft.crop = { cropId: choice.cropId, ...(choice.varietyId ? { varietyId: choice.varietyId } : {}) };
       draft.query = ''; draft.part = ''; draw();
     };
-    const results = h('div.bed-add-results', { dataset: { hook: 'bed-add-results' } });
-    const renderMatches = query => {
-      const choices = query.trim() ? bedAddChoices(query) : [];
-      clear(results);
-      if (query.trim()) add(results, choices.length ? choices.map(choice =>
-        h('button.btn.row', { type: 'button', dataset: { hook: 'bed-add-choice', crop: choice.cropId, variety: choice.varietyId || '' }, onclick: () => pick(choice) },
-          root.LRFThumbs.el({ cropId: choice.cropId, varietyId: choice.varietyId, color: e.cropColor(e.crop(choice.cropId)), label: choice.name, size: 40 }),
-          h('span', h('span.row-name', choice.name), choice.varietyId ? h('span.row-detail', choice.cropName) : null))) : h('p.card-note', 'No crop or variety matches.'));
-      return choices;
+    // The crop picker: every crop and variety listed at once under the box, narrowed as the grower types (#178).
+    const results = h('div.bed-add-results', { id: 'bedAddList', role: 'listbox', 'aria-label': 'Crops and varieties', dataset: { hook: 'bed-add-results' } });
+    let choices = [], at = -1;
+    const mark = (i, scroll) => {
+      at = i;
+      results.querySelectorAll('[role="option"]').forEach((el, n) => { el.setAttribute('aria-selected', String(n === i)); el.classList.toggle('on', n === i); });
+      const el = results.querySelector(`#bedAddO${i}`);
+      if (el) { input.setAttribute('aria-activedescendant', el.id); if (scroll) el.scrollIntoView({ block: 'nearest' }); }
+      else input.removeAttribute('aria-activedescendant');
     };
-    const input = h('input', { type: 'text', id: 'bedAddCrop', autocomplete: 'off', spellcheck: false, value: draft.query, placeholder: 'Search crops and varieties',
+    const renderMatches = query => {
+      choices = bedAddChoices(query);
+      clear(results);
+      add(results, choices.length ? choices.map((choice, i) =>
+        h('button.btn.row' + (choice.varietyId ? '.bed-add-variety' : '.bed-add-crop'), { type: 'button', id: `bedAddO${i}`, role: 'option', 'aria-selected': 'false', tabIndex: -1,
+          dataset: { hook: 'bed-add-choice', crop: choice.cropId, variety: choice.varietyId || '' }, onmousedown: event => event.preventDefault(), onclick: () => pick(choice) },
+          root.LRFThumbs.el({ cropId: choice.cropId, varietyId: choice.varietyId, color: e.cropColor(e.crop(choice.cropId)), label: choice.name, size: choice.varietyId ? 24 : 32 }),
+          h('span', h('span.row-name', choice.name), choice.varietyId ? null : h('span.row-detail', `Any variety${choice.count ? ` · ${num(choice.count)} ${choice.count === 1 ? 'variety' : 'varieties'}` : ''}`))))
+        : h('p.card-note', 'No crop or variety matches.'));
+      mark(query.trim() && choices.length ? 0 : -1, false);
+      results.scrollTop = 0;
+    };
+    const input = h('input', { type: 'text', id: 'bedAddCrop', autocomplete: 'off', spellcheck: false, value: draft.query, placeholder: 'Type to narrow, or pick below',
+      role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'bedAddList', 'aria-autocomplete': 'list',
       dataset: { hook: 'bed-add-query' }, oninput: event => { draft.query = event.target.value; renderMatches(draft.query); },
       onkeydown: event => {
-        if (event.key !== 'Enter') return;
-        event.preventDefault();
-        const choices = bedAddChoices(draft.query);
-        if (draft.query.trim() && choices.length === 1) pick(choices[0]);
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (choices.length) mark(event.key === 'ArrowDown' ? Math.min(choices.length - 1, at + 1) : Math.max(0, at - 1), true);
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          if (choices[at]) pick(choices[at]);
+        } else if (event.key === 'Escape' && draft.query) {
+          event.preventDefault(); event.stopPropagation();
+          draft.query = ''; input.value = ''; renderMatches('');
+        }
       } });
     if (!crop) renderMatches(draft.query);
     const date = UI.dateTyped(h('input', { type: 'date', id: 'bedAddDate', value: draft.date, min: `${App.planYear()}-01-01`, max: `${App.planYear()}-12-31`, dataset: { hook: 'bed-add-date' } }), setDate);
