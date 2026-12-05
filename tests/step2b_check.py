@@ -12,6 +12,7 @@ checked against what the engine works out in that same page. The rules under tes
 """
 import http.server, json, os, socketserver, sys, threading, functools, pathlib
 from playwright.sync_api import sync_playwright
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = sys.argv[1], sys.argv[2]
 os.makedirs(shots, exist_ok=True)
@@ -50,6 +51,7 @@ STATE = "({ n: LRFApp.state.plan.plantings.length, w: LRFApp.waiting().length, u
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = browser.new_context(viewport={'width': 1480, 'height': 900}, accept_downloads=True)
+    ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     page.set_default_timeout(15000)
     errors = []
