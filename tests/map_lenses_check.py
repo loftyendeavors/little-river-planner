@@ -3,10 +3,11 @@
 usage: python3 -I map_lenses_check.py <app-dir-or-built-site-dir> <shots-dir> [backup.zip]
 Everything is found by its hook (data-hook) or by the space it is drawn for (data-bed); every subject is found on the plan.
 The rules under test:
-  - the key's heading is the one control for how the map is coloured ("In the ground ▾", #139 build 1): a menu of four, In the
-    ground, Through the season, Projected revenue and In use, one at a time; it works from the keyboard; a kept value it does not
-    know (once "for", Grown for) is In the ground; the season's bands and a lens can never both be on;
-  - the map's top right is one row of seven tools; Year stands beside the map's date; the date opens the planner's calendar;
+  - one control among the map's tools, after Labels, says how the map is coloured ("In the ground ▾", #139 build 1; placed there by
+    the owner's word of Dec 5): a menu of four, In the ground, Through the season, Projected revenue and In use, one at a time; it
+    works from the keyboard; the key's heading names the one in hand; a kept value it does not know (once "for", Grown for) is In
+    the ground; the season's bands and a lens can never both be on;
+  - the map's top right is one row of eight tools; Year stands beside the map's date; the date opens the planner's calendar;
   - In the ground is the default, and the map in it is the map as it always was (no lens class, no figure drawn on a space);
   - Revenue: the spaces' season figures add up, to the cent, to the Forecast page's projected revenue less what grows on the
     shared benches the map does not draw; a space's card says its own revenue and revenue per bed-foot; empty ground reads $0;
@@ -96,8 +97,8 @@ def run(page, width):
         page.wait_for_timeout(100)
         return out
     # what the map is drawn in: the heading, the season's bands, the lens's colours
-    STATE = """(() => { const b = document.querySelector('[data-hook=lens-menu]');
-        return { title: b ? b.textContent : null, bands: document.querySelectorAll('#mapBeds .bed-fill.season').length, dated: document.querySelectorAll('#mapBeds .bed-fill[data-planting]').length,
+    STATE = """(() => { const b = document.querySelector('[data-hook=lens-menu]'), k = document.querySelector('[data-hook=lens-heading]');
+        return { title: b && k && b.textContent === k.textContent ? b.textContent : [b && b.textContent, k && k.textContent].join(' / '), bands: document.querySelectorAll('#mapBeds .bed-fill.season').length, dated: document.querySelectorAll('#mapBeds .bed-fill[data-planting]').length,
           lensed: document.querySelectorAll('#mapBeds .lensed').length, figs: document.querySelectorAll('#mapBeds .lens-fig').length }; })()"""
 
     def pick(bed):   # a click on a space opens its card
@@ -114,30 +115,34 @@ def run(page, width):
     crop0['pressed'] = chosen()
     check('opens In the ground, with no space coloured or written on by a lens', crop0['pressed'] == 'crop' and crop0['lensed'] == 0, crop0['pressed'])
 
-    # ── the key's heading: one control, its menu of four ──
-    head = js("""(() => { const b = document.querySelector('[data-hook=lens-menu]'); if (!b) return null; const r = b.getBoundingClientRect(), k = document.getElementById('mapBar').getBoundingClientRect(), after = getComputedStyle(b, '::after');
-        return { tag: b.tagName, text: b.textContent, popup: b.getAttribute('aria-haspopup'), expanded: b.getAttribute('aria-expanded'), inKey: r.top >= k.top - 1 && r.bottom <= k.bottom + 1 && r.left >= k.left - 1,
-          chevron: after.content !== 'none' && parseFloat(after.width) > 0, edge: getComputedStyle(b).borderTopStyle !== 'none' && parseFloat(getComputedStyle(b).borderTopWidth) > 0, h: Math.round(r.height) }; })()""")
+    # ── the menu among the map's tools, after Labels and before "?", as Photo and Labels are; the key's heading names its choice ──
+    head = js("""(() => { const b = document.querySelector('[data-hook=lens-menu]'), lab = document.getElementById('mapLabelToggle'); if (!b || !lab) return null;
+        const after = getComputedStyle(b, '::after'), cs = getComputedStyle(b), ls = getComputedStyle(lab), k = document.querySelector('[data-hook=lens-heading]');
+        const same = ['height', 'borderTopWidth', 'borderTopStyle', 'borderTopLeftRadius', 'fontSize', 'fontWeight', 'fontFamily', 'paddingLeft'].filter(p => cs[p] !== ls[p]);
+        return { tag: b.tagName, text: b.textContent, popup: b.getAttribute('aria-haspopup'), expanded: b.getAttribute('aria-expanded'), afterLabels: lab.nextElementSibling === b,
+          beforeHelp: !!b.nextElementSibling && b.nextElementSibling.textContent.trim() === '?' && !b.nextElementSibling.nextElementSibling, inTools: b.parentElement === lab.parentElement,
+          differs: same, chevron: after.content !== 'none' && parseFloat(after.width) > 0, heading: k ? { tag: k.tagName, text: k.textContent, controls: k.querySelectorAll('button').length } : null }; })()""")
     page.locator('[data-hook=lens-menu]').hover()
     page.wait_for_timeout(250)
     hovered = js("getComputedStyle(document.querySelector('[data-hook=lens-menu]')).borderTopColor")
     page.mouse.move(5, 300)
     page.wait_for_timeout(250)
     rest = js("getComputedStyle(document.querySelector('[data-hook=lens-menu]')).borderTopColor")
-    check('the key\'s heading is one pressable control, "In the ground", on the key: a button with an edge and a chevron that changes under the pointer, and says it opens a menu',
-          bool(head) and head['tag'] == 'BUTTON' and head['text'] == 'In the ground' and head['popup'] == 'menu' and head['expanded'] == 'false' and head['inKey'] and head['chevron'] and head['edge'] and head['h'] >= 24 and hovered != rest,
+    check('the colours\' menu is one of the map\'s tools, right after Labels and before ?, styled as Labels with a chevron that changes under the pointer, and says it opens a menu; the key\'s heading is a plain label naming it',
+          bool(head) and head['tag'] == 'BUTTON' and head['text'] == 'In the ground' and head['popup'] == 'menu' and head['expanded'] == 'false' and head['afterLabels'] and head['beforeHelp'] and head['inTools']
+          and not head['differs'] and head['chevron'] and hovered != rest and head['heading'] == {'tag': 'SPAN', 'text': 'In the ground', 'controls': 0},
           {'head': head, 'hover': hovered, 'rest': rest})
     page.locator('[data-hook=lens-menu]').click()
     page.wait_for_timeout(200)
     menu = js("""(() => { const m = document.querySelector('[data-hook=lens-menu-list]'), b = document.querySelector('[data-hook=lens-menu]'); if (!m) return null; const r = m.getBoundingClientRect(), br = b.getBoundingClientRect();
         const items = [...m.querySelectorAll('[data-hook=lens-choice]')];
         return { role: m.getAttribute('role'), keys: items.map(e => e.dataset.lens), names: items.map(e => e.firstChild.textContent), roles: items.map(e => e.getAttribute('role')), checked: items.filter(e => e.getAttribute('aria-checked') === 'true').map(e => e.dataset.lens),
-          expanded: b.getAttribute('aria-expanded'), above: r.bottom <= br.top + 1, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, focus: document.activeElement && document.activeElement.dataset.lens }; })()""")
+          expanded: b.getAttribute('aria-expanded'), under: r.top >= br.bottom - 1 && Math.abs(r.right - br.right) < 2, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, focus: document.activeElement && document.activeElement.dataset.lens }; })()""")
     page.keyboard.press('Escape')
     page.wait_for_timeout(150)
-    check('the menu holds the four, one line each, In the ground ticked and holding the keyboard, over the heading and inside the window',
+    check('the menu holds the four, one line each, In the ground ticked and holding the keyboard, under its button with their right edges in line, inside the window',
           bool(menu) and menu['role'] == 'menu' and menu['keys'] == ['crop', 'season', 'revenue', 'use'] and menu['names'] == ['In the ground', 'Through the season', 'Projected revenue', 'In use']
-          and menu['roles'] == ['menuitemradio'] * 4 and menu['checked'] == ['crop'] and menu['expanded'] == 'true' and menu['above'] and menu['inside'] and menu['focus'] == 'crop', menu)
+          and menu['roles'] == ['menuitemradio'] * 4 and menu['checked'] == ['crop'] and menu['expanded'] == 'true' and menu['under'] and menu['inside'] and menu['focus'] == 'crop', menu)
     # each of the four, one at a time: the heading says it, the menu ticks it alone, and the map is drawn in it and in nothing else
     WANT = {'season': ('Through the season', True, False), 'revenue': ('Projected revenue', False, True), 'use': ('In use', False, True), 'crop': ('In the ground', False, False)}
     seen = {}
@@ -419,15 +424,15 @@ def run(page, width):
     page.keyboard.press('Escape')
     choose('revenue')
 
-    # ── the frame: one row of seven at the top right, Year beside the date, the date's own calendar ──
+    # ── the frame: one row of eight at the top right, Year beside the date, the date's own calendar ──
     top = js("""(() => { const tools = document.querySelector('.map-tools'), shown = [...tools.children].filter(e => e.getClientRects().length), map = document.getElementById('mapView').getBoundingClientRect();
         const r = shown.map(e => e.getBoundingClientRect()), view = document.getElementById('mapView');
         return { names: shown.map(e => e.getAttribute('aria-label') || e.textContent.trim()), row: r.every(x => Math.abs(x.top - r[0].top) < 2), inside: r.every(x => x.left >= map.left && x.right <= map.right + 1),
           whole: shown.every(b => b.scrollWidth <= b.clientWidth + 1),
           more: [...view.querySelectorAll('button')].filter(b => b.getClientRects().length && !tools.contains(b) && !b.closest('#mapBar, #mapBeds, .lrf-card')).map(b => b.textContent.trim()).slice(0, 6),
           words: ['Colour by', 'Whole season', 'Grown for'].filter(w => view.innerText.includes(w)) }; })()""")
-    check('the map\'s top right is one row of seven: Edit layout, +, −, Fit farm, Photo, Labels and ?, whole and inside the map; no Colour by, Whole season or Grown for over the map',
-          len(top['names']) == 7 and top['names'][0] == 'Edit layout' and top['names'][3:6] == ['Fit farm', 'Photo', 'Labels'] and top['row'] and top['inside'] and top['whole'] and not top['more'] and not top['words'], top)
+    check('the map\'s top right is one row of eight: Edit layout, +, −, Fit farm, Photo, Labels, the colours\' menu and ?, whole and inside the map; no Colour by, Whole season or Grown for over the map',
+          len(top['names']) == 8 and top['names'][0] == 'Edit layout' and top['names'][3:6] == ['Fit farm', 'Photo', 'Labels'] and top['names'][6] == 'Projected revenue' and top['row'] and top['inside'] and top['whole'] and not top['more'] and not top['words'], top)
     yr = js("""(() => { const y = document.querySelector('[data-hook=year-open]'), d = document.querySelector('[data-hook=map-date]'); if (!y || !d) return null;
         const a = y.getBoundingClientRect(), b = d.getBoundingClientRect(), m = document.getElementById('mapView').getBoundingClientRect();
         return { beside: a.left > b.right && a.left - b.right < 80 && a.top < b.bottom && a.bottom > b.top, offMap: a.top >= m.bottom - 1, whole: y.scrollWidth <= y.clientWidth + 1 }; })()""")

@@ -398,9 +398,9 @@
   let legendOpen = false;
   function paintLegend(counts) {
     const eng = App.state.engine, host = clear($('mapLegend')), groups = new Map(), Lens = root.LRFMapLens;
-    // a lens: its own key, its scale and what the figure is, in the bar's place (js/maplens.js). The key's heading is the menu of the four
-    if (Lens && Lens.lens() !== 'crop') { $('mapLensBtn').textContent = Lens.legend(host); $('mapBar').classList.remove('empty'); fitLegend(); return; }
-    $('mapLensBtn').textContent = seasonOn() ? 'Through the season' : 'In the ground';
+    // a lens: its own key, its scale and what the figure is, in the bar's place (js/maplens.js). The key's heading names the choice in hand
+    if (Lens && Lens.lens() !== 'crop') { $('mapBar').querySelector('.bar-title').textContent = Lens.legend(host); $('mapBar').classList.remove('empty'); fitLegend(); return; }
+    $('mapBar').querySelector('.bar-title').textContent = seasonOn() ? 'Through the season' : 'In the ground';
     const rowOf = g => { let row = groups.get(g.id); if (!row) groups.set(g.id, row = { g, beds: new Set(), crops: [] }); return row; };
     for (const [id, beds] of counts) {
       const c = eng.crop(id);
@@ -1104,7 +1104,7 @@
       ['Share a bed', 'Drop a crop from the library on a bed that is taken, then split it or replace what is there. Push a planting’s end into its neighbour to move the line.'],
       ['Zoom and pan', 'Wheel · drag · Space and drag · click a garden’s name.'],
       ['Colours', 'Pale: growing · Full: being picked · Hatched: turnover. Click a group in the bar under the map to show only that group.'],
-      ['The key’s heading', 'Chooses what the colours show: In the ground on the map’s date, Through the season, Projected revenue or In use. Kept in this browser.'],
+      ['In the ground ▾', 'Chooses what the colours show: In the ground on the map’s date, Through the season, Projected revenue or In use. Kept in this browser; the key’s heading names it.'],
       ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : []),
       ...(root.LRFWaterView ? [['Water and feed', root.LRFWaterView.tick()]] : [])
     ], { id: 'mapHelp', label: 'What can be done on the map', cols: true }));

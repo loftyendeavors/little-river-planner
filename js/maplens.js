@@ -1,6 +1,7 @@
 /* Little River Farm Planner — the map's lenses, and the year in twelve maps.
  *
- * The heading of the map's key is a menu ("In the ground ▾", build 1 of the look, #139): how the map is coloured, one of four.
+ * A menu among the map's tools ("In the ground ▾", build 1 of the look, #139; after Labels, the owner's word of Dec 5): how the
+ * map is coloured, one of four. The key's heading names the one in hand.
  *   In the ground        the crops standing on the map's date: the map as it always was (the default)
  *   Through the season   every crop each space grows this year, in bands (js/map.js, paintSeason; once "Whole season")
  *   Projected revenue    the space's projected revenue for the season, per bed-foot; towers, containers and benches per place,
@@ -242,7 +243,7 @@
       ['Turnover', 'Days a space is turning over between crops are not counted as in use.']];
   }
 
-  // ── the key's heading: the menu of the four, and the year's own switch of the three lenses ──
+  // ── the menu of the four among the map's tools, and the year's own switch of the three lenses ──
   /** The year's switch: the three ways a month's map can be coloured (the season's bands are a whole year already). */
   function segOf(onPick) {
     return h('div.seg.lens-seg', { role: 'group', 'aria-label': 'Colour by', dataset: { hook: 'lens-switch' } },
@@ -272,7 +273,7 @@
     btn.setAttribute('aria-expanded', 'false');
     if (focus) btn.focus({ preventScroll: true });
   }
-  /** The menu over the key's heading: the four, one line each with what it shows, the one in hand ticked. It opens upward: the key stands at the map's foot. */
+  /** The menu under its button: the four, one line each with what it shows, the one in hand ticked, its right edge on the button's. */
   function openMenu(focusFirst) {
     const btn = $('mapLensBtn');
     if (menu) { closeMenu(true); return; }
@@ -288,8 +289,8 @@
     });
     document.body.append(menu);
     const r = btn.getBoundingClientRect();
-    menu.style.left = Math.round(Math.max(8, Math.min(r.left, root.innerWidth - menu.offsetWidth - 8))) + 'px';
-    menu.style.bottom = Math.round(root.innerHeight - r.top + 6) + 'px';
+    menu.style.left = Math.round(Math.max(8, Math.min(r.right - menu.offsetWidth, root.innerWidth - menu.offsetWidth - 8))) + 'px';
+    menu.style.top = Math.round(r.bottom + 6) + 'px';
     btn.setAttribute('aria-expanded', 'true');
     const items = [...menu.querySelectorAll('button')];
     (focusFirst === 'last' ? items[items.length - 1] : items.find(el => el.dataset.lens === choice) || items[0]).focus({ preventScroll: true });
@@ -432,9 +433,10 @@
   }
 
   function init() {
-    // the key's heading is the menu (#139, build 1): "In the ground ▾". The map's tools keep one row, and nothing else stands over the map's top
-    const btn = $('mapLensBtn');
-    btn.textContent = TITLE[choice];
+    // the menu is one of the map's tools, styled as Photo and Labels (#139, build 1; placed after Labels, the owner's word of Dec 5)
+    const btn = h('button.tool-btn.lens-btn', { type: 'button', id: 'mapLensBtn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'mapLensMenu',
+      dataset: { hook: 'lens-menu' }, title: 'What the map’s colours show: choose' }, TITLE[choice]);
+    $('mapLabelToggle').after(btn);   // its place: after Labels, before "?". Left of Edit layout instead: $('mapEditToggle').before(btn)
     btn.addEventListener('click', () => openMenu());
     btn.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!menu) openMenu(e.key === 'ArrowUp' ? 'last' : null); }
