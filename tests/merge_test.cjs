@@ -80,6 +80,27 @@ tryCase('a side that changed nothing changes nothing: the other side\'s plan com
   const a = M.merge(FARM, FARM, t), b = M.merge(FARM, m, FARM), c = M.merge(FARM, FARM, FARM);
   return [ok(a) && a.plan === t && ok(b) && b.plan === m && ok(c) && c.plan === FARM && !a.report.items.length && !b.report.items.length, [a.ok, b.ok, c.ok]];
 });
+tryCase('one controller watering and its typed report survive either order of a device join', () => {
+  const Water = require(path.join(APP, 'js/waterfeed.js'));
+  const zone = { id: 'zone', gardenId: FARM.gardens[0].id, name: 'Zone', beds: [], controller: 'Controller', station: 3, rate: 2 };
+  const book = { zones: { [zone.id]: zone } };
+  const typed = { ...Water.run(zone, { id: 'typed', at: '2027-06-09T10:00:20.000Z', entered: '2027-06-09T10:01:00.000Z',
+    elapsed: 30, status: 'Completed', source: 'Grower' }), controller: zone.controller, station: zone.station };
+  const event = { providerId: 'event', controller: 'controller-id', controllerName: zone.controller, station: zone.station,
+    startedAt: '2027-06-09T10:00:00.000Z', durationMinutes: 30 };
+  const read = { version: 1, lastRead: '2027-06-10T10:00:00.000Z', runs: [event], zones: [event] };
+  const plan = waterFeed => ({ ...FARM, lrfNext: { ...FARM.lrfNext, waterFeed } });
+  const start = plan(book);
+  const a = plan(Water.controllerRead(Water.put(book, 'reports', typed), read, null, read.lastRead).book);
+  const b = plan(Water.controllerRead(book, read, null, '2027-06-10T11:00:00.000Z').book);
+  return [[a,b],[b,a]].every(([local,cloud]) => {
+    const merged = M.merge(start, local, cloud);
+    if (!ok(merged)) return false;
+    const groups = Water.groups(merged.plan.lrfNext.waterFeed, 'run'), total = Water.runSummary(groups);
+    return groups.length === 1 && groups[0].id === typed.job && groups[0].reports.length === 2 &&
+      total.started === 1 && total.minutes === 30 && total.estimated === 60 && total.reviews.length === 0;
+  });
+});
 tryCase('the three plans given are never changed', () => {
   const s = clone(FARM), m = record(setP(clone(FARM), X1, { note: 'mine' }), A1.id, 'sow', DAY, mine()), t = record(setP(clone(FARM), X1, { note: 'theirs' }), A1.id, 'sow', DAY, theirs());
   const before = [s, m, t].map(x => JSON.stringify(x));

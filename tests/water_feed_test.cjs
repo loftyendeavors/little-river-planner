@@ -273,6 +273,77 @@ check('Two devices keep each garden setting whole and preserve settings for inde
   assert.deepEqual(m.constantFeed.a,initial);assert.deepEqual(m.constantFeed.b,other);
   assert.deepEqual(SH.check({...pa,lrfNext:{waterFeed:m}}),{unknown:[],wrong:[]});
 });
+const controllerBeds=Array.from({length:8},(_,i)=>({id:'cbed-'+i,gardenId:'field',bed:String(i+1),l:100}));
+const controllerPlantings=controllerBeds.map((bed,i)=>({id:'cp-'+i,bedId:bed.id,cropId:'crop',tapeLines:2}));
+const controllerEngine={
+  bedOf:id=>controllerBeds.find(b=>b.id===id),isSoilBed:()=>true,plantingsIn:id=>controllerPlantings.filter(p=>p.bedId===id),
+  calc:p=>({b:controllerBeds.find(b=>b.id===p.bedId),last:new Date('2026-12-31')}),
+  occupancyFrom:()=>new Date('2026-01-01'),occupancyThrough:()=>new Date('2026-12-31'),crop:()=>({tapeLines:2})
+};
+const controllerZone={id:'controller-zone',gardenId:'field',name:'Eight beds',beds:controllerBeds.map(b=>b.id),rate:null,controller:'Controller',station:3};
+const controllerBook={zones:{[controllerZone.id]:controllerZone},setups:{field:{gardenId:'field',tape:'fc-12-034',regulator:null,injector:null,psi:null,catchMl:null}}};
+const controllerRun=(id='provider-1',start='2026-07-14T10:00:00.000Z',more={})=>({providerId:id,controller:'controller-1',controllerName:'Controller',providerZoneId:'provider-zone-3',station:3,zoneName:'Zone 3',startedAt:start,startMinute:start.slice(0,16)+':00.000Z',linkKey:JSON.stringify(['controller-1',3,start.slice(0,16)+':00.000Z']),durationMinutes:30,status:'Completed',meteredGallons:null,reportedWater:null,...more});
+const controllerPayload=(runs=[controllerRun()],zones=[{controller:'controller-1',controllerName:'Controller',providerZoneId:'provider-zone-3',station:3,name:'Zone 3'}])=>({version:1,lastRead:'2026-07-15T12:00:00.000Z',from:'2026-06-15T12:00:00.000Z',through:'2026-07-15T12:00:00.000Z',zones,runs});
+check('Controller run snapshots eight matched beds and their tape flow once',()=>{
+  const out=W.controllerRead(controllerBook,controllerPayload(),controllerEngine,'2026-07-15T12:01:00.000Z'), report=Object.values(out.book.reports)[0], group=W.groups(out.book,'run')[0];
+  assert.equal(out.added,1);assert.equal(report.kind,'run');assert.equal(report.source,'Controller record');assert.equal(report.match.beds.length,8);
+  assert.equal(report.match.tapeId,'fc-12-034');assert.equal(report.match.ratedGpm,0.34);assert.ok(Math.abs(report.match.flowGpm-5.44)<1e-12);
+  assert.deepEqual(W.water(group),{basis:'Estimated',gallons:163.2});assert.equal(report.flow.beds['cbed-0'],0.68);
+  assert.deepEqual(SH.check({...pa,lrfNext:{waterFeed:{...out.book,controllerSnapshotAt:'2026-07-15T12:01:00.000Z'}}}),{unknown:[],wrong:[]});
+});
+check('Controller replay is idempotent and two devices merge the provider event once',()=>{
+  const first=W.controllerRead(controllerBook,controllerPayload(),controllerEngine).book;
+  assert.equal(W.controllerRead(first,controllerPayload(),controllerEngine).added,0);
+  const merged=joined(controllerBook,first,W.controllerRead(controllerBook,controllerPayload(),controllerEngine,'2026-07-15T12:05:00.000Z').book);
+  assert.equal(Object.values(merged.reports).filter(r=>r.providerId==='provider-1').length,1);assert.equal(W.groups(merged,'run').length,1);
+});
+check('One controller event links to the typed run with the same controller, station and start minute',()=>{
+  const typed={...W.run(controllerZone,{id:'typed',at:'2026-07-14T10:00:20.000Z',entered:'2026-07-14T10:01:00.000Z',elapsed:30,status:'Completed',source:'Grower'}),controller:'Controller',station:3};
+  const start=add(controllerBook,typed), out=W.controllerRead(start,controllerPayload(),controllerEngine), groups=W.groups(out.book,'run');
+  assert.equal(groups.length,1);assert.equal(groups[0].reports.length,2);assert.equal(groups[0].unsettled.length,0);assert.equal(W.runSummary(groups).reviews.length,0);
+  const id = W.providerReportId(controllerRun());
+  const reviewed = {...out.book, accepted:{[typed.job]:id}, review:{[typed.id]:'same',[id]:'same'}};
+  assert.equal(W.groups(reviewed,'run').length,1);assert.equal(W.groups(reviewed,'run')[0].chosen.id,id);
+  const first = W.controllerRead(controllerBook,controllerPayload(),controllerEngine).book;
+  const evidence = {...first.reports[id], id:'meter', job:id, entered:'2026-07-14T10:02:00.000Z', source:'Hunter flow report', meter:170};
+  const withMeter = add(add(first,evidence),typed), linked = W.groups(withMeter,'run');
+  assert.equal(linked.length,1);assert.equal(linked[0].reports.length,3);assert.equal(W.water(linked[0]).gallons,170);
+});
+check('A controller run overlapping a typed run on the same zone is held, in either arrival order',()=>{
+  const typed = {...W.run(controllerZone,{id:'typed',at:'2026-07-14T10:00:00.000Z',entered:'2026-07-14T10:01:00.000Z',elapsed:30,meter:60,status:'Completed',source:'Grower'}),controller:'Controller',station:3};
+  const remote = controllerRun('overlap','2026-07-14T10:02:00.000Z',{meteredGallons:60});
+  const next = controllerRun('next','2026-07-14T11:00:00.000Z',{meteredGallons:80});
+  const adjacent = controllerRun('adjacent','2026-07-14T09:30:00.000Z',{meteredGallons:30});
+  const payload = controllerPayload([remote,next,adjacent]);
+  const imported = W.controllerRead(controllerBook,payload,controllerEngine).book;
+  const fromTyped = W.controllerRead(add(controllerBook,typed),payload,controllerEngine).book;
+  for (const book of [fromTyped, add(imported,typed)]) {
+    const groups = W.groups(book,'run'), total = W.runSummary(groups);
+    assert.equal(total.started,3);assert.equal(total.minutes,90);assert.equal(total.metered,170);
+    assert.equal(total.reviews.length,1);assert.equal(total.reviews[0].chosen.providerId,'overlap');
+    assert.match(total.reviews[0].odd,/overlaps a typed run/);assert.equal(W.water(total.reviews[0]).gallons,null);
+  }
+});
+check('Two provider events in one minute stay separate and require review',()=>{
+  const payload=controllerPayload([controllerRun('one'),controllerRun('two','2026-07-14T10:00:40.000Z')]), out=W.controllerRead(controllerBook,payload,controllerEngine), groups=W.groups(out.book,'run');
+  assert.equal(groups.length,2);assert.equal(new Set(groups.map(g=>g.id)).size,2);assert.equal(W.runSummary(groups).reviews.length,2);
+});
+check('Unknown and removed controller stations are retained on the odd-run review list',()=>{
+  const unknown=W.controllerRead(controllerBook,controllerPayload([controllerRun('unknown',undefined,{station:9,providerZoneId:'provider-zone-9'})]),controllerEngine).book;
+  assert.equal(W.runSummary(W.groups(unknown,'run')).reviews[0].odd,'No matched planner zone');
+  const present=W.controllerRead(controllerBook,controllerPayload(),controllerEngine).book;
+  const removed=W.controllerRead(present,controllerPayload([],[]),controllerEngine).book;
+  assert.equal(W.runSummary(W.groups(removed,'run')).reviews[0].odd,'Controller station was removed');
+  assert.equal(W.runSummary(W.groups(W.controllerRead(removed,controllerPayload(),controllerEngine).book,'run')).reviews.length,0);
+});
+check('Controller read status distinguishes never read from elapsed days',()=>{
+  const read = '2026-07-15T12:00:00.000Z';
+  assert.equal(W.controllerStatus(null),'No controller read');
+  assert.equal(W.controllerStatus(read,new Date('2026-07-15T12:01:00.000Z')),'Last read today');
+  assert.equal(W.controllerStatus(read,new Date('2026-07-16T12:01:00.000Z')),'Last read 1 day ago');
+  assert.equal(W.controllerStatus(new Date(2026,6,15,23,59).toISOString(),new Date(2026,6,16,0,1)),'Last read 1 day ago');
+  assert.equal(W.controllerStatus(read,new Date('2026-07-18T12:01:00.000Z')),'Last read 3 days ago');
+});
 check('Mixing needs no bag size; loose stock still counts and missing pack sizes never round an order',()=>{
   const p=W.product('p',{name:'Sample',n:10}), input={at:clock('10:00'),bags:0,loose:12};
   assert.equal(p.bag,null);assert.equal(W.stockEntry(p,'count',input).items.p.lb,12);
