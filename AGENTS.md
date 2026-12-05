@@ -2,28 +2,20 @@
 
 Follow `tests/README.md` for builds and checks and `DESIGN.md` for screen changes. On who reads a build, what a build owes before its merge and when a Zoom Out runs, this page stands over any other note.
 
-## Claude and Codex development workflow
+## Development workflow
+
+Claude builds and reviews. ChatGPT and Codex are no longer part of this project (the owner's word of Dec 4, 2026); where an older comment, check or commit message names Codex, it records who found something at the time.
 
 The smallest process that fits the change (the owner's word of Dec 3, 2026). One agent builds each change. A second reviewer, a second round or another agent needs a concrete reason, said on the pull request. A change that fits two lines below takes the stricter.
 
 - **Wording and polish.** One agent changes it and checks it in the app. It merges when **All checks** is green and does not wait for a review.
-- **A contained feature or fix.** One agent builds and tests it, and an agent of the other vendor reviews the pull request: Codex for a build by Claude, Claude for a build by Codex. One reviewer, one round: the reading of the pull request as it was opened, with each finding mended or answered on its thread with evidence. The merge waits for that reading and those answers. A mend is not read again unless it changes a planning figure, saved data or sync.
-- **Saved data, sync or planning figures.** A short design note on the issue first: the goal in the grower's words, the baseline, the scope and one expected example in farming units. Targeted automated tests are required, with the deliberate faults for the checks that cover what it changed (`tests/README.md`, "Deliberate faults"). The other vendor's review as above, and here the reading is of the exact head being merged: its summary comment says "Completed" for that commit, and every finding is mended or answered on its thread before the merge. A reading still running is waited for. Green checks alone are not this gate: Codex's reading is not a status check. (On #138 the merge came 150 seconds before Codex's reading posted, and its two findings were found only afterwards; they are carried on #142.)
-- **A change to a whole grower workflow** (the steps of a job change across more than one screen, not a change inside one screen). Beside its review above, a separate, independent end-to-end review before the merge: a reviewer that did not build it, of the other vendor, walks that job across the affected screens on a running build and posts its verdict ("Zoom Out" below). The merge waits for a verdict of Ready, or for its findings to be mended or answered.
+- **A contained feature or fix.** One agent builds and tests it, and a second Claude agent that did not build it, started without the builder's notes, reviews the pull request. One reviewer, one round: the reading of the pull request as it was opened, with each finding mended or answered on its thread with evidence. The merge waits for that reading and those answers. A mend is not read again unless it changes a planning figure, saved data or sync.
+- **Saved data, sync or planning figures.** A short design note on the issue first: the goal in the grower's words, the baseline, the scope and one expected example in farming units. Targeted automated tests are required, with the deliberate faults for the checks that cover what it changed (`tests/README.md`, "Deliberate faults"). The second agent's review as above, and here the reading is of the exact head being merged: its comment names that commit, and every finding is mended or answered on its thread before the merge. A reading still running is waited for. Green checks alone are not this gate: the reading is not a status check. (On #138 the merge came before the reading posted, and its two findings were found only afterwards; they are carried on #142.)
+- **A change to a whole grower workflow** (the steps of a job change across more than one screen, not a change inside one screen). Beside its review above, a separate, independent end-to-end review before the merge: a reviewer that did not build it walks that job across the affected screens on a running build and posts its verdict ("Zoom Out" below). The merge waits for a verdict of Ready, or for its findings to be mended or answered.
 - **Anything visual.** The owner sees a rough private preview on his own farm map before it is polished or reviewed. What he turns down is not polished, checked or read. Nothing of his farm goes into this repository for it ("Privacy" below).
 - **Test by what could break.** A wording tweak gets a quick check in the app and no new test. A focused regression check is added when a failure on the screen could block work, such as a confirmation button hidden on a small phone. Targeted automated tests are kept for every change that can affect a planning figure, a saved record or sync, and only those owe deliberate faults.
 - **One owner per change.** For overlapping work, agree the merge order; the later change owns the check of the two together. Settle a disagreement about facts against the running app, the code or a reproducible test.
 - **The owner is brought only material product choices**, each as one decision with a recommendation.
-
-### Until Tuesday, Dec 8, 2026 (the owner's word of Dec 4, 2026)
-
-Codex builds, pushes and merges while Claude's use is kept low. This section ends on Dec 8, 2026; the first agent to work here after that date removes it.
-
-- **A contained feature or fix built by Codex** may merge on Codex's own automatic review on GitHub in place of Claude's, once every P0 and P1 finding is mended or answered on its thread. Say on the pull request that it merged under this exception.
-- **Claude stays the required reviewer** of the other lines above: saved data, sync or planning figures; a whole grower workflow, with its Zoom Out; and the batch Zoom Out. Ask Claude once per pull request, at its exact head, after your own tests pass, and batch small pull requests into one request where possible.
-- **Cloud first.** Every commit is pushed to a branch on GitHub in the task that made it. Work stranded in a local checkout is rebuilt in the cloud from the branch and the issue, not handed to the owner.
-- **The owner is never asked** to run a command, push, merge or approve anything on GitHub or Cloudflare. Auto-merge is on for this repository: turn it on for a pull request once its required review is in, and it merges when **All checks** is green.
-- **Worker changes** are deployed through Cloudflare only after their pull request has merged with its review answered.
 
 ## Which farm a build is run on
 
@@ -31,26 +23,25 @@ The owner's word of Dec 4, 2026: development runs on his live plan, not the made
 
 | Use | Farm |
 |---|---|
-| Previews for the owner, drawings, mock-ups, a Zoom Out walked by Claude, checking a figure | A fresh read-only copy of his live plan |
+| Previews for the owner, drawings, mock-ups, a Zoom Out, checking a figure | A fresh read-only copy of his live plan |
 | A change to saved data, sync or planning figures | The same copy, and a before/after table on the pull request of what the change does to his plan: dates moved, seed drawn, yield, projected revenue, beds booked twice. "Nothing changed" is a result too. Counts and figures only, no garden or variety names |
 | Automated checks under tests/ | The made-up farm (tests/farm). They need a fixed input, and the repository is public |
 | A new grower's first steps (the tester stage) | An empty farm |
 
 - **Read-only.** The copy is a backup file or a cloud copy of the day, opened in a browser profile that is not signed in to Cloud sync. A development build, a preview or an agent never signs in to his sync, and never sends a plan, a snapshot or a photo to it. The passphrase is never given to an agent.
 - **Nothing of it leaves the session.** The copy, its photos and screenshots of it are never committed, never put in a public comment, issue or pull request, and are deleted when the work is done ("Privacy" below).
-- **Codex cannot reach his plan.** Codex's Zoom Out stays on the made-up farm, and says so as a verification gap where the change touches his figures. Claude adds the before/after table on his plan for those changes.
 
 ## Handoffs between chats
 
-Start implementation in a repository-backed Codex Cloud workspace or a checkout with authenticated Git push access. Verify the path to the feature branch before editing. If the current workspace depends on a desktop connection that is unavailable, open the repository-backed workspace for implementation.
+Start implementation in a checkout with authenticated Git push access. Verify the path to the feature branch before editing. If the current workspace depends on a desktop connection that is unavailable, work in a cloud checkout of the repository.
 
 Push the scoped commit to its feature branch as soon as it is ready to share and before handing it to another chat or agent. Confirm the commit is reachable on GitHub and include the branch or pull request link and full SHA in the handoff. Keep private farm previews and data outside the repository.
 
 ## Zoom Out
 
-A read-only walk of a whole grower job on a running build. **Before its merge, for a change to a whole grower workflow** (above): that job, on that build. **For every other change, once for a batch of merged builds before the owner's review of them, or when the owner asks for a "Zoom out"** of a proposal, a build or a set of changes; a batch walk holds no single merge. **It is never run by the agent family that built the change**: Codex walks what Claude built, Claude walks what Codex built, and a batch built by both is split that way.
+A read-only walk of a whole grower job on a running build. **Before its merge, for a change to a whole grower workflow** (above): that job, on that build. **For every other change, once for a batch of merged builds before the owner's review of them, or when the owner asks for a "Zoom out"** of a proposal, a build or a set of changes; a batch walk holds no single merge. **It is never run by the agent that built the change**: a separate Claude agent walks it, started without the builder's notes.
 
-Codex runs it as a cloud task in this repository's environment, which builds the site and runs the planner on the made-up farm. Claude runs it in a browser on a read-only copy of the owner's plan ("Which farm a build is run on" above). A reader that can only read the code says so as a verification gap. Record the model used. Keep it distinct from code review.
+It is run in a browser on a read-only copy of the owner's plan ("Which farm a build is run on" above). A reader that can only read the code says so as a verification gap. Record the model used. Keep it distinct from code review.
 
 It walks the affected job end to end across screens, calculations, saving, reopening, Undo and the relevant devices; derives the figures independently; keeps planned, estimated, measured and recorded quantities distinct; and checks that terminology and figures agree across views, that the next action is clear under field conditions, and that mistakes are visible and reversible. It looks for duplicate controls, extra steps, missing handoffs and interactions with nearby builds. Only the data, sync and devices the change or the batch touches are checked.
 
