@@ -12,6 +12,9 @@
     return JSON.stringify([feed.mode,feed.tankId,feed.ratio,feed.treated,
       Object.entries(feed.stock || {}).sort(([a],[b])=>a.localeCompare(b)).map(([id,r])=>[id,r.lb,r.n,r.p,r.k])]);
   }
+  // A run's stored flow as the figures it gives: its gpm and each bed's share of it; '' for a report that carries none.
+  const fig = x => (Number.isFinite(x) ? +x.toFixed(9) : null);
+  const flowKey = flow => (!flow ? '' : JSON.stringify([fig(flow.gpm), Object.entries(flow.beds || {}).sort(([a], [b]) => a.localeCompare(b)).map(([id, g]) => [id, fig(g)])]));
   function sameRunEvidence(a, b) {
     return ['elapsed','planned','meter','status','source','rate'].every(key=>(a[key] ?? null)===(b[key] ?? null)) && scopeKey(a)===scopeKey(b) && stationKey(a)===stationKey(b) && feedKey(a.feed)===feedKey(b.feed);
   }
@@ -70,6 +73,12 @@
       // A missing rate can be an explicit choice to omit today's setting on a past run.
       const rateConflict = kind === 'run' && chosen.status!=='Skipped' && pending.every(r=>r.meter==null)
         && new Set(pending.map(r=>r.rate ?? null)).size>1;
+      // The flow a run stores gives an unmetered run its gallons, so reports that store different flows, or a flow beside none, hold
+      // the run as differing rates do, never the flow of the report entered first (#142). A metered run's gallons stand on its meter
+      // and its flows only share them among its beds: where those differ, its shares by bed are held instead, and its gallons stand.
+      const unmetered = pending.every(r=>r.meter==null);
+      const flowConflict = kind === 'run' && chosen.status!=='Skipped' && unmetered && new Set(pending.map(r=>flowKey(r.flow))).size>1;
+      const shareConflict = kind === 'run' && chosen.status!=='Skipped' && !unmetered && new Set(pending.filter(r=>r.flow).map(r=>flowKey(r.flow))).size>1;
       const scopeConflict = kind === 'run' && new Set(pending.map(scopeKey)).size>1;
       const feedReports=pending.filter(r=>r.feed);
       const reportedMeter=pending.find(r=>r.meter!=null)?.meter;
@@ -78,11 +87,11 @@
       const planned = kind === 'run' && !differing('planned') ? pending.find(r => r.planned != null)?.planned ?? null : null;
       const unsettled = pending.filter(r => r.id !== chosen.id && (
         kind === 'refill' && (!r.reminder || !chosen.reminder || r.at.slice(0,16) !== chosen.at.slice(0,16) || JSON.stringify(r.items) !== JSON.stringify(chosen.items) || r.remainder !== chosen.remainder || r.gallons !== chosen.gallons) ||
-        kind === 'run' && (workConflict || differing('planned') || meterConflict || rateConflict || scopeConflict || feedConflict) ||
+        kind === 'run' && (workConflict || differing('planned') || meterConflict || rateConflict || flowConflict || shareConflict || scopeConflict || feedConflict) ||
         kind === 'spread' && JSON.stringify(r.items) !== JSON.stringify(chosen.items) ||
         (kind === 'delivery' || kind === 'count') && (r.items[r.productId].lb !== chosen.items[chosen.productId].lb ||
           kind === 'delivery' && r.at.slice(0,16) !== chosen.at.slice(0,16))));
-      return { id, chosen, reports, unsettled, meterConflict, workConflict, rateConflict, scopeConflict, feedConflict, elapsed, planned, pending };
+      return { id, chosen, reports, unsettled, meterConflict, workConflict, rateConflict, flowConflict, shareConflict, scopeConflict, feedConflict, elapsed, planned, pending };
     }).sort((a, b) => sortTime(a.chosen, b.chosen));
     if (kind === 'run') {
       const byStationTime = new Map();
@@ -165,6 +174,7 @@
     if (r.status === 'Skipped') return { gallons: 0, basis: 'Skipped' };
     if (group.meterConflict) return { gallons: null, basis: 'Conflicting meter readings' };
     if (group.rateConflict) return { gallons: null, basis: 'Conflicting rated flow' };
+    if (group.flowConflict) return { gallons: null, basis: 'Conflicting tape flow' };
     const metered = r.meter ?? (group.pending || group.reports).find(x => x.meter != null && (x.elapsed==null || r.elapsed==null || x.elapsed===r.elapsed) && x.status === r.status)?.meter;
     if (metered != null) return { gallons: metered, basis: 'Metered' };
     const elapsed=group.elapsed ?? r.elapsed;
@@ -176,6 +186,14 @@
     }
     if (Number.isFinite(r.rate) && elapsed != null) return { gallons: r.rate * elapsed, basis: 'Estimated' };
     return { gallons: null, basis: 'Unknown' };
+  }
+  /** A run's beds, each with its share of the run's stored flow, for the ledger by bed; null for a run that stores no flow. While
+   *  its reports' flows are held for review every bed's share is unknown (#142): its water is not handed out by either report's. */
+  function runBeds(group) {
+    const r = group.chosen, flow = r.flow || group.reports.find(x => x.flow)?.flow;
+    if (!flow) return null;
+    const held = group.flowConflict || group.shareConflict;
+    return (r.beds || []).map(id => ({ id, gpm: !held && flow.beds && id in flow.beds ? flow.beds[id] : null }));
   }
   function runSummary(groups) {
     const total = { started: 0, skipped: 0, interrupted: 0, minutes: 0, unknownMinutes: 0, disputed: 0,
@@ -260,7 +278,7 @@
     if(group.workConflict || group.scopeConflict || group.feedConflict) return {feed,held:true};
     if(feed.mode==='plain' || group.chosen.status==='Skipped') return {feed,plain:true};
     const volume=water(group);
-    if(group.meterConflict || group.rateConflict || (feed.mode==='part' && volume.gallons!=null && feed.treated>volume.gallons)) return {feed,held:true};
+    if(group.meterConflict || group.rateConflict || group.flowConflict || (feed.mode==='part' && volume.gallons!=null && feed.treated>volume.gallons)) return {feed,held:true};
     const gallons=feed.mode==='part'?feed.treated:volume.gallons;
     if(gallons==null) return {feed,gallons:null};
     const stockGallons=gallons/feed.ratio;
@@ -473,14 +491,19 @@
   /** Whether a report of a run is one a tape's flow is worked for: every report of a metered run (its flow only shares it among its
    *  beds), and an unmetered report that was estimated (a typed rate, a flow, or marked estimated when a tape was taken off it). */
   const reflowable = (group, r) => group.reports.some(x => x.meter != null) || r.rate != null || !!r.flow || r.estimated === true;
+  /** A flow worked for a day on which the plan holds nothing in the ground in a run's beds. */
+  const idle = flow => !!flow && flow.gpm == null && flow.why === NOTHING;
   /** A garden's runs whose flow is not what its tape gives now: worked with another tape or pressure (or with one it no longer has),
    *  and those that could carry a flow and carry none. Counted, never changed: only the grower works them again. */
-  function flowStatus(book, gardenId, basis) {
+  function flowStatus(book, gardenId, basis, flowOf) {
     let other = 0, none = 0;
     for (const group of groups(book, 'run')) {
       if (group.chosen.gardenId !== gardenId || group.chosen.status === 'Skipped') continue;
       const own = group.reports.filter(r => reflowable(group, r));
       if (!own.length) continue;
+      // flowOf (as reflowRuns takes it): a run whose day the plan now holds nothing in the ground for is left as it was recorded by
+      // working it again, so it is not counted as one to work again (#142)
+      if (flowOf && own.some(r => idle(flowOf(r)))) continue;
       const flows = own.map(r => r.flow).filter(Boolean);
       if (!flows.length) { if (basis && group.chosen.beds?.length) none++; continue; }
       if (flows.some(f => !sameBasis(f, basis))) other++;
@@ -490,10 +513,13 @@
   /**
    * A garden's past runs with their flow worked again, once, as one change: flowOf(report) gives the flow to store, null to take a
    * stored flow off (back to the run's own typed rate), or undefined to leave it. Unmetered runs that were estimated are touched (see
-   * reflowable), and metered runs too: their flow only shares their metered gallons among their beds. Returns { book, zones: [{ zoneId, label, runs, before, after }] }: what changes, before anything is kept.
+   * reflowable), and metered runs too: their flow only shares their metered gallons among their beds. A rework never puts Unknown in
+   * place of what a run was recorded with: where the plan holds nothing in the ground in a run's beds on its day (a planting since
+   * deleted or moved, or a run of another year), the run is left as it was and counted as left (#142).
+   * Returns { book, zones: [{ zoneId, label, runs, before, after, unknownBefore, unknownAfter, left }] }: what changes, before anything is kept.
    */
   function reflowRuns(book, gardenId, flowOf) {
-    const reports = { ...book.reports }, touched = new Map();
+    const reports = { ...book.reports }, touched = new Map(), kept = new Map();
     for (const group of groups(book, 'run')) {
       if (group.chosen.gardenId !== gardenId) continue;
       const metered = group.reports.some(r => r.meter != null);
@@ -505,19 +531,25 @@
         const next = { ...r };
         if (flow) next.flow = flow;
         else { delete next.flow; if (!metered) next.estimated = true; }   // a tape taken off: it stays an estimated run, for a later tape
-        if (JSON.stringify(next) !== JSON.stringify(r)) { reports[r.id] = next; changed = true; }
+        if (JSON.stringify(next) === JSON.stringify(r)) continue;
+        if (idle(flow)) { kept.set(group.id, group); continue; }
+        reports[r.id] = next; changed = true;
       }
       if (changed) touched.set(group.id, group);
     }
     const next = { ...book, reports }, after = new Map(groups(next, 'run').map(g => [g.id, g])), zones = new Map();
+    const zoneOf = group => {
+      const key = group.chosen.zoneId || '';
+      if (!zones.has(key)) zones.set(key, { zoneId: key, label: group.chosen.label, runs: 0, before: 0, after: 0, unknownBefore: 0, unknownAfter: 0, left: 0 });
+      return zones.get(key);
+    };
     for (const [id, group] of touched) {
-      const key = group.chosen.zoneId || '', z = zones.get(key) || { zoneId: key, label: group.chosen.label, runs: 0, before: 0, after: 0, unknownBefore: 0, unknownAfter: 0 };
-      const was = water(group).gallons, now = after.has(id) ? water(after.get(id)).gallons : null;
+      const z = zoneOf(group), was = water(group).gallons, now = after.has(id) ? water(after.get(id)).gallons : null;
       z.runs++;
       if (was == null) z.unknownBefore++; else z.before += was;
       if (now == null) z.unknownAfter++; else z.after += now;
-      zones.set(key, z);
     }
+    for (const group of kept.values()) zoneOf(group).left++;
     return { book: next, zones: [...zones.values()] };
   }
   /** What a garden's flow says, never refuses: under the regulator's floor, over the injector's top, a regulator above the tape. */
@@ -647,8 +679,8 @@
     const nearest=Math.round(packs);
     return {gross,short,bags:nearest>0 && Math.abs(packs-nearest)<=Number.EPSILON*packs*4 ? nearest : Math.ceil(packs)};
   }
-  const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
+  const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
-    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING };
+    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;
 })(typeof self !== 'undefined' ? self : this);
