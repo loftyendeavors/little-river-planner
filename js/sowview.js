@@ -793,8 +793,10 @@
     }
     const off = diff(k, t.due);
     if (p.mode === 'delay') return [head, ` · ${off ? `${days(Math.abs(off))} ${off > 0 ? 'later' : 'sooner'}` : 'where it is now'} · ${t.line.members.some(m => Week.MOVES.includes(t.sow ? m.s.kind : t.line.kind)) ? 'what follows it moves as many days' : 'nothing else moves'}`];
-    const pre = App.previewWork(t.items(), { date: k, follow: true }, { impact: false }), moved = pre.moved || [], pairs = [...new Set(moved.map(m => `${m.from}|${m.to}`))].map(x => x.split('|'));
-    return [head, ` · ${off > 0 ? `${days(off)} late` : off < 0 ? `${days(-off)} early` : 'on its day'} · ${!moved.length ? 'nothing moves' : pairs.length === 1 && pairs[0][1] !== 'null' ? `planting out ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}, and the harvest with it` : `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out ${days(Math.max(...moved.map(m => m.days)))} later`}${sown ? ` · ${sownText(sown, true)}` : ''}`];
+    // the record's own reckoning (App.previewWork, the step recordWork takes): a planting put in its bed late or early is picked from
+    // that day, so its first harvest moves though nothing goes out later (#155)
+    const pre = App.previewWork(t.items(), { date: k, follow: true }, { impact: false, firsts: true }), moved = pre.moved || [], pairs = [...new Set(moved.map(m => `${m.from}|${m.to}`))].map(x => x.split('|'));
+    return [head, ` · ${off > 0 ? `${days(off)} late` : off < 0 ? `${days(-off)} early` : 'on its day'} · ${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1 && pairs[0][1] !== 'null' ? `planting out ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}, and the harvest with it` : `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out ${days(Math.max(...moved.map(m => m.days)))} later`}${sown ? ` · ${sownText(sown, true)}` : ''}`];
   }
   function restHint() {
     const p = ui.pop, t = p.key ? byKey(p.key) : null;
@@ -803,6 +805,11 @@
     if (p.mode === 'all') { const sown = sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length; return 'One day for all of them, or each on the day it was due. A sowing or hardening off recorded after its day moves planting out, and the harvest, by as many days.' + (sown ? ` Whichever day: ${sownText(sown, true)}.` : ''); }
     const sown = t ? sownWith(t.items()).length : 0, also = sown ? ` Whichever day: ${sownText(sown, true)}.` : '';
     return (t && (t.id === 'plugs' || t.id === 'rockwool' || t.id === 'harden') ? 'The circled day is when it was due: nothing moves. A later day moves planting out, and the harvest, by as many days.' : 'The circled day is when it was due.') + also;
+  }
+  /** Whose first harvest a record moves (App.previewWork's firsts), in a few words: from and to where they are one pair, else how many. '' for none. */
+  function firstsText(firsts) {
+    const list = firsts || [], pairs = [...new Set(list.map(f => `${f.from}|${f.to}`))].map(x => x.split('|'));
+    return !list.length ? '' : pairs.length === 1 ? `first harvest ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}` : `${plural(list.length, 'first harvest')} move`;
   }
   /** What ticking a task today, before its day, would do: said before it is done. */
   function aheadText(t, now) {

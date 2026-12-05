@@ -6,8 +6,9 @@
 (function (root) {
   'use strict';
   root.LRFBuilt = {
-    label: "0.117",
+    label: "0.118",
     builds: [
+      {"label":"0.118","on":"2026-12-05","did":"A planting out recorded late says, before the day is picked, how its first harvest moves. A planting the frost leaves nothing to pick says No harvest in its Schedule.","steps":["On Tasks, tick a transplant that is late and point at a later day: the calendar says first harvest, from and to, where it said nothing moves.","Open a planting the frost leaves nothing to pick: its Schedule says No harvest and the frost's day, with no first harvest day.","On the Timeline its bar's growing tint stops where its bed is free."]},
       {"label":"0.117","on":"2026-12-04","did":"The Map moves smoothly: the mouse wheel glides instead of jumping, the map zooms out to the whole photo, and its edges give and settle.","steps":["On the Map, roll the mouse wheel three notches in and three out with the pointer still: one smooth motion each way, ending where it began.","Zoom all the way out: the whole photo lies on the page with room around it, its corners rounded, and Fit farm brings the farm back.","Drag the map past the photo's edge and let go: it resists more the further it is pulled, then settles back."]},
       {"label":"0.116","on":"2026-12-04","did":"Edits made while a backup is loading stay saved.","steps":["Load a backup with photos and add a planting while the photos are still loading.","Wait for Saved and reopen the planner. The planting is still there."]},
       {"label":"0.115","on":"2026-12-04","did":"New Weekly amount successions use Weekly overplanting from Yield and price.","steps":["In Assumptions, open Yield and price and set Weekly overplanting to 10%.","Start a Weekly amount succession for 100 heads a week. The target is 110 heads a week.","Save it, set Weekly overplanting to 20%, and start another succession. The new target is 120 heads a week. Reopen the saved succession to see its original target."]},
