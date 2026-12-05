@@ -185,10 +185,12 @@ def run(page, width):
     first = seen[0] if seen else {'z': 0, 'at': [1e9, 1e9]}
     # the wheel glides (the Map study, Dec 4): the view has begun to move before the event is over, comes to rest a quarter larger, and stays
     check(tag + 'one notch of the mouse wheel starts the zoom at once and glides to a quarter larger: the view has moved before the event is over, lands a notch on, and rests there', len(seen) == 1 and home * 1.005 < first['z'] < home * 1.2 and abs(w2 / home - 1.25) < 0.004 and abs(w3 - w2) < 1e-9, [home, seen, w2, w3])
-    # on an axis where the photo is smaller than the map it is kept in the middle of it, so there the ground cannot follow the pointer
+    # on an axis where the photo is smaller than the map it is kept in the middle of it, and where it has only just grown past the map its
+    # edge is still held at the map's: on such an axis the ground cannot follow the pointer
     mid = js("""(() => { const p = document.getElementById('mapPhoto'), m = document.getElementById('map').getBoundingClientRect(); if (p.style.display === 'none' || !p.getAttribute('href')) return [false, false];
-      const r = p.getBoundingClientRect(); return [r.width < m.width - 1 && Math.abs((r.left - m.left) - (m.right - r.right)) < 1.5, r.height < m.height - 1 && Math.abs((r.top - m.top) - (m.bottom - r.bottom)) < 1.5]; })()""")
-    check(tag + 'the wheel zooms about the pointer: the ground under it stays under it, on each axis where the photo is not being kept in the middle of the map', len(seen) == 1 and (mid[0] or abs(at2[0] - under[0]) < 1e-6) and (mid[1] or abs(at2[1] - under[1]) < 1e-6), [under, at2, mid, seen])
+      const r = p.getBoundingClientRect(), held = (lo, hi, a, b) => (hi - lo < b - a - 1 ? Math.abs((lo - a) - (b - hi)) < 1.5 : Math.abs(lo - a) < 1.5 || Math.abs(b - hi) < 1.5);
+      return [held(r.left, r.right, m.left, m.right), held(r.top, r.bottom, m.top, m.bottom)]; })()""")
+    check(tag + 'the wheel zooms about the pointer: the ground under it stays under it, on each axis where the photo\'s bounds do not hold the view', len(seen) == 1 and (mid[0] or abs(at2[0] - under[0]) < 1e-6) and (mid[1] or abs(at2[1] - under[1]) < 1e-6), [under, at2, mid, seen])
     js('LRFMap.fit()')
     # a window that changes size is fitted again, unless the view was moved by hand
     page.set_viewport_size({'width': width - 180, 'height': 760}); page.wait_for_timeout(350)
