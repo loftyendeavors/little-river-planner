@@ -1,4 +1,4 @@
-"""Deliberate faults for the card, part 1 (redesign build 5), behind its tick "Try the card": the tick, the card in place of the
+"""Deliberate faults for the card, part 1 (redesign build 5), on by default, its tick "Floating card": the tick, the card in place of the
 side panel, the way back and x, each change made through the panel's own function, the one answer, Undo, the menu, the calendar,
 the hint on a bar, what stays in the side panel, and To place's two lines. Each is put into a copy of the app folder, and a line of
 trycard_check.py that passed with no fault in it must fail.
@@ -30,10 +30,10 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 CD, PN, SR, MP, UI, CSS, ME, FD, SV = "js/card.js", "js/panels.js", "js/series.js", "js/map.js", "js/ui.js", "css/app.css", "js/mapedit.js", "js/find.js", "js/sowview.js"
 PAGE = [
- ("off, the card is on as the page opens", CD, "try { on = root.localStorage.getItem(KEY) === '1'; }", "try { on = root.localStorage.getItem(KEY) !== '0'; }"),
+ ("the card is off as the page opens with nothing kept", CD, "try { on = root.localStorage.getItem(KEY) !== '0'; }", "try { on = root.localStorage.getItem(KEY) === '1'; }"),
  ("off, the side panel gives way all the same", CD, "    return !!(on && App.state.ready && inView());", "    return !!(App.state.ready && inView());"),
- ("the tick is not kept by the browser", CD, "try { if (on) root.localStorage.setItem(KEY, '1'); else", "try { if (on) void 0; else"),
- ("the tick is not in the Map's “?”", MP, "      ...(root.LRFCard ? [['Try the card', root.LRFCard.tick()]] : []),\n", ""),
+ ("the untick is not kept by the browser", CD, "try { root.localStorage.setItem(KEY, on ? '1' : '0'); }", "try { if (on) root.localStorage.setItem(KEY, '1'); else root.localStorage.removeItem(KEY); }"),
+ ("the tick is not in the Map's “?”", MP, "      ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : []),\n", ""),
  ("the side panel stays beside the card", CSS, 'body[data-card="on"] .inspector { display: none; }\n', ""),
  ("the card stands over the map's tools", CD, "const top = Math.round(Math.max(v.top, t.bottom, l && l.height ? l.bottom : 0) - s.top + 8);", "const top = Math.round(v.top - s.top + 8);"),
  ("the card is wider than 384", CSS, "width: min(384px, calc(100% - 24px)); overflow-y: auto;", "width: min(404px, calc(100% - 24px)); overflow-y: auto;"),
