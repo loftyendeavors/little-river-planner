@@ -10,7 +10,6 @@ import threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
-SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 scenario = sys.argv[3] if len(sys.argv) > 3 else "device"
@@ -37,7 +36,6 @@ def check(name, ok, detail=None):
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     context = browser.new_context(viewport={"width": 1480, "height": 900}, offline=(scenario == "file"))
-    context.add_init_script(SIDE_PANEL)
     page = context.new_page()
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
@@ -267,6 +265,7 @@ with sync_playwright() as pw:
         check("the page database holds exactly the plan on screen, demand plan included", cloud["backend"] == "cloud" and cloud["same"] and cloud["plans"] == truth["plans"] and cloud["summer"] == first_row["summer"] + 1 and cloud["largestDocBytes"] < 256 * 1024, cloud)
     # a copy of the page built from a newer backup than the plan saved here says so, and switches on request
     if js("A.storage()") == "device":
+        page.evaluate("localStorage.setItem('lrf.tryCard', '0')")   # the newer-plan notice is read in the side panel; the card is the default since #175
         js("(() => { const p = JSON.parse(localStorage.getItem('lrf-next:plan')); p.lrfNext = {...p.lrfNext, backup: '2026-11-01T00:00:00.000Z'}; p.plantings = p.plantings.slice(0, p.plantings.length - 100); localStorage.setItem('lrf-next:plan', JSON.stringify(p)); return true; })()")
         page.reload()
         ready()
