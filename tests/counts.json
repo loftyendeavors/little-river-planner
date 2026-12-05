@@ -281,7 +281,7 @@
 
   "swap": 32,
 
-  "tasks2": 88,
+  "tasks2": 98,
 
   "tick": 9,
 
@@ -440,7 +440,7 @@
 
   "swap-site @3440": 32,
 
-  "tasks2-site @3440": 88,
+  "tasks2-site @3440": 98,
 
   "trycard-site @3440": 150
 
@@ -588,7 +588,7 @@
 
   "swap-site": 32,
 
-  "tasks2-site": 88,
+  "tasks2-site": 98,
 
   "tick-site": 9,
 
