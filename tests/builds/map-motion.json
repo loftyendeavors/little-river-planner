@@ -1,0 +1,23 @@
+{
+ "build": "The Map's motion and its edge: the wheel glides to where it is headed and holds the spot under the pointer, the map zooms out to the whole photo with paper about it, edges give and settle, a drag coasts, the photo lies as a print in a tray, and a photo that arrives after the page is ready is framed.",
+ "words": [],
+ "code": [
+  "map.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css"
+ ],
+ "screens": [
+  "map"
+ ],
+ "changes": {
+  "did": "The Map moves smoothly: the mouse wheel glides instead of jumping, the map zooms out to the whole photo, and its edges give and settle.",
+  "steps": [
+   "On the Map, roll the mouse wheel three notches in and three out with the pointer still: one smooth motion each way, ending where it began.",
+   "Zoom all the way out: the whole photo lies on the page with room around it, its corners rounded, and Fit farm brings the farm back.",
+   "Drag the map past the photo's edge and let go: it resists more the further it is pulled, then settles back."
+  ]
+ }
+}
