@@ -10,6 +10,7 @@ usage: python3 -I typed_dates_check.py <app-dir-or-built-site> <shots-dir> [back
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -33,6 +34,7 @@ AT = "(sel) => { const el = document.querySelector(sel); return el ? { value: el
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     page = browser.new_page(viewport={"width": WIDTH, "height": 900}, locale="en-US")
+    page.add_init_script(SIDE_PANEL)
     page.on("pageerror", lambda e: errors.append(str(e)[:300]))
     page.set_default_timeout(20000)
     try:

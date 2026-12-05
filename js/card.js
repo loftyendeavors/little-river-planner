@@ -1,6 +1,6 @@
 /* Little River Farm Planner — the card, part 1 (DESIGN.md, rules 2 and 3), tried beside the side panel.
  *
- * Behind one tick, "Try the card", in the Map's "?": off unless it is ticked, and kept by this browser only (never in the plan).
+ * The default on the Map and the Timeline (his word, Dec 4, 2026). One tick, "Floating card", in the Map's "?", turns it off for the side panel; kept by this browser only (never in the plan).
  * Off, nothing here draws anything and every screen is as it was. On, on the Map and the Timeline, a bed or a planting picked
  * opens one floating card in place of the side panel: the head (what it is, "⋯", ×), one picture, one line of what it comes to,
  * the boxes changed most, a tick, then rows that open in place and show their figures while closed. With nothing picked there is
@@ -27,7 +27,8 @@
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   let on = false;
-  try { on = root.localStorage.getItem(KEY) === '1'; } catch (_) { /* a browser that keeps nothing: the card stays off */ }
+  // the card is the default on the Map and the Timeline (his word, Dec 4): only an untick, kept as '0', brings the side panel back
+  try { on = root.localStorage.getItem(KEY) !== '0'; } catch (_) { /* a browser that keeps nothing: the card, the default */ }
   // what to settle, walked on the bed's card from Loose ends: while it is walked, every bed with something to settle is ringed on the map
   let walking = false, walkAt = 0, ringsOf = null;
   let walkDate = null, walkMoving = false;   // the date to give back when the walk ends; whether the walk itself is moving the date now
@@ -1248,11 +1249,11 @@
   // ── the tick, under the Map's "?" ──
   function tick() {
     const box = h('input', { type: 'checkbox', checked: on, dataset: { hook: 'card-try' }, onchange: e => turn(e.target.checked) });
-    return h('label.card-try', box, h('span', 'A floating card in place of the side panel, on the Map and the Timeline. Kept in this browser only.'));
+    return h('label.card-try', box, h('span', 'On the Map and the Timeline, a bed or a planting opens in a card over the view. Untick for the side panel instead; kept in this browser only.'));
   }
   function turn(yes) {
     on = !!yes;
-    try { if (on) root.localStorage.setItem(KEY, '1'); else root.localStorage.removeItem(KEY); } catch (_) { /* kept for this page only */ }
+    try { root.localStorage.setItem(KEY, on ? '1' : '0'); } catch (_) { /* kept for this page only */ }
     endWalk(); walking = false; ringsOf = null;
     draw();
     root.LRFPanels.redraw();

@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import sync_playwright
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -19,6 +20,7 @@ try:
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         page = browser.new_page(viewport={'width': 1480, 'height': 900}, timezone_id='UTC')
+        page.add_init_script(SIDE_PANEL)
         errors = []
         page.on('pageerror', lambda err: errors.append(str(err)))
         page.goto(f'http://127.0.0.1:{server.server_port}/')
@@ -311,6 +313,7 @@ try:
         check('The workflow raised no page errors', not errors)
         # A grower with no Water records can complete setup, then water without creating a zone.
         page=browser.new_page(viewport={'width':1280,'height':840},timezone_id='UTC')
+        page.add_init_script(SIDE_PANEL)
         page.on('pageerror',lambda err: errors.append(str(err)))
         # The app folder asks the network for its typefaces. Whether they came decided what this measured: in a stand-in typeface the
         # row is wider or narrower by tens of pixels, and a fault was caught on one machine and missed on another. They are given

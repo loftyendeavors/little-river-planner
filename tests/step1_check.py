@@ -57,6 +57,7 @@ thumbs_file = os.path.join(app, 'data', 'thumbs.json')
 # a small real JPEG to answer supplier requests with
 import io
 from PIL import Image
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 _buf = io.BytesIO(); Image.new('RGB', (320, 240), (86, 140, 92)).save(_buf, 'JPEG', quality=80); JPEG = _buf.getvalue()
 
 READY = 'window.LRFApp && LRFApp.state.ready'
@@ -82,6 +83,7 @@ def suppliers(route):
 
 def new_page(browser, url, width=1480, height=900, scheme='light', net=None):
     ctx = browser.new_context(viewport={'width': width, 'height': height}, color_scheme=scheme)
+    ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)[:400]))

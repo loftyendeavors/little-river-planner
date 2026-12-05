@@ -11,6 +11,7 @@ import sys
 import threading
 
 from playwright.sync_api import sync_playwright
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = map(Path, sys.argv[1:3])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -248,6 +249,7 @@ def main():
                 if not ok or os.environ.get('LIVE'):
                     print(('ok' if ok else 'FAIL'), kind, name, '' if ok else detail, file=sys.stderr, flush=True)
             context = browser.new_context(viewport={'width': int(os.environ.get('WIDTH', 1480)), 'height':1000})
+            context.add_init_script(SIDE_PANEL)
             page = context.new_page()
             page.set_default_timeout(20000)
             page.on('pageerror', lambda e: errors.append(str(e)))

@@ -58,7 +58,7 @@ def run(pw):
             if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
             page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); wait(1500)
     open_page()
-    page.evaluate("try { localStorage.removeItem('lrf.tryCard'); } catch (_) {}")
+    page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
     open_page()
 
     # ── the subjects: field beds whose plantings are drawn as bars of their own, with an opening; the lowest on the Timeline, and another ──
@@ -174,7 +174,7 @@ def run(pw):
 
     page.screenshot(path=str(shots / "tlpick.png"))
     check("no error on the page", not [e for e in errors if "pageerror" in e], errors[:4])
-    page.evaluate("try { localStorage.removeItem('lrf.tryCard'); } catch (_) {}")
+    page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
     browser.close()
 
 try:

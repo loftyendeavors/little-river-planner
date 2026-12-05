@@ -62,7 +62,7 @@ def run(pw):
             if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
             page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); wait(1500)
     open_page()
-    page.evaluate("try { localStorage.removeItem('lrf.tryCard'); } catch (_) {}")
+    page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
     open_page()
     js("A.state.undo.length = 0; A.state.redo.length = 0; return 1;")
 
@@ -340,7 +340,7 @@ def run(pw):
     open_page()
     resize("card")
     keys["docked"] = js("""A.setView('map'); await sleep(400); const b = S.plan.beds.find(x => x.active !== false && eng().isSoilBed(x) && LRFCard.bedSeasonOn(x)); A.select({ type: 'bed', id: b.id }); await sleep(800); """ + KEY.replace("A.select(null); ", ""))
-    page.evaluate("try { localStorage.removeItem('lrf.tryCard'); } catch (_) {}")
+    page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
     ok_lines = lambda k: k["lines"] <= 2 and (k["hidden"] == 0 or k["lines"] == 2) and k["more"] == ("+%d" % k["hidden"] if k["hidden"] else "Key")
     check("at 1480 the key's groups stand on two lines rather than hide: more show than one line holds, and “+n” counts only what two lines cannot", ok_lines(keys[1480]) and keys[1480]["lines"] == 2 and keys[1480]["shown"] > keys[1480]["first"], keys)
     check("at 1707 with a bed's card open over the map, the same: two lines before any group waits behind “+n”", keys["docked"]["card"] and ok_lines(keys["docked"]) and (keys["docked"]["hidden"] == 0 or keys["docked"]["shown"] > keys["docked"]["first"]), keys)

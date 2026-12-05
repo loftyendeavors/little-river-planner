@@ -15,6 +15,7 @@ usage: python3 -I today_first_check.py <app-dir-or-built-site> <shots-dir> [back
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -59,6 +60,7 @@ ORDER = """const l = list(arg), parts = [...l.querySelectorAll('.tk-sec, [data-h
 def open_page(pw, width, height, phone=False, when=(4, 5)):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": width, "height": height}, is_mobile=phone, has_touch=phone, device_scale_factor=2 if phone else 1); ctx.add_init_script(FAKE.replace("2027, 4, 5,", "2027, %d, %d," % when)); page = ctx.new_page()
+    ctx.add_init_script(SIDE_PANEL)
     # The app folder asks the network for its typefaces, and what reaches a machine decides what is measured here: in a stand-in
     # typeface a row is taller or shorter by tens of pixels (#127). They are given from the repository's own files, the ones the
     # built site serves, and a line below says that they were used.
