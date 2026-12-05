@@ -1320,7 +1320,12 @@
     if (options.firsts) {
       out.firsts = [];
       // a planting with two of its jobs in the step is one first harvest (with nothing done, nothing is worked out)
-      for (const id of new Set(done.map(r => r.id))) { const a = state.engine.calc(state.engine.planting(id)), b = worked().calc(worked().planting(id)); if (a && b && E.validDate(a.first) && E.validDate(b.first) && +a.first !== +b.first) out.firsts.push({ id, from: E.d2s(a.first), to: E.d2s(b.first) }); }
+      for (const id of new Set(done.map(r => r.id))) { const a = state.engine.calc(state.engine.planting(id)), b = worked().calc(worked().planting(id));
+        if (!a || !b || !E.validDate(a.first) || !E.validDate(b.first)) continue;
+        // a day the record leaves nothing to pick (the frost comes first) is said as that, never as a first harvest (#176)
+        const none = !(b.harvestDays > 0), lost = none && a.harvestDays > 0;
+        if (+a.first !== +b.first || lost) out.firsts.push({ id, from: E.d2s(a.first), to: E.d2s(b.first), ...(none ? { none: true, frost: b.frostCut ? E.d2s(b.frostCut.day) : null, last: E.d2s(b.last) } : {}) });
+      }
     }
     // the ground is looked at only when something is pushed: a day recorded for planting is a fact, and its overlaps are said when it is recorded
     if (!ops.length || !moved.length || options.impact === false) return out;

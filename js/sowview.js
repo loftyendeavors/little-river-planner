@@ -787,8 +787,8 @@
     if (p.mode === 'go') { const n = k < now ? tasks().filter(x => x.on === k).length : tasks().filter(x => isOpen(x) && (k === now ? x.due <= now : x.due === k)).length; return [head, ` · ${k < now ? `${num(n)} done` : `${num(n)} ${k === now ? 'to do' : 'planned'}`}`]; }
     if (p.mode === 'all') {
       // what one day for all of them moves: plantings pushed out later by late sowing or hardening off, and harvests counted from a later day in the ground
-      const list = p.keys.map(byKey).filter(Boolean), pre = App.previewWork(list.flatMap(x => x.items()), { date: k, follow: true }, { impact: false, firsts: true }), moved = pre.moved || [], firsts = pre.firsts || [];
-      const said = [moved.length ? `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out up to ${days(Math.max(...moved.map(m => m.days)))} later` : '', firsts.length ? `${plural(firsts.length, 'first harvest')} ${firsts.length === 1 ? 'moves' : 'move'}` : ''].filter(Boolean);
+      const list = p.keys.map(byKey).filter(Boolean), pre = App.previewWork(list.flatMap(x => x.items()), { date: k, follow: true }, { impact: false, firsts: true }), moved = pre.moved || [], firsts = (pre.firsts || []).filter(f => !f.none);
+      const said = [moved.length ? `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out up to ${days(Math.max(...moved.map(m => m.days)))} later` : '', firsts.length ? `${plural(firsts.length, 'first harvest')} ${firsts.length === 1 ? 'moves' : 'move'}` : '', noneText(pre.firsts)].filter(Boolean);
       return [head, ` · ${plural(list.length, 'task')} · ${[said.length ? said.join(' · ') : 'nothing moves', sownText(sown, true)].filter(Boolean).join(' · ')}`];
     }
     const off = diff(k, t.due);
@@ -796,7 +796,7 @@
     // the record's own reckoning (App.previewWork, the step recordWork takes): a planting put in its bed late or early is picked from
     // that day, so its first harvest moves though nothing goes out later (#155)
     const pre = App.previewWork(t.items(), { date: k, follow: true }, { impact: false, firsts: true }), moved = pre.moved || [], pairs = [...new Set(moved.map(m => `${m.from}|${m.to}`))].map(x => x.split('|'));
-    return [head, ` · ${off > 0 ? `${days(off)} late` : off < 0 ? `${days(-off)} early` : 'on its day'} · ${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1 && pairs[0][1] !== 'null' ? `planting out ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}, and the harvest with it` : `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out ${days(Math.max(...moved.map(m => m.days)))} later`}${sown ? ` · ${sownText(sown, true)}` : ''}`];
+    return [head, ` · ${off > 0 ? `${days(off)} late` : off < 0 ? `${days(-off)} early` : 'on its day'} · ${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1 && pairs[0][1] !== 'null' ? `planting out ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}, and the harvest with it` : `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out ${days(Math.max(...moved.map(m => m.days)))} later`}${moved.length && noneText(pre.firsts) ? ` · ${noneText(pre.firsts)}` : ''}${sown ? ` · ${sownText(sown, true)}` : ''}`];
   }
   function restHint() {
     const p = ui.pop, t = p.key ? byKey(p.key) : null;
@@ -806,11 +806,20 @@
     const sown = t ? sownWith(t.items()).length : 0, also = sown ? ` Whichever day: ${sownText(sown, true)}.` : '';
     return (t && (t.id === 'plugs' || t.id === 'rockwool' || t.id === 'harden') ? 'The circled day is when it was due: nothing moves. A later day moves planting out, and the harvest, by as many days.' : 'The circled day is when it was due.') + also;
   }
-  /** Whose first harvest a record moves (App.previewWork's firsts), in a few words: from and to where they are one pair, else how many. '' for none. */
+  /**
+   * Whose first harvest a record moves (App.previewWork's firsts), in a few words: from and to where they are one pair, else how
+   * many; and a planting the record leaves nothing to pick (the frost first) said as the Schedule says it, never with a day. '' for none.
+   */
   function firstsText(firsts) {
-    const list = firsts || [], pairs = [...new Set(list.map(f => `${f.from}|${f.to}`))].map(x => x.split('|'));
-    return !list.length ? '' : pairs.length === 1 ? `first harvest ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}` : `${plural(list.length, 'first harvest')} move`;
+    const list = (firsts || []).filter(f => !f.none), pairs = [...new Set(list.map(f => `${f.from}|${f.to}`))].map(x => x.split('|'));
+    return [!list.length ? '' : pairs.length === 1 ? `first harvest ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}` : `${plural(list.length, 'first harvest')} move`, noneText(firsts)].filter(Boolean).join(' · ');
   }
+  /** The plantings a record leaves with no harvest: "no harvest · frost Oct 18" for one (the Schedule's words), else how many. */
+  function noneText(firsts) {
+    const none = (firsts || []).filter(f => f.none);
+    return !none.length ? '' : none.length === 1 ? `no harvest · ${noHarvestWhy(none[0])}` : `${plural(none.length, 'planting')} with no harvest`;
+  }
+  const noHarvestWhy = f => (f.frost ? `frost ${day(d(f.frost))}` : `harvest ends ${day(d(f.last))}`);
   /** What ticking a task today, before its day, would do: said before it is done. */
   function aheadText(t, now) {
     const pre = App.previewWork(t.items(), { date: now, follow: true }, { impact: false, firsts: true }), firsts = pre.firsts || [], pairs = [...new Set(firsts.map(f => `${f.from}|${f.to}`))].map(x => x.split('|')), sown = sownWith(t.items()).length;

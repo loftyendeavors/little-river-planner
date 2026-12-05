@@ -110,6 +110,13 @@ PAGE = [
  ("the card gives a planting with no harvest a picking day", "js/card.js", ".join(', ') : 'none'; };", ".join(', ') : picked(r); };"),
  ("the Timeline's growing tint of a planting with no harvest runs to the day before its first harvest, past its bar", TL, "seg('ph-grow', x.field, grownTo > to ? to : grownTo)", "seg('ph-grow', x.field, E.addDays(x.first, -1))"),
  ("the Timeline draws a planting with no harvest growing over its turnover", TL, "grownTo = x.last < beforePick ? x.last : beforePick;", "grownTo = beforePick;"),
+ # a day so late that the frost comes first is said as no harvest, never as a first harvest day (#176, the review's finding 1)
+ ("a day that leaves nothing to pick is previewed as a first harvest after the frost", AP, "const none = !(b.harvestDays > 0), lost = none && a.harvestDays > 0;", "const none = false, lost = false;"),
+ ("Tasks' calendar names a first harvest day for a planting the frost leaves nothing", SV, "const list = (firsts || []).filter(f => !f.none), pairs", "const list = (firsts || []).filter(f => true), pairs"),
+ ("the card's Record calendar names a first harvest day for a planting the frost leaves nothing", "js/card.js", "f.none ? `no harvest · ", "false ? `no harvest · "),
+ # the review's own faults (B) and (C)
+ ("the Schedule's no harvest does not name the frost", PN, "(r.frostCut ? `frost ${day(r.frostCut.day)}` :", "(false ? `frost ${day(r.frostCut.day)}` :"),
+ ("a planting picked on one day only reads No harvest", PN, "    if (!(r.harvestDays > 0)) return h('li'", "    if (!(r.harvestDays > 1)) return h('li'"),
  # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
  ("words: Mark as failed says the season’s worth again", "js/panels.js", ", ${dollars(x.worth)} of projected revenue` : ''}", ", ${dollars(x.worth)} of the season’s worth` : ''}"),
 ]

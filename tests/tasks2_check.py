@@ -426,6 +426,69 @@ def run(pw):
         js(page, "A.select(null); LRFCard.turn(arg); return null;", was_on); page.wait_for_timeout(300)
         check("looking at what a day would do changes nothing (#155)", snap(page)["plan"] == before["plan"])
 
+    # ── a day so late that the frost comes before the first harvest: both calendars say no harvest, never a first harvest day (#176) ──
+    # the subject is made for the check: a frost-tender transplant on a bed free for it, gone out three weeks ago, with days to
+    # harvest of its own so that it is first picked five days before the frost; ten days late, the record leaves it nothing to pick
+    before = snap(page)
+    js(page, "A.setView('sow'); V.show(now); return null;"); page.wait_for_timeout(500)
+    fr = js(page, """const d0 = plus(now, -21), k = plus(d0, 10), mk = (c, bed, dtm) => { const p = { id: A.uid(), bedId: bed.id, cropId: c.id, date: d0, ...(dtm ? { dtm } : {}) }, e2 = E.create({ ...S.plan, plantings: [...S.plan.plantings, p] }, LRFLibrary), q = e2.planting(p.id); return { p, e2, q, r: q && e2.calc(q) }; };
+      for (const c of S.engine.crops().filter(c => c.frostTender && c.method === 'TP')) for (const bed of S.plan.beds) {
+        if (bed.active === false) continue;
+        const a = mk(c, bed, 400); if (!a.r || !a.r.frostCut) continue;
+        const b = mk(c, bed, E.dayDiff(a.r.frostCut.day, a.r.field) - 5); if (!b.r || !(b.r.harvestDays > 0) || b.e2.conflicts(b.q, b.r).length || b.e2.occupancyThrough(b.q, b.r) === Infinity) continue;
+        A.commit('a transplant first picked just before the frost, for the check', [{ before: null, after: b.p }], { unchecked: true });
+        const t = V.tasks().find(t => open(t) && t.id === 'plant' && t.items().some(i => i.id === b.p.id)); if (!t) { A.undo(); return null; }
+        const was = E.d2s(S.engine.calc(S.engine.planting(b.p.id)).first);
+        if (!A.recordWork(t.items(), { date: k, follow: true })) { A.undo(); return null; }
+        const r = S.engine.calc(S.engine.planting(b.p.id)), out = { id: b.p.id, key: t.key, k, was: LRFUI.day(E.s2d(was)), then: LRFUI.day(r.first), none: !(r.harvestDays > 0), frost: r.frostCut ? LRFUI.day(r.frostCut.day) : null };
+        A.undo(); return out;
+      } return null;""")
+    page.wait_for_timeout(500)
+    check("a transplant first picked just before the frost, that recording ten days late leaves nothing to pick, is made for the check (#176)", fr and fr["none"] and fr["frost"], fr)
+    if fr and fr["none"] and fr["frost"]:
+        want = "no harvest · frost " + fr["frost"]
+        for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); page.wait_for_timeout(250)
+        tick = page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(fr["key"])}] [data-hook="tasks-tick"]'); hint = None
+        if tick.count():
+            tick.first.scroll_into_view_if_needed(); tick.first.click(); page.wait_for_timeout(300)
+            for _ in range(3):
+                if page.locator(f'#tkPop [data-pick="{fr["k"]}"]').count() or not page.locator('#tkPop [data-month="-1"]:not([disabled])').count(): break
+                page.click('#tkPop [data-month="-1"]'); page.wait_for_timeout(150)
+            if page.locator(f'#tkPop [data-pick="{fr["k"]}"]').count():
+                page.hover(f'#tkPop [data-pick="{fr["k"]}"]'); page.wait_for_timeout(250); hint = page.inner_text("#tkHint")
+            page.keyboard.press("Escape"); page.wait_for_timeout(300)
+        check("Tasks: a day that leaves it nothing to pick says no harvest and the frost's day, as its Schedule would, and no first harvest day (#176)",
+              hint is not None and want in hint and ("→ " + fr["then"]) not in hint, {"hint": hint, "want": want, **fr})
+        was_on = js(page, "return LRFCard.on();")
+        js(page, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", fr["id"]); page.wait_for_timeout(700)
+        says = None
+        if not page.locator("[data-hook='card-job-record'][data-job='field']").count(): press(page, "[data-hook='card-row'][data-row='work'] .card-row-head", 300)
+        if press(page, "[data-hook='card-job-record'][data-job='field']", 300):
+            for _ in range(3):
+                if page.locator(f"[data-hook='card-cal-day'][data-day='{fr['k']}']").count() or not page.locator("[data-hook='card-cal'] [aria-label='The month before']").count(): break
+                page.click("[data-hook='card-cal'] [aria-label='The month before']"); page.wait_for_timeout(150)
+            if page.locator(f"[data-hook='card-cal-day'][data-day='{fr['k']}']").count():
+                page.hover(f"[data-hook='card-cal-day'][data-day='{fr['k']}']"); page.wait_for_timeout(250); says = page.inner_text("[data-hook='card-cal-says']")
+            page.keyboard.press("Escape"); page.wait_for_timeout(200)
+        check("the card: its Record calendar says the same no harvest for that day, and no first harvest day (#176)",
+              says is not None and want in says and ("→ " + fr["then"]) not in says, {"says": says, "want": want, **fr})
+        js(page, "A.select(null); LRFCard.turn(arg); A.undo(); return null;", was_on); page.wait_for_timeout(500)
+        check("Undo gives back the plan exactly (#176)", snap(page)["plan"] == before["plan"])
+
+    # ── a planting picked on one day only still has its first and last harvest in its Schedule (#153: only none is No harvest) ──
+    before = snap(page)
+    one = js(page, """const p = S.plan.plantings.find(p => { const r = S.engine.calc(p); return r && r.harvestDays > 1 && !r.frostCut && !r.failed && !r.tw && !r.rack && !p.liveTray && r.c.method === 'TP'; });
+      if (!p) return null; A.updatePlanting(p.id, ...LRFPanels.edit.hw('1')); const r = S.engine.calc(S.engine.planting(p.id)); return { id: p.id, days: r.harvestDays, first: LRFUI.day(r.first) };""")
+    page.wait_for_timeout(400)
+    check("a planting set to be picked on one day only is there for the check (#153)", one and one["days"] == 1, one)
+    if one and one["days"] == 1:
+        js(page, "const on = LRFCard.on(); LRFCard.turn(false); A.setView('map'); A.select({ type: 'planting', id: arg }); window.__cardWas = on; return null;", one["id"]); page.wait_for_timeout(700)
+        rows1 = js(page, "return [...document.querySelectorAll('#jobList > li')].map(li => ({ hook: li.dataset.hook || '', label: (li.querySelector('span') || {}).textContent || '', value: (li.querySelector('b') || {}).textContent || '' }));")
+        own1 = [x for x in rows1 if x["hook"] == "schedule-first"]
+        check("its Schedule gives its first harvest day, not No harvest (#153)", len(own1) == 1 and own1[0]["label"] in ("First harvest", "Days to harvest") and own1[0]["value"] == one["first"] and not any(x["label"] == "No harvest" for x in rows1), {"schedule": rows1, **one})
+        js(page, "A.select(null); LRFCard.turn(window.__cardWas); A.undo(); return null;"); page.wait_for_timeout(500)
+        check("Undo gives back the plan exactly (one day of picking)", snap(page)["plan"] == before["plan"])
+
     # ── a planting the frost leaves nothing to pick (#153): made for the check on a free bed, then undone ──
     before = snap(page)
     nh = js(page, """const day0 = A.planYear() + '-09-20';
@@ -445,7 +508,7 @@ def run(pw):
         sched = js(page, "return [...document.querySelectorAll('#jobList > li')].map(li => ({ hook: li.dataset.hook || '', label: (li.querySelector('span') || {}).textContent || '', value: (li.querySelector('b') || {}).textContent || '' }));")
         own = [x for x in sched if x["hook"] == "schedule-first"]
         check("its Schedule says No harvest and the frost's day, in place of a first and a last harvest day after its bed is free (#153)",
-              len(own) == 1 and own[0]["label"] == "No harvest" and nh["frost"] in own[0]["value"] and not any(x["label"] in ("First harvest", "Days to harvest", "Last harvest") or nh["first"] in x["value"] for x in sched), {"schedule": sched, **nh})
+              len(own) == 1 and own[0]["label"] == "No harvest" and own[0]["value"] == "frost " + nh["frost"] and not any(x["label"] in ("First harvest", "Days to harvest", "Last harvest") or nh["first"] in x["value"] for x in sched), {"schedule": sched, **nh})
         js(page, "LRFCard.turn(true); A.select(null); A.select({ type: 'planting', id: arg }); return null;", nh["id"]); page.wait_for_timeout(700)
         bar = js(page, "const el = document.querySelector('[data-hook=\"card-bar\"] [data-day=\"pick\"]'); return el ? el.textContent : null;")
         check("its card says it is picked on no day (#153)", bar is not None and bar.endswith("none") and nh["first"] not in bar, {"pick": bar, **nh})
