@@ -182,8 +182,12 @@
       const d = E.s2d(value), n = spaces.filter(b => eng.cropsAt(b.id, d).length).length;
       return [h('p', h('b', `${UI.DAYS[d.getDay()]} ${UI.day(d)}`), ` · week ${UI.isoWeek(d)}`), h('p', h('b', UI.num(n)), ` of ${UI.num(spaces.length)} spaces planted`)];
     };
+    // the date can still be typed (0.94, #126): a box at the calendar's head, taken as UI.dateTyped takes a typed date (on its last
+    // digit, Enter, leaving it, or the pointer moving off it), never at every key
+    const typed = UI.dateTyped(h('input.card-cal-typed', { type: 'date', id: 'datePick', value: E.d2s(App.state.date), min: `${year}-01-01`, max: `${year}-12-31`,
+      'aria-label': 'Type the planning date', dataset: { hook: 'map-date-typed' } }), value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); });
     Card.pickDay($('dateOpen'), { title: 'The planning date', value: E.d2s(App.state.date), min: `${year}-01-01`, max: `${year}-12-31`,
-      says, hook: 'map-date', above: true, pick: value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); } });
+      says, hook: 'map-date', above: true, field: typed, pick: value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); } });
   }
 
   function init() {

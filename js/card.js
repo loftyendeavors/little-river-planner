@@ -1163,8 +1163,8 @@
   /** The one calendar: a month of days, each saying what it would do while it is pointed at or has the keyboard, before it is
    *  picked. `value` is the day it opens on (marked), `min` and `max` the days that can be picked (others are greyed), `says(day)`
    *  what that day would do, `pick(day)` what picking it does. `above`: it opens over its anchor and not beside the card (the map's
-   *  date, at the foot of the window). */
-  function pickDay(anchor, { title, sub, value, min, max, says: tellOf, pick, hook, above }) {
+   *  date, at the foot of the window). `field`: a box of the caller's own under the title (the map's date typed, js/season.js). */
+  function pickDay(anchor, { title, sub, value, min, max, says: tellOf, pick, hook, above, field }) {
     const again = cal && cal.lrfAnchor === anchor;
     closePops();
     if (again) return;
@@ -1205,6 +1205,7 @@
     add(cal,
       h('header.card-head', h('div.card-title', h('h2', title), sub ? h('p.card-sub', sub) : null),
         h('button.icon-btn.card-x', { type: 'button', 'aria-label': 'Close', onclick: dismissCalendar }, '×')),
+      field || null,
       h('div.card-cal-month', head, h('button.icon-btn', { type: 'button', 'aria-label': 'The month before', onclick: () => step(-1) }, '‹'), h('button.icon-btn', { type: 'button', 'aria-label': 'The month after', onclick: () => step(1) }, '›')),
       grid, says);
     fill(); tell(null);

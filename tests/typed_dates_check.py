@@ -1,8 +1,8 @@
 """A date typed with the keyboard, in a real browser.
 A browser says `change` after every key that leaves a whole date in a date field. The map's date, a run's two dates on
 Successions and a waiting planting's date each drew their view again on `change`, so the field was taken away after the first
-key and the rest of the date went nowhere: 06/01/2027 came out as 01/14/2027. (The map's date is no longer a date box: it opens the planner's
-own calendar (#139), checked in map_lenses_check.py.) A typed date is now taken when its eighth
+key and the rest of the date went nowhere: 06/01/2027 came out as 01/14/2027. (From #139 the map's date opens the planner's calendar, with the
+date typed in a box at its head.) A typed date is now taken when its eighth
 digit is in, on Enter, on leaving the field, or when the pointer moves off the field (UI.dateTyped, js/ui.js); a date picked
 from the calendar is taken at once, as before. Where the view is drawn again the focus stays with the field.
 Every subject is found on the plan the page was given; the dates typed are days of the plan's own year.
@@ -50,6 +50,32 @@ with sync_playwright() as pw:
         def type_into(sel, text):
             leave(); page.focus(sel); page.keyboard.type(text, delay=35); page.wait_for_timeout(200)
             return page.evaluate(AT, sel)
+
+        # ── the map's date ──
+        page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(300)
+        # the map's date opens the planner's calendar (#139), with the date typed in a box at its head
+        page.click('[data-hook="map-date"]'); page.wait_for_timeout(250)
+        check("a subject: the map's date typed, in a box at the head of its calendar", page.evaluate(AT, "#datePick") is not None, page.evaluate("!!document.querySelector('[data-hook=card-cal]')"))
+        got = type_into("#datePick", keys(8, 17)); app = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")
+        check("the map's date typed through with the keyboard is the date typed, taken when its last digit is in, and the field still holds the focus", got == {"value": iso(8, 17), "focused": True} and app == iso(8, 17), [got, app])
+        # one part of it changed (the day, by an arrow key): nothing is taken while the grower is still in the field
+        leave(); page.focus("#datePick"); page.keyboard.press("ArrowRight"); page.keyboard.press("ArrowUp"); page.wait_for_timeout(200)
+        mid = [page.evaluate(AT, "#datePick"), page.evaluate("LRFEngine.d2s(LRFApp.state.date)")]
+        page.keyboard.press("Enter"); page.wait_for_timeout(200)
+        end = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")
+        check("a day stepped with an arrow key is held in the field, and taken on Enter", mid[0] == {"value": iso(8, 18), "focused": True} and mid[1] == iso(8, 17) and end == iso(8, 18), [mid, end])
+        leave(); page.focus("#datePick"); page.keyboard.press("ArrowRight"); page.keyboard.press("ArrowUp"); page.wait_for_timeout(150)
+        held = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")
+        page.evaluate("document.activeElement.blur()"); page.wait_for_timeout(200)
+        check("and on leaving the field", held == iso(8, 18) and page.evaluate("LRFEngine.d2s(LRFApp.state.date)") == iso(8, 19), [held, page.evaluate("LRFEngine.d2s(LRFApp.state.date)")])
+        page.focus("#datePick"); page.keyboard.press("ArrowRight"); page.keyboard.press("ArrowUp"); page.wait_for_timeout(150)
+        held = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")
+        page.mouse.move(WIDTH // 2, 420); page.mouse.move(WIDTH // 2 + 6, 426); page.wait_for_timeout(200)
+        check("and when the pointer moves off the field, before any press", held == iso(8, 19) and page.evaluate("LRFEngine.d2s(LRFApp.state.date)") == iso(8, 20), [held, page.evaluate("LRFEngine.d2s(LRFApp.state.date)")])
+        # picked, not typed: a change with no key before it is taken at once
+        leave(); page.focus("#datePick"); page.keyboard.press("ArrowRight")   # a key first, then a press on the field: what follows the press is a pick
+        picked = page.evaluate("(v) => { const el = document.getElementById('datePick'); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return LRFEngine.d2s(LRFApp.state.date); }", iso(5, 4))
+        check("a date picked from the calendar is taken at once, inside the change itself, even after a key in the field", picked == iso(5, 4), picked)
 
         # ── a run's two dates, on Successions: the page is drawn again when a date is taken ──
         page.evaluate("LRFApp.setView('succession')"); page.wait_for_timeout(500)
