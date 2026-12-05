@@ -9,7 +9,7 @@ The rules under test:
   - what is dragged lines up with its neighbours and keeps their path; a change that would lay one space on another does not happen;
   - a bed with plantings cannot be removed, nor made shorter than what is planted in it;
   - every change is one Undo; arrow keys move ground and leave the planning date alone;
-  - the wheel zooms at once, about the pointer; a bed's panel shows its size and never changes it;
+  - the wheel starts at once and glides, about the pointer; a bed's panel shows its size and never changes it;
   - nothing is clipped or wrapped in the panel at 1280, 1480 or 3440 wide.
 """
 import functools, http.server, json, os, socketserver, sys, threading
@@ -179,11 +179,16 @@ def run(page, width):
     wx, wy = round(box['x'] + box['width'] * 0.3), round(box['y'] + box['height'] * 0.38)   # whole pixels: the event carries no fractions
     js("""(() => { window.__wheelSeen = []; window.__wheelSpy = e => window.__wheelSeen.push({ z: LRFMap.zoom(), at: LRFMap.toWorld(e.clientX, e.clientY) }); window.addEventListener('wheel', window.__wheelSpy, { passive: true }); })()""")
     page.mouse.move(wx, wy); under = js('LRFMap.toWorld(%d, %d)' % (wx, wy))
-    page.mouse.wheel(0, -100); page.wait_for_timeout(450)
-    seen = js('window.__wheelSeen'); w2 = js('LRFMap.zoom()'); js("window.removeEventListener('wheel', window.__wheelSpy)")
+    page.mouse.wheel(0, -100); page.wait_for_timeout(600)
+    seen = js('window.__wheelSeen'); w2 = js('LRFMap.zoom()'); at2 = js('LRFMap.toWorld(%d, %d)' % (wx, wy)); js("window.removeEventListener('wheel', window.__wheelSpy)")
+    page.wait_for_timeout(200); w3 = js('LRFMap.zoom()')
     first = seen[0] if seen else {'z': 0, 'at': [1e9, 1e9]}
-    check(tag + 'one notch of the mouse wheel zooms at once and ends where a notch always ended: the view is there before the event is over, and does not move after it', len(seen) == 1 and abs(first['z'] / home - 1.1735) < 0.004 and abs(w2 - first['z']) < 1e-9, [home, seen, w2])
-    check(tag + 'the wheel zooms about the pointer: the ground under it stays under it', len(seen) == 1 and abs(first['at'][0] - under[0]) < 1e-6 and abs(first['at'][1] - under[1]) < 1e-6, [under, seen])
+    # the wheel glides (the Map study, Dec 4): the view has begun to move before the event is over, comes to rest a quarter larger, and stays
+    check(tag + 'one notch of the mouse wheel starts the zoom at once and glides to a quarter larger: the view has moved before the event is over, lands a notch on, and rests there', len(seen) == 1 and home * 1.005 < first['z'] < home * 1.2 and abs(w2 / home - 1.25) < 0.004 and abs(w3 - w2) < 1e-9, [home, seen, w2, w3])
+    # on an axis where the photo is smaller than the map it is kept in the middle of it, so there the ground cannot follow the pointer
+    mid = js("""(() => { const p = document.getElementById('mapPhoto'), m = document.getElementById('map').getBoundingClientRect(); if (p.style.display === 'none' || !p.getAttribute('href')) return [false, false];
+      const r = p.getBoundingClientRect(); return [r.width < m.width - 1 && Math.abs((r.left - m.left) - (m.right - r.right)) < 1.5, r.height < m.height - 1 && Math.abs((r.top - m.top) - (m.bottom - r.bottom)) < 1.5]; })()""")
+    check(tag + 'the wheel zooms about the pointer: the ground under it stays under it, on each axis where the photo is not being kept in the middle of the map', len(seen) == 1 and (mid[0] or abs(at2[0] - under[0]) < 1e-6) and (mid[1] or abs(at2[1] - under[1]) < 1e-6), [under, at2, mid, seen])
     js('LRFMap.fit()')
     # a window that changes size is fitted again, unless the view was moved by hand
     page.set_viewport_size({'width': width - 180, 'height': 760}); page.wait_for_timeout(350)
@@ -193,7 +198,7 @@ def run(page, width):
     check(tag + 'and back at its first size it is fitted as it was', abs(js('LRFMap.zoom()') - home) < 1e-6, [js('LRFMap.zoom()'), home])
     box = page.locator('#map').bounding_box()
     blank = js("""(() => { const r = document.getElementById('map').getBoundingClientRect(); for (let x = r.left + 30; x < r.right - 30; x += 41) for (let y = r.top + 80; y < r.bottom - 120; y += 37) { if (!LRFMap.nearest(x, y, 40) && !document.elementFromPoint(x, y).closest('.plate, .garden-label, [data-bed]')) return { x, y }; } return null; })()""")
-    page.mouse.move(blank['x'], blank['y']); page.mouse.wheel(0, -100); page.wait_for_timeout(400)
+    page.mouse.move(blank['x'], blank['y']); page.mouse.wheel(0, -100); page.wait_for_timeout(700)
     moved = js('LRFMap.zoom()')
     page.set_viewport_size({'width': width - 180, 'height': 760}); page.wait_for_timeout(350)
     check(tag + 'a view the grower has zoomed is left alone when the window changes size', abs(js('LRFMap.zoom()') - moved) < 1e-6 and moved > home, [moved, js('LRFMap.zoom()')])
@@ -209,7 +214,9 @@ def run(page, width):
     held = js("""(() => { const p = document.getElementById('mapPhoto'), m = document.getElementById('map').getBoundingClientRect(); if (p.style.display === 'none' || !p.getAttribute('href')) return null;
       const r = p.getBoundingClientRect(), ax = (lo, hi, a, b) => (hi - lo >= b - a - 1.5 ? lo <= a + 1.5 && hi >= b - 1.5 : lo >= a - 1.5 && hi <= b + 1.5);
       return ax(r.left, r.right, m.left, m.right) && ax(r.top, r.bottom, m.top, m.bottom); })()""")
-    check(tag + 'a drag on open ground moves the view, and a view moved that way is not fitted again when the window changes size: its zoom is kept and it moves only as far as the photo\'s bounds need', abs(spot1[0] - spot0[0] - 60) < 1 and abs(spot1[1] - spot0[1] - 25) < 1 and (spot2 == spot1 or held is True) and abs(js('LRFMap.zoom()') - home) < 1e-6, [spot0, spot1, spot2, held])
+    # a photo smaller than the map is kept in the middle of it (the Map study, Dec 4): there a drag gives and comes back, and moves the view only on an axis the photo fills
+    went = abs(spot1[0] - spot0[0] - 60) < 1 and abs(spot1[1] - spot0[1] - 25) < 1
+    check(tag + 'a drag on open ground moves the view as far as the photo\'s bounds let it, and a view moved that way is not fitted again when the window changes size: its zoom is kept and it moves only as far as the bounds need', (went or held is True) and (spot2 == spot1 or held is True) and abs(js('LRFMap.zoom()') - home) < 1e-6, [spot0, spot1, spot2, held])
     page.set_viewport_size({'width': width, 'height': 900}); page.wait_for_timeout(250)
     js('LRFMap.fit()')
 

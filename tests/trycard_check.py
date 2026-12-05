@@ -325,10 +325,13 @@ def run(pw):
     check("a drag past the photo's edge that is cancelled part way springs back too (Codex on #146)",
           bool(cancelled) and cancelled["out"]["pl"] > sprung["pl"] + 20 and covers(cancelled["after"]), cancelled)
     for _ in range(12): page.mouse.move(g2["x"] if g2 else 600, g2["y"] if g2 else 500); page.mouse.wheel(0, 900); wait(40)
-    wait(300); out = js(PHOTO); out_z = js("return LRFMap.zoom();")
-    # the floor is the whole photo, or Fit farm's own view of every space where that is the further out (a wide, short window)
-    check("zoomed out as far as the wheel goes: the whole photo, touching the map's edges on one axis, or Fit farm's own view where that is further out, and no further",
-          covers(out) and out["pw"] <= out["mw"] + 1.5 and out["ph"] <= out["mh"] + 1.5 and (abs(out["pw"] - out["mw"]) <= 1.5 or abs(out["ph"] - out["mh"]) <= 1.5 or abs(out_z - fit_z) < 1e-6), [out, out_z, fit_z])
+    wait(700); out = js(PHOTO); out_z = js("return LRFMap.zoom();")
+    # the floor is the whole photo with 48 px of paper about it on the axis that holds it, in the middle of the map, or Fit farm's own
+    # view of every space where that is the further out (a wide, short window). The wheel may pass it a little and is brought back.
+    EDGE = 96
+    check("zoomed out as far as the wheel goes: the whole photo in the middle of the map with a margin of paper about it, or Fit farm's own view where that is further out, and no further",
+          covers(out) and out["pw"] <= out["mw"] - EDGE + 1.5 and out["ph"] <= out["mh"] - EDGE + 1.5 and abs(out["pl"] - out["pr"]) <= 1.5 and abs(out["pt"] - out["pb"]) <= 1.5
+          and (abs(out["pw"] - (out["mw"] - EDGE)) <= 1.5 or abs(out["ph"] - (out["mh"] - EDGE)) <= 1.5 or abs(out_z - fit_z) < 1e-6), [out, out_z, fit_z])
     # zoomed all the way out on the photo, the photo hidden: the view is held to the beds at once, not left tiny in blank paper (Codex on #146)
     page.click("#mapPhotoToggle"); wait(500)
     BARE = ("""const m = $('map').getBoundingClientRect(); let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
