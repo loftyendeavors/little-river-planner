@@ -542,7 +542,12 @@
   const chase = { raf: 0, tz: 1, px: 0, py: 0, wx: 0, wy: 0, t: 0, tau: 0, last: 0 };
   function settle(keepChase) {
     if (gliding) { cancelAnimationFrame(gliding); gliding = 0; }
-    if (!keepChase && chase.raf) { cancelAnimationFrame(chase.raf); chase.raf = 0; }
+    if (!keepChase && chase.raf) {
+      cancelAnimationFrame(chase.raf); chase.raf = 0;
+      // cut short while the wheel had it past the floor (a press, a drag): it is not left there (Codex on #173)
+      const held = bounded(view);
+      if (held.z !== view.z) { view.x = held.x; view.y = held.y; view.z = held.z; applyView(); }
+    }
   }
   /**
    * Take the view to `to` in one eased motion. The point in the middle of the map is carried in a straight line while the
