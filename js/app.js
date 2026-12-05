@@ -1578,21 +1578,56 @@
     // Undo of a physical observation keeps its identity as void. A delayed upload cannot restore the debit.
     return commit(label, [{ kind: 'own', key: 'waterFeed', before: undoBook || before, after }], { unchecked: true });
   }
+  // Give the automatic records to both sides of existing Water and Feed undo/redo steps.
+  // Grower changes (including void markers) stay on the side of the step that recorded them.
+  function keepControllerHistory(before, after) {
+    const tables = ['reports', 'controllerZones'].map(table => [table,
+      Object.entries(after[table] || {}).filter(([id, row]) => row !== before[table]?.[id])]);
+    const keep = book => {
+      const next = { ...book, controllerSnapshotAt: after.controllerSnapshotAt ?? book?.controllerSnapshotAt };
+      if (!next.controllerSnapshotAt) delete next.controllerSnapshotAt;
+      for (const [table, entries] of tables) {
+        if (!entries.length) continue;
+        next[table] = { ...book?.[table] };
+        for (const [id, row] of entries) {
+          const old = book?.[table]?.[id];
+          if (table === 'reports' && before.reports?.[id] && old) {
+            const updated = { ...old };
+            if (row.controllerOdd) updated.controllerOdd = row.controllerOdd;
+            else delete updated.controllerOdd;
+            next[table][id] = updated;
+          } else next[table][id] = row;
+        }
+      }
+      return next;
+    };
+    for (const step of [...state.undo, ...state.redo]) for (const op of step.ops) {
+      if (op.kind !== 'own' || op.key !== 'waterFeed') continue;
+      op.before = keep(op.before);
+      op.after = keep(op.after);
+    }
+  }
   async function importControllerRead(payload) {
     const W = root.LRFWaterFeed, plan = state.plan, before = plan?.lrfNext?.waterFeed || {};
-    if (!W || !plan) return { ok: false, why: 'The plan is not ready.' };
+    if (!W || !plan || state.unreadable || elsewhere()) return { ok: false, why: elsewhere() || 'The plan is not ready to save.' };
     let out;
     try { out = W.controllerRead(before, payload, state.engine); }
     catch (error) { return { ok: false, why: error.message }; }
-    if (JSON.stringify(out.book) === JSON.stringify(before)) return { ok: true, unchanged: true, added: 0 };
+    if (JSON.stringify(out.book) === JSON.stringify(before)) {
+      root.LRFController?.recordRead(payload.lastRead);
+      return { ok: true, unchanged: true, added: 0 };
+    }
     if (out.added && !before.controllerSnapshotAt) {
       const kept = await snapshot('Before the first controller run import', { plan, why: 'controller-runs' });
       if (!kept) return { ok: false, why: 'The plan could not be snapshotted, so no controller runs were imported.' };
-      if (state.plan !== plan) return { ok: false, later: true, why: 'The plan changed while its snapshot was being kept.' };
+      if (state.plan !== plan || elsewhere()) return { ok: false, later: true, why: 'The plan changed while its snapshot was being kept.' };
       out.book = { ...out.book, controllerSnapshotAt: kept.at || new Date().toISOString() };
     }
-    const saved = saveWaterFeed(out.book, out.added ? 'Controller runs read' : 'Controller read checked');
-    return saved ? { ok: true, added: out.added } : { ok: false, why: 'The controller read could not be saved.' };
+    const op = { kind: 'own', key: 'waterFeed', before, after: out.book };
+    keepControllerHistory(before, out.book);
+    adopt(withOps(plan, [op], 'do'));
+    root.LRFController?.recordRead(payload.lastRead);
+    return { ok: true, added: out.added };
   }
   // ───────────────────────── the nursery ─────────────────────────
   // The benches are a statement about the farm, like the list of assumptions: a change is never refused, it moves no

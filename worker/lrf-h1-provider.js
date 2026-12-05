@@ -56,7 +56,8 @@ const required = (env, key) => {
 const seconds = stamp => Math.floor(new Date(stamp).getTime() / 1000);
 const iso = value => {
   const n = Number(value);
-  return Number.isFinite(n) ? new Date(n * 1000).toISOString() : null;
+  const date = new Date(n * 1000);
+  return n > 0 && Number.isFinite(+date) ? date.toISOString() : null;
 };
 const controllerZones = data => Array.isArray(data?.me?.controllers) ? data.me.controllers : [];
 

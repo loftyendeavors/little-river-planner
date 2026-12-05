@@ -286,13 +286,6 @@
 
     'lrfNext': 'object',
     'lrfNext.waterFeed': 'object',
-    'lrfNext.waterFeed.controller': 'object whole',
-    'lrfNext.waterFeed.controller.version': 'number',
-    'lrfNext.waterFeed.controller.lastRead': 'null|text',
-    'lrfNext.waterFeed.controller.from': 'null|text',
-    'lrfNext.waterFeed.controller.through': 'null|text',
-    'lrfNext.waterFeed.controller.runs': 'number',
-    'lrfNext.waterFeed.controller.zones': 'number',
     'lrfNext.waterFeed.controllerSnapshotAt': 'text',
     'lrfNext.waterFeed.controllerZones': 'map',
     'lrfNext.waterFeed.controllerZones.*': 'object whole',

@@ -1465,7 +1465,7 @@
       switcher('Fertility view',['Now','Season','Soil tests'],fertilityView,x=>{fertilityView=x;});
     const title=h('header.wf-dashboard-head',h('div',h('div.wf-title',h('h2',lens),navigation),
       note(UI.dayLong(new Date())+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due'))),
-      isWater?h('p.wf-note',{dataset:{hook:'wf-controller-read'}},W.controllerStatus(b)):null),timeLens);
+      isWater?h('p.wf-note',{dataset:{hook:'wf-controller-read'}},W.controllerStatus(root.LRFController?.lastRead())):null),timeLens);
     const backToTasks=document.body.classList.contains('phone')?button('Back to Tasks',()=>App.setView('sow')):null;
     if(backToTasks) backToTasks.dataset.hook='wf-return-tasks';
     const tools=line(backToTasks,filter.el,isWater?[nativeLink(),button('Tape, regulators and injectors',equipmentLists,'wf-kit')]:[button('Products and recipes',library,'wf-products'),button('Tape, regulators and injectors',equipmentLists,'wf-kit'),button('Fertilizer supplies',openSupplies,'wf-open-supplies')]);
@@ -1526,6 +1526,6 @@
     }
     host.replaceChildren(...content.filter(Boolean));
   }
-  function init() { App.on('view',()=>{close();if(App.state.view==='water') root.LRFController?.daily();render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); }
+  function init() { App.on('view',()=>{close();if(App.state.view==='water') root.LRFController?.daily();render();}); App.on('controller-read',render); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); }
   root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,on,tick};
 })(window);

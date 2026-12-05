@@ -51,21 +51,72 @@
     }
     return items;
   }
+  const isControllerRun = r => r.source === 'Controller record' && !!r.providerId;
+  const runMinute = r => JSON.stringify([stationKey(r), minuteStamp(r.at)]);
+  function runsOverlap(a, b) {
+    if (!(a.elapsed > 0 && b.elapsed > 0)) return false;
+    const startA = Date.parse(a.at), startB = Date.parse(b.at);
+    return startA < startB + b.elapsed * 60000 && startB < startA + a.elapsed * 60000;
+  }
+  // Compute the link from the reports present now. A device importing the event may not have the typed report yet.
+  function controllerEvidence(book, byJob, controllers) {
+    const typedByZone = new Map(), controllerCounts = new Map(), providerJobs = new Set(controllers.map(r => r.id));
+    for (const [job, reports] of byJob) {
+      if (providerJobs.has(job)) continue;   // e.g. a meter reading attached to the provider's own report
+      for (const r of reports) {
+        if (!r.zoneId) continue;
+        if (!typedByZone.has(r.zoneId)) typedByZone.set(r.zoneId, []);
+        typedByZone.get(r.zoneId).push({ job, report: r });
+      }
+    }
+    for (const r of controllers) controllerCounts.set(runMinute(r), (controllerCounts.get(runMinute(r)) || 0) + 1);
+    return controllers.map(r => {
+      if (!r.zoneId || book.review?.[r.id] === 'separate') return { report: r, job: r.id };
+      const zone = book.zones?.[r.zoneId], sameMinute = runMinute(r), typed = typedByZone.get(r.zoneId) || [];
+      const matches = new Set(typed.filter(({ report }) => {
+        const station = stationKey(report) || stationKey(zone || {});
+        return JSON.stringify([station, minuteStamp(report.at)]) === sameMinute;
+      }).map(candidate => candidate.job));
+      if (controllerCounts.get(sameMinute) > 1 || matches.size > 1) {
+        return { report: r, job: r.id, hold: 'More than one run shares this controller station and start minute' };
+      }
+      const matchesJob = !r.controllerOdd && matches.size === 1 ? [...matches][0] : null;
+      if (typed.some(({ job, report }) => job !== matchesJob && (book.review?.[report.id] !== 'same' || book.accepted?.[job] === report.id) && runsOverlap(r, report))) {
+        return { report: r, job: r.id, hold: 'This controller run overlaps a typed run on the same zone' };
+      }
+      return { report: r, job: matchesJob || r.id };
+    });
+  }
   function groups(book, kind) {
-    const byJob = new Map();
-    for (const r of values(book.reports).filter(r=>r.kind===kind && !book.voids?.[r.id]).sort((a,b) => a.entered.localeCompare(b.entered) || a.id.localeCompare(b.id))) {
-      const groupId = book.review?.[r.id] === 'separate' ? r.id : r.job;
-      if (book.cancelled?.[groupId]) continue;
-      if (!byJob.has(groupId)) byJob.set(groupId, []);
-      byJob.get(groupId).push(r);
+    const byJob = new Map(), controllers = [], held = new Map(), acceptedFromProvider = new Map();
+    function add(r, job) {
+      if (book.cancelled?.[job]) return;
+      if (!byJob.has(job)) byJob.set(job, []);
+      byJob.get(job).push(r);
+    }
+    for (const r of values(book.reports)) {
+      if (r.kind !== kind || book.voids?.[r.id]) continue;
+      if (kind === 'run' && isControllerRun(r)) {
+        if (!book.cancelled?.[r.id]) controllers.push(r);
+      } else add(r, book.review?.[r.id] === 'separate' ? r.id : r.job);
+    }
+    if (controllers.length) for (const { report, job, hold } of controllerEvidence(book, byJob, controllers)) {
+      add(report, job);
+      if (job !== report.id) {
+        for (const evidence of byJob.get(report.id) || []) add(evidence, job);
+        byJob.delete(report.id);
+        if (book.accepted?.[report.id]) acceptedFromProvider.set(job, book.accepted[report.id]);
+      }
+      if (hold) held.set(job, hold);
     }
     const result = Array.from(byJob, ([id, reports]) => {
-      const chosen = reports.find(r => r.id === book.accepted?.[id]) || reports[0];
+      reports.sort((a,b) => a.entered.localeCompare(b.entered) || a.id.localeCompare(b.id));
+      const chosen = reports.find(r => r.id === (book.accepted?.[id] || acceptedFromProvider.get(id))) || reports[0];
       const pending = reports.filter(r => r.id === chosen.id || !book.review?.[r.id]);
       const differing = key => new Set(pending.map(r=>r[key]).filter(v=>v!=null)).size > 1;
       const meterStations = new Set(pending.map(stationKey).filter(Boolean));
       const meterConflict = kind === 'run' && (differing('meter') || meterStations.size>1);
-      const workConflict = kind === 'run' && (differing('status') || differing('elapsed'));
+      const workConflict = kind === 'run' && (held.has(id) || differing('status') || differing('elapsed'));
       const elapsed=kind==='run' && !workConflict ? pending.find(r=>r.elapsed!=null)?.elapsed ?? null : null;
       // A missing rate can be an explicit choice to omit today's setting on a past run.
       const rateConflict = kind === 'run' && chosen.status!=='Skipped' && pending.every(r=>r.meter==null)
@@ -82,7 +133,7 @@
         kind === 'spread' && JSON.stringify(r.items) !== JSON.stringify(chosen.items) ||
         (kind === 'delivery' || kind === 'count') && (r.items[r.productId].lb !== chosen.items[chosen.productId].lb ||
           kind === 'delivery' && r.at.slice(0,16) !== chosen.at.slice(0,16))));
-      const odd = pending.find(r => r.controllerOdd)?.controllerOdd || '';
+      const odd = held.get(id) || pending.find(r => r.controllerOdd)?.controllerOdd || '';
       return { id, chosen, reports, unsettled, meterConflict, workConflict, rateConflict, scopeConflict, feedConflict, elapsed, planned, pending, odd };
     }).sort((a, b) => sortTime(a.chosen, b.chosen));
     if (kind === 'run') {
@@ -655,11 +706,11 @@
   const controllerLink = (controller, station, stamp) => JSON.stringify([String(controller || '').trim().toLowerCase(), Number(station), minuteStamp(stamp)]);
   const providerReportId = run => 'controller:' + encodeURIComponent(String(run.controller)) + ':' + encodeURIComponent(String(run.providerId));
   const sameController = (zone, remote) => [remote.controller, remote.controllerName].some(value => value && String(zone.controller || '').trim().toLowerCase() === String(value).trim().toLowerCase());
-  /** Bring one immutable collector read into the plan. Provider IDs prevent replay; controller/station/start-minute links one
-   * unambiguous controller report to a run the grower already typed. Flow and served beds are worked once, on import. */
+  /** Import completed provider events once, with the flow and beds used when they were recorded. */
   function controllerRead(book, payload, eng, receivedAt = new Date().toISOString()) {
     if (!payload || payload.version !== 1 || !Array.isArray(payload.zones) || !Array.isArray(payload.runs)) throw Error('The controller read is not a supported record.');
     if (payload.lastRead != null && !Number.isFinite(Date.parse(payload.lastRead))) throw Error('The controller read time is invalid.');
+    if (!payload.lastRead) return { book, added: 0 };
     const remoteZones = payload.zones.filter(z => z && z.controller && Number.isInteger(Number(z.station)) && Number(z.station) > 0);
     const zones = values(book.zones), reports = { ...(book.reports || {}) }, controllerZones = { ...(book.controllerZones || {}) };
     const mapZone = remote => zones.find(zone => zone.station === Number(remote.station) && sameController(zone, remote));
@@ -668,12 +719,6 @@
       controllerZones[key] = { controller: String(remote.controller), controllerName: String(remote.controllerName || ''), providerZoneId: String(remote.providerZoneId || ''), station: Number(remote.station), name: String(remote.name || ''), ...(matched ? { zoneId: matched.id, gardenId: matched.gardenId } : {}) };
     }
     const incoming = payload.runs.filter(run => run && run.providerId && run.controller && Number.isInteger(Number(run.station)) && Number.isFinite(Date.parse(run.startedAt)) && Number(run.durationMinutes) >= 0);
-    const linkCounts = new Map();
-    for (const remote of incoming) {
-      const link = remote.linkKey || controllerLink(remote.controller, remote.station, remote.startedAt);
-      linkCounts.set(link, (linkCounts.get(link) || 0) + 1);
-    }
-    const typed = groups(book, 'run').filter(group => group.reports.some(report => report.source !== 'Controller record'));
     let added = 0;
     for (const remote of incoming) {
       const id = providerReportId(remote);
@@ -681,12 +726,6 @@
       const mapped = mapZone(remote), startMinute = remote.startMinute || minuteStamp(remote.startedAt);
       const linkKey = remote.linkKey || controllerLink(remote.controller, remote.station, remote.startedAt);
       const plannerController = mapped?.controller || remote.controllerName || remote.controller;
-      const typedMatches = mapped ? typed.filter(group => group.pending.some(report => report.zoneId === mapped.id && controllerLink(report.controller || mapped.controller, report.station || mapped.station, report.at) === controllerLink(plannerController, mapped.station, remote.startedAt))) : [];
-      const ambiguous = (linkCounts.get(linkKey) || 0) > 1 || typedMatches.length > 1;
-      const job = !ambiguous && typedMatches.length === 1 ? typedMatches[0].id : id;
-      let controllerOdd = '';
-      if (!mapped) controllerOdd = 'No matched planner zone';
-      else if (ambiguous) controllerOdd = 'More than one run shares this controller station and start minute';
       let flow = null, match = { beds: [...(mapped?.beds || [])], tapeId: null, tapeName: '', ratedGpm: null, flowGpm: null };
       if (mapped && eng) {
         const kit = gardenKit(book, mapped.gardenId), basis = flowBasis(kit);
@@ -696,13 +735,13 @@
         }
       }
       reports[id] = {
-        id, job, kind: 'run', gardenId: mapped?.gardenId || '', zoneId: mapped?.id || '', beds: [...(mapped?.beds || [])], label: mapped?.name || remote.zoneName || 'Unmatched controller run',
+        id, job: id, kind: 'run', gardenId: mapped?.gardenId || '', zoneId: mapped?.id || '', beds: [...(mapped?.beds || [])], label: mapped?.name || remote.zoneName || 'Unmatched controller run',
         at: new Date(remote.startedAt).toISOString(), entered: receivedAt, status: remote.status === 'Interrupted' ? 'Interrupted' : 'Completed', elapsed: Number(remote.durationMinutes), planned: null,
         meter: remote.meteredGallons != null && Number.isFinite(Number(remote.meteredGallons)) ? Number(remote.meteredGallons) : null, rate: mapped?.rate ?? null, source: 'Controller record',
         controller: plannerController, providerController: String(remote.controller), controllerName: String(remote.controllerName || ''), station: Number(remote.station), providerId: String(remote.providerId), providerZoneId: String(remote.providerZoneId || ''),
         startMinute, linkKey, receivedAt, startedText: String(remote.startedText || ''), timeZone: String(remote.timeZone || ''), offsetMinutes: Number(remote.offsetMinutes) || 0,
         reportedWater: remote.reportedWater && Number.isFinite(Number(remote.reportedWater.value)) ? { value: Number(remote.reportedWater.value), unit: String(remote.reportedWater.unit || '') } : null,
-        match, ...(flow ? { flow } : {}), ...(controllerOdd ? { controllerOdd } : {})
+        match, ...(flow ? { flow } : {}), ...(!mapped ? { controllerOdd: 'No matched planner zone' } : {})
       };
       added++;
     }
@@ -714,14 +753,17 @@
       if (!present) reports[report.id] = { ...report, controllerOdd: 'Controller station was removed' };
       else if (report.controllerOdd === 'Controller station was removed') { const next = { ...report }; delete next.controllerOdd; reports[report.id] = next; }
     }
-    const controller = { version: 1, lastRead: payload.lastRead || null, from: payload.from || null, through: payload.through || null, runs: payload.runs.length, zones: payload.zones.length };
-    return { book: { ...book, reports, controllerZones, controller }, added };
+    const next = { ...book };
+    if (JSON.stringify(reports) !== JSON.stringify(book.reports || {})) next.reports = reports;
+    if (JSON.stringify(controllerZones) !== JSON.stringify(book.controllerZones || {})) next.controllerZones = controllerZones;
+    return { book: next, added };
   }
-  function controllerStatus(book, now = new Date()) {
-    const stamp = book?.controller?.lastRead;
+  function controllerStatus(stamp, now = new Date()) {
     if (!stamp || !Number.isFinite(Date.parse(stamp))) return 'No controller read';
-    const days = Math.max(0, Math.floor((new Date(now).getTime() - Date.parse(stamp)) / 86400000));
-    return 'Last read ' + days + ' days ago';
+    const day = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+    const days = Math.max(0, (day(new Date(now)) - day(new Date(stamp))) / 86400000);
+    if (days === 0) return 'Last read today';
+    return days === 1 ? 'Last read 1 day ago' : 'Last read ' + days + ' days ago';
   }
 
   const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runSummary, sameRunEvidence, controllerRead, controllerStatus, controllerLink, providerReportId, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,

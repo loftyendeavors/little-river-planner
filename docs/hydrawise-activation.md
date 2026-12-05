@@ -6,7 +6,13 @@ Part A is intentionally inactive: the collector is not deployed, has no Hydrawis
 
 Hunter publishes no supported interface for the completed, zone-level run history this collector needs. The login-based interface appears to provide that history, but Hunter has not approved this planner's use of it and may refuse, change, or limit it. Even Hunter's Read-Only account role can start a zone in the Hydrawise app. The collector code is query-only and its tests reject a provider mutation, but a credential stored by the Worker is still capable of more than this code uses.
 
+The provider also requires the Hydrawise app's own client ID and client secret, separate from the farm user's login. They identify the app to Hunter and are another part of this unpublished access route. Part B must establish where those credentials may be obtained and whether this use is permitted.
+
 The first read asks for at most the preceding 30 days. That is a safety limit, not a promise that Hunter will return 30 days or a whole season.
+
+## What Part B must add
+
+Part B adds the Worker deployment configuration (the dedicated bucket binding, daily timer and Worker modules) and a planner screen for entering the reader address and read key. The owner will be able to connect from the planner without using a browser console. This page records the activation decision and the expected owner steps. Part B will supply the tested deployment and connection instructions.
 
 ## The two owner steps
 

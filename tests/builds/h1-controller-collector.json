@@ -5,7 +5,7 @@
     "steps": [
       "Open Irrigation before any collector read and confirm it says No controller read.",
       "Import the stand-in read twice: one provider event appears once, a matching typed run remains one watering, and the first import keeps one named snapshot.",
-      "Review an unknown or removed controller station under Needs attention, then confirm the page says Last read N days ago."
+      "Review an unknown, removed or overlapping run under Needs attention, then confirm the page says Last read today."
     ]
   },
   "words": [],
@@ -20,9 +20,8 @@
   ],
   "removed": [],
   "page": [
-    "index.html"
+    "index.html",
+    "docs/hydrawise-activation.md"
   ],
-  "screens": [
-    "water"
-  ]
+  "screens": []
 }

@@ -11,7 +11,7 @@
 
   "bought in, compact": 42,
 
-  "controller collector": 10,
+  "controller collector": 13,
 
   "drip tape and lines": 54,
 
@@ -41,7 +41,7 @@
 
   "map geometry": 81,
 
-  "merge": 158,
+  "merge": 159,
 
   "page reader": 29,
 
@@ -119,7 +119,7 @@
 
   "waiting, compact": 39,
 
-  "water and feed": 43,
+  "water and feed": 44,
 
   "what the build changed": 9,
 
@@ -140,6 +140,8 @@
   "ahead": 49,
 
   "backup-save": 6,
+
+  "controller": 13,
 
   "core": 20,
 

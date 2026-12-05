@@ -7,11 +7,15 @@ const results = [], check = async (name, run) => {
   catch (error) { results.push('FAIL ' + name + ' ' + (error?.stack || error)); process.exitCode = 1; }
 };
 class Bucket {
-  constructor() { this.files = new Map(); this.fail = null; }
+  constructor() { this.files = new Map(); this.uploaded = new Map(); this.fail = null; this.now = new Date(); }
   async get(key) { const text = this.files.get(key); return text == null ? null : { json: async () => JSON.parse(text) }; }
-  async put(key, value) { if (this.fail === key || this.fail === '*') throw Error('write failed'); this.files.set(key, String(value)); return { key }; }
+  async put(key, value) { if (this.fail === key || this.fail === '*') throw Error('write failed'); this.files.set(key, String(value)); this.uploaded.set(key, this.now); return { key }; }
+  async list({ prefix }) {
+    return { objects: [...this.uploaded].filter(([key]) => key.startsWith(prefix)).map(([key, uploaded]) => ({ key, uploaded })), truncated: false };
+  }
+  async delete(keys) { for (const key of keys) { this.files.delete(key); this.uploaded.delete(key); } }
 }
-const event = (id = 'event-1', start = '2026-07-14T10:00:00.000Z', extra = {}) => ({ providerId: id, controller: 'controller-1', station: 3, providerZoneId: 'zone-3', zoneName: 'Zone 3', startedAt: start, durationMinutes: 30, status: 'Completed', meteredGallons: null, ...extra });
+const event = (id = 'event-1', start = '2026-07-14T10:00:00.000Z', extra = {}) => ({ providerId: id, controller: 'controller-1', station: 3, providerZoneId: 'zone-3', zoneName: 'Zone 3', startedAt: start, endedAt: new Date(Date.parse(start) + 30 * 60000).toISOString(), durationMinutes: 30, status: 'Completed', meteredGallons: null, ...extra });
 const zone = { controller: 'controller-1', controllerName: 'Controller', providerZoneId: 'zone-3', station: 3, name: 'Zone 3' };
 const standIn = (runs = [event()]) => ({ calls: [], async listZones() { this.calls.push(['zones']); return [zone]; }, async runsBetween(from, through) { this.calls.push(['runs', from, through]); return runs; } });
 
@@ -55,6 +59,42 @@ await check('a replayed provider event is stored once and keeps the controller, 
   const current = await readCurrent(env.RUNS);
   assert.equal(current.snapshot.runs.length, 1); assert.equal(current.snapshot.runs[0].startMinute, '2026-07-14T10:00:00.000Z');
   assert.equal(current.snapshot.runs[0].linkKey, linkKey(event())); assert.equal(eventKey(current.snapshot.runs[0]), '["controller-1","event-1"]');
+});
+await check('a run seen at 12 minutes is held until it ends and is then stored at 30 minutes', async () => {
+  const env = { RUNS: new Bucket() }, start = '2026-07-14T10:00:00.000Z';
+  const running = [event('missing end', start, { endedAt: null, durationMinutes: 12 }), event('future end', start, { durationMinutes: 12 })];
+  await collect(env, standIn(running), new Date('2026-07-14T10:12:00.000Z'));
+  assert.deepEqual((await readCurrent(env.RUNS)).snapshot.runs, []);
+  await collect(env, standIn(running.map(run => event(run.providerId, start))), new Date('2026-07-15T10:12:00.000Z'));
+  assert.deepEqual((await readCurrent(env.RUNS)).snapshot.runs.map(run => run.durationMinutes), [30,30]);
+});
+await check('the collector retains 30 days of runs and prunes unreferenced snapshots older than seven days', async () => {
+  const bucket = new Bucket(), env = { RUNS: bucket };
+  bucket.now = new Date('2026-07-15T12:00:00.000Z');
+  await collect(env, standIn(), bucket.now);
+  const first = (await readCurrent(bucket)).state.snapshot;
+  bucket.now = new Date('2026-08-15T12:00:00.000Z');
+  await collect(env, standIn([event('recent', '2026-08-14T10:00:00.000Z')]), bucket.now);
+  const { state, snapshot } = await readCurrent(bucket);
+  assert.deepEqual(snapshot.runs.map(run => run.providerId), ['recent']);
+  assert.equal(snapshot.from, '2026-07-16T12:00:00.000Z');
+  // A reader that saw the old pointer just before it changed can still fetch its snapshot.
+  assert.ok(await bucket.get(first));
+  assert.ok(await bucket.get(state.snapshot));
+  bucket.now = new Date('2026-08-16T12:00:00.000Z');
+  await collect(env, standIn([]), bucket.now);
+  assert.equal(await bucket.get(first), null);
+});
+await check('the read route serves a two-day overlap before a caller cursor and a capped backfill without one', async () => {
+  const env = { RUNS: new Bucket(), COLLECTOR_KEY: 'k'.repeat(24) }, worker = createCollector();
+  const events = [event(), event('overlap', '2026-07-28T10:00:00.000Z'), event('latest', '2026-07-29T10:00:00.000Z')];
+  await collect(env, standIn(events), new Date('2026-07-30T12:00:00.000Z'));
+  const get = suffix => worker.fetch(new Request('https://collector.example/v1/read' + suffix, { headers: { origin: 'https://loftyendeavors.github.io', 'x-lrf-key': env.COLLECTOR_KEY } }), env);
+  const recent = await (await get('?since=2026-07-29T12:00:00.000Z')).json();
+  assert.equal(recent.from, '2026-07-27T12:00:00.000Z');
+  assert.deepEqual(recent.runs.map(run => run.providerId), ['overlap', 'latest']);
+  assert.equal((await (await get('')).json()).runs.length,3);
+  assert.equal((await get('?since=invalid')).status,400);
 });
 await check('two events in one minute remain distinct by provider event ID', async () => {
   const env = { RUNS: new Bucket() }, provider = standIn([event('a'), event('b', '2026-07-14T10:00:40.000Z')]);
