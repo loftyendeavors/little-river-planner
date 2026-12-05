@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
@@ -575,6 +576,7 @@ def run():
         browser = pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
         for floating in (False, True):
             with browser.new_context(viewport={"width": width, "height": 900}) as context:
+                context.add_init_script(SIDE_PANEL)
                 run_surface(context, floating)
         browser.close()
 
