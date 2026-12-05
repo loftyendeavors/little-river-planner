@@ -287,12 +287,15 @@
   }
   /** What recording a job (or the sowing) on a day would do, said before the day is picked: against the plan's day, and what it pushes. */
   function workSays(p, items, value, planned) {
-    const x = App.previewWork(items, { date: value }), by = E.dayDiff(E.s2d(value), planned), out = [];
+    // the record's own reckoning, as Tasks' calendar asks it (js/sowview.js): what goes out later, and whose first harvest moves (#155)
+    const x = App.previewWork(items, { date: value }, { firsts: true }), by = E.dayDiff(E.s2d(value), planned), out = [];
     out.push(h('p', h('b', WD(E.s2d(value))), ` · ${by === 0 ? 'the day it is planned' : `${plural(Math.abs(by), 'day')} ${by > 0 ? 'late' : 'early'} (planned ${day(planned)})`}`));
     if (x.failed.length) out.push(h('p.card-cal-warn', x.failed[0].why));
     for (const m of x.moved) out.push(h('p', `it goes out ${plural(m.days, 'day')} later`));
+    // a day that leaves nothing to pick (the frost first) is said as the Schedule says it, never with a first harvest day
+    for (const f of x.firsts) out.push(h('p', f.none ? `no harvest · ${f.frost ? `frost ${day(E.s2d(f.frost))}` : `harvest ends ${day(E.s2d(f.last))}`}` : `first harvest ${day(E.s2d(f.from))} → ${day(E.s2d(f.to))}`));
     if (x.overlaps) out.push(h('p.card-cal-warn', `then overlaps ${x.overlaps === 1 ? 'another planting' : plural(x.overlaps, 'planting')}`));
-    if (!x.moved.length && !x.failed.length && by > 0) out.push(h('p', 'nothing after it moves'));
+    if (!x.moved.length && !x.firsts.length && !x.failed.length && by > 0) out.push(h('p', 'nothing after it moves'));
     // a later step closes a sowing never recorded: said before, as Tasks' calendar says it (js/sowview.js)
     const closes = x.failed.length ? null : root.LRFSowView.closesSowings(items.map(i => ({ ...i, date: value })));
     if (closes && closes.n) out.push(h('p', closes.ahead));
