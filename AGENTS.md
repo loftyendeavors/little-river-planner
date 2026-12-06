@@ -4,7 +4,11 @@ Follow `tests/README.md` for builds and checks and `DESIGN.md` for screen change
 
 ## Development workflow
 
-Claude builds. Reviews and Zoom Outs come from a second Claude agent or from Gemini (Google Antigravity, Gemini 4 Neon at High, never Flash), the owner's word of Dec 6, 2026. Gemini reads, runs and comments; it never commits, pushes, merges or approves, and it is given no Cloudflare access. Its comments begin "Review by Gemini" and name the model and the commit read. ChatGPT and Codex are no longer part of this project (Dec 4, 2026); where an older comment names Codex, it records who found something at the time.
+Claude builds. Reviews and Zoom Outs come from a second Claude agent or from Gemini (Google Antigravity, Gemini 4 Neon at High, never Flash), the owner's word of Dec 6, 2026. Gemini reads, runs and comments; it never commits, pushes, merges or approves, and it is given no Cloudflare access. Its comments begin "Review by Gemini" and name the model and the commit read.
+
+**Development in Antigravity (the owner's word of Dec 6, 2026).** The owner also builds in Google Antigravity on a separate branch of its own. There, the Antigravity agent may build fully: edit, commit and push to that branch, and open pull requests from it. The no-commit rule above covers Gemini only when it reviews someone else's work. Work from that branch is held to everything else on this page: it reaches main only through a pull request with the gates above (a review by an agent that did not build it; for saved data, sync or planning figures, a Claude reading of the exact head), never by a direct push to main, and nothing of a real farm goes into the repository ("Privacy" below). It is tested on a real plan only through the preview's private copy or a backup file loaded in a private session. Where that branch and Claude's work touch the same files, the later of the two to merge owns the check of the two together ("One owner per change" below).
+
+ChatGPT and Codex are no longer part of this project (Dec 4, 2026); where an older comment names Codex, it records who found something at the time.
 
 The smallest process that fits the change (the owner's word of Dec 3, 2026). One agent builds each change. A second reviewer, a second round or another agent needs a concrete reason, said on the pull request. A change that fits two lines below takes the stricter.
 
