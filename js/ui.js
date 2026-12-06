@@ -103,11 +103,13 @@
     const actions = [].concat(action || []).filter(Boolean);
     if (answerTo && answerTo(message, actions)) return;
     const host = document.getElementById('toast');
+    if ('showPopover' in host && !host.hasAttribute('popover')) host.setAttribute('popover', 'manual');
     clear(host).append(h('span', message));
-    for (const a of actions) host.append(h('button.toast-action', { type: 'button', dataset: { hook: 'toast-action' }, onclick: () => { host.classList.remove('show'); a.run(); } }, a.label));
+    for (const a of actions) host.append(h('button.toast-action', { type: 'button', dataset: { hook: 'toast-action' }, onclick: () => { host.classList.remove('show'); try { if (host.matches(':popover-open')) host.hidePopover(); } catch (_) {} a.run(); } }, a.label));
+    try { if ('showPopover' in host && !host.matches(':popover-open')) host.showPopover(); } catch (_) {}
     host.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => host.classList.remove('show'), toastFor(actions.length));
+    toastTimer = setTimeout(() => { host.classList.remove('show'); try { if ('hidePopover' in host && host.matches(':popover-open')) host.hidePopover(); } catch (_) {} }, toastFor(actions.length));
   }
   /** How long an answer stands, by how many buttons it carries: the toast's, and the card's for one with more than one button. */
   const toastFor = n => (n > 1 ? 14000 : n ? 9000 : 4200);
@@ -157,7 +159,8 @@
       const rows = [...extra, ...groups, ...said].filter(([name], i, all) => name && all.findIndex(x => x[0] === name) === i).slice(0, 14);
       box = h('div.hint' + (opts.cols ? '.cols' : ''), { role: 'note', id: opts.id ? opts.id + 'Card' : null, dataset: opts.card || {} }, text ? (text.nodeType ? text : h('p', text)) : null, rows.length ? h('dl', rows.map(([name, what]) => [h('dt', name), h('dd', what)])) : null);
       box.addEventListener('click', e => { if (e.target.closest('button')) close(); });
-      document.body.append(box);
+      const mount = btn.closest('dialog[open]') || document.body;
+      mount.append(box);
       const r = btn.getBoundingClientRect(), w = box.offsetWidth;
       box.style.left = Math.round(Math.max(12, Math.min(r.left, root.innerWidth - w - 12))) + 'px';
       box.style.top = Math.round(r.bottom + 6) + 'px';
