@@ -92,7 +92,7 @@
   function row(it, x, y, anchor = 'start', halo = PAPER) {
     const parts = [];
     if (it.kind === 'cells') parts.push([`${it.crop} ×${it.count}`, '', INK], [`  ${it.variety}`, 'lt', INK2]);
-    else { if (it.num) parts.push([`${it.num}  `, 'n', INK2]); if (it.title) parts.push([`${it.title}  `, 'lt', INK2]); parts.push([it.crop, '', it.empty ? INK2 : INK]); if (it.variety) parts.push([`  ${it.variety}`, 'lt', INK2]); }
+    else { if (it.num) parts.push([`${it.num}  `, 'n', INK2]); if (it.title) parts.push([`${it.title}  `, 'lt', INK2]); parts.push([it.crop, '', it.empty ? INK2 : INK]); if (it.variety && !(it.title || '').includes(it.variety)) parts.push([`  ${it.variety}`, 'lt', INK2]); }
     const w = parts.reduce((s, [t, c]) => s + mw(t, c === 'lt' ? 400 : 600, c === 'n' ? 11 : 12), 0);
     const sw = it.fill ? `<rect x="${(anchor === 'end' ? x - w - 16 : x).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="10" height="10" rx="2.5" fill="${esc(it.fill)}"/>` : `<rect x="${(anchor === 'end' ? x - w - 16 : x).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="10" height="10" rx="2.5" fill="none" stroke="${INK2}" stroke-opacity=".5"/>`;
     const tx = anchor === 'end' ? x - w : x + 16;
@@ -155,7 +155,7 @@
     const its = items(G).filter(it => it.kind === 'cells' || it.beds.some(b => !inside.has(b)));
     if (!its.length) return '';
     const b = G.box, need = Math.max(...its.map(widthOf)) + 40, right = W - b.r >= need || W - b.r >= b.l, RS = 4, MAX = 12;
-    let s = `<text x="${(b.l + 2).toFixed(1)}" y="${(b.t - 9).toFixed(1)}" dominant-baseline="central" fill="#d04510" stroke="${PAPER}" stroke-width="4">${esc(G.name)}</text>`;
+    let s = '';
     const ups = its.filter(it => it.kind === 'beds' && it.up), side = its.filter(it => !(it.kind === 'beds' && it.up));
     const rows = [];
     const n0 = Math.min(ups.length, MAX), colX = right ? b.r + 14 + n0 * RS + 10 : b.l - 14 - n0 * RS - 10;
@@ -194,7 +194,8 @@
     // keep the column on the screen: slide it, lines and all, if it runs off the foot
     const lo = Math.min(...rows.map(r => r.y)), hi = Math.max(...rows.map(r => r.y)) + (more > 0 ? LH : 0), shift = hi > Hh - 60 ? Math.max(-lo + 10, Hh - 60 - hi) : 0;
     { const ws = rows.map(r => widthOf(r.it)), pw = Math.max(...ws) + 18, top = lo + shift - LH / 2 - 4, bot = hi + shift + LH / 2 + 4 - (more > 0 ? 0 : 0);
-      s += `<rect x="${(right ? colX - 8 : colX - pw + 8).toFixed(1)}" y="${top.toFixed(1)}" width="${pw.toFixed(1)}" height="${(bot - top).toFixed(1)}" rx="8" fill="rgba(250,251,249,.94)" style="filter:drop-shadow(0 2px 6px rgba(0,0,0,.18))"/>`; }
+      s += `<rect x="${(right ? colX - 8 : colX - pw + 8).toFixed(1)}" y="${top.toFixed(1)}" width="${pw.toFixed(1)}" height="${(bot - top).toFixed(1)}" rx="8" fill="rgba(250,251,249,.94)" style="filter:drop-shadow(0 2px 6px rgba(0,0,0,.18))"/>`;
+      s += `<rect x="${(right ? colX - 8 : colX - pw + 8).toFixed(1)}" y="${(top - LH - 2).toFixed(1)}" width="${pw.toFixed(1)}" height="${LH + 6}" rx="8" fill="rgba(250,251,249,.94)"/><text x="${(right ? colX : colX - pw + 16).toFixed(1)}" y="${(top - LH / 2 + 1).toFixed(1)}" dominant-baseline="central" fill="#d04510" stroke="none">${esc(G.name)}</text>`; }
     for (const r of rows) {
       const y = r.y + shift, d = shift ? r.d.replace(/V([-\d.]+)H([-\d.]+)$/, (m0, v, h) => `V${(+v + shift).toFixed(1)}H${h}`).replace(/L([-\d.]+) ([-\d.]+)H([-\d.]+)$/, (m0, x, yy, h) => `L${x} ${(+yy + shift).toFixed(1)}H${h}`) : r.d;
       s += `<path d="${d}" fill="none" stroke="rgba(8,18,14,.45)" stroke-width="2.6" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>`;
