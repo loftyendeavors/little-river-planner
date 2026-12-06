@@ -61,7 +61,20 @@ check('"send" starts the checks on the branch it pushed', /\n\s+gh workflow run 
 const C = read('.github/workflows/checks.yml'), cjob = n => (C.jobs[n] || []).join('\n'), cperms = permsOf(C.jobs);
 const said = Object.keys(C.jobs).filter(n => /\/statuses\//.test(cjob(n)) || cperms(n) && 'statuses' in cperms(n));
 const counted = said.length === 1 ? said[0] : null, cj = counted ? cjob(counted) : '';
-check('the checks name their verdict "All checks", the name the protection of main waits for', /^ {4}name: All checks\s*$/m.test(cjob('all')) && /^ {4}needs: \[part, lint\]\s*$/m.test(cjob('all')), { all: (cjob('all').match(/^ {4}name: .*$/m) || [])[0] || null });
+check('the checks name their verdict "All checks", the name the protection of main waits for, in a full run only',
+  /^ {4}name: \$\{\{ needs\.plan\.outputs\.mode == 'full' && 'All checks' \|\| 'Fast checks' \}\}\s*$/m.test(cjob('all')) && /^ {4}needs: \[plan, part, lint\]\s*$/m.test(cjob('all')) && !/^ {4}name: All checks\s*$/m.test(Object.values(C.jobs).map(j => j.join('\n')).join('\n')), { all: (cjob('all').match(/^ {4}name: .*$/m) || [])[0] || null });
+// two tiers: which run does what is decided in one job, from the event, so that no job runs twice for a commit of a pull request
+const plan = cjob('plan');
+check('the checks run on a push to a branch, on a pull request and by dispatch', /^on:\n {2}push:\n {4}branches: \['\*\*'\]\n {2}pull_request:\n {2}workflow_dispatch:\n/m.test(C.head));
+check('a pull request, dispatch and main run in full; a branch with a pull request open runs nothing more; any other branch runs the fast tier',
+  /pull_request\|workflow_dispatch\) mode=full/.test(plan) && /\[ "\$REF" = refs\/heads\/main \]; then mode=full/.test(plan) && /if \[ "\$open" -gt 0 \]; then mode=none; else mode=fast; fi/.test(plan) && /fast\) parts='\["node"\]'/.test(plan));
+check('the parts, lint and the last job wait for the plan, and the parts and lint do not run when a pull request will',
+  /needs: plan/.test(cjob('part')) && /needs: plan/.test(cjob('lint')) && /mode != 'none'/.test(cjob('part')) && /mode != 'none'/.test(cjob('lint')) && /matrix:\n\s+part: \$\{\{ fromJSON\(needs\.plan\.outputs\.parts\) \}\}/.test(cjob('part')));
+check('the plan may only read the pull requests, checks nothing out and runs nothing of any branch',
+  JSON.stringify(cperms('plan')) === '{"pull-requests":"read"}' && !/actions\/checkout/.test(plan) && !(commandsOf(plan).match(RUNS) || []).length, { perms: cperms('plan'), runs: commandsOf(plan).match(RUNS) });
+check('a run that did not run every part does not pass as "All checks": the last job fails unless every part and lint passed, but for a branch with a pull request open',
+  /if \[ "\$MODE" = none \]; then[^\n]*exit 0; fi/.test(cjob('all')) && /test "\$\{\{ needs\.part\.result \}\}" = "success" && test "\$\{\{ needs\.lint\.result \}\}" = "success"/.test(cjob('all')));
+check('a pull request is checked at its own commit, not at GitHub\'s merge of it with main', /ref: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/.test(cjob('part')) && /ref: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/.test(cjob('lint')));
 check('a run of the checks started by dispatch says "All checks" as a commit status, on the commit it checked, from one job',
   !!counted && /^ {4}if: \$\{\{ [^\n]*github\.event_name == 'workflow_dispatch'[^\n]*\}\}\s*$/m.test(cj) && /gh api -X POST "repos\/\$GITHUB_REPOSITORY\/statuses\/\$GITHUB_SHA"/.test(cj) && /-f context="All checks" /.test(cj),
   { jobs: said });
