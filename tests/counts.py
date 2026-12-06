@@ -77,14 +77,19 @@ if sys.argv[1] == 'run':
     run_id = sys.argv[2]
     if run_id == 'latest':   # the newest finished run of the checks on this branch's last commit that kept what its parts ran
         sha, branch = (subprocess.run(['git', *a], check=True, capture_output=True, text=True, cwd=os.path.dirname(here)).stdout.strip() for a in (['rev-parse', 'HEAD'], ['rev-parse', '--abbrev-ref', 'HEAD']))
-        runs = json.loads(gh('run', 'list', '--workflow', 'checks.yml', '--branch', branch, '--commit', sha, '--status', 'completed', '--json', 'databaseId,event', '--limit', '10'))
-        if not runs: sys.exit('no finished run of the checks on %s at %s: push, and wait for it' % (branch, sha[:7]))
-        runs.sort(key=lambda r: r['event'] != 'pull_request')   # the pull request's run is the full one
-        run_id = str(runs[0]['databaseId'])
+        runs = json.loads(gh('run', 'list', '--workflow', 'checks.yml', '--branch', branch, '--commit', sha, '--status', 'completed', '--json', 'databaseId,event,conclusion', '--limit', '20'))
+        # only a run that passed and was a full one: a pull request's, a dispatched one, or a push to main. A push run of a branch is the
+        # fast tier (the part node alone), a pull_request run that ended action_required has no jobs, and a failed or cancelled run may
+        # have stopped a check early, whose short count would then be written down as right
+        runs = [r for r in runs if r['conclusion'] == 'success' and (r['event'] in ('pull_request', 'workflow_dispatch') or (r['event'] == 'push' and branch == 'main'))]
+        if not runs: sys.exit('no successful full run of the checks on %s at %s (a pull request, dispatched or main run that passed): push, and wait for it' % (branch, sha[:7]))
+        run_id = str(runs[0]['databaseId']); print('using run %s (%s)' % (run_id, runs[0]['event']), file=sys.stderr)
     folder = tempfile.mkdtemp(prefix='lrf-ran-')
     gh('run', 'download', run_id, '--pattern', 'ran-*', '--dir', folder)
     # each artifact comes in a folder of its own: ran-<part>/ran-<part>.json
     for f in glob.glob(os.path.join(folder, '*', 'ran-*.json')): os.replace(f, os.path.join(folder, os.path.basename(f)))
+    missing = [p for p in ORDER if not os.path.exists(os.path.join(folder, 'ran-%s.json' % p))]
+    if missing: sys.exit('run %s did not keep every part (missing: %s): it was not a full run; give the number of one that was' % (run_id, ' '.join(missing)))
     sys.argv[1:3] = [folder, *sys.argv[3:]]
 for f in sorted(glob.glob(os.path.join(folder, 'ran-*.json'))):
     ran.update(json.load(open(f, encoding='utf-8')))
