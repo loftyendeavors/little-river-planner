@@ -92,17 +92,20 @@
   const union = bs => ({ l: Math.min(...bs.map(b => b.box.l)), t: Math.min(...bs.map(b => b.box.t)), r: Math.max(...bs.map(b => b.box.r)), b: Math.max(...bs.map(b => b.box.b)) });
 
   // ── one line of text, one style: number grey, crop ink, variety grey ──
-  let hot = null;
+  let hot = null, NUMW = 0;
   function row(it, x, y, anchor = 'start', halo = PAPER) {
     const parts = [];
     if (it.kind === 'cells') parts.push([`${it.crop} ×${it.count}`, '', INK], [`  ${it.variety}`, 'lt', INK2]);
-    else { if (it.num) parts.push([`${it.num}  `, 'n', INK2]); if (it.title) parts.push([`${it.title}  `, 'lt', INK2]); parts.push([it.crop, '', it.empty ? INK2 : INK]); if (it.variety && !(it.title || '').includes(it.variety)) parts.push([`  ${it.variety}`, 'lt', INK2]); }
+    else { if (it.num && NUMW) parts.push([it.num, 'n', INK2, NUMW]); else if (it.num) parts.push([`${it.num}  `, 'n', INK2]); if (it.title) parts.push([`${it.title}  `, 'lt', INK2]); parts.push([it.crop, '', it.empty ? INK2 : INK]); if (it.variety && !(it.title || '').includes(it.variety)) parts.push([`  ${it.variety}`, 'lt', INK2]); }
     const w = parts.reduce((s, [t, c]) => s + mw(t, c === 'lt' ? 400 : 600, c === 'n' ? 11 : 12), 0);
     const sw = it.fill ? `<rect x="${(anchor === 'end' ? x - w - 16 : x).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="10" height="10" rx="2.5" fill="${esc(it.fill)}"/>` : `<rect x="${(anchor === 'end' ? x - w - 16 : x).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="10" height="10" rx="2.5" fill="none" stroke="${INK2}" stroke-opacity=".5"/>`;
     const tx = anchor === 'end' ? x - w : x + 16;
     const lit = hot && (it.kind === 'cells' ? hot.crop === it.crop && it.beds.includes(hot.b) : it.beds.includes(hot.b));
     const band = lit ? `<rect x="${((anchor === 'end' ? x - w - 16 : x) - 5).toFixed(1)}" y="${(y - LH / 2 + 1).toFixed(1)}" width="${(w + 26).toFixed(1)}" height="${LH - 2}" rx="5" fill="#fde7dc"/>` : '';
-    return { w: w + 16, svg: band + sw + `<text x="${tx.toFixed(1)}" y="${y.toFixed(1)}" dominant-baseline="central" stroke="${halo}" stroke-width="4">${parts.map(([t, c, col]) => `<tspan class="${c}" fill="${col}">${esc(t)}</tspan>`).join('')}</text>` };
+    const fixed = parts[0] && parts[0][3] ? parts.shift() : null, gap = fixed ? fixed[3] + 8 : 0, rest = parts.reduce((a, [t, c]) => a + mw(t, c === 'lt' ? 400 : 600, c === 'n' ? 11 : 12), 0);
+    const W2 = fixed ? gap + rest : w;
+    const num = fixed ? `<text x="${(tx + fixed[3]).toFixed(1)}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="central" class="n" fill="${INK2}" stroke="${halo}" stroke-width="4">${esc(fixed[0])}</text>` : '';
+    return { w: W2 + 16, svg: band + sw + num + `<text x="${(tx + gap).toFixed(1)}" y="${y.toFixed(1)}" dominant-baseline="central" stroke="${halo}" stroke-width="4">${parts.map(([t, c, col]) => `<tspan class="${c}" fill="${col}">${esc(t)}</tspan>`).join('')}</text>` };
   }
   const widthOf = it => row(it, 0, 0).w;
 
@@ -163,6 +166,7 @@
   function boundary(G, inside, W, Hh) {
     const its = items(G).filter(it => it.kind === 'cells' || it.beds.some(b => !inside.has(b)));
     if (!its.length) return '';
+    NUMW = Math.max(0, ...its.filter(it => it.num).map(it => mw(it.num, 600, 11)));
     let right = true; const b = G.box, need = Math.max(...its.map(widthOf)) + 40, RS = 4, MAX = 12;
     let s = '';
     const ups = its.filter(it => it.kind === 'beds' && it.up), side = its.filter(it => !(it.kind === 'beds' && it.up));
@@ -218,6 +222,7 @@
       if (r.dot) s += `<circle cx="${r.dot[0].toFixed(1)}" cy="${r.dot[1].toFixed(1)}" r="2" fill="${INK}"/>`;
       s += row(r.it, right ? colX : colX - pw + 18, y, 'start').svg;
     }
+    NUMW = 0;
     if (more > 0) s += `<text x="${(right ? colX : colX - pw + 18).toFixed(1)}" y="${(hi + shift).toFixed(1)}" dominant-baseline="central" class="lt" fill="${INK2}" stroke="${PAPER}" stroke-width="4">and ${more} more: open the garden</text>`;
     return s;
   }
