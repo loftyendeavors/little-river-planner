@@ -7,7 +7,10 @@
  "page": [
   "css/app.css"
  ],
- "screens": [],
+ "screens": [
+  "map",
+  "timeline"
+ ],
  "changes": {
   "did": "Dragging the season timeline under the map is smooth: the date beside it no longer changes width from day to day, so the timeline stays still under the pointer.",
   "steps": [
