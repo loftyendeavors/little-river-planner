@@ -79,7 +79,7 @@ const PAGE = ['index.html', 'manifest.webmanifest', 'css', 'fonts', 'icons'];   
 // under js/, whatever is not one of the scripts compared above: a folder, a file of another kind
 const beside = root => walk(root, 'js').filter(f => !(path.dirname(f) === 'js' && f.endsWith('.js')));
 // and at the root of the site, anything that is not known to stand there: the site serves every file it holds
-const ROOT = [...PAGE, 'sw.js', 'js', 'tests', 'tools', 'worker', 'README.md', 'DESIGN.md', 'AGENTS.md', 'CLAUDE.md', 'node_modules'];   // README.md, DESIGN.md, AGENTS.md and CLAUDE.md are pages about the planner, not of it
+const ROOT = [...PAGE, 'sw.js', 'js', 'tests', 'tools', 'worker', 'README.md', 'DESIGN.md', 'AGENTS.md', 'CLAUDE.md', 'CHANGELOG.md', 'node_modules'];   // README.md, DESIGN.md, AGENTS.md, CLAUDE.md and CHANGELOG.md are pages about the planner, not of it
 const strange = fs.readdirSync(NOW).filter(f => !f.startsWith('.') && !ROOT.includes(f)).flatMap(f => walk(NOW, f));
 const now = [...PAGE.flatMap(x => walk(NOW, x)), ...beside(NOW), ...strange], was = [...PAGE.flatMap(x => walk(OLD, x)), ...beside(OLD)];
 const bytes = (root, f) => fs.readFileSync(path.join(root, f));
