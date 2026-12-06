@@ -84,12 +84,12 @@
     t.setUTCDate(t.getUTCDate() + 4 - dow);
     return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
   }
-  /** Readable ink for text on a crop colour. */
+  /** Readable ink for text on a crop colour (WCAG 2.1 crossover between #14231c and #ffffff is L ≈ 0.21). */
   function inkOn(hex) {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
     if (!m) return '#14231c';
-    const [r, g, b] = [1, 2, 3].map(i => parseInt(m[i], 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#14231c' : '#ffffff';
+    const [r, g, b] = [1, 2, 3].map(i => parseInt(m[i], 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.21 ? '#14231c' : '#ffffff';
   }
 
   // ── toast with an optional action (Undo) ──
