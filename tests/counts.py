@@ -3,10 +3,16 @@
     python3 -I tests/counts.py <folder of ran-<part>.json files>            prints it
     python3 -I tests/counts.py <folder of ran-<part>.json files> write      writes tests/counts.json, for the parts found there
     python3 -I tests/counts.py join <before> <here> <there>                  writes tests/counts.json joined check by check
+    python3 -I tests/counts.py run <run id | latest> [write]                 the same from a run on GitHub: downloads its ran-<part> files
 
 tests/verdict.py writes a ran-<part>.json when it is given a third argument. On GitHub every part keeps its own, and the last
 job ("All checks") prints them put together and keeps the result as "counts": a build that added or took out lines copies its
 checks' new numbers from there. A part that was not run keeps the counts it had.
+
+counts.json is never typed in. A build that adds or takes out lines of a check pushes, waits for its run, then writes the file from
+that run: `python3 -I tests/counts.py run latest write` (the run of this branch's last commit; needs the gh command, signed in), or
+from a number of a run, or from the folder of a run's files as above. The guard is unchanged: tests/verdict.py fails a check whose
+lines are not the number written down, so a file that is wrong, or left as it was, fails the next run by name.
 
 The file is laid out for two builds made side by side: one check a line, in the order of their names, with a line left empty
 between two. Two builds that change two different checks then change two different places of the file, and git puts the two
@@ -60,10 +66,35 @@ try:
 except FileNotFoundError:
     have = {}
 ran = {}
-for f in sorted(glob.glob(os.path.join(sys.argv[1], 'ran-*.json'))):
+folder = sys.argv[1]
+if sys.argv[1] == 'run':
+    import subprocess, tempfile
+    if len(sys.argv) < 3: sys.exit('which run? python3 -I tests/counts.py run <run id | latest> [write]')
+    def gh(*a):
+        r = subprocess.run(['gh', *a], capture_output=True, text=True, cwd=os.path.dirname(here))
+        if r.returncode: sys.exit('gh %s: %s' % (' '.join(a[:2]), (r.stderr.strip().splitlines() or ['failed'])[-1][:300]))
+        return r.stdout.strip()
+    run_id = sys.argv[2]
+    if run_id == 'latest':   # the newest finished run of the checks on this branch's last commit that kept what its parts ran
+        sha, branch = (subprocess.run(['git', *a], check=True, capture_output=True, text=True, cwd=os.path.dirname(here)).stdout.strip() for a in (['rev-parse', 'HEAD'], ['rev-parse', '--abbrev-ref', 'HEAD']))
+        runs = json.loads(gh('run', 'list', '--workflow', 'checks.yml', '--branch', branch, '--commit', sha, '--status', 'completed', '--json', 'databaseId,event,conclusion', '--limit', '20'))
+        # only a run that passed and was a full one: a pull request's, a dispatched one, or a push to main. A push run of a branch is the
+        # fast tier (the part node alone), a pull_request run that ended action_required has no jobs, and a failed or cancelled run may
+        # have stopped a check early, whose short count would then be written down as right
+        runs = [r for r in runs if r['conclusion'] == 'success' and (r['event'] in ('pull_request', 'workflow_dispatch') or (r['event'] == 'push' and branch == 'main'))]
+        if not runs: sys.exit('no successful full run of the checks on %s at %s (a pull request, dispatched or main run that passed): push, and wait for it' % (branch, sha[:7]))
+        run_id = str(runs[0]['databaseId']); print('using run %s (%s)' % (run_id, runs[0]['event']), file=sys.stderr)
+    folder = tempfile.mkdtemp(prefix='lrf-ran-')
+    gh('run', 'download', run_id, '--pattern', 'ran-*', '--dir', folder)
+    # each artifact comes in a folder of its own: ran-<part>/ran-<part>.json
+    for f in glob.glob(os.path.join(folder, '*', 'ran-*.json')): os.replace(f, os.path.join(folder, os.path.basename(f)))
+    missing = [p for p in ORDER if not os.path.exists(os.path.join(folder, 'ran-%s.json' % p))]
+    if missing: sys.exit('run %s did not keep every part (missing: %s): it was not a full run; give the number of one that was' % (run_id, ' '.join(missing)))
+    sys.argv[1:3] = [folder, *sys.argv[3:]]
+for f in sorted(glob.glob(os.path.join(folder, 'ran-*.json'))):
     ran.update(json.load(open(f, encoding='utf-8')))
 if not ran:
-    sys.exit('no ran-<part>.json in %s' % sys.argv[1])
+    sys.exit('no ran-<part>.json in %s' % folder)
 out = ordered({part: ran.get(part, have.get(part)) for part in {**have, **ran}})
 text = text_of(out)
 if len(sys.argv) > 2 and sys.argv[2] == 'write':
