@@ -11,7 +11,7 @@
   'use strict';
   const NS = 'http://www.w3.org/2000/svg', $ = id => document.getElementById(id);
   const RAIL = 4, MOST = 12, LENS = 44, LENS_MOST = 7, FAR = 2.4;   // rail spacing (px); lines in a list; the lens's radius and lines a side; feet a pixel below which the lens serves
-  let map, host, layer, list, lens, words, App, pointer = null, raf = 0, ROW = 24;
+  let map, host, layer, list, lens, words, App, pointer = null, raf = 0, ROW = 24, pressed = false;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hit = (a, b, m = 2) => a.l < b.r + m && b.l < a.r + m && a.t < b.b + m && b.t < a.b + m;
   const lum = hex => { const m = /#?([0-9a-f]{6})/i.exec(hex || ''); if (!m) return 1; const n = parseInt(m[1], 16), f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
@@ -111,7 +111,8 @@
       for (const G of gardens.values()) { const b = G.box; if (pointer.x >= b.l && pointer.x <= b.r && pointer.y >= b.t && pointer.y <= b.b && (!over || b.w * b.h < over.box.w * over.box.h)) over = G; }
       for (const b of beds) if (pointer.x >= b.box.l && pointer.x <= b.box.r && pointer.y >= b.box.t && pointer.y <= b.box.b) { const f = b.fills.find(f => pointer.x >= f.box.l && pointer.x <= f.box.r && pointer.y >= f.box.t && pointer.y <= f.box.b); hot = { b, crop: f && f.crop }; }
     }
-    const far = ftPx() < FAR, focus = far ? null : over;
+    // while a button is held (a drag of a bed, a planting or the map) the list keeps out of the way and the hint says what the drag does
+    const far = ftPx() < FAR, focus = far || pressed ? null : over;
     document.body.classList.toggle('co-focus', !!focus);
     let s = '';
     // 1. garden names
@@ -255,7 +256,8 @@
     // a garden's name, pressed, brings the garden into view, as the planner's own name did
     layer.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.co-garden'); if (t && root.LRFMap && root.LRFMap.fitGarden) root.LRFMap.fitGarden(t.dataset.garden, true); });
     document.body.classList.add('callouts');
-    map.addEventListener('pointermove', e => { const M = map.getBoundingClientRect(); pointer = { x: e.clientX - M.left, y: e.clientY - M.top }; later(); });
+    map.addEventListener('pointermove', e => { const M = map.getBoundingClientRect(); pointer = { x: e.clientX - M.left, y: e.clientY - M.top }; pressed = e.pointerType !== 'touch' && e.buttons > 0; later(); });
+    root.addEventListener('pointerup', () => { if (pressed) { pressed = false; later(); } });
     map.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') { pointer = null; later(); } });
     // a touch has no hover: a tap points, and the list stays until the next tap
     let down = null;
