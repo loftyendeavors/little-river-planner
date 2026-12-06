@@ -40,6 +40,15 @@ The owner's word of Dec 4, 2026: development runs on his live plan, not the made
 - **Read-only.** The copy is a backup file or a cloud copy of the day, opened in a browser profile that is not signed in to Cloud sync. A development build, a preview or an agent never signs in to his sync, and never sends a plan, a snapshot or a photo to it. The passphrase is never given to an agent.
 - **Nothing of it leaves the session.** The copy, its photos and screenshots of it are never committed, never put in a public comment, issue or pull request, and are deleted when the work is done ("Privacy" below).
 
+## Context between tasks
+
+The owner's word of Dec 6, 2026: keep each agent's context clean without his asking.
+
+- **One task, one fresh context.** Each issue, build or review starts in a new session or a new agent given only the issue, the pull request and the files it needs, never a long-running chat carried over from another task. A reviewer or a Zoom Out walker is always started this way.
+- **The issue and the pull request hold the state.** At each stopping point (a design settled, a branch pushed, a finding answered) the agent writes the current state on the issue or pull request: what is done, what is next, the head commit, any open finding. A later agent picks up from there, not from a summary of an earlier chat.
+- **No summarising in place of that record.** For saved data, sync or planning figures, an agent whose context is running long writes the state as above and hands to a fresh agent rather than compacting: a summary can drop the baseline, the expected example or a scope limit without anyone seeing. For wording and contained fixes, a summary that names what it must keep (the failing checks, the files touched) is acceptable.
+- **Lean standing instructions.** This page and `CLAUDE.md` are read on every turn. Rules belong here; reasons, history and design detail belong in `DESIGN.md`, `tests/README.md` or the issue, linked from here. `CLAUDE.md` only imports this page; it holds no rules of its own.
+
 ## Handoffs between chats
 
 Start implementation in a checkout with authenticated Git push access. Verify the path to the feature branch before editing. If the current workspace depends on a desktop connection that is unavailable, work in a cloud checkout of the repository.
