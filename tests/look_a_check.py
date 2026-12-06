@@ -67,7 +67,7 @@ with sync_playwright() as pw:
       const inKey = !!b.closest('#mapBar .map-key'), tools = q('.map-tools > *').length;
       const was = [b.checked, f()]; b.click(); const on = [b.checked, f(), kept()]; b.click();
       return { there: true, inKey, tools, was, on, off: [b.checked, f(), kept()] };""") or {}
-    check("“Dim photo”, a tick in the key under the map, greys and darkens the photo a little while it is ticked and lets it go when it is not, and the computer keeps which; the map’s tools are the seven there were and “?” (0.53)", dim.get("inKey") and dim.get("tools") == 8 and dim.get("was") == [False, "none"] and len(dim.get("on") or []) == 3 and dim["on"][0] is True and "saturate" in dim["on"][1] and "brightness" in dim["on"][1] and dim["on"][2] == "1" and dim.get("off") == [False, "none", "0"], dim)
+    check("“Dim photo”, a tick in the key under the map, greys and darkens the photo a little while it is ticked and lets it go when it is not, and the computer keeps which; the map’s tools are the six there were, the colours’ menu (#139) and “?” (0.53)", dim.get("inKey") and dim.get("tools") == 8 and dim.get("was") == [False, "none"] and len(dim.get("on") or []) == 3 and dim["on"][0] is True and "saturate" in dim["on"][1] and "brightness" in dim["on"][1] and dim["on"][2] == "1" and dim.get("off") == [False, "none", "0"], dim)
     plate = ground.get("plate") or [0, 0, 0, 0]; base = ground.get("base") or [0, 0, 0, 0]
     check("each garden’s beds stand on a light grey-green plate that hides the photo under them and is lifted off it by a shadow", min(plate[:3]) >= 195 and plate[1] >= plate[0] and plate[1] >= plate[2] and max(plate[:3]) <= 232 and "drop-shadow" in (ground.get("plateShadow") or ""), ground)
     check("an empty bed is white on its plate, with a dark edge", min(base[:3]) >= 245 and ground.get("edge") and max(ground["edge"][:3]) <= 190, ground)
@@ -127,8 +127,8 @@ with sync_playwright() as pw:
     check("with nothing shown alone no bed steps back and no crop is listed in the line", js("return { dim: dim(), on: q('#mapLegend .legend-chip.on').length, crops: q('#mapLegend .legend-chip.crop').length };") == {"dim": 0, "on": 0, "crops": 0})
 
     # ── the whole season: the same colours ──
-    season = js("""$('mapSeasonToggle').click(); const bands = q('#mapBeds .bed-fill.season[data-crop]'), bad = bands.filter(el => { const c = eng.crop(el.dataset.crop); return (el.getAttribute('fill') || '').toLowerCase() !== (c.color || eng.colorGroup(c).color); }).length;
-      const out = { on: $('mapSeasonToggle').getAttribute('aria-pressed'), bands: bands.length, bad, groups: Object.keys(chips()).length }; $('mapSeasonToggle').click(); out.off = $('mapSeasonToggle').getAttribute('aria-pressed'); return out;""") or {}
+    season = js("""LRFMap.wholeSeason(true); const bands = q('#mapBeds .bed-fill.season[data-crop]'), bad = bands.filter(el => { const c = eng.crop(el.dataset.crop); return (el.getAttribute('fill') || '').toLowerCase() !== (c.color || eng.colorGroup(c).color); }).length;
+      const out = { on: String(LRFMap.wholeSeason()), bands: bands.length, bad, groups: Object.keys(chips()).length }; LRFMap.wholeSeason(false); out.off = String(LRFMap.wholeSeason()); return out;""") or {}
     check("in the whole-season picture every band is its group’s colour in full", season.get("on") == "true" and season.get("bands", 0) >= 100 and season.get("bad") == 0 and season.get("groups", 0) >= 8 and season.get("off") == "false", season)
     wait(300)
 

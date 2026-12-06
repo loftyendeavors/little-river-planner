@@ -77,8 +77,6 @@
     const d = App.state.date;
     $('dateBig').textContent = UI.day(d);
     $('dateSub').textContent = `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()]} · week ${UI.isoWeek(d)} · ${d.getFullYear()}`;
-    $('datePick').value = E.d2s(d);
-    $('datePick').min = `${App.planYear()}-01-01`; $('datePick').max = `${App.planYear()}-12-31`;
     const range = $('dateRange');
     range.max = yearDays() - 1; range.value = E.dayDiff(d, yearStart());
     range.setAttribute('aria-valuetext', UI.dayLong(d));
@@ -174,18 +172,40 @@
     document.body.append(el); el.showModal(); draw();
   }
 
+  /** The map's date opens the planner's own calendar (DESIGN.md, "A date: one calendar"), over the date, in place of the browser's
+   *  date box: each day says what the map would show on it before it is picked. Days of the plan's year only. */
+  function openCalendar() {
+    const Card = root.LRFCard, eng = App.state.engine, year = App.planYear();
+    if (!Card || !Card.pickDay || !App.state.ready) return;
+    const spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b));
+    const says = value => {
+      const d = E.s2d(value), n = spaces.filter(b => eng.cropsAt(b.id, d).length).length;
+      return [h('p', h('b', `${UI.DAYS[d.getDay()]} ${UI.day(d)}`), ` · week ${UI.isoWeek(d)}`), h('p', h('b', UI.num(n)), ` of ${UI.num(spaces.length)} spaces planted`)];
+    };
+    // the date can still be typed (0.94, #126): a box at the calendar's head, taken as UI.dateTyped takes a typed date (on its last
+    // digit, Enter, leaving it, or the pointer moving off it), never at every key
+    const typed = UI.dateTyped(h('input.card-cal-typed', { type: 'date', id: 'datePick', value: E.d2s(App.state.date), min: `${year}-01-01`, max: `${year}-12-31`,
+      'aria-label': 'Type the planning date', dataset: { hook: 'map-date-typed' } }), value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); });
+    Card.pickDay($('dateOpen'), { title: 'The planning date', value: E.d2s(App.state.date), min: `${year}-01-01`, max: `${year}-12-31`,
+      says, hook: 'map-date', above: true, field: typed, pick: value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); } });
+  }
+
   function init() {
     $('dateRange').addEventListener('input', e => { if (playing) stop(); App.setDate(E.addDays(yearStart(), +e.target.value)); });
-    UI.dateTyped($('datePick'), value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); else drawDate(); });   // typed: taken on Enter or on leaving the field
+    $('dateOpen').addEventListener('click', () => { if (playing) stop(); openCalendar(); });
     $('datePrev').addEventListener('click', () => App.setDate(E.addDays(App.state.date, -7)));
     $('dateNext').addEventListener('click', () => App.setDate(E.addDays(App.state.date, 7)));
     $('datePlay').addEventListener('click', play);
     $('seasonEdit').addEventListener('click', openDates);
     let pending = 0;
     App.on('plan', () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { drawChart(); drawDate(); }); });
-    App.on('date', drawDate);
+    App.on('date', () => {
+      drawDate();
+      const typed = $('datePick');   // the map's calendar, if open: its box says the day the map is on, a year out of range clamped included
+      if (typed && typed.value !== E.d2s(App.state.date)) typed.value = E.d2s(App.state.date);
+    });
     if (root.ResizeObserver) new ResizeObserver(fit).observe(document.querySelector('.season'));
   }
 
-  root.LRFSeason = { init, openDates, closeDates: () => { if (win) win.close(); } };
+  root.LRFSeason = { init, openDates, openCalendar, closeDates: () => { if (win) win.close(); } };
 })(window);

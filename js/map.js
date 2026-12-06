@@ -230,9 +230,11 @@
   }
 
   // ── the whole season at once ──
-  // "Whole season" shows, in every space, everything it grows this year: one band per crop, first crop first, each band as
-  // large as its share of the ground and the days it holds it. A tower is a pie; pots and crates are counted out.
-  let wholeSeason = false;
+  // "Through the season" (once "Whole season") shows, in every space, everything it grows this year: one band per crop, first crop
+  // first, each band as large as its share of the ground and the days it holds it. A tower is a pie; pots and crates are counted out.
+  // It is one of the four choices of the key's heading (js/maplens.js), so it and a lens can never both be on.
+  // While the layout is edited the map draws the ground as always, and the bands come back after it.
+  const seasonOn = () => !document.body.dataset.layout && !!root.LRFMapLens && root.LRFMapLens.choice() === 'season';
   /** What a space grows over the plan's year: runs of one crop in the order they go in (pots and crates: one entry per crop). */
   function seasonOf(eng, bed) {
     const y0 = new Date(App.planYear(), 0, 1), y1 = new Date(App.planYear(), 11, 31), cap = eng.capOf(bed) || 1, byCrop = eng.isCt(bed) || eng.isRack(bed), runs = [];
@@ -297,22 +299,24 @@
         root.LRFCard && root.LRFCard.ringed(bed.id) ? 'to-settle' : ''].filter(Boolean).join(' '));
     }
     paintLens();
-    if (root.LRFCard) root.LRFCard.keyFigure(wholeSeason);   // the plan's figure in the key, with the card tried (#130)
+    if (root.LRFCard) root.LRFCard.keyFigure(true);   // the plan's figure in the key, with the card tried (#130)
     paintLegend(counts);
     paintHandles();
     scheduleLabels();
   }
+  /** Once the "Whole season" button; kept for its callers: on chooses Through the season, off goes back to In the ground. */
   function setWholeSeason(on) {
-    wholeSeason = !!on; highlightCrop = highlightGroup = null;
-    $('mapSeasonToggle').setAttribute('aria-pressed', String(wholeSeason));
-    $('mapView').classList.toggle('whole-season', wholeSeason);
-    $('mapBar').querySelector('.bar-title').textContent = wholeSeason ? 'Through the season' : 'In the ground';
-    hideTip(); paint();
+    const L = root.LRFMapLens;
+    if (!L) return;
+    if (on) L.set('season'); else if (L.choice() === 'season') L.set('crop');
   }
+  /** Another of the key's four chosen (js/maplens.js): a crop shown alone is let go, and the map is drawn in it. */
+  function chosen() { highlightCrop = highlightGroup = null; hideTip(); paint(); }
 
   function paint() {
     if (!App.state.ready) return;
-    if (wholeSeason) { paintSeason(); return; }
+    $('mapView').classList.toggle('whole-season', seasonOn());
+    if (seasonOn()) { paintSeason(); return; }
     const eng = App.state.engine, date = App.state.date, counts = new Map(), sel = App.state.sel, selPlanting = sel && sel.type === 'planting' ? sel.id : null;
     // a run being planned on the Successions page, after "See them on the Timeline": the spaces it would plant
     const Runs = root.LRFSuccessions, ghosts = Runs ? Runs.ghosts() : null, willPlant = new Set(((ghosts && ghosts.placed) || []).map(x => x.bed.id)), named = new Set((ghosts && ghosts.named) || []);
@@ -371,13 +375,13 @@
         willPlant.has(bed.id) ? 'will-plant' : '', named.has(bed.id) ? 'named' : '', item.drop || '', root.LRFCard && root.LRFCard.ringed(bed.id) ? 'to-settle' : ''].filter(Boolean).join(' '));
     }
     paintLens();
-    if (root.LRFCard) root.LRFCard.keyFigure(wholeSeason);   // the plan's figure in the key, with the card tried (#130)
+    if (root.LRFCard) root.LRFCard.keyFigure(false);   // the plan's figure in the key, with the card tried (#130)
     paintLegend(counts);
     paintHandles();
     scheduleLabels();
   }
   /**
-   * Another lens than Crop (js/maplens.js): each space's ground takes the lens's colour and its figure is written on it. What
+   * A lens, Projected revenue or In use (js/maplens.js): each space's ground takes the lens's colour and its figure is written on it. What
    * stands in it is still drawn, unseen, so a planting is picked, dragged and stretched as before; while a crop is carried the
    * style sheet shows the crops again (#map.dropping, body.armed), and the map is the map of every day.
    */
@@ -404,9 +408,9 @@
   let legendOpen = false;
   function paintLegend(counts) {
     const eng = App.state.engine, host = clear($('mapLegend')), groups = new Map(), Lens = root.LRFMapLens;
-    // another lens than Crop: its own key, its scale and what the figure is, in the bar's place (js/maplens.js)
+    // a lens: its own key, its scale and what the figure is, in the bar's place (js/maplens.js). The key's heading names the choice in hand
     if (Lens && Lens.lens() !== 'crop') { $('mapBar').querySelector('.bar-title').textContent = Lens.legend(host); $('mapBar').classList.remove('empty'); fitLegend(); return; }
-    $('mapBar').querySelector('.bar-title').textContent = wholeSeason ? 'Through the season' : 'In the ground';
+    $('mapBar').querySelector('.bar-title').textContent = seasonOn() ? 'Through the season' : 'In the ground';
     const rowOf = g => { let row = groups.get(g.id); if (!row) groups.set(g.id, row = { g, beds: new Set(), crops: [] }); return row; };
     for (const [id, beds] of counts) {
       const c = eng.crop(id);
@@ -418,8 +422,8 @@
     if (highlightGroup && !groups.has(highlightGroup)) { const g = ((eng.lib.colorGroups || {}).groups || []).find(x => x.id === highlightGroup); if (g) rowOf(g); else highlightGroup = highlightCrop = null; }
     const rows = [...groups.values()].sort((a, b) => (b.g.id === highlightGroup) - (a.g.id === highlightGroup) || b.beds.size - a.beds.size || a.g.name.localeCompare(b.g.name));
     $('mapBar').classList.toggle('empty', !rows.length);
-    if (!rows.length) { host.append(h('span.legend-empty', wholeSeason ? 'Nothing planted this season' : 'Nothing on this date')); fitLegend(); return; }
-    const spaces = n => `${n} space${n === 1 ? '' : 's'}${wholeSeason ? ' this season' : ''}`;
+    if (!rows.length) { host.append(h('span.legend-empty', seasonOn() ? 'Nothing planted this season' : 'Nothing on this date')); fitLegend(); return; }
+    const spaces = n => `${n} space${n === 1 ? '' : 's'}${seasonOn() ? ' this season' : ''}`;
     for (const { g, beds, crops } of rows) {
       const on = highlightGroup === g.id, n = beds.size;
       crops.sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name));
@@ -454,7 +458,7 @@
   // ── the selected planting: an outline and two ends to drag ──
   function selected() {
     const sel = App.state.sel, p = sel && sel.type === 'planting' ? App.state.engine.planting(sel.id) : null, item = p && beds.get(p.bedId);
-    const part = !wholeSeason && item && item.parts.find(x => x.id === p.id);
+    const part = !seasonOn() && item && item.parts.find(x => x.id === p.id);
     return part && part.f && item.geo.ft ? { p, item, part } : null;
   }
   function paintHandles(preview) {
@@ -648,11 +652,11 @@
   /** Where the card stands once it has come: its place in the page, not where its entrance has it this frame. */
   const cardLeft = c => c.parentElement.getBoundingClientRect().left + c.offsetLeft;
   /** The part of the map a space can be seen in, in the map's own pixels: below its tools, above its key, left of the card. */
-  /** What stands over the map, in the map's own pixels: at its top (the tools, Colour by, the scale) and at its foot (the key, or
+  /** What stands over the map, in the map's own pixels: at its top (the tools, the scale) and at its foot (the key, or
    *  Edit layout's bar). */
   function overlays() {
     const m = $('map').getBoundingClientRect(), at = el => { const r = el && !el.hidden && el.getBoundingClientRect(); return r && r.height ? { l: r.left - m.left, r: r.right - m.left, t: r.top - m.top, b: r.bottom - m.top } : null; };
-    return { m, top: [document.querySelector('.map-tools'), document.querySelector('.map-lens'), $('mapScale')].map(at).filter(Boolean), foot: [$('mapBar'), $('lePill')].map(at).filter(Boolean) };
+    return { m, top: [document.querySelector('.map-tools'), $('mapScale')].map(at).filter(Boolean), foot: [$('mapBar'), $('lePill')].map(at).filter(Boolean) };
   }
   /** The part of the map a space from x0 to x1 can be seen in: below whatever stands over the map's top above that stretch, above
    *  whatever stands at its foot below it, left of the card. */
@@ -979,7 +983,7 @@
     if (!item || !item.status) return;
     const { bed, status } = item, date = App.state.date, unit = eng.capUnit(bed), over = e.target.closest('[data-planting]');
     const nodes = [h('strong', App.bedLabel(bed)), h('span.tip-spec', eng.isSoilBed(bed) ? `${num(bed.w, 1)} × ${num(bed.l, 1)} ft` : `${num(status.cap)} ${unit}`), root.LRFMapLens ? root.LRFMapLens.tip(bed) : null];
-    if (wholeSeason) {
+    if (seasonOn()) {
       // everything this space grows this year, in the order it goes in
       const runs = item.season || [], on = e.target.closest('[data-crop]');
       for (const run of runs.slice(0, 8)) {
@@ -1098,7 +1102,6 @@
     $('mapDimToggle').checked = layers.dim;
     $('mapDimToggle').addEventListener('change', e => { layers.dim = e.currentTarget.checked; try { root.localStorage.setItem(DIM_KEY, layers.dim ? '1' : '0'); } catch (_) { /* as above */ } build(); });
     $('mapLabelToggle').addEventListener('click', e => { layers.labels = !layers.labels; e.currentTarget.setAttribute('aria-pressed', layers.labels); updateLabels(); });
-    $('mapSeasonToggle').addEventListener('click', () => setWholeSeason(!wholeSeason));
     // What can be done on the map is behind "?" at the end of its tools, as a card of two columns (DESIGN.md, rule 1: the
     // explanation is behind "?"). It stood as a list in the side panel. The tools that carry words of their own are listed under it.
     const tools = document.querySelector('.map-tools');
@@ -1111,6 +1114,7 @@
       ['Share a bed', 'Drop a crop from the library on a bed that is taken, then split it or replace what is there. Push a planting’s end into its neighbour to move the line.'],
       ['Zoom and pan', 'Wheel · drag · Space and drag · click a garden’s name.'],
       ['Colours', 'Pale: growing · Full: being picked · Hatched: turnover. Click a group in the bar under the map to show only that group.'],
+      ['In the ground ▾', 'Chooses what the colours show: In the ground on the map’s date, Through the season, Projected revenue or In use. Kept in this browser; the key’s heading names it.'],
       ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : []),
       ...(root.LRFWaterView ? [['Water and feed', root.LRFWaterView.tick()]] : [])
     ], { id: 'mapHelp', label: 'What can be done on the map', cols: true }));
@@ -1130,15 +1134,15 @@
     App.on('plan', build);
     // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline
     App.on('plan', drawMixing); App.on('mixing', drawMixing); App.on('date', drawMixing); App.on('view', drawMixing);
-    App.on('date', () => { if (!wholeSeason) paint(); });   // the whole season does not depend on the day
+    App.on('date', () => { if (!seasonOn()) paint(); });   // the whole season does not depend on the day
     // what the series tool would plant is marked while it is open; drawn when the map is next looked at, if it is not on the page now
     let ghostsStale = false;
-    App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!wholeSeason) paint(); });
-    App.on('view', () => { if (App.state.view === 'map' && ghostsStale) { ghostsStale = false; if (!wholeSeason) paint(); } });
+    App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!seasonOn()) paint(); });
+    App.on('view', () => { if (App.state.view === 'map' && ghostsStale) { ghostsStale = false; if (!seasonOn()) paint(); } });
     App.on('sel', () => { paint(); if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });
     App.on('view', () => { if (App.state.view === 'map' && backDue && !App.state.sel) requestAnimationFrame(goBack); });
     App.on('view', () => { if (App.state.view === 'map' && !view.fitted) requestAnimationFrame(() => fit()); });
-    if (root.LRFMapLens) root.LRFMapLens.init();   // "Colour by" and the year, under the tools (js/maplens.js)
+    if (root.LRFMapLens) root.LRFMapLens.init();   // the key's heading as a menu, and Year beside the map's date (js/maplens.js)
   }
 
   // ── what the layout editor borrows ──
@@ -1149,7 +1153,7 @@
   const toScreen = (x, y) => [x * view.z + view.x, y * view.z + view.y];
   function lock(on) { locked = !!on; hideTip(); $('map').classList.toggle('locked', locked); if (!locked) rebound(true); }   // Done in Edit layout: held to the farm again (the reviewer of #146)
 
-  root.LRFMap = { init, targetAt, showDrop, fit, fitGarden, revealBed, repaint: () => paint(), wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return wholeSeason; }, seasonOf,
+  root.LRFMap = { init, targetAt, showDrop, fit, fitGarden, revealBed, repaint: () => paint(), chosen, wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return seasonOn(); }, seasonOf,
     lock, watch: fn => { watchers.push(fn); }, shapeOf, spaces: () => [...beds.keys()], element: id => (beds.get(id) || {}).g || null, toWorld, toScreen, nearest, fitSpaces,
     zoom: () => view.z, view: () => ({ x: view.x, y: view.y, z: view.z }), feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
     cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; }, groundOf };

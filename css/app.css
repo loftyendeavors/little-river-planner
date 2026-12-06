@@ -281,20 +281,33 @@ body.armed #map, body.armed #map * { cursor: crosshair; }
 /* ── the map's lenses, and the year in twelve maps (js/maplens.js) ──
    An amount is one hue, light to deep (DESIGN.md, colour): revenue in the Forecast table's own blue, so a figure of money reads
    the same on both pages; In use in the page's ink. Nothing is the lightest thing on its plate; the deepest step stops short of
-   the pure hue so a bed reads strong over the photo and is not candy. Grown for is three plain tones apart in lightness (slate, stone, a grey between), none of them a crop's or a state's
-   green, amber or red; a crop that earns nothing is a neutral grey, off the blue scale. */
+   the pure hue so a bed reads strong over the photo and is not candy. A crop that earns nothing is a neutral grey, off the blue scale. */
 :root {
   --lens-empty: #fbfcfb; --lens-deep: #0f2c4f; --rev-idle: #b9b8b2;
   --rev-0: #fbfcfb; --rev-1: color-mix(in srgb, var(--hv-seq) 26%, #fff); --rev-2: color-mix(in srgb, var(--hv-seq) 46%, #fff);
   --rev-3: color-mix(in srgb, var(--hv-seq) 68%, #fff); --rev-4: var(--hv-seq); --rev-5: color-mix(in srgb, var(--hv-seq) 55%, var(--lens-deep));
   --use-0: #fbfcfb; --use-1: #d5ddd8; --use-2: #a9b8af; --use-3: #7b8f84; --use-4: #4f6559; --use-5: #263a30;
-  --for-sale: #34424b; --for-personal: #d8cbae; --for-both: #8a959a;
 }
-.map-lens { position: absolute; top: 48px; right: 10px; display: flex; gap: var(--space-8); align-items: center; }
-.lens-label { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-2); text-shadow: 0 0 3px #fff, 0 0 6px #fff; white-space: nowrap; }
+/* the menu of the four ways the map is coloured (#139, build 1): one of the map's tools, as Photo and Labels are, with its chevron */
+.tool-btn.lens-btn { display: inline-flex; align-items: center; gap: var(--space-8); white-space: nowrap; }
+.tool-btn.lens-btn::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); flex: none; }
+.tool-btn.lens-btn[aria-expanded="true"] { border-color: var(--ink); }
+.tool-btn.lens-btn[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(225deg); }
+body[data-layout] #mapLensBtn { display: none; }
+/* its menu opens under it, its right edge on the button's */
+.menu-pop.lens-menu { position: fixed; right: auto; width: 300px; z-index: 60; }
+body.phone .menu-pop.lens-menu { right: auto; }
+.lens-menu button { position: relative; padding-right: var(--space-32); }
+.lens-menu button:focus-visible { background: var(--paper); outline-offset: -2px; }
+.lens-menu-name { font: 600 var(--type-15)/1.3 var(--body); color: var(--ink); }
+.lens-menu button[aria-checked="true"]::after { content: ""; position: absolute; right: 14px; top: 12px; width: 5px; height: 10px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(45deg); }
+/* the map's date typed, at the head of its calendar: a plain box, the calendar under it is the picker */
+.card-cal-typed { height: var(--control-in); padding: 0 var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); font: 500 var(--type-13) var(--body); color: var(--ink); justify-self: start; }
+.card-cal-typed::-webkit-calendar-picker-indicator { display: none; }
 .lens-seg { height: 32px; background: var(--raised); box-shadow: 0 1px 4px rgba(19, 36, 28, 0.12); }
 .lens-seg button { flex: none; padding-inline: var(--space-12); white-space: nowrap; }
-body[data-layout] .map-lens, body[data-layout] #mapYearBtn { display: none; }
+/* Year stands beside the map's date, and only with the Map */
+body[data-layout] #mapYearBtn, body:not([data-view="map"]) #mapYearBtn { display: none; }
 /* the ground takes the lens's colour; what stands in it is drawn unseen, so it is picked and dragged as before. A crop carried
    from the library or a planting in the air brings the crops back: the map behaves as on any day. Edit layout draws the ground as always */
 body:not(.armed):not([data-layout]) #map.lens-on:not(.dropping) .bed.lensed .bed-base { fill: var(--lens); }
@@ -336,7 +349,6 @@ body:not([data-layout]) #map.lens-on .bed.lensed.sel .bed-edge { stroke: var(--f
 .year-key > .lens-step { width: 18px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(19, 36, 28, 0.22); }
 .year-key > span { margin-right: var(--space-12); }
 .year-acts { flex: none; display: flex; align-items: center; gap: var(--space-8); margin-left: auto; }
-.year-acts .lens-label { text-shadow: none; }
 .year-grid { --year-cols: 4; --year-w: 240px; display: grid; grid-template-columns: repeat(var(--year-cols), var(--year-w)); gap: var(--space-16); justify-content: center; align-content: center; flex: 1; padding: var(--space-8) var(--space-24) var(--space-24); }
 .year-month { display: flex; flex-direction: column; gap: var(--space-4); padding: 0; border: 0; background: none; text-align: left; color: var(--ink); border-radius: var(--corner-12); }
 .year-frame { display: block; aspect-ratio: var(--year-aspect, 1.5); border-radius: var(--corner-12); overflow: hidden; background: var(--raised); box-shadow: var(--shadow-card); transition: transform var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
@@ -362,7 +374,7 @@ body:not([data-layout]) #map.lens-on .bed.lensed.sel .bed-edge { stroke: var(--f
 body[data-layout] .library > :not(#layoutSide), body[data-layout] #inspectorBody { display: none; }
 body[data-layout] #layoutSide { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 body[data-layout] #layoutPanel { display: block; }
-body[data-layout] #mapSeasonToggle, body[data-layout] .map-foot { display: none; }
+body[data-layout] .map-foot { display: none; }
 body[data-layout] #map { cursor: default; }
 body[data-layout] #map.panning, body[data-layout] #map.pan-ready, body[data-layout] #map.pan-ready * { cursor: grabbing; }
 body[data-layout] #map.on-photo #mapPhoto { filter: saturate(0.5) brightness(0.72); }
@@ -438,12 +450,14 @@ body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
 /* ── season ribbon ── */
 .season { background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-8) var(--space-12) var(--space-4); display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-16); align-items: center; }
 .season-date { display: flex; align-items: center; gap: var(--space-8); }
-.date-read { display: grid; min-width: 132px; }
+.date-read { display: grid; min-width: 132px; justify-items: start; text-align: left; padding: 0 var(--space-8); border: 1px solid transparent; border-radius: var(--corner-8); background: none; color: var(--ink); cursor: pointer; transition: border-color var(--speed-press) var(--ease), background var(--speed-press) var(--ease); }
+.date-read:hover { border-color: var(--line); background: var(--raised); }
+/* the date opens the planner's calendar: its chevron says it can be pressed */
+.date-read .date-big::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 var(--space-8) var(--space-8); vertical-align: middle; border-right: 1.5px solid var(--ink-2); border-bottom: 1.5px solid var(--ink-2); transform: rotate(45deg); }
 .date-big { font: 800 var(--type-32)/1 var(--display); font-stretch: 76%; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* the line under the date holds the room of its longest day ("Wednesday · week 52 · 2027", 26 letters of the mono face), so the
    column beside it, and the track under the pointer, keep their width while the date is dragged */
 .date-sub { font: 500 var(--type-11) var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; min-width: calc(26 * (1ch + 0.05em) + 2px); }
-#datePick { height: 32px; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); padding: 0 var(--space-4); }
 .season-track { position: relative; height: 56px; }
 #seasonChart { position: absolute; inset: 0 0 16px 0; width: 100%; height: calc(100% - 16px); }
 .season-area { fill: color-mix(in srgb, var(--ink) 11%, transparent); }
@@ -669,8 +683,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   .top { gap: var(--space-8); padding: var(--space-8) var(--space-8); }
   .save-state, .brand-name { display: none; }
   .season-date { flex-wrap: wrap; }
-  #datePick { display: none; }
   .map-key, .map-scale, .bar-title { display: none; }
+  #mapLensBtn { height: var(--control-phone); }
   .map-bar { padding-left: var(--space-4); }
   .map-tools { left: 10px; flex-wrap: wrap; justify-content: flex-end; }
   .toast { top: 54px; }
@@ -3097,7 +3111,7 @@ button.link:hover, .link:hover { color: var(--ink); }
 
 /* A box to type in or choose from. */
 #libSearch, #asSearch, .as-place select, .fd-row input[type="date"], .fld input, .fld select { height: var(--control); padding-block: 0; }
-#libSearch, #asSearch, .season-date input[type="date"] { font-size: var(--type-13); }
+#libSearch, #asSearch { font-size: var(--type-13); }
 .sd-bar input[type="search"], .sd-quick-form input:not([type="checkbox"]):not([type="radio"]), .sd-quick-form select, .ql-combo input, .ql-amount input { height: var(--control); padding-block: 0; }
 .field input, .field select, .repeat input, .tr-customer, .tr-add, .tr-date, .rows button { height: var(--control-in); }
 .field input, .field select, .repeat input { font-size: var(--type-13); }

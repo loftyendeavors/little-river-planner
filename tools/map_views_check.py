@@ -147,10 +147,10 @@ def run(page, width):
         shown = js("(document.querySelector('#bedLength b') || {}).textContent")
         check(tag + 'Map: the shortened bed’s panel shows its new length', shown == ('%g' % (a['l'] - 2)), [shown, a])
     js('LRFApp.select(null)')
-    page.click('#mapSeasonToggle'); page.wait_for_timeout(500)
-    season = js("({ on: document.getElementById('mapSeasonToggle').getAttribute('aria-pressed') === 'true', beds: document.querySelectorAll('#mapBeds > g').length })")
-    page.click('#mapSeasonToggle'); page.wait_for_timeout(300)
-    check(tag + 'Map: Whole season draws with the new ground in it', season['on'] and season['beds'] >= len(beds0) - 1 + len(new_beds) - 1, season)
+    js('LRFMap.wholeSeason(true)'); page.wait_for_timeout(500)   # Through the season, one of the key's four (#139)
+    season = js("({ on: LRFMap.wholeSeason() && document.querySelectorAll('#mapBeds .bed-fill.season').length > 0, beds: document.querySelectorAll('#mapBeds > g').length })")
+    js('LRFMap.wholeSeason(false)'); page.wait_for_timeout(300)
+    check(tag + 'Map: Through the season draws with the new ground in it', season['on'] and season['beds'] >= len(beds0) - 1 + len(new_beds) - 1, season)
 
     # ── the timeline ──
     js("LRFApp.setView('timeline')"); page.wait_for_timeout(700)

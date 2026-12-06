@@ -1,7 +1,8 @@
 """A date typed with the keyboard, in a real browser.
 A browser says `change` after every key that leaves a whole date in a date field. The map's date, a run's two dates on
 Successions and a waiting planting's date each drew their view again on `change`, so the field was taken away after the first
-key and the rest of the date went nowhere: 06/01/2027 came out as 01/14/2027. A typed date is now taken when its eighth
+key and the rest of the date went nowhere: 06/01/2027 came out as 01/14/2027. (From #139 the map's date opens the planner's calendar, with the
+date typed in a box at its head.) A typed date is now taken when its eighth
 digit is in, on Enter, on leaving the field, or when the pointer moves off the field (UI.dateTyped, js/ui.js); a date picked
 from the calendar is taken at once, as before. Where the view is drawn again the focus stays with the field.
 Every subject is found on the plan the page was given; the dates typed are days of the plan's own year.
@@ -52,6 +53,9 @@ with sync_playwright() as pw:
 
         # ── the map's date ──
         page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(300)
+        # the map's date opens the planner's calendar (#139), with the date typed in a box at its head
+        page.click('[data-hook="map-date"]'); page.wait_for_timeout(250)
+        check("a subject: the map's date typed, in a box at the head of its calendar", page.evaluate(AT, "#datePick") is not None, page.evaluate("!!document.querySelector('[data-hook=card-cal]')"))
         got = type_into("#datePick", keys(8, 17)); app = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")
         check("the map's date typed through with the keyboard is the date typed, taken when its last digit is in, and the field still holds the focus", got == {"value": iso(8, 17), "focused": True} and app == iso(8, 17), [got, app])
         # one part of it changed (the day, by an arrow key): nothing is taken while the grower is still in the field

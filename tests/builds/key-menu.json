@@ -1,0 +1,29 @@
+{
+  "build": "The look, stage 1, build 1 (#139): \"Colour by\" becomes one menu among the map's tools. After Labels and before \"?\" (the owner's word of Dec 5), styled as Photo and Labels, \"In the ground ▾\" opens a menu of four: In the ground (the default, once Crop), Through the season (once the Whole season button), Projected revenue and In use; the key's heading names the one in hand. One value kept in this browser (lrf.map.lens, with the new value season), so the season's bands and a lens can no longer both be on; a value this build does not know, \"for\" among them, is In the ground. Grown for leaves the lenses (its look, key, help, the year's month figure and its colours); the Grown for setting stays where it is set, and Projected revenue still draws ground for personal use with its dashed edge. The Colour by row and the Whole season button leave the map: its top right is one row of eight (Edit layout, +, −, Fit farm, Photo, Labels, the menu, ?). Year moves beside the map's date, shown with the Map only. The map's date opens the planner's own calendar in place of the browser's date box, with the date still typed in a box at its head (UI.dateTyped, as before). Look and controls only: nothing in the plan changes, and no figure moves.",
+  "changes": {
+    "did": "How the map is coloured is one menu after Labels: “In the ground ▾” for In the ground, Through the season, Projected revenue or In use. Colour by and Whole season are gone; Year sits beside the date, which opens the calendar.",
+    "steps": [
+      "On the Map, press “In the ground ▾” after Labels at the top right, and choose Projected revenue: the beds take the blue scale, and the button and the key under the map say Projected revenue.",
+      "Choose Through the season from the same menu: every bed shows its crops in bands. Reload the page: the map opens the way you left it.",
+      "Press the date under the map: the planner's calendar opens over it, with a box at its head to type a date. Year stands beside the date."
+    ]
+  },
+  "words": [],
+  "code": [
+    "card.js",
+    "map.js",
+    "mapedit.js",
+    "maplens.js",
+    "season.js"
+  ],
+  "added": [],
+  "removed": [],
+  "page": [
+    "css/app.css",
+    "index.html"
+  ],
+  "screens": [
+    "map",
+    "timeline"
+  ]
+}
