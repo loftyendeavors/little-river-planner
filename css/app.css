@@ -809,8 +809,7 @@ table.sd td { height: 42px; padding: 2px var(--space-8); }
 @media (hover: none) { .sd-crop .sd-crop-act { opacity: 1; } }
 .sd-crop.closed td { border-bottom-color: var(--line); }
 .sd-var td:first-child, .sd-need td:first-child { padding-left: var(--space-8); }
-table.sd { table-layout: fixed; min-width: 720px; width: 100%; }
-table.sd th:first-child { width: 220px; }
+table.sd { table-layout: fixed; min-width: 780px; width: 100%; }
 table.sd th.sd-sup { width: 104px; }
 table.sd th.w-s { width: 64px; }
 table.sd th.w-m { width: 88px; }
@@ -2973,10 +2972,8 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .view-assume .as-mode button { flex: 0 1 auto; white-space: nowrap; padding-inline: var(--space-12); }
 .view-assume[data-way="card"] .as-wrap > .as-mode { flex: 0 1 auto; width: auto; margin: 0; }
 .as-table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.view-assume table.as { min-width: 1060px; width: 100%; }
-.view-assume .as th:first-child { width: 180px; }
-.view-assume .as.ah { min-width: 1120px; width: 100%; }
-.view-assume .as.ah th:first-child { width: 176px; }
+.view-assume table.as { min-width: 1180px; width: 100%; }
+.view-assume .as.ah { min-width: 1280px; width: 100%; }
 .sn-card { gap: var(--space-12); }
 .view-assume .sn-figs { margin: var(--space-8) 0 0; }
 .sn-comes { font-size: var(--type-13); color: var(--ink-2); line-height: 1.5; }
