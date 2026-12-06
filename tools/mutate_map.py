@@ -3,6 +3,7 @@
 usage: python3 -I mutate_map.py <app-dir> <scratch-dir> <tests-dir> [node | page | list] [words...]
   node: faults in js/mapgeo.js, caught by mapgeo_test.cjs (seconds each)
   page: faults in map.js, mapedit.js, rails.js, app.js, panels.js and the style sheet, caught by map_check.py (about a minute each).
+  ground: faults in a garden's own ground (#180), in map.js and mapedit.js, caught by ground_check.py (about half a minute each).
   list: how many faults there are of each kind, and nothing else.
   FROM=0 TO=5 runs a part of them.
 A fault that no named line catches is a hole in the checks, and is reported as MISSED.
@@ -64,6 +65,16 @@ NODE = [
     ('crops are seated by name', "const order = [...items].sort((a, b) => a.from - b.from || String(a.id).localeCompare(String(b.id)))", "const order = [...items].sort((a, b) => String(a.id).localeCompare(String(b.id)))", 'not by its name'),
     ('a crop with no run long enough gets nothing', "else for (let i = 0; i < size && mine.length < want; i++) if (!taken[i]) mine.push(i);", "", 'free containers there are'),
     ('the photo’s scale is upside down', 'return px > 0 && feet > 0 ? feet / px : null;', 'return px > 0 && feet > 0 ? px / feet : null;', 'two points'),
+    # a garden's own ground (#180)
+    ('pots are counted with a gap past the last one', 'Math.floor((room + gap) / (pot + gap) + 1e-9)', 'Math.floor(room / (pot + gap) + 1e-9)', 'past the last pot'),
+    ('pots are counted with no gap between them', "const gap = gapFt > 0 ? gapFt : 0,", "const gap = 0,", '160 pots'),
+    ('a ground narrower than a pot holds one', "(room > 0 && pot > 0 ? Math.max(0, Math.floor(", "(pot > 0 ? Math.max(1, Math.floor(", 'holds none'),
+    ('the ground grows from its middle', "if (su) { w = r2(feet(su[1], ground.W / 2, lu)); shape = stretch(shape, 'u' + su[1], w * k - shape.W); }", "if (su) { w = r2(feet(su[1], ground.W / 2, lu)); shape = { ...shape, W: w * k }; }", 'side not dragged stays'),
+    ('the ground is not brought to half feet', "Math.max(least, Math.round(((side === '1' ? pos : -pos) + half) / k / step) * step)", "Math.max(least, ((side === '1' ? pos : -pos) + half) / k)", 'in half feet'),
+    ('a corner sets the width only', "if (sv) { l = r2(", "if (false) { l = r2(", 'a corner sets both'),
+    ('the ground turns inside out', "Math.max(least, Math.round(", "(0, Math.round(", 'inside out'),
+    ('a ground holds what sticks out of it when turned', "const b = box(s, outer.rot || 0); return", "const b = box(s, s.rot || 0); return", 'not one that sticks out'),
+    ('a ground has no slack at its edge', "return b.u0 >= o.u0 - slack && b.u1 <= o.u1 + slack", "return b.u0 >= o.u0 && b.u1 <= o.u1", 'hair of slack'),
 ]
 
 # (name, file, find, replace, words of the check that must fail)
@@ -113,6 +124,29 @@ PAGE = [
     ('another view leaves the mode on', 'js/mapedit.js', "App.on('view', () => { if (S.on && App.state.view !== 'map') close(); });", "", 'another view ends the editing'),
 ]
 
+# a garden's own ground (#180), caught by ground_check.py: (name, file, find, replace, words of the check that must fail)
+GROUND = [
+    ('a whole garden has no grips', 'js/mapedit.js', "if (gbox && !S.nudge && (!busy || d.kind === 'ground' || d.kind === 'fit')) {", "if (false) {", 'eight grips'),
+    ('a garden of one group is not stretched', 'js/mapedit.js', "const sized = whole && !(list.length === 1 && firstBed && kindOf(firstBed) === 'bed');", "const sized = whole && list.length > 1;", 'eight grips'),
+    ('a dragged side saves the box it started from', 'js/mapedit.js', "setGround(d.garden, d.shape, `Set ${d.garden.name}’s ground to", "setGround(d.garden, d.box, `Set ${d.garden.name}’s ground to", 'side dragged out sets'),
+    ('a dragged side moves in tenths', 'js/mapedit.js', "const d = S.drag, step = e.altKey ? 0.1 : 0.5;", "const d = S.drag, step = 0.1;", 'side dragged out sets'),
+    ('the card by the pointer leaves out the area', 'js/mapedit.js', "h('small', `${num(d.shape.w * d.shape.l)} sq ft · ", "h('small', `", 'W × L ft and the area'),
+    ('the plate ignores the ground', 'js/map.js', "if (ground) plates.append(", "if (false) plates.append(", 'plate is drawn to its ground'),
+    ('the ground is saved in map pixels', 'js/mapedit.js', "w: round2(shape.W / k), l: round2(shape.L / k) });", "w: round2(shape.W), l: round2(shape.L) });", 'side dragged out sets'),
+    ('setting the ground sets the beds’ width too', 'js/mapedit.js', "if (JSON.stringify(next) === JSON.stringify(garden) || !change(label, new Map(), [", "if (JSON.stringify(next) === JSON.stringify(garden) || !change(label, new Map(inGarden(garden.id).map(b => [b.id, { w: (+b.w || 0) + 1 }])), [", 'changes no bed'),
+    ('a typed size keeps the near side, not the middle', 'js/mapedit.js', "const box = groundBox(garden), shape = { ...box, [field === 'w' ? 'W' : 'L']: value * groundK(garden) };", "const box = groundBox(garden), shape = Geo.stretch(box, field === 'w' ? 'u1' : 'v1', value * groundK(garden) - (field === 'w' ? box.W : box.L));", 'about its middle'),
+    ('a ground smaller than its spaces is taken', 'js/mapedit.js', "if (small && !Geo.holds(shape, shapes(ownIds), slack)) return { small: true };", "", 'too small to hold'),
+    ('a ground may cover another garden’s space', 'js/mapedit.js', "    return hit.length ? { on: hit[0].id } : null;\n  }\n  const groundText", "    return null;\n  }\n  const groundText", 'would cover another'),
+    ('the pots are offered before there is a ground', 'js/mapedit.js', "fit = set && groups.length === 1 ? potsOf(garden, groups[0]) : null;", "fit = groups.length === 1 ? Geo.potsFit(w, l, ...eng().ctDims(eng().ctOf(groups[0])), 0) : null;", 'no count of pots'),
+    ('the pots are set by themselves', 'js/mapedit.js', "    if (fit) {\n      sec.append(", "    if (fit && fit.count && groups[0].count !== fit.count) setTimeout(() => fillGround(garden, groups[0]));\n    if (fit) {\n      sec.append(", 'without setting it'),
+    ('the pots button leaves the columns', 'js/mapedit.js', "count: fit.count, potLayout: { ...(bed.potLayout || {}), columns: fit.columns } }]]))) refresh();", "count: fit.count }]]))) refresh();", 'sets the count and the containers side by side'),
+    ('the pots button leaves the group where it was', 'js/mapedit.js', "new Map([[bed.id, { x: g.x, y: g.y, rot: g.rot, count: fit.count,", "new Map([[bed.id, { count: fit.count,", 'centres the group'),
+    ('Shift on a corner stretches the ground', 'js/mapedit.js', "if (e.shiftKey && side.length === 4) {", "if (false) {", 'Shift on a corner'),
+    ('a nudged garden leaves its ground', 'js/mapedit.js', "if (!change(`Nudge ${describe(n.ids)}`, new Map([...n.after].map(([id, x]) => [id, { x: x.x, y: x.y, rot: x.rot }])), c ? [c.op] : [])) refresh();", "if (!change(`Nudge ${describe(n.ids)}`, new Map([...n.after].map(([id, x]) => [id, { x: x.x, y: x.y, rot: x.rot }])))) refresh();", 'nudged carries its ground'),
+    ('a copied garden’s ground stays on the original', 'js/mapedit.js', "        g.ground = c.op.after.ground;\n", "", 'copy of a whole garden'),
+    ('“Draw round its spaces” keeps the ground', 'js/mapedit.js', "    } else delete next.ground;\n", "    }\n", 'Draw round its spaces'),
+]
+
 
 def unfaulted(names, ran):
     """What the check does with no fault in it, which is looked at first. A line that fails then can catch nothing, and a check that gives no result can catch nothing at all."""
@@ -143,9 +177,9 @@ def run_node():
     print(json.dumps({'mode': mode, 'faults': len(faults), 'caught': len(caught), 'missed': missed, 'broken': broken}))
 
 
-def run_page():
-    lo, hi = int(os.environ.get('FROM', 0)), int(os.environ.get('TO', len(PAGE)))
-    faults = [f for f in PAGE[lo:hi] if not words or any(w in f[0].lower() for w in words)]
+def run_page(table=PAGE, check='map_check.py'):
+    lo, hi = int(os.environ.get('FROM', 0)), int(os.environ.get('TO', len(table)))
+    faults = [f for f in table[lo:hi] if not words or any(w in f[0].lower() for w in words)]
     caught, missed, broken = [], [], []
     for name, file, find, repl, want in ([(None, '', '', '', '')] if faults else []) + faults:
         work = os.path.join(scratch, 'mut-page'); shutil.rmtree(work, ignore_errors=True)
@@ -156,7 +190,7 @@ def run_page():
             if src.count(find) != 1:
                 print('BROKEN ', name, '| the text to change is there', src.count(find), 'times', flush=True); broken.append(name); continue
             open(path, 'w', encoding='utf-8').write(src.replace(find, repl))
-        out = alone([sys.executable, '-I', os.path.join(tests, 'map_check.py'), work, os.path.join(scratch, 'mut-shots')], 900)[0]
+        out = alone([sys.executable, '-I', os.path.join(tests, check), work, os.path.join(scratch, 'mut-shots')], 900)[0]
         try:
             failed = json.loads(out[out.rfind('{"passed"'):])['failed']
         except Exception:
@@ -168,5 +202,7 @@ def run_page():
     print(json.dumps({'mode': mode, 'faults': len(faults), 'caught': len(caught), 'missed': missed, 'broken': broken}))
 
 
-if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE)}))
-else: run_node() if mode == 'node' else run_page()
+if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE), 'ground': len(GROUND)}))
+elif mode == 'node': run_node()
+elif mode == 'ground': run_page(GROUND, 'ground_check.py')
+else: run_page()

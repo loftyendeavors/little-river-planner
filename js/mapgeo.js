@@ -247,6 +247,37 @@
     return { ...shape, x: shape.x + x, y: shape.y + y, W: along ? shape.W : grown, L: along ? grown : shape.L };
   }
 
+  // ── a garden's own ground ──
+  /**
+   * A garden's ground stretched by one of its eight grips: a side ('u0' | 'u1' | 'v0' | 'v1') or a corner ('u0v0', 'u1v1' …),
+   * u running across the ground and v along it. ground: { x, y, rot, W, L } in map pixels. at: the pointer, a map point.
+   * k: map pixels to a real foot. step: the feet a size moves in. least: the smallest size, in feet. The sides not dragged stay
+   * where they are. Returns the new shape with its real size, { x, y, rot, W, L, w, l }, w and l in feet.
+   */
+  function pullGround(ground, grip, at, k, step = 0.5, least = step) {
+    const [lu, lv] = into(ground.rot || 0, at[0] - ground.x, at[1] - ground.y), su = /u([01])/.exec(grip), sv = /v([01])/.exec(grip);
+    const feet = (side, half, pos) => Math.max(least, Math.round(((side === '1' ? pos : -pos) + half) / k / step) * step);
+    const r2 = n => Math.round(n * 100) / 100;
+    let shape = { ...ground }, w = ground.W / k, l = ground.L / k;
+    if (su) { w = r2(feet(su[1], ground.W / 2, lu)); shape = stretch(shape, 'u' + su[1], w * k - shape.W); }
+    if (sv) { l = r2(feet(sv[1], ground.L / 2, lv)); shape = stretch(shape, 'v' + sv[1], l * k - shape.L); }
+    return { ...shape, w, l };
+  }
+  /** Does `outer` hold every one of `shapes` (towers as circles), within `slack` map pixels? */
+  function holds(outer, shapes, slack = 0) {
+    const o = box(outer, outer.rot || 0);
+    return shapes.every(s => { const b = box(s, outer.rot || 0); return b.u0 >= o.u0 - slack && b.u1 <= o.u1 + slack && b.v0 >= o.v0 - slack && b.v1 <= o.v1 + slack; });
+  }
+  /**
+   * How many pots or crates a rectangle of ground holds, set out in a grid square to it: so many across its width, so many
+   * down its length, each pot potW × potL feet with gapFt between neighbours. All in feet.
+   */
+  function potsFit(groundW, groundL, potW, potL, gapFt = 0) {
+    const gap = gapFt > 0 ? gapFt : 0, across = (room, pot) => (room > 0 && pot > 0 ? Math.max(0, Math.floor((room + gap) / (pot + gap) + 1e-9)) : 0);
+    const columns = across(groundW, potW), rows = across(groundL, potL);
+    return { columns, rows, count: columns * rows };
+  }
+
   // ── new ground ──
   /**
    * Fill a block of ground with beds. block: { x, y, rot, W, L } in map pixels. bedFt and pathFt in feet; pxPerFt turns
@@ -333,5 +364,5 @@
     return px > 0 && feet > 0 ? feet / px : null;
   }
 
-  return { rad, turn, offAxis, upright, into, outOf, corners, half, box, boxAll, frameOf, overlaps, newOverlaps, pathsOf, snap, snapTurn, align, spread, arrange, turnAbout, scaleAbout, stretch, fillBlock, nextInRow, nextNames, reading, seats, scaleFrom };
+  return { rad, turn, offAxis, upright, into, outOf, corners, half, box, boxAll, frameOf, overlaps, newOverlaps, pathsOf, snap, snapTurn, align, spread, arrange, turnAbout, scaleAbout, stretch, pullGround, holds, potsFit, fillBlock, nextInRow, nextNames, reading, seats, scaleFrom };
 });
