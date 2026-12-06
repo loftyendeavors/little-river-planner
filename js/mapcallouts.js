@@ -105,14 +105,14 @@
   const widthOf = it => row(it, 0, 0).w;
 
   // ── painting ──
-  let pointer = null, raf = 0, focus = null;
+  let pointer = null, raf = 0, focus = null, GARDENS = new Map();
   function paint() {
     raf = 0;
     const M = map.getBoundingClientRect(), H = host.getBoundingClientRect();
     ov.style.left = (M.left - H.left) + 'px'; ov.style.top = (M.top - H.top) + 'px'; ov.setAttribute('width', M.width); ov.setAttribute('height', M.height);
     const labelsOn = ($('mapLabelToggle') || {}).getAttribute ? $('mapLabelToggle').getAttribute('aria-pressed') !== 'false' : true;
     if (!labelsOn || document.body.dataset.layout || App.state.view !== 'map') { ov.innerHTML = ''; return; }
-    const { gardens, beds } = read(), W = M.width, Hh = M.height, kept = [];
+    const { gardens, beds } = read(); GARDENS = gardens; const W = M.width, Hh = M.height, kept = [];
     let s = '';
     const bedBoxes = beds.map(b => b.box);
     // where the pointer is, and what it is over
@@ -168,7 +168,9 @@
     const n0 = Math.min(ups.length, MAX), colX = right ? b.r + 14 + n0 * RS + 10 : b.l - 14 - n0 * RS - 10;
     if (n0) {
       // each line rises from its beds to a rail, runs out past the garden, and turns down to its row: nested, so none cross
-      const above = b.t - n0 * RS - 16 > 0 || b.b + n0 * RS + 16 > Hh;
+      // the rails go where nothing else stands: above the garden unless another garden or the edge is there
+      const room = (y0, y1) => y0 > 0 && y1 < Hh && ![...GARDENS.values()].some(o => o !== G && o.box.r > b.l && o.box.l < b.r && o.box.b > y0 && o.box.t < y1);
+      const upOK = room(b.t - n0 * RS - 16, b.t - 1), downOK = room(b.b + 1, b.b + n0 * RS + 16), above = upOK || !downOK;
       const ord = ups.slice(0, n0).map(it => ({ it, ends: it.beds.map(x => [x.box.cx, above ? x.box.t : x.box.b]) })).map(o => ({ ...o, x: o.ends.reduce((a, p) => a + p[0], 0) / o.ends.length })).sort((p, q) => right ? q.x - p.x : p.x - q.x);
       const edge = above ? b.t : b.b, dir = above ? -1 : 1, y0 = edge + dir * (8 + (n0 - 1) * RS);
       ord.forEach((o, k) => {
