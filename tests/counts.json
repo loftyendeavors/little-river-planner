@@ -11,7 +11,7 @@
 
   "bought in, compact": 42,
 
-  "drip tape and lines": 54,
+  "drip tape and lines": 71,
 
   "early and young, backup": 56,
 
@@ -37,9 +37,9 @@
 
   "look-a, compact": 15,
 
-  "map geometry": 81,
+  "map geometry": 93,
 
-  "merge": 158,
+  "merge": 159,
 
   "page reader": 29,
 
@@ -157,7 +157,7 @@
 
   "step2a": 50,
 
-  "tape": 42,
+  "tape": 50,
 
   "trays": 31,
 
@@ -238,13 +238,15 @@
 
   "controls": 35,
 
+  "ground": 58,
+
   "map": 348,
 
   "map-lenses": 164,
 
   "map-views": 62,
 
-  "mapgeo": 81,
+  "mapgeo": 93,
 
   "polish": 54,
 
