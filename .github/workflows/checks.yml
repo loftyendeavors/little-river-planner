@@ -83,10 +83,45 @@ jobs:
           esac
           echo "$EVENT on $REF: $mode ($parts)"
           { echo "mode=$mode"; echo "parts=$parts"; echo "note=$note"; } >> "$GITHUB_OUTPUT"
-  part:
-    name: ${{ matrix.part || 'parts' }}
+  # What this run's commit changes, against where it left main (on main, the commit before the push). When it changes only notes
+  # about the planner (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/ or .github/; not
+  # DESIGN.md, which tools/scale.mjs reads), nothing the app runs or the site serves as the planner has changed: the parts and
+  # lint are skipped and the last job says so. Any other file, a file renamed or moved (both its names are counted), an empty
+  # change or a base that cannot be found runs everything. It reads git only and runs nothing of the branch; it does not run when
+  # the plan says a pull request's own run will. tests/take_main_job_test.cjs holds the pattern to a list of paths.
+  scope:
+    name: scope
     needs: plan
     if: ${{ needs.plan.outputs.mode != 'none' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Only notes about the planner changed?
+        id: scope
+        shell: bash
+        env:
+          BEFORE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          base="$BEFORE"
+          if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" > /dev/null; then base=$(git merge-base HEAD origin/main 2> /dev/null || true); fi
+          docs=false
+          if [ -n "$base" ] && [ "$(git rev-parse "$base")" != "$(git rev-parse HEAD)" ]; then
+            files=$(git diff --no-renames --name-only "$base" HEAD)
+            printf '%s\n' "$files"
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github)/([^/]+/)*[^/]+\.md$' | grep -q .; then docs=true; fi
+          fi
+          echo "docs_only=$docs" | tee -a "$GITHUB_OUTPUT"
+  part:
+    name: ${{ matrix.part || 'parts' }}
+    needs: [plan, scope]
+    if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -148,8 +183,8 @@ jobs:
   # tools/eslint.config.mjs. The versions are said outright, as the browser's driver is above.
   lint:
     name: lint
-    needs: plan
-    if: ${{ needs.plan.outputs.mode != 'none' }}
+    needs: [plan, scope]
+    if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -166,15 +201,20 @@ jobs:
   all:
     name: ${{ needs.plan.outputs.mode == 'full' && 'All checks' || 'Fast checks' }}
     if: always()
-    needs: [plan, part, lint]
+    needs: [plan, scope, part, lint]
     runs-on: ubuntu-24.04
     steps:
       - name: Every part passed
         env:
           MODE: ${{ needs.plan.outputs.mode }}
           NOTE: ${{ needs.plan.outputs.note }}
+          SCOPE: ${{ needs.scope.result }}
+          DOCS: ${{ needs.scope.outputs.docs_only }}
+          PART: ${{ needs.part.result }}
+          LINT: ${{ needs.lint.result }}
         run: |
           if [ "$MODE" = none ]; then echo "this branch has an open pull request: the run of the pull request says every check, if the pull request has no conflict with main (GitHub starts none while it has)"; exit 0; fi
+          if [ "$SCOPE" = success ] && [ "$DOCS" = true ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "Only notes about the planner changed: nothing the app runs was checked"; exit 0; fi
           if [ -n "$NOTE" ]; then echo "$NOTE"; fi
           test "${{ needs.part.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
       # bookkeeping, after the verdict and unable to change it: what every check ran, as tests/counts.json would hold it
@@ -225,6 +265,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OUTCOME: ${{ needs.all.result }}
         run: |
-          if [ "$OUTCOME" = success ]; then state=success; said="Every part and lint passed"; else state=failure; said="A part or lint did not pass ($OUTCOME)"; fi
+          if [ "$OUTCOME" = success ]; then state=success; said="Every part and lint passed, or only notes about the planner changed"; else state=failure; said="A part or lint did not pass ($OUTCOME)"; fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context="All checks" \
             -f description="$said, in a run started by hand or by Take main in" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
