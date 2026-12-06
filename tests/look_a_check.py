@@ -76,12 +76,12 @@ with sync_playwright() as pw:
     fills = js("""const date = S.date, out = { grow: 0, pick: 0, bad: [], rows: 0, badRows: [], groups: new Set() };
       for (const bed of drawn()) { const g = document.querySelector('#mapBeds [data-bed="' + bed.id + '"]'), by = new Map(eng.bedStatus(bed, date).crops.map(r => [String(r.planting.id), r])), here = new Set();
         for (const el of q('.bed-fill[data-planting]', g)) { const r = by.get(el.dataset.planting); if (!r) { out.bad.push([bed.id, 'no such planting on this date']); continue; }
-          const ripe = r.first <= date && date <= r.last, colour = r.c.color || eng.colorGroup(r.c).color, want = ripe ? deeper(colour, PICK) : colour, got = (el.getAttribute('fill') || '').toLowerCase(); here.add(got); out.groups.add(eng.colorGroup(r.c).id);
+          const ripe = r.first <= date && date <= r.last, colour = eng.cropColor(r.c), want = ripe ? deeper(colour, PICK) : colour, got = (el.getAttribute('fill') || '').toLowerCase(); here.add(got); out.groups.add(eng.colorGroup(r.c).id);
           if (got !== want || el.classList.contains('pick') !== ripe || el.classList.contains('grow') === ripe) out.bad.push([r.c.name, ripe ? 'picked' : 'growing', want, got]); else out[ripe ? 'pick' : 'grow']++; }
         for (const el of q('.bed-rows', g)) { out.rows++; const got = (el.getAttribute('stroke') || '').toLowerCase(); if (![...here].some(f => deeper(f, ROWS) === got && got !== f)) out.badRows.push([bed.id, got, [...here]]); } }
       out.groups = out.groups.size; out.bad = out.bad.slice(0, 5); out.badRows = out.badRows.slice(0, 5); return out;""") or {}
     check("on the planning date there are beds growing and beds being picked, in six groups or more: the lines below have their subjects", fills.get("grow", 0) >= 10 and fills.get("pick", 0) >= 10 and fills.get("groups", 0) >= 6 and fills.get("rows", 0) >= 10, fills)
-    check("a bed still growing is its group’s colour in full; a bed being picked is that colour 30% deeper", fills.get("grow", 0) >= 10 and fills.get("pick", 0) >= 10 and not fills.get("bad"), fills)
+    check("a bed still growing is its crop’s colour (a shade of its group’s) in full; a bed being picked is that colour 30% deeper", fills.get("grow", 0) >= 10 and fills.get("pick", 0) >= 10 and not fills.get("bad"), fills)
     check("the row lines of a bed are a deeper shade of the bed itself, so they show on any colour", fills.get("rows", 0) >= 10 and not fills.get("badRows"), fills)
 
     # ── the legend: the key to the colours ──
@@ -127,9 +127,9 @@ with sync_playwright() as pw:
     check("with nothing shown alone no bed steps back and no crop is listed in the line", js("return { dim: dim(), on: q('#mapLegend .legend-chip.on').length, crops: q('#mapLegend .legend-chip.crop').length };") == {"dim": 0, "on": 0, "crops": 0})
 
     # ── the whole season: the same colours ──
-    season = js("""$('mapSeasonToggle').click(); const bands = q('#mapBeds .bed-fill.season[data-crop]'), bad = bands.filter(el => { const c = eng.crop(el.dataset.crop); return (el.getAttribute('fill') || '').toLowerCase() !== (c.color || eng.colorGroup(c).color); }).length;
+    season = js("""$('mapSeasonToggle').click(); const bands = q('#mapBeds .bed-fill.season[data-crop]'), bad = bands.filter(el => { const c = eng.crop(el.dataset.crop); return (el.getAttribute('fill') || '').toLowerCase() !== eng.cropColor(c); }).length;
       const out = { on: $('mapSeasonToggle').getAttribute('aria-pressed'), bands: bands.length, bad, groups: Object.keys(chips()).length }; $('mapSeasonToggle').click(); out.off = $('mapSeasonToggle').getAttribute('aria-pressed'); return out;""") or {}
-    check("in the whole-season picture every band is its group’s colour in full", season.get("on") == "true" and season.get("bands", 0) >= 100 and season.get("bad") == 0 and season.get("groups", 0) >= 8 and season.get("off") == "false", season)
+    check("in the whole-season picture every band is its crop’s colour in full", season.get("on") == "true" and season.get("bands", 0) >= 100 and season.get("bad") == 0 and season.get("groups", 0) >= 8 and season.get("off") == "false", season)
     wait(300)
 
     # ── what is selected is seen on any colour ──
@@ -142,10 +142,10 @@ with sync_playwright() as pw:
     js("A.setView('timeline');"); wait(900)
     bar = js("""const b = document.querySelector('#tlBody .tl-bar.sel'); if (!b) return null; const s = getComputedStyle(b).boxShadow; return { shadow: s, white: s.indexOf('rgb(255, 255, 255)'), flag: s.indexOf('rgb(' + px(token('--flag')).slice(0, 3).join(', ') + ')') };""")
     check("on the Timeline the selected bar has a white line between it and its orange outline", bar is not None and 0 <= bar["white"] < bar["flag"], bar)
-    bars = js("""const all = q('#tlBody .tl-bar[data-planting]'), bad = [], seen = new Set(); for (const b of all) { const p = eng.planting(b.dataset.planting), r = p && eng.calc(p), want = r && (r.c.color || eng.colorGroup(r.c).color), got = b.style.getPropertyValue('--crop').trim().toLowerCase(); if (!want || got !== want) bad.push([b.dataset.planting, want, got]); else seen.add(got); }
+    bars = js("""const all = q('#tlBody .tl-bar[data-planting]'), bad = [], seen = new Set(); for (const b of all) { const p = eng.planting(b.dataset.planting), r = p && eng.calc(p), want = r && eng.cropColor(r.c), got = b.style.getPropertyValue('--crop').trim().toLowerCase(); if (!want || got !== want) bad.push([b.dataset.planting, want, got]); else seen.add(got); }
       const grow = document.querySelector('#tlBody .tl-bar[data-planting] .ph-grow'), pick = document.querySelector('#tlBody .tl-bar[data-planting] .ph-pick');
       return { bars: all.length, bad: bad.slice(0, 4), colours: seen.size, growLighter: grow && pick ? lum(px(getComputedStyle(grow).backgroundColor, '#fff')) > lum(px(getComputedStyle(grow.parentElement.querySelector('.ph-pick') || pick).backgroundColor, '#fff')) : null };""") or {}
-    check("every bar on the Timeline takes its group’s colour: its growing part a lighter tint, its harvest the colour in full", bars.get("bars", 0) >= 50 and not bars.get("bad") and bars.get("colours", 0) >= 6 and bars.get("growLighter") is True, bars)
+    check("every bar on the Timeline takes its crop’s colour: its growing part a lighter tint, its harvest the colour in full", bars.get("bars", 0) >= 50 and not bars.get("bad") and bars.get("colours", 0) >= 6 and bars.get("growLighter") is True, bars)
     page.screenshot(path=str(shots / f"look-timeline-{WIDTH}.png"))
     js("A.select(null); A.setView('map');"); wait(600)
 
