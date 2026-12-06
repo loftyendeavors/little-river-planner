@@ -136,10 +136,41 @@
       const kind = F ? F.groupOf(c, recordUnit(c), (plan.lrfNext || {}).groups) : c.micro ? 'micro' : 'produce';
       return by(kind === 'micro' ? 'micro' : kind === 'flower' ? 'flowers' : (look.byFamily || {})[c.family] || 'other');
     }
+    // Each crop in a group wears its own shade of the group's colour (the owner's word of Dec 6, 2026), so that two crops of one
+    // group side by side on the map can be told apart. The crops of a group, by name, are spread evenly across a band of hue
+    // either side of the group's, and step through three lightnesses, so neighbours by name differ in both. A crop's shade
+    // depends only on the crops the library and the plan define, not on what is planted (the reviewer of #195).
+    let shadeOrder = null;
+    function shadeOf(c, g) {
+      if (!shadeOrder) {
+        shadeOrder = new Map();
+        for (const x of [...cropList].filter(x => !x.color).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))) {
+          const id = colorGroup(x).id;
+          (shadeOrder.get(id) || shadeOrder.set(id, []).get(id)).push(x.id);
+        }
+      }
+      const list = shadeOrder.get(g.id) || [], i = list.indexOf(c.id), n = list.length;
+      if (i <= 0 || n < 2) return [0, 0];
+      return [-22 + 44 * i / (n - 1), [0.06, 0.15, -0.12][i % 3]];
+    }
+    function shade(hex, dh, dl) {
+      const n = parseInt(String(hex).slice(1), 16), r = (n >> 16) / 255, gg = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+      const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, d = mx - mn;
+      let h = 0, sat = 0;
+      if (d) {
+        sat = d / (1 - Math.abs(2 * l - 1));
+        h = mx === r ? ((gg - b) / d) % 6 : mx === gg ? (b - r) / d + 2 : (r - gg) / d + 4;
+        h *= 60;
+      }
+      const H = (((h + dh) % 360) + 360) % 360, L = clamp(l + dl, 0.2, 0.82), C = (1 - Math.abs(2 * L - 1)) * sat, X = C * (1 - Math.abs(((H / 60) % 2) - 1)), m = L - C / 2;
+      const [a, bb, cc] = H < 60 ? [C, X, 0] : H < 120 ? [X, C, 0] : H < 180 ? [0, C, X] : H < 240 ? [0, X, C] : H < 300 ? [X, 0, C] : [C, 0, X];
+      return '#' + [a, bb, cc].map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+    }
     function cropColor(c) {
       if (!c) return '#9a9d94';
       if (c.color) return c.color;
-      return colorGroup(c).color;
+      const g = colorGroup(c), [dh, dl] = shadeOf(c, g);
+      return dh || dl ? shade(g.color, dh, dl) : g.color;
     }
 
     // ── growing spaces: soil beds, towers, living-tray benches, containers ──

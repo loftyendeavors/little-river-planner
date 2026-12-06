@@ -1,0 +1,17 @@
+{
+  "build": "The map's words (#184). Garden names stand level above their gardens, one size, never on a bed. A crop's name shows inside a bed, or across a run of neighbouring beds, only where it fits whole and level. Pointing at a garden lists it beside the garden: swatch, bed numbers, crop and variety, one line to a run of the same planting, containers once per crop, on fine lines routed so that none cross; the bed under the pointer lights its line, and the list stands in for the hover hint. From far out, pointing lists what lies in a small circle round the pointer. Each crop now wears its own shade of its group's colour, so crops of one group can be told apart. Nothing in a plan changes.",
+  "changes": {
+    "did": "The map's names no longer crowd the beds: point at a garden to see its beds listed beside it, and each crop has its own shade.",
+    "steps": [
+      "On the Map, point at a garden: its beds are listed beside it with bed numbers, crop and variety, joined to the beds by fine lines.",
+      "Point at one bed in that garden: its line in the list lights up.",
+      "Zoom right out and point at a crowded spot: what lies under the pointer is listed either side of a small circle."
+    ]
+  },
+  "words": [],
+  "code": ["mapcallouts.js", "engine.js"],
+  "added": ["mapcallouts.js"],
+  "removed": [],
+  "page": ["css/app.css", "index.html"],
+  "screens": ["map", "tasks", "seeds", "timeline", "forecast", "nursery-live-trays", "assumptions-days", "assumptions-yield"]
+}
