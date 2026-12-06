@@ -60,6 +60,12 @@ Start implementation in a checkout with authenticated Git push access. Verify th
 
 Push the scoped commit to its feature branch as soon as it is ready to share and before handing it to another chat or agent. Confirm the commit is reachable on GitHub and include the branch or pull request link and full SHA in the handoff. Keep private farm previews and data outside the repository.
 
+## Drafts and merging
+
+- **Open a pull request as a draft while it is being built**, and mark it ready for review when its build is done and pushed. Only ready pull requests take `main` in by themselves when `main` moves (`.github/workflows/take-main.yml`); marking a draft ready takes main into it. Why: taking `main` into every open branch on every merge restarted all their checks each time, and builds queued for hours.
+- **Merge it as soon as its gates above are met and "All checks" is green**, with a squash. The owner's word to merge is given ahead for every build on its gates; he is not asked to press anything on GitHub. If the session refuses the merge, ask him once in the chat and do not look for a way round.
+- **A push that changes only notes about the planner** (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md` file under `tests/`, `tools/`, `worker/` or `.github/`; not `DESIGN.md`) skips the app's checks: "All checks" passes in a minute. Keep such a change apart from code so it gets that path.
+
 ## Zoom Out
 
 A read-only walk of a whole grower job on a running build. **Before its merge, for a change to a whole grower workflow** (above): that job, on that build. **For every other change, once for a batch of merged builds before the owner's review of them, or when the owner asks for a "Zoom out"** of a proposal, a build or a set of changes; a batch walk holds no single merge. **It is never run by the agent that built the change**: a separate Claude agent or Gemini walks it, started without the builder's notes. Gemini runs in Google's cloud, so it walks the made-up farm, never a copy of the owner's plan, unless the owner allows that; a walk on the made-up farm says so as a verification gap.
@@ -70,61 +76,6 @@ It walks the affected job end to end across screens, calculations, saving, reope
 
 **Post the verdict as a comment on the issue or pull request** (for a batch, an issue that names its builds). Choose **Ready**, **Revise** or **Needs an owner decision**. Give the example walked, the most important findings and what should happen next. Carry forward open issues with an owner or a linked follow-up. Keep private farm data and previews out of public handoffs. The owner decides product tradeoffs and approvals under the existing release process.
 
-## Code Review Rules
+## Review rules
 
-### The plan's figures
-- Flag any change that can move a date, a yield, a price, a seed count
-  or a bench's room in an existing plan without the user setting it.
-  Why: a build never changes a grower's figures by itself.
-  Safe path: new behaviour applies only where the user turns it on,
-  and shows what it will change first.
-
-### Saving and sync (js/store.js, js/sync.js, js/merge.js, the Worker)
-- Flag any path where a stored plan can be overwritten by an older one.
-- Flag any merge rule that can drop, duplicate or double-count a record.
-  A sowing recorded on two devices must draw seed once.
-- Flag a save or a send whose failure is swallowed.
-- For each finding here, give two input plans and the wrong result.
-
-### The plan's shape (tests/plan_shape.cjs)
-- Flag a field a change writes into a plan (on a planting, a bed, a garden,
-  a crop, a variety, a seed lot, the list of assumptions, the settings, the
-  nursery, or the planner's own record under lrfNext) that
-  tests/plan_shape.cjs does not name.
-  Why: the checks see only the fields the made-up farm and their tour reach.
-  A field named nowhere is joined by shape when two devices' plans meet,
-  which can keep half of a thing from each device.
-- Flag an object whose parts only make sense together (a from and a to,
-  an x and a y) entered without "whole".
-  Safe path: its entry in tests/plan_shape.cjs, and, for "whole", the same
-  place in js/merge.js WHOLE (keys of one record read together: "together",
-  and js/merge.js TOGETHER). A change to js/merge.js is a change to saving
-  and sync, with the rules above.
-
-### Privacy
-- Flag any added line holding a real name, address, email, passphrase,
-  service address, or a garden or variety name from a real farm.
-  Tests use the made-up farm under tests/farm. Work on the owner's
-  plan stays out of the repository and out of public comments.
-
-### Checks
-- Test by what could break. Flag a change that can affect a planning
-  figure, a saved record or sync with no line under tests/ that would
-  fail without it. Flag a change to a screen whose failure could block
-  work (a control hidden or unreachable at a width the planner serves)
-  with no focused check of it. Flag a check that passes whether or not
-  its subject exists. Do not flag wording, layout or look for having no
-  check otherwise.
-- Flag a check that finds a thing by its classes or its place where the
-  thing has a hook (data-hook), and a style rule or a planner script that
-  reads a hook. Why: hooks are what let a change of look leave the checks
-  alone (tests/README.md, "Hooks").
-- Flag a hand edit to js/built.js or sw.js, or a label written anywhere
-  but by tools/shared.cjs. A build's entry for "What changed" is "changes"
-  in its own file under tests/builds.
-
-### Not to flag
-- Style, naming and formatting: the linter owns these.
-- A missing second review, design review, Zoom Out or fault run that the
-  workflow above does not ask of that change.
-- The absence of a framework or a dark view: both are deliberate.
+A reviewing agent reads `tests/REVIEW.md` before it reads the pull request. A builder reads it when its change touches the plan's figures, saving and sync, the plan's shape, privacy or the checks.

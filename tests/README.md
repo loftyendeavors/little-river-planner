@@ -93,6 +93,10 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 | Push to a branch that has an open pull request (no conflict) | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
 | Pull request (opened, reopened, new commit), push to `main`, `workflow_dispatch` | **Full tier**: every part side by side, about eight minutes, and lint. Its last job is **All checks** |
 
+In a fast or full run, a commit that changes only notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md`
+file under `tests/`, `tools/`, `worker/` or `.github/`; not `DESIGN.md`, which the scale check reads) skips the parts and lint,
+and the last job passes saying so (the job `scope`).
+
 No job runs twice for one commit of a pull request: the push run stands aside for a branch that has a pull request, and the
 pull request run is the one that counts. The one exception is the first commit of a branch, pushed before its pull request
 is opened: that push runs the fast tier once, and the pull request's run, which starts when it is opened, runs it again with the
@@ -251,7 +255,7 @@ ends 0 when the branch holds main; 3 when a file of the code or of a note confli
 those, then `node tools/shared.cjs . <fonts> origin/main`, `git add -A` and commit. Push, and the checks run on the two together.
 
 **On GitHub it happens by itself.** When main moves, `.github/workflows/take-main.yml` takes it into every open pull request
-from this repository that it can take in without a hand, pushes, starts the checks for the branch and says so on the pull request.
+from this repository that is ready for review (not a draft) and that it can take in without a hand (marking a draft ready starts the same taking in for every ready pull request), pushes, starts the checks for the branch and says so on the pull request.
 Its push starts no workflow by itself, so it starts the checks with workflow_dispatch, and their run says **All checks** as a
 status the merge counts ("On GitHub"): no empty commit is needed to merge after it. A taking in that brings a change to a
 workflow file cannot be pushed with its key; it says so on the pull request, and the branch takes main in by hand.
