@@ -69,7 +69,11 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
   does one that did not run, or ran twice, or that nothing wrote down. That is how a check that stopped early, or a block of
   lines skipped because the plan had no subject for it, is seen, by name. A build that adds or removes lines writes the new
   numbers for the checks it changed and no others: `python3 -I tests/verdict.py <log> <part> /tmp/ran/ran-<part>.json`, then
-  `python3 -I tests/counts.py /tmp/ran write`. On GitHub the last job prints the whole file as the run would have it.
+  `python3 -I tests/counts.py /tmp/ran write`. **The file is written by that script and never typed in**: after a push, once the run
+  has finished, `python3 -I tests/counts.py run latest write` (or `run <run id> write`; needs `gh`, signed in) downloads what each
+  part of the run ran and writes the file; a part the run did not run keeps its numbers. On GitHub the last job also prints the
+  whole file as the run would have it, and keeps it as "counts". The guard is the same either way: `verdict.py` fails a check that
+  ran a number of lines other than the one written, so a wrong or forgotten number fails the next run, by name.
 - A check's name there is the one it is run by: for a browser check the name given to `b.sh`, with ` @1480` for another width
   and ` dark` for a computer set to dark; for a fast check, and for the two of the `build` part, the name it is given with
   `named` in `quick.sh` and `run.sh`.
