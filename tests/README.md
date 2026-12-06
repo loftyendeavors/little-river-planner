@@ -312,10 +312,12 @@ FROM=0 TO=12 sh tests/faults.sh r1 page
 ```
 
 Each run ends with one line: how many faults, how many caught, and by name any that were missed or could not be put in.
-A fault that is missed is a weak check: mend the check. **Faults are owed by a build that changes a planning figure, saved
-data or sync** (`AGENTS.md`, "Development workflow"): it adds the faults of the checks it adds, and runs the
-faults of the checks that cover what it changed before it asks to be merged. Any other build owes none: a wording tweak
-gets a quick check in the app, and a screen whose failure could block work gets one focused check of that failure.
+A fault that is missed is a weak check: mend the check. **Faults are owed only by a change to `js/engine.js`, `js/store.js`,
+`js/sync.js`, `js/merge.js` or the Worker (`worker/`)** (`AGENTS.md`, "Development workflow"): it adds the faults of the
+checks it adds, and runs the faults of the checks that cover what it changed before it asks to be merged ("Tests by feature"
+says which sets). Any other build owes none, a UI batch included: it still adds its targeted tests where it can affect a
+planning figure, a saved record or sync, a wording tweak gets a quick check in the app, and a screen whose failure could block
+work gets one focused check of that failure. `faults.yml` is started by hand and runs on no path, so it needs no trigger to match.
 
 ## Making a build
 
@@ -339,7 +341,7 @@ gets a quick check in the app, and a screen whose failure could block work gets 
    files already there alone.
 4. **Checks.** Add the build's own; a new screen gets a line in `cleanup_check.py`, which reads every screen for words that
    do not belong on it, and an entry in `screens_check.py`. Push: GitHub runs everything. Write the new numbers of the
-   checks the build changed into `counts.json` (the run's "counts" has them). Look at the run's "screens": a picture named
+   checks the build changed into `counts.json` with `python3 -I tests/counts.py run latest write` (never by hand). Look at the run's "screens": a picture named
    before, now or side-by-side is a screen the build changed (a picture named take is a screen that did not hold still).
    Run the deliberate faults where the build owes them ("Deliberate faults").
 5. **Nothing private.** No plan, photo, garden or variety name, address, email or service address goes into this
