@@ -3052,6 +3052,40 @@ dialog.find::backdrop { background: transparent; }
 .find-foot span { display: inline-flex; align-items: center; gap: var(--space-4); }
 .find-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* The map's words (js/mapcallouts.js): garden names level above their gardens; a crop's name inside a bed only where it fits
+   whole; the pointed garden listed beside it on fine lines. The built-in bed names, numbers and garden names give way to them. */
+body.callouts:not([data-layout]) #map .bed-label, body.callouts:not([data-layout]) #map .bed-tag, body.callouts:not([data-layout]) #mapGardens { display: none !important; }
+body.co-focus #map:not(.lens-on) ~ #tip { display: none !important; }
+.co-layer { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 2; }
+.co-layer text { dominant-baseline: central; paint-order: stroke; stroke-linejoin: round; }
+.co-garden { font: 600 var(--type-13) var(--body); fill: var(--ink); stroke: var(--paper); stroke-width: 4px; pointer-events: auto; cursor: zoom-in; }
+.co-garden:hover { fill: var(--flag); }
+#map.on-photo ~ .co-layer .co-garden { fill: var(--ink); stroke: rgba(255, 255, 255, 0.9); }
+.co-in { font: 600 var(--type-13) var(--body); text-anchor: middle; fill: var(--ink); stroke: rgba(255, 255, 255, 0.55); stroke-width: 3px; }
+.co-in.light { fill: #fff; stroke: rgba(8, 18, 14, 0.35); }
+.co-measure { font: 600 var(--type-13) var(--body); }
+.co-lead { fill: none; stroke: #fff; stroke-width: 1px; stroke-linejoin: round; }
+.co-lead-under { fill: none; stroke: rgba(8, 18, 14, 0.45); stroke-width: 2.6px; stroke-linejoin: round; }
+.co-dot { fill: var(--ink); stroke: #fff; stroke-width: 1px; }
+.co-lens { fill: rgba(255, 255, 255, 0.08); stroke: #fff; stroke-width: 1px; filter: drop-shadow(0 0 1px rgba(8, 18, 14, 0.6)); }
+.co-list, .co-lensrows > ol { position: absolute; z-index: 3; pointer-events: none; background: var(--raised); border-radius: var(--corner-12); box-shadow: var(--shadow-float); padding: var(--space-8) var(--space-12) var(--space-8) var(--space-8); }
+.co-lensrows { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; }
+.co-list .co-head { margin: 0 0 var(--space-4) var(--space-4); font: 600 var(--type-13) var(--body); color: var(--flag-deep); }
+.co-list ol, .co-lensrows ol { list-style: none; margin: 0; display: grid; grid-template-columns: 12px auto auto auto; column-gap: var(--space-8); }
+.co-lensrows > ol { position: absolute; }
+.co-row { display: contents; }
+.co-row > * { height: 24px; display: flex; align-items: center; white-space: nowrap; }
+.co-row.on > * { background: var(--flag-soft); }
+.co-row.on > :first-child { border-radius: var(--corner-4) 0 0 var(--corner-4); }
+.co-row.on > :last-child { border-radius: 0 var(--corner-4) var(--corner-4) 0; }
+.co-sw { width: 12px; height: 12px !important; align-self: center; border-radius: var(--corner-4); background: var(--line-soft); }
+.co-sw.co-none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.co-num { justify-content: flex-end; font: 400 var(--type-11) var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.co-crop { font: 600 var(--type-13) var(--body); color: var(--ink); }
+.co-row.co-blank .co-crop { font-weight: 400; color: var(--muted); }
+.co-var { font: 400 var(--type-13) var(--body); color: var(--muted); }
+.co-list .co-more { margin: var(--space-4) 0 0 var(--space-4); font: 400 var(--type-11) var(--body); color: var(--muted); }
+
 /* ───────────────────────────── Parts, made once (DESIGN.md) ─────────────────────────────
    One card, one row, two ticks, one switch, three buttons, one filter pill, one menu, one hint and its "?", one sheet and
    its foot. They were first drawn for Tasks. Each is given here once, and the names a page already uses for the same part

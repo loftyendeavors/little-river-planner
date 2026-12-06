@@ -124,7 +124,10 @@ def run(page, width):
           LRFApp.setDate(new Date(year, 5, 15)); return out; })('%s')""" % group['id'])
         check(tag + 'a crop keeps the same containers on every day it stands, no container holds two crops, and every crop that fits is drawn whole', seats['clash'] == 0 and seats['moved'] == 0 and seats['short'] == 0 and seats['seen'] > 0, seats)
         js("LRFMap.fitSpaces(['%s'], false)" % group['id']); page.wait_for_timeout(250)
-        named = js("""[...document.querySelectorAll('#mapBeds [data-bed="%s"] .bed-label')].filter(e => e.style.display !== 'none' && e.textContent).length""" % group['id'])
+        # the map names a group's crops beside it when it is pointed at (js/mapcallouts.js), or inside it where a name fits
+        box = js("""(id => { const r = document.querySelector('#mapBeds [data-bed="' + id + '"] .bed-base').getBoundingClientRect(); return { x: r.left + 2, y: r.top + 2 }; })('%s')""" % group['id'])
+        page.mouse.move(box['x'], box['y']); page.wait_for_timeout(200)
+        named = js("""document.querySelectorAll('.co-list:not([hidden]) .co-row').length + [...document.querySelectorAll('#mapBeds [data-bed="%s"] .bed-label')].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).length""" % group['id'])
         check(tag + 'zoomed in, the crops in a group of containers are named', named >= 1, named)
         page.screenshot(path=os.path.join(shots, 'crates-%d.png' % width))
         # a crop dragged within its own group takes other containers; one that went in before it keeps its place
