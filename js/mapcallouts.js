@@ -18,6 +18,7 @@
   host.appendChild(ov);
   const css = document.createElement('style');
   css.textContent = `
+    body.co-focus #tip { display: none !important; }
     body.callouts #map .bed-label, body.callouts #map .bed-tag, body.callouts #mapGardens { display: none !important; }
     #mapCallouts text { font: 600 12px var(--body); paint-order: stroke; stroke-linejoin: round; }
     #mapCallouts .lt { font-weight: 400; }
@@ -89,6 +90,7 @@
   const union = bs => ({ l: Math.min(...bs.map(b => b.box.l)), t: Math.min(...bs.map(b => b.box.t)), r: Math.max(...bs.map(b => b.box.r)), b: Math.max(...bs.map(b => b.box.b)) });
 
   // ── one line of text, one style: number grey, crop ink, variety grey ──
+  let hot = null;
   function row(it, x, y, anchor = 'start', halo = PAPER) {
     const parts = [];
     if (it.kind === 'cells') parts.push([`${it.crop} ×${it.count}`, '', INK], [`  ${it.variety}`, 'lt', INK2]);
@@ -96,7 +98,9 @@
     const w = parts.reduce((s, [t, c]) => s + mw(t, c === 'lt' ? 400 : 600, c === 'n' ? 11 : 12), 0);
     const sw = it.fill ? `<rect x="${(anchor === 'end' ? x - w - 16 : x).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="10" height="10" rx="2.5" fill="${esc(it.fill)}"/>` : `<rect x="${(anchor === 'end' ? x - w - 16 : x).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="10" height="10" rx="2.5" fill="none" stroke="${INK2}" stroke-opacity=".5"/>`;
     const tx = anchor === 'end' ? x - w : x + 16;
-    return { w: w + 16, svg: sw + `<text x="${tx.toFixed(1)}" y="${y.toFixed(1)}" dominant-baseline="central" stroke="${halo}" stroke-width="4">${parts.map(([t, c, col]) => `<tspan class="${c}" fill="${col}">${esc(t)}</tspan>`).join('')}</text>` };
+    const lit = hot && (it.kind === 'cells' ? hot.crop === it.crop && it.beds.includes(hot.b) : it.beds.includes(hot.b));
+    const band = lit ? `<rect x="${((anchor === 'end' ? x - w - 16 : x) - 5).toFixed(1)}" y="${(y - LH / 2 + 1).toFixed(1)}" width="${(w + 26).toFixed(1)}" height="${LH - 2}" rx="5" fill="#fde7dc"/>` : '';
+    return { w: w + 16, svg: band + sw + `<text x="${tx.toFixed(1)}" y="${y.toFixed(1)}" dominant-baseline="central" stroke="${halo}" stroke-width="4">${parts.map(([t, c, col]) => `<tspan class="${c}" fill="${col}">${esc(t)}</tspan>`).join('')}</text>` };
   }
   const widthOf = it => row(it, 0, 0).w;
 
@@ -114,8 +118,11 @@
     // where the pointer is, and what it is over
     let over = null;
     if (pointer) for (const G of gardens.values()) { const b = G.box; if (pointer.x >= b.l && pointer.x <= b.r && pointer.y >= b.t && pointer.y <= b.b && (!over || b.w * b.h < over.box.w * over.box.h)) over = G; }
+    hot = null;
+    if (pointer) for (const b of beds) { if (pointer.x >= b.box.l && pointer.x <= b.box.r && pointer.y >= b.box.t && pointer.y <= b.box.b) { const f = b.fills.find(f => pointer.x >= f.box.l && pointer.x <= f.box.r && pointer.y >= f.box.t && pointer.y <= f.box.b); hot = { b, crop: f && f.crop }; } }
     const far = ftPx() < 2.4;
     focus = far ? null : over;
+    document.body.classList.toggle('co-focus', !!focus);
     // 1. garden names
     const gs = [...gardens.values()].sort((a, b) => b.beds.length - a.beds.length);
     for (const G of gs) {
@@ -242,7 +249,7 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
   later();
   root.LRFCallouts = {
-    off() { map.removeEventListener('pointermove', onMove); map.removeEventListener('pointerleave', onLeave); mo.disconnect(); removeEventListener('resize', later); ov.remove(); css.remove(); document.body.classList.remove('callouts'); delete root.LRFCallouts; },
+    off() { document.body.classList.remove('co-focus'); map.removeEventListener('pointermove', onMove); map.removeEventListener('pointerleave', onLeave); mo.disconnect(); removeEventListener('resize', later); ov.remove(); css.remove(); document.body.classList.remove('callouts'); delete root.LRFCallouts; },
     paint
   };
 })();
