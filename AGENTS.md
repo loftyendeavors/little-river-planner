@@ -17,6 +17,14 @@ The smallest process that fits the change (the owner's word of Dec 3, 2026). One
 - **One owner per change.** For overlapping work, agree the merge order; the later change owns the check of the two together. Settle a disagreement about facts against the running app, the code or a reproducible test.
 - **The owner is brought only material product choices**, each as one decision with a recommendation.
 
+## Batches
+
+Work goes in batches by area (the map, the nursery, seeds, successions, water): one branch, one pull request and one review for
+a batch, not one for each small change. Anything that can lose or misstate a saved record or sync (js/store.js, js/sync.js,
+js/merge.js, the Worker, a figure the plan keeps) is never batched: it goes alone and merges on its own as soon as its gates pass.
+A bug found while building goes on one list, not into the batch in hand; the list is swept in a batch of its own. Each merge adds
+its line to `CHANGELOG.md`.
+
 ## Which farm a build is run on
 
 The owner's word of Dec 4, 2026: development runs on his live plan, not the made-up farm, wherever a person or a reviewer looks at the result. Backups do not cover this risk: a build that quietly changes figures is saved and backed up just like a good one. So the live plan is read and never written by anything but his own live page.
