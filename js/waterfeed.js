@@ -190,7 +190,7 @@
   /** A run's beds, each with its share of the run's stored flow, for the ledger by bed; null for a run that stores no flow. While
    *  its reports' flows are held for review every bed's share is unknown (#142): its water is not handed out by either report's. */
   function runBeds(group) {
-    const r = group.chosen, flow = r.flow || group.reports.find(x => x.flow)?.flow;
+    const r = group.chosen, flow = r.flow || (group.pending || group.reports).find(x => x.flow)?.flow;   // never a report the grower turned down in review
     if (!flow) return null;
     const held = group.flowConflict || group.shareConflict;
     return (r.beds || []).map(id => ({ id, gpm: !held && flow.beds && id in flow.beds ? flow.beds[id] : null }));

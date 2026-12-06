@@ -224,6 +224,17 @@ check('picked in review, the watering counts on the report picked, whichever it 
   const b = pair(two, four), settle = id => ({ ...b, accepted: { jx: id }, review: { x2: 'same', x4: 'same' } });
   return near(W.water(theRun(settle('x2'))).gallons, 0.272 * 60, 1e-9) && near(W.water(theRun(settle('x4'))).gallons, 0.544 * 60, 1e-9) && theRun(settle('x4')).unsettled.length === 0;
 });
+check('picked in review, a report with no flow counts by its typed rate and leaves the run out of the ledger by bed: its water is never shared by the flow turned down', () => {
+  const beds = ['b1', 'b2'], a = report('ya', T1, { beds, rate: 0.4, flow: { gpm: 0.272, beds: { b1: 0.204, b2: 0.068 } } }), b = report('yb', T2, { beds, rate: 0.4, flow: undefined });
+  const settle = id => theRun({ ...pair(a, b), accepted: { jx: id }, review: { ya: 'same', yb: 'same' } });
+  const byB = settle('yb'), byA = settle('ya');
+  return theRun(pair(a, b)).flowConflict === true && near(W.water(byB).gallons, 24, 1e-9) && W.runBeds(byB) === null
+    && JSON.stringify(W.runBeds(byA)) === JSON.stringify([{ id: 'b1', gpm: 0.204 }, { id: 'b2', gpm: 0.068 }]);
+});
+check('two flows that differ in the fourth decimal (0.2720 against 0.2724 gal/min) are held: only the noise of the arithmetic is one flow', () => {
+  const g = theRun(pair(two, report('xn', T2, { flow: { ...flowAt(2), gpm: 0.2724, beds: { 'h0-bed-2': 0.2724 } } })));
+  return g.flowConflict === true && g.unsettled.length === 1;
+});
 check('working past waterings again gives every report of the watering the same flow, and it counts again with nothing to review', () => {
   const re = W.reflowRuns(pair(two, four), garden.id, r => W.storedFlow(W.zoneFlowOn(eng, { beds: r.beds }, 0.34, E.s2d(r.at.slice(0, 10)))));
   const g = theRun(re.book);
