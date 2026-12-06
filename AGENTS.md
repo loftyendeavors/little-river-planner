@@ -22,8 +22,9 @@ The smallest process that fits the change (the owner's word of Dec 3, 2026). One
 Work goes in batches by area (the map, the nursery, seeds, successions, water): one branch, one pull request and one review for
 a batch, not one for each small change. Anything that can lose or misstate a saved record or sync (js/store.js, js/sync.js,
 js/merge.js, the Worker, a figure the plan keeps) is never batched: it goes alone and merges on its own as soon as its gates pass.
-A bug found while building goes on one list, not into the batch in hand; the list is swept in a batch of its own. Each merge adds
-its line to `CHANGELOG.md`.
+A bug found while building goes on one list, not into the batch in hand; the list is swept in a batch of its own. `CHANGELOG.md` is never edited in a pull request (two would
+conflict, and taking main in cannot settle it): closing a batch includes running `node tools/changelog.cjs` on main, which writes it
+from the merged pull requests, and committing the result there.
 
 ## Which farm a build is run on
 
