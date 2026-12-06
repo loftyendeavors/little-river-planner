@@ -161,16 +161,20 @@
   function boundary(G, inside, W, Hh) {
     const its = items(G).filter(it => it.kind === 'cells' || it.beds.some(b => !inside.has(b)));
     if (!its.length) return '';
-    const b = G.box, need = Math.max(...its.map(widthOf)) + 40, right = W - b.r >= need || W - b.r >= b.l, RS = 4, MAX = 12;
+    let right = true; const b = G.box, need = Math.max(...its.map(widthOf)) + 40, RS = 4, MAX = 12;
     let s = '';
     const ups = its.filter(it => it.kind === 'beds' && it.up), side = its.filter(it => !(it.kind === 'beds' && it.up));
     const rows = [];
-    const n0 = Math.min(ups.length, MAX), colX = right ? b.r + 14 + n0 * RS + 10 : b.l - 14 - n0 * RS - 10;
+    right = W - b.r >= need || W - b.r >= b.l;
+    const n0 = Math.min(ups.length, MAX);
+    let colX = right ? b.r + 14 + n0 * RS + 10 : b.l - 14 - n0 * RS - 10;
     if (n0) {
       // each line rises from its beds to a rail, runs out past the garden, and turns down to its row: nested, so none cross
       // the rails go where nothing else stands: above the garden unless another garden or the edge is there
       const room = (y0, y1) => y0 > 0 && y1 < Hh && ![...GARDENS.values()].some(o => o !== G && o.box.r > b.l && o.box.l < b.r && o.box.b > y0 && o.box.t < y1);
       const upOK = room(b.t - n0 * RS - 16, b.t - 1), downOK = room(b.b + 1, b.b + n0 * RS + 16), above = upOK || !downOK;
+      // under the garden the list reads 1 first only from its left side
+      if (!above && b.l >= need) { right = false; colX = b.l - 14 - n0 * RS - 10; }
       const ord = ups.slice(0, n0).map(it => ({ it, ends: it.beds.map(x => [x.box.cx, above ? x.box.t : x.box.b]) })).map(o => ({ ...o, x: o.ends.reduce((a, p) => a + p[0], 0) / o.ends.length })).sort((p, q) => right ? q.x - p.x : p.x - q.x);
       const edge = above ? b.t : b.b, dir = above ? -1 : 1, y0 = edge + dir * (8 + (n0 - 1) * RS);
       ord.forEach((o, k) => {
