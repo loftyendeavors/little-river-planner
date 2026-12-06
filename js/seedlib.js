@@ -317,17 +317,17 @@
     const lib = readable(inventory), unit = STOCK_UNITS.includes(input.unit) ? input.unit : 'seeds', status = ['usable', 'ordered', 'excluded'].includes(input.status) ? input.status : 'usable';
     if (!/^[vc]:.+/.test(String(input.key || ''))) throw new Error('Choose the variety this seed belongs to.');
     const lot = { quantity: amountOf(input.quantity, unit, 'Quantity'), year: yearOf(input.year === undefined ? ctx.year : input.year), supplier: String(input.supplier || '').trim(), lotNumber: String(input.lotNumber || '').trim(), usable: status === 'usable',
-      storageNote: '', note: String(input.note || '').trim(), key: input.key, unit, status, id: 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, name: ctx.name || '' };
+      storageNote: String(input.storageNote || '').trim(), note: String(input.note || '').trim(), key: input.key, unit, status, id: 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, name: ctx.name || '' };
     if (status !== 'ordered') lot.reviewedForYear = ctx.year;
     lib.lots.push(lot); logged(lib, 'add', null, lot, '', ctx);
     return lib;
   }
-  /** Change a lot. patch may hold quantity, status, year, lotNumber, note, supplier. `kind` is the change log's word for the change. */
+  /** Change a lot. patch may hold quantity, status, year, lotNumber, storageNote, note, supplier. `kind` is the change log's word for the change. */
   function updateLot(inventory, id, patch, kind, ctx, reason) {
     const lib = readable(inventory), before = findLot(lib, id), after = { ...before };
     if ('quantity' in patch) after.quantity = amountOf(patch.quantity, before.unit, 'Quantity');
     if ('year' in patch) after.year = yearOf(patch.year);
-    for (const key of ['lotNumber', 'note', 'supplier']) if (key in patch) after[key] = String(patch[key] || '').trim();
+    for (const key of ['lotNumber', 'storageNote', 'note', 'supplier']) if (key in patch) after[key] = String(patch[key] || '').trim();
     if ('status' in patch) {
       if (!['usable', 'ordered', 'excluded'].includes(patch.status)) throw new Error('Choose on hand, ordered or set aside.');
       after.status = patch.status; after.usable = patch.status === 'usable';
@@ -418,7 +418,7 @@
     const quantity = amountOf(input.quantity, unit, 'Amount');
     if (!(quantity > 0)) throw new Error(`How many ${word}? Enter an amount above 0.`);
     const status = input.status === 'ordered' ? 'ordered' : 'usable';
-    const next = addLot(inventory, { key: 'v:' + variety.id, unit, quantity, status, year: input.year == null ? '' : input.year, supplier: vendor || variety.supplier || '' }, { ...ctx, name: variety.name });
+    const next = addLot(inventory, { key: 'v:' + variety.id, unit, quantity, status, year: input.year == null ? '' : input.year, supplier: vendor || variety.supplier || '', lotNumber: input.lotNumber || '', storageNote: input.storageNote || '' }, { ...ctx, name: variety.name });
     return { inventory: next, variety, added, lot: next.lots[next.lots.length - 1], unit };
   }
 

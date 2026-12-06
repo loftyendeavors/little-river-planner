@@ -1612,7 +1612,8 @@
     let after;
     try { after = Nursery.setSupply(before, kind, id, value); } catch (error) { toast(error.message); return null; }
     if (JSON.stringify(after) === JSON.stringify(before)) return { unchanged: true };
-    return commit(kind === 'mix' ? 'Mix one takes' : kind === 'pockets' ? 'Pots a carrying tray holds' : 'Supplies on hand', [{ kind: 'own', key: 'supplies', before, after }], { unchecked: true }) ? { changed: true } : null;
+    const labels = { mix: 'Mix one takes', pockets: 'Pots a carrying tray holds', reuseTrays: 'Reuse plug trays & pots', bagCuFt: 'Potting mix bag size', bagName: 'Potting mix name' };
+    return commit(labels[kind] || 'Supplies on hand', [{ kind: 'own', key: 'supplies', before, after }], { unchecked: true }) ? { changed: true } : null;
   }
   /**
    * How a live-tray crop is sown: in cells (cells a tray, seeds a cell) or broadcast in an open tray (grams a tray).

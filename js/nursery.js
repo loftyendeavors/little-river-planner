@@ -241,11 +241,14 @@
    */
   function supplies(eng, year, own, figures) {
     const fig = figures || season(eng, year), have = { ...(own && own.have) }, text = String(year);
+    const reuseTrays = !!(own && own.reuseTrays === true);
+    const bagCuFt = own && +own.bagCuFt > 0 ? +own.bagCuFt : BAG_CUFT;
+    const bagName = own && String(own.bagName || '').trim() ? String(own.bagName).trim() : BAG_NAME;
     const legacyPockets = oldCapacity(own);
     const pockets = eng.carrierSize(null, own) || legacyPockets;
-    const lots = new Map(), pots = new Map(), pottedItems = [], plug = new Map(), liveCells = new Map(), crates = new Map();
+    const lots = new Map(), pots = new Map(), potSpans = new Map(), pottedItems = [], plug = new Map(), liveCells = new Map(), crates = new Map();
     let liveOpen = 0, liveUnsaid = 0, sheets = 0, woolCells = 0;
-    const trayRow = (cells, name) => { const id = 'tray-' + cells; if (!plug.has(id)) plug.set(id, { id, cells, name: name || `${cells}-cell plug tray`, filled: 0, sold: 0 }); return plug.get(id); };
+    const trayRow = (cells, name) => { const id = 'tray-' + cells; if (!plug.has(id)) plug.set(id, { id, cells, name: name || `${cells}-cell plug tray`, filled: 0, sold: 0, spans: [] }); return plug.get(id); };
     // what a job used stays used: a planting marked failed on the day its sowing was recorded has no bench time left, but its
     // sowing took its tray and mix, so it is counted with no days on the bench
     const items = eng.benchItems().slice(), propped = new Set(items.filter(it => it.kind === 'prop').map(it => it.p));
@@ -272,14 +275,21 @@
       if (potted) {
         const size = +c.potSize > 0 ? +c.potSize : 4.5, n = plan && plan.potUpCells != null ? plan.potUpCells : r.cells;
         pots.set(size, (pots.get(size) || 0) + n);
+        const pFrom = c.prop === 'pot' ? it.from : (eng.potUpDate(r) || it.from), pTo = it.to > pFrom ? it.to : plus(pFrom, 1);
+        if (!potSpans.has(size)) potSpans.set(size, []);
+        potSpans.get(size).push({ from: pFrom, to: pTo, n });
         pottedItems.push(it);
       }
       if (!r.tw && c.prop === 'pot') continue;   // sown straight into pots: no tray
       const u = eng.propOf(r, r.sow);
       if (!u || u.kind === 'pot') continue;
       const tray = plan && plan.tray, key = plan && plan.trayGroup ? plan.trayGroup : plan && plan.batchId ? plan.batchId : it.p.id;
-      const cells = tray ? tray.cells : (+c.tray > 0 ? +c.tray : 72), lot = lots.get(key) || { n: 0, wool: u.kind === 'rockwool', cells, name: tray ? tray.name : null };
-      lot.n += u.n; lots.set(key, lot);
+      const cells = tray ? tray.cells : (+c.tray > 0 ? +c.tray : 72), lot = lots.get(key) || { n: 0, wool: u.kind === 'rockwool', cells, name: tray ? tray.name : null, from: it.from, to: it.to > it.from ? it.to : plus(it.from, 1) };
+      lot.n += u.n;
+      const end = it.to > it.from ? it.to : plus(it.from, 1);
+      if (it.from < lot.from) lot.from = it.from;
+      if (end > lot.to) lot.to = end;
+      lots.set(key, lot);
     }
     // crates filled this year: every planting in a crate takes fresh mix. Round pots that stand outside are not nursery work and are left out.
     for (const p of (eng.plan.plantings || [])) {
@@ -297,7 +307,7 @@
       row.spans.push({ from: r.field, to: lost && lost < to ? lost : to, n: r.len });
       crates.set(id, row);
     }
-    for (const lot of lots.values()) { const n = whole(lot.n); if (lot.wool) { sheets += n; woolCells = lot.cells; } else trayRow(lot.cells, lot.name).filled += n; }
+    for (const lot of lots.values()) { const n = whole(lot.n); if (lot.wool) { sheets += n; woolCells = lot.cells; } else { const tr = trayRow(lot.cells, lot.name); tr.filled += n; tr.spans.push({ from: lot.from, to: lot.to, n }); } }
     for (const [cells, n] of liveCells) trayRow(cells).sold += n;
     const rows = [];
     const row = (id, name, need, how, fills, extra = {}) => {
@@ -306,17 +316,34 @@
       const round = extra.mixDefault != null ? extra.mixDefault : MIX_EACH[id] != null ? MIX_EACH[id] : null, each = fills > 0 ? (mine != null ? mine : round) : null;
       const size = extra.pack || null;
       rows.push({ id, name, need, how: how.filter(Boolean), have: h, buy, pack: size && buy > 0 ? { size, n: Math.ceil(buy / size) } : null, fills, crates: !!extra.crates, pockets: extra.pockets || null,
-        mixEach: each, mixOwn: fills > 0 && mine != null, mixDefault: fills > 0 ? round : null, perBag: each > 0 ? sig2(BAG_CUFT / each) : null, mixCuFt: each == null ? null : fills * each });
+        mixEach: each, mixOwn: fills > 0 && mine != null, mixDefault: fills > 0 ? round : null, perBag: each > 0 ? sig2(bagCuFt / each) : null, mixCuFt: each == null ? null : fills * each });
     };
-    // a plug tray is used once: every tray filled is a tray to buy, and so is every live tray sown in cells of that size
-    for (const t of [...plug.values()].sort((a, b) => (a.cells || 0) - (b.cells || 0)))
-      row(t.id, t.name, t.filled + t.sold, [t.filled ? { n: t.filled, text: 'filled over the season, and thrown out after' } : null, t.sold ? { n: t.sold, text: 'go out as live trays' } : null], t.filled + t.sold, { pack: CASES.tray });
+    // a plug tray is used once by default, or counted at peak concurrent use when reuseTrays is enabled (mix still counts every fill)
+    for (const t of [...plug.values()].sort((a, b) => (a.cells || 0) - (b.cells || 0))) {
+      if (reuseTrays) {
+        const at = mostAtOnce(t.spans);
+        row(t.id, t.name, at.most + t.sold, [
+          t.filled ? { n: t.filled, text: 'filled over the season (reused after washing)' } : null,
+          at.most ? { n: at.most, text: 'in use at once, at the most', on: at.on, aside: true } : null,
+          t.sold ? { n: t.sold, text: 'go out as live trays' } : null
+        ], t.filled + t.sold, { pack: CASES.tray });
+      } else {
+        row(t.id, t.name, t.filled + t.sold, [t.filled ? { n: t.filled, text: 'filled over the season, and thrown out after' } : null, t.sold ? { n: t.sold, text: 'go out as live trays' } : null], t.filled + t.sold, { pack: CASES.tray });
+      }
+    }
     if (fig.flats.carriers) row('open-holes', 'Open 10 × 20 tray, with holes', fig.flats.carriers, [{ n: fig.flats.carriers, text: 'one under each rockwool sheet, at the most at once', on: fig.flats.carriersOn }], 0);
     if (liveOpen) row('open', 'Open 10 × 20 tray', liveOpen, [{ n: liveOpen, text: 'go out as live trays' }], liveOpen);
     // sown in cells, but how many cells a tray is not said yet: the kind of tray is not known
     if (liveUnsaid) row('live-unsaid', 'Celled tray, cells a tray not set', liveUnsaid, [{ n: liveUnsaid, text: 'go out as live trays; set the cells a tray under Live trays, in the Sown column' }], liveUnsaid);
     if (sheets) row('rockwool', `Rockwool sheet${woolCells ? `, ${woolCells} cells` : ''}`, sheets, [{ n: sheets, text: 'sown over the season' }], 0, { pack: CASES.rockwool });
-    for (const [size, n] of [...pots].sort((a, b) => a[0] - b[0])) row('pot-' + size, `${size} in pot`, whole(n), [{ n: whole(n), text: 'filled over the season' }], whole(n));
+    for (const [size, n] of [...pots].sort((a, b) => a[0] - b[0])) {
+      if (reuseTrays) {
+        const at = mostAtOnce(potSpans.get(size) || []), peak = whole(at.most);
+        row('pot-' + size, `${size} in pot`, peak, [{ n: whole(n), text: 'filled over the season (reused)' }, { n: peak, text: 'in use at once, at the most', on: at.on, aside: true }], whole(n));
+      } else {
+        row('pot-' + size, `${size} in pot`, whole(n), [{ n: whole(n), text: 'filled over the season' }], whole(n));
+      }
+    }
     const sizedCarriers = !!(own && own.legacyCarrierSize) || !!eng.carrierSize(null, own) || eng.crops().some(c => POCKETS.includes(c.carrierSize));
     const legacyStockKey = 'carrier-' + (own && own.legacyCarrierSize || legacyPockets);
     if (sizedCarriers && have[legacyStockKey] == null) have[legacyStockKey] = have.carrier;
@@ -332,25 +359,40 @@
       row(c.id, c.name, at.most, [{ n: c.filled, text: `filled over the season, in ${c.plantings} ${c.plantings === 1 ? 'planting' : 'plantings'}` }, { n: at.most, text: 'in use at once, at the most', on: at.on, aside: true }], c.filled, { mixDefault: round, crates: true });
     }
     // potting mix, in cubic feet and bags: whatever takes mix and has a figure; anything without one is named, never guessed
-    const takes = rows.filter(r => r.fills > 0), counted = takes.filter(r => r.mixEach != null), need = counted.reduce((n, r) => n + r.mixCuFt, 0), bags = Math.ceil(need / BAG_CUFT - 1e-9);
-    const haveBags = Number(have.bags) > 0 ? Number(have.bags) : Number(have.mix) > 0 ? Math.round(Number(have.mix) / DRY_QT_PER_CUFT / BAG_CUFT * 100) / 100 : 0;
+    const takes = rows.filter(r => r.fills > 0), counted = takes.filter(r => r.mixEach != null), need = counted.reduce((n, r) => n + r.mixCuFt, 0), bags = Math.ceil(need / bagCuFt - 1e-9);
+    const haveBags = Number(have.bags) > 0 ? Number(have.bags) : Number(have.mix) > 0 ? Math.round(Number(have.mix) / DRY_QT_PER_CUFT / bagCuFt * 100) / 100 : 0;
     const inCrates = counted.filter(r => r.crates);
-    const mixRow = { id: 'mix', name: 'Potting mix', unit: 'cu ft', need, bag: BAG_CUFT, product: BAG_NAME, bags, have: haveBags, buy: Math.max(0, Math.ceil(bags - haveBags - 1e-9)), counted: counted.length, of: takes.length,
+    const mixRow = { id: 'mix', name: 'Potting mix', unit: 'cu ft', need, bag: bagCuFt, bagOwn: !!(own && +own.bagCuFt > 0), product: bagName, productOwn: !!(own && String(own.bagName || '').trim()), bags, have: haveBags, buy: Math.max(0, Math.ceil(bags - haveBags - 1e-9)), counted: counted.length, of: takes.length,
       own: counted.filter(r => r.mixOwn).length, missing: takes.filter(r => r.mixEach == null).map(r => r.name), crates: { n: inCrates.reduce((n, r) => n + r.fills, 0), cuFt: inCrates.reduce((n, r) => n + r.mixCuFt, 0) } };
-    return { year, rows, mix: mixRow, pockets, sheets, liveOpen, liveUnsaid, liveCells: [...liveCells], any: rows.length > 0 };
+    return { year, rows, mix: mixRow, pockets, sheets, liveOpen, liveUnsaid, liveCells: [...liveCells], reuseTrays, any: rows.length > 0 };
   }
   /**
    * One figure of the grower's supplies record, set or (with nothing) cleared; an empty record is no record.
    * kind: 'have' (a count on the shelf; for id 'mix', bags), 'mix' (cubic feet of mix one takes; 0 says it takes none, nothing goes back to the round figure),
-   * 'pockets' (pots a carrying tray holds). A figure kept in quarts by an earlier build is let go when its place is typed in again.
+   * 'pockets' (pots a carrying tray holds), 'reuseTrays' (bool), 'bagCuFt' (cubic feet per bag/bale), 'bagName' (mix name).
+   * A figure kept in quarts by an earlier build is let go when its place is typed in again.
    */
   function setSupply(own, kind, id, value) {
     const next = own && typeof own === 'object' ? clone(own) : {};
-    if (!['have', 'mix', 'pockets'].includes(kind)) throw Error('A supply has an amount on hand and, where it takes mix, the mix one takes.');
+    if (!['have', 'mix', 'pockets', 'reuseTrays', 'bagCuFt', 'bagName'].includes(kind)) throw Error('A supply has an amount on hand and, where it takes mix, the mix one takes.');
     const text = value == null ? '' : String(value).trim(), n = Number(text);
     const drop = (group, key) => { if (!next[group]) return; delete next[group][key]; if (!Object.keys(next[group]).length) delete next[group]; };
     const put = (group, key, v) => { next[group] = { ...(next[group] || {}), [key]: v }; };
-    if (kind === 'pockets') {
+    if (kind === 'reuseTrays') {
+      if (value) next.reuseTrays = true; else delete next.reuseTrays;
+    } else if (kind === 'bagCuFt') {
+      if (text === '') delete next.bagCuFt;
+      else {
+        if (!Number.isFinite(n) || n < 0.1 || n > 100) throw Error('Potting mix bag size: cubic feet from 0.1 to 100, or empty for 2.8.');
+        next.bagCuFt = Math.round(n * 100) / 100;
+      }
+    } else if (kind === 'bagName') {
+      if (text === '') delete next.bagName;
+      else {
+        if (text.length > 80) throw Error('Potting mix name: up to 80 characters.');
+        next.bagName = text;
+      }
+    } else if (kind === 'pockets') {
       if (text !== '' && !POCKETS.includes(n)) throw Error(`A carrying tray holds ${POCKETS.slice().sort((a, b) => a - b).join(' or ')} pots.`);
       if (text === '') delete next.carrierSize; else Object.assign(next, identifyCarriers(next), { carrierSize: n });
     } else if (kind === 'mix') {

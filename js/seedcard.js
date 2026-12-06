@@ -33,13 +33,35 @@
   const plugWord = crop => (crop && crop.plantingMaterial === 'plant' ? 'Plants' : 'Plugs');
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
 
+  function varietyTags(v) {
+    const text = `${v.name || ''} ${v.notes || ''} ${v.sku || ''}`;
+    const tags = [];
+    if (/\b(organic|og|certified organic)\b|\(og\)/i.test(text)) tags.push(['OG', 'Organic seed']);
+    if (/\buntreated\b/i.test(text)) tags.push(['Untreated', 'Untreated seed']);
+    if (/\bpelleted\b/i.test(text)) tags.push(['Pelleted', 'Pelleted seed']);
+    return tags;
+  }
+  function lotAgeWarn(lot, crop, planYear) {
+    if (!(lot && lot.life === 'usable' && lot.usable === true && (lot.unit === 'seeds' || lot.unit === 'g') && +lot.year > 1900)) return null;
+    const age = planYear - (+lot.year);
+    if (age < 2) return null;
+    const fam = String((crop && crop.family) || '').toLowerCase(), cname = String((crop && crop.name) || '').toLowerCase();
+    const shortLived = /amaryllid|allia|poaceae/.test(fam) || /onion|leek|shallot|scallion|chive|parsnip|corn/.test(cname);
+    const medLived = /apiaceae|umbellif|asteraceae|amaranth|chenopod|fabaceae|legum/.test(fam) || /carrot|parsley|celery|cilantro|dill|fennel|lettuce|spinach|pea|bean|pepper|eggplant/.test(cname);
+    const limit = shortLived ? 2 : medLived ? 3 : 4;
+    if (age < limit) return null;
+    return { text: `${age} yr · germ?`, title: `${age}-year-old seed (typical ${limit - 1}–${limit} yr storage life for this crop): run a germ test before relying on it.` };
+  }
+
   // ── the head ──
   function head(kit) {
-    const { v, crop } = kit, site = SL.hostOf(v.url), sup = kit.supplier || site;
+    const { v, crop } = kit, site = SL.hostOf(v.url), sup = kit.supplier || site, tags = varietyTags(v);
     const where = sup && site ? h('a.link.sc-page', { href: v.url, target: '_blank', rel: 'noopener noreferrer', title: `${v.sku ? v.sku + ' · ' : ''}open its page on ${site}`, dataset: { hook: 'seed-card-page' } }, sup) : sup ? h('span', sup) : h('span', 'Entered by hand');
     return h('header.card-head.sc-head',
       T.el({ varietyId: v.id, color: crop && App.state.engine.cropColor(crop), label: v.name, size: 40 }),
-      h('div.card-title', h('h2', { dataset: { hook: 'seed-card-name' } }, v.name), h('p.card-sub', crop ? crop.name : 'Crop', ' · ', where)),
+      h('div.card-title',
+        h('h2', { dataset: { hook: 'seed-card-name' } }, v.name, tags.length ? h('span.sc-tags', tags.map(([label, title]) => h('span.sc-tag', { title }, label))) : null),
+        h('p.card-sub', crop ? crop.name : 'Crop', ' · ', where)),
       h('button.icon-btn.card-more', { type: 'button', 'aria-label': 'More', 'aria-haspopup': 'menu', title: 'More', dataset: { hook: 'seed-card-more' }, onclick: e => openMenu(kit, e.currentTarget) }, '⋯'),
       h('button.icon-btn.card-x', { type: 'button', 'aria-label': 'Close', dataset: { hook: 'seed-card-close' }, onclick: () => kit.select(null) }, '×'));
   }
@@ -114,7 +136,7 @@
         h('span.sc-row-text', h('span.sc-row-name', title), h('span.sc-row-figs', { dataset: { hook: 'seed-card-row-figs' } }, figs)), h('i', { 'aria-hidden': 'true' }, '›')),
       open ? h('div.sc-row-body', body()) : null);
   }
-  const dot = (word, kind) => h('span.sc-word', { dataset: { kind } }, word);
+  const dot = (word, kind, title) => h('span.sc-word', { dataset: { kind }, ...(title ? { title } : {}) }, word);
 
   // ── Seed lots ──
   const lifeOf = l => (l.life === 'ordered' ? 'on order' : l.life === 'usable' && l.usable === true ? 'on hand' : 'set aside');
@@ -129,21 +151,25 @@
     const base = !counted.length ? (stray.length ? 'None counted' : 'None yet') : counted.length === 1 ? `${amount(counted[0])} ${lifeOf(counted[0])}${counted[0].year ? ', ' + counted[0].year : ''}`
       : [`${counted.length} lots`, said('on hand') ? `${said('on hand')} on hand` : '', said('on order') ? `${said('on order')} on order` : ''].filter(Boolean).join(' · ');
     const figs = stray.length ? `${base} · ${stray.length === 1 ? `1 lot of ${amount(stray[0])}` : `${stray.length} lots`} not counted` : base;
+    const year = App.planYear();
     return row(kit, 'lots', 'Seed lots', figs, () => {
       const out = [];
       for (const lot of lots) {
         const open = state.lotAt === lot.id, stray = odd.get(lot.id), life = lifeOf(lot);
-        out.push(h('button.sc-sub.sc-lot', { type: 'button', 'aria-expanded': String(open), title: open ? 'Close' : 'Change its amount, where it is or its year, or delete it', dataset: { hook: 'seed-lot', lot: lot.id }, onclick: () => { state.lotAt = open ? '' : lot.id; kit.redraw(); } },
-          h('span.sc-sub-text', [lot.year || 'No year', lot.supplier].filter(Boolean).join(' · ')), h('b.sc-amt', amount(lot)),
+        const ageWarn = !stray ? lotAgeWarn(lot, kit.crop, year) : null;
+        const meta = [lot.year || 'No year', lot.supplier, lot.lotNumber ? `Lot ${lot.lotNumber}` : '', lot.storageNote].filter(Boolean).join(' · ');
+        out.push(h('button.sc-sub.sc-lot', { type: 'button', 'aria-expanded': String(open), title: open ? 'Close' : 'Change its amount, where it is, lot #, storage bin or year, or delete it', dataset: { hook: 'seed-lot', lot: lot.id }, onclick: () => { state.lotAt = open ? '' : lot.id; kit.redraw(); } },
+          h('span.sc-sub-text', meta), h('b.sc-amt', amount(lot)),
+          ageWarn ? dot(ageWarn.text, 'warn', ageWarn.title) : null,
           stray ? dot('not counted', 'warn') : dot(life, life === 'on hand' ? 'good' : 'quiet')));
         if (open || stray) out.push(kit.lotEditor(lot, stray));
       }
-      out.push(state.adding ? lotForm(kit) : h('button.btn.small.sc-add', { type: 'button', dataset: { hook: 'seeds-add-lot' }, onclick: () => { state.adding = { supplier: kit.supplierFull, year: String(new Date().getFullYear()), amount: '', status: 'usable' }; state.focus = 'scLotAmount'; kit.redraw(); } }, 'Add a lot'));
+      out.push(state.adding ? lotForm(kit) : h('button.btn.small.sc-add', { type: 'button', dataset: { hook: 'seeds-add-lot' }, onclick: () => { state.adding = { supplier: kit.supplierFull, year: String(new Date().getFullYear()), amount: '', lotNumber: '', storageNote: '', status: 'usable' }; state.focus = 'scLotAmount'; kit.redraw(); } }, 'Add a lot'));
       out.push(kit.sizes());
       return out;
     });
   }
-  /** Adding a lot: supplier, year, amount, on hand or on order. It appears in place; Cancel or Escape adds nothing. */
+  /** Adding a lot: supplier, year, amount, optional lot # & storage bin, on hand or on order. It appears in place; Cancel or Escape adds nothing. */
   function lotForm(kit) {
     const a = state.adding, keep = key => e => { a[key] = e.target.value; say.textContent = ''; };
     const say = h('p.sc-say', { role: 'status', 'aria-live': 'polite', dataset: { hook: 'seed-lot-say' } }), unit = kit.lotUnit;
@@ -157,6 +183,9 @@
       h('label.sc-box', h('span', 'Supplier'), h('input', { id: 'scLotSupplier', type: 'text', list: 'scVendors', value: a.supplier, spellcheck: false, oninput: keep('supplier'), dataset: { hook: 'seed-lot-supplier' } }), list),
       h('label.sc-box.sc-year', h('span', 'Year'), h('input', { id: 'scLotYear', type: 'number', min: 1900, max: 2200, step: 1, value: a.year, oninput: keep('year'), dataset: { hook: 'seed-lot-year' } })),
       h('label.sc-box.sc-amount', h('span', unit === 'g' ? 'Grams' : unit === 'plants' ? 'Plants' : 'Seeds'), h('input', { id: 'scLotAmount', type: 'number', min: 0, step: unit === 'g' ? 'any' : 1, value: a.amount, oninput: keep('amount'), dataset: { hook: 'seed-lot-amount' } })),
+      h('div.sc-lot-meta',
+        h('label.sc-box', h('span', 'Lot #'), h('input', { id: 'scLotNum', type: 'text', maxLength: 60, value: a.lotNumber || '', placeholder: 'Optional', oninput: keep('lotNumber') })),
+        h('label.sc-box', h('span', 'Bin / storage'), h('input', { id: 'scLotBin', type: 'text', maxLength: 80, value: a.storageNote || '', placeholder: 'e.g. Fridge B2', oninput: keep('storageNote') }))),
       where,
       h('div.sc-acts', h('button.btn.small', { type: 'button', dataset: { hook: 'seed-lot-cancel' }, onclick: cancel }, 'Cancel'), h('button.btn.small.primary', { type: 'submit', dataset: { hook: 'seed-lot-add' } }, 'Add')), say);
     return form;

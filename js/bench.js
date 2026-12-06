@@ -371,9 +371,41 @@
       h('td', h('b', 'Potting mix')), h('td.tr-fig', m.counted ? `${num(m.need, 0)} cu ft` : h('span.tr-unset', '—')), h('td.bn-how', mixHow),
       h('td', onHand({ id: 'mix', name: 'Potting mix', have: m.have }, 'bags')), h('td.tr-fig.bn-buy', m.counted && m.buy > 0 ? plural(m.buy, 'bag') : h('span.tr-unset', '—')),
       h('td'), h('td.tr-fig', m.counted ? num(m.need, 1) : h('span.tr-unset', '—'))));
+    const reuseBox = h('label.bn-sup-check',
+      h('input', { type: 'checkbox', checked: !!sup.reuseTrays, onchange: e => {
+        const done = App.setSupply('reuseTrays', null, e.target.checked);
+        if (!done) { e.target.checked = !!sup.reuseTrays; return; }
+        if (done.changed) UI.toast(e.target.checked ? 'Plug trays & pots counted at peak concurrent use (reused).' : 'Plug trays & pots counted once per fill.', { label: 'Undo', run: App.undo });
+      } }),
+      h('span', h('b', 'Reuse plug trays & pots'), ' (count peak concurrent use; mix still counts every fill)'));
+    const bagSizeIn = h('input.tr-n', { type: 'number', min: 0.1, max: 100, step: 0.1, value: m.bagOwn ? String(m.bag) : '', placeholder: String(N.BAG_CUFT), 'aria-label': 'Potting mix bag or bale size in cubic feet', title: 'Loose cubic feet per bag or compressed bale (e.g. 2.8, 3.8, or 6.5)', inputMode: 'decimal' });
+    bagSizeIn.addEventListener('focus', () => bagSizeIn.select());
+    bagSizeIn.addEventListener('keydown', e => { if (e.key === 'Enter') bagSizeIn.blur(); else if (e.key === 'Escape') { bagSizeIn.value = m.bagOwn ? String(m.bag) : ''; bagSizeIn.blur(); } });
+    bagSizeIn.addEventListener('change', () => {
+      const text = bagSizeIn.value.trim(), cur = m.bagOwn ? String(m.bag) : '';
+      if (text === cur || (text !== '' && cur !== '' && +text === +cur)) return;
+      const done = App.setSupply('bagCuFt', null, text);
+      if (!done) { bagSizeIn.value = cur; return; }
+      if (done.changed) UI.toast(text ? `Potting mix bag size set to ${num(+text, 2)} cu ft.` : `Potting mix bag size back to ${N.BAG_CUFT} cu ft.`, { label: 'Undo', run: App.undo });
+    });
+    const bagNameIn = h('input.bn-bag-name', { type: 'text', maxLength: 80, value: m.productOwn ? m.product : '', placeholder: N.BAG_NAME, 'aria-label': 'Potting mix name', title: 'Potting mix brand or blend (e.g. Pro-Mix BX, Vermont Compost)' });
+    bagNameIn.addEventListener('keydown', e => { if (e.key === 'Enter') bagNameIn.blur(); else if (e.key === 'Escape') { bagNameIn.value = m.productOwn ? m.product : ''; bagNameIn.blur(); } });
+    bagNameIn.addEventListener('change', () => {
+      const text = bagNameIn.value.trim(), cur = m.productOwn ? m.product : '';
+      if (text === cur) return;
+      const done = App.setSupply('bagName', null, text);
+      if (!done) { bagNameIn.value = cur; return; }
+      if (done.changed) UI.toast(text ? `Potting mix set to ${text}.` : `Potting mix name back to ${N.BAG_NAME}.`, { label: 'Undo', run: App.undo });
+    });
     return h('section.bn-sup', { id: 'bnSupplies' }, h('h3', 'Supplies for the season'),
+      h('div.bn-sup-opts',
+        reuseBox,
+        h('label.bn-sup-field', h('span', 'Mix bag, cu ft'), bagSizeIn),
+        h('label.bn-sup-field', h('span', 'Mix blend'), bagNameIn)),
       h('ul.bn-sup-notes',
-        h('li', h('b', 'Plug trays, live trays, rockwool and pots'), ' are used once, so every one filled is one to buy.'),
+        sup.reuseTrays
+          ? h('li', h('b', 'Plug trays and pots'), ' are washed and reused, so they are counted at the most in use on one day. Live trays and rockwool are still counted once.')
+          : h('li', h('b', 'Plug trays, live trays, rockwool and pots'), ' are used once, so every one filled is one to buy.'),
         h('li', h('b', 'Carrying trays, the open trays under rockwool and crates'), ' come back, so they are counted at the most in use on one day.'),
         h('li', h('b', 'Mix'), ` is in cubic feet and bags of ${bag}. Each tray, pot and crate starts from a round figure, in grey: type your own over it.`)),
       h('div.tr-scroll', h('table.as.bn-supplies', h('thead', h('tr', h('th', 'Supply'), h('th', 'Needed'), h('th', 'Counted as'), h('th', 'On hand'), h('th', 'To buy'), h('th', { title: 'Cubic feet of potting mix one tray, pot or crate takes' }, 'Mix each, cu ft'), h('th', 'Mix, cu ft'))), body)));
