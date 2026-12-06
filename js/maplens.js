@@ -285,7 +285,7 @@
       const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement), n = items.length;
       const to = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
       if (to !== undefined) { e.preventDefault(); items[to].focus(); return; }
-      if (e.key === 'Tab') closeMenu(false);
+      if (e.key === 'Tab') closeMenu(true);   // the focus goes back to the button, and Tab goes on from there
     });
     document.body.append(menu);
     const r = btn.getBoundingClientRect();

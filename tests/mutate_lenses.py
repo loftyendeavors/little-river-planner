@@ -103,7 +103,7 @@ faults = {
          "a kept value this build does not know"),
         ("Year goes back among the map's tools", "maplens.js",
          "$('dateNext').after(yearBtn);", "document.querySelector('.map-tools').append(yearBtn);",
-         "the map's top right is one row of seven"),
+         "the map's top right is one row of eight"),
         ("Year stays on the Timeline", "app.css",
          "body[data-layout] #mapYearBtn, body:not([data-view=\"map\"]) #mapYearBtn { display: none; }", "body[data-layout] #mapYearBtn { display: none; }",
          "Year stands beside the map's date"),

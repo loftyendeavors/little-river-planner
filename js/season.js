@@ -199,7 +199,11 @@
     $('seasonEdit').addEventListener('click', openDates);
     let pending = 0;
     App.on('plan', () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { drawChart(); drawDate(); }); });
-    App.on('date', drawDate);
+    App.on('date', () => {
+      drawDate();
+      const typed = $('datePick');   // the map's calendar, if open: its box says the day the map is on, a year out of range clamped included
+      if (typed && typed.value !== E.d2s(App.state.date)) typed.value = E.d2s(App.state.date);
+    });
     if (root.ResizeObserver) new ResizeObserver(fit).observe(document.querySelector('.season'));
   }
 

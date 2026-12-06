@@ -1109,10 +1109,11 @@
     if (cal) { cal.remove(); cal = null; }
     hideHint();
   }
-  /** With no card to show: the pops of a card go with it, and a calendar opened from the map's date, which stands on no card, stays
+  /** With no card to show: the pops of a card go with it, and the calendar opened from the map's date (`#dateOpen`, which stands on no
+   *  card) stays; any other calendar, a side panel's planting date among them, goes, for its anchor is drawn again and its day is stale
    *  (the card is drawn again, with nothing to show, on any change of the plan: a backup's save closed it under the grower's hand). */
   function closeCardPops() {
-    const own = cal && cal.lrfAnchor && cal.lrfAnchor.isConnected && !cal.lrfAnchor.closest('.lrf-card');
+    const own = cal && cal.lrfAnchor && cal.lrfAnchor.id === 'dateOpen' && cal.lrfAnchor.isConnected;
     if (!own) { closePops(); return; }
     if (menu) { menu.remove(); menu = null; }
     hideHint();

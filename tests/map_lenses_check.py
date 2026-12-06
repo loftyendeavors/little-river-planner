@@ -305,6 +305,16 @@ def run(page, width):
     season_kept['ticked'] = chosen()
     check('Through the season is kept across a reload too: the heading says it and the bands are drawn',
           season_kept['title'] == 'Through the season' and season_kept['ticked'] == 'season' and season_kept['bands'] > 0 and season_kept['lensed'] == 0, season_kept)
+    # Edit layout takes the bands away while it is open, and they come back with the heading when it closes (the choice is the one value)
+    js('LRFMapEdit.open({})')
+    page.wait_for_timeout(500)
+    in_layout = js(STATE)
+    js('LRFMapEdit.close()')
+    page.wait_for_timeout(500)
+    out_layout = js(STATE)
+    out_layout['ticked'] = chosen()
+    check('Through the season comes back after Edit layout: the bands go while it is open, and when it closes the bands, the heading and the tick are Through the season again',
+          in_layout['bands'] == 0 and out_layout['title'] == 'Through the season' and out_layout['ticked'] == 'season' and out_layout['bands'] > 0 and out_layout['lensed'] == 0, {'in layout': in_layout, 'after': out_layout})
     # a value this build does not know, as an older build kept it (Grown for, "for"), or one no build wrote: In the ground
     falls = {}
     for value in ['for', 'grown', '']:
@@ -462,6 +472,42 @@ def run(page, width):
     picked = js("({ date: LRFEngine.d2s(LRFApp.state.date), open: !!document.querySelector('[data-hook=card-cal]'), focus: document.activeElement.dataset.hook || null })")
     check('a day picked in the calendar is the map\'s date, and the calendar closes with the keyboard back on the date',
           picked['date'] == to and not picked['open'] and picked['focus'] == 'map-date', {'picked': picked, 'want': to})
+    # a change of the plan, and taking it back, leave the map's own calendar open; any other calendar closes with it
+    # (the card is drawn again on every change of the plan)
+    bed0 = js("(() => { const id = T.drawn()[0]; return { id, l: LRFApp.state.engine.bedOf(id).l }; })()")
+    js("document.querySelector('[data-hook=map-date]').click()")
+    page.wait_for_timeout(300)
+    cal_a = js("!!document.querySelector('[data-hook=card-cal][data-use=map-date]')")
+    changed_ = js(f"!!LRFApp.updateBeds([{json.dumps(bed0['id'])}], {{ l: {bed0['l'] + 1} }}, 'Change length')")
+    page.wait_for_timeout(400)
+    cal_b = js("!!document.querySelector('[data-hook=card-cal][data-use=map-date]')")
+    js('LRFApp.undo()')
+    page.wait_for_timeout(400)
+    cal_c = js("!!document.querySelector('[data-hook=card-cal][data-use=map-date]')")
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(200)
+    check('the map\'s date calendar stays open when the plan changes and when the change is taken back',
+          cal_a and changed_ and cal_b and cal_c and js('T.planJson()') == crop0['plan'], {'open': cal_a, 'changed': changed_, 'after the change': cal_b, 'after undo': cal_c})
+    # the side panel's planting date (the card off) is drawn again with the panel: its calendar goes with the change, and is not left on a button that is gone
+    side = js("LRFApp.state.plan.plantings[0].bedId")
+    js("LRFCard.turn(false)")
+    js(f"LRFApp.select({{ type: 'bed', id: {json.dumps(side)} }})")
+    page.wait_for_timeout(500)
+    js("document.querySelector('.bed-planting-trigger')?.click()")
+    page.wait_for_timeout(300)
+    js("document.querySelector('[data-hook=bed-planting-date]')?.click()")
+    page.wait_for_timeout(300)
+    side_a = js("({ open: !!document.querySelector('[data-hook=card-cal]'), map: !!document.querySelector('[data-hook=card-cal][data-use=map-date]'), inPanel: !!document.querySelector('.inspector [data-hook=bed-planting-date]') })")
+    sl = js(f"LRFApp.state.engine.bedOf({json.dumps(side)}).l")
+    js(f"LRFApp.updateBeds([{json.dumps(side)}], {{ l: {sl + 1} }}, 'Change length')")
+    page.wait_for_timeout(400)
+    side_b = js("!!document.querySelector('[data-hook=card-cal]')")
+    js('LRFApp.undo()')
+    page.wait_for_timeout(300)
+    js('LRFCard.turn(true); LRFApp.select(null)')
+    page.wait_for_timeout(400)
+    check('a calendar opened from the side panel\'s planting date (the card off) closes when the plan changes: none is left on a button that is gone',
+          side_a['open'] and not side_a['map'] and side_a['inPanel'] and not side_b and js('T.planJson()') == crop0['plan'], {'before': side_a, 'calendar after the change': side_b})
     choose('crop')
     page.evaluate('LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10)); LRFMap.fit()')
     page.wait_for_timeout(400)

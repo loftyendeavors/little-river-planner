@@ -35,7 +35,7 @@ PAGE = [
  ("the untick is not kept by the browser", CD, "try { root.localStorage.setItem(KEY, on ? '1' : '0'); }", "try { if (on) root.localStorage.setItem(KEY, '1'); else root.localStorage.removeItem(KEY); }"),
  ("the tick is not in the Map's “?”", MP, "      ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : []),\n", ""),
  ("the side panel stays beside the card", CSS, 'body[data-card="on"] .inspector { display: none; }\n', ""),
- ("the card stands over the map's tools", CD, "const top = Math.round(Math.max(v.top, t.bottom, l && l.height ? l.bottom : 0) - s.top + 8);", "const top = Math.round(v.top - s.top + 8);"),
+ ("the card stands over the map's tools", CD, "const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);", "const top = Math.round(v.top - s.top + 8);"),
  ("the card is wider than 384", CSS, "width: min(384px, calc(100% - 24px)); overflow-y: auto;", "width: min(404px, calc(100% - 24px)); overflow-y: auto;"),
  ("× does not close the card", CD, "dataset: { hook: 'card-close' }, onclick: () => App.select(null) }, '×'))", "dataset: { hook: 'card-close' }, onclick: () => {} }, '×'))"),
  ("the bed's name does not go back to the bed", CD, "onclick: () => App.select({ type: 'bed', id: bed.id }) }, App.bedLabel(bed));", "onclick: () => {} }, App.bedLabel(bed));"),
