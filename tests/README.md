@@ -321,8 +321,10 @@ FROM=0 TO=12 sh tests/faults.sh r1 page
 ```
 
 Each run ends with one line: how many faults, how many caught, and by name any that were missed or could not be put in.
-A fault that is missed is a weak check: mend the check. **Faults are owed only by a change to `js/engine.js`, `js/store.js`,
-`js/sync.js`, `js/merge.js` or the Worker (`worker/`)** (`AGENTS.md`, "Development workflow"): it adds the faults of the
+A fault that is missed is a weak check: mend the check. **Faults are owed only by a change to the files that compute
+planning figures (`js/engine.js`, `js/sowing.js`, `js/forecast.js`, `js/farmdates.js`, `js/week.js`, `js/succession.js`,
+`js/trays.js`, `js/waterfeed.js`) or keep saved records (`js/store.js`, `js/sync.js`, `js/merge.js`, `js/snapshots.js`, the
+Worker in `worker/`)** (`AGENTS.md`, "Development workflow"): it adds the faults of the
 checks it adds, and runs the faults of the checks that cover what it changed before it asks to be merged ("Tests by feature"
 says which sets). Any other build owes none, a UI batch included: it still adds its targeted tests where it can affect a
 planning figure, a saved record or sync, a wording tweak gets a quick check in the app, and a screen whose failure could block
