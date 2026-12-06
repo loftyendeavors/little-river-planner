@@ -254,7 +254,14 @@
     host.append(layer, list, lens);
     document.body.classList.add('callouts');
     map.addEventListener('pointermove', e => { const M = map.getBoundingClientRect(); pointer = { x: e.clientX - M.left, y: e.clientY - M.top }; later(); });
-    map.addEventListener('pointerleave', () => { pointer = null; later(); });
+    map.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') { pointer = null; later(); } });
+    // a touch has no hover: a tap points, and the list stays until the next tap
+    let down = null;
+    map.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') down = [e.clientX, e.clientY]; });
+    map.addEventListener('pointerup', e => {
+      if (e.pointerType !== 'touch' || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
+      const M = map.getBoundingClientRect(); pointer = { x: e.clientX - M.left, y: e.clientY - M.top }; down = null; later();
+    });
     const mo = new MutationObserver(later);
     mo.observe($('mapWorld'), { attributes: true, attributeFilter: ['transform'] });
     mo.observe($('mapBeds'), { childList: true, subtree: true, attributes: true, attributeFilter: ['fill'] });

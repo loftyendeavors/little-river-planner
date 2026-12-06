@@ -137,22 +137,21 @@
       return by(kind === 'micro' ? 'micro' : kind === 'flower' ? 'flowers' : (look.byFamily || {})[c.family] || 'other');
     }
     // Each crop in a group wears its own shade of the group's colour (the owner's word of Dec 6, 2026), so that two crops of one
-    // group side by side on the map can be told apart: the crops the plan grows take the clearest shades first, by name, then
-    // the rest of the library. A group's first crop wears the group's colour itself.
-    const SHADES = [[0, 0], [14, 0.11], [-14, -0.1], [-8, 0.2], [8, -0.18], [22, -0.05], [-22, 0.07], [4, 0.27], [-4, -0.24], [18, 0.18], [-18, -0.15], [10, -0.08]];
+    // group side by side on the map can be told apart. The crops of a group, by name, are spread evenly across a band of hue
+    // either side of the group's, and step through three lightnesses, so neighbours by name differ in both. A crop's shade
+    // depends only on the crops the library and the plan define, not on what is planted (the reviewer of #195).
     let shadeOrder = null;
-    function shadeIndex(c, g) {
+    function shadeOf(c, g) {
       if (!shadeOrder) {
         shadeOrder = new Map();
-        const grown = new Set((S.plantings || []).map(p => p && p.cropId).filter(Boolean)), byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
-        const all = [...cropList].filter(x => !x.color);
-        for (const x of [...all.filter(x => grown.has(x.id)).sort(byName), ...all.filter(x => !grown.has(x.id)).sort(byName)]) {
-          const id = colorGroup(x).id, list = shadeOrder.get(id) || shadeOrder.set(id, []).get(id);
-          list.push(x.id);
+        for (const x of [...cropList].filter(x => !x.color).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))) {
+          const id = colorGroup(x).id;
+          (shadeOrder.get(id) || shadeOrder.set(id, []).get(id)).push(x.id);
         }
       }
-      const i = (shadeOrder.get(g.id) || []).indexOf(c.id);
-      return i < 0 ? 0 : i % SHADES.length;
+      const list = shadeOrder.get(g.id) || [], i = list.indexOf(c.id), n = list.length;
+      if (i <= 0 || n < 2) return [0, 0];
+      return [-22 + 44 * i / (n - 1), [0.06, 0.15, -0.12][i % 3]];
     }
     function shade(hex, dh, dl) {
       const n = parseInt(String(hex).slice(1), 16), r = (n >> 16) / 255, gg = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
@@ -170,7 +169,7 @@
     function cropColor(c) {
       if (!c) return '#9a9d94';
       if (c.color) return c.color;
-      const g = colorGroup(c), [dh, dl] = SHADES[shadeIndex(c, g)];
+      const g = colorGroup(c), [dh, dl] = shadeOf(c, g);
       return dh || dl ? shade(g.color, dh, dl) : g.color;
     }
 
