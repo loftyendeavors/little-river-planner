@@ -1,0 +1,12 @@
+{
+  "build": "The two findings of Codex's review of H0 (#142). A logged watering whose reports store different tape flows, or a flow beside none, is held for review as differing typed rates are: an unmetered one's gallons and feed are not counted ('Conflicting tape flow'), a metered one keeps its gallons and its beds' shares read Unknown until the grower picks; the review sheet shows each report's tape flow. Choosing or changing a tape, or working past waterings again, never puts Unknown in place of what a run was recorded with: a run on a day the plan holds nothing in the ground in its beds is left as it was, named on the sheet with the reason, and no longer counted among the runs not worked with the garden's tape. Nothing is written by this build; no date, yield, price, seed count or bench figure changes.",
+  "code": ["waterfeed.js", "waterview.js"],
+  "changes": {
+    "did": "Two reports of one watering with different tape flows are held for you to pick, never counted on the first entered. Choosing a tape leaves a run on a day with nothing planted as it was recorded, and says so.",
+    "steps": [
+      "Log one watering on two devices whose plans differ in a bed's lines: the run says Conflicting tape flow, waits under Needs attention, and its review shows each report's flow.",
+      "Choose a garden's tape where a past run was on a day with nothing planted: the sheet lists it as left as recorded, and its gallons stay.",
+      "Work past waterings again: a run left as recorded is named, and when nothing else changes no step is saved."
+    ]
+  }
+}
