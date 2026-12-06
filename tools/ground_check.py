@@ -126,6 +126,7 @@ def run(page, width):
 
     # ── a side dragged ──
     k = js("T.k('%s')" % P)
+    group0 = js("JSON.stringify(LRFApp.state.engine.bedOf('%s'))" % GROUP)
     box = js("(() => { const s = LRFMap.shapeOf('%s'); return { x: s.x, y: s.y, rot: s.rot, W: s.W, L: s.L }; })()" % GROUP)
     a = js("T.grip('u1')"); b = js("T.on(%s, 1, 0, 4.2, 0, %r)" % (json.dumps(box), k))
     seen = drag(a, b, hold=lambda: js("document.querySelector('.le-read').textContent")) if a else None
@@ -139,7 +140,8 @@ def run(page, width):
     check(tag + 'while it is dragged the card by the pointer says W × L ft and the area', bool(seen) and ('%s × ' % ('%g' % want_w)) in seen and 'sq ft' in seen, seen)
     plate = js("T.plate('%s')" % P)
     check(tag + 'the garden’s plate is drawn to its ground', bool(g1) and bool(plate) and abs(plate['w'] - g1['w'] * k) < 0.05 and abs(plate['h'] - g1['l'] * k) < 0.05 and 'translate(' in plate['t'], {'plate': plate, 'ground': g1, 'k': k})
-    check(tag + 'setting the ground changes no bed, no path and no plant count', js('T.beds()') == beds0 and js('T.digest()') == digest0 and js("T.bed('%s')" % GROUP)['count'] == 6)
+    check(tag + 'setting the ground changes no bed, no path and no plant count: not its own group of containers, nor any other space',
+          js("JSON.stringify(LRFApp.state.engine.bedOf('%s'))" % GROUP) == group0 and js('T.beds()') == beds0 and js('T.digest()') == digest0)
     js('LRFApp.undo()'); page.wait_for_timeout(200)
     check(tag + 'one Undo takes the ground back off: the garden is as it was', js("T.ground('%s')" % P) is None and js('LRFApp.contentKey()') == key1)
 
@@ -159,15 +161,19 @@ def run(page, width):
     cover = js('T.toast()')
     check(tag + 'a ground that would cover another garden’s space is refused, and nothing is changed', js("T.ground('%s')" % P) == g2 and 'would cover' in cover and 'Check neighbour' in cover, cover)
 
-    # ── the pots the ground holds ──
-    cols = math.floor((12 + 0.5) / (cw + 0.5) + 1e-9); rows = math.floor((30 + 0.5) / (cl + 0.5) + 1e-9); n = cols * rows
+    # ── the pots the ground holds: the ground first stretched 2 ft to one side, so that it is not centred on the group ──
+    a = js("T.grip('u1')"); gnow = js("LRFMap.groundOf(T.garden('%s'))" % P)
+    if a and gnow: drag(a, js("T.on(%s, 1, 0, 2.2, 0, %r)" % (json.dumps(gnow), k)))
+    g2 = js("T.ground('%s')" % P)
+    check(tag + 'a side of a ground already set is dragged from where it stands: 12 ft becomes 14, and its middle moves a foot', bool(a) and g2['w'] == 14 and g2['l'] == 30 and abs(g2['x'] - box['x'] - 1 * k) < 0.03, g2)
+    cols = math.floor((14 + 0.5) / (cw + 0.5) + 1e-9); rows = math.floor((30 + 0.5) / (cl + 0.5) + 1e-9); n = cols * rows
     line = js("T.text('ground-pots')") or ''
     check(tag + 'the panel says how many pots the ground holds, across and down, and offers to set the group to it, without setting it',
           ('holds %d pots (%d across × %d down)' % (n, cols, rows)) in line and ('Set the group to %d' % n) in (js("T.text('ground-fill')") or '') and js("T.bed('%s')" % GROUP)['count'] == 6, {'line': line, 'want': [n, cols, rows]})
     page.click('[data-hook="ground-fill"]'); page.wait_for_timeout(200)
     grp = js("T.bed('%s')" % GROUP)
     check(tag + 'pressed, it sets the count and the containers side by side, and centres the group in the ground at its turn, as one step',
-          grp['count'] == n and grp['columns'] == cols and abs(grp['px']['x'] - g2['x']) < 0.02 and abs(grp['px']['y'] - g2['y']) < 0.02 and abs(grp['px']['rot'] - g2['rot']) < 0.02 and 'fill' in js('T.undoLabel()'), {'group': grp, 'ground': g2})
+          grp['count'] == n and grp['columns'] == cols and abs(grp['px']['x'] - box['x']) > 0.5 * k and abs(grp['px']['x'] - g2['x']) < 0.02 and abs(grp['px']['y'] - g2['y']) < 0.02 and abs(grp['px']['rot'] - g2['rot']) < 0.02 and 'fill' in js('T.undoLabel()'), {'group': grp, 'ground': g2})
     inside = js("(() => { const g = LRFMap.groundOf(T.garden('%s')); return LRFMapGeo.holds(g, [LRFMap.shapeOf('%s')], 0.01); })()" % (P, GROUP))
     check(tag + 'the group so set stands inside its ground', inside)
     js('LRFApp.undo()'); page.wait_for_timeout(200)
@@ -183,7 +189,7 @@ def run(page, width):
         drag(c0, c1, keys=('Shift',))
     g3, scale = js("T.ground('%s')" % P), js("T.garden('%s').mapScale" % P)
     check(tag + 'Shift on a corner fits the drawing to the photo instead: the garden is drawn smaller, its ground keeps its real size',
-          bool(c0) and isinstance(scale, (int, float)) and 0.5 <= scale < 1 and g3 and g3['w'] == 12 and g3['l'] == 30 and js("T.bed('%s')" % GROUP)['count'] == 6, {'scale': scale, 'ground': g3})
+          bool(c0) and isinstance(scale, (int, float)) and 0.5 <= scale < 1 and g3 and g3['w'] == 14 and g3['l'] == 30 and js("T.bed('%s')" % GROUP)['count'] == 6, {'scale': scale, 'ground': g3})
     js('LRFApp.undo()'); page.wait_for_timeout(200)
 
     # ── moving and copying the garden carry its ground ──
@@ -192,7 +198,7 @@ def run(page, width):
     js('document.activeElement && document.activeElement.blur()'); page.keyboard.press('ArrowUp'); page.wait_for_timeout(900)
     px1, gr1 = js("T.bed('%s')['px']" % GROUP), js("T.ground('%s')" % P)
     check(tag + 'a whole garden nudged carries its ground the same way, in the same step',
-          abs((px1['y'] - px0['y']) - (gr1['y'] - gr0['y'])) < 0.02 and px1['y'] < px0['y'] and gr1['w'] == 12 and js('T.undoLabel()').startswith('Nudge'), {'bed': [px0, px1], 'ground': [gr0, gr1]})
+          abs((px1['y'] - px0['y']) - (gr1['y'] - gr0['y'])) < 0.02 and px1['y'] < px0['y'] and gr1['w'] == 14 and js('T.undoLabel()').startswith('Nudge'), {'bed': [px0, px1], 'ground': [gr0, gr1]})
     js('LRFApp.undo()'); page.wait_for_timeout(200)
     gardens0 = js("LRFApp.state.plan.gardens.length")
     # a garden of several spaces is copied as a garden (one space alone is copied as a space): the neighbour, given a ground first
