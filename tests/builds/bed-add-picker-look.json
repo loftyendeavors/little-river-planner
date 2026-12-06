@@ -1,0 +1,16 @@
+{
+  "build": "The Add planting list on the Map card is laid out as rows again (follow-up to #179). The list was a grid squeezed to its scroll height, so each row shrank to the height of a button and its picture spilled over the rows above and below, the second line of a crop's row was cut, and the planner's general row rule set every picture to 40 px. The list is now a plain column: a crop's row with its 32 px picture and variety count, its varieties beneath in 24 px pictures and lighter type. Nothing but the look of that list changes.",
+  "changes": {
+    "did": "The crop and variety list under Add planting is tidy: no pictures overlapping, varieties in smaller rows under their crop.",
+    "steps": [
+      "On the Map, pick a bed and press Add planting: each crop's row and its varieties sit cleanly one under another, none overlapping.",
+      "Type lettuce: the lettuce row shows its variety count, and the varieties follow in smaller rows."
+    ]
+  },
+  "words": [],
+  "code": [],
+  "added": [],
+  "removed": [],
+  "page": ["css/app.css"],
+  "screens": []
+}
