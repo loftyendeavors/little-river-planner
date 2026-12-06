@@ -57,6 +57,9 @@ const deeper = (c, k) => c.map(v => Math.round(v * (1 - k)));
   check('every group stands off an empty bed and off its garden’s plate (25 apart or more)', ground && ground.d >= 25, ground);
 }
 
+// a crop's colour is a shade of its group's: the hue within 22 degrees, or the group's own colour
+const hueOf = hex => { const [r, g, b] = rgb(hex).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return null; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return ((h * 60) + 360) % 360; };
+const shadeOf = (hex, base) => { if (hex === base) return true; const a = hueOf(hex), b = hueOf(base); if (a === null || b === null) return a === b; const dh = Math.abs(a - b); return Math.min(dh, 360 - dh) <= 23; };
 // ── 2. which group a crop falls in ──
 {
   const crops = eng.crops(), by = id => groups.find(g => g.id === id);
@@ -65,7 +68,7 @@ const deeper = (c, k) => c.map(v => Math.round(v * (1 - k)));
   for (const c of crops) {
     const g = eng.colorGroup(c); seen.add(g.id);
     if (!by(g.id) || by(g.id) !== g) wrong.push([c.name, 'no such group', g.id]);
-    else if (!c.color && eng.cropColor(c) !== g.color) wrong.push([c.name, 'colour is not its group’s', eng.cropColor(c)]);
+    else if (!c.color && !shadeOf(eng.cropColor(c), g.color)) wrong.push([c.name, 'colour is not a shade of its group’s', eng.cropColor(c)]);
     const kind = F.groupOf(c, (core.cropUnits && core.cropUnits[c.id] && core.cropUnits[c.id].base) || c.baseUnit || 'each', (core.lrfNext || {}).groups);
     const want = kind === 'micro' ? 'micro' : kind === 'flower' ? 'flowers' : (look.byFamily || {})[c.family] || 'other';
     if (g.id !== want) wrong.push([c.name, 'want ' + want, g.id]);
@@ -73,6 +76,10 @@ const deeper = (c, k) => c.map(v => Math.round(v * (1 - k)));
     if (forecast.has(c.id) && (forecast.get(c.id) === 'micro') !== (g.id === 'micro')) wrong.push([c.name, 'the forecast says ' + forecast.get(c.id), g.id]);
   }
   FIG.crops = crops.length; FIG.groupsOnTheFarm = seen.size;
+  // the crops a plan grows in one group can be told apart: no two of the first twelve wear the same colour
+  const grown = new Set(core.plantings.map(p => p.cropId)), same = [];
+  for (const gid of seen) { const cs = crops.filter(c => !c.color && grown.has(c.id) && eng.colorGroup(c).id === gid).slice(0, 12), cols = cs.map(c => eng.cropColor(c)); if (new Set(cols).size !== cols.length) same.push(gid); }
+  check('the crops grown in one group each wear a colour of their own', !same.length && [...seen].some(gid => crops.filter(c => grown.has(c.id) && eng.colorGroup(c).id === gid).length > 1), same);
   check('the farm has crops in eight groups or more, flowers and microgreens among them: the lines below have their subjects', seen.size >= 8 && seen.has('flowers') && seen.has('micro') && forecast.size > 20, [...seen]);
   check('every crop falls in a group: flowers and microgreens as the forecast keeps them, the rest by plant family, and its colour is the group’s', crops.length > 60 && !wrong.length, wrong.slice(0, 6));
   check('no crop and a crop that is not known have a colour all the same', /^#[0-9a-f]{6}$/.test(eng.cropColor(null)) && eng.colorGroup(null).id === 'other' && eng.colorGroup({ id: 'x', name: 'Nothing known' }).id === 'other');
