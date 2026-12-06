@@ -3284,7 +3284,12 @@ body[data-card="on"] .stage { position: relative; }
 .bed-add h3 { margin: 0; font: 700 var(--type-18)/1.1 var(--display); color: var(--ink); }
 .bed-add-results, .bed-add-fit { display: grid; gap: var(--space-4); }
 .bed-add-results:empty { display: none; }
-.bed-add-results .btn { display: flex; gap: var(--space-8); align-items: center; text-align: left; padding: var(--space-4) var(--space-8); }
+.bed-add-results { gap: 0; max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; margin-top: calc(-1 * var(--space-8)); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); scroll-padding-block: var(--space-4); }
+.bed-add-results .btn { display: flex; gap: var(--space-8); align-items: center; text-align: left; padding: var(--space-4) var(--space-8); border: 0; background: none; border-radius: var(--corner-4); }
+.bed-add-results .bed-add-crop:not(:first-child) { margin-top: var(--space-4); border-top: 1px solid var(--line-soft); border-radius: 0; }
+.bed-add-results .bed-add-crop .row-name { font-weight: 700; }
+.bed-add-results .bed-add-variety { padding-left: var(--space-24); }
+.bed-add-results .btn:hover, .bed-add-results .btn.on { background: color-mix(in srgb, var(--flag) 9%, var(--raised)); box-shadow: inset 3px 0 0 var(--flag); }
 .bed-add-results .row-name, .bed-add-results .row-detail { display: block; overflow-wrap: anywhere; }
 .bed-add-chosen { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--control-in); padding-left: var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); overflow-wrap: anywhere; }
 .bed-add-fit { border-top: 1px solid var(--line-soft); padding-top: var(--space-8); }
