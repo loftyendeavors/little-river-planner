@@ -88,6 +88,34 @@ def run(page):
         return
     js("A.setView('map'); A.setDate(E.s2d(arg.date)); LRFCard.turn(true); LRFMap.fitGarden(arg.garden); A.select({ type: 'bed', id: arg.bed });", subject)
     bed = subject["bed"]
+    # #178: the picker lists every crop and variety at once, and a crop's name keeps all of its varieties, with no cut-off.
+    hook("bed-add-open").click()
+    want = js("""const e = S.engine, crops = e.crops().filter(c => !c.micro);
+      const big = crops.slice().sort((a, b) => e.varietiesOf(b.id).length - e.varietiesOf(a.id).length)[0];
+      const q = big.name.toLowerCase();
+      const named = crops.filter(c => `${c.name} ${c.family || ''}`.toLowerCase().includes(q));
+      return { all: crops.length + crops.reduce((n, c) => n + e.varietiesOf(c.id).length, 0), name: big.name, crop: big.id,
+        varieties: e.varietiesOf(big.id).map(v => v.id), named: named.length + named.reduce((n, c) => n + e.varietiesOf(c.id).length, 0) };""")
+    check("the picker lists every crop and variety before anything is typed", hook("bed-add-choice").count() == want["all"])
+    hook("bed-add-query").fill(want["name"])
+    shown = page.eval_on_selector_all('[data-hook="bed-add-choice"]', "els => els.map(el => [el.dataset.crop, el.dataset.variety])")
+    check("a crop's name keeps every one of its varieties, with no cut-off", len(want["varieties"]) > 6 and len(shown) == want["named"] and
+          all([want["crop"], v] in shown for v in want["varieties"]))
+    hook("bed-add-query").press("ArrowDown")
+    hook("bed-add-query").press("Enter")
+    check("the arrow keys and Enter pick from the list", f'· {want["name"]}' in page.locator(".bed-add-chosen b").inner_text())
+    hook("bed-add-cancel").click()
+    hook("bed-add-open").click()
+    only = js("""const e = S.engine;
+      for (const c of e.crops().filter(c => !c.micro)) for (const v of e.varietiesOf(c.id)) {
+        const own = `${c.name} ${c.family || ''}`.toLowerCase();
+        if (!v.name.toLowerCase().split(/\\s+/).every(w => own.includes(w))) return { name: v.name, crop: c.name };
+      }
+      return null;""")
+    hook("bed-add-query").fill(only["name"])
+    hook("bed-add-query").press("Enter")
+    check("a variety's name and Enter pick that variety, not its crop", page.locator(".bed-add-chosen b").inner_text() == f'{only["name"]} · {only["crop"]}')
+    hook("bed-add-cancel").click()
     choice = start(pick=False)
     check("the form starts on the Map date and waits for a crop", hook("bed-add-date").input_value() == subject["date"] and not hook("bed-add-save").is_enabled())
     check("the crop search finds the saved variety", choice.count() == 1)
