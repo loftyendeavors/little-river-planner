@@ -170,6 +170,7 @@ def run(page, width):
     line = js("T.text('ground-pots')") or ''
     check(tag + 'the panel says how many pots the ground holds, across and down, and offers to set the group to it, without setting it',
           ('holds %d pots (%d across × %d down)' % (n, cols, rows)) in line and ('Set the group to %d' % n) in (js("T.text('ground-fill')") or '') and js("T.bed('%s')" % GROUP)['count'] == 6, {'line': line, 'want': [n, cols, rows]})
+    line2 = js("T.text('ground-fill')")
     page.click('[data-hook="ground-fill"]'); page.wait_for_timeout(200)
     grp = js("T.bed('%s')" % GROUP)
     check(tag + 'pressed, it sets the count and the containers side by side, and centres the group in the ground at its turn, as one step',
@@ -178,6 +179,14 @@ def run(page, width):
     check(tag + 'the group so set stands inside its ground', inside)
     js('LRFApp.undo()'); page.wait_for_timeout(200)
     check(tag + 'one Undo puts the group back as it was', js("T.bed('%s')" % GROUP)['count'] == 6 and js("T.bed('%s')" % GROUP)['columns'] == 3)
+    check(tag + 'before it is pressed, the offer says the count now and the count after', ('6 now, %d after' % n) in (line2 or ''), line2)
+    # ── the ground holds its spaces: what would put one outside it, or another garden's on it, is refused (review of #186) ──
+    js("LRFMapEdit.pick(['%s'])" % GROUP); page.wait_for_timeout(150)
+    page.fill('[data-hook="group-count"]', '400'); page.press('[data-hook="group-count"]', 'Tab'); page.wait_for_timeout(200)
+    out = js('T.toast()') or ''
+    check(tag + 'a group set out past its garden’s ground is refused, and nothing is changed', js("T.bed('%s')" % GROUP)['count'] == 6 and 'outside' in out and js("T.ground('%s')" % P) == g2, out)
+    onto = js("(() => { const g = LRFMap.groundOf(T.garden('%s')), b = LRFMap.shapeOf('chk-ground-bed'); const [x, y] = LRFMapGeo.outOf(g.rot, 0, g.L / 2 - b.L / 2 - 0.5 * %r); const c = LRFMapEdit.clash(new Map([['chk-ground-bed', { ...b, x: g.x + x, y: g.y + y, rot: g.rot }]])); return c && c.ground; })()" % (P, k))
+    check(tag + 'another garden’s space moved onto a ground is refused', onto == P, onto)
 
     # ── Shift on a corner: the drawing fitted to the photo, the real size kept ──
     js("LRFMapEdit.pickGarden('%s'); LRFMap.fitSpaces(['%s', 'chk-ground-bed', 'chk-ground-bed2'], false, 0.6)" % (P, GROUP)); page.wait_for_timeout(300)
@@ -212,6 +221,19 @@ def run(page, width):
         and abs((copy['px']['x'] - pn['x']) - (copy['ground']['x'] - gn['x'])) < 0.02 and abs((copy['px']['y'] - pn['y']) - (copy['ground']['y'] - gn['y'])) < 0.02 and abs(copy['px']['x'] - pn['x']) + abs(copy['px']['y'] - pn['y']) > 1
     check(tag + 'a copy of a whole garden has its ground, set down with the copy', ok, {'copy': copy, 'ground': gn, 'bed': pn})
     js('LRFApp.undo()'); js('LRFApp.undo()'); page.wait_for_timeout(200)
+
+    # ── turning and removing the garden carry its ground ──
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(100)
+    gr0, sh0 = js("T.ground('%s')" % P), js("LRFMap.shapeOf('%s')" % GROUP)
+    js("LRFMapEdit.turnTo(%r)" % ((sh0['rot'] + 10) % 360)); page.wait_for_timeout(200)
+    gr1 = js("T.ground('%s')" % P)
+    check(tag + 'a whole garden turned carries its ground, turned the same, in the same step',
+          bool(gr1) and abs(((gr1['rot'] - gr0['rot']) % 360) - 10) < 0.05 and gr1['w'] == gr0['w'] and js('T.undoLabel()').startswith('Turn'), [gr0, gr1])
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(100); js('LRFMapEdit.remove()'); page.wait_for_timeout(200)
+    gone = js("T.garden('%s')" % P) is None
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    check(tag + 'a garden removed takes its ground with it, and Undo brings both back', gone and js("T.ground('%s')" % P) == gr0, js("T.ground('%s')" % P))
 
     # ── back round its spaces ──
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(120)

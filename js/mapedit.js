@@ -148,6 +148,20 @@
       const hit = Geo.newOverlaps(shape, M.shapeOf(id), still, slack);
       if (hit.length) return { id, on: hit[0].id };
     }
+    // a garden's own ground holds its spaces and keeps other gardens' out (#186); a whole garden moved together carries its ground,
+    // and a space already outside its ground, or already on another's, may stay where it was
+    for (const g of plan().gardens) {
+      const ground = M.groundOf(g);
+      if (!ground) continue;
+      // the whole garden moved, turned or drawn at another size as one piece (every space kept in proportion) carries its ground with it
+      const own = new Set(inGarden(g.id).map(b => b.id)), ratios = [...own].map(id => { const a = after.get(id), b = M.shapeOf(id); return a && b ? [a.W / b.W, a.L / b.L] : null; });
+      const whole = ratios.every(Boolean) && ratios.flat().every(r => Math.abs(r - ratios[0][0]) < 1e-6);
+      for (const [id, shape] of after) {
+        const was = M.shapeOf(id);
+        if (own.has(id)) { if (!whole && !Geo.holds(ground, [shape], slack) && (!was || Geo.holds(ground, [was], slack))) return { id, ground: g.id, out: true }; }
+        else if (Geo.overlaps(ground, shape, slack) && !(was && Geo.overlaps(ground, was, slack))) return { id, ground: g.id };
+      }
+    }
     if (together) return null;
     const list = [...after];
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
@@ -156,7 +170,12 @@
     }
     return null;
   }
-  const clashText = c => { const a = bedOf(c.id), b = bedOf(c.on); return `${a ? nameOf(a) : 'That'} would lie on ${b ? `${gardenOf(b).name} · ${nameOf(b)}` : 'another space'}`; };
+  const clashText = c => {
+    const a = bedOf(c.id), name = a ? nameOf(a) : 'That';
+    if (c.ground) { const g = plan().gardens.find(x => x.id === c.ground) || {}; return c.out ? `${name} would go outside ${g.name || 'its garden'}’s ground` : `${name} would lie on ${g.name || 'another garden'}’s ground`; }
+    const b = bedOf(c.on);
+    return `${name} would lie on ${b ? `${gardenOf(b).name} · ${nameOf(b)}` : 'another space'}`;
+  };
 
   // ── changes, each one undoable step ──
   const spot = (x, y, rot) => ({ x: round2(x), y: round2(y), rot: round2(Geo.turn(rot || 0)) });
@@ -984,7 +1003,7 @@
     if (one && kindOf(one) === 'containers') {
       const cells = M.cellsOf(one.id) || { columns: 1 }, layout = one.potLayout || {};
       form.append(field('Kind of container', h('select', { id: 'leCt', onchange: e => setGroup(one, { ct: e.target.value }) }, (plan().containers || []).map(c => h('option', { value: c.id, selected: c.id === one.ct }, c.name)))),
-        h('div.field-pair', field('How many', number('leCount', one.count, n => setGroup(one, { count: n }), { min: 1, max: 5000, step: 1 })),
+        h('div.field-pair', field('How many', number('leCount', one.count, n => setGroup(one, { count: n }), { min: 1, max: 5000, step: 1, dataset: { hook: 'group-count' } })),
           field('Side by side', number('leColumns', cells.columns, n => setGroup(one, { columns: n }), { min: 1, max: 500, step: 1 }))),
         field('Gap between them (ft)', number('leGap', +layout.gapFt || 0, n => setGroup(one, { gapFt: n }), { min: 0, max: 100, step: 0.25 })));
     }
@@ -1049,8 +1068,9 @@
     if (fit) {
       sec.append(h('p.note', { id: 'leGroundPots', dataset: { hook: 'ground-pots' } }, fit.count ? `This ground holds ${plural(fit.count, 'pot')} (${num(fit.columns)} across × ${num(fit.rows)} down)` : 'This ground holds none of these containers'));
       if (fit.count) {
-        const held = eng().plantingsIn(groups[0].id).length;
-        const b = act('leGroundFill', `Set the group to ${num(fit.count)}`, held ? `Plantings follow the group: ${plural(held, 'planting')} keep${held === 1 ? 's' : ''} its containers where there is room` : 'How many and side by side, centred in the ground', () => fillGround(garden, groups[0]));
+        const held = eng().plantingsIn(groups[0].id).length, now = Math.max(1, Math.floor(+groups[0].count || 1));
+        // what pressing it changes, said before it is pressed: the count now and then, and the plantings that follow the group
+        const b = act('leGroundFill', `Set the group to ${num(fit.count)}`, `${num(now)} now, ${num(fit.count)} after, centred in the ground${held ? `. ${plural(held, 'planting')} follow${held === 1 ? 's' : ''} the group and keep${held === 1 ? 's' : ''} its containers where there is room` : ''}`, () => fillGround(garden, groups[0]));
         b.dataset.hook = 'ground-fill'; acts.push(b);
       }
     }

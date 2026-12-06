@@ -145,6 +145,10 @@ GROUND = [
     ('a nudged garden leaves its ground', 'js/mapedit.js', "if (!change(`Nudge ${describe(n.ids)}`, new Map([...n.after].map(([id, x]) => [id, { x: x.x, y: x.y, rot: x.rot }])), c ? [c.op] : [])) refresh();", "if (!change(`Nudge ${describe(n.ids)}`, new Map([...n.after].map(([id, x]) => [id, { x: x.x, y: x.y, rot: x.rot }])))) refresh();", 'nudged carries its ground'),
     ('a copied garden’s ground stays on the original', 'js/mapedit.js', "        g.ground = c.op.after.ground;\n", "", 'copy of a whole garden'),
     ('“Draw round its spaces” keeps the ground', 'js/mapedit.js', "    } else delete next.ground;\n", "    }\n", 'Draw round its spaces'),
+    ('a space may be set out past its ground', 'js/mapedit.js', "return { id, ground: g.id, out: true }; }", "{} }", 'past its garden'),
+    ('another garden’s space may go onto a ground', 'js/mapedit.js', "        else if (Geo.overlaps(ground, shape, slack) && !(was && Geo.overlaps(ground, was, slack))) return { id, ground: g.id };\n", "", 'moved onto a ground'),
+    ('the offer does not say the count now', 'js/mapedit.js', "`${num(now)} now, ${num(fit.count)} after, centred in the ground", "`centred in the ground", 'count now and the count after'),
+    ('a turned garden leaves its ground', 'js/mapedit.js', "Geo.turnAbout(list, cx, cy, angle - first.rot), true, true);", "Geo.turnAbout(list, cx, cy, angle - first.rot), true);", 'turned carries its ground'),
 ]
 
 
