@@ -8,12 +8,11 @@
   // Water and feed is shown where it is in use. A browser that has said neither way shows it once the plan holds a record of
   // it, so a device that takes such a plan in has the page without being told; the tick under the Map's "?" says otherwise,
   // either way, for this browser only. Off, nothing recorded is touched: the records stay in the plan and its backups.
-  const KEY = 'lrf.water', TABLES = ['products','recipes','tanks','zones','tapes','regulators','injectors','setups','requests','reports','receipts','targets','labs','soil','soilDays'];
-  const hasRecords = () => TABLES.some(table => Object.keys(book()[table] || {}).length > 0);
+  const KEY = 'lrf.water';
   function on() {
     let said = null;
-    try { said = root.localStorage.getItem(KEY); } catch (_) { /* a browser that keeps nothing: the plan decides */ }
-    return said === '1' || (said !== '0' && hasRecords());
+    try { said = root.localStorage.getItem(KEY); } catch (_) { /* a browser that keeps nothing: on by default */ }
+    return said !== '0';
   }
   function turn(yes) {
     try { root.localStorage.setItem(KEY, yes ? '1' : '0'); } catch (_) { /* kept nowhere: the plan decides again at the next load */ }
@@ -427,7 +426,7 @@
       phone?button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil'):null);
   }
   const E = root.LRFEquipment;
-  const nativeLink = () => h('a.btn.small',{href:'https://app.hydrawise.com/',target:'_blank',rel:'noopener noreferrer'},'Open Hydrawise');
+  const nativeLink = () => h('a.link.wf-ext',{href:'https://app.hydrawise.com/',target:'_blank',rel:'noopener noreferrer'},'Open Hydrawise ↗');
   const stationText = z => z?.controller ? z.controller+' · station '+z.station : '';
   const activeSoil = (table='soil') => rows(table).filter(r=>!book().voids?.[r.id]);
   const stale = at => Date.now()-Date.parse(at)>15*60000;
@@ -1260,11 +1259,14 @@
       onclick:()=>{change(item);render();}},item)));
   }
   function selectGarden(id) { gardenId=id; render(); }
+  function gardenInitials(name) {
+    const words = String(name || 'G').trim().split(/[\s\-_/]+/).filter(Boolean);
+    if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+    return String(name || 'G').trim().slice(0, 2).toUpperCase();
+  }
   function tile(g) {
-    const eng=App.state.engine;
-    const planting=App.state.plan.plantings.find(p=>!p.deleted && eng.bedOf(p.bedId)?.gardenId===g.id && eng.crop(p.cropId));
-    const crop=planting && eng.crop(planting.cropId);
-    return root.LRFThumbs.el({cropId:crop?.id,varietyId:planting?.varietyId,label:crop?.name || g.name,color:crop?eng.cropColor(crop):'var(--paper)',size:42,cls:'wf-tile'});
+    const kind = g.kind || 'field';
+    return h('span.wf-tile.wf-mono-tile', { 'aria-hidden': 'true', dataset: { kind } }, gardenInitials(g.name));
   }
   function gardenLink(g,detail) {
     return h('button.wf-place',{type:'button',onclick:()=>gardenCard(g.id),'aria-label':'Garden details · '+g.name},
@@ -1459,8 +1461,12 @@
     const navigation=switcher('Water dashboard',['Fertility','Irrigation'],lens,x=>{lens=x;});
     const timeLens=isWater?switcher('Irrigation period',['Today','Last 7 days','Season'],period,x=>{period=x;}):
       switcher('Fertility view',['Now','Season','Soil tests'],fertilityView,x=>{fertilityView=x;});
-    const title=h('header.wf-dashboard-head',h('div',h('div.wf-title',h('h2',lens),navigation),
-      note(UI.dayLong(new Date())+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due')))),timeLens);
+    const waterHelp = UI.help('Water and fertility', [
+      'Track irrigation runs, injector feeds, tank refills, granular field applications, and soil tests by garden.',
+      'Water and fertility records stay in this plan and its backups. Turn this tab off anytime under Farm settings or the Map’s ? help.'
+    ]);
+    const title=h('header.wf-dashboard-head',h('div',h('div.wf-title',h('h2','Water'),waterHelp,navigation),
+      h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due')))),timeLens);
     const backToTasks=document.body.classList.contains('phone')?button('Back to Tasks',()=>App.setView('sow')):null;
     if(backToTasks) backToTasks.dataset.hook='wf-return-tasks';
     const tools=line(backToTasks,filter.el,isWater?[nativeLink(),button('Tape, regulators and injectors',equipmentLists,'wf-kit')]:[button('Products and recipes',library,'wf-products'),button('Tape, regulators and injectors',equipmentLists,'wf-kit'),button('Fertilizer supplies',openSupplies,'wf-open-supplies')]);

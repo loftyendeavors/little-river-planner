@@ -441,7 +441,7 @@
    */
   function linesBox(eng, p, wrap) {
     const W = root.LRFWaterFeed, r = p && eng.calc(p);
-    if (!W || !r || !eng.isSoilBed(r.b) || eng.isPool(r.b)) return null;
+    if (!W || (root.LRFWaterView && !root.LRFWaterView.on()) || !r || !eng.isSoilBed(r.b) || eng.isPool(r.b)) return null;
     const now = W.linesOf(eng, p, App.state.date), mates = W.lineMates(eng, p).length - 1;
     const seg = h('div.seg.lines-seg', { role: 'group', 'aria-label': 'Lines of drip tape', dataset: { lines: String(now.lines ?? '') } });
     for (let n = 1; n <= 6; n++) seg.append(h('button', { type: 'button', 'aria-pressed': String(now.lines === n), dataset: { lines: String(n) }, onclick: () => {
