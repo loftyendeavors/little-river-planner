@@ -1464,7 +1464,7 @@
     const waterHelp = UI.help('Fertility and irrigation records by garden. Records stay in this plan and its backups.', null, [
       ['Fertility', 'Track injector feeds, tank refills, granular field applications, and soil tests by garden.'],
       ['Irrigation', 'Log watering runs, zone flow rates, and soil moisture readings by day, week, or season.'],
-      ['Turning off', 'Hide this tab anytime under Farm settings or the Map’s ? help without deleting recorded history.']
+      ['Turning off', 'Hide this tab anytime under the Map’s ? help without deleting recorded history.']
     ], { label: 'What Water and fertility tracks' });
     const title=h('header.wf-dashboard-head',h('div',h('div.wf-title',h('h2','Water'),waterHelp,navigation),
       h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due')))),timeLens);

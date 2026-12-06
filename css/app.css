@@ -138,7 +138,7 @@ body[data-view="map"] .view-map, body[data-view="timeline"] .view-timeline, body
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 .lib-list { flex: 1; overflow-y: auto; padding: 0 var(--space-4) var(--space-8); min-height: 0; }
-.lib-row { display: flex; align-items: center; gap: var(--space-8); height: 30px; padding: 0 var(--space-4) 0 var(--space-8); border-radius: var(--corner-8); cursor: grab; user-select: none; -webkit-user-select: none; border: 1px solid transparent; touch-action: pan-y; }
+.lib-row { position: relative; display: flex; align-items: center; gap: var(--space-8); height: 30px; padding: 0 var(--space-4) 0 var(--space-8); border-radius: var(--corner-8); cursor: grab; user-select: none; -webkit-user-select: none; border: 1px solid transparent; touch-action: pan-y; }
 .lib-row:hover { background: var(--raised); border-color: var(--line-soft); }
 .lib-row.armed { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .lib-row.armed .lib-name, .lib-row.armed .lib-count { color: var(--surface); }
@@ -1928,9 +1928,10 @@ body[data-view="sow"] .wait-badge .wb-more, body[data-view="harvest"] .wait-badg
 .wait-row:not(.armed):hover { background: var(--surface); border-color: var(--line); }
 .lib-list.flash { animation: wait-flash 0.9s ease-out; }
 @keyframes wait-flash { 0%, 40% { box-shadow: 0 0 0 4px var(--flag); } 100% { box-shadow: 0 0 0 0 transparent; } }
-.lib-series { display: inline-block; opacity: 0; pointer-events: none; flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: var(--corner-pill); padding: 1px var(--space-8) 2px; font: 600 var(--type-11) var(--mono); color: var(--ink-2); }
+.lib-series { position: absolute; right: 30px; top: 50%; transform: translateY(-50%); z-index: 2; opacity: 0; pointer-events: none; border: 1px solid var(--line); background: var(--raised); box-shadow: -8px 0 10px var(--raised); border-radius: var(--corner-pill); padding: 1px var(--space-8) 2px; font: 600 var(--type-11) var(--mono); color: var(--ink-2); }
 .lib-row:hover .lib-series, .lib-row:focus-within .lib-series, .lib-series:focus-visible { opacity: 1; pointer-events: auto; }
-@media (hover: none) { .lib-series { opacity: 1; pointer-events: auto; } }
+.lib-row.armed .lib-series { background: var(--surface); color: var(--ink); border-color: var(--surface); box-shadow: -8px 0 10px var(--ink); }
+@media (hover: none) { .lib-row.armed .lib-series { opacity: 1; pointer-events: auto; } }
 .lib-series:hover { border-color: var(--flag); color: var(--ink); background: var(--flag-soft); }
 /* what a series would add, before it is added */
 .tl-bar.tl-ghost-bar { cursor: default; outline: 1.5px dashed var(--flag); outline-offset: 0; z-index: 3; }

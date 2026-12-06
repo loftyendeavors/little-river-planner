@@ -1007,9 +1007,9 @@
     });
     if (dayRing) fillRing(dayRing, 'day', dayShare, 116.24);
     const tasksHelp = phone ? null : UI.help('Nursery and field work for the day or week, ticked as it is done.', null, [
-      ['Ticking a task', 'Records the day it was done and draws seed from your lots. Late sowings or hardening off automatically shift planting out and first harvest.'],
-      ['Day vs Week', 'Switch between one day and the full Monday–Sunday sheet. Arrow keys step by day or week.'],
-      ['Print the week', 'Prints a clipboard-ready checklist to take into the greenhouse or field.']
+      ['Ticking a task', 'Records when it was done. Ticking a sowing draws seed from your lots; an early or late sowing shifts planting out and harvest dates.'],
+      ['Day vs Week', 'Switch between one day and the full Monday–Sunday sheet, or add non-crop bed chores with + Field task.'],
+      ['Print the week', 'Prints a clipboard-ready checklist (All, Nursery only, or Field only) with task notes, trays to fill, and due tank refills.']
     ], { label: 'How Tasks work' });
     clear(host);
     add(host,
