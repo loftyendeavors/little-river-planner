@@ -208,7 +208,7 @@
     const more = its.length - rows.length;
     // keep the column on the screen: slide it, lines and all, if it runs off the foot
     const lo = Math.min(...rows.map(r => r.y)), hi = Math.max(...rows.map(r => r.y)) + (more > 0 ? LH : 0), shift = hi > Hh - 60 ? Math.max(-lo + 10, Hh - 60 - hi) : 0;
-    const pw = Math.max(...rows.map(r => widthOf(r.it))) + 18;
+    const pw = Math.max(...rows.map(r => widthOf(r.it))) + 28;
     { const top = lo + shift - LH / 2 - 4, bot = hi + shift + LH / 2 + 4 - (more > 0 ? 0 : 0);
       s += `<rect x="${(right ? colX - 8 : colX - pw + 8).toFixed(1)}" y="${top.toFixed(1)}" width="${pw.toFixed(1)}" height="${(bot - top).toFixed(1)}" rx="8" fill="rgba(250,251,249,.94)" style="filter:drop-shadow(0 2px 6px rgba(0,0,0,.18))"/>`;
       s += `<rect x="${(right ? colX - 8 : colX - pw + 8).toFixed(1)}" y="${(top - LH - 2).toFixed(1)}" width="${pw.toFixed(1)}" height="${LH + 6}" rx="8" fill="rgba(250,251,249,.94)"/><text x="${(right ? colX : colX - pw + 16).toFixed(1)}" y="${(top - LH / 2 + 1).toFixed(1)}" dominant-baseline="central" fill="#d04510" stroke="none">${esc(G.name)}</text>`; }
@@ -216,9 +216,9 @@
       const y = r.y + shift, d = shift ? r.d.replace(/V([-\d.]+)H([-\d.]+)$/, (m0, v, h) => `V${(+v + shift).toFixed(1)}H${h}`).replace(/L([-\d.]+) ([-\d.]+)H([-\d.]+)$/, (m0, x, yy, h) => `L${x} ${(+yy + shift).toFixed(1)}H${h}`) : r.d;
       s += `<path d="${d}" fill="none" stroke="rgba(8,18,14,.45)" stroke-width="2.6" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>`;
       if (r.dot) s += `<circle cx="${r.dot[0].toFixed(1)}" cy="${r.dot[1].toFixed(1)}" r="2" fill="${INK}"/>`;
-      s += row(r.it, right ? colX : colX - pw + 8, y, 'start').svg;
+      s += row(r.it, right ? colX : colX - pw + 18, y, 'start').svg;
     }
-    if (more > 0) s += `<text x="${(right ? colX : colX - pw + 8).toFixed(1)}" y="${(hi + shift).toFixed(1)}" dominant-baseline="central" class="lt" fill="${INK2}" stroke="${PAPER}" stroke-width="4">and ${more} more: open the garden</text>`;
+    if (more > 0) s += `<text x="${(right ? colX : colX - pw + 18).toFixed(1)}" y="${(hi + shift).toFixed(1)}" dominant-baseline="central" class="lt" fill="${INK2}" stroke="${PAPER}" stroke-width="4">and ${more} more: open the garden</text>`;
     return s;
   }
   function lens(gardens, W, Hh) {
