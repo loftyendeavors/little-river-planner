@@ -18,9 +18,11 @@
 # building: tests/README.md, "Two builds side by side". tests/take_main_job_test.cjs holds the three jobs, and that job, to this.
 #
 # Only pull requests that are ready take main in: a draft is still being built, and taking main into it on every push to main
-# would start all its checks again each time for nothing. A draft takes main in once, when it is marked ready for review
-# (pull_request_target, ready_for_review: this workflow as main has it, for that one branch, still only from this repository).
-# Started by hand for a branch that is named, a draft takes it in too.
+# would start all its checks again each time for nothing. A draft takes main in when it is marked ready for review
+# (pull_request_target, ready_for_review: this workflow as main has it). That run takes main into every ready pull request, as a
+# push to main does, and not only the one marked ready: the runs share one queue, and a run for one branch that replaced a waiting
+# run for all would leave the others behind main. A branch that already holds main gets no push. Started by hand for a branch
+# that is named, a draft takes it in too.
 name: Take main in
 on:
   push:
@@ -49,7 +51,7 @@ jobs:
         id: list
         env:
           GH_TOKEN: ${{ github.token }}
-          ONLY: ${{ github.event.inputs.branch || github.event.pull_request.head.ref }}
+          ONLY: ${{ github.event.inputs.branch }}
         run: |
           gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 500 --json number,headRefName,headRefOid,isCrossRepository,isDraft \
             --jq '[.[] | select(.isCrossRepository | not) | select(env.ONLY == "" or .headRefName == env.ONLY) | select(env.ONLY != "" or (.isDraft | not)) | {number, branch: .headRefName, at: .headRefOid}]' > prs.json

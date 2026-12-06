@@ -13,9 +13,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   # What this push changes, against the build before (as tests/setup.sh finds it). When it changes only notes about the planner
-  # (README.md, DESIGN.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/ or .github/), nothing the
-  # app runs or the site serves as the planner has changed: the parts and lint are skipped and "All checks" says so. Any other
-  # file, an empty change or a build before that cannot be found runs everything. It reads git only and runs nothing of the branch.
+  # (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/ or .github/; not DESIGN.md, which
+  # tools/scale.mjs reads), nothing the app runs or the site serves as the planner has changed: the parts and lint are skipped and
+  # "All checks" says so. Any other file, a file renamed or moved (both its names are counted), an empty change or a build before
+  # that cannot be found runs everything. It reads git only and runs nothing of the branch. tests/take_main_job_test.cjs holds
+  # the pattern to a list of paths.
   scope:
     name: scope
     runs-on: ubuntu-24.04
@@ -37,9 +39,9 @@ jobs:
           if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" > /dev/null; then base=$(git merge-base HEAD origin/main 2> /dev/null || true); fi
           docs=false
           if [ -n "$base" ] && [ "$(git rev-parse "$base")" != "$(git rev-parse HEAD)" ]; then
-            files=$(git diff --name-only "$base" HEAD)
+            files=$(git diff --no-renames --name-only "$base" HEAD)
             printf '%s\n' "$files"
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|DESIGN|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github)/([^/]+/)*[^/]+\.md$' | grep -q .; then docs=true; fi
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github)/([^/]+/)*[^/]+\.md$' | grep -q .; then docs=true; fi
           fi
           echo "docs_only=$docs" | tee -a "$GITHUB_OUTPUT"
   part:
@@ -180,6 +182,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OUTCOME: ${{ needs.all.result }}
         run: |
-          if [ "$OUTCOME" = success ]; then state=success; said="Every part and lint passed"; else state=failure; said="A part or lint did not pass ($OUTCOME)"; fi
+          if [ "$OUTCOME" = success ]; then state=success; said="Every part and lint passed, or only notes about the planner changed"; else state=failure; said="A part or lint did not pass ($OUTCOME)"; fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context="All checks" \
             -f description="$said, in a run started by hand or by Take main in" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

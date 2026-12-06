@@ -48,9 +48,9 @@ check('"take" is one job a pull request, from the list, each handing on an artif
 check('"send" reads each pull request’s outcome and commit only from that pull request’s own artifact', /IN="\$RUNNER_TEMP\/in\/taken-\$number"/.test(job('send')) && !/outcomes\.jsonl/.test(job('send')));
 check('"take" runs the tool kept from main, not the branch’s own copy', /cp tools\/take_main\.cjs "\$TOOL"/.test(job('take')) && /node "\$TOOL"/.test(job('take')) && !/node tools\//.test(job('take')));
 // only pull requests that are ready take main in on a push to main; a draft takes it in when marked ready, or when named by hand
-check('a push to main takes main into ready pull requests only; a draft is taken when it is marked ready, or named by hand',
+check('main is taken into ready pull requests only, all of them on a push to main or a pull request marked ready; a draft only when named by hand',
   /select\(env\.ONLY == "" or \.headRefName == env\.ONLY\) \| select\(env\.ONLY != "" or \(\.isDraft \| not\)\)/.test(job('list')) && /isDraft/.test(job('list'))
-    && /ONLY: \$\{\{ github\.event\.inputs\.branch \|\| github\.event\.pull_request\.head\.ref \}\}/.test(job('list')));
+    && /ONLY: \$\{\{ github\.event\.inputs\.branch \}\}\s*$/m.test(job('list')));
 check('the only pull request event that starts it is a pull request marked ready, and it still lists only this repository\'s branches',
   /\n {2}pull_request_target:\n {4}types: \[ready_for_review\]\n/.test(head) && !/\n {2}pull_request:/.test(head) && /select\(\.isCrossRepository \| not\)/.test(job('list')));
 // what "send" runs
@@ -74,6 +74,16 @@ check('"scope" reads git alone, runs nothing of the repository, and leaves no ke
   !!C.jobs.scope && !(commandsOf(cjob('scope')).match(RUNS) || []).length && /persist-credentials:\s*false/.test(cjob('scope')) && !KEY.test(cjob('scope')) && cperms('scope') === null);
 check('the parts and lint are skipped only when "scope" says only notes changed',
   ['part', 'lint'].every(n => /^ {4}needs: scope\s*$/m.test(cjob(n)) && /^ {4}if: needs\.scope\.outputs\.docs_only != 'true'\s*$/m.test(cjob(n))));
+// the pattern of notes, held to paths: a note passes alone; code, a served file, a workflow, DESIGN.md (tools/scale.mjs reads it),
+// an unknown root note and a rename (both its names, as --no-renames lists them) do not
+const pat = (cjob('scope').match(/grep -Ev '([^']+)'/) || [])[1];
+const notesOnly = files => !!pat && files.length > 0 && files.every(f => new RegExp(pat).test(f));
+const NOTES = [['README.md'], ['AGENTS.md', 'CLAUDE.md'], ['tests/README.md', 'tests/REVIEW.md'], ['tools/README.md'], ['worker/x/y.md'], ['.github/notes.md']];
+const NOT = [['DESIGN.md'], ['notes.md'], ['js/sync.js'], ['js/x.md'], ['css/README.md'], ['index.html'], ['.github/workflows/checks.yml'], ['tests/run.sh'],
+  ['AGENTS.md', 'js/ui.js'], ['js/sync.js', 'tests/sync.md'], ['tests/README.md.js'], ['README.md.bak'], ['"tests/odd\\tname.md"']];
+check('"scope" counts only notes about the planner as notes, both names of a file moved, and runs everything for the rest',
+  /git diff --no-renames --name-only/.test(cjob('scope')) && NOTES.every(notesOnly) && !NOT.some(notesOnly),
+  { pattern: pat || null, missed: NOTES.filter(f => !notesOnly(f)), passed: NOT.filter(notesOnly) });
 check('"All checks" passes a skip only when "scope" passed and said only notes changed, and otherwise wants every part and lint',
   /if \[ "\$SCOPE" = success \] && \[ "\$DOCS" = true \] && \[ "\$PART" = skipped \] && \[ "\$LINT" = skipped \]; then [^\n]*exit 0; fi\n\s+test "\$PART" = success && test "\$LINT" = success/.test(cjob('all')));
 check('a run of the checks started by dispatch says "All checks" as a commit status, on the commit it checked, from one job',

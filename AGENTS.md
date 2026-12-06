@@ -48,9 +48,9 @@ Push the scoped commit to its feature branch as soon as it is ready to share and
 
 ## Drafts and merging
 
-- **Open a pull request as a draft while it is being built**, and mark it ready for review when its build is done and pushed. Only ready pull requests take `main` in by themselves when `main` moves (`.github/workflows/take-main.yml`); a draft takes it in once, when marked ready. Why: taking `main` into every open branch on every merge restarted all their checks each time, and builds queued for hours.
+- **Open a pull request as a draft while it is being built**, and mark it ready for review when its build is done and pushed. Only ready pull requests take `main` in by themselves when `main` moves (`.github/workflows/take-main.yml`); marking a draft ready takes main into it. Why: taking `main` into every open branch on every merge restarted all their checks each time, and builds queued for hours.
 - **Merge it as soon as its gates above are met and "All checks" is green**, with a squash. The owner's word to merge is given ahead for every build on its gates; he is not asked to press anything on GitHub. If the session refuses the merge, ask him once in the chat and do not look for a way round.
-- **A push that changes only notes about the planner** (`README.md`, `DESIGN.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md` file under `tests/`, `tools/`, `worker/` or `.github/`) skips the app's checks: "All checks" passes in a minute. Keep such a change apart from code so it gets that path.
+- **A push that changes only notes about the planner** (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md` file under `tests/`, `tools/`, `worker/` or `.github/`; not `DESIGN.md`) skips the app's checks: "All checks" passes in a minute. Keep such a change apart from code so it gets that path.
 
 ## Zoom Out
 

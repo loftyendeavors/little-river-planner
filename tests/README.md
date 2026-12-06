@@ -79,7 +79,9 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 
 ## On GitHub
 
-`.github/workflows/checks.yml` runs every part on every push, side by side: about eight minutes. Beside the parts it runs
+`.github/workflows/checks.yml` runs every part on every push, side by side: about eight minutes. A push that changes only
+notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md` file under `tests/`, `tools/`, `worker/` or `.github/`;
+not `DESIGN.md`, which the scale check reads) skips the parts and lint, and **All checks** passes saying so (the job `scope`). Beside the parts it runs
 **lint**, which reads the scripts without running them (a name used and never made, a key written twice, a branch that
 cannot be reached): its rules, and how to run it by hand, are in `tools/eslint.config.mjs`. The result named
 **All checks** is the one a merge waits for, and it waits for the parts and for lint.
@@ -190,7 +192,7 @@ ends 0 when the branch holds main; 3 when a file of the code or of a note confli
 those, then `node tools/shared.cjs . <fonts> origin/main`, `git add -A` and commit. Push, and the checks run on the two together.
 
 **On GitHub it happens by itself.** When main moves, `.github/workflows/take-main.yml` takes it into every open pull request
-from this repository that is ready for review (not a draft) and that it can take in without a hand; a draft takes it in once, when it is marked ready, pushes, starts the checks for the branch and says so on the pull request.
+from this repository that is ready for review (not a draft) and that it can take in without a hand; marking a draft ready starts the same taking in for every ready pull request, that one included, pushes, starts the checks for the branch and says so on the pull request.
 Its push starts no workflow by itself, so it starts the checks with workflow_dispatch, and their run says **All checks** as a
 status the merge counts ("On GitHub"): no empty commit is needed to merge after it. A taking in that brings a change to a
 workflow file cannot be pushed with its key; it says so on the pull request, and the branch takes main in by hand.
