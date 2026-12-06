@@ -89,13 +89,22 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 | Event | What runs |
 |---|---|
 | Push to a branch with no open pull request | **Fast tier**: lint and the part `node` (no browser; a few minutes). Its last job is named **Fast checks** |
-| Push to a branch that has an open pull request | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
-| Pull request (opened, new commit), push to `main`, `workflow_dispatch` | **Full tier**: every part side by side, about eight minutes, and lint. Its last job is **All checks** |
+| Push to a branch whose open pull request **conflicts with main** | The fast tier too, with a warning that the full checks wait until the conflict is settled: GitHub starts no pull request run while there is a conflict, so this push run is the only one |
+| Push to a branch that has an open pull request (no conflict) | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
+| Pull request (opened, reopened, new commit), push to `main`, `workflow_dispatch` | **Full tier**: every part side by side, about eight minutes, and lint. Its last job is **All checks** |
 
 No job runs twice for one commit of a pull request: the push run stands aside for a branch that has a pull request, and the
 pull request run is the one that counts. The one exception is the first commit of a branch, pushed before its pull request
 is opened: that push runs the fast tier once, and the pull request's run, which starts when it is opened, runs it again with the
-rest. A pull request is checked at its own commit, not at GitHub's merge of it with main. No run that is not a full one
+rest. A pull request is checked at its own commit, not at GitHub's merge of it with main: `main` is protected with "up to date
+before merging", so the head's tree is the tree that lands, and "Take main in" already runs the full checks on the two together.
+A branch's pull request run and its dispatched run share one concurrency group, so that taking main in cancels the full run of
+the commit it replaced; a push run has a group of its own, so that it can never cancel the pull request's run.
+
+**Do not approve the `action_required` run.** A push made by "Take main in" (with the workflow's own token) starts no push run,
+but GitHub makes a `pull_request` run for it by `github-actions[bot]`, which ends at once as `action_required` with no jobs. That
+is expected. The run that counts is the dispatched one, which says **All checks** as a commit status. Pressing "Approve and
+run" would run the whole matrix a second time for the same commit. No run that is not a full one
 can say **All checks** (not even by being skipped), because a skipped required check would read as a pass.
 
 Lint reads the scripts without running them (a name used and never made, a key written twice, a branch that
