@@ -122,7 +122,7 @@
       for (const [x, y] of [[b.l + 2, b.t - 10], [b.l + 2, b.b + 11]]) {
         const bx = { l: x - 2, r: x + w + 2, t: y - 8, b: y + 8 };
         if (bx.l < 2 || bx.r > W - 2 || bx.t < 2 || bx.b > Hh - 2 || bedBoxes.some(o => hit(bx, o, 1)) || kept.some(o => hit(bx, o, 6))) continue;
-        kept.push(bx); s += `<text class="co-garden" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${esc(G.name)}</text>`; break;
+        kept.push(bx); s += `<text class="co-garden" data-garden="${esc(G.g.id)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}"><title>Zoom to ${esc(G.name)}</title>${esc(G.name)}</text>`; break;
       }
     }
     // 2. a name inside its bed, or across its run, where it fits whole and level
@@ -252,6 +252,8 @@
     list = document.createElement('div'); list.className = 'co-list'; list.hidden = true; list.setAttribute('aria-hidden', 'true');
     lens = document.createElement('div'); lens.className = 'co-lensrows'; lens.hidden = true; lens.setAttribute('aria-hidden', 'true');
     host.append(layer, list, lens);
+    // a garden's name, pressed, brings the garden into view, as the planner's own name did
+    layer.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.co-garden'); if (t && root.LRFMap && root.LRFMap.fitGarden) root.LRFMap.fitGarden(t.dataset.garden, true); });
     document.body.classList.add('callouts');
     map.addEventListener('pointermove', e => { const M = map.getBoundingClientRect(); pointer = { x: e.clientX - M.left, y: e.clientY - M.top }; later(); });
     map.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') { pointer = null; later(); } });
