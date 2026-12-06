@@ -5,6 +5,7 @@ Everything here runs on a made-up farm. No grower's plan is needed to check a bu
 - [What is here](#what-is-here)
 - [Running the checks](#running-the-checks)
 - [On GitHub](#on-github)
+- [Tests by feature](#tests-by-feature)
 - [The made-up farm](#the-made-up-farm)
 - [What a build changed](#what-a-build-changed)
 - [Two builds side by side](#two-builds-side-by-side)
@@ -117,6 +118,40 @@ browser and the drawing library are installed at versions said outright in the w
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:
 it is started by hand from the Actions page ("Faults", "Run workflow", and the branch to run it on). It is for the build that
 changes a check or the part of the planner a check covers.
+
+## Tests by feature
+
+Which checks cover which part of the planner today, so that a change to a feature finds its checks, and a new check finds its
+home. Names are the ones in `counts.json` and `b.sh` (a fast check is in the part `node`; the others are browser checks, which
+run on the app folder and again on the built site, as `<name>-site`). "Faults" are the sets of deliberate faults
+(`sh tests/faults.sh list`). The list is by feature, not by the file that happens to hold a check: many files are still named for
+the build that wrote them (`step3b`, `f053`), and that does not say what they cover.
+
+| Feature | Fast checks (no browser) | Browser checks | Faults |
+|---|---|---|---|
+| **Map** (`map.js`, `mapedit.js`, `mapgeo.js`, `maplens.js`) | `map geometry` (`tools/mapgeo_test.cjs`), `look-a` (the map's colours) | `map` (1280 to 3440 wide, also on the offline file), `map-views` (the map and every other view), `map-lenses`, `look`, `hand` (a crop carried onto the map), `ask` (the question asked only of a crop brought from the library), `photo` (the farm photo, two browsers), `tlpick` (the Timeline shows the bed picked on the map), `bed-add`, `bedpanel`, `screens` (a picture of each main screen against the build before) | `map`, `lenses`, `look`, `hand`, `ask`, `bed-add`, `bedpanel`, `tlpick`, `screens` |
+| **Nursery** (`nursery.js`, `trays.js`, `traysview.js`) | `starting and nursery` (N1), `rockwool`, `bought in`, `bought in kept`, `step5b` (benches, hardening off, live trays) | `trays`, `n1` (Assumptions, Starting and nursery), `step5b`, `sup` (supplies: plugs, cases, mix, bags), `bought` | `n1`, `step5b`, `sup`, `bought` |
+| **Seeds** (`seeds.js`, `seedlib.js`, `seedcard.js`) | `step3b` (the seed order sheet), `bought in` (the order sheet in whole lots), `year edge` (stock across January 1) | `seedcard`, `bought`, `year-edge`, `importer` (a variety read from a seed company's page) | `seedcard`, `bought`, `yearedge`, `step3b`, `sup` (the importer's faults are in it) |
+| **Successions** (`succession.js`, `successions.js`, `series.js`) | `succession` (openings and what fits), `runs` (a run of successions, to beds or to an amount a week) | `successions`, `succession-spaces` (towers, containers, benches), `weekly-overplanting`, `runs` (added and taken out as one step), `openings`, `room` (room for a crop on the Timeline) | `runs`, `weekly-overplanting`, `openings`, `room` |
+| **Engine** (`engine.js`, `sowing.js`, `farmdates.js`, `forecast.js`, `week.js`) | `step1`, `step3a`, `step3b`, `step5a`, `step5b`, `stepF` (each also proves the build moves no figure by itself), `things`, `frost`, `early and young`, `rows in the figure`, `swap`, `failed`, `year edge`, `waiting` (plantings with no bed), `rails`, `assume`, `start a plan`, `what the build changed` | `step1`, `step3a`, `step5a`, `forecast`, `tick`, `rapid-tick`, `today-first`, `tasks2`, `year-edge`, `early-young`, `e2d`, `swap`, `harvest`, `card`, `typed-dates`, `start-plan`, `season`, `season-work`, `core` | `step1`, `step3a`, `step3b`, `step5a`, `stepF`, `frost`, `frostrule`, `early`, `e2d`, `swap`, `tasks2`, `tick`, `today`, `yearedge`, `forecast`, `harvest`, `start` |
+| **Sync and merge** (`store.js`, `sync.js`, `merge.js`, `snapshots.js`, `worker/lrf-plan-sync.js`) | `merge` (the rules, 500 pairs of runs of edits), `shape` (the plan's shape held to the merge), `store` (two windows of one browser), `snapshots kept`, `sync service` (the Worker's own code), `sync client`, `harvest and buyer records` | `sync` (cloud sync and snapshots), `join` (two devices joined, in two browsers), `windows` (two windows of one browser), `backup-save`, `folder`, `shape`, `photo` | `merge`, `join`, `windows`, `sync`, `shape`, `backup-save` |
+| **Water** (`waterfeed.js`, `waterview.js`, `equipment.js`) | `water and feed`, `drip tape and lines`, `equipment adapters` | `water-feed` (first set-up, the phone refill card, the irrigation dashboard), `tape` (lines of tape on the panel, the card and the bed), `equipment` (soil snapshots, archived days, run volumes) | `water`, `tape` |
+
+What the table does not say, said plainly:
+
+- A feature's fast checks and its faults are where a figure is held. Its browser checks hold what a grower sees and does; most
+  of them have no faults, and a screen's failure that could block work has one focused check of it.
+- Checks that cover every feature rather than one are `what the build changed`, `hooks`, `scale`, `plain` (plain words),
+  `polish`, `r1` (where things live), `wide` and `screens`; the plumbing ones (`the files the merge writes`, `the job that takes
+  main in`, `the made-up farm`, `the built site`) check the repository's own tools.
+- The sync service and the fetch service (`worker/`) are checked from `tools/`, beside their code (`sync service`, `fetch
+  service`, `page reader`).
+
+**New checks go into the suite of their feature, not into one file per build.** A build that changes a feature adds its lines
+to the check the table names for it (the nearest `*_test.cjs` for a figure, the nearest `*_check.py` for a screen), and its
+faults to that feature's `mutate*.py`; a new file is for a feature with no suite yet, and is named for the feature, not for the
+build or its number (`water_feed_check.py`, not `step6_check.py`). Then `counts.json` changes by the lines added to that one
+check, and the table above gets a name if the feature gained a suite.
 
 ## The made-up farm
 
