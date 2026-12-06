@@ -226,6 +226,12 @@
     'gardens[].frost': 'bool',
     'gardens[].frostOffset': 'number',
     'gardens[].gapMode': 'text',
+    'gardens[].ground': 'object whole',          // a garden's own ground (#180): its middle and turn in map pixels as a bed's px, its width and length in real feet; read together
+    'gardens[].ground.l': 'number',
+    'gardens[].ground.rot': 'number',
+    'gardens[].ground.w': 'number',
+    'gardens[].ground.x': 'number',
+    'gardens[].ground.y': 'number',
     'gardens[].growingEnvironment': 'object whole',
     'gardens[].growingEnvironment.kind': 'text',
     'gardens[].growingEnvironment.minTempF': 'null|number',

@@ -39,10 +39,18 @@
   const tell = (what, detail) => { for (const fn of watchers) fn(what, detail); };
 
   // ── geometry: saved map pixels, real feet ──
+  /** How large a garden is drawn against its real size: 1, or its own scale where its drawing was matched to the photo. */
+  const scaleOf = g => typeof (g || {}).mapScale === 'number' && Number.isFinite(g.mapScale) && g.mapScale >= 0.05 && g.mapScale <= 20 ? g.mapScale : 1;
+  /** A garden's own ground (garden.ground: its middle and turn in map pixels, its size in real feet), as a shape in map pixels; null where it has none. */
+  function groundOf(garden) {
+    const g = garden && garden.ground;
+    if (!g || ![g.x, g.y, g.w, g.l].every(v => Number.isFinite(+v)) || !(+g.w > 0 && +g.l > 0)) return null;
+    const k = scaleOf(garden) / feetPerPx;
+    return { x: +g.x, y: +g.y, rot: +g.rot || 0, W: +g.w * k, L: +g.l * k };
+  }
   function geometry(bed, slot) {
     const eng = App.state.engine, g = eng.gardenOf(bed) || {}, map = App.state.plan.map || {};
-    const scale = typeof g.mapScale === 'number' && Number.isFinite(g.mapScale) && g.mapScale >= 0.05 && g.mapScale <= 20 ? g.mapScale : 1;
-    const pxPerFt = scale / feetPerPx;
+    const pxPerFt = scaleOf(g) / feetPerPx;
     let w, l, shape = 'rect', ft = 0, cells = null;
     if (eng.isCt(bed)) {
       const type = eng.ctOf(bed), [cw, cl] = eng.ctDims(type), count = Math.max(1, Math.floor(+bed.count || 1)), cfg = bed.potLayout || {};
@@ -99,8 +107,10 @@
         const px = cx * Math.cos(t) - cy * Math.sin(t), py = cx * Math.sin(t) + cy * Math.cos(t);
         x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
       }
-      const pad = 1.6 / feetPerPx;
-      plates.append(s('rect.plate', { transform: `rotate(${theta})`, x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: pad * 0.9, 'data-garden': garden.id }));
+      const pad = 1.6 / feetPerPx, ground = groundOf(garden);
+      // a garden with a ground of its own is drawn to it; any other round its spaces, a margin out
+      if (ground) plates.append(s('rect.plate', { transform: `translate(${ground.x} ${ground.y}) rotate(${ground.rot})`, x: -ground.W / 2, y: -ground.L / 2, width: ground.W, height: ground.L, rx: Math.min(pad * 0.9, ground.W / 4, ground.L / 4), 'data-garden': garden.id }));
+      else plates.append(s('rect.plate', { transform: `rotate(${theta})`, x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: pad * 0.9, 'data-garden': garden.id }));
       const box = bounds(own);
       labels.append(s('text.garden-label', { x: (box.x0 + box.x1) / 2, y: box.y0, 'text-anchor': 'middle', 'data-garden': garden.id }, s('title', `Zoom to ${garden.name}`), garden.name));
     }
@@ -1142,5 +1152,5 @@
   root.LRFMap = { init, targetAt, showDrop, fit, fitGarden, revealBed, repaint: () => paint(), wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return wholeSeason; }, seasonOf,
     lock, watch: fn => { watchers.push(fn); }, shapeOf, spaces: () => [...beds.keys()], element: id => (beds.get(id) || {}).g || null, toWorld, toScreen, nearest, fitSpaces,
     zoom: () => view.z, view: () => ({ x: view.x, y: view.y, z: view.z }), feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
-    cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; } };
+    cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; }, groundOf };
 })(window);
