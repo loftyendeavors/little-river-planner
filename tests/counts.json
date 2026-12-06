@@ -227,7 +227,7 @@
 
   "successions": 91,
 
-  "typed-dates": 16,
+  "typed-dates": 17,
 
   "weekly-overplanting": 25,
 
@@ -242,7 +242,7 @@
 
   "map": 348,
 
-  "map-lenses": 116,
+  "map-lenses": 164,
 
   "map-views": 62,
 
@@ -379,7 +379,7 @@
 
   "tour": 4,
 
-  "typed-dates-site": 16
+  "typed-dates-site": 17
 
  },
  "site3": {

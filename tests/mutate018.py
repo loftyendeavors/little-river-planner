@@ -30,7 +30,7 @@ FAULTS = [
  ('the crops of the group shown alone are not listed', 'js/map.js', "      if (on) for (const { c, n: m } of crops) {", "      if (false) for (const { c, n: m } of crops) {"),
  ('the first crop is at the bed\'s own starting end, wherever that points', 'js/map.js', "flip = -Math.sin(turn) + Math.cos(turn) > 0;", "flip = false;"),
  ('every band is the same size', 'js/map.js', "    for (const run of runs) run.part = run.weight / total;", "    for (const run of runs) run.part = 1 / runs.length;"),
- ('the season view is drawn again for every day', 'js/map.js', "    App.on('date', () => { if (!wholeSeason) paint(); });", "    App.on('date', paint);"),
+ ('the season view is drawn again for every day', 'js/map.js', "    App.on('date', () => { if (!seasonOn()) paint(); });", "    App.on('date', paint);"),
  ('pots and crates are listed in runs, not by crop', 'js/map.js', "byCrop = eng.isCt(bed) || eng.isRack(bed), runs = [];", "byCrop = false, runs = [];"),
  ('a click on a band selects a planting', 'js/map.js', "attrs = { fill: color, class: 'bed-fill pick season', 'data-crop': run.c.id }", "attrs = { fill: color, class: 'bed-fill pick season', 'data-crop': run.c.id, 'data-planting': run.list[0].id }"),
  ('the lot line is built again on every redraw', 'js/seeds.js', "const line = lotRow.node && lotRow.node.dataset.lotFor === v.id ? lotRow.node : (lotRow.node = lotLine(v, cols, flat));", "const line = lotRow.node = lotLine(v, cols, flat);"),

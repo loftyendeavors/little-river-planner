@@ -290,10 +290,11 @@
       if (App.endMixing) App.endMixing();   // a bed that was being mixed is done with when the layout opens
       S.on = true;
       App.arm(null); App.select(null);
-      if (M.wholeSeason()) M.wholeSeason(false);
+      const season = M.wholeSeason();   // Through the season, if chosen, is put away while the layout is edited and comes back after it (js/map.js, seasonOn)
       S.picked = []; S.tool = null; S.draft = null; S.tape = null;
       S.returnBed = focus.returnToBed ? focus.bedId : null;
       document.body.dataset.layout = 'on';
+      if (season) M.repaint();
       M.lock(true);
       button.setAttribute('aria-pressed', 'true');
     }
@@ -316,6 +317,7 @@
     S.on = false; S.picked = []; S.tool = null; S.draft = null; S.tape = null; S.propose = null;
     S.returnBed = null; S.shortening = null;
     delete document.body.dataset.layout;
+    if (M.wholeSeason()) M.repaint();
     M.lock(false);
     button.setAttribute('aria-pressed', 'false');
     refresh();
