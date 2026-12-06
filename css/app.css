@@ -3041,7 +3041,7 @@ dialog.find::backdrop { background: transparent; }
 /* The map's words (js/mapcallouts.js): garden names level above their gardens; a crop's name inside a bed only where it fits
    whole; the pointed garden listed beside it on fine lines. The built-in bed names, numbers and garden names give way to them. */
 body.callouts:not([data-layout]) #map .bed-label, body.callouts:not([data-layout]) #map .bed-tag, body.callouts:not([data-layout]) #mapGardens { display: none !important; }
-body.co-focus #tip { display: none !important; }
+body.co-focus #map:not(.lens-on) ~ #tip { display: none !important; }
 .co-layer { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 2; }
 .co-layer text { dominant-baseline: central; paint-order: stroke; stroke-linejoin: round; }
 .co-garden { font: 600 var(--type-13) var(--body); fill: var(--ink); stroke: var(--paper); stroke-width: 4px; pointer-events: auto; cursor: zoom-in; }
