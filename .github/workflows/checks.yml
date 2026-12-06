@@ -1,4 +1,4 @@
-# Every check, on every push, on a made-up farm (tests/farm). The parts run side by side; "All checks" is the one result to
+# Every check, on every push, on a made-up farm (tests/farm), unless the push changes only notes about the planner ("scope"). The parts run side by side; "All checks" is the one result to
 # require before a merge (a run started by dispatch says it as a commit status too: the job "counted", at the foot). It also
 # prints what every check ran, as tests/counts.json would hold it, and keeps it as "counts".
 # How to run the same thing on your own computer: tests/README.md.
@@ -12,8 +12,40 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # What this push changes, against the build before (as tests/setup.sh finds it). When it changes only notes about the planner
+  # (README.md, DESIGN.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/ or .github/), nothing the
+  # app runs or the site serves as the planner has changed: the parts and lint are skipped and "All checks" says so. Any other
+  # file, an empty change or a build before that cannot be found runs everything. It reads git only and runs nothing of the branch.
+  scope:
+    name: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Only notes about the planner changed?
+        id: scope
+        shell: bash
+        env:
+          BEFORE: ${{ github.ref == 'refs/heads/main' && github.event.before || '' }}
+        run: |
+          base="$BEFORE"
+          if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" > /dev/null; then base=$(git merge-base HEAD origin/main 2> /dev/null || true); fi
+          docs=false
+          if [ -n "$base" ] && [ "$(git rev-parse "$base")" != "$(git rev-parse HEAD)" ]; then
+            files=$(git diff --name-only "$base" HEAD)
+            printf '%s\n' "$files"
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|DESIGN|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github)/([^/]+/)*[^/]+\.md$' | grep -q .; then docs=true; fi
+          fi
+          echo "docs_only=$docs" | tee -a "$GITHUB_OUTPUT"
   part:
     name: ${{ matrix.part }}
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -74,6 +106,8 @@ jobs:
   # tools/eslint.config.mjs. The versions are said outright, as the browser's driver is above.
   lint:
     name: lint
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -88,11 +122,18 @@ jobs:
   all:
     name: All checks
     if: always()
-    needs: [part, lint]
+    needs: [scope, part, lint]
     runs-on: ubuntu-24.04
     steps:
-      - name: Every part passed
-        run: test "${{ needs.part.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
+      - name: Every part passed, or only notes about the planner changed
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          DOCS: ${{ needs.scope.outputs.docs_only }}
+          PART: ${{ needs.part.result }}
+          LINT: ${{ needs.lint.result }}
+        run: |
+          if [ "$SCOPE" = success ] && [ "$DOCS" = true ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "Only notes about the planner changed: nothing the app runs was checked"; exit 0; fi
+          test "$PART" = success && test "$LINT" = success
       # bookkeeping, after the verdict and unable to change it: what every check ran, as tests/counts.json would hold it
       - uses: actions/checkout@v4
         if: always()

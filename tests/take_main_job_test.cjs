@@ -47,6 +47,12 @@ check('"take" is one job a pull request, from the list, each handing on an artif
   /matrix:\n\s+pr: \$\{\{ fromJSON\(needs\.list\.outputs\.prs\) \}\}/.test(job('take')) && /name: taken-\$\{\{ matrix\.pr\.number \}\}/.test(job('take')) && /AT: \$\{\{ matrix\.pr\.at \}\}/.test(job('take')));
 check('"send" reads each pull request’s outcome and commit only from that pull request’s own artifact', /IN="\$RUNNER_TEMP\/in\/taken-\$number"/.test(job('send')) && !/outcomes\.jsonl/.test(job('send')));
 check('"take" runs the tool kept from main, not the branch’s own copy', /cp tools\/take_main\.cjs "\$TOOL"/.test(job('take')) && /node "\$TOOL"/.test(job('take')) && !/node tools\//.test(job('take')));
+// only pull requests that are ready take main in on a push to main; a draft takes it in when marked ready, or when named by hand
+check('a push to main takes main into ready pull requests only; a draft is taken when it is marked ready, or named by hand',
+  /select\(env\.ONLY == "" or \.headRefName == env\.ONLY\) \| select\(env\.ONLY != "" or \(\.isDraft \| not\)\)/.test(job('list')) && /isDraft/.test(job('list'))
+    && /ONLY: \$\{\{ github\.event\.inputs\.branch \|\| github\.event\.pull_request\.head\.ref \}\}/.test(job('list')));
+check('the only pull request event that starts it is a pull request marked ready, and it still lists only this repository\'s branches',
+  /\n {2}pull_request_target:\n {4}types: \[ready_for_review\]\n/.test(head) && !/\n {2}pull_request:/.test(head) && /select\(\.isCrossRepository \| not\)/.test(job('list')));
 // what "send" runs
 const runs = commandsOf(job('send')).match(RUNS) || [];
 check('"send" runs nothing of any branch or of the repository', runs.length === 0 && /sparse-checkout:/.test(job('send')) && !/\bref:/.test(job('send')), runs);
@@ -61,7 +67,15 @@ check('"send" starts the checks on the branch it pushed', /\n\s+gh workflow run 
 const C = read('.github/workflows/checks.yml'), cjob = n => (C.jobs[n] || []).join('\n'), cperms = permsOf(C.jobs);
 const said = Object.keys(C.jobs).filter(n => /\/statuses\//.test(cjob(n)) || cperms(n) && 'statuses' in cperms(n));
 const counted = said.length === 1 ? said[0] : null, cj = counted ? cjob(counted) : '';
-check('the checks name their verdict "All checks", the name the protection of main waits for', /^ {4}name: All checks\s*$/m.test(cjob('all')) && /^ {4}needs: \[part, lint\]\s*$/m.test(cjob('all')), { all: (cjob('all').match(/^ {4}name: .*$/m) || [])[0] || null });
+check('the checks name their verdict "All checks", the name the protection of main waits for', /^ {4}name: All checks\s*$/m.test(cjob('all')) && /^ {4}needs: \[scope, part, lint\]\s*$/m.test(cjob('all')), { all: (cjob('all').match(/^ {4}name: .*$/m) || [])[0] || null });
+// a push that changes only notes about the planner skips the parts and lint, and only then: "scope" decides, reads git alone and
+// runs nothing of the branch; "All checks" passes a skip only when "scope" passed and said so, and otherwise wants every part and lint
+check('"scope" reads git alone, runs nothing of the repository, and leaves no key behind',
+  !!C.jobs.scope && !(commandsOf(cjob('scope')).match(RUNS) || []).length && /persist-credentials:\s*false/.test(cjob('scope')) && !KEY.test(cjob('scope')) && cperms('scope') === null);
+check('the parts and lint are skipped only when "scope" says only notes changed',
+  ['part', 'lint'].every(n => /^ {4}needs: scope\s*$/m.test(cjob(n)) && /^ {4}if: needs\.scope\.outputs\.docs_only != 'true'\s*$/m.test(cjob(n))));
+check('"All checks" passes a skip only when "scope" passed and said only notes changed, and otherwise wants every part and lint',
+  /if \[ "\$SCOPE" = success \] && \[ "\$DOCS" = true \] && \[ "\$PART" = skipped \] && \[ "\$LINT" = skipped \]; then [^\n]*exit 0; fi\n\s+test "\$PART" = success && test "\$LINT" = success/.test(cjob('all')));
 check('a run of the checks started by dispatch says "All checks" as a commit status, on the commit it checked, from one job',
   !!counted && /^ {4}if: \$\{\{ [^\n]*github\.event_name == 'workflow_dispatch'[^\n]*\}\}\s*$/m.test(cj) && /gh api -X POST "repos\/\$GITHUB_REPOSITORY\/statuses\/\$GITHUB_SHA"/.test(cj) && /-f context="All checks" /.test(cj),
   { jobs: said });

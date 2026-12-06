@@ -190,7 +190,7 @@ ends 0 when the branch holds main; 3 when a file of the code or of a note confli
 those, then `node tools/shared.cjs . <fonts> origin/main`, `git add -A` and commit. Push, and the checks run on the two together.
 
 **On GitHub it happens by itself.** When main moves, `.github/workflows/take-main.yml` takes it into every open pull request
-from this repository that it can take in without a hand, pushes, starts the checks for the branch and says so on the pull request.
+from this repository that is ready for review (not a draft) and that it can take in without a hand; a draft takes it in once, when it is marked ready, pushes, starts the checks for the branch and says so on the pull request.
 Its push starts no workflow by itself, so it starts the checks with workflow_dispatch, and their run says **All checks** as a
 status the merge counts ("On GitHub"): no empty commit is needed to merge after it. A taking in that brings a change to a
 workflow file cannot be pushed with its key; it says so on the pull request, and the branch takes main in by hand.
