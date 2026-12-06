@@ -5,6 +5,7 @@ Everything here runs on a made-up farm. No grower's plan is needed to check a bu
 - [What is here](#what-is-here)
 - [Running the checks](#running-the-checks)
 - [On GitHub](#on-github)
+- [Tests by feature](#tests-by-feature)
 - [The made-up farm](#the-made-up-farm)
 - [What a build changed](#what-a-build-changed)
 - [Two builds side by side](#two-builds-side-by-side)
@@ -69,7 +70,11 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
   does one that did not run, or ran twice, or that nothing wrote down. That is how a check that stopped early, or a block of
   lines skipped because the plan had no subject for it, is seen, by name. A build that adds or removes lines writes the new
   numbers for the checks it changed and no others: `python3 -I tests/verdict.py <log> <part> /tmp/ran/ran-<part>.json`, then
-  `python3 -I tests/counts.py /tmp/ran write`. On GitHub the last job prints the whole file as the run would have it.
+  `python3 -I tests/counts.py /tmp/ran write`. **The file is written by that script and never typed in**: after a push, once the run
+  has finished, `python3 -I tests/counts.py run latest write` (or `run <run id> write`; needs `gh`, signed in) downloads what each
+  part of the run ran and writes the file; a part the run did not run keeps its numbers. On GitHub the last job also prints the
+  whole file as the run would have it, and keeps it as "counts". The guard is the same either way: `verdict.py` fails a check that
+  ran a number of lines other than the one written, so a wrong or forgotten number fails the next run, by name.
 - A check's name there is the one it is run by: for a browser check the name given to `b.sh`, with ` @1480` for another width
   and ` dark` for a computer set to dark; for a fast check, and for the two of the `build` part, the name it is given with
   `named` in `quick.sh` and `run.sh`.
@@ -79,10 +84,34 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 
 ## On GitHub
 
-`.github/workflows/checks.yml` runs every part on every push, side by side: about eight minutes. A push that changes only
-notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md` file under `tests/`, `tools/`, `worker/` or `.github/`;
-not `DESIGN.md`, which the scale check reads) skips the parts and lint, and **All checks** passes saying so (the job `scope`). Beside the parts it runs
-**lint**, which reads the scripts without running them (a name used and never made, a key written twice, a branch that
+`.github/workflows/checks.yml` runs the checks in two tiers (the job `plan` chooses, from the event):
+
+| Event | What runs |
+|---|---|
+| Push to a branch with no open pull request | **Fast tier**: lint and the part `node` (no browser; a few minutes). Its last job is named **Fast checks** |
+| Push to a branch whose open pull request **conflicts with main** | The fast tier too, with a warning that the full checks wait until the conflict is settled: GitHub starts no pull request run while there is a conflict, so this push run is the only one |
+| Push to a branch that has an open pull request (no conflict) | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
+| Pull request (opened, reopened, new commit), push to `main`, `workflow_dispatch` | **Full tier**: every part side by side, about eight minutes, and lint. Its last job is **All checks** |
+
+In a fast or full run, a commit that changes only notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md`
+file under `tests/`, `tools/`, `worker/` or `.github/`; not `DESIGN.md`, which the scale check reads) skips the parts and lint,
+and the last job passes saying so (the job `scope`).
+
+No job runs twice for one commit of a pull request: the push run stands aside for a branch that has a pull request, and the
+pull request run is the one that counts. The one exception is the first commit of a branch, pushed before its pull request
+is opened: that push runs the fast tier once, and the pull request's run, which starts when it is opened, runs it again with the
+rest. A pull request is checked at its own commit, not at GitHub's merge of it with main: `main` is protected with "up to date
+before merging", so the head's tree is the tree that lands, and "Take main in" already runs the full checks on the two together.
+A branch's pull request run and its dispatched run share one concurrency group, so that taking main in cancels the full run of
+the commit it replaced; a push run has a group of its own, so that it can never cancel the pull request's run.
+
+**Do not approve the `action_required` run.** A push made by "Take main in" (with the workflow's own token) starts no push run,
+but GitHub makes a `pull_request` run for it by `github-actions[bot]`, which ends at once as `action_required` with no jobs. That
+is expected. The run that counts is the dispatched one, which says **All checks** as a commit status. Pressing "Approve and
+run" would run the whole matrix a second time for the same commit. No run that is not a full one
+can say **All checks** (not even by being skipped), because a skipped required check would read as a pass.
+
+Lint reads the scripts without running them (a name used and never made, a key written twice, a branch that
 cannot be reached): its rules, and how to run it by hand, are in `tools/eslint.config.mjs`. The result named
 **All checks** is the one a merge waits for, and it waits for the parts and for lint.
 
@@ -102,6 +131,40 @@ browser and the drawing library are installed at versions said outright in the w
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:
 it is started by hand from the Actions page ("Faults", "Run workflow", and the branch to run it on). It is for the build that
 changes a check or the part of the planner a check covers.
+
+## Tests by feature
+
+Which checks cover which part of the planner today, so that a change to a feature finds its checks, and a new check finds its
+home. Names are the ones in `counts.json` and `b.sh` (a fast check is in the part `node`; the others are browser checks, which
+run on the app folder and again on the built site, as `<name>-site`). "Faults" are the sets of deliberate faults
+(`sh tests/faults.sh list`). The list is by feature, not by the file that happens to hold a check: many files are still named for
+the build that wrote them (`step3b`, `f053`), and that does not say what they cover.
+
+| Feature | Fast checks (no browser) | Browser checks | Faults |
+|---|---|---|---|
+| **Map** (`map.js`, `mapedit.js`, `mapgeo.js`, `maplens.js`) | `map geometry` (`tools/mapgeo_test.cjs`), `look-a` (the map's colours) | `map` (1280 to 3440 wide, also on the offline file), `map-views` (the map and every other view), `map-lenses`, `look`, `hand` (a crop carried onto the map), `ask` (the question asked only of a crop brought from the library), `photo` (the farm photo, two browsers), `tlpick` (the Timeline shows the bed picked on the map), `bed-add`, `bedpanel`, `screens` (a picture of each main screen against the build before) | `map`, `lenses`, `look`, `hand`, `ask`, `bed-add`, `bedpanel`, `tlpick`, `screens` |
+| **Nursery** (`nursery.js`, `trays.js`, `traysview.js`) | `starting and nursery` (N1), `rockwool`, `bought in`, `bought in kept`, `step5b` (benches, hardening off, live trays) | `trays`, `n1` (Assumptions, Starting and nursery), `step5b`, `sup` (supplies: plugs, cases, mix, bags), `bought` | `n1`, `step5b`, `sup`, `bought` |
+| **Seeds** (`seeds.js`, `seedlib.js`, `seedcard.js`) | `step3b` (the seed order sheet), `bought in` (the order sheet in whole lots), `year edge` (stock across January 1) | `seedcard`, `bought`, `year-edge`, `importer` (a variety read from a seed company's page) | `seedcard`, `bought`, `yearedge`, `step3b`, `sup` (the importer's faults are in it) |
+| **Successions** (`succession.js`, `successions.js`, `series.js`) | `succession` (openings and what fits), `runs` (a run of successions, to beds or to an amount a week) | `successions`, `succession-spaces` (towers, containers, benches), `weekly-overplanting`, `runs` (added and taken out as one step), `openings`, `room` (room for a crop on the Timeline) | `runs`, `weekly-overplanting`, `openings`, `room` |
+| **Engine** (`engine.js`, `sowing.js`, `farmdates.js`, `forecast.js`, `week.js`) | `step1`, `step3a`, `step3b`, `step5a`, `step5b`, `stepF` (each also proves the build moves no figure by itself), `things`, `frost`, `early and young`, `rows in the figure`, `swap`, `failed`, `year edge`, `waiting` (plantings with no bed), `rails`, `assume`, `start a plan`, `what the build changed` | `step1`, `step3a`, `step5a`, `forecast`, `tick`, `rapid-tick`, `today-first`, `tasks2`, `year-edge`, `early-young`, `e2d`, `swap`, `harvest`, `card`, `typed-dates`, `start-plan`, `season`, `season-work`, `core` | `step1`, `step3a`, `step3b`, `step5a`, `stepF`, `frost`, `frostrule`, `early`, `e2d`, `swap`, `tasks2`, `tick`, `today`, `yearedge`, `forecast`, `harvest`, `start` |
+| **Sync and merge** (`store.js`, `sync.js`, `merge.js`, `snapshots.js`, `worker/lrf-plan-sync.js`) | `merge` (the rules, 500 pairs of runs of edits), `shape` (the plan's shape held to the merge), `store` (two windows of one browser), `snapshots kept`, `sync service` (the Worker's own code), `sync client`, `harvest and buyer records` | `sync` (cloud sync and snapshots), `join` (two devices joined, in two browsers), `windows` (two windows of one browser), `backup-save`, `folder`, `shape`, `photo` | `merge`, `join`, `windows`, `sync`, `shape`, `backup-save` |
+| **Water** (`waterfeed.js`, `waterview.js`, `equipment.js`) | `water and feed`, `drip tape and lines`, `equipment adapters` | `water-feed` (first set-up, the phone refill card, the irrigation dashboard), `tape` (lines of tape on the panel, the card and the bed), `equipment` (soil snapshots, archived days, run volumes) | `water`, `tape` |
+
+What the table does not say, said plainly:
+
+- A feature's fast checks and its faults are where a figure is held. Its browser checks hold what a grower sees and does; most
+  of them have no faults, and a screen's failure that could block work has one focused check of it.
+- Checks that cover every feature rather than one are `what the build changed`, `hooks`, `scale`, `plain` (plain words),
+  `polish`, `r1` (where things live), `wide` and `screens`; the plumbing ones (`the files the merge writes`, `the job that takes
+  main in`, `the made-up farm`, `the built site`) check the repository's own tools.
+- The sync service and the fetch service (`worker/`) are checked from `tools/`, beside their code (`sync service`, `fetch
+  service`, `page reader`).
+
+**New checks go into the suite of their feature, not into one file per build.** A build that changes a feature adds its lines
+to the check the table names for it (the nearest `*_test.cjs` for a figure, the nearest `*_check.py` for a screen), and its
+faults to that feature's `mutate*.py`; a new file is for a feature with no suite yet, and is named for the feature, not for the
+build or its number (`water_feed_check.py`, not `step6_check.py`). Then `counts.json` changes by the lines added to that one
+check, and the table above gets a name if the feature gained a suite.
 
 ## The made-up farm
 
@@ -192,7 +255,7 @@ ends 0 when the branch holds main; 3 when a file of the code or of a note confli
 those, then `node tools/shared.cjs . <fonts> origin/main`, `git add -A` and commit. Push, and the checks run on the two together.
 
 **On GitHub it happens by itself.** When main moves, `.github/workflows/take-main.yml` takes it into every open pull request
-from this repository that is ready for review (not a draft) and that it can take in without a hand; marking a draft ready starts the same taking in for every ready pull request, that one included, pushes, starts the checks for the branch and says so on the pull request.
+from this repository that is ready for review (not a draft) and that it can take in without a hand (marking a draft ready starts the same taking in for every ready pull request), pushes, starts the checks for the branch and says so on the pull request.
 Its push starts no workflow by itself, so it starts the checks with workflow_dispatch, and their run says **All checks** as a
 status the merge counts ("On GitHub"): no empty commit is needed to merge after it. A taking in that brings a change to a
 workflow file cannot be pushed with its key; it says so on the pull request, and the branch takes main in by hand.
@@ -262,10 +325,14 @@ FROM=0 TO=12 sh tests/faults.sh r1 page
 ```
 
 Each run ends with one line: how many faults, how many caught, and by name any that were missed or could not be put in.
-A fault that is missed is a weak check: mend the check. **Faults are owed by a build that changes a planning figure, saved
-data or sync** (`AGENTS.md`, "Development workflow"): it adds the faults of the checks it adds, and runs the
-faults of the checks that cover what it changed before it asks to be merged. Any other build owes none: a wording tweak
-gets a quick check in the app, and a screen whose failure could block work gets one focused check of that failure.
+A fault that is missed is a weak check: mend the check. **Faults are owed only by a change to the files that compute
+planning figures (`js/engine.js`, `js/sowing.js`, `js/forecast.js`, `js/farmdates.js`, `js/week.js`, `js/succession.js`,
+`js/trays.js`, `js/waterfeed.js`) or keep saved records (`js/store.js`, `js/sync.js`, `js/merge.js`, `js/snapshots.js`, the
+Worker in `worker/`)** (`AGENTS.md`, "Development workflow"): it adds the faults of the
+checks it adds, and runs the faults of the checks that cover what it changed before it asks to be merged ("Tests by feature"
+says which sets). Any other build owes none, a UI batch included: it still adds its targeted tests where it can affect a
+planning figure, a saved record or sync, a wording tweak gets a quick check in the app, and a screen whose failure could block
+work gets one focused check of that failure. `faults.yml` is started by hand and runs on no path, so it needs no trigger to match.
 
 ## Making a build
 
@@ -289,7 +356,7 @@ gets a quick check in the app, and a screen whose failure could block work gets 
    files already there alone.
 4. **Checks.** Add the build's own; a new screen gets a line in `cleanup_check.py`, which reads every screen for words that
    do not belong on it, and an entry in `screens_check.py`. Push: GitHub runs everything. Write the new numbers of the
-   checks the build changed into `counts.json` (the run's "counts" has them). Look at the run's "screens": a picture named
+   checks the build changed into `counts.json` with `python3 -I tests/counts.py run latest write` (never by hand). Look at the run's "screens": a picture named
    before, now or side-by-side is a screen the build changed (a picture named take is a screen that did not hold still).
    Run the deliberate faults where the build owes them ("Deliberate faults").
 5. **Nothing private.** No plan, photo, garden or variety name, address, email or service address goes into this

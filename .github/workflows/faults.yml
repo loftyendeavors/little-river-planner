@@ -1,5 +1,7 @@
 # The deliberate faults: each puts one fault into a copy of the app and requires that the check then fails where it passed before.
-# They prove that the checks can fail. Not run on every push: several hundred faults, most of them a minute or more each in a browser, cut
+# They prove that the checks can fail. Owed only by a change to the files that compute planning figures (js/engine.js, sowing,
+# forecast, farmdates, week, succession, trays, waterfeed) or keep saved records (store, sync, merge, snapshots, worker/)
+# (AGENTS.md, tests/README.md "Deliberate faults"); a UI batch owes none. Started by hand only, on no path or push, so there is no trigger to match. Not run on every push: several hundred faults, most of them a minute or more each in a browser, cut
 # into pieces that run side by side. Run by hand: Actions, "Faults", "Run workflow", and the branch to run it on, which may be
 # a build that is not merged yet. "All faults caught" is the one result to read.
 # The same thing on your own computer: sh tests/setup.sh, then sh tests/faults.sh list and sh tests/faults.sh <set> [mode].

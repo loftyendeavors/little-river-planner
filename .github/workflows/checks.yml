@@ -1,25 +1,98 @@
-# Every check, on every push, on a made-up farm (tests/farm), unless the push changes only notes about the planner ("scope"). The parts run side by side; "All checks" is the one result to
-# require before a merge (a run started by dispatch says it as a commit status too: the job "counted", at the foot). It also
-# prints what every check ran, as tests/counts.json would hold it, and keeps it as "counts".
+# The checks, in two tiers, on a made-up farm (tests/farm).
+#   fast   lint and the part "node" (no browser: minutes). On a push to any branch that has no open pull request, or whose pull
+#          request conflicts with main (GitHub starts no run for the pull request then; the plan says so in a warning).
+#   full   every part, side by side (about eight minutes), with lint. On a pull request, on a push to main and when started with
+#          workflow_dispatch (by hand, or by "Take main in").
+# The job "plan" decides, from the event, so that no job runs twice for one commit of a pull request: a pull request's own run
+# does everything, and a push to a branch that has an open pull request starts nothing more than "plan" (and a last job that
+# says so). "All checks" is the one result to require before a merge; it is named so only in a full run. A run that is not full
+# names its last job "Fast checks", so that no run but a full one can say "All checks" for a commit, not even by being skipped.
+# A run started by dispatch says it as a commit status too: the job "counted", at the foot. It also prints what every check ran,
+# as tests/counts.json would hold it, and keeps it as "counts" (tests/counts.py).
+# A push made by "Take main in" (its own token) starts no push run, but GitHub does make a pull_request run for it that ends at
+# once as "action_required" with no jobs. That run is expected and is not to be approved: the dispatched run is the one that
+# counts, and approving would run the matrix a second time for the same commit (tests/README.md, "On GitHub").
 # How to run the same thing on your own computer: tests/README.md.
 name: Checks
 on:
   push:
+    branches: ['**']
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+# One group for a branch's pull request run and its dispatched run (so that taking main in cancels the run of the commit it
+# replaced, as the push run once did); a push run is kept apart, so that a push run which does almost nothing can never cancel
+# the pull request's run of the same commit.
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.event_name == 'push' && 'push-' || '' }}${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
-  # What this push changes, against the build before (as tests/setup.sh finds it). When it changes only notes about the planner
-  # (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/ or .github/; not DESIGN.md, which
-  # tools/scale.mjs reads), nothing the app runs or the site serves as the planner has changed: the parts and lint are skipped and
-  # "All checks" says so. Any other file, a file renamed or moved (both its names are counted), an empty change or a build before
-  # that cannot be found runs everything. It reads git only and runs nothing of the branch. tests/take_main_job_test.cjs holds
-  # the pattern to a list of paths.
+  # Which tier this run is, and so which parts. Reads the open pull requests with a key that can only read them; checks nothing out
+  # and runs nothing of any branch.
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      parts: ${{ steps.plan.outputs.parts }}
+      note: ${{ steps.plan.outputs.note }}
+    steps:
+      - name: Fast, full, or nothing more
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          note=""
+          case "$EVENT" in
+            pull_request|workflow_dispatch) mode=full ;;
+            push)
+              if [ "$REF" = refs/heads/main ]; then mode=full
+              else
+                number=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
+                if [ -z "$number" ]; then mode=fast
+                else
+                  # GitHub starts no pull request run while the pull request conflicts with main, so then this run is the only one:
+                  # the fast tier, and a word that the full checks wait. "mergeable" is null while GitHub is still working it out.
+                  mergeable=null
+                  for try in 1 2 3 4 5; do
+                    mergeable=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.mergeable')
+                    [ "$mergeable" != null ] && break
+                    sleep 4
+                  done
+                  if [ "$mergeable" = false ]; then
+                    mode=fast
+                    note="pull request #$number conflicts with main: the full checks wait until the conflict is settled"
+                    echo "::warning::$note"
+                  else mode=none   # with a pull request open, its own run does everything
+                  fi
+                fi
+              fi ;;
+            *) mode=full ;;
+          esac
+          case "$mode" in
+            full) parts='["node","build","app1","app2","app3","app4","app5","new","off","site1","site2","site3","site4","site5","site6","site7","site8","site9","site10","site11","screens"]' ;;
+            fast) parts='["node"]' ;;
+            *) parts='[]' ;;
+          esac
+          echo "$EVENT on $REF: $mode ($parts)"
+          { echo "mode=$mode"; echo "parts=$parts"; echo "note=$note"; } >> "$GITHUB_OUTPUT"
+  # What this run's commit changes, against where it left main (on main, the commit before the push). When it changes only notes
+  # about the planner (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/ or .github/; not
+  # DESIGN.md, which tools/scale.mjs reads), nothing the app runs or the site serves as the planner has changed: the parts and
+  # lint are skipped and the last job says so. Any other file, a file renamed or moved (both its names are counted), an empty
+  # change or a base that cannot be found runs everything. It reads git only and runs nothing of the branch; it does not run when
+  # the plan says a pull request's own run will. tests/take_main_job_test.cjs holds the pattern to a list of paths.
   scope:
     name: scope
+    needs: plan
+    if: ${{ needs.plan.outputs.mode != 'none' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -29,11 +102,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Only notes about the planner changed?
         id: scope
         shell: bash
         env:
-          BEFORE: ${{ github.ref == 'refs/heads/main' && github.event.before || '' }}
+          BEFORE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before || '' }}
         run: |
           base="$BEFORE"
           if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" > /dev/null; then base=$(git merge-base HEAD origin/main 2> /dev/null || true); fi
@@ -45,15 +119,15 @@ jobs:
           fi
           echo "docs_only=$docs" | tee -a "$GITHUB_OUTPUT"
   part:
-    name: ${{ matrix.part }}
-    needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
+    name: ${{ matrix.part || 'parts' }}
+    needs: [plan, scope]
+    if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [node, build, app1, app2, app3, app4, app5, new, "off", site1, site2, site3, site4, site5, site6, site7, site8, site9, site10, site11, screens]
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     env:
       LRF_WORK: ${{ github.workspace }}/../lrf-work
       # on main the build before is what main was before this push; on a branch setup.sh finds where the branch left main
@@ -62,6 +136,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # the build before is read from history
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # a pull request's own commit, not GitHub's merge of it with main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -104,16 +179,18 @@ jobs:
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
           retention-days: 7
-  # The linter reads the scripts and runs none of them: seconds, on every push. Its rules, and how to run it by hand, are in
+  # The linter reads the scripts and runs none of them: seconds, in every run but a push to a branch that has a pull request open (the pull request's own run has it). Its rules, and how to run it by hand, are in
   # tools/eslint.config.mjs. The versions are said outright, as the browser's driver is above.
   lint:
     name: lint
-    needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
+    needs: [plan, scope]
+    if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -122,24 +199,30 @@ jobs:
       - name: Lint
         run: npx eslint -c tools/eslint.config.mjs js
   all:
-    name: All checks
+    name: ${{ needs.plan.outputs.mode == 'full' && 'All checks' || 'Fast checks' }}
     if: always()
-    needs: [scope, part, lint]
+    needs: [plan, scope, part, lint]
     runs-on: ubuntu-24.04
     steps:
-      - name: Every part passed, or only notes about the planner changed
+      - name: Every part passed
         env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          NOTE: ${{ needs.plan.outputs.note }}
           SCOPE: ${{ needs.scope.result }}
           DOCS: ${{ needs.scope.outputs.docs_only }}
           PART: ${{ needs.part.result }}
           LINT: ${{ needs.lint.result }}
         run: |
+          if [ "$MODE" = none ]; then echo "this branch has an open pull request: the run of the pull request says every check, if the pull request has no conflict with main (GitHub starts none while it has)"; exit 0; fi
           if [ "$SCOPE" = success ] && [ "$DOCS" = true ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "Only notes about the planner changed: nothing the app runs was checked"; exit 0; fi
-          test "$PART" = success && test "$LINT" = success
+          if [ -n "$NOTE" ]; then echo "$NOTE"; fi
+          test "${{ needs.part.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
       # bookkeeping, after the verdict and unable to change it: what every check ran, as tests/counts.json would hold it
       - uses: actions/checkout@v4
         if: always()
         continue-on-error: true
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/download-artifact@v4
         if: always()
         continue-on-error: true
