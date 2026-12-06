@@ -1,0 +1,21 @@
+{
+ "build": "The date under the map keeps one width while the season is dragged: its second line holds the room of its longest day, so the track beside it no longer shifts under the pointer.",
+ "words": [],
+ "code": [],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css"
+ ],
+ "screens": [
+  "map",
+  "timeline"
+ ],
+ "changes": {
+  "did": "Dragging the season timeline under the map is smooth: the date beside it no longer changes width from day to day, so the timeline stays still under the pointer.",
+  "steps": [
+   "Drag the season timeline slowly across the year: the timeline and its month marks stay put, and only the red marker moves.",
+   "Watch the date at the left as you drag past a Wednesday: the buttons beside it do not shift."
+  ]
+ }
+}

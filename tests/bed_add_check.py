@@ -98,6 +98,13 @@ def run(page):
         varieties: e.varietiesOf(big.id).map(v => v.id), named: named.length + named.reduce((n, c) => n + e.varietiesOf(c.id).length, 0) };""")
     check("the picker lists every crop and variety before anything is typed", hook("bed-add-choice").count() == want["all"])
     hook("bed-add-query").fill(want["name"])
+    check("the picker's rows hold their pictures and never overlap", hook("bed-add-results").evaluate("""list => {
+      const rows = [...list.querySelectorAll('[data-hook="bed-add-choice"]')].slice(0, 8).map(el => {
+        const r = el.getBoundingClientRect(), t = el.firstElementChild.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, fits: t.top >= r.top - 0.5 && t.bottom <= r.bottom + 0.5 };
+      });
+      return rows.length > 2 && rows.every((r, i) => r.fits && (!i || r.top >= rows[i - 1].bottom - 0.5));
+    }"""))
     shown = page.eval_on_selector_all('[data-hook="bed-add-choice"]', "els => els.map(el => [el.dataset.crop, el.dataset.variety])")
     check("a crop's name keeps every one of its varieties, with no cut-off", len(want["varieties"]) > 6 and len(shown) == want["named"] and
           all([want["crop"], v] in shown for v in want["varieties"]))

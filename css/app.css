@@ -454,8 +454,10 @@ body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
 .date-read:hover { border-color: var(--line); background: var(--raised); }
 /* the date opens the planner's calendar: its chevron says it can be pressed */
 .date-read .date-big::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 var(--space-8) var(--space-8); vertical-align: middle; border-right: 1.5px solid var(--ink-2); border-bottom: 1.5px solid var(--ink-2); transform: rotate(45deg); }
-.date-big { font: 800 var(--type-32)/1 var(--display); font-stretch: 76%; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.date-sub { font: 500 var(--type-11) var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+.date-big { font: 800 var(--type-32)/1 var(--display); font-stretch: 76%; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* the line under the date holds the room of its longest day ("Wednesday · week 52 · 2027", 26 letters of the mono face), so the
+   column beside it, and the track under the pointer, keep their width while the date is dragged */
+.date-sub { font: 500 var(--type-11) var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; min-width: calc(26 * (1ch + 0.05em) + 2px); }
 .season-track { position: relative; height: 56px; }
 #seasonChart { position: absolute; inset: 0 0 16px 0; width: 100%; height: calc(100% - 16px); }
 .season-area { fill: color-mix(in srgb, var(--ink) 11%, transparent); }
@@ -3284,8 +3286,10 @@ body[data-card="on"] .stage { position: relative; }
 .bed-add h3 { margin: 0; font: 700 var(--type-18)/1.1 var(--display); color: var(--ink); }
 .bed-add-results, .bed-add-fit { display: grid; gap: var(--space-4); }
 .bed-add-results:empty { display: none; }
-.bed-add-results { gap: 0; max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; margin-top: calc(-1 * var(--space-8)); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); scroll-padding-block: var(--space-4); }
-.bed-add-results .btn { display: flex; gap: var(--space-8); align-items: center; text-align: left; padding: var(--space-4) var(--space-8); border: 0; background: none; border-radius: var(--corner-4); }
+.bed-add-results { display: block; max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; margin-top: calc(-1 * var(--space-8)); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); scroll-padding-block: var(--space-4); }
+.bed-add-results .btn { display: flex; width: 100%; gap: var(--space-8); align-items: center; text-align: left; padding: var(--space-4) var(--space-8); border: 0; background: none; border-radius: var(--corner-4); }
+.bed-add-results .bed-add-variety .row-name { font-size: var(--type-13); font-weight: 500; }
+.bed-add-results .row > .thumb { width: var(--thumb); height: var(--thumb); border-radius: var(--corner-8); }
 .bed-add-results .bed-add-crop:not(:first-child) { margin-top: var(--space-4); border-top: 1px solid var(--line-soft); border-radius: 0; }
 .bed-add-results .bed-add-crop .row-name { font-weight: 700; }
 .bed-add-results .bed-add-variety { padding-left: var(--space-24); }
