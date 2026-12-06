@@ -36,6 +36,7 @@
   const scale = () => { const m = /scale\(([-\d.e]+)\)/.exec($('mapWorld').getAttribute('transform') || ''); return m ? +m[1] : 1; };
   const ftPx = () => scale() / ((App.state.plan.map || {}).ftPerPx || 0.1);
 
+  const PER = {'Potato':'#a98b63','Cabbage':'#3f7f6a','Pepper':'#d9772f','Snap pea':'#8cc7a4','Cucumber (Vining)':'#4f9cb4','Radish':'#c9506e','Bush bean':'#7a9a4a','Onion (bulb)':'#8c6bb1','Seasoning Pepper':'#e0a13a','Carrots':'#ea8f4e','Tomatoes (Indeterminate)':'#b5332e','Lettuce':'#7dbb57','Tomato (Cherry)':'#df5a43','Tomatoes (Grape)':'#8e2236','Parsley':'#4e8f3a','Daucus':'#e7dfc9','Black Eyed Susan':'#c99a1e','Yarrow':'#e3a7b0','Bachelor’s Button':'#5b7fc7','Fennel':'#c9cf86','Kale':'#2f5d4c','Asian Eggplant':'#5b3a68','Blackberry':'#3c2a4d','Raspberry':'#b0406e','Pickling cucumber':'#2f7d8f','Dahlia':'#c43f86','Marigold':'#f0a030','Zinnia':'#ef6f5a','Sunflower (Branching)':'#f2c53d','Strawflower':'#e9a37a','Cosmos':'#ef93b8','Tomato (Determinate)':'#c8643c','Lily':'#e8718f','Lisianthus':'#9d86cf','Gladiolus':'#f28c6a','Calla':'#efe0a3','Snapdragon':'#d2477a','Sunflower (Single)':'#e6b422','Stock':'#c3a2d8','Bok Choy':'#9fc48a','Turnips':'#d7c3e0','Basil':'#2e7a4f','Kohlrabi':'#a5c9b8'};
   // ── what the map shows, in the map's screen space ──
   function read() {
     const plan = App.state.plan, eng = App.state.engine, M = map.getBoundingClientRect();
@@ -52,6 +53,7 @@
       const box = rel((el.querySelector('.bed-base') || el).getBoundingClientRect());
       const fills = [...el.querySelectorAll('.bed-fill')].map(f => {
         const p = plOf.get(String(f.dataset.planting)), r = p && eng.calc(p);
+        const pc = r && PER[r.c.name]; if (pc && f.getAttribute('fill') !== pc) f.setAttribute('fill', pc);
         return { box: rel(f.getBoundingClientRect()), fill: f.getAttribute('fill') || '#888', crop: r ? r.c.name : '', cropId: r ? r.c.id : '', variety: r ? (r.c.vname || '') : '' };
       }).filter(f => f.crop);
       const cells = fills.length > new Set(fills.map(f => f.crop + '|' + f.variety)).size;
@@ -206,16 +208,17 @@
     const more = its.length - rows.length;
     // keep the column on the screen: slide it, lines and all, if it runs off the foot
     const lo = Math.min(...rows.map(r => r.y)), hi = Math.max(...rows.map(r => r.y)) + (more > 0 ? LH : 0), shift = hi > Hh - 60 ? Math.max(-lo + 10, Hh - 60 - hi) : 0;
-    { const ws = rows.map(r => widthOf(r.it)), pw = Math.max(...ws) + 18, top = lo + shift - LH / 2 - 4, bot = hi + shift + LH / 2 + 4 - (more > 0 ? 0 : 0);
+    const pw = Math.max(...rows.map(r => widthOf(r.it))) + 18;
+    { const top = lo + shift - LH / 2 - 4, bot = hi + shift + LH / 2 + 4 - (more > 0 ? 0 : 0);
       s += `<rect x="${(right ? colX - 8 : colX - pw + 8).toFixed(1)}" y="${top.toFixed(1)}" width="${pw.toFixed(1)}" height="${(bot - top).toFixed(1)}" rx="8" fill="rgba(250,251,249,.94)" style="filter:drop-shadow(0 2px 6px rgba(0,0,0,.18))"/>`;
       s += `<rect x="${(right ? colX - 8 : colX - pw + 8).toFixed(1)}" y="${(top - LH - 2).toFixed(1)}" width="${pw.toFixed(1)}" height="${LH + 6}" rx="8" fill="rgba(250,251,249,.94)"/><text x="${(right ? colX : colX - pw + 16).toFixed(1)}" y="${(top - LH / 2 + 1).toFixed(1)}" dominant-baseline="central" fill="#d04510" stroke="none">${esc(G.name)}</text>`; }
     for (const r of rows) {
       const y = r.y + shift, d = shift ? r.d.replace(/V([-\d.]+)H([-\d.]+)$/, (m0, v, h) => `V${(+v + shift).toFixed(1)}H${h}`).replace(/L([-\d.]+) ([-\d.]+)H([-\d.]+)$/, (m0, x, yy, h) => `L${x} ${(+yy + shift).toFixed(1)}H${h}`) : r.d;
       s += `<path d="${d}" fill="none" stroke="rgba(8,18,14,.45)" stroke-width="2.6" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>`;
       if (r.dot) s += `<circle cx="${r.dot[0].toFixed(1)}" cy="${r.dot[1].toFixed(1)}" r="2" fill="${INK}"/>`;
-      s += row(r.it, right ? colX : colX, y, right ? 'start' : 'end').svg;
+      s += row(r.it, right ? colX : colX - pw + 8, y, 'start').svg;
     }
-    if (more > 0) s += `<text x="${colX.toFixed(1)}" y="${(hi + shift).toFixed(1)}" text-anchor="${right ? 'start' : 'end'}" dominant-baseline="central" class="lt" fill="${INK2}" stroke="${PAPER}" stroke-width="4">and ${more} more: open the garden</text>`;
+    if (more > 0) s += `<text x="${(right ? colX : colX - pw + 8).toFixed(1)}" y="${(hi + shift).toFixed(1)}" dominant-baseline="central" class="lt" fill="${INK2}" stroke="${PAPER}" stroke-width="4">and ${more} more: open the garden</text>`;
     return s;
   }
   function lens(gardens, W, Hh) {
