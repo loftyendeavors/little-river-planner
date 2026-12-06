@@ -1003,7 +1003,7 @@
     const what = !standingNow ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
     if (bedAdd && (what?.kind !== 'bed' || what.bed.id !== bedAdd.bedId || !canAddToBed(what.bed))) bedAdd = null;
     homeLayout(what && what.kind);
-    if (layout) { if (!what) { if (card) { leave(card); card = null; } shown = ''; closePops(); return; } }
+    if (layout) { if (!what) { if (card) { leave(card); card = null; } shown = ''; closeCardPops(); return; } }
     if (what && what.kind === 'layout') {
       // Edit layout's own panel, moved into the card once and left there while it changes, so the box being typed in keeps the keyboard
       const stage = document.querySelector('.stage'), panel = layoutPanel();
@@ -1014,7 +1014,7 @@
       return;
     }
     const parts = what ? partsOf(what) : null;
-    if (!parts) { if (card) { leave(card); card = null; } shown = ''; closePops(); return; }
+    if (!parts) { if (card) { leave(card); card = null; } shown = ''; closeCardPops(); return; }
     const stage = document.querySelector('.stage');
     if (!card) card = freshCard(stage);
     const controls = () => [...card.querySelectorAll('button, input, select')];
@@ -1084,6 +1084,14 @@
   function closePops() {
     if (menu) { menu.remove(); menu = null; }
     if (cal) { cal.remove(); cal = null; }
+    hideHint();
+  }
+  /** With no card to show: the pops of a card go with it, and a calendar opened from the map's date, which stands on no card, stays
+   *  (the card is drawn again, with nothing to show, on any change of the plan: a backup's save closed it under the grower's hand). */
+  function closeCardPops() {
+    const own = cal && cal.lrfAnchor && cal.lrfAnchor.isConnected && !cal.lrfAnchor.closest('.lrf-card');
+    if (!own) { closePops(); return; }
+    if (menu) { menu.remove(); menu = null; }
     hideHint();
   }
   function popAt(el, x, y) {
