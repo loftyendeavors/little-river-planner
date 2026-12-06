@@ -852,7 +852,7 @@
     for (let b = 0; b < blanks; b++) cells.push(h('i'));
     for (let i = 1; i <= n; i++) {
       const k = E.d2s(new Date(p.y, p.m, i)), ok = inRange(k), due = p.mode === 'done' && !!t && k === t.due, cur = p.mode === 'delay' && k === t.due;
-      cells.push(h('button.tk-cell' + (k === now ? '.now' : '') + (due ? '.due' : '') + (cur ? '.cur' : '') + (p.mode === 'go' && k === ui.day ? '.sel' : '') + (busy && busy.has(k) ? '.has' : ''),
+      cells.push(h('button.tk-cell' + (k === now ? '.now' : '') + (due ? '.due' : '') + (cur ? '.cur' : '') + (p.mode === 'go' && k === ui.day ? '.sel' : '') + (p.staged === k ? '.staged' : '') + (busy && busy.has(k) ? '.has' : ''),
         { type: 'button', disabled: !ok, dataset: ok ? { pick: k } : {}, 'aria-label': `${shortDay(k)}${due ? ', the day it was due' : cur ? ', where it is now' : k === now ? ', today' : ''}` }, String(i)));
     }
     const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length : 0;
@@ -864,7 +864,7 @@
       p.mode === 'all' ? h('div.tk-quick.each', h('button', { type: 'button', dataset: { pick: 'each', hook: 'tasks-mark-all-each' }, title: 'Each recorded on the day it was due: nothing moves' }, 'Each on the day it was due', h('small', eachSown ? `nothing moves · ${plural(eachSown, 'sowing')} ${eachSown === 1 ? 'counts' : 'count'} as done` : 'nothing moves'))) : null,
       h('div.tk-calhead', h('b', `${MONTH[p.m]} ${p.y}`), h('button', { type: 'button', 'aria-label': 'The month before', disabled: lastOfPrev < p.lo, dataset: { month: '-1' } }, '‹'), h('button', { type: 'button', 'aria-label': 'The month after', disabled: firstOfNext > p.hi, dataset: { month: '1' } }, '›')),
       h('div.tk-cal', ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => h('span', { 'aria-hidden': 'true' }, x)), cells),
-      h('p.tk-hint', { id: 'tkHint' }, restHint()));
+      h('div.tk-hint', { id: 'tkHint' }, p.staged ? [dayHint(p.staged), h('button.btn.primary.small.tk-confirm-btn', { type: 'button', dataset: { confirmPick: p.staged } }, `Use ${shortDay(p.staged)}`)] : restHint()));
   }
   function pick(k) {
     const p = ui.pop, t = p.key ? byKey(p.key) : null, row = p.key ? rowOf(p.key) : null, weekly = !ui.day;
@@ -1137,14 +1137,23 @@
     const by = e.key === 'ArrowLeft' ? -1 : 1;
     if (ui.day) viewDay(plus(ui.day, by)); else viewWeek(plus(ui.week, 7 * by));
   }
+  let popTouch = false;
   function onPop(e) {
     const p = ui.pop;
     if (!p) return;
     if (e.target.closest('[data-close]')) { closePop(); return; }
     const m = e.target.closest('[data-month]');
-    if (m) { const to = new Date(p.y, p.m + (+m.dataset.month), 1); p.y = to.getFullYear(); p.m = to.getMonth(); drawPop(); return; }
+    if (m) { const to = new Date(p.y, p.m + (+m.dataset.month), 1); p.y = to.getFullYear(); p.m = to.getMonth(); p.staged = null; drawPop(); return; }
+    const confirm = e.target.closest('[data-confirm-pick]');
+    if (confirm) { pick(confirm.dataset.confirmPick); return; }
     const cell = e.target.closest('[data-pick]');
-    if (cell) { pick(cell.dataset.pick); return; }
+    if (cell) {
+      const k = cell.dataset.pick;
+      if (popTouch && p.mode !== 'go' && k !== 'each' && !cell.closest('.tk-quick') && p.staged !== k) {
+        p.staged = k; drawPop(); return;
+      }
+      pick(k); return;
+    }
     if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today()); else render(); return; }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
   }
@@ -1223,14 +1232,18 @@
   const narrow = root.matchMedia ? root.matchMedia('(max-width: 700px)') : null;
   let fullHere = false, phoneWater = false;
   function fitPhone() {
-    const phone = !!(narrow && narrow.matches) && !fullHere, was = isPhone();
+    const isNarrow = !!(narrow && narrow.matches), phone = isNarrow && !fullHere, was = isPhone();
     document.body.classList.toggle('phone', phone);
+    document.body.classList.toggle('narrow-full', isNarrow && fullHere);
+    const back = $('wkPhoneBack');
+    if (back) back.hidden = !(isNarrow && fullHere);
     if (!phone || App.state.view !== 'water') phoneWater = false;
     if (phone && App.state.ready && !phoneWater && App.state.view !== 'sow') { App.setView('sow'); return; }
     if (phone !== was && App.state.ready) render();
   }
   function openWater() { phoneWater = true; App.setView('water'); }
   function leavePhone() { fullHere = true; fitPhone(); }
+  function returnToPhone() { fullHere = false; fitPhone(); }
 
   let lastView = null, swipe = null;
   /** Coming to the page from elsewhere: it opens on today, or on the week a link asked for. */
@@ -1249,18 +1262,20 @@
     App.on('date', () => { if (completion) render(); });
     Thumbs.on(() => { if (App.state.view === 'sow') refresh(); });
     if (narrow) { narrow.addEventListener('change', fitPhone); App.on('plan', fitPhone); App.on('view', fitPhone); fitPhone(); }
-    const full = $('wkFull'), host = $('swWrap');
+    const full = $('wkFull'), back = $('wkPhoneBack'), host = $('swWrap');
     if (full) full.addEventListener('click', leavePhone);
+    if (back) back.addEventListener('click', returnToPhone);
     host.addEventListener('click', onClick); host.addEventListener('change', onChange);
     document.addEventListener('keydown', onKey);
     // a sideways swipe on the week moves a week
     host.addEventListener('touchstart', e => { swipe = e.target.closest('.tk-week') ? e.touches[0].clientX : null; }, { passive: true });
     host.addEventListener('touchend', e => { if (swipe == null) return; const dx = e.changedTouches[0].clientX - swipe; swipe = null; if (Math.abs(dx) > 48) viewWeek(plus(ui.week, dx < 0 ? 7 : -7)); }, { passive: true });
-    document.body.append(h('div.tk-scrim', { id: 'tkScrim', hidden: true, onclick: closePop }), h('div.tk-pop', { id: 'tkPop', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a day', hidden: true, onclick: onPop,
-      onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); },
-      onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop) hint(restHint()); } }));
+    document.body.append(h('div.tk-scrim', { id: 'tkScrim', hidden: true, onclick: closePop }), h('div.tk-pop', { id: 'tkPop', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a day', hidden: true,
+      onpointerdown: e => { popTouch = e.pointerType === 'touch' || e.pointerType === 'pen'; }, onclick: onPop,
+      onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !popTouch) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !popTouch) hint(dayHint(c.dataset.pick)); },
+      onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop && !popTouch && !ui.pop.staged) hint(restHint()); } }));
   }
   root.LRFSowView = { init, render, figures, jobs, tasks, weekCounts, setScope, open, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
-    fitPhone, leavePhone, openWater, get dirty() { return dirty; } };
+    fitPhone, leavePhone, returnToPhone, openWater, get dirty() { return dirty; } };
 })(window);

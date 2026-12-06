@@ -17,7 +17,7 @@
   <div class="brand">
     <span class="brand-mark" aria-hidden="true"></span>
     <span class="brand-name">Little River</span>
-    <span class="brand-sub">Farm planner <b id="seasonYear"></b></span>
+    <span class="brand-sub"><span class="brand-sub-word">Farm planner </span><b id="seasonYear"></b></span>
     <button type="button" class="build-chip" id="buildChip" aria-haspopup="dialog" title="The build that is running. Press for what each build changed, with three things to try."></button>
   </div>
   <nav class="views" aria-label="Views">
@@ -38,6 +38,7 @@
     <button type="button" class="wait-badge" id="waitBadge" hidden></button>
     <button type="button" class="settle-badge" id="settleBadge" hidden></button>
     <button type="button" class="btn wk-full" id="wkFull" title="The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit.">Full planner</button>
+    <button type="button" class="btn wk-phone-back" id="wkPhoneBack" hidden title="Return to the compact phone Tasks view">Phone view</button>
     <button type="button" class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
     <button type="button" class="icon-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
     <div class="menu save-menu">
@@ -195,11 +196,13 @@
         </div>
         <div class="yc" id="ycHost" hidden></div>
         <div class="yc sn" id="snHost" hidden></div>
-        <table class="as ah" id="ahTable" hidden><thead id="ahHead"></thead><tbody id="ahBody"></tbody></table>
-        <table class="as" id="asTable">
-          <thead><tr><th>Crop</th><th class="as-th-start" title="What the row’s days count from: Transplanting, Seeding in trays or Direct seeding. “?” says what each means.">Days counted from</th><th>Field</th><th>Unheated tunnel</th><th>Heated greenhouse</th><th>Towers</th><th title="Days in the nursery plus days in the bed: seed to first harvest, where the crop mostly grows.">From seed</th><th>Plantings</th></tr></thead>
-          <tbody id="asBody"></tbody>
-        </table>
+        <div class="as-table-scroll">
+          <table class="as ah" id="ahTable" hidden><thead id="ahHead"></thead><tbody id="ahBody"></tbody></table>
+          <table class="as" id="asTable">
+            <thead><tr><th>Crop</th><th class="as-th-start" title="What the row’s days count from: Transplanting, Seeding in trays or Direct seeding. “?” says what each means.">Days counted from</th><th>Field</th><th>Unheated tunnel</th><th>Heated greenhouse</th><th>Towers</th><th title="Days in the nursery plus days in the bed: seed to first harvest, where the crop mostly grows.">From seed</th><th>Plantings</th></tr></thead>
+            <tbody id="asBody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
 
