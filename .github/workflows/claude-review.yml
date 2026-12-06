@@ -1,0 +1,66 @@
+# The second Claude reading of a pull request (AGENTS.md, "Development workflow"), run on the API.
+# It runs once when a pull request is opened ready or marked ready, or when the owner or a collaborator comments "@claude review".
+# Independent by construction: it starts fresh, with only the diff, AGENTS.md and the files it opens.
+# Needs the repository secret ANTHROPIC_API_KEY (a key from the planner-CI Console workspace, which has a monthly spend limit).
+# Pull requests from forks are never read with the key: a fork's diff could steer the reviewer into posting its environment.
+name: Claude review
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+    paths-ignore: ["**/*.md", "icons/**", "fonts/**", "tests/builds/**"]
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
+jobs:
+  gate:
+    # Only events that ask for a reading; every other comment ends here, before any group or key is touched.
+    if: >
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       contains(github.event.comment.body, '@claude review') &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-24.04
+    outputs:
+      ok: ${{ steps.pr.outputs.ok }}
+      sha: ${{ steps.pr.outputs.sha }}
+    steps:
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          head=$(gh api "repos/${{ github.repository }}/pulls/$N" --jq '.head.repo.full_name + " " + .head.sha')
+          echo "sha=${head#* }" >> "$GITHUB_OUTPUT"
+          if [ "${head%% *}" = "${{ github.repository }}" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "Fork pull request: not read with the key."; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+  review:
+    needs: gate
+    if: needs.gate.outputs.ok == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      # One reading per head at a time; a second request for the same head waits rather than cancelling the first.
+      group: claude-review-${{ needs.gate.outputs.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}   # the pull request's head, also when asked by comment
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          track_progress: false
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+            HEAD SHA: ${{ needs.gate.outputs.sha }}
+            Follow .github/claude/review.md exactly.
+          claude_args: >-
+            --model claude-sonnet-5-5
+            --max-turns 12
+            --allowedTools "Read,Glob,Grep,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
