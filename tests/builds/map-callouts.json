@@ -13,5 +13,5 @@
   "added": ["mapcallouts.js"],
   "removed": [],
   "page": ["css/app.css", "index.html"],
-  "screens": ["map"]
+  "screens": ["map", "timeline", "forecast", "nursery-live-trays", "assumptions-days", "assumptions-yield"]
 }
