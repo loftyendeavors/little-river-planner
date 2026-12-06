@@ -20,6 +20,7 @@ NODE = [
   ('a record this device added is dropped', "      if (!S.has(rec.id)) out.push(rec);                                         // this device added it\n      else if", "      if (!S.has(rec.id)) { /* dropped */ }\n      else if", 'a record added on each side'),
   ('a record the cloud added is dropped', "      else if (!S.has(rec.id)) out.push(rec);                                    // the cloud added it", "      else if (!S.has(rec.id)) { /* dropped */ }", 'a record added on each side'),
   ('a bed\'s place on the map is joined half from each side', "const WHOLE = new Set(['beds[].px', ", "const WHOLE = new Set([", 'a thing taken whole'),
+  ('a garden\'s ground is joined half from each side', "'gardens[].growingEnvironment', 'gardens[].ground',", "'gardens[].growingEnvironment',", 'a garden\'s ground is taken whole'),
   ('of two stamps the earlier is kept', "return m > t ? m : t;", "return m > t ? t : m;", 'a stamp: the later one'),
   ('who saved a file is reported as a box changed on both sides', "    if (alike(pat).some(p => QUIET.has(p))) return t;\n", "", 'a plan as a file holds it'),
   ('a key named __proto__ is lost', "if (key === '__proto__') Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true }); else out[key] = value;", "out[key] = value;", 'a key of any name'),

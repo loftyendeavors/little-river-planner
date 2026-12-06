@@ -174,4 +174,32 @@ const bed = (id, x, y, rot = 0, W = 4, L = 40) => ({ id, x, y, rot, W, L });
 // ── 7. the photo's scale ──
 check('the scale comes from two points and the real distance between them', near(G.scaleFrom([0, 0], [300, 400], 125), 0.25) && G.scaleFrom([1, 1], [1, 1], 10) === null && G.scaleFrom([0, 0], [10, 0], 0) === null);
 
+// ── 8. a garden's own ground (#180): stretched by its grips in real feet, and the pots it holds ──
+{
+  // a ground 12 × 30 ft at 2 map pixels a foot, turned 30 degrees: its middle at (100, 100)
+  const k = 2, g = { x: 100, y: 100, rot: 30, W: 24, L: 60 }, pt = (lu, lv) => { const [x, y] = G.outOf(30, lu, lv); return [100 + x, 100 + y]; };
+  const edge = (s, lu, lv) => { const [x, y] = G.outOf(s.rot, lu * s.W / 2, lv * s.L / 2); return [s.x + x, s.y + y]; };
+  const same = (a, b) => near(a[0], b[0], 1e-6) && near(a[1], b[1], 1e-6);
+  const wide = G.pullGround(g, 'u1', pt(18.2, 7), k, 0.5);
+  check('the ground’s side dragged out sets its width in half feet, from the far side, and leaves its length', wide.w === 15 && near(wide.l, 30) && near(wide.W, 30) && near(wide.L, 60) && wide.rot === 30, wide);
+  check('the side not dragged stays where it was: the ground stretches from it, along its own turn', same(edge(wide, -1, 0), edge(g, -1, 0)) && same(edge(wide, 1, 0), pt(18, 0)), [edge(wide, -1, 0), edge(g, -1, 0)]);
+  const corner = G.pullGround(g, 'u0v0', pt(-12 - 3.04, -30 - 6.2), k, 0.5);
+  check('a corner sets both: the corner across from it stays put', corner.w === 13.5 && corner.l === 33 && same(edge(corner, 1, 1), edge(g, 1, 1)), corner);
+  const tenth = G.pullGround(g, 'v1', pt(0, 30 + 2.43), k, 0.1);
+  check('in tenths of a foot when asked, and an end sets the length only', near(tenth.l, 31.2) && near(tenth.w, 12), tenth);
+  check('it never turns inside out: past its far side it is the least size', G.pullGround(g, 'u1', pt(-40, 0), k, 0.5, 0.5).w === 0.5);
+  const bedA = { id: 'a', x: 100, y: 100, rot: 30, W: 8, L: 50 };
+  check('a ground holds the spaces inside it, turned as it is, and not one that sticks out', G.holds(g, [bedA]) && !G.holds({ ...g, W: 6 }, [bedA]) && !G.holds(g, [{ ...bedA, rot: 120 }]) && G.holds(g, [{ id: 't', x: 100, y: 100, rot: 0, W: 20, L: 20, round: true }]));
+  check('a hair of slack lets a space on the very edge pass', G.holds({ ...g, W: 7.9 }, [bedA], 0.1) && !G.holds({ ...g, W: 7.9 }, [bedA], 0.01));
+  // the expected example of the design note: 12 × 30 ft of ground, 1 ft square pots half a foot apart
+  const pots = G.potsFit(12, 30, 1, 1, 0.5);
+  check('a ground 12 × 30 ft holds 160 pots of 1 ft at half a foot apart: 8 across and 20 down', pots.columns === 8 && pots.rows === 20 && pots.count === 160, pots);
+  const exact = G.potsFit(11.5, 29.5, 1, 1, 0.5);
+  check('no gap is needed past the last pot: 11.5 × 29.5 ft still holds 8 across and 20 down', exact.columns === 8 && exact.rows === 20 && exact.count === 160, exact);
+  const tight = G.potsFit(12, 30, 1, 1, 0), none = G.potsFit(0.9, 30, 1, 1, 0.5), crate = G.potsFit(10, 10, 4 / 3, 2, 0.25);
+  check('with no gap the pots stand edge to edge: 12 across and 30 down, 360', tight.columns === 12 && tight.rows === 30 && tight.count === 360, tight);
+  check('a ground narrower than one pot holds none, and so does one with no size', none.columns === 0 && none.count === 0 && G.potsFit(0, 0, 1, 1).count === 0 && G.potsFit(10, 10, 0, 1).count === 0, none);
+  check('crates count the gap only between them: 6 across and 4 down a 10 ft square', crate.columns === 6 && crate.rows === 4 && crate.count === 24, crate);
+}
+
 finished = true;

@@ -127,6 +127,12 @@ tryCase('a thing taken whole is never half from each side: a bed\'s place on the
   const px = both.plan.beds.find(b => b.id === BED.id).px;
   return [ok(both) && px.rot === 45 && px.x === BED.px.x && items(both, 'same-box').length === 1 && ok(one) && one.plan.beds.find(b => b.id === BED.id).px.x === 11 && !one.report.items.length, [px, both.report]];
 });
+tryCase('a garden\'s ground is taken whole: its width changed here and its middle moved there are never joined half of each (#180)', () => {
+  const G0 = FARM.gardens[0], ground = (plan, g) => ({ ...plan, gardens: plan.gardens.map(x => (x.id === G0.id ? { ...x, ground: { ...(x.ground || {}), ...g } } : x)) });
+  const base = ground(FARM, { x: 100, y: 200, rot: 0, w: 12, l: 30 }), both = M.merge(base, ground(base, { w: 20 }), ground(base, { x: 140 })), one = M.merge(base, ground(base, { w: 20 }), base);
+  const g = both.plan.gardens.find(x => x.id === G0.id).ground, g1 = one.plan.gardens.find(x => x.id === G0.id).ground;
+  return [ok(both) && g.x === 140 && g.w === 12 && items(both, 'same-box').length === 1 && ok(one) && g1.w === 20 && g1.x === 100 && !one.report.items.length, [g, g1, both.report]];
+});
 tryCase('a bed changed in different boxes, its place among them: both kept', () => {
   const r = M.merge(FARM, { ...FARM, beds: FARM.beds.map(b => (b.id === BED.id ? { ...b, px: { ...b.px, x: 11 } } : b)) }, { ...FARM, beds: FARM.beds.map(b => (b.id === BED.id ? { ...b, note: 'wet end' } : b)) });
   const b = r.plan.beds.find(x => x.id === BED.id);
