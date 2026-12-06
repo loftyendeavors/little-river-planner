@@ -777,7 +777,8 @@
     }
     const describe=r=>supply ? amounts(r.items)+(r.bagLb?' · '+num(r.bags)+' bags × '+num(r.bagLb,3)+' lb + '+num(r.loose,3)+' lb loose':'')+(r.reference?' · '+r.reference:'') : isRun ? [r.status, quantity(r.elapsed,'min')+' elapsed', (r.planned==null?'Planned time unknown':quantity(r.planned,'min')+' planned'),
       (r.meter==null?'Meter reading unknown':quantity(r.meter,'gal')+' metered'),
-      r.rate==null?'No rated flow':num(r.rate,3)+' gal/min rated',r.beds?.length?'Beds '+bedNames(r.beds):'Served beds unknown',r.source,stationText(r),r.reference,r.feed?deliveryLine(W.feedDelivery({chosen:r,reports:[r]})):'Injector use unspecified'].filter(Boolean).join(' · ') :
+      r.rate==null?'No rated flow':num(r.rate,3)+' gal/min rated',
+      r.flow?(r.flow.gpm==null?'Tape flow unknown: '+(r.flow.why||'not worked out'):num(r.flow.gpm,3)+' gal/min from the beds planted that day'):group.reports.some(x=>x.flow)?'No tape flow':null,r.beds?.length?'Beds '+bedNames(r.beds):'Served beds unknown',r.source,stationText(r),r.reference,r.feed?deliveryLine(W.feedDelivery({chosen:r,reports:[r]})):'Injector use unspecified'].filter(Boolean).join(' · ') :
       kind==='spread' ? amounts(r.items)+' · '+(r.beds.length?r.beds.length+' treated beds':'whole garden') : amounts(r.items)+' · '+num(r.gallons,2)+' gal final · '+(r.remainder==null?'remainder unknown':num(r.remainder,2)+' gal carried');
     function decide(r,choice) {
       const live=W.groups(book(),kind).find(g=>g.id===group.id);
@@ -875,11 +876,13 @@
     const per=W.zoneFactor(kit.tape,setup).gpm, en=App.state.engine, basis=W.flowBasis(kit);
     return r=>r.beds?.length?W.storedFlow(W.zoneFlowOn(en,{beds:r.beds},per,dayOfStamp(r.at)),basis):undefined;
   }
-  /** Each zone's past runs before and after, as reflowRuns worked them: said before anything is kept. */
+  /** Each zone's past runs before and after, as reflowRuns worked them: said before anything is kept. Then the runs it leaves as they
+   *  were recorded, and why: the plan holds nothing in the ground in their beds on their day (#142). */
   function reflowLines(zones) {
     const gal=(v,unknown)=>num(v,2)+' gal'+(unknown?' + '+unknown+' unknown':'');
-    return zones.length?zones.map(z=>h('p.wf-note',{dataset:{hook:'wf-reflow'}},(z.label||'Zone')+' · '+countOf(z.runs,'past run')+' · '+gal(z.before,z.unknownBefore)+' → '+gal(z.after,z.unknownAfter))):
-      [h('p.wf-note',{dataset:{hook:'wf-reflow'}},'No past run changes.')];
+    const changed=zones.filter(z=>z.runs).map(z=>h('p.wf-note',{dataset:{hook:'wf-reflow'}},(z.label||'Zone')+' · '+countOf(z.runs,'past run')+' · '+gal(z.before,z.unknownBefore)+' → '+gal(z.after,z.unknownAfter)));
+    const left=zones.filter(z=>z.left).map(z=>h('p.wf-note',{dataset:{hook:'wf-reflow-left'}},(z.label||'Zone')+' · '+countOf(z.left,'past run')+' left as recorded · '+W.NOTHING));
+    return [...(changed.length?changed:[h('p.wf-note',{dataset:{hook:'wf-reflow'}},'No past run changes.')]),...left];
   }
   function equipmentForm(kind, afterSave) {
     const tape=kind==='tapes', reg=kind==='regulators';
@@ -966,7 +969,7 @@
     if(!own) return;
     const re=W.reflowRuns(book(),id,flowFor(own,id));
     sheet('Work past waterings again · '+g.name,[note(PAST_RUNS),...reflowLines(re.zones)],
-      'Work them again',()=>{ if(re.zones.length && !save(re.book,'Past waterings worked again · '+g.name)) return false; gardenCard(id); },'',()=>gardenCard(id));
+      'Work them again',()=>{ if(re.zones.some(z=>z.runs) && !save(re.book,'Past waterings worked again · '+g.name)) return false; gardenCard(id); },'',()=>gardenCard(id));
   }
   /** The ledger by bed and week, from logged waterings, beside the garden's own figures. */
   function bedBasis(g) {
@@ -988,16 +991,16 @@
     const g=gardens().find(x=>x.id===id);
     if(!g || !book().setups?.[id]) return h('details.wf-section',{dataset:{hook:'wf-ledger'}},h('summary','By bed and week'),note('Choose this garden’s drip tape to see water and feed by bed.'));
     const year=App.planYear(), basis=bedBasis(g), runs=[];
-    const status=W.flowStatus(book(),id,W.flowBasis(W.gardenKit(book(),id)));
+    const status=W.flowStatus(book(),id,W.flowBasis(W.gardenKit(book(),id)),flowFor(book().setups[id],id));
     for(const group of runGroups()) {
       const r=group.chosen;
       if(r.gardenId!==id || new Date(r.at).getFullYear()!==year || r.status==='Skipped') continue;
-      const flow=r.flow || group.reports.find(x=>x.flow)?.flow;
-      if(!flow) continue;
+      const shares=W.runBeds(group);
+      if(!shares) continue;
       const day=dayOfStamp(r.at), volume=W.water(group), dose=W.feedDelivery(group);
       const monday=new Date(day); monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
       runs.push({week:local(monday).slice(0,10),gallons:volume.gallons,totals:!dose || dose.plain?null:dose.totals || {n:null,p:null,k:null},
-        beds:(r.beds||[]).map(bid=>({id:bid,gpm:flow.beds && bid in flow.beds?flow.beds[bid]:null}))});
+        beds:shares});
     }
     const L=W.ledger(runs,basis.areaOf,basis.area), cell=v=>h('td',v==null?'Unknown':num(v,2));
     const name=bid=>bedNames([bid]);
@@ -1162,7 +1165,7 @@
           button(t.ratio?'Edit injector':'Edit tank',()=>setup(id,'tank',t),'wf-edit-tank'), W.reminder(b,t.id)?'Refill due':button('Request refill',()=>request(t),'wf-request'))),
         line(h('b','Drip tape'),gardenFlow(id)?gardenFlow(id).kit.tape.name+' · '+num(gardenFlow(id).gpm,3)+' gpm/100 ft · '+gardenFlow(id).basis:'Not chosen · zones use their typed flow',
           button(gardenFlow(id)?'Change tape':'Choose tape',()=>tapeSetup(id),'wf-setup-tape'),gardenFlow(id)?button('Work past waterings again',()=>reflowSheet(id),'wf-reflow-open'):null),
-        gardenFlow(id)?flowSaid(W.flowStatus(b,id,W.flowBasis(gardenFlow(id).kit)),'wf-setup-flow-status'):null,
+        gardenFlow(id)?flowSaid(W.flowStatus(b,id,W.flowBasis(gardenFlow(id).kit),flowFor(b.setups[id],id)),'wf-setup-flow-status'):null,
         zones.map(z=>{
           const rate=zoneRateOn(z,root.LRFEngine.s2d(local().slice(0,10)));
           return line(h('b',z.name),rate==null?'Flow unknown':num(rate,2)+(gardenFlow(id)?' gal/min today, from the planted beds':' gal/min rated'),button('Edit zone',()=>setup(id,'zone',z),'wf-edit-zone'),button('Record run',()=>runForm(z),'wf-run'));

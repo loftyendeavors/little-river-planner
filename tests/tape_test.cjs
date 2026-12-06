@@ -180,6 +180,94 @@ check('clearing a garden\'s tape takes the stored flow off its runs: back to the
   const re = W.reflowRuns(book0, garden.id, () => null);
   return !re.book.reports.r1.flow && gal(re.book, 'r1') === 0.64 * 60 && re.zones[0].after === 0.64 * 60;
 });
+// ── #142: two reports of one watering that store different flows (Codex on #138) ──
+const flowAt = (lines, beds = ['h0-bed-2']) => ({ gpm: 0.136 * lines * beds.length, beds: Object.fromEntries(beds.map(b => [b, 0.136 * lines])), tape: 'fc-12-034', rated: 0.34, factor: 1, basis: 'Estimated' });
+const report = (id, entered, extra = {}) => ({ ...book0.reports.r1, id, job: 'jx', entered, ...extra });
+const pair = (a, b) => ({ reports: { [a.id]: a, [b.id]: b } });
+const theRun = b => W.groups(b, 'run').find(g => g.id === 'jx');
+const two = report('x2', T1, { flow: flowAt(2) }), four = report('x4', T2, { flow: flowAt(4) });
+check('two reports of one unmetered watering that store different flows are held for review, whichever was entered first: gallons not counted, the reason said, its minutes kept', () => {
+  return [pair(two, four), pair({ ...two, entered: T2 }, { ...four, entered: T1 })].every(b => {
+    const g = theRun(b), w = W.water(g), s = W.runSummary([g]);
+    return g.flowConflict === true && g.unsettled.length === 1 && w.gallons === null && w.basis === 'Conflicting tape flow' && s.unknown === 1 && s.reviews.length === 1 && s.minutes === 60;
+  });
+});
+check('a report with no stored flow beside one with a flow, neither metered, is held too', () => {
+  const none = report('x0', T2, { flow: undefined });
+  return [pair(two, none), pair({ ...none, entered: T1 }, { ...two, entered: T2 })].every(b => theRun(b).unsettled.length === 1 && W.water(theRun(b)).gallons === null);
+});
+check('two flows that give the same gallons but share them differently among the beds are held: the shares are figures too', () => {
+  const even = report('xe', T1, { flow: { ...flowAt(2, ['h0-bed-2', 'h0-bed-3']) } }), lopsided = report('xl', T2, { flow: { ...even.flow, beds: { 'h0-bed-2': 0.408, 'h0-bed-3': 0.136 } } });
+  return theRun(pair(even, lopsided)).unsettled.length === 1 && theRun(pair(even, lopsided)).flowConflict === true;
+});
+check('reports of one watering that store the same flow, to the last few digits, are one watering counted once, with nothing to review', () => {
+  const same = report('xs', T2, { flow: { ...flowAt(2), gpm: flowAt(2).gpm + 1e-13 } }), g = theRun(pair(two, same));
+  return g.unsettled.length === 0 && !g.flowConflict && near(W.water(g).gallons, 0.272 * 60, 1e-9);
+});
+const fed = { mode: 'whole', tankId: 't', tankName: 'Tank', recipe: 'Mix', ratio: 100, treated: null, stock: { p: { name: 'P', lb: 0.5, n: 20, p: 10, k: 10 } } };
+check('the feed of a watering held for its flow is held at the same place as for its rate', () => W.feedDelivery(theRun(pair({ ...two, feed: fed }, { ...four, feed: fed }))).held === true
+  && near(W.feedDelivery(theRun(pair({ ...two, feed: fed }, { ...four, feed: fed, flow: flowAt(2) }))).gallons, 0.272 * 60, 1e-9));
+check('a metered watering whose reports carry different flows keeps its meter\'s gallons and its feed, is listed for review, and its shares by bed are unknown until picked', () => {
+  const g = theRun(pair({ ...two, meter: 50, feed: fed }, { ...four, meter: 50, feed: fed })), dose = W.feedDelivery(g);
+  return g.shareConflict === true && g.unsettled.length === 1 && W.water(g).gallons === 50 && W.water(g).basis === 'Metered' && !dose.held && dose.gallons === 50
+    && JSON.stringify(W.runBeds(g)) === JSON.stringify([{ id: 'h0-bed-2', gpm: null }]);
+});
+check('a metered report with no flow beside one with a flow is no conflict: it says nothing of the shares, and the flow shares the meter\'s gallons', () => {
+  const g = theRun(pair({ ...two, meter: 50 }, report('xm', T2, { meter: 50, flow: undefined })));
+  return g.unsettled.length === 0 && !g.shareConflict && JSON.stringify(W.runBeds(g)) === JSON.stringify([{ id: 'h0-bed-2', gpm: 0.272 }]);
+});
+check('the ledger never hands out a held run\'s water by either report\'s flow: each of its beds is unknown', () => {
+  const g = theRun(pair(two, four)), L = W.ledger([{ week: 'w', gallons: W.water(g).gallons, totals: null, beds: W.runBeds(g) }], () => 160, 160);
+  return W.runBeds(g).every(b => b.gpm === null) && L.season[0].gallons === null && L.garden.notCounted === 1;
+});
+check('picked in review, the watering counts on the report picked, whichever it is', () => {
+  const b = pair(two, four), settle = id => ({ ...b, accepted: { jx: id }, review: { x2: 'same', x4: 'same' } });
+  return near(W.water(theRun(settle('x2'))).gallons, 0.272 * 60, 1e-9) && near(W.water(theRun(settle('x4'))).gallons, 0.544 * 60, 1e-9) && theRun(settle('x4')).unsettled.length === 0;
+});
+check('picked in review, a report with no flow counts by its typed rate and leaves the run out of the ledger by bed: its water is never shared by the flow turned down', () => {
+  const beds = ['b1', 'b2'], a = report('ya', T1, { beds, rate: 0.4, flow: { gpm: 0.272, beds: { b1: 0.204, b2: 0.068 } } }), b = report('yb', T2, { beds, rate: 0.4, flow: undefined });
+  const settle = id => theRun({ ...pair(a, b), accepted: { jx: id }, review: { ya: 'same', yb: 'same' } });
+  const byB = settle('yb'), byA = settle('ya');
+  return theRun(pair(a, b)).flowConflict === true && near(W.water(byB).gallons, 24, 1e-9) && W.runBeds(byB) === null
+    && JSON.stringify(W.runBeds(byA)) === JSON.stringify([{ id: 'b1', gpm: 0.204 }, { id: 'b2', gpm: 0.068 }]);
+});
+check('two flows that differ in the fourth decimal (0.2720 against 0.2724 gal/min) are held: only the noise of the arithmetic is one flow', () => {
+  const g = theRun(pair(two, report('xn', T2, { flow: { ...flowAt(2), gpm: 0.2724, beds: { 'h0-bed-2': 0.2724 } } })));
+  return g.flowConflict === true && g.unsettled.length === 1;
+});
+check('working past waterings again gives every report of the watering the same flow, and it counts again with nothing to review', () => {
+  const re = W.reflowRuns(pair(two, four), garden.id, r => W.storedFlow(W.zoneFlowOn(eng, { beds: r.beds }, 0.34, E.s2d(r.at.slice(0, 10)))));
+  const g = theRun(re.book);
+  return g.unsettled.length === 0 && near(W.water(g).gallons, 0.272 * 60, 1e-9) && re.zones[0].unknownBefore === 1 && re.zones[0].unknownAfter === 0;
+});
+// ── #142: a rework never puts Unknown in place of what a run was recorded with (Codex on #138) ──
+const prev = year - 1, b34 = W.flowBasis(W.gardenKit({ setups: { g: { tape: 'fc-12-034' } } }, 'g'));
+const flowOf = (e = eng) => r => (r.beds?.length ? W.storedFlow(W.zoneFlowOn(e, { beds: r.beds }, 0.34, E.s2d(r.at.slice(0, 10))), b34) : undefined);
+const codex = { reports: Object.fromEntries([
+  runOf({ id: 'c1', job: 'c1', at: `${year}-04-20T12:00:00.000Z` }), runOf({ id: 'c2', job: 'c2', at: `${prev}-04-20T12:00:00.000Z` }), runOf({ id: 'c3', job: 'c3', at: `${prev}-04-21T12:00:00.000Z`, meter: 50 }),
+].map(r => [r.id, { ...r, gardenId: garden.id, zoneId: 'z', label: 'T1 and T4', beds: ['h0-bed-1', 'h0-bed-4'], entered: T1, source: 'Grower observation' }])) };
+check('choosing a tape leaves a run on a day the plan holds nothing in the ground for as it was recorded, names it, and never turns its estimate into Unknown (Codex\'s three runs)', () => {
+  const re = W.reflowRuns(codex, garden.id, flowOf()), z = re.zones[0];
+  return re.zones.length === 1 && z.runs === 1 && near(z.before, 38.4, 1e-9) && near(z.after, 24.48, 1e-9) && z.unknownAfter === 0 && z.left === 2
+    && re.book.reports.c2 === codex.reports.c2 && re.book.reports.c3 === codex.reports.c3 && near(gal(re.book, 'c2'), 38.4, 1e-9) && gal(re.book, 'c3') === 50 && near(gal(re.book, 'c1'), 24.48, 1e-9);
+});
+check('within the year: a run whose planting was since deleted keeps the flow it carries when worked again, and is named as left', () => {
+  const re = W.reflowRuns(book0, garden.id, flowOf(withP(plan, [], { drop: ['h0-a', 'h0-b'] })));
+  return re.book.reports.r1 === book0.reports.r1 && near(gal(re.book, 'r1'), 0.272 * 60, 1e-9) && re.book.reports.r2 === book0.reports.r2 && gal(re.book, 'r2') === 30 && re.zones[0].left === 2 && re.zones[0].runs === 0;
+});
+check('a run already stored as nothing in the ground, with this tape, changes nothing and is not named again', () => {
+  const stored = { reports: { c2: { ...codex.reports.c2, flow: flowOf()(codex.reports.c2) } } }, re = W.reflowRuns(stored, garden.id, flowOf());
+  return stored.reports.c2.flow.gpm === null && re.zones.length === 0;
+});
+check('only nothing in the ground is left alone: a bed whose lines are not set still reads Unknown, said before it is kept', () => {
+  const bare = E.create({ ...plan, crops: core.crops, plantings: [...core.plantings, P('h0-bare', 'h0-bed-4', 'radish', '04-01')] }, Lib);
+  const re = W.reflowRuns({ reports: { c1: { ...codex.reports.c1, beds: ['h0-bed-4'] } } }, garden.id, flowOf(bare));
+  return re.zones[0].runs === 1 && re.zones[0].unknownAfter === 1 && !re.zones[0].left && /Lines not set/.test(re.book.reports.c1.flow.why);
+});
+check('the garden\'s note does not count runs on days with nothing in the ground as not worked with its tape; it still counts the rest', () => {
+  const st = W.flowStatus(codex, garden.id, b34, flowOf()), all = W.flowStatus(codex, garden.id, b34);
+  return st.none === 1 && st.other === 0 && all.none === 3;
+});
 // ── design B: one count per bed, resolved, never copied ──
 check('a planting with no count of its own shows its bed-mate\'s, in the ground at the same time', () => { const b = W.linesOf(eng, eng.planting('h0-b')); return b.lines === 2 && b.from === 'bed' && b.by.id === 'h0-a'; });
 check('a press writes only the planting pressed, its count and when it was set; undoing it restores that planting\'s two fields', () => {
