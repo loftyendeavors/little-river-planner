@@ -439,8 +439,10 @@ body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
 .season { background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-8) var(--space-12) var(--space-4); display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-16); align-items: center; }
 .season-date { display: flex; align-items: center; gap: var(--space-8); }
 .date-read { display: grid; min-width: 132px; }
-.date-big { font: 800 var(--type-32)/1 var(--display); font-stretch: 76%; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.date-sub { font: 500 var(--type-11) var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+.date-big { font: 800 var(--type-32)/1 var(--display); font-stretch: 76%; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* the line under the date holds the room of its longest day ("Wednesday · week 52 · 2027", 26 letters of the mono face), so the
+   column beside it, and the track under the pointer, keep their width while the date is dragged */
+.date-sub { font: 500 var(--type-11) var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; min-width: calc(26 * (1ch + 0.05em) + 2px); }
 #datePick { height: 32px; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); padding: 0 var(--space-4); }
 .season-track { position: relative; height: 56px; }
 #seasonChart { position: absolute; inset: 0 0 16px 0; width: 100%; height: calc(100% - 16px); }
