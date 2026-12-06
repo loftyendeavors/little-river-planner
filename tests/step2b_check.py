@@ -12,7 +12,6 @@ checked against what the engine works out in that same page. The rules under tes
 """
 import http.server, json, os, socketserver, sys, threading, functools, pathlib
 from playwright.sync_api import sync_playwright
-SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = sys.argv[1], sys.argv[2]
 os.makedirs(shots, exist_ok=True)
@@ -51,13 +50,17 @@ STATE = "({ n: LRFApp.state.plan.plantings.length, w: LRFApp.waiting().length, u
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = browser.new_context(viewport={'width': 1480, 'height': 900}, accept_downloads=True)
-    ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     page.set_default_timeout(15000)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
+    # the side panel, as this check was written for (the card is the default since #175): written once and the page opened
+    # again, not by an init script, which on a file:// page lost what a reload should keep now and then (as in #182)
     page.goto(url)
+    page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
+    page.evaluate("localStorage.setItem('lrf.tryCard', '0')")
+    page.reload()
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
     page.wait_for_timeout(500)
     ev = page.evaluate
