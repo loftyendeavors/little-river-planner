@@ -362,9 +362,10 @@
     const takes = rows.filter(r => r.fills > 0), counted = takes.filter(r => r.mixEach != null), need = counted.reduce((n, r) => n + r.mixCuFt, 0), bags = Math.ceil(need / bagCuFt - 1e-9);
     const haveBags = Number(have.bags) > 0 ? Number(have.bags) : Number(have.mix) > 0 ? Math.round(Number(have.mix) / DRY_QT_PER_CUFT / bagCuFt * 100) / 100 : 0;
     const inCrates = counted.filter(r => r.crates);
-    const mixRow = { id: 'mix', name: 'Potting mix', unit: 'cu ft', need, bag: bagCuFt, bagOwn: !!(own && +own.bagCuFt > 0), product: bagName, productOwn: !!(own && String(own.bagName || '').trim()), bags, have: haveBags, buy: Math.max(0, Math.ceil(bags - haveBags - 1e-9)), counted: counted.length, of: takes.length,
+    const bagOwn = !!(own && +own.bagCuFt > 0), productOwn = !!(own && String(own.bagName || '').trim());
+    const mixRow = { id: 'mix', name: 'Potting mix', unit: 'cu ft', need, bag: bagCuFt, ...(bagOwn ? { bagOwn: true } : {}), product: bagName, ...(productOwn ? { productOwn: true } : {}), bags, have: haveBags, buy: Math.max(0, Math.ceil(bags - haveBags - 1e-9)), counted: counted.length, of: takes.length,
       own: counted.filter(r => r.mixOwn).length, missing: takes.filter(r => r.mixEach == null).map(r => r.name), crates: { n: inCrates.reduce((n, r) => n + r.fills, 0), cuFt: inCrates.reduce((n, r) => n + r.mixCuFt, 0) } };
-    return { year, rows, mix: mixRow, pockets, sheets, liveOpen, liveUnsaid, liveCells: [...liveCells], reuseTrays, any: rows.length > 0 };
+    return { year, rows, mix: mixRow, pockets, sheets, liveOpen, liveUnsaid, liveCells: [...liveCells], ...(reuseTrays ? { reuseTrays: true } : {}), any: rows.length > 0 };
   }
   /**
    * One figure of the grower's supplies record, set or (with nothing) cleared; an empty record is no record.
