@@ -1,0 +1,22 @@
+{
+  "build": "A garden's own ground, stage 1 of #180 (rectangles). A garden may hold garden.ground = { x, y, rot, w, l }: its middle and turn in map pixels as a bed's px, its width and length in real feet, drawn at the garden's own scale as beds are. Its plate is drawn to it; a garden without one draws and saves exactly as before. In Edit layout a whole garden picked has eight grips on its box (its ground, or the box round its spaces): a side or a corner sets the ground's real size in half feet (Alt a tenth), the far side kept, and Shift on a corner fits the drawing to the photo (the garden's map scale, 50 to 200%) with the real size kept. The panel gives the garden's width, length and area, typed widths and lengths, and Draw round its spaces to clear it. A ground may not be smaller than its own spaces nor cover another garden's space: refused, nothing changed. Once set, a ground holds its spaces: a space set out, sized or moved past it, or another garden's space put onto it, is refused (a space already outside it may stay). Moving, nudging, turning and copying a whole garden carry its ground; removing the garden removes it. With one group of containers in the garden, the panel says how many pots the ground holds (a grid square to it at the group's gap) and offers to set the group to that number, centred in the ground; it never sets it by itself. Saved data: gardens[].ground is named in the plan's shape and taken whole by the merge. No bed, path, plant count, date, yield, price, seed count or bench figure changes unless the grower presses that button.",
+  "changes": {
+    "did": "A garden has a size of its own: in Edit layout, pick a whole garden and drag the grips on its box, or type its width and length; a garden of pots is told how many pots its ground holds.",
+    "steps": [
+      "Press Edit layout and click a garden's name: its box has a grip on each side and corner. Drag a side out: the card by the pointer says the garden's width × length in feet and its area; beds stay as they are.",
+      "In the panel, type the garden's width and length under Garden size; a size smaller than its beds, or one over another garden's beds, is refused and nothing changes.",
+      "For a garden of one group of pots, the panel says how many pots its ground holds and offers Set the group to that number; Undo takes each step back."
+    ]
+  },
+  "words": [],
+  "code": [
+    "map.js",
+    "mapedit.js",
+    "mapgeo.js",
+    "merge.js"
+  ],
+  "added": [],
+  "removed": [],
+  "page": [],
+  "screens": []
+}
