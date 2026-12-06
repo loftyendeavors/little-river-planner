@@ -37,9 +37,9 @@
 
   "look-a, compact": 15,
 
-  "map geometry": 81,
+  "map geometry": 93,
 
-  "merge": 158,
+  "merge": 159,
 
   "page reader": 29,
 
@@ -238,13 +238,15 @@
 
   "controls": 35,
 
+  "ground": 58,
+
   "map": 348,
 
   "map-lenses": 116,
 
   "map-views": 62,
 
-  "mapgeo": 81,
+  "mapgeo": 93,
 
   "polish": 54,
 
