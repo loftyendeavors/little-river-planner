@@ -13,7 +13,6 @@ import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
-SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 scenario = sys.argv[3] if len(sys.argv) > 3 else "device"
@@ -40,7 +39,6 @@ def check(name, ok, detail=None):
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     context = browser.new_context(viewport={"width": 1480, "height": 900}, offline=(scenario == "file"))
-    context.add_init_script(SIDE_PANEL)
     page = context.new_page()
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
@@ -73,6 +71,11 @@ with sync_playwright() as pw:
         return js("(() => { let over = 0; const pairs = new Set(); for (const p of S.plan.plantings) { const r = eng.calc(p); if (!r) continue; if (eng.overflow(p, r)) over++; for (const o of eng.conflicts(p, r)) pairs.add([p.id, o.p ? o.p.id : 'rest'].sort().join('|')); } return {over, pairs: pairs.size, plantings: S.plan.plantings.length}; })()")
 
     hint = "({hint: document.querySelector('.drag-hint').textContent, state: document.querySelector('.drag-ghost').dataset.state})"
+    # the side panel, as this check was written for (the card is the default since #175): kept once in this browser before the
+    # measured load, not by an init script, which on a file:// page lost the settled plan over a reload now and then
+    page.goto(url)
+    page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
+    page.evaluate("localStorage.setItem('lrf.tryCard', '0')")
     t0 = time.time()
     page.goto(url)
     page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
