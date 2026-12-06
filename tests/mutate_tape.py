@@ -232,7 +232,7 @@ faults = {
          "'shelter', 'out', 'seat', 'tapeLines', 'tapeLinesAt']) delete w[key];", "'shelter', 'out', 'seat']) delete w[key];",
          "A planting sent to wait drops its count"),
         ("the garden's Setup does not say runs worked with another tape", "waterview.js",
-         "        gardenFlow(id)?flowSaid(W.flowStatus(b,id,W.flowBasis(gardenFlow(id).kit)),'wf-setup-flow-status'):null,\n", "",
+         "        gardenFlow(id)?flowSaid(W.flowStatus(b,id,W.flowBasis(gardenFlow(id).kit),flowFor(b.setups[id],id)),'wf-setup-flow-status'):null,\n", "",
          "The garden's Setup says how many past runs"),
         ("the ledger's note does not say runs worked with another tape", "waterview.js",
          "      flowSaid(status));", "      null);",
