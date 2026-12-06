@@ -274,7 +274,7 @@
         P.sowingNote(r) || h('p.card-note', 'Nothing to sow in trays.')]),
       canSeries ? fold('succession', 'A succession, on its own page', () => [h('p.card-note', 'Plan the next plantings of this crop and variety from this planting.'),
         h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'card-succession' }, onclick: () => App.openAhead({ mode: 'succession', sourceId: p.id }) }, 'Plan a succession of this…')]) : null,
-      h('div.card-foot', h('button.link', { type: 'button', dataset: { hook: 'card-full' }, title: 'Every box and record of this planting, as rows of this card', onclick: () => openFull() }, 'Planting details'))];
+      ROWS.some(n => !opened.has(n)) ? h('div.card-foot', h('button.link', { type: 'button', dataset: { hook: 'card-full' }, title: 'Every box and record of this planting, as rows of this card', onclick: () => openFull() }, 'Planting details')) : null];
   }
 
   // ── Work: the schedule's jobs, recorded on the day they were done; the sowing with the seed it used; the failure ──

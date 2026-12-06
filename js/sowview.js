@@ -993,7 +993,8 @@
     const title = k ? (k === now ? 'Today' : k === plus(now, 1) ? 'Tomorrow' : k === plus(now, -1) ? 'Yesterday' : FULL[dated.getDay()]) : a === cur ? 'This week' : a === plus(cur, 7) ? 'Next week' : a === plus(cur, -7) ? 'Last week' : `Week of ${day(d(a))}`;
     const feedDue = isNow && root.LRFWaterView.on() ? root.LRFWaterFeed.values(App.state.plan.lrfNext?.waterFeed?.tanks).filter(t => root.LRFWaterFeed.reminder(App.state.plan.lrfNext.waterFeed, t.id)).length : 0;
     const leads = GROUPS.map(g => leadOf(g[0], now)), ahead = isNow ? leads.reduce((n, l) => n + l.open, 0) : 0, behind = isNow ? leads.reduce((n, l) => n + l.late, 0) : 0, gone = isNow ? leads.reduce((n, l) => n + l.done, 0) : 0;
-    const count = [isNow ? (ahead + feedDue ? `${num(ahead + feedDue)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo ? `${num(todo)} planned` : 'nothing planned') : `${num(did)} done`,
+    const count = [isNow ? (ahead ? `${num(ahead)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo ? `${num(todo)} planned` : 'nothing planned') : `${num(did)} done`,
+      feedDue ? ` · ${num(feedDue)} ${feedDue === 1 ? 'refill' : 'refills'} due` : null,
       behind ? [' · ', h('button.tk-range-late', { type: 'button', dataset: { act: 'jumpall', hook: 'tasks-range-late' }, title: 'Open what is late' }, `${num(behind)} late`)] : null];
     const lists = GROUPS.map(([id, name], gi) => {
       const s = onScreen(id), lead = leads[gi], left = lead ? lead.open : s.open.length, n = lead ? lead.done : s.done.length, ring = isNow && left + n ? RING(10, 26) : null;
@@ -1005,10 +1006,15 @@
         h('div.tk-body' + (swapped ? '.swap' : ''), id === 'nursery' ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null, k ? dayBody(id, name, stock, now) : weekBody(id, name, stock, now)));
     });
     if (dayRing) fillRing(dayRing, 'day', dayShare, 116.24);
+    const tasksHelp = phone ? null : UI.help('Nursery and field work for the day or week, ticked as it is done.', null, [
+      ['Ticking a task', 'Records the day it was done and draws seed from your lots. Late sowings or hardening off automatically shift planting out and first harvest.'],
+      ['Day vs Week', 'Switch between one day and the full Monday–Sunday sheet. Arrow keys step by day or week.'],
+      ['Print the week', 'Prints a clipboard-ready checklist to take into the greenhouse or field.']
+    ], { label: 'How Tasks work' });
     clear(host);
     add(host,
       h('div.tk-top',
-        h('h2', { id: 'wkTitle' }, title),
+        h('h2', { id: 'wkTitle' }, title), tasksHelp,
         h('span.tk-range', { id: 'tkRange' }, k ? [h('button.tk-date', { type: 'button', id: 'tkDate', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal' } }, `${near ? FULL[dated.getDay()] + ', ' : ''}${MONTH[dated.getMonth()]} ${dated.getDate()}${dated.getFullYear() === d(now).getFullYear() ? '' : ', ' + dated.getFullYear()}`, CARET()), ' · '] : null, count),
         h('button.btn.tk-pick', {type:'button',dataset:{hook:'task-pick'},onclick:harvestSheet}, 'Record harvest…'),
         framed || phone ? null : h('button.tk-quiet', { type: 'button', id: 'wkPrint', title: 'The week as a sheet to carry: a box for each task and a place for the day it was done', dataset: { act: 'print' } }, 'Print the week'),
@@ -1180,7 +1186,7 @@
     if (!done) return;
     UI.toast([`Everything recorded in ${year} taken back`, done.sowings ? plural(done.sowings, 'sowing') : '', done.jobs ? plural(done.jobs, 'other task') : '', done.delays ? `${plural(done.delays, 'task')} put back on ${done.delays === 1 ? 'its' : 'their'} day` : '',
       done.skips ? `${plural(done.skips, 'skip')} cleared` : '', done.lost ? 'some seed could not go back: its lot is gone' : '', done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-      done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see To settle` : '', done.snapshot ? 'the plan as it stood is under Snapshots' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+      done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see Loose ends` : '', done.snapshot ? 'the plan as it stood is under Snapshots' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
   }
   const hint = nodes => { const el = $('tkHint'); if (el) { clear(el); add(el, nodes); } };
 

@@ -145,6 +145,7 @@
         title: `Openings of ${n} days or more`, onclick: () => set({ least: n }) }, `${n} d`))))),
       h('div.op-line',
       cropBox(eng, crop),
+      h('label.ah-check.op-mine', h('input', { type: 'checkbox', checked: !A().state.O.mine, onchange: e => { A().state.O.mine = !e.target.checked; kept = null; draw(); } }), h('span', 'Offer crops I do not grow yet')),
       h('div.seg.op-order', { role: 'group', 'aria-label': 'Order' }, ORDERS.map(([id, name, says]) => h('button', { type: 'button', 'aria-pressed': String(view.order === id), dataset: { hook: 'openings-order', order: id }, title: says, onclick: () => set({ order: id }) }, name)))));
     // two counts, for the ground and days chosen: the openings where something fits (the crop chosen, or anything on his list), and all of them
     const figs = h('p.frame-figs.op-figs', { id: 'opFigs', dataset: { hook: 'openings-figs' } },

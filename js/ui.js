@@ -175,7 +175,7 @@
    * after the pointer comes to rest on it, and at once when the keyboard brings it focus. The title is taken off while the hint
    * stands, so the browser's own never shows, and put back after, so that "?" can still list what each control does. On the Map,
    * the Timeline, the Forecast and the Assumptions; a bar of the Timeline has a hint of its own (js/card.js). */
-  const TIP_IN = '#mapView, #timelineView, #harvestView, #assumeView', TIP_NOT = '.tl-bar, .hint';
+  const TIP_IN = '.top, .library, .season, #mapView, #timelineView, #successionView, #harvestView, #sowView, #traysView, #waterView, #seedsView, #assumeView', TIP_NOT = '.tl-bar, .hint';
   let tip = null, tipFor = null, tipTimer = 0;
   function tipOff() {
     clearTimeout(tipTimer);

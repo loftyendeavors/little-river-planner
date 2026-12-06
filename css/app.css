@@ -2927,7 +2927,9 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-menu button { width: 100%; font: inherit; color: var(--ink); cursor: pointer; }
 .su-out { position: relative; }
 .su-every { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: end; gap: var(--space-8); }
-.su-pair.su-what { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }   /* the variety's box has the room to say "No variety chosen" */
+.su-pair.su-what { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); }   /* the variety's box has the room to say "No variety chosen" */
+.su-variety > .fld { flex: 1; min-width: 170px; }
+.op-mine { align-items: center; white-space: nowrap; }
 .su-answer { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: var(--type-13); }
 .su-error { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: var(--type-15); }
 .su-empty { font-size: var(--type-15); color: var(--muted); }

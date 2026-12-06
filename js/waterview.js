@@ -1461,10 +1461,11 @@
     const navigation=switcher('Water dashboard',['Fertility','Irrigation'],lens,x=>{lens=x;});
     const timeLens=isWater?switcher('Irrigation period',['Today','Last 7 days','Season'],period,x=>{period=x;}):
       switcher('Fertility view',['Now','Season','Soil tests'],fertilityView,x=>{fertilityView=x;});
-    const waterHelp = UI.help('Water and fertility', [
-      'Track irrigation runs, injector feeds, tank refills, granular field applications, and soil tests by garden.',
-      'Water and fertility records stay in this plan and its backups. Turn this tab off anytime under Farm settings or the Map’s ? help.'
-    ]);
+    const waterHelp = UI.help('Fertility and irrigation records by garden. Records stay in this plan and its backups.', null, [
+      ['Fertility', 'Track injector feeds, tank refills, granular field applications, and soil tests by garden.'],
+      ['Irrigation', 'Log watering runs, zone flow rates, and soil moisture readings by day, week, or season.'],
+      ['Turning off', 'Hide this tab anytime under Farm settings or the Map’s ? help without deleting recorded history.']
+    ], { label: 'What Water and fertility tracks' });
     const title=h('header.wf-dashboard-head',h('div',h('div.wf-title',h('h2','Water'),waterHelp,navigation),
       h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due')))),timeLens);
     const backToTasks=document.body.classList.contains('phone')?button('Back to Tasks',()=>App.setView('sow')):null;
