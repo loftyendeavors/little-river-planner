@@ -24,7 +24,7 @@ branch, and on main. A check's line is kept from the side that changed it; a che
 taken out. Where both sides changed the same check, each by its own lines, both are taken (the build before's number, with what
 each side added or took away): the run on the two together is what says whether that is right, and the line is printed.
 """
-import glob, json, os, sys
+import glob, json, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__))
 ORDER = ['node', 'build', 'app1', 'app2', 'app3', 'app4', 'app5', 'new', 'off', 'site1', 'site2', 'site3', 'site4', 'site5', 'site6', 'site7', 'site8', 'site9', 'site10', 'site11', 'screens']
 def lay(counts):
@@ -91,8 +91,14 @@ if sys.argv[1] == 'run':
     missing = [p for p in ORDER if not os.path.exists(os.path.join(folder, 'ran-%s.json' % p))]
     if missing: sys.exit('run %s did not keep every part (missing: %s): it was not a full run; give the number of one that was' % (run_id, ' '.join(missing)))
     sys.argv[1:3] = [folder, *sys.argv[3:]]
+LEFT_FOR_MAIN = re.compile(r' @(1480|1707)\b| dark$')   # as in verdict.py
 for f in sorted(glob.glob(os.path.join(folder, 'ran-*.json'))):
-    ran.update(json.load(open(f, encoding='utf-8')))
+    one = json.load(open(f, encoding='utf-8'))
+    lean = one.pop('lean', False)
+    for part, got in one.items():
+        if lean and isinstance(got, dict):   # a lean run skipped these: keep what counts.json had for them
+            got = {**{k: v for k, v in (have.get(part) or {}).items() if LEFT_FOR_MAIN.search(k)}, **got}
+        ran[part] = got
 if not ran:
     sys.exit('no ran-<part>.json in %s' % folder)
 out = ordered({part: ran.get(part, have.get(part)) for part in {**have, **ran}})

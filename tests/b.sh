@@ -10,6 +10,11 @@ try:
 except Exception as e: print(sys.argv[1], 'NO RESULT', t[-400:])" "$1"; }
 for n in "$@"; do
   s=$(date +%s)
+  # LEAN=1 (a pull request's run): the in-between widths and the dark-preference runs wait for the full run on main.
+  # 1280 and 3440 (the owner's ultrawide) still run. tests/verdict.py lets the skipped ones be absent under LEAN=1.
+  if [ "${LEAN:-}" = 1 ] && { [ "${WIDTH:-}" = 1480 ] || [ "${WIDTH:-}" = 1707 ] || [ "${DARK:-0}" = 1 ]; }; then
+    echo "   ($n: left for main; WIDTH=${WIDTH:-1280} DARK=${DARK:-0})"; continue
+  fi
   case $n in
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;

@@ -84,6 +84,8 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 
 ## On GitHub
 
+**Lean runs off main.** Every run except a push to `main` sets `LEAN=1`: the browser checks run at 1280 and 3440 wide only, and the in-between widths (1480, 1707) and dark-preference runs are left for the full run on `main`, which runs everything. `tests/verdict.py` lets those be absent under `LEAN=1` and nowhere else. A failure that only the full run on `main` finds is mended forward in a new pull request. Locally, `LEAN=1 sh tests/run.sh <part>` gives the same lean run.
+
 `.github/workflows/checks.yml` runs the checks in two tiers (the job `plan` chooses, from the event):
 
 | Event | What runs |
