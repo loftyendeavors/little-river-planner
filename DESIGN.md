@@ -1,7 +1,7 @@
 # The design rules
 
-Every build that draws or changes a screen follows these. This page is the one statement of them in the repository. A build's
-request to merge has a line for each rule that applies: how the screen meets it, or which rule it breaks and why.
+Every build that draws or changes a screen follows these. This page is the one statement of them in the repository. A T2 or T3
+pull request that adds or reshapes a screen has a line for each rule that applies: how it meets it, or which rule it breaks and why. T1 polish owes no lines.
 
 The numbers of the scale are held by a check, `tools/scale.mjs`, which runs on every push ("scale", in the fast checks) and
 fails on a size, a corner or a speed that is not a step. [How the scale is held](#how-the-scale-is-held) says what it reads
