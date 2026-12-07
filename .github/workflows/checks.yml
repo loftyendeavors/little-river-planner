@@ -77,7 +77,7 @@ jobs:
             *) mode=full ;;
           esac
           case "$mode" in
-            full) parts='["node","build","app1","app2","app3","app4","app5","new","off","site1","site2","site3","site4","site5","site6","site7","site8","site9","site10","site11","screens"]' ;;
+            full) parts='["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","site1","site2","site3","site4","site5","site6","site7","site8","site9","site10","site11","site12","screens"]' ;;
             fast) parts='["node"]' ;;
             *) parts='[]' ;;
           esac

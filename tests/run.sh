@@ -1,11 +1,11 @@
 #!/bin/sh
 # Everything, in parts, so that GitHub can run them side by side and none runs over about 20 minutes there (app3 and site2 were
 # cut in two, app5 and site11, when they reached the job's 30):
-#   sh tests/run.sh [part …]        parts: node build app1 … app5 new off site1 … site11 screens      (no argument: all, in order)
+#   sh tests/run.sh [part …]        parts: node build app1 … app7 new off site1 … site12 screens      (no argument: all, in order)
 # Run tests/setup.sh first. Nothing may change the repository or the work folder while a part runs.
 # A line is "<name> <passed> of <checks> [failed lines]". tests/verdict.py reads a log of them and says whether all passed.
 . "$(dirname "$0")/env.sh"
-for part in ${@:-node build app1 app2 app3 app4 app5 new off site1 site2 site3 site4 site5 site6 site7 site8 site9 site10 site11 screens}; do
+for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 site2 site3 site4 site5 site6 site7 site8 site9 site10 site11 site12 screens}; do
   echo "== $part"
   case $part in
     node) sh $T/quick.sh ;;
@@ -52,6 +52,8 @@ for part in ${@:-node build app1 app2 app3 app4 app5 new off site1 site2 site3 s
       r1 \
       bed-season \
       bedpanel \
+      ;;
+    app6) sh $T/b.sh \
       mixed \
       season \
       photo \
@@ -73,6 +75,8 @@ for part in ${@:-node build app1 app2 app3 app4 app5 new off site1 site2 site3 s
       tick \
       rapid-tick \
       today-first \
+      ;;
+    app7) sh $T/b.sh \
       forecast \
       year-edge \
       bought \
@@ -92,7 +96,8 @@ for part in ${@:-node build app1 app2 app3 app4 app5 new off site1 site2 site3 s
     off) sh $T/b.sh offline ahead-off core-off sowing-off trays-off step2a-off f018-off step2b-off map-off ;;
     site1) sh $T/b.sh carry site step3a-site step3b-site wide-site step5a-site ;;
     site2) sh $T/b.sh step5b-site successions-site succession-spaces-site plain-site r1-site sync-site join-site tour loose-site f053-site typed-dates-site room-site start-plan-site ;;
-    site11) sh $T/b.sh trycard-site swap-site tasks2-site tick-site harvest-site forecast-site year-edge-site bought-site seedcard-site early-young-site tlpick-site e2d-site n1-site polish-site hand-site; WIDTH=1480 sh $T/b.sh messages-site; WIDTH=390 sh $T/b.sh rapid-tick-site bed-add-site; WIDTH=1080 sh $T/b.sh hand-site ;;
+    site11) sh $T/b.sh trycard-site swap-site tasks2-site tick-site harvest-site forecast-site ;;
+    site12) sh $T/b.sh year-edge-site bought-site seedcard-site early-young-site tlpick-site e2d-site n1-site polish-site hand-site; WIDTH=1480 sh $T/b.sh messages-site; WIDTH=390 sh $T/b.sh rapid-tick-site bed-add-site; WIDTH=1080 sh $T/b.sh hand-site ;;
     site3) WIDTHS=${WIDTHS:-1280,1480,1707,3440} sh $T/b.sh map-site; sh $T/b.sh map-views-site; sh $T/b.sh things-site; WIDTH=1480 sh $T/b.sh things-site controls-site ;;
     site4) DARK=1 WIDTH=1480 sh $T/b.sh step3a-site step3b-site; WIDTH=1480 sh $T/b.sh step3a-site step3b-site step5a-site step5b-site r1-site loose-site room-site; WIDTH=1280 sh $T/b.sh trycard-site successions-site ;;
     site5) DARK=1 sh $T/b.sh step3a-site step3b-site step5a-site step5b-site r1-site; WIDTH=3440 sh $T/b.sh successions-site r1-site loose-site room-site trycard-site swap-site tasks2-site ;;
