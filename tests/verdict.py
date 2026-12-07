@@ -50,8 +50,13 @@ def names_of(text):
         return [x if isinstance(x, str) else str(x.get('name', x)) for x in ast.literal_eval(text)]
     except Exception:
         return None
+skipped = set()   # keys b.sh said it left for main
 for line in text.splitlines():
     s = line.strip()
+    m = re.match(r'^\((\S+): left for main; WIDTH=(\S+) DARK=(\S+)\)$', s)
+    if m:   # b.sh skipped this one under LEAN=1: only a check it said so for may be absent
+        skipped.add(m.group(1) + ('' if m.group(2) == '1280' else ' @' + m.group(2)) + (' dark' if m.group(3) == '1' else ''))
+        continue
     m = re.match(r'^\((\S+): \d+ s; WIDTH=(\S+) DARK=(\S+)\)$', s)
     if m:   # b.sh signs each check it ran: the name it was asked for, the window's width, a computer set to dark
         if slot is not None:
@@ -110,13 +115,13 @@ elif not isinstance(want, dict):
 else:
     for key in list(did) + [k for k in want if k not in did]:
         if key not in want: bad.append('“%s” ran %d lines and is not in tests/counts.json under “%s”' % (key, did[key], part))
-        elif key not in did and LEAN and LEFT_FOR_MAIN.search(key): continue   # skipped by b.sh under LEAN=1
+        elif key not in did and LEAN and key in skipped and LEFT_FOR_MAIN.search(key): continue   # b.sh said it left this for main
         elif key not in did: bad.append('“%s” is in tests/counts.json under “%s” with %d lines and did not run' % (key, part, want[key]))
         elif want[key] != did[key]: bad.append('“%s” ran %d lines and tests/counts.json says %d: if lines were added or taken out on purpose, write the new count there (tests/counts.py)' % (key, did[key], want[key]))
 if checks == 0:
     bad.append('no result at all')
 if len(sys.argv) > 3:   # what this part ran, for tests/counts.py to put together
     os.makedirs(os.path.dirname(os.path.abspath(sys.argv[3])), exist_ok=True)
-    json.dump({part: did}, open(sys.argv[3], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    json.dump({part: did, **({'lean': True} if LEAN else {})}, open(sys.argv[3], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print(json.dumps({'checks': checks, 'passed': passed, 'known': known, 'notPassed': bad}, ensure_ascii=False, indent=1))
 sys.exit(0 if not bad else 1)
