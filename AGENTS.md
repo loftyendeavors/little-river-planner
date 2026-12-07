@@ -44,6 +44,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - **Claude builds.** Reviews and Zoom Outs come from a Claude agent that did not build the change or from Gemini (Google Antigravity, Gemini 4 Neon at High, never Flash).
 - **Gemini, when reviewing,** reads, runs and comments; it never commits, pushes, merges or approves, and has no Cloudflare access. Its comments begin "Review by Gemini" and name the model and the commit read.
 - **The owner's Antigravity branch** may be built on fully (edit, commit, push, open pull requests), but reaches `main` only through a pull request with the gates above, never by a direct push.
+- **The Claude review Action is switched off (Dec 7, 2026)** until a fault in it is found: it ended at once with no output on every run. Meanwhile the T2 reading and the T3 exact-head reading come from a Claude agent started fresh from the chat, which posts its verdict on the pull request. Do not comment `@claude review`.
 - **The Claude review Action** (`.github/workflows/claude-review.yml`, brief in `.github/claude/review.md`) runs when a pull request is opened or marked ready, or on a comment `@claude review`. For T3, comment `@claude review` after the last push so the reading names the exact head.
 - **ChatGPT and Codex are not part of this project** (since Dec 4, 2026); an older comment naming Codex records who found something then.
 - **The owner is brought only material product choices,** each as one decision with a recommendation.
