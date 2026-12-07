@@ -203,3 +203,4 @@ check('the scale comes from two points and the real distance between them', near
 }
 
 finished = true;
+// diagnostic
