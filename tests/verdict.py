@@ -99,6 +99,9 @@ for name, lines in ran:   # a check that ran twice under one name is told apart,
     key, n = name, 1
     while key in did: n += 1; key = '%s #%d' % (name, n)
     did[key] = lines
+# LEAN=1 (a pull request's run): the checks b.sh leaves for main (at 1480 or 1707, or with the dark preference) may be absent.
+LEAN = os.environ.get('LEAN') == '1'
+LEFT_FOR_MAIN = re.compile(r' @(1480|1707)\b| dark$')
 want = COUNTS.get(part) if part else None
 if not part:
     bad.append('no part was named, so the number of lines was compared with nothing: python3 -I tests/verdict.py <log> <part>')
@@ -107,6 +110,7 @@ elif not isinstance(want, dict):
 else:
     for key in list(did) + [k for k in want if k not in did]:
         if key not in want: bad.append('“%s” ran %d lines and is not in tests/counts.json under “%s”' % (key, did[key], part))
+        elif key not in did and LEAN and LEFT_FOR_MAIN.search(key): continue   # skipped by b.sh under LEAN=1
         elif key not in did: bad.append('“%s” is in tests/counts.json under “%s” with %d lines and did not run' % (key, part, want[key]))
         elif want[key] != did[key]: bad.append('“%s” ran %d lines and tests/counts.json says %d: if lines were added or taken out on purpose, write the new count there (tests/counts.py)' % (key, did[key], want[key]))
 if checks == 0:
