@@ -26,7 +26,7 @@ each side added or took away): the run on the two together is what says whether 
 """
 import glob, json, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__))
-ORDER = ['node', 'build', 'app1', 'app2', 'app3', 'app4', 'app5', 'new', 'off', 'site1', 'site2', 'site3', 'site4', 'site5', 'site6', 'site7', 'site8', 'site9', 'site10', 'site11', 'screens']
+ORDER = ['node', 'build', 'app1', 'app2', 'app3', 'app4', 'app5', 'app6', 'app7', 'new', 'off', 'site1', 'site2', 'site3', 'site4', 'site5', 'site6', 'site7', 'site8', 'site9', 'site10', 'site11', 'site12', 'screens']
 def lay(counts):
     if not isinstance(counts, dict): return json.dumps(counts)
     return '{\n\n' + ',\n\n'.join('  %s: %d' % (json.dumps(k, ensure_ascii=False), counts[k]) for k in sorted(counts)) + '\n\n }'

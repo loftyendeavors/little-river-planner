@@ -185,39 +185,15 @@
  },
  "app3": {
 
-  "ask": 33,
-
   "bed-season": 123,
 
   "bedpanel": 59,
-
-  "card": 110,
-
-  "cleanup": 39,
-
-  "f053": 22,
-
-  "harvest": 44,
-
-  "look": 33,
-
-  "loose": 36,
-
-  "mixed": 61,
-
-  "photo": 13,
 
   "plain": 47,
 
   "r1": 66,
 
-  "room": 35,
-
-  "season": 58,
-
   "season-work": 7,
-
-  "start-plan": 23,
 
   "step5a": 82,
 
@@ -226,8 +202,6 @@
   "succession-spaces": 33,
 
   "successions": 91,
-
-  "typed-dates": 17,
 
   "weekly-overplanting": 25,
 
@@ -257,6 +231,50 @@
  },
  "app5": {
 
+  "rapid-tick": 29,
+
+  "swap": 32,
+
+  "tasks2": 105,
+
+  "tick": 9,
+
+  "today-first": 143,
+
+  "trycard": 151
+
+ },
+ "app6": {
+
+  "ask": 33,
+
+  "card": 110,
+
+  "cleanup": 39,
+
+  "f053": 22,
+
+  "harvest": 44,
+
+  "look": 33,
+
+  "loose": 36,
+
+  "mixed": 61,
+
+  "photo": 13,
+
+  "room": 35,
+
+  "season": 58,
+
+  "start-plan": 23,
+
+  "typed-dates": 17
+
+ },
+ "app7": {
+
   "bed-add": 30,
 
   "bought": 45,
@@ -277,21 +295,9 @@
 
   "openings": 29,
 
-  "rapid-tick": 29,
-
   "seedcard": 47,
 
-  "swap": 32,
-
-  "tasks2": 105,
-
-  "tick": 9,
-
   "tlpick": 19,
-
-  "today-first": 143,
-
-  "trycard": 151,
 
   "year-edge": 23
 
@@ -562,6 +568,21 @@
  },
  "site11": {
 
+  "forecast-site": 61,
+
+  "harvest-site": 44,
+
+  "swap-site": 32,
+
+  "tasks2-site": 105,
+
+  "tick-site": 9,
+
+  "trycard-site": 151
+
+ },
+ "site12": {
+
   "bed-add-site @390": 30,
 
   "bought-site": 45,
@@ -570,13 +591,9 @@
 
   "early-young-site": 51,
 
-  "forecast-site": 61,
-
   "hand-site": 23,
 
   "hand-site @1080": 23,
-
-  "harvest-site": 44,
 
   "messages-site @1480": 56,
 
@@ -588,15 +605,7 @@
 
   "seedcard-site": 47,
 
-  "swap-site": 32,
-
-  "tasks2-site": 105,
-
-  "tick-site": 9,
-
   "tlpick-site": 19,
-
-  "trycard-site": 151,
 
   "year-edge-site": 23
 
