@@ -58,3 +58,11 @@ What a reviewing agent flags on a pull request, and what it does not. `AGENTS.md
 - A missing second review, design review, Zoom Out or fault run that the
   workflow in `AGENTS.md` does not ask of that change.
 - The absence of a framework or a dark view: both are deliberate.
+
+## Zoom Out: how it is walked
+
+A read-only walk of a whole grower job on a running build, never by the agent that built it, started without the builder's notes. Record the model used and keep it distinct from code review. A reader that can only read the code, or a walk on the made-up farm, says so as a verification gap.
+
+Walk the affected job end to end across screens, calculations, saving, reopening, Undo and the relevant devices. Derive the figures independently; keep planned, estimated, measured and recorded quantities distinct. Check that terminology and figures agree across views, that the next action is clear under field conditions, and that mistakes are visible and reversible. Look for duplicate controls, extra steps, missing handoffs and interactions with nearby builds. Check only the data, sync and devices the change or batch touches.
+
+Post the verdict as a comment on the issue or pull request (for a batch, an issue that names its builds): **Ready**, **Revise** or **Needs an owner decision**, with the example walked, the most important findings and what should happen next. Carry forward open issues with an owner or a linked follow-up. No private farm data in it.
