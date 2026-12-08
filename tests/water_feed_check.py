@@ -51,13 +51,19 @@ try:
             button = shown('[data-hook=wf-assumptions]')
             page.evaluate("LRFApp.setView('map')")
             return {'tab': shown('[data-view-btn=water]'), 'assumptions': button, 'tasks': tasks, 'supplies': supplies}
-        check('With nothing recorded and nothing said, Water and feed keeps out of the way: no tab, no button on Assumptions, nothing on Tasks or Supplies',
-              water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0}
-              and page.evaluate("[...document.querySelectorAll('.views [data-view-btn]')].filter(b => !b.hidden).length") == 8)
+        # on for everyone by default (the owner's word, Dec 8): with nothing recorded and nothing said, the tab is there
+        check('With nothing recorded and nothing said, Water and feed is on: its tab is there',
+              shown('[data-view-btn=water]') and page.evaluate("localStorage.getItem('lrf.water')") is None
+              and page.evaluate("[...document.querySelectorAll('.views [data-view-btn]')].filter(b => !b.hidden).length") == 9)
+        page.locator('#mapHelp').click()
+        page.locator('[data-hook=water-on]').uncheck()
+        page.keyboard.press('Escape')
+        check('Its tick under the Map’s “?” takes it away, for this browser: no tab, no button on Assumptions, nothing on Tasks or Supplies',
+              water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate("localStorage.getItem('lrf.water')") == '0')
         page.locator('#mapHelp').click()
         page.locator('[data-hook=water-on]').check()
         page.keyboard.press('Escape')
-        check('Its tick under the Map’s “?” brings the page in, for this browser',
+        check('Ticked again, it brings the page back, for this browser',
               shown('[data-view-btn=water]') and page.evaluate("localStorage.getItem('lrf.water')") == '1'
               and page.evaluate("document.body.classList.contains('water-on')"))
         press('Water')
