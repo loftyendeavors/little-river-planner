@@ -656,6 +656,8 @@ def run_no_photo(browser, width):
     tag = '%d wide, no photo: ' % width
     ctx = browser.new_context(viewport={'width': width, 'height': 900}, service_workers='block')
     ctx.add_init_script(SIDE_PANEL)
+    # the offline file carries the plan's info inside the page (window.LRF_BUNDLED), with nothing fetched for the route below to strip: drop the photo there too
+    ctx.add_init_script("(() => { let b; Object.defineProperty(window, 'LRF_BUNDLED', { configurable: true, get: () => b, set: v => { if (v && v.info) { v = { ...v, info: { ...v.info } }; delete v.info.mapImage; } b = v; } }); })()")
     page = ctx.new_page()
 
     def no_image(route):
