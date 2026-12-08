@@ -1214,14 +1214,10 @@
       if (above) { const t = anchor.getBoundingClientRect().top - 6 - r.height; if (Math.abs(r.top - t) > 0.5) popAt(cal, r.left, t); return; }   // it grows upward, clear of its anchor
       if (r.bottom > root.innerHeight - 8) popAt(cal, r.left, r.top);
     };
-    let staged = null, touchPick = false;
-    const tell = (value, confirm) => {
+    const tell = value => {
       clear(says);
       if (!value) add(says, h('span', 'Point at a day to see what it would do.'));
-      else {
-        add(says, tellOf(value));
-        if (confirm) add(says, h('button.btn.primary.small.card-cal-confirm', { type: 'button', onclick: () => { dismissCalendar(); pick(value); } }, `Use ${WD(E.s2d(value))}`));
-      }
+      else add(says, tellOf(value));
       keepInView();
     };
     const grid = h('div.card-cal-grid');
@@ -1234,24 +1230,20 @@
       for (let i = 0; i < blanks; i++) grid.append(h('i'));
       for (let k = 1; k <= n; k++) {
         const d = new Date(month.getFullYear(), month.getMonth(), k), value = iso(d), cur = value === was_, out = (min && value < min) || (max && value > max);
-        grid.append(h('button.card-cal-day' + (cur ? '.cur' : '') + (staged === value ? '.staged' : ''), { type: 'button', disabled: !!out, dataset: { hook: 'card-cal-day', day: value }, 'aria-label': WD(d), 'aria-current': cur ? 'date' : null,
-          onpointerdown: e => { touchPick = e.pointerType === 'touch' || e.pointerType === 'pen'; },
-          onpointerenter: e => { if (e.pointerType !== 'touch') tell(value, false); }, onfocus: () => { if (!touchPick) tell(value, false); },
-          onclick: () => {
-            if (touchPick && staged !== value) { staged = value; fill(); tell(value, true); return; }
-            dismissCalendar(); pick(value);
-          } }, String(k)));
+        grid.append(h('button.card-cal-day' + (cur ? '.cur' : ''), { type: 'button', disabled: !!out, dataset: { hook: 'card-cal-day', day: value }, 'aria-label': WD(d), 'aria-current': cur ? 'date' : null,
+          onpointerenter: () => tell(value), onfocus: () => tell(value),
+          onclick: () => { dismissCalendar(); pick(value); } }, String(k)));
       }
     }
     const was_ = value;
-    const step = n => { month = new Date(month.getFullYear(), month.getMonth() + n, 1); staged = null; fill(); tell(null, false); keepInView(); };
+    const step = n => { month = new Date(month.getFullYear(), month.getMonth() + n, 1); fill(); tell(null); keepInView(); };
     add(cal,
       h('header.card-head', h('div.card-title', h('h2', title), sub ? h('p.card-sub', sub) : null),
         h('button.icon-btn.card-x', { type: 'button', 'aria-label': 'Close', onclick: dismissCalendar }, '×')),
       field || null,
       h('div.card-cal-month', head, h('button.icon-btn', { type: 'button', 'aria-label': 'The month before', onclick: () => step(-1) }, '‹'), h('button.icon-btn', { type: 'button', 'aria-label': 'The month after', onclick: () => step(1) }, '›')),
       grid, says);
-    fill(); tell(null, false);
+    fill(); tell(null);
     const a = anchor.getBoundingClientRect(), c = card && !above ? card.getBoundingClientRect() : a;
     document.body.append(cal);
     const w = cal.offsetWidth, x = c.left - w - 12 >= 8 && !above ? c.left - w - 12 : Math.max(8, Math.min(a.left, root.innerWidth - w - 8));

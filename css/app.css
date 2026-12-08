@@ -783,7 +783,6 @@ table.sd th { text-align: left; }
 /* ── seed library: one list beside a detail panel ── */
 body[data-view="seeds"] .view-seeds { overflow: hidden; }
 .sd-shell { display: grid; grid-template-columns: minmax(0, 1fr) 388px; height: 100%; }
-.sd-shell > * { min-width: 0; }
 .sd-main { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); min-width: 0; min-height: 0; }
 .sd-bar { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16) var(--space-8); flex-wrap: wrap; }
 .sd-title h2 { font: 800 var(--type-24)/1.05 var(--display); font-stretch: 78%; white-space: nowrap; }
@@ -795,7 +794,7 @@ body[data-view="seeds"] .view-seeds { overflow: hidden; }
 .sd-filters .grow { flex: 1; }
 .sd-filters select { border: 1px solid var(--line); border-radius: var(--corner-pill); background: var(--raised); padding: var(--space-4) var(--space-8); font: 600 var(--type-13) var(--body); color: var(--ink-2); }
 .sd-note { color: var(--ink-2); font-size: var(--type-13); }
-.sd-scroll { overflow: auto; padding: 0 var(--space-16) 48px; min-width: 0; min-height: 0; }
+.sd-scroll { overflow: auto; padding: 0 var(--space-16) 48px; min-height: 0; }
 .sd-scroll table.sd th { top: 0; white-space: nowrap; }
 table.sd th { text-align: left; }
 table.sd th.sd-num { text-align: right; }
@@ -809,7 +808,7 @@ table.sd td { height: 42px; padding: 2px var(--space-8); }
 @media (hover: none) { .sd-crop .sd-crop-act { opacity: 1; } }
 .sd-crop.closed td { border-bottom-color: var(--line); }
 .sd-var td:first-child, .sd-need td:first-child { padding-left: var(--space-8); }
-table.sd { table-layout: fixed; min-width: 780px; width: 100%; }
+table.sd { table-layout: fixed; }
 table.sd th.sd-sup { width: 104px; }
 table.sd th.w-s { width: 64px; }
 table.sd th.w-m { width: 88px; }
@@ -818,7 +817,7 @@ table.sd th.w-xl { width: 138px; }
 table.sd td { overflow: hidden; text-overflow: ellipsis; }
 .sd-sup { white-space: nowrap; }
 .sd-cell { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
-.sd-name { display: grid; flex: 1; min-width: 0; line-height: 1.2; }
+.sd-name { display: grid; min-width: 0; line-height: 1.2; }
 .sd-name small { color: var(--muted); font-size: var(--type-11); }
 .sd-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sd-name .as-vname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; line-height: 1.18; }
@@ -1676,7 +1675,7 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 /* the seed list: a variety sits under its crop, not to the left of it */
 .sd-var.in-group td:first-child, .sd-need.in-group td:first-child { padding-left: 58px; }
 .sd-cell { position: relative; }
-.sd-addlot { position: static; flex: none; margin-left: auto; border: 1px solid var(--line); background: var(--surface); border-radius: var(--corner-pill); padding: 2px var(--space-8); font: 600 var(--type-11) var(--body); color: var(--ink-2); white-space: nowrap; opacity: 0; pointer-events: none; }
+.sd-addlot { position: absolute; right: 0; top: 50%; transform: translateY(-50%); border: 1px solid var(--line); background: var(--surface); border-radius: var(--corner-pill); padding: 2px var(--space-8); font: 600 var(--type-11) var(--body); color: var(--ink-2); white-space: nowrap; opacity: 0; pointer-events: none; box-shadow: -10px 0 8px -2px var(--raised); }
 .sd-var:hover .sd-addlot, .sd-var:focus-within .sd-addlot, .sd-var.sel .sd-addlot, .sd-addlot:focus-visible { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .sd-addlot { opacity: 1; pointer-events: auto; } }
 .sd-addlot:hover { border-color: var(--ink-2); color: var(--ink); }
@@ -2968,12 +2967,8 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 @media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-pair { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Assumptions › Starting and nursery (N1): the list and the card of js/startcard.js, on the yield card's parts ── */
-.view-assume .as-mode { width: auto; max-width: 100%; display: inline-flex; flex-wrap: wrap; }
-.view-assume .as-mode button { flex: 0 1 auto; white-space: nowrap; padding-inline: var(--space-12); }
-.view-assume[data-way="card"] .as-wrap > .as-mode { flex: 0 1 auto; width: auto; margin: 0; }
-.as-table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.view-assume table.as { min-width: 1180px; width: 100%; }
-.view-assume .as.ah { min-width: 1280px; width: 100%; }
+.view-assume .as-mode { width: 480px; }
+.view-assume[data-way="card"] .as-wrap > .as-mode { flex: 0 0 480px; }
 .sn-card { gap: var(--space-12); }
 .view-assume .sn-figs { margin: var(--space-8) 0 0; }
 .sn-comes { font-size: var(--type-13); color: var(--ink-2); line-height: 1.5; }
@@ -3603,7 +3598,7 @@ dialog.run-edit { width: min(760px, 96vw); max-height: 88vh; overflow: auto; }
 .run-edit-table :is(th, td) { padding: var(--space-4) var(--space-8); text-align: start; }
 .pick-sheet .fld { display: grid; gap: var(--space-4); margin-block: var(--space-8); min-width: 0; }
 .pick-sheet :is(input,select) { min-width: 0; width: 100%; }
-@media (max-width: 700px) {
+@media (max-width: 680px) {
   .pick-sheet { max-width: calc(100vw - 16px); max-height: 90dvh; overflow: auto; }
   .pick-sheet :is(input,select,button), [data-view="sow"] .tk-top > .btn { min-height: var(--control-phone); }
 }
@@ -3740,36 +3735,3 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 .wf-work-sheet .dialog-actions { position: sticky; bottom: 0; z-index: 1; background: var(--raised); border-top: 1px solid var(--line); padding-block: var(--space-8); }
 .wf-work-sheet { scroll-padding-block: var(--space-16) 64px; }
 .wf-work-sheet .dialog-actions > :nth-last-child(3) { margin-right: auto; }
-
-/* ── Responsive tablet (1024px) header fit, phone touch targets & touch calendar preview ── */
-@media (max-width: 1280px) {
-  .top { gap: var(--space-8); padding-inline: var(--space-12); }
-  .views button { padding: var(--space-4) var(--space-12); font-size: var(--type-13); }
-  .views-sep { margin: 0 2px; }
-}
-@media (max-width: 1160px) {
-  .brand-sub-word { display: none; }
-  .brand-name { max-width: 150px; font-size: var(--type-18); }
-  .brand-sub { font-size: var(--type-11); letter-spacing: 0.04em; }
-  .build-chip { display: none; }
-  .views button { padding: var(--space-4) var(--space-8); }
-  .top-actions { gap: var(--space-4); }
-  .save-menu .save-state { padding: 0 var(--space-4) 0 var(--space-8); }
-}
-body.phone .tk-wk-head { flex-wrap: wrap; row-gap: var(--space-4); }
-body.phone .tk-wk-date { min-width: 0; }
-body.phone .tk-today { flex: none; padding-inline: var(--space-8); }
-body.phone .tk-mode { flex: none; }
-body.phone .tk-mode button { white-space: nowrap; padding: 0 var(--space-8); }
-body.phone #undoBtn, body.phone .tk-x, body.phone .tk-calhead button { width: var(--control-phone); height: var(--control-phone); }
-body.phone .tk-date { min-height: var(--control-phone); }
-body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboard-head .seg button, body.phone .wf-more .btn { min-height: var(--control-phone); }
-body.narrow-full .wk-phone-back { display: inline-flex; align-items: center; min-height: var(--control-phone); font-size: var(--type-13); white-space: nowrap; }
-@media (pointer: coarse) {
-  .icon-btn, .tk-step button, .tk-x, .tk-calhead button, .card-cal-month .icon-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
-  .tk-cell, .card-cal-day { width: var(--control-phone); height: var(--control-phone); }
-  .tk-mode button, .tk-today, .tk-date, .wf-board .btn, .wf-dashboard-head .seg button { min-height: var(--control-phone); }
-}
-.tk-cell.staged, .card-cal-day.staged { background: var(--ink); color: var(--raised) !important; box-shadow: 0 0 0 2px var(--flag); }
-.tk-confirm-btn, .card-cal-confirm { display: block; margin-top: var(--space-8); margin-left: 0; }
-
