@@ -2384,7 +2384,7 @@
     // they cannot be read here, no text is made: sent with them left out, they would empty another device's records, or a snapshot's.
     // A snapshot (o.partial) still keeps the plan itself, marked partial: opening it leaves the records stored here as they are.
     let attic = null, partial = false;
-    try { attic = await loadAttic(); } catch (error) {
+    try { attic = 'attic' in o ? o.attic : await loadAttic(); if (!attic) throw new Error(''); } catch (error) {
       if (!o.partial) throw new Error(`The records kept beside the plan could not be read, so the plan was not sent or kept with them left out. ${(error && error.message) || ''}`.trim());
       attic = emptyAttic(); partial = true;
     }
@@ -2525,8 +2525,10 @@
     try {
       // Whole snapshots and partial ones (kept while the records beside the plan cannot be read; key "partial:…") are looked up
       // apart: a partial one never stands in for a whole one, and while the records stay out of reach, partial ones are not repeated.
-      let readable = true;
-      try { await loadAttic(); } catch (_) { readable = false; }
+      // the records are read once: what the lookup is told and what the snapshot holds cannot disagree
+      let attic = null;
+      try { attic = await loadAttic(); } catch (_) { attic = null; }
+      const readable = !!attic;
       const key = readable ? contentKey(plan) : 'partial:' + contentKey(plan);
       if (options.skipSame || options.daily || options.why) {
         const kept = (await Snaps.list()).filter(s => String(s.key || '').startsWith('partial:') === !readable), today = options.daily ? kept.find(s => s.why === 'day:' + options.daily) : null;
@@ -2535,7 +2537,7 @@
         if (same) return same;
         if (options.skipSame && kept[0] && kept[0].key === key) return kept[0];
       }
-      const made = await planText(plan, { partial: true });
+      const made = await planText(plan, { partial: true, attic });
       const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: made.partial && !key.startsWith('partial:') ? 'partial:' + key : key, device: Folder ? Folder.device() : '', at: made.savedAt }, made.text);
       emit('snaps');
       if (!record.auto && !made.partial) sendSnapshot(record, made.text);   // kept here only: a device on an older build would take its empty records in
