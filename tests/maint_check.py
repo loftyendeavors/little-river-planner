@@ -103,14 +103,18 @@ with sync_playwright() as pw:
         check('a planting in a bed offers a succession of it, and the quick “more, every so many days” is gone (0.84: one place for successions)', link['plain']['link'] and not link['plain']['quick'], link)
         check('a cover crop planting offers no succession it cannot have', 'cover' in link and not link['cover']['link'] and not link['cover']['quick'], link)
         check('(the cover crop planted for that look is out of the plan again)', ev("LRFApp.state.plan.plantings.length") == full['n'], ev("LRFApp.state.plan.plantings.length"))
-        # records beside the plan that cannot be read are never left out of a kept or sent copy of it (#222)
+        # records beside the plan that cannot be read (#222): a snapshot still keeps the plan, marked partial, and going back to it
+        # leaves the records stored here where they are, never replaced by the snapshot's empty ones
         partial = ev("""async () => { const A = LRFApp, was = { attic: A.state.attic, own: A.state.plan.lrfNext };
           A.state.attic = null; A.state.plan = { ...A.state.plan, lrfNext: { ...(A.state.plan.lrfNext || {}), attic: 'session' } };
           const name = 'with the records out of reach ' + Date.now(), made = await A.snapshot(name, { quiet: true });
-          const kept = (await LRFSnaps.list()).filter(s => s.name === name).length;
+          const text = made ? await LRFSnaps.text(made.id) : '', marked = !!text && JSON.parse(text).lrfNextKeep.partial === true;
+          const back = made ? await A.restoreSnapshot({ ...made, kind: 'snap', here: true }, { asked: true }) : false;
+          const after = { source: (A.state.plan.lrfNext || {}).attic, held: A.state.attic };
           A.state.attic = was.attic; A.state.plan = { ...A.state.plan, lrfNext: was.own };
-          return { made: !!made, kept }; }""")
-        check('records beside the plan that cannot be read: no snapshot is kept with them left out', not partial['made'] and partial['kept'] == 0, partial)
+          return { made: !!made, marked, back, source: after.source, held: after.held === null }; }""")
+        check('records beside the plan that cannot be read: the snapshot still keeps the plan, marked partial', partial['made'] and partial['marked'], partial)
+        check('and going back to it leaves the records stored here as they were', partial['back'] and partial['source'] == 'session' and partial['held'], partial)
         ev("(() => { LRFApp.select(null); LRFApp.setView('map'); })()"); page.wait_for_timeout(500)
         page.click('#mapHelp'); page.wait_for_timeout(300)
         how = ev("(() => { const a = document.getElementById('ovSuccession'), dd = a && a.closest('dd'), dl = dd && dd.parentElement; if (!dd) return null; const dt = dd.previousElementSibling; return { inCell: a.parentElement === dd, whole: dd.childNodes.length === 2 && a.classList.length > 0, name: dt.textContent, pairs: dl.querySelectorAll('dt').length === dl.querySelectorAll('dd').length, oneBlock: a.getBoundingClientRect().left > dt.getBoundingClientRect().right, side: !!document.querySelector('#inspectorBody .howto') }; })()")

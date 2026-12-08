@@ -2267,6 +2267,7 @@
     // A file this app saved carries a note of what was settled here; any other full backup has no such note.
     const own = parsed.plan.lrfNextKeep && typeof parsed.plan.lrfNextKeep === 'object' ? parsed.plan.lrfNextKeep : null;
     delete parsed.plan.lrfNextKeep;
+    const partial = !!(own && own.partial), wasAttic = (state.plan.lrfNext && state.plan.lrfNext.attic) || 'none';   // a partial file (a snapshot kept while the records were out of reach) holds none of them
     const ownKeep = {};
     for (const key of OWN_KEYS) if (own && own.keep && own.keep[key] != null) ownKeep[key] = own.keep[key];
     if (extra.image && !parsed.image) parsed.image = extra.image;
@@ -2307,11 +2308,12 @@
     const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && sameRef(core.map && core.map.imageFile, was && was.map && was.map.imageFile);
     core.lrfNext = extra.fresh ? { attic: cloud ? 'cloud' : 'session', source: 'new', startedAt: new Date().toISOString() }   // a plan started here from nothing (startPlan): it came from no file
       : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...carried.keep, ...ownKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
+    if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
     core = tidy(core);
     const opened = { key: contentKey(core), loads: ++planLoads };
     backupApplying = cloud;
     if (backupApplying) showStatus({ backend: store.backend, state: 'saving' });
-    state.plan = core; state.attic = attic; state.extras = emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
+    state.plan = core; state.attic = partial ? null : attic; state.extras = emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
     if (!keepMap) showMapImage(parsed.image && parsed.image.bytes, parsed.image && parsed.image.mime);
     rebuild(); state.date = defaultDate(); root.LRFMap.fit(true);
     emit('plan'); emit('date'); emit('sel');
@@ -2323,12 +2325,12 @@
     };
     if (!cloud) { store.save(core); await importPhotos(parsed, 'memory'); await ownThumbs(); rebuildThumbs(); if (sync) sync.touch(); return opened; }
     const where = store.backend;
-    try { await store.clearBlob('attic-new'); } catch (_) { /* nothing was kept */ }
+    if (!partial) try { await store.clearBlob('attic-new'); } catch (_) { /* nothing was kept */ }
     // The plan itself is saved first; the bulky extras follow and may fail without harming it.
     try { await store.saveNow(state.plan); } catch (error) { toast('The plan is open but could not be saved here yet. Use the save indicator to retry.'); return opened; }
     const imported = {};
     try {
-      await store.saveBlob('attic', JSON.stringify(attic), (i, n) => showStatus({ backend: where, state: 'saving', label: `Storing records ${i}/${n}` }));
+      if (!partial) await store.saveBlob('attic', JSON.stringify(attic), (i, n) => showStatus({ backend: where, state: 'saving', label: `Storing records ${i}/${n}` }));
       if (parsed.image) {
         await store.saveBlob('mapimage', toBase64(parsed.image.bytes), (i, n) => showStatus({ backend: where, state: 'saving', label: `Storing map photo ${i}/${n}` }));
         imported.mapImage = { mime: parsed.image.mime, sha256: parsed.image.sha256 };
@@ -2377,13 +2379,19 @@
     return plan;
   }
   /** The whole plan as a file's text: what Backup downloads, what the folder, a snapshot and the cloud each hold. `plan` is taken as it stands at the call. */
-  async function planText(plan = state.plan) {
+  async function planText(plan = state.plan, o = {}) {
     // The records the planner does not edit travel in this text, and a device that takes it in keeps the records it holds. When
     // they cannot be read here, no text is made: sent with them left out, they would empty another device's records, or a snapshot's.
-    let attic = null;
-    try { attic = await loadAttic(); } catch (error) { throw new Error(`The records kept beside the plan could not be read, so the plan was not sent or kept with them left out. ${(error && error.message) || ''}`.trim()); }
+    // A snapshot (o.partial) still keeps the plan itself, marked partial: opening it leaves the records stored here as they are.
+    let attic = null, partial = false;
+    try { attic = await loadAttic(); } catch (error) {
+      if (!o.partial) throw new Error(`The records kept beside the plan could not be read, so the plan was not sent or kept with them left out. ${(error && error.message) || ''}`.trim());
+      attic = emptyAttic(); partial = true;
+    }
     const extras = await loadExtras(), savedAt = new Date().toISOString();
-    return { text: JSON.stringify(withOwn(IO.join(plan, { ...attic, varieties: { ...(attic.varieties || {}), ...extras.varieties } }), savedAt, plan)), savedAt };
+    const file = withOwn(IO.join(plan, { ...attic, varieties: { ...(attic.varieties || {}), ...extras.varieties } }), savedAt, plan);
+    if (partial) file.lrfNextKeep.partial = true;
+    return { text: JSON.stringify(file), savedAt, partial };
   }
   /** The photos kept beside the plan: the farm photo and the small variety photos. */
   async function photoFiles(mine = state.plan.lrfNext || {}) {
@@ -2523,7 +2531,7 @@
         if (same) return same;
         if (options.skipSame && kept[0] && kept[0].key === key) return kept[0];
       }
-      const made = await planText(plan);
+      const made = await planText(plan, { partial: true });
       const record = await Snaps.add({ name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key, device: Folder ? Folder.device() : '', at: made.savedAt }, made.text);
       emit('snaps');
       if (!record.auto) sendSnapshot(record, made.text);
