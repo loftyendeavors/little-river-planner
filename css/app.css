@@ -657,6 +657,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .drag-ghost[data-state="blocked"] { border-left-color: var(--bad); }
 .toast { position: fixed; left: 50%; top: 104px; transform: translate(-50%, -14px); background: var(--ink); color: var(--surface); padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); box-shadow: var(--shadow); display: flex; gap: var(--space-12); align-items: center; max-width: min(620px, 92vw); opacity: 0; pointer-events: none; transition: opacity var(--speed-press) var(--ease), transform var(--speed-press) var(--ease); z-index: 90; font-size: var(--type-13); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+/* a card floating on the Map: a message stands in the part of the map the card leaves, not under it */
+body:not(.phone)[data-view="map"]:has(.stage > .lrf-card:not(.leaving)) .toast { left: calc((100% - 396px) / 2); max-width: max(260px, min(620px, calc(100vw - 396px - 24px))); }
 .toast-action { border: 0; background: var(--flag-deep); color: var(--flag-ink); border-radius: var(--corner-8); padding: var(--space-4) var(--space-8); font-weight: 700; white-space: nowrap; }
 .dialog { border: 1px solid var(--line); border-radius: var(--corner-12); background: var(--raised); color: var(--ink); padding: var(--space-16); max-width: 440px; box-shadow: var(--shadow); }
 .dialog::backdrop { background: rgba(10, 20, 16, 0.5); }
