@@ -1507,6 +1507,9 @@ body[data-view="harvest"] .stage { grid-template-rows: minmax(0, 1fr); }
 .hv-bar .grow { flex: 1; }
 .hv-bar .seg { flex: none; }
 .hv-bar .seg button { padding-inline: 12px; }
+/* in Dollars the choice of To sell or Picked stays in its place, set aside, so that the bar's other controls do not move */
+.hv-series button[disabled] { color: var(--muted); cursor: default; }
+.hv-series button[disabled][aria-pressed="true"] { background: var(--line-soft); color: var(--ink-2); }
 .hv-bar .sd-filters { margin: 0; }
 .hv-bar input[type="search"] { height: 31px; width: 140px; border: 1px solid var(--line); border-radius: var(--corner-pill); background: var(--raised); padding: 0 12px; font-size: var(--type-13); }
 .hv-scroll { overflow: auto; max-height: calc(100vh - 150px); border: 1px solid var(--line); border-radius: var(--corner-12); background: var(--raised); width: fit-content; max-width: 100%; margin-inline: auto; }

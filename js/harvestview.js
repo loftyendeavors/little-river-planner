@@ -54,7 +54,9 @@
   /** The week the planning date is in, as a column. */
   const thisWeek = m => { const i = todayIndex(m); return F.periods(m, 'week', i, i).find(c => c.i0 <= i && c.i1 >= i) || F.periods(m, 'week', i, i)[0]; };
   const colTitle = c => grain === 'month' ? `${UI.MONTHS[c.start.getMonth()]}` : c.i0 === c.i1 ? UI.dayLong(c.start).replace(/, \d{4}$/, '') : `week of ${day(c.start)}`;
-  const qty = n => { const v = F.shown(n); return v ? num(v, v < 10 ? 1 : 0) : ''; };
+  /** An amount in a cell. A thing counted (heads, stems, trays) is a whole number by the week and the month, rounded down as the list
+   *  to send rounds it; under one, and by the day, it keeps its decimal, so that a small picking is not an empty cell. */
+  const qty = (n, unit) => { const v = F.shown(n), whole = unit && grain !== 'day' && F.counted(unit) && v >= 1 ? F.sendShown(n, unit) : v; return whole ? num(whole, whole < 10 ? 1 : 0) : ''; };
   /** A week's dollars in a cell: whole dollars, and nothing under one. */
   const cash = n => (n >= 1 ? money(n) : '');
   /**
@@ -205,8 +207,12 @@
     if (initial) products.set(initial.key,initial);
     const options = [...products.values()].sort((a,b) => a.name.localeCompare(b.name));
     if (!options.length) return;
-    const select = h('select', { 'aria-label': 'Demand product' }, options.map(r => h('option', { value: r.key }, r.name + ' · ' + r.unit)));
-    select.value = initial?.key || options[0].key;
+    // what the season's forecast has to sell comes first, in the table's own words for its unit; the rest of the library after it
+    const forecast = r => commercial.rows.some(x => x.key === r.key && x.total > 1e-9), option = r => h('option', { value: r.key }, r.name + ' · ' + (F.unitWord(2, r.unit, r.group) || 'each'));
+    const mine = options.filter(forecast), rest = options.filter(r => !forecast(r));
+    const select = h('select', { 'aria-label': 'Demand product' }, mine.length && rest.length ? [h('optgroup', { label: 'In this season’s forecast' }, mine.map(option)), h('optgroup', { label: 'Not in the forecast' }, rest.map(option))] : options.map(option));
+    const here = thisWeek(commercial), ready = mine.find(r => F.sum(r.days, here.i0, here.i1) > 1e-9);
+    select.value = initial?.key || (ready || mine[0] || options[0]).key;
     const week = h('select', { 'aria-label': 'Demand week' }, weeks.map(w => h('option', { value: w.key },
       w.start.getFullYear() === w.end.getFullYear() ? 'Week of ' + day(w.start) :
         day(w.start) + ', ' + w.start.getFullYear() + ' – ' + day(w.end) + ', ' + w.end.getFullYear())));
@@ -436,7 +442,7 @@
     const marked = model().personal > 0, which = !marked ? '' : m.use === 'commercial' ? 'commercial only' : m.use === 'personal' ? 'personal use only' : 'personal use included';
     const worthSays = m.use === 'personal' ? 'personal use is not counted as revenue' : marked ? 'commercial only' : '';
     figNotes = [['Projected revenue', `${money(season)}, gross, at each crop’s price${worthSays ? ' · ' + worthSays : ''}`],
-      [`Week of ${day(wk.start)}`, `${money(weekWorth)} · ${kinds ? kinds + ' in harvest' : 'nothing in harvest'}${which ? ' · ' + which : ''}`],
+      [`Week of ${day(wk.start)}`, `${money(weekWorth)}${m.use === 'all' && worthSays ? ', ' + worthSays : ''} · ${kinds ? kinds + ' in harvest' : 'nothing in harvest'}${which ? ' · ' + which : ''}`],
       ['Microgreen trays', `${num(F.shown(now.trays))} that week · ${num(F.shown(all.trays))} for the season`],
       ['Flower stems', `${num(F.shown(now.stems))} that week · ${num(F.shown(all.stems))} for the season`],
       ...(best && best.worth > 0 ? [['Peak week', `${day(best.c.start)}, ${money(best.worth)}`]] : []),
@@ -444,14 +450,16 @@
       ...(m.carried && m.carried.total > 1e-9 ? [[`Carried in from ${(m.carried.years.length ? m.carried.years : [m.year - 1]).join(' and ')}`, `${money(m.carried.worth)} of ${m.carried.crops.join(', ')}, picked before Jan 1 and still to sell. It is in this season's figures, on a line of its own under its crop`]] : []),
       ...(m.after && m.after.total > 1e-9 ? [['After Dec 31', `${money(m.after.worth)} more of ${m.after.crops.join(', ')}, picked or still in store after the year's end. It counts in ${m.year + 1}, not in this season's revenue`]] : [])];
     // revenue by kind, from the same rows as the season's own, so the kinds add up to it
+    // a crop grown to sell that is forecast and has no price adds nothing to revenue, and nothing else on the page says so
+    const noPrice = m.use === 'personal' ? [] : (marked ? model('commercial') : m).rows.filter(r => r.total > 1e-9 && !(r.worth > 0.005));
     const byKind = F.GROUPS.map(([g, short]) => ({ g, short, worth: m.rows.filter(r => r.group === g).reduce((n, r) => n + r.worth, 0) })).filter(k => k.worth >= 1);
     const trays = F.shown(all.trays), stems = F.shown(all.stems);
     return h('p.frame-figs.fc-figs', { id: 'hvFigs', dataset: { hook: 'fc-figs', use: marked ? m.use : '' } },
       fig('season', '', money(season), `projected revenue${worthSays ? ' · ' + worthSays : ''}`, { cls: 'lead', title: GROSS }),
       // the season's revenue week by week, and the week in hand, which the stepper under it moves: its revenue and the crops in harvest
       spark(weeks, wk, best),
-      fig('week', `Week of ${day(wk.start)}`, money(weekWorth), which, { cls: weekWorth >= 1 ? 'now.keyed' : 'now', title: `Revenue the week of ${day(wk.start)}, at each crop’s price` }),
-      fig('ready', '', `${num(now.crops)} crop${now.crops === 1 ? '' : 's'}`, 'in harvest'),
+      fig('week', `Week of ${day(wk.start)}`, money(weekWorth), m.use === 'all' ? worthSays : which, { cls: weekWorth >= 1 ? 'now.keyed' : 'now', title: `Revenue the week of ${day(wk.start)}, at each crop’s price` }),
+      fig('ready', '', `${num(now.crops)} crop${now.crops === 1 ? '' : 's'}`, `in harvest${m.use === 'all' && which ? ' · ' + which : ''}`),
       h('span.fc-break', { 'aria-hidden': 'true' }),
       byKind.length > 1 ? byKind.map(k => fig('kind', k.short, money(k.worth), '', { title: `${k.short}: projected revenue for the season` })) : null,
       fig('picking', 'Harvest', s ? UI.span(m.date(s.i0), m.date(s.i1)) : '—'),
@@ -460,7 +468,9 @@
       stems ? fig('stems-season', '', num(stems), 'flower stems') : null,
       // a planting the forecast can say nothing for: amber, a dot and a word (DESIGN.md, colour), where it is mended named in its title
       noYield.length ? fig('no-yield', '', `${num(noYield.length)} planting${noYield.length === 1 ? '' : 's'}`, 'with no yield set',
-        { cls: 'short', title: `Nothing is forecast for ${noYield.length === 1 ? 'it' : 'them'} until the crop has a yield, under Assumptions, Yield and price: ${[...new Set(noYield.map(u => u.r.c.name))].slice(0, 6).join(', ')}` }) : null);
+        { cls: 'short', title: `Nothing is forecast for ${noYield.length === 1 ? 'it' : 'them'} until the crop has a yield, under Assumptions, Yield and price: ${[...new Set(noYield.map(u => u.r.c.name))].slice(0, 6).join(', ')}` }) : null,
+      noPrice.length ? fig('no-price', '', `${num(noPrice.length)} crop${noPrice.length === 1 ? '' : 's'}`, 'with no price set',
+        { cls: 'short', title: `${noPrice.length === 1 ? 'It is' : 'They are'} forecast and add${noPrice.length === 1 ? 's' : ''} nothing to revenue until ${noPrice.length === 1 ? 'it has' : 'they have'} a price, under Assumptions, Yield and price: ${[...new Set(noPrice.map(r => r.name))].slice(0, 6).join(', ')}` }) : null);
   }
   function columns(m) {
     const s = F.season(m), i = todayIndex(m);
@@ -484,7 +494,7 @@
     const line = (cls, label, total, series, row, maxOf, unit, part) => {
       const peak = maxOf != null ? maxOf : Math.max(0, ...cols.map(c => F.sum(series, c.i0, c.i1)));
       return h('tr' + cls, label, total, cols.map(c => {
-        const v = F.sum(series, c.i0, c.i1), text = cash$ ? cash(v) : qty(v), full = cash$ ? money(v) : unit ? F.amount(v, unit.unit, unit.group) : text;
+        const v = F.sum(series, c.i0, c.i1), text = cash$ ? cash(v) : qty(v, unit && unit.unit), full = cash$ ? money(v) : unit ? F.amount(v, unit.unit, unit.group) : text;
         if (!text && !row) return h('td.hv-c.zero' + (isNow(c) ? '.now' : ''));
         const p = peak > 0 ? Math.round(10 + 52 * Math.min(1, v / peak)) : 10;
         return h('td.hv-c' + (!text ? '.zero' : '') + (isNow(c) ? '.now' : ''), { style: text ? { '--p': p + '%' } : null, dataset: row ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end) } : null, title: row ? `${row.name}, ${colTitle(c)}: ${full}` : `${colTitle(c)}: ${full}`, onclick: row ? () => sources(row, c, part) : null }, say(text, cash$ ? v : F.shown(v)));
@@ -528,7 +538,7 @@
       if (cash$ ? part.length > 0 : g !== 'produce' && part.length > 1) {
         const all = new Float64Array(m.days); for (const r of part.filter(r => cash$ || g !== 'flower' || F.inStems(r))) { const src = seriesOf(m, r); for (let k = 0; k < m.days; k++) all[k] += src[k]; }
         const word = cash$ ? { produce: 'All vegetables', micro: 'All microgreens', flower: 'All flowers' }[g] : g === 'micro' ? 'All trays' : 'All stems';
-        body.push(line('.hv-sum', h('td.hv-name', word), h('td.hv-total', cash$ ? money(part.reduce((n, r) => n + r.worth, 0)) : num(F.shown(F.sum(all, 0, m.days - 1)))), all, null));
+        body.push(line('.hv-sum', h('td.hv-name', word), h('td.hv-total', cash$ ? money(part.reduce((n, r) => n + r.worth, 0)) : num(F.shown(F.sum(all, 0, m.days - 1)))), all, null, null, cash$ ? null : { unit: g === 'micro' ? 'tray' : 'stem', group: g }));
         body[body.length - 1].dataset.hook = 'fc-kind-total';
         body[body.length - 1].dataset.group = g;
       }
@@ -595,8 +605,8 @@
           h('button', { type: 'button', id: 'hvSeason', 'aria-pressed': String(fit), dataset: { hvGrain: 'season', hook: 'fc-season-btn' }, title: 'Every week of the season on one screen, with each week’s revenue under it and the season’s total beside each crop', onclick: () => { fit = true; grain = 'week'; render(); } }, 'Whole season')),
         h('div.seg.fc-measure', { role: 'group', 'aria-label': 'Show as', dataset: { hook: 'fc-measure' } },
           [['amounts', 'Amounts', 'Each crop in the unit it is sold in'], ['dollars', 'Dollars', 'Revenue by crop, at its price, with each kind’s total']].map(([value, label, title]) => h('button', { type: 'button', 'aria-pressed': String(measure === value), title, dataset: { measure: value }, onclick: () => { measure = value; render(); } }, label))),
-        m.keeps ? h('div.seg.hv-series', { role: 'group', 'aria-label': 'What to count', hidden: dollars(), title: 'Some crops keep after picking. To sell: what is there to sell each week, drawn down over the weeks it keeps. Picked: what comes out of the ground.' },
-          ['days', 'picked'].map(value => h('button', { type: 'button', 'aria-pressed': String(series === value), dataset: { hvSeries: value }, onclick: () => { series = value; render(); } }, value === 'days' ? 'To sell' : 'Picked'))) : null,
+        m.keeps ? h('div.seg.hv-series', { role: 'group', 'aria-label': 'What to count', title: dollars() ? 'Dollars are always what there is to sell. Choose Amounts to see what is picked.' : 'Some crops keep after picking. To sell: what is there to sell each week, drawn down over the weeks it keeps. Picked: what comes out of the ground.' },
+          ['days', 'picked'].map(value => h('button', { type: 'button', disabled: dollars(), 'aria-pressed': String(dollars() ? value === 'days' : series === value), dataset: { hvSeries: value }, onclick: () => { series = value; render(); } }, value === 'days' ? 'To sell' : 'Picked'))) : null,
         marked ? h('div.seg.hv-use', { id: 'hvUse', role: 'group', 'aria-label': 'Grown for', title: 'Everything that is picked, only what is grown to sell, or only what is marked for personal use. Revenue and the list to send count what is grown to sell.' },
           USES.map(([value, label]) => h('button', { type: 'button', 'aria-pressed': String(m.use === value), dataset: { hvUse: value }, onclick: () => { use = value; render(); } }, label))) : null,
         h('div.sd-filters', { role: 'group', 'aria-label': 'Which kinds' }, chip('all', 'All', F.cropCount(m.rows.filter(r => r.total > 0))), F.GROUPS.map(([g, short]) => chip(g, short, F.cropCount(m.rows.filter(r => r.total > 0 && r.group === g))))),
