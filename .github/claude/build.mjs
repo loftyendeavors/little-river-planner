@@ -26,6 +26,7 @@ async function gh(path, init = {}) {
 const say = (body) => gh(`issues/${ISSUE}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26, ...opts });
 
+process.on('unhandledRejection', async (e) => { try { await say(`API builder stopped on an error: ${String(e?.message ?? e).slice(0, 300)}`); } finally { process.exit(1); } });
 const issue = await gh(`issues/${ISSUE}`);
 if (!['OWNER', 'MEMBER', 'COLLABORATOR'].includes(issue.author_association)) {
   await say('API builder: only an issue written by the owner or a collaborator is built.'); process.exit(1);
@@ -94,12 +95,23 @@ const messages = [{ role: 'user', content: `Issue #${ISSUE}: ${issue.title}\n\n$
 
 let usage = { in: 0, out: 0 }, result = null;
 for (let turn = 0; turn < MAX_TURNS && !result; turn++) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model, max_tokens: 16000, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], tools, messages }),
-  });
-  const out = await r.json();
+  // A dropped connection or an overloaded answer is tried again (three tries, 10 s then 30 s apart), not the end of the build.
+  let r, out;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model, max_tokens: 16000, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], tools, messages }),
+        signal: AbortSignal.timeout(600_000),
+      });
+      out = await r.json();
+      if (r.ok || ![429, 500, 502, 503, 529].includes(r.status) || attempt === 3) break;
+    } catch (e) {
+      if (attempt === 3) { await say(`API builder (${model}) lost the connection to the API three times on turn ${turn + 1}: ${e.cause?.message ?? e.message}`); process.exit(1); }
+    }
+    await new Promise((ok) => setTimeout(ok, attempt === 1 ? 10_000 : 30_000));
+  }
   if (!r.ok) { await say(`API builder (${model}) stopped: ${out.error?.type ?? r.status}: ${out.error?.message ?? ''}`); process.exit(1); }
   usage.in += out.usage.input_tokens + (out.usage.cache_read_input_tokens || 0) + (out.usage.cache_creation_input_tokens || 0);
   usage.out += out.usage.output_tokens;
