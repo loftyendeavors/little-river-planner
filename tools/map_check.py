@@ -289,6 +289,27 @@ def run(page, width):
     check(tag + 'the list on the left picks a whole garden and brings it into view', listed['picked'] == len(ids) and listed['on'] == row['gardenId'], listed)
     js("LRFMap.fitSpaces(%s, false, 0.9)" % json.dumps(ids)); page.wait_for_timeout(200)
 
+    # a whole garden picked: a click on one of its beds picks that bed alone; a drag past the threshold still moves the garden, picked whole
+    mid = ids[len(ids) // 2]
+    c = js("T.at('%s')" % mid); page.mouse.click(c['x'], c['y']); page.wait_for_timeout(120)
+    check(tag + 'with a whole garden picked, a click on one of its beds, with no movement, picks that bed alone', js('LRFMapEdit.picked()') == [mid], js('LRFMapEdit.picked()'))
+    page.click('#leList .le-garden[data-garden="%s"]' % row['gardenId']); page.wait_for_timeout(450)
+    js("LRFMap.fitSpaces(%s, false, 0.9)" % json.dumps(ids)); page.wait_for_timeout(200)
+    whole0 = {i: js("T.px('%s')" % i) for i in ids}; undo0 = js('LRFApp.state.undo.length')
+    shiftG = js("T.openShift(%s, %s)" % (json.dumps(ids), row['frame']))
+    a = js("T.at('%s')" % mid)
+    b = js("(() => { const s = LRFMap.shapeOf('%s'); return T.client(s.x + %f, s.y + %f); })()" % (mid, shiftG['dx'], shiftG['dy']))
+    mbox = page.locator('#map').bounding_box()
+    b = {'x': min(max(b['x'], mbox['x'] + 30), mbox['x'] + mbox['width'] - 30), 'y': min(max(b['y'], mbox['y'] + 70), mbox['y'] + mbox['height'] - 90)}
+    drag(a, b, keys=('Control',))
+    whole1 = {i: js("T.px('%s')" % i) for i in ids}
+    check(tag + 'with a whole garden picked, a drag from one of its beds moves the garden, and all of it stays picked',
+          sorted(js('LRFMapEdit.picked()')) == sorted(ids) and any(whole1[i] != whole0[i] for i in ids) and js('LRFApp.state.undo.length') == undo0 + 1, {'picked': js('LRFMapEdit.picked()'), 'undo': [undo0, js('LRFApp.state.undo.length')]})
+    page.keyboard.press('Control+z'); page.wait_for_timeout(150)
+    check(tag + 'one Undo puts the garden back', js('LRFApp.contentKey()') == key0 and all(js("T.px('%s')" % i) == whole0[i] for i in ids))
+    js("LRFMapEdit.pick([])")
+    js("LRFMap.fitSpaces(%s, false, 0.9)" % json.dumps(ids)); page.wait_for_timeout(200)
+
     # move: a bed dragged off to open ground, freely
     js("LRFMapEdit.pick([])")
     was = js("T.px('%s')" % last); a = js("T.at('%s')" % last)
@@ -418,6 +439,25 @@ def run(page, width):
     check(tag + 'and Undo takes it away again', js('LRFApp.contentKey()') == key0)
 
     # ───────────── a new garden ─────────────
+    js("LRFMapEdit.pick([]); LRFMap.fit()"); page.wait_for_timeout(200)
+    # a block dragged only a little never has a side under 1 ft, and a draft that small cannot be made into a garden
+    js("LRFMap.fitSpaces(['%s'], false, 0.9)" % last); page.wait_for_timeout(250)
+    page.click('#leNew'); page.wait_for_timeout(80)
+    bx = page.locator('#map').bounding_box(); s0 = {'x': bx['x'] + bx['width'] / 2, 'y': bx['y'] + bx['height'] / 2}
+    page.mouse.move(s0['x'], s0['y'])
+    for _ in range(12):
+        if js('LRFMap.zoom() / LRFMap.feetPerPx()') > 14: break
+        page.mouse.wheel(0, -300); page.wait_for_timeout(120)
+    page.wait_for_timeout(500)
+    pxft = js('LRFMap.zoom() / LRFMap.feetPerPx()')
+    page.mouse.move(s0['x'], s0['y']); page.mouse.down(); page.mouse.move(s0['x'] + 3, s0['y'] + 3); page.mouse.move(s0['x'] + 5, s0['y'] + 5)
+    tiny = js("(() => { const d = LRFMapEdit.draft(); return d && d.block ? { W: d.block.W * LRFMap.feetPerPx(), L: d.block.L * LRFMap.feetPerPx() } : null; })()")
+    undo_n = js('LRFApp.state.undo.length'); page.mouse.up(); page.wait_for_timeout(100)
+    js("(() => { const b = document.getElementById('leCreate'); if (b) b.click(); })()"); page.wait_for_timeout(100)
+    check(tag + 'a block dragged a few pixels at a close view keeps at least 1 ft a side, and no garden is made from it',
+          pxft > 10 and tiny is not None and tiny['W'] >= 1 - 1e-6 and tiny['L'] >= 1 - 1e-6 and js('LRFApp.state.undo.length') == undo_n and js('LRFMapEdit.draft()') is None, {'pxft': pxft, 'tiny': tiny})
+    page.keyboard.press('Escape'); page.wait_for_timeout(80)
+    if js('LRFMapEdit.tool()'): js("LRFMapEdit.setTool('block')")
     js("LRFMapEdit.pick([]); LRFMap.fit()"); page.wait_for_timeout(200)
     page.click('#leNew'); page.wait_for_timeout(80)
     # open ground: a block of about 60 x 90 ft that lies on nothing, with room beside it for what is done to it below (paths
@@ -611,6 +651,47 @@ def run(page, width):
     return errors
 
 
+def run_no_photo(browser, width):
+    """A farm with no photo: the first view of the map shows every garden (the page is served the plan with no photo shipped)."""
+    tag = '%d wide, no photo: ' % width
+    ctx = browser.new_context(viewport={'width': width, 'height': 900}, service_workers='block')
+    ctx.add_init_script(SIDE_PANEL)
+    page = ctx.new_page()
+
+    def no_image(route):
+        r = route.fetch(); body = json.loads(r.text()); body.pop('mapImage', None)
+        route.fulfill(status=200, content_type='application/json', body=json.dumps(body))
+    page.route('**/data/plan-info.json', no_image)
+    try:
+        page.goto(url); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
+        page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(900)
+        seen = page.evaluate("""(() => { const m = document.getElementById('map').getBoundingClientRect(); let out = 0, n = 0;
+          for (const id of LRFMap.spaces()) { const r = LRFMap.element(id).getBoundingClientRect(); n++; if (r.left < m.left - 1 || r.right > m.right + 1 || r.top < m.top - 1 || r.bottom > m.bottom + 1) out++; }
+          return { photo: !!LRFApp.state.mapImageUrl, spaces: n, outside: out, gardens: document.querySelectorAll('#mapGardens .garden-label').length }; })()""")
+        check(tag + 'the first view of the map shows every garden and bed, with nothing outside the window', not seen['photo'] and seen['spaces'] > 0 and seen['outside'] == 0, seen)
+    except Exception as e:
+        check(tag + 'the check ran to its end', False, repr(e)[:600])
+    ctx.close()
+
+
+def run_card_toast(browser, width):
+    """With a bed's card open on the map, a message in the toast stands in the part of the map the card leaves, not under the card."""
+    tag = '%d wide, card open: ' % width
+    ctx = browser.new_context(viewport={'width': width, 'height': 900}, service_workers='block')
+    page = ctx.new_page()   # no init script: the card is the default
+    try:
+        page.goto(url); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
+        page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(400)
+        page.evaluate("LRFApp.select({ type: 'bed', id: LRFMap.spaces()[0] })"); page.wait_for_timeout(900)
+        seen = page.evaluate("""new Promise(res => { LRFUI.toast('That would lie on another bed, so it stays where it was. A longer line of words, to see it wrap beside the card.');
+          setTimeout(() => { const t = document.getElementById('toast').getBoundingClientRect(), c = document.querySelector('.stage > .lrf-card'), cr = c && c.getBoundingClientRect();
+            res({ shown: document.getElementById('toast').classList.contains('show'), card: !!cr && cr.width > 0, gap: cr ? cr.left - t.right : null, left: t.left }); }, 500); })""")
+        check(tag + 'a message in the toast stands clear of the card, to its left, and inside the window', seen['shown'] and seen['card'] and seen['gap'] >= 8 and seen['left'] >= 0, seen)
+    except Exception as e:
+        check(tag + 'the check ran to its end', False, repr(e)[:600])
+    ctx.close()
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     for width in [int(w) for w in (os.environ.get('WIDTHS') or '1480').split(',')]:
@@ -624,6 +705,8 @@ with sync_playwright() as pw:
         except Exception as e:   # a check that cannot go on fails by name, with where it stopped
             check('%d wide: the check ran to its end' % width, False, repr(e)[:600])
         ctx.close()
+        run_no_photo(browser, width)
+        run_card_toast(browser, width)
     browser.close()
 
 print('\n'.join(results))

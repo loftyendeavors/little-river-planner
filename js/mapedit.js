@@ -589,7 +589,7 @@
   function dragBlock(e) {
     const d = S.drag, [u0, v0] = Geo.into(d.frame, ...world(e));
     // a block drawn by hand lands on whole feet (Alt: tenths); the corner where the drag began stays put
-    const unit = (e.altKey ? 0.1 : 1) / M.feetPerPx(), pull = (a, b) => a + Math.sign(b - a) * Math.round(Math.abs(b - a) / unit) * unit;
+    const unit = (e.altKey ? 0.1 : 1) / M.feetPerPx(), foot = 1 / M.feetPerPx(), pull = (a, b) => a + (Math.sign(b - a) || 1) * Math.max(foot, Math.round(Math.abs(b - a) / unit) * unit);   // never less than 1 ft a side once the drag has moved
     const u = pull(d.a[0], u0), v = pull(d.a[1], v0), [x, y] = Geo.outOf(d.frame, (d.a[0] + u) / 2, (d.a[1] + v) / 2);
     const block = { x, y, rot: d.frame, W: Math.abs(u - d.a[0]), L: Math.abs(v - d.a[1]) };
     if (!S.draft) { const t = typical(); S.draft = { what: 'beds', name: uniqueGarden('New garden'), type: 'field', bedFt: t.bedFt, pathFt: t.pathFt, runs: 'long', ct: ((plan().containers || [])[0] || {}).id || '' }; }
@@ -622,7 +622,7 @@
   }
   function createGarden() {
     const D = S.draft, made = drafted();
-    if (!D || !made.beds.length || made.on) return;
+    if (!D || !D.block || !(D.block.W > 0 && D.block.L > 0) || !made.beds.length || made.on) return;
     const name = uniqueGarden(String(D.name || '').trim() || 'New garden'), type = Lib.gardenTypes[D.type] ? D.type : 'field';
     const garden = { id: App.uid(), name, type, active: true, order: nextOrder(), ...Lib.gardenTypes[type], notes: '' };
     const beds = made.beds.map((b, i) => b.kind === 'pots'
