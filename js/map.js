@@ -745,7 +745,9 @@
     if (!host) return;
     const hide = () => { host.hidden = true; lastNoteKey = ''; };
     const lensActive = root.LRFMapLens && root.LRFMapLens.lens() !== 'crop';
-    if (!layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive || view.z < (view.home || 0) * 1.25 || (view.z / feetPerPx) < 2.6) { hide(); return; }
+    if (!layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive) { hide(); return; }
+    // zoomed out, only the crowded places and beds short in fact (not merely small at this zoom) get call-outs (owner's word, Dec 8)
+    const far = view.z < (view.home || 0) * 1.25 || (view.z / feetPerPx) < 2.6;
     const { m, top, foot } = overlays();
     if (m.width < 520 || m.height < 260) { hide(); return; }
     const area = clearArea();
@@ -778,7 +780,10 @@
     }
     const candidates = [];
     let unlabeledCount = 0;
+    const longSides = [...beds.values()].filter(x => eng.isSoilBed(x.bed)).map(x => Math.max(x.geo.W, x.geo.L)).sort((a, b) => a - b);
+    const shortFt = (longSides[Math.floor(longSides.length / 2)] || 0) * 0.4;
     for (const { item, isCt, bx0, bx1, by0, by1 } of visible) {
+      if (far && !isCt && !(Math.max(item.geo.W, item.geo.L) < shortFt)) continue;
       const { bed, geo, parts } = item;
       const shownParts = parts.filter(p => p._shown);
       const hiddenAll = parts.filter(p => !p._shown);
