@@ -107,14 +107,19 @@ with sync_playwright() as pw:
         # leaves the records stored here where they are, never replaced by the snapshot's empty ones
         partial = ev("""async () => { const A = LRFApp, was = { attic: A.state.attic, own: A.state.plan.lrfNext };
           A.state.attic = null; A.state.plan = { ...A.state.plan, lrfNext: { ...(A.state.plan.lrfNext || {}), attic: 'session' } };
-          const name = 'with the records out of reach ' + Date.now(), made = await A.snapshot(name, { quiet: true });
-          const text = made ? await LRFSnaps.text(made.id) : '', marked = !!text && JSON.parse(text).lrfNextKeep.partial === true;
+          const name = 'with the records out of reach ' + Date.now(), why = 'check:' + Date.now(), made = await A.snapshot(name, { quiet: true, why });
+          const text = made ? await LRFSnaps.text(made.id) : '', marked = !!text && JSON.parse(text).lrfNextKeep.partial === true && made.key.startsWith('partial:');
+          // the records can be read again (held for this session only): going back to the partial snapshot keeps them
+          const held = { v: 1, rest: { checkMark: { n: 1 } }, varieties: {} }; A.state.attic = held;
           const back = made ? await A.restoreSnapshot({ ...made, kind: 'snap', here: true }, { asked: true }) : false;
-          const after = { source: (A.state.plan.lrfNext || {}).attic, held: A.state.attic };
+          const after = { source: (A.state.plan.lrfNext || {}).attic, kept: A.state.attic === held && !!A.state.attic.rest.checkMark };
+          // and a whole snapshot asked for now is a new one, never answered by the partial one
+          const whole = await A.snapshot('whole again ' + Date.now(), { quiet: true, why });
           A.state.attic = was.attic; A.state.plan = { ...A.state.plan, lrfNext: was.own };
-          return { made: !!made, marked, back, source: after.source, held: after.held === null }; }""")
+          return { made: !!made, marked, back, source: after.source, kept: after.kept, whole: !!whole && !String(whole.key).startsWith('partial:') && whole.id !== (made && made.id) }; }""")
         check('records beside the plan that cannot be read: the snapshot still keeps the plan, marked partial', partial['made'] and partial['marked'], partial)
-        check('and going back to it leaves the records stored here as they were', partial['back'] and partial['source'] == 'session' and partial['held'], partial)
+        check('and going back to it, with the records readable again, leaves them as they were', partial['back'] and partial['source'] == 'session' and partial['kept'], partial)
+        check('and a whole snapshot is never answered by the partial one', partial['whole'], partial)
         ev("(() => { LRFApp.select(null); LRFApp.setView('map'); })()"); page.wait_for_timeout(500)
         page.click('#mapHelp'); page.wait_for_timeout(300)
         how = ev("(() => { const a = document.getElementById('ovSuccession'), dd = a && a.closest('dd'), dl = dd && dd.parentElement; if (!dd) return null; const dt = dd.previousElementSibling; return { inCell: a.parentElement === dd, whole: dd.childNodes.length === 2 && a.classList.length > 0, name: dt.textContent, pairs: dl.querySelectorAll('dt').length === dl.querySelectorAll('dd').length, oneBlock: a.getBoundingClientRect().left > dt.getBoundingClientRect().right, side: !!document.querySelector('#inspectorBody .howto') }; })()")
