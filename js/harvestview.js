@@ -211,7 +211,8 @@
     const forecast = r => commercial.rows.some(x => x.key === r.key && x.total > 1e-9), option = r => h('option', { value: r.key }, r.name + ' · ' + (F.unitWord(2, r.unit, r.group) || 'each'));
     const mine = options.filter(forecast), rest = options.filter(r => !forecast(r));
     const select = h('select', { 'aria-label': 'Demand product' }, mine.length && rest.length ? [h('optgroup', { label: 'In this season’s forecast' }, mine.map(option)), h('optgroup', { label: 'Not in the forecast' }, rest.map(option))] : options.map(option));
-    const here = thisWeek(commercial), ready = mine.find(r => F.sum(r.days, here.i0, here.i1) > 1e-9);
+    // an option may be a product with no forecast line of its own: the week's stock is read from the forecast's row of that key
+    const here = thisWeek(commercial), stock = r => commercial.rows.find(x => x.key === r.key), ready = mine.find(r => { const row = stock(r); return !!row && F.sum(row.days, here.i0, here.i1) > 1e-9; });
     select.value = initial?.key || (ready || mine[0] || options[0]).key;
     const week = h('select', { 'aria-label': 'Demand week' }, weeks.map(w => h('option', { value: w.key },
       w.start.getFullYear() === w.end.getFullYear() ? 'Week of ' + day(w.start) :
@@ -451,7 +452,7 @@
       ...(m.after && m.after.total > 1e-9 ? [['After Dec 31', `${money(m.after.worth)} more of ${m.after.crops.join(', ')}, picked or still in store after the year's end. It counts in ${m.year + 1}, not in this season's revenue`]] : [])];
     // revenue by kind, from the same rows as the season's own, so the kinds add up to it
     // a crop grown to sell that is forecast and has no price adds nothing to revenue, and nothing else on the page says so
-    const noPrice = m.use === 'personal' ? [] : (marked ? model('commercial') : m).rows.filter(r => r.total > 1e-9 && !(r.worth > 0.005));
+    const noPrice = m.rows.filter(r => { const sold = r.plantings.filter(x => !x.personal); return r.total > 1e-9 && sold.length > 0 && sold.every(x => !(x.price > 0)); });   // by the price itself, never by a worth that rounds to nothing
     const byKind = F.GROUPS.map(([g, short]) => ({ g, short, worth: m.rows.filter(r => r.group === g).reduce((n, r) => n + r.worth, 0) })).filter(k => k.worth >= 1);
     const trays = F.shown(all.trays), stems = F.shown(all.stems);
     return h('p.frame-figs.fc-figs', { id: 'hvFigs', dataset: { hook: 'fc-figs', use: marked ? m.use : '' } },
