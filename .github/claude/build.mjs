@@ -91,6 +91,11 @@ const agents = readFileSync('AGENTS.md', 'utf8');
 const system = `You build one change to the Little River Farm Planner, unattended, in a checkout of main. Follow these rules exactly:\n\n${agents}\n\n` +
   `Work only from the issue's context pack: open the files it names and the module map; search wider only if they prove wrong. ` +
   `Keep the diff small and clean; tidy only what you touch. Never edit CHANGELOG.md or anything under .github/ (what runs with the key). ` +
+  `A build that changes what a browser is served (js/, css/app.css, index.html, the manifest, icons) must add ONE new file under tests/builds/, named for the build (tests/builds/the-bed-panel.json), and leave the files already there alone. ` +
+  `It holds: "build" (one line on the build), "words" (scripts in which only strings or comments differ), "code" (scripts whose program differs), "added", "removed" (scripts), "page" (any other served file, not sw.js nor js/built.js), "screens" (screens that will look different, if any), ` +
+  `and "changes": { "did": "one line, at least 10 characters, on what is different on the page", "steps": ["one to three things to try, each saying what should be seen"] }, with nothing else inside "changes", written for a grower who has not read the code and with nothing of any grower's plan in it. ` +
+  `Copy the shape of a recent file in tests/builds/. A build that changes nothing a browser is served has no file there and no "changes". ` +
+  `Do not edit js/built.js, index.html, sw.js, js/pwa.js, fonts/ or the manifest by hand: after you finish, the builder runs tools/shared.cjs, which writes them and refuses an entry without "changes" (did and steps). ` +
   `Run run_quick_checks before finishing and fix what it reports. Nothing of the owner's farm goes in. ` +
   `When done, or if the issue cannot be built as written, call finish once. You have at most ${MAX_TURNS} turns.`;
 const messages = [{ role: 'user', content: `Issue #${ISSUE}: ${issue.title}\n\n${issue.body || ''}` }];
@@ -138,6 +143,24 @@ if (!result || !result.done || !changed) {
   process.exit(result?.done === false || !result ? 1 : 0);
 }
 
+// The files every build used to rewrite by hand (tests/README.md "Making a build", step 2): label, "What changed" and the built site.
+// Run as the README says, after the model's last edit. A failure is told on the issue and the pull request is opened as a draft.
+const SHARED_PATHS = ['js/built.js', 'index.html', 'sw.js', 'js/pwa.js', 'css', 'fonts', 'manifest.webmanifest'];
+let sharedFailed = '';
+try {
+  sh('node', ['tools/shared.cjs', '.', `${process.env.LRF_WORK || '/tmp/lrf-work'}/scratch/node_modules/@fontsource-variable`], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 300_000 });
+} catch (e) {
+  sharedFailed = String(e.stderr || e.stdout || e.message || e).trim().slice(-1500);
+  await say(`API builder: tools/shared.cjs failed after the build's edits, so the label and the built site are not written. Its message:\n\n\`\`\`\n${sharedFailed}\n\`\`\`\nThe pull request is opened as a draft; it needs a hand before it is marked ready.`);
+}
+sh('git', ['checkout', '--', '.github']);
+const written = sh('git', ['status', '--porcelain', '--untracked-files=all', '--', ...SHARED_PATHS]).split('\n').filter(Boolean).map((l) => l.slice(3));
+for (const f of written) if (!files.includes(f)) files.push(f);
+// A change to a check can add or remove the lines it prints; the counts come only from a full run, so the builder does not guess them.
+const CHECK = /^(tests\/[^/]+(_test\.cjs|_check\.py)|tools\/[^/]+(_test|_check)\.[a-z]+|tests\/mutate[^/]*\.py)$/;
+const countsNote = files.some((f) => CHECK.test(f)) && !files.includes('tests/counts.json')
+  ? '\n\n**Check counts:** this build changed a check, so tests/counts.json may need writing from the first CI run (`python3 -I tests/counts.py run latest write`). The builder does not compute counts.' : '';
+
 const branch = `build/issue-${ISSUE}-${Date.now().toString(36)}`;
 sh('git', ['config', 'user.name', 'github-actions[bot]']);
 sh('git', ['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com']);
@@ -152,7 +175,7 @@ try {
 let pr;
 try {
 const owed = tierPromoted ? `\n\n**Promoted to T3:** it changed ${files.filter((f) => T3.test(f)).join(', ')}. Opened as a draft: the design note, the before/after table, the deliberate faults and an exact-head Claude reading are owed before it is marked ready.` : '';
-pr = await gh('pulls', { method: 'POST', body: JSON.stringify({ title: result.title, head: branch, base: 'main', draft: tierPromoted, body: `**Tier: ${tier}**. Closes #${ISSUE}. Built by the API builder (${spent}).${owed}\n\n${result.body}` }) });
+pr = await gh('pulls', { method: 'POST', body: JSON.stringify({ title: result.title, head: branch, base: 'main', draft: tierPromoted || !!sharedFailed, body: `**Tier: ${tier}**. Closes #${ISSUE}. Built by the API builder (${spent}).${owed}${sharedFailed ? `\n\n**Opened as a draft:** tools/shared.cjs failed, so the label and the built site are not written (message on the issue).` : ''}${countsNote}\n\n${result.body}` }) });
 await gh('actions/workflows/checks.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: branch }) });
 } catch (e) {
   await say(`API builder pushed \`${branch}\` but ${pr ? `could not start "All checks" on #${pr.number}` : 'could not open its pull request'}: ${e.message.slice(0, 300)}`);
