@@ -1522,11 +1522,8 @@
     App.on('plan', build);
     // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline
     App.on('plan', drawMixing); App.on('mixing', drawMixing); App.on('date', drawMixing); App.on('view', drawMixing);
-    let dateRaf = 0;
-    App.on('date', () => {
-      if (seasonOn()) return;   // the whole season does not depend on the day
-      if (!dateRaf) dateRaf = requestAnimationFrame(() => { dateRaf = 0; lastTipKey = ''; paint(); });
-    });
+    // drawn at once, not on the next frame: what reads the map straight after a change of day (the checks, revealBed) sees that day
+    App.on('date', () => { if (!seasonOn()) { lastTipKey = ''; paint(); } });   // the whole season does not depend on the day
     // what the series tool would plant is marked while it is open; drawn when the map is next looked at, if it is not on the page now
     let ghostsStale = false;
     App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!seasonOn()) paint(); });
