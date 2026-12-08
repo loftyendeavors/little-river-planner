@@ -58,12 +58,12 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 | Use | Farm |
 |---|---|
-| Previews, drawings, Zoom Outs, checking a figure | A fresh read-only copy of the owner's live plan |
-| Automated checks under `tests/` | The made-up farm (`tests/farm`) |
+| Previews, drawings, Zoom Outs, checking a figure, testing a build realistically | The owner's live plan (his word, Dec 8 2026: it is backed up and he prefers realistic testing) |
+| Automated checks under `tests/` | The made-up farm (`tests/farm`): they need fixed inputs, and the repository is public |
 | A new grower's first steps | An empty farm |
 
-- **The live plan is read, never written,** by anything but the owner's own live page. The copy is a backup file or the day's cloud copy, opened in a browser profile not signed in to Cloud sync. No build, preview or agent signs in to his sync; the passphrase is never given to an agent.
-- **Nothing of the owner's farm enters the repository** or any public comment, issue or pull request: no copy, photo or screenshot. Delete them when the work is done.
+- **Agents may open, test on and change the live plan.** Before a session changes it, take a backup or a named snapshot, and say in the chat what was changed. A change made only to test is undone (or the snapshot restored) before the session ends.
+- **Nothing of the owner's farm enters the repository** or any public comment, issue or pull request: no copy, photo or screenshot, and before/after tables give counts only, no garden or variety names. Delete local copies when the work is done.
 
 ## 7. Module map
 
