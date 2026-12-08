@@ -400,3 +400,4 @@ What has gone wrong before, so that it does not again.
 - The time zone is set in `env.sh`. A check that counts days must not depend on where it runs.
 - Check new screens at 1280, 1480, 1707 and 3440 wide, with the real typefaces: served from the app folder with no network
   the page falls back to system fonts, so build the site to see them.
+<!-- API builder test, Dec 8 2026 -->
