@@ -27,5 +27,8 @@ labels: []
 - **Scope:** 
 - **Expected example (farming units):** 
 
+## How to build
+Comment `@claude build` to build this on the API credit (AGENTS.md section 4), or build it from a chat.
+
 ## State
 <!-- Updated at each stopping point: done, next, head commit, open findings. -->

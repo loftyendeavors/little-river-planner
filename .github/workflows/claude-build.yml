@@ -1,0 +1,46 @@
+# The API builder (AGENTS.md section 4): "@claude build" on an issue, from the owner or a collaborator, builds that issue
+# with .github/claude/build.mjs on the planner-CI promotional API credit (one Messages API tool loop, not Claude Code),
+# opens a ready pull request, starts "All checks" by dispatch and runs the API reviewer on it. It never merges.
+# Model by the issue's tier line: T1 Haiku, T2 Sonnet (also when no tier is given), T3 Opus.
+name: Claude build
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+concurrency:
+  group: claude-build-${{ github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: >
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '@claude build') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0   # tests/setup.sh reads the build before from history
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5   # the same set-up as the checks' "node" part, so run_quick_checks can run tests/quick.sh
+        with:
+          python-version: "3.12"
+      - name: Tools and work folder
+        run: |
+          pip install --quiet playwright==1.63.0 pillow==12.3.0
+          sh tests/setup.sh
+      - name: Build the issue (Messages API tool loop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: node .github/claude/build.mjs
