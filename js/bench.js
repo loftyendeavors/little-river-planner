@@ -22,6 +22,11 @@
   const POOL_WORD = { heated: 'under heat', unheated: 'on unheated benches', outside: 'outside' };
   const dayName = date => UI.dayLong(date).replace(/, \d{4}$/, '');
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
+  /** The week a figure is for, in the words Tasks uses: "this week", "next week", "last week", else "week of May 4". `monday` is a Monday's text. */
+  function weekName(monday) {
+    const cur = T.monday(App.today()), plus = n => E.d2s(E.addDays(d(cur), n));
+    return monday === cur ? 'this week' : monday === plus(7) ? 'next week' : monday === plus(-7) ? 'last week' : `week of ${day(d(monday))}`;
+  }
   let tipTimer = null, refocus = null, newHouse = null;
 
   const cache = new WeakMap();
@@ -316,7 +321,7 @@
   function line() {
     const fig = figures(), now = T.monday(E.d2s(App.state.date)), wk = fig.weeks.find(w => w.week === now);
     const parts = fig.shown.map(kind => { const p = wk && wk.pools ? wk.pools[kind] : null; return p && (p.used > 1e-9 || p.cap) ? { kind, used: p.used, cap: p.cap, over: p.cap > 0 && p.over > 0.05 } : null; }).filter(Boolean);
-    return h('p.bn-line', { id: 'bnLine', dataset: { state: parts.some(x => x.over) ? 'over' : '' } }, h('b', 'On the benches this week'),
+    return h('p.bn-line', { id: 'bnLine', dataset: { state: parts.some(x => x.over) ? 'over' : '' } }, h('b', `On the benches${now === T.monday(App.today()) ? ' ' : ', '}${weekName(now)}`),
       parts.length ? parts.map(x => h('span', { dataset: { pool: x.kind } }, `${N.kindName(x.kind)} ${x.cap ? `${num(x.used, 0)} of ${num(x.cap)}` : `${num(x.used, 0)} tray spaces`}${x.over ? ' ▲' : ''}`)) : h('span', 'nothing'),
       h('button.link', { type: 'button', id: 'bnLineGo', dataset: { hook: 'bench-line-go' }, onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('room'); } }, 'Bench room, in Nursery'));
   }
@@ -375,5 +380,5 @@
   }
 
   // openEditor is kept for what was written against the old toggle: the benches are the Set-up tab now, and shutting them is going back to Bench room.
-  root.LRFBench = { figures, room, setup, line, supplies, KINDS, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'room'); } };
+  root.LRFBench = { figures, room, setup, line, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'room'); } };
 })(window);
