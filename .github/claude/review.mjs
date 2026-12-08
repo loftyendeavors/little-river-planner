@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, PR, SHA, ASK = '', HEAD_DIR = '.' } = process.env;
 // The rules a reading checks against come from main, never from the pull request under review:
 // a pull request that edits AGENTS.md or tests/REVIEW.md is still judged by main's rules (#224).
+try { execFileSync('git', ['fetch', '-q', '--depth', '1', 'origin', 'main:refs/remotes/origin/main']); } catch { /* already present, or offline: fromMain says so */ }
 const fromMain = (path) => execFileSync('git', ['show', `origin/main:${path}`], { encoding: 'utf8', maxBuffer: 8 << 20 });
 const T3 = /^(js\/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js|worker\/)/;
 const NOTES = /^(README\.md|AGENTS\.md|CLAUDE\.md|(tests|tools|worker|\.github)\/.*\.md)$/;
