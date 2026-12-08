@@ -3,10 +3,10 @@
     "app.js"
   ],
   "changes": {
-    "did": "When the records kept beside the plan (harvests, field records, saved supplier pages) cannot be read here, the plan is no longer sent, saved to the folder or kept as a snapshot without them, so another device's records are never emptied.",
+    "did": "When the records kept beside the plan (harvests, field records, saved supplier pages) cannot be read here, the plan is not sent or saved to the folder without them, and going back to a snapshot leaves them as they were.",
     "steps": [
       "Use the planner as usual: saving, sync, the folder and snapshots work as before.",
-      "In a browser that holds only the plan from a backup loaded earlier (records kept for that session only), sync and the folder say the records could not be read and send nothing until the backup is loaded again."
+      "In a browser that holds the plan from a backup loaded earlier but not its records, sync and the folder say the records could not be read and send nothing until the backup is loaded again."
     ]
   }
 }
