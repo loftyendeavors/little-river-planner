@@ -8,6 +8,9 @@
  "added": [],
  "removed": [],
  "page": [],
+ "screens": [
+  "nursery-bench-room"
+ ],
  "changes": {
   "did": "The bench line and the Nursery's Bench room now name the week their figures are for, so they no longer say \"this week\" when the map's date is in another week.",
   "steps": [
