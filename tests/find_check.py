@@ -758,8 +758,8 @@ def run_header(context):
     check("the header is measured in the planner's own typefaces", own["tab"] and own["brand"] and len(own["faces"]) == 3 and all(f.endswith(" loaded") for f in own["faces"]), own)
     check("with Water on and the find button in, the row of nine views fits at 1281, 1340, 1341, 1401, 1681, 1761 and 1920: its last tab in sight, the build's number not covered, the button whole beside it",
           all(widths.values()), widths)
-    # Water off, as most growers have it: eight views, their names at the size the header gives them without the button
-    page.evaluate("localStorage.removeItem('lrf.water')")
+    # Water turned off (it is on by default since the owner's word of Dec 8): eight views, their names at the size the header gives them without the button
+    page.evaluate("localStorage.setItem('lrf.water', '0')")
     page.reload()
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
