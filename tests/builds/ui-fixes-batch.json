@@ -1,15 +1,45 @@
 {
- "build": "A batch of fixes to how the screens behave and read, with no planning figure changed: messages and windows no longer hide under one another, the Timeline's cursor and the Tasks bench week agree, focus and touch work from the keyboard and on a tablet or phone, text and borders meet WCAG 2.1 contrast, the Water page stands in the page frame of DESIGN.md (title, help behind ?, line of figures) and is shown to everyone by default, and forms, hints and help read the same way on every page.",
+ "build": "A batch of fixes to how the screens behave and read, with no planning figure changed: messages and windows no longer hide under one another, the Timeline's cursor and the Tasks bench week agree, keyboard and touch focus are kept, text and borders meet WCAG 2.1 contrast, the Water page stands in the page frame of DESIGN.md (title, help behind ?, line of figures) and is shown to everyone by default, and forms, hints and help read the same way on every page.",
  "words": [],
- "code": ["app.js", "bench.js", "card.js", "harvestview.js", "main.js", "openings.js", "panels.js", "sowview.js", "startcard.js", "swap.js", "timeline.js", "ui.js", "waterview.js"],
+ "code": [
+  "app.js",
+  "bench.js",
+  "harvestview.js",
+  "main.js",
+  "openings.js",
+  "panels.js",
+  "sowview.js",
+  "startcard.js",
+  "swap.js",
+  "timeline.js",
+  "ui.js",
+  "waterview.js"
+ ],
  "added": [],
  "removed": [],
- "page": ["index.html", "css/app.css"],
- "screens": ["map", "timeline", "successions", "water", "forecast", "tasks", "nursery-bench-room", "nursery-live-trays", "nursery-supplies", "nursery-set-up", "seeds", "assumptions-days", "assumptions-yield"],
+ "page": [
+  "index.html",
+  "css/app.css"
+ ],
+ "screens": [
+  "map",
+  "timeline",
+  "successions",
+  "water",
+  "forecast",
+  "tasks",
+  "nursery-bench-room",
+  "nursery-live-trays",
+  "nursery-supplies",
+  "nursery-set-up",
+  "seeds",
+  "assumptions-days",
+  "assumptions-yield"
+ ],
  "changes": {
-  "did": "Clearer text and borders, steadier windows and messages, touch-friendly dates on a tablet or phone, and the Water page is now shown to everyone in the same frame as the other pages.",
+  "did": "Clearer text and borders, steadier windows and messages, and the Water page is now shown to everyone in the same frame as the other pages.",
   "steps": [
-   "On a phone or tablet, open a planting's date: the first tap picks a day and shows what it would do, and a Use button sets it.",
+   "Open Seeds or the Crop library on a touch screen: the row's own buttons are shown without hovering.",
    "Open the Water tab: it has a title with ? beside it and one line of figures, like Tasks or Seeds.",
    "Open a window while a message is showing: the message stays readable above it."
   ]
