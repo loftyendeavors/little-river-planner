@@ -1,7 +1,7 @@
 """Deliberate faults in the plan guard (js/planshape.js and the join's use of it), one at a time. Each must make a named line of
 tests/plan_guard_test.cjs fail where it passed with no fault in it. The check skipped at start-up is a fault of the set maint
 (maint_check.py, in a browser).
-  node   a hold rule weakened; the check skipped at the join; a note made to hold; the join's notes no longer counted
+  node   a hold rule weakened; the check skipped at the join; a note made to hold; the join's notes no longer counted; the join with no planshape.js joining anyway
 
 usage: python3 -I mutate_plan_guard.py <app-dir> <scratch-dir> <tests-dir> <plan.json> <js of the build before> [node | list] [words...]
        env FROM=, TO= to run a part
@@ -17,6 +17,7 @@ NODE = [
   ('a hold rule weakened: seed lots are no longer held to their ids', PS, "['seedInventory.lots', 'seed lots', inv ? inv.lots : undefined], ", "", 'a seed lot’s id twice is held'),
   ('the check skipped at the join', MG, "return Shape ? Shape.why(plan) : 'cannot be checked (js/planshape.js is not loaded)';", "return '';", 'the join refuses a plan with a planting’s id twice'),
   ('a note holds the plan', PS, "const out = [], note = (where, what) => out.push({ level: 'note', where, what });", "const out = [], note = (where, what) => out.push({ level: 'hold', where, what });", 'a planting in a bed that is not there: noted, nothing held'),
+  ('without js/planshape.js the join joins anyway', MG, " : 'cannot be checked (js/planshape.js is not loaded)';", " : '';", 'the join without js/planshape.js refuses every join'),
   ('the join no longer counts what it notes', MG, "    if (Shape) Shape.record('join', Shape.notes(r.plan));\n", "", 'the join: a planting in a bed that is not there is joined, with a note'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE)})); sys.exit(0)

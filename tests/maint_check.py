@@ -250,6 +250,13 @@ with sync_playwright() as pw:
         check('stored with a planting’s id twice: held at start-up as a plan that could not be opened, in the words the join uses', look['ready'] and look['bad'] and look['sample'] and look['strip'] and 'could not be opened' in look['text'] and 'Not saving' in look['status'] and why == 'what is stored has plantings that are not records with ids, each id once' and seen and seen['holds'] == 1, [look, why, seen])
         made = ev(CHANGE)
         check('and a change made on the page is not saved over it', ev(STORED) == dup, [made, len(ev(STORED) or ''), len(dup)])
+        # with js/planshape.js kept from loading, the stored plan cannot be checked: it is held, and nothing is saved over it
+        whole_good = json.dumps(good)
+        ev("s => localStorage.setItem('lrf-next:plan', s)", whole_good)
+        page.route('**/js/planshape.js', lambda r: r.abort())
+        page.reload(); ready(); look = ev(LOOK); why = ev("(LRFApp.state.unreadable || {}).why || ''"); gone = ev("typeof LRFPlanShape === 'undefined'"); made = ev(CHANGE)
+        page.unroute('**/js/planshape.js')
+        check('with js/planshape.js not loaded: the stored plan is held at start-up as one that could not be checked, and a change is not saved over it', gone and look['ready'] and look['bad'] and look['sample'] and 'could not be opened' in look['text'] and 'Not saving' in look['status'] and 'could not be checked' in why and ev(STORED) == whole_good, [gone, look, why, made, ev(STORED) == whole_good])
         odd = json.loads(json.dumps(good)); odd['plantings'][0]['bedId'] = 'no-such-bed'; odd = json.dumps(odd)
         ev("s => localStorage.setItem('lrf-next:plan', s)", odd)
         page.reload(); ready(); look = ev(LOOK); seen = ev(GUARD)

@@ -103,6 +103,13 @@ for (const [name, fn] of [['a planting in a bed that is not there', p => { p.pla
     return [r.ok && now.notes - was.notes === 1 && now.holds === 0, { ok: r.ok, why: r.why, was, now }];
   });
 }
+tryCase('the join without js/planshape.js refuses every join: it cannot be checked', () => {
+  // merge.js alone, as a page that failed to load planshape.js has it: no LRFPlanShape, and no require to fall back on
+  const vm = require('vm'), box = { LRFLibrary: global.LRFLibrary }; box.self = box;
+  vm.runInNewContext(fs.readFileSync(path.join(APP, 'js/merge.js'), 'utf8'), box);
+  const r = box.LRFMerge.joinTexts(text(FARM), text(mine), text(theirs));
+  return [!!box.LRFMerge && !r.ok && /cannot be checked/.test(r.why || ''), { ok: r.ok, why: r.why }];
+});
 if (Before) {
   const PAIRS = [
     ['each side changed a planting', mine, theirs],
