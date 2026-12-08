@@ -1,0 +1,9 @@
+{
+  "build": "Issue #212. An empty My crops says where the crops are: \"No crops in your plan yet. See All crops to add one.\" with All crops a link that turns the library to All crops (the same act as its switch). A search with no match keeps its own line. No figure changes.",
+  "words": [],
+  "code": ["panels.js"],
+  "added": [],
+  "removed": [],
+  "page": [],
+  "screens": ["map"]
+}
