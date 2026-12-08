@@ -656,7 +656,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .drag-ghost[data-state="ok"], .drag-ghost[data-state="partial"], .drag-ghost[data-state="swap"] { border-left-color: var(--flag); }
 .drag-ghost.copying b::after { content: " · copy"; font-weight: 500; opacity: 0.8; }
 .drag-ghost[data-state="blocked"] { border-left-color: var(--bad); }
-.toast { position: fixed; inset: auto; left: 50%; bottom: 24px; margin: 0; border: 0; transform: translate(-50%, 14px); background: var(--ink); color: var(--surface); padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); box-shadow: var(--shadow-float); display: flex; gap: var(--space-12); align-items: center; max-width: min(620px, 92vw); opacity: 0; pointer-events: none; transition: opacity var(--speed-press) var(--ease), transform var(--speed-press) var(--ease); z-index: 90; font-size: var(--type-13); }
+.toast { position: fixed; inset: auto; left: 50%; top: 104px; margin: 0; border: 0; transform: translate(-50%, -14px); background: var(--ink); color: var(--surface); padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); box-shadow: var(--shadow-float); display: flex; gap: var(--space-12); align-items: center; max-width: min(620px, 92vw); opacity: 0; pointer-events: none; transition: opacity var(--speed-press) var(--ease), transform var(--speed-press) var(--ease); z-index: 90; font-size: var(--type-13); }
 .toast:popover-open { display: flex; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .toast-action { border: 0; background: var(--flag-deep); color: var(--flag-ink); border-radius: var(--corner-8); padding: var(--space-4) var(--space-8); font-weight: 700; white-space: nowrap; }
@@ -689,7 +689,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   #mapLensBtn { height: var(--control-phone); }
   .map-bar { padding-left: var(--space-4); }
   .map-tools { left: 10px; flex-wrap: wrap; justify-content: flex-end; }
-  .toast { bottom: 16px; }
+  .toast { top: 54px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
