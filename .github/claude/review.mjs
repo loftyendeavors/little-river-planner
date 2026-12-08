@@ -2,7 +2,6 @@
 // Why not claude-code-action: it bills as Claude Code, which the planner-CI workspace's promotional
 // API credit does not cover ("Credit balance is too low", Dec 8, 2026). A plain Messages call is API use.
 // Lean by design: the diff, the changed files (T3 only) and the rules; nothing else from the repository.
-import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, PR, SHA, ASK = '', HEAD_DIR = '.' } = process.env;
@@ -48,8 +47,14 @@ if (tier3) {   // a T3 reading needs the changed figure and record files whole, 
   // The rules a T3 reading checks need these even when the pull request did not change them.
   const saving = names.some((n) => /^(js\/(store|sync|merge|snapshots)\.js|worker\/)/.test(n));
   const read = [...new Set([...names.filter((n) => T3.test(n)), 'tests/plan_shape.cjs', ...(saving ? ['js/merge.js'] : [])])];
-  for (const n of read.filter((n) => existsSync(`${HEAD_DIR}/${n}`))) {   // the code under review: the pull request's head
-    const text = readFileSync(`${HEAD_DIR}/${n}`, 'utf8');
+  for (const n of read) {
+    // Read as a git object at the head, never through the filesystem: a symlink in the pull request
+    // (worker/x -> .git/config) would otherwise pull credentials into the prompt (#224).
+    let text;
+    try { text = execFileSync('git', ['-C', HEAD_DIR, 'cat-file', 'blob', `${SHA}:${n}`], { encoding: 'utf8', maxBuffer: 8 << 20 }); }
+    catch { continue; }   // deleted at the head, or not a plain file
+    const mode = execFileSync('git', ['-C', HEAD_DIR, 'ls-tree', SHA, '--', n], { encoding: 'utf8' }).split(' ')[0];
+    if (mode !== '100644' && mode !== '100755') continue;   // a symlink (120000) is never read
     if (whole.length + text.length > FILES_CAP) { whole += `\n[${n} left out at the size cap]`; continue; }
     whole += `\n=== ${n} (at ${SHA})\n${text}`;
   }

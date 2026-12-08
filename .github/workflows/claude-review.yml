@@ -7,7 +7,9 @@
 # Pull requests from forks are never read with the key: a fork's diff could steer the reviewer into posting its environment.
 name: Claude review
 on:
-  pull_request:
+  # pull_request_target: the workflow file is main's, never the pull request's own edit of it (#224).
+  # Safe here because no step runs code from the head: it is only read, as git objects, from head/.
+  pull_request_target:
     types: [opened, ready_for_review]
     paths-ignore: ["**/*.md", "icons/**", "fonts/**", "tests/builds/**"]
   issue_comment:
@@ -20,7 +22,7 @@ jobs:
   gate:
     # Only events that ask for a reading; every other comment ends here, before any group or key is touched.
     if: >
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+      (github.event_name == 'pull_request_target' && !github.event.pull_request.draft &&
        github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        contains(github.event.comment.body, '@claude review') &&
