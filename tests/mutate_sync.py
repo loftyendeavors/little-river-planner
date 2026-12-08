@@ -137,7 +137,7 @@ for fault in ([(None, None, None, None)] if faults else []) + faults:
     if mode == 'node':
         work = os.path.join(scratch, 'mut-node'); shutil.rmtree(work, ignore_errors=True)
         os.makedirs(os.path.join(work, 'js')); shutil.copytree(os.path.join(repo, 'worker'), os.path.join(work, 'worker')); shutil.copytree(os.path.join(repo, 'tools'), os.path.join(work, 'tools'), ignore=shutil.ignore_patterns('reader', '*.py'))
-        for script in ('sync.js', 'merge.js'): shutil.copy(os.path.join(app, 'js', script), os.path.join(work, 'js', script))
+        for script in ('sync.js', 'merge.js', 'planshape.js'): shutil.copy(os.path.join(app, 'js', script), os.path.join(work, 'js', script))
     else:
         work = os.path.join(scratch, 'mut-page'); shutil.rmtree(work, ignore_errors=True); shutil.copytree(app, work)
     if name is not None:

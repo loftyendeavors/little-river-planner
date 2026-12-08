@@ -107,7 +107,7 @@ def copy():
     work = os.path.join(scratch, 'fault'); shutil.rmtree(work, ignore_errors=True)
     if mode == 'node':
         os.makedirs(os.path.join(work, 'js'))
-        for name in ('store.js', 'sync.js', 'merge.js', 'snapshots.js'): shutil.copy(os.path.join(app, 'js', name), os.path.join(work, 'js', name))
+        for name in ('store.js', 'sync.js', 'merge.js', 'planshape.js', 'snapshots.js'): shutil.copy(os.path.join(app, 'js', name), os.path.join(work, 'js', name))
         shutil.copytree(os.path.join(repo, 'worker'), os.path.join(work, 'worker')); shutil.copytree(os.path.join(repo, 'tools'), os.path.join(work, 'tools'), ignore=shutil.ignore_patterns('reader', '*.py'))
     else:
         shutil.copytree(app, work)
