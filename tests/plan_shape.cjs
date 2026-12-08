@@ -590,6 +590,7 @@
     'lrfNextKeep': 'object',
     'lrfNextKeep.device': 'text quiet',
     'lrfNextKeep.keep': 'object',
+    'lrfNextKeep.partial': 'bool',
     'lrfNextKeep.savedAt': 'text stamp',
     'lrfNextKeep.v': 'number quiet',
 
