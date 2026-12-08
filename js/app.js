@@ -2378,8 +2378,10 @@
   }
   /** The whole plan as a file's text: what Backup downloads, what the folder, a snapshot and the cloud each hold. `plan` is taken as it stands at the call. */
   async function planText(plan = state.plan) {
+    // The records the planner does not edit travel in this text, and a device that takes it in keeps the records it holds. When
+    // they cannot be read here, no text is made: sent with them left out, they would empty another device's records, or a snapshot's.
     let attic = null;
-    try { attic = await loadAttic(); } catch (_) { attic = emptyAttic(); }   // the plan is saved even when the records the planner does not edit are out of reach
+    try { attic = await loadAttic(); } catch (error) { throw new Error(`The records kept beside the plan could not be read, so the plan was not sent or kept with them left out. ${(error && error.message) || ''}`.trim()); }
     const extras = await loadExtras(), savedAt = new Date().toISOString();
     return { text: JSON.stringify(withOwn(IO.join(plan, { ...attic, varieties: { ...(attic.varieties || {}), ...extras.varieties } }), savedAt, plan)), savedAt };
   }
