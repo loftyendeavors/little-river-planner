@@ -654,7 +654,7 @@
     const span = refill ? placed : spaced;
     const gaps = []; for (let k = 1; k <= Math.max(span, Math.max(0, ...have) - 1); k++) if (!have.has(k)) gaps.push(k);
     if (gaps.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-kept-gap', n: gaps.join(',') } }, h('i.dot.amber'),
-      `${gaps.length === 1 ? `Planting ${num(gaps[0])} is` : `Plantings ${gaps.slice(0, -1).map(k => num(k)).join(', ')} and ${num(gaps[gaps.length - 1])} are`} not in the plan: ${refill ? '' : 'no bed was found when the succession was added, or '}${gaps.length === 1 ? 'it was' : 'they were'} left out or taken out since${refill ? ' the succession was added' : ''}.${refill ? '' : ` To plant ${gaps.length === 1 ? 'it' : 'them'}, add a bed to the run or widen the days apart.`}`));
+      `${gaps.length === 1 ? `Planting ${num(gaps[0])} is` : `Plantings ${gaps.slice(0, -1).map(k => num(k)).join(', ')} and ${num(gaps[gaps.length - 1])} are`} not in the plan: ${refill ? '' : 'no bed was found when the succession was added, or '}${gaps.length === 1 ? 'it was' : 'they were'} left out or taken out since${refill ? ' the succession was added' : ''}.${refill ? '' : ` To plant ${gaps.length === 1 ? 'it' : 'them'}, add a bed to the succession or widen the days apart.`}`));
     // one row a bed, in the order the succession first takes them
     const lanes = [];
     for (const x of list.sort((a, b) => a.p.run.n - b.p.run.n)) {
