@@ -41,7 +41,10 @@ if (diff.length > DIFF_CAP) diff = diff.slice(0, DIFF_CAP) + '\n\n[diff cut at t
 
 let whole = '';
 if (tier3) {   // a T3 reading needs the changed figure and record files whole, not only their hunks
-  for (const n of names.filter((n) => T3.test(n) && existsSync(n))) {
+  // The rules a T3 reading checks need these even when the pull request did not change them.
+  const saving = names.some((n) => /^(js\/(store|sync|merge|snapshots)\.js|worker\/)/.test(n));
+  const read = [...new Set([...names.filter((n) => T3.test(n)), 'tests/plan_shape.cjs', ...(saving ? ['js/merge.js'] : [])])];
+  for (const n of read.filter((n) => existsSync(n))) {
     const text = readFileSync(n, 'utf8');
     if (whole.length + text.length > FILES_CAP) { whole += `\n[${n} left out at the size cap]`; continue; }
     whole += `\n=== ${n} (at ${SHA})\n${text}`;
@@ -57,12 +60,12 @@ const system = [
   '\n# Tiers (AGENTS.md section 1)\n' + tiers,
   '\n# Review rules (tests/REVIEW.md)\n' + readFileSync('tests/REVIEW.md', 'utf8'),
 ].join('\n');
-const user = `Pull request #${PR}: ${pr.title}\nHead: ${SHA}\n\n${(pr.body || '').slice(0, 4000)}\n\n# Diff\n${diff}${whole ? '\n\n# Changed T3 files, whole\n' + whole : ''}`;
+const user = `Pull request #${PR}: ${pr.title}\nHead: ${SHA}\n\n${(pr.body || '').slice(0, 4000)}\n\n# Diff\n${diff}${whole ? '\n\n# T3 files, whole (changed ones, plus the plan shape and merge rules they are checked against)\n' + whole : ''}`;
 
 const r = await fetch('https://api.anthropic.com/v1/messages', {
   method: 'POST',
   headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-  body: JSON.stringify({ model, max_tokens: 4000, system, messages: [{ role: 'user', content: user }] }),
+  body: JSON.stringify({ model, max_tokens: 8000, system, messages: [{ role: 'user', content: user }] }),
 });
 const out = await r.json();
 if (!r.ok) {
@@ -71,5 +74,7 @@ if (!r.ok) {
 }
 const text = out.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 const u = out.usage || {};
-await comment(`Claude review (API, ${model}) of ${SHA}\n\n${text}\n\n<sub>${u.input_tokens ?? '?'} tokens in, ${u.output_tokens ?? '?'} out.</sub>`);
+const cut = out.stop_reason === 'max_tokens' ? '\n\n**Reading cut off at the length cap: findings incomplete. Not a passed gate.**' : '';
+await comment(`Claude review (API, ${model}) of ${SHA}\n\n${text}${cut}\n\n<sub>${u.input_tokens ?? '?'} tokens in, ${u.output_tokens ?? '?'} out.</sub>`);
+if (cut) process.exitCode = 1;
 console.log(`model=${model} in=${u.input_tokens} out=${u.output_tokens}`);
