@@ -109,6 +109,7 @@ with sync_playwright() as pw:
           A.state.attic = null; A.state.plan = { ...A.state.plan, lrfNext: { ...(A.state.plan.lrfNext || {}), attic: 'session' } };
           const name = 'with the records out of reach ' + Date.now(), why = 'check:' + Date.now(), made = await A.snapshot(name, { quiet: true, why });
           const text = made ? await LRFSnaps.text(made.id) : '', marked = !!text && JSON.parse(text).lrfNextKeep.partial === true && made.key.startsWith('partial:');
+          const again = await A.snapshot(name + ' again', { quiet: true, why }), once = !!again && !!made && again.id === made.id;
           // the records can be read again (held for this session only): going back to the partial snapshot keeps them
           const held = { v: 1, rest: { checkMark: { n: 1 } }, varieties: {} }; A.state.attic = held;
           const back = made ? await A.restoreSnapshot({ ...made, kind: 'snap', here: true }, { asked: true }) : false;
@@ -116,8 +117,9 @@ with sync_playwright() as pw:
           // and a whole snapshot asked for now is a new one, never answered by the partial one
           const whole = await A.snapshot('whole again ' + Date.now(), { quiet: true, why });
           A.state.attic = was.attic; A.state.plan = { ...A.state.plan, lrfNext: was.own };
-          return { made: !!made, marked, back, source: after.source, kept: after.kept, whole: !!whole && !String(whole.key).startsWith('partial:') && whole.id !== (made && made.id) }; }""")
+          return { made: !!made, marked, once, back, source: after.source, kept: after.kept, whole: !!whole && !String(whole.key).startsWith('partial:') && whole.id !== (made && made.id) }; }""")
         check('records beside the plan that cannot be read: the snapshot still keeps the plan, marked partial', partial['made'] and partial['marked'], partial)
+        check('and asked again while the records stay out of reach, that partial snapshot answers: none is repeated', partial['once'], partial)
         check('and going back to it, with the records readable again, leaves them as they were', partial['back'] and partial['source'] == 'session' and partial['kept'], partial)
         check('and a whole snapshot is never answered by the partial one', partial['whole'], partial)
         ev("(() => { LRFApp.select(null); LRFApp.setView('map'); })()"); page.wait_for_timeout(500)

@@ -2313,7 +2313,7 @@
     const opened = { key: contentKey(core), loads: ++planLoads };
     backupApplying = cloud;
     if (backupApplying) showStatus({ backend: store.backend, state: 'saving' });
-    state.plan = core; state.attic = partial ? state.attic : attic; state.extras = emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
+    state.plan = core; state.attic = partial ? state.attic : attic; state.extras = partial ? state.extras : emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
     if (!keepMap) showMapImage(parsed.image && parsed.image.bytes, parsed.image && parsed.image.mime);
     rebuild(); state.date = defaultDate(); root.LRFMap.fit(true);
     emit('plan'); emit('date'); emit('sel');
@@ -2523,17 +2523,20 @@
     const plan = options.plan || state.plan;
     if (!Snaps || !plan || (plan.lrfNext && plan.lrfNext.sample) || state.unreadable) return null;
     try {
-      const key = contentKey(plan);
+      // Whole snapshots and partial ones (kept while the records beside the plan cannot be read; key "partial:…") are looked up
+      // apart: a partial one never stands in for a whole one, and while the records stay out of reach, partial ones are not repeated.
+      let readable = true;
+      try { await loadAttic(); } catch (_) { readable = false; }
+      const key = readable ? contentKey(plan) : 'partial:' + contentKey(plan);
       if (options.skipSame || options.daily || options.why) {
-        // a snapshot kept without the records (its key starts "partial:") never stands in for a whole one
-        const kept = (await Snaps.list()).filter(s => !String(s.key || '').startsWith('partial:')), today = options.daily ? kept.find(s => s.why === 'day:' + options.daily) : null;
+        const kept = (await Snaps.list()).filter(s => String(s.key || '').startsWith('partial:') === !readable), today = options.daily ? kept.find(s => s.why === 'day:' + options.daily) : null;
         if (today) return today;
         const same = options.why ? kept.find(s => s.why === options.why) : null;   // one per reason: the plan of record of a year is kept once
         if (same) return same;
         if (options.skipSame && kept[0] && kept[0].key === key) return kept[0];
       }
       const made = await planText(plan, { partial: true });
-      const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: made.partial ? 'partial:' + key : key, device: Folder ? Folder.device() : '', at: made.savedAt }, made.text);
+      const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: made.partial && !key.startsWith('partial:') ? 'partial:' + key : key, device: Folder ? Folder.device() : '', at: made.savedAt }, made.text);
       emit('snaps');
       if (!record.auto && !made.partial) sendSnapshot(record, made.text);   // kept here only: a device on an older build would take its empty records in
       return record;
