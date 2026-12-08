@@ -10,9 +10,7 @@
  "page": [
   "css/app.css"
  ],
- "screens": [
-  "map"
- ],
+ "screens": [],
  "changes": {
   "did": "The Map is easier to use without a photo and with the card open: the farm opens whole, a bed can be picked inside a picked garden, and a garden you draw lands on whole feet.",
   "steps": [
