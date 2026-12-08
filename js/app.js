@@ -384,7 +384,7 @@
     const settles = hit.settled ? `${hit.settled} double booking${hit.settled === 1 ? ' is' : 's are'} settled` : '';
     const also = [worth, settles].filter(Boolean).join(' · ');
     if (hit.overlaps && !options.shown) {
-      const ok = await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${moves}. ${hit.overlaps} pair${hit.overlaps === 1 ? '' : 's'} of plantings would then be booked into the same ground. They are not refused, because the plan was only ever as good as the number. They will wait on the overview under “To settle”.${also ? ' Also: ' + also + '.' : ''}`, detail });
+      const ok = await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${moves}. ${hit.overlaps} pair${hit.overlaps === 1 ? '' : 's'} of plantings would then be booked into the same ground. They are not refused, because the plan was only ever as good as the number. They will wait under “Loose ends”.${also ? ' Also: ' + also + '.' : ''}`, detail });
       if (!ok) return false;
     } else if (options.ask && hit.changed && !options.shown) {
       // Several lines of the list changed at once: say what moves before it does.
@@ -913,7 +913,7 @@
     const label = keys.length === 1 ? `Set ${FD.FIELDS.find(f => f.key === keys[0]).short} to ${FD.word(view.changed[keys[0]])}` : `Change ${keys.length} of the farm’s dates`;
     if (!commit(label, [{ kind: 'settings', before: state.plan.settings, after: view.settings }], { unchecked: true })) return false;
     const n = view.harvest.length, moved = n ? `${n} planting${n === 1 ? '’s harvest ends' : 's’ harvests end'} on another day` : 'no planting’s dates change';
-    const fresh = view.ground.fresh.length ? ` · ${view.ground.fresh.length} new pair${view.ground.fresh.length === 1 ? '' : 's'} booked into the same ground, under “To settle”` : '';
+    const fresh = view.ground.fresh.length ? ` · ${view.ground.fresh.length} new pair${view.ground.fresh.length === 1 ? '' : 's'} booked into the same ground, under “Loose ends”` : '';
     const worth = Math.abs(view.worth[1] - view.worth[0]) >= 0.5 ? ` · projected revenue goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : '';
     toast(`${label} · ${moved}${fresh}${worth}`, { label: 'Undo', run: undo });
     return view;
