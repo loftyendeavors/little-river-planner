@@ -8,6 +8,9 @@ import { dirname, resolve, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, ISSUE } = process.env;
+// The keys stay in this process only: nothing the build runs (tests/quick.sh) sees them, and the checkout keeps no
+// credentials (persist-credentials: false), so code a build writes cannot reach GitHub or the API with them.
+delete process.env.GH_TOKEN; delete process.env.ANTHROPIC_API_KEY;
 const ROOT = process.cwd();
 const MAX_TURNS = 40, OUT_CAP = 20_000;
 const MODELS = { T1: 'claude-haiku-5-5', T2: 'claude-sonnet-5-5', T3: 'claude-opus-5-5' };
@@ -24,8 +27,16 @@ const say = (body) => gh(`issues/${ISSUE}/comments`, { method: 'POST', body: JSO
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26, ...opts });
 
 const issue = await gh(`issues/${ISSUE}`);
-const tier = (/\*\*Tier:\*\*\s*(T[123])|Tier:\s*(T[123])/.exec(issue.body || '') || []).slice(1).find(Boolean) || 'T2';
+if (!['OWNER', 'MEMBER', 'COLLABORATOR'].includes(issue.author_association)) {
+  await say('API builder: only an issue written by the owner or a collaborator is built.'); process.exit(1);
+}
+// The tier is read from the template's own line, and only when that line names exactly one tier.
+const tierLine = (issue.body || '').split('\n').find((l) => /^\s*\*\*Tier:\*\*/.test(l)) || '';
+const named = [...new Set(tierLine.replace(/<!--.*?-->/g, '').match(/T[123]/g) || [])];
+let tier = named.length === 1 ? named[0] : 'T2';
 const model = MODELS[tier];
+const T3 = /^(js\/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js|worker\/)/;
+const touched = new Set();   // only what the tools wrote is committed
 
 // Paths: inside the checkout, never .git, never .github/ (a build may not change what runs with the key).
 function safe(p) {
@@ -33,6 +44,11 @@ function safe(p) {
   if (rel.startsWith('..')) throw new Error('outside the repository');
   if (/^(\.git(\/|$)|\.github(\/|$))/.test(rel)) throw new Error(`${rel} may not be touched by the builder`);
   return full;
+}
+function writable(p) {   // the scripts run_quick_checks runs are not the builder's to change
+  const full = safe(p), rel = relative(ROOT, full);
+  if (/^tests\/(quick|setup|env)\.sh$/.test(rel)) throw new Error(`${rel} is run by the builder and may not be changed by it`);
+  touched.add(rel); return full;
 }
 const cap = (s) => (s.length > OUT_CAP ? s.slice(0, OUT_CAP) + `\n[cut at ${OUT_CAP} characters]` : s);
 
@@ -54,13 +70,13 @@ function run(name, a) {
       return cap(lines.slice(from - 1, to).map((l, i) => `${from + i}\t${l}`).join('\n'));
     }
     case 'list_dir': return readdirSync(safe(a.path)).map((n) => (statSync(resolve(safe(a.path), n)).isDirectory() ? n + '/' : n)).join('\n');
-    case 'search': try { return cap(sh('git', ['grep', '-n', '-E', a.pattern, '--', a.path || '.'])); } catch { return 'no match'; }
+    case 'search': try { return cap(sh('git', ['grep', '-n', '-E', '-e', a.pattern, '--', a.path || '.'])); } catch { return 'no match'; }
     case 'edit_file': {
-      const f = safe(a.path), t = readFileSync(f, 'utf8'), n = t.split(a.old).length - 1;
+      const f = writable(a.path), t = readFileSync(f, 'utf8'), n = t.split(a.old).length - 1;
       if (n !== 1) return `old text found ${n} times; it must occur exactly once`;
       writeFileSync(f, t.replace(a.old, () => a.new)); return 'edited';
     }
-    case 'write_file': { const f = safe(a.path); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, a.content); return 'written'; }
+    case 'write_file': { const f = writable(a.path); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, a.content); return 'written'; }
     case 'run_quick_checks':
       try { return cap(sh('sh', ['tests/quick.sh'], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 600_000 }).slice(-OUT_CAP)); }
       catch (e) { return cap(`FAILED\n${(e.stdout || '') + (e.stderr || '')}`.slice(-OUT_CAP)); }
@@ -100,7 +116,9 @@ for (let turn = 0; turn < MAX_TURNS && !result; turn++) {
 }
 const spent = `${model}, ${usage.in} tokens in, ${usage.out} out`;
 
-const changed = sh('git', ['status', '--porcelain']).trim();
+sh('git', ['checkout', '--', '.github']);   // belt and braces: nothing under .github/ leaves, whatever ran
+const files = [...touched].filter((f) => sh('git', ['status', '--porcelain', '--', f]).trim());
+const changed = files.length > 0;
 if (!result || !result.done || !changed) {
   await say(`API builder did not open a pull request (${!result ? `turn cap of ${MAX_TURNS} reached` : !changed ? 'no change made' : 'it could not build this as written'}; ${spent}).\n\n${result?.body ?? ''}`);
   process.exit(result?.done === false || !result ? 1 : 0);
@@ -110,14 +128,25 @@ const branch = `build/issue-${ISSUE}-${Date.now().toString(36)}`;
 sh('git', ['config', 'user.name', 'github-actions[bot]']);
 sh('git', ['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com']);
 sh('git', ['checkout', '-b', branch]);
-sh('git', ['add', '-A']);
+sh('git', ['add', '--', ...files]);
+const tierPromoted = tier !== 'T3' && files.some((f) => T3.test(f));
+if (tierPromoted) tier = 'T3';
 sh('git', ['commit', '-q', '-m', `${result.title}\n\nBuilt from #${ISSUE} by the API builder (${model}).`]);
-sh('git', ['push', '-q', 'origin', branch]);
-const pr = await gh('pulls', { method: 'POST', body: JSON.stringify({ title: result.title, head: branch, base: 'main', body: `**Tier: ${tier}**. Closes #${ISSUE}. Built by the API builder (${spent}).\n\n${result.body}` }) });
+try {
+  sh('git', ['push', '-q', `https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git`, branch]);
+} catch (e) { await say(`API builder could not push its branch (${spent}).`); process.exit(1); }
+let pr;
+try {
+const owed = tierPromoted ? `\n\n**Promoted to T3:** it changed ${files.filter((f) => T3.test(f)).join(', ')}. Opened as a draft: the design note, the before/after table, the deliberate faults and an exact-head Claude reading are owed before it is marked ready.` : '';
+pr = await gh('pulls', { method: 'POST', body: JSON.stringify({ title: result.title, head: branch, base: 'main', draft: tierPromoted, body: `**Tier: ${tier}**. Closes #${ISSUE}. Built by the API builder (${spent}).${owed}\n\n${result.body}` }) });
 await gh('actions/workflows/checks.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: branch }) });
+} catch (e) {
+  await say(`API builder pushed \`${branch}\` but ${pr ? `could not start "All checks" on #${pr.number}` : 'could not open its pull request'}: ${e.message.slice(0, 300)}`);
+  process.exit(1);
+}
 const sha = sh('git', ['rev-parse', 'HEAD']).trim();
 if (tier !== 'T1') {
-  try { sh('node', ['.github/claude/review.mjs'], { env: { ...process.env, PR: String(pr.number), SHA: sha, ASK: '' }, stdio: 'inherit' }); }
+  try { sh('node', ['.github/claude/review.mjs'], { env: { ...process.env, GH_TOKEN, ANTHROPIC_API_KEY, PR: String(pr.number), SHA: sha, ASK: tierPromoted ? 'opus' : '' }, stdio: 'inherit' }); }
   catch { /* the reviewer posts its own failure on the pull request */ }
 }
 await say(`API builder opened #${pr.number} (${spent}). "All checks" started by dispatch${tier !== 'T1' ? '; the API reviewer has read it' : ''}. It merges on its gates, not by the builder.`);

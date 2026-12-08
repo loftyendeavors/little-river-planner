@@ -27,6 +27,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0   # tests/setup.sh reads the build before from history
+          persist-credentials: false   # code a build writes must not find a token in .git/config
       - uses: actions/setup-node@v4
         with:
           node-version: 22
