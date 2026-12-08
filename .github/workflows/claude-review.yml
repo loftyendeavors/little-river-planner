@@ -16,7 +16,6 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
-  id-token: write
 jobs:
   gate:
     # Only events that ask for a reading; every other comment ends here, before any group or key is touched.
@@ -49,10 +48,18 @@ jobs:
       group: claude-review-${{ needs.gate.outputs.sha }}
       cancel-in-progress: false
     steps:
+      # The reviewer's script and its rules (AGENTS.md, tests/REVIEW.md) come from main, so a pull request cannot change how it is read.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.gate.outputs.sha }}   # the pull request's head, also when asked by comment
+          path: pr
           fetch-depth: 1
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22

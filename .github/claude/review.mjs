@@ -44,8 +44,8 @@ if (tier3) {   // a T3 reading needs the changed figure and record files whole, 
   // The rules a T3 reading checks need these even when the pull request did not change them.
   const saving = names.some((n) => /^(js\/(store|sync|merge|snapshots)\.js|worker\/)/.test(n));
   const read = [...new Set([...names.filter((n) => T3.test(n)), 'tests/plan_shape.cjs', ...(saving ? ['js/merge.js'] : [])])];
-  for (const n of read.filter((n) => existsSync(n))) {
-    const text = readFileSync(n, 'utf8');
+  for (const n of read.filter((n) => existsSync(`pr/${n}`))) {
+    const text = readFileSync(`pr/${n}`, 'utf8');   // the pull request's files, checked out in pr/; this script and its rules come from main
     if (whole.length + text.length > FILES_CAP) { whole += `\n[${n} left out at the size cap]`; continue; }
     whole += `\n=== ${n} (at ${SHA})\n${text}`;
   }
