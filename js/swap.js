@@ -242,7 +242,7 @@
         h('p.sw-say' + (sd.short > 0 ? '.warn' : ''), { dataset: { hook: 'swap-seed' } }, `Seed of ${to.name}: ${amount(sd.toNow, sd.unit)} to sow${sd.toWas ? ` (${amount(sd.toWas, sd.unit)} now)` : ''}, ${amount(sd.onHand, sd.unit)} on hand${sd.onOrder ? `, ${amount(sd.onOrder, sd.unit)} ordered` : ''}${sd.short > 0 ? `, ${amount(sd.short, sd.unit)} short` : sd.toNow ? ', enough' : ''}. ${from.name} then needs ${amount(sd.fromNow, sd.unit)}.`),
         view.overlaps.length ? h('ul.sw-overlaps', { dataset: { hook: 'swap-overlap-list' } }, view.overlaps.slice(0, 6).map(o => {
           const b = eng.bedOf(o.bedId), other = eng.planting(o.other);
-          return h('li', `${b ? App.bedLabel(b) : 'A bed'}: the moved harvest runs into ${other ? App.cropLabel(other) : 'the next planting'}${o.otherIn ? ` (goes in ${day(o.otherIn)})` : ''}. It is placed anyway, and waits under “To settle”.`);
+          return h('li', `${b ? App.bedLabel(b) : 'A bed'}: the moved harvest runs into ${other ? App.cropLabel(other) : 'the next planting'}${o.otherIn ? ` (goes in ${day(o.otherIn)})` : ''}. It is placed anyway, and waits under “Loose ends”.`);
         }), view.overlaps.length > 6 ? h('li', `and ${num(view.overlaps.length - 6)} more`) : null) : null);
       apply.disabled = !view.ticked;
       apply.textContent = view.ticked ? `Put ${to.name} in ${plural(view.ticked, 'planting')}` : 'Put it in their place';
