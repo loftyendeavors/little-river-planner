@@ -127,7 +127,7 @@ def run(page, width):
         # the map names a group's crops inside it where a name fits, or in a call-out beside it where none does (owner's word, Dec 8)
         box = js("""(id => { const r = document.querySelector('#mapBeds [data-bed="' + id + '"] .bed-base').getBoundingClientRect(); return { x: r.left + 2, y: r.top + 2 }; })('%s')""" % group['id'])
         page.mouse.move(box['x'], box['y']); page.wait_for_timeout(200)
-        named = js("""document.querySelectorAll('.map-notes:not([hidden]) .note-pill').length + [...document.querySelectorAll('#mapBeds [data-bed="%s"] .bed-label')].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).length""" % group['id'])
+        named = js("""document.querySelectorAll('.map-notes:not([hidden]) .note-pill[data-bed="%s"]').length + [...document.querySelectorAll('#mapBeds [data-bed="%s"] .bed-label')].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).length""" % (group['id'], group['id']))
         check(tag + 'zoomed in, the crops in a group of containers are named', named >= 1, named)
         page.screenshot(path=os.path.join(shots, 'crates-%d.png' % width))
         # a crop dragged within its own group takes other containers; one that went in before it keeps its place

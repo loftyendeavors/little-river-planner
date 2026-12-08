@@ -76,7 +76,7 @@
     const plan = App.state.plan, eng = App.state.engine, map = plan.map || {}, world = $('mapBeds'), labels = $('mapGardens'), plates = $('mapPlates');
     const hasPhoto = !!App.state.mapImageUrl;
     feetPerPx = +map.ftPerPx > 0 ? +map.ftPerPx : eng.lib.blankFeetPerPx;
-    clear(world); clear(labels); clear(plates); clear($('mapOver')); beds.clear(); gardenSize.clear(); gardenBoxes.clear(); seated.clear(); lastNoteKey = ''; lastLabelState = ''; paintGen++;
+    clear(world); clear(labels); clear(plates); clear($('mapOver')); beds.clear(); gardenSize.clear(); gardenBoxes.clear(); seated.clear(); lastNoteKey = ''; lastLabelState = ''; lastTipKey = ''; paintGen++;
     const photo = $('mapPhoto');
     if (hasPhoto) { photo.setAttribute('href', App.state.mapImageUrl); photo.setAttribute('width', map.imgW || 2000); photo.setAttribute('height', map.imgH || 1200); }
     photo.style.display = hasPhoto && layers.photo ? '' : 'none';
@@ -574,7 +574,9 @@
     $('mapWorld').setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.z})`);
     const sheet = $('mapSheet'), photo = $('mapPhoto');
     if (sheet.style.display !== 'none') {
-      if (zChanged || !sheet.style.width) {
+      const sheetKey = `${photo.getAttribute('width')}x${photo.getAttribute('height')}@${view.z}`;   // a new photo at the same zoom is sized too
+      if (sheet.dataset.size !== sheetKey) {
+        sheet.dataset.size = sheetKey;
         sheet.style.width = (+photo.getAttribute('width') * view.z) + 'px';
         sheet.style.height = (+photo.getAttribute('height') * view.z) + 'px';
       }
