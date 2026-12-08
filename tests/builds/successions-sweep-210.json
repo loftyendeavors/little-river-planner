@@ -1,0 +1,12 @@
+{
+  "code": ["successions.js"],
+  "page": ["css/app.css"],
+  "changes": {
+    "did": "Successions: the crop box is as wide as its longest name, a date that finds no bed is said as an amber notice with a way out, not in red.",
+    "steps": [
+      "Open Successions and plan a crop with a long name: the whole name shows in the crop box.",
+      "Plan Days apart so a date finds no bed: one notice says so, with no red, and the Space them out button is beside it.",
+      "Keep a run with a planting left out: its notice says to add a bed to the run or widen the days apart."
+    ]
+  }
+}

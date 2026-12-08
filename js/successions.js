@@ -418,7 +418,7 @@
     for (const u of list) for (const g of u.room || []) { const was = room.get(g.garden.id); if (!was || g.beds > was.beds) room.set(g.garden.id, g); }
     const spaced = D.by === 'beds' ? spacedOut() : null, b2b = D.by === 'beds' && D.kind === 'bed';
     return h('div.su-notice', { dataset: { hook: 'succ-unplaced', count: String(list.length), ns: list.map(u => u.n).join(','), own: String(causes.find(w => w.own)?.spaces || 0) } },
-      h('p', h('i.dot.red'), said),
+      h('p', h('i.dot.amber'), said),   // short of a bed, not impossible: amber (DESIGN.md), never the error's red
       room.size || spaced || b2b ? h('div.su-notice-acts', { dataset: { helpGroup: 'Add room on those dates', helpText: 'A garden pressed is added under “If it runs out of room”. Nothing is added to the plan.' } },
         room.size ? h('span', 'Add room on those dates:') : null,
         [...room.values()].map(g => h('button.chip', { type: 'button', dataset: { hook: 'succ-room-garden', garden: g.garden.id, beds: String(g.beds) }, onclick: () => set({ then: [...D.then, g.garden.id], drop: [] }) }, `+ ${g.garden.name} (${plural(g.beds, noun)})`)),
@@ -654,7 +654,7 @@
     const span = refill ? placed : spaced;
     const gaps = []; for (let k = 1; k <= Math.max(span, Math.max(0, ...have) - 1); k++) if (!have.has(k)) gaps.push(k);
     if (gaps.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-kept-gap', n: gaps.join(',') } }, h('i.dot.amber'),
-      `${gaps.length === 1 ? `Planting ${num(gaps[0])} is` : `Plantings ${gaps.slice(0, -1).map(k => num(k)).join(', ')} and ${num(gaps[gaps.length - 1])} are`} not in the plan: ${refill ? '' : 'no bed was found when the succession was added, or '}${gaps.length === 1 ? 'it was' : 'they were'} left out or taken out since${refill ? ' the succession was added' : ''}.`));
+      `${gaps.length === 1 ? `Planting ${num(gaps[0])} is` : `Plantings ${gaps.slice(0, -1).map(k => num(k)).join(', ')} and ${num(gaps[gaps.length - 1])} are`} not in the plan: ${refill ? '' : 'no bed was found when the succession was added, or '}${gaps.length === 1 ? 'it was' : 'they were'} left out or taken out since${refill ? ' the succession was added' : ''}.${refill ? '' : ` To plant ${gaps.length === 1 ? 'it' : 'them'}, add a bed to the run or widen the days apart.`}`));
     // one row a bed, in the order the succession first takes them
     const lanes = [];
     for (const x of list.sort((a, b) => a.p.run.n - b.p.run.n)) {
