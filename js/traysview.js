@@ -222,7 +222,7 @@
     // "This week" is offered only while today is in the plan's year: the planning date does not leave that year
     const now = T.monday(E.d2s(App.state.date)), today = T.monday(App.today()), here = now === today || d(today).getFullYear() !== App.planYear(), step = n => () => App.setDate(E.addDays(d(now), n));
     return h('span.tr-stepper.nu-step', { id: 'nuWeekStep', role: 'group', 'aria-label': 'The week in hand', dataset: { hook: 'nursery-week-step' } },
-      here ? null : h('button.link', { type: 'button', dataset: { hook: 'nursery-week-today' }, onclick: () => App.setDate(d(today)) }, 'This week'),
+      here ? null : h('button.btn.small', { type: 'button', dataset: { hook: 'nursery-week-today' }, onclick: () => App.setDate(d(today)) }, 'This week'),
       h('button.icon-btn', { type: 'button', 'aria-label': 'Back one week', onclick: step(-7) }, '‹'), h('b', `Week of ${day(d(now))}`), h('button.icon-btn', { type: 'button', 'aria-label': 'Forward one week', onclick: step(7) }, '›'));
   }
 
