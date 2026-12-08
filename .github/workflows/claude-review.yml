@@ -16,7 +16,6 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
-  id-token: write
 jobs:
   gate:
     # Only events that ask for a reading; every other comment ends here, before any group or key is touched.
@@ -49,10 +48,18 @@ jobs:
       group: claude-review-${{ needs.gate.outputs.sha }}
       cancel-in-progress: false
     steps:
+      # The reviewer's script and rules run from main; the pull request's head is only read, from head/ (#224).
+      # A pull request cannot change the code that runs with the key, nor the rules it is judged by.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.gate.outputs.sha }}   # the pull request's head, also when asked by comment
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
+      - name: Put the pull request's head in head/
+        env:
+          SHA: ${{ needs.gate.outputs.sha }}
+        run: |
+          git fetch -q --depth 1 origin "$SHA"
+          git worktree add -q --detach head "$SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -63,5 +70,6 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number || github.event.issue.number }}
           SHA: ${{ needs.gate.outputs.sha }}
+          HEAD_DIR: head
           ASK: ${{ github.event.comment.body }}   # "@claude review opus" asks for Opus on a non-T3 change
         run: node .github/claude/review.mjs
