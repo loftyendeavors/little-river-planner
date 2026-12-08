@@ -893,7 +893,7 @@
         s('line.note-stem', { x1: it.sx.toFixed(1), y1: it.sy.toFixed(1), x2: it.ex.toFixed(1), y2: it.ey.toFixed(1) }),
         s('circle.note-dot', { cx: it.sx.toFixed(1), cy: it.sy.toFixed(1), r: '2' })
       );
-      const btn = h('button.note-pill', { type: 'button', title: it.full, dataset: { bed: it.bedId, planting: it.pid } },
+      const btn = h('button.note-pill', { type: 'button', title: it.full && it.full !== it.text ? it.full : null, dataset: { bed: it.bedId, planting: it.pid } },
         h('i', { style: { background: it.color } }),
         h('span', it.text));
       btn.style.left = `${Math.round(it.box.l)}px`;
