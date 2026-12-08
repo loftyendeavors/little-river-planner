@@ -442,7 +442,7 @@
    */
   function linesBox(eng, p, wrap) {
     const W = root.LRFWaterFeed, r = p && eng.calc(p);
-    if (!W || !r || !eng.isSoilBed(r.b) || eng.isPool(r.b)) return null;
+    if (!W || (root.LRFWaterView && !root.LRFWaterView.on()) || !r || !eng.isSoilBed(r.b) || eng.isPool(r.b)) return null;
     const now = W.linesOf(eng, p, App.state.date), mates = W.lineMates(eng, p).length - 1;
     const seg = h('div.seg.lines-seg', { role: 'group', 'aria-label': 'Lines of drip tape', dataset: { lines: String(now.lines ?? '') } });
     for (let n = 1; n <= 6; n++) seg.append(h('button', { type: 'button', 'aria-pressed': String(now.lines === n), dataset: { lines: String(n) }, onclick: () => {
@@ -537,7 +537,7 @@
           const done = App.recordSowing(p.id, { date: date.value, quantity: used.value });
           if (!done) return;
           const off = done.used.reduce((n, u) => n + u.quantity, 0);
-          toast(`${App.cropLabel(p)} ${act.toLowerCase()} ${dayY(E.s2d(date.value))} · ${off ? `${qty(off, done.stockUnit)} off stock` : 'nothing off stock'}${done.untracked ? ` · ${qty(done.untracked, done.stockUnit)} not from a counted lot` : ''}${done.moved ? ` · ${num(done.moved.days)} day${done.moved.days === 1 ? '' : 's'} late, so it goes out as much later` : ''}${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see To settle` : ''}`, { label: 'Undo', run: App.undo });
+          toast(`${App.cropLabel(p)} ${act.toLowerCase()} ${dayY(E.s2d(date.value))} · ${off ? `${qty(off, done.stockUnit)} off stock` : 'nothing off stock'}${done.untracked ? ` · ${qty(done.untracked, done.stockUnit)} not from a counted lot` : ''}${done.moved ? ` · ${num(done.moved.days)} day${done.moved.days === 1 ? '' : 's'} late, so it goes out as much later` : ''}${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see Loose ends` : ''}`, { label: 'Undo', run: App.undo });
         } }, 'Record')),
       note);
   }
@@ -561,7 +561,7 @@
         if (!done) return;
         jobOpen = null;
         const said = closes.after();
-        toast(`${App.cropLabel(p)}: ${w[1].toLowerCase()} ${dayY(E.s2d(input.value))}${said.text ? ` · ${said.text}` : ''}${done.moved.length ? ` · it goes out ${num(done.moved[0].days)} day${done.moved[0].days === 1 ? '' : 's'} later` : ''}${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see To settle` : ''}${done.planOfRecord ? ' · the plan as it stood is kept under Snapshots as the plan of record' : ''}`, said.actions);
+        toast(`${App.cropLabel(p)}: ${w[1].toLowerCase()} ${dayY(E.s2d(input.value))}${said.text ? ` · ${said.text}` : ''}${done.moved.length ? ` · it goes out ${num(done.moved[0].days)} day${done.moved[0].days === 1 ? '' : 's'} later` : ''}${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see Loose ends` : ''}${done.planOfRecord ? ' · the plan as it stood is kept under Snapshots as the plan of record' : ''}`, said.actions);
       };
       const date = open ? h('input', { type: 'date', value: today, max: today, min: E.d2s(E.addDays(st.planned, 1 - root.LRFSeedLib.YEAR_DAYS)), 'aria-label': `${w[1]} on`, dataset: { job: 'date' }, onkeydown: e => { if (e.key === 'Enter') save(e.target); else if (e.key === 'Escape') { e.stopPropagation(); jobOpen = null; render(); } } }) : null;
       return h('li' + (st.done ? '.done' : st.passed ? '.passed' : ''), { dataset: { job: st.kind, state: st.done ? 'done' : st.passed ? 'passed' : 'open' } },
@@ -596,7 +596,7 @@
         h('p.fail-said', h('b', `Failed ${UI.dayLong(E.s2d(p.failed.on)).replace(/, \d{4}$/, '')}`), ' · its bed is free from that day, nothing after it is picked, and its work is off Tasks.'),
         h('button.btn.small', { type: 'button', dataset: { hook: 'panel-failed-back' }, onclick: () => {
           const done = App.markFailed(p.id, null);
-          if (done) toast(`${App.cropLabel(p)} is no longer marked failed${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see To settle` : ''}`, { label: 'Undo', run: App.undo });
+          if (done) toast(`${App.cropLabel(p)} is no longer marked failed${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see Loose ends` : ''}`, { label: 'Undo', run: App.undo });
         } }, 'Take the mark off'));
     }
     const range = App.failedRange(p);

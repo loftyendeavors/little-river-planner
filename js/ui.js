@@ -84,12 +84,12 @@
     t.setUTCDate(t.getUTCDate() + 4 - dow);
     return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
   }
-  /** Readable ink for text on a crop colour. */
+  /** Readable ink for text on a crop colour (WCAG 2.1 crossover between #14231c and #ffffff is L ≈ 0.21). */
   function inkOn(hex) {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
     if (!m) return '#14231c';
-    const [r, g, b] = [1, 2, 3].map(i => parseInt(m[i], 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#14231c' : '#ffffff';
+    const [r, g, b] = [1, 2, 3].map(i => parseInt(m[i], 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.21 ? '#14231c' : '#ffffff';
   }
 
   // ── toast with an optional action (Undo) ──
@@ -99,15 +99,29 @@
   /** `action` is one { label, run } or a list of them: Undo first, then what the answer offers to do next (L3: his own days typed
    *  for a crop offer its varieties and its plantings; a later step that closes a sowing offers to take its seed off stock). The card
    *  takes the whole answer, every button with it. */
+  // A message showing when a window opens stays above it: a modal window enters the top layer after the message, so the message is
+  // put back on top (DESIGN.md, rule 3: one answer, not hidden under a window). Read by the API reviewer of #226.
+  if (root.HTMLDialogElement && !root.HTMLDialogElement.prototype.showModal.__lrfToast) {
+    const open = root.HTMLDialogElement.prototype.showModal;
+    const restack = function () {
+      open.call(this);
+      const t = document.getElementById('toast');
+      try { if (t && t.classList.contains('show') && t.matches(':popover-open')) { t.hidePopover(); t.showPopover(); } } catch (_) { /* no popover: the message keeps its z-index */ }
+    };
+    restack.__lrfToast = true;
+    root.HTMLDialogElement.prototype.showModal = restack;
+  }
   function toast(message, action) {
     const actions = [].concat(action || []).filter(Boolean);
     if (answerTo && answerTo(message, actions)) return;
     const host = document.getElementById('toast');
+    if ('showPopover' in host && !host.hasAttribute('popover')) host.setAttribute('popover', 'manual');
     clear(host).append(h('span', message));
-    for (const a of actions) host.append(h('button.toast-action', { type: 'button', dataset: { hook: 'toast-action' }, onclick: () => { host.classList.remove('show'); a.run(); } }, a.label));
+    for (const a of actions) host.append(h('button.toast-action', { type: 'button', dataset: { hook: 'toast-action' }, onclick: () => { host.classList.remove('show'); try { if (host.matches(':popover-open')) host.hidePopover(); } catch (_) {} a.run(); } }, a.label));
+    try { if ('showPopover' in host && !host.matches(':popover-open')) host.showPopover(); } catch (_) {}
     host.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => host.classList.remove('show'), toastFor(actions.length));
+    toastTimer = setTimeout(() => { host.classList.remove('show'); try { if ('hidePopover' in host && host.matches(':popover-open')) host.hidePopover(); } catch (_) {} }, toastFor(actions.length));
   }
   /** How long an answer stands, by how many buttons it carries: the toast's, and the card's for one with more than one button. */
   const toastFor = n => (n > 1 ? 14000 : n ? 9000 : 4200);
@@ -157,7 +171,8 @@
       const rows = [...extra, ...groups, ...said].filter(([name], i, all) => name && all.findIndex(x => x[0] === name) === i).slice(0, 14);
       box = h('div.hint' + (opts.cols ? '.cols' : ''), { role: 'note', id: opts.id ? opts.id + 'Card' : null, dataset: opts.card || {} }, text ? (text.nodeType ? text : h('p', text)) : null, rows.length ? h('dl', rows.map(([name, what]) => [h('dt', name), h('dd', what)])) : null);
       box.addEventListener('click', e => { if (e.target.closest('button')) close(); });
-      document.body.append(box);
+      const mount = btn.closest('dialog[open]') || document.body;
+      mount.append(box);
       const r = btn.getBoundingClientRect(), w = box.offsetWidth;
       box.style.left = Math.round(Math.max(12, Math.min(r.left, root.innerWidth - w - 12))) + 'px';
       box.style.top = Math.round(r.bottom + 6) + 'px';
