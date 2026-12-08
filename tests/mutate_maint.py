@@ -27,7 +27,8 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 FAULTS = [
  ('a change is saved over a stored plan that would not open', 'js/store.js', "      if (held) { status('held'); return; }\n      if (backend === 'memory') { status('unsaved'); return; }\n      status('pending');", "      if (backend === 'memory') { status('unsaved'); return; }\n      status('pending');"),
- ('something stored that is not a plan is opened as one', 'js/app.js', "if (saved && !(typeof saved === 'object' && Array.isArray(saved.plantings) && Array.isArray(saved.beds) && Array.isArray(saved.gardens)))", "if (saved && !(typeof saved === 'object'))"),
+ ('something stored that is not a plan is opened as one (the plan guard skipped at start-up)', 'js/app.js', "      if (held.length) { loadError = new Error(", "      if (false) { loadError = new Error("),
+ ('the plan guard at start-up holds only a plan with a list missing', 'js/app.js', "held = found.filter(x => x.level === 'hold');", "held = found.filter(x => x.level === 'hold' && x.what.startsWith('has no'));"),
  ('saving is not held when the stored plan cannot be opened', 'js/app.js', "      store.hold();\n      state.unreadable =", "      state.unreadable ="),
  ('an empty browser does not say it holds no plan', 'js/main.js', "$('firstRun').hidden = !show; $('firstRun').classList.toggle", "$('firstRun').hidden = true; $('firstRun').classList.toggle"),
  ('the strip does not go when a plan is opened', 'js/main.js', "show = App.state.ready && (App.isSample() || !!bad);", "show = App.state.ready;"),
