@@ -53,6 +53,8 @@ const HELD = [
   ['a variety’s id twice', (() => { const p = clone(FARM); p.varieties.push(clone(p.varieties[0])); return p; })(), 'varieties', 'has varieties that are not records with ids, each id once'],
   ['a seed lot’s id twice', (() => { const p = clone(FARM); p.seedInventory = { lots: [{ id: 'l1', quantity: 1 }, { id: 'l1', quantity: 2 }], adjustments: [] }; return p; })(), 'seedInventory.lots', 'has seed lots that are not records with ids, each id once'],
   ['a change to a seed lot with no id', (() => { const p = clone(FARM); p.seedInventory = { lots: [], adjustments: [{ lotId: 'l1' }] }; return p; })(), 'seedInventory.adjustments', 'has changes to seed lots that are not records with ids, each id once'],
+  // an older seed log (#218, finding 2): changes to a lot written before each had an id, beside one that has one. Held at start-up, as the join refuses it.
+  ['an older seed log (a change to a seed lot with no id, beside one with an id)', (() => { const p = clone(FARM); p.seedInventory = { lots: [{ id: 'l1', quantity: 90 }], adjustments: [{ lotId: 'l1', at: '2025-03-01', kind: 'use', before: { quantity: 100 }, after: { quantity: 95 } }, { id: 'seed_adjustment_a1', lotId: 'l1', at: '2026-03-01', kind: 'use', before: { quantity: 95 }, after: { quantity: 90 } }] }; return p; })(), 'seedInventory.adjustments', 'has changes to seed lots that are not records with ids, each id once'],
 ];
 for (const [name, plan, where, what] of HELD) {
   tryCase(`${name} is held, in the words the planner said before`, () => { const got = holdsOf(plan); return [got.length >= 1 && got[0].where === where && got[0].what === what && Shape.why(plan) === what, got]; });

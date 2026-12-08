@@ -95,6 +95,7 @@ NODE = [
   ('client: the plan is kept before the stamp it is kept under is noted', 'js/sync.js', "      keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });\n", "      await keepPlan(done.plan.etag, p.text, p.key); keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });\n", 'client'),
 ]
 PAGE = [
+  ('app: a stored plan held at start-up is not held from sync', 'js/app.js', "mode: () => (state.unreadable || elsewhere() ? 'held'", "mode: () => (elsewhere() ? 'held'"),
   ('app: a change is not handed to sync', 'js/app.js', "    folderSoon();\n    if (sync) sync.touch();\n    emit('plan');\n  }", "    folderSoon();\n    emit('plan');\n  }"),
   ('app: the indicator says nothing of the cloud', 'js/app.js', "else if (c.status === 'in-step' && info.state === 'saved' && c.savedAt) { text = filed ?", "else if (false) { text = filed ?"),
   ('app: the plan\'s fingerprint counts its bookkeeping', 'js/app.js', "    const text = JSON.stringify({ ...plan, lrfNext: keep });", "    const text = JSON.stringify(plan);"),
