@@ -209,11 +209,21 @@
         h('td.tr-fig', w.ready ? num(w.ready) : '—'), h('td.tr-fig', w.revenue ? money(w.revenue) : '—'),
         h('td.tr-fig', row && row.livePeak ? num(row.livePeak) : '—')));
     }
-    const step = n => () => App.setDate(E.addDays(d(now), n));
     return h('section.tr-weeks', h('div.tr-weeks-head', h('h3', 'Week by week'),
-      h('button.link.tr-tosow', { type: 'button', id: 'trToTasks', dataset: { hook: 'nursery-to-tasks' }, onclick: () => { if (root.LRFSowView && root.LRFSowView.open) root.LRFSowView.open('nursery'); else App.setView('sow'); } }, 'Record what was sown, in Tasks'), h('span.grow'),
-      h('span.tr-stepper', h('button.icon-btn', { type: 'button', 'aria-label': 'Back one week', onclick: step(-7) }, '‹'), h('b', `Week of ${day(d(now))}`), h('button.icon-btn', { type: 'button', 'aria-label': 'Forward one week', onclick: step(7) }, '›'))),
+      h('button.link.tr-tosow', { type: 'button', id: 'trToTasks', dataset: { hook: 'nursery-to-tasks' }, onclick: () => { if (root.LRFSowView && root.LRFSowView.open) root.LRFSowView.open('nursery'); else App.setView('sow'); } }, 'Record what was sown, in Tasks')),
       body.children.length ? h('div.tr-scroll', h('table.as.tr-week', h('thead', h('tr', h('th', 'Week of'), h('th', 'Sow'), h('th', { title: 'Sown on the Monday unless a day is shown' }, 'What to sow'), h('th', 'Ready'), h('th', 'Expected'), h('th', { title: 'Most live trays standing on the benches on any day of the week' }, 'On the benches'))), body)) : h('p.tr-note', 'No trays are planned this season.'));
+  }
+
+  /**
+   * The week in hand, at the right of the page's line of figures: the one place the Nursery changes it, the same on Bench room
+   * and on Live trays. It moves the planning date a week at a time, as the date bar does; "This week" comes back to today's.
+   */
+  function weekStep() {
+    // "This week" is offered only while today is in the plan's year: the planning date does not leave that year
+    const now = T.monday(E.d2s(App.state.date)), today = T.monday(App.today()), here = now === today || d(today).getFullYear() !== App.planYear(), step = n => () => App.setDate(E.addDays(d(now), n));
+    return h('span.tr-stepper.nu-step', { id: 'nuWeekStep', role: 'group', 'aria-label': 'The week in hand', dataset: { hook: 'nursery-week-step' } },
+      here ? null : h('button.link', { type: 'button', dataset: { hook: 'nursery-week-today' }, onclick: () => App.setDate(d(today)) }, 'This week'),
+      h('button.icon-btn', { type: 'button', 'aria-label': 'Back one week', onclick: step(-7) }, '‹'), h('b', `Week of ${day(d(now))}`), h('button.icon-btn', { type: 'button', 'aria-label': 'Forward one week', onclick: step(7) }, '›'));
   }
 
   // ── the tabs ──
@@ -228,7 +238,8 @@
       stat(`On the benches${here0 ? ' ' : ', '}${name}`, heat && heat.used > 1e-9 ? (heat.cap ? `${num(heat.used, 0)} of ${num(heat.cap)}` : `${num(heat.used, 0)} spaces`) : 'Nothing', [bench.shown.length > 1 && heat && heat.used > 1e-9 ? 'under heat' : '', ...others].filter(Boolean).join(' · ') || (heat && heat.used > 1e-9 ? `fullest on ${dayName(heat.date)}` : 'stands under heat'), heat && heat.cap && heat.over > 0.05 ? 'over' : ''),
       stat('Hardening off, most at once', !days ? 'Not planned' : hd && hd.most > 1e-9 ? `${num(hd.most, 0)} spaces` : 'Nothing', !days ? 'seedlings stay under cover until planted' : hd && hd.most > 1e-9 ? `${day(hd.on)} · ${num(days)} day${days === 1 ? '' : 's'} before planting out` : `${num(days)} day${days === 1 ? '' : 's'} before planting out`),
       h('div.tr-stat.nu-week', { id: 'nuWeek' }, h('span', here0 ? 'This week in the nursery' : `In the nursery, ${name}`), h('strong', todo && todo.nursery ? `${num(todo.nursery)} to do` : 'Nothing'), h('small', parts.join(' · ') || 'to sow, pot up or harden off'),
-        h('button.link', { type: 'button', id: 'nuToTasks', dataset: { hook: 'nursery-week-tasks' }, title: 'The week’s list, with only the nursery’s tasks', onclick: () => { if (root.LRFSowView && root.LRFSowView.open) root.LRFSowView.open('nursery'); } }, 'Open the nursery’s list, in Tasks'))),
+        h('button.link', { type: 'button', id: 'nuToTasks', dataset: { hook: 'nursery-week-tasks' }, title: 'The week’s list, with only the nursery’s tasks', onclick: () => { if (root.LRFSowView && root.LRFSowView.open) root.LRFSowView.open('nursery'); } }, 'Open the nursery’s list, in Tasks')),
+      weekStep()),
     Bench.room()];
   }
   /** Live trays: the season's figures, each demand plan, and under them the same batches week by week. */
@@ -239,7 +250,9 @@
       stat('Trays this season', num(fig.trays), `${num(fig.list.length)} batches · ${num(fig.crops.length)} crop${fig.crops.length === 1 ? '' : 's'}${fig.sown ? ` · ${num(fig.sown)} sown` : ''}`),
       stat('Expected', money(fig.revenue), 'if every tray sells at its price'),
       stat('Seed for the season', fig.seeds ? `${num(fig.seeds)} seeds` : fig.seedG ? weight(fig.seedG) : '—', (fig.seeds && fig.seedG ? `and ${weight(fig.seedG)} by weight · ` : '') + (!fig.crops.length ? '' : fig.unrated === fig.crops.length ? 'no seed figure set yet' : fig.unrated ? `${num(fig.crops.length - fig.unrated)} of ${num(fig.crops.length)} crops counted so far` : 'every crop counted')),
-      stat(`Week of ${day(d(now))}`, `${num(week.sow)} to sow`, `${num(week.ready)} ready · ${money(week.revenue)}`)),
+      stat(`Week of ${day(d(now))}`, `${num(week.sow)} to sow`, `${num(week.ready)} ready · ${money(week.revenue)}`),
+      weekStep()),
+    Bench.strip(),
     orphans ? h('p.tr-callout', `${num(orphans)} tray batches belong to a demand plan whose record is missing. They are shown below but cannot be changed from here. Loading the backup again restores the record.`) : null,
     list.length ? list.map(p => planSection(p, fig)) : emptyState(),
     list.length ? h('p.tr-more', h('button.btn', { type: 'button', onclick: () => { const year = App.planYear(), n = list.length + 1, first = T.draft(year); App.saveTrays('Weekly demand plan added', { ...first, from: T.mondayOnOrAfter(first.from), name: `${year} live trays ${n}`, rows: [{ id: App.uid(), name: 'New crop', days: 21, price: 0, spring: 0, summer: 0, fall: 0 }] }); } }, '+ Another demand plan'),
