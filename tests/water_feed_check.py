@@ -297,7 +297,6 @@ try:
             page.evaluate("LRFApp.select(null); LRFApp.setView('sow')")
             said = page.locator('#tkRange').inner_text()   # since 0.98 the head counts today's own work, and says "nothing to do" when there is none
             got = re.search(r'([\d,]+) to do', said); todo = int(got.group(1).replace(',', '')) if got else 0
-            due = re.search(r'([\d,]+) refills? due', said); todo += int(due.group(1).replace(',', '')) if due else 0   # refills said on their own since the UI batch
             page.evaluate("LRFApp.setView('map')")
             return button, todo
         way_on, todo_on = ways_in()

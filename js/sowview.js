@@ -993,8 +993,7 @@
     const title = k ? (k === now ? 'Today' : k === plus(now, 1) ? 'Tomorrow' : k === plus(now, -1) ? 'Yesterday' : FULL[dated.getDay()]) : a === cur ? 'This week' : a === plus(cur, 7) ? 'Next week' : a === plus(cur, -7) ? 'Last week' : `Week of ${day(d(a))}`;
     const feedDue = isNow && root.LRFWaterView.on() ? root.LRFWaterFeed.values(App.state.plan.lrfNext?.waterFeed?.tanks).filter(t => root.LRFWaterFeed.reminder(App.state.plan.lrfNext.waterFeed, t.id)).length : 0;
     const leads = GROUPS.map(g => leadOf(g[0], now)), ahead = isNow ? leads.reduce((n, l) => n + l.open, 0) : 0, behind = isNow ? leads.reduce((n, l) => n + l.late, 0) : 0, gone = isNow ? leads.reduce((n, l) => n + l.done, 0) : 0;
-    const count = [isNow ? (ahead ? `${num(ahead)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo ? `${num(todo)} planned` : 'nothing planned') : `${num(did)} done`,
-      feedDue ? ` · ${num(feedDue)} ${feedDue === 1 ? 'refill' : 'refills'} due` : null,
+    const count = [isNow ? (ahead + feedDue ? `${num(ahead + feedDue)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo ? `${num(todo)} planned` : 'nothing planned') : `${num(did)} done`,
       behind ? [' · ', h('button.tk-range-late', { type: 'button', dataset: { act: 'jumpall', hook: 'tasks-range-late' }, title: 'Open what is late' }, `${num(behind)} late`)] : null];
     const lists = GROUPS.map(([id, name], gi) => {
       const s = onScreen(id), lead = leads[gi], left = lead ? lead.open : s.open.length, n = lead ? lead.done : s.done.length, ring = isNow && left + n ? RING(10, 26) : null;

@@ -99,6 +99,18 @@
   /** `action` is one { label, run } or a list of them: Undo first, then what the answer offers to do next (L3: his own days typed
    *  for a crop offer its varieties and its plantings; a later step that closes a sowing offers to take its seed off stock). The card
    *  takes the whole answer, every button with it. */
+  // A message showing when a window opens stays above it: a modal window enters the top layer after the message, so the message is
+  // put back on top (DESIGN.md, rule 3: one answer, not hidden under a window). Read by the API reviewer of #226.
+  if (root.HTMLDialogElement && !root.HTMLDialogElement.prototype.showModal.__lrfToast) {
+    const open = root.HTMLDialogElement.prototype.showModal;
+    const restack = function () {
+      open.call(this);
+      const t = document.getElementById('toast');
+      try { if (t && t.classList.contains('show') && t.matches(':popover-open')) { t.hidePopover(); t.showPopover(); } } catch (_) { /* no popover: the message keeps its z-index */ }
+    };
+    restack.__lrfToast = true;
+    root.HTMLDialogElement.prototype.showModal = restack;
+  }
   function toast(message, action) {
     const actions = [].concat(action || []).filter(Boolean);
     if (answerTo && answerTo(message, actions)) return;
