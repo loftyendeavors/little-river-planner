@@ -335,7 +335,10 @@ with sync_playwright() as pw:
         B.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'phone, unread' }, 'A note')", X2)
         B.wait_for_function("(() => { const c = LRFApp.syncInfo(); return !c.busy && (c.status === 'conflict' || c.status === 'error' || (c.status === 'in-step' && LRFApp.contentKey() === JSON.parse(localStorage.getItem('lrf-next:sync') || '{}').key)); })()", timeout=40000)
         unread = B.evaluate("LRFApp.syncInfo()")
-        check('when the records kept beside the plan cannot be read, nothing is joined: the page asks, and says why', unread['status'] == 'conflict' and 'could not be read' in unread['joinNote'] and B.evaluate(P, X1)['note'] == 'beside it once more' and B.evaluate(P, X2)['note'] == 'phone, unread', [unread['status'], unread['joinNote'], unread['error']])
+        # Since #222 a device that cannot read those records sends nothing, so it stops before it learns of the other device's change:
+        # an error that says why, where before it was refused at the join and asked. Either way nothing is joined and nothing sent.
+        said = unread['joinNote'] if unread['status'] == 'conflict' else (unread.get('error') or '')
+        check('when the records kept beside the plan cannot be read, nothing is joined: the page asks, and says why', unread['status'] in ('conflict', 'error') and 'could not be read' in said and B.evaluate(P, X1)['note'] == 'beside it once more' and B.evaluate(P, X2)['note'] == 'phone, unread', [unread['status'], unread['joinNote'], unread['error']])
         def interrupted(at, edit=None):
             """The join is made again with one interruption armed; the page is then held busy and opened again: what the browser kept is read afresh."""
             B.evaluate("([at, id, note]) => { const S = sessionStorage; S.removeItem('check-noread'); S.removeItem('check-hit'); S.removeItem('check-busy'); S.setItem('check-at', at); if (id) { S.setItem('check-edit', id); S.setItem('check-edit-note', note); } }", [at, X2 if edit else None, edit])
