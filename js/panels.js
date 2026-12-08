@@ -56,7 +56,8 @@
       }
       host.append(row);
     }
-    if (!shown) host.append(h('p.empty', q ? `No crop or variety matches “${lib.query}”.` : 'No crops yet.'));
+    if (!shown && !q && lib.scope === 'mine') host.append(h('p.empty', 'No crops in your plan yet. See ', h('button.link', { type: 'button', dataset: { hook: 'lib-to-all' }, onclick: () => setScope('all') }, 'All crops'), ' to add one.'));
+    else if (!shown) host.append(h('p.empty', q ? `No crop or variety matches “${lib.query}”.` : 'No crops yet.'));
     // While a crop is carried, Done at the foot puts it down (L3); Esc still does
     $('libHint').textContent = App.state.armed ? (App.state.view === 'timeline' ? 'Click where it fits, or on any row at a date.' : 'Click a bed to plant it. Shift-click to plant more.') : 'Drag a crop onto a bed. Or click it, then a bed.';
     $('libDone').hidden = !App.state.armed;
