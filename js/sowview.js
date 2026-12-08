@@ -1007,8 +1007,8 @@
     if (dayRing) fillRing(dayRing, 'day', dayShare, 116.24);
     const tasksHelp = phone ? null : UI.help('Nursery and field work for the day or week, ticked as it is done.', null, [
       ['Ticking a task', 'Records when it was done. Ticking a sowing draws seed from your lots; an early or late sowing shifts planting out and harvest dates.'],
-      ['Day vs Week', 'Switch between one day and the full Monday–Sunday sheet, or add non-crop bed chores with + Field task.'],
-      ['Print the week', 'Prints a clipboard-ready checklist (All, Nursery only, or Field only) with task notes, trays to fill, and due tank refills.']
+      ['Day vs Week', 'Switch between one day and the full Monday–Sunday sheet.'],
+      ['Print the week', 'Prints the week’s work as a checklist.']
     ], { label: 'How Tasks work' });
     clear(host);
     add(host,
@@ -1033,8 +1033,8 @@
         return h('button', { type: 'button', role: 'tab', 'aria-selected': String(ui.tab === id), 'aria-label': `${name}${lead ? `, ${left ? `${num(left)} left` : 'done'}${lead.late ? `, ${num(lead.late)} late` : ''}` : ''}`, dataset: { act: 'tab', half: id, hook: 'tasks-tab' } },
           name, h('small', !isNow && !soon ? `${num(s.done.length)} done` : left ? `${num(left)}${isNow ? ' left' : ''}` : isNow ? (lead.done ? (skippedToday(id, now) ? 'nothing left' : 'done') : 'none due') : '0'), lead && lead.late ? h('i.tk-late-dot', { dataset: { hook: 'tasks-tab-late' }, 'aria-hidden': 'true' }) : null);
       })),
-      isNow ? root.LRFWaterView.tasks() : null,
       h('div.tk-lists', { id: 'tkLists' }, lists),
+      isNow ? root.LRFWaterView.tasks() : null,   // after the day's own rows: with Water on for everyone, Today stays on a phone's first screen
       upcoming(now),
       phone ? null : Bench.line());
     swapped = false;
