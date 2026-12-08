@@ -2954,9 +2954,10 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-key i.su-k-turn { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--crop) 70%, transparent) 0 2px, transparent 2px 5px); }
 .su-key i.su-k-new { outline: 1.5px dashed var(--flag); outline-offset: -1.5px; }
 .su-key i.su-k-other { background: color-mix(in srgb, var(--ink) 18%, var(--raised)); }
+.su-pair.su-what { grid-template-columns: minmax(0, 1fr); }   /* the crop and the variety each take a line, so the crop's whole name and the variety's "No variety chosen" both show at any width (#210) */
 @media (max-width: 1360px) { .su-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .su-body { grid-template-columns: 240px minmax(0, 1fr); } }
 /* a phone's width, in the full planner: the cards, the rail and the work one above the other, so that no control of a card is covered */
-@media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-pair { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-pair, .su-pair.su-what { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Assumptions › Starting and nursery (N1): the list and the card of js/startcard.js, on the yield card's parts ── */
 .view-assume .as-mode { width: 480px; }
