@@ -5,5 +5,9 @@
   "added": [],
   "removed": [],
   "page": [],
-  "screens": ["map"]
+  "screens": ["map"],
+  "changes": {
+    "did": "An empty My crops now says where the crops are, with All crops a link that opens the full list.",
+    "steps": ["With no crops in your plan, open My crops in the library: it says No crops in your plan yet, with See All crops to add one.", "Click All crops in that line: the library switches to All crops.", "Under My crops, type a search with no match: it still says No crop or variety matches."]
+  }
 }
