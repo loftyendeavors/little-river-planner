@@ -26,7 +26,9 @@ async function gh(path, init = {}) {
 const say = (body) => gh(`issues/${ISSUE}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26, ...opts });
 
-process.on('unhandledRejection', async (e) => { try { await say(`API builder stopped on an error: ${String(e?.message ?? e).slice(0, 300)}`); } finally { process.exit(1); } });
+const stop = async (e) => { try { await say(`API builder stopped on an error: ${String(e?.message ?? e).slice(0, 300)}`); } finally { process.exit(1); } };
+process.on('unhandledRejection', stop);
+process.on('uncaughtException', stop);
 const issue = await gh(`issues/${ISSUE}`);
 if (!['OWNER', 'MEMBER', 'COLLABORATOR'].includes(issue.author_association)) {
   await say('API builder: only an issue written by the owner or a collaborator is built.'); process.exit(1);
@@ -106,7 +108,7 @@ for (let turn = 0; turn < MAX_TURNS && !result; turn++) {
         signal: AbortSignal.timeout(600_000),
       });
       out = await r.json();
-      if (r.ok || ![429, 500, 502, 503, 529].includes(r.status) || attempt === 3) break;
+      if (r.ok || !(r.status === 429 || r.status >= 500) || attempt === 3) break;
     } catch (e) {
       if (attempt === 3) { await say(`API builder (${model}) lost the connection to the API three times on turn ${turn + 1}: ${e.cause?.message ?? e.message}`); process.exit(1); }
     }
