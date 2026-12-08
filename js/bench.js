@@ -317,9 +317,9 @@
       h('div.bn-head', h('h3', 'The room these give')),
       poolLines(fig), benchesBox(fig), rulesBox(fig), countBox(fig)));
   }
-  /** One line for a view that is about something else: what stands on the benches in the given week (or planning week), and the way to the Nursery. */
-  function line(weekIso) {
-    const fig = figures(), now = weekIso ? T.monday(weekIso) : T.monday(E.d2s(App.state.date)), wk = fig.weeks.find(w => w.week === now);
+  /** One line for a view that is about something else: what stands on the benches in the planning week, and the way to the Nursery. */
+  function line() {
+    const fig = figures(), now = T.monday(E.d2s(App.state.date)), wk = fig.weeks.find(w => w.week === now);
     const parts = fig.shown.map(kind => { const p = wk && wk.pools ? wk.pools[kind] : null; return p && (p.used > 1e-9 || p.cap) ? { kind, used: p.used, cap: p.cap, over: p.cap > 0 && p.over > 0.05 } : null; }).filter(Boolean);
     return h('p.bn-line', { id: 'bnLine', dataset: { state: parts.some(x => x.over) ? 'over' : '' } }, h('b', `On the benches${now === T.monday(App.today()) ? ' ' : ', '}${weekName(now)}`),
       parts.length ? parts.map(x => h('span', { dataset: { pool: x.kind } }, `${N.kindName(x.kind)} ${x.cap ? `${num(x.used, 0)} of ${num(x.cap)}` : `${num(x.used, 0)} tray spaces`}${x.over ? ' ▲' : ''}`)) : h('span', 'nothing'),

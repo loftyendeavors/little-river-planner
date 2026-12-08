@@ -356,21 +356,21 @@
     // the box goes back to grey. Any other number is stored as his, the library's or the farm's value included. Only emptying
     // the box puts a figure of his back to following.
     const eq = (a, b) => Math.abs(a - b) < 1e-6;
-    let edited = false, sent = false, escaped = false;
+    let edited = false, sent = false;
     const follows = n => n != null && fig.mine == null && !farm && uses != null && eq(n, uses);
     const same = n => (n == null && fig.mine == null) || (n != null && fig.mine != null && eq(n, fig.mine) && !correctsDays) || follows(n);
-    const commit = (keepFocus = true) => {
+    const commit = () => {
       if (sent || !edited) return false;
       const x = read();
       if (x.bad) { input.value = shown; clear(line); return false; }
       if (same(x.n)) { if (follows(x.n)) { input.value = shown; edited = false; } clear(line); return false; }
       sent = true;
-      if (keepFocus && !ui.focus) ui.focus = key;
+      if (!ui.focus) ui.focus = key;
       return take(key, `${name}: ${label.toLowerCase()} ${x.n == null ? `back to ${fig.fallback == null ? 'nothing' : num(fig.fallback, 2)}` : num(x.n, 2)}${unit && x.n != null ? ' ' + unit : ''}`, ops(x.n));
     };
-    input.addEventListener('focus', () => { edited = false; escaped = false; });
+    input.addEventListener('focus', () => { edited = false; });
     input.addEventListener('input', () => {
-      edited = true; escaped = false;
+      edited = true;
       ui.said = null;
       const x = read();
       clear(line); delete line.dataset.said; delete line.dataset.would;
@@ -381,20 +381,24 @@
       if (!step) return;
       const said = movesSaid(movesOf(App.state.engine, cropIds, step));
       line.dataset.would = 'true';
-      line.append(said ? `Would move: ${said}` : 'Moves nothing on this plan.', h('span.sn-keys', 'Saves when you leave · Esc to cancel · Undo after'));
+      line.append(said ? `Would move: ${said}` : 'Moves nothing on this plan.', h('span.sn-keys', 'Enter or Tab to use it · Esc to leave it · Undo after'));
     });
     input.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { e.preventDefault(); escaped = true; edited = false; input.value = shown; clear(line); input.blur(); }
-      else if (e.key === 'Enter') { e.preventDefault(); ui.focus = key; commit(true); }
+      if (e.key === 'Escape') { e.preventDefault(); input.value = shown; clear(line); input.blur(); }
+      else if (e.key === 'Enter') { e.preventDefault(); ui.focus = key; commit(); }
       // Tab takes it and the pointer goes to the next box: the browser's own Tab is held, or it would go on past that box
-      else if (e.key === 'Tab' && !e.shiftKey) { const x = read(); if (edited && !x.bad && !same(x.n)) { e.preventDefault(); ui.focus = { after: key }; commit(true); } else if (edited) { input.value = shown; clear(line); } }
+      else if (e.key === 'Tab' && !e.shiftKey) { const x = read(); if (edited && !x.bad && !same(x.n)) { e.preventDefault(); ui.focus = { after: key }; commit(); } else if (edited) { input.value = shown; clear(line); } }
     });
+    // only Enter or Tab takes a figure: leaving the box any other way (a click elsewhere) leaves it as Esc does. The line keeps its
+    // room until the press is over, so that what was pressed does not move away under the pointer and the click lands.
     input.addEventListener('blur', () => {
-      if (sent || !edited || escaped) return;
-      const x = read();
-      if (!x.bad && !same(x.n)) { commit(false); return; }
+      if (sent || !edited) return;
       input.value = shown; edited = false; delete line.dataset.would;
-      clear(line);
+      line.style.visibility = 'hidden';
+      let gone = false;
+      const go = () => { if (gone) return; gone = true; clear(line); line.style.visibility = ''; };
+      document.addEventListener('pointerup', () => setTimeout(go, 0), { once: true, capture: true });
+      setTimeout(() => { if (!document.querySelector(':active')) go(); }, 400);
     });
     return h('div.sn-f', { dataset: { field: key, hook: 'start-field' } },
       h('span.sn-lab', { dataset: { hook: 'start-label' } }, label, help ? UI.help(help, null, null, { label: `What ${label.toLowerCase()} means` }) : null),

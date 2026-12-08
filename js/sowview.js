@@ -1037,7 +1037,7 @@
       isNow ? root.LRFWaterView.tasks() : null,
       h('div.tk-lists', { id: 'tkLists' }, lists),
       upcoming(now),
-      phone ? null : Bench.line(ui.week));
+      phone ? null : Bench.line());
     swapped = false;
     host.parentElement.scrollTop = keep;
     if (ui.pop && !$('tkPop').hidden) placePop();

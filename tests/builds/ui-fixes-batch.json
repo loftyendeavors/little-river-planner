@@ -1,15 +1,13 @@
 {
- "build": "A batch of fixes to how the screens behave and read, with no planning figure changed: messages and windows no longer hide under one another, the Timeline's cursor and the Tasks bench week agree, keyboard and touch focus are kept, text and borders meet WCAG 2.1 contrast, the Water page stands in the page frame of DESIGN.md (title, help behind ?, line of figures) and is shown to everyone by default, and forms, hints and help read the same way on every page.",
+ "build": "A batch of fixes to how the screens behave and read, with no planning figure changed: messages and windows no longer hide under one another, the Timeline's cursor stays under its row names, keyboard and touch focus are kept, text and borders meet WCAG 2.1 contrast, the Water page stands in the page frame of DESIGN.md (title, help behind ?, line of figures) and is shown to everyone by default, and forms, hints and help read the same way on every page.",
  "words": [],
  "code": [
   "app.js",
-  "bench.js",
   "harvestview.js",
   "main.js",
   "openings.js",
   "panels.js",
   "sowview.js",
-  "startcard.js",
   "swap.js",
   "timeline.js",
   "ui.js",
