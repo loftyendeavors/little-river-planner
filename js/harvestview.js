@@ -641,7 +641,7 @@
   /** The table's own scroll ends at the window's foot, so its last rows and the revenue line under them are never cut off below
    *  the page: its height is what is left under its top with the page at rest (scrolled back to 0), not a guess at the head above it. */
   function fitHeight(scroller) {
-    if (!scroller) return;
+    if (!scroller || !scroller.offsetParent) return;   // a hidden page has no box to measure: it is fitted when next drawn or shown
     const view = scroller.closest('.view-harvest') || document.documentElement, bottom = Math.min(innerHeight, view.getBoundingClientRect().bottom);
     scroller.style.maxHeight = Math.max(240, Math.floor(bottom - (scroller.getBoundingClientRect().top + view.scrollTop) - 24)) + 'px';
   }
@@ -651,7 +651,7 @@
     // the column marked as now, the week named above it, or the columns' ends (dayKey). While another page shows, a change is
     // only noted (dirty), as the Timeline does.
     App.on('plan', render);
-    App.on('view', () => { if (App.state.view === 'harvest' && (dirty || drawnFor !== dayKey())) render(); });
+    App.on('view', () => { if (App.state.view !== 'harvest') return; if (dirty || drawnFor !== dayKey()) render(); else fitHeight($('hvScroll')); });
     App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else if (dirty || drawnFor !== dayKey()) render(); });
     // the whole season is fitted to the window as it is: a window made wider or narrower fits it again
     let soon = 0;
