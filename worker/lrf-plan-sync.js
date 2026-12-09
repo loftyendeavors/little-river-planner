@@ -284,15 +284,33 @@ async function hwRead(bucket) {
   let state = null;
   try { state = obj ? JSON.parse(await obj.text()) : null; } catch (_) { state = null; }
   const ok = state && Array.isArray(state.calls) && Array.isArray(state.controllers) && state.status && typeof state.status === 'object' && state.open && typeof state.open === 'object';
-  return { ...hwFresh(), ...(ok ? state : {}) };
+  return { state: { ...hwFresh(), ...(ok ? state : {}) }, etag: obj ? obj.etag : null };
 }
-const hwWrite = (bucket, state) => bucket.put(HW.state, JSON.stringify(state), { httpMetadata: { contentType: 'application/json' } });
-/** One call to Hydrawise, counted. The key goes in the address Hydrawise is asked at and nowhere else: no answer, error or log here carries it. */
-async function hwCall(env, state, now, page, params, command) {
+/**
+ * Change what is kept, on what is kept now. The minute's read, a device's read and a command can all be in hand at once, and
+ * each asks Hydrawise (seconds) between reading the record and writing it: so the record is never written back whole. A change
+ * is a function of the record as it stands; it is written only if nobody wrote in between, and worked again on the newer
+ * record if somebody did (as `claim` does). change returns false to write nothing; whatever else it returns is handed back.
+ */
+async function hwChange(bucket, change) {
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await hwRead(bucket);
+    const out = await change(state);
+    if (out === false) return { state, out };
+    if (await putIf(bucket, HW.state, JSON.stringify(state), etag, { httpMetadata: { contentType: 'application/json' } })) return { state, out };
+  }
+  throw hwProblem(503, 'The controllers’ record is busy. Try again shortly.');
+}
+/** Take room for calls to Hydrawise before they are made, so that two requests at once cannot both take the last of it. */
+function hwRoom(state, now, n, command) {
   state.calls = state.calls.filter(t => now - t < HW.window); state.commands = (state.commands || []).filter(t => now - t < HW.commandWindow);
   if (now < state.wait) throw hwProblem(429, 'Hydrawise asked for a pause. Try again in a minute.');
-  if (command ? state.commands.length >= HW.commands || state.calls.length >= 29 : state.calls.length >= HW.reads) throw hwProblem(429, command ? 'Three commands in thirty seconds is all Hydrawise takes. Try again shortly.' : 'Hydrawise has been asked as often as it allows. Try again in a few minutes.');
-  state.calls.push(now); if (command) state.commands.push(now);
+  if (command ? state.commands.length >= HW.commands || state.calls.length >= 29 : state.calls.length + n > HW.reads) throw hwProblem(429, command ? 'Three commands in thirty seconds is all Hydrawise takes. Try again shortly.' : 'Hydrawise has been asked as often as it allows. Try again in a few minutes.');
+  for (let i = 0; i < n; i++) state.calls.push(now);
+  if (command) state.commands.push(now);
+}
+/** One call to Hydrawise, its room already taken (hwRoom). The key goes in the address Hydrawise is asked at and nowhere else: no answer, error or log here carries it. */
+async function hwCall(env, page, params) {
   const address = new URL(page, HW.api);
   address.search = new URLSearchParams({ ...params, api_key: env.HYDRAWISE_KEY }).toString();
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), HW.timeout);
@@ -300,7 +318,7 @@ async function hwCall(env, state, now, page, params, command) {
   try { response = await fetch(address.href, { redirect: 'error', signal: stop.signal }); text = await response.text(); }
   catch (_) { throw hwProblem(502, 'Hydrawise could not be reached.'); }
   finally { clearTimeout(timer); }
-  if (response.status === 429) { state.wait = now + 60; throw hwProblem(429, 'Hydrawise asked for a pause. Try again in a minute.'); }
+  if (response.status === 429) throw Object.assign(hwProblem(429, 'Hydrawise asked for a pause. Try again in a minute.'), { pause: true });
   let data = null;
   try { data = JSON.parse(text); } catch (_) { data = null; }
   if (!data || typeof data !== 'object') throw hwProblem(502, /key not valid/i.test(text) ? 'Hydrawise did not accept the key set on this service (HYDRAWISE_KEY).' : 'Hydrawise did not answer as expected.');
@@ -317,13 +335,15 @@ function hwZones(data, now) {
       next: !on && Number.isFinite(time) && time >= 0 && time < HW.never ? now + time : null, run: on ? 0 : hwWhole(r.run) };
   }).filter(z => z.id && z.relay).sort((a, b) => a.relay - b.relay);
 }
-/** Open and close the runs a read shows. A run seen starting on its schedule is given the start its length says; any other starts when it was first seen. */
+/** Open and close the runs a read shows. A run whose schedule had been read is given the start its length says; any other (started at the
+ *  controller or in the Hydrawise app) is counted from when it was first seen, so up to the time between two reads of its water is not counted. */
 function hwTrack(state, controller, zones, now, done) {
   const before = new Map(((state.status[controller.id] || {}).zones || []).map(z => [z.id, z]));
   for (const z of zones) {
     const key = controller.id + ':' + z.id, open = state.open[key], was = before.get(z.id);
     if (z.running && !open) {
-      const due = was && !was.running && was.run > 0 && was.next && Math.abs(was.next - now) <= 180 && z.left <= was.run;
+      // its schedule was read before it began: its start is what its length and the time left say, even where reads were missed in between
+      const due = was && !was.running && was.run > 0 && was.next && was.next - now <= 180 && now - was.next <= was.run + 180 && z.left > 0 && z.left <= was.run;
       state.open[key] = { c: controller.id, cn: controller.name, zone: z.id, relay: z.relay, zn: z.name, start: due ? now - (was.run - z.left) : now, seen: now, left: z.left, by: due ? 'schedule' : 'controller', planned: due ? was.run : 0, confirmed: true };
     } else if (z.running && open) { open.seen = now; open.left = z.left; open.confirmed = true; }
     else if (!z.running && open) {
@@ -335,38 +355,71 @@ function hwTrack(state, controller, zones, now, done) {
 }
 const hwClose = (open, end) => ({ id: `${open.c}:${open.zone}:${open.start}`, c: open.c, cn: open.cn, relay: open.relay, zn: open.zn, start: new Date(open.start * 1000).toISOString(),
   seconds: Math.max(1, Math.round(end - open.start)), planned: open.planned || 0, by: open.by, confirmed: !!open.confirmed });
+/** Add runs to their months' files. A run is known by its id, so adding it twice adds it once; a month is written only if nobody wrote it in between. */
 async function hwKeep(bucket, done) {
   const months = new Map();
   for (const run of done) { const m = run.start.slice(0, 7); months.set(m, [...(months.get(m) || []), run]); }
   for (const [month, runs] of months) {
-    const obj = await bucket.get(HW.log + month);
-    let kept = [];
-    try { kept = obj ? JSON.parse(await obj.text()).runs : []; } catch (_) { kept = []; }
-    const known = new Set(kept.map(r => r.id));
-    kept.push(...runs.filter(r => !known.has(r.id)));
-    await bucket.put(HW.log + month, JSON.stringify({ runs: kept.slice(-HW.perMonth) }), { httpMetadata: { contentType: 'application/json' } });
+    let put = null;
+    for (let turn = 0; turn < 8 && !put; turn++) {
+      const obj = await bucket.get(HW.log + month);
+      let kept = [];
+      try { kept = obj ? JSON.parse(await obj.text()).runs : []; } catch (_) { kept = []; }
+      if (!Array.isArray(kept)) kept = [];
+      const known = new Set(kept.map(r => r.id)), fresh = runs.filter(r => !known.has(r.id));
+      if (!fresh.length) { put = true; break; }
+      put = await putIf(bucket, HW.log + month, JSON.stringify({ runs: [...kept, ...fresh].slice(-HW.perMonth) }), obj ? obj.etag : null, { httpMetadata: { contentType: 'application/json' } });
+    }
+    if (!put) throw hwProblem(503, 'The controllers’ record is busy. Try again shortly.');
   }
 }
 /** Read what is due to be read: the list of controllers a few times a day, each controller's stations no more than once a minute. */
 async function hwRefresh(env, now) {
-  const state = await hwRead(env.PLAN), done = [];
-  let note = '';
-  try {
-    if (!state.controllers.length || now - state.listAt > HW.listFresh) {
-      const got = await hwCall(env, state, now, 'customerdetails.php', { type: 'controllers' });
-      state.controllers = (Array.isArray(got.controllers) ? got.controllers : []).map(c => ({ id: hwWhole(c.controller_id), name: hwText(c.name) })).filter(c => c.id).slice(0, 8);
-      state.listAt = now;
-      for (const id of Object.keys(state.status)) if (!state.controllers.some(c => String(c.id) === id)) delete state.status[id];
+  const bucket = env.PLAN;
+  let note = '', pause = false, list = null;
+  const read = [];
+  // what is due, with its room taken and marked as asked, so that a second request in the same moment asks for none of it
+  const take = wanted => hwChange(bucket, state => {
+    if (now < state.wait) { note = 'Hydrawise asked for a pause. Try again in a minute.'; return false; }
+    const due = { list: !wanted && (!state.controllers.length || now - state.listAt > HW.listFresh) && now - (state.listAsked || 0) >= 20,
+      controllers: (wanted || state.controllers).filter(c => now - Math.max((state.status[c.id] || {}).at || 0, (state.asked || {})[c.id] || 0) >= HW.fresh) };
+    const n = (due.list ? 1 : 0) + due.controllers.length;
+    if (!n) return false;
+    try { hwRoom(state, now, n); } catch (error) { note = error.message; return false; }
+    if (due.list) state.listAsked = now;
+    state.asked = { ...(state.asked || {}) }; for (const c of due.controllers) state.asked[c.id] = now;
+    return due;
+  });
+  const ask = async due => {
+    if (!due) return;
+    if (due.list) {
+      const got = await hwCall(env, 'customerdetails.php', { type: 'controllers' });
+      list = (Array.isArray(got.controllers) ? got.controllers : []).map(c => ({ id: hwWhole(c.controller_id), name: hwText(c.name) })).filter(c => c.id).slice(0, 8);
     }
-    for (const controller of state.controllers) {
-      if (now - ((state.status[controller.id] || {}).at || 0) < HW.fresh) continue;
-      const zones = hwZones(await hwCall(env, state, now, 'statusschedule.php', { controller_id: controller.id }), now);
+    for (const controller of due.controllers) read.push({ controller, zones: hwZones(await hwCall(env, 'statusschedule.php', { controller_id: controller.id }), now) });
+  };
+  try {
+    const first = (await take()).out;
+    await ask(first);
+    // controllers first heard of in this read are read in it too
+    if (list) { const known = new Set(((first && first.controllers) || []).map(c => c.id)), fresh = list.filter(c => !known.has(c.id)); if (fresh.length) await ask((await take(fresh)).out); }
+  } catch (error) { if (!error.hw) throw error; note = error.message; pause = !!error.pause; }
+  const { state } = await hwChange(bucket, async state => {
+    if (!list && !read.length && !pause) return false;
+    const done = [];
+    if (pause) state.wait = now + 60;
+    if (list) {
+      state.controllers = list; state.listAt = now;
+      for (const id of Object.keys(state.status)) if (!list.some(c => String(c.id) === id)) delete state.status[id];
+    }
+    for (const { controller, zones } of read) {
+      if (!state.controllers.some(c => c.id === controller.id) || ((state.status[controller.id] || {}).at || 0) > now) continue;
       hwTrack(state, controller, zones, now, done);
       state.status[controller.id] = { at: now, zones };
     }
-  } catch (error) { if (!error.hw) throw error; note = error.message; }
-  if (done.length) await hwKeep(env.PLAN, done);
-  await hwWrite(env.PLAN, state);
+    if (done.length) await hwKeep(bucket, done);   // before the record: a run closed is in its month before the record forgets it was open
+    return true;
+  });
   return { state, note };
 }
 const hwView = (state, note, now) => ({ configured: true, now, note, controllers: state.controllers.map(c => ({ id: c.id, name: c.name, at: (state.status[c.id] || {}).at || 0, zones: (state.status[c.id] || {}).zones || [] })),
@@ -376,8 +429,8 @@ async function hwCommand(request, env, origin, now) {
   try { ask = await request.json(); } catch (_) { ask = null; }
   const action = ask && typeof ask.action === 'string' ? ask.action : '', scope = HW_ACTIONS[action];
   if (!scope) return json(400, { error: 'Say what to do: run, stop, stopall, suspend, resume, suspendall or resumeall.' }, origin);
-  const state = await hwRead(env.PLAN), controller = state.controllers.find(c => c.id === hwWhole(ask.controller));
-  const zone = controller && ((state.status[controller.id] || {}).zones || []).find(z => z.id === hwWhole(ask.zone));
+  const { state: seen } = await hwRead(env.PLAN), controller = seen.controllers.find(c => c.id === hwWhole(ask.controller));
+  const zone = controller && ((seen.status[controller.id] || {}).zones || []).find(z => z.id === hwWhole(ask.zone));
   // a command names a controller and a station this service has itself read from the account: nothing else is passed on
   if (!controller || (scope === 'zone' && !zone)) return json(404, { error: 'That controller or station is not one this service has read. Refresh and try again.' }, origin);
   const seconds = hwWhole(ask.seconds), until = hwWhole(ask.until), params = { action, controller_id: controller.id };
@@ -385,23 +438,30 @@ async function hwCommand(request, env, origin, now) {
   if (action === 'run') { if (seconds < HW.shortest || seconds > HW.longest) return json(400, { error: 'A run is from 1 minute to 4 hours.' }, origin); Object.assign(params, { period_id: 999, custom: seconds }); }
   if (action === 'suspend' || action === 'suspendall') { if (until <= now || until > now + 366 * 86400) return json(400, { error: 'Suspend until a day within the next year.' }, origin); Object.assign(params, { period_id: 999, custom: until }); }
   if (action === 'resume' || action === 'resumeall') { params.action = action === 'resume' ? 'suspend' : 'suspendall'; params.period_id = 0; }
-  let answer, done = [];
-  try { answer = await hwCall(env, state, now, 'setzone.php', params, true); }
-  catch (error) { if (!error.hw) throw error; await hwWrite(env.PLAN, state); return json(error.hw, { error: error.message }, origin); }
-  const refused = answer.message_type === 'error';
-  if (!refused) {
-    // the planner's own runs are kept as it starts and stops them, so they are known with no schedule read in between
-    const closeAll = keys => { for (const key of keys) if (state.open[key]) { done.push(hwClose(state.open[key], Math.min(now, state.open[key].by === 'planner' ? state.open[key].start + state.open[key].planned : now))); delete state.open[key]; } };
-    if (action === 'run') {
-      closeAll([controller.id + ':' + zone.id]);
-      state.open[controller.id + ':' + zone.id] = { c: controller.id, cn: controller.name, zone: zone.id, relay: zone.relay, zn: zone.name, start: now, seen: now, left: seconds, by: 'planner', planned: seconds };
-    }
-    if (action === 'stop') closeAll([controller.id + ':' + zone.id]);
-    if (action === 'stopall') closeAll(Object.keys(state.open).filter(key => key.startsWith(controller.id + ':')));
-    if (state.status[controller.id]) state.status[controller.id].at = 0;   // the next read shows what the command did
+  let answer;
+  try {
+    await hwChange(env.PLAN, state => hwRoom(state, now, 1, true));
+    answer = await hwCall(env, 'setzone.php', params);
+  } catch (error) {
+    if (!error.hw) throw error;
+    if (error.pause) await hwChange(env.PLAN, state => { state.wait = now + 60; });
+    return json(error.hw, { error: error.message }, origin);
   }
-  if (done.length) await hwKeep(env.PLAN, done);
-  await hwWrite(env.PLAN, state);
+  const refused = answer.message_type === 'error';
+  if (!refused) await hwChange(env.PLAN, async state => {
+    // the planner's own runs are kept as it starts and stops them, so they are known with no schedule read in between
+    const done = [], key = scope === 'zone' ? controller.id + ':' + zone.id : '';
+    const closeAll = keys => { for (const k of keys) if (state.open[k]) { done.push(hwClose(state.open[k], Math.min(now, state.open[k].by === 'planner' ? state.open[k].start + state.open[k].planned : now))); delete state.open[k]; } };
+    if (action === 'run') {
+      closeAll([key]);
+      state.open[key] = { c: controller.id, cn: controller.name, zone: zone.id, relay: zone.relay, zn: zone.name, start: now, seen: now, left: seconds, by: 'planner', planned: seconds };
+    }
+    if (action === 'stop') closeAll([key]);
+    if (action === 'stopall') closeAll(Object.keys(state.open).filter(k => k.startsWith(controller.id + ':')));
+    if (state.status[controller.id]) state.status[controller.id].at = 0;   // the next read shows what the command did
+    if (state.asked) delete state.asked[controller.id];
+    if (done.length) await hwKeep(env.PLAN, done);
+  });
   return json(refused ? 409 : 200, refused ? { error: 'Hydrawise refused: ' + hwText(answer.message) } : { ok: true, message: hwText(answer.message) }, origin);
 }
 async function irrigation(request, env, origin, path, url, now) {

@@ -21,6 +21,7 @@ function hydrawise() {
   hw.fetch = async address => {
     const url = new URL(address), q = Object.fromEntries(url.searchParams), page = url.pathname.split('/').pop();
     hw.asked.push({ page, at: epoch(), ...q });
+    if (hw.hold && hw.hold.page === page) { const gate = hw.hold; hw.hold = null; gate.held(); await gate.go; }   // this one call waits until it is let go
     const answer = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
     if (hw.limit) return answer('Too many requests', 429);
     if (hw.badKey || q.api_key !== HWKEY) return answer('API key not valid', 404);
@@ -40,8 +41,11 @@ function hydrawise() {
     }
     return answer('nothing', 404);
   };
+  /** Hold the next call to a page: { reached: resolves when it is being made, release() lets it answer }. */
+  hw.holdNext = page => { let held, release; const reached = new Promise(f => { held = f; }), go = new Promise(f => { release = f; }); hw.hold = { page, held, go }; return { reached, release }; };
   return hw;
 }
+const HWLOG = start => 'hw/log/' + start.slice(0, 7);
 const realFetch = globalThis.fetch;
 function make(keyed = true) { const f = fakeBucket(), hw = hydrawise(); globalThis.fetch = hw.fetch; return { ...f, hw, env: { PLAN: f.bucket, SYNC_KEY: KEY, ...(keyed ? { HYDRAWISE_KEY: HWKEY } : {}) } }; }
 const ask = (w, path, { method = 'GET', token, origin = SITE, body } = {}) => worker.fetch(new Request(base + path, { method, headers: { ...(origin ? { origin } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }), w.env);
@@ -136,6 +140,49 @@ check('a run started at the controller itself is kept from when it was first see
 check('runs are given from a day asked for', (await runs(w, t, new Date(clock + 1000).toISOString())).length === 0);
 const noKey = { PLAN: w.bucket, SYNC_KEY: KEY }; later(61); before = w.hw.asked.length; await worker.scheduled({}, noKey);
 check('the minute\'s read does nothing where no key is set', w.hw.asked.length === before);
+
+// ── two things at once: the record is changed on what is there now, never written back whole ──
+w = make(); t = await login(w); await status(w, t); later(61);
+let gate = w.hw.holdNext('statusschedule.php'), slow = status(w, t);   // a read that is still asking Hydrawise…
+await gate.reached;
+c = await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 600 });   // …while a run is started
+gate.release(); s = await slow;
+check('a run started while a read was in hand is still the planner\'s run when the read ends', c.status === 200 && s.open.length === 1 && s.open[0].by === 'planner' && s.open[0].zone === 101, { c, open: s.open });
+later(61); await status(w, t); later(600); await status(w, t); log = await runs(w, t);
+check('and is kept as the planner started it, at the length asked for', log.length === 1 && log[0].by === 'planner' && log[0].planned === 600 && log[0].seconds === 600 && log[0].confirmed === true, log);
+w = make(); t = await login(w); await status(w, t);
+await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 120 }); await command(w, t, { action: 'run', controller: 22, zone: 201, seconds: 600 });
+later(61); await status(w, t); later(100);   // station 101 has ended; 201 is running
+gate = w.hw.holdNext('statusschedule.php'); slow = worker.scheduled({}, w.env);   // the minute's read will close 101…
+await gate.reached;
+c = await command(w, t, { action: 'stop', controller: 22, zone: 201 });   // …while Stop closes 201
+gate.release(); await slow; log = await runs(w, t);
+check('two runs closed at the same moment are both kept', c.status === 200 && log.length === 2 && log.some(x => x.relay === 1 && x.cn === 'Barn clock' && x.seconds === 120) && log.some(x => x.cn === 'Tunnel clock'), log);
+const month = HWLOG(log[0].start), raced = w.bucket.put.bind(w.bucket); let lost = 0;
+w.bucket.put = async (key, value, options) => { if (key === month && !lost) { lost = 1; await raced(key, JSON.stringify({ runs: [...JSON.parse(await (await w.bucket.get(key)).text()).runs, { id: 'other', c: 1, cn: 'x', relay: 1, zn: '', start: log[0].start, seconds: 60, planned: 0, by: 'controller', confirmed: true }] }), { httpMetadata: { contentType: 'application/json' } }); } return raced(key, value, options); };
+await command(w, t, { action: 'run', controller: 11, zone: 102, seconds: 60 }); later(31); await command(w, t, { action: 'stop', controller: 11, zone: 102 });
+w.bucket.put = raced; log = await runs(w, t);
+check('a month written by another request in between loses neither its run nor this one', lost === 1 && log.length === 4 && log.some(x => x.id === 'other') && log.some(x => x.relay === 2), log);
+w = make(); t = await login(w); await status(w, t);
+await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 60 }); await command(w, t, { action: 'stop', controller: 11, zone: 101 });
+before = w.hw.asked.length;
+const both = await Promise.all([command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 60 }), command(w, t, { action: 'run', controller: 11, zone: 102, seconds: 60 })]);
+check('two commands sent at once cannot both take the third of three', both.filter(x => x.status === 200).length === 1 && both.filter(x => x.status === 429).length === 1 && w.hw.asked.length === before + 1, both);
+w = make(); t = await login(w); await status(w, t); later(61);
+before = w.hw.asked.length; gate = w.hw.holdNext('statusschedule.php'); slow = status(w, t); await gate.reached;
+await status(w, t); await worker.scheduled({}, w.env);   // two more reads while the first is still asking
+const during = w.hw.asked.length - before; gate.release(); await slow;
+check('reads that come while one is in hand ask Hydrawise nothing: each controller is asked once', during === 1 && w.hw.asked.length === before + 2, { during, asked: w.hw.asked.slice(before) });
+// a write of the record that lands between another request's reading it and writing it
+w = make(); t = await login(w); await status(w, t); later(61);
+const plain = w.bucket.put.bind(w.bucket); let between = 0;
+w.bucket.put = async (key, value, options) => { if (key === 'hw/state' && !between++) { w.bucket.put = plain; c = await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 600 }); } return plain(key, value, options); };
+s = await status(w, t); w.bucket.put = plain; s = await status(w, t);
+check('a record written by another request in between is not written over: the run it opened is still open', between > 0 && c.status === 200 && s.open.length === 1 && s.open[0].by === 'planner', { between, c, open: s.open });
+w = make(); t = await login(w); w.hw.schedule(102, 90, 480); const lateDue = epoch() + 90; await worker.scheduled({}, w.env);
+later(300); await worker.scheduled({}, w.env); for (let i = 0; i < 6; i++) { later(60); await worker.scheduled({}, w.env); }
+log = await runs(w, t);
+check('a scheduled run first seen minutes in (reads were missed) still has its start and its whole length', log.length === 1 && log[0].by === 'schedule' && log[0].start === new Date(lateDue * 1000).toISOString() && log[0].seconds === 480, log);
 
 // ── Hydrawise's limits and failures ──
 w = make(); t = await login(w);

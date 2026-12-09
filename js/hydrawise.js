@@ -8,7 +8,6 @@
   if (node) module.exports = api; else root.LRFHydrawise = api;
 })(typeof self !== 'undefined' ? self : this, function (W, E) {
   'use strict';
-  const NEAR = 5 * 60000;   // a controller's run within five minutes of a recorded watering of the same zone is that watering
   const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
   /** The planner zone a station is: the one that names this controller and this station number. */
   const zoneOf = (zones, controllerName, station) => zones.find(z => z.controller && same(z.controller, controllerName) && z.station === station) || null;
@@ -27,18 +26,16 @@
   const WHO = { planner: 'started from the planner', schedule: 'scheduled run', controller: 'started at the controller' };
   /**
    * A controller's run as a report of a watering of its zone. Its id is the run's own, so two devices that add the same run add
-   * one report. flow: the flow stored on it where its garden has a drip tape (the screen works it, as for a run typed by hand).
+   * one report, and nothing in it depends on what else a device's book holds. flow: the flow stored on it where its garden has a drip tape (the screen works it, as for a run typed by hand).
    */
-  function report(book, zone, run, flow) {
+  function report(zone, run, flow) {
     const at = new Date(run.start).toISOString(), ended = new Date(Date.parse(at) + run.seconds * 1000).toISOString();
     const short = run.planned > 0 && run.seconds < run.planned - 30;
     const r = W.run(zone, { id: 'hw:' + run.id, at, entered: ended, elapsed: minutes(run.seconds), planned: run.planned > 0 ? minutes(run.planned) : '', meter: '', status: short ? 'Interrupted' : 'Completed', source: 'Controller record' });
     Object.assign(r, E.station(zone.controller, zone.station));
     r.reference = 'Hydrawise · ' + (WHO[run.by] || WHO.controller);
     if (flow) r.flow = flow;
-    const near = W.groups(book, 'run').find(g => g.chosen.zoneId === zone.id && Math.abs(Date.parse(g.chosen.at) - Date.parse(at)) <= NEAR);
-    r.job = near ? near.id : W.nextJob(book, r.job);
-    return r;
+    return r;   // its job is its zone and its start, the same on every device; the watering it joins is worked out when runs are grouped (W.groups)
   }
   /**
    * The controller's runs sorted by what can be done with them: ready (its station is a planner zone and the plan has no report
@@ -59,16 +56,18 @@
     return out;
   }
   /** The book with the ready runs added, one report each; prep(zone, at) gives { zone, flow }: the zone with its rated flow worked
-   *  out, and the flow to store on the run where its garden has a drip tape (as for a watering typed by hand). */
+   *  out, and the flow to store on the run where its garden has a drip tape (as for a watering typed by hand).
+   *  undo: the same book with those reports taken back and nothing else touched, so that Undo can never take a watering the
+   *  grower typed, joined by a run or not. */
   function add(book, ready, prep) {
     let next = book;
     const added = [];
     for (const { run, zone } of ready) {
       const made = prep ? prep(zone, new Date(run.start).toISOString()) : { zone, flow: null };
-      const r = report(next, made.zone, run, made.flow);
+      const r = report(made.zone, run, made.flow);
       next = W.put(next, 'reports', r); added.push(r);
     }
-    return { book: next, added };
+    return { book: next, added, undo: { ...next, voids: { ...next.voids, ...Object.fromEntries(added.map(r => [r.id, true])) } } };
   }
   /** What a station is doing, in a word and a detail: { word: 'Running' | 'Next' | 'Idle', seconds, at }. */
   function state(station) {
@@ -92,5 +91,5 @@
     }
     return body;
   }
-  return { zoneOf, stations, stationOf, report, pending, add, state, command, minutes, NEAR };
+  return { zoneOf, stations, stationOf, report, pending, add, state, command, minutes };
 });

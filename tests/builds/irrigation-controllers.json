@@ -1,8 +1,16 @@
 {
-  "build": "Irrigation controllers (Hunter Hydrawise) on the Water page's Irrigation view, for a device on Cloud sync whose sync service has a Hydrawise key. The page asks the plan sync service (new routes under /hw in worker/lrf-plan-sync.js, behind the same sign-in); it never holds the key and never asks Hydrawise itself. A Controllers board lists each controller's stations with the planner zone each is, the next run or the time left of a run in hand, Start (a sheet that says the station and takes the minutes), Stop, Stop all, and a station's own sheet to link it to a zone or to suspend and resume its schedule. Runs the service saw or started are offered for the records and added on one press as reports of a watering with the controller as their source; a run within five minutes of a watering already recorded for that zone joins it as a second report. A linked zone's row in its garden shows the same state with Start or Stop. With no Cloud sync, an older service or no key, nothing is shown and nothing is asked. New rules in js/hydrawise.js; nothing is written to a plan until the grower adds runs or links a station; no date, yield, price, seed count or bench figure changes.",
-  "code": ["waterview.js"],
-  "added": ["hydrawise.js"],
-  "page": ["index.html"],
+  "build": "Irrigation controllers (Hunter Hydrawise) on the Water page's Irrigation view, for a device on Cloud sync whose sync service has a Hydrawise key. The page asks the plan sync service (new routes under /hw in worker/lrf-plan-sync.js, behind the same sign-in); it never holds the key and never asks Hydrawise itself. A Controllers board lists each controller's stations with the planner zone each is, the next run or the time left of a run in hand, Start (a sheet that says the station and takes the minutes), Stop, Stop all, and a station's own sheet to link it to a zone or to suspend and resume its schedule. Runs the service saw or started are offered for the records and added on one press as reports of a watering with the controller as their source; a run within five minutes of a watering somebody recorded for that zone is that watering, as a second report: which watering it is is worked out when runs are grouped (js/waterfeed.js groups) and is never stored, so two devices that hold different reports cannot count one watering twice. A run whose schedule the service had read has its start and whole length; one started at the controller or in the Hydrawise app is counted from when the service first saw it, so up to the time between two reads of its water is not counted. The service changes its record only on what is stored at that moment (a conditional write, worked again if another request wrote first), so the minute's read, a device's read and a command at once lose no run. Start, Stop and Stop all are 44 high on a phone. A linked zone's row in its garden shows the same state with Start or Stop. With no Cloud sync, an older service or no key, nothing is shown and nothing is asked. New rules in js/hydrawise.js; nothing is written to a plan until the grower adds runs or links a station; no date, yield, price, seed count or bench figure changes.",
+  "code": [
+    "waterfeed.js",
+    "waterview.js"
+  ],
+  "added": [
+    "hydrawise.js"
+  ],
+  "page": [
+    "index.html",
+    "css/app.css"
+  ],
   "changes": {
     "did": "Water, Irrigation: with Cloud sync and a Hydrawise key on the sync service, your controllers' stations are listed with their next run. A station can be started for some minutes, stopped or suspended, and controller runs are offered for your records.",
     "steps": [

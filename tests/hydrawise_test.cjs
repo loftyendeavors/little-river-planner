@@ -21,15 +21,15 @@ check('what a station is doing is said in a word', H.state(status.controllers[0]
   && H.state(status.controllers[0].zones[1]).word === 'Next' && H.state(status.controllers[0].zones[1]).seconds === 480 && H.state(status.controllers[0].zones[2]).word === 'Idle');
 
 const a = run('11:101:1', 1, '2026-07-15T10:00:00.000Z', 600, { planned: 600 });
-let r = H.report(book, zones[0], a);
+let r = H.report(zones[0], a);
 check('a run is a report of a watering: its zone, start, minutes, the controller as its source', r.id === 'hw:11:101:1' && r.kind === 'run' && r.zoneId === 'z1' && r.gardenId === 'g1' && r.at === a.start && r.elapsed === 10 && r.planned === 10
   && r.status === 'Completed' && r.source === 'Controller record' && r.controller === 'Barn Clock' && r.station === 1 && r.meter === null && r.entered === '2026-07-15T10:10:00.000Z', r);
 check('its gallons are the zone\'s rated flow over its minutes, as an estimate', JSON.stringify(W.water({ chosen: r, reports: [r] })) === JSON.stringify({ gallons: 40, basis: 'Estimated' }));
-r = H.report(book, zones[1], run('11:102:2', 2, '2026-07-15T11:00:00.000Z', 95));
+r = H.report(zones[1], run('11:102:2', 2, '2026-07-15T11:00:00.000Z', 95));
 check('a zone with no flow gives minutes and unknown gallons, never a guess', r.elapsed === 1.6 && W.water({ chosen: r, reports: [r] }).gallons === null, r);
-r = H.report(book, zones[0], run('11:101:3', 1, '2026-07-15T12:00:00.000Z', 200, { planned: 600, by: 'planner' }));
+r = H.report(zones[0], run('11:101:3', 1, '2026-07-15T12:00:00.000Z', 200, { planned: 600, by: 'planner' }));
 check('a run stopped well short of its planned length is Interrupted', r.status === 'Interrupted' && r.planned === 10 && /started from the planner/.test(r.reference), r);
-r = H.report(book, zones[0], a, { gpm: 2, beds: { b1: 2 } });
+r = H.report(zones[0], a, { gpm: 2, beds: { b1: 2 } });
 check('a flow worked for its day is stored on it', !!r.flow && r.flow.gpm === 2 && W.water({ chosen: r, reports: [r] }).gallons === 20);
 
 let p = H.pending(book, zones, [a, run('11:103:4', 3, '2026-07-15T09:00:00.000Z', 300), run('11:102:5', 2, '2026-07-15T08:00:00.000Z', 300, { by: 'planner', confirmed: false }), { id: 'bad' }]);
@@ -39,14 +39,31 @@ check('adding gives one report a run', added.added.length === 1 && Object.keys(a
 check('a run already in the plan is not offered again', H.pending(added.book, zones, [a]).ready.length === 0);
 const twice = H.add(H.add(book, p.ready).book, H.pending(book, zones, [a]).ready);
 check('two devices that add the same run add one report', Object.keys(twice.book.reports).length === 1 && W.groups(twice.book, 'run').length === 1);
-const back = { ...added.book, voids: { 'hw:11:101:1': true }, cancelled: { [added.added[0].job]: true } };
-check('a run taken back stays taken back', H.pending(back, zones, [a]).ready.length === 0 && W.groups(back, 'run').length === 0);
+const back = added.undo;
+check('Undo of a run added on its own takes it back, and it stays taken back', H.pending(back, zones, [a]).ready.length === 0 && W.groups(back, 'run').length === 0 && !back.cancelled, back.voids);
 
 const typed = W.run(zones[0], { id: 'hand', at: '2026-07-15T10:03:00.000Z', entered: '2026-07-15T12:00:00.000Z', elapsed: 12, planned: '', meter: '', status: 'Completed', source: 'Grower observation' });
 book = W.put(book, 'reports', typed);
 added = H.add(book, H.pending(book, zones, [a]).ready);
 let groups = W.groups(added.book, 'run');
 check('a run within five minutes of a watering typed for that zone joins it as a second report, to be reviewed where they differ', groups.length === 1 && groups[0].reports.length === 2 && groups[0].unsettled.length === 1 && W.runSummary(groups).reviews.length === 1, groups.map(g => g.reports.length));
+check('Undo of a run that joined a typed watering leaves that watering as it was', (g => g.length === 1 && g[0].reports.length === 1 && g[0].chosen.id === 'hand' && g[0].elapsed === 12)(W.groups(added.undo, 'run')) && !added.undo.cancelled, W.groups(added.undo, 'run').map(g => g.reports.map(x => x.id)));
+// two devices: one has the typed watering when it adds the run, the other adds the run first and gets the typed watering by sync
+const early = H.add({ ...book, reports: {} }, H.pending({ ...book, reports: {} }, zones, [a]).ready).book;
+check('a run is the same report on a device that has the typed watering and on one that has not', JSON.stringify(early.reports['hw:11:101:1']) === JSON.stringify(added.book.reports['hw:11:101:1']));
+for (const [name, met] of [['the first device\'s copy standing', { ...early, reports: { ...early.reports, hand: typed } }], ['the second\'s', { ...added.book, reports: { ...added.book.reports, ...early.reports } }]]) {
+  groups = W.groups(met, 'run');
+  check('once the two books meet the watering is one, counted once (' + name + ')', groups.length === 1 && groups[0].reports.length === 2 && W.runSummary(groups).reviews.length === 1, groups.map(g => [g.id, g.reports.map(x => x.id)]));
+}
+const kept = { ...added.book, cancelled: { [typed.job]: true } };
+check('a typed watering taken back no longer takes the run with it: the run stands as a watering of its own', (g => g.length === 1 && g[0].reports.length === 1 && g[0].chosen.id === 'hw:11:101:1')(W.groups(kept, 'run')));
+const apart = { ...added.book, review: { 'hw:11:101:1': 'separate' } };
+check('a run the grower sets apart from the typed watering stays apart', W.groups(apart, 'run').length === 2);
+const two = W.put(book, 'reports', W.run(zones[0], { id: 'hand2', at: '2026-07-15T09:58:00.000Z', entered: '2026-07-15T12:01:00.000Z', elapsed: 9, planned: '', meter: '', status: 'Completed', source: 'Grower observation' }));
+groups = W.groups(H.add(two, H.pending(two, zones, [a]).ready).book, 'run');
+check('of two typed waterings near it, a run joins the nearer', groups.length === 2 && groups.find(g => g.chosen.id === 'hand2' || g.reports.some(x => x.id === 'hand2')).reports.length === 2 && groups.find(g => g.reports.some(x => x.id === 'hand')).reports.length === 1, groups.map(g => g.reports.map(x => x.id)));
+const other = W.put({ ...book, reports: {} }, 'reports', { ...typed, id: 'hand3', zoneId: 'z2', job: JSON.stringify(['z2', typed.at]) });
+check('a watering typed for another zone at that time is not joined', W.groups(H.add(other, H.pending(other, zones, [a]).ready).book, 'run').length === 2);
 added = H.add(book, H.pending(book, zones, [run('11:101:9', 1, '2026-07-15T10:30:00.000Z', 600)]).ready);
 check('a run half an hour later is a watering of its own', W.groups(added.book, 'run').length === 2);
 

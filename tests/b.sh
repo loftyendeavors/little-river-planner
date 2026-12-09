@@ -18,6 +18,7 @@ for n in "$@"; do
   case $n in
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
+    controller) python3 -I $T/controller_check.py $APP $S/controller 2>&1 | tally controller ;;   # the irrigation controllers (#272): Start, Stop and Stop all against a stand-in service; WIDTH=390 for a phone
     tape) python3 -I $T/tape_check.py $APP 2>&1 | tally tape ;;   # H0: lines of tape on the panel, the card and the bed; a garden's tape on the Water page
     ahead) python3 -I $T/ahead_check.py $APP $S/ahead 2>&1 | tally ahead ;;
     core) python3 -I $T/browser_core.py $APP $S/core 2>&1 | tally core ;;

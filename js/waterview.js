@@ -1533,14 +1533,15 @@
       found.unlinked.length ? h('details.wf-section', h('summary', countOf(found.unlinked.length, 'run') + ' on stations that are no planner zone'), note('Link the station to a zone, then add them.'), found.unlinked.map(hwRunLine)) : null,
       found.unseen.length ? h('details.wf-section', h('summary', countOf(found.unseen.length, 'start') + ' never seen running'), note('Started from the planner, but the controller did not show them running. They are not offered as water applied.'), found.unseen.map(hwRunLine)) : null],
       found.ready.length ? 'Add ' + countOf(found.ready.length, 'watering') : 'Done', found.ready.length ? () => {
-        const b = book(), fresh = H.pending(b, rows('zones'), found.ready.map(x => x.run)).ready, known = new Set(W.groups(b, 'run').map(g => g.id));
+        const b = book(), fresh = H.pending(b, rows('zones'), found.ready.map(x => x.run)).ready;
         if (!fresh.length) return true;
-        const { book: next, added } = H.add(b, fresh, hwPrep);
-        const undo = { ...next, voids: { ...next.voids, ...Object.fromEntries(added.map(r => [r.id, true])) }, cancelled: { ...next.cancelled, ...Object.fromEntries(added.filter(r => !known.has(r.job)).map(r => [r.job, true])) } };
+        const { book: next, added, undo } = H.add(b, fresh, hwPrep);
         return save(next, countOf(added.length, 'controller run') + ' added', undo);
       } : null, 'wf-wide');
   }
   /** The controllers as last read: each station, the zone it is, what it is doing, and the two things to do with it. */
+  /** A button that works a controller: 44 high on a phone, where it is pressed with a thumb (css: .wf-hw-btn). */
+  const hwButton = (text, act, hook, primary) => { const b = button(text, act, hook, primary); b.classList.add('wf-hw-btn'); return b; };
   function hwBoard(garden) {
     if (!hwService() || hw.off) return null;
     if (!hw.status) return hw.error ? board('Controllers', 'Hydrawise', note(hw.error), button('Read again', () => hwLoad(true), 'wf-hw-refresh')) : null;
@@ -1552,20 +1553,20 @@
     const waiting = found.ready.length + found.unlinked.length;
     return h('section.wf-board', { dataset: { hook: 'wf-hw' } }, h('header.wf-board-head', h('h3', 'Controllers'), h('span', 'Hydrawise · read ' + timeLabel(new Date(hw.at)))),
       hw.error || hw.status.note ? note(hw.error || hw.status.note) : null,
-      waiting ? line(h('strong', { dataset: { hook: 'wf-hw-waiting' } }, countOf(waiting, 'controller run') + ' not in your records'), button('Review and add', () => hwRuns(found), 'wf-hw-runs', true)) : null,
+      waiting ? line(h('strong', { dataset: { hook: 'wf-hw-waiting' } }, countOf(waiting, 'controller run') + ' not in your records'), hwButton('Review and add', () => hwRuns(found), 'wf-hw-runs', true)) : null,
       hw.status.controllers.filter(c => all.some(x => x.controller.id === c.id)).map(c => {
         const own = all.filter(x => x.controller.id === c.id);
-        return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? button('Stop all', () => hwStop(own[0], true), 'wf-hw-stopall') : null),
+        return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? hwButton('Stop all', () => hwStop(own[0], true), 'wf-hw-stopall') : null),
           own.map(x => h('div.wf-line', { dataset: { hook: 'wf-hw-station' } }, h('b', hwName(x)), h('span', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : 'Not a planner zone'), h('span', hwState(x.station)),
-            x.station.running ? button('Stop', () => hwStop(x), 'wf-hw-stop') : button('Start…', () => hwStart(x), 'wf-hw-start'), button('Station…', () => hwStation(x), 'wf-hw-station-open'))));
-      }), line(button('Read again', () => hwLoad(true), 'wf-hw-refresh')));
+            x.station.running ? hwButton('Stop', () => hwStop(x), 'wf-hw-stop') : hwButton('Start…', () => hwStart(x), 'wf-hw-start'), hwButton('Station…', () => hwStation(x), 'wf-hw-station-open'))));
+      }), line(hwButton('Read again', () => hwLoad(true), 'wf-hw-refresh')));
   }
   /** On a zone's own row in its garden: what its station is doing, and Start or Stop. */
   function hwZone(zone) {
     const at = hw.status?.configured ? H.stationOf(hw.status, zone) : null;
     if (!at) return [];
     const row = { ...at, zone };
-    return [h('span', hwState(at.station)), at.station.running ? button('Stop', () => hwStop(row), 'wf-hw-stop') : button('Start…', () => hwStart(row), 'wf-hw-start')];
+    return [h('span', hwState(at.station)), at.station.running ? hwButton('Stop', () => hwStop(row), 'wf-hw-stop') : hwButton('Start…', () => hwStart(row), 'wf-hw-start')];
   }
 
   function render() {
