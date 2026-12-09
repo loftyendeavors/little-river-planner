@@ -33,6 +33,7 @@ jobs:
       pages: write
       id-token: write
       actions: read
+      deployments: read
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -62,12 +63,25 @@ jobs:
             esac
           done
           [ -n "$pick" ] || stand "None of main's last 20 commits has a passed run of Checks: nothing is put up."
-          # never an older build over a newer one: what is live must be behind the pick, or the pick itself
-          live=$(gh api "repos/$R/deployments?environment=github-pages&per_page=1" --jq '.[0].sha // ""' 2> /dev/null || true)
+          # What is live: the newest deployment of the site that succeeded (one that failed is not live, and its commit may be tried
+          # again). Never an older build over a newer one, unless the one live is a commit whose run failed: that is what this job is
+          # for, and the newest that passed replaces it. A list of deployments that cannot be read stops the job, red: nothing is put up.
+          deps=$(gh api "repos/$R/deployments?environment=github-pages&per_page=10" --jq '.[] | "\(.id) \(.sha)"')
+          live=""
+          while read -r id dsha; do
+            [ -n "$id" ] || continue
+            if [ "$(gh api "repos/$R/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')" = success ]; then live=$dsha; break; fi
+          done <<EOF
+          $deps
+          EOF
           if [ -n "$live" ]; then
             [ "$live" != "$pick" ] || stand "$pick is already live."
-            rel=$(gh api "repos/$R/compare/$live...$pick" --jq .status 2> /dev/null || echo unknown)
-            [ "$rel" = ahead ] || stand "$pick is not ahead of what is live ($live: $rel): nothing is put up."
+            was=$(printf '%s\n' "$runs" | awk -v s="$live" '$1 == s { print $2 " " $3; exit }')
+            case "$was" in
+              "completed failure"|"completed cancelled"|"completed timed_out") echo "What is live ($live) is a commit whose run ended ${was#completed }: $pick, the newest that passed, replaces it." ;;
+              *) rel=$(gh api "repos/$R/compare/$live...$pick" --jq .status)
+                 [ "$rel" = ahead ] || stand "$pick is not ahead of what is live ($live: $rel): nothing is put up." ;;
+            esac
           fi
           echo "sha=$pick" >> "$GITHUB_OUTPUT"; echo "go=true" >> "$GITHUB_OUTPUT"
           echo "Putting up $pick."
