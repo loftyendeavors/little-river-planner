@@ -639,11 +639,11 @@
     render.lastGrain = at;
   }
   /** The table's own scroll ends at the window's foot, so its last rows and the revenue line under them are never cut off below
-   *  the page: its height is what is left under its top, not a guess at the head above it. */
+   *  the page: its height is what is left under its top with the page at rest (scrolled back to 0), not a guess at the head above it. */
   function fitHeight(scroller) {
     if (!scroller) return;
     const view = scroller.closest('.view-harvest') || document.documentElement, bottom = Math.min(innerHeight, view.getBoundingClientRect().bottom);
-    scroller.style.maxHeight = Math.max(240, Math.floor(bottom - scroller.getBoundingClientRect().top + view.scrollTop - 24)) + 'px';
+    scroller.style.maxHeight = Math.max(240, Math.floor(bottom - (scroller.getBoundingClientRect().top + view.scrollTop) - 24)) + 'px';
   }
   function init() {
     // The table is some thousands of cells. It is drawn again when the plan changes, and otherwise only when what it would show
