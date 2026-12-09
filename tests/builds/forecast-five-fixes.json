@@ -1,0 +1,14 @@
+{
+  "build": "Forecast: five fixes found in a review of the page. A crop with no price is named, each figure says one basis, counted things are whole numbers by the week, the bar keeps its controls in Dollars, and Buyer demand opens on what the plan has.",
+  "changes": {
+    "did": "Forecast names crops that have no price, shows whole heads, stems and trays by the week, and Buyer demand lists what the season's forecast has first.",
+    "steps": [
+      "In Forecast, a crop grown to sell with no price shows in amber beside the figures as \"with no price set\". Hold the pointer on it for the crops and where to set a price.",
+      "Choose Weeks: heads, stems and trays are whole numbers, rounded down as in A list to send. Choose Dollars: To sell and Picked stay in place, set aside.",
+      "Open Buyer demand: it opens on a crop in harvest that week, with the season's crops listed first and the rest of the library after them."
+    ]
+  },
+  "code": ["harvestview.js"],
+  "page": ["css/app.css"],
+  "screens": ["forecast"]
+}
