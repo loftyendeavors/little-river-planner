@@ -133,7 +133,8 @@ browser and the drawing library are installed at versions said outright in the w
 
 `.github/workflows/pages.yml` puts the site up each time a "Checks" run of a push to `main` ends: the newest commit of main
 whose run passed, unless a newer commit's run is still going (its end decides), and never one older than what is live. A commit
-whose run failed or was cancelled is passed over, so a build that passed is still put up when the one after it fails. It works only once Settings, Pages, Source is "GitHub Actions"; while
+whose run failed or was cancelled is passed over, so a build that passed is still put up when the one after it fails. The site
+carries `deployed-commit.txt`, the commit it was put up from, which is how the next run knows what is live. It works only once Settings, Pages, Source is "GitHub Actions"; while
 Pages deploys from the branch it says so and does nothing, and the branch is served the moment it changes, as before (#266).
 
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:

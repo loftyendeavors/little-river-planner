@@ -10,7 +10,8 @@
 # or was cancelled is never put up, and the site stays at, or moves to, the newest build that passed.
 #
 # What is served is the repository's tree at that commit, as the branch source served it (.nojekyll: no Jekyll, every file as it
-# is), less .git and .github, which actions/upload-pages-artifact leaves out.
+# is), less .git and .github, which actions/upload-pages-artifact leaves out, and with one file more: deployed-commit.txt, the
+# commit put up, which the next run reads to know what is live.
 name: Pages
 on:
   workflow_run:
@@ -46,7 +47,12 @@ jobs:
           set -eu
           R=$GITHUB_REPOSITORY
           stand() { echo "$1"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
-          source=$(gh api "repos/$R/pages" --jq .build_type 2> /dev/null || echo "not readable")
+          # stand aside only on an answer: Pages not enabled (404), or set to deploy from the branch. Any other failure is red
+          if ! pages=$(gh api "repos/$R/pages" 2>&1); then
+            case "$pages" in *"HTTP 404"*) stand "Pages is not enabled for this repository: nothing is put up." ;; esac
+            echo "$pages"; exit 1
+          fi
+          source=$(printf '%s' "$pages" | jq -r .build_type); site=$(printf '%s' "$pages" | jq -r .html_url)
           [ "$source" = workflow ] || stand "Pages is set to \"$source\", not GitHub Actions: this job stands aside, and Pages serves the branch as before."
           # Main's recent commits, newest first, each with the outcome of its push run of Checks. The commit to put up is the newest
           # whose run passed. A newer commit whose run is still going will decide when it ends (its end starts this job again). One
@@ -63,17 +69,22 @@ jobs:
             esac
           done
           [ -n "$pick" ] || stand "None of main's last 20 commits has a passed run of Checks: nothing is put up."
-          # What is live: the newest deployment of the site that succeeded (one that failed is not live, and its commit may be tried
-          # again). Never an older build over a newer one, unless the one live is a commit whose run failed: that is what this job is
-          # for, and the newest that passed replaces it. A list of deployments that cannot be read stops the job, red: nothing is put up.
-          deps=$(gh api "repos/$R/deployments?environment=github-pages&per_page=10" --jq '.[] | "\(.id) \(.sha)"')
-          live=""
-          while read -r id dsha; do
-            [ -n "$id" ] || continue
-            if [ "$(gh api "repos/$R/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')" = success ]; then live=$dsha; break; fi
-          done <<EOF
+          # What is live: the commit the site itself says it was put up from (deployed-commit.txt, which this job writes beside it:
+          # a deployment is recorded under main's head, not under the commit put up). Before the first such put-up, the newest
+          # deployment that succeeded, as the branch source recorded it. Never an older build over a newer one, unless the one live
+          # is a commit whose run failed: the newest that passed replaces it. What cannot be read stops the job, red.
+          live=$(curl -fsS "${site%/}/deployed-commit.txt?at=$(date +%s)" 2> /dev/null | tr -dc '0-9a-f' | head -c 40 || true)
+          if [ "${#live}" != 40 ]; then
+            live=""
+            deps=$(gh api "repos/$R/deployments?environment=github-pages&per_page=10" --jq '.[] | "\(.id) \(.sha)"')
+            while read -r id dsha; do
+              [ -n "$id" ] || continue
+              if [ "$(gh api "repos/$R/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')" = success ]; then live=$dsha; break; fi
+            done <<EOF
           $deps
           EOF
+          fi
+          echo "live: ${live:-none found}"
           if [ -n "$live" ]; then
             [ "$live" != "$pick" ] || stand "$pick is already live."
             was=$(printf '%s\n' "$runs" | awk -v s="$live" '$1 == s { print $2 " " $3; exit }')
@@ -90,6 +101,11 @@ jobs:
         with:
           ref: ${{ steps.which.outputs.sha }}
           persist-credentials: false
+      - name: Say on the site which commit it was put up from
+        if: steps.which.outputs.go == 'true'
+        env:
+          SHA: ${{ steps.which.outputs.sha }}
+        run: printf '%s\n' "$SHA" > deployed-commit.txt
       - uses: actions/configure-pages@v5
         if: steps.which.outputs.go == 'true'
       - uses: actions/upload-pages-artifact@v3
