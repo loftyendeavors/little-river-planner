@@ -3726,3 +3726,22 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 .wf-work-sheet .dialog-actions { position: sticky; bottom: 0; z-index: 1; background: var(--raised); border-top: 1px solid var(--line); padding-block: var(--space-8); }
 .wf-work-sheet { scroll-padding-block: var(--space-16) 64px; }
 .wf-work-sheet .dialog-actions > :nth-last-child(3) { margin-right: auto; }
+
+/* the Nursery's week in hand: one stepper, at the right of the line of figures on Bench room and Live trays */
+/* it keeps the top right corner of the figures whatever they wrap to, so it stands in one place on both tabs; in a narrow window it follows them */
+.tr-stats.nu-stats:has(.nu-step) { position: relative; padding-right: 280px; }
+.nu-stats .nu-step { position: absolute; top: 0; right: 0; white-space: nowrap; }
+@media (max-width: 900px) { .tr-stats.nu-stats:has(.nu-step) { padding-right: 0; } .nu-stats .nu-step { position: static; } }
+.nu-stats .nu-step .icon-btn { width: var(--control-in); height: var(--control-in); }
+.nu-stats .nu-step b { min-width: 104px; text-align: center; font-weight: 600; }
+/* Live trays: the heated benches as a strip, where the weekly figures are typed */
+.tr-wrap .bn-strip { margin-top: var(--space-24); }
+.bn-strip-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-4) var(--space-12); font-size: var(--type-13); color: var(--ink-2); }
+.bn-strip-head .grow { flex: 1; }
+.bn-strip-state { display: inline-flex; align-items: baseline; gap: var(--space-8); color: var(--ink); }
+.bn-strip-state i { width: 8px; height: 8px; border-radius: var(--corner-pill); background: var(--muted); align-self: center; flex: none; }
+.bn-strip[data-state="ok"] .bn-strip-state i { background: var(--good); }
+.bn-strip[data-state="full"] .bn-strip-state i { background: var(--warn); }
+.bn-strip[data-state="over"] .bn-strip-state i { background: var(--bad); }
+.bn-strip .bn-chart-wrap { margin-top: var(--space-4); }
+.tr-wrap[data-tab="live"] .bn-strip + .tr-plan, .tr-wrap[data-tab="live"] .bn-strip + .tr-callout { margin-top: var(--space-16); }
