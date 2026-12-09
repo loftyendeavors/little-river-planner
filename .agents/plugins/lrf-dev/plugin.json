@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "description": "Workspace guards, build/T3/Zoom-Out skills, and read-only reviewer subagent for Little River Farm Planner.",
   "suggestedPrompts": [
+    "Run /lrf-spec-review on an issue or design note before implementing",
     "Run /lrf-build to update generated site files and verify fast checks",
-    "Run /lrf-t3-gate to check plan_shape.cjs, merge rules, and deliberate faults",
-    "Run /lrf-zoom-out on the current branch"
+    "Run /lrf-t3-gate to check plan_shape.cjs, merge rules, and deliberate faults"
   ]
 }
