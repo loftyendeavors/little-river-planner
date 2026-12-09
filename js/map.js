@@ -24,6 +24,7 @@
   const $ = id => document.getElementById(id);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+  let fitIds = new Set();   // the spaces Fit farm last framed
   const view = { x: 0, y: 0, z: 1, home: 1, fitted: false, moved: false };   // moved: the grower has panned or zoomed since the farm was last fitted
   // the view a pick moved the map away from, to glide back to when nothing is picked; forgotten as soon as the grower moves the map
   // revealDue: a pick asked to be kept clear while the view was gliding, looked at again where the glide lands (Codex on #146)
@@ -118,7 +119,13 @@
     // or changes shape) the farm is framed again with it, unless the grower has moved the map since; then it is only held to it.
     const photoNow = hasPhoto ? `${map.imgW || 2000}x${map.imgH || 1200}` : '', photoCame = view.fitted && photoSeen !== null && photoNow !== photoSeen;
     photoSeen = photoNow;
-    if (!view.fitted || (photoCame && !view.moved && !cardOnMap())) fit();
+    // With no photo nothing else brings the farm into view when it arrives after the first fit (an empty or sample plan, then the grower's
+    // own): a farm whose spaces are none of those fitted is framed as Fit farm frames it, unless the grower has moved the map since.
+    const strange = !hasPhoto && !view.moved && !locked && beds.size > 0 && ![...beds.keys()].some(id => fitIds.has(id));
+    if (!view.fitted || strange || (photoCame && !view.moved && !cardOnMap())) {
+      fit();
+      if (strange && ![...beds.keys()].some(id => fitIds.has(id))) view.fitted = false;   // the map is not on the page yet: fitted when it is
+    }
     paint(); applyView();
     if (photoCame) rebound(false);
     tell('build');
@@ -543,7 +550,7 @@
     const rect = $('map').getBoundingClientRect();
     if (!rect.width || !items.length) return null;
     // with a card open on the map, framed in the part left of it (the reviewer of #146)
-    const card = cardOnMap(), wide = card && card.offsetWidth ? Math.max(120, cardLeft(card) - rect.left - 12) : rect.width;
+    const card = cardOnMap(), wide = card && card.offsetWidth ? Math.max(120, cardLeft(card) - rect.left - 12 - 16) : rect.width;   // 16 more: a bed's end grip reaches past the bed
     const box = bounds(items), w = (box.x1 - box.x0) || 100, hgt = (box.y1 - box.y0) || 100;
     const z = Math.min(60, most, wide / (w * (1 + 2 * pad)), (rect.height - top - 46) / (hgt * (1 + 2 * pad)));
     return { z, x: wide / 2 - (box.x0 + w / 2) * z, y: (rect.height - 46 + top) / 2 - (box.y0 + hgt / 2) * z };
@@ -627,6 +634,7 @@
     if (later === true) { view.fitted = false; return; }
     const to = framed([...beds.values()], 0.05);
     if (!to) return;
+    fitIds = new Set(beds.keys());
     const home = bounded(settlePhoto(noSliver(to)));
     view.home = home.z; view.fitted = true; view.moved = false; returnTo = null;
     go(home, eased === true);
