@@ -3,9 +3,10 @@
 // It reads and edits files in this checkout only, runs the quick checks, then pushes a branch, opens a ready pull
 // request, starts "All checks" by dispatch and runs the API reviewer on it (a pull request opened with the workflow
 // token starts no workflow by itself). It never merges. Started by "@claude build" on an issue (AGENTS.md section 1).
-import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync } from 'node:fs';
-import { dirname, resolve, relative } from 'node:path';
+import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, resolve, relative, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 
 const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, ISSUE } = process.env;
 // The keys stay in this process only: nothing the build runs (tests/quick.sh) sees them, and the checkout keeps no
@@ -91,6 +92,11 @@ const agents = readFileSync('AGENTS.md', 'utf8');
 const system = `You build one change to the Little River Farm Planner, unattended, in a checkout of main. Follow these rules exactly:\n\n${agents}\n\n` +
   `Work only from the issue's context pack: open the files it names and the module map; search wider only if they prove wrong. ` +
   `Keep the diff small and clean; tidy only what you touch. Never edit CHANGELOG.md or anything under .github/ (what runs with the key). ` +
+  `A build that changes what a browser is served (js/, css/app.css, index.html, the manifest, icons) must add ONE new file under tests/builds/, named for the build (tests/builds/the-bed-panel.json), and leave the files already there alone. ` +
+  `It holds: "build" (one line on the build), "words" (scripts in which only strings or comments differ), "code" (scripts whose program differs), "added", "removed" (scripts), "page" (any other served file, not sw.js nor js/built.js), "screens" (screens that will look different, if any), ` +
+  `and "changes": { "did": "one line, at least 10 characters, on what is different on the page", "steps": ["one to three things to try, each saying what should be seen"] }, with nothing else inside "changes", written for a grower who has not read the code and with nothing of any grower's plan in it. ` +
+  `Copy the shape of a recent file in tests/builds/. A build that changes nothing a browser is served has no file there and no "changes". ` +
+  `Do not edit js/built.js, index.html, sw.js, js/pwa.js, fonts/ or the manifest by hand: after you finish, the builder runs tools/shared.cjs, which writes them and refuses an entry without "changes" (did and steps). ` +
   `Run run_quick_checks before finishing and fix what it reports. Nothing of the owner's farm goes in. ` +
   `When done, or if the issue cannot be built as written, call finish once. You have at most ${MAX_TURNS} turns.`;
 const messages = [{ role: 'user', content: `Issue #${ISSUE}: ${issue.title}\n\n${issue.body || ''}` }];
@@ -138,6 +144,42 @@ if (!result || !result.done || !changed) {
   process.exit(result?.done === false || !result ? 1 : 0);
 }
 
+// The files every build used to rewrite by hand (tests/README.md "Making a build", step 2): label, "What changed" and the built site.
+// Run as the README says, after the model's last edit. A failure is told on the issue and the pull request is opened as a draft.
+const SHARED_PATHS = ['js/built.js', 'index.html', 'sw.js', 'js/pwa.js', 'css', 'fonts', 'manifest.webmanifest'];
+let sharedFailed = '';
+// tools/shared.cjs runs the code of tools/app_folder.cjs and tools/build_site.cjs (nothing else: they need only node's own modules).
+// If the build edited any of the three, that code would run beside what the build is, so the builder does not run it and opens nothing.
+const SHARED_CODE = ['tools/shared.cjs', 'tools/app_folder.cjs', 'tools/build_site.cjs'];
+const editedTool = SHARED_CODE.filter((f) => touched.has(f));
+if (editedTool.length) {
+  await say(`API builder did not open a pull request: the build edited ${editedTool.join(', ')}, which the builder runs to write the label and the built site (${spent}). A change to the build tool is built from the chat, not here.`);
+  process.exit(1);
+}
+// The tool gets only what it needs: no key or token of this process, whatever else the runner holds, and no NODE_OPTIONS.
+const toolEnv = Object.fromEntries(['PATH', 'HOME', 'LRF_WORK', 'LRF_TODAY', 'TZ', 'LANG', 'LC_ALL'].filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
+const listed = () => sh('git', ['status', '--porcelain', '--untracked-files=all', '--', ...SHARED_PATHS]).split('\n').filter(Boolean).map((l) => l.slice(3));
+const before = new Set(listed());
+const gitIndex = { ...process.env, GIT_INDEX_FILE: join(tmpdir(), `lrf-index-${process.pid}`) };
+sh('git', ['read-tree', 'HEAD'], { env: gitIndex });
+sh('git', ['add', '-A', '--', ...SHARED_PATHS], { env: gitIndex });
+const snapshot = sh('git', ['write-tree'], { env: gitIndex }).trim();   // the files the tool may write, as the build left them
+try {
+  sh('node', ['tools/shared.cjs', '.', `${process.env.LRF_WORK || '/tmp/lrf-work'}/scratch/node_modules/@fontsource-variable`], { env: toolEnv, stdio: ['ignore', 'pipe', 'pipe'], timeout: 300_000 });
+} catch (e) {
+  sharedFailed = String(e.stderr || e.stdout || e.message || e).trim().slice(-1500);
+  // A half-written label or built site is not committed: put back what the build left and remove what the tool made new.
+  sh('git', ['restore', `--source=${snapshot}`, '--worktree', '--', ...SHARED_PATHS]);
+  for (const f of listed()) if (!before.has(f)) rmSync(join(ROOT, f), { force: true });
+  await say(`API builder: tools/shared.cjs failed after the build's edits, so the label and the built site are not written (put back as the build left them). Its message:\n\n\`\`\`\n${sharedFailed}\n\`\`\`\nThe pull request is opened as a draft; it needs a hand before it is marked ready.`);
+}
+sh('git', ['checkout', '--', '.github']);
+for (const f of sharedFailed ? [] : listed()) if (!files.includes(f)) files.push(f);
+// A change to a check can add or remove the lines it prints; the counts come only from a full run, so the builder does not guess them.
+const CHECK = /^(tests\/[^/]+(_test\.cjs|_check\.py)|tools\/[^/]+(_test|_check)\.[a-z]+|tests\/mutate[^/]*\.py)$/;
+const countsNote = files.some((f) => CHECK.test(f)) && !files.includes('tests/counts.json')
+  ? '\n\n**Check counts:** this build changed a check, so tests/counts.json may need writing from the first CI run (`python3 -I tests/counts.py run latest write`). The builder does not compute counts.' : '';
+
 const branch = `build/issue-${ISSUE}-${Date.now().toString(36)}`;
 sh('git', ['config', 'user.name', 'github-actions[bot]']);
 sh('git', ['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com']);
@@ -152,7 +194,7 @@ try {
 let pr;
 try {
 const owed = tierPromoted ? `\n\n**Promoted to T3:** it changed ${files.filter((f) => T3.test(f)).join(', ')}. Opened as a draft: the design note, the before/after table, the deliberate faults and an exact-head Claude reading are owed before it is marked ready.` : '';
-pr = await gh('pulls', { method: 'POST', body: JSON.stringify({ title: result.title, head: branch, base: 'main', draft: tierPromoted, body: `**Tier: ${tier}**. Closes #${ISSUE}. Built by the API builder (${spent}).${owed}\n\n${result.body}` }) });
+pr = await gh('pulls', { method: 'POST', body: JSON.stringify({ title: result.title, head: branch, base: 'main', draft: tierPromoted || !!sharedFailed, body: `**Tier: ${tier}**. Closes #${ISSUE}. Built by the API builder (${spent}).${owed}${sharedFailed ? `\n\n**Opened as a draft:** tools/shared.cjs failed, so the label and the built site are not written (message on the issue).` : ''}${countsNote}\n\n${result.body}` }) });
 await gh('actions/workflows/checks.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: branch }) });
 } catch (e) {
   await say(`API builder pushed \`${branch}\` but ${pr ? `could not start "All checks" on #${pr.number}` : 'could not open its pull request'}: ${e.message.slice(0, 300)}`);
