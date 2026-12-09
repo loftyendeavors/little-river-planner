@@ -26,7 +26,8 @@ concurrency:
 jobs:
   deploy:
     name: Put the site up
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push' }}
+    # a run of Checks on main, pushed or started by hand (a pull request's run is never main's, and puts nothing up)
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -43,6 +44,7 @@ jobs:
         id: which
         env:
           GH_TOKEN: ${{ github.token }}
+          CHECKS: ${{ github.event.workflow_run.workflow_id || 'checks.yml' }}   # the run that started this job, else by its file
         run: |
           set -eu
           R=$GITHUB_REPOSITORY
@@ -57,7 +59,8 @@ jobs:
           # Main's recent commits, newest first, each with the outcome of its push run of Checks. The commit to put up is the newest
           # whose run passed. A newer commit whose run is still going will decide when it ends (its end starts this job again). One
           # whose run failed or was cancelled is passed over, so a build that passed is put up even when a later one fails.
-          runs=$(gh api "repos/$R/actions/workflows/checks.yml/runs?branch=main&event=push&per_page=50" --jq '.workflow_runs[] | "\(.head_sha) \(.status) \(.conclusion // "")"')
+          # every run of Checks on main, pushed or started by hand, newest first (awk below takes a commit's newest run)
+          runs=$(gh api "repos/$R/actions/workflows/$CHECKS/runs?branch=main&per_page=50" --jq '.workflow_runs[] | "\(.head_sha) \(.status) \(.conclusion // "")"')
           # each call is assigned on its own line, so that set -e stops the job (red) when one fails, and its value is tested
           commits=$(gh api "repos/$R/commits?sha=main&per_page=20" --jq '.[].sha')
           [ -n "$commits" ] || { echo "Main's commits could not be read: stopping."; exit 1; }
@@ -67,9 +70,10 @@ jobs:
             case "$run" in
               "completed success") pick=$sha; break ;;
               completed*) echo "passed over $sha: its run ended ${run#completed }" ;;
-              # Checks runs on every push (no path filter), so a commit with no run is one whose run was skipped or not yet
-              # listed: it was never gated, so it is not passed over (that would serve an older tree with nothing failed)
-              "") echo "$sha has no push run of Checks (skipped by [skip ci], or not listed yet): run Checks on main by hand, then this job."; exit 1 ;;
+              # Checks runs on every push (no path filter), so a commit with no run is one whose run is not listed yet (pushed as
+              # the last one ended) or was skipped ([skip ci]). It was never gated, so it is not passed over: that would serve an
+              # older tree with nothing failed. Its run's end starts this job again; for a skipped one, start Checks on main by hand.
+              "") stand "$sha has no run of Checks yet: when one ends this job runs again (if it was skipped, start Checks on main by hand)." ;;
               *) stand "$sha has a run of Checks still going ($run): its end decides what is put up." ;;
             esac
           done
@@ -78,9 +82,19 @@ jobs:
           # a deployment is recorded under main's head, not under the commit put up). Before the first such put-up, the newest
           # deployment that succeeded, as the branch source recorded it. Never an older build over a newer one, unless the one live
           # is a commit whose run failed: the newest that passed replaces it. What cannot be read stops the job, red.
-          live=$(curl -fsS "${site%/}/deployed-commit.txt?at=$(date +%s)" 2> /dev/null | tr -dc '0-9a-f' | head -c 40 || true)
-          if [ "${#live}" != 40 ]; then
-            live=""
+          # The file is read up to three times. Only a 404 (no put-up by this job yet: each one writes the file) falls back to the
+          # deployments, which until then are the branch source's and name the commit it served. Any other failure is red: after
+          # a put-up by this job, a deployment's sha is main's head at the time, not what is served.
+          live=""; code=""
+          for try in 1 2 3; do
+            code=$(curl -sS -o /tmp/live.txt -w '%{http_code}' "${site%/}/deployed-commit.txt?at=$(date +%s)" || true)
+            [ "$code" = 200 ] && live=$(tr -dc '0-9a-f' < /tmp/live.txt | head -c 40)
+            [ "$code" = 200 ] || [ "$code" = 404 ] && break
+            sleep 10
+          done
+          if [ "$code" = 200 ] && [ "${#live}" != 40 ]; then echo "deployed-commit.txt does not hold a commit id: stopping."; exit 1; fi
+          if [ "$code" != 200 ] && [ "$code" != 404 ]; then echo "deployed-commit.txt could not be read (HTTP ${code:-none}, three tries): stopping."; exit 1; fi
+          if [ "$code" = 404 ]; then
             deps=$(gh api "repos/$R/deployments?environment=github-pages&per_page=10" --jq '.[] | "\(.id) \(.sha)"')
             while read -r id dsha; do
               [ -n "$id" ] || continue
