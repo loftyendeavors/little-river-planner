@@ -257,6 +257,8 @@ jobs:
               print('### The ten slowest checks of this run\n\n| Seconds | Part | Check |\n|---:|---|---|')
               for seconds, part, name in sorted(rows, reverse=True)[:10]: print('| %d | %s | %s |' % (seconds, part, name))
               print('\nEvery check that signed its time: %d checks, %d s in all, side by side in %d parts.' % (len(rows), sum(r[0] for r in rows), len({r[1] for r in rows})))
+          else:
+              print('No times-<part>.json reached this job: no check signed its time, or the parts kept none (tests/verdict.py).')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
