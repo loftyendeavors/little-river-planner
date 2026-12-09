@@ -37,7 +37,7 @@
 
   "look-a, compact": 17,
 
-  "map geometry": 93,
+  "map geometry": 109,
 
   "merge": 159,
 
@@ -214,7 +214,7 @@
 
   "controls": 35,
 
-  "ground": 58,
+  "ground": 100,
 
   "map": 372,
 
@@ -222,7 +222,7 @@
 
   "map-views": 62,
 
-  "mapgeo": 93,
+  "mapgeo": 109,
 
   "polish": 54,
 
