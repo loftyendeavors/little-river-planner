@@ -5,7 +5,7 @@
  *          held somewhere before this file: gardens, beds and plantings are lists; and gardens, beds, plantings, crops,
  *          varieties, seed lots and changes to seed lots (where a plan has them) are records with ids, each id once. And
  *          one more (#187 part B, from #220): a name, a bed's label, a note, a supplier or a code on a garden, bed, planting,
- *          crop or variety is text (or a number), never an object or a list, which the page would take for settings of what it draws.
+ *          crop, variety or seed lot is text (or a number), never an object or a list, which the page would take for settings of what it draws.
  *   note   recorded and nothing more: a reference to a bed, garden, crop or variety that is not there; a number that is
  *          not a number (NaN, Infinity); a date that does not read as one; a variety's page address that is not http(s);
  *          a garden's traced ground with fewer than three dots or sides that cross. A note holds nothing.
@@ -60,7 +60,7 @@
   const REQUIRED = ['gardens', 'beds', 'plantings'];
   // the words of each list that the plan's shape types as text (tests/plan_shape.cjs), and no others: a key it names on one list
   // and not another (a planting's "name") is not this rule's to judge. tests/plan_guard_test.cjs holds the two lists to each other
-  const TEXT = { gardens: ['name', 'notes'], beds: ['bed', 'note'], plantings: ['note'], crops: ['name', 'note'], varieties: ['name', 'notes', 'supplier', 'sku'] };
+  const TEXT = { gardens: ['name', 'notes'], beds: ['bed', 'note'], plantings: ['note'], crops: ['name', 'note'], varieties: ['name', 'notes', 'supplier', 'sku'], 'seedInventory.lots': ['name', 'note', 'supplier', 'unit', 'lotNumber', 'storageNote'] };
 
   /**
    * The hold rules: the plan's three lists, then its lists of records, in the order js/merge.js has always tested them. The
@@ -76,9 +76,10 @@
       ['seedInventory.lots', 'seed lots', inv ? inv.lots : undefined], ['seedInventory.adjustments', 'changes to seed lots', inv ? inv.adjustments : undefined]];
     for (const [where, name, list] of lists) if (list != null && !idsOf(list)) out.push({ level: 'hold', where, what: `has ${name} that are not records with ids, each id once` });
     // what the page draws as words is words: an object here would reach js/ui.js h() as the settings of what it draws (#220)
-    for (const [where, name, list] of lists.slice(0, 5)) {
-      if (!Array.isArray(list)) continue;
-      const keys = TEXT[where], notText = x => keys.find(key => x[key] !== null && typeof x[key] === 'object');
+    for (const [where, name, list] of lists) {
+      const keys = TEXT[where];
+      if (!keys || !Array.isArray(list)) continue;
+      const notText = x => keys.find(key => x[key] !== null && typeof x[key] === 'object');
       const bad = list.find(x => isObj(x) && notText(x));
       if (bad) out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${notText(bad)}`, what: `has ${name} with a name or a note that is not text` });
     }

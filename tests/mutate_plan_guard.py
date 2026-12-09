@@ -29,6 +29,7 @@ NODE = [
   ('a traced ground whose sides cross is no longer noted', PS, "geo ? geo.outlineFault(line) : ''", "''", 'whose sides cross'),
   ('the seed tables link any address with a host again', 'js/seedlib.js', "return /^https?:$/.test(u.protocol) ? u.hostname", "return true ? u.hostname", 'the seed tables link a variety’s page only'),
   ('the gate lets a held plan open', PS, "return { ok: !held.length, why:", "return { ok: true, why:", 'the gate: a held plan may not open'),
+  ('seed lots are no longer held by the text rule', PS, "'seedInventory.lots': ['name', 'note', 'supplier', 'unit', 'lotNumber', 'storageNote']", "'seedInventory.lots': []", 'only where tests/plan_shape.cjs types that key as text'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE)})); sys.exit(0)
 

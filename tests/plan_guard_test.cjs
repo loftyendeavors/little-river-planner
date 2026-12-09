@@ -144,12 +144,17 @@ for (const [name, plan, where, what] of TEXT_HELD) tryCase(`${name} is held, and
 // list and not another, or named as something other than text, is never held by it (Claude's reading of #275)
 tryCase('an object is held in a name or a note only where tests/plan_shape.cjs types that key as text on that list', () => {
   const { SHAPE } = require(path.join(__dirname, 'plan_shape.cjs')), wrong = [];
-  for (const list of ['gardens', 'beds', 'plantings', 'crops', 'varieties']) for (const key of ['name', 'bed', 'note', 'notes', 'supplier', 'sku']) {
-    if (!(FARM[list] || []).length) { wrong.push(`${list}: none on the made-up farm`); continue; }
+  for (const list of ['gardens', 'beds', 'plantings', 'crops', 'varieties', 'seedInventory.lots']) for (const key of ['name', 'bed', 'note', 'notes', 'supplier', 'sku', 'unit', 'lotNumber', 'storageNote']) {
+    if (list !== 'seedInventory.lots' && !(FARM[list] || []).length) { wrong.push(`${list}: none on the made-up farm`); continue; }
     const typed = String(SHAPE[`${list}[].${key}`] || '').split(' ')[0].split('|').includes('text');
-    const p = edited(FARM, q => { q[list][0] = { ...q[list][0], [key]: { textContent: 'x' } }; });
-    const held = holdsOf(p).some(x => x.where === `${list}.${FARM[list][0].id}.${key}`);
+    const id = list === 'seedInventory.lots' ? 'l1' : FARM[list][0].id;
+    const p = list === 'seedInventory.lots'
+      ? edited(FARM, q => { q.seedInventory = { lots: [{ id, quantity: 10, unit: 'seeds', [key]: { onclick: 'x' } }], adjustments: [] }; })
+      : edited(FARM, q => { q[list][0] = { ...q[list][0], [key]: { textContent: 'x' } }; });
+    const got = holdsOf(p);
+    const held = got.some(x => x.where === `${list}.${id}.${key}` && (list !== 'seedInventory.lots' || x.what === 'has seed lots with a name or a note that is not text'));
     if (held !== typed) wrong.push(`${list}.${key}: typed ${typed ? 'text' : SHAPE[`${list}[].${key}`] || 'nowhere'}, held ${held}`);
+    if (list === 'seedInventory.lots' && key === 'supplier' && Shape.why(p) !== 'has seed lots with a name or a note that is not text') wrong.push(`seedInventory.lots.supplier why: ${Shape.why(p)}`);
   }
   return [wrong.length === 0, wrong];
 });

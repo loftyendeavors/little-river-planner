@@ -43,7 +43,7 @@
 
   "page reader": 29,
 
-  "plan guard": 68,
+  "plan guard": 70,
 
   "rails": 31,
 
@@ -101,7 +101,7 @@
 
   "swap, compact": 32,
 
-  "sync client": 156,
+  "sync client": 157,
 
   "sync service": 139,
 
@@ -130,7 +130,7 @@
  },
  "build": {
 
-  "sync client, built site": 156,
+  "sync client, built site": 157,
 
   "the built site": 1
 
@@ -174,7 +174,7 @@
 
   "join": 59,
 
-  "maint": 99,
+  "maint": 104,
 
   "step2b": 61,
 
