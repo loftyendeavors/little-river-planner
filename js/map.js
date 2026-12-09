@@ -33,7 +33,7 @@
   const beds = new Map();       // bedId -> { bed, geo, g, base, fills, tag, parts, status, drop }
   const gardenSize = new Map(); // gardenId -> number of spaces drawn
   const gardenBoxes = new Map(); // gardenId -> { id, name, count, box, items }
-  let notesEl = null, lastNoteKey = '', paintGen = 0, lastLabelState = '';
+  let notesEl = null, lastNoteKey = '', paintGen = 0, lastLabelState = '', hoveredBedId = null;
   const DIM_KEY = 'lrf.map.dimPhoto';
   let layers = { photo: true, dim: false, labels: true }, highlightCrop = null, highlightGroup = null, feetPerPx = 0.1, raf = 0, spaceDown = false;
   // While the layout is being edited this map only moves the view: picking, dragging and hover cards are the editor's.
@@ -83,7 +83,7 @@
     const plan = App.state.plan, eng = App.state.engine, map = plan.map || {}, world = $('mapBeds'), labels = $('mapGardens'), plates = $('mapPlates');
     const hasPhoto = !!App.state.mapImageUrl;
     feetPerPx = +map.ftPerPx > 0 ? +map.ftPerPx : eng.lib.blankFeetPerPx;
-    clear(world); clear(labels); clear(plates); clear($('mapOver')); beds.clear(); gardenSize.clear(); gardenBoxes.clear(); seated.clear(); lastNoteKey = ''; lastLabelState = ''; lastTipKey = ''; paintGen++;
+    clear(world); clear(labels); clear(plates); clear($('mapOver')); beds.clear(); gardenSize.clear(); gardenBoxes.clear(); seated.clear(); lastNoteKey = ''; lastLabelState = ''; lastTipKey = ''; hoveredBedId = null; paintGen++;
     const photo = $('mapPhoto');
     if (hasPhoto) { photo.setAttribute('href', App.state.mapImageUrl); photo.setAttribute('width', map.imgW || 2000); photo.setAttribute('height', map.imgH || 1200); }
     photo.style.display = hasPhoto && layers.photo ? '' : 'none';
@@ -604,7 +604,7 @@
     }
     if (zChanged) {
       map.style.setProperty('--label-size', (10.5 / view.z) + 'px');
-      map.style.setProperty('--tag-size', (9.5 / view.z) + 'px');
+      map.style.setProperty('--tag-size', (9 / view.z) + 'px');
       map.style.setProperty('--garden-size', (11 / view.z) + 'px');
       map.style.setProperty('--sheet-corner', (8 / view.z) + 'px');   // the sheet's corner (css/app.css, .map-sheet) in the map's own measure
       map.classList.toggle('z-rows', ftPx >= 4.2);
@@ -628,52 +628,315 @@
     labelsAt = now; raf = requestAnimationFrame(updateLabels);
   }
   const fitStr = (str, room) => (str.length <= room ? str : str.slice(0, Math.max(1, room - 1)) + '…');
+  const measureCache = new Map();
+  let measureCtx = null, measureBodyFont = '';
+  function bodyFontFamily() {
+    if (measureBodyFont) return measureBodyFont;
+    const cs = root.getComputedStyle && root.getComputedStyle(document.documentElement);
+    const val = cs && cs.getPropertyValue('--body');
+    measureBodyFont = (val && val.trim()) || (root.getComputedStyle && document.body && root.getComputedStyle(document.body).fontFamily) || 'sans-serif';
+    return measureBodyFont;
+  }
+  function measureBodyEm(text, weight = 600) {
+    const str = String(text || '');
+    if (!str) return 0;
+    const key = `${weight}|${str}`;
+    if (measureCache.has(key)) return measureCache.get(key);
+    if (!measureCtx && typeof document !== 'undefined') {
+      const cv = document.createElement('canvas');
+      measureCtx = cv.getContext && cv.getContext('2d');
+    }
+    let em;
+    if (measureCtx) {
+      measureCtx.font = `${weight} 100px ${bodyFontFamily()}`;
+      em = measureCtx.measureText(str).width / 100;
+    } else {
+      em = str.length * 0.56;
+    }
+    measureCache.set(key, em);
+    return em;
+  }
+  function wholeWordFit(str, maxPx, px, weight = 600) {
+    if (!str || maxPx <= 0) return '';
+    if (measureBodyEm(str, weight) * px <= maxPx) return str;
+    const words = String(str).trim().split(/\s+/).filter(Boolean);
+    if (words.length <= 1) return '';
+    let best = '', bestW = Infinity;
+    for (const w of words) {
+      const ww = measureBodyEm(w, weight) * px;
+      if (ww <= maxPx && (!best || w.length < best.length || (w.length === best.length && ww <= bestW + 0.5))) { best = w; bestW = ww; }
+    }
+    return best;
+  }
+  function fitPxFor(str, pxMax, pxMin, avail, weight = 600) {
+    const em = measureBodyEm(str, weight);
+    if (!(em > 0) || avail <= 0) return 0;
+    if (em * pxMax <= avail) return pxMax;
+    if (em * pxMin <= avail) return Math.max(pxMin, Math.floor((avail / em) * 4) / 4);
+    return 0;
+  }
+  function fitPairPxFor(a, b, pxMax, pxMin, avail) {
+    const em = measureBodyEm(a, 600) + measureBodyEm(' · ' + b, 400);
+    if (!(em > 0) || avail <= 0) return 0;
+    if (em * pxMax <= avail) return pxMax;
+    if (em * pxMin <= avail) return Math.max(pxMin, Math.floor((avail / em) * 4) / 4);
+    return 0;
+  }
+  function pickedBedId() {
+    const sel = App.state.sel;
+    if (!sel) return null;
+    if (sel.type === 'bed') return sel.id;
+    if (sel.type === 'opening') return sel.bedId;
+    if (sel.type === 'planting') { const p = App.state.engine.planting(sel.id); return p ? p.bedId : null; }
+    return null;
+  }
+  const overlaps = (a, b, px = 0, py = 0) => a.l < b.r + px && b.l < a.r + px && a.t < b.b + py && b.t < a.b + py;
+  function boxHitsGeo(box, geo, z, pad = 2) {
+    const cx = geo.x * z + view.x, cy = geo.y * z + view.y;
+    if (geo.shape === 'circle') {
+      const r = geo.W * z / 2 + pad;
+      return Math.hypot(cx - clamp(cx, box.l, box.r), cy - clamp(cy, box.t, box.b)) < r;
+    }
+    const rad = -geo.rot * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+    const hw = geo.W * z / 2 + pad, hl = geo.L * z / 2 + pad;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [sx, sy] of [[box.l, box.t], [box.r, box.t], [box.r, box.b], [box.l, box.b]]) {
+      const dx = sx - cx, dy = sy - cy;
+      const lx = dx * cos - dy * sin, ly = dx * sin + dy * cos;
+      minX = Math.min(minX, lx); maxX = Math.max(maxX, lx);
+      minY = Math.min(minY, ly); maxY = Math.max(maxY, ly);
+    }
+    return minX < hw && maxX > -hw && minY < hl && maxY > -hl;
+  }
+  function bedEdgePoint(geo, ax, ay, ex, ey, side, z) {
+    const cx = geo.x * z + view.x, cy = geo.y * z + view.y;
+    const dxS = side === 'r' ? 1 : side === 'l' ? -1 : 0, dyS = side === 'b' ? 1 : side === 't' ? -1 : 0;
+    if (geo.shape === 'circle') {
+      const r = geo.W * z / 2, len = Math.hypot(ex - cx, ey - cy);
+      if (len > 0.5) return [cx + (ex - cx) / len * r, cy + (ey - cy) / len * r];
+      return [cx + dxS * r, cy + dyS * r];
+    }
+    const hw = geo.W * z / 2, hl = geo.L * z / 2;
+    const a = -geo.rot * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+    const toLocal = (px, py) => [(px - cx) * cos - (py - cy) * sin, (px - cx) * sin + (py - cy) * cos];
+    const fromLocal = (lx, ly) => [cx + lx * cos + ly * sin, cy - lx * sin + ly * cos];
+    const [oxRaw, oyRaw] = toLocal(ax, ay);
+    const [txRaw, tyRaw] = toLocal(ex, ey);
+    const ox = clamp(oxRaw, -hw + 1, hw - 1), oy = clamp(oyRaw, -hl + 1, hl - 1);
+    let dlx = txRaw - ox, dly = tyRaw - oy;
+    if (Math.hypot(dlx, dly) < 0.5) { dlx = dxS * cos - dyS * sin; dly = dxS * sin + dyS * cos; }
+    let t = Infinity;
+    if (dlx > 1e-6) t = Math.min(t, (hw - ox) / dlx);
+    else if (dlx < -1e-6) t = Math.min(t, (-hw - ox) / dlx);
+    if (dly > 1e-6) t = Math.min(t, (hl - oy) / dly);
+    else if (dly < -1e-6) t = Math.min(t, (-hl - oy) / dly);
+    if (!Number.isFinite(t) || t < 0) t = 0;
+    return fromLocal(ox + dlx * t, oy + dly * t);
+  }
+  function fitPillText(str, maxChars = 24) {
+    if (!str || str.length <= maxChars) return str;
+    const plus = str.match(/(\s+\+\d+)$/);
+    if (plus) {
+      const head = str.slice(0, str.length - plus[1].length), room = maxChars - plus[1].length;
+      if (room >= 6) return fitPillText(head, room) + plus[1];
+    }
+    const cut = str.slice(0, maxChars);
+    const sep = cut.lastIndexOf(' · ');
+    if (sep >= 4) return cut.slice(0, sep);
+    const sp = cut.lastIndexOf(' ');
+    if (sp >= 4) return cut.slice(0, sp) + '…';
+    return fitStr(str, maxChars);
+  }
+  function updateBedTags(gardenPills, uiObs) {
+    const z = view.z, tagsOn = $('map').classList.contains('z-tags'), farZoom = view.home > 0 && z < view.home * 1.25;
+    const picked = pickedBedId(), hoverId = hoveredBedId, eng = App.state.engine;
+    const TAG_PX = 9, TAG_H = 10.5, GAP = 3, CLEAR = 2;
+    const shownTagBoxes = [];
+    const allBeds = [];
+    for (const item of beds.values()) {
+      const pts = corners(item.geo);
+      let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+      for (const [wx, wy] of pts) {
+        const sx = wx * z + view.x, sy = wy * z + view.y;
+        l = Math.min(l, sx); r = Math.max(r, sx); t = Math.min(t, sy); b = Math.max(b, sy);
+      }
+      allBeds.push({ item, box: { l, r, t, b } });
+    }
+    const hitsObstacle = tBox => gardenPills.some(p => overlaps(tBox, p, CLEAR, CLEAR)) || uiObs.some(o => overlaps(tBox, o, CLEAR, CLEAR));
+    const hitsAnyBed = tBox => allBeds.some(b => overlaps(tBox, b.box, CLEAR, CLEAR) && boxHitsGeo(tBox, b.item.geo, z, CLEAR));
+    for (const { items } of gardenBoxes.values()) {
+      if (!layers.labels || !items.length) {
+        for (const it of items) it.tag.style.display = 'none';
+        continue;
+      }
+      const rects = items.filter(it => it.geo.shape !== 'circle');
+      let dir;
+      if (rects.length) {
+        const angles = rects.map(it => {
+          const rot = it.geo.rot + (eng.isSoilBed(it.bed) && it.geo.W > it.geo.L ? -90 : 0);
+          return ((rot % 180) + 180) % 180;
+        }).sort((a, b) => a - b);
+        const theta = angles[Math.floor(angles.length / 2)] * Math.PI / 180;
+        dir = { x: -Math.sin(theta), y: Math.cos(theta) };
+      } else if (items.length >= 2) {
+        let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
+        for (const it of items) { bx0 = Math.min(bx0, it.geo.x); bx1 = Math.max(bx1, it.geo.x); by0 = Math.min(by0, it.geo.y); by1 = Math.max(by1, it.geo.y); }
+        const pts = [...items].sort((a, b) => (bx1 - bx0 >= by1 - by0 ? a.geo.x - b.geo.x : a.geo.y - b.geo.y));
+        const ax = pts[pts.length - 1].geo.x - pts[0].geo.x, ay = pts[pts.length - 1].geo.y - pts[0].geo.y;
+        const len = Math.hypot(ax, ay) || 1;
+        dir = { x: -ay / len, y: ax / len };
+      } else {
+        dir = { x: 0, y: 1 };
+      }
+      if (Math.abs(dir.y) >= Math.abs(dir.x)) { if (dir.y < 0) dir = { x: -dir.x, y: -dir.y }; }
+      else if (dir.x > 0) dir = { x: -dir.x, y: -dir.y };
+      const perp = { x: -dir.y, y: dir.x };
+      const anchor = Math.abs(dir.y) >= Math.abs(dir.x) ? 'middle' : (dir.x < 0 ? 'end' : 'start');
+      const spans = items.map(it => {
+        const { geo } = it;
+        let pMin = Infinity, pMax = -Infinity;
+        if (geo.shape === 'circle') {
+          const p = geo.x * dir.x + geo.y * dir.y;
+          pMin = p - geo.W / 2; pMax = p + geo.W / 2;
+        } else {
+          for (const [wx, wy] of corners(geo)) {
+            const p = wx * dir.x + wy * dir.y;
+            pMin = Math.min(pMin, p); pMax = Math.max(pMax, p);
+          }
+        }
+        return { it, pMin, pMax, cPerp: geo.x * perp.x + geo.y * perp.y };
+      }).sort((a, b) => a.pMin - b.pMin);
+      const rows = [];
+      for (const sp of spans) {
+        const cur = rows[rows.length - 1];
+        if (cur && sp.pMin <= cur.pMax - 0.5) {
+          cur.items.push(sp);
+          cur.pMax = Math.max(cur.pMax, sp.pMax);
+        } else {
+          rows.push({ items: [sp], pMax: sp.pMax });
+        }
+      }
+      const placed = [];
+      for (const row of rows) {
+        let maxBack = 0;
+        const meta = row.items.map(sp => {
+          const label = String(sp.it.bed.bed || '');
+          const tagW = Math.max(5, measureBodyEm(label, 500) * TAG_PX);
+          const lOff = anchor === 'middle' ? -tagW / 2 : anchor === 'end' ? -tagW : 0;
+          const rOff = anchor === 'middle' ? tagW / 2 : anchor === 'end' ? 0 : tagW;
+          const minProj = Math.min(lOff * dir.x, rOff * dir.x) + Math.min((-TAG_H / 2) * dir.y, (TAG_H / 2) * dir.y);
+          const back = -minProj;
+          maxBack = Math.max(maxBack, back);
+          return { sp, tagW, lOff, rOff };
+        });
+        const baseProj = row.pMax + (GAP + maxBack) / z;
+        for (const m of meta) {
+          const { it, cPerp } = m.sp, { geo } = it;
+          const wx = baseProj * dir.x + cPerp * perp.x, wy = baseProj * dir.y + cPerp * perp.y;
+          const sx = wx * z + view.x, sy = wy * z + view.y;
+          const tBox = { l: sx + m.lOff, r: sx + m.rOff, t: sy - TAG_H / 2, b: sy + TAG_H / 2 };
+          const a = -geo.rot * Math.PI / 180, dxW = wx - geo.x, dyW = wy - geo.y;
+          const lx = dxW * Math.cos(a) - dyW * Math.sin(a), ly = dxW * Math.sin(a) + dyW * Math.cos(a);
+          const xform = `translate(${lx.toFixed(2)} ${ly.toFixed(2)}) rotate(${-geo.rot})`;
+          placed.push({ it, tBox, xform, focus: it.bed.id === picked || it.bed.id === hoverId, tiny: Math.min(geo.W, geo.L) * z < 8 });
+        }
+      }
+      let gardenFits = !farZoom && tagsOn && placed.every(e => !e.tiny && !hitsAnyBed(e.tBox));
+      if (gardenFits) {
+        outer: for (let i = 0; i < placed.length; i++) {
+          for (let j = i + 1; j < placed.length; j++) {
+            if (overlaps(placed[i].tBox, placed[j].tBox, CLEAR, CLEAR)) { gardenFits = false; break outer; }
+          }
+          if (shownTagBoxes.some(o => overlaps(placed[i].tBox, o, CLEAR, CLEAR))) { gardenFits = false; break; }
+        }
+      }
+      for (const e of placed) {
+        const show = e.focus ? !hitsObstacle(e.tBox) : (gardenFits && !hitsObstacle(e.tBox));
+        e.it.tag.style.display = show ? '' : 'none';
+        if (show) {
+          e.it.tag.setAttribute('text-anchor', anchor);
+          e.it.tag.setAttribute('transform', e.xform);
+          shownTagBoxes.push(e.tBox);
+        }
+      }
+    }
+    return shownTagBoxes;
+  }
   function updateLabels() {
     const z = view.z, tagsOn = $('map').classList.contains('z-tags');
     const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}`;
     if (labelState !== lastLabelState) {
       lastLabelState = labelState;
-      for (const { bed, geo, parts, tag, planted: holds, lensEl } of beds.values()) {
-        const planted = holds || !!lensEl;   // in another lens than Crop the space's figure stands in it, and its number at its foot
+      for (const { geo, parts, lensEl, lensText } of beds.values()) {
         for (const part of parts) {
           const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z;
           const show = layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
-          part._shown = show;
           if (!show) {
-            part._varShown = false;
+            part._shown = false; part._varShown = false;
             if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
             continue;
           }
           const crop = part.crop || '', shortCrop = part.shortCrop || crop, variety = part.variety || '';
           const twoLine = across >= 28 && along >= 36 && !!variety && !!crop;
           const px = twoLine ? clamp(across * 0.36, 9.8, 12.0) : across < 8.2 ? clamp(across * 0.78, 6.4, 7.2) : clamp(across * 0.60, 8.0, 12.5);
-          const pxKey = Math.round(px * 4);
-          const room = Math.max(2, Math.floor((along - 8) / (px * 0.50)));
-          let modeKey = '', line1 = '', line2 = '';
+          const minPx = across < 8.2 ? 6.4 : 8.0;
+          const avail = Math.max(0, along - (geo.shape === 'circle' ? 6 : 8));
+          let modeKey = '', line1 = '', line2 = '', usePx = px, varShown = false;
           if (twoLine) {
-            line1 = crop.length <= room ? crop : fitStr(shortCrop, room);
-            line2 = fitStr(variety, Math.max(2, Math.floor((along - 8) / (px * 0.50))));
-            modeKey = `2|${pxKey}|${line1}|${line2}`;
-          } else if (variety && (crop.length + 3 + variety.length) <= room) {
-            line1 = crop; line2 = variety;
-            modeKey = `cv|${pxKey}|${line1}|${line2}`;
-          } else if (variety && shortCrop && (shortCrop.length + 3 + variety.length) <= room) {
-            line1 = shortCrop; line2 = variety;
-            modeKey = `cv|${pxKey}|${line1}|${line2}`;
-          } else if (variety && shortCrop && (room - shortCrop.length - 3) >= 5) {
-            line1 = shortCrop; line2 = fitStr(variety, room - shortCrop.length - 3);
-            modeKey = `cv|${pxKey}|${line1}|${line2}`;
+            const cPx = fitPxFor(crop, px, minPx, avail, 600);
+            const sPx = !cPx ? fitPxFor(shortCrop, px, minPx, avail, 600) : 0;
+            if (cPx) { line1 = crop; usePx = cPx; }
+            else if (sPx) { line1 = shortCrop; usePx = sPx; }
+            else {
+              line1 = wholeWordFit(shortCrop, avail, px, 600);
+              usePx = line1 ? px : minPx;
+              if (!line1) line1 = wholeWordFit(shortCrop, avail, minPx, 600);
+            }
+            if (line1) {
+              const vPx = variety ? fitPxFor(variety, usePx, minPx, avail, 400) : 0;
+              if (vPx && measureBodyEm(line1, 600) * vPx <= avail) {
+                line2 = variety; usePx = vPx; varShown = true;
+              }
+              modeKey = line2 ? `2|${Math.round(usePx * 4)}|${line1}|${line2}` : `1|${Math.round(usePx * 4)}|${line1}`;
+            }
           } else {
-            const base = crop.length <= room ? crop : shortCrop.length <= room ? shortCrop : (part.short && room < 4 ? part.short : fitStr(shortCrop, room));
-            line1 = base;
-            modeKey = `1|${pxKey}|${line1}`;
+            const cvPx = variety ? fitPairPxFor(crop, variety, px, minPx, avail) : 0;
+            const scvPx = !cvPx && variety && shortCrop ? fitPairPxFor(shortCrop, variety, px, minPx, avail) : 0;
+            if (cvPx) {
+              line1 = crop; line2 = variety; usePx = cvPx; varShown = true;
+              modeKey = `cv|${Math.round(usePx * 4)}|${line1}|${line2}`;
+            } else if (scvPx) {
+              line1 = shortCrop; line2 = variety; usePx = scvPx; varShown = true;
+              modeKey = `cv|${Math.round(usePx * 4)}|${line1}|${line2}`;
+            } else {
+              const cPx = fitPxFor(crop, px, minPx, avail, 600);
+              const sPx = !cPx ? fitPxFor(shortCrop, px, minPx, avail, 600) : 0;
+              if (cPx) { line1 = crop; usePx = cPx; }
+              else if (sPx) { line1 = shortCrop; usePx = sPx; }
+              else {
+                line1 = wholeWordFit(shortCrop, avail, px, 600);
+                usePx = line1 ? px : minPx;
+                if (!line1) line1 = wholeWordFit(shortCrop, avail, minPx, 600);
+              }
+              if (line1) modeKey = `1|${Math.round(usePx * 4)}|${line1}`;
+            }
           }
-          part._varShown = !!line2;
+          if (!line1) {
+            part._shown = false; part._varShown = false;
+            if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
+            continue;
+          }
+          part._shown = true; part._varShown = varShown;
+          part._rot = geo.shape === 'circle' ? -geo.rot : upright(geo.rot, part.along ? -90 : 0);
+          part._wPx = twoLine && line2 ? Math.max(measureBodyEm(line1, 600), measureBodyEm(line2, 400)) * usePx
+            : line2 ? (measureBodyEm(line1, 600) + measureBodyEm(' · ' + line2, 400)) * usePx
+            : measureBodyEm(line1, 600) * usePx;
+          part._hPx = (twoLine && line2 ? 2.25 : 1.15) * usePx;
           if (part._k !== modeKey) {
             part._k = modeKey;
             part.el.style.display = '';
-            part.el.style.setProperty('--label-size', (px / z) + 'px');
-            if (twoLine) {
+            part.el.style.setProperty('--label-size', (usePx / z) + 'px');
+            if (twoLine && line2) {
               clear(part.el);
               part.el.append(s('tspan', { x: 0, dy: '-0.46em' }, line1), s('tspan.lbl-var', { x: 0, dy: '1.14em' }, line2));
             } else if (line2) {
@@ -684,60 +947,70 @@
             }
           }
         }
-        // Consistent bed numbers: aligned along one clean foot baseline once zoomed in (empty & planted alike); centered inside empty beds far out.
-        // Long text names on narrow container strips (e.g. "Cane pots A") stay off the pots so they never collide across plantings.
-        const longCellTag = geo.shape === 'cells' && String(bed.bed || '').length > 4 && Math.min(geo.W, geo.L) * z < 26;
-        const foot = geo.shape !== 'circle' && !longCellTag && geo.W * z >= 10 && tagsOn;
-        const center = !foot && !longCellTag && !planted && Math.min(geo.W, geo.L) * z >= 11;
-        const fits = foot || center;
-        tag.style.display = layers.labels && fits ? '' : 'none';
-        if (fits) tag.setAttribute('transform', foot ? `translate(0 ${geo.L / 2 + 8.5 / z}) rotate(${-geo.rot})` : `rotate(${-geo.rot})`);
-      }
-      for (const { geo, lensEl, lensText } of beds.values()) {
-        if (!lensEl) continue;
-        const along = Math.max(geo.W, geo.L) * z, across = Math.min(geo.W, geo.L) * z, show = layers.labels && !!lensText && across >= 12 && along >= lensText.length * 6.6 + 6;
-        lensEl.style.display = show ? '' : 'none';
-        if (show) { lensEl.textContent = lensText; lensEl.setAttribute('transform', `rotate(${geo.shape === 'circle' ? -geo.rot : upright(geo.rot, geo.L >= geo.W ? -90 : 0)})`); }
+        if (lensEl) {
+          const along = Math.max(geo.W, geo.L) * z, across = Math.min(geo.W, geo.L) * z, show = layers.labels && !!lensText && across >= 12 && along >= lensText.length * 6.6 + 6;
+          lensEl.style.display = show ? '' : 'none';
+          if (show) { lensEl.textContent = lensText; lensEl.setAttribute('transform', `rotate(${geo.shape === 'circle' ? -geo.rot : upright(geo.rot, geo.L >= geo.W ? -90 : 0)})`); }
+        }
       }
     }
     $('mapGardens').style.display = layers.labels ? '' : 'none';
-    if (!layers.labels) {
-      if (notesEl) { notesEl.hidden = true; lastNoteKey = ''; }
-      return;
-    }
-    // Garden names: clean editorial pills anchored above each garden plate, giving way to larger gardens and map toolbars/legend.
     const names = [...$('mapGardens').children].sort((a, b) => (gardenSize.get(b.dataset.garden) || 0) - (gardenSize.get(a.dataset.garden) || 0));
     const rePill = z !== lastPillZ;
-    lastPillZ = z;
-    for (const el of names) {
-      const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
-      if (rePill || !el.getAttribute('transform')) el.setAttribute('transform', `translate(${gx} ${gy - 12 / z})`);
-      const pill = el.querySelector('.garden-pill'), txt = el.querySelector('text');
-      if (pill && txt && (rePill || !el._sw)) {
-        const bb = txt.getBBox(), px = 6 / z, py = 2.5 / z, pw = bb.width + 2 * px, ph = bb.height + 2 * py;
-        pill.setAttribute('x', (bb.x - px).toFixed(2));
-        pill.setAttribute('y', (bb.y - py).toFixed(2));
-        pill.setAttribute('width', pw.toFixed(2));
-        pill.setAttribute('height', ph.toFixed(2));
-        pill.setAttribute('rx', (4 / z).toFixed(2));
-        el._sw = pw * z;
-        el._sh = ph * z;
+    if (layers.labels) {
+      lastPillZ = z;
+      for (const el of names) {
+        const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
+        if (rePill || !el.getAttribute('transform')) el.setAttribute('transform', `translate(${gx} ${gy - 12 / z})`);
+        const pill = el.querySelector('.garden-pill'), txt = el.querySelector('text');
+        if (pill && txt && (rePill || !el._sw)) {
+          const bb = txt.getBBox(), px = 6 / z, py = 2.5 / z, pw = bb.width + 2 * px, ph = bb.height + 2 * py;
+          pill.setAttribute('x', (bb.x - px).toFixed(2));
+          pill.setAttribute('y', (bb.y - py).toFixed(2));
+          pill.setAttribute('width', pw.toFixed(2));
+          pill.setAttribute('height', ph.toFixed(2));
+          pill.setAttribute('rx', (4 / z).toFixed(2));
+          el._sw = pw * z;
+          el._sh = ph * z;
+        }
       }
     }
     const { m, top, foot } = overlays(), obs = document.body.dataset.layout ? [] : [...top, ...foot];
     const kept = [];
-    for (const el of names) {
-      const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
-      const cx = gx * z + view.x, cy = gy * z - 12 + view.y, sw = el._sw || 80, sh = el._sh || 18;
-      const box = { l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 };
-      const off = box.r < 0 || box.l > m.width || box.b < 0 || box.t > m.height;
-      const hit = !off && (kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
-        obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4));
-      const vis = hit ? 'hidden' : '';
-      if (el.style.visibility !== vis) el.style.visibility = vis;
-      if (!hit && !off) kept.push(box);
+    if (layers.labels) {
+      for (const el of names) {
+        const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
+        const cx = gx * z + view.x, cy = gy * z - 12 + view.y, sw = el._sw || 80, sh = el._sh || 18;
+        const box = { l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 };
+        const off = box.r < 0 || box.l > m.width || box.b < 0 || box.t > m.height;
+        const hit = !off && (kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
+          obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4));
+        const vis = hit ? 'hidden' : '';
+        if (el.style.visibility !== vis) el.style.visibility = vis;
+        if (!hit && !off) kept.push(box);
+      }
     }
-    updateNotes(kept, []);
+    const tagBoxes = updateBedTags(kept, obs);
+    if (!layers.labels) {
+      if (notesEl) { notesEl.hidden = true; lastNoteKey = ''; }
+      return;
+    }
+    const bedLabelBoxes = [];
+    for (const { geo, parts } of beds.values()) {
+      const hasShown = parts.some(p => p._shown && p._wPx);
+      if (!hasShown) continue;
+      const rad = geo.rot * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+      for (const p of parts) {
+        if (!p._shown || !p._wPx) continue;
+        const wx = geo.x + p.cx * cos - p.cy * sin, wy = geo.y + p.cx * sin + p.cy * cos;
+        const sx = wx * z + view.x, sy = wy * z + view.y;
+        const ar = ((geo.rot + (p._rot || 0)) * Math.PI) / 180, hw = p._wPx / 2, hh = p._hPx / 2;
+        const ex = hw * Math.abs(Math.cos(ar)) + hh * Math.abs(Math.sin(ar));
+        const ey = hw * Math.abs(Math.sin(ar)) + hh * Math.abs(Math.cos(ar));
+        bedLabelBoxes.push({ l: sx - ex, r: sx + ex, t: sy - ey, b: sy + ey });
+      }
+    }
+    updateNotes(kept, tagBoxes, bedLabelBoxes);
   }
   function ensureNotes() {
     if (notesEl) return notesEl;
@@ -762,7 +1035,7 @@
    * short beds, narrow container strips (e.g. potted berry varieties), or dense blocks whose crop or variety name
    * could not fit natively—strictly avoiding every bed, never active at Fit farm or when zoomed out too far.
    */
-  function updateNotes(gardenPills = [], edgeBoxes = []) {
+  function updateNotes(gardenPills = [], tagBoxes = [], bedLabelBoxes = []) {
     const host = ensureNotes();
     if (!host) return;
     const hide = () => { host.hidden = true; lastNoteKey = ''; };
@@ -775,7 +1048,7 @@
     const area = clearArea();
     const L = 12, R = m.width - 12, T = Math.max(area.t + 2, 12), B = Math.min(area.b - 2, m.height - 12);
     const eng = App.state.engine, z = view.z;
-    const bedRects = [], visible = [], cropByGarden = new Map();
+    const bedObs = [], visible = [], cropByGarden = new Map();
     for (const item of beds.values()) {
       const { bed, geo, g, parts } = item;
       const pts = corners(geo);
@@ -785,7 +1058,7 @@
         bx0 = Math.min(bx0, sx); bx1 = Math.max(bx1, sx); by0 = Math.min(by0, sy); by1 = Math.max(by1, sy);
       }
       if (bx1 < -20 || bx0 > m.width + 20 || by1 < -20 || by0 > m.height + 20) continue;
-      bedRects.push({ l: bx0, r: bx1, t: by0, b: by1 });
+      bedObs.push({ item, box: { l: bx0, r: bx1, t: by0, b: by1 } });
       const isSoil = eng.isSoilBed(bed), isCt = eng.isCt(bed);
       if ((!isSoil && !isCt) || !parts.length || g.classList.contains('dim')) continue;
       const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
@@ -844,76 +1117,197 @@
       }
       ax /= target.length; ay /= target.length;
       const pid = target.length === 1 && !String(target[0].id || '').startsWith('season-') ? target[0].id : '';
-      candidates.push({ bedId: bed.id, pid, priority, crops, vars, named, full, color: target[0].color || 'var(--ink)', ax, ay, bx0, bx1, by0, by1 });
+      candidates.push({ bedId: bed.id, gardenId: bed.gardenId || '', geo, pid, priority, crops, vars, named, full, color: target[0].color || 'var(--ink)', ax, ay, bx0, bx1, by0, by1 });
     }
     // what a call-out says: the name that tells it apart from its neighbours (the owner's word, Dec 8). One crop with a call-out of the
     // same crop close by: its variety; otherwise the crop. No variety set: the crop. Three crops or more (a mixed crate): the crops.
     const NEAR = 120, near = (a, b) => a.bx0 < b.bx1 + NEAR && b.bx0 < a.bx1 + NEAR && a.by0 < b.by1 + NEAR && b.by0 < a.by1 + NEAR;
-    const joined = (list, most) => list.length <= 2 ? list.join(' · ') : `${list[0]} · ${list[1]} +${list.length - 2}`.slice(0, most);
+    const joined = (list, most) => list.length <= 2 ? list.join(' · ') : fitPillText(`${list[0]} · ${list[1]} +${list.length - 2}`, most);
+    const hNote = 22, GAP = 8, LEAD_MIN = 18, STUB = 8;
     for (const c of candidates) {
       const twin = c.crops.length === 1 && c.vars.length && (c.named || candidates.some(o => o !== c && o.crops.includes(c.crops[0]) && near(c, o)));
-      c.text = fitStr(twin ? joined(c.vars, 24) : joined(c.crops, 24), 24);
+      c.text = fitPillText(twin ? joined(c.vars, 26) : joined(c.crops, 26), 26);
+      c.wNote = clamp(Math.ceil(measureBodyEm(c.text, 600) * 11) + 35, 52, 210);
     }
     if (!candidates.length || (unlabeledCount > 8 && unlabeledCount > visible.length * 0.45)) { hide(); return; }
-    candidates.sort((a, b) => a.priority - b.priority || a.ay - b.ay);
     const sample = $('mapSample'), sr = sample && !sample.hidden ? sample.getBoundingClientRect() : null;
-    const uiObs = [...top, ...foot, ...gardenPills, ...edgeBoxes];
+    const uiObs = [...top, ...foot, ...gardenPills, ...tagBoxes, ...bedLabelBoxes];
     if (sr && sr.height) uiObs.push({ l: sr.left - m.left, r: sr.right - m.left, t: sr.top - m.top, b: sr.bottom - m.top });
-    const placedNotes = [], items = [], hNote = 19;
-    const overlaps = (a, b, px, py) => a.l < b.r + px && b.l < a.r + px && a.t < b.b + py && b.t < a.b + py;
+    const placedNotes = [], items = [], colAlign = new Map();
     const blocked = box => box.l < L || box.r > R || box.t < T || box.b > B ||
       uiObs.some(o => overlaps(box, o, 6, 4)) ||
-      bedRects.some(o => overlaps(box, o, 4, 4)) ||
-      placedNotes.some(o => overlaps(box, o, 6, 4));
-    for (const mb of candidates) {
-      if (items.length >= 8) break;
-      const wNote = clamp(Math.round(mb.text.length * 6.0 + 20), 44, 168);
+      bedObs.some(b => overlaps(box, b.box, 4, 4) && boxHitsGeo(box, b.item.geo, z, 4)) ||
+      placedNotes.some(o => overlaps(box, o, 6, 6));
+    const stemHitsOtherBed = (spot, bedId) => {
+      const { sx, sy, ex, ey, side } = spot;
+      const pts = [];
+      let mx = ex, my = ey;
+      if (side === 'r' || side === 'l') {
+        if (Math.abs(ey - sy) > 1.5 && Math.abs(ex - sx) >= STUB + 2) mx = side === 'r' ? ex - STUB : ex + STUB;
+      } else if (Math.abs(ex - sx) > 1.5 && Math.abs(ey - sy) >= STUB + 2) {
+        my = side === 't' ? ey + STUB : ey - STUB;
+      }
+      for (const t of [0.2, 0.35, 0.5, 0.65, 0.8]) pts.push([sx + (mx - sx) * t, sy + (my - sy) * t]);
+      if (mx !== ex || my !== ey) pts.push([(mx + ex) / 2, (my + ey) / 2]);
+      return pts.some(([px, py]) => {
+        const pBox = { l: px, r: px, t: py, b: py };
+        return bedObs.some(b => b.item.bed.id !== bedId && overlaps(pBox, b.box, 0, 0) && boxHitsGeo(pBox, b.item.geo, z, 0));
+      });
+    };
+    const endAnchor = (c, box, side) => {
+      let sx, sy, ex, ey;
+      if (side === 'r' || side === 'l') {
+        ex = side === 'r' ? box.l : box.r;
+        ey = (box.t + box.b) / 2;
+        const targetY = ey >= c.by0 + 3 && ey <= c.by1 - 3 ? ey : clamp(c.ay, c.by0 + 2, c.by1 - 2);
+        [sx, sy] = bedEdgePoint(c.geo, c.ax, targetY, ex, ey, side, z);
+      } else {
+        ex = clamp(c.ax, box.l + 8, box.r - 8);
+        ey = side === 't' ? box.b : box.t;
+        const targetX = ex >= c.bx0 + 3 && ex <= c.bx1 - 3 ? ex : clamp(c.ax, c.bx0 + 2, c.bx1 - 2);
+        [sx, sy] = bedEdgePoint(c.geo, targetX, c.ay, ex, ey, side, z);
+      }
+      return { box, sx, sy, ex, ey, side };
+    };
+    const placeSingle = mb => {
+      const wNote = mb.wNote;
       const sides = [
         { k: 'l', d: Math.abs(mb.ax - mb.bx0) },
         { k: 'r', d: Math.abs(mb.bx1 - mb.ax) },
         { k: 't', d: Math.abs(mb.ay - mb.by0) },
         { k: 'b', d: Math.abs(mb.by1 - mb.ay) }
       ].sort((a, b) => a.d - b.d);
-      let spot = null;
-      for (const reach of [14, 24]) {
-        for (const { k } of sides) {
-          for (const off of [0, 20, -20, 40, -40]) {
-            let x0, y0, sx, sy, ex, ey;
-            if (k === 'r') {
-              x0 = mb.bx1 + reach; y0 = mb.ay - hNote / 2 + off;
-              sx = mb.bx1; sy = clamp(mb.ay, mb.by0 + 2, mb.by1 - 2); ex = x0; ey = y0 + hNote / 2;
-            } else if (k === 'l') {
-              x0 = mb.bx0 - reach - wNote; y0 = mb.ay - hNote / 2 + off;
-              sx = mb.bx0; sy = clamp(mb.ay, mb.by0 + 2, mb.by1 - 2); ex = x0 + wNote; ey = y0 + hNote / 2;
-            } else if (k === 't') {
-              x0 = mb.ax - wNote / 2 + off; y0 = mb.by0 - reach - hNote;
-              sx = clamp(mb.ax, mb.bx0 + 2, mb.bx1 - 2); sy = mb.by0; ex = x0 + wNote / 2; ey = y0 + hNote;
-            } else {
-              x0 = mb.ax - wNote / 2 + off; y0 = mb.by1 + reach + 4;
-              sx = clamp(mb.ax, mb.bx0 + 2, mb.bx1 - 2); sy = mb.by1; ex = x0 + wNote / 2; ey = y0;
-            }
+      const aligned = colAlign.get(mb.gardenId);
+      if (aligned) {
+        const ex = aligned.side === 'r' ? aligned.colLeft : aligned.colLeft + wNote;
+        const hitGap = Math.abs(ex - (aligned.side === 'r' ? mb.bx1 : mb.bx0));
+        if (hitGap <= 96) {
+          for (const off of [0, 30, -30, 60, -60]) {
+            const x0 = Math.round(aligned.colLeft), y0 = Math.round(mb.ay - hNote / 2 + off);
             const box = { l: x0, r: x0 + wNote, t: y0, b: y0 + hNote };
-            if (!blocked(box)) { spot = { box, sx, sy, ex, ey }; break; }
+            const spot = endAnchor(mb, box, aligned.side);
+            if (!blocked(box) && Math.hypot(spot.ex - spot.sx, spot.ey - spot.sy) >= 16 && !stemHitsOtherBed(spot, mb.bedId)) return spot;
           }
-          if (spot) break;
         }
-        if (spot) break;
       }
-      if (!spot) continue;
-      placedNotes.push(spot.box);
-      items.push({ ...mb, ...spot });
+      for (const reach of [18, 28, 38]) {
+        for (const { k } of sides) {
+          for (const off of [0, 30, -30, 60, -60]) {
+            let x0, y0;
+            if (k === 'r') { x0 = mb.bx1 + reach; y0 = mb.ay - hNote / 2 + off; }
+            else if (k === 'l') { x0 = mb.bx0 - reach - wNote; y0 = mb.ay - hNote / 2 + off; }
+            else if (k === 't') { x0 = mb.ax - wNote / 2 + off; y0 = mb.by0 - reach - hNote; }
+            else { x0 = mb.ax - wNote / 2 + off; y0 = mb.by1 + reach; }
+            const box = { l: Math.round(x0), r: Math.round(x0) + wNote, t: Math.round(y0), b: Math.round(y0) + hNote };
+            const spot = endAnchor(mb, box, k);
+            if (!blocked(box) && Math.hypot(spot.ex - spot.sx, spot.ey - spot.sy) >= 16 && !stemHitsOtherBed(spot, mb.bedId)) {
+              if ((k === 'r' || k === 'l') && !colAlign.has(mb.gardenId)) colAlign.set(mb.gardenId, { side: k, colLeft: box.l });
+              return spot;
+            }
+          }
+        }
+      }
+      return null;
+    };
+    const byGroup = new Map();
+    for (const c of candidates) {
+      const gk = `${c.priority}|${c.gardenId}`;
+      let arr = byGroup.get(gk);
+      if (!arr) byGroup.set(gk, arr = []);
+      arr.push(c);
+    }
+    const groups = [...byGroup.values()].map(arr => {
+      arr.sort((a, b) => a.ay - b.ay);
+      const inView = arr.every(c => c.bx0 >= L && c.bx1 <= R && c.by0 >= T && c.by1 <= B) ? 1 : 0;
+      return { pri: arr[0].priority, inView, ay: arr[0].ay, arr };
+    }).sort((a, b) => a.pri - b.pri || b.inView - a.inView || a.ay - b.ay);
+    for (const grp of groups) {
+      if (items.length >= 8) break;
+      const todo = grp.arr.slice(0, 8 - items.length);
+      const clusters = [];
+      for (const c of todo) {
+        const cur = clusters[clusters.length - 1], prev = cur && cur[cur.length - 1];
+        if (prev && Math.abs(c.ay - prev.ay) >= 12 && Math.abs(c.ay - prev.ay) <= 76 &&
+          Math.abs(c.ax - prev.ax) <= Math.max(c.bx1 - c.bx0, prev.bx1 - prev.bx0) + 28) cur.push(c);
+        else clusters.push([c]);
+      }
+      for (const cluster of clusters) {
+        if (items.length >= 8) break;
+        const cl = cluster.slice(0, 8 - items.length);
+        let stacked = false;
+        if (cl.length >= 2) {
+          const gMinX = Math.min(...cl.map(c => c.bx0)), gMaxX = Math.max(...cl.map(c => c.bx1));
+          const maxW = Math.max(...cl.map(c => c.wNote)), k = cl.length;
+          const pitch = clamp(Math.round((cl[k - 1].ay - cl[0].ay) / (k - 1)), hNote + GAP, 48);
+          const meanAy = cl.reduce((sum, c) => sum + c.ay, 0) / k;
+          const totalH = (k - 1) * pitch + hNote;
+          const baseTop = clamp(Math.round(meanAy - totalH / 2), T + 2, Math.max(T + 2, B - 2 - totalH));
+          const sideOrder = (R - gMaxX >= maxW + LEAD_MIN && R - gMaxX >= gMinX - L) || gMinX - L < maxW + LEAD_MIN ? ['r', 'l'] : ['l', 'r'];
+          const aligned = colAlign.get(cl[0].gardenId);
+          if (aligned && sideOrder[0] !== aligned.side) sideOrder.reverse();
+          tryCol: for (const side of sideOrder) {
+            const xTries = [];
+            if (aligned && aligned.side === side) xTries.push(aligned.colLeft);
+            for (const reach of [LEAD_MIN, 28, 38]) xTries.push(side === 'r' ? gMaxX + reach : gMinX - reach - maxW);
+            for (const xCand of xTries) {
+              const colLeft = Math.round(xCand);
+              for (const dy of [0, -10, 10, -22, 22, -36, 36]) {
+                const spots = [];
+                let ok = true;
+                for (let i = 0; i < k; i++) {
+                  const y0 = baseTop + i * pitch + dy;
+                  const box = { l: colLeft, r: colLeft + cl[i].wNote, t: y0, b: y0 + hNote };
+                  if (blocked(box)) { ok = false; break; }
+                  const spot = endAnchor(cl[i], box, side);
+                  if (Math.hypot(spot.ex - spot.sx, spot.ey - spot.sy) < 16 || stemHitsOtherBed(spot, cl[i].bedId)) { ok = false; break; }
+                  spots.push(spot);
+                }
+                if (ok) {
+                  for (let i = 0; i < k; i++) {
+                    placedNotes.push(spots[i].box);
+                    items.push({ ...cl[i], ...spots[i] });
+                  }
+                  if (!colAlign.has(cl[0].gardenId)) colAlign.set(cl[0].gardenId, { side, colLeft });
+                  stacked = true;
+                  break tryCol;
+                }
+              }
+            }
+          }
+        }
+        if (!stacked) {
+          for (const mb of cl) {
+            if (items.length >= 8) break;
+            const spot = placeSingle(mb);
+            if (!spot) continue;
+            placedNotes.push(spot.box);
+            items.push({ ...mb, ...spot });
+          }
+        }
+      }
     }
     if (!items.length) { hide(); return; }
-    const key = items.map(it => `${it.bedId}:${it.text}:${Math.round(it.box.l)},${Math.round(it.box.t)}:${Math.round(it.sx)},${Math.round(it.sy)}`).join('|');
+    const key = items.map(it => `${it.bedId}:${it.text}:${Math.round(it.box.l)},${Math.round(it.box.t)}:${Math.round(it.sx)},${Math.round(it.sy)}:${Math.round(it.ex)},${Math.round(it.ey)}:${it.side}`).join('|');
     host.hidden = false;
     if (key === lastNoteKey) return;
     lastNoteKey = key;
     clear(host);
     const lines = s('svg.note-lines', { 'aria-hidden': 'true' });
     for (const it of items) {
+      const sx = +it.sx.toFixed(1), sy = +it.sy.toFixed(1), ex = +it.ex.toFixed(1), ey = +it.ey.toFixed(1);
+      let d;
+      if (it.side === 'r' || it.side === 'l') {
+        d = Math.abs(ey - sy) <= 1.5 || Math.abs(ex - sx) < STUB + 2
+          ? `M${sx} ${sy}L${ex} ${ey}`
+          : `M${sx} ${sy}L${(it.side === 'r' ? ex - STUB : ex + STUB).toFixed(1)} ${ey}L${ex} ${ey}`;
+      } else {
+        d = Math.abs(ex - sx) <= 1.5 || Math.abs(ey - sy) < STUB + 2
+          ? `M${sx} ${sy}L${ex} ${ey}`
+          : `M${sx} ${sy}L${ex} ${(it.side === 't' ? ey + STUB : ey - STUB).toFixed(1)}L${ex} ${ey}`;
+      }
       lines.append(
-        s('line.note-stem', { x1: it.sx.toFixed(1), y1: it.sy.toFixed(1), x2: it.ex.toFixed(1), y2: it.ey.toFixed(1) }),
-        s('circle.note-dot', { cx: it.sx.toFixed(1), cy: it.sy.toFixed(1), r: '2' })
+        s('path.note-stem', { d }),
+        s('circle.note-dot', { cx: String(sx), cy: String(sy), r: '2.2' })
       );
       const btn = h('button.note-pill', { type: 'button', title: it.full && it.full !== it.text ? it.full : null, dataset: { bed: it.bedId, planting: it.pid } },
         h('i', { style: { background: it.color } }),
@@ -1383,6 +1777,8 @@
   function hover(e) {
     const el = !locked && e.target.closest && e.target.closest('[data-bed]');
     if (!el) { hideTip(); return; }
+    const nextHover = el.dataset.bed || null;
+    if (nextHover !== hoveredBedId) { hoveredBedId = nextHover; scheduleLabels(); }
     const item = beds.get(el.dataset.bed), eng = App.state.engine;
     if (!item || !item.status) return;
     const { bed, status } = item, date = App.state.date, unit = eng.capUnit(bed), over = e.target.closest('[data-planting]');
@@ -1417,7 +1813,10 @@
     } else if (over && e.pointerType !== 'touch') nodes.push(h('div.tip-hint', 'Drag to move · Alt-drag to copy'));
     showTip(e, nodes, tipKey);
   }
-  const hideTip = () => { $('tip').hidden = true; lastTipKey = ''; };
+  const hideTip = () => {
+    $('tip').hidden = true; lastTipKey = '';
+    if (hoveredBedId) { hoveredBedId = null; scheduleLabels(); }
+  };
 
   // ── drop targets (used by the drag controller) ──
   /** The bed under a screen point, or the closest one within `reach` pixels: beds are thin targets. */
@@ -1559,7 +1958,7 @@
     App.on('view', () => { if (App.state.view === 'map' && legendStale) fitLegend(); });
     App.on('view', () => { if (App.state.view === 'map' && ghostsStale) { ghostsStale = false; if (!seasonOn()) paint(); } });
     App.on('sel', () => { paintSelection(); scheduleLabels(); if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { lastPillZ = 0; lastLabelState = ''; scheduleLabels(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measureCache.clear(); measureBodyFont = ''; lastPillZ = 0; lastLabelState = ''; lastNoteKey = ''; scheduleLabels(); });
     App.on('view', () => { if (App.state.view === 'map' && backDue && !App.state.sel) requestAnimationFrame(goBack); });
     App.on('view', () => { if (App.state.view === 'map' && !view.fitted) requestAnimationFrame(() => fit()); });
     if (root.LRFMapLens) root.LRFMapLens.init();   // the key's heading as a menu, and Year beside the map's date (js/maplens.js)
