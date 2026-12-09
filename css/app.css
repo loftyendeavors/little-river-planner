@@ -188,33 +188,52 @@ body.armed #map, body.armed #map * { cursor: crosshair; }
 /* a plate under each garden lifts its beds off the photo, which keeps its own colour: the beds' colours are read against
    the plate's one grey-green, not against whatever the photo shows there */
 .plate { fill: color-mix(in srgb, var(--raised) 60%, transparent); stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
-.on-photo .plate { fill: rgba(214, 223, 217, 0.96); stroke: rgba(19, 36, 28, 0.2); filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.38)); }
+.on-photo .plate { fill: rgba(219, 226, 221, 0.94); stroke: rgba(19, 36, 28, 0.22); filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.34)); }
 /* "Dim photo", a tick in the key under the map: the photo greyed and darkened a little, for a grower who finds it loud behind the beds */
 #map.on-photo.photo-dim #mapPhoto { filter: saturate(0.7) brightness(0.9); }
 .bed { cursor: pointer; }
 .bed-base { fill: var(--bed-empty); pointer-events: all; }
 /* on the photo an empty bed is white on its plate; anything in colour is planted */
 .on-photo .bed-base, .on-photo .hatch-bg { fill: #fbfcfb; }
-.on-photo .hatch-line { stroke: rgba(19, 36, 28, 0.4); }
+.on-photo .hatch-line { stroke: rgba(19, 36, 28, 0.24); }
 .hatch-bg { fill: var(--bed-empty); }
-.hatch-line { stroke: var(--bed-line); stroke-width: 2; }
+.hatch-line { stroke: var(--bed-line); stroke-width: 1.5; }
 .bed.is-resting .bed-base { fill: url(#hatch); }
 .bed-edge { fill: none; stroke: var(--bed-line); stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
-.on-photo .bed-edge { stroke: rgba(19, 36, 28, 0.42); }
-.bed-fill { stroke: rgba(19, 36, 28, 0.16); stroke-width: 0.75px; vector-effect: non-scaling-stroke; cursor: grab; }
-.bed-rows { fill: none; stroke-width: 1px; vector-effect: non-scaling-stroke; opacity: 0.6; pointer-events: none; display: none; }
+.on-photo .bed-edge { stroke: rgba(19, 36, 28, 0.38); }
+.bed-fill { stroke: rgba(19, 36, 28, 0.24); stroke-width: 0.85px; vector-effect: non-scaling-stroke; cursor: grab; }
+.bed-rows { fill: none; stroke-width: 1px; vector-effect: non-scaling-stroke; opacity: 0.32; pointer-events: none; display: none; }
 .z-rows .bed-rows { display: block; }
 .bed:hover .bed-edge { stroke: var(--ink); stroke-width: 2px; }
 .on-photo .bed:hover .bed-edge { stroke: #13241c; stroke-width: 2.5px; }
 .bed.sel .bed-edge { stroke: var(--flag); stroke-width: 3px; }
 .bed.has-sel .bed-edge { stroke: var(--flag); stroke-width: 1.5px; }
 .bed.dim { opacity: 0.2; }
-.bed-label { font: 600 var(--label-size, 10px) var(--body); fill: #10201a; paint-order: stroke; stroke: rgba(255, 255, 255, 0.82); stroke-width: calc(var(--label-size, 10px) * 0.28); pointer-events: none; }
-.bed-tag { font: 600 var(--tag-size, 9px) var(--mono); fill: var(--ink-2); paint-order: stroke; stroke: var(--paper); stroke-width: calc(var(--tag-size, 9px) * 0.32); pointer-events: none; }
-.on-photo .bed-tag { fill: #13241c; stroke: rgba(255, 255, 255, 0.92); }
-.garden-label { font: 700 var(--garden-size, 11px) var(--display); font-stretch: 78%; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: calc(var(--garden-size, 11px) * 0.4); cursor: zoom-in; transform: translateY(calc(var(--garden-size, 11px) * -1.1)); }
-.on-photo .garden-label { fill: #fff; stroke: rgba(8, 18, 14, 0.78); }
-.garden-label:hover { fill: var(--flag); }
+.bed-label { font: 600 var(--label-size, 10px) var(--body); fill: #13241c; paint-order: stroke; stroke: rgba(255, 255, 255, 0.42); stroke-width: calc(var(--label-size, 10px) * 0.12); stroke-linejoin: round; pointer-events: none; }
+.bed-label.light { fill: #ffffff; stroke: rgba(10, 22, 16, 0.36); }
+.bed-label .lbl-var { font-weight: 400; opacity: 0.82; }
+.bed-tag { font: 600 var(--tag-size, 9px) var(--mono); fill: var(--ink-2); paint-order: stroke; stroke: var(--paper); stroke-width: calc(var(--tag-size, 9px) * 0.22); stroke-linejoin: round; pointer-events: none; }
+.on-photo .bed-tag { fill: #13241c; stroke: rgba(255, 255, 255, 0.86); }
+.garden-label { font: 700 var(--garden-size, 11px) var(--display); font-stretch: 82%; letter-spacing: 0.05em; text-transform: uppercase; cursor: zoom-in; }
+.garden-label text { fill: var(--ink); dominant-baseline: central; }
+.garden-pill { fill: rgba(246, 249, 246, 0.92); stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.on-photo .garden-pill { fill: rgba(19, 36, 28, 0.82); stroke: rgba(255, 255, 255, 0.22); }
+.on-photo .garden-label text { fill: #ffffff; }
+.garden-label:hover .garden-pill { fill: var(--flag-deep); stroke: var(--flag-deep); }
+.garden-label:hover text { fill: #ffffff; }
+/* quiet off-screen garden waypoints shown at working zoom so the grower can glide block-to-block without zooming out */
+/* limited short-bed micro-callouts: shown only at working zoom for the few visible soil beds whose text cannot fit inside */
+.map-notes { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.map-notes[hidden], body[data-layout] .map-notes { display: none !important; }
+.note-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.note-stem { stroke: color-mix(in srgb, var(--ink) 42%, transparent); stroke-width: 1px; fill: none; }
+.note-dot { fill: var(--ink); }
+#map.on-photo ~ .map-notes .note-stem { stroke: rgba(255, 255, 255, 0.84); filter: drop-shadow(0 1px 1.5px rgba(10, 22, 16, 0.55)); }
+#map.on-photo ~ .map-notes .note-dot { fill: #ffffff; }
+.note-pill { position: absolute; pointer-events: auto; display: inline-flex; align-items: center; gap: var(--space-4); height: 19px; padding: 0 var(--space-4); border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); border-radius: var(--corner-4); background: color-mix(in srgb, var(--raised) 92%, transparent); color: var(--ink); font: 600 var(--type-11) var(--body); white-space: nowrap; box-shadow: var(--shadow-card); cursor: pointer; transition: background var(--speed-press) var(--ease), color var(--speed-press) var(--ease), border-color var(--speed-press) var(--ease); }
+.note-pill i { width: 6px; height: 6px; border-radius: var(--corner-pill); flex: 0 0 auto; }
+.note-pill:hover { background: var(--ink); color: #ffffff; border-color: var(--ink); }
+@media print { .map-notes { display: none !important; } }
 /* the selected planting: an outline and two ends to drag */
 /* what is selected is outlined in orange cased in white, so the outline is seen on any colour */
 .sel-box { fill: none; stroke: var(--flag); stroke-width: 3px; vector-effect: non-scaling-stroke; pointer-events: none; filter: drop-shadow(0 0 1.2px #fff) drop-shadow(0 0 1.2px #fff) drop-shadow(0 0 1.2px #fff) drop-shadow(0 0 2.5px rgba(19, 36, 28, 0.6)); }
@@ -3066,40 +3085,6 @@ dialog.find::backdrop { background: transparent; }
 .find-foot { display: flex; gap: var(--space-16); padding: var(--space-8) var(--space-16); border-top: 1px solid var(--line-soft); font-size: var(--type-11); color: var(--muted); }
 .find-foot span { display: inline-flex; align-items: center; gap: var(--space-4); }
 .find-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* The map's words (js/mapcallouts.js): garden names level above their gardens; a crop's name inside a bed only where it fits
-   whole; the pointed garden listed beside it on fine lines. The built-in bed names, numbers and garden names give way to them. */
-body.callouts:not([data-layout]) #map .bed-label, body.callouts:not([data-layout]) #map .bed-tag, body.callouts:not([data-layout]) #mapGardens { display: none !important; }
-body.co-focus #map:not(.lens-on) ~ #tip { display: none !important; }
-.co-layer { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 2; }
-.co-layer text { dominant-baseline: central; paint-order: stroke; stroke-linejoin: round; }
-.co-garden { font: 600 var(--type-13) var(--body); fill: var(--ink); stroke: var(--paper); stroke-width: 4px; pointer-events: auto; cursor: zoom-in; }
-.co-garden:hover { fill: var(--flag); }
-#map.on-photo ~ .co-layer .co-garden { fill: var(--ink); stroke: rgba(255, 255, 255, 0.9); }
-.co-in { font: 600 var(--type-13) var(--body); text-anchor: middle; fill: var(--ink); stroke: rgba(255, 255, 255, 0.55); stroke-width: 3px; }
-.co-in.light { fill: #fff; stroke: rgba(8, 18, 14, 0.35); }
-.co-measure { font: 600 var(--type-13) var(--body); }
-.co-lead { fill: none; stroke: #fff; stroke-width: 1px; stroke-linejoin: round; }
-.co-lead-under { fill: none; stroke: rgba(8, 18, 14, 0.45); stroke-width: 2.6px; stroke-linejoin: round; }
-.co-dot { fill: var(--ink); stroke: #fff; stroke-width: 1px; }
-.co-lens { fill: rgba(255, 255, 255, 0.08); stroke: #fff; stroke-width: 1px; filter: drop-shadow(0 0 1px rgba(8, 18, 14, 0.6)); }
-.co-list, .co-lensrows > ol { position: absolute; z-index: 3; pointer-events: none; background: var(--raised); border-radius: var(--corner-12); box-shadow: var(--shadow-float); padding: var(--space-8) var(--space-12) var(--space-8) var(--space-8); }
-.co-lensrows { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; }
-.co-list .co-head { margin: 0 0 var(--space-4) var(--space-4); font: 600 var(--type-13) var(--body); color: var(--flag-deep); }
-.co-list ol, .co-lensrows ol { list-style: none; margin: 0; display: grid; grid-template-columns: 12px auto auto auto; column-gap: var(--space-8); }
-.co-lensrows > ol { position: absolute; }
-.co-row { display: contents; }
-.co-row > * { height: 24px; display: flex; align-items: center; white-space: nowrap; }
-.co-row.on > * { background: var(--flag-soft); }
-.co-row.on > :first-child { border-radius: var(--corner-4) 0 0 var(--corner-4); }
-.co-row.on > :last-child { border-radius: 0 var(--corner-4) var(--corner-4) 0; }
-.co-sw { width: 12px; height: 12px !important; align-self: center; border-radius: var(--corner-4); background: var(--line-soft); }
-.co-sw.co-none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
-.co-num { justify-content: flex-end; font: 400 var(--type-11) var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
-.co-crop { font: 600 var(--type-13) var(--body); color: var(--ink); }
-.co-row.co-blank .co-crop { font-weight: 400; color: var(--muted); }
-.co-var { font: 400 var(--type-13) var(--body); color: var(--muted); }
-.co-list .co-more { margin: var(--space-4) 0 0 var(--space-4); font: 400 var(--type-11) var(--body); color: var(--muted); }
 
 /* ───────────────────────────── Parts, made once (DESIGN.md) ─────────────────────────────
    One card, one row, two ticks, one switch, three buttons, one filter pill, one menu, one hint and its "?", one sheet and
