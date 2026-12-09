@@ -1,0 +1,25 @@
+{
+ "build": "Nursery: Live trays shows the heated benches through the season as a low strip under its line of figures (Bench room's own chart, drawn low, with a dot and a word for how the benches stand), so a change to weekly demand shows the room it takes where it is typed. The week in hand has one stepper, at the right of the line of figures on Bench room and on Live trays; the one in the Week by week heading is gone. Look and controls only: nothing in the plan changes, and no figure moves.",
+ "words": [],
+ "code": [
+  "bench.js",
+  "traysview.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css"
+ ],
+ "screens": [
+  "nursery-bench-room",
+  "nursery-live-trays"
+ ],
+ "changes": {
+  "did": "Live trays now shows the heated benches through the season under its figures, and the week is stepped from one place, at the right of the figures on Bench room and Live trays.",
+  "steps": [
+   "Open Nursery, Live trays: under the figures a strip shows the heated benches week by week against what they hold, with a line saying whether there is room to spare.",
+   "Type a larger number of trays a week for a crop: the strip and its line change at once on the same tab. Undo puts them back.",
+   "Press the arrows beside \"Week of\" at the right of the figures, on Bench room or Live trays: the week in hand moves, and both tabs follow."
+  ]
+ }
+}
