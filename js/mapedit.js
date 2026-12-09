@@ -118,9 +118,11 @@
     if (!M.groundOf(garden)) return null;
     const [cw, cl] = eng().ctDims(eng().ctOf(bed)), cfg = bed.potLayout || {}, gap = typeof cfg.gapFt === 'number' && cfg.gapFt >= 0 && cfg.gapFt <= 100 ? cfg.gapFt : 0;
     const o = M.outlineOf(garden) && g.outline;
-    const across = Number.isInteger(cfg.across) && cfg.across > 0 ? cfg.across : 0, aisle = typeof cfg.aisleFt === 'number' && cfg.aisleFt >= 0 ? cfg.aisleFt : gap;
+    const across = Number.isInteger(cfg.across) && cfg.across > 0 ? cfg.across : 0, aisle = Geo.aisleOf(cfg);
     if (across && !o) return { ...Geo.netRowsFit(+g.w, +g.l, cw, cl, gap, across, aisle), cw, cl, gap, across, aisle, traced: false };
-    return { ...(o ? Geo.potsFitIn(o, cw, cl, gap) : Geo.potsFit(+g.w, +g.l, cw, cl, gap)), cw, cl, gap, traced: !!o };
+    // a traced ground is counted as a plain grid; a group in netted rows is drawn wider than that, and the outline's own check
+    // (groundGrid) then refuses what would reach past it
+    return { ...(o ? Geo.potsFitIn(o, cw, cl, gap) : Geo.potsFit(+g.w, +g.l, cw, cl, gap)), cw, cl, gap, across, aisle, traced: !!o };
   }
   /** Set a group to as many containers as its garden's ground holds, centred in the ground at its turn: one step, asked for, never by itself. */
   /** The one grid, centred in the ground, a group set to the count its ground holds is drawn as; and whether a traced outline holds it wholly. */
@@ -845,10 +847,10 @@
     if (patch.gapFt !== undefined) { if (!(patch.gapFt >= 0 && patch.gapFt <= 100)) { refresh(); return; } layout.gapFt = +patch.gapFt; next.potLayout = layout; }
     if (patch.aisleFt !== undefined) { if (!(patch.aisleFt >= 0 && patch.aisleFt <= 100)) { refresh(); return; } layout.aisleFt = +patch.aisleFt; next.potLayout = layout; }
     if (patch.netIn !== undefined) { if (!(patch.netIn >= 6 && patch.netIn <= 600)) { refresh(); return; } layout.netIn = +patch.netIn; next.potLayout = layout; }
-    if (patch.across !== undefined) { if (patch.across === 0) delete layout.across; else if (!(patch.across >= 1)) { refresh(); return; } else layout.across = Math.round(patch.across); next.potLayout = layout; }
+    if (patch.across !== undefined) { if (patch.across === 0) delete layout.across; else if (!(patch.across >= 1)) { refresh(); return; } else { layout.across = Math.round(patch.across); if (typeof layout.aisleFt !== 'number') layout.aisleFt = Geo.aisleOf(layout); } next.potLayout = layout; }
     // what the group would then cover on the map, to keep it off its neighbours
     const type = (plan().containers || []).find(c => c.id === (next.ct || bed.ct)) || eng().ctOf(bed), [cw, cl] = eng().ctDims(type), count = next.count || Math.max(1, Math.floor(+bed.count || 1));
-    const grid = Geo.crateGrid({ count, columns: Number.isInteger(layout.columns) ? layout.columns : 0, across: layout.across, cw, cl, gap: +layout.gapFt || 0, aisle: +layout.aisleFt || 0 }), k = pxPerFt(bed), x = M.shapeOf(bed.id);
+    const grid = Geo.crateGrid({ count, columns: Number.isInteger(layout.columns) ? layout.columns : 0, across: layout.across, cw, cl, gap: +layout.gapFt || 0, aisle: Geo.aisleOf(layout) }), k = pxPerFt(bed), x = M.shapeOf(bed.id);
     const bad = x && clash(new Map([[bed.id, { ...x, W: grid.W * k, L: grid.L * k }]]));
     if (bad) { toast(`${clashText(bad)} set out that way: nothing was changed.`); refresh(); return; }
     if (!change(`Set out ${describe([bed.id])}`, new Map([[bed.id, next]]))) refresh();
@@ -1186,7 +1188,7 @@
    * one crop to a row, a crop's successions in its own row, spilling into the next row when the row is full (Geo.seats).
    */
   function netPanel(one, cells, layout) {
-    const [cw] = eng().ctDims(eng().ctOf(one)), gap = +layout.gapFt || 0, net = +layout.netIn > 0 ? +layout.netIn : 36, aisle = typeof layout.aisleFt === 'number' ? layout.aisleFt : 2;
+    const [cw] = eng().ctDims(eng().ctOf(one)), gap = +layout.gapFt || 0, net = +layout.netIn > 0 ? +layout.netIn : 36, aisle = Geo.aisleOf(layout);
     const most = Geo.acrossUnder(net / 12, cw, gap), across = Number.isInteger(layout.across) && layout.across > 0 ? layout.across : 0;
     const wide = across ? across * cw + (across - 1) * gap : 0, over = across && wide * 12 > net + 1e-6;
     const sec = h('section.insp-section.form', { id: 'leNet', dataset: { hook: 'net-rows' } }, h('h3', 'Rows under netting'),

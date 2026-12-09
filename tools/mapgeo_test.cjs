@@ -267,6 +267,12 @@ check('the scale comes from two points and the real distance between them', near
   const fit = G.netRowsFit(15, 50, 1, 2, 0, 2, 2.5);
   check('15 × 50 ft of 1 × 2 ft crates in rows of 2, 2.5 ft aisles: 3 rows of 25 deep (4 would need 15.5 ft)', fit.bands === 3 && fit.rows === 25 && fit.count === 150, fit);
   check('a 36" net covers two 16" crates a quarter foot apart, and none of a 40" crate', G.acrossUnder(3, 16 / 12, 0.25) === 2 && G.acrossUnder(3, 40 / 12) === 0);
+  const ragged = G.crateGrid({ count: 10, columns: 5, across: 2, cw: 1, cl: 1, gap: 0, aisle: 2 });
+  check('lines that are not a whole number of rows round up to whole rows: no crate past the group (#250 review)',
+    ragged.columns === 6 && [...Array(10).keys()].every(i => ragged.pos(i)[0] + 1 <= ragged.W + 1e-9 && ragged.pos(i)[1] + 1 <= ragged.L + 1e-9 && ragged.at(ragged.pos(i)[0] + 0.5, ragged.pos(i)[1] + 0.5) === i), { W: ragged.W });
+  const dflt = G.crateGrid({ count: 90, columns: 0, across: 3, cw: 1, cl: 1, aisle: 2 });
+  check('90 crates, lines left blank, 3 across: every crate inside the group', [...Array(90).keys()].every(i => dflt.pos(i)[0] + 1 <= dflt.W + 1e-9 && dflt.pos(i)[1] + 1 <= dflt.L + 1e-9));
+  check('the aisle unset is 2 ft, everywhere it is read', G.aisleOf({}) === 2 && G.aisleOf({ aisleFt: 0 }) === 0 && G.aisleOf({ aisleFt: 3 }) === 3);
 }
 
 finished = true;

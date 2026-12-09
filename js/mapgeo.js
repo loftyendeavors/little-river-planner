@@ -478,13 +478,17 @@
     const n = Math.max(1, Math.floor(count || 1)), g = gap > 0 ? gap : 0;
     const cols = Math.max(1, Math.min(n, Math.round(columns) || Math.ceil(Math.sqrt(n)))), rows = Math.ceil(n / cols);
     const a = Number.isInteger(across) && across > 0 && across < cols ? across : 0;
-    if (!a) {
+    if (a) return netted(n, Math.ceil(cols / a) * a, a, cw, cl, g, aisle);
+    {
       const rc = i => [Math.floor(i / cols), i % cols];
       return { columns: cols, rows, bands: 1, across: cols, W: cols * cw + (cols - 1) * g, L: rows * cl + (rows - 1) * g,
         rc, band: () => 0, pos: i => { const [r, c] = rc(i); return [c * (cw + g), r * (cl + g)]; },
         at: (x, y) => { const c = Math.floor(x / (cw + g)), r = Math.floor(y / (cl + g)), i = r * cols + c; return x >= 0 && y >= 0 && c < cols && i < n ? i : null; } };
     }
-    const ai = aisle > 0 ? aisle : g, bands = Math.ceil(cols / a), per = a * rows;
+  }
+  /** crateGrid's netted rows: `cols` a whole number of rows of `a`, so no crate stands past the last row (#250 review). */
+  function netted(n, cols, a, cw, cl, g, aisle) {
+    const rows = Math.ceil(n / cols), ai = aisle >= 0 ? aisle : g, bands = cols / a, per = a * rows;
     const left = c => c * (cw + g) + Math.floor(c / a) * (ai - g);
     const rc = i => { const b = Math.floor(i / per), j = i % per; return [Math.floor(j / a), b * a + (j % a)]; };
     const W = left(cols - 1) + cw;
@@ -498,11 +502,13 @@
         return i < n && b * a + c < cols ? i : null;
       } };
   }
+  /** A group's aisle between netted rows, in feet: as set, else 2 ft. */
+  const aisleOf = cfg => (cfg && typeof cfg.aisleFt === 'number' && cfg.aisleFt >= 0 && cfg.aisleFt <= 100 ? cfg.aisleFt : 2);
   /** The most crates of width cw that one net of width net covers, gap between them: at least 0. */
   const acrossUnder = (net, cw, gap = 0) => net > 0 && cw > 0 ? Math.max(0, Math.floor((net + (gap > 0 ? gap : 0)) / (cw + (gap > 0 ? gap : 0)) + 1e-9)) : 0;
   /** How many crates a rectangle holds set out in netted rows: rows of `across` running down its length, `aisle` between them. */
   function netRowsFit(groundW, groundL, cw, cl, gap, across, aisle) {
-    const g = gap > 0 ? gap : 0, ai = aisle > 0 ? aisle : g, rowW = across * cw + (across - 1) * g;
+    const g = gap > 0 ? gap : 0, ai = aisle >= 0 ? aisle : g, rowW = across * cw + (across - 1) * g;
     const bands = across > 0 && rowW > 0 ? Math.max(0, Math.floor((groundW + ai) / (rowW + ai) + 1e-9)) : 0;
     const down = cl > 0 ? Math.max(0, Math.floor((groundL + g) / (cl + g) + 1e-9)) : 0;
     return { bands, rows: down, columns: bands * across, count: bands * across * down };
@@ -554,5 +560,5 @@
     return px > 0 && feet > 0 ? feet / px : null;
   }
 
-  return { rad, turn, offAxis, upright, into, outOf, corners, half, box, boxAll, frameOf, overlaps, newOverlaps, pathsOf, snap, snapTurn, align, spread, arrange, turnAbout, scaleAbout, stretch, pullGround, holds, potsFit, outlineArea, outlineSides, outlineFault, inOutline, outlineHoldsBox, potsFitIn, outlineFrom, outlineOn, outlineHoldsShape, outlineAbout, feetOn, fillBlock, nextInRow, nextNames, reading, crateGrid, acrossUnder, netRowsFit, seats, scaleFrom };
+  return { rad, turn, offAxis, upright, into, outOf, corners, half, box, boxAll, frameOf, overlaps, newOverlaps, pathsOf, snap, snapTurn, align, spread, arrange, turnAbout, scaleAbout, stretch, pullGround, holds, potsFit, outlineArea, outlineSides, outlineFault, inOutline, outlineHoldsBox, potsFitIn, outlineFrom, outlineOn, outlineHoldsShape, outlineAbout, feetOn, fillBlock, nextInRow, nextNames, reading, crateGrid, aisleOf, acrossUnder, netRowsFit, seats, scaleFrom };
 });

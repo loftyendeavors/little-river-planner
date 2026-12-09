@@ -63,7 +63,7 @@
     let w, l, shape = 'rect', ft = 0, cells = null;
     if (eng.isCt(bed)) {
       const type = eng.ctOf(bed), [cw, cl] = eng.ctDims(type), count = Math.max(1, Math.floor(+bed.count || 1)), cfg = bed.potLayout || {};
-      const gap = typeof cfg.gapFt === 'number' && cfg.gapFt >= 0 && cfg.gapFt <= 100 ? cfg.gapFt : 0, aisle = typeof cfg.aisleFt === 'number' && cfg.aisleFt >= 0 && cfg.aisleFt <= 100 ? cfg.aisleFt : 0;
+      const gap = typeof cfg.gapFt === 'number' && cfg.gapFt >= 0 && cfg.gapFt <= 100 ? cfg.gapFt : 0, aisle = root.LRFMapGeo.aisleOf(cfg);
       const grid = root.LRFMapGeo.crateGrid({ count, columns: Number.isInteger(cfg.columns) && cfg.columns > 0 ? cfg.columns : 0, across: cfg.across, cw, cl, gap, aisle }), columns = grid.columns;
       w = grid.W; l = grid.L; shape = 'cells';
       const px = root.LRFMapGeo.crateGrid({ count, columns, across: cfg.across, cw: cw * pxPerFt, cl: cl * pxPerFt, gap: gap * pxPerFt, aisle: aisle * pxPerFt });
