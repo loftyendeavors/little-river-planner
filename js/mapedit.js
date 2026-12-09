@@ -594,14 +594,18 @@
   }
   /** The garden's outline in feet with a change to its dots, set about its box's middle again: only the dots changed move (#213). */
   const outlineWith = (garden, f) => Geo.outlineAbout(M.groundOf(garden), f(garden.ground.outline.map(p => [+p[0], +p[1]])), groundK(garden));
+  /** What a picked dot belongs to: the outline as it stood when the dot was picked. An Undo or any other change of the outline
+   *  makes the pick stale, so Delete never removes a dot the grower did not pick (#242). */
+  const outlineSig = id => { const g = (App.state.plan.gardens || []).find(x => x.id === id); return g && g.ground && g.ground.outline ? JSON.stringify(g.ground.outline) : ''; };
+  const pickDot = (id, i) => { S.dot = { gardenId: id, i, sig: outlineSig(id) }; };
   function endDot(d) {
     const g = d.garden;
     if (d.kind === 'mid') {
       const rec = outlineWith(g, p => { const a = p[d.i], b = p[(d.i + 1) % p.length]; return [...p.slice(0, d.i + 1), [round2((a[0] + b[0]) / 2), round2((a[1] + b[1]) / 2)], ...p.slice(d.i + 1)]; });
-      if (setOutlineRec(g, rec, `Add a dot to ${g.name}’s outline`)) S.dot = { gardenId: g.id, i: d.i + 1 };
+      if (setOutlineRec(g, rec, `Add a dot to ${g.name}’s outline`)) pickDot(g.id, d.i + 1);
       paint(); return;
     }
-    if (!d.live) { S.dot = { gardenId: g.id, i: d.i }; refresh(); return; }
+    if (!d.live) { pickDot(g.id, d.i); refresh(); return; }
     const at = Geo.feetOn(M.groundOf(g), d.pts[d.i], groundK(g));
     setOutlineRec(g, outlineWith(g, p => p.map((q, j) => j === d.i ? at : q)), `Move a dot of ${g.name}’s outline`);
   }
@@ -609,6 +613,7 @@
   function dropDot() {
     const garden = wholeGarden(), pts = garden && garden.id === S.dot.gardenId && M.outlineOf(garden);
     if (!pts || !pts[S.dot.i]) { S.dot = null; return false; }
+    if (S.dot.sig !== outlineSig(garden.id)) { S.dot = null; toast('The outline changed since that dot was picked: click the dot again.'); paint(); return true; }
     if (pts.length <= 3) { toast('An outline keeps at least three dots.'); return true; }
     const i = S.dot.i; S.dot = null;
     setOutlineRec(garden, outlineWith(garden, p => p.filter((_, j) => j !== i)), `Remove a dot from ${garden.name}’s outline`);

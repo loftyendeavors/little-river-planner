@@ -333,6 +333,10 @@ def outline_part(page, js, tag, drag):
     check(tag + 'a click on a side’s middle adds a dot there: seven dots, the new one second, one step',
           bool(m) and len(g4['outline']) == 7 and abs(g4['outline'][1][0] - mid[0]) < 0.03 and abs(g4['outline'][1][1] - mid[1]) < 0.03 and js('T.undoLabel()').startswith('Add a dot'), g4)
     js('LRFApp.undo()'); page.wait_for_timeout(200)
+    six = js("JSON.stringify(T.ground('%s'))" % P)
+    page.keyboard.press('Delete'); page.wait_for_timeout(200)
+    check(tag + 'a dot picked, then its outline undone under it: Delete removes nothing and says to pick the dot again',
+          js("JSON.stringify(T.ground('%s'))" % P) == six and 'changed since' in said(), {'said': said(), 'g': js("T.ground('%s')" % P)})
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
     o = dot_at('outline-dot', 2)
     if o: page.mouse.click(o['x'], o['y']); page.wait_for_timeout(150)

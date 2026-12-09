@@ -158,6 +158,7 @@ GROUND = [
     ('“Draw round its spaces” keeps the ground', 'js/mapedit.js', "    } else delete next.ground;\n", "    }\n", 'Draw round its spaces'),
     ('a space may be set out past its ground', 'js/mapedit.js', "return { id, ground: g.id, out: true }; }", "{} }", 'past its garden'),
     ('another garden’s space may go onto a ground', 'js/mapedit.js', "        else if (Geo.overlaps(ground, shape, slack) && !(was && Geo.overlaps(ground, was, slack))) return { id, ground: g.id };\n", "", 'moved onto a ground'),
+    ('a picked dot is kept when its outline changes under it', 'js/mapedit.js', "    if (S.dot.sig !== outlineSig(garden.id)) {", "    if (false) {", 'undone under it'),
     ('the pots refusal tests the grid’s corners only', 'js/mapedit.js', "fits: !on || Geo.outlineHoldsShape(on, Geo.corners(shape)) };", "fits: !on || Geo.corners(shape).every(c => Geo.inOutline(on, c)) };", 'spans the gap'),
     ('the offer does not say the count now', 'js/mapedit.js', "`${num(now)} now, ${num(fit.count)} after, centred in the ground", "`centred in the ground", 'count now and the count after'),
     # a ground traced dot by dot (#213)
