@@ -2,9 +2,16 @@
 // Why not claude-code-action: it bills as Claude Code, which the planner-CI workspace's promotional
 // API credit does not cover ("Credit balance is too low", Dec 8, 2026). A plain Messages call is API use.
 // Lean by design: the diff, the changed files (T3 only) and the rules; nothing else from the repository.
-import { readFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
-const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, PR, SHA, ASK = '' } = process.env;
+const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, PR, SHA, ASK = '', HEAD_DIR = '.' } = process.env;
+// The rules a reading checks against come from main, never from the pull request under review:
+// a pull request that edits AGENTS.md or tests/REVIEW.md is still judged by main's rules (#224).
+// Fetch main only where the checkout lacks it (an old workflow's shallow head checkout). A full clone, like the
+// API builder's, already has origin/main and is never touched: a --depth fetch there would make it shallow.
+try { execFileSync('git', ['rev-parse', '--verify', '-q', 'refs/remotes/origin/main']); }
+catch { execFileSync('git', ['fetch', '-q', '--depth', '1', 'origin', 'main:refs/remotes/origin/main']); }
+const fromMain = (path) => execFileSync('git', ['show', `origin/main:${path}`], { encoding: 'utf8', maxBuffer: 8 << 20 });
 const T3 = /^(js\/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js|worker\/)/;
 const NOTES = /^(README\.md|AGENTS\.md|CLAUDE\.md|(tests|tools|worker|\.github)\/.*\.md)$/;
 const DIFF_CAP = 150_000, FILES_CAP = 120_000;
@@ -44,21 +51,27 @@ if (tier3) {   // a T3 reading needs the changed figure and record files whole, 
   // The rules a T3 reading checks need these even when the pull request did not change them.
   const saving = names.some((n) => /^(js\/(store|sync|merge|snapshots)\.js|worker\/)/.test(n));
   const read = [...new Set([...names.filter((n) => T3.test(n)), 'tests/plan_shape.cjs', ...(saving ? ['js/merge.js'] : [])])];
-  for (const n of read.filter((n) => existsSync(n))) {
-    const text = readFileSync(n, 'utf8');
+  for (const n of read) {
+    // Read as a git object at the head, never through the filesystem: a symlink in the pull request
+    // (worker/x -> .git/config) would otherwise pull credentials into the prompt (#224).
+    let text;
+    try { text = execFileSync('git', ['-C', HEAD_DIR, 'cat-file', 'blob', `${SHA}:${n}`], { encoding: 'utf8', maxBuffer: 8 << 20 }); }
+    catch { continue; }   // deleted at the head, or not a plain file
+    const mode = execFileSync('git', ['-C', HEAD_DIR, 'ls-tree', SHA, '--', n], { encoding: 'utf8' }).split(' ')[0];
+    if (mode !== '100644' && mode !== '100755') continue;   // a symlink (120000) is never read
     if (whole.length + text.length > FILES_CAP) { whole += `\n[${n} left out at the size cap]`; continue; }
     whole += `\n=== ${n} (at ${SHA})\n${text}`;
   }
 }
 
-const agents = readFileSync('AGENTS.md', 'utf8');
+const agents = fromMain('AGENTS.md');
 const tiers = agents.slice(agents.indexOf('## 1.'), agents.indexOf('## 2.'));
 const system = [
   'You are the independent reviewer of a pull request in the Little River Farm Planner. You did not build it and have no builder notes.',
   'Judge it only against these rules. Name the tier (T1 Polish, T2 Contained, T3 Critical). Report concrete defects only: for each, the file and line, the rule, the concrete failure (for saving and sync, two input plans and the wrong result) and a safe fix. No style, naming or formatting remarks, no praise, no summary of the change. If unsure, leave it out or mark it "question".',
   'Answer in this shape: a line "Tier: …", then "No findings." or a numbered list, most severe first. Keep it short.',
-  '\n# Tiers (AGENTS.md section 1)\n' + tiers,
-  '\n# Review rules (tests/REVIEW.md)\n' + readFileSync('tests/REVIEW.md', 'utf8'),
+  '\n# Tiers (AGENTS.md section 1, as on main)\n' + tiers,
+  '\n# Review rules (tests/REVIEW.md, as on main)\n' + fromMain('tests/REVIEW.md'),
 ].join('\n');
 const user = `Pull request #${PR}: ${pr.title}\nHead: ${SHA}\n\n${(pr.body || '').slice(0, 4000)}\n\n# Diff\n${diff}${whole ? '\n\n# T3 files, whole (changed ones, plus the plan shape and merge rules they are checked against)\n' + whole : ''}`;
 
