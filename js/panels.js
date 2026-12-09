@@ -163,7 +163,7 @@
       try { root.localStorage.setItem(SHUT_KEY, on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
     };
     try { if (root.localStorage.getItem(SHUT_KEY) === '1') shut(true); } catch (_) { /* open, the default */ }
-    $('libShut').addEventListener('click', () => shut(true));
+    $('libShut').addEventListener('click', () => { if (App.state.armed) App.arm(null); shut(true); $('libOpen').focus(); });   // a crop in hand is put down: its Done goes with the library
     $('libOpen').addEventListener('click', () => { shut(false); $('libSearch').focus(); });
     for (const button of document.querySelectorAll('[data-lib-scope]')) {
       button.addEventListener('click', () => setScope(button.dataset.libScope));
