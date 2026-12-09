@@ -51,6 +51,12 @@
     const k = scaleOf(garden) / feetPerPx;
     return { x: +g.x, y: +g.y, rot: +g.rot || 0, W: +g.w * k, L: +g.l * k };
   }
+  /** A ground traced dot by dot (ground.outline, in feet about its middle, #213): its dots in map pixels; null where it has none. */
+  function outlineOf(garden) {
+    const box = groundOf(garden), o = box && garden.ground.outline;
+    if (!Array.isArray(o) || o.length < 3 || !o.every(p => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1]))) return null;
+    return root.LRFMapGeo.outlineOn(box, o.map(p => [+p[0], +p[1]]), scaleOf(garden) / feetPerPx);
+  }
   function geometry(bed, slot) {
     const eng = App.state.engine, g = eng.gardenOf(bed) || {}, map = App.state.plan.map || {};
     const pxPerFt = scaleOf(g) / feetPerPx;
@@ -113,7 +119,11 @@
       const pad = 1.6 / feetPerPx, ground = groundOf(garden);
       let plateTopY;
       // a garden with a ground of its own is drawn to it; any other round its spaces, a margin out
-      if (ground) {
+      const traced = ground && outlineOf(garden);
+      if (traced) {
+        plates.append(s('polygon.plate', { points: traced.map(p => p.map(n => n.toFixed(2)).join(',')).join(' '), 'data-garden': garden.id, 'data-outline': traced.length }));
+        plateTopY = Math.min(...traced.map(p => p[1]));
+      } else if (ground) {
         plates.append(s('rect.plate', { transform: `translate(${ground.x} ${ground.y}) rotate(${ground.rot})`, x: -ground.W / 2, y: -ground.L / 2, width: ground.W, height: ground.L, rx: Math.min(pad * 0.9, ground.W / 4, ground.L / 4), 'data-garden': garden.id }));
         plateTopY = Math.min(...corners(ground).map(p => p[1]));
       } else {
@@ -1562,5 +1572,5 @@
   root.LRFMap = { init, targetAt, showDrop, fit, fitFarm, fitGarden, revealBed, repaint: () => paint(), chosen, wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return seasonOn(); }, seasonOf,
     lock, watch: fn => { watchers.push(fn); }, shapeOf, spaces: () => [...beds.keys()], element: id => (beds.get(id) || {}).g || null, toWorld, toScreen, nearest, fitSpaces,
     zoom: () => view.z, view: () => ({ x: view.x, y: view.y, z: view.z }), feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
-    cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; }, groundOf };
+    cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; }, groundOf, outlineOf };
 })(window);

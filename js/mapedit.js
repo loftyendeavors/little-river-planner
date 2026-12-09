@@ -96,6 +96,12 @@
       const bad = groundBad(shape, groundBox(garden), inGarden(garden.id).map(b => b.id));
       if (bad) { tell(`${groundText(garden, bad)}: nothing was changed.`); refresh(); return false; }
       next.ground = groundRecord(shape, groundK(garden));
+      const o = garden.ground && garden.ground.outline;   // a traced outline is stretched with its box (#213)
+      if (Array.isArray(o) && +garden.ground.w > 0 && +garden.ground.l > 0) next.ground = Geo.outlineAbout(next.ground, o.map(([u, v]) => [round2(u * next.ground.w / garden.ground.w), round2(v * next.ground.l / garden.ground.l)]), groundK(garden));   // its w and l read from the dots kept
+      const on = next.ground.outline && M.outlineOf(next);   // the stretched outline has to hold the spaces too, not its box alone
+      const crossed = next.ground.outline && Geo.outlineFault(next.ground.outline);   // a stretch so thin that two dots meet would store an outline its own check refuses
+      if (crossed) { tell(`Stretched that way, ${garden.name}’s outline would cross itself (${crossed.toLowerCase()}): nothing was changed.`); refresh(); return false; }
+      if (on && !holdsAll(garden, on)) { tell(`Stretched that way, ${garden.name}’s outline would leave some of its spaces outside it: nothing was changed.`); refresh(); return false; }
     } else delete next.ground;
     if (JSON.stringify(next) === JSON.stringify(garden) || !change(label, new Map(), [{ kind: 'garden', before: garden, after: next }])) { refresh(); return false; }
     return true;
@@ -111,14 +117,25 @@
     const g = garden.ground;
     if (!M.groundOf(garden)) return null;
     const [cw, cl] = eng().ctDims(eng().ctOf(bed)), cfg = bed.potLayout || {}, gap = typeof cfg.gapFt === 'number' && cfg.gapFt >= 0 && cfg.gapFt <= 100 ? cfg.gapFt : 0;
-    return { ...Geo.potsFit(+g.w, +g.l, cw, cl, gap), cw, cl, gap };
+    const o = M.outlineOf(garden) && g.outline;
+    return { ...(o ? Geo.potsFitIn(o, cw, cl, gap) : Geo.potsFit(+g.w, +g.l, cw, cl, gap)), cw, cl, gap, traced: !!o };
   }
   /** Set a group to as many containers as its garden's ground holds, centred in the ground at its turn: one step, asked for, never by itself. */
+  /** The one grid, centred in the ground, a group set to the count its ground holds is drawn as; and whether a traced outline holds it wholly. */
+  function groundGrid(garden, bed, fit) {
+    const g = M.groundOf(garden), k = pxPerFt(bed), rows = fit.traced ? Math.ceil(fit.count / fit.columns) : fit.rows;
+    if (!g) return { shape: null, rows, fits: true };
+    const shape = { x: g.x, y: g.y, rot: g.rot, W: (fit.columns * fit.cw + (fit.columns - 1) * fit.gap) * k, L: (rows * fit.cl + (rows - 1) * fit.gap) * k };
+    const on = fit.traced && M.outlineOf(garden);
+    return { shape, rows, fits: !on || Geo.outlineHoldsShape(on, Geo.corners(shape)) };
+  }
   function fillGround(garden, bed) {
-    const fit = potsOf(garden, bed), g = M.groundOf(garden), k = pxPerFt(bed);
-    if (!fit || !g || !(fit.count >= 1)) return;
+    const fit = potsOf(garden, bed), g = M.groundOf(garden);
+    if (!fit || !g || fit.tooMany || !(fit.count >= 1)) return;
     if (fit.count > 5000) { App.refuse('Between 1 and 5,000 containers.'); refresh(); return; }
-    const shape = { x: g.x, y: g.y, rot: g.rot, W: (fit.columns * fit.cw + (fit.columns - 1) * fit.gap) * k, L: (fit.rows * fit.cl + (fit.rows - 1) * fit.gap) * k };
+    // a group is drawn as one grid, centred: where that grid reaches past a traced outline (across a U's gap too) it is refused, not saved outside its ground
+    const { shape, rows, fits } = groundGrid(garden, bed, fit);
+    if (!fits) { App.refuse(`Set out as one grid of ${num(fit.columns)} × ${num(rows)} centred in ${garden.name}, ${num(fit.count)} pots would reach past its outline: nothing was changed.`); refresh(); return; }
     const bad = clash(new Map([[bed.id, shape]]));
     if (bad) { App.refuse(`${clashText(bad)} set out that way: nothing was changed.`); refresh(); return; }
     if (!change(`Set ${describe([bed.id])} to ${num(fit.count)} to fill ${garden.name}`, new Map([[bed.id, { x: g.x, y: g.y, rot: g.rot, count: fit.count, potLayout: { ...(bed.potLayout || {}), columns: fit.columns } }]]))) refresh();
@@ -280,7 +297,7 @@
       if (i < 0) next.push(id); else if (how.toggle) next.splice(i, 1);
     }
     S.picked = next;
-    S.propose = null;
+    S.propose = null; S.dot = null;
     refresh();
   }
   const pickGarden = (gardenId, how) => pick(inGarden(gardenId).map(b => b.id), how);
@@ -341,9 +358,10 @@
     const grip = e.target.closest && e.target.closest('[data-le]');
     const bedEl = e.target.closest && e.target.closest('#mapBeds [data-bed]'), label = e.target.closest && e.target.closest('.garden-label, .plate');
     let start = null;
-    if (grip) start = grip.dataset.le === 'turn' ? beginTurn(e) : grip.dataset.le.startsWith('g-') ? beginGround(e, grip.dataset.le.slice(2)) : beginStretch(e, grip.dataset.le);
+    if (grip) start = grip.dataset.le === 'turn' ? beginTurn(e) : /^[om]-/.test(grip.dataset.le) ? beginDot(grip.dataset.le) : grip.dataset.le.startsWith('g-') ? beginGround(e, grip.dataset.le.slice(2)) : beginStretch(e, grip.dataset.le);
     else if (S.tool === 'block') start = beginBlock(e);
     else if (S.tool === 'tape') start = { kind: 'tape', a: world(e) };
+    else if (S.tool === 'outline') start = { kind: 'trace' };
     else if (bedEl) {
       const id = bedEl.dataset.bed;
       if (e.shiftKey) { pick([id], { add: true, toggle: true }); start = { kind: 'none' }; }
@@ -377,6 +395,7 @@
     else if (d.kind === 'stretch') dragStretch(e);
     else if (d.kind === 'ground') dragGround(e);
     else if (d.kind === 'fit') dragFit(e);
+    else if (d.kind === 'dot') dragDot(e);
     else if (d.kind === 'box') { d.b = [e.clientX, e.clientY]; paint(); }
     else if (d.kind === 'block') dragBlock(e);
     else if (d.kind === 'tape') { S.tape = { a: d.a, b: world(e) }; paint(); say(e, [h('strong', feetBetween(S.tape))]); }
@@ -402,6 +421,8 @@
   function show(after) { for (const [id, x] of after) { const el = M.element(id); if (el) el.setAttribute('transform', `translate(${x.x} ${x.y}) rotate(${x.rot})`); } }
   function up(e) {
     const d = dropDrag();
+    if (d && d.kind === 'trace') { if (!d.live) traceAt(e); return; }
+    if (d && (d.kind === 'dot' || d.kind === 'mid')) { endDot(d); return; }
     if (d && !d.live && d.pickBed && bedOf(d.pickBed)) { pick([d.pickBed]); return; }   // a click on a bed of the garden picked: that bed alone
     if (!d || !d.live) { refresh(); return; }
     if (d.kind === 'move') endMove(d, e);
@@ -532,6 +553,73 @@
     paint();
     const k = groundK(d.garden);
     say(e, d.bad ? [h('strong.bad', clashText(d.bad))] : [h('strong', `Drawn at ${num(pct, 1)}%`), h('small', `Fit to the ${ph()} · real size stays ${num(d.box.W / k, 2)} × ${num(d.box.L / k, 2)} ft`)]);
+  }
+  // ── a ground traced dot by dot (#213): a dot where each click lands, sticking to nothing; the first dot closes it ──
+  function startTrace(garden) { settleNudge(); S.tool = 'outline'; S.picked = []; S.draft = null; S.tape = null; S.dot = null; S.trace = { gardenId: garden.id, pts: [], hover: null }; refresh(); }
+  const traceGarden = () => S.trace && plan().gardens.find(g => g.id === S.trace.gardenId);
+  function traceAt(e) {
+    const garden = traceGarden();
+    if (!garden) return;
+    const p = world(e), pts = S.trace.pts, a = pts[0] && M.toScreen(...pts[0]), b = M.toScreen(...p);
+    if (a && pts.length >= 3 && Math.hypot(a[0] - b[0], a[1] - b[1]) <= 9) {
+      if (setOutline(garden, pts, `Trace ${garden.name}’s outline (${pts.length} dots)`)) { S.tool = null; S.trace = null; pickGarden(garden.id); }
+      else { S.trace.pts = []; refresh(); }
+      return;
+    }
+    pts.push(p); paint(); renderPanel();
+  }
+  /** Do all of a garden's spaces lie wholly inside an outline (dots in map pixels)? */
+  function holdsAll(garden, on) { return shapes(inGarden(garden.id).map(b => b.id)).every(x => Geo.outlineHoldsShape(on, Geo.corners(x))); }
+  /** An outline (dots in map pixels) set as a garden's ground, its box the rectangle: one step, or refused in words with nothing changed. */
+  function setOutline(garden, pts, label) {
+    return setOutlineRec(garden, Geo.outlineFrom(pts, groundBox(garden).rot || 0, groundK(garden)), label);
+  }
+  /** A ground record with its outline in feet set as the garden's ground: one step, or refused in words with nothing changed. */
+  function setOutlineRec(garden, rec, label) {
+    const k = groundK(garden), fault = Geo.outlineFault(rec.outline);
+    if (fault) { toast(`${fault}: nothing was changed.`); refresh(); return false; }
+    const box = { x: rec.x, y: rec.y, rot: rec.rot, W: rec.w * k, L: rec.l * k }, on = Geo.outlineOn(box, rec.outline, k), own = inGarden(garden.id).map(b => b.id);
+    if (!holdsAll(garden, on)) { toast(`The outline has to hold all of ${garden.name}’s spaces: nothing was changed.`); refresh(); return false; }
+    const bad = groundBad(box, M.groundOf(garden), own, false);
+    if (bad) { toast(`${groundText(garden, bad)}: nothing was changed.`); refresh(); return false; }
+    const next = { ...garden, ground: rec };
+    if (JSON.stringify(next) === JSON.stringify(garden) || !change(label, new Map(), [{ kind: 'garden', before: garden, after: next }])) { refresh(); return false; }
+    return true;
+  }
+  function beginDot(le) { const garden = wholeGarden(), pts = garden && M.outlineOf(garden), i = +le.slice(2); return pts && pts[i] ? { kind: le[0] === 'o' ? 'dot' : 'mid', garden, i, pts } : null; }
+  function dragDot(e) {
+    const d = S.drag, k = groundK(d.garden);
+    d.pts = d.pts.slice(); d.pts[d.i] = world(e);
+    document.body.classList.add('le-dragging'); paint();
+    const ft = d.pts.map(([x, y]) => [x / k, y / k]);
+    say(e, [h('strong', `${num(Geo.outlineArea(ft))} sq ft`), h('small', Geo.outlineFault(ft) || 'Drop it where the corner is')]);
+  }
+  /** The garden's outline in feet with a change to its dots, set about its box's middle again: only the dots changed move (#213). */
+  const outlineWith = (garden, f) => Geo.outlineAbout(M.groundOf(garden), f(garden.ground.outline.map(p => [+p[0], +p[1]])), groundK(garden));
+  /** What a picked dot belongs to: the outline as it stood when the dot was picked. An Undo or any other change of the outline
+   *  makes the pick stale, so Delete never removes a dot the grower did not pick (#242). */
+  const outlineSig = id => { const g = (App.state.plan.gardens || []).find(x => x.id === id); return g && g.ground && g.ground.outline ? JSON.stringify(g.ground.outline) : ''; };
+  const pickDot = (id, i) => { S.dot = { gardenId: id, i, sig: outlineSig(id) }; };
+  function endDot(d) {
+    const g = d.garden;
+    if (d.kind === 'mid') {
+      const rec = outlineWith(g, p => { const a = p[d.i], b = p[(d.i + 1) % p.length]; return [...p.slice(0, d.i + 1), [round2((a[0] + b[0]) / 2), round2((a[1] + b[1]) / 2)], ...p.slice(d.i + 1)]; });
+      if (setOutlineRec(g, rec, `Add a dot to ${g.name}’s outline`)) pickDot(g.id, d.i + 1);
+      paint(); return;
+    }
+    if (!d.live) { pickDot(g.id, d.i); refresh(); return; }
+    const at = Geo.feetOn(M.groundOf(g), d.pts[d.i], groundK(g));
+    setOutlineRec(g, outlineWith(g, p => p.map((q, j) => j === d.i ? at : q)), `Move a dot of ${g.name}’s outline`);
+  }
+  /** Delete with a dot picked: that dot goes. True when the key was the outline's. */
+  function dropDot() {
+    const garden = wholeGarden(), pts = garden && garden.id === S.dot.gardenId && M.outlineOf(garden);
+    if (!pts || !pts[S.dot.i]) { S.dot = null; toast('That dot is gone: the outline changed. Nothing was removed.'); paint(); return true; }   // never fall through to removing the picked spaces
+    if (S.dot.sig !== outlineSig(garden.id)) { S.dot = null; toast('The outline changed since that dot was picked: click the dot again.'); paint(); return true; }
+    if (pts.length <= 3) { toast('An outline keeps at least three dots.'); return true; }
+    const i = S.dot.i; S.dot = null;
+    setOutlineRec(garden, outlineWith(garden, p => p.filter((_, j) => j !== i)), `Remove a dot from ${garden.name}’s outline`);
+    return true;
   }
   function endFit(d) {
     if (!d.pct) { refresh(); return; }
@@ -789,6 +877,7 @@
     }
     settleNudge();
     const mod = e.ctrlKey || e.metaKey;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && S.dot && dropDot()) { stop(); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && S.picked.length) { stop(); remove(); }
     else if (mod && e.key.toLowerCase() === 'd' && S.picked.length) { stop(); duplicate(); }
     else if (mod && e.key.toLowerCase() === 'a') { stop(); const gardens = new Set(S.picked.map(id => (bedOf(id) || {}).gardenId)); pick(M.spaces().filter(id => !gardens.size || gardens.has(bedOf(id).gardenId))); }
@@ -817,7 +906,7 @@
     if (x.round) { const [cx, cy] = P(x.x, x.y); return s('circle.' + cls, { cx, cy, r: x.W / 2 * M.zoom() }); }
     return s('polygon.' + cls, { points: Geo.corners(x).map(([px, py]) => P(px, py).join(',')).join(' ') });
   };
-  const word = (text, x, y, cls = 'le-word') => s('text.' + cls, { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, text);
+  const word = (text, x, y, cls = 'le-word', more = {}) => s('text.' + cls, { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', ...more }, text);
   function paint() {
     if (!layer) return;
     clear(layer); clear(ghosts);
@@ -854,6 +943,18 @@
             'data-le': 'g-' + side, dataset: { hook: 'ground-grip' }, style: { cursor: corner4 ? cursorFor(gbox.rot + (lu * lv > 0 ? 45 : 135)) : cursorFor(gbox.rot + (lu ? 0 : 90)) } },
             s('title', corner4 ? `Drag to set the garden’s size; Shift fits the drawing to the ${ph()}` : 'Drag to set the garden’s size')));
         }
+      }
+      // a traced outline: its dots to drag or pick, a dot to add at each side's middle, each side's length (#213)
+      const traced = gbox && !S.nudge && (!busy || d.kind === 'dot') && M.outlineOf(whole);
+      if (traced) {
+        const pts = busy ? d.pts : traced, k = groundK(whole), sp = pts.map(p => P(...p));
+        layer.append(s('polygon.le-outline', { points: sp.map(p => p.join(',')).join(' ') }));
+        sp.forEach(([x, y], i) => {
+          const [x2, y2] = sp[(i + 1) % sp.length], a = pts[i], b = pts[(i + 1) % pts.length];
+          layer.append(word(`${num(Math.hypot(b[0] - a[0], b[1] - a[1]) / k, 1)} ft`, (x + x2) / 2, (y + y2) / 2 - 12, 'le-word.small', { dataset: { hook: 'outline-side' } }));
+          if (!busy) layer.append(s('circle.le-mid', { cx: (x + x2) / 2, cy: (y + y2) / 2, r: 4, 'data-le': 'm-' + i, dataset: { hook: 'outline-mid' } }, s('title', 'Click to add a dot here')));
+        });
+        sp.forEach(([x, y], i) => layer.append(s('circle.le-dot' + (S.dot && S.dot.gardenId === whole.id && S.dot.i === i ? '.on' : ''), { cx: x, cy: y, r: 5.5, 'data-le': 'o-' + i, dataset: { hook: 'outline-dot' } }, s('title', 'Drag to move it; click it, then Delete to remove it'))));
       }
       // one bed: an end or a side to drag
       const bed = list.length === 1 ? bedOf(first.id) : null;
@@ -900,6 +1001,14 @@
       ghosts.append(s('rect.le-block' + (made.on ? '.bad' : ''), { x: -b.W / 2, y: -b.L / 2, width: b.W, height: b.L, transform: `translate(${b.x} ${b.y}) rotate(${b.rot})` }));
       for (const x of made.shapes) ghosts.append(s('rect.le-new' + (made.on ? '.bad' : ''), { x: -x.W / 2, y: -x.L / 2, width: x.W, height: x.L, rx: Math.min(x.W, x.L) * 0.1, transform: `translate(${x.x} ${x.y}) rotate(${x.rot})` }));
     }
+    // an outline being traced: its dots, the side to the pointer, and each side's length in feet
+    const tg = S.tool === 'outline' && traceGarden();
+    if (tg && S.trace.pts.length) {
+      const k = groundK(tg), pts = S.trace.hover ? [...S.trace.pts, S.trace.hover] : S.trace.pts, sp = pts.map(p => P(...p));
+      layer.append(s('polyline.le-outline', { points: sp.map(p => p.join(',')).join(' ') }));
+      for (let i = 1; i < pts.length; i++) layer.append(word(`${num(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) / k, 1)} ft`, (sp[i][0] + sp[i - 1][0]) / 2, (sp[i][1] + sp[i - 1][1]) / 2 - 12, 'le-word.small', { dataset: { hook: 'outline-side' } }));
+      S.trace.pts.forEach((p, i) => layer.append(s('circle.le-trace' + (i === 0 && S.trace.pts.length >= 3 ? '.first' : ''), { cx: sp[i][0], cy: sp[i][1], r: i === 0 ? 6.5 : 4.5, dataset: { hook: 'trace-dot' } })));
+    }
     // a measured line
     if (S.tape) {
       const [x1, y1] = P(...S.tape.a), [x2, y2] = P(...S.tape.b), len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len * 6, ny = (x2 - x1) / len * 6;
@@ -943,6 +1052,9 @@
     if (S.draft && S.draft.block) panelDraft();
     else if (S.tool === 'block') panel.append(head('New ground', 'New garden', () => setTool('block'), 'Stop'), h('section.insp-section', h('p.note', 'Drag a block on the map where the garden goes. Beds fill it as you drag; it takes the lines of the ground beside it.'), h('p.help', `Hold Ctrl to draw it square to the ${ph()}. Escape stops.`)));
     else if (S.tool === 'tape') panelTape();
+    else if (S.tool === 'outline') panel.append(head('Garden outline', (traceGarden() || {}).name || 'Outline', () => setTool('outline'), 'Stop tracing'),
+      h('section.insp-section', h('p.note', `Click on the map at each corner of the ground, tracing the ${ph()}. Dots stick to nothing. Click the first dot to close the outline.`),
+        h('p.help', { dataset: { hook: 'trace-said' } }, `${plural(S.trace ? S.trace.pts.length : 0, 'dot')} · each side’s length shows in feet, from the ${ph()}’s scale. Escape stops.`)));
     else if (!S.picked.length) panelFarm();
     else panelPicked();
     const headEl = panel.querySelector('header.insp-head');
@@ -1065,20 +1177,25 @@
   }
   /** A whole garden's own size: read, typed, cleared; and for a garden of one group of containers, how many its ground holds. */
   function groundPanel(garden, beds) {
-    const box = groundBox(garden), k = groundK(garden), w = box.W / k, l = box.L / k, set = box.own;
+    const box = groundBox(garden), k = groundK(garden), w = box.W / k, l = box.L / k, set = box.own, o = set && M.outlineOf(garden) ? garden.ground.outline : null;
     const sec = h('section.insp-section.form', { id: 'leGround' }, h('h3', 'Garden size'),
-      h('div.stats.dims', stat('Width (ft)', num(w, 2), 'leGroundW'), stat('Length (ft)', num(l, 2), 'leGroundL'), stat('Area (sq ft)', num(w * l), 'leGroundA')),
+      h('div.stats.dims', stat('Width (ft)', num(w, 2), 'leGroundW'), stat('Length (ft)', num(l, 2), 'leGroundL'), stat('Area (sq ft)', num(o ? Geo.outlineArea(o) : w * l), 'leGroundA')),
       h('p.help', { dataset: { hook: 'ground-said' } }, set ? 'The garden’s own ground: drag its grips on the map or type a size. Beds, paths and plant counts stay as they are.'
         : 'Measured round its spaces: it has no ground of its own. Type a size or drag a grip on the map to set one.'),
       h('div.field-pair',
         field('Ground width (ft)', number('leGroundWIn', round2(w), n => typeGround(garden, 'w', n), { min: 0.5, max: 5000, dataset: { hook: 'ground-width' } })),
         field('Ground length (ft)', number('leGroundLIn', round2(l), n => typeGround(garden, 'l', n), { min: 0.5, max: 5000, dataset: { hook: 'ground-length' } }))));
-    const acts = [];
+    if (o) sec.append(h('p.note', { dataset: { hook: 'outline-sides' } }, `Traced in ${num(o.length)} dots. Sides: ${Geo.outlineSides(o).map(x => num(x, 2)).join(' · ')} ft`));
+    const acts = [], tr = act('leTrace', o ? 'Trace it again' : 'Trace its outline…', `Dots on the map where you click, tracing the ${ph()}; click the first to close`, () => startTrace(garden));
+    tr.dataset.hook = 'outline-start'; acts.push(tr);
+    if (o) { const b = act('leUntrace', 'Back to a rectangle', 'The box round the outline stays its ground', () => { const { outline, ...rect } = garden.ground; change(`${garden.name} back to a rectangle`, new Map(), [{ kind: 'garden', before: garden, after: { ...garden, ground: rect } }]); }); b.dataset.hook = 'outline-clear'; acts.push(b); }
     if (set) { const b = act('leGroundClear', 'Draw round its spaces', 'Clears its ground: the size is read from its spaces again', () => setGround(garden, null, `Draw ${garden.name} round its spaces`)); b.dataset.hook = 'ground-clear'; acts.push(b); }
     const groups = beds.filter(b => kindOf(b) === 'containers'), fit = set && groups.length === 1 ? potsOf(garden, groups[0]) : null;
     if (fit) {
-      sec.append(h('p.note', { id: 'leGroundPots', dataset: { hook: 'ground-pots' } }, fit.count ? `This ground holds ${plural(fit.count, 'pot')} (${num(fit.columns)} across × ${num(fit.rows)} down)` : 'This ground holds none of these containers'));
-      if (fit.count) {
+      sec.append(h('p.note', { id: 'leGroundPots', dataset: { hook: 'ground-pots' } }, fit.tooMany ? `Too many to count: a grid of ${num(fit.columns)} × ${num(fit.rows)} places over the ground. Use larger containers or a smaller ground.` : fit.count ? (fit.traced ? `This outline holds ${plural(fit.count, 'pot')} (a grid of ${num(fit.columns)} × ${num(fit.rows)}, the places wholly inside it)` : `This ground holds ${plural(fit.count, 'pot')} (${num(fit.columns)} across × ${num(fit.rows)} down)`) : 'This ground holds none of these containers'));
+      const grid = fit.count && !fit.tooMany ? groundGrid(garden, groups[0], fit) : null;
+      if (grid && !grid.fits) sec.append(h('p.note', { dataset: { hook: 'ground-fill-no' } }, `${num(fit.count)} would fit, but the group is laid as a rectangle: it would cross the outline`));
+      if (grid && grid.fits) {
         const held = eng().plantingsIn(groups[0].id).length, now = Math.max(1, Math.floor(+groups[0].count || 1));
         // what pressing it changes, said before it is pressed: the count now and then, and the plantings that follow the group
         const b = act('leGroundFill', `Set the group to ${num(fit.count)}`, `${num(now)} now, ${num(fit.count)} after, centred in the ground${held ? `. ${plural(held, 'planting')} follow${held === 1 ? 's' : ''} the group and keep${held === 1 ? 's' : ''} its containers where there is room` : ''}`, () => fillGround(garden, groups[0]));
@@ -1156,7 +1273,7 @@
     if (hint) hint.click();   // its hint goes with the bar it was opened from
     pill.hidden = !S.on;
     if (!S.on) return;
-    const text = S.tool === 'block' ? (S.draft ? 'Name the new garden on the right, or drag again' : 'Drag a block where the new garden goes') : S.tool === 'tape' ? 'Drag between two points to measure' : S.picked.length ? `${describe(S.picked)} picked` : 'Click a bed, or a garden’s name';
+    const text = S.tool === 'block' ? (S.draft ? 'Name the new garden on the right, or drag again' : 'Drag a block where the new garden goes') : S.tool === 'tape' ? 'Drag between two points to measure' : S.tool === 'outline' ? 'Click to drop dots; click the first one to close' : S.picked.length ? `${describe(S.picked)} picked` : 'Click a bed, or a garden’s name';
     clear(pill).append(h('b', 'Editing the layout'), h('span', { id: 'lePillText' }, text), ...farmLine(), h('button.btn.primary', { type: 'button', id: 'leDone', onclick: () => close(true) }, 'Done'));
   }
   /** With the card tried and nothing picked there is no side panel: the farm's ground stands on one line in this bar, and how it
@@ -1208,6 +1325,7 @@
     }, true);
     // which space is under the pointer, and what it measures: read before anything is picked
     svg.addEventListener('pointermove', e => {
+      if (S.on && S.tool === 'outline' && S.trace && !S.drag) { S.trace.hover = world(e); paint(); return; }
       if (!S.on || S.drag || S.tool || e.buttons) return;
       const el = e.target.closest && e.target.closest('#mapBeds [data-bed]'), bed = el && bedOf(el.dataset.bed);
       if (!bed) { hush(); return; }

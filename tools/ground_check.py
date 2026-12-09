@@ -246,8 +246,198 @@ def run(page, width):
     for _ in range(js('LRFApp.state.undo.length')): js('LRFApp.undo()')
     page.wait_for_timeout(250)
     check(tag + 'every step taken back, the plan is the one it was at the start', js('LRFApp.contentKey()') == key0 and js('T.digest()') == digest0)
+    outline_part(page, js, tag, drag)
     check(tag + 'no error on the page', not errors, errors[:3])
     return errors
+
+
+def outline_part(page, js, tag, drag):
+    """A ground traced dot by dot (#213): six dots and a close, the plate, the area, the pots clipped to it, a dot dragged and one
+    Undo, and the outline the same to a hundredth of a foot after a reload and after a backup is saved and opened again."""
+    made = js(MAKE)
+    P, NEAR, GROUP = made['pots'], made['near'], made['group']
+    cw, cl = made['dims']
+    js("LRFMapEdit.open({}); LRFMapEdit.pickGarden('%s'); LRFMap.fitSpaces(['%s'], false, 1.6)" % (P, GROUP)); page.wait_for_timeout(350)
+    # the neighbour gets a rectangle ground of its own (stage 1): it is to save and draw as it did
+    js("LRFMapEdit.pickGarden('%s')" % NEAR); page.wait_for_timeout(120)
+    page.fill('[data-hook="ground-width"]', '14'); page.press('[data-hook="ground-width"]', 'Tab'); page.wait_for_timeout(150)
+    near0 = js("JSON.stringify(T.garden('%s'))" % NEAR)
+    plates0 = js("[...document.querySelectorAll('#mapPlates [data-garden]')].filter(e => e.dataset.garden !== '%s').map(e => e.outerHTML).join('|')" % P)
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(120)
+    k = js("T.k('%s')" % P)
+    box = js("(() => { const s = LRFMap.shapeOf('%s'); return { x: s.x, y: s.y, rot: s.rot, W: s.W, L: s.L }; })()" % GROUP)
+    js("LRFMap.fitSpaces(['%s', 'chk-ground-bed'], false, 2)" % GROUP); page.wait_for_timeout(350)
+    page.click('[data-hook="outline-start"]'); page.wait_for_timeout(150)
+    # the design note's L: 12 × 30 ft with the 6 × 10 ft corner cut out, about the group of pots
+    L = [(-6, -15), (0, -15), (0, -5), (6, -5), (6, 15), (-6, 15)]
+    for (u, v) in L:
+        pt = js("T.on(%s, 0, 0, %r, %r, %r)" % (json.dumps(box), u, v, k)); page.mouse.click(pt['x'], pt['y']); page.wait_for_timeout(60)
+    said = js("T.text('trace-said')") or ''
+    shown = js("[...document.querySelectorAll('#mapEdit [data-hook=\"outline-side\"]')].map(e => e.textContent)")
+    check(tag + 'tracing: six dots dropped where clicked, each side’s length shown in feet as it is drawn', said.startswith('6 dots') and js("document.querySelectorAll('[data-hook=\"trace-dot\"]').length") == 6 and any(w.endswith(' ft') and 9.5 <= float(w[:-3]) <= 10.5 for w in shown), {'said': said, 'shown': shown})
+    first = js("T.on(%s, 0, 0, %r, %r, %r)" % (json.dumps(box), L[0][0], L[0][1], k)); page.mouse.click(first['x'], first['y']); page.wait_for_timeout(250)
+    g = js("T.ground('%s')" % P)
+    ok = bool(g) and isinstance(g.get('outline'), list) and len(g['outline']) == 6 and abs(g['w'] - 12) < 0.3 and abs(g['l'] - 30) < 0.3 and js('T.undoLabel()').startswith('Trace ')
+    check(tag + 'a click on the first dot closes it: the ground is the outline in feet, six dots, its box 12 × 30 ft, one step', ok, g)
+    if not ok: return
+    area = js("LRFMapGeo.outlineArea(T.ground('%s').outline)" % P)
+    plate = js("(() => { const e = document.querySelector('#mapPlates [data-garden=\"%s\"]'); return e ? { tag: e.tagName, n: +e.dataset.outline } : null; })()" % P)
+    check(tag + 'the plate follows the outline', plate == {'tag': 'polygon', 'n': 6}, plate)
+    shownA = js("document.getElementById('leGroundA').querySelector('b').textContent")
+    check(tag + 'the panel shows the outline’s area in sq ft, about 300, and its sides', abs(area - 300) < 4 and shownA == ('%d' % round(area) if area < 1000 else shownA) and 'Sides:' in (js("T.text('outline-sides')") or ''), {'area': area, 'shown': shownA})
+    want = js("LRFMapGeo.potsFitIn(T.ground('%s').outline, %r, %r, 0.5).count" % (P, cw, cl))
+    whole = math.floor(12.5 / (cw + 0.5) + 1e-9) * math.floor(30.5 / (cl + 0.5) + 1e-9)
+    line = js("T.text('ground-pots')") or ''
+    check(tag + 'the pots offered are the grid clipped to the outline, fewer than its box holds, and not set until asked',
+          0 < want < whole and ('This outline holds %d pots' % want) in line and js("T.bed('%s')" % GROUP)['count'] == 6, {'line': line, 'want': want, 'box': whole})
+    # the L's one centred grid would reach into the cut corner: the count is said with why it cannot be set, and no button is offered
+    no = js("T.text('ground-fill-no')") or ''
+    check(tag + 'on the L the count is a line saying why it cannot be set (laid as a rectangle, it would cross the outline), with no button to press',
+          ('%d would fit, but the group is laid as a rectangle: it would cross the outline' % want) in no and not js("!!document.querySelector('[data-hook=\"ground-fill\"]')"), no)
+    # a dot dragged: the far corner (6, 15) out 2 ft across
+    before = js("JSON.stringify(T.ground('%s'))" % P)
+    dot = js("(() => { const e = document.querySelectorAll('#mapEdit [data-hook=\"outline-dot\"]')[4]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()")
+    to = js("T.on(%s, 0, 0, 8, 15, %r)" % (json.dumps(box), k))
+    if dot: drag(dot, to)
+    g2 = js("T.ground('%s')" % P)
+    check(tag + 'a dot dragged moves that corner: the box and the area follow, in one step', bool(dot) and g2 and abs(g2['w'] - 14) < 0.3 and js("LRFMapGeo.outlineArea(T.ground('%s').outline)" % P) > area + 10 and js('T.undoLabel()').startswith('Move a dot'), g2)
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    check(tag + 'one Undo puts the dot back where it was, to the hundredth', js("JSON.stringify(T.ground('%s'))" % P) == before)
+    # a side made to cross another is refused, and nothing changes
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
+    dot = js("(() => { const e = document.querySelectorAll('#mapEdit [data-hook=\"outline-dot\"]')[1]; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()")
+    drag(dot, js("T.on(%s, 0, 0, 9, -1, %r)" % (json.dumps(box), k)))
+    check(tag + 'a dot dragged so that its sides cross another is refused in words, and nothing is changed', js("JSON.stringify(T.ground('%s'))" % P) == before and 'crosses' in (js('T.toast()') or ''), js('T.toast()'))
+    # the outline's own steps, each taken back: a size typed, a dot added, a dot removed, back to a rectangle (#213, review of 1b48dcc)
+    def dot_at(hook, i):   # the i-th side middle ('outline-mid') or dot ('outline-dot'), by its hook, in order
+        return js("(() => { const e = document.querySelectorAll('#mapEdit [data-hook=\"%s\"]')[%d]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()" % (hook, i))
+    said = lambda: (js('T.toast()') or '') + ' ' + (js("(LRFApp.state.last || {}).text || ''") or '')
+    L0 = json.loads(before)
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
+    page.fill('[data-hook="ground-width"]', '18'); page.press('[data-hook="ground-width"]', 'Tab'); page.wait_for_timeout(200)
+    g3 = js("T.ground('%s')" % P)
+    us = [p[0] for p in g3['outline']]
+    check(tag + 'a width typed for a traced ground stretches its outline with it: 18 ft across, its length kept, one step',
+          abs(g3['w'] - 18) < 0.01 and abs(max(us) - min(us) - 18) < 0.03 and [p[1] for p in g3['outline']] == [p[1] for p in L0['outline']] and js('T.undoLabel()').startswith('Set '), g3)
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    hl = js("LRFMap.shapeOf('%s').L" % GROUP) / k / 2
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
+    page.fill('[data-hook="ground-length"]', '%.2f' % (3 * hl)); page.press('[data-hook="ground-length"]', 'Tab'); page.wait_for_timeout(200)
+    check(tag + 'a length typed that would bring the cut corner over a space is refused in words, and nothing is changed',
+          js("JSON.stringify(T.ground('%s'))" % P) == before and 'outside it' in said(), {'said': said(), 'g': js("T.ground('%s')" % P)})
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
+    m = dot_at('outline-mid', 0)
+    if m: page.mouse.click(m['x'], m['y']); page.wait_for_timeout(200)
+    g4 = js("T.ground('%s')" % P)
+    mid = [(L0['outline'][0][0] + L0['outline'][1][0]) / 2, (L0['outline'][0][1] + L0['outline'][1][1]) / 2]
+    check(tag + 'a click on a side’s middle adds a dot there: seven dots, the new one second, one step',
+          bool(m) and len(g4['outline']) == 7 and abs(g4['outline'][1][0] - mid[0]) < 0.03 and abs(g4['outline'][1][1] - mid[1]) < 0.03 and js('T.undoLabel()').startswith('Add a dot'), g4)
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    six = js("JSON.stringify(T.ground('%s'))" % P)
+    page.keyboard.press('Delete'); page.wait_for_timeout(200)
+    check(tag + 'a dot picked, then its outline undone under it: Delete removes nothing and says to pick the dot again',
+          js("JSON.stringify(T.ground('%s'))" % P) == six and 'changed since' in said(), {'said': said(), 'g': js("T.ground('%s')" % P)})
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
+    o = dot_at('outline-dot', 1)
+    if o: page.mouse.click(o['x'], o['y']); page.wait_for_timeout(150)
+    beds0 = js("LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length" % P)
+    js("document.querySelector('[data-hook=\"outline-clear\"]') && document.querySelector('[data-hook=\"outline-clear\"]').click()"); page.wait_for_timeout(200)
+    page.keyboard.press('Delete'); page.wait_for_timeout(200)
+    check(tag + 'a dot picked, then Back to a rectangle, then Delete: no space of the garden is removed',
+          bool(o) and js("LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length" % P) == beds0 and js("!(T.ground('%s') || {}).outline" % P), {'said': said(), 'beds': beds0})
+    while js("T.undoLabel()").endswith('back to a rectangle') or js("T.undoLabel()").startswith('Remove'): js('LRFApp.undo()'); page.wait_for_timeout(150)
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
+    o = dot_at('outline-dot', 2)
+    if o: page.mouse.click(o['x'], o['y']); page.wait_for_timeout(150)
+    page.keyboard.press('Delete'); page.wait_for_timeout(200)
+    g5 = js("T.ground('%s')" % P)
+    check(tag + 'a dot clicked and Delete pressed removes that dot alone, one step, the spaces kept',
+          bool(o) and len(g5['outline']) == 5 and L0['outline'][2] not in g5['outline'] and js('T.undoLabel()').startswith('Remove a dot') and js("T.bed('%s')" % GROUP)['count'] == 6, g5)
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    js("(() => { const g = LRFApp.state.plan.gardens.find(x => x.id === '%s'); LRFApp.commit('Check: a triangle', [{ kind: 'garden', before: g, after: { ...g, ground: { ...g.ground, w: 40, l: 40, outline: [[-20, -20], [20, -20], [0, 20]] } } }]); })()" % P)
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(200)
+    tri = js("JSON.stringify(T.ground('%s'))" % P)
+    o = dot_at('outline-dot', 0)
+    if o: page.mouse.click(o['x'], o['y']); page.wait_for_timeout(150)
+    page.keyboard.press('Delete'); page.wait_for_timeout(200)
+    check(tag + 'a dot removed from an outline of three is refused in words: it keeps at least three, nothing is changed',
+          bool(o) and js("JSON.stringify(T.ground('%s'))" % P) == tri and 'keeps at least three' in said() and js("T.bed('%s')" % GROUP) is not None, said())
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
+    page.click('[data-hook="outline-clear"]'); page.wait_for_timeout(200)
+    g6 = js("T.ground('%s')" % P)
+    check(tag + '“Back to a rectangle” drops the outline and keeps its box, to the hundredth, in one step',
+          g6 is not None and 'outline' not in g6 and all(g6[x] == L0[x] for x in ('x', 'y', 'rot', 'w', 'l')) and js('T.undoLabel()').endswith('back to a rectangle'), g6)
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    # a U, 10 × 10 ft with the notch at u 3–7, v 3–10, in 1 ft of the group's pots: the centred grid's corners lie in the arms but it
+    # spans the gap, so no button; a rectangle outline the grid fits offers the button (review of d50fe37)
+    def ground_as(label, pts):
+        js("(() => { const g = LRFApp.state.plan.gardens.find(x => x.id === '%s'); LRFApp.commit('Check: %s', [{ kind: 'garden', before: g, after: { ...g, ground: { ...g.ground, w: 10 * %r, l: 10 * %r, outline: %s } } }]); })()" % (P, label, cw, cl, json.dumps(pts)))
+        js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(200)
+    U = [[0, 0], [10, 0], [10, 10], [7, 10], [7, 3], [3, 3], [3, 10], [0, 10]]
+    ground_as('a U', [[(u - 5) * cw, (v - 5) * cl] for u, v in U])
+    wantU = js("LRFMapGeo.potsFitIn(T.ground('%s').outline, %r, %r, 0.5).count" % (P, cw, cl))
+    noU = js("T.text('ground-fill-no')") or ''
+    check(tag + 'on a U whose centred grid spans the gap, the count is said with why it cannot be set and no button is offered',
+          wantU > 0 and ('%d would fit, but' % wantU) in noU and not js("!!document.querySelector('[data-hook=\"ground-fill\"]')"), {'line': noU, 'want': wantU})
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    ground_as('a rectangle', [[-5 * cw, -5 * cl], [5 * cw, -5 * cl], [5 * cw, 5 * cl], [-5 * cw, 5 * cl]])
+    fill = js("T.text('ground-fill')") or ''
+    check(tag + 'on a traced rectangle the grid fits: the button is offered and no line says it cannot be set',
+          'Set the group to ' in fill and not js("!!document.querySelector('[data-hook=\"ground-fill-no\"]')"), fill)
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    check(tag + 'after the U and the rectangle are undone the group and the outline are as they were', js("T.bed('%s')" % GROUP)['count'] == 6 and js("JSON.stringify(T.ground('%s'))" % P) == before)
+    # a traced garden moved and turned keeps its outline, and one Undo of each puts the ground back exactly (second reading of 1b48dcc)
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(120)
+    js('document.activeElement && document.activeElement.blur()'); page.keyboard.press('ArrowUp'); page.wait_for_timeout(900)
+    gm = js("T.ground('%s')" % P)
+    moved = bool(gm) and gm.get('outline') == L0['outline'] and gm['y'] != L0['y'] and js('T.undoLabel()').startswith('Nudge')
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    back1 = js("JSON.stringify(T.ground('%s'))" % P) == before
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(120)
+    js("LRFMapEdit.turnTo(%r)" % ((L0['rot'] + 10) % 360)); page.wait_for_timeout(250)
+    gt = js("T.ground('%s')" % P)
+    turned = bool(gt) and gt.get('outline') == L0['outline'] and abs(((gt['rot'] - L0['rot']) % 360) - 10) < 0.05 and js('T.undoLabel()').startswith('Turn')
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    check(tag + 'a traced garden moved, and turned, keeps its outline, and one Undo of each puts its ground back exactly',
+          moved and turned and back1 and js("JSON.stringify(T.ground('%s'))" % P) == before, {'moved': gm, 'turned': gt})
+    # one dot dragged out and back ten times: every other dot keeps its place to the last digit (measured from the first dot)
+    rel = lambda g: [[round(p[0] - g['outline'][0][0], 2), round(p[1] - g['outline'][0][1], 2)] for p in g['outline']]
+    r0, n_ok = rel(L0), 0
+    for t in range(10):
+        js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(100)
+        o = dot_at('outline-dot', 4)
+        bx = js("(() => { const g = LRFMap.groundOf(T.garden('%s')); return { x: g.x, y: g.y, rot: g.rot, W: g.W, L: g.L }; })()" % P)
+        if o: drag(o, js("T.on(%s, 1, 1, %r, 0, %r)" % (json.dumps(bx), 1.3 if t % 2 == 0 else -1.3, k)))
+        gd = js("T.ground('%s')" % P)
+        if gd and len(gd['outline']) == 6 and [x for i, x in enumerate(rel(gd)) if i != 4] == [x for i, x in enumerate(r0) if i != 4]: n_ok += 1
+    check(tag + 'one dot dragged out and back ten times: the others unchanged to the last digit, each time, and w and l read from its dots',
+          n_ok == 10 and abs(gd['w'] - (max(p[0] for p in gd['outline']) - min(p[0] for p in gd['outline']))) < 1e-9 and abs(gd['l'] - (max(p[1] for p in gd['outline']) - min(p[1] for p in gd['outline']))) < 1e-9, {'ok': n_ok, 'g': gd})
+    for _ in range(10): js('LRFApp.undo()')
+    page.wait_for_timeout(250)
+    check(tag + 'after those steps and their Undos the outline is the L it was', js("JSON.stringify(T.ground('%s'))" % P) == before)
+    # saved, opened again, and a backup saved and opened: the outline the same to 0.01 ft; the rectangle and the plain gardens as they were
+    js("LRFMapEdit.close()"); page.wait_for_timeout(100)
+    page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=20000)
+    page.reload(); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
+    js("LRFApp.setView('map'); LRFMap.fit()"); page.wait_for_timeout(300); js(HELPERS)
+    same = lambda a, b: a and b and len(a['outline']) == len(b['outline']) and all(abs(p[0] - q[0]) < 0.0051 and abs(p[1] - q[1]) < 0.0051 for p, q in zip(a['outline'], b['outline']))
+    gr = js("T.ground('%s')" % P)
+    platesR = js("[...document.querySelectorAll('#mapPlates [data-garden]')].filter(e => e.dataset.garden !== '%s').map(e => e.outerHTML).join('|')" % P)
+    check(tag + 'saved and opened again, the outline is the same to 0.01 ft', same(gr, json.loads(before)), gr)
+    check(tag + 'a garden with a rectangle ground, and the gardens with none, save and draw byte for byte as before', js("JSON.stringify(T.garden('%s'))" % NEAR) == near0 and 'outline' not in near0 and platesR == plates0)
+    with page.expect_download() as dl:
+        js("LRFApp.exportBackup()")
+    path = os.path.join(shots, 'outline-backup.json'); dl.value.save_as(path)
+    js("(() => { const p = LRFApp.state.plan, g = p.gardens.find(x => x.id === '%s'); LRFApp.commit('Check: outline off', [{ kind: 'garden', before: g, after: { ...g, ground: null } }]); })()" % P)
+    page.set_input_files('#importFile', path); page.wait_for_timeout(800)
+    ask = page.locator('dialog[open] button', has_text='Replace plan')
+    if ask.count(): ask.click(); page.wait_for_timeout(800)
+    page.wait_for_function("(() => { const g = LRFApp.state.plan.gardens.find(x => x.id === '%s'); return g && g.ground && g.ground.outline; })()" % P, timeout=30000)
+    js(HELPERS)
+    gb = js("T.ground('%s')" % P)
+    check(tag + 'a backup saved and opened again holds the outline, the same to 0.01 ft, and the rectangle ground as it was', same(gb, json.loads(before)) and js("JSON.stringify(T.garden('%s'))" % NEAR) == near0, gb)
+    os.remove(path)
 
 
 with sync_playwright() as pw:

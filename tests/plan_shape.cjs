@@ -228,6 +228,9 @@
     'gardens[].gapMode': 'text',
     'gardens[].ground': 'object whole',          // a garden's own ground (#180): its middle and turn in map pixels as a bed's px, its width and length in real feet; read together
     'gardens[].ground.l': 'number',
+    'gardens[].ground.outline': 'list',          // a ground traced dot by dot (#213): each dot [u, v] in real feet about its middle, in its lines
+    'gardens[].ground.outline[]': 'list',
+    'gardens[].ground.outline[][]': 'number',
     'gardens[].ground.rot': 'number',
     'gardens[].ground.w': 'number',
     'gardens[].ground.x': 'number',

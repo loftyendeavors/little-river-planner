@@ -413,6 +413,11 @@ body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
 .le-box { fill: none; stroke: var(--flag); stroke-width: 1px; stroke-dasharray: 5 4; opacity: 0.85; }
 .le-grip, .le-turn { fill: #fff; stroke: var(--flag); stroke-width: 2px; pointer-events: all; filter: drop-shadow(0 1px 2px rgba(8, 18, 14, 0.45)); }
 .le-grip:hover, .le-turn:hover { fill: var(--flag-soft); }
+.le-outline { fill: none; stroke: var(--flag); stroke-width: 1.5px; }
+.le-dot { fill: #fff; stroke: var(--flag); stroke-width: 2px; pointer-events: all; cursor: move; }
+.le-dot.on, .le-trace.first { fill: var(--flag); }
+.le-mid { fill: var(--flag-soft); stroke: var(--flag); stroke-width: 1px; pointer-events: all; cursor: copy; }
+.le-trace { fill: #fff; stroke: var(--flag); stroke-width: 2px; }
 .le-turn { cursor: grab; }
 .le-stem { stroke: var(--flag); stroke-width: 1.5px; }
 .le-guide { stroke: var(--flag); stroke-width: 1px; }
