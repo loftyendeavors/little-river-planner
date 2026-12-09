@@ -6,8 +6,9 @@
 (function (root) {
   'use strict';
   root.LRFBuilt = {
-    label: "0.131",
+    label: "0.132",
     builds: [
+      {"label":"0.132","on":"2026-12-08","did":"The Map is easier to use without a photo and with the card open: the farm opens whole, a bed can be picked inside a picked garden, and a garden you draw lands on whole feet.","steps":["On a farm with no photo, reload the Map: every garden is in view without zooming.","In Edit layout, pick a garden, then click one of its beds: that bed is picked and its size shows. Drag the garden: it still moves.","Press New garden and drag a block: its size reads in whole feet (hold Alt for tenths)."]},
       {"label":"0.131","on":"2026-12-08","did":"Clearer text and borders, steadier windows and messages, and the Water page is now shown to everyone in the same frame as the other pages.","steps":["Open Seeds or the Crop library on a touch screen: the row's own buttons are shown without hovering.","Open the Water tab: it has a title with ? beside it and one line of figures, like Tasks or Seeds.","Open a window while a message is showing: the message stays readable above it."]},
       {"label":"0.130","on":"2026-12-08","did":"When the records kept beside the plan (harvests, field records, saved supplier pages) cannot be read here, the plan is not sent or saved to the folder without them, and going back to a snapshot leaves them as they were.","steps":["Use the planner as usual: saving, sync, the folder and snapshots work as before.","In a browser that holds the plan from a backup loaded earlier but not its records, sync and the folder say the records could not be read and send nothing until the backup is loaded again."]},
       {"label":"0.129","on":"2026-12-08","did":"An empty My crops now says where the crops are, with All crops a link that opens the full list.","steps":["With no crops in your plan, open My crops in the library: it says No crops in your plan yet, with See All crops to add one.","Click All crops in that line: the library switches to All crops.","Under My crops, type a search with no match: it still says No crop or variety matches."]},
