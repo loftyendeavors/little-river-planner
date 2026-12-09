@@ -345,13 +345,12 @@ check('second reading 1: an order number that came back scrubbed is no number', 
   // second reading 3: after the last try the message leaves a record in the index
   const s = setup();
   s.kv.m.set('token:' + OWNER, REFRESH);
-  s.w.add('d1', { from: fromJohnny, subject: 'Order #900050', text: ORDER_TEXT.replace('900001', '900050') });
-  s.w.fail.add('claude');
+  s.w.add('d1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation #5151', text: 'PROSECLASS order ' + orderOf('Bulb Farm', '5151') });
   let out;
   for (let i = 0; i < 5; i++) out = await s.worker.scheduled({}, s.env, null);
   const index = s.r2.store.get('incoming/index.json');
   const entries = index ? JSON.parse(new TextDecoder().decode(index.bytes)).orders : [];
-  check('second reading 3: an order mail that fails every try is in the index for a look, then marked seen', out[0].dropped === 1 && entries.length === 1 && entries[0].needs_look === true && /msg--/.test(entries[0].key) && !!s.kv.m.get('seen:' + OWNER + ':d1') && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 0, { out: out[0], entries });
+  check('second reading 3: an order mail that fails every try is in the index for a look, and is not marked seen', out[0].dropped === 1 && entries.length === 1 && entries[0].needs_look === true && /msg--/.test(entries[0].key) && !s.kv.m.get('seen:' + OWNER + ':d1') && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 0, { out: out[0], entries });
 }
 
 // ── the API reviewer's third reading of PR #262 ──
@@ -387,4 +386,46 @@ check('third reading 2: an alias counts only as whole words', canonicalVendor("L
   s.w.add('pg1', { from: fromJohnny, subject: 'Order #900070', text: ORDER_TEXT.replace('900001', '900070') });
   const out = await s.worker.scheduled({}, s.env, null);
   check('third reading 3: a stale carried page is dropped and the listing starts again, so the mailbox keeps importing', !out[0].error && (await records(s)).length === 1 && !s.kv.m.get('paging:' + OWNER), out[0]);
+}
+
+// ── the API reviewer's fourth reading of PR #262 ──
+{
+  // fourth reading 1: a run-wide failure (the key refused) for 5 runs charges no try; a good key then reads the order
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('k401', { from: fromJohnny, subject: 'Order #900080', text: ORDER_TEXT.replace('900001', '900080') });
+  s.w.add('k402', { from: fromJohnny, subject: 'Order #900081', text: ORDER_TEXT.replace('900001', '900081') });
+  s.env.ANTHROPIC_API_KEY = 'sk-ant-revoked';
+  let out;
+  for (let i = 0; i < 5; i++) out = await s.worker.scheduled({}, s.env, null);
+  const q = JSON.parse(s.kv.m.get('queue:' + OWNER));
+  check('fourth reading 1: a refused key stops the run, charges no try and makes no record', out[0].stopped && out[0].failed === 1 && out[0].dropped === 0 && q.length === 2 && q.every(x => x.tries === 0) && !(await records(s)).length && !s.kv.m.get('seen:' + OWNER + ':k401'), { out: out[0], q });
+  s.env.ANTHROPIC_API_KEY = API_KEY;
+  out = await s.worker.scheduled({}, s.env, null);
+  const r = (await records(s)).find(x => x.order_number === '900080');
+  check('fourth reading 1: with a good key the order is read with its 8 lines', r && r.lines.length === 8 && !r.needs_look && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 0, r);
+}
+{
+  // fourth reading 2: a shipping mail with no order number, then the confirmation
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('s1', { from: fromJohnny, subject: 'Your order has shipped', text: readAs({ kind: 'status', vendor: "Johnny's", order_number: null, order_date: null, status: 'shipped', carrier: 'UPS', lines: [] }) });
+  const out = await s.worker.scheduled({}, s.env, null);
+  s.w.add('s2', { from: fromJohnny, subject: 'Order #900002', text: ORDER_TEXT.replace('900001', '900002') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('fourth reading 2: a status mail with no order number makes no record and is counted unmatched', out[0].unmatched === 1 && recs.length === 1 && entries.length === 1 && recs[0].lines.length === 8, { out: out[0], keys: recs.map(r => r.key) });
+}
+{
+  // fourth reading 3: PDFs over the total cap are left out and the order is flagged
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('p1', { from: fromJohnny, subject: 'Order #900090', text: ORDER_TEXT.replace('900001', '900090') }, b64('%PDF-1.4 made up'));
+  const pdf = n => ({ mimeType: 'application/pdf', filename: 'scan' + n + '.pdf', body: { attachmentId: 'att-p1-' + n, size: 9 * 1024 * 1024 } });
+  s.w.msgs.get('p1').msg.payload.parts.push(pdf(1), pdf(2), pdf(3));
+  await s.worker.scheduled({}, s.env, null);
+  const sent = s.w.claudeBodies.filter(b => !/You sort/.test(b.system)).pop();
+  const docs = sent ? sent.messages[0].content.filter(c => c.type === 'document').length : -1;
+  const r = (await records(s)).find(x => x.order_number === '900090');
+  check('fourth reading 3: PDFs past the total cap are left out of the request and the order is flagged for a look', docs === 2 && r && r.lines.length === 8 && /left out/.test(r.needs_look || ''), { docs, look: r && r.needs_look });
 }

@@ -38,6 +38,11 @@ FAULTS = [
   ('a later order mail with other lines is not flagged', "} else if (lineSet(x.lines.filter(l => l.category !== 'ignore')) !== lineSet(rec.lines)) {", "} else if (false) {"),
   ('an alias matches inside another name', "words.includes(' ' + a + ' ')", "n.includes(a)"),
   ('a stale carried page stops the mailbox', "if (!(carried && e.status === 400)) throw e;", "throw e;"),
+  ('a run-wide failure is charged to each message as a try', "if (e.runWide) { stopped", "if (false) { stopped"),
+  ('a refused key is taken for one message\'s trouble', "const runWideStatus = s => s === 401 ||", "const runWideStatus = s => s === 1 ||"),
+  ('a status with no order number makes a record of its own', "if (x.kind === 'status' && !x.order_number) return", "if (false) return"),
+  ('the PDFs in one request are not capped in total', "total + size > LIMITS.pdfTotal", "false"),
+  ('PDFs left out do not flag the order', "leftOut ? `${leftOut} PDF", "false ? `${leftOut} PDF"),
   ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]

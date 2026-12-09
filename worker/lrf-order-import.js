@@ -26,6 +26,7 @@
  *      the same message delivered twice, a forwarded copy and a later shipping note all land on one record.
  *   3. Shipping and status mail changes an order's status only; it never adds lines. A status that arrives before its order
  *      makes a record with no lines that the confirmation fills in later.
+ *      A status with no order number cannot be joined to an order: it makes no record, and the run counts it unmatched.
  *   4. No billing data is kept: card digits, addresses, phone numbers and totals are not in the record's shape, and card
  *      numbers are taken out of the text before it is sent to be read.
  *   5. Mail the mailbox owner sent (or forwarded) himself is skipped.
@@ -37,7 +38,7 @@ const modelOf = env => (env && typeof env.CLAUDE_MODEL === 'string' && env.CLAUD
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 const GOOGLE = { auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', gmail: 'https://gmail.googleapis.com/gmail/v1/users/me' };
 const ANTHROPIC = 'https://api.anthropic.com/v1/messages';
-const LIMITS = { perRun: 120, tries: 5, pdf: 10 * 1024 * 1024, pdfs: 4, text: 60000, scanDays: 30, seenDays: 120, state: 15 * 60, pages: 20 };
+const LIMITS = { perRun: 120, tries: 5, pdf: 10 * 1024 * 1024, pdfs: 4, pdfTotal: 20 * 1024 * 1024, text: 60000, scanDays: 30, seenDays: 120, state: 15 * 60, pages: 20 };
 const CATEGORIES = ['crop', 'supply_tray', 'supply_fertilizer', 'ignore'];
 const KINDS = ['order', 'status', 'other'];
 const STATUSES = ['placed', 'backordered', 'shipped', 'delivered', 'cancelled'];
@@ -233,21 +234,33 @@ export function makeWorker(deps = {}) {
     if (!r.ok) { const e = new Error('Google refused the token request (' + r.status + (body && body.error ? ' ' + String(body.error).slice(0, 40) : '') + ')'); e.google = body && body.error; throw e; }
     return body;
   }
+  // A failure that is not about one message (a key refused, a rate limit, a service down, the network or the Worker's own
+  // subrequest limit) is marked runWide: the mailbox's run stops there and no message is charged a try for it.
+  const runWideStatus = s => s === 401 || s === 403 || s === 429 || s >= 500;
+  async function reach(url, init) {
+    try { return await net(url, init); } catch (e) { const w = new Error('The network failed (' + String(e && e.message || e).slice(0, 60) + ')'); w.runWide = true; throw w; }
+  }
   async function gmail(token, path, query) {
     const url = GOOGLE.gmail + path + (query ? '?' + new URLSearchParams(query).toString() : '');
-    const r = await net(url, { headers: { authorization: 'Bearer ' + token } });
-    if (!r.ok) { const e = new Error('Gmail answered ' + r.status + ' for ' + path.split('/').slice(0, 2).join('/')); e.status = r.status; throw e; }
+    const r = await reach(url, { headers: { authorization: 'Bearer ' + token } });
+    if (!r.ok) { const e = new Error('Gmail answered ' + r.status + ' for ' + path.split('/').slice(0, 2).join('/')); e.status = r.status; e.runWide = runWideStatus(r.status); throw e; }
     return r.json();
   }
 
   // ── the Claude API ──
   async function claude(env, system, content, maxTokens) {
-    const r = await net(ANTHROPIC, {
+    const r = await reach(ANTHROPIC, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: modelOf(env), max_tokens: maxTokens, system, messages: [{ role: 'user', content }] })
     });
-    if (!r.ok) { const e = new Error('The Claude API answered ' + r.status); e.status = r.status; throw e; }
+    if (!r.ok) {
+      const said = await r.text().catch(() => '');
+      const e = new Error('The Claude API answered ' + r.status); e.status = r.status;
+      // a 400 about the account's credit is the whole run's trouble, not this message's
+      e.runWide = runWideStatus(r.status) || (r.status === 400 && /credit|billing/i.test(said));
+      throw e;
+    }
     const body = await r.json();
     const text = ((body && body.content) || []).filter(b => b.type === 'text').map(b => b.text).join('');
     const m = /\{[\s\S]*\}/.exec(text);
@@ -337,9 +350,14 @@ export function makeWorker(deps = {}) {
       const c = await classify(env, mail);
       if (!c.order) return { skipped: 'not order mail' };
     }
+    // the PDFs sent in one request are held under LIMITS.pdfTotal (raw bytes), well inside the API's request size; any
+    // left out flag the order for a look rather than failing it on every try
     const pdfs = [];
+    let total = 0, leftOut = Math.max(0, mail.pdfs.length - LIMITS.pdfs);
     for (const p of mail.pdfs.slice(0, LIMITS.pdfs)) {
-      if (p.size > LIMITS.pdf) continue;
+      const size = +p.size || 0;
+      if (size > LIMITS.pdf || total + size > LIMITS.pdfTotal) { leftOut++; continue; }
+      total += size;
       const data = p.data || (await gmail(token, `/messages/${encodeURIComponent(msgId)}/attachments/${encodeURIComponent(p.attachmentId)}`)).data;
       if (data) pdfs.push(fromB64url(data));
     }
@@ -348,7 +366,9 @@ export function makeWorker(deps = {}) {
     const x = got.value;
     if (x.kind === 'other') return { skipped: 'not order mail' };
     if (known) x.vendor = known.name;   // a known sender's vendor is its own, whatever the mail calls itself
-    return { record: await apply(env, mailbox, msgId, mail, x, at) };
+    // a status with no order number cannot be joined to its order: it makes no record of its own, and the run notes it
+    if (x.kind === 'status' && !x.order_number) return { skipped: 'status with no order number', unmatched: true };
+    return { record: await apply(env, mailbox, msgId, mail, x, at, leftOut ? `${leftOut} PDF attachment${leftOut > 1 ? 's were' : ' was'} too large to read and left out. Open the mail.` : undefined) };
   }
 
   // ── one mailbox ──
@@ -411,34 +431,38 @@ export function makeWorker(deps = {}) {
       await env.ORDERS.delete('paging:' + mailbox);
       if (found.historyId) await env.ORDERS.put('history:' + mailbox, String(found.historyId));
     }
-    const left = [], tally = { read: 0, skipped: 0, failed: 0, dropped: 0, orders: 0 };
+    const left = [], tally = { read: 0, skipped: 0, failed: 0, dropped: 0, orders: 0, unmatched: 0 };
+    let stopped = null;
     for (const [i, q] of queue.entries()) {
-      if (i >= LIMITS.perRun) { left.push(q); continue; }
+      if (i >= LIMITS.perRun || stopped) { left.push(q); continue; }
       const seenKey = `seen:${mailbox}:${q.id}`;
       if (await env.ORDERS.get(seenKey)) { tally.skipped++; continue; }   // the same message delivered twice
       try {
         const r = await handle(env, mailbox, token, q.id, at);
         tally.read++;
+        if (r.unmatched) tally.unmatched++;
         if (r.skipped) tally.skipped++;
         else tally.orders++;
         await env.ORDERS.put(seenKey, '1', { expirationTtl: LIMITS.seenDays * 86400 });
       } catch (e) {
         if (e.gone) { tally.skipped++; continue; }   // the message itself was deleted since it arrived; any other failure waits for a retry
         tally.failed++;
+        // the whole run's trouble: this message and the rest wait, as they were, for the next run
+        if (e.runWide) { stopped = String(e.message || e).slice(0, 120); left.push(q); log(`order import: ${mailbox}: the run stopped (${stopped})`); continue; }
         if (q.tries + 1 < LIMITS.tries) left.push({ id: q.id, tries: q.tries + 1 });
         else {
-          // the last try: the message is not dropped unseen, it leaves a line-less record in the index for the grower to open
+          // the last try: the message is not dropped unseen, it leaves a line-less record in the index for the grower to open.
+          // It is not marked seen, so a later listing that finds it again can still read it.
           tally.dropped++;
           try {
             await apply(env, mailbox, q.id, { from: '', subject: '', text: '' }, { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, `This mail could not be read after ${LIMITS.tries} tries (${String(e.message || e).slice(0, 80)}). Open the mail.`);
-            await env.ORDERS.put(seenKey, '1', { expirationTtl: LIMITS.seenDays * 86400 });
           } catch (_) { left.push({ id: q.id, tries: q.tries + 1 }); }   // not even that could be kept: it stays queued
         }
         log(`order import: ${mailbox}: a message could not be read (${String(e.message || e).slice(0, 120)})`);
       }
     }
     await env.ORDERS.put('queue:' + mailbox, JSON.stringify(left));
-    return { mailbox, connected: true, scanned: found.scanned, ...tally, waiting: left.length, ...(found.more ? { more_to_list: true } : {}) };
+    return { mailbox, connected: true, scanned: found.scanned, ...tally, waiting: left.length, ...(stopped ? { stopped } : {}), ...(found.more ? { more_to_list: true } : {}) };
   }
   async function runAll(env) {
     const out = [];
