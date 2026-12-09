@@ -1,0 +1,57 @@
+// The controller's rules (js/hydrawise.js), without a browser: which zone a station is, a controller's run as a report of a
+// watering, and which runs are offered. The controllers and zones here are made up.
+const path = require('path');
+const REPO = path.resolve(__dirname, '..');
+const W = require(path.join(REPO, 'js/waterfeed.js')), H = require(path.join(REPO, 'js/hydrawise.js'));
+const results = [], failed = [];
+const check = (name, ok, detail) => { results.push(name); if (!ok) failed.push(detail === undefined ? name : { name, detail }); };
+process.on('exit', () => console.log(JSON.stringify({ passed: results.length - failed.length, of: results.length, failed })));
+process.on('uncaughtException', error => { check('the test ran to its end', false, String(error && error.stack || error).slice(0, 300)); process.exit(1); });
+
+const zones = [{ id: 'z1', gardenId: 'g1', name: 'North zone', beds: ['b1'], rate: 4, controller: 'Barn Clock', station: 1 }, { id: 'z2', gardenId: 'g1', name: 'South zone', beds: [], rate: null, controller: 'Barn clock', station: 2 }, { id: 'z3', gardenId: 'g2', name: 'Hose', beds: [] }];
+const status = { controllers: [{ id: 11, name: 'barn clock ', zones: [{ id: 101, relay: 1, name: 'N', running: true, left: 240, next: null, run: 0 }, { id: 102, relay: 2, name: 'S', running: false, left: 0, next: 1800000000, run: 480 }, { id: 103, relay: 3, name: 'Spare', running: false, left: 0, next: null, run: 0 }] }] };
+let book = { zones: Object.fromEntries(zones.map(z => [z.id, z])), reports: {} };
+const run = (id, relay, start, seconds, extra = {}) => ({ id, c: 11, cn: 'Barn clock', relay, zn: 'x', start, seconds, planned: 0, by: 'schedule', confirmed: true, ...extra });
+
+const rows = H.stations(status, zones);
+check('a station is the planner zone that names its controller and number, whatever the capitals', rows.length === 3 && rows[0].zone.id === 'z1' && rows[1].zone.id === 'z2' && rows[2].zone === null, rows.map(x => x.zone && x.zone.id));
+check('a station of another controller with the same number is not that zone', H.stations({ controllers: [{ id: 22, name: 'Tunnel clock', zones: [{ id: 201, relay: 1, name: 'T' }] }] }, zones)[0].zone === null && H.pending(book, zones, [run('22:201:x', 1, '2026-07-15T10:00:00.000Z', 600, { cn: 'Tunnel clock' })]).unlinked.length === 1);
+check('a zone finds its station, and a zone with no controller finds none', H.stationOf(status, zones[1]).station.id === 102 && H.stationOf(status, zones[2]) === null);
+check('what a station is doing is said in a word', H.state(status.controllers[0].zones[0]).word === 'Running' && H.state(status.controllers[0].zones[0]).seconds === 240
+  && H.state(status.controllers[0].zones[1]).word === 'Next' && H.state(status.controllers[0].zones[1]).seconds === 480 && H.state(status.controllers[0].zones[2]).word === 'Idle');
+
+const a = run('11:101:1', 1, '2026-07-15T10:00:00.000Z', 600, { planned: 600 });
+let r = H.report(book, zones[0], a);
+check('a run is a report of a watering: its zone, start, minutes, the controller as its source', r.id === 'hw:11:101:1' && r.kind === 'run' && r.zoneId === 'z1' && r.gardenId === 'g1' && r.at === a.start && r.elapsed === 10 && r.planned === 10
+  && r.status === 'Completed' && r.source === 'Controller record' && r.controller === 'Barn Clock' && r.station === 1 && r.meter === null && r.entered === '2026-07-15T10:10:00.000Z', r);
+check('its gallons are the zone\'s rated flow over its minutes, as an estimate', JSON.stringify(W.water({ chosen: r, reports: [r] })) === JSON.stringify({ gallons: 40, basis: 'Estimated' }));
+r = H.report(book, zones[1], run('11:102:2', 2, '2026-07-15T11:00:00.000Z', 95));
+check('a zone with no flow gives minutes and unknown gallons, never a guess', r.elapsed === 1.6 && W.water({ chosen: r, reports: [r] }).gallons === null, r);
+r = H.report(book, zones[0], run('11:101:3', 1, '2026-07-15T12:00:00.000Z', 200, { planned: 600, by: 'planner' }));
+check('a run stopped well short of its planned length is Interrupted', r.status === 'Interrupted' && r.planned === 10 && /started from the planner/.test(r.reference), r);
+r = H.report(book, zones[0], a, { gpm: 2, beds: { b1: 2 } });
+check('a flow worked for its day is stored on it', !!r.flow && r.flow.gpm === 2 && W.water({ chosen: r, reports: [r] }).gallons === 20);
+
+let p = H.pending(book, zones, [a, run('11:103:4', 3, '2026-07-15T09:00:00.000Z', 300), run('11:102:5', 2, '2026-07-15T08:00:00.000Z', 300, { by: 'planner', confirmed: false }), { id: 'bad' }]);
+check('runs are sorted: ready, on a station that is no zone yet, and started but never seen running', p.ready.length === 1 && p.ready[0].zone.id === 'z1' && p.unlinked.length === 1 && p.unseen.length === 1, p);
+let added = H.add(book, p.ready);
+check('adding gives one report a run', added.added.length === 1 && Object.keys(added.book.reports).length === 1 && W.groups(added.book, 'run').length === 1);
+check('a run already in the plan is not offered again', H.pending(added.book, zones, [a]).ready.length === 0);
+const twice = H.add(H.add(book, p.ready).book, H.pending(book, zones, [a]).ready);
+check('two devices that add the same run add one report', Object.keys(twice.book.reports).length === 1 && W.groups(twice.book, 'run').length === 1);
+const back = { ...added.book, voids: { 'hw:11:101:1': true }, cancelled: { [added.added[0].job]: true } };
+check('a run taken back stays taken back', H.pending(back, zones, [a]).ready.length === 0 && W.groups(back, 'run').length === 0);
+
+const typed = W.run(zones[0], { id: 'hand', at: '2026-07-15T10:03:00.000Z', entered: '2026-07-15T12:00:00.000Z', elapsed: 12, planned: '', meter: '', status: 'Completed', source: 'Grower observation' });
+book = W.put(book, 'reports', typed);
+added = H.add(book, H.pending(book, zones, [a]).ready);
+let groups = W.groups(added.book, 'run');
+check('a run within five minutes of a watering typed for that zone joins it as a second report, to be reviewed where they differ', groups.length === 1 && groups[0].reports.length === 2 && groups[0].unsettled.length === 1 && W.runSummary(groups).reviews.length === 1, groups.map(g => g.reports.length));
+added = H.add(book, H.pending(book, zones, [run('11:101:9', 1, '2026-07-15T10:30:00.000Z', 600)]).ready);
+check('a run half an hour later is a watering of its own', W.groups(added.book, 'run').length === 2);
+
+const now = Date.UTC(2026, 6, 15);
+check('a command to run carries seconds', JSON.stringify(H.command('run', { id: 11 }, { id: 101 }, '12.5')) === JSON.stringify({ action: 'run', controller: 11, zone: 101, seconds: 750 }));
+check('a suspension carries the day it ends', H.command('suspend', { id: 11 }, { id: 101 }, 3, now).until === now / 1000 + 3 * 86400 && H.command('suspendall', { id: 11 }, null, 1, now).zone === undefined);
+const refused = fn => { try { fn(); return false; } catch (_) { return true; } };
+check('minutes and days out of range are refused in a sentence', refused(() => H.command('run', { id: 11 }, { id: 101 }, 0.5)) && refused(() => H.command('run', { id: 11 }, { id: 101 }, 300)) && refused(() => H.command('suspend', { id: 11 }, { id: 101 }, 0)) && refused(() => H.command('run', { id: 11 }, { id: 101 }, '')));

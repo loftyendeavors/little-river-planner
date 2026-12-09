@@ -83,6 +83,7 @@ shape
 guard
 backup-save
 shared
+controller
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -156,6 +157,7 @@ script() {
     hand) SCRIPT=$T/mutate_hand.py; ARGS="$APP $F $T" ;;   # a crop carried from the library onto the Map: put down once planted (page)
     bed-add) SCRIPT=$T/mutate_bed_add.py; ARGS="$APP $F $T" ;;
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
+    controller) SCRIPT=$T/mutate_controller.py; ARGS="$APP $F $T $REPO" ;;   # the irrigation controllers: the service's /hw routes and the planner's rules (node)
     *) return 1 ;;
   esac
 }

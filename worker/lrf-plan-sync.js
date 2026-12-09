@@ -18,6 +18,13 @@
  *   GET    /snaps            the snapshots kept here
  *   GET    /snap/<id>   PUT /snap/<id>   DELETE /snap/<id>
  *   GET    /fetch?url=…      a seed supplier's product page (or, with &kind=image, a product photo), for the seed library's reader
+ *   GET    /hw/status        the irrigation controllers (Hunter Hydrawise): each one's stations, the next run, what is running
+ *   POST   /hw/command       { action, controller, zone, seconds | until }: run or stop a station, stop all, suspend, resume
+ *   GET    /hw/runs?since=…  the runs this service saw or started, for the planner's irrigation records
+ *
+ * The /hw routes need a secret named HYDRAWISE_KEY (the key from Hydrawise, Account details). Without it they answer
+ * { configured: false } and nothing else changes. A Cron Trigger of one minute lets the service see the runs the controllers
+ * make by their own schedule; without one it knows only the runs the planner started. The key never leaves this Worker.
  *
  * Four rules:
  *   1. A write never lands on a plan the sender has not seen. Every PUT /plan names the stamp (etag) of the plan
@@ -262,9 +269,166 @@ async function supplierPage(env, origin, url) {
   return new Response(result.body, { status: result.status, headers: { ...cors(origin), 'content-type': result.type, 'x-lrf-final-url': result.final } });
 }
 
+// ── irrigation controllers (Hunter Hydrawise) ──
+// The planner's page cannot ask Hydrawise itself (Hydrawise answers no other website), and the key must not be in a page.
+// So the page asks here. What is kept in the bucket: one small record of what was last read (hw/state) and the runs seen,
+// a month to a file (hw/log/2026-12). Hydrawise allows 30 calls in five minutes and three commands in thirty seconds for
+// a whole account: the reads here stop at 24 so that a command always has room, and a read is never repeated inside a minute.
+const HW = { api: 'https://api.hydrawise.com/api/v1/', fresh: 55, reads: 24, window: 300, commands: 3, commandWindow: 30, shortest: 60, longest: 4 * 3600,
+  listFresh: 6 * 3600, never: 1e9, state: 'hw/state', log: 'hw/log/', months: 14, perMonth: 6000, timeout: 12000 };
+const HW_ACTIONS = { run: 'zone', stop: 'zone', suspend: 'zone', resume: 'zone', stopall: 'controller', suspendall: 'controller', resumeall: 'controller' };
+const hwFresh = () => ({ calls: [], commands: [], wait: 0, listAt: 0, controllers: [], status: {}, open: {} });
+const hwProblem = (status, error) => Object.assign(new Error(error), { hw: status });
+async function hwRead(bucket) {
+  const obj = await bucket.get(HW.state);
+  let state = null;
+  try { state = obj ? JSON.parse(await obj.text()) : null; } catch (_) { state = null; }
+  const ok = state && Array.isArray(state.calls) && Array.isArray(state.controllers) && state.status && typeof state.status === 'object' && state.open && typeof state.open === 'object';
+  return { ...hwFresh(), ...(ok ? state : {}) };
+}
+const hwWrite = (bucket, state) => bucket.put(HW.state, JSON.stringify(state), { httpMetadata: { contentType: 'application/json' } });
+/** One call to Hydrawise, counted. The key goes in the address Hydrawise is asked at and nowhere else: no answer, error or log here carries it. */
+async function hwCall(env, state, now, page, params, command) {
+  state.calls = state.calls.filter(t => now - t < HW.window); state.commands = (state.commands || []).filter(t => now - t < HW.commandWindow);
+  if (now < state.wait) throw hwProblem(429, 'Hydrawise asked for a pause. Try again in a minute.');
+  if (command ? state.commands.length >= HW.commands || state.calls.length >= 29 : state.calls.length >= HW.reads) throw hwProblem(429, command ? 'Three commands in thirty seconds is all Hydrawise takes. Try again shortly.' : 'Hydrawise has been asked as often as it allows. Try again in a few minutes.');
+  state.calls.push(now); if (command) state.commands.push(now);
+  const address = new URL(page, HW.api);
+  address.search = new URLSearchParams({ ...params, api_key: env.HYDRAWISE_KEY }).toString();
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), HW.timeout);
+  let response, text;
+  try { response = await fetch(address.href, { redirect: 'error', signal: stop.signal }); text = await response.text(); }
+  catch (_) { throw hwProblem(502, 'Hydrawise could not be reached.'); }
+  finally { clearTimeout(timer); }
+  if (response.status === 429) { state.wait = now + 60; throw hwProblem(429, 'Hydrawise asked for a pause. Try again in a minute.'); }
+  let data = null;
+  try { data = JSON.parse(text); } catch (_) { data = null; }
+  if (!data || typeof data !== 'object') throw hwProblem(502, /key not valid/i.test(text) ? 'Hydrawise did not accept the key set on this service (HYDRAWISE_KEY).' : 'Hydrawise did not answer as expected.');
+  return data;
+}
+const hwText = value => Array.from(String(value == null ? '' : value), ch => (ch.charCodeAt(0) < 32 ? ' ' : ch)).join('').trim().slice(0, 80);
+const hwWhole = value => (Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : 0);
+/** A station as Hydrawise gives it, in the planner's terms. `next` is when its next run starts (epoch seconds), null where none is set. */
+function hwZones(data, now) {
+  const running = new Map((Array.isArray(data.running) ? data.running : []).map(r => [hwWhole(r.relay_id), hwWhole(r.time_left)]));
+  return (Array.isArray(data.relays) ? data.relays : []).map(r => {
+    const id = hwWhole(r.relay_id), time = Number(r.time), on = running.has(id) || r.timestr === 'Now';
+    return { id, relay: hwWhole(r.relay), name: hwText(r.name), running: on, left: on ? running.get(id) || hwWhole(r.run) : 0,
+      next: !on && Number.isFinite(time) && time >= 0 && time < HW.never ? now + time : null, run: on ? 0 : hwWhole(r.run) };
+  }).filter(z => z.id && z.relay).sort((a, b) => a.relay - b.relay);
+}
+/** Open and close the runs a read shows. A run seen starting on its schedule is given the start its length says; any other starts when it was first seen. */
+function hwTrack(state, controller, zones, now, done) {
+  const before = new Map(((state.status[controller.id] || {}).zones || []).map(z => [z.id, z]));
+  for (const z of zones) {
+    const key = controller.id + ':' + z.id, open = state.open[key], was = before.get(z.id);
+    if (z.running && !open) {
+      const due = was && !was.running && was.run > 0 && was.next && Math.abs(was.next - now) <= 180 && z.left <= was.run;
+      state.open[key] = { c: controller.id, cn: controller.name, zone: z.id, relay: z.relay, zn: z.name, start: due ? now - (was.run - z.left) : now, seen: now, left: z.left, by: due ? 'schedule' : 'controller', planned: due ? was.run : 0, confirmed: true };
+    } else if (z.running && open) { open.seen = now; open.left = z.left; open.confirmed = true; }
+    else if (!z.running && open) {
+      // a run the planner has just started may not show yet: it is given two minutes to be seen before it is closed unseen
+      if (open.by === 'planner' && !open.confirmed && now - open.start < 120 && now < open.start + open.planned) continue;
+      done.push(hwClose(open, Math.min(now, open.seen + (open.left || 0)) || now)); delete state.open[key];
+    }
+  }
+}
+const hwClose = (open, end) => ({ id: `${open.c}:${open.zone}:${open.start}`, c: open.c, cn: open.cn, relay: open.relay, zn: open.zn, start: new Date(open.start * 1000).toISOString(),
+  seconds: Math.max(1, Math.round(end - open.start)), planned: open.planned || 0, by: open.by, confirmed: !!open.confirmed });
+async function hwKeep(bucket, done) {
+  const months = new Map();
+  for (const run of done) { const m = run.start.slice(0, 7); months.set(m, [...(months.get(m) || []), run]); }
+  for (const [month, runs] of months) {
+    const obj = await bucket.get(HW.log + month);
+    let kept = [];
+    try { kept = obj ? JSON.parse(await obj.text()).runs : []; } catch (_) { kept = []; }
+    const known = new Set(kept.map(r => r.id));
+    kept.push(...runs.filter(r => !known.has(r.id)));
+    await bucket.put(HW.log + month, JSON.stringify({ runs: kept.slice(-HW.perMonth) }), { httpMetadata: { contentType: 'application/json' } });
+  }
+}
+/** Read what is due to be read: the list of controllers a few times a day, each controller's stations no more than once a minute. */
+async function hwRefresh(env, now) {
+  const state = await hwRead(env.PLAN), done = [];
+  let note = '';
+  try {
+    if (!state.controllers.length || now - state.listAt > HW.listFresh) {
+      const got = await hwCall(env, state, now, 'customerdetails.php', { type: 'controllers' });
+      state.controllers = (Array.isArray(got.controllers) ? got.controllers : []).map(c => ({ id: hwWhole(c.controller_id), name: hwText(c.name) })).filter(c => c.id).slice(0, 8);
+      state.listAt = now;
+      for (const id of Object.keys(state.status)) if (!state.controllers.some(c => String(c.id) === id)) delete state.status[id];
+    }
+    for (const controller of state.controllers) {
+      if (now - ((state.status[controller.id] || {}).at || 0) < HW.fresh) continue;
+      const zones = hwZones(await hwCall(env, state, now, 'statusschedule.php', { controller_id: controller.id }), now);
+      hwTrack(state, controller, zones, now, done);
+      state.status[controller.id] = { at: now, zones };
+    }
+  } catch (error) { if (!error.hw) throw error; note = error.message; }
+  if (done.length) await hwKeep(env.PLAN, done);
+  await hwWrite(env.PLAN, state);
+  return { state, note };
+}
+const hwView = (state, note, now) => ({ configured: true, now, note, controllers: state.controllers.map(c => ({ id: c.id, name: c.name, at: (state.status[c.id] || {}).at || 0, zones: (state.status[c.id] || {}).zones || [] })),
+  open: Object.values(state.open).map(o => ({ c: o.c, zone: o.zone, start: o.start, by: o.by })) });
+async function hwCommand(request, env, origin, now) {
+  let ask = null;
+  try { ask = await request.json(); } catch (_) { ask = null; }
+  const action = ask && typeof ask.action === 'string' ? ask.action : '', scope = HW_ACTIONS[action];
+  if (!scope) return json(400, { error: 'Say what to do: run, stop, stopall, suspend, resume, suspendall or resumeall.' }, origin);
+  const state = await hwRead(env.PLAN), controller = state.controllers.find(c => c.id === hwWhole(ask.controller));
+  const zone = controller && ((state.status[controller.id] || {}).zones || []).find(z => z.id === hwWhole(ask.zone));
+  // a command names a controller and a station this service has itself read from the account: nothing else is passed on
+  if (!controller || (scope === 'zone' && !zone)) return json(404, { error: 'That controller or station is not one this service has read. Refresh and try again.' }, origin);
+  const seconds = hwWhole(ask.seconds), until = hwWhole(ask.until), params = { action, controller_id: controller.id };
+  if (scope === 'zone') params.relay_id = zone.id;
+  if (action === 'run') { if (seconds < HW.shortest || seconds > HW.longest) return json(400, { error: 'A run is from 1 minute to 4 hours.' }, origin); Object.assign(params, { period_id: 999, custom: seconds }); }
+  if (action === 'suspend' || action === 'suspendall') { if (until <= now || until > now + 366 * 86400) return json(400, { error: 'Suspend until a day within the next year.' }, origin); Object.assign(params, { period_id: 999, custom: until }); }
+  if (action === 'resume' || action === 'resumeall') { params.action = action === 'resume' ? 'suspend' : 'suspendall'; params.period_id = 0; }
+  let answer, done = [];
+  try { answer = await hwCall(env, state, now, 'setzone.php', params, true); }
+  catch (error) { if (!error.hw) throw error; await hwWrite(env.PLAN, state); return json(error.hw, { error: error.message }, origin); }
+  const refused = answer.message_type === 'error';
+  if (!refused) {
+    // the planner's own runs are kept as it starts and stops them, so they are known with no schedule read in between
+    const closeAll = keys => { for (const key of keys) if (state.open[key]) { done.push(hwClose(state.open[key], Math.min(now, state.open[key].by === 'planner' ? state.open[key].start + state.open[key].planned : now))); delete state.open[key]; } };
+    if (action === 'run') {
+      closeAll([controller.id + ':' + zone.id]);
+      state.open[controller.id + ':' + zone.id] = { c: controller.id, cn: controller.name, zone: zone.id, relay: zone.relay, zn: zone.name, start: now, seen: now, left: seconds, by: 'planner', planned: seconds };
+    }
+    if (action === 'stop') closeAll([controller.id + ':' + zone.id]);
+    if (action === 'stopall') closeAll(Object.keys(state.open).filter(key => key.startsWith(controller.id + ':')));
+    if (state.status[controller.id]) state.status[controller.id].at = 0;   // the next read shows what the command did
+  }
+  if (done.length) await hwKeep(env.PLAN, done);
+  await hwWrite(env.PLAN, state);
+  return json(refused ? 409 : 200, refused ? { error: 'Hydrawise refused: ' + hwText(answer.message) } : { ok: true, message: hwText(answer.message) }, origin);
+}
+async function irrigation(request, env, origin, path, url, now) {
+  const method = request.method, keyed = typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY.length > 0;
+  if (path === '/hw/status' && method === 'GET') {
+    if (!keyed) return json(200, { configured: false }, origin);
+    const { state, note } = await hwRefresh(env, now);
+    return json(200, hwView(state, note, now), origin);
+  }
+  if (!keyed) return json(503, { error: 'No Hydrawise key is set on this service (the secret HYDRAWISE_KEY).' }, origin);
+  if (path === '/hw/command' && method === 'POST') return hwCommand(request, env, origin, now);
+  if (path === '/hw/runs' && method === 'GET') {
+    const since = Date.parse(url.searchParams.get('since') || ''), from = Number.isFinite(since) ? Math.max(since, (now - HW.months * 31 * 86400) * 1000) : (now - 31 * 86400) * 1000;
+    const runs = [];
+    for (let d = new Date(Date.UTC(new Date(from).getUTCFullYear(), new Date(from).getUTCMonth(), 1)); d.getTime() <= now * 1000; d.setUTCMonth(d.getUTCMonth() + 1)) {
+      const obj = await env.PLAN.get(HW.log + d.toISOString().slice(0, 7));
+      try { if (obj) runs.push(...JSON.parse(await obj.text()).runs.filter(r => Date.parse(r.start) >= from)); } catch (_) { /* a month that cannot be read gives nothing */ }
+    }
+    return json(200, { runs }, origin);
+  }
+  return json(404, { error: 'Nothing is served at that address.' }, origin);
+}
+
 async function route(request, env, origin, url, now) {
   const bucket = env.PLAN, path = url.pathname.replace(/\/+$/, '') || '/', method = request.method;
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
+  if (path.startsWith('/hw/')) return irrigation(request, env, origin, path, url, now);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
     return json(200, { v: VERSION, plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
@@ -309,7 +473,7 @@ export default {
     const ready = !!(env && env.PLAN && typeof env.PLAN.get === 'function'), keyed = !!(env && typeof env.SYNC_KEY === 'string' && env.SYNC_KEY.length);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       if (!allowedOrigin(origin)) return json(403, { error: 'This service answers the planner only.' }, origin);
       if (!ready || !keyed) return json(503, { error: !ready ? 'No bucket is bound to this Worker under the name PLAN.' : 'No passphrase is set on this Worker (the secret SYNC_KEY).' }, origin);
       if (url.pathname === '/login') {
@@ -334,5 +498,10 @@ export default {
     } catch (error) {
       return json(500, { error: 'The sync service failed: ' + String((error && error.message) || error).slice(0, 200) }, origin);
     }
+  },
+  /** A Cron Trigger of one minute: read the controllers so that the runs they make by their own schedule are seen and kept. */
+  async scheduled(event, env) {
+    if (!env || !env.PLAN || typeof env.HYDRAWISE_KEY !== 'string' || !env.HYDRAWISE_KEY) return;
+    try { await hwRefresh(env, Math.floor(Date.now() / 1000)); } catch (_) { /* the next minute reads again; nothing of the account is logged */ }
   }
 };

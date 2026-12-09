@@ -1218,7 +1218,7 @@
       zones.map(z=>{
         const latest=records.filter(group=>group.chosen.zoneId===z.id).at(-1), r=latest?.chosen;
         const last=r ? latest.workConflict?'Run details disputed':r.status+' · '+(latest.elapsed==null?'Duration unknown':num(latest.elapsed,2)+(latest.planned==null?'':' of '+num(latest.planned,2))+' min') : '';
-        return line(h('strong',z.name),stationText(z)||null,r?last+' · '+when(r.at):'No run in this period',button('Record run',()=>runForm(z),'wf-run'));
+        return line(h('strong',z.name),stationText(z)||null,r?last+' · '+when(r.at):'No run in this period',hwZone(z),button('Record run',()=>runForm(z),'wf-run'));
       }),soilHistory(g.id),soilDays(g.id),line(button('Add zone',()=>setup(g.id,'zone'),'wf-add-zone'),button('Read soil probes',()=>soilImport(g.id),'wf-soil-import')),
       records.length ? h('details.wf-section',h('summary','Irrigation history · '+records.length),records.slice().reverse().map(x=>history(x,'run'))) : null);
   }
@@ -1439,6 +1439,135 @@
       events.length?h('details.wf-more',h('summary','Run list · '+events.length),events.map(e=>button(gardenName(e.r.gardenId)+' · '+printed(e),()=>openRun(e),'wf-open-run'))):null);
   }
 
+  // ── irrigation controllers (Hunter Hydrawise), through the plan sync service: js/hydrawise.js has the rules ──
+  // Shown on a device that is on Cloud sync, once the service has a Hydrawise key. The page never holds the key and never asks
+  // Hydrawise itself. A station is started only from a sheet that says which station and for how long.
+  const H = root.LRFHydrawise;
+  const hw = { status: null, runs: [], error: '', at: 0, busy: false, timer: null, off: false };
+  const hwService = () => (App.linkService ? App.linkService() : null);
+  async function hwAsk(path, body) {
+    const service = hwService();
+    if (!service) throw Error('Sign in to Cloud sync to reach the controllers.');
+    let res, data = null;
+    try { res = await fetch(service.base + path, { method: body ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(25000), body: body ? JSON.stringify(body) : undefined,
+      headers: { authorization: 'Bearer ' + service.key, ...(body ? { 'content-type': 'application/json' } : {}) } }); }
+    catch { throw Error('The sync service could not be reached.'); }
+    try { data = await res.json(); } catch { data = null; }
+    if (!res.ok) throw Object.assign(Error(data?.error === 'signin' ? 'Sign in to Cloud sync again to reach the controllers.' : data?.error || 'The sync service did not answer.'), { status: res.status });
+    return data || {};
+  }
+  const hwShown = () => App.state.ready && App.state.view === 'water' && lens === 'Irrigation';
+  /** Read the controllers and their runs, at most twice a minute; again each minute while Irrigation is on screen. */
+  async function hwLoad(force) {
+    clearTimeout(hw.timer); hw.timer = null;
+    if (!hwService() || hw.off) { hw.status = null; return; }
+    if (!force && !hwShown()) return;
+    const again = () => { if (hwShown() && !hw.off) hw.timer = setTimeout(() => hwLoad(), 60000); };
+    if (!hw.busy && (force || Date.now() - hw.at > 30000)) {
+      hw.busy = true;
+      try {
+        const status = await hwAsk('/hw/status');
+        const runs = status.configured ? (await hwAsk('/hw/runs?since=' + encodeURIComponent(new Date(App.planYear(), 0, 1).toISOString()))).runs : [];
+        Object.assign(hw, { status, runs: Array.isArray(runs) ? runs : [], error: '' });
+      } catch (ex) {
+        if (ex.status === 404) hw.off = true;   // a sync service from before the controllers: it is not asked again in this visit
+        else hw.error = ex.message;
+      }
+      hw.busy = false; hw.at = Date.now(); again();
+      if (hwShown()) render();
+    } else if (!hw.busy) again();
+  }
+  /** Send a command from a sheet: its answer is said in the sheet, and the sheet closes only when the controller took it. */
+  function hwSend(body, said, status) {
+    status.textContent = 'Sending…'; status.hidden = false;
+    hwAsk('/hw/command', body).then(() => { close(); UI.toast(said); setTimeout(() => hwLoad(true), 4000); }, ex => { status.textContent = ex.message; });
+    return false;
+  }
+  const hwName = row => 'Station ' + row.station.relay + (row.station.name ? ' · ' + row.station.name : '');
+  const hwMinutes = seconds => num(Math.max(1, Math.round(seconds / 60))) + ' min';
+  function hwState(station) {
+    const now = H.state(station);
+    return now.word === 'Running' ? h('strong', { dataset: { hook: 'wf-hw-running' } }, 'Running · ' + hwMinutes(now.seconds) + ' left') :
+      now.word === 'Next' ? 'Next ' + when(now.at) + ' · ' + hwMinutes(now.seconds) : 'No run scheduled';
+  }
+  function hwStart(row) {
+    const last = row.zone && W.groups(book(), 'run').filter(g => g.chosen.zoneId === row.zone.id).at(-1)?.chosen;
+    const minutes = field('Minutes to run', last?.planned || last?.elapsed || 10, 'number'), result = h('p.wf-result', { role: 'status' }), status = h('p.wf-error', { role: 'alert', hidden: true });
+    const refresh = () => { try { const body = H.command('run', row.controller, row.station, minutes.get()); result.textContent = 'Waters until ' + timeLabel(new Date(Date.now() + body.seconds * 1000)) + ', then stops by itself.'; } catch (ex) { result.textContent = ex.message; } };
+    minutes.control.addEventListener('input', refresh); refresh();
+    sheet('Start watering · ' + (row.zone ? row.zone.name : hwName(row)), [note(row.controller.name + ' · ' + hwName(row) + (row.zone ? ' · ' + gardenName(row.zone.gardenId) : '')),
+      note('This opens the valve now. The watering is offered for your records when it ends.'), minutes.el, result, status], 'Start watering',
+      () => hwSend(H.command('run', row.controller, row.station, minutes.get()), 'Watering started · ' + (row.zone ? row.zone.name : hwName(row)), status), 'wf-work-sheet');
+  }
+  function hwStop(row, all) {
+    hwAsk('/hw/command', H.command(all ? 'stopall' : 'stop', row.controller, all ? null : row.station)).then(() => { UI.toast(all ? 'All stations stopped · ' + row.controller.name : 'Watering stopped · ' + (row.zone ? row.zone.name : hwName(row))); setTimeout(() => hwLoad(true), 4000); }, ex => UI.toast(ex.message));
+  }
+  /** A station's own sheet: the planner zone it is, and its schedule held back for some days or let go again. */
+  function hwStation(row) {
+    const zones = rows('zones'), pick = field('Planner zone', row.zone?.id || '', null, [['', 'Not a planner zone'], ...zones.map(z => [z.id, gardenName(z.gardenId) + ' · ' + z.name])]);
+    const days = field('Days to suspend', '', 'number'), status = h('p.wf-error', { role: 'alert', hidden: true });
+    const act = (action, said) => { try { hwSend(H.command(action, row.controller, row.station, days.get()), said, status); } catch (ex) { status.textContent = ex.message; status.hidden = false; } };
+    sheet(row.controller.name + ' · ' + hwName(row), [note('Linked to a zone, this station’s runs are offered for that zone’s records, and the zone can be started from its garden.'), pick.el,
+      h('details.wf-section', h('summary', 'Suspend its schedule'), note('The controller skips this station’s scheduled runs until the days are up. Resume lets them go again now.'), days.el,
+        line(button('Suspend', () => act('suspend', 'Schedule suspended · ' + hwName(row)), 'wf-hw-suspend'), button('Resume schedule', () => act('resume', 'Schedule resumed · ' + hwName(row)), 'wf-hw-resume'))), status],
+      'Save', () => {
+        const b = book(), chosen = b.zones?.[pick.get()] || null, was = row.zone && b.zones?.[row.zone.id];
+        if ((chosen?.id || '') === (was?.id || '')) return true;
+        const table = { ...b.zones };
+        if (was) { const { controller: _c, station: _s, ...rest } = was; table[was.id] = rest; }
+        if (chosen) table[chosen.id] = { ...chosen, ...E.station(row.controller.name, row.station.relay) };
+        return save({ ...b, zones: table }, chosen ? 'Station linked · ' + chosen.name : 'Station unlinked');
+      }, 'wf-work-sheet');
+  }
+  /** A zone as a run of it is recorded: its rated flow worked out, and its flow from the beds planted that day where its garden has a tape. */
+  function hwPrep(zone, at) {
+    const tape = zone.beds?.length ? gardenFlow(zone.gardenId) : null;
+    const on = tape ? W.zoneFlowOn(App.state.engine, { beds: zone.beds }, tape.gpm, dayOfStamp(at)) : null;
+    return { zone: { ...zone, rate: W.zoneRate(zone, App.state.plan.beds) }, flow: on ? W.storedFlow(on, W.flowBasis(tape.kit)) : null };
+  }
+  const hwRunLine = x => line(h('b', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : x.run.cn + ' · station ' + x.run.relay), when(x.run.start), num(H.minutes(x.run.seconds), 1) + ' min',
+    x.run.by === 'planner' ? 'Started from the planner' : x.run.by === 'schedule' ? 'Scheduled run' : 'Started at the controller');
+  function hwRuns(found) {
+    sheet('Controller runs', [note('Runs the controllers made that are not in your records. Each is added as a watering of its zone, with the controller as its source. One within five minutes of a watering you recorded joins it as a second report.'),
+      found.ready.map(hwRunLine),
+      found.unlinked.length ? h('details.wf-section', h('summary', countOf(found.unlinked.length, 'run') + ' on stations that are no planner zone'), note('Link the station to a zone, then add them.'), found.unlinked.map(hwRunLine)) : null,
+      found.unseen.length ? h('details.wf-section', h('summary', countOf(found.unseen.length, 'start') + ' never seen running'), note('Started from the planner, but the controller did not show them running. They are not offered as water applied.'), found.unseen.map(hwRunLine)) : null],
+      found.ready.length ? 'Add ' + countOf(found.ready.length, 'watering') : 'Done', found.ready.length ? () => {
+        const b = book(), fresh = H.pending(b, rows('zones'), found.ready.map(x => x.run)).ready, known = new Set(W.groups(b, 'run').map(g => g.id));
+        if (!fresh.length) return true;
+        const { book: next, added } = H.add(b, fresh, hwPrep);
+        const undo = { ...next, voids: { ...next.voids, ...Object.fromEntries(added.map(r => [r.id, true])) }, cancelled: { ...next.cancelled, ...Object.fromEntries(added.filter(r => !known.has(r.job)).map(r => [r.job, true])) } };
+        return save(next, countOf(added.length, 'controller run') + ' added', undo);
+      } : null, 'wf-wide');
+  }
+  /** The controllers as last read: each station, the zone it is, what it is doing, and the two things to do with it. */
+  function hwBoard(garden) {
+    if (!hwService() || hw.off) return null;
+    if (!hw.status) return hw.error ? board('Controllers', 'Hydrawise', note(hw.error), button('Read again', () => hwLoad(true), 'wf-hw-refresh')) : null;
+    if (!hw.status.configured) return null;
+    const zones = rows('zones'), mine = x => !garden || x.zone?.gardenId === garden.id;
+    const all = H.stations(hw.status, zones).filter(mine), found = H.pending(book(), zones, hw.runs);
+    for (const key of Object.keys(found)) found[key] = found[key].filter(x => !garden || x.zone?.gardenId === garden.id);
+    if (garden && !all.length) return null;
+    const waiting = found.ready.length + found.unlinked.length;
+    return h('section.wf-board', { dataset: { hook: 'wf-hw' } }, h('header.wf-board-head', h('h3', 'Controllers'), h('span', 'Hydrawise · read ' + timeLabel(new Date(hw.at)))),
+      hw.error || hw.status.note ? note(hw.error || hw.status.note) : null,
+      waiting ? line(h('strong', { dataset: { hook: 'wf-hw-waiting' } }, countOf(waiting, 'controller run') + ' not in your records'), button('Review and add', () => hwRuns(found), 'wf-hw-runs', true)) : null,
+      hw.status.controllers.filter(c => all.some(x => x.controller.id === c.id)).map(c => {
+        const own = all.filter(x => x.controller.id === c.id);
+        return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? button('Stop all', () => hwStop(own[0], true), 'wf-hw-stopall') : null),
+          own.map(x => h('div.wf-line', { dataset: { hook: 'wf-hw-station' } }, h('b', hwName(x)), h('span', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : 'Not a planner zone'), h('span', hwState(x.station)),
+            x.station.running ? button('Stop', () => hwStop(x), 'wf-hw-stop') : button('Start…', () => hwStart(x), 'wf-hw-start'), button('Station…', () => hwStation(x), 'wf-hw-station-open'))));
+      }), line(button('Read again', () => hwLoad(true), 'wf-hw-refresh')));
+  }
+  /** On a zone's own row in its garden: what its station is doing, and Start or Stop. */
+  function hwZone(zone) {
+    const at = hw.status?.configured ? H.stationOf(hw.status, zone) : null;
+    if (!at) return [];
+    const row = { ...at, zone };
+    return [h('span', hwState(at.station)), at.station.running ? button('Stop', () => hwStop(row), 'wf-hw-stop') : button('Start…', () => hwStart(row), 'wf-hw-start')];
+  }
+
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') return;
@@ -1482,6 +1611,7 @@
     },'wf-open-map')));
     else if(isWater) {
       if(period==='Today') content.push(todayRuns(garden?[garden]:all,groups,zones));
+      content.push(hwBoard(garden));
       const reviews=W.runSummary(groups).reviews;
       if(reviews.length || !garden) content.push(board('Needs attention',reviews.length+' to review',reviews.length ?
         [...new Set(reviews.map(r=>r.chosen.gardenId))].map(id=>{
@@ -1527,7 +1657,8 @@
         note('Choose a garden to review its first lab report.')));
     }
     host.replaceChildren(...content.filter(Boolean));
+    if(isWater && !hw.timer && !hw.busy) hwLoad();
   }
-  function init() { App.on('view',()=>{close();render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); }
+  function init() { App.on('view',()=>{close();if(!hwShown()){clearTimeout(hw.timer);hw.timer=null;}render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); }
   root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,on,tick};
 })(window);

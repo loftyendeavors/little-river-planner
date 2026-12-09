@@ -1,0 +1,157 @@
+// The irrigation routes of the plan sync service (/hw), exercised in Node against a stand-in bucket and a stand-in Hydrawise.
+// No controller, account or key of any grower is used or named here.
+import worker from '../worker/lrf-plan-sync.js';
+import { fakeBucket } from './fake_r2.mjs';
+
+const KEY = 'correct horse battery', HWKEY = 'hw-secret-key-000', SITE = 'https://loftyendeavors.github.io', base = 'https://sync.example/';
+const results = [], check = (name, ok, detail) => { results.push((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + JSON.stringify(detail))); if (!ok) process.exitCode = 1; };
+process.on('exit', () => { console.log(results.join('\n')); console.log(results.filter(x => x.startsWith('ok')).length + ' of ' + results.length + ' passed'); });
+process.on('uncaughtException', error => { results.push('FAIL the test ran to its end ' + JSON.stringify(String(error && error.stack || error).slice(0, 300))); process.exitCode = 1; process.exit(); });
+let clock = Date.UTC(2026, 6, 15, 10, 0, 0);
+Date.now = () => clock;
+const later = seconds => { clock += seconds * 1000; }, epoch = () => Math.floor(clock / 1000);
+
+// ── a stand-in Hydrawise: two controllers, three stations; a station runs when told to, or when its schedule comes due ──
+function hydrawise() {
+  const hw = { asked: [], limit: false, badKey: false, refuse: false,
+    controllers: [{ controller_id: 11, name: 'Barn clock' }, { controller_id: 22, name: 'Tunnel clock' }],
+    relays: { 11: [{ relay_id: 101, relay: 1, name: 'North zone', next: null, run: 0, until: 0 }, { relay_id: 102, relay: 2, name: 'South zone', next: null, run: 0, until: 0 }], 22: [{ relay_id: 201, relay: 1, name: 'Tunnel', next: null, run: 0, until: 0 }] } };
+  hw.schedule = (id, inSeconds, length) => { for (const list of Object.values(hw.relays)) for (const r of list) if (r.relay_id === id) { r.next = epoch() + inSeconds; r.run = length; } };
+  const step = r => { const now = epoch(); if (r.next != null && now >= r.next && !r.until) { r.until = r.next + r.run; r.next = null; } if (r.until && now >= r.until) r.until = 0; };
+  hw.fetch = async address => {
+    const url = new URL(address), q = Object.fromEntries(url.searchParams), page = url.pathname.split('/').pop();
+    hw.asked.push({ page, at: epoch(), ...q });
+    const answer = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+    if (hw.limit) return answer('Too many requests', 429);
+    if (hw.badKey || q.api_key !== HWKEY) return answer('API key not valid', 404);
+    if (page === 'customerdetails.php') return answer({ controller_id: 11, customer_id: 1, controllers: hw.controllers.map(c => ({ ...c, last_contact: 'Unknown', serial_number: 'x', status: 'Unknown' })) });
+    if (page === 'statusschedule.php') {
+      const list = hw.relays[q.controller_id] || []; list.forEach(step);
+      return answer({ time: epoch(), nextpoll: 60, message: '', sensors: [], relays: list.map(r => r.until ? { relay_id: r.relay_id, relay: r.relay, name: r.name, time: 1, timestr: 'Now', run: r.until - epoch(), type: 106 }
+        : { relay_id: r.relay_id, relay: r.relay, name: r.name, time: r.next == null ? 1576800000 : r.next - epoch(), timestr: r.next == null ? '' : '14:00', run: r.next == null ? 0 : r.run, type: r.next == null ? 110 : 1 }) });
+    }
+    if (page === 'setzone.php') {
+      if (hw.refuse || !q.controller_id) return answer({ message: 'Invalid operation requested. Please contact Hydrawise.', message_type: 'error' });
+      const list = hw.relays[q.controller_id] || [], r = list.find(x => String(x.relay_id) === q.relay_id);
+      if (q.action === 'run' && r) r.until = epoch() + Number(q.custom);
+      if (q.action === 'stop' && r) r.until = 0;
+      if (q.action === 'stopall') list.forEach(x => { x.until = 0; });
+      return answer({ message: 'Done', message_type: 'info' });
+    }
+    return answer('nothing', 404);
+  };
+  return hw;
+}
+const realFetch = globalThis.fetch;
+function make(keyed = true) { const f = fakeBucket(), hw = hydrawise(); globalThis.fetch = hw.fetch; return { ...f, hw, env: { PLAN: f.bucket, SYNC_KEY: KEY, ...(keyed ? { HYDRAWISE_KEY: HWKEY } : {}) } }; }
+const ask = (w, path, { method = 'GET', token, origin = SITE, body } = {}) => worker.fetch(new Request(base + path, { method, headers: { ...(origin ? { origin } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }), w.env);
+const login = async w => (await (await ask(w, 'login', { method: 'POST', body: { key: KEY } })).json()).token;
+const status = async (w, t) => (await ask(w, 'hw/status', { token: t })).json();
+const command = async (w, t, body) => { const r = await ask(w, 'hw/command', { method: 'POST', token: t, body }); return { status: r.status, ...(await r.json()) }; };
+const runs = async (w, t, since = '2026-01-01T00:00:00Z') => (await (await ask(w, 'hw/runs?since=' + encodeURIComponent(since), { token: t })).json()).runs;
+
+// ── who is answered, and a service with no key ──
+let w = make(false), t = await login(w);
+let r = await ask(w, 'hw/status'); check('the controllers are not shown without a sign-in token', r.status === 401);
+r = await ask(w, 'hw/status', { token: t, origin: 'https://someone-else.example' }); check('nor to another website', r.status === 403);
+let s = await status(w, t); check('with no Hydrawise key set, the service says so and asks Hydrawise nothing', s.configured === false && w.hw.asked.length === 0, s);
+r = await ask(w, 'hw/command', { method: 'POST', token: t, body: { action: 'run', controller: 11, zone: 101, seconds: 600 } }); check('and takes no command', r.status === 503 && w.hw.asked.length === 0);
+r = await ask(w, '', { origin: '' }); let text = await r.text(); check('its front page says the key is not set', /HYDRAWISE_KEY: no/.test(text));
+
+// ── reading ──
+w = make(); t = await login(w);
+r = await ask(w, '', { origin: '' }); text = await r.text(); check('its front page says the key is set and never shows it', /HYDRAWISE_KEY: yes/.test(text) && !text.includes(HWKEY));
+s = await status(w, t);
+check('the controllers and their stations are given in the planner\'s terms', s.configured && s.controllers.length === 2 && s.controllers[0].name === 'Barn clock' && s.controllers[0].zones.length === 2
+  && s.controllers[0].zones[0].relay === 1 && s.controllers[0].zones[0].id === 101 && s.controllers[0].zones[0].next === null && s.controllers[0].zones[0].running === false, s);
+check('nothing the page is given carries the key', !JSON.stringify(s).includes(HWKEY));
+check('Hydrawise was asked once for the list and once for each controller, with the controller named', w.hw.asked.length === 3 && w.hw.asked.filter(a => a.page === 'statusschedule.php').every(a => a.controller_id));
+let before = w.hw.asked.length; await status(w, t); await status(w, t);
+check('a second look inside a minute asks Hydrawise nothing more', w.hw.asked.length === before);
+later(61); await status(w, t);
+check('after a minute each controller is read again, and the list is not', w.hw.asked.length === before + 2 && w.hw.asked.slice(before).every(a => a.page === 'statusschedule.php'));
+
+// ── commands ──
+let c = await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 600 });
+let sent = w.hw.asked.at(-1);
+check('a run is passed on with the controller, the station, and its length in seconds', c.status === 200 && c.ok && sent.page === 'setzone.php' && sent.action === 'run' && sent.controller_id === '11' && sent.relay_id === '101' && sent.custom === '600' && sent.period_id === '999', [c, sent]);
+before = w.hw.asked.length;
+c = await command(w, t, { action: 'run', controller: 11, zone: 201, seconds: 600 }); check('a station of another controller is refused here, and Hydrawise is not asked', c.status === 404 && w.hw.asked.length === before, c);
+c = await command(w, t, { action: 'run', controller: 99, zone: 101, seconds: 600 }); check('so is a controller this service has not read', c.status === 404 && w.hw.asked.length === before);
+c = await command(w, t, { action: 'run', controller: 11, zone: 102, seconds: 30 }); check('a run under a minute is refused', c.status === 400 && w.hw.asked.length === before);
+c = await command(w, t, { action: 'run', controller: 11, zone: 102, seconds: 5 * 3600 }); check('and one over four hours', c.status === 400 && w.hw.asked.length === before);
+c = await command(w, t, { action: 'open-everything', controller: 11 }); check('an action that is not one of the seven is refused', c.status === 400 && w.hw.asked.length === before);
+later(31);
+s = await status(w, t);
+check('the station shows as running, with the time left', s.controllers[0].zones[0].running && s.controllers[0].zones[0].left > 500 && s.open.some(o => o.zone === 101 && o.by === 'planner'), s.controllers[0].zones[0]);
+later(120);
+c = await command(w, t, { action: 'stop', controller: 11, zone: 101 }); sent = w.hw.asked.at(-1);
+check('a stop is passed on with the controller named', c.status === 200 && sent.action === 'stop' && sent.controller_id === '11' && sent.relay_id === '101');
+let log = await runs(w, t);
+check('the run the planner started and stopped is kept: its start, the seconds it ran, who started it', log.length === 1 && log[0].by === 'planner' && log[0].seconds === 151 && log[0].planned === 600 && log[0].confirmed === true && log[0].relay === 1 && log[0].cn === 'Barn clock', log);
+later(40);
+c = await command(w, t, { action: 'suspend', controller: 11, zone: 102, until: epoch() + 86400 }); sent = w.hw.asked.at(-1);
+check('a suspension is passed on with its end', c.status === 200 && sent.action === 'suspend' && sent.custom === String(epoch() + 86400) && sent.period_id === '999');
+c = await command(w, t, { action: 'resume', controller: 11, zone: 102 }); sent = w.hw.asked.at(-1);
+check('a resume is the suspension taken off', c.status === 200 && sent.action === 'suspend' && sent.period_id === '0' && sent.relay_id === '102');
+c = await command(w, t, { action: 'suspend', controller: 11, zone: 102, until: epoch() - 5 }); check('a suspension that ends in the past is refused', c.status === 400);
+c = await command(w, t, { action: 'stopall', controller: 11 }); sent = w.hw.asked.at(-1);
+check('stop all is passed on for the one controller', c.status === 200 && sent.action === 'stopall' && sent.controller_id === '11' && !sent.relay_id);
+before = w.hw.asked.length;
+c = await command(w, t, { action: 'stopall', controller: 11 });
+check('a fourth command inside thirty seconds waits: Hydrawise takes three', c.status === 429 && w.hw.asked.length === before, c);
+later(40); w.hw.refuse = true;
+c = await command(w, t, { action: 'run', controller: 11, zone: 102, seconds: 600 });
+check('what Hydrawise refuses is said as refused, and no run is kept open', c.status === 409 && /refused/.test(c.error) && !(await status(w, t)).open.length, c);
+w.hw.refuse = false;
+
+// ── a run the planner started that ends by itself, and one never seen ──
+w = make(); t = await login(w); await status(w, t);
+await command(w, t, { action: 'run', controller: 22, zone: 201, seconds: 300 });
+later(70); await status(w, t); later(300); await status(w, t);
+log = await runs(w, t);
+check('a planner run left to end is kept at the length it was asked for', log.length === 1 && log[0].seconds === 300 && log[0].confirmed === true, log);
+await command(w, t, { action: 'run', controller: 22, zone: 201, seconds: 300 });
+w.hw.relays[22][0].until = 0;   // the controller never opened it
+later(70); s = await status(w, t);
+check('a planner run not seen yet is still open after a minute', s.open.length === 1);
+later(120); await status(w, t); log = await runs(w, t);
+check('and once two minutes pass unseen it is kept, marked as not seen running', log.length === 2 && log[1].confirmed === false && log[1].by === 'planner', log);
+
+// ── the minute's read (a Cron Trigger): runs the controller makes by its own schedule ──
+w = make(); t = await login(w);
+await worker.scheduled({}, w.env);
+const dueAt = epoch() + 90; w.hw.schedule(102, 90, 480);
+later(60); await worker.scheduled({}, w.env);
+later(60); await worker.scheduled({}, w.env);    // 30 seconds into the run
+s = await status(w, t);
+check('a run that starts on its schedule is seen by the minute\'s read', s.open.some(o => o.zone === 102 && o.by === 'schedule'), s.open);
+for (let i = 0; i < 9; i++) { later(60); await worker.scheduled({}, w.env); }
+log = await runs(w, t);
+check('and kept when it ends: its start as the schedule had it, its whole length, to the second', log.length === 1 && log[0].by === 'schedule' && log[0].seconds === 480 && log[0].planned === 480 && log[0].start === new Date(dueAt * 1000).toISOString(), log);
+w.hw.relays[22][0].until = epoch() + 200;       // started at the controller or in Hydrawise's own app
+later(60); await worker.scheduled({}, w.env); for (let i = 0; i < 4; i++) { later(60); await worker.scheduled({}, w.env); }
+log = await runs(w, t);
+check('a run started at the controller itself is kept from when it was first seen', log.length === 2 && log[1].by === 'controller' && log[1].seconds >= 120 && log[1].seconds <= 200, log);
+check('runs are given from a day asked for', (await runs(w, t, new Date(clock + 1000).toISOString())).length === 0);
+const noKey = { PLAN: w.bucket, SYNC_KEY: KEY }; later(61); before = w.hw.asked.length; await worker.scheduled({}, noKey);
+check('the minute\'s read does nothing where no key is set', w.hw.asked.length === before);
+
+// ── Hydrawise's limits and failures ──
+w = make(); t = await login(w);
+w.hw.controllers = Array.from({ length: 8 }, (_, i) => ({ controller_id: 31 + i, name: 'Clock ' + (i + 1) }));   // eight controllers read each minute would be forty calls in five
+for (const c of w.hw.controllers) w.hw.relays[c.controller_id] = [{ relay_id: c.controller_id * 10, relay: 1, name: 'One', next: null, run: 0, until: 0 }];
+for (let i = 0; i < 5; i++) { s = await status(w, t); later(56); }   // five looks in under five minutes
+const lately = w.hw.asked.length;
+check('reads stop short of Hydrawise\'s thirty in five minutes, and the page is told', lately > 16 && lately <= 24 && /as often as it allows/.test(s.note) && s.controllers.length === 8, { lately, note: s.note });
+w = make(); t = await login(w); w.hw.limit = true; s = await status(w, t);
+check('when Hydrawise asks for a pause the page is told, in a sentence', s.configured && /pause/.test(s.note), s);
+w.hw.limit = false; before = w.hw.asked.length; s = await status(w, t);
+check('and it is not asked again inside the minute', w.hw.asked.length === before && /pause/.test(s.note));
+later(61); s = await status(w, t); check('then it is read again', s.note === '' && s.controllers.length === 2, s);
+w = make(); t = await login(w); w.hw.badKey = true; s = await status(w, t);
+check('a key Hydrawise does not accept is said as that, without the key', /did not accept the key/.test(s.note) && !JSON.stringify(s).includes(HWKEY), s);
+globalThis.fetch = async () => { throw new Error('offline https://api.hydrawise.com/?api_key=' + HWKEY); };
+w.env = { PLAN: w.bucket, SYNC_KEY: KEY, HYDRAWISE_KEY: HWKEY }; later(61); s = await status(w, t);
+check('a failure to reach Hydrawise never carries the address it was asked at', /could not be reached/.test(s.note) && !JSON.stringify(s).includes(HWKEY), s);
+globalThis.fetch = realFetch;

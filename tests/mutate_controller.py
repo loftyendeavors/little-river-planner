@@ -1,0 +1,75 @@
+"""Deliberate faults of the irrigation controllers: each is put into a copy, and a line of its check has to fail.
+
+  python3 -I mutate_controller.py <app> <work> <tests> <repository> list | node [words…]
+
+node: the service's /hw routes (tools/hydrawise_worker_test.mjs) and the planner's rules (tests/hydrawise_test.cjs).
+"""
+import json, os, shutil, subprocess, sys
+from pathlib import Path
+
+app, work, tests, repo = map(Path, sys.argv[1:5])
+mode, *words = sys.argv[5:]
+W, R = 'worker/lrf-plan-sync.js', 'js/hydrawise.js'
+FAULTS = [
+    ("service: a failure says the address Hydrawise was asked at, key and all", W, "catch (_) { throw hwProblem(502, 'Hydrawise could not be reached.'); }", "catch (_) { throw hwProblem(502, 'Hydrawise could not be reached at ' + address.href); }"),
+    ("service: the controllers are shown with no key set", W, "    if (!keyed) return json(200, { configured: false }, origin);\n", ""),
+    ("service: a command is taken with no key set", W, "  if (!keyed) return json(503, { error: 'No Hydrawise key is set on this service (the secret HYDRAWISE_KEY).' }, origin);\n", ""),
+    ("service: a station is read again inside the minute", W, "if (now - ((state.status[controller.id] || {}).at || 0) < HW.fresh) continue;", ""),
+    ("service: a command goes out without its controller", W, "params = { action, controller_id: controller.id };", "params = { action };"),
+    ("service: a station of another controller is passed on", W, "if (!controller || (scope === 'zone' && !zone)) return json(404,", "if (!controller) return json(404,"),
+    ("service: a run of any length is passed on", W, "if (seconds < HW.shortest || seconds > HW.longest) return json(400,", "if (false) return json(400,"),
+    ("service: a suspension that has ended is passed on", W, "if (until <= now || until > now + 366 * 86400) return json(400,", "if (false) return json(400,"),
+    ("service: a resume is sent as a new suspension", W, "params.period_id = 0; }", "params.period_id = 999; }"),
+    ("service: commands are not counted", W, "if (command ? state.commands.length >= HW.commands || state.calls.length >= 29 : state.calls.length >= HW.reads)", "if (!command && state.calls.length >= HW.reads)"),
+    ("service: reads are not counted", W, "state.calls.push(now); if (command) state.commands.push(now);", "if (command) state.commands.push(now);"),
+    ("service: a refused command opens a run", W, "const refused = answer.message_type === 'error';", "const refused = false;"),
+    ("service: a run the planner stops is kept at its planned length", W, "if (action === 'stop') closeAll([controller.id + ':' + zone.id]);", "if (action === 'stop') { /* left open */ }"),
+    ("service: a planner run not seen yet is closed at once", W, "if (open.by === 'planner' && !open.confirmed && now - open.start < 120 && now < open.start + open.planned) continue;", ""),
+    ("service: a run never seen is kept as seen", W, "by: open.by, confirmed: !!open.confirmed });", "by: open.by, confirmed: true });"),
+    ("service: a scheduled run starts when it was first seen", W, "start: due ? now - (was.run - z.left) : now,", "start: now,"),
+    ("service: a pause asked for is not kept", W, "if (response.status === 429) { state.wait = now + 60;", "if (response.status === 429) {"),
+    ("service: the minute's read runs with no key", W, "if (!env || !env.PLAN || typeof env.HYDRAWISE_KEY !== 'string' || !env.HYDRAWISE_KEY) return;", "if (!env || !env.PLAN) return;"),
+    ("service: runs before the day asked for are given", W, ".runs.filter(r => Date.parse(r.start) >= from));", ".runs);"),
+    ("rules: a station is matched by its number alone", R, "z.controller && same(z.controller, controllerName) && z.station === station", "z.controller && z.station === station"),
+    ("rules: two devices add a run twice", R, "id: 'hw:' + run.id, at,", "id: 'hw:' + run.id + ':' + Math.random(), at,"),
+    ("rules: a run already in the plan is offered again", R, "      if (book.reports && book.reports['hw:' + run.id]) continue;\n", ""),
+    ("rules: a run near a typed watering is a watering of its own", R, "r.job = near ? near.id : W.nextJob(book, r.job);", "r.job = W.nextJob(book, r.job);"),
+    ("rules: a run half an hour away joins the typed watering", R, "const NEAR = 5 * 60000;", "const NEAR = 60 * 60000;"),
+    ("rules: a start never seen running is offered as water applied", R, "if (run.confirmed === false) out.unseen.push({ run, zone });\n      else if (zone)", "if (zone)"),
+    ("rules: a run cut short is Completed", R, "const short = run.planned > 0 && run.seconds < run.planned - 30;", "const short = false;"),
+    ("rules: the flow worked for its day is dropped", R, "    if (flow) r.flow = flow;\n", ""),
+    ("rules: any number of minutes is sent", R, "if (!Number.isFinite(m) || m < 1 || m > 240) throw", "if (false) throw"),
+]
+if mode == 'list':
+    print(json.dumps({'node': len(FAULTS)})); sys.exit()
+faults = [f for f in FAULTS if not words or any(w in f[0] for w in words)][int(os.environ.get('FROM', '0')):int(os.environ.get('TO', '999'))]
+
+def failing(copy):
+    out = []
+    for cmd in (['node', str(copy / 'tools/hydrawise_worker_test.mjs')], ['node', str(copy / 'tests/hydrawise_test.cjs')]):
+        try: text = subprocess.run(cmd, capture_output=True, text=True, timeout=120).stdout
+        except subprocess.TimeoutExpired: text = 'FAIL THE TEST STOPPED'
+        out += [line[5:].split(' {')[0].split(' [')[0].strip() for line in text.splitlines() if line.startswith('FAIL ')]
+        last = text.strip().splitlines()[-1] if text.strip() else ''
+        if last.startswith('{'):
+            try: out += [f if isinstance(f, str) else f.get('name', '?') for f in json.loads(last)['failed']]
+            except Exception: out.append('THE TEST STOPPED WITHOUT A REPORT')
+        elif ' passed' not in last: out.append('THE TEST STOPPED WITHOUT A REPORT')
+    return out
+
+def copy_of():
+    copy = work / 'mut'; shutil.rmtree(copy, ignore_errors=True)
+    for part in ('worker', 'tools', 'js'): shutil.copytree(repo / part, copy / part, ignore=shutil.ignore_patterns('node_modules', 'api', 'reader'))
+    (copy / 'tests').mkdir(); shutil.copy(tests / 'hydrawise_test.cjs', copy / 'tests')
+    return copy
+
+already = failing(copy_of()); out = []
+if already: print('with no fault in it the tests already fail: ' + '; '.join(already)[:400], flush=True)
+for name, rel, a, b in faults:
+    copy = copy_of(); src = (copy / rel).read_text(encoding='utf-8')
+    if src.count(a) != 1:
+        out.append({'fault': name, 'broken': True, 'caught': False}); print('BROKEN %s (%d places)' % (name, src.count(a)), flush=True); continue
+    (copy / rel).write_text(src.replace(a, b), encoding='utf-8')
+    seen = [x for x in failing(copy) if x not in already and not x.startswith('THE TEST STOPPED')]
+    out.append({'fault': name, 'caught': bool(seen)}); print(('caught ' if seen else 'MISSED ') + name + ((' :: ' + seen[0][:90]) if seen else ''), flush=True)
+print(json.dumps({'mode': mode, 'faults': len(out), 'caught': sum(o['caught'] for o in out), 'missed': [o['fault'] for o in out if not o['caught'] and not o.get('broken')], 'broken': [o['fault'] for o in out if o.get('broken')]}))
