@@ -28,6 +28,7 @@ function hydrawise() {
     if (page === 'customerdetails.php') return answer({ controller_id: 11, customer_id: 1, controllers: hw.controllers.map(c => ({ ...c, last_contact: 'Unknown', serial_number: 'x', status: 'Unknown' })) });
     if (page === 'statusschedule.php') {
       const list = hw.relays[q.controller_id] || []; list.forEach(step);
+      const lagging = hw.lagging || []; hw.lagging = null; setTimeout(() => lagging.forEach(x => { x.until = 0; }), 0);
       return answer({ time: epoch(), nextpoll: 60, message: '', sensors: [], relays: list.map(r => r.until ? { relay_id: r.relay_id, relay: r.relay, name: r.name, time: 1, timestr: 'Now', run: r.until - epoch(), type: 106 }
         : { relay_id: r.relay_id, relay: r.relay, name: r.name, time: r.next == null ? 1576800000 : r.next - epoch(), timestr: r.next == null ? '' : '14:00', run: r.next == null ? 0 : r.run, type: r.next == null ? 110 : 1 }) });
     }
@@ -35,8 +36,8 @@ function hydrawise() {
       if (hw.refuse || !q.controller_id) return answer({ message: 'Invalid operation requested. Please contact Hydrawise.', message_type: 'error' });
       const list = hw.relays[q.controller_id] || [], r = list.find(x => String(x.relay_id) === q.relay_id);
       if (q.action === 'run' && r) r.until = epoch() + Number(q.custom);
-      if (q.action === 'stop' && r) r.until = 0;
-      if (q.action === 'stopall') list.forEach(x => { x.until = 0; });
+      if (hw.lag) { hw.lagging = (q.action === 'stop' ? [r] : list).filter(x => x && x.until); }   // the controller has not reported yet: the station still reads as running for one read
+      else { if (q.action === 'stop' && r) r.until = 0; if (q.action === 'stopall') list.forEach(x => { x.until = 0; }); }
       return answer({ message: 'Done', message_type: 'info' });
     }
     return answer('nothing', 404);
@@ -179,6 +180,17 @@ const plain = w.bucket.put.bind(w.bucket); let between = 0;
 w.bucket.put = async (key, value, options) => { if (key === 'hw/state' && !between++) { w.bucket.put = plain; c = await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 600 }); } return plain(key, value, options); };
 s = await status(w, t); w.bucket.put = plain; s = await status(w, t);
 check('a record written by another request in between is not written over: the run it opened is still open', between > 0 && c.status === 200 && s.open.length === 1 && s.open[0].by === 'planner', { between, c, open: s.open });
+// a station stopped from the planner that still reads as running on the next read
+for (const all of [false, true]) {
+  w = make(); t = await login(w); await status(w, t);
+  await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 600 }); later(61); await status(w, t); later(90);
+  w.hw.lag = true; c = await command(w, t, all ? { action: 'stopall', controller: 11 } : { action: 'stop', controller: 11, zone: 101 }); w.hw.lag = false;
+  later(4); s = await status(w, t); const still = s.controllers[0].zones[0].running, opened = s.open.length;
+  later(61); await status(w, t); later(61); await status(w, t); log = await runs(w, t);
+  check('a station that still reads as running just after ' + (all ? 'Stop all' : 'Stop') + ' opens no second run: one opening of the valve is one run', c.status === 200 && still === true && opened === 0 && log.length === 1 && log[0].by === 'planner' && log[0].seconds === 151, { still, opened, log });
+}
+w.hw.relays[11][0].until = epoch() + 300; later(130); await status(w, t); later(61); await status(w, t); later(300); await status(w, t); log = await runs(w, t);
+check('and two minutes on, a run started at the controller is seen again', log.length === 2 && log[1].by === 'controller', log);
 // the command has gone and the record cannot be written: the page is told it went
 w = make(); t = await login(w); await status(w, t);
 const honest = w.bucket.put.bind(w.bucket); let went = 0;

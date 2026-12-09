@@ -341,6 +341,11 @@ function hwTrack(state, controller, zones, now, done) {
   const before = new Map(((state.status[controller.id] || {}).zones || []).map(z => [z.id, z]));
   for (const z of zones) {
     const key = controller.id + ':' + z.id, open = state.open[key], was = before.get(z.id);
+    // a station the planner has just stopped may still read as running until the controller next reports: for two minutes it
+    // opens no new run, or one opening of the valve would be kept as two runs (the planner's, and a short one "at the controller")
+    const stopped = (state.stopped || {})[key];
+    if (stopped && now - stopped >= 120) delete state.stopped[key];
+    if (z.running && !open && stopped && now - stopped < 120) continue;
     if (z.running && !open) {
       // its schedule was read before it began: its start is what its length and the time left say, even where reads were missed in between
       const due = was && !was.running && was.run > 0 && was.next && was.next - now <= 180 && now - was.next <= was.run + 180 && z.left > 0 && z.left <= was.run;
@@ -457,11 +462,12 @@ async function hwCommand(request, env, origin, now) {
     const done = [], key = scope === 'zone' ? controller.id + ':' + zone.id : '';
     const closeAll = keys => { for (const k of keys) if (state.open[k]) { done.push(hwClose(state.open[k], Math.min(now, state.open[k].by === 'planner' ? state.open[k].start + state.open[k].planned : now))); delete state.open[k]; } };
     if (action === 'run') {
-      closeAll([key]);
+      closeAll([key]); if (state.stopped) delete state.stopped[key];
       state.open[key] = { c: controller.id, cn: controller.name, zone: zone.id, relay: zone.relay, zn: zone.name, start: now, seen: now, left: seconds, by: 'planner', planned: seconds };
     }
-    if (action === 'stop') closeAll([key]);
-    if (action === 'stopall') closeAll(Object.keys(state.open).filter(k => k.startsWith(controller.id + ':')));
+    const halt = keys => { closeAll(keys); state.stopped = { ...(state.stopped || {}) }; for (const k of keys) state.stopped[k] = now; };
+    if (action === 'stop') halt([key]);
+    if (action === 'stopall') halt(((state.status[controller.id] || {}).zones || []).map(z => controller.id + ':' + z.id).concat(Object.keys(state.open).filter(k => k.startsWith(controller.id + ':'))));
     if (state.status[controller.id]) state.status[controller.id].at = 0;   // the next read shows what the command did
     if (state.asked) delete state.asked[controller.id];
     if (done.length) await hwKeep(env.PLAN, done);
