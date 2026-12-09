@@ -56,6 +56,7 @@ FAULTS = [
   ('a reading is held to 4000 tokens', "readTokens: 16000", "readTokens: 4000"),
   ('a no-number order and its numbered status mail are not flagged', "if (twin) pair.push(other);", ""),
   ('the front page names the mailboxes', "lines.push(`${on} of", "lines.push(all.join(', ') + ` ${on} of"),
+  ('a reading with no vendor name is filed under one shared name', "else if (!canonicalVendor(x.vendor)) x.vendor =", "else if (false) x.vendor ="),
   ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]

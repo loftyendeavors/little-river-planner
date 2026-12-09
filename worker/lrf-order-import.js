@@ -398,10 +398,11 @@ export function makeWorker(deps = {}) {
     const own = mailboxList(env);
     if (own.includes(mail.from) || (msg.labelIds || []).includes('SENT') || (msg.labelIds || []).includes('DRAFT')) return { skipped: 'sent by the owner' };
     const known = vendorBySender(mail.from);
+    let classified = null;
     if (!known) {
       if (!ORDERY.test(mail.subject + '\n' + mail.text.slice(0, 3000))) return { skipped: 'not order mail' };
-      const c = await classify(env, mail);
-      if (!c.order) return { skipped: 'not order mail' };
+      classified = await classify(env, mail);
+      if (!classified.order) return { skipped: 'not order mail' };
     }
     // the PDFs sent in one request are held under LIMITS.pdfTotal (raw bytes), well inside the API's request size; any
     // left out flag the order for a look rather than failing it on every try
@@ -418,6 +419,9 @@ export function makeWorker(deps = {}) {
     const x = got.value;
     if (x.kind === 'other') return { skipped: 'not order mail' };
     if (known) x.vendor = known.name;   // a known sender's vendor is its own, whatever the mail calls itself
+    // a reading with no vendor name takes the sender's domain, else the classifier's: never one shared "Unknown vendor",
+    // under which two vendors' orders with the same number would land on one record
+    else if (!canonicalVendor(x.vendor)) x.vendor = String(mail.from || '').split('@')[1] || (classified && classified.vendor) || null;
     // a status with no order number cannot be joined to its order: it makes no record of its own, and the run notes it
     if (x.kind === 'status' && !x.order_number) return { skipped: 'status with no order number', unmatched: true };
     return { record: await apply(env, mailbox, msgId, mail, x, at, leftOut ? `${leftOut} PDF attachment${leftOut > 1 ? 's were' : ' was'} too large to read and left out. Open the mail.` : undefined) };

@@ -555,3 +555,13 @@ const twinRun = async first => {
   const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
   check('eighth reading 1: an index write that fails as a stub is taken away leaves, after the retry, one record and one entry', stubbed === 1 && recs.length === 1 && recs[0].order_number === '900110' && entries.length === 1 && entries[0].key === recs[0].key && !entries[0].needs_look, { stubbed, recs: recs.map(r => r.key), entries: entries.map(e => e.key) });
 }
+{
+  // ninth reading 1: two unknown vendors' orders read with no vendor name and the same number stay two records
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('v1', { from: 'Sales <sales@one-nursery.example>', subject: 'Order #5000', text: 'order ' + readAs({ kind: 'order', vendor: null, order_number: '5000', order_date: null, status: null, carrier: null, lines: [{ description: 'Rose', category: 'crop', quantity: 1 }] }) });
+  s.w.add('v2', { from: 'Shop <shop@two-seeds.example>', subject: 'Order #5000', text: 'order ' + readAs({ kind: 'order', vendor: null, order_number: '5000', order_date: null, status: null, carrier: null, lines: [{ description: 'Kale', category: 'crop', quantity: 2 }] }) });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  check('ninth reading 1: two vendors read with no name and one order number are two records, each with its lines', recs.length === 2 && recs.every(r => r.lines.length === 1 && !r.needs_look), recs.map(r => [r.key, r.lines.length]));
+}
