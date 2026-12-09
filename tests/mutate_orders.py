@@ -9,7 +9,7 @@ mode = sys.argv[3] if len(sys.argv) > 3 else 'worker'; words = sys.argv[4:]
 W = 'worker/lrf-order-import.js'
 FAULTS = [
   ('the same message is read again when delivered twice', "if (await env.ORDERS.get(seenKey)) { tally.skipped++; continue; }", "if (false) { tally.skipped++; continue; }"),
-  ('a message already on a record is applied again', "if (rec.sources.some(s => s.message === msgId)) {", "if (false) {"),
+  ('a message already on a record is applied again', "if (rec.sources.some(s => s.message === msgId || (rfc && s.rfc === rfc))) {", "if (false) {"),
   ('a forwarded copy adds its lines again', "if (!rec.lines.length && !rec.ignored) {", "if (true) {"),
   ('mail the owner sent is read', "if (own.includes(mail.from) || ", "if ("),
   ('status mail adds lines', "if (x.kind === 'order') {", "if (x.kind === 'order' || x.kind === 'status') {"),
@@ -43,6 +43,10 @@ FAULTS = [
   ('a status with no order number makes a record of its own', "if (x.kind === 'status' && !x.order_number) return", "if (false) return"),
   ('the PDFs in one request are not capped in total', "total + size > LIMITS.pdfTotal", "false"),
   ('PDFs left out do not flag the order', "leftOut ? `${leftOut} PDF", "false ? `${leftOut} PDF"),
+  ('a mail in two mailboxes is applied twice', "s.message === msgId || (rfc && s.rfc === rfc)", "s.message === msgId"),
+  ('a mail with no number is keyed by its Gmail id', "recordKey(vendor, x.order_number, mailId(msgId, mail))", "recordKey(vendor, x.order_number, msgId)"),
+  ('a stub is left beside its order once read', "if (stub && !stub.lines.length) { await env.PLAN.delete(k); stubs.push(k); }", ""),
+  ('a stub taken away stays in the index', "if (removed.length) index.orders = ", "if (false) index.orders = "),
   ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]

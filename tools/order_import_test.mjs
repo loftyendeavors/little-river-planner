@@ -22,9 +22,9 @@ const LINES = [
   { description: 'Harvest shears', crop: null, variety: null, item_code: 'S1', quantity: 1, unit: null, size: null, category: 'ignore', backorder_until: null },
   { description: 'Pruning shears', crop: null, variety: null, item_code: 'S2', quantity: 1, unit: null, size: null, category: 'ignore', backorder_until: null }
 ];
-const message = (id, { from, subject, text, html, pdf, labels }) => ({
+const message = (id, { from, subject, text, html, pdf, labels, rfc }) => ({
   id, labelIds: labels || ['INBOX'],
-  payload: { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: from }, { name: 'Subject', value: subject }, { name: 'Date', value: 'Tue, 1 Dec 2026 10:00:00 -0500' }], parts: [
+  payload: { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: from }, { name: 'Subject', value: subject }, { name: 'Date', value: 'Tue, 1 Dec 2026 10:00:00 -0500' }, ...(rfc ? [{ name: 'Message-ID', value: '<' + rfc + '>' }] : [])], parts: [
     ...(text ? [{ mimeType: 'text/plain', filename: '', body: { data: b64(text), size: text.length } }] : []),
     ...(html ? [{ mimeType: 'text/html', filename: '', body: { data: b64(html), size: html.length } }] : []),
     ...(pdf ? [{ mimeType: 'application/pdf', filename: 'order.pdf', body: { attachmentId: 'att-' + id, size: 2000 } }] : [])
@@ -428,4 +428,33 @@ check('third reading 2: an alias counts only as whole words', canonicalVendor("L
   const docs = sent ? sent.messages[0].content.filter(c => c.type === 'document').length : -1;
   const r = (await records(s)).find(x => x.order_number === '900090');
   check('fourth reading 3: PDFs past the total cap are left out of the request and the order is flagged for a look', docs === 2 && r && r.lines.length === 8 && /left out/.test(r.needs_look || ''), { docs, look: r && r.needs_look });
+}
+
+// ── the API reviewer's fifth reading of PR #262 ──
+{
+  // fifth reading 1: one mail that reached two mailboxes has two Gmail ids and one Message-ID
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const noNumber = readAs({ kind: 'order', vendor: "Johnny's", order_number: null, order_date: '2026-11-30', status: null, carrier: null, lines: Array.from({ length: 8 }, (_, i) => ({ description: 'Seed ' + i, item_code: 'S' + i, category: 'crop', quantity: 1 })) });
+  s.w.add('m-a', { from: fromJohnny, subject: 'Your order', text: noNumber, rfc: 'conf-1@mail.example' });
+  s.w.add('m-b', { from: fromJohnny, subject: 'Your order', text: noNumber, rfc: 'conf-1@mail.example' });
+  s.w.add('n-a', { from: fromJohnny, subject: 'Order #900100', text: ORDER_TEXT.replace('900001', '900100'), rfc: 'conf-2@mail.example' });
+  s.w.add('n-b', { from: fromJohnny, subject: 'Order #900100', text: ORDER_TEXT.replace('900001', '900100'), rfc: 'conf-2@mail.example' });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  const numbered = recs.find(r => r.order_number === '900100');
+  check('fifth reading 1: one mail in two mailboxes is one record, applied once', recs.length === 2 && entries.length === 2 && recs.every(r => r.lines.length === 8 && r.sources.length === 1) && numbered.status_history.length === 1 && !numbered.needs_look, recs.map(r => [r.key, r.sources.length]));
+}
+{
+  // fifth reading 2: a mail that failed every try, read cleanly later, leaves no stub beside its order
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('d2', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation #5152', text: 'PROSECLASS order ' + orderOf('Bulb Farm', '5152') });
+  for (let i = 0; i < 5; i++) await s.worker.scheduled({}, s.env, null);
+  const stubbed = (await records(s)).length;
+  s.w.msgs.get('d2').msg = message('d2', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation #5152', text: 'order ' + orderOf('Bulb Farm', '5152') });
+  s.w.historyGone = true;
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('fifth reading 2: a later clean reading takes away the stub the failed tries left', stubbed === 1 && recs.length === 1 && recs[0].order_number === '5152' && entries.length === 1 && !entries[0].needs_look, { stubbed, keys: recs.map(r => r.key), entries });
 }

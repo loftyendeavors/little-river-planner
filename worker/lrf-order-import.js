@@ -196,6 +196,8 @@ export function readMessage(msg) {
     .map(p => ({ filename: p.filename, attachmentId: p.body.attachmentId || null, data: p.body.data || null, size: p.body.size || 0 }));
   return {
     from: addressOf(header(msg, 'from')), subject: header(msg, 'subject'), date: header(msg, 'date'),
+    // the RFC 822 Message-ID is the same in every mailbox the mail reached; Gmail's own id is not
+    rfcId: lower(String(header(msg, 'message-id') || '').trim().replace(/^<|>$/g, '')).slice(0, 200) || null,
     text: (plain.trim() || html).slice(0, LIMITS.text), pdfs
   };
 }
@@ -286,14 +288,19 @@ export function makeWorker(deps = {}) {
   // an order is keyed by its vendor squashed (so a suffix, a web address or spacing makes no second record) and its number
   const recordKey = (vendor, number, messageId) => number ? `incoming/orders/${slug(vendorKey(vendor) || 'unknown')}--${slug(number)}.json` : `incoming/orders/msg--${slug(messageId)}.json`;
   const lineSet = lines => lines.map(l => `${lower(l.item_code || l.description)}|${l.quantity == null ? '' : l.quantity}`).sort().join('\n');
+  // a mail is known by its Message-ID where it has one, so the copy that reached a second mailbox is the same mail
+  // (a slug of it and a hash of the whole, so two long ids that share a beginning stay two)
+  const fnv = t => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
+  const mailId = (msgId, mail) => (mail && mail.rfcId ? 'rfc-' + slug(mail.rfcId).slice(0, 40) + '-' + fnv(mail.rfcId) : msgId);
   async function apply(env, mailbox, msgId, mail, x, at, needsLook) {
     const vendor = canonicalVendor(x.vendor) || 'Unknown vendor';
-    const key = recordKey(vendor, x.order_number, msgId);
+    const rfc = (mail && mail.rfcId) || null;
+    const key = recordKey(vendor, x.order_number, mailId(msgId, mail));
     const was = await getJson(env.PLAN, key);
     const rec = was || { v: VERSION, key, vendor, order_number: x.order_number, mailbox, order_date: null, status: null, status_history: [], lines: [], ignored: 0, sources: [], review: 'new', created_at: iso(at) };
     // already on its record: the index is written again, in case the run that wrote the record failed before it could
-    if (rec.sources.some(s => s.message === msgId)) { if (was) await writeIndex(env, [was], at); return { key, changed: false, why: 'seen', record: was }; }
-    rec.sources.push({ message: msgId, mailbox, kind: x.kind, at: iso(at) });
+    if (rec.sources.some(s => s.message === msgId || (rfc && s.rfc === rfc))) { if (was) await writeIndex(env, [was], at); return { key, changed: false, why: 'seen', record: was }; }
+    rec.sources.push({ message: msgId, ...(rfc ? { rfc } : {}), mailbox, kind: x.kind, at: iso(at) });
     let status = x.status;
     if (x.kind === 'order') {
       if (!rec.lines.length && !rec.ignored) {
@@ -321,13 +328,20 @@ export function makeWorker(deps = {}) {
     if (needsLook) rec.needs_look = needsLook;
     rec.updated_at = iso(at);
     await putJson(env.PLAN, key, rec);
+    // a stub this same mail left when it could not be read before is taken away now that it has its order's record
+    const stubs = [];
+    if (x.order_number) for (const k of new Set([recordKey(null, null, msgId), recordKey(null, null, mailId(msgId, mail))])) {
+      const stub = k !== key && (await getJson(env.PLAN, k));
+      if (stub && !stub.lines.length) { await env.PLAN.delete(k); stubs.push(k); }
+    }
     // the index follows each record at once, so a run that dies later leaves no record the planner cannot see
-    await writeIndex(env, [rec], at);
+    await writeIndex(env, [rec], at, stubs);
     return { key, changed: true, record: rec };
   }
-  async function writeIndex(env, records, at) {
+  async function writeIndex(env, records, at, removed = []) {
     if (!records.length) return;
     const index = (await getJson(env.PLAN, 'incoming/index.json')) || { v: VERSION, orders: [] };
+    if (removed.length) index.orders = index.orders.filter(o => !removed.includes(o.key));
     for (const r of records) {
       const entry = { key: r.key, vendor: r.vendor, order_number: r.order_number, status: r.status, lines: r.lines.length, review: r.review, needs_look: !!r.needs_look, updated_at: r.updated_at };
       const i = index.orders.findIndex(o => o.key === r.key);
