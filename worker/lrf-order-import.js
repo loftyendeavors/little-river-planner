@@ -103,10 +103,14 @@ export function canonicalVendor(name) {
 
 // ── billing data ──
 const CARD = /\b(?:\d[ -]?){12,18}\d\b/g;
+// a digit run is a card only when it passes the Luhn check and card wording stands near it, so a long order or tracking number is kept
+const CARD_WORDS = /card|visa|master\s?card|amex|american express|discover|credit|debit|paid with|payment/i;
+const luhn = digits => { let sum = 0; for (let i = 0; i < digits.length; i++) { let d = +digits[digits.length - 1 - i]; if (i % 2) { d *= 2; if (d > 9) d -= 9; } sum += d; } return sum % 10 === 0; };
+const isCard = (run, offset, text) => luhn(run.replace(/\D/g, '')) && CARD_WORDS.test(text.slice(Math.max(0, offset - 40), offset + run.length + 40));
 const CARD_TAIL = /\b((?:ending|ends)\s+(?:in|with)\s*|x{2,}[ -]?|\*{2,}[ -]?)\d{4}\b/gi;
 const CVV = /\b(cvv|cvc|security code)\s*:?\s*\d{3,4}\b/gi;
 /** Card numbers and their last four digits taken out of a piece of text. */
-export const scrub = text => String(text == null ? '' : text).replace(CARD, '[removed]').replace(CARD_TAIL, '[removed]').replace(CVV, '[removed]');
+export const scrub = text => String(text == null ? '' : text).replace(CARD, (run, offset, all) => (isCard(run, offset, all) ? '[removed]' : run)).replace(CARD_TAIL, '[removed]').replace(CVV, '[removed]');
 
 // ── the record's shape ──
 const SCHEMA = `{
@@ -132,7 +136,9 @@ const SCHEMA = `{
 }`;
 const CATEGORY_RULES = 'Category: "crop" for seed, plants, plugs, slips, crowns, bulbs, corms, tubers and trees; "supply_tray" for plug trays, flats, cell trays and carrying trays; "supply_fertilizer" for fertilizer, nutrients and soil amendments; "ignore" for anything else (tools, shears, labels, books, gift cards, shipping charges).';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const str = (v, n) => (v == null || v === '' ? null : typeof v === 'string' || typeof v === 'number' ? scrub(String(v)).trim().slice(0, n || 200) || null : undefined);
+// an order number or item code is never scrubbed; one that came back already scrubbed is not a number, so the record is keyed by the message
+const codeField = (v, n) => { const t = str(v, n, true); return typeof t === 'string' && t.includes('[removed]') ? null : t; };
+const str = (v, n, raw) => (v == null || v === '' ? null : typeof v === 'string' || typeof v === 'number' ? (raw ? String(v) : scrub(String(v))).trim().slice(0, n || 200) || null : undefined);
 
 /**
  * What the reader sent back, held to the shape above. Keys outside it (an address, a card, a total) are dropped; a value of
@@ -145,7 +151,7 @@ export function validateExtraction(raw) {
   if (raw.status != null && !STATUSES.includes(raw.status)) return { ok: false, why: 'status' };
   if (raw.order_date != null && !DATE.test(raw.order_date)) return { ok: false, why: 'order_date' };
   if (raw.lines != null && !Array.isArray(raw.lines)) return { ok: false, why: 'lines' };
-  const out = { kind: raw.kind, vendor: str(raw.vendor, 80), order_number: str(raw.order_number, 40), order_date: raw.order_date || null, status: raw.status || null, carrier: str(raw.carrier, 40), lines: [] };
+  const out = { kind: raw.kind, vendor: str(raw.vendor, 80), order_number: codeField(raw.order_number, 40), order_date: raw.order_date || null, status: raw.status || null, carrier: str(raw.carrier, 40), lines: [] };
   if (out.vendor === undefined || out.order_number === undefined || out.carrier === undefined) return { ok: false, why: 'a text field' };
   if (out.order_number) out.order_number = out.order_number.replace(/^#\s*/, '');
   for (const [i, l] of (raw.lines || []).entries()) {
@@ -153,7 +159,7 @@ export function validateExtraction(raw) {
     if (!CATEGORIES.includes(l.category)) return { ok: false, why: `line ${i} category` };
     if (l.quantity != null && !(typeof l.quantity === 'number' && Number.isFinite(l.quantity) && l.quantity >= 0)) return { ok: false, why: `line ${i} quantity` };
     if (l.backorder_until != null && !DATE.test(l.backorder_until)) return { ok: false, why: `line ${i} backorder_until` };
-    const line = { description: str(l.description, 200), crop: str(l.crop, 60), variety: str(l.variety, 80), item_code: str(l.item_code, 40), quantity: l.quantity == null ? null : l.quantity, unit: str(l.unit, 30), size: str(l.size, 40), category: l.category, backorder_until: l.backorder_until || null };
+    const line = { description: str(l.description, 200), crop: str(l.crop, 60), variety: str(l.variety, 80), item_code: codeField(l.item_code, 40), quantity: l.quantity == null ? null : l.quantity, unit: str(l.unit, 30), size: str(l.size, 40), category: l.category, backorder_until: l.backorder_until || null };
     if (!line.description || Object.values(line).some(v => v === undefined)) return { ok: false, why: `line ${i} text` };
     out.lines.push(line);
   }
@@ -251,6 +257,8 @@ export function makeWorker(deps = {}) {
   async function classify(env, mail) {
     const system = 'You sort a farm\'s email. Answer with JSON only: {"order_mail": true|false, "vendor": string|null}. order_mail is true only for an order confirmation, invoice, receipt, shipping, delivery, backorder or cancellation notice from a company the farm bought from (including one forwarded by someone). Marketing, newsletters and personal mail are false.';
     const got = await claude(env, system, [mailBlock(mail)], 200);
+    // a reply that is not the shape is a failure to retry, never a "no": a "no" marks the message seen for good
+    if (!got || typeof got.order_mail !== 'boolean') throw new Error('The classifier gave no answer in its shape');
     return { order: !!(got && got.order_mail === true), vendor: got && typeof got.vendor === 'string' ? got.vendor : null };
   }
   async function extract(env, mail, pdfs) {
@@ -402,7 +410,15 @@ export function makeWorker(deps = {}) {
       } catch (e) {
         if (e.gone) { tally.skipped++; continue; }   // the message itself was deleted since it arrived; any other failure waits for a retry
         tally.failed++;
-        if (q.tries + 1 < LIMITS.tries) left.push({ id: q.id, tries: q.tries + 1 }); else tally.dropped++;
+        if (q.tries + 1 < LIMITS.tries) left.push({ id: q.id, tries: q.tries + 1 });
+        else {
+          // the last try: the message is not dropped unseen, it leaves a line-less record in the index for the grower to open
+          tally.dropped++;
+          try {
+            await apply(env, mailbox, q.id, { from: '', subject: '', text: '' }, { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, `This mail could not be read after ${LIMITS.tries} tries (${String(e.message || e).slice(0, 80)}). Open the mail.`);
+            await env.ORDERS.put(seenKey, '1', { expirationTtl: LIMITS.seenDays * 86400 });
+          } catch (_) { left.push({ id: q.id, tries: q.tries + 1 }); }   // not even that could be kept: it stays queued
+        }
         log(`order import: ${mailbox}: a message could not be read (${String(e.message || e).slice(0, 120)})`);
       }
     }

@@ -15,9 +15,9 @@ const fakeKv = () => { const m = new Map(); return { m, get: async k => (m.has(k
 // ── a made-up order: 8 crop lines, 2 shears ──
 const CARD = '4111 1111 1111 1111';
 const ORDER_TEXT = `Thank you for your order #900001\nPaid with Visa ending in 4242 (${CARD})\nBill to: 12 Made Up Lane, Nowhere MA 00000\n` +
-  'Laica parsley 1/4 lb 5572G.30 backordered until 2027-01-08\n... 7 more seed lines ...\nFelco shears x2\nTotal $412.00';
+  'Moonvale parsley 1/4 lb PZ-0417 backordered until 2027-01-15\n... 7 more seed lines ...\nFelco shears x2\nTotal $412.00';
 const LINES = [
-  { description: 'Laica Parsley 1/4 lb', crop: 'parsley', variety: 'Laica', item_code: '5572G.30', quantity: 1, unit: '1/4 lb', size: '1/4 lb', category: 'crop', backorder_until: '2027-01-08' },
+  { description: 'Moonvale Parsley 1/4 lb', crop: 'parsley', variety: 'Moonvale', item_code: 'PZ-0417', quantity: 1, unit: '1/4 lb', size: '1/4 lb', category: 'crop', backorder_until: '2027-01-15' },
   ...['Beet A', 'Carrot B', 'Lettuce C', 'Kale D', 'Basil E', 'Zinnia F', 'Tulip G'].map((d, i) => ({ description: d, crop: d.split(' ')[0].toLowerCase(), variety: d.split(' ')[1], item_code: 'X' + i, quantity: 1, unit: 'packet', size: null, category: 'crop', backorder_until: null })),
   { description: 'Harvest shears', crop: null, variety: null, item_code: 'S1', quantity: 1, unit: null, size: null, category: 'ignore', backorder_until: null },
   { description: 'Pruning shears', crop: null, variety: null, item_code: 'S2', quantity: 1, unit: null, size: null, category: 'ignore', backorder_until: null }
@@ -68,6 +68,7 @@ function world() {
       if (w.fail.has('claude')) return json(529, {});
       if (w.fail.has('claude404')) return json(404, {});
       const say = x => json(200, { content: [{ type: 'text', text: JSON.stringify(x) }] });
+      if (/You sort/.test(b.system) && /PROSECLASS/.test(text)) return json(200, { content: [{ type: 'text', text: 'This looks like an order to me.' }] });
       if (/You sort/.test(b.system)) return say({ order_mail: /order|ship/i.test(text) && !/newsletter/i.test(text), vendor: "Johnny's Selected Seeds" });
       const readAs = /READAS(\{.*\})/.exec(text);
       if (readAs) return json(200, { content: [{ type: 'text', text: readAs[1] }] });
@@ -99,12 +100,12 @@ const fromJohnny = 'Johnny\'s Selected Seeds <orders@johnnyseeds.com>';
 
 // ── the pure parts ──
 check('card numbers and last-four digits are taken out of text', !/4111|4242/.test(scrub(`Visa ending in 4242, card ${CARD}, 4111-1111-1111-1111`)));
-check('an item code or an order number is not taken for a card', scrub('5572G.30 order 900001 qty 12') === '5572G.30 order 900001 qty 12');
+check('an item code or an order number is not taken for a card', scrub('PZ-0417 order 900001 qty 12') === 'PZ-0417 order 900001 qty 12');
 check('the shape drops keys outside it (an address, a card, a total)', (() => { const v = validateExtraction({ kind: 'order', vendor: 'V', billing_address: 'x', total: 3, lines: [{ description: 'd', category: 'crop', card: '1' }] }).value; return !('billing_address' in v) && !('total' in v) && !('card' in v.lines[0]); })());
 check('a line with a category outside the four is refused, not guessed', !validateExtraction({ kind: 'order', lines: [{ description: 'd', category: 'tools' }] }).ok);
 check('a reading with a bad date or a quantity that is text is refused', !validateExtraction({ kind: 'order', order_date: 'Dec 1', lines: [] }).ok && !validateExtraction({ kind: 'order', lines: [{ description: 'd', category: 'crop', quantity: 'ten' }] }).ok);
 check('a kind outside order, status and other is refused', !validateExtraction({ kind: 'invoice', lines: [] }).ok && !validateExtraction(null).ok);
-check('an HTML-only mail is read as text', /Laica parsley/.test(readMessage(message('h', { from: 'a@b.example', subject: 's', html: '<table><tr><td>Laica&nbsp;parsley</td></tr></table><style>x{}</style>' })).text));
+check('an HTML-only mail is read as text', /Moonvale parsley/.test(readMessage(message('h', { from: 'a@b.example', subject: 's', html: '<table><tr><td>Moonvale&nbsp;parsley</td></tr></table><style>x{}</style>' })).text));
 check('a vendor named two ways is one vendor', canonicalVendor("Johnny's") === canonicalVendor("JOHNNY'S SELECTED SEEDS"));
 
 // ── sign-in ──
@@ -143,8 +144,8 @@ check('a vendor named two ways is one vendor', canonicalVendor("Johnny's") === c
   const o = recs[0];
   check('first run reads the last 30 days, sent mail left out', s.w.lastQuery === 'newer_than:30d -in:sent -in:drafts' && out[0].scanned === true, s.w.lastQuery);
   check('the order is one record with its 8 crop lines; the 2 shears are dropped and counted', recs.length === 1 && o.lines.length === 8 && o.ignored === 2 && o.lines.every(l => l.category === 'crop'), o);
-  const parsley = o && o.lines.find(l => l.item_code === '5572G.30');
-  check('the parsley line keeps its size, code and backorder date', parsley && parsley.unit === '1/4 lb' && parsley.variety === 'Laica' && parsley.backorder_until === '2027-01-08');
+  const parsley = o && o.lines.find(l => l.item_code === 'PZ-0417');
+  check('the parsley line keeps its size, code and backorder date', parsley && parsley.unit === '1/4 lb' && parsley.variety === 'Moonvale' && parsley.backorder_until === '2027-01-15');
   check('the order is marked backordered, and waits for the grower', o.status === 'backordered' && o.review === 'new' && o.vendor === "Johnny's Selected Seeds" && o.order_number === '900001');
   const stored = JSON.stringify(recs) + JSON.stringify([...s.r2.store.keys()]);
   check('no billing data is kept: no card digits, address or total', !/4111|4242|Made Up Lane|412|billing|total/i.test(stored), stored.slice(0, 300));
@@ -316,4 +317,38 @@ check('a vendor with a suffix, a web address or no space is one vendor', vendorK
   s.w.add('c1', { from: fromJohnny, subject: 'Order #900040', text: ORDER_TEXT.replace('900001', '900040') });
   await s.worker.scheduled({}, s.env, null);
   check('the Worker variable CLAUDE_MODEL chooses the model', s.w.claudeBodies.length === 1 && s.w.claudeBodies[0].model === 'claude-opus-5-5');
+}
+
+// ── the API reviewer's second reading of PR #262 ──
+check('second reading 1: a long order number or tracking number is not taken for a card; a card by card wording still is', scrub('Order #1000234567801, tracking 9400111202555842332211') === 'Order #1000234567801, tracking 9400111202555842332211' && !/4111/.test(scrub('Paid with Visa 4111111111111111')));
+check('second reading 1: an order number that came back scrubbed is no number', validateExtraction({ kind: 'order', order_number: '[removed]', lines: [{ description: 'd', category: 'crop', item_code: '[removed]' }] }).value.order_number === null);
+{
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const many = (n, k) => readAs({ kind: 'order', vendor: 'Fedco', order_number: n, order_date: '2026-11-30', status: null, carrier: null, lines: Array.from({ length: k }, (_, i) => ({ description: 'Seed ' + n + '-' + i, category: 'crop', quantity: 1 })) });
+  s.w.add('f1', { from: 'Fedco <orders@fedco.example>', subject: 'Order #1000234567801', text: 'order ' + many('1000234567801', 8) });
+  s.w.add('f2', { from: 'Fedco <orders@fedco.example>', subject: 'Order #1000234567935', text: 'order ' + many('1000234567935', 5) });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = (await records(s)).filter(r => /^10002345679|^10002345678/.test(r.order_number || ''));
+  check('second reading 1: two 13-digit orders from one vendor are two records with all their lines', recs.length === 2 && recs.map(r => r.lines.length).sort().join() === '5,8', (await records(s)).map(r => [r.key, r.lines.length]));
+}
+{
+  // second reading 2: a classifier reply that is not JSON is retried, never taken for "not order mail"
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('k1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation #5150', text: 'PROSECLASS order ' + orderOf('Bulb Farm', '5150') });
+  const out = await s.worker.scheduled({}, s.env, null);
+  check('second reading 2: a prose reply from the classifier leaves the message queued and unseen', out[0].failed === 1 && !s.kv.m.get('seen:' + OWNER + ':k1') && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 1, out[0]);
+}
+{
+  // second reading 3: after the last try the message leaves a record in the index
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('d1', { from: fromJohnny, subject: 'Order #900050', text: ORDER_TEXT.replace('900001', '900050') });
+  s.w.fail.add('claude');
+  let out;
+  for (let i = 0; i < 5; i++) out = await s.worker.scheduled({}, s.env, null);
+  const index = s.r2.store.get('incoming/index.json');
+  const entries = index ? JSON.parse(new TextDecoder().decode(index.bytes)).orders : [];
+  check('second reading 3: an order mail that fails every try is in the index for a look, then marked seen', out[0].dropped === 1 && entries.length === 1 && entries[0].needs_look === true && /msg--/.test(entries[0].key) && !!s.kv.m.get('seen:' + OWNER + ':d1') && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 0, { out: out[0], entries });
 }

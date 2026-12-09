@@ -31,6 +31,10 @@ FAULTS = [
   ('the index is not written again for a message already on its record', "if (was) await writeIndex(env, [was], at);", ""),
   ('a listing past its pages moves the place read to', "if (found.more) await env.ORDERS.put('paging:'", "if (false) await env.ORDERS.put('paging:'"),
   ('the model variable is not used', "model: modelOf(env),", "model: MODEL,"),
+  ('a long order number is scrubbed as a card', "replace(CARD, (run, offset, all) => (isCard(run, offset, all) ? '[removed]' : run))", "replace(CARD, '[removed]')"),
+  ('an order number is scrubbed when read back', "order_number: codeField(raw.order_number, 40),", "order_number: str(raw.order_number, 40),"),
+  ('a classifier reply out of its shape is taken for no', "if (!got || typeof got.order_mail !== 'boolean') throw", "if (false) throw"),
+  ('a message past its last try leaves no record', "await apply(env, mailbox, q.id, { from: '', subject: '', text: '' }", "await (async () => {})(env, mailbox, q.id, { from: '', subject: '', text: '' }"),
   ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
