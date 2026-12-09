@@ -1,0 +1,78 @@
+# The site, put up only after its checks pass (#266, part 2).
+#
+# Until now GitHub Pages served main the moment it changed (the "Deploy from a branch" source), whatever its checks said: a
+# commit whose run failed on main was already in every grower's browser by then. This job puts the site up after the "Checks"
+# run of a push to main has passed, from that very commit, and from no other.
+#
+# It does nothing until the owner sets Settings › Pages › Source to "GitHub Actions": while Pages still deploys from the branch,
+# the first step says so and stops, and the branch keeps being served as before. Once switched, a failed or cancelled run on
+# main leaves the site at the last build that passed.
+#
+# What is served is the repository's tree at that commit, as the branch source served it (.nojekyll: no Jekyll, every file as it
+# is), less .git and .github, which actions/upload-pages-artifact leaves out.
+name: Pages
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:   # by hand: puts up main as it stands, if its last "Checks" run on a push passed
+permissions: {}
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    name: Put the site up
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Which commit, and whether this job is the one that puts the site up
+        id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -eu
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          if [ "$source" != workflow ]; then
+            echo "Pages deploys from the branch ($source): this job stands aside until Settings › Pages › Source is set to GitHub Actions."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ -n "$RUN_SHA" ]; then sha=$RUN_SHA; else
+            # by hand: main's own last Checks run on a push must have passed
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs?branch=main&event=push&head_sha=$main&per_page=1" --jq '.workflow_runs[0].conclusion // ""')
+            if [ "$last" != success ]; then echo "main ($main) has no passed Checks run on a push (\"$last\"): nothing put up."; exit 1; fi
+            sha=$main
+          fi
+          # a later commit on main has a run of its own, which puts it up: an older one is never put over it
+          if [ "$sha" != "$main" ]; then
+            echo "This run checked $sha, and main is now $main: the run of main puts the site up."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"; echo "go=true" >> "$GITHUB_OUTPUT"
+          echo "Putting up $sha."
+      - uses: actions/checkout@v4
+        if: steps.which.outputs.go == 'true'
+        with:
+          ref: ${{ steps.which.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+        if: steps.which.outputs.go == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.which.outputs.go == 'true'
+        with:
+          path: .
+      - uses: actions/deploy-pages@v4
+        if: steps.which.outputs.go == 'true'
+        id: deployment
