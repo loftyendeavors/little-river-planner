@@ -4,7 +4,7 @@
   "added": ["hydrawise.js"],
   "page": ["index.html"],
   "changes": {
-    "did": "Water, Irrigation: with Cloud sync and a Hydrawise key on the sync service, the controllers' stations are listed with their next run, and a station can be started for a number of minutes, stopped, or have its schedule suspended. Runs the controllers made are offered for your records.",
+    "did": "Water, Irrigation: with Cloud sync and a Hydrawise key on the sync service, your controllers' stations are listed with their next run. A station can be started for some minutes, stopped or suspended, and controller runs are offered for your records.",
     "steps": [
       "Open Water, Irrigation on a device that is on Cloud sync: a Controllers board lists each station, the zone it is, and its next run.",
       "Press Station… on a row and choose the planner zone it waters: its garden's zone row then shows the same state, with Start.",
