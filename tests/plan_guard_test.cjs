@@ -140,6 +140,20 @@ const TEXT_HELD = [
   ['a variety’s supplier that is an object', edited(FARM, p => { p.varieties[1] = { ...p.varieties[1], supplier: { onclick: 'x' } }; }), `varieties.${FARM.varieties[1].id}.supplier`, 'has varieties with a name or a note that is not text'],
 ];
 for (const [name, plan, where, what] of TEXT_HELD) tryCase(`${name} is held, and the plan’s words say which`, () => { const got = holdsOf(plan); return [got.length === 1 && got[0].where === where && got[0].what === what && Shape.why(plan) === what, got]; });
+// the rule holds an object exactly where the plan's written shape types the key as text, and nowhere else: a key named for one
+// list and not another, or named as something other than text, is never held by it (Claude's reading of #275)
+tryCase('an object is held in a name or a note only where tests/plan_shape.cjs types that key as text on that list', () => {
+  const { SHAPE } = require(path.join(__dirname, 'plan_shape.cjs')), wrong = [];
+  for (const list of ['gardens', 'beds', 'plantings', 'crops', 'varieties']) for (const key of ['name', 'bed', 'note', 'notes', 'supplier', 'sku']) {
+    if (!(FARM[list] || []).length) { wrong.push(`${list}: none on the made-up farm`); continue; }
+    const typed = String(SHAPE[`${list}[].${key}`] || '').split(' ')[0].split('|').includes('text');
+    const p = edited(FARM, q => { q[list][0] = { ...q[list][0], [key]: { textContent: 'x' } }; });
+    const held = holdsOf(p).some(x => x.where === `${list}.${FARM[list][0].id}.${key}`);
+    if (held !== typed) wrong.push(`${list}.${key}: typed ${typed ? 'text' : SHAPE[`${list}[].${key}`] || 'nowhere'}, held ${held}`);
+  }
+  return [wrong.length === 0, wrong];
+});
+tryCase('the made-up farm, its compact copy and an older plan hold nothing under the rule', () => [[FARM, compact, older].every(p => holdsOf(p).length === 0), [FARM, compact, older].map(p => holdsOf(p).length)]);
 tryCase('a name that is a number, or empty, is not held: only an object or a list is', () => { const p = edited(FARM, q => { q.gardens[0].name = 7; q.beds[0].note = ''; q.plantings[0].note = null; }); return [holdsOf(p).length === 0, holdsOf(p)]; });
 tryCase('the join refuses a plan with a garden’s name that is an object, in the same words', () => { const r = M.joinTexts(text(FARM), text(mine), text(edited(theirs, p => { p.gardens[0] = { ...p.gardens[0], name: { innerHTML: 'x' } }; }))); return [!r.ok && r.why === 'The plan in the cloud has gardens with a name or a note that is not text.', r.why]; });
 const NOTED_B = [

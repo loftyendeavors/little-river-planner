@@ -58,8 +58,9 @@
   }
   const stockOf = plan => (isObj(plan) && isObj(plan.seedInventory) ? plan.seedInventory : null);
   const REQUIRED = ['gardens', 'beds', 'plantings'];
-  /** The keys of a garden, bed, planting, crop or variety that the page shows as words (tests/plan_shape.cjs: each is text; a bed's label is `bed`). */
-  const TEXT = ['name', 'bed', 'note', 'notes', 'supplier', 'sku'];
+  // the words of each list that the plan's shape types as text (tests/plan_shape.cjs), and no others: a key it names on one list
+  // and not another (a planting's "name") is not this rule's to judge. tests/plan_guard_test.cjs holds the two lists to each other
+  const TEXT = { gardens: ['name', 'notes'], beds: ['bed', 'note'], plantings: ['note'], crops: ['name', 'note'], varieties: ['name', 'notes', 'supplier', 'sku'] };
 
   /**
    * The hold rules: the plan's three lists, then its lists of records, in the order js/merge.js has always tested them. The
@@ -77,8 +78,9 @@
     // what the page draws as words is words: an object here would reach js/ui.js h() as the settings of what it draws (#220)
     for (const [where, name, list] of lists.slice(0, 5)) {
       if (!Array.isArray(list)) continue;
-      const bad = list.find(x => isObj(x) && TEXT.some(key => x[key] !== null && typeof x[key] === 'object'));
-      if (bad) out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${TEXT.find(key => bad[key] !== null && typeof bad[key] === 'object')}`, what: `has ${name} with a name or a note that is not text` });
+      const keys = TEXT[where], notText = x => keys.find(key => x[key] !== null && typeof x[key] === 'object');
+      const bad = list.find(x => isObj(x) && notText(x));
+      if (bad) out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${notText(bad)}`, what: `has ${name} with a name or a note that is not text` });
     }
     return out;
   }

@@ -2,7 +2,7 @@
 tests/plan_guard_test.cjs fail where it passed with no fault in it. The check skipped at start-up is a fault of the set maint
 (maint_check.py, in a browser).
   node   a hold rule weakened; the check skipped at the join; a note made to hold; the join's notes no longer counted; the join with no planshape.js joining anyway;
-         part B: a name that is an object let through; a javascript: address or a crossed outline no longer noted; the seed tables
+         part B: a name that is an object let through; the text rule reaching a key not typed as text; a javascript: address or a crossed outline no longer noted; the seed tables
          linking any address with a host; the gate letting a held plan open. The gate skipped at each way in is a fault of the set
          maint (maint_check.py, section 5)
 
@@ -24,6 +24,7 @@ NODE = [
   ('the join no longer counts what it notes', MG, "    if (Shape) Shape.record('join', Shape.notes(r.plan));\n", "", 'the join: a planting in a bed that is not there is joined, with a note'),
   # part B (#187, with #220)
   ('a name that is an object is let through', PS, "      if (bad) out.push({ level: 'hold'", "      if (false) out.push({ level: 'hold'", 'a garden’s name that is an object is held'),
+  ('the text rule reaches a key the plan’s shape does not type as text', PS, "plantings: ['note'], crops:", "plantings: ['note', 'name'], crops:", 'only where tests/plan_shape.cjs types that key as text'),
   ('a javascript: page address is no longer noted', PS, "given(v.url) && !webPage(v.url)) note(", "given(v.url) && false) note(", 'a variety’s page address that is javascript:'),
   ('a traced ground whose sides cross is no longer noted', PS, "geo ? geo.outlineFault(line) : ''", "''", 'whose sides cross'),
   ('the seed tables link any address with a host again', 'js/seedlib.js', "return /^https?:$/.test(u.protocol) ? u.hostname", "return true ? u.hostname", 'the seed tables link a variety’s page only'),
@@ -42,6 +43,7 @@ def copy():
     shutil.copytree(os.path.join(app, 'data'), os.path.join(work, 'data'))
     os.makedirs(os.path.join(work, 'tests'), exist_ok=True)
     shutil.copy(os.path.join(tests, 'plan_guard_test.cjs'), os.path.join(work, 'tests', 'plan_guard_test.cjs'))
+    shutil.copy(os.path.join(tests, 'plan_shape.cjs'), os.path.join(work, 'tests', 'plan_shape.cjs'))   # the plan's written shape, which the text rule is held to
     return work
 def run(work):
     try: out = subprocess.run(['node', os.path.join(work, 'tests', 'plan_guard_test.cjs'), work, plan, old], capture_output=True, text=True, timeout=300).stdout
