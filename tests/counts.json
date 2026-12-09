@@ -11,9 +11,9 @@
 
   "bought in, compact": 42,
 
-  "controller rules": 19,
+  "controller rules": 27,
 
-  "controller service": 40,
+  "controller service": 48,
 
   "drip tape and lines": 71,
 
@@ -236,6 +236,10 @@
 
  },
  "app5": {
+
+  "controller": 20,
+
+  "controller @390": 20,
 
   "rapid-tick": 29,
 
