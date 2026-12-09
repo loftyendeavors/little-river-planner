@@ -50,6 +50,11 @@ FAULTS = [
   ('stubs are taken away only for a numbered reading', "if (!stub) for (const k of new Set(", "if (!stub && x.order_number) for (const k of new Set("),
   ('the Message-ID is not kept on the queue', "if (q && mail.rfcId) q.rfc = mail.rfcId;", ""),
   ('a stub taken away stays in the index', "if (removed.length) index.orders = ", "if (false) index.orders = "),
+  ('a reading out of its shape is kept as an empty order', "if (!got.ok) throw new Error('The reading was not in its shape (' + got.why + ')');", "if (!got.ok) return { ok: true, value: { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null } };"),
+  ('a reading cut off at its length limit is taken as read', "if (body && body.stop_reason === 'max_tokens')", "if (false)"),
+  ('a reading is held to 4000 tokens', "readTokens: 16000", "readTokens: 4000"),
+  ('a no-number order and its numbered status mail are not flagged', "if (twin) pair.push(other);", ""),
+  ('the front page names the mailboxes', "lines.push(`${on} of", "lines.push(all.join(', ') + ` ${on} of"),
   ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]

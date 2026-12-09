@@ -38,7 +38,7 @@ const modelOf = env => (env && typeof env.CLAUDE_MODEL === 'string' && env.CLAUD
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 const GOOGLE = { auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', gmail: 'https://gmail.googleapis.com/gmail/v1/users/me' };
 const ANTHROPIC = 'https://api.anthropic.com/v1/messages';
-const LIMITS = { perRun: 120, tries: 5, pdf: 10 * 1024 * 1024, pdfs: 4, pdfTotal: 20 * 1024 * 1024, text: 60000, scanDays: 30, seenDays: 120, state: 15 * 60, pages: 20 };
+const LIMITS = { perRun: 120, tries: 5, pdf: 10 * 1024 * 1024, pdfs: 4, pdfTotal: 20 * 1024 * 1024, text: 60000, scanDays: 30, seenDays: 120, state: 15 * 60, pages: 20, readTokens: 16000 };
 const CATEGORIES = ['crop', 'supply_tray', 'supply_fertilizer', 'ignore'];
 const KINDS = ['order', 'status', 'other'];
 const STATUSES = ['placed', 'backordered', 'shipped', 'delivered', 'cancelled'];
@@ -264,6 +264,8 @@ export function makeWorker(deps = {}) {
       throw e;
     }
     const body = await r.json();
+    // a reply cut off at its token limit is no reading: the mail's own trouble, so it waits for another try
+    if (body && body.stop_reason === 'max_tokens') { const e = new Error('The reading was cut off at its length limit'); e.cut = true; throw e; }
     const text = ((body && body.content) || []).filter(b => b.type === 'text').map(b => b.text).join('');
     const m = /\{[\s\S]*\}/.exec(text);
     if (!m) return null;
@@ -281,7 +283,11 @@ export function makeWorker(deps = {}) {
   async function extract(env, mail, pdfs) {
     const system = `You read one order email for a vegetable and flower farm and answer with JSON only, exactly this shape:\n${SCHEMA}\n${CATEGORY_RULES}\nNever include payment details, card numbers, addresses, phone numbers, prices or totals. Use null where the mail does not say. If attached PDFs list the order, read them too.`;
     const content = [mailBlock(mail), ...pdfs.map(p => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: p } }))];
-    return validateExtraction(await claude(env, system, content, 4000));
+    const got = validateExtraction(await claude(env, system, content, LIMITS.readTokens));
+    // a reading cut off or out of its shape is a failure of this message, not an empty order: it is queued and charged a
+    // try, and only the last try leaves a stub (which is never marked seen)
+    if (!got.ok) throw new Error('The reading was not in its shape (' + got.why + ')');
+    return got;
   }
 
   // ── one order's record ──
@@ -331,6 +337,26 @@ export function makeWorker(deps = {}) {
     }
     if (needsLook) rec.needs_look = needsLook;
     rec.updated_at = iso(at);
+    // one order read twice under two keys: a confirmation read with no number, and a numbered status mail that made a
+    // waiting record of its own. Neither can be joined to the other for sure, so both are flagged, each naming the other.
+    const pair = [];
+    if (!was && !stub && ((x.kind === 'status' && x.order_number) || (x.kind === 'order' && !x.order_number))) {
+      const index = await getJson(env.PLAN, 'incoming/index.json');
+      for (const o of (index && index.orders) || []) {
+        if (o.key === key || vendorKey(o.vendor) !== vendorKey(vendor)) continue;
+        const other = await getJson(env.PLAN, o.key);
+        if (!other || other.stub) continue;
+        const twin = x.kind === 'status' ? !other.order_number && other.lines.length && (other.status === 'placed' || other.status === 'backordered') : other.order_number && other.awaiting_confirmation;
+        if (twin) pair.push(other);
+      }
+      for (const other of pair) {
+        other.needs_look = `This may be the same order as ${rec.key.split('/').pop()}. Open both mails.`;
+        other.may_match = [...new Set([...(other.may_match || []), rec.key])];
+        other.updated_at = iso(at);
+        await putJson(env.PLAN, other.key, other);
+      }
+      if (pair.length) { rec.needs_look = `This may be the same order as ${pair.map(o => o.key.split('/').pop()).join(', ')}. Open both mails.`; rec.may_match = pair.map(o => o.key); }
+    }
     await putJson(env.PLAN, key, rec);
     // a stub this same mail left when it could not be read before is taken away now that it has its order's record
     const stubs = [];
@@ -339,7 +365,7 @@ export function makeWorker(deps = {}) {
       if (old && old.stub) { await env.PLAN.delete(k); stubs.push(k); }
     }
     // the index follows each record at once, so a run that dies later leaves no record the planner cannot see
-    await writeIndex(env, [rec], at, stubs);
+    await writeIndex(env, [rec, ...pair], at, stubs);
     return { key, changed: true, record: rec };
   }
   async function writeIndex(env, records, at, removed = []) {
@@ -381,7 +407,6 @@ export function makeWorker(deps = {}) {
       if (data) pdfs.push(fromB64url(data));
     }
     const got = await extract(env, mail, pdfs);
-    if (!got.ok) return { record: await apply(env, mailbox, msgId, mail, { kind: 'order', vendor: known ? known.name : 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, 'The mail could not be read into an order (' + got.why + '). Open the mail.', true) };
     const x = got.value;
     if (x.kind === 'other') return { skipped: 'not order mail' };
     if (known) x.vendor = known.name;   // a known sender's vendor is its own, whatever the mail calls itself
@@ -504,7 +529,12 @@ export function makeWorker(deps = {}) {
         const lack = missing(env);
         if (url.pathname === '/') {
           const lines = [`Little River order import is running (version ${VERSION}).`, lack.length ? 'Not set: ' + lack.join(', ') : 'Everything it needs is set.'];
-          if (env && env.ORDERS && typeof env.ORDERS.get === 'function') for (const m of mailboxList(env)) lines.push(`${m}: ${(await env.ORDERS.get('token:' + m)) ? 'connected' : 'not connected (open /oauth/start?mailbox=' + m + ')'}`);
+          // counts only: the page is open to anyone, so it never names a mailbox
+          if (env && env.ORDERS && typeof env.ORDERS.get === 'function') {
+            const all = mailboxList(env); let on = 0;
+            for (const m of all) if (await env.ORDERS.get('token:' + m)) on++;
+            lines.push(`${on} of ${all.length} mailbox${all.length === 1 ? '' : 'es'} connected.`);
+          }
           return page(200, lines.join('\n') + '\n');
         }
         if (lack.length) return page(503, 'Not set: ' + lack.join(', '));

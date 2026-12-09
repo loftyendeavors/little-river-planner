@@ -76,6 +76,7 @@ function world() {
       const order = /#\s?(\d+)/.exec(text);
       if (/SHIPPED/.test(text)) return say({ kind: 'status', vendor: "Johnny's", order_number: order[1], order_date: null, status: 'shipped', carrier: 'UPS', lines: [{ description: 'Sneaky extra line', category: 'crop' }] });
       if (/SCANNED/.test(text)) return say({ kind: 'order', vendor: 'Example Bulbs', order_number: null, order_date: null, status: null, carrier: null, lines: [] });
+      if (/TRUNCATED/.test(text)) return json(200, { stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"kind":"order","vendor":"Bulb Farm","order_number":"900200","lines":[{"description":"Bulb 1","category":"crop"}]} {"descr' }] });
       if (/BROKEN/.test(text)) return json(200, { content: [{ type: 'text', text: 'I could not read it' }] });
       if (/TRAYS/.test(text)) return say({ kind: 'order', vendor: 'Greenhouse Megastore', order_number: '77', order_date: '2026-11-30', status: null, carrier: null, lines: [
         { description: '128-cell plug tray', category: 'supply_tray', quantity: 50, unit: 'trays' }, { description: '1020 carrying tray', category: 'supply_tray', quantity: 20 },
@@ -113,7 +114,7 @@ check('a vendor named two ways is one vendor', canonicalVendor("Johnny's") === c
 {
   const s = setup();
   let r = await s.worker.fetch(new Request('https://imp.example/'), s.env); let t = await r.text();
-  check('the front page says what is set and which mailboxes are not connected', r.status === 200 && /Everything it needs is set/.test(t) && t.includes(OWNER + ': not connected'), t);
+  check('the front page says what is set and how many mailboxes are connected, naming none', r.status === 200 && /Everything it needs is set/.test(t) && t.includes('0 of 2 mailboxes connected') && !t.includes(OWNER) && !t.includes(OFFICE), t);
   check('the front page never shows a secret', !t.includes(SECRET) && !t.includes(API_KEY));
   r = await s.worker.fetch(new Request('https://imp.example/'), { MAILBOXES: OWNER }); t = await r.text();
   check('says what is missing', /GOOGLE_CLIENT_SECRET/.test(t) && /ANTHROPIC_API_KEY/.test(t) && /ORDERS/.test(t));
@@ -222,8 +223,8 @@ check('a vendor named two ways is one vendor', canonicalVendor("Johnny's") === c
   check('fault: a PDF with no text layer that gives no lines waits for a look, not dropped', scanned && scanned.lines.length === 0 && /no lines/.test(scanned.needs_look || ''), recs.map(r => r.vendor));
   const trays = recs.find(r => r.order_number === '77');
   check('trays and fertilizer are kept as supplies; the nozzle is dropped', trays && trays.lines.filter(l => l.category === 'supply_tray').length === 2 && trays.lines.filter(l => l.category === 'supply_fertilizer').length === 1 && trays.ignored === 1);
-  const broken = recs.find(r => /could not be read/.test(r.needs_look || ''));
-  check('a reading that is not the shape keeps no lines and waits for a look', broken && broken.lines.length === 0);
+  const q = JSON.parse(s.kv.m.get('queue:' + OWNER));
+  check('a reading that is not the shape is queued for another try and not marked seen, with no record yet', q.length === 1 && q[0].id === 'b1' && q[0].tries === 1 && !s.kv.m.get('seen:' + OWNER + ':b1') && !recs.some(r => r.order_number === '900003' || r.stub), q);
 
   const f = setup();
   f.kv.m.set('token:' + OWNER, REFRESH);
@@ -497,4 +498,40 @@ const failThenRead = async (rfc, laterId, laterNumber) => {
   await s.worker.scheduled({}, s.env, null);
   const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
   check('sixth reading 2a: a stub keyed by the Gmail id is taken away by a no-number reading keyed by its Message-ID', recs.length === 1 && recs[0].lines.length === 8 && entries.length === 1 && entries[0].lines === 8, { recs: recs.map(r => r.key), entries });
+}
+
+// ── the API reviewer's seventh reading of PR #262 ──
+{
+  // seventh reading 1: a reading cut off at its token limit is retried, not kept as an empty order
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('c1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #900200', text: 'order TRUNCATED' });
+  const out = await s.worker.scheduled({}, s.env, null);
+  const q = JSON.parse(s.kv.m.get('queue:' + OWNER)), recs = await records(s), sent = s.w.claudeBodies.find(b => !/You sort/.test(b.system));
+  check('seventh reading 1: a reading cut off at its length limit stays queued and unseen, counted failed, with no record', out[0].failed === 1 && out[0].orders === 0 && q.length === 1 && q[0].tries === 1 && !s.kv.m.get('seen:' + OWNER + ':c1') && !recs.length && sent && sent.max_tokens >= 16000, { out: out[0], q, recs: recs.map(r => r.key), max: sent && sent.max_tokens });
+}
+const twinRun = async first => {
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const from = 'Bulb Farm <sales@bulbs.example>';
+  const conf = { from, subject: 'Your order confirmation', text: 'order ' + eight(null) }, ship = { from, subject: 'Order #900200 shipped', text: 'shipped ' + statusOf('Bulb Farm', '900200') };
+  for (const [id, m] of first === 'conf' ? [['t1', conf], ['t2', ship]] : [['t1', ship], ['t2', conf]]) { s.w.add(id, m); await s.worker.scheduled({}, s.env, null); }
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  const a = recs.find(r => !r.order_number), b = recs.find(r => r.order_number === '900200');
+  return { ok: recs.length === 2 && a && b && a.lines.length === 8 && /same order/.test(a.needs_look || '') && /same order/.test(b.needs_look || '') && a.may_match.includes(b.key) && b.may_match.includes(a.key) && entries.length === 2 && entries.every(e => e.needs_look), recs: recs.map(r => [r.key, r.lines.length, r.needs_look]) };
+};
+{
+  const t = await twinRun('conf');
+  check('seventh reading 2: a no-number confirmation, then a numbered status mail, flags both records, each naming the other', t.ok, t.recs);
+}
+{
+  const t = await twinRun('ship');
+  check('seventh reading 2: a numbered status mail, then a no-number confirmation, flags both records, each naming the other', t.ok, t.recs);
+}
+{
+  // seventh reading 3: a connected mailbox is counted on the front page, never named
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const t = await (await s.worker.fetch(new Request('https://imp.example/'), s.env)).text();
+  check('seventh reading 3: the front page counts a connected mailbox and names no address', t.includes('1 of 2 mailboxes connected') && !t.includes('@'), t);
 }
