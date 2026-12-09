@@ -338,6 +338,15 @@ def outline_part(page, js, tag, drag):
     check(tag + 'a dot picked, then its outline undone under it: Delete removes nothing and says to pick the dot again',
           js("JSON.stringify(T.ground('%s'))" % P) == six and 'changed since' in said(), {'said': said(), 'g': js("T.ground('%s')" % P)})
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
+    o = dot_at('outline-dot', 1)
+    if o: page.mouse.click(o['x'], o['y']); page.wait_for_timeout(150)
+    beds0 = js("LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length" % P)
+    js("document.querySelector('[data-hook=\"outline-clear\"]') && document.querySelector('[data-hook=\"outline-clear\"]').click()"); page.wait_for_timeout(200)
+    page.keyboard.press('Delete'); page.wait_for_timeout(200)
+    check(tag + 'a dot picked, then Back to a rectangle, then Delete: no space of the garden is removed',
+          bool(o) and js("LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length" % P) == beds0 and js("!(T.ground('%s') || {}).outline" % P), {'said': said(), 'beds': beds0})
+    while js("T.undoLabel()").endswith('back to a rectangle') or js("T.undoLabel()").startswith('Remove'): js('LRFApp.undo()'); page.wait_for_timeout(150)
+    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
     o = dot_at('outline-dot', 2)
     if o: page.mouse.click(o['x'], o['y']); page.wait_for_timeout(150)
     page.keyboard.press('Delete'); page.wait_for_timeout(200)

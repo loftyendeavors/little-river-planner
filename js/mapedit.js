@@ -612,7 +612,7 @@
   /** Delete with a dot picked: that dot goes. True when the key was the outline's. */
   function dropDot() {
     const garden = wholeGarden(), pts = garden && garden.id === S.dot.gardenId && M.outlineOf(garden);
-    if (!pts || !pts[S.dot.i]) { S.dot = null; return false; }
+    if (!pts || !pts[S.dot.i]) { S.dot = null; toast('That dot is gone: the outline changed. Nothing was removed.'); paint(); return true; }   // never fall through to removing the picked spaces
     if (S.dot.sig !== outlineSig(garden.id)) { S.dot = null; toast('The outline changed since that dot was picked: click the dot again.'); paint(); return true; }
     if (pts.length <= 3) { toast('An outline keeps at least three dots.'); return true; }
     const i = S.dot.i; S.dot = null;
