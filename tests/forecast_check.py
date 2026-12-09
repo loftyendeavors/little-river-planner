@@ -46,7 +46,8 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, HV = LRFH
        # the forecast worked out afresh here, never the one the page keeps
        "const fresh = which => F.build(S.engine, { year: A.planYear(), ...(which && which !== 'all' ? { use: which } : {}) });"
        "const money = n => Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });"
-       "const qty = n => { const v = F.shown(n); return v ? v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 1 : 0 }) : ''; };"
+       # a thing counted is a whole number by the week, rounded down as the list to send rounds it; under one it keeps its decimal
+       "const qty = (n, unit) => { const s = F.shown(n), v = unit && F.counted(unit) && s >= 1 ? F.sendShown(n, unit) : s; return v ? v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 1 : 0 }) : ''; };"
        "const cash = n => n >= 1 ? money(n) : '';"
        "const parse = t => +String(t || '').replace(/[$,]/g, '') || 0;"
        # the columns the table shows, read from its head, and each row's cells by column
@@ -57,7 +58,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, HV = LRFH
        # what the forecast says the table should hold, for the columns it shows (the week that starts on each column's key)
        "const want = (m, cols, rows, dollars) => { const at = new Map(F.periods(m, 'week').map(c => [c.key, c])), list = m.rows.filter(r => r.total > 0);"
        " return { rows: rows.map(r => { const row = list.find(x => x.cropId === r.crop && (x.thing || '') === r.thing); if (!row) return null; const series = dollars ? row.value : row.days;"
-       "  return { season: dollars ? money(row.worth) : F.amount(row.total, row.unit, row.group), cells: cols.map(k => { const c = at.get(k); const v = c ? F.sum(series, c.i0, c.i1) : NaN; return dollars ? cash(v) : qty(v); }), full: cols.map(k => { const c = at.get(k); return c ? (dollars ? money(F.sum(row.value, c.i0, c.i1)) : F.amount(F.sum(row.days, c.i0, c.i1), row.unit, row.group)) : ''; }) }; }),"
+       "  return { season: dollars ? money(row.worth) : F.amount(row.total, row.unit, row.group), cells: cols.map(k => { const c = at.get(k); const v = c ? F.sum(series, c.i0, c.i1) : NaN; return dollars ? cash(v) : qty(v, row.unit); }), full: cols.map(k => { const c = at.get(k); return c ? (dollars ? money(F.sum(row.value, c.i0, c.i1)) : F.amount(F.sum(row.days, c.i0, c.i1), row.unit, row.group)) : ''; }) }; }),"
        "  foot: cols.map(k => { const c = at.get(k); return cash(list.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0)); }), season: money(list.reduce((n, r) => n + r.worth, 0)), worth: list.reduce((n, r) => n + r.worth, 0) }; };"
        "const seen = el => !!el && el.offsetParent !== null;")
 with sync_playwright() as pw:
