@@ -403,8 +403,11 @@ with sync_playwright() as pw:
 
     # ── J. it keeps up ──
     js("LRFTimeline.setScale(LRFTimeline.fit())")
-    speed = js("""(() => { const t0 = performance.now(); let v = LRFTimeline.fit(); for (let i = 0; i < 40; i++) { v *= i < 20 ? 1.19 : 1 / 1.19; LRFTimeline.setScale(v, null, false); document.getElementById('tlInner').getBoundingClientRect(); } const each = (performance.now() - t0) / 40;
-      const t1 = performance.now(); LRFApp.select(null); const draw = performance.now() - t1; return { each, draw, bars: document.querySelectorAll('.tl-bar').length }; })()""")
+    # a runner's slowness only ever adds time: the best of three tries is held to the figure, and all three are said (#263)
+    was = js("LRFApp.state.sel")   # each try begins from the selection the first had, so that each clears the same
+    tries = [(js("LRFApp.select(%s)" % json.dumps(was)), js("""(() => { const t0 = performance.now(); let v = LRFTimeline.fit(); for (let i = 0; i < 40; i++) { v *= i < 20 ? 1.19 : 1 / 1.19; LRFTimeline.setScale(v, null, false); document.getElementById('tlInner').getBoundingClientRect(); } const each = (performance.now() - t0) / 40;
+      const t1 = performance.now(); LRFApp.select(null); const draw = performance.now() - t1; return { each, draw, bars: document.querySelectorAll('.tl-bar').length }; })()"""))[1] for _ in range(3)]
+    speed = {'each': min(t['each'] for t in tries), 'draw': min(t['draw'] for t in tries), 'bars': tries[0]['bars'], 'tries': [{'each': round(t['each'], 1), 'draw': round(t['draw'], 1)} for t in tries]}
     # this machine is a slow one with no graphics card: the figure is kept low enough here that a desktop has room to spare
     check('a change of scale is drawn in a few hundredths of a second here, across every scale, and selecting something in less', speed['each'] < 30 and speed['draw'] < 40, speed)
     js("LRFTimeline.setScale(LRFTimeline.fit())")
