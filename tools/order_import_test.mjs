@@ -156,6 +156,7 @@ check('a vendor named two ways is one vendor', canonicalVendor("Johnny's") === c
   check('a known vendor is read without asking whether it is order mail; the newsletter costs no call', s.w.claudeBodies.length === 1 && s.w.claudeBodies[0].model === 'claude-sonnet-5-5');
   check('the index lists the order for the planner', (() => { const i = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)); return i.orders.length === 1 && i.orders[0].lines === 8; })());
   check('the next run starts from the mailbox\'s history id', s.kv.m.get('history:' + OWNER) === String(s.w.historyId));
+  check('a run that writes a record and the index writes nothing outside incoming/', s.r2.store.size >= 3 && [...s.r2.store.keys()].every(k => k.startsWith('incoming/')), [...s.r2.store.keys()]);
   check('a mailbox not connected is passed over', out[1] && out[1].mailbox === OFFICE && out[1].connected === false);
 
   // fault: the same message delivered twice
@@ -534,4 +535,23 @@ const twinRun = async first => {
   s.kv.m.set('token:' + OWNER, REFRESH);
   const t = await (await s.worker.fetch(new Request('https://imp.example/'), s.env)).text();
   check('seventh reading 3: the front page counts a connected mailbox and names no address', t.includes('1 of 2 mailboxes connected') && !t.includes('@'), t);
+}
+{
+  // eighth reading 1: the index write fails on the run that takes a stub away; the retry still drops the stub's entry
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const from = 'Bulb Farm <sales@bulbs.example>', subject = 'Your order confirmation';
+  s.w.add('m9', { from, subject, text: 'PROSECLASS order' });
+  for (let i = 0; i < 5; i++) await s.worker.scheduled({}, s.env, null);
+  const stubbed = (await records(s)).filter(r => r.stub).length;
+  s.w.msgs.get('m9').msg = message('m9', { from, subject, text: 'order ' + eight('900110') });
+  s.w.historyGone = true;
+  const put = s.env.PLAN.put.bind(s.env.PLAN);
+  let failIndex = true;
+  s.env.PLAN = { ...s.env.PLAN, get: s.env.PLAN.get.bind(s.env.PLAN), delete: s.env.PLAN.delete.bind(s.env.PLAN), put: async (k, v, o) => { if (failIndex && k === 'incoming/index.json') throw new Error('R2 put failed'); return put(k, v, o); } };
+  await s.worker.scheduled({}, s.env, null);
+  failIndex = false;
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('eighth reading 1: an index write that fails as a stub is taken away leaves, after the retry, one record and one entry', stubbed === 1 && recs.length === 1 && recs[0].order_number === '900110' && entries.length === 1 && entries[0].key === recs[0].key && !entries[0].needs_look, { stubbed, recs: recs.map(r => r.key), entries: entries.map(e => e.key) });
 }

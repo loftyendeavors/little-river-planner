@@ -309,7 +309,8 @@ export function makeWorker(deps = {}) {
     const rec = was || { v: VERSION, key, vendor, order_number: x.order_number, mailbox, order_date: null, status: null, status_history: [], lines: [], ignored: 0, sources: [], review: 'new', created_at: (found && found.created_at) || iso(at) };
     if (stub) rec.stub = true;
     // already on its record: the index is written again, in case the run that wrote the record failed before it could
-    if (rec.sources.some(s => s.message === msgId || (rfc && s.rfc === rfc))) { if (was) await writeIndex(env, [was], at); return { key, changed: false, why: 'seen', record: was }; }
+    // (a stub this mail left is swept here too, in case that run deleted it but failed to write the index)
+    if (rec.sources.some(s => s.message === msgId || (rfc && s.rfc === rfc))) { if (was) await writeIndex(env, [was], at, stub ? [] : await stubsOf(env, key, msgId, mail)); return { key, changed: false, why: 'seen', record: was }; }
     rec.sources.push({ message: msgId, ...(rfc ? { rfc } : {}), mailbox, kind: x.kind, at: iso(at) });
     let status = x.status;
     if (x.kind === 'order') {
@@ -359,14 +360,20 @@ export function makeWorker(deps = {}) {
     }
     await putJson(env.PLAN, key, rec);
     // a stub this same mail left when it could not be read before is taken away now that it has its order's record
-    const stubs = [];
-    if (!stub) for (const k of new Set([recordKey(null, null, msgId), recordKey(null, null, mailId(msgId, mail))])) {
-      const old = k !== key && (await getJson(env.PLAN, k));
-      if (old && old.stub) { await env.PLAN.delete(k); stubs.push(k); }
-    }
-    // the index follows each record at once, so a run that dies later leaves no record the planner cannot see
-    await writeIndex(env, [rec, ...pair], at, stubs);
+    // the index follows each record at once, so a run that dies later leaves no record the planner cannot see; it drops
+    // the stubs before their objects go, so a failed index write leaves both stub and entry for the retry to sweep
+    await writeIndex(env, [rec, ...pair], at, stub ? [] : await stubsOf(env, key, msgId, mail));
     return { key, changed: true, record: rec };
+  }
+  // the stubs this mail left on other keys (by its Gmail id or its Message-ID), whether or not their objects are still there
+  async function stubsOf(env, key, msgId, mail) {
+    const out = [], index = (await getJson(env.PLAN, 'incoming/index.json')) || { orders: [] };
+    for (const k of new Set([recordKey(null, null, msgId), recordKey(null, null, mailId(msgId, mail))])) {
+      if (k === key) continue;
+      const old = await getJson(env.PLAN, k);
+      if ((old && old.stub) || (!old && index.orders.some(o => o.key === k))) out.push(k);
+    }
+    return out;
   }
   async function writeIndex(env, records, at, removed = []) {
     if (!records.length) return;
@@ -379,6 +386,7 @@ export function makeWorker(deps = {}) {
     }
     index.updated_at = iso(at);
     await putJson(env.PLAN, 'incoming/index.json', index);
+    for (const k of removed) await env.PLAN.delete(k);
   }
 
   // ── one message ──
