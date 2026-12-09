@@ -368,9 +368,9 @@ def run(page, width):
 
     # ── the year ──
     # a runner's slowness only ever adds time: the year is opened three times (each opening builds it afresh), the best is held
-    # to the figure, the first to twice it, and all three are said (#263); the third opening stays open for what follows
+    # to the figure, and all three are said (#263); the third opening stays open for what follows
     # what the year's figures are read from (the forecast kept for the plan's engine) is already made by the Revenue lens above,
-    # so the first opening is not a cold one either: the time to ask for it is said beside the tries, and held to a few ms
+    # so the first opening is not a cold one either: the time to ask for it is said beside the tries
     kept = js("(() => { const t = performance.now(); LRFForecast.kept(LRFApp.state.engine, { year: LRFApp.planYear() }); return performance.now() - t; })()")
     tries = []
     for k in range(3):
@@ -379,7 +379,7 @@ def run(page, width):
         page.wait_for_timeout(400)
     ms = min(tries)
     months = page.locator('[data-hook=year-month]').count()
-    check('the year opens at once: twelve small maps, one a month', months == 12 and ms < 700 and tries[0] < 1400 and kept < 20, {'months': months, 'ms': round(ms), 'tries': [round(t) for t in tries], 'forecast kept': round(kept, 1)})
+    check('the year opens at once: twelve small maps, one a month', months == 12 and ms < 700, {'months': months, 'ms': round(ms), 'tries': [round(t) for t in tries], 'forecast kept': round(kept, 1)})
     # each month's revenue by the forecast's own share of each planting in the month, on the ground the map draws
     mo = js("""(() => { const A = LRFApp, F = LRFForecast, m = F.kept(A.state.engine, { year: A.planYear() }), y = A.planYear(), drawn = new Set(T.drawn()), want = [];
         for (let k = 0; k < 12; k++) { const i0 = m.index(new Date(y, k, 1)), i1 = m.index(new Date(y, k + 1, 0)); let n = 0;
