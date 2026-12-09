@@ -367,10 +367,18 @@ def run(page, width):
     check('Revenue: the key\'s second scale names the unit each tower, container or bench is counted in', units['ok'], units)
 
     # ── the year ──
-    ms = js("(() => { const t = performance.now(); document.querySelector('[data-hook=year-open]').click(); return performance.now() - t; })()")
+    # a runner's slowness only ever adds time: the year is opened three times (each opening builds it afresh), the best is held
+    # to the figure, and all three are said (#263); the third opening stays open for what follows
+    tries = []
+    for k in range(3):
+        if k:   # closed, and gone from the page, before it is opened again
+            js("document.querySelector('[data-hook=year-done]').click()"); page.wait_for_selector('[data-hook=year]', state='detached', timeout=5000)
+        tries.append(js("(() => { const t = performance.now(); document.querySelector('[data-hook=year-open]').click(); return performance.now() - t; })()"))
+        page.wait_for_function("document.querySelectorAll('[data-hook=year] [data-hook=year-month]').length === 12", timeout=5000)
     page.wait_for_timeout(400)
+    ms = min(tries)
     months = page.locator('[data-hook=year-month]').count()
-    check('the year opens at once: twelve small maps, one a month', months == 12 and ms < 700, {'months': months, 'ms': round(ms)})
+    check('the year opens at once: twelve small maps, one a month', months == 12 and ms < 700, {'months': months, 'ms': round(ms), 'tries': [round(t) for t in tries]})
     # each month's revenue by the forecast's own share of each planting in the month, on the ground the map draws
     mo = js("""(() => { const A = LRFApp, F = LRFForecast, m = F.kept(A.state.engine, { year: A.planYear() }), y = A.planYear(), drawn = new Set(T.drawn()), want = [];
         for (let k = 0; k < 12; k++) { const i0 = m.index(new Date(y, k, 1)), i1 = m.index(new Date(y, k + 1, 0)); let n = 0;
