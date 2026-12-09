@@ -1,0 +1,16 @@
+{
+ "build": "Plan guard, PR A (issue #187): one check of a plan's shape (js/planshape.js) at the two ways a plan can be written over the one stored here. At start-up the stored plan is held by the same rules the join of two devices has always used (gardens, beds and plantings are lists; gardens, beds, plantings, crops, varieties, seed lots and changes to seed lots are records with ids, each id once), through the held state that was there: not opened, not saved over, the same toast and status. Before, start-up held only a plan whose three lists were missing. js/merge.js takes its hold rules from the new file, in the same words, so a join answers as before. New notes (a bed, garden, crop or variety that is not there, a number that is not one, a day that does not read as one) hold nothing: they are counted (LRFPlanShape.counts()) and said on the console. Nothing is repaired or changed in any plan. No date, yield, price, seed count or bench figure changes.",
+ "changes": {
+  "did": "A plan stored in this browser that has a planting listed twice is no longer opened as if whole: it is kept as it is, nothing is saved over it, and the page says the stored plan could not be opened, as it does for any plan it cannot open.",
+  "steps": [
+   "Open the planner with your plan: it opens as before, saving as before.",
+   "Sync with another device: the two plans are joined as before."
+  ]
+ },
+ "words": [],
+ "code": ["app.js", "merge.js"],
+ "added": ["planshape.js"],
+ "removed": [],
+ "page": ["index.html"],
+ "screens": []
+}
