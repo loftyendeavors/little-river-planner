@@ -267,9 +267,11 @@
     if (!indexes || !indexes.length) return null;
     const g = c.grid, set = new Set(indexes), cell = new Map(indexes.map(i => [g.rc(i).join(','), i]));
     let best = null;
-    for (const i of indexes) {
+    // every run along a line first, then down a row, each from the lowest container: ties go as they always have
+    const byLine = [...indexes].sort((a, b) => a - b), byRow = [...indexes].sort((a, b) => g.rc(a)[1] - g.rc(b)[1] || g.rc(a)[0] - g.rc(b)[0]);
+    for (const [dir, list] of [['row', byLine], ['col', byRow]]) for (const i of list) {
       const [r, col] = g.rc(i);
-      for (const dir of ['row', 'col']) {
+      {
         const prev = dir === 'row' ? cell.get(`${r},${col - 1}`) : cell.get(`${r - 1},${col}`);
         if (prev != null && g.band(prev) === g.band(i)) continue;   // not the start of a run
         let last = i, n = 1;
