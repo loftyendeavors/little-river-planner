@@ -34,6 +34,7 @@ for (let page = 1; page <= 10; page++) {
   if (got.length < 100) break;
 }
 const names = files.map((f) => f.filename);
+const removed = new Set(files.filter((f) => f.status === 'removed').map((f) => f.filename));
 
 if (names.length && names.every((n) => NOTES.test(n))) {
   await comment(`Claude review (API) of ${SHA}\nT1 (notes only): no reading owed.`);
@@ -54,11 +55,16 @@ if (tier3) {   // a T3 reading needs the changed figure and record files whole, 
   for (const n of read) {
     // Read as a git object at the head, never through the filesystem: a symlink in the pull request
     // (worker/x -> .git/config) would otherwise pull credentials into the prompt (#224).
+    if (removed.has(n)) continue;   // deleted by this pull request: the diff shows it
+    // Any other file not read leaves a marker, so the reading never passes over a file it did not see.
+    let mode = '';
+    try { mode = execFileSync('git', ['-C', HEAD_DIR, 'ls-tree', SHA, '--', n], { encoding: 'utf8' }).split(' ')[0]; }
+    catch (e) { whole += `\n[${n} not read: ${String(e.message).split('\n')[0]}; say so as a gap]`; continue; }
+    if (!mode) { whole += `\n[${n} not read: not at the head; say so as a gap]`; continue; }
+    if (mode !== '100644' && mode !== '100755') { whole += `\n[${n} not read: not a plain file (mode ${mode}); say so as a gap]`; continue; }   // a symlink (120000) is never read
     let text;
     try { text = execFileSync('git', ['-C', HEAD_DIR, 'cat-file', 'blob', `${SHA}:${n}`], { encoding: 'utf8', maxBuffer: 8 << 20 }); }
-    catch { continue; }   // deleted at the head, or not a plain file
-    const mode = execFileSync('git', ['-C', HEAD_DIR, 'ls-tree', SHA, '--', n], { encoding: 'utf8' }).split(' ')[0];
-    if (mode !== '100644' && mode !== '100755') continue;   // a symlink (120000) is never read
+    catch (e) { whole += `\n[${n} not read: ${String(e.message).split('\n')[0]}; say so as a gap]`; continue; }
     if (whole.length + text.length > FILES_CAP) { whole += `\n[${n} left out at the size cap]`; continue; }
     whole += `\n=== ${n} (at ${SHA})\n${text}`;
   }
