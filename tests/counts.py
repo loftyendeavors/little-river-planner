@@ -26,7 +26,11 @@ each side added or took away): the run on the two together is what says whether 
 """
 import glob, json, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__))
-ORDER = ['node', 'build', 'app1', 'app2', 'app3', 'app4', 'app5', 'app6', 'app7', 'new', 'off', 'site1', 'site2', 'site3', 'site4', 'site5', 'site6', 'site7', 'site8', 'site9', 'site10', 'site11', 'site12', 'screens']
+ORDER = ['node', 'build', 'app1', 'app2', 'app3', 'app4', 'app5', 'app6', 'app7', 'new', 'off', 'site1', 'site2', 'site3', 'site4', 'site5', 'site6', 'site7', 'site8', 'site9', 'site10', 'site11', 'site12', 'screens', 'smoke1', 'smoke2']
+# A pull request runs the built site as a smoke set (smoke1, smoke2) in place of site1 … site12, which main runs (#264). A full
+# run has every part but one of the two sets; a check of the built site has one count at one width wherever it runs, so what one
+# set ran is written to the same check in the other
+SITE, SMOKE = ['site%d' % i for i in range(1, 13)], ['smoke1', 'smoke2']
 def lay(counts):
     if not isinstance(counts, dict): return json.dumps(counts)
     return '{\n\n' + ',\n\n'.join('  %s: %d' % (json.dumps(k, ensure_ascii=False), counts[k]) for k in sorted(counts)) + '\n\n }'
@@ -89,7 +93,7 @@ if sys.argv[1] == 'run':
     # each artifact comes in a folder of its own: ran-<part>/ran-<part>.json
     for f in glob.glob(os.path.join(folder, '*', 'ran-*.json')): os.replace(f, os.path.join(folder, os.path.basename(f)))
     missing = [p for p in ORDER if not os.path.exists(os.path.join(folder, 'ran-%s.json' % p))]
-    if missing: sys.exit('run %s did not keep every part (missing: %s): it was not a full run; give the number of one that was' % (run_id, ' '.join(missing)))
+    if missing and sorted(missing) not in (sorted(SITE), sorted(SMOKE)): sys.exit('run %s did not keep every part (missing: %s): it was not a full run; give the number of one that was' % (run_id, ' '.join(missing)))
     sys.argv[1:3] = [folder, *sys.argv[3:]]
 LEFT_FOR_MAIN = re.compile(r' @(1480|1707)\b')   # as in verdict.py
 for f in sorted(glob.glob(os.path.join(folder, 'ran-*.json'))):
@@ -102,6 +106,12 @@ for f in sorted(glob.glob(os.path.join(folder, 'ran-*.json'))):
 if not ran:
     sys.exit('no ran-<part>.json in %s' % folder)
 out = ordered({part: ran.get(part, have.get(part)) for part in {**have, **ran}})
+for one, other in ((SMOKE, SITE), (SITE, SMOKE)):   # what the set that ran says of a check, the set that did not says too
+    said = {k: v for p in one if isinstance(ran.get(p), dict) for k, v in ran[p].items()}
+    for p in other:
+        # and at its other widths: a check of the built site runs as many lines at every width today. One that comes to differ
+        # fails main's run by name, and is written from that run
+        if p not in ran and isinstance(out.get(p), dict): out[p] = {k: said.get(k, said.get(k.split(' @')[0], v)) for k, v in out[p].items()}
 text = text_of(out)
 if len(sys.argv) > 2 and sys.argv[2] == 'write':
     open(os.path.join(here, 'counts.json'), 'w', encoding='utf-8').write(text)

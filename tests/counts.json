@@ -107,7 +107,7 @@
 
   "the files the merge writes": 24,
 
-  "the job that takes main in": 29,
+  "the job that takes main in": 30,
 
   "the made-up farm": 7,
 
@@ -597,6 +597,36 @@
  "screens": {
 
   "screens": 28
+
+ },
+ "smoke1": {
+
+  "card-site": 110,
+
+  "carry": 9,
+
+  "join-site": 59,
+
+  "site": 3,
+
+  "sync-site": 93,
+
+  "tour": 2
+
+ },
+ "smoke2": {
+
+  "cleanup-site": 39,
+
+  "forecast-site": 67,
+
+  "look-site": 33,
+
+  "map-site": 372,
+
+  "season-site": 58,
+
+  "things-site": 96
 
  }
 }
