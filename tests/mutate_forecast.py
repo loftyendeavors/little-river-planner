@@ -79,6 +79,7 @@ PAGE = [
  ("by month leaves out December", FC, "for (let k = 0; k < 12; k++) months.push(", "for (let k = 0; k < 11; k++) months.push("),
  ("a step into the next week leaves the old week marked", HV, "return [thisWeek(m).key, d.getFullYear(), d.getMonth(),", "return ['', d.getFullYear(), d.getMonth(),"),
  ("a step into the next month, inside one week, leaves the old month marked", HV, "return [thisWeek(m).key, d.getFullYear(), d.getMonth(),", "return [thisWeek(m).key, d.getFullYear(), 0,"),
+ ("by the day, a step of one day leaves the old day marked", HV, "d.getMonth(), grain === 'day' ? todayIndex(m) : ''].join('|'); };", "d.getMonth(), ''].join('|'); };"),
  ("the table is drawn again at every step of the date", HV, "else if (dirty || drawnFor !== dayKey()) render(); });", "else render(); });"),
  ("coming back to the page draws the table again", HV, "if (App.state.view === 'harvest' && (dirty || drawnFor !== dayKey())) render(); });", "if (App.state.view === 'harvest') render(); });"),
  ("a date changed on another page is never drawn", HV, "App.on('view', () => { if (App.state.view === 'harvest' && (dirty || drawnFor !== dayKey())) render(); });\n    App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else", "App.on('view', () => { if (App.state.view === 'harvest' && dirty) render(); });\n    App.on('date', () => { if (App.state.view !== 'harvest') return; else"),
