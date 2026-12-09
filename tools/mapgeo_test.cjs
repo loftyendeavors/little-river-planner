@@ -237,6 +237,15 @@ check('the scale comes from two points and the real distance between them', near
     !G.outlineHoldsShape(U, sq(1, 9, 5, 6)) && G.outlineHoldsShape(U, sq(0.5, 2.5, 4, 9)) && G.outlineHoldsShape(U, turned) && !G.outlineHoldsShape(U, G.corners({ x: 5, y: 3, rot: 30, W: 2, L: 1 })));
   check('a notch whose dot lies inside a space, its sides through the space’s corners only, is not held',
     !G.outlineHoldsShape([[0, 0], [2, 0], [2, 2], [1, 1], [0, 2]], sq(0, 2, 0, 2)) && G.outlineHoldsShape([[0, 0], [2, 0], [2, 2], [0, 2]], sq(0, 2, 0, 2)));
+  // the reviewer's U of d50fe37: 1 ft pots, 72 places (base 30, arms 42), one centred grid of 10 × 8 whose corners all lie in the arms
+  const fitU = G.potsFitIn(U, 1, 1, 0), grid = G.corners({ x: 5, y: 5, rot: 0, W: 10, L: Math.ceil(fitU.count / fitU.columns) });
+  check('on the U the pots are 72 in 10 columns, and the centred 10 × 8 grid is not held though its four corners are inside',
+    fitU.count === 72 && fitU.columns === 10 && grid.every(c => G.inOutline(U, c)) && !G.outlineHoldsShape(U, grid), { fitU, grid });
+  // a 5,000 ft ground in 0.5 ft crates: 100 million places, not counted, said so, quickly; asked again, the same answer from the cache
+  const big = [[0, 0], [5000, 0], [5000, 5000], [0, 5000]], t0 = Date.now(), many = G.potsFitIn(big, 0.5, 0.5, 0), ms = Date.now() - t0;
+  check('a 5,000 ft ground of 0.5 ft crates is too many to count, answered in under 50 ms, and the same again', many.tooMany === true && many.count === 0 && ms < 50 && G.potsFitIn(big, 0.5, 0.5, 0).tooMany === true, { many, ms });
+  const again1 = G.potsFitIn(U, 1, 1, 0); again1.count = -1;
+  check('a count kept for the next repaint is not changed by what a caller does with it', G.potsFitIn(U, 1, 1, 0).count === 72);
   const rec = G.outlineAbout({ x: 100, y: 50, rot: 0 }, [[1, 1], [7.01, 1], [4, 8.33]], 2);
   check('an outline set about its middle keeps each dot to the hundredth, its w and l read from its dots, the middle moved on the map',
     JSON.stringify(rec.outline) === '[[-3.01,-3.67],[3,-3.67],[-0.01,3.66]]' && rec.w === 6.01 && rec.l === 7.33 && near(rec.x, 108.02) && near(rec.y, 59.34), rec);

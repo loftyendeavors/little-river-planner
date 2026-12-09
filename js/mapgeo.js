@@ -346,15 +346,24 @@
    * least u and v), keeping only the places that lie wholly inside the outline. All in feet. Returns { columns, rows, count },
    * columns and rows being the grid over the box.
    */
+  const FIT_CELLS = 200000, fitSeen = new Map();
   function potsFitIn(pts, potW, potL, gapFt = 0) {
+    // counted once per outline, size and gap: the panel asks on every repaint
+    const key = JSON.stringify([pts, potW, potL, gapFt]);
+    if (fitSeen.has(key)) return { ...fitSeen.get(key) };
+    if (fitSeen.size > 50) fitSeen.clear();
     const us = pts.map(p => p[0]), vs = pts.map(p => p[1]), u0 = Math.min(...us), v0 = Math.min(...vs);
     const grid = potsFit(Math.max(...us) - u0, Math.max(...vs) - v0, potW, potL, gapFt), gap = gapFt > 0 ? gapFt : 0;
+    // past this many places the count is not made: too many to count, said so, never guessed
+    if (!(grid.columns * grid.rows <= FIT_CELLS)) { const out = { columns: grid.columns, rows: grid.rows, count: 0, tooMany: true }; fitSeen.set(key, out); return { ...out }; }
     let count = 0;
     for (let i = 0; i < grid.columns; i++) for (let j = 0; j < grid.rows; j++) {
       const a = u0 + i * (potW + gap), b = v0 + j * (potL + gap);
       if (outlineHoldsBox(pts, a, a + potW, b, b + potL)) count++;
     }
-    return { columns: grid.columns, rows: grid.rows, count };
+    const out = { columns: grid.columns, rows: grid.rows, count };
+    fitSeen.set(key, out);
+    return { ...out };
   }
   /**
    * A ground from dots dropped on the map: points in map pixels, the turn of the ground's lines, k map pixels to a real foot.

@@ -119,15 +119,21 @@
     return { ...(o ? Geo.potsFitIn(o, cw, cl, gap) : Geo.potsFit(+g.w, +g.l, cw, cl, gap)), cw, cl, gap, traced: !!o };
   }
   /** Set a group to as many containers as its garden's ground holds, centred in the ground at its turn: one step, asked for, never by itself. */
-  function fillGround(garden, bed) {
-    const fit = potsOf(garden, bed), g = M.groundOf(garden), k = pxPerFt(bed);
-    if (!fit || !g || !(fit.count >= 1)) return;
-    if (fit.count > 5000) { App.refuse('Between 1 and 5,000 containers.'); refresh(); return; }
-    const rows = fit.traced ? Math.ceil(fit.count / fit.columns) : fit.rows;
+  /** The one grid, centred in the ground, a group set to the count its ground holds is drawn as; and whether a traced outline holds it wholly. */
+  function groundGrid(garden, bed, fit) {
+    const g = M.groundOf(garden), k = pxPerFt(bed), rows = fit.traced ? Math.ceil(fit.count / fit.columns) : fit.rows;
+    if (!g) return { shape: null, rows, fits: true };
     const shape = { x: g.x, y: g.y, rot: g.rot, W: (fit.columns * fit.cw + (fit.columns - 1) * fit.gap) * k, L: (rows * fit.cl + (rows - 1) * fit.gap) * k };
-    // a group is drawn as one grid, centred: where that grid reaches past a traced outline it is refused, not saved outside its ground
     const on = fit.traced && M.outlineOf(garden);
-    if (on && !Geo.corners(shape).every(c => Geo.inOutline(on, c))) { App.refuse(`Set out as one grid of ${num(fit.columns)} × ${num(rows)} centred in ${garden.name}, ${num(fit.count)} pots would reach past its outline: nothing was changed.`); refresh(); return; }
+    return { shape, rows, fits: !on || Geo.outlineHoldsShape(on, Geo.corners(shape)) };
+  }
+  function fillGround(garden, bed) {
+    const fit = potsOf(garden, bed), g = M.groundOf(garden);
+    if (!fit || !g || fit.tooMany || !(fit.count >= 1)) return;
+    if (fit.count > 5000) { App.refuse('Between 1 and 5,000 containers.'); refresh(); return; }
+    // a group is drawn as one grid, centred: where that grid reaches past a traced outline (across a U's gap too) it is refused, not saved outside its ground
+    const { shape, rows, fits } = groundGrid(garden, bed, fit);
+    if (!fits) { App.refuse(`Set out as one grid of ${num(fit.columns)} × ${num(rows)} centred in ${garden.name}, ${num(fit.count)} pots would reach past its outline: nothing was changed.`); refresh(); return; }
     const bad = clash(new Map([[bed.id, shape]]));
     if (bad) { App.refuse(`${clashText(bad)} set out that way: nothing was changed.`); refresh(); return; }
     if (!change(`Set ${describe([bed.id])} to ${num(fit.count)} to fill ${garden.name}`, new Map([[bed.id, { x: g.x, y: g.y, rot: g.rot, count: fit.count, potLayout: { ...(bed.potLayout || {}), columns: fit.columns } }]]))) refresh();
@@ -893,7 +899,7 @@
     if (x.round) { const [cx, cy] = P(x.x, x.y); return s('circle.' + cls, { cx, cy, r: x.W / 2 * M.zoom() }); }
     return s('polygon.' + cls, { points: Geo.corners(x).map(([px, py]) => P(px, py).join(',')).join(' ') });
   };
-  const word = (text, x, y, cls = 'le-word') => s('text.' + cls, { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, text);
+  const word = (text, x, y, cls = 'le-word', more = {}) => s('text.' + cls, { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', ...more }, text);
   function paint() {
     if (!layer) return;
     clear(layer); clear(ghosts);
@@ -938,7 +944,7 @@
         layer.append(s('polygon.le-outline', { points: sp.map(p => p.join(',')).join(' ') }));
         sp.forEach(([x, y], i) => {
           const [x2, y2] = sp[(i + 1) % sp.length], a = pts[i], b = pts[(i + 1) % pts.length];
-          layer.append(word(`${num(Math.hypot(b[0] - a[0], b[1] - a[1]) / k, 1)} ft`, (x + x2) / 2, (y + y2) / 2 - 12, 'le-word.small'));
+          layer.append(word(`${num(Math.hypot(b[0] - a[0], b[1] - a[1]) / k, 1)} ft`, (x + x2) / 2, (y + y2) / 2 - 12, 'le-word.small', { dataset: { hook: 'outline-side' } }));
           if (!busy) layer.append(s('circle.le-mid', { cx: (x + x2) / 2, cy: (y + y2) / 2, r: 4, 'data-le': 'm-' + i, dataset: { hook: 'outline-mid' } }, s('title', 'Click to add a dot here')));
         });
         sp.forEach(([x, y], i) => layer.append(s('circle.le-dot' + (S.dot && S.dot.gardenId === whole.id && S.dot.i === i ? '.on' : ''), { cx: x, cy: y, r: 5.5, 'data-le': 'o-' + i, dataset: { hook: 'outline-dot' } }, s('title', 'Drag to move it; click it, then Delete to remove it'))));
@@ -993,7 +999,7 @@
     if (tg && S.trace.pts.length) {
       const k = groundK(tg), pts = S.trace.hover ? [...S.trace.pts, S.trace.hover] : S.trace.pts, sp = pts.map(p => P(...p));
       layer.append(s('polyline.le-outline', { points: sp.map(p => p.join(',')).join(' ') }));
-      for (let i = 1; i < pts.length; i++) layer.append(word(`${num(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) / k, 1)} ft`, (sp[i][0] + sp[i - 1][0]) / 2, (sp[i][1] + sp[i - 1][1]) / 2 - 12, 'le-word.small'));
+      for (let i = 1; i < pts.length; i++) layer.append(word(`${num(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) / k, 1)} ft`, (sp[i][0] + sp[i - 1][0]) / 2, (sp[i][1] + sp[i - 1][1]) / 2 - 12, 'le-word.small', { dataset: { hook: 'outline-side' } }));
       S.trace.pts.forEach((p, i) => layer.append(s('circle.le-trace' + (i === 0 && S.trace.pts.length >= 3 ? '.first' : ''), { cx: sp[i][0], cy: sp[i][1], r: i === 0 ? 6.5 : 4.5, dataset: { hook: 'trace-dot' } })));
     }
     // a measured line
@@ -1179,8 +1185,10 @@
     if (set) { const b = act('leGroundClear', 'Draw round its spaces', 'Clears its ground: the size is read from its spaces again', () => setGround(garden, null, `Draw ${garden.name} round its spaces`)); b.dataset.hook = 'ground-clear'; acts.push(b); }
     const groups = beds.filter(b => kindOf(b) === 'containers'), fit = set && groups.length === 1 ? potsOf(garden, groups[0]) : null;
     if (fit) {
-      sec.append(h('p.note', { id: 'leGroundPots', dataset: { hook: 'ground-pots' } }, fit.count ? (fit.traced ? `This outline holds ${plural(fit.count, 'pot')} (a grid of ${num(fit.columns)} × ${num(fit.rows)}, the places wholly inside it)` : `This ground holds ${plural(fit.count, 'pot')} (${num(fit.columns)} across × ${num(fit.rows)} down)`) : 'This ground holds none of these containers'));
-      if (fit.count) {
+      sec.append(h('p.note', { id: 'leGroundPots', dataset: { hook: 'ground-pots' } }, fit.tooMany ? `Too many to count: a grid of ${num(fit.columns)} × ${num(fit.rows)} places over the ground. Use larger containers or a smaller ground.` : fit.count ? (fit.traced ? `This outline holds ${plural(fit.count, 'pot')} (a grid of ${num(fit.columns)} × ${num(fit.rows)}, the places wholly inside it)` : `This ground holds ${plural(fit.count, 'pot')} (${num(fit.columns)} across × ${num(fit.rows)} down)`) : 'This ground holds none of these containers'));
+      const grid = fit.count && !fit.tooMany ? groundGrid(garden, groups[0], fit) : null;
+      if (grid && !grid.fits) sec.append(h('p.note', { dataset: { hook: 'ground-fill-no' } }, `${num(fit.count)} would fit, but the group is laid as a rectangle: it would cross the outline`));
+      if (grid && grid.fits) {
         const held = eng().plantingsIn(groups[0].id).length, now = Math.max(1, Math.floor(+groups[0].count || 1));
         // what pressing it changes, said before it is pressed: the count now and then, and the plantings that follow the group
         const b = act('leGroundFill', `Set the group to ${num(fit.count)}`, `${num(now)} now, ${num(fit.count)} after, centred in the ground${held ? `. ${plural(held, 'planting')} follow${held === 1 ? 's' : ''} the group and keep${held === 1 ? 's' : ''} its containers where there is room` : ''}`, () => fillGround(garden, groups[0]));

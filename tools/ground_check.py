@@ -273,7 +273,7 @@ def outline_part(page, js, tag, drag):
     for (u, v) in L:
         pt = js("T.on(%s, 0, 0, %r, %r, %r)" % (json.dumps(box), u, v, k)); page.mouse.click(pt['x'], pt['y']); page.wait_for_timeout(60)
     said = js("T.text('trace-said')") or ''
-    shown = js("[...document.querySelectorAll('#mapEdit .le-word')].map(e => e.textContent)")
+    shown = js("[...document.querySelectorAll('#mapEdit [data-hook=\"outline-side\"]')].map(e => e.textContent)")
     check(tag + 'tracing: six dots dropped where clicked, each side’s length shown in feet as it is drawn', said.startswith('6 dots') and js("document.querySelectorAll('[data-hook=\"trace-dot\"]').length") == 6 and any(w.endswith(' ft') and 9.5 <= float(w[:-3]) <= 10.5 for w in shown), {'said': said, 'shown': shown})
     first = js("T.on(%s, 0, 0, %r, %r, %r)" % (json.dumps(box), L[0][0], L[0][1], k)); page.mouse.click(first['x'], first['y']); page.wait_for_timeout(250)
     g = js("T.ground('%s')" % P)
@@ -289,10 +289,14 @@ def outline_part(page, js, tag, drag):
     whole = math.floor(12.5 / (cw + 0.5) + 1e-9) * math.floor(30.5 / (cl + 0.5) + 1e-9)
     line = js("T.text('ground-pots')") or ''
     check(tag + 'the pots offered are the grid clipped to the outline, fewer than its box holds, and not set until asked',
-          0 < want < whole and ('This outline holds %d pots' % want) in line and ('Set the group to %d' % want) in (js("T.text('ground-fill')") or '') and js("T.bed('%s')" % GROUP)['count'] == 6, {'line': line, 'want': want, 'box': whole})
+          0 < want < whole and ('This outline holds %d pots' % want) in line and js("T.bed('%s')" % GROUP)['count'] == 6, {'line': line, 'want': want, 'box': whole})
+    # the L's one centred grid would reach into the cut corner: the count is said with why it cannot be set, and no button is offered
+    no = js("T.text('ground-fill-no')") or ''
+    check(tag + 'on the L the count is a line saying why it cannot be set (laid as a rectangle, it would cross the outline), with no button to press',
+          ('%d would fit, but the group is laid as a rectangle: it would cross the outline' % want) in no and not js("!!document.querySelector('[data-hook=\"ground-fill\"]')"), no)
     # a dot dragged: the far corner (6, 15) out 2 ft across
     before = js("JSON.stringify(T.ground('%s'))" % P)
-    dot = js("(() => { const e = document.querySelector('[data-hook=\"outline-dot\"][data-le=\"o-4\"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()")
+    dot = js("(() => { const e = document.querySelectorAll('#mapEdit [data-hook=\"outline-dot\"]')[4]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()")
     to = js("T.on(%s, 0, 0, 8, 15, %r)" % (json.dumps(box), k))
     if dot: drag(dot, to)
     g2 = js("T.ground('%s')" % P)
@@ -301,12 +305,12 @@ def outline_part(page, js, tag, drag):
     check(tag + 'one Undo puts the dot back where it was, to the hundredth', js("JSON.stringify(T.ground('%s'))" % P) == before)
     # a side made to cross another is refused, and nothing changes
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
-    dot = js("(() => { const e = document.querySelector('[data-hook=\"outline-dot\"][data-le=\"o-1\"]'); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()")
+    dot = js("(() => { const e = document.querySelectorAll('#mapEdit [data-hook=\"outline-dot\"]')[1]; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()")
     drag(dot, js("T.on(%s, 0, 0, 9, -1, %r)" % (json.dumps(box), k)))
     check(tag + 'a dot dragged so that its sides cross another is refused in words, and nothing is changed', js("JSON.stringify(T.ground('%s'))" % P) == before and 'crosses' in (js('T.toast()') or ''), js('T.toast()'))
     # the outline's own steps, each taken back: a size typed, a dot added, a dot removed, back to a rectangle (#213, review of 1b48dcc)
-    def dot_at(le):
-        return js("(() => { const e = document.querySelector('#mapEdit [data-le=\"%s\"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()" % le)
+    def dot_at(hook, i):   # the i-th side middle ('outline-mid') or dot ('outline-dot'), by its hook, in order
+        return js("(() => { const e = document.querySelectorAll('#mapEdit [data-hook=\"%s\"]')[%d]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()" % (hook, i))
     said = lambda: (js('T.toast()') or '') + ' ' + (js("(LRFApp.state.last || {}).text || ''") or '')
     L0 = json.loads(before)
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
@@ -322,7 +326,7 @@ def outline_part(page, js, tag, drag):
     check(tag + 'a length typed that would bring the cut corner over a space is refused in words, and nothing is changed',
           js("JSON.stringify(T.ground('%s'))" % P) == before and 'outside it' in said(), {'said': said(), 'g': js("T.ground('%s')" % P)})
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
-    m = dot_at('m-0')
+    m = dot_at('outline-mid', 0)
     if m: page.mouse.click(m['x'], m['y']); page.wait_for_timeout(200)
     g4 = js("T.ground('%s')" % P)
     mid = [(L0['outline'][0][0] + L0['outline'][1][0]) / 2, (L0['outline'][0][1] + L0['outline'][1][1]) / 2]
@@ -330,7 +334,7 @@ def outline_part(page, js, tag, drag):
           bool(m) and len(g4['outline']) == 7 and abs(g4['outline'][1][0] - mid[0]) < 0.03 and abs(g4['outline'][1][1] - mid[1]) < 0.03 and js('T.undoLabel()').startswith('Add a dot'), g4)
     js('LRFApp.undo()'); page.wait_for_timeout(200)
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
-    o = dot_at('o-2')
+    o = dot_at('outline-dot', 2)
     if o: page.mouse.click(o['x'], o['y']); page.wait_for_timeout(150)
     page.keyboard.press('Delete'); page.wait_for_timeout(200)
     g5 = js("T.ground('%s')" % P)
@@ -340,7 +344,7 @@ def outline_part(page, js, tag, drag):
     js("(() => { const g = LRFApp.state.plan.gardens.find(x => x.id === '%s'); LRFApp.commit('Check: a triangle', [{ kind: 'garden', before: g, after: { ...g, ground: { ...g.ground, w: 40, l: 40, outline: [[-20, -20], [20, -20], [0, 20]] } } }]); })()" % P)
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(200)
     tri = js("JSON.stringify(T.ground('%s'))" % P)
-    o = dot_at('o-0')
+    o = dot_at('outline-dot', 0)
     if o: page.mouse.click(o['x'], o['y']); page.wait_for_timeout(150)
     page.keyboard.press('Delete'); page.wait_for_timeout(200)
     check(tag + 'a dot removed from an outline of three is refused in words: it keeps at least three, nothing is changed',
@@ -352,11 +356,24 @@ def outline_part(page, js, tag, drag):
     check(tag + '“Back to a rectangle” drops the outline and keeps its box, to the hundredth, in one step',
           g6 is not None and 'outline' not in g6 and all(g6[x] == L0[x] for x in ('x', 'y', 'rot', 'w', 'l')) and js('T.undoLabel()').endswith('back to a rectangle'), g6)
     js('LRFApp.undo()'); page.wait_for_timeout(200)
-    # the pots offered on the L: one centred grid would reach into the cut corner, so the offer is refused in words, nothing set
-    js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(150)
-    page.click('[data-hook="ground-fill"]'); page.wait_for_timeout(200)
-    check(tag + 'the pots offered on the L, pressed, are refused in words as reaching past the outline; the group and the outline are as they were',
-          js("T.bed('%s')" % GROUP)['count'] == 6 and js("JSON.stringify(T.ground('%s'))" % P) == before and 'past its outline' in said(), said())
+    # a U, 10 × 10 ft with the notch at u 3–7, v 3–10, in 1 ft of the group's pots: the centred grid's corners lie in the arms but it
+    # spans the gap, so no button; a rectangle outline the grid fits offers the button (review of d50fe37)
+    def ground_as(label, pts):
+        js("(() => { const g = LRFApp.state.plan.gardens.find(x => x.id === '%s'); LRFApp.commit('Check: %s', [{ kind: 'garden', before: g, after: { ...g, ground: { ...g.ground, w: 10 * %r, l: 10 * %r, outline: %s } } }]); })()" % (P, label, cw, cl, json.dumps(pts)))
+        js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(200)
+    U = [[0, 0], [10, 0], [10, 10], [7, 10], [7, 3], [3, 3], [3, 10], [0, 10]]
+    ground_as('a U', [[(u - 5) * cw, (v - 5) * cl] for u, v in U])
+    wantU = js("LRFMapGeo.potsFitIn(T.ground('%s').outline, %r, %r, 0.5).count" % (P, cw, cl))
+    noU = js("T.text('ground-fill-no')") or ''
+    check(tag + 'on a U whose centred grid spans the gap, the count is said with why it cannot be set and no button is offered',
+          wantU > 0 and ('%d would fit, but' % wantU) in noU and not js("!!document.querySelector('[data-hook=\"ground-fill\"]')"), {'line': noU, 'want': wantU})
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    ground_as('a rectangle', [[-5 * cw, -5 * cl], [5 * cw, -5 * cl], [5 * cw, 5 * cl], [-5 * cw, 5 * cl]])
+    fill = js("T.text('ground-fill')") or ''
+    check(tag + 'on a traced rectangle the grid fits: the button is offered and no line says it cannot be set',
+          'Set the group to ' in fill and not js("!!document.querySelector('[data-hook=\"ground-fill-no\"]')"), fill)
+    js('LRFApp.undo()'); page.wait_for_timeout(200)
+    check(tag + 'after the U and the rectangle are undone the group and the outline are as they were', js("T.bed('%s')" % GROUP)['count'] == 6 and js("JSON.stringify(T.ground('%s'))" % P) == before)
     # a traced garden moved and turned keeps its outline, and one Undo of each puts the ground back exactly (second reading of 1b48dcc)
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(120)
     js('document.activeElement && document.activeElement.blur()'); page.keyboard.press('ArrowUp'); page.wait_for_timeout(900)
@@ -376,7 +393,7 @@ def outline_part(page, js, tag, drag):
     r0, n_ok = rel(L0), 0
     for t in range(10):
         js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(100)
-        o = dot_at('o-4')
+        o = dot_at('outline-dot', 4)
         bx = js("(() => { const g = LRFMap.groundOf(T.garden('%s')); return { x: g.x, y: g.y, rot: g.rot, W: g.W, L: g.L }; })()" % P)
         if o: drag(o, js("T.on(%s, 1, 1, %r, 0, %r)" % (json.dumps(bx), 1.3 if t % 2 == 0 else -1.3, k)))
         gd = js("T.ground('%s')" % P)

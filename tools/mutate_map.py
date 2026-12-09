@@ -158,6 +158,7 @@ GROUND = [
     ('“Draw round its spaces” keeps the ground', 'js/mapedit.js', "    } else delete next.ground;\n", "    }\n", 'Draw round its spaces'),
     ('a space may be set out past its ground', 'js/mapedit.js', "return { id, ground: g.id, out: true }; }", "{} }", 'past its garden'),
     ('another garden’s space may go onto a ground', 'js/mapedit.js', "        else if (Geo.overlaps(ground, shape, slack) && !(was && Geo.overlaps(ground, was, slack))) return { id, ground: g.id };\n", "", 'moved onto a ground'),
+    ('the pots refusal tests the grid’s corners only', 'js/mapedit.js', "fits: !on || Geo.outlineHoldsShape(on, Geo.corners(shape)) };", "fits: !on || Geo.corners(shape).every(c => Geo.inOutline(on, c)) };", 'spans the gap'),
     ('the offer does not say the count now', 'js/mapedit.js', "`${num(now)} now, ${num(fit.count)} after, centred in the ground", "`centred in the ground", 'count now and the count after'),
     # a ground traced dot by dot (#213)
     ('the plate ignores the outline', 'js/map.js', "const traced = ground && outlineOf(garden);", "const traced = null;", 'plate follows the outline'),
@@ -176,7 +177,6 @@ GROUND = [
     ('an outline may lose its third dot', 'js/mapedit.js', "if (pts.length <= 3) { toast(", "if (pts.length <= 2) { toast(", 'keeps at least three'),
     ('back to a rectangle keeps the outline', 'js/mapedit.js', "const { outline, ...rect } = garden.ground;", "const { nothing, ...rect } = garden.ground;", 'drops the outline and keeps its box'),
     ('back to a rectangle loses the box', 'js/mapedit.js', "after: { ...garden, ground: rect } }", "after: { ...garden, ground: { ...rect, w: rect.w + 1 } } }", 'drops the outline and keeps its box'),
-    ('the pots are set out past the outline', 'js/mapedit.js', "if (on && !Geo.corners(shape).every(c => Geo.inOutline(on, c))) { App.refuse(", "if (false) { App.refuse(", 'reaching past the outline'),
     ('a moved garden’s ground loses its outline', 'js/mapedit.js', "ground: { ...garden.ground, x: round2(shape.x), y: round2(shape.y), rot: round2(shape.rot) }", "ground: { w: garden.ground.w, l: garden.ground.l, x: round2(shape.x), y: round2(shape.y), rot: round2(shape.rot) }", 'keeps its outline'),
     ('a dragged dot moves another dot too', 'js/mapedit.js', "j === d.i ? at : q", "j === d.i ? at : [q[0] + (j ? 0 : 0.01), q[1]]", 'others unchanged'),
     ('a turned garden leaves its ground', 'js/mapedit.js', "Geo.turnAbout(list, cx, cy, angle - first.rot), true, true);", "Geo.turnAbout(list, cx, cy, angle - first.rot), true);", 'turned carries its ground'),
