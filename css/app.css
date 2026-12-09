@@ -458,6 +458,8 @@ body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
 .le-row .le-icon:nth-child(4) { margin-left: 8px; }
 .le-icon { width: 34px; height: 32px; border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); display: grid; place-items: center; padding: 0; }
 .le-icon:hover { border-color: var(--flag); background: var(--flag-soft); }
+.le-turnrow { display: grid; grid-template-columns: 34px 1fr 34px; gap: var(--space-8); align-items: center; }
+.le-turnrow .le-icon { font-size: var(--type-15); }
 .le-glyph line { stroke: var(--flag); stroke-width: 1.5px; }
 .le-glyph rect { fill: var(--ink-2); }
 .le-made { font: 600 var(--type-13) var(--mono); color: var(--ink); background: var(--paper); border-radius: var(--corner-8); padding: var(--space-8) var(--space-8); }

@@ -719,7 +719,7 @@
     const name = uniqueGarden(String(D.name || '').trim() || 'New garden'), type = Lib.gardenTypes[D.type] ? D.type : 'field';
     const garden = { id: App.uid(), name, type, active: true, order: nextOrder(), ...Lib.gardenTypes[type], notes: '' };
     const beds = made.beds.map((b, i) => b.kind === 'pots'
-      ? { id: App.uid(), bed: '1', gardenId: garden.id, type: 'CT', orient: orient(b.rot), note: '', active: true, ct: D.ct, count: b.count, w: 0, l: 0, potLayout: { columns: b.columns, gapFt: 0 }, px: spot(b.x, b.y, b.rot) }
+      ? { id: App.uid(), bed: '1', gardenId: garden.id, type: 'CT', orient: orient(b.rot), note: '', active: true, ct: D.ct, count: b.count, w: 0, l: 0, potLayout: { columns: b.columns, gapFt: 0, rows: 'ew' }, px: spot(b.x, b.y, b.rot) }
       : { id: App.uid(), bed: String(i + 1), gardenId: garden.id, type: 'IG', orient: orient(b.rot), w: b.w, l: b.l, note: '', active: true, px: spot(b.x, b.y, b.rot) });
     if (!App.commit(`New garden: ${name}`, [{ kind: 'garden', before: null, after: garden }, ...beds.map(after => ({ kind: 'bed', before: null, after }))])) return;
     S.tool = null; S.draft = null;
@@ -761,7 +761,7 @@
 
   // ── tidying what is picked ──
   const frameNow = () => { const first = M.shapeOf(S.picked[0]); return first ? Geo.upright(first.rot) : 0; };
-  function tidy(label, moves, together, carry = false) {
+  function tidy(label, moves, together, carry = false, extra = null) {
     const after = new Map();
     for (const [id, p] of moves) { const x = M.shapeOf(id); if (x) after.set(id, { ...x, ...p }); }
     const bad = clash(after, together === true);
@@ -769,7 +769,7 @@
     // a whole garden turned as one carries its ground
     const ids = [...after.keys()], c = carry ? carried(ids, new Map(shapes(ids).map(x => [x.id, x])), after) : null, cover = c && groundBad(c.shape, c.before, ids, false);
     if (cover) { toast(`${groundText(c.garden, cover)}: nothing was changed.`); return false; }
-    return change(label, new Map([...after].map(([id, x]) => [id, { x: x.x, y: x.y, rot: x.rot }])), c ? [c.op] : []);
+    return change(label, new Map([...after].map(([id, x]) => [id, { x: x.x, y: x.y, rot: x.rot, ...((extra && extra[id]) || {}) }])), c ? [c.op] : []);
   }
   const lineUp = where => tidy(`Line up ${describe(S.picked)}`, Geo.align(shapes(S.picked), where, frameNow()));
   function spaceOut(axis, pathFt) {
@@ -841,7 +841,13 @@
   /** Pots and crates: how many, of what kind, how many side by side, how far apart. */
   function setGroup(bed, patch) {
     const layout = { ...(bed.potLayout || {}) }, next = {};
-    if (patch.count !== undefined) { if (!(patch.count >= 1 && patch.count <= 5000)) { toast('Between 1 and 5,000 containers.'); refresh(); return; } next.count = Math.round(patch.count); }
+    if (patch.count !== undefined) {
+      if (!(patch.count >= 1 && patch.count <= 5000)) { toast('Between 1 and 5,000 containers.'); refresh(); return; }
+      // the same guard rail as Lay out under nets: never fewer containers than the plantings stand in at their busiest (owner's word, Dec 9)
+      const need = peakNeed(bed);
+      if (Math.round(patch.count) < need) { App.refuse(`Its plantings stand in ${plural(need, 'container')} at their busiest: nothing was changed.`); refresh(); return; }
+      next.count = Math.round(patch.count);
+    }
     if (patch.ct !== undefined) next.ct = patch.ct;
     if (patch.columns !== undefined) { if (!(patch.columns >= 1)) { refresh(); return; } layout.columns = Math.round(patch.columns); next.potLayout = layout; }
     if (patch.gapFt !== undefined) { if (!(patch.gapFt >= 0 && patch.gapFt <= 100)) { refresh(); return; } layout.gapFt = +patch.gapFt; next.potLayout = layout; }
@@ -1137,7 +1143,13 @@
         field('How many', number('leCount', one.count, n => setGroup(one, { count: n }), { min: 1, max: 5000, step: 1, dataset: { hook: 'group-count' } })));
       form.append(netPanel(one, cells, layout));
     }
-    if (x && !x.round) form.append(field('Turned (°)', number('leTurn', round2(Geo.turn(x.rot)), n => turnTo(n), { min: 0, max: 360, step: 1 }), beds.length > 1 ? 'The whole group turns about its middle.' : `Clockwise from the top of the ${ph()}.`));
+    if (x && !x.round) {
+      // turned a step at a press: a quarter turn for containers, 15° for beds; the box stays for an exact angle (owner's word, Dec 9)
+      const step = beds.every(b => kindOf(b) === 'containers') ? 90 : 15;
+      const spin = (dir, title, glyphText) => h('button.le-icon', { type: 'button', title, 'aria-label': title, dataset: { hook: dir < 0 ? 'turn-left' : 'turn-right' }, onclick: () => turnTo(x.rot + dir * step) }, glyphText);
+      form.append(field('Turned (°)', h('div.le-turnrow', spin(-1, `Turn ${step}° to the left`, '⟲'), number('leTurn', round2(Geo.turn(x.rot)), n => turnTo(n), { min: 0, max: 360, step: 1 }), spin(1, `Turn ${step}° to the right`, '⟳')),
+        beds.length > 1 ? 'The whole group turns about its middle.' : `Clockwise from the top of the ${ph()}.`));
+    }
     if (garden && beds.length > 1) form.append(field(`Fit to the ${ph()} (%)`, number('leDrawn', round2(scaleOf(garden) * 100), n => drawAt(garden, n), { min: 50, max: 200, step: 0.5 }), `How large the garden is drawn, as a percent of its true size, to match it to the ${ph()}. The beds’ real sizes do not change.`));
     const F = root.LRFForecast;
     if (F && F.useOfBed && App.setUse) {
@@ -1191,8 +1203,12 @@
     const [cw] = eng().ctDims(eng().ctOf(one)), gap = +layout.gapFt || 0, net = +layout.netIn > 0 ? +layout.netIn : 36, aisle = Geo.aisleOf(layout);
     const most = Geo.acrossUnder(net / 12, cw, gap), across = Number.isInteger(layout.across) && layout.across > 0 ? layout.across : 0;
     const wide = across ? across * cw + (across - 1) * gap : 0, over = across && wide * 12 > net + 1e-6;
+    const dir = rowsOf(one), flip = to => { if (to !== dir) setRows(one, to, most, aisle); };
     const sec = h('section.insp-section.form', { id: 'leNet', dataset: { hook: 'net-rows' } }, h('h3', 'Rows under netting'),
-      h('p.help', `Rows run down the group’s length. A ${num(net)}" net covers ${most ? `${plural(most, 'crate')} across` : 'no crate of this kind'} (${num(cw * 12, 1)}" wide).`),
+      h('div.field', h('span', 'Rows run'), h('div.seg', { role: 'group', dataset: { hook: 'rows-run' } },
+        h('button', { type: 'button', class: dir === 'ew' ? 'on' : '', 'aria-pressed': String(dir === 'ew'), dataset: { rows: 'ew' }, onclick: () => flip('ew') }, 'East–west'),
+        h('button', { type: 'button', class: dir === 'ns' ? 'on' : '', 'aria-pressed': String(dir === 'ns'), dataset: { rows: 'ns' }, onclick: () => flip('ns') }, 'North–south'))),
+      h('p.help', `A ${num(net)}" net covers ${most ? `${plural(most, 'crate')} across` : 'no crate of this kind'} (${num(cw * 12, 1)}" wide).`),
       h('div.field-pair',
         field('Crates across each row', number('leAcross', across || null, n => setGroup(one, { across: n > 0 ? n : 0 }), { min: 0, max: 50, step: 1, placeholder: 'no rows' }), 'Blank for one plain grid.'),
         field('Net width (in)', number('leNetIn', net, n => setGroup(one, { netIn: n }), { min: 6, max: 600, step: 1 }))),
@@ -1213,21 +1229,41 @@
     return sec;
   }
   /** Set a group into rows of `across`, `aisle` apart, as many as its garden's ground holds (or its count, laid out that way). */
-  function layUnderNets(bed, across, aisle) {
-    const layout = { ...(bed.potLayout || {}), across, aisleFt: aisle }, garden = gardenOf(bed), g = M.groundOf(garden);
+  function layUnderNets(bed, across, aisle, dirIn) {
+    const dir = dirIn || rowsOf(bed), layout = { ...(bed.potLayout || {}), across, aisleFt: aisle, rows: dir }, garden = gardenOf(bed), g = M.groundOf(garden);
     if (g && !(garden.ground && garden.ground.outline)) {
-      const [cw, cl] = eng().ctDims(eng().ctOf(bed)), fit = Geo.netRowsFit(+garden.ground.w, +garden.ground.l, cw, cl, +layout.gapFt || 0, across, aisle);
+      const [cw, cl] = eng().ctDims(eng().ctOf(bed)), ew = dir === 'ew', gw = +garden.ground.w, gl = +garden.ground.l;
+      const fit = Geo.netRowsFit(ew ? gl : gw, ew ? gw : gl, cw, cl, +layout.gapFt || 0, across, aisle), rot = Geo.turn(g.rot + (ew ? 90 : 0));
       if (!(fit.count >= 1)) { App.refuse(`${garden.name}’s ground holds no row of ${num(across)}.`); refresh(); return; }
       const need = peakNeed(bed);
       if (fit.count < need) { App.refuse(`Under nets ${garden.name}’s ground holds ${plural(fit.count, 'crate')}; its plantings stand in ${num(need)} at their busiest: nothing was changed.`); refresh(); return; }
       const grid = Geo.crateGrid({ count: fit.count, columns: fit.columns, across, cw, cl, gap: +layout.gapFt || 0, aisle }), k = pxPerFt(bed);
-      const bad = clash(new Map([[bed.id, { x: g.x, y: g.y, rot: g.rot, W: grid.W * k, L: grid.L * k }]]));
+      const bad = clash(new Map([[bed.id, { x: g.x, y: g.y, rot, W: grid.W * k, L: grid.L * k }]]));
       if (bad) { App.refuse(`${clashText(bad)} set out that way: nothing was changed.`); refresh(); return; }
-      if (!change(`Lay ${describe([bed.id])} out under nets`, new Map([[bed.id, { x: g.x, y: g.y, rot: g.rot, count: fit.count, potLayout: { ...layout, columns: fit.columns } }]]))) refresh();
+      if (!change(`Lay ${describe([bed.id])} out under nets, rows ${ew ? 'east–west' : 'north–south'}`, new Map([[bed.id, { x: g.x, y: g.y, rot, count: fit.count, potLayout: { ...layout, columns: fit.columns } }]]))) refresh();
       return;
     }
     const count = Math.max(1, Math.floor(+bed.count || 1)), cols = Math.ceil(Math.max(1, (layout.columns || Math.ceil(Math.sqrt(count)))) / across) * across;
     setGroup(bed, { across, aisleFt: aisle, columns: Math.min(count, cols) });
+  }
+  /**
+   * Which way a group's rows run on the map: as last chosen, else as it stands. Rows run down the group's length, so a group
+   * square to its ground (or, without one, to the top of the map) runs north–south, and a quarter turn from that east–west.
+   */
+  function rowsOf(bed) {
+    const set = (bed.potLayout || {}).rows;
+    if (set === 'ew' || set === 'ns') return set;
+    const x = M.shapeOf(bed.id), g = M.groundOf(gardenOf(bed)), rel = x ? Geo.turn(x.rot - (g ? g.rot : 0)) % 180 : 0;
+    return rel > 45 && rel < 135 ? 'ew' : 'ns';
+  }
+  /** Turn a whole group's rows the other way: over its own rectangle ground it is laid out again; otherwise it turns a quarter about its middle. */
+  function setRows(bed, dir, most, aisle) {
+    const garden = gardenOf(bed), ground = M.groundOf(garden), layout = bed.potLayout || {};
+    if (ground && !(garden.ground && garden.ground.outline) && Number.isInteger(layout.across) && layout.across > 0 && most) { layUnderNets(bed, layout.across, aisle, dir); return; }
+    const x = M.shapeOf(bed.id);
+    if (!x) return;
+    const base = ground ? ground.rot : 0, to = base + (dir === 'ew' ? 90 : 0), list = shapes([bed.id]), [cx, cy] = middle(list, Geo.upright(x.rot));
+    if (!tidy(`Rows of ${describe([bed.id])} ${dir === 'ew' ? 'east–west' : 'north–south'}`, Geo.turnAbout(list, cx, cy, to - x.rot), true, false, { [bed.id]: { potLayout: { ...layout, rows: dir } } })) refresh();
   }
   /** The most crates a group's plantings stand in at any one time (a stand kept over several plantings counted once). */
   function peakNeed(bed) {
@@ -1246,8 +1282,8 @@
   function netFit(bed, across, aisle) {
     const garden = gardenOf(bed);
     if (!M.groundOf(garden) || (garden.ground && garden.ground.outline)) return null;
-    const [cw, cl] = eng().ctDims(eng().ctOf(bed));
-    return Geo.netRowsFit(+garden.ground.w, +garden.ground.l, cw, cl, +((bed.potLayout || {}).gapFt) || 0, across, aisle);
+    const [cw, cl] = eng().ctDims(eng().ctOf(bed)), ew = rowsOf(bed) === 'ew', gw = +garden.ground.w, gl = +garden.ground.l;
+    return Geo.netRowsFit(ew ? gl : gw, ew ? gw : gl, cw, cl, +((bed.potLayout || {}).gapFt) || 0, across, aisle);
   }
   /** The crops of a group that, at their busiest, have fewer crates than they need. */
   function shortOf(bed) {
