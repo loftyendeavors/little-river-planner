@@ -54,11 +54,11 @@
   const todayIndex = m => Math.max(0, Math.min(m.days - 1, m.index(App.state.date)));
   /** The week the planning date is in, as a column. */
   const thisWeek = m => { const i = todayIndex(m); return F.periods(m, 'week', i, i).find(c => c.i0 <= i && c.i1 >= i) || F.periods(m, 'week', i, i)[0]; };
-  /** What of the planning date the table shows: the week it is in, its month (the column marked by the month), and the day itself
-   *  where the day shows (by the day, and outside the season, where the date is an end of the columns). Two dates with one key
-   *  draw the same table. */
+  /** What of the planning date the table shows: the week it is in (the week named, the column marked, and outside the season the
+   *  columns' end, which is that whole week), its month (the column marked by the month), and by the day the day itself. Two dates
+   *  with one key draw the same table. */
   let drawnFor = '';
-  const dayKey = () => { if (!App.state.ready) return ''; const m = shownModel(), i = todayIndex(m), s = F.season(m), d = App.state.date; return [thisWeek(m).key, d.getFullYear(), d.getMonth(), grain === 'day' || !s || i < s.i0 || i > s.i1 ? i : ''].join('|'); };
+  const dayKey = () => { if (!App.state.ready) return ''; const m = shownModel(), d = App.state.date; return [thisWeek(m).key, d.getFullYear(), d.getMonth(), grain === 'day' ? todayIndex(m) : ''].join('|'); };
   const colTitle = c => grain === 'month' ? `${UI.MONTHS[c.start.getMonth()]}` : c.i0 === c.i1 ? UI.dayLong(c.start).replace(/, \d{4}$/, '') : `week of ${day(c.start)}`;
   /** An amount in a cell. A thing counted (heads, stems, trays) is a whole number by the week and the month, rounded down as the list
    *  to send rounds it; under one, and by the day, it keeps its decimal, so that a small picking is not an empty cell. */

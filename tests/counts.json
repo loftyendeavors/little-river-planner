@@ -287,7 +287,7 @@
 
   "find": 68,
 
-  "forecast": 61,
+  "forecast": 66,
 
   "hand": 23,
 
@@ -541,9 +541,9 @@
 
   "cleanup-site @3440": 39,
 
-  "forecast-site @1707": 61,
+  "forecast-site @1707": 66,
 
-  "forecast-site @3440": 61,
+  "forecast-site @3440": 66,
 
   "harvest-site @1707": 44,
 
@@ -552,7 +552,7 @@
  },
  "site11": {
 
-  "forecast-site": 61,
+  "forecast-site": 66,
 
   "harvest-site": 44,
 
