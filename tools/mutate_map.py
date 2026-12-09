@@ -64,6 +64,13 @@ NODE = [
     ('a place chosen by hand is taken even when held', 'if (want > 0 && Number.isInteger(item.pin) && freeRun(item.pin)) at = item.pin;', 'if (want > 0 && Number.isInteger(item.pin) && item.pin + want <= size) at = item.pin;', 'already stands there'),
     ('crops are seated by name', "const order = [...items].sort((a, b) => a.from - b.from || String(a.id).localeCompare(String(b.id)))", "const order = [...items].sort((a, b) => String(a.id).localeCompare(String(b.id)))", 'not by its name'),
     ('a crop with no run long enough gets nothing', "else for (let i = 0; i < size && mine.length < want; i++) if (!taken[i]) mine.push(i);", "", 'free containers there are'),
+    # a ground traced dot by dot (#213)
+    ('an outline’s area is doubled', 'return Math.abs(a) / 2;', 'return Math.abs(a);', '300 sq ft'),
+    ('the closing side is not read', 'const q = pts[(i + 1) % pts.length];', 'const q = pts[Math.min(i + 1, pts.length - 1)];', 'closing side last'),
+    ('sides that cross are taken', 'if (segsMeet(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return', 'if (false) return', 'sides cross'),
+    ('a pot partly outside the outline counts', 'if (!c.every(p => inOutline(pts, p))) return false;', 'if (!c.some(p => inOutline(pts, p))) return false;', '132 pots'),
+    ('the pot grid starts a gap in', 'const a = u0 + i * (potW + gap), b = v0 + j * (potL + gap);', 'const a = u0 + gap + i * (potW + gap), b = v0 + gap + j * (potL + gap);', 'first corner'),
+    ('the outline is kept about its first dot', 'const cu = (Math.min(...us) + Math.max(...us)) / 2,', 'const cu = us[0],', 'about its middle'),
     ('the photo’s scale is upside down', 'return px > 0 && feet > 0 ? feet / px : null;', 'return px > 0 && feet > 0 ? px / feet : null;', 'two points'),
     # a garden's own ground (#180)
     ('pots are counted with a gap past the last one', 'Math.floor((room + gap) / (pot + gap) + 1e-9)', 'Math.floor(room / (pot + gap) + 1e-9)', 'past the last pot'),
@@ -131,7 +138,7 @@ GROUND = [
     ('a dragged side saves the box it started from', 'js/mapedit.js', "setGround(d.garden, d.shape, `Set ${d.garden.name}’s ground to", "setGround(d.garden, d.box, `Set ${d.garden.name}’s ground to", 'side dragged out sets'),
     ('a dragged side moves in tenths', 'js/mapedit.js', "const d = S.drag, step = e.altKey ? 0.1 : 0.5;", "const d = S.drag, step = 0.1;", 'side dragged out sets'),
     ('the card by the pointer leaves out the area', 'js/mapedit.js', "h('small', `${num(d.shape.w * d.shape.l)} sq ft · ", "h('small', `", 'W × L ft and the area'),
-    ('the plate ignores the ground', 'js/map.js', "if (ground) plates.append(", "if (false) plates.append(", 'plate is drawn to its ground'),
+    ('the plate ignores the ground', 'js/map.js', "} else if (ground) {\n        plates.append(", "} else if (false) {\n        plates.append(", 'plate is drawn to its ground'),
     ('the ground is saved in map pixels', 'js/mapedit.js', "w: round2(shape.W / k), l: round2(shape.L / k) });", "w: round2(shape.W), l: round2(shape.L) });", 'side dragged out sets'),
     ('setting the ground sets the beds’ width too', 'js/mapedit.js', "if (JSON.stringify(next) === JSON.stringify(garden) || !change(label, new Map(), [", "if (JSON.stringify(next) === JSON.stringify(garden) || !change(label, new Map(inGarden(garden.id).map(b => [b.id, { w: (+b.w || 0) + 1 }])), [", 'changes no bed'),
     ('a typed size keeps the near side, not the middle', 'js/mapedit.js', "const box = groundBox(garden), shape = { ...box, [field === 'w' ? 'W' : 'L']: value * groundK(garden) };", "const box = groundBox(garden), shape = Geo.stretch(box, field === 'w' ? 'u1' : 'v1', value * groundK(garden) - (field === 'w' ? box.W : box.L));", 'about its middle'),
@@ -148,6 +155,16 @@ GROUND = [
     ('a space may be set out past its ground', 'js/mapedit.js', "return { id, ground: g.id, out: true }; }", "{} }", 'past its garden'),
     ('another garden’s space may go onto a ground', 'js/mapedit.js', "        else if (Geo.overlaps(ground, shape, slack) && !(was && Geo.overlaps(ground, was, slack))) return { id, ground: g.id };\n", "", 'moved onto a ground'),
     ('the offer does not say the count now', 'js/mapedit.js', "`${num(now)} now, ${num(fit.count)} after, centred in the ground", "`centred in the ground", 'count now and the count after'),
+    # a ground traced dot by dot (#213)
+    ('the plate ignores the outline', 'js/map.js', "const traced = ground && outlineOf(garden);", "const traced = null;", 'plate follows the outline'),
+    ('the first dot does not close the outline', 'js/mapedit.js', "pts.length >= 3 && Math.hypot(a[0] - b[0], a[1] - b[1]) <= 9", "pts.length >= 30 && Math.hypot(a[0] - b[0], a[1] - b[1]) <= 9", 'closes it'),
+    ('no side’s length is shown while tracing', 'js/mapedit.js', "for (let i = 1; i < pts.length; i++) layer.append(word(", "for (let i = 1; i < 0; i++) layer.append(word(", 'length shown in feet'),
+    ('an outline whose sides cross is taken', 'js/mapedit.js', "if (fault) { toast(`${fault}: nothing was changed.`); refresh(); return false; }", "", 'refused in words'),
+    ('the pots are not clipped to the outline', 'js/mapedit.js', "(o ? Geo.potsFitIn(o, cw, cl, gap) :", "(false ? Geo.potsFitIn(o, cw, cl, gap) :", 'clipped to the outline'),
+    ('the panel reads the box’s area', 'js/mapedit.js', "num(o ? Geo.outlineArea(o) : w * l)", "num(w * l)", 'area in sq ft'),
+    ('a dragged dot saves the dots it started from', 'js/mapedit.js', "setOutline(g, d.pts, `Move a dot", "setOutline(g, M.outlineOf(g), `Move a dot", 'dot dragged moves'),
+    ('the outline is saved in map pixels', 'js/mapedit.js', "const next = { ...garden, ground: rec };", "const next = { ...garden, ground: { ...rec, outline: on.map(p => p.map(round2)) } };", 'area in sq ft'),
+    ('a rectangle ground gains an empty outline', 'js/mapedit.js', "if (Array.isArray(o) && +garden.ground.w > 0", "next.ground.outline = o || null; if (false && +garden.ground.w > 0", 'byte for byte'),
     ('a turned garden leaves its ground', 'js/mapedit.js', "Geo.turnAbout(list, cx, cy, angle - first.rot), true, true);", "Geo.turnAbout(list, cx, cy, angle - first.rot), true);", 'turned carries its ground'),
 ]
 

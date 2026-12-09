@@ -1,0 +1,23 @@
+{
+ "build": "A garden's ground traced dot by dot over the photo (#213, stage 2 of #180): in Edit layout a whole garden picked offers “Trace its outline…”; each click drops a dot where it lands (nothing snaps), each side's length shows in feet from the map's scale, and a click on the first dot closes it. The outline is kept in feet as ground.outline, its box being the ground's rectangle, so every reader of the rectangle is unchanged. The plate is drawn to the outline; the panel reads its area and side lengths; the pots offered are the grid clipped to the outline (places wholly inside it). After closing: drag a dot, click a side's middle to add one, Delete removes a picked one, one Undo each. A side that crosses another is refused in words. Gardens with no outline save and draw as before.",
+ "words": [],
+ "code": [
+  "map.js",
+  "mapedit.js",
+  "mapgeo.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css"
+ ],
+ "screens": [],
+ "changes": {
+  "did": "A garden of any shape can be traced dot by dot over the photo in Edit layout; the planner reads its area and says how many pots fit inside it.",
+  "steps": [
+   "Edit layout, pick a whole garden, press “Trace its outline…” and click round its corners on the photo; click the first dot to close. Each side shows its length in feet as you go.",
+   "The garden's panel now reads the outline's area and side lengths, and for a garden of pots, how many fit inside the outline, with a button to set the count.",
+   "Drag a dot to move it, click a side's middle to add one, or click a dot and press Delete; each is one Undo."
+  ]
+ }
+}
