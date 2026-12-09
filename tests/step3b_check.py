@@ -2,7 +2,7 @@
 days, turnover and old copies kept on plantings, and the seed order sheet.
 
 usage: python3 -I step3b_check.py <app-dir-or-built-site-dir> <shots-dir> [backup.zip]
-       DARK=1 for a dark page; WIDTH=1480 for the wider window (default 1280); LIVE=1 prints as it goes; STOP_AT_FAIL=1.
+       WIDTH=1480 for the wider window (default 1280); LIVE=1 prints as it goes; STOP_AT_FAIL=1.
        The app folder opens the plan it ships with. A built site ships none: give it a backup to load.
 
 Everything expected is worked out in the page from the plan that is open, so the check holds for whatever plan ships.
@@ -25,7 +25,7 @@ from playwright.sync_api import sync_playwright
 
 target, shots = sys.argv[1], sys.argv[2]
 BACKUP = sys.argv[3] if len(sys.argv) > 3 else None
-DARK, WIDTH = os.environ.get('DARK') == '1', int(os.environ.get('WIDTH', '1280'))
+WIDTH = int(os.environ.get('WIDTH', '1280'))
 os.makedirs(shots, exist_ok=True)
 results, failed = [], []
 
@@ -77,7 +77,7 @@ CLIPPED = """(() => { const bad = [];
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    ctx = browser.new_context(viewport={'width': WIDTH, 'height': 860}, color_scheme='dark' if DARK else 'light', service_workers='block')
+    ctx = browser.new_context(viewport={'width': WIDTH, 'height': 860}, color_scheme='light', service_workers='block')
     ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
     page = ctx.new_page()
     if BACKUP:
@@ -146,7 +146,7 @@ with sync_playwright() as pw:
         ev("LRFApp.undo()"); settle()
 
     def shot(name):
-        page.screenshot(path=os.path.join(shots, '%s-%d-%s.png' % (name, WIDTH, 'dark' if DARK else 'light')))
+        page.screenshot(path=os.path.join(shots, '%s-%d.png' % (name, WIDTH)))
 
     page.goto(url); ready()
     key0, figs0, worth0, steps0 = ev("LRFApp.contentKey()"), ev(FIGS), ev(WORTH), ev("LRFApp.state.undo.length")

@@ -1,5 +1,5 @@
 #!/bin/sh
-# One or more browser checks by name:   sh tests/b.sh <name> …      WIDTH=1480 or DARK=1 in front; the map's take WIDTHS=1280,1480
+# One or more browser checks by name:   sh tests/b.sh <name> …      WIDTH=1480 in front; the map's take WIDTHS=1280,1480
 # A name ending in -site runs the check on the built site (the repository), which has no plan of its own and loads the farm's
 # backup; -off runs it on the single offline file. Run "offline" before any -off name: it builds that file.
 . "$(dirname "$0")/env.sh"
@@ -10,10 +10,10 @@ try:
 except Exception as e: print(sys.argv[1], 'NO RESULT', t[-400:])" "$1"; }
 for n in "$@"; do
   s=$(date +%s)
-  # LEAN=1 (a pull request's run): the in-between widths and the dark-preference runs wait for the full run on main.
+  # LEAN=1 (a pull request's run): the in-between widths wait for the full run on main.
   # 1280 and 3440 (the owner's ultrawide) still run. tests/verdict.py lets the skipped ones be absent under LEAN=1.
-  if [ "${LEAN:-}" = 1 ] && { [ "${WIDTH:-}" = 1480 ] || [ "${WIDTH:-}" = 1707 ] || [ "${DARK:-0}" = 1 ]; }; then
-    echo "   ($n: left for main; WIDTH=${WIDTH:-1280} DARK=${DARK:-0})"; continue
+  if [ "${LEAN:-}" = 1 ] && { [ "${WIDTH:-}" = 1480 ] || [ "${WIDTH:-}" = 1707 ]; }; then
+    echo "   ($n: left for main; WIDTH=${WIDTH:-1280})"; continue
   fi
   case $n in
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
@@ -155,10 +155,10 @@ except Exception: print('site NO RESULT', t[-300:])" ;;
     r1-site) python3 -I $T/r1_check.py $SITE $S/r1-site $ZIP 2>&1 | tally where-things-live-built-site ;;
     map-site) WIDTHS=${WIDTHS:-1280,1480,1707,3440} python3 -I $REPO/tools/map_check.py $SITE $S/map-site $ZIP 2>&1 | tally map-built-site ;;
     map-views-site) WIDTHS=${WIDTHS:-1480} python3 -I $REPO/tools/map_views_check.py $SITE $S/map-views-site $ZIP 2>&1 | tally map-and-every-other-view-built-site ;;
-    sync-site) DARK=1 python3 -I $T/sync_check.py $SITE $S/sync-site $REPO $ZIP $PHOTO 2>&1 | tally sync-and-snapshots-built-site ;;
+    sync-site) python3 -I $T/sync_check.py $SITE $S/sync-site $REPO $ZIP $PHOTO 2>&1 | tally sync-and-snapshots-built-site ;;
     screens) python3 -I $T/screens_check.py $SITE $W/old $ZIP $S/screens $REPO 2>&1 | tally screens ;;
     tour) python3 -I $T/tour19.py $SITE $ZIP $S/tour $T/step2a_check.py 2>&1 | tail -1 | cut -c1-300 ;;
     *) echo "unknown $n" ;;
   esac
-  echo "   ($n: $(( $(date +%s) - s )) s; WIDTH=${WIDTH:-1280} DARK=${DARK:-0})"
+  echo "   ($n: $(( $(date +%s) - s )) s; WIDTH=${WIDTH:-1280})"
 done

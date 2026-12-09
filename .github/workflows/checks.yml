@@ -154,7 +154,7 @@ jobs:
       - name: Run
         env:
           LRF_SHOTS: ${{ runner.temp }}/shots     # the pictures the checks take: a place that can be kept with the run
-          LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only, no dark runs (AGENTS.md section 9)
+          LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only (AGENTS.md section 9)
         run: sh tests/run.sh ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/part.log"   # kept outside the repository: the site serves every file at its root
       - name: Verdict
         env:

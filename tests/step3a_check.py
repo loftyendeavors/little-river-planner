@@ -1,7 +1,7 @@
 """Step 3a (preview 0.22) in a real browser: where a crop's days start, and the review of figures kept on plantings.
 
 usage: python3 -I step3a_check.py <app-dir-or-built-site-dir> <shots-dir> [backup.zip]
-       DARK=1 for a dark page; WIDTH=1480 for the wider window (default 1280).
+       WIDTH=1480 for the wider window (default 1280).
        The app folder opens the plan it ships with. A built site ships none: give it a backup to load.
 
 Everything expected is worked out in the page from the plan that is open, so the check holds for whatever plan ships.
@@ -22,7 +22,7 @@ SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStora
 
 target, shots = sys.argv[1], sys.argv[2]
 BACKUP = sys.argv[3] if len(sys.argv) > 3 else None
-DARK, WIDTH = os.environ.get('DARK') == '1', int(os.environ.get('WIDTH', '1280'))
+WIDTH = int(os.environ.get('WIDTH', '1280'))
 os.makedirs(shots, exist_ok=True)
 results, failed = [], []
 
@@ -71,7 +71,7 @@ CLIPPED = """(() => { const bad = [];
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    ctx = browser.new_context(viewport={'width': WIDTH, 'height': 860}, color_scheme='dark' if DARK else 'light', service_workers='block')
+    ctx = browser.new_context(viewport={'width': WIDTH, 'height': 860}, color_scheme='light', service_workers='block')
     ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     if BACKUP:
@@ -123,7 +123,7 @@ with sync_playwright() as pw:
         settle()
 
     def shot(name):
-        page.screenshot(path=os.path.join(shots, '%s-%d-%s.png' % (name, WIDTH, 'dark' if DARK else 'light')))
+        page.screenshot(path=os.path.join(shots, '%s-%d.png' % (name, WIDTH)))
 
     page.goto(url)
     ready()

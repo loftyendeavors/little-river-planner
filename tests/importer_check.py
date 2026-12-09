@@ -42,7 +42,7 @@ SHOW = """const d = dlg(); if (!d) return null; const f = $('sdFallback'), e = $
     text: [...d.querySelectorAll('h2, h3, p, small, label > span, summary, li, button')].filter(seen).map(x => x.textContent).join(' | '), focus: document.activeElement ? (document.activeElement.name || document.activeElement.id || document.activeElement.tagName) : '', review: !!d.querySelector('#sdSave') };"""
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="dark")
+    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
     page = ctx.new_page(); page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("https://sync.example/**", answer)
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(900)

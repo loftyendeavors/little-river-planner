@@ -45,8 +45,11 @@ HARVEST = """(() => { const wrap = document.getElementById('hvWrap').getBounding
   const inner = [wrap.left + parseFloat(cs.paddingLeft), wrap.right - parseFloat(cs.paddingRight)], table = document.getElementById('hvTable').getBoundingClientRect();
   return { left: Math.round(r.left - inner[0]), right: Math.round(inner[1] - r.right), fits: s.scrollWidth <= s.clientWidth + 1, hug: Math.abs(r.width - table.width) <= 4, tableWider: table.width > inner[1] - inner[0], inside: r.left >= inner[0] - 1 && r.right <= inner[1] + 1 }; })()"""
 
+LIGHT = {'ink': '#13241c', 'paper': '#e6ece8'}   # the page's own two colours (css/app.css, :root): what a computer set to dark must still be given
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    # The planner has one look. Two of the four windows are opened on a computer set to dark, and must be the light page all the same:
+    # this is the one place the checks ask for dark, to show that asking changes nothing.
     for width, height, dark in [(1280, 860, True), (2560, 1300, False), (3440, 1340, True), (5120, 1340, False)]:
         ctx = browser.new_context(viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', service_workers='block')
         page = ctx.new_page()
@@ -60,9 +63,9 @@ with sync_playwright() as pw:
             page.wait_for_function("!LRFApp.isSample() && LRFThumbs.count() > 100", timeout=240000)
         page.evaluate("LRFApp.setView('map'); LRFMap.fit()"); page.wait_for_timeout(1200)
         tag = '%d wide%s' % (width, ', the computer set to dark' if dark else '')
-        look = page.evaluate("({ bg: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.body).color, scheme: getComputedStyle(document.documentElement).colorScheme, theme: document.documentElement.dataset.theme })")
+        look = page.evaluate("({ bg: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.body).color, scheme: getComputedStyle(document.documentElement).colorScheme, ink: getComputedStyle(document.documentElement).getPropertyValue('--ink').trim(), paper: getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() })")
         rgb = [int(x) for x in look['bg'].replace('rgb(', '').replace(')', '').split(',')[:3]]
-        check('%s: the page is light' % tag, sum(rgb) > 600 and look['scheme'] == 'light' and look['theme'] == 'light', look)
+        check('%s: the page is light' % tag, sum(rgb) > 600 and look['scheme'] == 'light' and look['ink'] == LIGHT['ink'] and look['paper'] == LIGHT['paper'], look)
         m = page.evaluate(MAP)
         check('%s: every bed is in view on the map' % tag, m['bedsIn'], m)
         if m['photo']:

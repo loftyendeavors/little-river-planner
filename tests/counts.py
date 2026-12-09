@@ -91,7 +91,7 @@ if sys.argv[1] == 'run':
     missing = [p for p in ORDER if not os.path.exists(os.path.join(folder, 'ran-%s.json' % p))]
     if missing: sys.exit('run %s did not keep every part (missing: %s): it was not a full run; give the number of one that was' % (run_id, ' '.join(missing)))
     sys.argv[1:3] = [folder, *sys.argv[3:]]
-LEFT_FOR_MAIN = re.compile(r' @(1480|1707)\b| dark$')   # as in verdict.py
+LEFT_FOR_MAIN = re.compile(r' @(1480|1707)\b')   # as in verdict.py
 for f in sorted(glob.glob(os.path.join(folder, 'ran-*.json'))):
     one = json.load(open(f, encoding='utf-8'))
     lean = one.pop('lean', False)

@@ -385,7 +385,7 @@
 
   "sync-site": 93,
 
-  "tour": 4,
+  "tour": 2,
 
   "typed-dates-site": 17
 
@@ -413,11 +413,7 @@
 
   "step3a-site @1480": 64,
 
-  "step3a-site @1480 dark": 64,
-
   "step3b-site @1480": 67,
-
-  "step3b-site @1480 dark": 67,
 
   "step5a-site @1480": 82,
 
@@ -434,17 +430,7 @@
 
   "r1-site @3440": 66,
 
-  "r1-site dark": 66,
-
   "room-site @3440": 35,
-
-  "step3a-site dark": 64,
-
-  "step3b-site dark": 67,
-
-  "step5a-site dark": 82,
-
-  "step5b-site dark": 63,
 
   "successions-site @3440": 91,
 
@@ -509,9 +495,7 @@
 
   "season-site @1707": 58,
 
-  "season-site @3440": 58,
-
-  "season-site dark": 58
+  "season-site @3440": 58
 
  },
  "site9": {
@@ -529,8 +513,6 @@
   "ask-site @1707": 33,
 
   "ask-site @3440": 33,
-
-  "ask-site dark": 33,
 
   "numbers-site": 48
 

@@ -542,15 +542,15 @@ with sync_playwright() as pw:
     check('E: no errors on the page', not errors, errors[:3])
     ctx.close()
 
-    # ═══ D. the new screens at 1280, in the dark ═══
-    ctx, page, errors = new_page(browser, url_a, width=1280, height=800, scheme='dark')
+    # ═══ D. the new screens at 1280 ═══
+    ctx, page, errors = new_page(browser, url_a, width=1280, height=800)
     view(page, 'seeds')
     page.fill('#qlVariety', 'gre')
     page.wait_for_timeout(250)
-    page.screenshot(path=os.path.join(shots, 'seeds-quick-lot-1280-dark.png'))
+    page.screenshot(path=os.path.join(shots, 'seeds-quick-lot-1280.png'))
     page.press('#qlVariety', 'Escape')
     view(page, 'timeline')
-    page.screenshot(path=os.path.join(shots, 'timeline-1280-dark.png'))
+    page.screenshot(path=os.path.join(shots, 'timeline-1280.png'))
     check('D: no errors on the page', not errors, errors[:3])
     ctx.close()
     server_a.shutdown()

@@ -1,7 +1,7 @@
 """Step 5a in a real browser: the Week view (sowing and the other jobs), recording on the real day, what a late job pushes
 and how that is said first, taking back, the plan of record, the planting's own schedule, the printed sheet, the phone page.
 The page is told it is Wednesday May 5 of the plan's year, so there is a past to record and a future that is a plan.
-usage: python3 -I step5a_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, DARK=1, STOP_AT_FAIL=1
+usage: python3 -I step5a_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
-WIDTH = int(os.environ.get("WIDTH", "1280")); DARK = os.environ.get("DARK") == "1"; STOP = os.environ.get("STOP_AT_FAIL") == "1"
+WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(target)))
@@ -30,7 +30,7 @@ PRE = "const A = LRFApp, S = A.state, E = LRFEngine, V = LRFSowView, W = LRFWeek
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     def open_page(width, height, year=2027):
-        ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme="dark" if DARK else "light")
+        ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme="light")
         ctx.add_init_script(SIDE_PANEL)
         page = ctx.new_page(); page.add_init_script(fake(year))
         page.on("pageerror", lambda e: errors.append(str(e)))

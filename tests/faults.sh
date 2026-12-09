@@ -1,7 +1,7 @@
 #!/bin/sh
 # The deliberate faults: each puts one fault into a copy of the app and requires that the check then fails where it passed before
 # (twelve sets name the line that has to fail: changed, cleanup, guard, join, look, map, merge, scale, screens, shape, shared, windows). They prove that the checks can fail. One way in for all of them:
-#   sh tests/faults.sh <set> [mode] [words…]      FROM=0 TO=12 in front runs a part; WIDTH= and DARK= reach the page checks
+#   sh tests/faults.sh <set> [mode] [words…]      FROM=0 TO=12 in front runs a part; WIDTH= reaches the page checks
 #   sh tests/faults.sh list                        every set, its modes and the number of faults in each
 # With no mode a set runs its first one, which is its fast one where it has one (node, worker: seconds a fault; the page modes
 # take about a minute a fault). Words pick out the faults whose names hold them.

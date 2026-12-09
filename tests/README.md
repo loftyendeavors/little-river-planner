@@ -22,7 +22,7 @@ Everything here runs on a made-up farm. No grower's plan is needed to check a bu
 | `setup.sh` | Makes the work folder the checks run in: the app folder (the planner's code with the made-up farm as its data), the farm as a backup file, the scripts of the build before, the typefaces |
 | `run.sh` | Everything, in parts. `sh tests/run.sh` runs them all in order; `sh tests/run.sh node app1` runs two |
 | `quick.sh` | The fast checks: no browser, a minute or two in all. It is the part called `node` |
-| `b.sh` | Browser checks by name: `sh tests/b.sh sowing step2a`, `WIDTH=1480 sh tests/b.sh r1`, `DARK=1 sh tests/b.sh step3a-site` |
+| `b.sh` | Browser checks by name: `sh tests/b.sh sowing step2a`, `WIDTH=1480 sh tests/b.sh r1` |
 | `verdict.py`, `counts.json`, `counts.py`, `known-faults.json` | Reads what `run.sh` printed and says whether every line passed, whether each check ran the number of lines written down for it, and which failing lines are faults already written down. `counts.py` puts the counts of a run together |
 | `faults.sh` | The deliberate faults: `sh tests/faults.sh list` |
 | `env.sh` | Where everything is. Read by the others; nothing in it is tied to one computer |
@@ -64,7 +64,7 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 - Nothing may change the repository or the work folder while a part runs: the page is served from them.
 - The parts: `node`, `build` (writes the site and `js/built.js` into the repository with `tools/shared.cjs`, and fails if
   that changes a file: what is kept here must be what the code and the build's own file write), `app1` to `app7` and `new` (the app folder), `off` (the offline file), `site1` to `site12` (the
-  built site, the other window widths, a computer set to dark), `screens` (the pictures).
+  built site, the other window widths), `screens` (the pictures).
 - On a small computer the whole run takes an hour or more, and a check that measures timing can stumble while something else
   is running. Run it again alone before believing it. On GitHub the parts run side by side.
 - **`counts.json` holds the number of lines each check runs**, part by part. A check that runs another number fails, and so
@@ -76,8 +76,8 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
   part of the run ran and writes the file; a part the run did not run keeps its numbers. On GitHub the last job also prints the
   whole file as the run would have it, and keeps it as "counts". The guard is the same either way: `verdict.py` fails a check that
   ran a number of lines other than the one written, so a wrong or forgotten number fails the next run, by name.
-- A check's name there is the one it is run by: for a browser check the name given to `b.sh`, with ` @1480` for another width
-  and ` dark` for a computer set to dark; for a fast check, and for the two of the `build` part, the name it is given with
+- A check's name there is the one it is run by: for a browser check the name given to `b.sh`, with ` @1480` for another width;
+  for a fast check, and for the two of the `build` part, the name it is given with
   `named` in `quick.sh` and `run.sh`.
 - **`known-faults.json` holds faults of the planner that a check has found and that are not yet mended**, each with the one
   line that fails for it, by its exact name. Such a line does not fail the run. The day it passes, the run fails until the
@@ -85,7 +85,7 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 
 ## On GitHub
 
-**Lean runs off main.** Every run except a push to `main` sets `LEAN=1`: the browser checks run at 1280 and 3440 wide only, and the in-between widths (1480, 1707) and dark-preference runs are left for the full run on `main`, which runs everything. `tests/verdict.py` lets those be absent under `LEAN=1` and nowhere else. A failure that only the full run on `main` finds is mended forward in a new pull request. Locally, `LEAN=1 sh tests/run.sh <part>` gives the same lean run.
+**Lean runs off main.** Every run except a push to `main` sets `LEAN=1`: the browser checks run at 1280 and 3440 wide only, and the in-between widths (1480, 1707) are left for the full run on `main`, which runs everything. `tests/verdict.py` lets those be absent under `LEAN=1` and nowhere else. A failure that only the full run on `main` finds is mended forward in a new pull request. Locally, `LEAN=1 sh tests/run.sh <part>` gives the same lean run.
 
 `.github/workflows/checks.yml` runs the checks in two tiers (the job `plan` chooses, from the event):
 
