@@ -95,6 +95,7 @@ NODE = [
   ('client: the plan is kept before the stamp it is kept under is noted', 'js/sync.js', "      keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });\n", "      await keepPlan(done.plan.etag, p.text, p.key); keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });\n", 'client'),
 ]
 PAGE = [
+  ('app: a stored plan held at start-up is not held from sync', 'js/app.js', "mode: () => (state.unreadable || elsewhere() ? 'held'", "mode: () => (elsewhere() ? 'held'"),
   ('app: a change is not handed to sync', 'js/app.js', "    folderSoon();\n    if (sync) sync.touch();\n    emit('plan');\n  }", "    folderSoon();\n    emit('plan');\n  }"),
   ('app: the indicator says nothing of the cloud', 'js/app.js', "else if (c.status === 'in-step' && info.state === 'saved' && c.savedAt) { text = filed ?", "else if (false) { text = filed ?"),
   ('app: the plan\'s fingerprint counts its bookkeeping', 'js/app.js', "    const text = JSON.stringify({ ...plan, lrfNext: keep });", "    const text = JSON.stringify(plan);"),
@@ -137,7 +138,7 @@ for fault in ([(None, None, None, None)] if faults else []) + faults:
     if mode == 'node':
         work = os.path.join(scratch, 'mut-node'); shutil.rmtree(work, ignore_errors=True)
         os.makedirs(os.path.join(work, 'js')); shutil.copytree(os.path.join(repo, 'worker'), os.path.join(work, 'worker')); shutil.copytree(os.path.join(repo, 'tools'), os.path.join(work, 'tools'), ignore=shutil.ignore_patterns('reader', '*.py'))
-        for script in ('sync.js', 'merge.js'): shutil.copy(os.path.join(app, 'js', script), os.path.join(work, 'js', script))
+        for script in ('sync.js', 'merge.js', 'planshape.js'): shutil.copy(os.path.join(app, 'js', script), os.path.join(work, 'js', script))
     else:
         work = os.path.join(scratch, 'mut-page'); shutil.rmtree(work, ignore_errors=True); shutil.copytree(app, work)
     if name is not None:
