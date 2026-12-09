@@ -384,7 +384,7 @@
     const settles = hit.settled ? `${hit.settled} double booking${hit.settled === 1 ? ' is' : 's are'} settled` : '';
     const also = [worth, settles].filter(Boolean).join(' · ');
     if (hit.overlaps && !options.shown) {
-      const ok = await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${moves}. ${hit.overlaps} pair${hit.overlaps === 1 ? '' : 's'} of plantings would then be booked into the same ground. They are not refused, because the plan was only ever as good as the number. They will wait on the overview under “To settle”.${also ? ' Also: ' + also + '.' : ''}`, detail });
+      const ok = await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${moves}. ${hit.overlaps} pair${hit.overlaps === 1 ? '' : 's'} of plantings would then be booked into the same ground. They are not refused, because the plan was only ever as good as the number. They will wait under “Loose ends”.${also ? ' Also: ' + also + '.' : ''}`, detail });
       if (!ok) return false;
     } else if (options.ask && hit.changed && !options.shown) {
       // Several lines of the list changed at once: say what moves before it does.
@@ -913,7 +913,7 @@
     const label = keys.length === 1 ? `Set ${FD.FIELDS.find(f => f.key === keys[0]).short} to ${FD.word(view.changed[keys[0]])}` : `Change ${keys.length} of the farm’s dates`;
     if (!commit(label, [{ kind: 'settings', before: state.plan.settings, after: view.settings }], { unchecked: true })) return false;
     const n = view.harvest.length, moved = n ? `${n} planting${n === 1 ? '’s harvest ends' : 's’ harvests end'} on another day` : 'no planting’s dates change';
-    const fresh = view.ground.fresh.length ? ` · ${view.ground.fresh.length} new pair${view.ground.fresh.length === 1 ? '' : 's'} booked into the same ground, under “To settle”` : '';
+    const fresh = view.ground.fresh.length ? ` · ${view.ground.fresh.length} new pair${view.ground.fresh.length === 1 ? '' : 's'} booked into the same ground, under “Loose ends”` : '';
     const worth = Math.abs(view.worth[1] - view.worth[0]) >= 0.5 ? ` · projected revenue goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : '';
     toast(`${label} · ${moved}${fresh}${worth}`, { label: 'Undo', run: undo });
     return view;
@@ -2267,6 +2267,7 @@
     // A file this app saved carries a note of what was settled here; any other full backup has no such note.
     const own = parsed.plan.lrfNextKeep && typeof parsed.plan.lrfNextKeep === 'object' ? parsed.plan.lrfNextKeep : null;
     delete parsed.plan.lrfNextKeep;
+    const partial = !!(own && own.partial), wasAttic = (state.plan.lrfNext && state.plan.lrfNext.attic) || 'none';   // a partial file (a snapshot kept while the records were out of reach) holds none of them
     const ownKeep = {};
     for (const key of OWN_KEYS) if (own && own.keep && own.keep[key] != null) ownKeep[key] = own.keep[key];
     if (extra.image && !parsed.image) parsed.image = extra.image;
@@ -2307,11 +2308,12 @@
     const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && sameRef(core.map && core.map.imageFile, was && was.map && was.map.imageFile);
     core.lrfNext = extra.fresh ? { attic: cloud ? 'cloud' : 'session', source: 'new', startedAt: new Date().toISOString() }   // a plan started here from nothing (startPlan): it came from no file
       : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...carried.keep, ...ownKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
+    if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
     core = tidy(core);
     const opened = { key: contentKey(core), loads: ++planLoads };
     backupApplying = cloud;
     if (backupApplying) showStatus({ backend: store.backend, state: 'saving' });
-    state.plan = core; state.attic = attic; state.extras = emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
+    state.plan = core; state.attic = partial ? state.attic : attic; state.extras = partial ? state.extras : emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
     if (!keepMap) showMapImage(parsed.image && parsed.image.bytes, parsed.image && parsed.image.mime);
     rebuild(); state.date = defaultDate(); root.LRFMap.fit(true);
     emit('plan'); emit('date'); emit('sel');
@@ -2323,12 +2325,12 @@
     };
     if (!cloud) { store.save(core); await importPhotos(parsed, 'memory'); await ownThumbs(); rebuildThumbs(); if (sync) sync.touch(); return opened; }
     const where = store.backend;
-    try { await store.clearBlob('attic-new'); } catch (_) { /* nothing was kept */ }
+    if (!partial) try { await store.clearBlob('attic-new'); } catch (_) { /* nothing was kept */ }
     // The plan itself is saved first; the bulky extras follow and may fail without harming it.
     try { await store.saveNow(state.plan); } catch (error) { toast('The plan is open but could not be saved here yet. Use the save indicator to retry.'); return opened; }
     const imported = {};
     try {
-      await store.saveBlob('attic', JSON.stringify(attic), (i, n) => showStatus({ backend: where, state: 'saving', label: `Storing records ${i}/${n}` }));
+      if (!partial) await store.saveBlob('attic', JSON.stringify(attic), (i, n) => showStatus({ backend: where, state: 'saving', label: `Storing records ${i}/${n}` }));
       if (parsed.image) {
         await store.saveBlob('mapimage', toBase64(parsed.image.bytes), (i, n) => showStatus({ backend: where, state: 'saving', label: `Storing map photo ${i}/${n}` }));
         imported.mapImage = { mime: parsed.image.mime, sha256: parsed.image.sha256 };
@@ -2377,11 +2379,19 @@
     return plan;
   }
   /** The whole plan as a file's text: what Backup downloads, what the folder, a snapshot and the cloud each hold. `plan` is taken as it stands at the call. */
-  async function planText(plan = state.plan) {
-    let attic = null;
-    try { attic = await loadAttic(); } catch (_) { attic = emptyAttic(); }   // the plan is saved even when the records the planner does not edit are out of reach
+  async function planText(plan = state.plan, o = {}) {
+    // The records the planner does not edit travel in this text, and a device that takes it in keeps the records it holds. When
+    // they cannot be read here, no text is made: sent with them left out, they would empty another device's records, or a snapshot's.
+    // A snapshot (o.partial) still keeps the plan itself, marked partial: opening it leaves the records stored here as they are.
+    let attic = null, partial = false;
+    try { attic = 'attic' in o ? o.attic : await loadAttic(); if (!attic) throw new Error(''); } catch (error) {
+      if (!o.partial) throw new Error(`The records kept beside the plan could not be read, so the plan was not sent or kept with them left out. ${(error && error.message) || ''}`.trim());
+      attic = emptyAttic(); partial = true;
+    }
     const extras = await loadExtras(), savedAt = new Date().toISOString();
-    return { text: JSON.stringify(withOwn(IO.join(plan, { ...attic, varieties: { ...(attic.varieties || {}), ...extras.varieties } }), savedAt, plan)), savedAt };
+    const file = withOwn(IO.join(plan, { ...attic, varieties: { ...(attic.varieties || {}), ...extras.varieties } }), savedAt, plan);
+    if (partial) file.lrfNextKeep.partial = true;
+    return { text: JSON.stringify(file), savedAt, partial };
   }
   /** The photos kept beside the plan: the farm photo and the small variety photos. */
   async function photoFiles(mine = state.plan.lrfNext || {}) {
@@ -2513,18 +2523,24 @@
     const plan = options.plan || state.plan;
     if (!Snaps || !plan || (plan.lrfNext && plan.lrfNext.sample) || state.unreadable) return null;
     try {
-      const key = contentKey(plan);
+      // Whole snapshots and partial ones (kept while the records beside the plan cannot be read; key "partial:…") are looked up
+      // apart: a partial one never stands in for a whole one, and while the records stay out of reach, partial ones are not repeated.
+      // the records are read once: what the lookup is told and what the snapshot holds cannot disagree
+      let attic = null;
+      try { attic = await loadAttic(); } catch (_) { attic = null; }
+      const readable = !!attic;
+      const key = readable ? contentKey(plan) : 'partial:' + contentKey(plan);
       if (options.skipSame || options.daily || options.why) {
-        const kept = await Snaps.list(), today = options.daily ? kept.find(s => s.why === 'day:' + options.daily) : null;
+        const kept = (await Snaps.list()).filter(s => String(s.key || '').startsWith('partial:') === !readable), today = options.daily ? kept.find(s => s.why === 'day:' + options.daily) : null;
         if (today) return today;
         const same = options.why ? kept.find(s => s.why === options.why) : null;   // one per reason: the plan of record of a year is kept once
         if (same) return same;
         if (options.skipSame && kept[0] && kept[0].key === key) return kept[0];
       }
-      const made = await planText(plan);
-      const record = await Snaps.add({ name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key, device: Folder ? Folder.device() : '', at: made.savedAt }, made.text);
+      const made = await planText(plan, { partial: true, attic });
+      const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: made.partial && !key.startsWith('partial:') ? 'partial:' + key : key, device: Folder ? Folder.device() : '', at: made.savedAt }, made.text);
       emit('snaps');
-      if (!record.auto) sendSnapshot(record, made.text);
+      if (!record.auto && !made.partial) sendSnapshot(record, made.text);   // kept here only: a device on an older build would take its empty records in
       return record;
     } catch (error) {
       if (!options.auto && !options.quiet) toast(`The snapshot could not be kept: ${(error && error.message) || 'the browser refused'}`);
@@ -2896,8 +2912,13 @@
     let saved = null, loadError = null, firstRun = false;
     await store.connect();
     try { saved = await store.load(); } catch (error) { loadError = error; }
-    // something is stored but it is not a plan (a list, an object with no plantings): treated as unreadable, not opened and not written over
-    if (saved && !(typeof saved === 'object' && Array.isArray(saved.plantings) && Array.isArray(saved.beds) && Array.isArray(saved.gardens))) { saved = null; loadError = new Error('what is stored is not a plan'); }
+    // something is stored but it is not a whole plan (a list, an object with no plantings, a planting's id twice): held by the
+    // hold rules of js/planshape.js, the same as the join's, so not opened and not written over. Notes hold nothing: counted and said.
+    if (saved) {
+      const Shape = root.LRFPlanShape, found = Shape ? Shape.check(saved, { crops: Lib.crops }) : [{ level: 'hold', where: '', what: 'could not be checked' }], held = found.filter(x => x.level === 'hold');
+      if (Shape) Shape.record('start-up', found);
+      if (held.length) { loadError = new Error(Array.isArray(saved) || typeof saved !== 'object' || held[0].what.startsWith('has no') ? 'what is stored is not a plan' : 'what is stored ' + held[0].what); saved = null; }
+    }
     state.bundled = await bundledInfo;
     if (saved) {
       state.plan = saved;

@@ -24,6 +24,8 @@
   const $ = id => document.getElementById(id);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const round2 = n => Math.round(n * 100) / 100;
+  /** What the drawing lies on, for the words: the farm photo, or just the map when there is no photo. */
+  const ph = () => (App.state.mapImageUrl ? 'photo' : 'map');
 
   // on: the mode. picked: ids of the spaces picked, the first being the one the others are lined up to.
   // tool: null | 'block' | 'tape'. drag: the gesture in hand. draft: a garden drawn and not yet made. tape: a measured line.
@@ -345,7 +347,10 @@
     else if (bedEl) {
       const id = bedEl.dataset.bed;
       if (e.shiftKey) { pick([id], { add: true, toggle: true }); start = { kind: 'none' }; }
-      else { if (!S.picked.includes(id)) pick([id]); else if (S.picked[0] !== id) { S.picked = [id, ...S.picked.filter(x => x !== id)]; } start = beginMove(e); }
+      else { if (!S.picked.includes(id)) pick([id]); else if (S.picked[0] !== id) { S.picked = [id, ...S.picked.filter(x => x !== id)]; }
+        // a whole garden picked: a click on one of its beds picks that bed, a drag still moves the garden
+        const wasWhole = S.picked.length > 1 && !!wholeGarden();
+        start = beginMove(e); if (start && wasWhole) start.pickBed = id; }
     } else if (label) {
       const gardenId = label.dataset.garden, all = inGarden(gardenId).map(b => b.id), whole = all.length && all.every(id => S.picked.includes(id));
       if (e.shiftKey) { pickGarden(gardenId, { add: true }); start = { kind: 'none' }; }
@@ -397,6 +402,7 @@
   function show(after) { for (const [id, x] of after) { const el = M.element(id); if (el) el.setAttribute('transform', `translate(${x.x} ${x.y}) rotate(${x.rot})`); } }
   function up(e) {
     const d = dropDrag();
+    if (d && !d.live && d.pickBed && bedOf(d.pickBed)) { pick([d.pickBed]); return; }   // a click on a bed of the garden picked: that bed alone
     if (!d || !d.live) { refresh(); return; }
     if (d.kind === 'move') endMove(d, e);
     else if (d.kind === 'turn') endShape(d, `Turn ${describe(d.ids)}`);
@@ -525,7 +531,7 @@
     document.body.classList.add('le-dragging');
     paint();
     const k = groundK(d.garden);
-    say(e, d.bad ? [h('strong.bad', clashText(d.bad))] : [h('strong', `Drawn at ${num(pct, 1)}%`), h('small', `Fit to the photo · real size stays ${num(d.box.W / k, 2)} × ${num(d.box.L / k, 2)} ft`)]);
+    say(e, d.bad ? [h('strong.bad', clashText(d.bad))] : [h('strong', `Drawn at ${num(pct, 1)}%`), h('small', `Fit to the ${ph()} · real size stays ${num(d.box.W / k, 2)} × ${num(d.box.L / k, 2)} ft`)]);
   }
   function endFit(d) {
     if (!d.pct) { refresh(); return; }
@@ -581,7 +587,10 @@
     return { kind: 'block', frame, a: Geo.into(frame, wx, wy) };
   }
   function dragBlock(e) {
-    const d = S.drag, [u, v] = Geo.into(d.frame, ...world(e)), [x, y] = Geo.outOf(d.frame, (d.a[0] + u) / 2, (d.a[1] + v) / 2);
+    const d = S.drag, [u0, v0] = Geo.into(d.frame, ...world(e));
+    // a block drawn by hand lands on whole feet (Alt: tenths); the corner where the drag began stays put
+    const unit = (e.altKey ? 0.1 : 1) / M.feetPerPx(), foot = 1 / M.feetPerPx(), pull = (a, b) => a + (Math.sign(b - a) || 1) * Math.max(foot, Math.round(Math.abs(b - a) / unit) * unit);   // never less than 1 ft a side once the drag has moved
+    const u = pull(d.a[0], u0), v = pull(d.a[1], v0), [x, y] = Geo.outOf(d.frame, (d.a[0] + u) / 2, (d.a[1] + v) / 2);
     const block = { x, y, rot: d.frame, W: Math.abs(u - d.a[0]), L: Math.abs(v - d.a[1]) };
     if (!S.draft) { const t = typical(); S.draft = { what: 'beds', name: uniqueGarden('New garden'), type: 'field', bedFt: t.bedFt, pathFt: t.pathFt, runs: 'long', ct: ((plan().containers || [])[0] || {}).id || '' }; }
     S.draft.block = block;
@@ -613,7 +622,7 @@
   }
   function createGarden() {
     const D = S.draft, made = drafted();
-    if (!D || !made.beds.length || made.on) return;
+    if (!D || !D.block || !(D.block.W > 0 && D.block.L > 0) || !made.beds.length || made.on) return;
     const name = uniqueGarden(String(D.name || '').trim() || 'New garden'), type = Lib.gardenTypes[D.type] ? D.type : 'field';
     const garden = { id: App.uid(), name, type, active: true, order: nextOrder(), ...Lib.gardenTypes[type], notes: '' };
     const beds = made.beds.map((b, i) => b.kind === 'pots'
@@ -631,8 +640,8 @@
     const now = M.feetPerPx(), next = S.tape && Geo.scaleFrom(S.tape.a, S.tape.b, +feet);
     if (!next || !(next > 0.001 && next < 100)) { toast('Type the real distance in feet, more than nothing.'); return; }
     const before = plan().map || {}, share = now / next;
-    if (!App.commit('Set the photo’s scale', [{ kind: 'map', before, after: { ...before, ftPerPx: next } }])) return;
-    undoable(`The photo’s scale is set: that line is ${num(+feet, 1)} ft. Every space is drawn ${share >= 1 ? `${num((share - 1) * 100, 1)}% larger` : `${num((1 - share) * 100, 1)}% smaller`}; middles stay where they were on the photo.`);
+    if (!App.commit(`Set the ${ph()}’s scale`, [{ kind: 'map', before, after: { ...before, ftPerPx: next } }])) return;
+    undoable(`The ${ph()}’s scale is set: that line is ${num(+feet, 1)} ft. Every space is drawn ${share >= 1 ? `${num((share - 1) * 100, 1)}% larger` : `${num((1 - share) * 100, 1)}% smaller`}; middles stay where they were on the ${ph()}.`);
   }
 
   // ── nudging with the arrow keys ──
@@ -843,7 +852,7 @@
           const size = corner4 ? 9 : clamp((lu ? long : wide) * 0.3, 12, 30);
           layer.append(s('rect.le-grip', { x: -size / 2, y: corner4 ? -4.5 : -3.5, width: size, height: corner4 ? 9 : 7, rx: corner4 ? 2 : 3.5, transform: `translate(${x} ${y}) rotate(${gbox.rot + (lu && !lv ? 90 : 0)})`,
             'data-le': 'g-' + side, dataset: { hook: 'ground-grip' }, style: { cursor: corner4 ? cursorFor(gbox.rot + (lu * lv > 0 ? 45 : 135)) : cursorFor(gbox.rot + (lu ? 0 : 90)) } },
-            s('title', corner4 ? 'Drag to set the garden’s size; Shift fits the drawing to the photo' : 'Drag to set the garden’s size')));
+            s('title', corner4 ? `Drag to set the garden’s size; Shift fits the drawing to the ${ph()}` : 'Drag to set the garden’s size')));
         }
       }
       // one bed: an end or a side to drag
@@ -932,7 +941,7 @@
     clear(panel);
     if (!S.on) return;
     if (S.draft && S.draft.block) panelDraft();
-    else if (S.tool === 'block') panel.append(head('New ground', 'New garden', () => setTool('block'), 'Stop'), h('section.insp-section', h('p.note', 'Drag a block on the map where the garden goes. Beds fill it as you drag; it takes the lines of the ground beside it.'), h('p.help', 'Hold Ctrl to draw it square to the photo. Escape stops.')));
+    else if (S.tool === 'block') panel.append(head('New ground', 'New garden', () => setTool('block'), 'Stop'), h('section.insp-section', h('p.note', 'Drag a block on the map where the garden goes. Beds fill it as you drag; it takes the lines of the ground beside it.'), h('p.help', `Hold Ctrl to draw it square to the ${ph()}. Escape stops.`)));
     else if (S.tool === 'tape') panelTape();
     else if (!S.picked.length) panelFarm();
     else panelPicked();
@@ -968,7 +977,7 @@
           h('dt', 'Alt'), h('dd', 'drag to leave it and move a copy'),
           h('dt', 'Ctrl'), h('dd', 'drag freely, with no lining up')),
         h('p.help', 'Plantings stay with their beds. Every change is one Undo (Ctrl+Z).')),
-      h('section.insp-section', h('h3', 'The photo'), h('p.note', { id: 'leScaleNow' }, `One pixel of the photo is ${num(M.feetPerPx(), 3)} ft.`),
+      h('section.insp-section', h('h3', `The ${ph()}`), h('p.note', { id: 'leScaleNow' }, `One pixel of the ${ph()} is ${num(M.feetPerPx(), 3)} ft.`),
         h('button.btn.small', { type: 'button', id: 'leTapeLink', dataset: { hook: 'layout-tape' }, onclick: () => setTool('tape') }, 'Measure a distance, or set the scale…')));
   }
   function panelPicked() {
@@ -1009,8 +1018,8 @@
           field('Side by side', number('leColumns', cells.columns, n => setGroup(one, { columns: n }), { min: 1, max: 500, step: 1 }))),
         field('Gap between them (ft)', number('leGap', +layout.gapFt || 0, n => setGroup(one, { gapFt: n }), { min: 0, max: 100, step: 0.25 })));
     }
-    if (x && !x.round) form.append(field('Turned (°)', number('leTurn', round2(Geo.turn(x.rot)), n => turnTo(n), { min: 0, max: 360, step: 1 }), beds.length > 1 ? 'The whole group turns about its middle.' : 'Clockwise from the top of the photo.'));
-    if (garden && beds.length > 1) form.append(field('Fit to the photo (%)', number('leDrawn', round2(scaleOf(garden) * 100), n => drawAt(garden, n), { min: 50, max: 200, step: 0.5 }), 'How large the garden is drawn, as a percent of its true size, to match it to the photo. The beds’ real sizes do not change.'));
+    if (x && !x.round) form.append(field('Turned (°)', number('leTurn', round2(Geo.turn(x.rot)), n => turnTo(n), { min: 0, max: 360, step: 1 }), beds.length > 1 ? 'The whole group turns about its middle.' : `Clockwise from the top of the ${ph()}.`));
+    if (garden && beds.length > 1) form.append(field(`Fit to the ${ph()} (%)`, number('leDrawn', round2(scaleOf(garden) * 100), n => drawAt(garden, n), { min: 50, max: 200, step: 0.5 }), `How large the garden is drawn, as a percent of its true size, to match it to the ${ph()}. The beds’ real sizes do not change.`));
     const F = root.LRFForecast;
     if (F && F.useOfBed && App.setUse) {
       const whole = !!(garden && beds.length > 1), uses = whole ? [garden.use === 'personal' ? 'personal' : 'commercial'] : [...new Set(beds.map(b => F.useOfBed(eng(), b).use))], now = uses.length === 1 ? uses[0] : '';
@@ -1103,14 +1112,14 @@
   }
   function panelTape() {
     const t = S.tape, real = h('input', { type: 'number', id: 'leReal', min: 0.1, step: 0.5, placeholder: 'feet', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); setScale(e.target.value); } } });
-    panel.append(head('The photo', 'Measure', () => setTool('tape'), 'Stop measuring'),
+    panel.append(head(`The ${ph()}`, 'Measure', () => setTool('tape'), 'Stop measuring'),
       h('section.insp-section', t ? [h('div.stats', stat('This line', feetBetween(t), 'leMeasured'), stat('Scale', `${num(M.feetPerPx(), 3)} ft a pixel`)),
-        h('p.help', 'Drag again to measure something else.')] : h('p.note', 'Drag between two points on the map. The distance is read in feet from the photo’s scale.')),
-      t ? h('section.insp-section.form', { id: 'leScale' }, h('h3', 'Set the photo’s scale'),
+        h('p.help', 'Drag again to measure something else.')] : h('p.note', `Drag between two points on the map. The distance is read in feet from the ${ph()}’s scale.`)),
+      t ? h('section.insp-section.form', { id: 'leScale' }, h('h3', `Set the ${ph()}’s scale`),
         h('p.note', 'If you know what this line really measures (a house, a bed you have taped), type it. Every space is then drawn to that scale.'),
         field('This line is really (ft)', real),
         h('button.btn', { type: 'button', id: 'leSetScale', onclick: () => setScale(real.value) }, 'Set the scale'),
-        h('p.help', 'Spaces keep their middles on the photo and change size about them. One Undo puts the scale back.')) : null);
+        h('p.help', `Spaces keep their middles on the ${ph()} and change size about them. One Undo puts the scale back.`)) : null);
   }
 
   // ── the list of gardens on the left ──
@@ -1129,12 +1138,12 @@
       const n = own.filter(b => picked.has(b.id)).length, loose = own.some(b => !(M.shapeOf(b.id) || {}).placed);
       list.append(h('button.le-garden' + (n === own.length ? '.on' : n ? '.part' : ''), { type: 'button', dataset: { garden: g.id }, title: `Pick all of ${g.name} and bring it into view`,
         onclick: e => { pickGarden(g.id, { add: e.shiftKey }); M.fitSpaces(S.picked, true); } },
-        h('b', g.name), h('small', what + (loose ? ' · not on the photo yet' : ''))));
+        h('b', g.name), h('small', what + (loose ? ` · not on the ${ph()} yet` : ''))));
     }
     side.append(h('header', h('h2', 'Layout'), h('p.le-lead', 'The ground itself: where each bed lies and what it measures.')),
       h('div.le-tools',
         h('button.le-tool', { type: 'button', id: 'leNew', 'aria-pressed': String(S.tool === 'block'), onclick: () => setTool('block') }, h('b', 'New garden…'), h('small', 'Drag a block on the map; beds fill it')),
-        h('button.le-tool', { type: 'button', id: 'leTape', 'aria-pressed': String(S.tool === 'tape'), onclick: () => setTool('tape') }, h('b', 'Measure…'), h('small', 'A distance on the photo, and its scale'))),
+        h('button.le-tool', { type: 'button', id: 'leTape', 'aria-pressed': String(S.tool === 'tape'), onclick: () => setTool('tape') }, h('b', 'Measure…'), h('small', `A distance on the ${ph()}, and its scale`))),
       h('p.lib-meta', 'Gardens'), list,
       h('p.lib-hint', 'Click a garden to pick all of it. Shift-click adds another.'));
     // what is picked is kept in sight in the list, as it is on the map
@@ -1160,7 +1169,7 @@
         ['Click', 'a bed to pick it; a garden’s name for all of it'], ['Shift', 'click to pick more; drag to pick a box'],
         ['Drag', 'what is picked to move it. It lines up with its neighbours and keeps their path'], ['Handles', 'an end or a side changes the real size; the round one turns'],
         ['Arrows', 'nudge half a foot (Shift 5 ft, Alt a tenth)'], ['Alt', 'drag to leave it and move a copy'], ['Ctrl', 'drag freely, with no lining up'],
-        ['The photo', `One pixel of the photo is ${num(M.feetPerPx(), 3)} ft.`], ['Measure', tape]], { id: 'leHelp', label: 'How Edit layout works', hook: 'layout-help', card: { hook: 'layout-help-card' } });
+        [`The ${ph()}`, `One pixel of the ${ph()} is ${num(M.feetPerPx(), 3)} ft.`], ['Measure', tape]], { id: 'leHelp', label: 'How Edit layout works', hook: 'layout-help', card: { hook: 'layout-help-card' } });
     // the bar stands at the map's foot: its hint opens above it, inside the window
     help.addEventListener('click', () => {
       const box = $('leHelpCard'), r = help.getBoundingClientRect();
@@ -1175,6 +1184,7 @@
   function refresh() {
     document.body.dataset.leTool = S.tool || '';
     if (ghosts && ghosts.parentNode !== $('mapOver')) $('mapOver').append(ghosts);   // the map clears its overlays when it is drawn again
+    if (button) button.title = `Move, size, add and remove beds and gardens; measure; set the ${ph()}’s scale. Plantings stay with their beds.`;
     paint(); renderPanel(); renderSide(); renderPill();
     if (root.LRFCard && root.LRFCard.on()) root.LRFCard.layout();   // with the card tried, its boxes stand in the card (#130)
   }
@@ -1182,7 +1192,7 @@
   // ── start ──
   function init() {
     const svg = $('map'), tools = document.querySelector('.map-tools');
-    button = h('button.tool-btn', { type: 'button', id: 'mapEditToggle', 'aria-pressed': 'false', title: 'Move, size, add and remove beds and gardens; measure; set the photo’s scale. Plantings stay with their beds.', onclick: () => (S.on ? close() : open()) }, 'Edit layout');
+    button = h('button.tool-btn', { type: 'button', id: 'mapEditToggle', 'aria-pressed': 'false', title: `Move, size, add and remove beds and gardens; measure; set the ${ph()}’s scale. Plantings stay with their beds.`, onclick: () => (S.on ? close() : open()) }, 'Edit layout');
     tools.prepend(button);
     layer = s('g', { id: 'mapEdit' }); svg.append(layer);
     ghosts = s('g.le-ghosts'); $('mapOver').append(ghosts);

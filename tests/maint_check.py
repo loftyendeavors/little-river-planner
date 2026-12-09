@@ -103,6 +103,25 @@ with sync_playwright() as pw:
         check('a planting in a bed offers a succession of it, and the quick “more, every so many days” is gone (0.84: one place for successions)', link['plain']['link'] and not link['plain']['quick'], link)
         check('a cover crop planting offers no succession it cannot have', 'cover' in link and not link['cover']['link'] and not link['cover']['quick'], link)
         check('(the cover crop planted for that look is out of the plan again)', ev("LRFApp.state.plan.plantings.length") == full['n'], ev("LRFApp.state.plan.plantings.length"))
+        # records beside the plan that cannot be read (#222): a snapshot still keeps the plan, marked partial, and going back to it
+        # leaves the records stored here where they are, never replaced by the snapshot's empty ones
+        partial = ev("""async () => { const A = LRFApp, was = { attic: A.state.attic, own: A.state.plan.lrfNext };
+          A.state.attic = null; A.state.plan = { ...A.state.plan, lrfNext: { ...(A.state.plan.lrfNext || {}), attic: 'session' } };
+          const name = 'with the records out of reach ' + Date.now(), why = 'check:' + Date.now(), made = await A.snapshot(name, { quiet: true, why });
+          const text = made ? await LRFSnaps.text(made.id) : '', marked = !!text && JSON.parse(text).lrfNextKeep.partial === true && made.key.startsWith('partial:');
+          const again = await A.snapshot(name + ' again', { quiet: true, why }), once = !!again && !!made && again.id === made.id;
+          // the records can be read again (held for this session only): going back to the partial snapshot keeps them
+          const held = { v: 1, rest: { checkMark: { n: 1 } }, varieties: {} }; A.state.attic = held;
+          const back = made ? await A.restoreSnapshot({ ...made, kind: 'snap', here: true }, { asked: true }) : false;
+          const after = { source: (A.state.plan.lrfNext || {}).attic, kept: A.state.attic === held && !!A.state.attic.rest.checkMark };
+          // and a whole snapshot asked for now is a new one, never answered by the partial one
+          const whole = await A.snapshot('whole again ' + Date.now(), { quiet: true, why });
+          A.state.attic = was.attic; A.state.plan = { ...A.state.plan, lrfNext: was.own };
+          return { made: !!made, marked, once, back, source: after.source, kept: after.kept, whole: !!whole && !String(whole.key).startsWith('partial:') && whole.id !== (made && made.id) }; }""")
+        check('records beside the plan that cannot be read: the snapshot still keeps the plan, marked partial', partial['made'] and partial['marked'], partial)
+        check('and asked again while the records stay out of reach, that partial snapshot answers: none is repeated', partial['once'], partial)
+        check('and going back to it, with the records readable again, leaves them as they were', partial['back'] and partial['source'] == 'session' and partial['kept'], partial)
+        check('and a whole snapshot is never answered by the partial one', partial['whole'], partial)
         ev("(() => { LRFApp.select(null); LRFApp.setView('map'); })()"); page.wait_for_timeout(500)
         page.click('#mapHelp'); page.wait_for_timeout(300)
         how = ev("(() => { const a = document.getElementById('ovSuccession'), dd = a && a.closest('dd'), dl = dd && dd.parentElement; if (!dd) return null; const dt = dd.previousElementSibling; return { inCell: a.parentElement === dd, whole: dd.childNodes.length === 2 && a.classList.length > 0, name: dt.textContent, pairs: dl.querySelectorAll('dt').length === dl.querySelectorAll('dd').length, oneBlock: a.getBoundingClientRect().left > dt.getBoundingClientRect().right, side: !!document.querySelector('#inspectorBody .howto') }; })()")
@@ -117,6 +136,14 @@ with sync_playwright() as pw:
           const file = await (await dir.getFileHandle(F.PLAN)).getFile();
           await F.forget(); return { saved: !!done.saved, names: names.sort(), modified: file.lastModified, size: file.size, n: A.state.plan.plantings.length, map: png.size, photo: names.some(n => /[.](png|jpe?g|webp)$/i.test(n)) }; }""")
         check('(setting up) the plan is kept in a folder, with its farm photo', kept['saved'] and kept['size'] > 10000 and kept['photo'], kept)
+        # and with the records beside the plan out of reach, the folder's plan file is left as it was, and the trouble is said (#222)
+        unread = ev("""async () => { const A = LRFApp, F = LRFFolder, dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Kept plan');
+          const text = async () => (await (await dir.getFileHandle(F.PLAN)).getFile()).text(), was = { attic: A.state.attic, own: A.state.plan.lrfNext }, before = await text();
+          await F.restore(dir); A.state.attic = null; A.state.plan = { ...A.state.plan, lrfNext: { ...(A.state.plan.lrfNext || {}), attic: 'session' } };
+          const done = await A.saveToFolder({ force: true }), after = await text();
+          A.state.attic = was.attic; A.state.plan = { ...A.state.plan, lrfNext: was.own }; await F.forget();
+          return { saved: !!done.saved, error: done.error || '', same: before === after }; }""")
+        check('records beside the plan that cannot be read: the folder file is left as it was, and the folder says why', not unread['saved'] and 'could not be read' in unread['error'] and unread['same'], unread)
         ev("""async () => { localStorage.clear(); const names = (await indexedDB.databases()).map(d => d.name); await Promise.all(names.map(n => new Promise(res => { const r = indexedDB.deleteDatabase(n); r.onsuccess = r.onerror = r.onblocked = () => res(); }))); }""")
 
         # ── 2. a browser that holds no plan ──
@@ -240,6 +267,27 @@ with sync_playwright() as pw:
         back = ev("({ n: LRFApp.state.plan.plantings.length, look: " + LOOK + ", info: LRFFolder.info(), stored: (() => { try { return JSON.parse(localStorage.getItem('lrf-next:plan')).plantings.length; } catch (e) { return String(e); } })() })")
         check('"Open my plan folder" brings the plan back from the folder (asked first), also when the folder’s copy is one this browser wrote', back['n'] == kept['n'] and not back['look']['bad'] and not back['look']['strip'] and back['info']['connected'] and not back['info']['conflict'], back)
         check('and saving is on again: the plan stored in the browser is whole', back['stored'] == kept['n'] and 'Not saving' not in back['look']['status'], [back['stored'], back['look']['status']])
+        # the plan guard at start-up (js/planshape.js): the plan with one planting's id twice is held as today's unreadable plan, and
+        # nothing is saved over it; the plan with a planting in a bed that is not there opens, and the note is counted (it holds nothing)
+        good = json.loads(ev(STORED)); GUARD = "(LRFPlanShape.counts()['start-up'] || null)"
+        dup = json.loads(json.dumps(good)); dup['plantings'][1]['id'] = dup['plantings'][0]['id']; dup = json.dumps(dup)
+        ev("async () => { await LRFFolder.forget(); }"); ev(UNREMEMBER)
+        ev("s => localStorage.setItem('lrf-next:plan', s)", dup)
+        page.reload(); ready(); look = ev(LOOK); why = ev("(LRFApp.state.unreadable || {}).why || ''"); seen = ev(GUARD)
+        check('stored with a planting’s id twice: held at start-up as a plan that could not be opened, in the words the join uses', look['ready'] and look['bad'] and look['sample'] and look['strip'] and 'could not be opened' in look['text'] and 'Not saving' in look['status'] and why == 'what is stored has plantings that are not records with ids, each id once' and seen and seen['holds'] == 1, [look, why, seen])
+        made = ev(CHANGE)
+        check('and a change made on the page is not saved over it', ev(STORED) == dup, [made, len(ev(STORED) or ''), len(dup)])
+        # with js/planshape.js kept from loading, the stored plan cannot be checked: it is held, and nothing is saved over it
+        whole_good = json.dumps(good)
+        ev("s => localStorage.setItem('lrf-next:plan', s)", whole_good)
+        page.route('**/js/planshape.js', lambda r: r.abort())
+        page.reload(); ready(); look = ev(LOOK); why = ev("(LRFApp.state.unreadable || {}).why || ''"); gone = ev("typeof LRFPlanShape === 'undefined'"); made = ev(CHANGE)
+        page.unroute('**/js/planshape.js')
+        check('with js/planshape.js not loaded: the stored plan is held at start-up as one that could not be checked, and a change is not saved over it', gone and look['ready'] and look['bad'] and look['sample'] and 'could not be opened' in look['text'] and 'Not saving' in look['status'] and 'could not be checked' in why and ev(STORED) == whole_good, [gone, look, why, made, ev(STORED) == whole_good])
+        odd = json.loads(json.dumps(good)); odd['plantings'][0]['bedId'] = 'no-such-bed'; odd = json.dumps(odd)
+        ev("s => localStorage.setItem('lrf-next:plan', s)", odd)
+        page.reload(); ready(); look = ev(LOOK); seen = ev(GUARD)
+        check('stored with a planting in a bed that is not there: it opens as the plan, and the note is counted and holds nothing', look['ready'] and not look['bad'] and not look['sample'] and not look['strip'] and ev("LRFApp.state.plan.plantings.length") == len(good['plantings']) and seen and seen['holds'] == 0 and seen['notes'] == 1, [look, seen])
         # something stored that is not a plan at all, in a browser with nothing else
         for name, stored in [('an empty object', '{}'), ('the wrong shape', '{"plantings":"x","beds":3}'), ('a list', '[1,2,3]')]:
             ev("async () => { await LRFFolder.forget(); }"); ev(UNREMEMBER)

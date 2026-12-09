@@ -126,7 +126,8 @@ with sync_playwright() as pw:
 
     # ── successions have a page of their own (0.84, the owner's word of #102); an opening still opens in place ──
     views = page.eval_on_selector_all('[data-view-btn]', 'els => els.filter(e => !e.hidden).map(e => e.dataset.viewBtn)')
-    check('eight views (Water a ninth only where it is in use): Successions between the Timeline and the Forecast, and no page of its own for planning ahead', views == ['map', 'timeline', 'succession', 'harvest', 'sow', 'trays', 'seeds', 'assume'] and page.query_selector('#aheadView') is None, views)
+    # Water is on for everyone by default (the owner's word, Dec 8): a ninth view unless it is turned off in this browser
+    check('eight views and Water: Successions between the Timeline and the Forecast, and no page of its own for planning ahead', [v for v in views if v != 'water'] == ['map', 'timeline', 'succession', 'harvest', 'sow', 'trays', 'seeds', 'assume'] and page.query_selector('#aheadView') is None, views)
 
     # ── an opening, from the timeline ──
     page.click('[data-view-btn="timeline"]')

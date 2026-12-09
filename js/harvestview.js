@@ -283,9 +283,10 @@
     }
     const names = [...new Set([...(App.state.plan.customers || []).map(c=>c.name), ...(App.state.plan.lrfNext?.buyerDemand || []).map(x=>x.buyer)])];
     dialog.append(h('datalist',{id:'seasonBuyerNames'},names.map(name=>h('option',{value:name}))));
-    select.onchange = week.onchange = () => {
-      if (dirtyDemand && !root.confirm('Discard unsaved buyer quantities for this week?')) {
-        select.value = displayedProduct; week.value = displayedWeek; return;
+    select.onchange = week.onchange = async () => {
+      if (dirtyDemand) {
+        const ok = await UI.confirm({ title: 'Discard unsaved changes?', body: 'Discard unsaved buyer quantities for this week?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true });
+        if (!ok) { select.value = displayedProduct; week.value = displayedWeek; return; }
       }
       show();
     };

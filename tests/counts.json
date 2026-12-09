@@ -43,6 +43,8 @@
 
   "page reader": 29,
 
+  "plan guard": 53,
+
   "rails": 31,
 
   "rockwool": 13,
@@ -161,7 +163,7 @@
 
   "trays": 31,
 
-  "water-feed": 64,
+  "water-feed": 65,
 
   "windows": 17
 
@@ -170,9 +172,9 @@
 
   "f018": 30,
 
-  "join": 58,
+  "join": 59,
 
-  "maint": 55,
+  "maint": 64,
 
   "step2b": 61,
 
@@ -180,7 +182,7 @@
 
   "step3b": 67,
 
-  "sync": 92
+  "sync": 93
 
  },
  "app3": {
@@ -214,7 +216,7 @@
 
   "ground": 58,
 
-  "map": 348,
+  "map": 372,
 
   "map-lenses": 164,
 
@@ -333,7 +335,7 @@
 
   "f018-off": 30,
 
-  "map-off": 87,
+  "map-off": 93,
 
   "sowing-off": 24,
 
@@ -363,7 +365,7 @@
 
   "f053-site": 22,
 
-  "join-site": 58,
+  "join-site": 59,
 
   "loose-site": 37,
 
@@ -381,7 +383,7 @@
 
   "successions-site": 91,
 
-  "sync-site": 92,
+  "sync-site": 93,
 
   "tour": 4,
 
@@ -392,7 +394,7 @@
 
   "controls-site @1480": 35,
 
-  "map-site": 348,
+  "map-site": 372,
 
   "map-views-site": 22,
 
