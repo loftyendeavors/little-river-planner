@@ -3749,4 +3749,4 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 .sd-lot .sd-lot-meta input { text-align: left; }
 .sc-lot-meta { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
 .sc-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-4); margin-left: 6px; vertical-align: middle; }
-.sc-tag { display: inline-block; padding: 1px var(--space-8); border-radius: var(--corner-pill); background: var(--good-soft); color: var(--good); font: 700 var(--type-11)/1.3 var(--mono); letter-spacing: 0.03em; }
+.sc-tag { display: inline-block; padding: 1px var(--space-8); border-radius: var(--corner-pill); background: var(--good-soft, var(--surface)); color: var(--good); font: 700 var(--type-11)/1.3 var(--mono); letter-spacing: 0.03em; }
