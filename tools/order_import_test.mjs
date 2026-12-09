@@ -1,6 +1,6 @@
 // The order import service (worker/lrf-order-import.js), run in Node against a stand-in Gmail, Claude API, KV and bucket.
 // Every email here is made up: the vendors' domains are real public ones, the people, mailboxes and order numbers are not.
-import { makeWorker, validateExtraction, scrub, readMessage, canonicalVendor } from '../worker/lrf-order-import.js';
+import { makeWorker, validateExtraction, scrub, readMessage, canonicalVendor, vendorKey } from '../worker/lrf-order-import.js';
 import { fakeBucket } from './fake_r2.mjs';
 
 process.on('exit', () => { console.log(results.join('\n')); console.log(results.filter(x => x.startsWith('ok')).length + ' of ' + results.length + ' passed'); });
@@ -66,8 +66,11 @@ function world() {
       if (init.headers['x-api-key'] !== API_KEY) return json(401, {});
       const text = b.messages[0].content[0].text;
       if (w.fail.has('claude')) return json(529, {});
+      if (w.fail.has('claude404')) return json(404, {});
       const say = x => json(200, { content: [{ type: 'text', text: JSON.stringify(x) }] });
       if (/You sort/.test(b.system)) return say({ order_mail: /order|ship/i.test(text) && !/newsletter/i.test(text), vendor: "Johnny's Selected Seeds" });
+      const readAs = /READAS(\{.*\})/.exec(text);
+      if (readAs) return json(200, { content: [{ type: 'text', text: readAs[1] }] });
       const order = /#\s?(\d+)/.exec(text);
       if (/SHIPPED/.test(text)) return say({ kind: 'status', vendor: "Johnny's", order_number: order[1], order_date: null, status: 'shipped', carrier: 'UPS', lines: [{ description: 'Sneaky extra line', category: 'crop' }] });
       if (/SCANNED/.test(text)) return say({ kind: 'order', vendor: 'Example Bulbs', order_number: null, order_date: null, status: null, carrier: null, lines: [] });
@@ -240,4 +243,77 @@ check('no token, key or secret is ever logged', !logs.join('\n').match(/SECRET|a
   const last = new TextDecoder().decode(s.r2.store.get('incoming/last-run.json').bytes);
   check('a revoked token is reported for its mailbox, without the token', out[0].error && /invalid_grant/.test(out[0].error) && !last.includes('revoked') && !logs.join('').includes('revoked'));
   check('the Worker writes nothing outside incoming/', [...s.r2.store.keys()].every(k => k.startsWith('incoming/')));
+}
+
+// ── the API reviewer's findings on PR #262 ──
+const readAs = x => 'READAS' + JSON.stringify(x);
+const statusOf = (vendor, number) => readAs({ kind: 'status', vendor, order_number: number, order_date: null, status: 'shipped', carrier: 'UPS', lines: [] });
+const orderOf = (vendor, number) => readAs({ kind: 'order', vendor, order_number: number, order_date: '2026-11-30', status: null, carrier: null, lines: [{ description: 'Bulb ' + number, category: 'crop', quantity: 1 }] });
+check('a vendor with a suffix, a web address or no space is one vendor', vendorKey('Bulb Farm Inc.') === vendorKey('Bulb Farm') && vendorKey('GreenhouseMegastore.com') === vendorKey('Greenhouse Megastore') && vendorKey('www.bulbfarm.com') === 'bulbfarm');
+{
+  // finding 1: a 404 from the Claude API is a failure to retry, not a deleted message
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('n1', { from: fromJohnny, subject: 'Order #900010', text: ORDER_TEXT.replace('900001', '900010') });
+  s.w.fail.add('claude404');
+  let out = await s.worker.scheduled({}, s.env, null);
+  check('finding 1: a 404 from the Claude API leaves the order queued, counted failed and logged', out[0].failed === 1 && out[0].skipped === 0 && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 1 && !s.kv.m.get('seen:' + OWNER + ':n1') && logs.some(l => /Claude API answered 404/.test(l)), out[0]);
+  s.w.fail.delete('claude404');
+  await s.worker.scheduled({}, s.env, null);
+  check('finding 1: and the order is read on the next run', (await records(s)).length === 1);
+  s.w.history.push({ n: ++s.w.historyId, id: 'gone1' });
+  out = await s.worker.scheduled({}, s.env, null);
+  check('finding 1: a message deleted since it arrived is skipped, not retried', out[0].skipped === 1 && out[0].failed === 0 && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 0, out[0]);
+}
+{
+  // finding 2: one order, one record, however the vendor's name is read
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('g1', { from: 'Greenhouse Megastore <orders@greenhousemegastore.com>', subject: 'Order #77', text: orderOf('Greenhouse Megastore', '77') });
+  s.w.add('g2', { from: 'Shipping <ship@greenhousemegastore.com>', subject: 'Order #77 shipped', text: statusOf('GreenhouseMegastore.com', '77') });
+  s.w.add('g3', { from: 'Greenhouse Megastore <orders@greenhousemegastore.com>', subject: 'Order #77 delivered', text: statusOf('GHM Fulfillment Center', '77') });
+  s.w.add('u1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation', text: orderOf('Bulb Farm', '5150') });
+  s.w.add('u2', { from: 'Helper <helper@elsewhere.example>', subject: 'Fwd: order confirmation', text: 'Forwarded order\n' + orderOf('Bulb Farm Inc.', '5150') });
+  s.w.add('u3', { from: 'Bulb Farm Shipping <ship@bulbs.example>', subject: 'Your order has shipped', text: 'shipped ' + statusOf('bulbfarm.com', '5150') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  const gm = recs.filter(r => r.order_number === '77'), bf = recs.filter(r => r.order_number === '5150');
+  check('finding 2: a known vendor\'s shipping note read under another name lands on its order', gm.length === 1 && gm[0].vendor === 'Greenhouse Megastore' && gm[0].status === 'shipped' && !gm[0].awaiting_confirmation && gm[0].lines.length === 1, recs.map(r => r.key));
+  check('finding 2: an unknown vendor read with and without "Inc." or as its web address is one order, its lines once', bf.length === 1 && bf[0].lines.length === 1 && bf[0].sources.length === 3 && bf[0].status === 'shipped', recs.map(r => r.key));
+}
+{
+  // finding 3: the index put fails after the records were written
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const put = s.env.PLAN.put.bind(s.env.PLAN);
+  let failIndex = true;
+  s.env.PLAN = { ...s.env.PLAN, get: s.env.PLAN.get.bind(s.env.PLAN), put: async (k, v, o) => { if (failIndex && k === 'incoming/index.json') throw new Error('R2 put failed'); return put(k, v, o); } };
+  s.w.add('i1', { from: fromJohnny, subject: 'Order #900020', text: ORDER_TEXT.replace('900001', '900020') });
+  await s.worker.scheduled({}, s.env, null);
+  check('finding 3: when the index cannot be written, the message is not marked seen and waits', !s.kv.m.get('seen:' + OWNER + ':i1') && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 1);
+  failIndex = false;
+  await s.worker.scheduled({}, s.env, null);
+  const index = s.r2.store.get('incoming/index.json');
+  check('finding 3: the next run puts the order in the index, without applying it twice', index && JSON.parse(new TextDecoder().decode(index.bytes)).orders.length === 1 && (await records(s))[0].sources.length === 1);
+}
+{
+  // finding 4: more history than one run lists
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.kv.m.set('history:' + OWNER, String(s.w.historyId));
+  for (let i = 0; i < 44; i++) s.w.add('q' + i, { from: 'Someone <a@friend.example>', subject: 'hello ' + i, text: 'lunch?' });
+  s.w.add('late', { from: fromJohnny, subject: 'Order #900030', text: ORDER_TEXT.replace('900001', '900030') });
+  const before = s.kv.m.get('history:' + OWNER);
+  let out = await s.worker.scheduled({}, s.env, null);
+  check('finding 4: a history longer than a run\'s pages keeps its place and says so', out[0].more_to_list === true && s.kv.m.get('history:' + OWNER) === before && !!s.kv.m.get('paging:' + OWNER) && !(await records(s)).length, out[0]);
+  out = await s.worker.scheduled({}, s.env, null);
+  check('finding 4: the next run lists the rest, reads the order and moves the place on', !out[0].more_to_list && (await records(s)).length === 1 && s.kv.m.get('history:' + OWNER) === String(s.w.historyId) && !s.kv.m.get('paging:' + OWNER), out[0]);
+}
+{
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.env.CLAUDE_MODEL = 'claude-opus-5-5';
+  s.w.add('c1', { from: fromJohnny, subject: 'Order #900040', text: ORDER_TEXT.replace('900001', '900040') });
+  await s.worker.scheduled({}, s.env, null);
+  check('the Worker variable CLAUDE_MODEL chooses the model', s.w.claudeBodies.length === 1 && s.w.claudeBodies[0].model === 'claude-opus-5-5');
 }

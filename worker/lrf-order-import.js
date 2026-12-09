@@ -11,6 +11,7 @@
  *   a KV namespace bound as                  ORDERS     (refresh tokens, where each mailbox was read to, what was seen)
  *   secrets                                  GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ANTHROPIC_API_KEY
  *   a variable                               MAILBOXES  (the mailboxes to read, comma separated)
+ *   a variable, optional                     CLAUDE_MODEL (the Claude model that reads the mail; claude-sonnet-5-5 if unset)
  *   a cron trigger                           0 *\/3 * * *
  *
  * What it answers:
@@ -31,7 +32,8 @@
  *   6. Tokens, keys and mail bodies are never logged.
  */
 const VERSION = 1;
-const MODEL = 'claude-sonnet-5-5';
+const MODEL = 'claude-sonnet-5-5';   // the default; the Worker variable CLAUDE_MODEL overrides it
+const modelOf = env => (env && typeof env.CLAUDE_MODEL === 'string' && env.CLAUDE_MODEL.trim()) || MODEL;
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 const GOOGLE = { auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', gmail: 'https://gmail.googleapis.com/gmail/v1/users/me' };
 const ANTHROPIC = 'https://api.anthropic.com/v1/messages';
@@ -79,11 +81,23 @@ export function vendorBySender(address) {
   const d = domainOf(address);
   return VENDORS.find(v => v.domains.some(x => d === x || d.endsWith('.' + x))) || null;
 }
+/**
+ * A vendor's name squashed for matching: case, spaces, punctuation, a web address's www. and ending, and a company suffix
+ * (Inc., LLC, Co., Company, Ltd.) taken off, so "Bulb Farm Inc." and "bulbfarm.com" are both "bulbfarm".
+ */
+export function vendorKey(name) {
+  let n = lower(name).normalize('NFKD').replace(/[’`']/g, '').replace(/^https?:\/\//, '').replace(/^www\./, '');
+  n = n.replace(/\.(com|net|org|biz|us|co|farm|store|shop)\b/g, ' ');
+  n = n.replace(/[^a-z0-9]+/g, ' ').trim();
+  for (let i = 0; i < 2; i++) n = n.replace(/\s+(inc|llc|ltd|co|corp|company|incorporated|limited)$/, '').trim();
+  return n.replace(/\s+/g, '').slice(0, 60);
+}
 /** A vendor's name as the records keep it: a known vendor by its one name, whatever a message calls it. */
 export function canonicalVendor(name) {
   const n = lower(name).replace(/[’`]/g, "'");
   if (!n) return '';
-  const hit = VENDORS.find(v => lower(v.name).replace(/[’`]/g, "'") === n || v.aliases.some(a => a && n.includes(a)));
+  const k = vendorKey(name);
+  const hit = VENDORS.find(v => lower(v.name).replace(/[’`]/g, "'") === n || vendorKey(v.name) === k || v.domains.some(d => vendorKey(d) === k) || v.aliases.some(a => a && (n.includes(a) || k.includes(vendorKey(a)))));
   return hit ? hit.name : String(name).trim().slice(0, 80);
 }
 
@@ -223,7 +237,7 @@ export function makeWorker(deps = {}) {
     const r = await net(ANTHROPIC, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages: [{ role: 'user', content }] })
+      body: JSON.stringify({ model: modelOf(env), max_tokens: maxTokens, system, messages: [{ role: 'user', content }] })
     });
     if (!r.ok) { const e = new Error('The Claude API answered ' + r.status); e.status = r.status; throw e; }
     const body = await r.json();
@@ -246,13 +260,15 @@ export function makeWorker(deps = {}) {
   }
 
   // ── one order's record ──
-  const recordKey = (vendor, number, messageId) => number ? `incoming/orders/${slug(vendor)}--${slug(number)}.json` : `incoming/orders/msg--${slug(messageId)}.json`;
-  async function apply(env, mailbox, msgId, mail, x, at) {
+  // an order is keyed by its vendor squashed (so a suffix, a web address or spacing makes no second record) and its number
+  const recordKey = (vendor, number, messageId) => number ? `incoming/orders/${slug(vendorKey(vendor) || 'unknown')}--${slug(number)}.json` : `incoming/orders/msg--${slug(messageId)}.json`;
+  async function apply(env, mailbox, msgId, mail, x, at, needsLook) {
     const vendor = canonicalVendor(x.vendor) || 'Unknown vendor';
     const key = recordKey(vendor, x.order_number, msgId);
     const was = await getJson(env.PLAN, key);
     const rec = was || { v: VERSION, key, vendor, order_number: x.order_number, mailbox, order_date: null, status: null, status_history: [], lines: [], ignored: 0, sources: [], review: 'new', created_at: iso(at) };
-    if (rec.sources.some(s => s.message === msgId)) return { key, changed: false, why: 'seen' };
+    // already on its record: the index is written again, in case the run that wrote the record failed before it could
+    if (rec.sources.some(s => s.message === msgId)) { if (was) await writeIndex(env, [was], at); return { key, changed: false, why: 'seen', record: was }; }
     rec.sources.push({ message: msgId, mailbox, kind: x.kind, at: iso(at) });
     let status = x.status;
     if (x.kind === 'order') {
@@ -275,8 +291,11 @@ export function makeWorker(deps = {}) {
       rec.status_history.push({ status, at: iso(at), message: msgId });
       if (!rec.status || status === 'cancelled' || (rec.status !== 'cancelled' && RANK[status] > RANK[rec.status])) rec.status = status;
     }
+    if (needsLook) rec.needs_look = needsLook;
     rec.updated_at = iso(at);
     await putJson(env.PLAN, key, rec);
+    // the index follows each record at once, so a run that dies later leaves no record the planner cannot see
+    await writeIndex(env, [rec], at);
     return { key, changed: true, record: rec };
   }
   async function writeIndex(env, records, at) {
@@ -293,11 +312,12 @@ export function makeWorker(deps = {}) {
 
   // ── one message ──
   async function handle(env, mailbox, token, msgId, at) {
-    const msg = await gmail(token, `/messages/${encodeURIComponent(msgId)}`, { format: 'full' });
+    let msg;
+    try { msg = await gmail(token, `/messages/${encodeURIComponent(msgId)}`, { format: 'full' }); } catch (e) { if (e.status === 404) e.gone = true; throw e; }   // gone: deleted since it arrived
     const mail = readMessage(msg);
     const own = mailboxList(env);
     if (own.includes(mail.from) || (msg.labelIds || []).includes('SENT') || (msg.labelIds || []).includes('DRAFT')) return { skipped: 'sent by the owner' };
-    let known = vendorBySender(mail.from);
+    const known = vendorBySender(mail.from);
     if (!known) {
       if (!ORDERY.test(mail.subject + '\n' + mail.text.slice(0, 3000))) return { skipped: 'not order mail' };
       const c = await classify(env, mail);
@@ -310,36 +330,45 @@ export function makeWorker(deps = {}) {
       if (data) pdfs.push(fromB64url(data));
     }
     const got = await extract(env, mail, pdfs);
-    if (!got.ok) return { record: await apply(env, mailbox, msgId, mail, { kind: 'order', vendor: known ? known.name : 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at).then(async r => { const rec = await getJson(env.PLAN, r.key); rec.needs_look = 'The mail could not be read into an order (' + got.why + '). Open the mail.'; await putJson(env.PLAN, r.key, rec); return { ...r, record: rec }; }) };
+    if (!got.ok) return { record: await apply(env, mailbox, msgId, mail, { kind: 'order', vendor: known ? known.name : 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, 'The mail could not be read into an order (' + got.why + '). Open the mail.') };
     const x = got.value;
     if (x.kind === 'other') return { skipped: 'not order mail' };
-    if (known && !x.vendor) x.vendor = known.name;
+    if (known) x.vendor = known.name;   // a known sender's vendor is its own, whatever the mail calls itself
     return { record: await apply(env, mailbox, msgId, mail, x, at) };
   }
 
   // ── one mailbox ──
-  async function newIds(env, mailbox, token) {
+  /**
+   * The ids of mail since the place read to. A listing longer than LIMITS.pages pages is not cut short: the page it stopped
+   * at is kept ('paging:'), and the place read to moves on only once the listing has been read to its end.
+   */
+  async function newIds(env, mailbox, token, profile) {
     const ids = [], start = await env.ORDERS.get('history:' + mailbox);
-    if (start) {
+    let paging = await kvJson(env.ORDERS, 'paging:' + mailbox, null);
+    if (paging && !(paging.mode === 'scan' || (paging.mode === 'history' && paging.start === start))) paging = null;   // a page from an older listing
+    const walk = async (mode, path, query) => {
+      let pageToken = paging && paging.mode === mode ? paging.pageToken : null, n = 0;
+      do {
+        const r = await gmail(token, path, { ...query, ...(pageToken ? { pageToken } : {}) });
+        if (mode === 'history') { for (const h of r.history || []) for (const a of h.messagesAdded || []) if (a.message && a.message.id) ids.push(a.message.id); }
+        else for (const m of r.messages || []) ids.push(m.id);
+        pageToken = r.nextPageToken || null;
+      } while (pageToken && ++n < LIMITS.pages);
+      return pageToken;
+    };
+    if (start && !(paging && paging.mode === 'scan')) {
       try {
-        let pageToken = null, n = 0;
-        do {
-          const r = await gmail(token, '/history', { startHistoryId: start, historyTypes: 'messageAdded', ...(pageToken ? { pageToken } : {}) });
-          for (const h of r.history || []) for (const a of h.messagesAdded || []) if (a.message && a.message.id) ids.push(a.message.id);
-          pageToken = r.nextPageToken || null;
-        } while (pageToken && ++n < LIMITS.pages);
-        return { ids, scanned: false };
+        const more = await walk('history', '/history', { startHistoryId: start, historyTypes: 'messageAdded' });
+        return { ids, scanned: false, more: more ? { mode: 'history', start, pageToken: more } : null, historyId: profile.historyId };
       } catch (e) {
         if (e.status !== 404) throw e;   // a historyId too old to read from: read the last 30 days instead
+        paging = null;
       }
     }
-    let pageToken = null, n = 0;
-    do {
-      const r = await gmail(token, '/messages', { q: `newer_than:${LIMITS.scanDays}d -in:sent -in:drafts`, maxResults: '100', ...(pageToken ? { pageToken } : {}) });
-      for (const m of r.messages || []) ids.push(m.id);
-      pageToken = r.nextPageToken || null;
-    } while (pageToken && ++n < LIMITS.pages);
-    return { ids, scanned: true };
+    // a scan's place is the mailbox's history id when the scan began, so mail that arrives while it runs is read after it
+    const historyId = paging && paging.mode === 'scan' ? paging.historyId : profile.historyId;
+    const more = await walk('scan', '/messages', { q: `newer_than:${LIMITS.scanDays}d -in:sent -in:drafts`, maxResults: '100' });
+    return { ids, scanned: true, more: more ? { mode: 'scan', pageToken: more, historyId } : null, historyId };
   }
   async function runMailbox(env, mailbox) {
     const refresh = await env.ORDERS.get('token:' + mailbox);
@@ -348,14 +377,18 @@ export function makeWorker(deps = {}) {
     const { access_token: token } = await googleToken(env, { grant_type: 'refresh_token', refresh_token: refresh });
     const profile = await gmail(token, '/profile');
     if (lower(profile.emailAddress) !== mailbox) throw new Error('The token kept for ' + mailbox + ' opens a different mailbox');
-    const found = await newIds(env, mailbox, token);
+    const found = await newIds(env, mailbox, token, profile);
     // the queue keeps what is still to read, so a message that fails, or one past this run's share, is read next time
     const queue = await kvJson(env.ORDERS, 'queue:' + mailbox, []);
     for (const id of [...new Set(found.ids)]) if (!queue.some(q => q.id === id)) queue.push({ id, tries: 0 });
     // from here on the queue holds every id found, so the place read to can move on
     await env.ORDERS.put('queue:' + mailbox, JSON.stringify(queue));
-    if (profile.historyId) await env.ORDERS.put('history:' + mailbox, String(profile.historyId));
-    const left = [], records = [], tally = { read: 0, skipped: 0, failed: 0, dropped: 0, orders: 0 };
+    if (found.more) await env.ORDERS.put('paging:' + mailbox, JSON.stringify(found.more));   // not read to its end: carry on from there next run
+    else {
+      await env.ORDERS.delete('paging:' + mailbox);
+      if (found.historyId) await env.ORDERS.put('history:' + mailbox, String(found.historyId));
+    }
+    const left = [], tally = { read: 0, skipped: 0, failed: 0, dropped: 0, orders: 0 };
     for (const [i, q] of queue.entries()) {
       if (i >= LIMITS.perRun) { left.push(q); continue; }
       const seenKey = `seen:${mailbox}:${q.id}`;
@@ -364,18 +397,17 @@ export function makeWorker(deps = {}) {
         const r = await handle(env, mailbox, token, q.id, at);
         tally.read++;
         if (r.skipped) tally.skipped++;
-        else { tally.orders++; if (r.record && r.record.record) records.push(r.record.record); }
+        else tally.orders++;
         await env.ORDERS.put(seenKey, '1', { expirationTtl: LIMITS.seenDays * 86400 });
       } catch (e) {
-        if (e.status === 404) { tally.skipped++; continue; }   // deleted since it arrived
+        if (e.gone) { tally.skipped++; continue; }   // the message itself was deleted since it arrived; any other failure waits for a retry
         tally.failed++;
         if (q.tries + 1 < LIMITS.tries) left.push({ id: q.id, tries: q.tries + 1 }); else tally.dropped++;
         log(`order import: ${mailbox}: a message could not be read (${String(e.message || e).slice(0, 120)})`);
       }
     }
     await env.ORDERS.put('queue:' + mailbox, JSON.stringify(left));
-    await writeIndex(env, records, at);
-    return { mailbox, connected: true, scanned: found.scanned, ...tally, waiting: left.length };
+    return { mailbox, connected: true, scanned: found.scanned, ...tally, waiting: left.length, ...(found.more ? { more_to_list: true } : {}) };
   }
   async function runAll(env) {
     const out = [];

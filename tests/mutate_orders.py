@@ -9,7 +9,7 @@ mode = sys.argv[3] if len(sys.argv) > 3 else 'worker'; words = sys.argv[4:]
 W = 'worker/lrf-order-import.js'
 FAULTS = [
   ('the same message is read again when delivered twice', "if (await env.ORDERS.get(seenKey)) { tally.skipped++; continue; }", "if (false) { tally.skipped++; continue; }"),
-  ('a message already on a record is applied again', "if (rec.sources.some(s => s.message === msgId)) return", "if (false) return"),
+  ('a message already on a record is applied again', "if (rec.sources.some(s => s.message === msgId)) {", "if (false) {"),
   ('a forwarded copy adds its lines again', "if (!rec.lines.length && !rec.ignored) {", "if (true) {"),
   ('mail the owner sent is read', "if (own.includes(mail.from) || ", "if ("),
   ('status mail adds lines', "if (x.kind === 'order') {", "if (x.kind === 'order' || x.kind === 'status') {"),
@@ -22,9 +22,15 @@ FAULTS = [
   ('ignored lines are kept', "const kept = x.lines.filter(l => l.category !== 'ignore');", "const kept = x.lines;"),
   ('a stale history id stops the run', "if (e.status !== 404) throw e;", "throw e;"),
   ('a failed message is dropped, not queued', "if (q.tries + 1 < LIMITS.tries) left.push", "if (false) left.push"),
-  ('the place read to is not kept', "if (profile.historyId) await env.ORDERS.put(", "if (false) await env.ORDERS.put("),
+  ('the place read to is not kept', "if (found.historyId) await env.ORDERS.put('history:'", "if (false) await env.ORDERS.put('history:'"),
   ('the OAuth state is not checked', "if (m[3] !== await signState(env, `${m[1]}.${m[2]}`)) return null;", ""),
   ('a token for another account is kept', "if (lower(profile.emailAddress) !== mailbox) return page(400, `You signed", "if (false) return page(400, `You signed"),
+  ('any 404 is taken for a deleted message', "if (e.gone) { tally.skipped++; continue; }", "if (e.status === 404) { tally.skipped++; continue; }"),
+  ('a known sender takes the vendor name the mail gives', "if (known) x.vendor = known.name;", "if (known && !x.vendor) x.vendor = known.name;"),
+  ('the record key uses the vendor name as read', "`incoming/orders/${slug(vendorKey(vendor) || 'unknown')}--", "`incoming/orders/${slug(vendor)}--"),
+  ('the index is not written again for a message already on its record', "if (was) await writeIndex(env, [was], at);", ""),
+  ('a listing past its pages moves the place read to', "if (found.more) await env.ORDERS.put('paging:'", "if (false) await env.ORDERS.put('paging:'"),
+  ('the model variable is not used', "model: modelOf(env),", "model: MODEL,"),
   ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
