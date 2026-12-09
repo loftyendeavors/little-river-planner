@@ -2912,8 +2912,13 @@
     let saved = null, loadError = null, firstRun = false;
     await store.connect();
     try { saved = await store.load(); } catch (error) { loadError = error; }
-    // something is stored but it is not a plan (a list, an object with no plantings): treated as unreadable, not opened and not written over
-    if (saved && !(typeof saved === 'object' && Array.isArray(saved.plantings) && Array.isArray(saved.beds) && Array.isArray(saved.gardens))) { saved = null; loadError = new Error('what is stored is not a plan'); }
+    // something is stored but it is not a whole plan (a list, an object with no plantings, a planting's id twice): held by the
+    // hold rules of js/planshape.js, the same as the join's, so not opened and not written over. Notes hold nothing: counted and said.
+    if (saved) {
+      const Shape = root.LRFPlanShape, found = Shape ? Shape.check(saved, { crops: Lib.crops }) : [{ level: 'hold', where: '', what: 'could not be checked' }], held = found.filter(x => x.level === 'hold');
+      if (Shape) Shape.record('start-up', found);
+      if (held.length) { loadError = new Error(Array.isArray(saved) || typeof saved !== 'object' || held[0].what.startsWith('has no') ? 'what is stored is not a plan' : 'what is stored ' + held[0].what); saved = null; }
+    }
     state.bundled = await bundledInfo;
     if (saved) {
       state.plan = saved;
