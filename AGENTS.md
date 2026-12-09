@@ -41,9 +41,8 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 ## 4. Who does what
 
-- **Claude builds.** Reviews and Zoom Outs come from a Claude agent that did not build the change or from Gemini (Google Antigravity, Gemini 4 Neon at High, never Flash).
-- **Gemini, when reviewing,** reads, runs and comments; it never commits, pushes, merges or approves, and has no Cloudflare access. Its comments begin "Review by Gemini" and name the model and the commit read.
-- **The owner's Antigravity branch** may be built on fully (edit, commit, push, open pull requests), but reaches `main` only through a pull request with the gates above, never by a direct push.
+- **Claude and Gemini are equal partners** (owner's word, Dec 9, 2026). Gemini (Google Antigravity: Gemini 4 Neon at High, never Flash; or Opus 5.5 in Antigravity) is trusted as a Claude agent is. It builds, reviews and walks at any tier, T3 included. It commits, pushes, opens and merges pull requests on the tier's gates. It has Cloudflare access (Workers, Pages, KV, D1, R2, secrets) for the work an issue gives it.
+- **The one rule for both:** no change reviews itself. The reading a tier owes comes from an agent (Claude or Gemini) or the API reviewer that did not build it. `main` is reached only through a pull request on its gates, never by a direct push. Gemini's readings begin "Review by Gemini" and name the model and the commit read.
 - **The API reviewer** (`.github/workflows/claude-review.yml` running `.github/claude/review.mjs`) is one Messages API call on the planner-CI promotional credit, not on chat usage. It reads every pull request when it is opened or marked ready (Sonnet; Opus when a T3 file changes) and posts one comment naming the model and head SHA; notes-only changes get "no reading owed". It is the T2 reading. For T3, comment `@claude review` after the last push so the reading names the exact head. Prefer it to a chat agent: it costs no chat usage.
 - **The API builder** (`.github/workflows/claude-build.yml` running `.github/claude/build.mjs`): comment `@claude build` on an issue that has a tier and a context pack. It builds on the planner-CI promotional credit (Haiku for T1, Sonnet for T2 or no tier, Opus for T3), runs the quick checks, opens a ready pull request, starts "All checks" and has the API reviewer read it. It never touches `.github/` and never merges: a chat session (or the owner) merges on the tier's gates. Prefer it to a chat builder for T1 and T2 whose context pack is complete; build T3 and anything needing the owner's live plan from the chat.
 - **ChatGPT and Codex are not part of this project** (since Dec 4, 2026); an older comment naming Codex records who found something then.
@@ -52,7 +51,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 ## 5. Previews and Zoom Out
 
 - **Visual work:** the owner sees one batched private preview per batch, on his own farm map, for new screens and layouts only; small visual tweaks do not wait for him. What he turns down is not polished or reviewed.
-- **Zoom Out:** a read-only walk of a whole grower job on a running build, never by the builder. Once per batch, by Gemini, or before merge for a whole-workflow change. **Batch Zoom Outs are deferred until the owner lifts that (Dec 6, 2026).** Gemini runs in Google's cloud, so it walks the made-up farm unless the owner allows otherwise, and says so as a gap. Its method and verdict format (Ready / Revise / Needs an owner decision) are in `tests/REVIEW.md`.
+- **Zoom Out:** a read-only walk of a whole grower job on a running build, never by the builder. Once per batch, by Gemini or a Claude agent, or before merge for a whole-workflow change. **Batch Zoom Outs are deferred until the owner lifts that (Dec 6, 2026).** Its method and verdict format (Ready / Revise / Needs an owner decision) are in `tests/REVIEW.md`.
 
 ## 6. The owner's farm and privacy
 
