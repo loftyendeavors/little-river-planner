@@ -1,16 +1,21 @@
 /* Little River Farm Planner — the plan's shape, checked where a plan comes in.
  *
  * check(plan) says what is wrong with a plan, as a list of problems { level, where, what }:
- *   hold   the plan is not opened as if it were whole, and nothing is saved over the good one. Only the rules that already
+ *   hold   the plan is not opened as if it were whole, and nothing is saved over the good one. The rules that already
  *          held somewhere before this file: gardens, beds and plantings are lists; and gardens, beds, plantings, crops,
- *          varieties, seed lots and changes to seed lots (where a plan has them) are records with ids, each id once.
+ *          varieties, seed lots and changes to seed lots (where a plan has them) are records with ids, each id once. And
+ *          one more (#187 part B, from #220): a name, a bed's label, a note, a supplier or a code on a garden, bed, planting,
+ *          crop or variety is text (or a number), never an object or a list, which the page would take for settings of what it draws.
  *   note   recorded and nothing more: a reference to a bed, garden, crop or variety that is not there; a number that is
- *          not a number (NaN, Infinity); a date that does not read as one. A note holds nothing.
+ *          not a number (NaN, Infinity); a date that does not read as one; a variety's page address that is not http(s);
+ *          a garden's traced ground with fewer than three dots or sides that cross. A note holds nothing.
  * It never repairs a plan and never changes one: a plan in, a list out.
  *
- * Wired at start-up (js/app.js, what this browser has stored) and at the joining of two devices' plans (js/merge.js, which
- * takes its hold rules from here). record(where, problems) keeps a count a check can read (counts()) and says the notes on
- * the console.
+ * Wired at every way a whole plan comes in (js/app.js): start-up (what this browser has stored, the plan the page ships, the
+ * sample), a backup or plan file loaded, the folder's plan, a snapshot gone back to, the cloud's plan opened, a new plan,
+ * the newer plan the page ships taken up; and at the joining of two devices' plans (js/merge.js, which takes its hold rules
+ * from here). gate(plan, where) is the one call for an entry point: it checks, records and says whether the plan may open.
+ * record(where, problems) keeps a count a check can read (counts()) and says the notes on the console.
  */
 (function (root) {
   'use strict';
@@ -53,6 +58,8 @@
   }
   const stockOf = plan => (isObj(plan) && isObj(plan.seedInventory) ? plan.seedInventory : null);
   const REQUIRED = ['gardens', 'beds', 'plantings'];
+  /** The keys of a garden, bed, planting, crop or variety that the page shows as words (tests/plan_shape.cjs: each is text; a bed's label is `bed`). */
+  const TEXT = ['name', 'bed', 'note', 'notes', 'supplier', 'sku'];
 
   /**
    * The hold rules: the plan's three lists, then its lists of records, in the order js/merge.js has always tested them. The
@@ -67,6 +74,12 @@
     const lists = [['gardens', 'gardens', plan.gardens], ['beds', 'beds', plan.beds], ['plantings', 'plantings', plan.plantings], ['crops', 'crops', plan.crops], ['varieties', 'varieties', plan.varieties],
       ['seedInventory.lots', 'seed lots', inv ? inv.lots : undefined], ['seedInventory.adjustments', 'changes to seed lots', inv ? inv.adjustments : undefined]];
     for (const [where, name, list] of lists) if (list != null && !idsOf(list)) out.push({ level: 'hold', where, what: `has ${name} that are not records with ids, each id once` });
+    // what the page draws as words is words: an object here would reach js/ui.js h() as the settings of what it draws (#220)
+    for (const [where, name, list] of lists.slice(0, 5)) {
+      if (!Array.isArray(list)) continue;
+      const bad = list.find(x => isObj(x) && TEXT.some(key => x[key] !== null && typeof x[key] === 'object'));
+      if (bad) out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${TEXT.find(key => bad[key] !== null && typeof bad[key] === 'object')}`, what: `has ${name} with a name or a note that is not text` });
+    }
     return out;
   }
 
@@ -107,12 +120,27 @@
       const flow = isObj(p.workflow) ? p.workflow : {};
       for (const key of ['history', 'seedUse']) if (Array.isArray(flow[key])) flow[key].forEach((x, i) => { if (isObj(x) && given(x.date) && !(typeof x.date === 'string' && isDay(x.date))) note(`${at}.workflow.${key}.${i}.date`, `a day that does not read as one (${x.date})`); });
     }
+    for (const v of Array.isArray(plan.varieties) ? plan.varieties : []) if (isObj(v) && given(v.url) && !webPage(v.url)) note(`varieties.${v.id}.url`, `a page address that is not a web page (${String(v.url).slice(0, 40)})`);
+    for (const g of plan.gardens) {
+      const line = isObj(g) && isObj(g.ground) ? g.ground.outline : undefined;
+      if (line === undefined || line === null) continue;
+      const dots = Array.isArray(line) && line.every(d => Array.isArray(d) && d.length >= 2 && Number.isFinite(d[0]) && Number.isFinite(d[1])), geo = mapGeo();
+      const fault = !dots || line.length < 3 ? 'An outline needs at least three dots' : geo ? geo.outlineFault(line) : '';
+      if (fault) note(`gardens.${g.id}.ground.outline`, `a garden's traced ground that is not an outline (${fault})`);
+    }
     (function walk(path, node) {
       if (typeof node === 'number') { if (!Number.isFinite(node)) note(path, `a number that is not one (${node})`); return; }
       if (Array.isArray(node)) node.forEach((x, i) => walk(`${path}.${isObj(x) && usable(x.id) ? x.id : i}`, x));
       else if (isObj(node)) for (const key of Object.keys(node)) walk(path ? `${path}.${key}` : key, node[key]);
     })('', plan);
     return out;
+  }
+  /** An address the page may link to: http or https. (A javascript: address never is; js/seedlib.js hostOf says the same.) */
+  const webPage = text => { try { return /^https?:$/.test(new URL(String(text)).protocol); } catch (_) { return false; } };
+  /** The map's geometry, for whether a traced outline crosses itself: the page's, or beside this file under Node. */
+  function mapGeo() {
+    if (root.LRFMapGeo) return root.LRFMapGeo;
+    try { return typeof module === 'object' && module.exports ? require('./mapgeo.js') : null; } catch (_) { return null; }
   }
 
   /**
@@ -127,11 +155,25 @@
   }
   /** Why a plan cannot be opened as whole, in the planner's words ("has no beds"), or '' when it can. */
   const why = plan => { const first = holds(plan)[0]; return first ? first.what : ''; };
+  /**
+   * The one call where a whole plan comes in ('import', 'folder', 'snapshot', 'cloud', 'new plan', 'bundled', 'sample',
+   * 'newer'): the plan is checked, what was found is recorded under that name, and the answer says whether it may open.
+   * Notes never stop it. Nothing in the plan is changed.
+   * @param {Plan} plan
+   * @param {string} where
+   * @param {{ crops?: Array<string|Crop> }} [options]
+   * @returns {{ ok: boolean, why: string, problems: Problem[] }}   why: the first hold, in the planner's words ("has no beds")
+   */
+  function gate(plan, where, options) {
+    const problems = check(plan, options), held = problems.filter(x => x.level === 'hold');
+    record(where, problems);
+    return { ok: !held.length, why: held.length ? held[0].what : '', problems };
+  }
 
   // ── what was found, for the checks to read and the console to say ──
   const seen = {};
   /**
-   * Counts what a check found at one entry point ('start-up', 'join'), keeps the last list, and says the notes on the console.
+   * Counts what a check found at one entry point ('start-up', 'join', 'import', …), keeps the last list, and says the notes on the console.
    * @param {string} where
    * @param {Problem[]} problems
    */
@@ -144,7 +186,7 @@
   /** { 'start-up': { checks, holds, notes, last }, join: … } — a copy. */
   const counts = () => JSON.parse(JSON.stringify(seen));
 
-  const api = { check, holds, notes, why, record, counts };
+  const api = { check, holds, notes, why, gate, record, counts };
   root.LRFPlanShape = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

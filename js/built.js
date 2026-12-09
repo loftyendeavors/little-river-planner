@@ -6,8 +6,9 @@
 (function (root) {
   'use strict';
   root.LRFBuilt = {
-    label: "0.139",
+    label: "0.140",
     builds: [
+      {"label":"0.140","on":"2026-12-09","did":"A plan file, the folder's plan, a snapshot or the cloud's plan that is damaged (a planting listed twice, a name that is not words) is no longer opened: the page says what is wrong with it, and the plan open here stays as it was.","steps":["Load your own backup: it opens as before.","Go back to a snapshot under Backup, Snapshots: it opens as before.","On the Seeds page, a variety's ↗ link still opens its supplier's page."]},
       {"label":"0.139","on":"2026-12-09","did":"The Forecast opens at once when you come back to it, and stepping the date within a week no longer redraws its table.","steps":["Open Forecast, go to another page and come back: the table is there at once.","On Forecast, by the week, step the planning date a day at a time inside one week: the table stays as it is; step into the next week and the marked week moves."]},
       {"label":"0.138","on":"2026-12-09","did":"Nothing looks different. The unused dark colours were taken out, so the planner looks the same on every computer.","steps":["Set your computer to dark and open the planner: it looks exactly as it does on a computer set to light."]},
       {"label":"0.137","on":"2026-12-09","did":"A garden of any shape can be traced dot by dot over the photo in Edit layout; the planner reads its area and says how many pots fit inside it.","steps":["Edit layout, pick a whole garden, press “Trace its outline…” and click round its corners on the photo; click the first dot to close. Each side shows its length in feet as you go.","The garden's panel now reads the outline's area and side lengths, and for a garden of pots, how many fit inside the outline, with a button to set the count.","Drag a dot to move it, click a side's middle to add one, or click a dot and press Delete; each is one Undo."]},

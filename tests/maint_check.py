@@ -302,6 +302,89 @@ with sync_playwright() as pw:
         page.click('#firstUse'); page.wait_for_selector('dialog.dialog'); page.locator('dialog.dialog .btn.danger').click(); page.wait_for_timeout(1800)
         on = ev("({ look: " + LOOK + ", stored: (() => { try { return Array.isArray(JSON.parse(localStorage.getItem('lrf-next:plan')).plantings); } catch (e) { return String(e); } })() })")
         check('agreed to, saving starts again from the plan shown, and the strip goes back to "no plan of yours"', on['stored'] is True and not on['look']['bad'] and on['look']['strip'] and 'No plan of yours' in on['look']['text'] and on['look']['status'] == 'Sample plan', on)
+
+        # ── 5. the plan guard at every other way a whole plan comes in (#187 part B) ──
+        # Each way in is given the same plans: cut short, with no beds, with a planting's id twice, with a garden's name that is
+        # an object (which the page would take for settings of what it draws: nothing may run), then three that open with one
+        # note each (a bed that is not there, a number too large to be one, a day not on the calendar), then the good plan.
+        # A plan that is not opened leaves the plan here and what is stored exactly as they were.
+        ctx.add_init_script("""(() => { let real; Object.defineProperty(window, 'LRFSync', { configurable: true, get: () => real,
+          set: v => { real = v && typeof v.create === 'function' ? { ...v, create: host => { window.__lrfHost = host; return v.create(host); } } : v; } }); })()""")
+        page.reload(); ready()
+        base = json.loads(json.dumps(good)); base.pop('lrfNext', None)
+        def variant(kind):
+            p = json.loads(json.dumps(base))
+            if kind == 'no beds': del p['beds']
+            if kind == 'id twice': p['plantings'][1]['id'] = p['plantings'][0]['id']
+            if kind == 'object name': p['gardens'][0]['name'] = {'innerHTML': '<img src="x" onerror="window.__ran = 1">'}
+            if kind == 'bed not there': p['plantings'][0]['bedId'] = 'no-such-bed'
+            if kind == 'too large': p['guardCheckFigure'] = '__TOO_LARGE__'   # a record the planner does not read, so nothing else trips on it
+            if kind == 'bad day': p['plantings'][0]['date'] = '%s-02-30' % p['plantings'][0]['date'][:4]
+            text = json.dumps(p).replace('"__TOO_LARGE__"', '1e999')
+            return text[:len(text) // 2] if kind == 'cut short' else text
+        ENTER = """async ([how, text]) => {
+          const A = LRFApp, UI = LRFUI, T = document.getElementById('toast'), stored = () => localStorage.getItem('lrf-next:plan');
+          const was = { key: A.contentKey(), stored: stored(), counts: LRFPlanShape.counts()[how] || { checks: 0, holds: 0, notes: 0 } };
+          const ask = UI.confirm; UI.confirm = async () => true; T.textContent = ''; window.__ran = 0;
+          let ok = false;
+          try {
+            if (how === 'import') ok = await A.importBackup(new File([text], 'plan-to-check.json', { type: 'application/json' }));
+            else if (how === 'folder') { const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Guard ' + Math.random().toString(36).slice(2), { create: true }), h = await dir.getFileHandle(LRFFolder.PLAN, { create: true }), w = await h.createWritable(); await w.write(text); await w.close(); await LRFFolder.use(dir, { keep: false }); ok = await A.openFolderPlan(); await LRFFolder.forget(); }
+            else if (how === 'snapshot') { const row = await LRFSnaps.add({ name: 'guard check', plantings: 1 }, text); ok = await A.restoreSnapshot({ ...row, kind: 'snap', here: true }, { asked: true }); await LRFSnaps.remove(row.id); }
+            else if (how === 'cloud') ok = await window.__lrfHost.open(text, { from: 'the cloud', why: 'guard check' });
+          } finally { UI.confirm = ask; }
+          await new Promise(res => setTimeout(res, 300));
+          const now = LRFPlanShape.counts()[how] || { checks: 0, holds: 0, notes: 0 };
+          return { ok: !!ok, n: A.state.plan.plantings.length, toast: T.textContent, same: A.contentKey() === was.key, storedSame: stored() === was.stored, ran: !!window.__ran,
+            checks: now.checks - was.counts.checks, holds: now.holds - was.counts.holds, notes: now.notes - was.counts.notes }; }"""
+        whole_n = len(base['plantings'])
+        for how in ['import', 'folder', 'snapshot', 'cloud']:
+            got = {}
+            for kind in ['cut short', 'no beds', 'id twice', 'object name', 'bed not there', 'too large', 'bad day', 'good']:
+                try: got[kind] = ev(ENTER, [how, variant(kind)])
+                except Exception as e: got[kind] = {'error': str(e)[:200]}
+            g = got['cut short']
+            check('%s: a plan cut short is not opened, and the plan here and what is stored are as they were' % how, not g.get('ok') and g.get('same') and g.get('storedSame') and g.get('checks') == 0, g)
+            g = got['no beds']
+            check('%s: a plan with no beds is not opened, and nothing here changes' % how, not g.get('ok') and g.get('same') and g.get('storedSame') and '"beds" is missing' in g.get('toast', ''), g)
+            g = got['id twice']
+            check('%s: a plan with a planting’s id twice is held by the plan guard, said, and nothing here changes' % how, not g.get('ok') and g.get('same') and g.get('storedSame') and g.get('holds') == 1 and 'Not opened' in g.get('toast', '') and 'each id once' in g.get('toast', ''), g)
+            g = got['object name']
+            check('%s: a plan with a garden’s name that is an object is held, nothing in it runs, and nothing here changes' % how, not g.get('ok') and g.get('same') and g.get('storedSame') and g.get('holds') == 1 and not g.get('ran') and 'not text' in g.get('toast', ''), g)
+            for kind, words in [('bed not there', 'a planting in a bed that is not there'), ('too large', 'a number too large to be one'), ('bad day', 'a day not on the calendar')]:
+                g = got[kind]
+                check('%s: a plan with %s opens, every planting of it, with one note counted and nothing held' % (how, words), g.get('ok') and g.get('n') == whole_n and g.get('checks') == 1 and g.get('notes') == 1 and g.get('holds') == 0, g)
+            g = got['good']
+            check('%s: the good plan opens, every planting of it, checked once with nothing held or noted' % how, g.get('ok') and g.get('n') == whole_n and g.get('checks') == 1 and g.get('notes') == 0 and g.get('holds') == 0, g)
+        # a new plan: started from an empty browser, checked once, nothing held or noted
+        ev("""async () => { localStorage.clear(); const names = (await indexedDB.databases()).map(d => d.name); await Promise.all(names.map(n => new Promise(res => { const r = indexedDB.deleteDatabase(n); r.onsuccess = r.onerror = r.onblocked = () => res(); }))); }""")
+        page.goto('about:blank'); page.goto(url); ready()
+        fresh = ev("""async () => { const A = LRFApp, y = A.planYear(), ok = await A.startPlan({ farm: 'A farm', year: y, frostLast: '04-20', frostFirst: '10-15' });
+          return { ok: !!ok, sample: A.isSample(), seen: LRFPlanShape.counts()['new plan'] || null, sampleSeen: LRFPlanShape.counts().sample || null, toast: document.getElementById('toast').textContent }; }""")
+        check('a new plan is checked by the plan guard as it opens: once, nothing held or noted (and the sample before it the same)', fresh['ok'] and not fresh['sample'] and fresh['seen'] and fresh['seen']['checks'] == 1 and fresh['seen']['holds'] == 0 and fresh['seen']['notes'] == 0 and fresh['sampleSeen'] and fresh['sampleSeen']['holds'] == 0, fresh)
+        # the plan the page ships, in a browser with nothing stored: with a garden's id twice it is not opened; the sample shows, and it is said
+        ev("""async () => { localStorage.clear(); const names = (await indexedDB.databases()).map(d => d.name); await Promise.all(names.map(n => new Promise(res => { const r = indexedDB.deleteDatabase(n); r.onsuccess = r.onerror = r.onblocked = () => res(); }))); }""")
+        page.unroute('**/data/**')
+        shipped = json.loads(open(os.path.join(target, 'data', 'plan.json'), encoding='utf-8').read())
+        bad_ship = json.loads(json.dumps(shipped))
+        bad_ship['gardens'][1]['id'] = bad_ship['gardens'][0]['id']   # the compact plan writes plantings as rows, given ids as it opens: a garden's id twice instead
+        page.route('**/data/plan.json', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(bad_ship)))
+        page.goto('about:blank'); page.goto(url); ready(); page.wait_for_timeout(400)
+        ship = ev("({ sample: LRFApp.isSample(), seen: LRFPlanShape.counts().bundled || null, toast: document.getElementById('toast').textContent, stored: localStorage.getItem('lrf-next:plan') })")
+        check('the plan this copy of the page ships, with a garden’s id twice: not opened, the sample shows, it is said, and nothing of it is saved', ship['sample'] and ship['seen'] and ship['seen']['holds'] == 1 and 'came with could not be opened' in ship['toast'] and 'each id once' in ship['toast'] and not ship['stored'], ship)
+        page.unroute('**/data/plan.json')
+        # the newer plan the page ships, taken up over a plan stored here: held, it is not saved over it
+        page.goto('about:blank'); page.goto(url); ready(); page.wait_for_timeout(400)
+        page.route('**/data/plan.json', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(bad_ship)))
+        # set going, not awaited: taken up, the page saves it and reloads, and what is read after is then a page that has forgotten the check
+        held_before = ev("({ stored: localStorage.getItem('lrf-next:plan'), n: LRFApp.state.plan.plantings.length })")
+        ev("() => { window.__lrfStay = true; LRFApp.useBundled(); }")
+        page.wait_for_timeout(1500)
+        try: page.wait_for_function("() => window.LRFApp && window.LRFApp.state && window.LRFApp.state.plan", timeout=15000)
+        except Exception: pass
+        newer = ev("""() => ({ stayed: window.__lrfStay === true, same: localStorage.getItem('lrf-next:plan') === %s, n: LRFApp.state.plan.plantings.length === %d, seen: LRFPlanShape.counts().newer || null, toast: document.getElementById('toast').textContent })""" % (json.dumps(held_before['stored']), held_before['n']))
+        page.unroute('**/data/plan.json')
+        check('the newer plan the page ships, with a garden’s id twice: not taken up, said, and the plan here and what is stored are as they were', newer['stayed'] and newer['same'] and newer['n'] and newer['seen'] and newer['seen']['holds'] == 1 and 'newer plan was not opened' in newer['toast'], newer)
     except Exception as e:   # a step that cannot be reached is a failure with a name, not a hang
         check('the check ran to its end', False, str(e)[:500])
     check('no error was thrown on the page', not errors, errors[:5])

@@ -2247,6 +2247,11 @@
     } catch (_) { /* the plan is still usable without its photo */ }
   }
   let backupBusy = null, backupApplying = false;
+  /**
+   * The plan guard where a whole plan comes in (js/planshape.js gate): checked, counted under `where`, and { ok, why }. Notes
+   * never stop a plan. Without js/planshape.js nothing can be checked, and nothing is opened as whole (as at start-up).
+   */
+  const guard = (plan, where) => (root.LRFPlanShape ? root.LRFPlanShape.gate(plan, where, { crops: Lib.crops }) : { ok: false, why: 'could not be checked (js/planshape.js is not loaded)' });
   async function loadBackup(file, extra = {}) {
     // Whole backups share the same photo and record storage. Apply them in order while ordinary edits can still be made.
     while (backupBusy) await backupBusy;
@@ -2264,6 +2269,10 @@
     if (elsewhere()) return refuse(elsewhere());   // a whole plan is never loaded in a window that only shows the plan: nothing is kept, replaced or saved
     let parsed;
     try { parsed = await readBackupFile(file); IO.assertPlan(parsed.plan); } catch (error) { toast(`That file could not be read: ${error.message}`); return false; }
+    // The plan guard (js/planshape.js), before anything is asked, kept or saved: a plan it holds is not opened, and the plan open
+    // here stays as it was. extra.entry names the way it came in (a file, the folder, a snapshot, the cloud, a new plan).
+    const checked = guard(parsed.plan, extra.entry || 'import');
+    if (!checked.ok) { toast(`Not opened: the plan in ${file.name} ${checked.why}. Nothing here was changed.`); return false; }
     // A file this app saved carries a note of what was settled here; any other full backup has no such note.
     const own = parsed.plan.lrfNextKeep && typeof parsed.plan.lrfNextKeep === 'object' ? parsed.plan.lrfNextKeep : null;
     delete parsed.plan.lrfNextKeep;
@@ -2464,7 +2473,7 @@
     let data = null;
     try { data = await Folder.read(); } catch (error) { toast(`The folder could not be read: ${error.message}`); return false; }
     if (!data) { toast('The plan file in the folder cannot be read. It was left as it is.'); return false; }
-    const ok = await importBackup(new File([data.text], Folder.PLAN, { type: 'application/json' }), { image: data.map ? { bytes: data.map.bytes, mime: data.map.mime, sha256: null } : null, thumbs: data.thumbs });
+    const ok = await importBackup(new File([data.text], Folder.PLAN, { type: 'application/json' }), { entry: 'folder', image: data.map ? { bytes: data.map.bytes, mime: data.map.mime, sha256: null } : null, thumbs: data.thumbs });
     if (ok) { clearTimeout(folderTimer); await Folder.accept(); }
     return ok;
   }
@@ -2598,7 +2607,7 @@
       const at = new Date(row.at), ok = await UI.confirm({ title: `Go back to “${row.name}”?`, body: `The plan becomes what it was ${Number.isFinite(+at) ? `on ${day(at)} at ${clock(row.at)}` : 'then'}${Number.isFinite(+row.plantings) ? `, with ${row.plantings} plantings` : ''}. The plan as it is now is kept as a snapshot first, so this can be taken back. The undo list starts again.`, confirmLabel: 'Go back to it' });
       if (!ok) return false;
     }
-    const done = await importBackup(new File([text], `the snapshot “${row.name}”`, { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: `Before going back to “${row.name}”` });
+    const done = await importBackup(new File([text], `the snapshot “${row.name}”`, { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: `Before going back to “${row.name}”`, entry: 'snapshot' });
     if (!done) return false;
     const before = state.lastAuto;   // the plan as it was a moment ago, kept by importBackup
     if (options.asked) toast('Taken back: the plan is as it was before.');
@@ -2832,7 +2841,7 @@
       key: () => contentKey(),
       payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
       extrasKey, extras: () => photoFiles(), photos: takePhotos,
-      open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, image: o.image, thumbs: o.thumbs }),
+      open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, image: o.image, thumbs: o.thumbs, entry: 'cloud' }),
       loads: () => planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message)
     });
     sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
@@ -2909,7 +2918,7 @@
     // it asks for nothing there. The app folder, which carries its plan in data/, asks as before.
     const site = !!document.querySelector('link[rel="manifest"]');
     const bundledInfo = inlined ? Promise.resolve(inlined.info) : site ? Promise.resolve(null) : getJSON('data/plan-info.json');
-    let saved = null, loadError = null, firstRun = false;
+    let saved = null, loadError = null, firstRun = false, shippedHeld = '';
     await store.connect();
     try { saved = await store.load(); } catch (error) { loadError = error; }
     // something is stored but it is not a whole plan (a list, an object with no plantings, a planting's id twice): held by the
@@ -2926,10 +2935,16 @@
       const mine = saved.lrfNext || {}, held = String(mine.backup || mine.importedAt || mine.startedAt || '');
       if (state.bundled && state.bundled.backup && !mine.sample && String(state.bundled.backup) > held && mine.passedOver !== state.bundled.backup) state.newer = { backup: state.bundled.backup, held: mine.backup || null, counts: state.bundled.counts || null };
     } else {
-      // Nothing saved yet: start from the farm's plan that ships with the page.
+      // Nothing saved yet: start from the farm's plan that ships with the page. It passes the plan guard first (js/planshape.js);
+      // one that is held, or cannot be read at all, is not opened: the sample is shown and saying so is left to a toast below.
       const compact = inlined ? inlined.plan : state.bundled ? await getJSON('data/plan.json') : null;
-      if (compact) { state.plan = IO.unpack(compact); state.plan.lrfNext = { source: 'bundled', attic: 'none', backup: state.bundled.backup, startedAt: new Date().toISOString(), ...(state.bundled.keep || {}) }; firstRun = !loadError; }
-      else state.plan = IO.sample(Lib);
+      let shipped = null;
+      if (compact) {
+        try { shipped = IO.unpack(compact); const checked = guard(shipped, 'bundled'); if (!checked.ok) throw new Error(`it ${checked.why}`); }
+        catch (error) { shipped = null; shippedHeld = `The plan this copy of the planner came with could not be opened (${error.message}). The sample is shown in its place.`; }
+      }
+      if (shipped) { state.plan = shipped; state.plan.lrfNext = { source: 'bundled', attic: 'none', backup: state.bundled.backup, startedAt: new Date().toISOString(), ...(state.bundled.keep || {}) }; firstRun = !loadError; }
+      else { state.plan = IO.sample(Lib); guard(state.plan, 'sample'); }   // made here by the planner: checked and counted, and it is what there is to show
     }
     const opened = state.plan;
     state.plan = tidy(state.plan);
@@ -2950,6 +2965,7 @@
       startSync();   // nothing is sent or opened by itself in this state; the cloud's plan can be asked for
       return;
     }
+    if (shippedHeld) toast(shippedHeld);
     if (firstRun || (tidied && saved)) store.save(state.plan); else showStatus({ backend: store.backend, state: saved ? 'saved' : 'sample' });
     if (saved) restoreMapImage();
     const photosReady = loadThumbs();
@@ -3000,7 +3016,7 @@
     const start = startPlanCheck(input);
     if (!start.ok) return refuse(start.why);
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
-    if (!(await importBackup(file, { quiet: true, fresh: true }))) return false;
+    if (!(await importBackup(file, { quiet: true, fresh: true, entry: 'new plan' }))) return false;
     // said as kept only once it is written: a browser with no storage, or one whose storage is full, opens the plan and cannot keep it (Codex on #125)
     let kept = store.backend !== 'memory';
     if (kept) try { await store.saveNow(state.plan); } catch (_) { kept = false; }
@@ -3013,7 +3029,12 @@
   async function useBundled() {
     const inlined = root.LRF_BUNDLED || null, compact = inlined ? inlined.plan : await fetch('data/plan.json').then(r => r.ok ? r.json() : null).catch(() => null);
     if (!compact || !state.bundled) { toast('The newer plan could not be read.'); return; }
-    const carried = IO.carry(state.plan, IO.unpack(compact)), plan = carried.plan, shipped = state.bundled.keep || {};
+    // the plan guard (js/planshape.js) before it is saved over the plan here: held, or not readable at all, nothing is changed
+    let newer;
+    try { newer = IO.unpack(compact); } catch (error) { toast(`The newer plan could not be read (${error.message}). Nothing was changed.`); return; }
+    const checked = guard(newer, 'newer');
+    if (!checked.ok) { toast(`The newer plan was not opened: it ${checked.why}. Nothing was changed.`); return; }
+    const carried = IO.carry(state.plan, newer), plan = carried.plan, shipped = state.bundled.keep || {};
     const facts = {};
     for (const list of ['crops', 'varieties', 'gardens', 'beds']) { const both = { ...((shipped.facts || {})[list] || {}), ...((carried.keep.facts || {})[list] || {}) }; if (Object.keys(both).length) facts[list] = both; }
     plan.lrfNext = { source: 'bundled', attic: 'none', backup: state.bundled.backup, startedAt: new Date().toISOString(), ...shipped, ...carried.keep, ...(Object.keys(facts).length ? { facts } : {}) };

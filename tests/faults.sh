@@ -116,7 +116,7 @@ script() {
     windows) SCRIPT=$T/mutate_windows.py; ARGS="$APP $REPO $F $T" ;;
     merge) SCRIPT=$T/mutate_merge.py; ARGS="$APP $F $T $PLAN $FARM/inventory.json" ;;
     join) SCRIPT=$T/mutate_join.py; ARGS="$APP $REPO $F $T" ;;
-    guard) SCRIPT=$T/mutate_plan_guard.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # the plan guard (js/planshape.js): a hold rule weakened, the check skipped at the join (node)
+    guard) SCRIPT=$T/mutate_plan_guard.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # the plan guard (js/planshape.js): a hold rule weakened, the check skipped at the join (node); skipped at another way a plan comes in: the maint set
     shape) SCRIPT=$T/mutate_shape.py; ARGS="$APP $F $T $PLAN $FARM/inventory.json $SCRATCH" ;;
     shared) SCRIPT=$T/mutate_shared.py; ARGS="$REPO $F $FONTS" ;;
     backup-save) SCRIPT=$T/mutate_backup_save.py; ARGS="$APP $REPO $F $ZIP" ;;

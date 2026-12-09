@@ -1,7 +1,10 @@
 """Deliberate faults in the plan guard (js/planshape.js and the join's use of it), one at a time. Each must make a named line of
 tests/plan_guard_test.cjs fail where it passed with no fault in it. The check skipped at start-up is a fault of the set maint
 (maint_check.py, in a browser).
-  node   a hold rule weakened; the check skipped at the join; a note made to hold; the join's notes no longer counted; the join with no planshape.js joining anyway
+  node   a hold rule weakened; the check skipped at the join; a note made to hold; the join's notes no longer counted; the join with no planshape.js joining anyway;
+         part B: a name that is an object let through; a javascript: address or a crossed outline no longer noted; the seed tables
+         linking any address with a host; the gate letting a held plan open. The gate skipped at each way in is a fault of the set
+         maint (maint_check.py, section 5)
 
 usage: python3 -I mutate_plan_guard.py <app-dir> <scratch-dir> <tests-dir> <plan.json> <js of the build before> [node | list] [words...]
        env FROM=, TO= to run a part
@@ -19,6 +22,12 @@ NODE = [
   ('a note holds the plan', PS, "const out = [], note = (where, what) => out.push({ level: 'note', where, what });", "const out = [], note = (where, what) => out.push({ level: 'hold', where, what });", 'a planting in a bed that is not there: noted, nothing held'),
   ('without js/planshape.js the join joins anyway', MG, " : 'cannot be checked (js/planshape.js is not loaded)';", " : '';", 'the join without js/planshape.js refuses every join'),
   ('the join no longer counts what it notes', MG, "    if (Shape) Shape.record('join', Shape.notes(r.plan));\n", "", 'the join: a planting in a bed that is not there is joined, with a note'),
+  # part B (#187, with #220)
+  ('a name that is an object is let through', PS, "      if (bad) out.push({ level: 'hold'", "      if (false) out.push({ level: 'hold'", 'a garden’s name that is an object is held'),
+  ('a javascript: page address is no longer noted', PS, "given(v.url) && !webPage(v.url)) note(", "given(v.url) && false) note(", 'a variety’s page address that is javascript:'),
+  ('a traced ground whose sides cross is no longer noted', PS, "geo ? geo.outlineFault(line) : ''", "''", 'whose sides cross'),
+  ('the seed tables link any address with a host again', 'js/seedlib.js', "return /^https?:$/.test(u.protocol) ? u.hostname", "return true ? u.hostname", 'the seed tables link a variety’s page only'),
+  ('the gate lets a held plan open', PS, "return { ok: !held.length, why:", "return { ok: true, why:", 'the gate: a held plan may not open'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE)})); sys.exit(0)
 

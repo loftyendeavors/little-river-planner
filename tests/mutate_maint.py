@@ -49,6 +49,13 @@ FAULTS = [
  ('"Carry on from the plan shown" leaves saving held', 'js/app.js', "    if (!ok) return false;\n    store.release(); state.unreadable = null;\n    store.save(state.plan); emit('plan');", "    if (!ok) return false;\n    state.unreadable = null;\n    store.save(state.plan); emit('plan');"),
  ('"Download what is stored" gives the plan shown, not what is stored', 'js/app.js', "    const text = store && store.raw();\n    if (text == null)", "    const text = JSON.stringify(state.plan);\n    if (text == null)"),
  ('with a plan open the work area no longer fills the window', 'css/app.css', "body > .work { grid-row: 4; }", "body > .work { grid-row: 3; }"),
+ # the plan guard at every other way a whole plan comes in (#187 part B, section 5)
+ ('a loaded plan is opened without the plan guard', 'js/app.js', "    if (!checked.ok) { toast(`Not opened: the plan in", "    if (false) { toast(`Not opened: the plan in"),
+ ('the plan guard skipped for a snapshot and the cloud’s plan', 'js/app.js', "const checked = guard(parsed.plan, extra.entry || 'import');", "const checked = extra.exact ? { ok: true } : guard(parsed.plan, extra.entry || 'import');"),
+ ('the folder’s plan is checked as if it were a file', 'js/app.js', "{ entry: 'folder', image:", "{ image:"),
+ ('a new plan is opened unchecked', 'js/app.js', "fresh: true, entry: 'new plan' }", "fresh: true }"),
+ ('the plan the page ships is opened without the plan guard', 'js/app.js', " if (!checked.ok) throw new Error(`it ${checked.why}`); }", " }"),
+ ('the newer plan the page ships is taken up without the plan guard', 'js/app.js', "    if (!checked.ok) { toast(`The newer plan was not opened", "    if (false) { toast(`The newer plan was not opened"),
 ]
 if mode == 'list': print(json.dumps({'page': len(FAULTS)})); sys.exit(0)
 faults = [f for f in FAULTS if not only or any(word in f[0] for word in only)]

@@ -1,0 +1,17 @@
+{
+ "build": "Plan guard, PR B (issue #187, with #220 folded in): the shape check of js/planshape.js at every remaining way a whole plan comes in, through one call, gate(plan, where). A backup or plan file loaded, the folder's plan, a snapshot gone back to, the cloud's plan opened and a new plan all go through the one loader in js/app.js (applyBackup): the check runs there right after the file is read, before anything is asked, kept or saved, and a held plan is refused with a toast that names what is wrong, leaving the plan open here and what is stored as they were. The plan the page ships is checked before it opens with nothing stored (held: the sample shows, said in a toast), the sample is checked and counted, and the newer plan the page ships is checked before it is saved over the plan here (held: nothing changes). One hold rule is added (#220): a name, a bed's label, a note, a supplier or a code on a garden, bed, planting, crop or variety is text or a number, never an object or a list (the page would take an object for settings of what it draws). The join refuses such a plan in the same words. Two note rules, which hold nothing: a variety's page address that is not http(s), and a garden's traced ground with fewer than three dots or sides that cross. js/seedlib.js hostOf names a site only for http(s), so the seed tables never link anything else. Never repairs a plan, never changes one that passes. No date, yield, price, seed count or bench figure changes. The content policy (script-src 'self') is left for its own pull request: the offline file inlines its scripts.",
+ "changes": {
+  "did": "A plan file, the folder's plan, a snapshot or the cloud's plan that is damaged (a planting listed twice, a name that is not words) is no longer opened: the page says what is wrong with it, and the plan open here stays as it was.",
+  "steps": [
+   "Load your own backup: it opens as before.",
+   "Go back to a snapshot under Backup, Snapshots: it opens as before.",
+   "On the Seeds page, a variety's ↗ link still opens its supplier's page."
+  ]
+ },
+ "words": [],
+ "code": ["app.js", "planshape.js", "seedlib.js"],
+ "added": [],
+ "removed": [],
+ "page": [],
+ "screens": []
+}
