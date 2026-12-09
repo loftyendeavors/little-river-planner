@@ -228,4 +228,18 @@ check('the scale comes from two points and the real distance between them', near
   check('the outline drawn back on the map lands on the dots it came from', back.every((p, i) => near(p[0], dots[i][0], 0.02) && near(p[1], dots[i][1], 0.02)), back);
 }
 
+// ── whole spaces inside an outline, and an outline set about its middle (#213, second reading of 1b48dcc) ──
+{
+  const U = [[0, 0], [10, 0], [10, 10], [7, 10], [7, 3], [3, 3], [3, 10], [0, 10]];
+  const sq = (u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+  const turned = G.corners({ x: 5, y: 1.5, rot: 30, W: 2, L: 1 });
+  check('a space across the gap of a U is not held though its corners are in the arms; one in an arm, or turned in the base, is',
+    !G.outlineHoldsShape(U, sq(1, 9, 5, 6)) && G.outlineHoldsShape(U, sq(0.5, 2.5, 4, 9)) && G.outlineHoldsShape(U, turned) && !G.outlineHoldsShape(U, G.corners({ x: 5, y: 3, rot: 30, W: 2, L: 1 })));
+  const rec = G.outlineAbout({ x: 100, y: 50, rot: 0 }, [[1, 1], [7.01, 1], [4, 8.33]], 2);
+  check('an outline set about its middle keeps each dot to the hundredth, its w and l read from its dots, the middle moved on the map',
+    JSON.stringify(rec.outline) === '[[-3.01,-3.67],[3,-3.67],[-0.01,3.66]]' && rec.w === 6.01 && rec.l === 7.33 && near(rec.x, 108.02) && near(rec.y, 59.34), rec);
+  const again = G.outlineAbout(rec, rec.outline, 2);
+  check('set about its middle again, nothing moves', JSON.stringify(again) === JSON.stringify(rec), again);
+}
+
 finished = true;

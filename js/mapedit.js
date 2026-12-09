@@ -97,7 +97,9 @@
       if (bad) { tell(`${groundText(garden, bad)}: nothing was changed.`); refresh(); return false; }
       next.ground = groundRecord(shape, groundK(garden));
       const o = garden.ground && garden.ground.outline;   // a traced outline is stretched with its box (#213)
-      if (Array.isArray(o) && +garden.ground.w > 0 && +garden.ground.l > 0) next.ground.outline = o.map(([u, v]) => [round2(u * next.ground.w / garden.ground.w), round2(v * next.ground.l / garden.ground.l)]);
+      if (Array.isArray(o) && +garden.ground.w > 0 && +garden.ground.l > 0) next.ground = Geo.outlineAbout(next.ground, o.map(([u, v]) => [round2(u * next.ground.w / garden.ground.w), round2(v * next.ground.l / garden.ground.l)]), groundK(garden));   // its w and l read from the dots kept
+      const on = next.ground.outline && M.outlineOf(next);   // the stretched outline has to hold the spaces too, not its box alone
+      if (on && !holdsAll(garden, on)) { tell(`Stretched that way, ${garden.name}’s outline would leave some of its spaces outside it: nothing was changed.`); refresh(); return false; }
     } else delete next.ground;
     if (JSON.stringify(next) === JSON.stringify(garden) || !change(label, new Map(), [{ kind: 'garden', before: garden, after: next }])) { refresh(); return false; }
     return true;
@@ -123,6 +125,9 @@
     if (fit.count > 5000) { App.refuse('Between 1 and 5,000 containers.'); refresh(); return; }
     const rows = fit.traced ? Math.ceil(fit.count / fit.columns) : fit.rows;
     const shape = { x: g.x, y: g.y, rot: g.rot, W: (fit.columns * fit.cw + (fit.columns - 1) * fit.gap) * k, L: (rows * fit.cl + (rows - 1) * fit.gap) * k };
+    // a group is drawn as one grid, centred: where that grid reaches past a traced outline it is refused, not saved outside its ground
+    const on = fit.traced && M.outlineOf(garden);
+    if (on && !Geo.corners(shape).every(c => Geo.inOutline(on, c))) { App.refuse(`Set out as one grid of ${num(fit.columns)} × ${num(rows)} centred in ${garden.name}, ${num(fit.count)} pots would reach past its outline: nothing was changed.`); refresh(); return; }
     const bad = clash(new Map([[bed.id, shape]]));
     if (bad) { App.refuse(`${clashText(bad)} set out that way: nothing was changed.`); refresh(); return; }
     if (!change(`Set ${describe([bed.id])} to ${num(fit.count)} to fill ${garden.name}`, new Map([[bed.id, { x: g.x, y: g.y, rot: g.rot, count: fit.count, potLayout: { ...(bed.potLayout || {}), columns: fit.columns } }]]))) refresh();
@@ -555,12 +560,18 @@
     }
     pts.push(p); paint(); renderPanel();
   }
+  /** Do all of a garden's spaces lie wholly inside an outline (dots in map pixels)? */
+  function holdsAll(garden, on) { return shapes(inGarden(garden.id).map(b => b.id)).every(x => Geo.outlineHoldsShape(on, Geo.corners(x))); }
   /** An outline (dots in map pixels) set as a garden's ground, its box the rectangle: one step, or refused in words with nothing changed. */
   function setOutline(garden, pts, label) {
-    const k = groundK(garden), rec = Geo.outlineFrom(pts, groundBox(garden).rot || 0, k), fault = Geo.outlineFault(rec.outline);
+    return setOutlineRec(garden, Geo.outlineFrom(pts, groundBox(garden).rot || 0, groundK(garden)), label);
+  }
+  /** A ground record with its outline in feet set as the garden's ground: one step, or refused in words with nothing changed. */
+  function setOutlineRec(garden, rec, label) {
+    const k = groundK(garden), fault = Geo.outlineFault(rec.outline);
     if (fault) { toast(`${fault}: nothing was changed.`); refresh(); return false; }
     const box = { x: rec.x, y: rec.y, rot: rec.rot, W: rec.w * k, L: rec.l * k }, on = Geo.outlineOn(box, rec.outline, k), own = inGarden(garden.id).map(b => b.id);
-    if (!shapes(own).every(x => Geo.corners(x).every(c => Geo.inOutline(on, c)))) { toast(`The outline has to hold all of ${garden.name}’s spaces: nothing was changed.`); refresh(); return false; }
+    if (!holdsAll(garden, on)) { toast(`The outline has to hold all of ${garden.name}’s spaces: nothing was changed.`); refresh(); return false; }
     const bad = groundBad(box, M.groundOf(garden), own, false);
     if (bad) { toast(`${groundText(garden, bad)}: nothing was changed.`); refresh(); return false; }
     const next = { ...garden, ground: rec };
@@ -575,15 +586,18 @@
     const ft = d.pts.map(([x, y]) => [x / k, y / k]);
     say(e, [h('strong', `${num(Geo.outlineArea(ft))} sq ft`), h('small', Geo.outlineFault(ft) || 'Drop it where the corner is')]);
   }
+  /** The garden's outline in feet with a change to its dots, set about its box's middle again: only the dots changed move (#213). */
+  const outlineWith = (garden, f) => Geo.outlineAbout(M.groundOf(garden), f(garden.ground.outline.map(p => [+p[0], +p[1]])), groundK(garden));
   function endDot(d) {
     const g = d.garden;
     if (d.kind === 'mid') {
-      const p = d.pts, a = p[d.i], b = p[(d.i + 1) % p.length];
-      if (setOutline(g, [...p.slice(0, d.i + 1), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ...p.slice(d.i + 1)], `Add a dot to ${g.name}’s outline`)) S.dot = { gardenId: g.id, i: d.i + 1 };
+      const rec = outlineWith(g, p => { const a = p[d.i], b = p[(d.i + 1) % p.length]; return [...p.slice(0, d.i + 1), [round2((a[0] + b[0]) / 2), round2((a[1] + b[1]) / 2)], ...p.slice(d.i + 1)]; });
+      if (setOutlineRec(g, rec, `Add a dot to ${g.name}’s outline`)) S.dot = { gardenId: g.id, i: d.i + 1 };
       paint(); return;
     }
     if (!d.live) { S.dot = { gardenId: g.id, i: d.i }; refresh(); return; }
-    setOutline(g, d.pts, `Move a dot of ${g.name}’s outline`);
+    const at = Geo.feetOn(M.groundOf(g), d.pts[d.i], groundK(g));
+    setOutlineRec(g, outlineWith(g, p => p.map((q, j) => j === d.i ? at : q)), `Move a dot of ${g.name}’s outline`);
   }
   /** Delete with a dot picked: that dot goes. True when the key was the outline's. */
   function dropDot() {
@@ -591,7 +605,7 @@
     if (!pts || !pts[S.dot.i]) { S.dot = null; return false; }
     if (pts.length <= 3) { toast('An outline keeps at least three dots.'); return true; }
     const i = S.dot.i; S.dot = null;
-    setOutline(garden, pts.filter((_, j) => j !== i), `Remove a dot from ${garden.name}’s outline`);
+    setOutlineRec(garden, outlineWith(garden, p => p.filter((_, j) => j !== i)), `Remove a dot from ${garden.name}’s outline`);
     return true;
   }
   function endFit(d) {

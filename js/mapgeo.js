@@ -368,6 +368,38 @@
     const [x, y] = outOf(rot, cu * k, cv * k), ou = outline.map(p => p[0]), ov = outline.map(p => p[1]);
     return { x: r2(x), y: r2(y), rot: r2(turn(rot)), w: r2(Math.max(...ou) - Math.min(...ou)), l: r2(Math.max(...ov) - Math.min(...ov)), outline };
   }
+  /**
+   * Does an outline (dots on the map) hold a space wholly: its four corners (turned as it is) inside, no dot of the outline strictly
+   * inside it, and no side of the outline crossing one of its sides. Corners alone would pass a space laid across the gap of a U.
+   */
+  function outlineHoldsShape(pts, quad) {
+    if (!quad.every(c => inOutline(pts, c))) return false;
+    const sgn = (p, q, r) => { const v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return Math.abs(v) < 1e-9 ? 0 : v > 0 ? 1 : -1; };
+    const strictly = p => { const s = quad.map((c, i) => sgn(c, quad[(i + 1) % 4], p)); return s.every(x => x === 1) || s.every(x => x === -1); };
+    if (pts.some(strictly)) return false;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) {
+      const a = pts[i], b = pts[(i + 1) % n], c = quad[j], d = quad[(j + 1) % 4];
+      const o1 = sgn(a, b, c), o2 = sgn(a, b, d), o3 = sgn(c, d, a), o4 = sgn(c, d, b);
+      if (o1 && o2 && o3 && o4 && o1 !== o2 && o3 !== o4) return false;   // a proper crossing: the outline passes through the space
+    }
+    return true;
+  }
+  /**
+   * An outline in feet (about any middle) set again about the middle of its own box, to a hundredth: ground { x, y, rot } in map
+   * pixels, k map pixels a foot. Only the middle moves; each dot keeps its place to the hundredth, and w and l are read from the
+   * stored dots, so the box and the outline always agree. Returns { x, y, rot, w, l, outline }.
+   */
+  function outlineAbout(ground, outline, k) {
+    const r2 = n => { const v = Math.round(n * 100) / 100; return Object.is(v, -0) ? 0 : v; };
+    const us = outline.map(p => p[0]), vs = outline.map(p => p[1]);
+    const cu = r2((Math.min(...us) + Math.max(...us)) / 2), cv = r2((Math.min(...vs) + Math.max(...vs)) / 2);
+    const out = outline.map(([u, v]) => [r2(u - cu), r2(v - cv)]), ou = out.map(p => p[0]), ov = out.map(p => p[1]);
+    const rot = ground.rot || 0, [dx, dy] = outOf(rot, cu * k, cv * k);
+    return { x: r2(ground.x + dx), y: r2(ground.y + dy), rot: r2(turn(rot)), w: r2(Math.max(...ou) - Math.min(...ou)), l: r2(Math.max(...ov) - Math.min(...ov)), outline: out };
+  }
+  /** A point on the map in feet about a ground { x, y, rot }, in its own lines, to a hundredth. */
+  const feetOn = (ground, p, k) => into(ground.rot || 0, p[0] - ground.x, p[1] - ground.y).map(n => Math.round(n / k * 100) / 100);
   /** An outline's dots on the map: ground { x, y, rot } in map pixels, outline in feet about it, k map pixels to a foot. */
   const outlineOn = (ground, outline, k) => outline.map(([u, v]) => { const [x, y] = outOf(ground.rot || 0, u * k, v * k); return [ground.x + x, ground.y + y]; });
 
@@ -457,5 +489,5 @@
     return px > 0 && feet > 0 ? feet / px : null;
   }
 
-  return { rad, turn, offAxis, upright, into, outOf, corners, half, box, boxAll, frameOf, overlaps, newOverlaps, pathsOf, snap, snapTurn, align, spread, arrange, turnAbout, scaleAbout, stretch, pullGround, holds, potsFit, outlineArea, outlineSides, outlineFault, inOutline, outlineHoldsBox, potsFitIn, outlineFrom, outlineOn, fillBlock, nextInRow, nextNames, reading, seats, scaleFrom };
+  return { rad, turn, offAxis, upright, into, outOf, corners, half, box, boxAll, frameOf, overlaps, newOverlaps, pathsOf, snap, snapTurn, align, spread, arrange, turnAbout, scaleAbout, stretch, pullGround, holds, potsFit, outlineArea, outlineSides, outlineFault, inOutline, outlineHoldsBox, potsFitIn, outlineFrom, outlineOn, outlineHoldsShape, outlineAbout, feetOn, fillBlock, nextInRow, nextNames, reading, seats, scaleFrom };
 });
