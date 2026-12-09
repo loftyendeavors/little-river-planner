@@ -1,0 +1,22 @@
+{
+ "build": "Map sweep (#209): a farm with no photo opens framed as Fit farm frames it; Fit farm leaves a little more room beside the floating card, and a message stands in the part of the map the card leaves; in Edit layout a click on a bed of a picked garden picks that bed (a drag still moves the garden); a garden or block drawn by hand lands on whole feet (Alt: tenths); no text in Edit layout speaks of a photo when there is none. Look and wording only: nothing stored, no figure moves.",
+ "words": [],
+ "code": [
+  "map.js",
+  "mapedit.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css"
+ ],
+ "screens": [],
+ "changes": {
+  "did": "The Map is easier to use without a photo and with the card open: the farm opens whole, a bed can be picked inside a picked garden, and a garden you draw lands on whole feet.",
+  "steps": [
+   "On a farm with no photo, reload the Map: every garden is in view without zooming.",
+   "In Edit layout, pick a garden, then click one of its beds: that bed is picked and its size shows. Drag the garden: it still moves.",
+   "Press New garden and drag a block: its size reads in whole feet (hold Alt for tenths)."
+  ]
+ }
+}
