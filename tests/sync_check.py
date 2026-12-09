@@ -304,6 +304,16 @@ with sync_playwright() as pw:
         # ── 7. start-up ──
         change(B, 1); B.wait_for_function("LRFApp.syncInfo().cloud.etag !== '%s' && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy" % e5, timeout=30000)
         e6 = state()['plan']['etag']
+        # the plan guard at start-up (#218): A's stored plan, changed here and with one variety listed twice, is held. The cloud holds a
+        # newer plan, which a reload below opens by itself over an unchanged plan; over a held one nothing is pulled, sent or written
+        whole = A.evaluate("localStorage.getItem('lrf-next:plan')"); dup = json.loads(whole)
+        dup['plantings'][0]['note'] = 'Monday, not yet sent'; dup['varieties'].append(dict(dup['varieties'][0])); dup = json.dumps(dup)
+        A.evaluate("s => localStorage.setItem('lrf-next:plan', s)", dup)
+        A.reload(); ready(A); A.wait_for_timeout(1500)
+        for why in ('start', 'poll', 'focus'): A.evaluate("w => LRFApp.sync().run(w)", why); A.wait_for_timeout(800)
+        hd = A.evaluate("(s) => ({ held: !!LRFApp.state.unreadable, status: LRFApp.syncInfo().status, same: localStorage.getItem('lrf-next:plan') === s })", dup)
+        check('a stored plan held at start-up (a variety listed twice) is not replaced by the cloud’s newer plan: nothing is pulled or sent, the text stored is as it was', hd['held'] and hd['status'] == 'held' and hd['same'] and state()['plan']['etag'] == e6, hd)
+        A.evaluate("s => localStorage.setItem('lrf-next:plan', s)", whole)
         A.reload(); ready(A); settled(A, 'in-step', 60000); A.wait_for_timeout(500)
         up = A.evaluate("({ n: LRFApp.state.plan.plantings.length, toast: document.getElementById('toast').textContent, strip: document.getElementById('syncStrip').hidden })")
         check('opened again with nothing changed since its last sync, a browser takes the newer plan by itself and says so', up['n'] == n0 - 7 and 'newer plan was opened from the cloud' in up['toast'] and 'Snapshots' in up['toast'] and up['strip'] and state()['plan']['etag'] == e6, up)
