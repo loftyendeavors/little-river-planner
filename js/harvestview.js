@@ -622,6 +622,7 @@
       !m.rows.some(r => r.total > 0) ? h('p.hv-empty', 'Nothing in this plan has a harvest to forecast yet.') : !rows.length ? h('p.hv-empty', 'No crop matches.') : table(m, cols, rows));
     host.parentElement.scrollTop = keepTop;
     const scroller = $('hvScroll'), at = fit ? 'season' : grain;
+    fitHeight(scroller);
     if (scroller && fit) {
       scroller.scrollLeft = 0;
       // where even "1.2k" will not go in a column, the columns keep their shade and give their figure under the pointer
@@ -637,6 +638,13 @@
     }
     render.lastGrain = at;
   }
+  /** The table's own scroll ends at the window's foot, so its last rows and the revenue line under them are never cut off below
+   *  the page: its height is what is left under its top, not a guess at the head above it. */
+  function fitHeight(scroller) {
+    if (!scroller) return;
+    const view = scroller.closest('.view-harvest') || document.documentElement, bottom = Math.min(innerHeight, view.getBoundingClientRect().bottom);
+    scroller.style.maxHeight = Math.max(240, Math.floor(bottom - scroller.getBoundingClientRect().top + view.scrollTop - 24)) + 'px';
+  }
   function init() {
     // The table is some thousands of cells. It is drawn again when the plan changes, and otherwise only when what it would show
     // has changed: coming back to the page with nothing changed draws nothing, and a step of the date draws only when it moves
@@ -647,7 +655,7 @@
     App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else if (dirty || drawnFor !== dayKey()) render(); });
     // the whole season is fitted to the window as it is: a window made wider or narrower fits it again
     let soon = 0;
-    root.addEventListener('resize', () => { if (!fit) return; if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
+    root.addEventListener('resize', () => { fitHeight($('hvScroll')); if (!fit) return; if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
   root.LRFHarvestView = { init, render, model, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
     tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };
