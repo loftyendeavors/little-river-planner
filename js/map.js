@@ -718,7 +718,7 @@
     // and where both would, it is left out
     const plates = [...gardenBoxes.values()].filter(g => g.plate && Number.isFinite(g.plate.y0)).map(g => ({ id: g.id, l: g.plate.x0 * z + view.x, r: g.plate.x1 * z + view.x, t: g.plate.y0 * z + view.y, b: g.plate.y1 * z + view.y }));
     for (const el of names) {
-      const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0, gb = +el.dataset.gb || gy, sw = el._sw || 80, sh = el._sh || 18, top = Number.isFinite(el._top) ? el._top : -sh / z;
+      const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0, gb = el.dataset.gb != null ? +el.dataset.gb : gy, sw = el._sw || 80, sh = el._sh || 18, top = Number.isFinite(el._top) ? el._top : -sh / z;
       const at = ty => { const t = (ty + top) * z + view.y, cx = gx * z + view.x; return { ty, l: cx - sw / 2, r: cx + sw / 2, t, b: t + sh }; };
       const clear = box => !(kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
         obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4) ||
@@ -727,7 +727,8 @@
       const box = clear(above) ? above : clear(below) ? below : null, shown = box || above;
       const off = shown.r < 0 || shown.l > m.width || shown.b < 0 || shown.t > m.height;
       if (el._ty !== shown.ty) { el.setAttribute('transform', `translate(${gx} ${shown.ty})`); el._ty = shown.ty; }
-      el.dataset.side = shown === below ? 'below' : 'above';
+      const side = shown === below ? 'below' : 'above';
+      if (el.dataset.side !== side) el.dataset.side = side;
       const vis = box || off ? '' : 'hidden';
       if (el.style.visibility !== vis) el.style.visibility = vis;
       if (box && !off) kept.push(box);
@@ -834,7 +835,8 @@
       const pid = target.length === 1 && !String(target[0].id || '').startsWith('season-') ? target[0].id : '';
       candidates.push({ bedId: bed.id, pid, priority, crops, vars, named, full, color: target[0].color || 'var(--ink)', ax, ay, bx0, bx1, by0, by1 });
     }
-    const joined = (list, most) => list.length <= 2 ? list.join(' · ') : `${list[0]} · ${list[1]} +${list.length - 2}`.slice(0, most);
+    // the names are shortened, never the "+N" after them (#281 review)
+    const joined = (list, most) => { if (list.length <= 2) return list.join(' · '); const more = ` +${list.length - 2}`; return fitStr(`${list[0]} · ${list[1]}`, most - more.length) + more; };
     for (const c of candidates) {
       // crop and variety both, always (his word, Dec 9); a mixed crate names its crops
       c.text = fitStr(c.crops.length === 1 && c.vars.length ? `${c.crops[0]} · ${joined(c.vars, 20)}` : joined(c.crops, 28), 30);
@@ -850,8 +852,9 @@
       uiObs.some(o => overlaps(box, o, 6, 4)) ||
       bedRects.some(o => overlaps(box, o, 4, 4)) ||
       placedNotes.some(o => overlaps(box, o, 6, 4));
+    let tried = 0;
     for (const mb of candidates) {
-      if (items.length >= 24) break;   // as many as fit clear of beds and of one another
+      if (items.length >= 24 || ++tried > 60) break;   // a bound on the work done each time the map moves (#281 review)   // as many as fit clear of beds and of one another
       const wNote = clamp(Math.round(mb.text.length * 6.0 + 20), 44, 200);
       const sides = [
         { k: 'l', d: Math.abs(mb.ax - mb.bx0) },
