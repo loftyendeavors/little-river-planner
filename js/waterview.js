@@ -1540,8 +1540,8 @@
       } : null, 'wf-wide');
   }
   /** The controllers as last read: each station, the zone it is, what it is doing, and the two things to do with it. */
-  /** A button that works a controller: 44 high on a phone, where it is pressed with a thumb (css: .wf-hw-btn). */
-  const hwButton = (text, act, hook, primary) => { const b = button(text, act, hook, primary); b.classList.add('wf-hw-btn'); return b; };
+  /** A button that works a controller, its hook written out where it is made (tests/hooks_test.cjs reads them): 44 high on a phone, where it is pressed with a thumb (css: .wf-hw-btn). */
+  const hwButton = (text, act, { hook }, primary) => { const b = button(text, act, hook, primary); b.classList.add('wf-hw-btn'); return b; };
   function hwBoard(garden) {
     if (!hwService() || hw.off) return null;
     if (!hw.status) return hw.error ? board('Controllers', 'Hydrawise', note(hw.error), button('Read again', () => hwLoad(true), 'wf-hw-refresh')) : null;
@@ -1553,20 +1553,20 @@
     const waiting = found.ready.length + found.unlinked.length;
     return h('section.wf-board', { dataset: { hook: 'wf-hw' } }, h('header.wf-board-head', h('h3', 'Controllers'), h('span', 'Hydrawise · read ' + timeLabel(new Date(hw.at)))),
       hw.error || hw.status.note ? note(hw.error || hw.status.note) : null,
-      waiting ? line(h('strong', { dataset: { hook: 'wf-hw-waiting' } }, countOf(waiting, 'controller run') + ' not in your records'), hwButton('Review and add', () => hwRuns(found), 'wf-hw-runs', true)) : null,
+      waiting ? line(h('strong', { dataset: { hook: 'wf-hw-waiting' } }, countOf(waiting, 'controller run') + ' not in your records'), hwButton('Review and add', () => hwRuns(found), { hook: 'wf-hw-runs' }, true)) : null,
       hw.status.controllers.filter(c => all.some(x => x.controller.id === c.id)).map(c => {
         const own = all.filter(x => x.controller.id === c.id);
-        return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? hwButton('Stop all', () => hwStop(own[0], true), 'wf-hw-stopall') : null),
+        return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? hwButton('Stop all', () => hwStop(own[0], true), { hook: 'wf-hw-stopall' }) : null),
           own.map(x => h('div.wf-line', { dataset: { hook: 'wf-hw-station' } }, h('b', hwName(x)), h('span', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : 'Not a planner zone'), h('span', hwState(x.station)),
-            x.station.running ? hwButton('Stop', () => hwStop(x), 'wf-hw-stop') : hwButton('Start…', () => hwStart(x), 'wf-hw-start'), hwButton('Station…', () => hwStation(x), 'wf-hw-station-open'))));
-      }), line(hwButton('Read again', () => hwLoad(true), 'wf-hw-refresh')));
+            x.station.running ? hwButton('Stop', () => hwStop(x), { hook: 'wf-hw-stop' }) : hwButton('Start…', () => hwStart(x), { hook: 'wf-hw-start' }), hwButton('Station…', () => hwStation(x), { hook: 'wf-hw-station-open' }))));
+      }), line(hwButton('Read again', () => hwLoad(true), { hook: 'wf-hw-refresh' })));
   }
   /** On a zone's own row in its garden: what its station is doing, and Start or Stop. */
   function hwZone(zone) {
     const at = hw.status?.configured ? H.stationOf(hw.status, zone) : null;
     if (!at) return [];
     const row = { ...at, zone };
-    return [h('span', hwState(at.station)), at.station.running ? hwButton('Stop', () => hwStop(row), 'wf-hw-stop') : hwButton('Start…', () => hwStart(row), 'wf-hw-start')];
+    return [h('span', hwState(at.station)), at.station.running ? hwButton('Stop', () => hwStop(row), { hook: 'wf-hw-stop' }) : hwButton('Start…', () => hwStart(row), { hook: 'wf-hw-start' })];
   }
 
   function render() {

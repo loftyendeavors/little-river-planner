@@ -32,6 +32,7 @@ FAULTS = [
     ("service: a month's runs are written back whole over a newer month", W, "put = await putIf(bucket, HW.log + month, JSON.stringify({ runs: [...kept, ...fresh].slice(-HW.perMonth) }), obj ? obj.etag : null,", "put = await bucket.put(HW.log + month, JSON.stringify({ runs: [...kept, ...fresh].slice(-HW.perMonth) }),"),
     ("service: a command's room is not taken before it is sent", W, "  if (command) state.commands.push(now);\n}", "}"),
     ("service: a read in hand is not marked, so a second asks again", W, "for (const c of due.controllers) state.asked[c.id] = now;", ""),
+    ("service: a command that went is answered as failed when its record cannot be written", W, "} catch (error) { if (!error.hw) throw error; late = true; }", "} catch (error) { throw error; }"),
     ("service: a scheduled run first seen late starts when it was seen", W, "now - was.next <= was.run + 180", "now - was.next <= 180"),
     ("service: the minute's read runs with no key", W, "if (!env || !env.PLAN || typeof env.HYDRAWISE_KEY !== 'string' || !env.HYDRAWISE_KEY) return;", "if (!env || !env.PLAN) return;"),
     ("service: runs before the day asked for are given", W, ".runs.filter(r => Date.parse(r.start) >= from));", ".runs);"),

@@ -13,7 +13,7 @@
 
   "controller rules": 27,
 
-  "controller service": 48,
+  "controller service": 50,
 
   "drip tape and lines": 71,
 
@@ -237,9 +237,9 @@
  },
  "app5": {
 
-  "controller": 20,
+  "controller": 26,
 
-  "controller @390": 20,
+  "controller @390": 26,
 
   "rapid-tick": 29,
 

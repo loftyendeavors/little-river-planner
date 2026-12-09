@@ -179,6 +179,15 @@ const plain = w.bucket.put.bind(w.bucket); let between = 0;
 w.bucket.put = async (key, value, options) => { if (key === 'hw/state' && !between++) { w.bucket.put = plain; c = await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 600 }); } return plain(key, value, options); };
 s = await status(w, t); w.bucket.put = plain; s = await status(w, t);
 check('a record written by another request in between is not written over: the run it opened is still open', between > 0 && c.status === 200 && s.open.length === 1 && s.open[0].by === 'planner', { between, c, open: s.open });
+// the command has gone and the record cannot be written: the page is told it went
+w = make(); t = await login(w); await status(w, t);
+const honest = w.bucket.put.bind(w.bucket); let went = 0;
+w.bucket.put = async (key, value, options) => (key === 'hw/state' && w.hw.asked.some(a => a.page === 'setzone.php') ? null : honest(key, value, options));   // every write of the record after the command loses its turn
+c = await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 540 }); went = w.hw.asked.filter(a => a.page === 'setzone.php').length;
+w.bucket.put = honest;
+check('a command Hydrawise took is answered as done even where its record could not be written, with a note', c.status === 200 && c.ok === true && /catch up/.test(c.note || '') && went === 1, c);
+later(61); s = await status(w, t);
+check('and the next read finds the run for itself', s.open.length === 1 && s.open[0].zone === 101, s.open);
 w = make(); t = await login(w); w.hw.schedule(102, 90, 480); const lateDue = epoch() + 90; await worker.scheduled({}, w.env);
 later(300); await worker.scheduled({}, w.env); for (let i = 0; i < 6; i++) { later(60); await worker.scheduled({}, w.env); }
 log = await runs(w, t);

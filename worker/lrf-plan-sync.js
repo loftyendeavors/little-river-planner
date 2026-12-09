@@ -448,7 +448,11 @@ async function hwCommand(request, env, origin, now) {
     return json(error.hw, { error: error.message }, origin);
   }
   const refused = answer.message_type === 'error';
-  if (!refused) await hwChange(env.PLAN, async state => {
+  // Hydrawise has taken the command: the valve has moved whatever happens next. Should the record not be written (too many
+  // requests writing it at once), the page is still told that the command went, never that it failed, so that nobody presses
+  // Start a second time; the minute's read then finds the run for itself.
+  let late = false;
+  if (!refused) try { await hwChange(env.PLAN, async state => {
     // the planner's own runs are kept as it starts and stops them, so they are known with no schedule read in between
     const done = [], key = scope === 'zone' ? controller.id + ':' + zone.id : '';
     const closeAll = keys => { for (const k of keys) if (state.open[k]) { done.push(hwClose(state.open[k], Math.min(now, state.open[k].by === 'planner' ? state.open[k].start + state.open[k].planned : now))); delete state.open[k]; } };
@@ -461,8 +465,8 @@ async function hwCommand(request, env, origin, now) {
     if (state.status[controller.id]) state.status[controller.id].at = 0;   // the next read shows what the command did
     if (state.asked) delete state.asked[controller.id];
     if (done.length) await hwKeep(env.PLAN, done);
-  });
-  return json(refused ? 409 : 200, refused ? { error: 'Hydrawise refused: ' + hwText(answer.message) } : { ok: true, message: hwText(answer.message) }, origin);
+  }); } catch (error) { if (!error.hw) throw error; late = true; }
+  return json(refused ? 409 : 200, refused ? { error: 'Hydrawise refused: ' + hwText(answer.message) } : { ok: true, message: hwText(answer.message), ...(late ? { note: 'Done. The record of it will catch up on the next read.' } : {}) }, origin);
 }
 async function irrigation(request, env, origin, path, url, now) {
   const method = request.method, keyed = typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY.length > 0;

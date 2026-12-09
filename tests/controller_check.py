@@ -56,6 +56,8 @@ SEED = """() => {
   let book = { ...(plan.lrfNext && plan.lrfNext.waterFeed || {}) };
   book = W.put(book, 'zones', { id: 'cz1', name: 'North zone', gardenId: g.id, beds: beds.slice(0, half), rate: 3.2, tapeRate: null, lines: null, controller: 'Barn clock', station: 1 });
   book = W.put(book, 'zones', { id: 'cz2', name: 'South zone', gardenId: g.id, beds: beds.slice(half), rate: 4, tapeRate: null, lines: null, controller: 'Barn clock', station: 2 });
+  book = W.put(book, 'zones', { id: 'cz3', name: 'East zone', gardenId: g.id, beds: [], rate: null, tapeRate: null, lines: null });
+  book = W.put(book, 'zones', { id: 'cz4', name: 'West zone', gardenId: g.id, beds: [], rate: null, tapeRate: null, lines: null });
   A.saveWaterFeed(book, 'Zones for the check');
   return g.id;
 }"""
@@ -139,6 +141,22 @@ with sync_playwright() as pw:
         check("adding it records one watering of its zone, from the controller", len(g1) == len(g0) + 1 and ["hw:11:101:a"] in g1 and page.locator('[data-hook="wf-hw-waiting"]').count() == 0, g1)
         page.evaluate("LRFApp.undo()"); page.wait_for_timeout(300)
         check("Undo takes it back and leaves every other watering as it was", groups() == g0, groups())
+        # ── a station linked to a planner zone, moved to another, and unlinked ──
+        links = lambda: page.evaluate("Object.fromEntries(Object.values(LRFApp.state.plan.lrfNext.waterFeed.zones).map(z => [z.id, 'controller' in z || 'station' in z ? [z.controller, z.station] : null]))")
+        def link(value):
+            page.locator('[data-hook="wf-hw-station"]').nth(2).locator('[data-hook="wf-hw-station-open"]').click(); page.wait_for_timeout(300)
+            page.get_by_label("Planner zone", exact=True).select_option(value); page.get_by_role("button", name="Save", exact=True).click(); page.wait_for_timeout(400)
+        start, whole = links(), book()
+        check("a subject: two zones are stations of the controller and two are not", start == {"cz1": ["Barn clock", 1], "cz2": ["Barn clock", 2], "cz3": None, "cz4": None}, start)
+        link("cz3"); one = links()
+        check("a station linked to a zone is written on that zone alone, as its controller and its number", one == {**start, "cz3": ["Barn clock", 3]}, one)
+        check("and its row then names the zone", "East zone" in page.locator('[data-hook="wf-hw-station"]').nth(2).inner_text(), page.locator('[data-hook="wf-hw-station"]').nth(2).inner_text())
+        link("cz4"); two = links()
+        check("moved to another zone, it is taken off the first: no station is two zones", two == {**start, "cz4": ["Barn clock", 3]}, two)
+        link(""); three = links()
+        check("unlinked, it is on no zone, and the zones linked before are as they were", three == start, three)
+        for _ in range(3): page.evaluate("LRFApp.undo()"); page.wait_for_timeout(200)
+        check("Undo, three times, leaves the book as it was before the first link", book() == whole and links() == start, links())
         check("no error was raised on the page", not errors, errors[:3])
     except Exception as ex:
         check("the check ran to its end", False, str(ex)[:600])
