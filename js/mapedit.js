@@ -1204,9 +1204,12 @@
     if (over) sec.append(h('p.note.warn', { dataset: { hook: 'net-over' } }, `${num(across)} across is ${num(wide * 12, 1)}": wider than the ${num(net)}" net.`));
     if (!most) sec.append(h('p.note.warn', `One crate is wider than the ${num(net)}" net.`));
     const garden = gardenOf(one), ground = M.groundOf(garden);
-    if (most) sec.append(h('div.fix-actions', act('leNetLay', 'Lay out under nets', ground ? `${num(most)} across each row, ${num(aisle, 1)} ft aisles, filling ${garden.name}’s ground` : `${num(most)} across each row, ${num(aisle, 1)} ft aisles`, () => layUnderNets(one, most, aisle))));
+    const fit = most ? netFit(one, most, aisle) : null, now = Math.max(1, Math.floor(+one.count || 1));
+    const said = fit ? `${num(most)} across each row, ${num(aisle, 1)} ft aisles: ${fit.count === now ? `${num(now)} crates, as now` : `${num(now)} → ${num(fit.count)} crates`} on ${garden.name}’s ground`
+      : `${num(most)} across each row, ${num(aisle, 1)} ft aisles; the ${num(now)} crates stay ${ground ? '(a traced ground is not filled)' : '(the garden has no ground of its own to fill)'}`;
+    if (most) sec.append(h('div.fix-actions', act('leNetLay', 'Lay out under nets', said, () => layUnderNets(one, most, aisle))));
     const short = shortOf(one);
-    if (short.length) sec.append(h('p.note.warn', { dataset: { hook: 'net-short' } }, `Not enough crates: ${short.map(x => `${x.name} is ${plural(x.n, 'crate')} short`).join('; ')}.`));
+    if (short.length) sec.append(h('p.note.warn', { dataset: { hook: 'net-short' } }, `Not enough crates: ${short.map(x => `${x.name} is up to ${plural(x.n, 'crate')} short`).join('; ')}.`));
     return sec;
   }
   /** Set a group into rows of `across`, `aisle` apart, as many as its garden's ground holds (or its count, laid out that way). */
@@ -1215,6 +1218,8 @@
     if (g && !(garden.ground && garden.ground.outline)) {
       const [cw, cl] = eng().ctDims(eng().ctOf(bed)), fit = Geo.netRowsFit(+garden.ground.w, +garden.ground.l, cw, cl, +layout.gapFt || 0, across, aisle);
       if (!(fit.count >= 1)) { App.refuse(`${garden.name}’s ground holds no row of ${num(across)}.`); refresh(); return; }
+      const need = peakNeed(bed);
+      if (fit.count < need) { App.refuse(`Under nets ${garden.name}’s ground holds ${plural(fit.count, 'crate')}; its plantings stand in ${num(need)} at their busiest: nothing was changed.`); refresh(); return; }
       const grid = Geo.crateGrid({ count: fit.count, columns: fit.columns, across, cw, cl, gap: +layout.gapFt || 0, aisle }), k = pxPerFt(bed);
       const bad = clash(new Map([[bed.id, { x: g.x, y: g.y, rot: g.rot, W: grid.W * k, L: grid.L * k }]]));
       if (bad) { App.refuse(`${clashText(bad)} set out that way: nothing was changed.`); refresh(); return; }
@@ -1224,12 +1229,32 @@
     const count = Math.max(1, Math.floor(+bed.count || 1)), cols = Math.ceil(Math.max(1, (layout.columns || Math.ceil(Math.sqrt(count)))) / across) * across;
     setGroup(bed, { across, aisleFt: aisle, columns: Math.min(count, cols) });
   }
+  /** The most crates a group's plantings stand in at any one time (a stand kept over several plantings counted once). */
+  function peakNeed(bed) {
+    const e = eng(), stands = new Map();
+    for (const p of e.plantingsIn(bed.id)) {
+      const r = e.calc(p);
+      if (!r) continue;
+      const key = e.standKey(p) || p.id, from = +e.occupancyFrom(p, r), to = e.occupancyThrough(p, r), n = Math.max(1, Math.round(r.len)), had = stands.get(key);
+      const end = to === Infinity ? Infinity : +to;
+      if (had) { had.from = Math.min(had.from, from); had.to = Math.max(had.to, end); had.n = Math.max(had.n, n); } else stands.set(key, { from, to: end, n });
+    }
+    const all = [...stands.values()];
+    return all.reduce((most, a) => Math.max(most, all.reduce((sum, b) => sum + (b.from <= a.from && a.from <= b.to ? b.n : 0), 0)), 0);
+  }
+  /** What Lay out under nets would make of a group over its garden's rectangle ground: the count, or null without such a ground. */
+  function netFit(bed, across, aisle) {
+    const garden = gardenOf(bed);
+    if (!M.groundOf(garden) || (garden.ground && garden.ground.outline)) return null;
+    const [cw, cl] = eng().ctDims(eng().ctOf(bed));
+    return Geo.netRowsFit(+garden.ground.w, +garden.ground.l, cw, cl, +((bed.potLayout || {}).gapFt) || 0, across, aisle);
+  }
   /** The crops of a group that, at their busiest, have fewer crates than they need. */
   function shortOf(bed) {
     const seats = M.seatsOf(bed.id), out = new Map();
     for (const p of eng().plantingsIn(bed.id)) {
       const r = eng().calc(p), got = (seats.get(p.id) || []).length, want = r ? Math.max(1, Math.round(r.len)) : 0;
-      if (r && want > got) { const name = (r.c && r.c.name) || 'A crop', had = out.get(name) || 0; out.set(name, had + want - got); }
+      if (r && want > got) { const name = (r.c && r.c.name) || 'A crop'; out.set(name, Math.max(out.get(name) || 0, want - got)); }   // its worst moment, not a sum over successions (#250 review)
     }
     return [...out].map(([name, n]) => ({ name, n }));
   }
