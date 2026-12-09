@@ -1,0 +1,441 @@
+/* Little River Farm Planner — order import (Cloudflare Worker).
+ *
+ * Reads the farm's order mail (seed, plant, plug, bulb and tree orders, and the trays and fertilizer bought with them) from
+ * one or two Gmail mailboxes, every three hours, and leaves each order as a small JSON record in the plan's R2 bucket under
+ * `incoming/`, where the planner will offer it for one tap. It never changes the plan itself: nothing reaches the crop
+ * library without the grower's word.
+ *
+ * It needs (the owner sets these in Cloudflare; nobody types them for him):
+ *
+ *   an R2 bucket bound as                    PLAN       (the sync service's bucket; this Worker writes under incoming/ only)
+ *   a KV namespace bound as                  ORDERS     (refresh tokens, where each mailbox was read to, what was seen)
+ *   secrets                                  GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ANTHROPIC_API_KEY
+ *   a variable                               MAILBOXES  (the mailboxes to read, comma separated)
+ *   a cron trigger                           0 *\/3 * * *
+ *
+ * What it answers:
+ *
+ *   GET /                              says whether it is set up and which mailboxes are connected (no token is ever shown)
+ *   GET /oauth/start?mailbox=<address> sends the browser to Google's consent page for that mailbox (read-only access)
+ *   GET /oauth/callback                Google's answer: the refresh token is kept in KV, for that mailbox only
+ *
+ * Rules:
+ *   1. Read-only. The Gmail scope is gmail.readonly; the Worker writes only under incoming/ in the bucket.
+ *   2. One order, one record. An order is known by its vendor and order number (by the message, when it has no number), so
+ *      the same message delivered twice, a forwarded copy and a later shipping note all land on one record.
+ *   3. Shipping and status mail changes an order's status only; it never adds lines. A status that arrives before its order
+ *      makes a record with no lines that the confirmation fills in later.
+ *   4. No billing data is kept: card digits, addresses, phone numbers and totals are not in the record's shape, and card
+ *      numbers are taken out of the text before it is sent to be read.
+ *   5. Mail the mailbox owner sent (or forwarded) himself is skipped.
+ *   6. Tokens, keys and mail bodies are never logged.
+ */
+const VERSION = 1;
+const MODEL = 'claude-sonnet-5-5';
+const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+const GOOGLE = { auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', gmail: 'https://gmail.googleapis.com/gmail/v1/users/me' };
+const ANTHROPIC = 'https://api.anthropic.com/v1/messages';
+const LIMITS = { perRun: 120, tries: 5, pdf: 10 * 1024 * 1024, pdfs: 4, text: 60000, scanDays: 30, seenDays: 120, state: 15 * 60, pages: 20 };
+const CATEGORIES = ['crop', 'supply_tray', 'supply_fertilizer', 'ignore'];
+const KINDS = ['order', 'status', 'other'];
+const STATUSES = ['placed', 'backordered', 'shipped', 'delivered', 'cancelled'];
+const RANK = { placed: 1, backordered: 2, shipped: 3, delivered: 4, cancelled: 5 };
+
+/** Vendors whose mail is order mail without asking. Domains are matched on the sender's address, its subdomains included. */
+const VENDORS = [
+  { name: "Johnny's Selected Seeds", domains: ['johnnyseeds.com'], aliases: ['johnny'] },
+  { name: 'High Mowing Organic Seeds', domains: ['highmowingseeds.com'], aliases: ['high mowing'] },
+  { name: 'Harris Seeds', domains: ['harrisseeds.com'], aliases: ['harris seeds'] },
+  { name: 'Fedco Seeds', domains: ['fedcoseeds.com'], aliases: ['fedco'] },
+  { name: 'Territorial Seed Company', domains: ['territorialseed.com'], aliases: ['territorial'] },
+  { name: 'Osborne Quality Seeds', domains: ['osborneseed.com'], aliases: ['osborne'] },
+  { name: 'Rupp Seeds', domains: ['ruppseeds.com'], aliases: ['rupp'] },
+  { name: 'Paramount Seeds', domains: ['paramountseeds.com'], aliases: ['paramount seeds'] },
+  { name: 'Stark Bro\'s Nurseries', domains: ['starkbros.com'], aliases: ['stark bro'] },
+  { name: 'Floret Flower Farm', domains: ['floretflowers.com'], aliases: ['floret'] },
+  { name: 'Geo Seed', domains: ['geoseed.com'], aliases: ['geo seed'] },
+  { name: 'A. M. Leonard', domains: ['amleo.com'], aliases: ['leonard'] },
+  { name: 'Greenhouse Megastore', domains: ['greenhousemegastore.com'], aliases: ['greenhouse megastore'] },
+  { name: 'Progressive Grower', domains: ['progressivegrower.com'], aliases: ['progressive grower'] }
+];
+
+const ORDERY = /\b(order|ordered|shipped|shipment|shipping|tracking|invoice|receipt|confirmation|backorder(?:ed)?|delivered|delivery|packing slip)\b/i;
+
+// ── small helpers ──
+const enc = new TextEncoder();
+const lower = s => String(s || '').trim().toLowerCase();
+const slug = s => lower(s).normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'unknown';
+const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64url = text => { const s = String(text || '').replace(/-/g, '+').replace(/_/g, '/'); return s + '='.repeat((4 - s.length % 4) % 4); };
+const decodeText = data => { try { return new TextDecoder().decode(Uint8Array.from(atob(fromB64url(data)), c => c.charCodeAt(0))); } catch (_) { return ''; } };
+const mailboxList = env => String((env && env.MAILBOXES) || '').split(',').map(lower).filter(s => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(s));
+const addressOf = header => { const m = /<([^>]+)>/.exec(String(header || '')); return lower(m ? m[1] : String(header || '').split(',')[0]); };
+const domainOf = address => lower(String(address).split('@')[1] || '');
+const iso = ms => new Date(ms).toISOString();
+const page = (status, text) => new Response(text, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+
+/** The vendor a sender's address belongs to, or null. */
+export function vendorBySender(address) {
+  const d = domainOf(address);
+  return VENDORS.find(v => v.domains.some(x => d === x || d.endsWith('.' + x))) || null;
+}
+/** A vendor's name as the records keep it: a known vendor by its one name, whatever a message calls it. */
+export function canonicalVendor(name) {
+  const n = lower(name).replace(/[’`]/g, "'");
+  if (!n) return '';
+  const hit = VENDORS.find(v => lower(v.name).replace(/[’`]/g, "'") === n || v.aliases.some(a => a && n.includes(a)));
+  return hit ? hit.name : String(name).trim().slice(0, 80);
+}
+
+// ── billing data ──
+const CARD = /\b(?:\d[ -]?){12,18}\d\b/g;
+const CARD_TAIL = /\b((?:ending|ends)\s+(?:in|with)\s*|x{2,}[ -]?|\*{2,}[ -]?)\d{4}\b/gi;
+const CVV = /\b(cvv|cvc|security code)\s*:?\s*\d{3,4}\b/gi;
+/** Card numbers and their last four digits taken out of a piece of text. */
+export const scrub = text => String(text == null ? '' : text).replace(CARD, '[removed]').replace(CARD_TAIL, '[removed]').replace(CVV, '[removed]');
+
+// ── the record's shape ──
+const SCHEMA = `{
+  "kind": "order" | "status" | "other",            // order: a confirmation or invoice listing what was bought; status: shipping, delivery, backorder or cancellation news about an order; other: anything else
+  "vendor": string,                                // the company sold by, as it names itself
+  "order_number": string | null,
+  "order_date": "YYYY-MM-DD" | null,
+  "status": "placed" | "backordered" | "shipped" | "delivered" | "cancelled" | null,
+  "carrier": string | null,
+  "lines": [                                       // every item bought; [] for status mail
+    {
+      "description": string,                       // the product as written
+      "crop": string | null,                       // e.g. "parsley"
+      "variety": string | null,                    // e.g. "Laica"
+      "item_code": string | null,                  // the vendor's item or SKU code
+      "quantity": number | null,
+      "unit": string | null,                       // e.g. "packet", "1/4 lb", "M seeds", "plugs", "trees", "bag"
+      "size": string | null,                       // pack size as written
+      "category": "crop" | "supply_tray" | "supply_fertilizer" | "ignore",
+      "backorder_until": "YYYY-MM-DD" | null
+    }
+  ]
+}`;
+const CATEGORY_RULES = 'Category: "crop" for seed, plants, plugs, slips, crowns, bulbs, corms, tubers and trees; "supply_tray" for plug trays, flats, cell trays and carrying trays; "supply_fertilizer" for fertilizer, nutrients and soil amendments; "ignore" for anything else (tools, shears, labels, books, gift cards, shipping charges).';
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const str = (v, n) => (v == null || v === '' ? null : typeof v === 'string' || typeof v === 'number' ? scrub(String(v)).trim().slice(0, n || 200) || null : undefined);
+
+/**
+ * What the reader sent back, held to the shape above. Keys outside it (an address, a card, a total) are dropped; a value of
+ * the wrong kind makes the whole reading unusable, so nothing half-read is kept.
+ * @returns {{ok: true, value: object} | {ok: false, why: string}}
+ */
+export function validateExtraction(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, why: 'not an object' };
+  if (!KINDS.includes(raw.kind)) return { ok: false, why: 'kind' };
+  if (raw.status != null && !STATUSES.includes(raw.status)) return { ok: false, why: 'status' };
+  if (raw.order_date != null && !DATE.test(raw.order_date)) return { ok: false, why: 'order_date' };
+  if (raw.lines != null && !Array.isArray(raw.lines)) return { ok: false, why: 'lines' };
+  const out = { kind: raw.kind, vendor: str(raw.vendor, 80), order_number: str(raw.order_number, 40), order_date: raw.order_date || null, status: raw.status || null, carrier: str(raw.carrier, 40), lines: [] };
+  if (out.vendor === undefined || out.order_number === undefined || out.carrier === undefined) return { ok: false, why: 'a text field' };
+  if (out.order_number) out.order_number = out.order_number.replace(/^#\s*/, '');
+  for (const [i, l] of (raw.lines || []).entries()) {
+    if (!l || typeof l !== 'object' || Array.isArray(l)) return { ok: false, why: `line ${i}` };
+    if (!CATEGORIES.includes(l.category)) return { ok: false, why: `line ${i} category` };
+    if (l.quantity != null && !(typeof l.quantity === 'number' && Number.isFinite(l.quantity) && l.quantity >= 0)) return { ok: false, why: `line ${i} quantity` };
+    if (l.backorder_until != null && !DATE.test(l.backorder_until)) return { ok: false, why: `line ${i} backorder_until` };
+    const line = { description: str(l.description, 200), crop: str(l.crop, 60), variety: str(l.variety, 80), item_code: str(l.item_code, 40), quantity: l.quantity == null ? null : l.quantity, unit: str(l.unit, 30), size: str(l.size, 40), category: l.category, backorder_until: l.backorder_until || null };
+    if (!line.description || Object.values(line).some(v => v === undefined)) return { ok: false, why: `line ${i} text` };
+    out.lines.push(line);
+  }
+  return { ok: true, value: out };
+}
+
+// ── the mail itself ──
+const header = (msg, name) => { const h = ((msg && msg.payload && msg.payload.headers) || []).find(x => lower(x.name) === lower(name)); return h ? String(h.value) : ''; };
+/** Every part of a message, flattened. */
+function parts(payload, out = []) {
+  if (!payload) return out;
+  out.push(payload);
+  for (const p of payload.parts || []) parts(p, out);
+  return out;
+}
+export function htmlToText(html) {
+  return String(html || '')
+    .replace(/<(script|style|head)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d|table)>/gi, '\n').replace(/<\/t[dh]>/gi, '\t')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
+    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+}
+/** The readable text of a message (its plain part, else its HTML as text) and its PDF attachments, still to be fetched. */
+export function readMessage(msg) {
+  const all = parts(msg.payload);
+  const plain = all.filter(p => p.mimeType === 'text/plain' && !p.filename && p.body && p.body.data).map(p => decodeText(p.body.data)).join('\n');
+  const html = all.filter(p => p.mimeType === 'text/html' && !p.filename && p.body && p.body.data).map(p => htmlToText(decodeText(p.body.data))).join('\n');
+  const pdfs = all.filter(p => p.filename && (p.mimeType === 'application/pdf' || /\.pdf$/i.test(p.filename)) && p.body && (p.body.attachmentId || p.body.data))
+    .map(p => ({ filename: p.filename, attachmentId: p.body.attachmentId || null, data: p.body.data || null, size: p.body.size || 0 }));
+  return {
+    from: addressOf(header(msg, 'from')), subject: header(msg, 'subject'), date: header(msg, 'date'),
+    text: (plain.trim() || html).slice(0, LIMITS.text), pdfs
+  };
+}
+
+// ── KV and the bucket ──
+const kvJson = async (kv, key, fallback) => { const v = await kv.get(key); if (v == null) return fallback; try { return JSON.parse(v); } catch (_) { return fallback; } };
+const putJson = (bucket, key, value) => bucket.put(key, JSON.stringify(value, null, 1), { httpMetadata: { contentType: 'application/json' } });
+const getJson = async (bucket, key) => { const o = await bucket.get(key); if (!o) return null; try { return JSON.parse(await o.text()); } catch (_) { return null; } };
+
+/**
+ * The Worker, with its outside world handed in so it can be run without a network.
+ * @param deps.fetch  the fetch used for Google and the Claude API
+ * @param deps.now    () => milliseconds since 1970
+ * @param deps.log    (line) => void; never given a token, key or mail body
+ */
+export function makeWorker(deps = {}) {
+  const net = deps.fetch || ((...a) => fetch(...a));
+  const now = deps.now || (() => Date.now());
+  const log = deps.log || (line => console.log(line));
+
+  // ── Google sign-in ──
+  async function signState(env, text) {
+    const key = await crypto.subtle.importKey('raw', enc.encode('lrf-order-import state v1\n' + env.GOOGLE_CLIENT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return b64url(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
+  }
+  async function readState(env, state) {
+    const m = /^([A-Za-z0-9_-]+)\.(\d{9,12})\.([A-Za-z0-9_-]{20,90})$/.exec(String(state || ''));
+    if (!m || +m[2] < Math.floor(now() / 1000)) return null;
+    if (m[3] !== await signState(env, `${m[1]}.${m[2]}`)) return null;
+    const mailbox = lower(decodeText(m[1]));
+    return mailboxList(env).includes(mailbox) ? mailbox : null;
+  }
+  async function googleToken(env, form) {
+    const r = await net(GOOGLE.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, ...form }).toString() });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error('Google refused the token request (' + r.status + (body && body.error ? ' ' + String(body.error).slice(0, 40) : '') + ')'); e.google = body && body.error; throw e; }
+    return body;
+  }
+  async function gmail(token, path, query) {
+    const url = GOOGLE.gmail + path + (query ? '?' + new URLSearchParams(query).toString() : '');
+    const r = await net(url, { headers: { authorization: 'Bearer ' + token } });
+    if (!r.ok) { const e = new Error('Gmail answered ' + r.status + ' for ' + path.split('/').slice(0, 2).join('/')); e.status = r.status; throw e; }
+    return r.json();
+  }
+
+  // ── the Claude API ──
+  async function claude(env, system, content, maxTokens) {
+    const r = await net(ANTHROPIC, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages: [{ role: 'user', content }] })
+    });
+    if (!r.ok) { const e = new Error('The Claude API answered ' + r.status); e.status = r.status; throw e; }
+    const body = await r.json();
+    const text = ((body && body.content) || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    const m = /\{[\s\S]*\}/.exec(text);
+    if (!m) return null;
+    try { return JSON.parse(m[0]); } catch (_) { return null; }
+  }
+  const mailBlock = mail => ({ type: 'text', text: `From: ${mail.from}\nSubject: ${scrub(mail.subject)}\nDate: ${mail.date}\n\n${scrub(mail.text)}` });
+  /** Is mail from an unknown sender about an order of plants, seed or growing supplies? */
+  async function classify(env, mail) {
+    const system = 'You sort a farm\'s email. Answer with JSON only: {"order_mail": true|false, "vendor": string|null}. order_mail is true only for an order confirmation, invoice, receipt, shipping, delivery, backorder or cancellation notice from a company the farm bought from (including one forwarded by someone). Marketing, newsletters and personal mail are false.';
+    const got = await claude(env, system, [mailBlock(mail)], 200);
+    return { order: !!(got && got.order_mail === true), vendor: got && typeof got.vendor === 'string' ? got.vendor : null };
+  }
+  async function extract(env, mail, pdfs) {
+    const system = `You read one order email for a vegetable and flower farm and answer with JSON only, exactly this shape:\n${SCHEMA}\n${CATEGORY_RULES}\nNever include payment details, card numbers, addresses, phone numbers, prices or totals. Use null where the mail does not say. If attached PDFs list the order, read them too.`;
+    const content = [mailBlock(mail), ...pdfs.map(p => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: p } }))];
+    return validateExtraction(await claude(env, system, content, 4000));
+  }
+
+  // ── one order's record ──
+  const recordKey = (vendor, number, messageId) => number ? `incoming/orders/${slug(vendor)}--${slug(number)}.json` : `incoming/orders/msg--${slug(messageId)}.json`;
+  async function apply(env, mailbox, msgId, mail, x, at) {
+    const vendor = canonicalVendor(x.vendor) || 'Unknown vendor';
+    const key = recordKey(vendor, x.order_number, msgId);
+    const was = await getJson(env.PLAN, key);
+    const rec = was || { v: VERSION, key, vendor, order_number: x.order_number, mailbox, order_date: null, status: null, status_history: [], lines: [], ignored: 0, sources: [], review: 'new', created_at: iso(at) };
+    if (rec.sources.some(s => s.message === msgId)) return { key, changed: false, why: 'seen' };
+    rec.sources.push({ message: msgId, mailbox, kind: x.kind, at: iso(at) });
+    let status = x.status;
+    if (x.kind === 'order') {
+      if (!rec.lines.length && !rec.ignored) {
+        const kept = x.lines.filter(l => l.category !== 'ignore');
+        rec.lines = kept;
+        rec.ignored = x.lines.length - kept.length;
+        delete rec.awaiting_confirmation;
+        if (!kept.length && !rec.ignored) rec.needs_look = 'The order mail was read but no lines were found in it (a scanned PDF?). Open the mail.';
+        else delete rec.needs_look;
+      }
+      if (x.order_date && !rec.order_date) rec.order_date = x.order_date;
+      if (!status) status = x.lines.some(l => l.backorder_until) ? 'backordered' : 'placed';
+    } else if (x.kind === 'status') {
+      if (!was) rec.awaiting_confirmation = true;
+      for (const l of x.lines) for (const mine of rec.lines) if (l.backorder_until && l.item_code && l.item_code === mine.item_code) mine.backorder_until = l.backorder_until;
+    }
+    if (x.carrier) rec.carrier = x.carrier;
+    if (status) {
+      rec.status_history.push({ status, at: iso(at), message: msgId });
+      if (!rec.status || status === 'cancelled' || (rec.status !== 'cancelled' && RANK[status] > RANK[rec.status])) rec.status = status;
+    }
+    rec.updated_at = iso(at);
+    await putJson(env.PLAN, key, rec);
+    return { key, changed: true, record: rec };
+  }
+  async function writeIndex(env, records, at) {
+    if (!records.length) return;
+    const index = (await getJson(env.PLAN, 'incoming/index.json')) || { v: VERSION, orders: [] };
+    for (const r of records) {
+      const entry = { key: r.key, vendor: r.vendor, order_number: r.order_number, status: r.status, lines: r.lines.length, review: r.review, needs_look: !!r.needs_look, updated_at: r.updated_at };
+      const i = index.orders.findIndex(o => o.key === r.key);
+      if (i >= 0) index.orders[i] = entry; else index.orders.push(entry);
+    }
+    index.updated_at = iso(at);
+    await putJson(env.PLAN, 'incoming/index.json', index);
+  }
+
+  // ── one message ──
+  async function handle(env, mailbox, token, msgId, at) {
+    const msg = await gmail(token, `/messages/${encodeURIComponent(msgId)}`, { format: 'full' });
+    const mail = readMessage(msg);
+    const own = mailboxList(env);
+    if (own.includes(mail.from) || (msg.labelIds || []).includes('SENT') || (msg.labelIds || []).includes('DRAFT')) return { skipped: 'sent by the owner' };
+    let known = vendorBySender(mail.from);
+    if (!known) {
+      if (!ORDERY.test(mail.subject + '\n' + mail.text.slice(0, 3000))) return { skipped: 'not order mail' };
+      const c = await classify(env, mail);
+      if (!c.order) return { skipped: 'not order mail' };
+    }
+    const pdfs = [];
+    for (const p of mail.pdfs.slice(0, LIMITS.pdfs)) {
+      if (p.size > LIMITS.pdf) continue;
+      const data = p.data || (await gmail(token, `/messages/${encodeURIComponent(msgId)}/attachments/${encodeURIComponent(p.attachmentId)}`)).data;
+      if (data) pdfs.push(fromB64url(data));
+    }
+    const got = await extract(env, mail, pdfs);
+    if (!got.ok) return { record: await apply(env, mailbox, msgId, mail, { kind: 'order', vendor: known ? known.name : 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at).then(async r => { const rec = await getJson(env.PLAN, r.key); rec.needs_look = 'The mail could not be read into an order (' + got.why + '). Open the mail.'; await putJson(env.PLAN, r.key, rec); return { ...r, record: rec }; }) };
+    const x = got.value;
+    if (x.kind === 'other') return { skipped: 'not order mail' };
+    if (known && !x.vendor) x.vendor = known.name;
+    return { record: await apply(env, mailbox, msgId, mail, x, at) };
+  }
+
+  // ── one mailbox ──
+  async function newIds(env, mailbox, token) {
+    const ids = [], start = await env.ORDERS.get('history:' + mailbox);
+    if (start) {
+      try {
+        let pageToken = null, n = 0;
+        do {
+          const r = await gmail(token, '/history', { startHistoryId: start, historyTypes: 'messageAdded', ...(pageToken ? { pageToken } : {}) });
+          for (const h of r.history || []) for (const a of h.messagesAdded || []) if (a.message && a.message.id) ids.push(a.message.id);
+          pageToken = r.nextPageToken || null;
+        } while (pageToken && ++n < LIMITS.pages);
+        return { ids, scanned: false };
+      } catch (e) {
+        if (e.status !== 404) throw e;   // a historyId too old to read from: read the last 30 days instead
+      }
+    }
+    let pageToken = null, n = 0;
+    do {
+      const r = await gmail(token, '/messages', { q: `newer_than:${LIMITS.scanDays}d -in:sent -in:drafts`, maxResults: '100', ...(pageToken ? { pageToken } : {}) });
+      for (const m of r.messages || []) ids.push(m.id);
+      pageToken = r.nextPageToken || null;
+    } while (pageToken && ++n < LIMITS.pages);
+    return { ids, scanned: true };
+  }
+  async function runMailbox(env, mailbox) {
+    const refresh = await env.ORDERS.get('token:' + mailbox);
+    if (!refresh) return { mailbox, connected: false };
+    const at = now();
+    const { access_token: token } = await googleToken(env, { grant_type: 'refresh_token', refresh_token: refresh });
+    const profile = await gmail(token, '/profile');
+    if (lower(profile.emailAddress) !== mailbox) throw new Error('The token kept for ' + mailbox + ' opens a different mailbox');
+    const found = await newIds(env, mailbox, token);
+    // the queue keeps what is still to read, so a message that fails, or one past this run's share, is read next time
+    const queue = await kvJson(env.ORDERS, 'queue:' + mailbox, []);
+    for (const id of [...new Set(found.ids)]) if (!queue.some(q => q.id === id)) queue.push({ id, tries: 0 });
+    // from here on the queue holds every id found, so the place read to can move on
+    await env.ORDERS.put('queue:' + mailbox, JSON.stringify(queue));
+    if (profile.historyId) await env.ORDERS.put('history:' + mailbox, String(profile.historyId));
+    const left = [], records = [], tally = { read: 0, skipped: 0, failed: 0, dropped: 0, orders: 0 };
+    for (const [i, q] of queue.entries()) {
+      if (i >= LIMITS.perRun) { left.push(q); continue; }
+      const seenKey = `seen:${mailbox}:${q.id}`;
+      if (await env.ORDERS.get(seenKey)) { tally.skipped++; continue; }   // the same message delivered twice
+      try {
+        const r = await handle(env, mailbox, token, q.id, at);
+        tally.read++;
+        if (r.skipped) tally.skipped++;
+        else { tally.orders++; if (r.record && r.record.record) records.push(r.record.record); }
+        await env.ORDERS.put(seenKey, '1', { expirationTtl: LIMITS.seenDays * 86400 });
+      } catch (e) {
+        if (e.status === 404) { tally.skipped++; continue; }   // deleted since it arrived
+        tally.failed++;
+        if (q.tries + 1 < LIMITS.tries) left.push({ id: q.id, tries: q.tries + 1 }); else tally.dropped++;
+        log(`order import: ${mailbox}: a message could not be read (${String(e.message || e).slice(0, 120)})`);
+      }
+    }
+    await env.ORDERS.put('queue:' + mailbox, JSON.stringify(left));
+    await writeIndex(env, records, at);
+    return { mailbox, connected: true, scanned: found.scanned, ...tally, waiting: left.length };
+  }
+  async function runAll(env) {
+    const out = [];
+    for (const mailbox of mailboxList(env)) {
+      try { out.push(await runMailbox(env, mailbox)); } catch (e) { out.push({ mailbox, error: String(e.message || e).slice(0, 160) }); log(`order import: ${mailbox}: ${String(e.message || e).slice(0, 160)}`); }
+    }
+    await putJson(env.PLAN, 'incoming/last-run.json', { v: VERSION, at: iso(now()), mailboxes: out });
+    return out;
+  }
+
+  const missing = env => ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ANTHROPIC_API_KEY'].filter(k => !(env && typeof env[k] === 'string' && env[k]))
+    .concat(env && env.PLAN && typeof env.PLAN.get === 'function' ? [] : ['PLAN (R2 bucket)'], env && env.ORDERS && typeof env.ORDERS.get === 'function' ? [] : ['ORDERS (KV)'], mailboxList(env).length ? [] : ['MAILBOXES']);
+
+  return {
+    async fetch(request, env) {
+      const url = new URL(request.url);
+      try {
+        if (request.method !== 'GET') return page(405, 'Use GET.');
+        const lack = missing(env);
+        if (url.pathname === '/') {
+          const lines = [`Little River order import is running (version ${VERSION}).`, lack.length ? 'Not set: ' + lack.join(', ') : 'Everything it needs is set.'];
+          if (env && env.ORDERS && typeof env.ORDERS.get === 'function') for (const m of mailboxList(env)) lines.push(`${m}: ${(await env.ORDERS.get('token:' + m)) ? 'connected' : 'not connected (open /oauth/start?mailbox=' + m + ')'}`);
+          return page(200, lines.join('\n') + '\n');
+        }
+        if (lack.length) return page(503, 'Not set: ' + lack.join(', '));
+        const redirect = url.origin + '/oauth/callback';
+        if (url.pathname === '/oauth/start') {
+          const mailbox = lower(url.searchParams.get('mailbox'));
+          if (!mailboxList(env).includes(mailbox)) return page(400, 'That mailbox is not in MAILBOXES.');
+          const head = b64url(enc.encode(mailbox)), exp = Math.floor(now() / 1000) + LIMITS.state;
+          const state = `${head}.${exp}.${await signState(env, `${head}.${exp}`)}`;
+          const to = GOOGLE.auth + '?' + new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', login_hint: mailbox, state }).toString();
+          return new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store' } });
+        }
+        if (url.pathname === '/oauth/callback') {
+          const mailbox = await readState(env, url.searchParams.get('state'));
+          if (!mailbox) return page(400, 'This sign-in link is not this Worker\'s, or it is more than fifteen minutes old. Start again from /oauth/start.');
+          if (url.searchParams.get('error')) return page(400, 'Google did not give access (' + String(url.searchParams.get('error')).slice(0, 40) + ').');
+          const code = url.searchParams.get('code');
+          if (!code) return page(400, 'Google sent no code.');
+          const got = await googleToken(env, { grant_type: 'authorization_code', code, redirect_uri: redirect });
+          if (!got.refresh_token) return page(400, 'Google gave no lasting access. Remove this app at myaccount.google.com/permissions and start again.');
+          if (got.scope && !String(got.scope).split(' ').includes(SCOPE)) return page(400, 'Google did not give read access to the mail.');
+          const profile = await gmail(got.access_token, '/profile');
+          if (lower(profile.emailAddress) !== mailbox) return page(400, `You signed in as a different account from ${mailbox}. Start again and choose that account.`);
+          await env.ORDERS.put('token:' + mailbox, got.refresh_token);
+          return page(200, `${mailbox} is connected. Its order mail will be read every three hours. You can close this page.\n`);
+        }
+        return page(404, 'Not here.');
+      } catch (e) {
+        return page(500, 'The order import failed: ' + String((e && e.message) || e).slice(0, 160));
+      }
+    },
+    async scheduled(event, env, ctx) {
+      const job = runAll(env);
+      if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job);
+      return job;
+    },
+    runAll, runMailbox
+  };
+}
+
+export default makeWorker();

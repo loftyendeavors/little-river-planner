@@ -1,0 +1,243 @@
+// The order import service (worker/lrf-order-import.js), run in Node against a stand-in Gmail, Claude API, KV and bucket.
+// Every email here is made up: the vendors' domains are real public ones, the people, mailboxes and order numbers are not.
+import { makeWorker, validateExtraction, scrub, readMessage, canonicalVendor } from '../worker/lrf-order-import.js';
+import { fakeBucket } from './fake_r2.mjs';
+
+process.on('exit', () => { console.log(results.join('\n')); console.log(results.filter(x => x.startsWith('ok')).length + ' of ' + results.length + ' passed'); });
+process.on('uncaughtException', error => { results.push('FAIL the test ran to its end ' + JSON.stringify(String(error && error.stack || error).slice(0, 300))); process.exitCode = 1; process.exit(); });
+const results = [], check = (name, ok, detail) => { results.push((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + JSON.stringify(detail))); if (!ok) process.exitCode = 1; };
+
+const OWNER = 'grower@farm.example', OFFICE = 'office@farm.example';
+const REFRESH = 'refresh-token-SECRET-1', SECRET = 'client-secret-SECRET-2', API_KEY = 'sk-ant-SECRET-3';
+const b64 = s => Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fakeKv = () => { const m = new Map(); return { m, get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async k => { m.delete(k); } }; };
+
+// ── a made-up order: 8 crop lines, 2 shears ──
+const CARD = '4111 1111 1111 1111';
+const ORDER_TEXT = `Thank you for your order #900001\nPaid with Visa ending in 4242 (${CARD})\nBill to: 12 Made Up Lane, Nowhere MA 00000\n` +
+  'Laica parsley 1/4 lb 5572G.30 backordered until 2027-01-08\n... 7 more seed lines ...\nFelco shears x2\nTotal $412.00';
+const LINES = [
+  { description: 'Laica Parsley 1/4 lb', crop: 'parsley', variety: 'Laica', item_code: '5572G.30', quantity: 1, unit: '1/4 lb', size: '1/4 lb', category: 'crop', backorder_until: '2027-01-08' },
+  ...['Beet A', 'Carrot B', 'Lettuce C', 'Kale D', 'Basil E', 'Zinnia F', 'Tulip G'].map((d, i) => ({ description: d, crop: d.split(' ')[0].toLowerCase(), variety: d.split(' ')[1], item_code: 'X' + i, quantity: 1, unit: 'packet', size: null, category: 'crop', backorder_until: null })),
+  { description: 'Harvest shears', crop: null, variety: null, item_code: 'S1', quantity: 1, unit: null, size: null, category: 'ignore', backorder_until: null },
+  { description: 'Pruning shears', crop: null, variety: null, item_code: 'S2', quantity: 1, unit: null, size: null, category: 'ignore', backorder_until: null }
+];
+const message = (id, { from, subject, text, html, pdf, labels }) => ({
+  id, labelIds: labels || ['INBOX'],
+  payload: { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: from }, { name: 'Subject', value: subject }, { name: 'Date', value: 'Tue, 1 Dec 2026 10:00:00 -0500' }], parts: [
+    ...(text ? [{ mimeType: 'text/plain', filename: '', body: { data: b64(text), size: text.length } }] : []),
+    ...(html ? [{ mimeType: 'text/html', filename: '', body: { data: b64(html), size: html.length } }] : []),
+    ...(pdf ? [{ mimeType: 'application/pdf', filename: 'order.pdf', body: { attachmentId: 'att-' + id, size: 2000 } }] : [])
+  ] }
+});
+
+// ── the world outside ──
+function world() {
+  const w = { msgs: new Map(), history: [], historyId: 100, historyGone: false, calls: [], claudeBodies: [], tokenCalls: 0, fail: new Set() };
+  w.fetch = async (url, init = {}) => {
+    const u = new URL(url), body = init.body;
+    w.calls.push(u.pathname);
+    const json = (status, x) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } });
+    if (u.host === 'oauth2.googleapis.com') {
+      const p = new URLSearchParams(body); w.tokenCalls++;
+      if (p.get('grant_type') === 'refresh_token') return p.get('refresh_token') === REFRESH && p.get('client_secret') === SECRET ? json(200, { access_token: 'access-1' }) : json(400, { error: 'invalid_grant' });
+      if (p.get('code') === 'good-code') return json(200, { access_token: 'access-cb', refresh_token: REFRESH, scope: 'https://www.googleapis.com/auth/gmail.readonly' });
+      if (p.get('code') === 'other-account') return json(200, { access_token: 'access-other', refresh_token: 'not-yours', scope: 'https://www.googleapis.com/auth/gmail.readonly' });
+      return json(400, { error: 'invalid_grant' });
+    }
+    if (u.host === 'gmail.googleapis.com') {
+      const auth = (init.headers || {}).authorization || '';
+      const path = u.pathname.replace('/gmail/v1/users/me', '');
+      if (path === '/profile') return json(200, { emailAddress: auth.includes('access-other') ? 'someone@else.example' : OWNER, historyId: String(w.historyId) });
+      if (path === '/history') {
+        if (w.historyGone) return json(404, { error: { code: 404 } });
+        const start = +u.searchParams.get('startHistoryId'), all = w.history.filter(h => h.n > start);
+        const pageNo = +(u.searchParams.get('pageToken') || 0), slice = all.slice(pageNo * 2, pageNo * 2 + 2);
+        return json(200, { history: slice.map(h => ({ messagesAdded: [{ message: { id: h.id } }] })), ...(all.length > pageNo * 2 + 2 ? { nextPageToken: String(pageNo + 1) } : {}) });
+      }
+      if (path === '/messages') { w.lastQuery = u.searchParams.get('q'); return json(200, { messages: [...w.msgs.keys()].map(id => ({ id })) }); }
+      let m = /^\/messages\/([^/]+)\/attachments\/(.+)$/.exec(path);
+      if (m) return json(200, { data: w.msgs.get(m[1]).pdfData });
+      m = /^\/messages\/([^/]+)$/.exec(path);
+      if (m) return w.msgs.has(m[1]) ? json(200, w.msgs.get(m[1]).msg) : json(404, {});
+    }
+    if (u.host === 'api.anthropic.com') {
+      const b = JSON.parse(body); w.claudeBodies.push(b);
+      if (init.headers['x-api-key'] !== API_KEY) return json(401, {});
+      const text = b.messages[0].content[0].text;
+      if (w.fail.has('claude')) return json(529, {});
+      const say = x => json(200, { content: [{ type: 'text', text: JSON.stringify(x) }] });
+      if (/You sort/.test(b.system)) return say({ order_mail: /order|ship/i.test(text) && !/newsletter/i.test(text), vendor: "Johnny's Selected Seeds" });
+      const order = /#\s?(\d+)/.exec(text);
+      if (/SHIPPED/.test(text)) return say({ kind: 'status', vendor: "Johnny's", order_number: order[1], order_date: null, status: 'shipped', carrier: 'UPS', lines: [{ description: 'Sneaky extra line', category: 'crop' }] });
+      if (/SCANNED/.test(text)) return say({ kind: 'order', vendor: 'Example Bulbs', order_number: null, order_date: null, status: null, carrier: null, lines: [] });
+      if (/BROKEN/.test(text)) return json(200, { content: [{ type: 'text', text: 'I could not read it' }] });
+      if (/TRAYS/.test(text)) return say({ kind: 'order', vendor: 'Greenhouse Megastore', order_number: '77', order_date: '2026-11-30', status: null, carrier: null, lines: [
+        { description: '128-cell plug tray', category: 'supply_tray', quantity: 50, unit: 'trays' }, { description: '1020 carrying tray', category: 'supply_tray', quantity: 20 },
+        { description: 'Fish emulsion 1 gal', category: 'supply_fertilizer', quantity: 2 }, { description: 'Hose nozzle', category: 'ignore' }] });
+      return say({ kind: 'order', vendor: "Johnny's Selected Seeds", order_number: order ? order[1] : null, order_date: '2026-12-01', status: null, carrier: null, billing_address: '12 Made Up Lane', card: CARD, total: 412,
+        lines: LINES.map((l, i) => (i === 1 ? { ...l, description: l.description + ' paid with ' + CARD } : l)).concat(/Forwarded/.test(text) ? [{ description: 'Misread extra line', category: 'crop' }] : []) });
+    }
+    return json(404, {});
+  };
+  w.add = (id, spec, pdfData) => { w.msgs.set(id, { msg: message(id, spec), pdfData }); w.history.push({ n: ++w.historyId, id }); };
+  return w;
+}
+const logs = [];
+const setup = () => {
+  const w = world(), kv = fakeKv(), r2 = fakeBucket();
+  const env = { PLAN: r2.bucket, ORDERS: kv, GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: SECRET, ANTHROPIC_API_KEY: API_KEY, MAILBOXES: `${OWNER}, ${OFFICE}` };
+  let clock = Date.UTC(2026, 11, 1, 15, 0, 0);
+  const worker = makeWorker({ fetch: w.fetch, now: () => clock, log: l => logs.push(l) });
+  return { w, kv, r2, env, worker, later: s => { clock += s * 1000; } };
+};
+const records = async s => { const out = []; for (const k of [...s.r2.store.keys()].filter(k => k.startsWith('incoming/orders/'))) out.push(JSON.parse(new TextDecoder().decode(s.r2.store.get(k).bytes))); return out; };
+const fromJohnny = 'Johnny\'s Selected Seeds <orders@johnnyseeds.com>';
+
+// ── the pure parts ──
+check('card numbers and last-four digits are taken out of text', !/4111|4242/.test(scrub(`Visa ending in 4242, card ${CARD}, 4111-1111-1111-1111`)));
+check('an item code or an order number is not taken for a card', scrub('5572G.30 order 900001 qty 12') === '5572G.30 order 900001 qty 12');
+check('the shape drops keys outside it (an address, a card, a total)', (() => { const v = validateExtraction({ kind: 'order', vendor: 'V', billing_address: 'x', total: 3, lines: [{ description: 'd', category: 'crop', card: '1' }] }).value; return !('billing_address' in v) && !('total' in v) && !('card' in v.lines[0]); })());
+check('a line with a category outside the four is refused, not guessed', !validateExtraction({ kind: 'order', lines: [{ description: 'd', category: 'tools' }] }).ok);
+check('a reading with a bad date or a quantity that is text is refused', !validateExtraction({ kind: 'order', order_date: 'Dec 1', lines: [] }).ok && !validateExtraction({ kind: 'order', lines: [{ description: 'd', category: 'crop', quantity: 'ten' }] }).ok);
+check('a kind outside order, status and other is refused', !validateExtraction({ kind: 'invoice', lines: [] }).ok && !validateExtraction(null).ok);
+check('an HTML-only mail is read as text', /Laica parsley/.test(readMessage(message('h', { from: 'a@b.example', subject: 's', html: '<table><tr><td>Laica&nbsp;parsley</td></tr></table><style>x{}</style>' })).text));
+check('a vendor named two ways is one vendor', canonicalVendor("Johnny's") === canonicalVendor("JOHNNY'S SELECTED SEEDS"));
+
+// ── sign-in ──
+{
+  const s = setup();
+  let r = await s.worker.fetch(new Request('https://imp.example/'), s.env); let t = await r.text();
+  check('the front page says what is set and which mailboxes are not connected', r.status === 200 && /Everything it needs is set/.test(t) && t.includes(OWNER + ': not connected'), t);
+  check('the front page never shows a secret', !t.includes(SECRET) && !t.includes(API_KEY));
+  r = await s.worker.fetch(new Request('https://imp.example/'), { MAILBOXES: OWNER }); t = await r.text();
+  check('says what is missing', /GOOGLE_CLIENT_SECRET/.test(t) && /ANTHROPIC_API_KEY/.test(t) && /ORDERS/.test(t));
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/start?mailbox=stranger@x.example'), s.env);
+  check('consent is offered only for a mailbox in MAILBOXES', r.status === 400);
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/start?mailbox=' + OWNER), s.env);
+  const to = new URL(r.headers.get('location'));
+  check('consent asks Google for read-only mail access, lasting, for that mailbox', r.status === 302 && to.host === 'accounts.google.com' && to.searchParams.get('scope') === 'https://www.googleapis.com/auth/gmail.readonly' && to.searchParams.get('access_type') === 'offline' && to.searchParams.get('login_hint') === OWNER && to.searchParams.get('redirect_uri') === 'https://imp.example/oauth/callback', to.href);
+  const state = to.searchParams.get('state');
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + state.slice(0, -2) + 'xx'), s.env);
+  check('a callback whose state was altered is refused, and keeps nothing', r.status === 400 && !s.kv.m.size);
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=other-account&state=' + state), s.env);
+  check('a sign-in to another account is refused, and keeps nothing', r.status === 400 && !s.kv.m.size);
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + state), s.env); t = await r.text();
+  check('the callback keeps the refresh token for that mailbox, and does not show it', r.status === 200 && s.kv.m.get('token:' + OWNER) === REFRESH && !t.includes(REFRESH), t);
+  s.later(16 * 60);
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + state), s.env);
+  check('a sign-in link more than fifteen minutes old is refused', r.status === 400);
+}
+
+// ── the expected example, and the deliberate faults ──
+{
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('m1', { from: fromJohnny, subject: 'Order confirmation #900001', text: ORDER_TEXT });
+  s.w.add('m0', { from: 'Farm News <news@somewhere.example>', subject: 'Our winter newsletter', text: 'Seasonal greetings and a newsletter.' });
+  let out = await s.worker.scheduled({}, s.env, null);
+  let recs = await records(s);
+  const o = recs[0];
+  check('first run reads the last 30 days, sent mail left out', s.w.lastQuery === 'newer_than:30d -in:sent -in:drafts' && out[0].scanned === true, s.w.lastQuery);
+  check('the order is one record with its 8 crop lines; the 2 shears are dropped and counted', recs.length === 1 && o.lines.length === 8 && o.ignored === 2 && o.lines.every(l => l.category === 'crop'), o);
+  const parsley = o && o.lines.find(l => l.item_code === '5572G.30');
+  check('the parsley line keeps its size, code and backorder date', parsley && parsley.unit === '1/4 lb' && parsley.variety === 'Laica' && parsley.backorder_until === '2027-01-08');
+  check('the order is marked backordered, and waits for the grower', o.status === 'backordered' && o.review === 'new' && o.vendor === "Johnny's Selected Seeds" && o.order_number === '900001');
+  const stored = JSON.stringify(recs) + JSON.stringify([...s.r2.store.keys()]);
+  check('no billing data is kept: no card digits, address or total', !/4111|4242|Made Up Lane|412|billing|total/i.test(stored), stored.slice(0, 300));
+  const sent = JSON.stringify(s.w.claudeBodies);
+  check('the card number is taken out before the mail is sent to be read', !sent.includes('4111') && !sent.includes('4242'));
+  check('a known vendor is read without asking whether it is order mail; the newsletter costs no call', s.w.claudeBodies.length === 1 && s.w.claudeBodies[0].model === 'claude-sonnet-5-5');
+  check('the index lists the order for the planner', (() => { const i = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)); return i.orders.length === 1 && i.orders[0].lines === 8; })());
+  check('the next run starts from the mailbox\'s history id', s.kv.m.get('history:' + OWNER) === String(s.w.historyId));
+  check('a mailbox not connected is passed over', out[1] && out[1].mailbox === OFFICE && out[1].connected === false);
+
+  // fault: the same message delivered twice
+  s.w.history.push({ n: ++s.w.historyId, id: 'm1' });
+  let calls = s.w.claudeBodies.length;
+  out = await s.worker.scheduled({}, s.env, null);
+  recs = await records(s);
+  check('fault: the same message delivered twice is read once', s.w.claudeBodies.length === calls && recs.length === 1 && recs[0].lines.length === 8 && recs[0].sources.length === 1 && out[0].scanned === false);
+
+  // the record of what was seen has expired (KV keeps it 120 days) and the message comes round again
+  for (const k of [...s.kv.m.keys()]) if (k.startsWith('seen:')) s.kv.m.delete(k);
+  s.w.history.push({ n: ++s.w.historyId, id: 'm1' });
+  await s.worker.scheduled({}, s.env, null);
+  recs = await records(s);
+  check('a message already on its order is not applied twice, even once its seen mark has gone', recs[0].sources.length === 1 && recs[0].status_history.length === 1);
+
+  // fault: a forwarded copy of an order already in
+  s.w.add('m2', { from: OWNER, subject: 'Fwd: Order confirmation #900001', text: '---------- Forwarded message ---------\n' + ORDER_TEXT });
+  s.w.add('m3', { from: 'Helper <helper@elsewhere.example>', subject: 'Fwd: Order confirmation #900001', text: 'Forwarded order\n' + ORDER_TEXT });
+  calls = s.w.claudeBodies.length;
+  await s.worker.scheduled({}, s.env, null);
+  recs = await records(s);
+  check('fault: a copy the owner forwarded himself is skipped, with no call made', !recs[0].sources.some(x => x.message === 'm2') && !s.w.claudeBodies.slice(calls).some(b => b.messages[0].content[0].text.includes('From: ' + OWNER)));
+  check('fault: a copy forwarded by someone else lands on the same order, its lines not doubled or re-read', recs.length === 1 && recs[0].lines.length === 8 && !recs[0].lines.some(l => /Misread/.test(l.description)) && recs[0].sources.length === 2, recs.map(r => [r.key, r.lines.length]));
+
+  // a later shipping email changes the status only
+  s.w.add('m4', { from: 'Johnny\'s <ship@johnnyseeds.com>', subject: 'Your order #900001 has SHIPPED', text: 'SHIPPED order #900001 via UPS' });
+  await s.worker.scheduled({}, s.env, null);
+  recs = await records(s);
+  check('a shipping email changes the status only, never the lines', recs.length === 1 && recs[0].status === 'shipped' && recs[0].lines.length === 8 && !recs[0].lines.some(l => /Sneaky/.test(l.description)) && recs[0].carrier === 'UPS');
+
+  // the history id has gone stale: read the last 30 days again, and nothing is doubled
+  s.w.historyGone = true; s.w.lastQuery = null;
+  out = await s.worker.scheduled({}, s.env, null);
+  recs = await records(s);
+  check('a history id too old falls back to the 30-day scan, doubling nothing', s.w.lastQuery && out[0].scanned === true && recs.length === 1 && recs[0].lines.length === 8 && recs[0].sources.length === 3);
+}
+
+// fault: shipping email before the confirmation
+{
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('s1', { from: 'Johnny\'s <ship@johnnyseeds.com>', subject: 'Your order #900002 has SHIPPED', text: 'SHIPPED order #900002 via UPS' });
+  await s.worker.scheduled({}, s.env, null);
+  let recs = await records(s);
+  check('fault: shipping before confirmation makes an order with no lines, waiting for its confirmation', recs.length === 1 && recs[0].lines.length === 0 && recs[0].awaiting_confirmation === true && recs[0].status === 'shipped');
+  s.w.add('s2', { from: fromJohnny, subject: 'Order confirmation #900002', text: ORDER_TEXT.replace('900001', '900002') });
+  await s.worker.scheduled({}, s.env, null);
+  recs = await records(s);
+  check('fault: the confirmation fills that order in and keeps it shipped', recs.length === 1 && recs[0].lines.length === 8 && !recs[0].awaiting_confirmation && recs[0].status === 'shipped', recs[0]);
+}
+
+// fault: a PDF with no text layer; supplies; an unreadable reading; a failing API
+{
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('p1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation', text: 'SCANNED invoice attached', pdf: true }, b64('%PDF-1.4 image only'));
+  s.w.add('t1', { from: 'Greenhouse Megastore <orders@greenhousemegastore.com>', subject: 'Order #77', text: 'TRAYS order #77' });
+  s.w.add('b1', { from: fromJohnny, subject: 'Order #900003', text: 'BROKEN order #900003' });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  const doc = s.w.claudeBodies.find(b => b.messages[0].content.some(c => c.type === 'document'));
+  check('fault: a PDF is sent to be read as a document', doc && doc.messages[0].content.find(c => c.type === 'document').source.media_type === 'application/pdf' && Buffer.from(doc.messages[0].content.find(c => c.type === 'document').source.data, 'base64').toString().startsWith('%PDF'));
+  const scanned = recs.find(r => r.vendor === 'Example Bulbs');
+  check('fault: a PDF with no text layer that gives no lines waits for a look, not dropped', scanned && scanned.lines.length === 0 && /no lines/.test(scanned.needs_look || ''), recs.map(r => r.vendor));
+  const trays = recs.find(r => r.order_number === '77');
+  check('trays and fertilizer are kept as supplies; the nozzle is dropped', trays && trays.lines.filter(l => l.category === 'supply_tray').length === 2 && trays.lines.filter(l => l.category === 'supply_fertilizer').length === 1 && trays.ignored === 1);
+  const broken = recs.find(r => /could not be read/.test(r.needs_look || ''));
+  check('a reading that is not the shape keeps no lines and waits for a look', broken && broken.lines.length === 0);
+
+  const f = setup();
+  f.kv.m.set('token:' + OWNER, REFRESH);
+  f.w.add('x1', { from: fromJohnny, subject: 'Order #900004', text: ORDER_TEXT.replace('900001', '900004') });
+  f.w.fail.add('claude');
+  let out = await f.worker.scheduled({}, f.env, null);
+  check('when the API fails, the message waits in the queue to be read next run', out[0].failed === 1 && JSON.parse(f.kv.m.get('queue:' + OWNER)).length === 1 && !(await records(f)).length);
+  f.w.fail.delete('claude');
+  out = await f.worker.scheduled({}, f.env, null);
+  check('and is read on the next run', (await records(f)).length === 1 && JSON.parse(f.kv.m.get('queue:' + OWNER)).length === 0);
+}
+
+// ── secrets ──
+check('no token, key or secret is ever logged', !logs.join('\n').match(/SECRET|access-1|sk-ant/), logs);
+{
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, 'revoked');
+  const out = await s.worker.scheduled({}, s.env, null);
+  const last = new TextDecoder().decode(s.r2.store.get('incoming/last-run.json').bytes);
+  check('a revoked token is reported for its mailbox, without the token', out[0].error && /invalid_grant/.test(out[0].error) && !last.includes('revoked') && !logs.join('').includes('revoked'));
+  check('the Worker writes nothing outside incoming/', [...s.r2.store.keys()].every(k => k.startsWith('incoming/')));
+}

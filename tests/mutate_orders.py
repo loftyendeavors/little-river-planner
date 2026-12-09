@@ -1,0 +1,49 @@
+"""Deliberate faults in the order import service (worker/lrf-order-import.js): each is put into a copy of the Worker and must
+make tools/order_import_test.mjs fail a line that passes with no fault in it.
+
+usage: python3 -I mutate_orders.py <repo-dir> <scratch-dir> [worker | list] [words...]
+"""
+import json, os, shutil, subprocess, sys
+repo, scratch = sys.argv[1:3]
+mode = sys.argv[3] if len(sys.argv) > 3 else 'worker'; words = sys.argv[4:]
+W = 'worker/lrf-order-import.js'
+FAULTS = [
+  ('the same message is read again when delivered twice', "if (await env.ORDERS.get(seenKey)) { tally.skipped++; continue; }", "if (false) { tally.skipped++; continue; }"),
+  ('a message already on a record is applied again', "if (rec.sources.some(s => s.message === msgId)) return", "if (false) return"),
+  ('a forwarded copy adds its lines again', "if (!rec.lines.length && !rec.ignored) {", "if (true) {"),
+  ('mail the owner sent is read', "if (own.includes(mail.from) || ", "if ("),
+  ('status mail adds lines', "if (x.kind === 'order') {", "if (x.kind === 'order' || x.kind === 'status') {"),
+  ('a confirmation after shipping sets the order back to placed', "if (!rec.status || status === 'cancelled' || (rec.status !== 'cancelled' && RANK[status] > RANK[rec.status])) rec.status = status;", "rec.status = status;"),
+  ('a status before its order is not marked as waiting', "if (!was) rec.awaiting_confirmation = true;", ""),
+  ('an order with no lines is not flagged for a look', "if (!kept.length && !rec.ignored) rec.needs_look", "if (false) rec.needs_look"),
+  ('PDFs are not sent as documents', "...pdfs.map(p => ({ type: 'document'", "...[].map(p => ({ type: 'document'"),
+  ('card numbers are sent to be read', "${scrub(mail.text)}", "${mail.text}"),
+  ('keys outside the shape are kept', "const out = { kind: raw.kind,", "const out = { ...raw, kind: raw.kind,"),
+  ('ignored lines are kept', "const kept = x.lines.filter(l => l.category !== 'ignore');", "const kept = x.lines;"),
+  ('a stale history id stops the run', "if (e.status !== 404) throw e;", "throw e;"),
+  ('a failed message is dropped, not queued', "if (q.tries + 1 < LIMITS.tries) left.push", "if (false) left.push"),
+  ('the place read to is not kept', "if (profile.historyId) await env.ORDERS.put(", "if (false) await env.ORDERS.put("),
+  ('the OAuth state is not checked', "if (m[3] !== await signState(env, `${m[1]}.${m[2]}`)) return null;", ""),
+  ('a token for another account is kept', "if (lower(profile.emailAddress) !== mailbox) return page(400, `You signed", "if (false) return page(400, `You signed"),
+  ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
+]
+picked = [f for f in FAULTS if all(w in f[0] for w in words)]
+if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)
+def copy():
+    d = os.path.join(scratch, 'orders'); shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(os.path.join(d, 'worker')); shutil.copytree(os.path.join(repo, 'tools'), os.path.join(d, 'tools'))
+    shutil.copy(os.path.join(repo, W), os.path.join(d, W)); return d
+def run(d):
+    p = subprocess.run(['node', 'tools/order_import_test.mjs'], cwd=d, capture_output=True, text=True, timeout=120)
+    return {l[5:].split(' {')[0].split(' [')[0].split(' "')[0] for l in p.stdout.splitlines() if l.startswith('FAIL ')}, p.stdout
+d = copy(); base, out = run(d)
+if base: print('the check fails with no fault in it: ' + ', '.join(sorted(base))); sys.exit(1)
+caught, missed, broken = 0, [], []
+for name, old, new in picked:
+    d = copy(); path = os.path.join(d, W); src = open(path).read()
+    if src.count(old) != 1: broken.append(name); print('BROKEN  ' + name); continue
+    open(path, 'w').write(src.replace(old, new)); failed, _ = run(d)
+    if failed: caught += 1; print('caught  ' + name + '  (' + sorted(failed)[0] + ')')
+    else: missed.append(name); print('MISSED  ' + name)
+print(json.dumps({'set': 'orders', 'mode': 'worker', 'faults': len(picked), 'caught': caught, 'missed': missed, 'broken': broken}))
+sys.exit(0 if caught == len(picked) else 1)
