@@ -235,6 +235,8 @@ check('the scale comes from two points and the real distance between them', near
   const turned = G.corners({ x: 5, y: 1.5, rot: 30, W: 2, L: 1 });
   check('a space across the gap of a U is not held though its corners are in the arms; one in an arm, or turned in the base, is',
     !G.outlineHoldsShape(U, sq(1, 9, 5, 6)) && G.outlineHoldsShape(U, sq(0.5, 2.5, 4, 9)) && G.outlineHoldsShape(U, turned) && !G.outlineHoldsShape(U, G.corners({ x: 5, y: 3, rot: 30, W: 2, L: 1 })));
+  check('a notch whose dot lies inside a space, its sides through the space’s corners only, is not held',
+    !G.outlineHoldsShape([[0, 0], [2, 0], [2, 2], [1, 1], [0, 2]], sq(0, 2, 0, 2)) && G.outlineHoldsShape([[0, 0], [2, 0], [2, 2], [0, 2]], sq(0, 2, 0, 2)));
   const rec = G.outlineAbout({ x: 100, y: 50, rot: 0 }, [[1, 1], [7.01, 1], [4, 8.33]], 2);
   check('an outline set about its middle keeps each dot to the hundredth, its w and l read from its dots, the middle moved on the map',
     JSON.stringify(rec.outline) === '[[-3.01,-3.67],[3,-3.67],[-0.01,3.66]]' && rec.w === 6.01 && rec.l === 7.33 && near(rec.x, 108.02) && near(rec.y, 59.34), rec);

@@ -71,10 +71,10 @@ NODE = [
     ('a pot partly outside the outline counts', 'if (!c.every(p => inOutline(pts, p))) return false;', 'if (!c.some(p => inOutline(pts, p))) return false;', '132 pots'),
     ('the pot grid starts a gap in', 'const a = u0 + i * (potW + gap), b = v0 + j * (potL + gap);', 'const a = u0 + gap + i * (potW + gap), b = v0 + gap + j * (potL + gap);', 'first corner'),
     ('the outline is kept about its first dot', 'const cu = (Math.min(...us) + Math.max(...us)) / 2,', 'const cu = us[0],', 'about its middle'),
-    ('a space across the gap of a U is held', 'if (pts.some(strictly)) return false;', '', 'gap of a U'),
+    ('a dot of the outline inside a space is let pass', 'if (pts.some(strictly)) return false;', '', 'notch'),
     ('a side through a space is let pass', 'if (o1 && o2 && o3 && o4 && o1 !== o2 && o3 !== o4) return false;', '', 'gap of a U'),
     ('an outline set about its middle keeps the old box', 'w: r2(Math.max(...ou) - Math.min(...ou)), l: r2(Math.max(...ov) - Math.min(...ov)), outline: out', 'w: ground.w, l: ground.l, outline: out', 'read from its dots'),
-    ('an outline set about its middle moves the dots off the hundredth', 'const cu = r2((Math.min(...us) + Math.max(...us)) / 2), cv', 'const cu = (Math.min(...us) + Math.max(...us)) / 2 + 0.003, cv', 'read from its dots'),
+    ('an outline set about its middle moves its dots', 'const out = outline.map(([u, v]) => [r2(u - cu), r2(v - cv)])', 'const out = outline.map(([u, v]) => [r2(u - cu + 0.006), r2(v - cv)])', 'read from its dots'),
     ('the photo’s scale is upside down', 'return px > 0 && feet > 0 ? feet / px : null;', 'return px > 0 && feet > 0 ? px / feet : null;', 'two points'),
     # a garden's own ground (#180)
     ('pots are counted with a gap past the last one', 'Math.floor((room + gap) / (pot + gap) + 1e-9)', 'Math.floor(room / (pot + gap) + 1e-9)', 'past the last pot'),
