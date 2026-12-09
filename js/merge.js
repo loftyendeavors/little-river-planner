@@ -843,16 +843,16 @@
   // ───────────────────────────── the merge ─────────────────────────────
   const RULES = { 'plantings[]': joinPlanting, 'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t };   // a lot's count is worked out afterwards, from all three plans
   /**
-   * Why a plan cannot be joined, or '' when it can: its gardens, beds and plantings, and its crops, varieties and seed lots
-   * where it has them, must each be a list of records that have ids, none twice. A plan with a planting that has no id would
-   * otherwise have its whole list of plantings joined as one value.
+   * Why a plan cannot be joined, or '' when it can: the hold rules of js/planshape.js (its gardens, beds and plantings, and its
+   * crops, varieties and seed lots where it has them, must each be a list of records that have ids, none twice). A plan with a
+   * planting that has no id would otherwise have its whole list of plantings joined as one value. Without that file nothing is
+   * joined.
    */
   function unreadable(plan) {
-    for (const key of ['gardens', 'beds', 'plantings']) if (!Array.isArray(plan[key])) return `has no ${key}`;
-    const inv = stockOf(plan), lists = [['gardens', plan.gardens], ['beds', plan.beds], ['plantings', plan.plantings], ['crops', plan.crops], ['varieties', plan.varieties], ['seed lots', inv ? inv.lots : undefined], ['changes to seed lots', inv ? inv.adjustments : undefined]];
-    for (const [name, list] of lists) if (list != null && !idsOf(list)) return `has ${name} that are not records with ids, each id once`;
-    return '';
+    const Shape = shape();
+    return Shape ? Shape.why(plan) : 'cannot be checked (js/planshape.js is not loaded)';
   }
+  const shape = () => root.LRFPlanShape || (typeof module === 'object' && module.exports ? require('./planshape.js') : null);
   /**
    * @param options.order  the pairs of jobs the planner keeps in order on one planting ([['sow', 'field'], …]: the first is
    *                       never dated after the second). The planner's own list is LRFSeedLib.DONE_ORDER. Without it two
@@ -941,6 +941,8 @@
     try { start = JSON.parse(startText); mine = JSON.parse(mineText); theirs = JSON.parse(theirsText); } catch (_) { return { ok: false, why: 'One of the plans could not be read.', report: { items: [], dropped: [] } }; }
     const r = merge(start, mine, theirs, options);
     if (!r.ok) return r;
+    const Shape = shape();   // what is noted holds nothing: it is counted and said on the console
+    if (Shape) Shape.record('join', Shape.notes(r.plan));
     const alike = same(bare(r.plan), bare(theirs));
     return { ok: true, plan: alike ? theirs : r.plan, text: alike ? theirsText : JSON.stringify(r.plan), same: alike, taken: tally(mine, r.plan), report: r.report };
   }

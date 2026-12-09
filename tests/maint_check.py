@@ -267,6 +267,27 @@ with sync_playwright() as pw:
         back = ev("({ n: LRFApp.state.plan.plantings.length, look: " + LOOK + ", info: LRFFolder.info(), stored: (() => { try { return JSON.parse(localStorage.getItem('lrf-next:plan')).plantings.length; } catch (e) { return String(e); } })() })")
         check('"Open my plan folder" brings the plan back from the folder (asked first), also when the folder’s copy is one this browser wrote', back['n'] == kept['n'] and not back['look']['bad'] and not back['look']['strip'] and back['info']['connected'] and not back['info']['conflict'], back)
         check('and saving is on again: the plan stored in the browser is whole', back['stored'] == kept['n'] and 'Not saving' not in back['look']['status'], [back['stored'], back['look']['status']])
+        # the plan guard at start-up (js/planshape.js): the plan with one planting's id twice is held as today's unreadable plan, and
+        # nothing is saved over it; the plan with a planting in a bed that is not there opens, and the note is counted (it holds nothing)
+        good = json.loads(ev(STORED)); GUARD = "(LRFPlanShape.counts()['start-up'] || null)"
+        dup = json.loads(json.dumps(good)); dup['plantings'][1]['id'] = dup['plantings'][0]['id']; dup = json.dumps(dup)
+        ev("async () => { await LRFFolder.forget(); }"); ev(UNREMEMBER)
+        ev("s => localStorage.setItem('lrf-next:plan', s)", dup)
+        page.reload(); ready(); look = ev(LOOK); why = ev("(LRFApp.state.unreadable || {}).why || ''"); seen = ev(GUARD)
+        check('stored with a planting’s id twice: held at start-up as a plan that could not be opened, in the words the join uses', look['ready'] and look['bad'] and look['sample'] and look['strip'] and 'could not be opened' in look['text'] and 'Not saving' in look['status'] and why == 'what is stored has plantings that are not records with ids, each id once' and seen and seen['holds'] == 1, [look, why, seen])
+        made = ev(CHANGE)
+        check('and a change made on the page is not saved over it', ev(STORED) == dup, [made, len(ev(STORED) or ''), len(dup)])
+        # with js/planshape.js kept from loading, the stored plan cannot be checked: it is held, and nothing is saved over it
+        whole_good = json.dumps(good)
+        ev("s => localStorage.setItem('lrf-next:plan', s)", whole_good)
+        page.route('**/js/planshape.js', lambda r: r.abort())
+        page.reload(); ready(); look = ev(LOOK); why = ev("(LRFApp.state.unreadable || {}).why || ''"); gone = ev("typeof LRFPlanShape === 'undefined'"); made = ev(CHANGE)
+        page.unroute('**/js/planshape.js')
+        check('with js/planshape.js not loaded: the stored plan is held at start-up as one that could not be checked, and a change is not saved over it', gone and look['ready'] and look['bad'] and look['sample'] and 'could not be opened' in look['text'] and 'Not saving' in look['status'] and 'could not be checked' in why and ev(STORED) == whole_good, [gone, look, why, made, ev(STORED) == whole_good])
+        odd = json.loads(json.dumps(good)); odd['plantings'][0]['bedId'] = 'no-such-bed'; odd = json.dumps(odd)
+        ev("s => localStorage.setItem('lrf-next:plan', s)", odd)
+        page.reload(); ready(); look = ev(LOOK); seen = ev(GUARD)
+        check('stored with a planting in a bed that is not there: it opens as the plan, and the note is counted and holds nothing', look['ready'] and not look['bad'] and not look['sample'] and not look['strip'] and ev("LRFApp.state.plan.plantings.length") == len(good['plantings']) and seen and seen['holds'] == 0 and seen['notes'] == 1, [look, seen])
         # something stored that is not a plan at all, in a browser with nothing else
         for name, stored in [('an empty object', '{}'), ('the wrong shape', '{"plantings":"x","beds":3}'), ('a list', '[1,2,3]')]:
             ev("async () => { await LRFFolder.forget(); }"); ev(UNREMEMBER)
