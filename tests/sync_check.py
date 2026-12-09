@@ -4,7 +4,7 @@ usage: python3 -I sync_check.py <app-or-site-dir> <shots-dir> <repo-dir> [plan-f
 
 Two browsers stand in for two computers. A opens the plan the app folder ships with; B starts with no plan. Against the built
 site (which ships no plan, and has the real typefaces and the service worker) give a plan file and a farm photo: A loads them
-first. DARK=1 runs the second browser in the dark theme.
+first.
 
 The rules under test:
   - the plan open in a browser is the one worked on, connection or none; a change is sent a moment after it is made;
@@ -138,7 +138,7 @@ with sync_playwright() as pw:
     def snaps(page):
         return page.evaluate("LRFApp.snapshots().then(s => s.rows.map(r => ({ id: r.id, name: r.name, auto: !!r.auto, here: !!r.here, cloud: !!r.cloud, n: r.plantings, kind: r.kind })))")
 
-    A = device(1480); B = device(1280, sample=True, scheme='dark' if os.environ.get('DARK') else None)
+    A = device(1480); B = device(1280, sample=True)
     try:
         # ── 1. before anything is set up ──
         A.goto(url); ready(A)

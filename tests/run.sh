@@ -99,12 +99,12 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
     site11) sh $T/b.sh trycard-site swap-site tasks2-site tick-site harvest-site forecast-site ;;
     site12) sh $T/b.sh year-edge-site bought-site seedcard-site early-young-site tlpick-site e2d-site n1-site polish-site hand-site; WIDTH=1480 sh $T/b.sh messages-site; WIDTH=390 sh $T/b.sh rapid-tick-site bed-add-site; WIDTH=1080 sh $T/b.sh hand-site ;;
     site3) WIDTHS=${WIDTHS:-1280,1480,1707,3440} sh $T/b.sh map-site; sh $T/b.sh map-views-site; sh $T/b.sh things-site; WIDTH=1480 sh $T/b.sh things-site controls-site ;;
-    site4) DARK=1 WIDTH=1480 sh $T/b.sh step3a-site step3b-site; WIDTH=1480 sh $T/b.sh step3a-site step3b-site step5a-site step5b-site r1-site loose-site room-site; WIDTH=1280 sh $T/b.sh trycard-site successions-site ;;
-    site5) DARK=1 sh $T/b.sh step3a-site step3b-site step5a-site step5b-site r1-site; WIDTH=3440 sh $T/b.sh successions-site r1-site loose-site room-site trycard-site swap-site tasks2-site ;;
+    site4) WIDTH=1480 sh $T/b.sh step3a-site step3b-site step5a-site step5b-site r1-site loose-site room-site; WIDTH=1280 sh $T/b.sh trycard-site successions-site ;;
+    site5) WIDTH=3440 sh $T/b.sh successions-site r1-site loose-site room-site trycard-site swap-site tasks2-site ;;
     site6) sh $T/b.sh bed-season-site bedpanel-site; WIDTH=1707 sh $T/b.sh bedpanel-site; WIDTH=3440 sh $T/b.sh bedpanel-site; WIDTH=1707 sh $T/b.sh bedpanel; sh $T/b.sh look-site; WIDTH=1707 sh $T/b.sh look-site; WIDTH=3440 sh $T/b.sh look-site; WIDTH=1707 sh $T/b.sh today-first-site ;;
     site7) sh $T/b.sh mixed-site; WIDTH=1707 sh $T/b.sh mixed-site; WIDTH=3440 sh $T/b.sh mixed-site; WIDTH=1707 sh $T/b.sh mixed; WIDTH=3440 sh $T/b.sh mixed; WIDTH=1707 sh $T/b.sh things; WIDTH=3440 sh $T/b.sh things-site ;;
-    site8) sh $T/b.sh season-site photo-site; WIDTH=1480 sh $T/b.sh season season-site; WIDTH=1707 sh $T/b.sh season season-site; WIDTH=3440 sh $T/b.sh season season-site; DARK=1 sh $T/b.sh season-site ;;
-    site9) sh $T/b.sh ask-site; WIDTH=1480 sh $T/b.sh ask ask-site; WIDTH=1707 sh $T/b.sh ask ask-site; WIDTH=3440 sh $T/b.sh ask ask-site; DARK=1 sh $T/b.sh ask-site; sh $T/b.sh numbers-site ;;
+    site8) sh $T/b.sh season-site photo-site; WIDTH=1480 sh $T/b.sh season season-site; WIDTH=1707 sh $T/b.sh season season-site; WIDTH=3440 sh $T/b.sh season season-site ;;
+    site9) sh $T/b.sh ask-site; WIDTH=1480 sh $T/b.sh ask ask-site; WIDTH=1707 sh $T/b.sh ask ask-site; WIDTH=3440 sh $T/b.sh ask ask-site; sh $T/b.sh numbers-site ;;
     site10) sh $T/b.sh cleanup-site; WIDTH=1480 sh $T/b.sh cleanup cleanup-site; WIDTH=1707 sh $T/b.sh cleanup cleanup-site; WIDTH=3440 sh $T/b.sh cleanup cleanup-site; sh $T/b.sh card-site; WIDTH=1480 sh $T/b.sh card-site; WIDTH=1707 sh $T/b.sh card; WIDTH=3440 sh $T/b.sh card-site; WIDTH=1707 sh $T/b.sh harvest-site; WIDTH=3440 sh $T/b.sh harvest-site; WIDTH=1707 sh $T/b.sh forecast-site; WIDTH=3440 sh $T/b.sh forecast-site ;;
     screens) sh $T/b.sh screens ;;   # a picture of each main screen, compared with the build before
     *) echo "unknown part $part" ;;

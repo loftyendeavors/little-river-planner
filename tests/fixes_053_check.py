@@ -8,7 +8,7 @@ small for its grips says so, and the box that matches a whole garden to the phot
 (Loose ends shown only while something needs the grower, the yields nobody has checked as one of its rows, and "Remove this lot"
 are in loose_check.py.)
 Every subject is found on the plan the page was given; nothing here names a crop, a bed or a figure of any plan.
-usage: python3 -I fixes_053_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1280, DARK=1, STOP_AT_FAIL=1
+usage: python3 -I fixes_053_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1280, STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
-WIDTH = int(os.environ.get("WIDTH", "1280")); DARK = os.environ.get("DARK") == "1"; STOP = os.environ.get("STOP_AT_FAIL") == "1"
+WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 LABEL = os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)"   # the build's label, as tests/env.sh reads it from the page's own script
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -47,7 +47,7 @@ PRE = ("const A = LRFApp, S = A.state, $ = id => document.getElementById(id), en
        " newer: $('changesNewer') ? { text: $('changesNewer').querySelector('span').textContent, press: [...$('changesNewer').querySelectorAll('button')].map(b => [b.textContent, b.classList.contains('primary')]) } : null }; };")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="dark" if DARK else "light")
+    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
     ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))

@@ -408,9 +408,6 @@ with sync_playwright() as pw:
     # this machine is a slow one with no graphics card: the figure is kept low enough here that a desktop has room to spare
     check('a change of scale is drawn in a few hundredths of a second here, across every scale, and selecting something in less', speed['each'] < 30 and speed['draw'] < 40, speed)
     js("LRFTimeline.setScale(LRFTimeline.fit())")
-    page.emulate_media(color_scheme='dark')
-    page.wait_for_timeout(200)
-    page.screenshot(path=os.path.join(shots, 'timeline-dark.png'))
     check('no script errors', not errors, errors[:4])
     browser.close()
 if server:

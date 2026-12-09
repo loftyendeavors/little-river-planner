@@ -3,7 +3,7 @@ at the bed, whether to split the length, split the rows or replace; after a spli
 split it again without asking; the line between two shares is dragged on the map; several varieties are ticked in a planting's
 panel; a planting is sent to To place; a planting that is replaced waits there with its date. And the farm photo is kept when
 a plan arrives with variety photos and none of the farm.
-usage: python3 -I mixed_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, DARK=1, STOP_AT_FAIL=1
+usage: python3 -I mixed_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
-WIDTH = int(os.environ.get("WIDTH", "1280")); DARK = os.environ.get("DARK") == "1"; STOP = os.environ.get("STOP_AT_FAIL") == "1"
+WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(target)))
@@ -32,7 +32,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, R = LRFRa
        "const ask = () => { const el = $('shareAsk'); if (!el) return null; const r = el.getBoundingClientRect(); return { head: (el.querySelector('.share-ask-head b') || {}).textContent, sub: (el.querySelector('.share-ask-head small') || {}).textContent, ways: [...el.querySelectorAll('.fix-btn')].map(b => [b.dataset.way, b.querySelector('b').textContent, b.querySelector('small').textContent]), not: txt('shareAskNot'), box: [r.left, r.top, r.right, r.bottom], inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 }; };")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="dark" if DARK else "light")
+    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
     ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))

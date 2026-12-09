@@ -54,13 +54,13 @@ def names_of(text):
 skipped = set()   # keys b.sh said it left for main
 for line in text.splitlines():
     s = line.strip()
-    m = re.match(r'^\((\S+): left for main; WIDTH=(\S+) DARK=(\S+)\)$', s)
+    m = re.match(r'^\((\S+): left for main; WIDTH=(\S+)\)$', s)
     if m:   # b.sh skipped this one under LEAN=1: only a check it said so for may be absent
-        skipped.add(m.group(1) + ('' if m.group(2) == '1280' else ' @' + m.group(2)) + (' dark' if m.group(3) == '1' else ''))
+        skipped.add(m.group(1) + ('' if m.group(2) == '1280' else ' @' + m.group(2)))
         continue
-    m = re.match(r'^\((\S+): (\d+) s; WIDTH=(\S+) DARK=(\S+)\)$', s)
-    if m:   # b.sh signs each check it ran: the name it was asked for, how long it took, the window's width, a computer set to dark
-        signed = m.group(1) + ('' if m.group(3) == '1280' else ' @' + m.group(3)) + (' dark' if m.group(4) == '1' else '')
+    m = re.match(r'^\((\S+): (\d+) s; WIDTH=(\S+)\)$', s)
+    if m:   # b.sh signs each check it ran: the name it was asked for, how long it took, the window's width
+        signed = m.group(1) + ('' if m.group(3) == '1280' else ' @' + m.group(3))
         times.append([signed, int(m.group(2))])
         if slot is not None:
             ran[slot][0] = signed
@@ -107,9 +107,9 @@ for name, lines in ran:   # a check that ran twice under one name is told apart,
     key, n = name, 1
     while key in did: n += 1; key = '%s #%d' % (name, n)
     did[key] = lines
-# LEAN=1 (a pull request's run): the checks b.sh leaves for main (at 1480 or 1707, or with the dark preference) may be absent.
+# LEAN=1 (a pull request's run): the checks b.sh leaves for main (at 1480 or 1707) may be absent.
 LEAN = os.environ.get('LEAN') == '1'
-LEFT_FOR_MAIN = re.compile(r' @(1480|1707)\b| dark$')
+LEFT_FOR_MAIN = re.compile(r' @(1480|1707)\b')
 want = COUNTS.get(part) if part else None
 if not part:
     bad.append('no part was named, so the number of lines was compared with nothing: python3 -I tests/verdict.py <log> <part>')

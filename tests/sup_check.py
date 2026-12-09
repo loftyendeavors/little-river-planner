@@ -23,7 +23,7 @@ def finish():
 PRE = "const A = LRFApp, S = A.state, N = LRFNursery, $ = id => document.getElementById(id), row = id => document.querySelector(`#bnSupplies tr[data-supply=\"${id}\"]`), sup = () => N.supplies(S.engine, A.planYear(), (S.plan.lrfNext || {}).supplies || null);"
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="dark")
+    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
     page = ctx.new_page(); page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(900)
     if backup:   # the built site carries no plan: load his, as the other site checks do
