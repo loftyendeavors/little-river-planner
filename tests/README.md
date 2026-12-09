@@ -131,9 +131,9 @@ kept with every run: **counts**, the file `tests/counts.json` as that run would 
 every main screen that looks different from the build before (before, now, and the two side by side). The driver of the
 browser and the drawing library are installed at versions said outright in the workflow; the browser is the runner's own.
 
-`.github/workflows/pages.yml` puts the site up after a push to `main` has passed its "Checks" run, from that commit and no
-other; a run that failed or was cancelled leaves the site at the last build that passed, and a run of a commit that main has
-already moved past stands aside for the run of main. It works only once Settings, Pages, Source is "GitHub Actions"; while
+`.github/workflows/pages.yml` puts the site up each time a "Checks" run of a push to `main` ends: the newest commit of main
+whose run passed, unless a newer commit's run is still going (its end decides), and never one older than what is live. A commit
+whose run failed or was cancelled is passed over, so a build that passed is still put up when the one after it fails. It works only once Settings, Pages, Source is "GitHub Actions"; while
 Pages deploys from the branch it says so and does nothing, and the branch is served the moment it changes, as before (#266).
 
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:
