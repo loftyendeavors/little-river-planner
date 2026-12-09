@@ -300,3 +300,211 @@ for (const wildcard of [true, false, 'throws']) {
   r = await putPlan(v, t, 'MINE, ON PURPOSE, AND JOINED', p.plan.etag, { m: 2, merged: true }, { 'x-lrf-replace': '1' });
   check('a plan replaced on purpose is kept once, as that, and not as the plan before a join', r.status === 200 && keys('snap/auto-').length === 1 && bodyOf(keys('snap/auto-')[0]) === 'THE NEXT DAY' && keys('snap/merge-').length === 10 && !keys('snap/merge-').some(k => bodyOf(k) === 'THE NEXT DAY'), keys('snap/merge-').map(bodyOf).slice(-2));
 }
+
+// ── multi-farm slots (/f/<slug> and SYNC_FARMS) ──
+{
+  clock = Date.UTC(2027, 5, 1, 10, 0, 0);
+  const MEADOW_KEY = 'meadow green radish four', HOLLOW_KEY = 'hollow oak carrot nine';
+  const makeFarms = (farmsObj, options) => {
+    const f = fakeBucket(options);
+    const farms = typeof farmsObj === 'string' ? farmsObj : JSON.stringify(farmsObj);
+    return { ...f, env: { PLAN: f.bucket, SYNC_KEY: KEY, SYNC_FARMS: farms } };
+  };
+  const askFarm = (w, slug, path, opts = {}) => ask(w, `f/${slug}/${path}`, opts);
+  const loginFarm = async (w, slug, key) => {
+    const r = await askFarm(w, slug, 'login', { method: 'POST', body: JSON.stringify({ key }) });
+    return { status: r.status, ...(await r.json()) };
+  };
+  const putFarmPlan = (w, slug, token, text, baseEtag, meta = {}, extra = {}) => askFarm(w, slug, 'plan', {
+    method: 'PUT', token, body: text,
+    headers: { 'x-lrf-base': baseEtag, 'x-lrf-meta': metaHeader({ savedAt: new Date(clock).toISOString(), device: 'd-' + slug, plantings: 24, ...meta }), ...extra }
+  });
+
+  // 1. GET / reports count only, never slugs or passphrases; malformed JSON warns cleanly without breaking root
+  const mf = makeFarms({ meadow: MEADOW_KEY, 'hollow-oak': HOLLOW_KEY });
+  r = await ask(mf, '', { origin: '' }); text = await r.text();
+  check('GET / reports the count of extra farms and reveals no slug or passphrase',
+    r.status === 200 && /Extra farms set in SYNC_FARMS:\s*2\b/.test(text) && !text.includes('meadow') && !text.includes('hollow-oak') && !text.includes(MEADOW_KEY) && !text.includes(HOLLOW_KEY), text);
+  const badFarmsEnv = { PLAN: mf.bucket, SYNC_KEY: KEY, SYNC_FARMS: '{not valid json' };
+  r = await ask(mf, '', { origin: '', e: badFarmsEnv }); text = await r.text();
+  check('invalid SYNC_FARMS JSON warns on GET / without breaking root sync',
+    r.status === 200 && /check SYNC_FARMS JSON/.test(text) && (await ask(mf, 'login', { method: 'POST', body: JSON.stringify({ key: KEY }), e: badFarmsEnv })).status === 200, text);
+
+  // 2. Friend login + v2 token + guard isolation
+  const gW = makeFarms({ meadow: MEADOW_KEY, 'hollow-oak': HOLLOW_KEY });
+  r = await loginFarm(gW, 'meadow', 'wrong pass');
+  check('wrong passphrase on a friend farm writes only that farm\'s guard',
+    r.status === 401 && gW.store.has('farms/meadow/guard') && !gW.store.has('guard') && !gW.store.has('farms/hollow-oak/guard'), [r.status, [...gW.store.keys()]]);
+  const mTok = await loginFarm(gW, 'meadow', MEADOW_KEY);
+  const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
+  check('friend farm login gives a farm-scoped v2 token containing no passphrase',
+    mTok.status === 200 && /^v2\.meadow\.\d+\./.test(mTok.token) && !mTok.token.includes(MEADOW_KEY) && mStateOk, [mTok, mStateOk]);
+
+  // 3. Lockout isolation
+  const lockW = makeFarms({ meadow: MEADOW_KEY, 'hollow-oak': HOLLOW_KEY });
+  for (let i = 0; i < 5; i++) await loginFarm(lockW, 'meadow', 'bad ' + i);
+  const lockedM = await loginFarm(lockW, 'meadow', 'bad 5');
+  const rootUntouchedBefore = !lockW.store.has('guard') && !lockW.store.has('farms/hollow-oak/guard');
+  const rootOk = await login(lockW, KEY);
+  const hollowOk = await loginFarm(lockW, 'hollow-oak', HOLLOW_KEY);
+  check('six wrong passphrases on one friend farm lock only that farm, leaving root and other friends open',
+    lockedM.status === 429 && rootUntouchedBefore && rootOk.status === 200 && hollowOk.status === 200, [lockedM.status, rootUntouchedBefore, rootOk.status, hollowOk.status]);
+
+  // 4. Cross-tenant token rejection (even when passphrases are identical)
+  const sameW = makeFarms({ meadow: MEADOW_KEY, 'hollow-oak': MEADOW_KEY, shared: KEY });
+  const rTok = (await login(sameW, KEY)).token;
+  const mSame = (await loginFarm(sameW, 'meadow', MEADOW_KEY)).token;
+  const sSame = (await loginFarm(sameW, 'shared', KEY)).token;
+  const crossPaths = [
+    await ask(sameW, 'state', { token: mSame }),
+    await ask(sameW, 'plan', { token: mSame }),
+    await ask(sameW, 'snaps', { token: mSame }),
+    await ask(sameW, 'file/map', { token: mSame }),
+    await ask(sameW, 'fetch?url=' + encodeURIComponent('https://www.johnnyseeds.com/x.html'), { token: mSame }),
+    await askFarm(sameW, 'hollow-oak', 'state', { token: mSame }),
+    await askFarm(sameW, 'hollow-oak', 'plan', { token: mSame }),
+    await askFarm(sameW, 'hollow-oak', 'fetch?url=' + encodeURIComponent('https://www.johnnyseeds.com/x.html'), { token: mSame }),
+    await askFarm(sameW, 'shared', 'state', { token: rTok }),
+    await askFarm(sameW, 'shared', 'plan', { token: rTok }),
+    await askFarm(sameW, 'shared', 'fetch?url=' + encodeURIComponent('https://www.johnnyseeds.com/x.html'), { token: rTok }),
+    await ask(sameW, 'state', { token: sSame }),
+    await askFarm(sameW, 'hollow-oak', 'state', { token: mSame.replace(/^v2\.meadow\./, 'v2.hollow-oak.') }),
+    await askFarm(sameW, 'meadow', 'state', { token: mSame.replace(/\.(\d+)\./, (x, e) => `.${+e + 86400}.`) }),
+    await askFarm(sameW, 'meadow', 'state', { token: mSame.slice(0, -3) + 'xyz' })
+  ];
+  check('tokens are strictly isolated across root and friend farms even with identical passphrases',
+    crossPaths.every(res => res.status === 401), crossPaths.map(res => res.status));
+
+  // 5. Cross-tenant data, snapshots, photos, pruning, prefix collisions, pagination, and R2 prototype getters
+  const iso = makeFarms({ meadow: MEADOW_KEY, 'hollow-oak': HOLLOW_KEY, al: 'al pass one two', alex: 'alex pass one two' });
+  const tRoot = (await login(iso, KEY)).token;
+  const tM = (await loginFarm(iso, 'meadow', MEADOW_KEY)).token;
+  const tH = (await loginFarm(iso, 'hollow-oak', HOLLOW_KEY)).token;
+  const tAl = (await loginFarm(iso, 'al', 'al pass one two')).token;
+  const tAlex = (await loginFarm(iso, 'alex', 'alex pass one two')).token;
+
+  let pRoot = (await (await putPlan(iso, tRoot, 'ROOT PLAN', 'none')).json()).plan;
+  let pM = (await (await putFarmPlan(iso, 'meadow', tM, 'MEADOW PLAN 1', 'none')).json()).plan;
+  await putFarmPlan(iso, 'hollow-oak', tH, 'HOLLOW PLAN 1', 'none');
+  await putFarmPlan(iso, 'al', tAl, 'AL PLAN', 'none');
+  await putFarmPlan(iso, 'alex', tAlex, 'ALEX PLAN', 'none');
+
+  await ask(iso, 'file/map', { method: 'PUT', token: tRoot, body: new Uint8Array([1, 1]), headers: { 'x-lrf-type': 'image/jpeg' } });
+  await askFarm(iso, 'meadow', 'file/map', { method: 'PUT', token: tM, body: new Uint8Array([2, 2]), headers: { 'x-lrf-type': 'image/png' } });
+  await askFarm(iso, 'meadow', 'file/thumbs', { method: 'PUT', token: tM, body: '{"m":1}' });
+  await askFarm(iso, 'hollow-oak', 'file/thumbs', { method: 'PUT', token: tH, body: '{"h":1}' });
+
+  await ask(iso, 'snap/s-shared1', { method: 'PUT', token: tRoot, body: 'ROOT SNAP', headers: { 'x-lrf-meta': metaHeader({ name: 'Root snap' }) } });
+  await askFarm(iso, 'meadow', 'snap/s-shared1', { method: 'PUT', token: tM, body: 'MEADOW SNAP', headers: { 'x-lrf-meta': metaHeader({ name: 'Meadow snap' }) } });
+  await askFarm(iso, 'hollow-oak', 'snap/s-shared1', { method: 'PUT', token: tH, body: 'HOLLOW SNAP', headers: { 'x-lrf-meta': metaHeader({ name: 'Hollow snap' }) } });
+  await askFarm(iso, 'alex', 'snap/s-shared1', { method: 'PUT', token: tAlex, body: 'ALEX SNAP', headers: { 'x-lrf-meta': metaHeader({ name: 'Alex snap' }) } });
+  await askFarm(iso, 'meadow', 'snap/s-shared1', { method: 'DELETE', token: tM });
+
+  const gotRoot = await (await ask(iso, 'plan', { token: tRoot })).text();
+  const gotM = await (await askFarm(iso, 'meadow', 'plan', { token: tM })).text();
+  const gotH = await (await askFarm(iso, 'hollow-oak', 'plan', { token: tH })).text();
+  const rootMap = new Uint8Array(await (await ask(iso, 'file/map', { token: tRoot })).arrayBuffer());
+  const meadowMap = new Uint8Array(await (await askFarm(iso, 'meadow', 'file/map', { token: tM })).arrayBuffer());
+  const hollowMapStatus = (await askFarm(iso, 'hollow-oak', 'file/map', { token: tH })).status;
+  const rootSnapBody = await (await ask(iso, 'snap/s-shared1', { token: tRoot })).text();
+  const hollowSnapBody = await (await askFarm(iso, 'hollow-oak', 'snap/s-shared1', { token: tH })).text();
+  const meadowSnapDeleted = (await askFarm(iso, 'meadow', 'snap/s-shared1', { token: tM })).status;
+  check('plans, photos, and snapshots are isolated per farm and live under farms/<slug>/',
+    gotRoot === 'ROOT PLAN' && gotM === 'MEADOW PLAN 1' && gotH === 'HOLLOW PLAN 1' &&
+    rootMap[0] === 1 && meadowMap[0] === 2 && hollowMapStatus === 404 &&
+    rootSnapBody === 'ROOT SNAP' && hollowSnapBody === 'HOLLOW SNAP' && meadowSnapDeleted === 404 &&
+    iso.store.has('plan') && iso.store.has('farms/meadow/plan') && iso.store.has('farms/hollow-oak/plan') &&
+    iso.store.has('farms/meadow/file/map') && iso.store.has('farms/meadow/file/thumbs'),
+    { gotRoot, gotM, gotH, hollowMapStatus, meadowSnapDeleted });
+
+  // Advance days & replaces on meadow -> root and hollow-oak stay untouched; prefix collision al vs alex stays clean
+  later(86400);
+  pRoot = (await (await putPlan(iso, tRoot, 'ROOT PLAN DAY 2', pRoot.etag)).json()).plan;
+  await putFarmPlan(iso, 'alex', tAlex, 'ALEX PLAN 2', (await (await askFarm(iso, 'alex', 'state', { token: tAlex })).json()).plan.etag);
+  for (let i = 0; i < 33; i++) { later(86400); pM = (await (await putFarmPlan(iso, 'meadow', tM, 'MEADOW DAY ' + i, pM.etag)).json()).plan; }
+  for (let i = 0; i < 23; i++) { later(60); pM = (await (await putFarmPlan(iso, 'meadow', tM, 'MEADOW REP ' + i, pM.etag, {}, { 'x-lrf-replace': '1' })).json()).plan; }
+  later(60);
+  pM = (await (await putFarmPlan(iso, 'meadow', tM, 'MEADOW MERGE', pM.etag, { m: 2, merged: true })).json()).plan;
+  const alSnaps = (await (await askFarm(iso, 'al', 'snaps', { token: tAl })).json()).snaps;
+  const meadowSnaps = (await (await askFarm(iso, 'meadow', 'snaps', { token: tM })).json()).snaps;
+  const rootSnaps = (await (await ask(iso, 'snaps', { token: tRoot })).json()).snaps;
+  check('daily, replace, and merge pruning on a friend farm leaves other farms untouched and avoids slug prefix collisions',
+    meadowSnaps.filter(s => s.kind === 'day').length === 30 &&
+    meadowSnaps.filter(s => s.kind === 'snap' && s.id.startsWith('auto-')).length === 20 &&
+    meadowSnaps.some(s => s.id.startsWith('merge-')) &&
+    rootSnaps.filter(s => s.kind === 'day').length === 1 &&
+    rootSnaps.some(s => s.id === 's-shared1') &&
+    alSnaps.length === 0 &&
+    iso.store.has('farms/alex/day/2027-06-01') && iso.store.has('farms/alex/snap/s-shared1'),
+    { meadowDays: meadowSnaps.filter(s => s.kind === 'day').length, rootDays: rootSnaps.filter(s => s.kind === 'day').length, alSnaps });
+
+  { // Paginated snaps + prototype-getter R2Object / R2Objects fidelity
+    const pf = makeFarms({ meadow: MEADOW_KEY }, { pageSize: 7 });
+    const rawList = pf.bucket.list.bind(pf.bucket);
+    pf.bucket.list = async opts => {
+      const res = await rawList(opts);
+      const wrapObj = o => Object.create({ get key() { return o.key; }, get size() { return o.size; }, get etag() { return o.etag; }, get uploaded() { return o.uploaded; }, get customMetadata() { return o.customMetadata; }, get httpMetadata() { return o.httpMetadata; } });
+      return Object.create({ get objects() { return res.objects.map(wrapObj); }, get truncated() { return res.truncated; }, get cursor() { return res.cursor; } });
+    };
+    const pt = (await loginFarm(pf, 'meadow', MEADOW_KEY)).token;
+    for (let i = 0; i < 25; i++) await askFarm(pf, 'meadow', 'snap/s-' + String(i).padStart(4, '0'), { method: 'PUT', token: pt, body: 'SS', headers: { 'x-lrf-meta': metaHeader({ name: 'snap ' + i }) } });
+    const got = (await (await askFarm(pf, 'meadow', 'snaps', { token: pt })).json()).snaps;
+    check('paginated /snaps on a friend farm strips the prefix and reads R2Objects/R2Object prototype getters',
+      got.length === 25 && got.every(s => /^s-\d{4}$/.test(s.id) && s.size === 2 && s.meta && s.meta.name.startsWith('snap ')), [got.length, got[0]]);
+  }
+
+  // 6. Renewal & per-farm revocation
+  later(8 * 86400);
+  const renRes = await askFarm(iso, 'meadow', 'state', { token: tM }), renTok = renRes.headers.get('x-lrf-token');
+  const renOnRoot = await ask(iso, 'state', { token: renTok }), renOnHollow = await askFarm(iso, 'hollow-oak', 'state', { token: renTok });
+  const rotMeadowEnv = { PLAN: iso.bucket, SYNC_KEY: KEY, SYNC_FARMS: JSON.stringify({ meadow: 'new meadow pass', 'hollow-oak': HOLLOW_KEY }) };
+  const oldMRevoked = (await askFarm(iso, 'meadow', 'state', { token: renTok, e: rotMeadowEnv })).status;
+  const rootStaysAfterMeadowRot = (await ask(iso, 'state', { token: tRoot, e: rotMeadowEnv })).status;
+  const hollowStaysAfterMeadowRot = (await askFarm(iso, 'hollow-oak', 'state', { token: tH, e: rotMeadowEnv })).status;
+  const rotRootEnv = { PLAN: iso.bucket, SYNC_KEY: KEY + '2', SYNC_FARMS: JSON.stringify({ meadow: MEADOW_KEY, 'hollow-oak': HOLLOW_KEY }) };
+  const rootRevoked = (await ask(iso, 'state', { token: tRoot, e: rotRootEnv })).status;
+  const meadowStaysAfterRootRot = (await askFarm(iso, 'meadow', 'state', { token: renTok, e: rotRootEnv })).status;
+  const removedMeadowEnv = { PLAN: iso.bucket, SYNC_KEY: KEY, SYNC_FARMS: JSON.stringify({ 'hollow-oak': HOLLOW_KEY }) };
+  const removedState = (await askFarm(iso, 'meadow', 'state', { token: renTok, e: removedMeadowEnv })).status;
+  const removedLogin = (await loginFarm({ ...iso, env: removedMeadowEnv }, 'meadow', MEADOW_KEY)).status;
+  check('token renewal keeps farm scope, and changing or removing one farm leaves all others signed in',
+    /^v2\.meadow\./.test(renTok || '') && renOnRoot.status === 401 && renOnHollow.status === 401 &&
+    oldMRevoked === 401 && rootStaysAfterMeadowRot === 200 && hollowStaysAfterMeadowRot === 200 &&
+    rootRevoked === 401 && meadowStaysAfterRootRot === 200 && removedState === 404 && removedLogin === 404,
+    { renTok: !!renTok, oldMRevoked, rootRevoked, meadowStaysAfterRootRot, removedState, removedLogin });
+
+  // 7. Supplier /fetch on friend farm
+  {
+    const real = globalThis.fetch;
+    globalThis.fetch = async href => new Response('<html>Friend seed ' + href + '</html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    try {
+      const q = 'fetch?url=' + encodeURIComponent('https://www.johnnyseeds.com/vegetables/x.html');
+      const rBearer = await askFarm(iso, 'meadow', q, { token: tM });
+      const rKey = await askFarm(iso, 'meadow', q, { headers: { 'x-lrf-key': tM } });
+      const rKeyOnState = await askFarm(iso, 'meadow', 'state', { headers: { 'x-lrf-key': tM } });
+      const rRootOnFriendFetch = await askFarm(iso, 'meadow', q, { token: tRoot });
+      check('friend farm /fetch works with Bearer and x-lrf-key while rejecting cross-farm tokens',
+        rBearer.status === 200 && rKey.status === 200 && rKeyOnState.status === 401 && rRootOnFriendFetch.status === 401,
+        [rBearer.status, rKey.status, rKeyOnState.status, rRootOnFriendFetch.status]);
+    } finally { globalThis.fetch = real; }
+  }
+
+  // 8. Unknown & malformed slugs
+  const nobodyLogin = await askFarm(iso, 'nobody', 'login', { method: 'POST', body: JSON.stringify({ key: 'guess' }) });
+  const nobodyState = await askFarm(iso, 'nobody', 'state', { token: tM });
+  const badRoutes = await Promise.all([
+    ask(iso, 'f', { token: tM }),
+    ask(iso, 'f/', { token: tM }),
+    askFarm(iso, 'a', 'state', { token: tM }),
+    askFarm(iso, 'Meadow', 'state', { token: tM }),
+    askFarm(iso, 'bad_slug', 'state', { token: tM }),
+    ask(iso, 'f/meadow%2f..%2f/state', { token: tM }),
+    askFarm(iso, 'meadow', 'guard', { token: tM }),
+    ask(iso, 'f/meadow/state', { method: 'OPTIONS' })
+  ]);
+  check('unknown or malformed farm paths return 404 without touching R2, and OPTIONS still answers',
+    nobodyLogin.status === 404 && nobodyState.status === 404 && !iso.store.has('farms/nobody/guard') &&
+    badRoutes.slice(0, 7).every(x => x.status === 404) && badRoutes[7].status === 204,
+    [nobodyLogin.status, nobodyState.status, ...badRoutes.map(x => x.status)]);
+}
+
