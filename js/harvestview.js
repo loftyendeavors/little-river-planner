@@ -17,7 +17,8 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast;
   const { h, s: svg, clear, num, day } = UI;
   const $ = id => document.getElementById(id);
-  const money = n => Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const dollarFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });   // made once (as num, js/ui.js)
+  const money = n => dollarFormat.format(Number(n || 0));
   const TITLES = Object.fromEntries(F.GROUPS.map(([g, short, long]) => [g, { short, long }]));
   let dirty = true, grain = 'week', group = 'all', query = '', series = 'days';   // series: what there is to sell ('days'), or what is picked ('picked')
   // measure: amounts, or dollars (what there is to sell, at each crop's own price). fit: the whole season's weeks fitted to the screen.
@@ -53,6 +54,11 @@
   const todayIndex = m => Math.max(0, Math.min(m.days - 1, m.index(App.state.date)));
   /** The week the planning date is in, as a column. */
   const thisWeek = m => { const i = todayIndex(m); return F.periods(m, 'week', i, i).find(c => c.i0 <= i && c.i1 >= i) || F.periods(m, 'week', i, i)[0]; };
+  /** What of the planning date the table shows: the week it is in, its month (the column marked by the month), and the day itself
+   *  where the day shows (by the day, and outside the season, where the date is an end of the columns). Two dates with one key
+   *  draw the same table. */
+  let drawnFor = '';
+  const dayKey = () => { if (!App.state.ready) return ''; const m = shownModel(), i = todayIndex(m), s = F.season(m), d = App.state.date; return [thisWeek(m).key, d.getFullYear(), d.getMonth(), grain === 'day' || !s || i < s.i0 || i > s.i1 ? i : ''].join('|'); };
   const colTitle = c => grain === 'month' ? `${UI.MONTHS[c.start.getMonth()]}` : c.i0 === c.i1 ? UI.dayLong(c.start).replace(/, \d{4}$/, '') : `week of ${day(c.start)}`;
   /** An amount in a cell. A thing counted (heads, stems, trays) is a whole number by the week and the month, rounded down as the list
    *  to send rounds it; under one, and by the day, it keeps its decimal, so that a small picking is not an empty cell. */
@@ -579,7 +585,7 @@
   let helpBtn = null;
   function render() {
     if (!App.state.ready || App.state.view !== 'harvest') { dirty = true; return; }
-    dirty = false;
+    dirty = false; drawnFor = dayKey();
     const everything = model(), marked = everything.personal, m = shownModel(), host = $('hvWrap'), keepTop = host.parentElement.scrollTop, keepLeft = $('hvScroll') ? $('hvScroll').scrollLeft : null, wk = thisWeek(m);
     const needle = query.trim().toLowerCase();
     const rows = m.rows.filter(r => r.total > 0 && (group === 'all' || r.group === group) && (!needle || r.name.toLowerCase().includes(needle) || r.varieties.some(v => v.name.toLowerCase().includes(needle))));
@@ -632,10 +638,16 @@
     render.lastGrain = at;
   }
   function init() {
-    App.on('plan', render); App.on('view', render); App.on('date', () => { if (App.state.view === 'harvest') render(); });
+    // The table is some thousands of cells. It is drawn again when the plan changes, and otherwise only when what it would show
+    // has changed: coming back to the page with nothing changed draws nothing, and a step of the date draws only when it moves
+    // the column marked as now, the week named above it, or the columns' ends (dayKey). While another page shows, a change is
+    // only noted (dirty), as the Timeline does.
+    App.on('plan', render);
+    App.on('view', () => { if (App.state.view === 'harvest' && (dirty || drawnFor !== dayKey())) render(); });
+    App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else if (dirty || drawnFor !== dayKey()) render(); });
     // the whole season is fitted to the window as it is: a window made wider or narrower fits it again
     let soon = 0;
-    root.addEventListener('resize', () => { if (!fit || App.state.view !== 'harvest') return; clearTimeout(soon); soon = setTimeout(render, 150); });
+    root.addEventListener('resize', () => { if (!fit) return; if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
   root.LRFHarvestView = { init, render, model, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
     tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };

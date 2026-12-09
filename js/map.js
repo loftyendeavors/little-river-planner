@@ -492,7 +492,7 @@
    * group shows it alone and lists its crops beside it; a click on one of those shows that crop alone. What does not fit
    * waits behind "+n". The group shown alone stays in the line when nothing of it is in the ground, so it can be let go.
    */
-  let legendOpen = false;
+  let legendOpen = false, legendStale = false;
   function paintLegend(counts) {
     const eng = App.state.engine, host = clear($('mapLegend')), groups = new Map(), Lens = root.LRFMapLens;
     // a lens: its own key, its scale and what the figure is, in the bar's place (js/maplens.js). The key's heading names the choice in hand
@@ -529,6 +529,9 @@
     fitLegend();
   }
   function fitLegend() {
+    // it measures the key where it stands, which makes the browser lay the page out: while another page shows it waits for the Map
+    if (App.state.view !== 'map') { legendStale = true; return; }
+    legendStale = false;
     const host = $('mapLegend'), more = $('legendMore'), bar = $('mapBar'), chips = [...host.querySelectorAll('.legend-chip')];
     for (const chip of chips) chip.hidden = false;
     bar.classList.toggle('open', legendOpen && chips.length > 0);
@@ -1553,6 +1556,7 @@
     // what the series tool would plant is marked while it is open; drawn when the map is next looked at, if it is not on the page now
     let ghostsStale = false;
     App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!seasonOn()) paint(); });
+    App.on('view', () => { if (App.state.view === 'map' && legendStale) fitLegend(); });
     App.on('view', () => { if (App.state.view === 'map' && ghostsStale) { ghostsStale = false; if (!seasonOn()) paint(); } });
     App.on('sel', () => { paintSelection(); scheduleLabels(); if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { lastPillZ = 0; lastLabelState = ''; scheduleLabels(); });
