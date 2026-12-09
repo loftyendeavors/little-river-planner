@@ -99,6 +99,8 @@
       const o = garden.ground && garden.ground.outline;   // a traced outline is stretched with its box (#213)
       if (Array.isArray(o) && +garden.ground.w > 0 && +garden.ground.l > 0) next.ground = Geo.outlineAbout(next.ground, o.map(([u, v]) => [round2(u * next.ground.w / garden.ground.w), round2(v * next.ground.l / garden.ground.l)]), groundK(garden));   // its w and l read from the dots kept
       const on = next.ground.outline && M.outlineOf(next);   // the stretched outline has to hold the spaces too, not its box alone
+      const crossed = next.ground.outline && Geo.outlineFault(next.ground.outline);   // a stretch so thin that two dots meet would store an outline its own check refuses
+      if (crossed) { tell(`Stretched that way, ${garden.name}’s outline would cross itself (${crossed.toLowerCase()}): nothing was changed.`); refresh(); return false; }
       if (on && !holdsAll(garden, on)) { tell(`Stretched that way, ${garden.name}’s outline would leave some of its spaces outside it: nothing was changed.`); refresh(); return false; }
     } else delete next.ground;
     if (JSON.stringify(next) === JSON.stringify(garden) || !change(label, new Map(), [{ kind: 'garden', before: garden, after: next }])) { refresh(); return false; }
