@@ -35,6 +35,9 @@ FAULTS = [
   ('an order number is scrubbed when read back', "order_number: codeField(raw.order_number, 40),", "order_number: str(raw.order_number, 40),"),
   ('a classifier reply out of its shape is taken for no', "if (!got || typeof got.order_mail !== 'boolean') throw", "if (false) throw"),
   ('a message past its last try leaves no record', "await apply(env, mailbox, q.id, { from: '', subject: '', text: '' }", "await (async () => {})(env, mailbox, q.id, { from: '', subject: '', text: '' }"),
+  ('a later order mail with other lines is not flagged', "} else if (lineSet(x.lines.filter(l => l.category !== 'ignore')) !== lineSet(rec.lines)) {", "} else if (false) {"),
+  ('an alias matches inside another name', "words.includes(' ' + a + ' ')", "n.includes(a)"),
+  ('a stale carried page stops the mailbox', "if (!(carried && e.status === 400)) throw e;", "throw e;"),
   ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]

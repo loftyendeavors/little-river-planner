@@ -49,6 +49,7 @@ function world() {
       const auth = (init.headers || {}).authorization || '';
       const path = u.pathname.replace('/gmail/v1/users/me', '');
       if (path === '/profile') return json(200, { emailAddress: auth.includes('access-other') ? 'someone@else.example' : OWNER, historyId: String(w.historyId) });
+      if (u.searchParams.get('pageToken') === 'stale') return json(400, { error: { code: 400, message: 'Invalid pageToken' } });
       if (path === '/history') {
         if (w.historyGone) return json(404, { error: { code: 404 } });
         const start = +u.searchParams.get('startHistoryId'), all = w.history.filter(h => h.n > start);
@@ -351,4 +352,39 @@ check('second reading 1: an order number that came back scrubbed is no number', 
   const index = s.r2.store.get('incoming/index.json');
   const entries = index ? JSON.parse(new TextDecoder().decode(index.bytes)).orders : [];
   check('second reading 3: an order mail that fails every try is in the index for a look, then marked seen', out[0].dropped === 1 && entries.length === 1 && entries[0].needs_look === true && /msg--/.test(entries[0].key) && !!s.kv.m.get('seen:' + OWNER + ':d1') && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 0, { out: out[0], entries });
+}
+
+// ── the API reviewer's third reading of PR #262 ──
+{
+  // third reading 1: a later order mail for the same order with other lines
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const lines = k => Array.from({ length: k }, (_, i) => ({ description: 'Seed ' + i, item_code: 'S' + i, category: 'crop', quantity: 1 }));
+  const ord = k => readAs({ kind: 'order', vendor: "Johnny's", order_number: '900060', order_date: '2026-11-30', status: null, carrier: null, lines: lines(k) });
+  s.w.add('v1', { from: fromJohnny, subject: 'Order #900060', text: ord(8) });
+  await s.worker.scheduled({}, s.env, null);
+  s.w.add('v2', { from: fromJohnny, subject: 'Your order #900060 has been updated', text: ord(9) });
+  await s.worker.scheduled({}, s.env, null);
+  const r = (await records(s)).find(x => x.order_number === '900060');
+  const entry = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders.find(o => o.order_number === '900060');
+  check('third reading 1: a later order mail with other lines keeps the first lines and flags the order for a look', r && r.lines.length === 8 && /different lines/.test(r.needs_look || '') && entry.needs_look === true, r);
+}
+check('third reading 2: an alias counts only as whole words', canonicalVendor("Leonard's Nursery") === "Leonard's Nursery" && canonicalVendor('Johnny Appleseed Trees') === 'Johnny Appleseed Trees' && canonicalVendor('Rupp Seedlings Co-op') === 'Rupp Seedlings Co-op' && canonicalVendor('A. M. Leonard Inc.') === 'A. M. Leonard' && canonicalVendor("Johnny's") === "Johnny's Selected Seeds");
+{
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('l1', { from: 'A. M. Leonard <orders@amleo.com>', subject: 'Order #1001', text: orderOf('A. M. Leonard', '1001') });
+  s.w.add('l2', { from: "Leonard's Nursery <sales@leonards.example>", subject: 'Your order #1001', text: 'order ' + orderOf("Leonard's Nursery", '1001') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = (await records(s)).filter(r => r.order_number === '1001');
+  check('third reading 2: two vendors that share an order number are two records', recs.length === 2 && recs.every(r => r.lines.length === 1 && r.sources.length === 1), recs.map(r => r.key));
+}
+{
+  // third reading 3: a page carried from an earlier run that Gmail refuses
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.kv.m.set('paging:' + OWNER, JSON.stringify({ mode: 'scan', pageToken: 'stale', historyId: String(s.w.historyId) }));
+  s.w.add('pg1', { from: fromJohnny, subject: 'Order #900070', text: ORDER_TEXT.replace('900001', '900070') });
+  const out = await s.worker.scheduled({}, s.env, null);
+  check('third reading 3: a stale carried page is dropped and the listing starts again, so the mailbox keeps importing', !out[0].error && (await records(s)).length === 1 && !s.kv.m.get('paging:' + OWNER), out[0]);
 }

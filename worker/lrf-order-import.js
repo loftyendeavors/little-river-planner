@@ -45,18 +45,18 @@ const RANK = { placed: 1, backordered: 2, shipped: 3, delivered: 4, cancelled: 5
 
 /** Vendors whose mail is order mail without asking. Domains are matched on the sender's address, its subdomains included. */
 const VENDORS = [
-  { name: "Johnny's Selected Seeds", domains: ['johnnyseeds.com'], aliases: ['johnny'] },
+  { name: "Johnny's Selected Seeds", domains: ['johnnyseeds.com'], aliases: ["johnny's"] },
   { name: 'High Mowing Organic Seeds', domains: ['highmowingseeds.com'], aliases: ['high mowing'] },
   { name: 'Harris Seeds', domains: ['harrisseeds.com'], aliases: ['harris seeds'] },
   { name: 'Fedco Seeds', domains: ['fedcoseeds.com'], aliases: ['fedco'] },
-  { name: 'Territorial Seed Company', domains: ['territorialseed.com'], aliases: ['territorial'] },
-  { name: 'Osborne Quality Seeds', domains: ['osborneseed.com'], aliases: ['osborne'] },
-  { name: 'Rupp Seeds', domains: ['ruppseeds.com'], aliases: ['rupp'] },
+  { name: 'Territorial Seed Company', domains: ['territorialseed.com'], aliases: ['territorial seed'] },
+  { name: 'Osborne Quality Seeds', domains: ['osborneseed.com'], aliases: ['osborne seed', 'osborne quality'] },
+  { name: 'Rupp Seeds', domains: ['ruppseeds.com'], aliases: ['rupp seed'] },
   { name: 'Paramount Seeds', domains: ['paramountseeds.com'], aliases: ['paramount seeds'] },
   { name: 'Stark Bro\'s Nurseries', domains: ['starkbros.com'], aliases: ['stark bro'] },
-  { name: 'Floret Flower Farm', domains: ['floretflowers.com'], aliases: ['floret'] },
+  { name: 'Floret Flower Farm', domains: ['floretflowers.com'], aliases: ['floret flower'] },
   { name: 'Geo Seed', domains: ['geoseed.com'], aliases: ['geo seed'] },
-  { name: 'A. M. Leonard', domains: ['amleo.com'], aliases: ['leonard'] },
+  { name: 'A. M. Leonard', domains: ['amleo.com'], aliases: ['a m leonard', 'am leonard'] },
   { name: 'Greenhouse Megastore', domains: ['greenhousemegastore.com'], aliases: ['greenhouse megastore'] },
   { name: 'Progressive Grower', domains: ['progressivegrower.com'], aliases: ['progressive grower'] }
 ];
@@ -97,7 +97,9 @@ export function canonicalVendor(name) {
   const n = lower(name).replace(/[’`]/g, "'");
   if (!n) return '';
   const k = vendorKey(name);
-  const hit = VENDORS.find(v => lower(v.name).replace(/[’`]/g, "'") === n || vendorKey(v.name) === k || v.domains.some(d => vendorKey(d) === k) || v.aliases.some(a => a && (n.includes(a) || k.includes(vendorKey(a)))));
+  // an alias counts only as whole words ("Leonard's Nursery" is not A. M. Leonard), or as the whole squashed name
+  const words = ' ' + n.replace(/[^a-z0-9']+/g, ' ').trim() + ' ';
+  const hit = VENDORS.find(v => lower(v.name).replace(/[’`]/g, "'") === n || vendorKey(v.name) === k || v.domains.some(d => vendorKey(d) === k) || v.aliases.some(a => a && (words.includes(' ' + a + ' ') || k === vendorKey(a))));
   return hit ? hit.name : String(name).trim().slice(0, 80);
 }
 
@@ -124,7 +126,7 @@ const SCHEMA = `{
     {
       "description": string,                       // the product as written
       "crop": string | null,                       // e.g. "parsley"
-      "variety": string | null,                    // e.g. "Laica"
+      "variety": string | null,                    // e.g. "Flat Leaf"
       "item_code": string | null,                  // the vendor's item or SKU code
       "quantity": number | null,
       "unit": string | null,                       // e.g. "packet", "1/4 lb", "M seeds", "plugs", "trees", "bag"
@@ -270,6 +272,7 @@ export function makeWorker(deps = {}) {
   // ── one order's record ──
   // an order is keyed by its vendor squashed (so a suffix, a web address or spacing makes no second record) and its number
   const recordKey = (vendor, number, messageId) => number ? `incoming/orders/${slug(vendorKey(vendor) || 'unknown')}--${slug(number)}.json` : `incoming/orders/msg--${slug(messageId)}.json`;
+  const lineSet = lines => lines.map(l => `${lower(l.item_code || l.description)}|${l.quantity == null ? '' : l.quantity}`).sort().join('\n');
   async function apply(env, mailbox, msgId, mail, x, at, needsLook) {
     const vendor = canonicalVendor(x.vendor) || 'Unknown vendor';
     const key = recordKey(vendor, x.order_number, msgId);
@@ -287,6 +290,9 @@ export function makeWorker(deps = {}) {
         delete rec.awaiting_confirmation;
         if (!kept.length && !rec.ignored) rec.needs_look = 'The order mail was read but no lines were found in it (a scanned PDF?). Open the mail.';
         else delete rec.needs_look;
+      } else if (lineSet(x.lines.filter(l => l.category !== 'ignore')) !== lineSet(rec.lines)) {
+        // an updated or split order: its lines are kept as first read, and the grower is told the later mail lists others
+        rec.needs_look = 'A later order mail lists different lines from the ones kept. Open the mail.';
       }
       if (x.order_date && !rec.order_date) rec.order_date = x.order_date;
       if (!status) status = x.lines.some(l => l.backorder_until) ? 'backordered' : 'placed';
@@ -355,9 +361,18 @@ export function makeWorker(deps = {}) {
     let paging = await kvJson(env.ORDERS, 'paging:' + mailbox, null);
     if (paging && !(paging.mode === 'scan' || (paging.mode === 'history' && paging.start === start))) paging = null;   // a page from an older listing
     const walk = async (mode, path, query) => {
-      let pageToken = paging && paging.mode === mode ? paging.pageToken : null, n = 0;
+      let pageToken = paging && paging.mode === mode ? paging.pageToken : null, n = 0, carried = !!pageToken;
       do {
-        const r = await gmail(token, path, { ...query, ...(pageToken ? { pageToken } : {}) });
+        let r;
+        try { r = await gmail(token, path, { ...query, ...(pageToken ? { pageToken } : {}) }); }
+        catch (e) {
+          // a page carried from an earlier run that Gmail no longer takes: list again from the start, rather than fail every run
+          if (!(carried && e.status === 400)) throw e;
+          await env.ORDERS.delete('paging:' + mailbox);
+          carried = false; pageToken = null;
+          r = await gmail(token, path, query);
+        }
+        carried = false;
         if (mode === 'history') { for (const h of r.history || []) for (const a of h.messagesAdded || []) if (a.message && a.message.id) ids.push(a.message.id); }
         else for (const m of r.messages || []) ids.push(m.id);
         pageToken = r.nextPageToken || null;
