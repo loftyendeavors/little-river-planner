@@ -149,10 +149,11 @@ with sync_playwright() as pw:
     copied = js(f"({{n: S.plan.plantings.length, stays: eng.planting({json.dumps(mover['id'])}).bedId, last: S.plan.plantings[S.plan.plantings.length - 1].bedId}})")
     check("Alt-drag copies a planting", copied["n"] == count + 1 and copied["stays"] == mover["from"] and copied["last"] == mover["to"], copied)
     page.keyboard.press("Control+z")
-    # a runner's slowness only ever adds time: the best of three tries is held to the figure, and all three are said (#263)
+    # a runner's slowness only ever adds time: the best of three tries is held to the figure, the first
+    # to twice it (a cost met only once still shows), and all three are said (#263)
     tries = [js("(() => { const p = S.plan.plantings.find(p => { const r = eng.calc(p); return r && eng.isSoilBed(r.b) && r.field <= S.date && S.date <= r.last; }); const t = performance.now(); for (const b of S.plan.beds) A.preview({plantingId: p.id}, {bedId: b.id, date: E.s2d(p.date)}); return Math.round(performance.now() - t); })()") for _ in range(3)]
     perf = min(tries)
-    check("sizing up every space for a drag takes well under a second", perf < 600, {"ms": perf, "tries": tries})
+    check("sizing up every space for a drag takes well under a second", perf < 600 and tries[0] < 1200, {"ms": perf, "tries": tries})
 
     # everything since the cleanup can be walked back
     for _ in range(40):
