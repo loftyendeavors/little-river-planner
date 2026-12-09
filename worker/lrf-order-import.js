@@ -292,12 +292,16 @@ export function makeWorker(deps = {}) {
   // (a slug of it and a hash of the whole, so two long ids that share a beginning stay two)
   const fnv = t => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
   const mailId = (msgId, mail) => (mail && mail.rfcId ? 'rfc-' + slug(mail.rfcId).slice(0, 40) + '-' + fnv(mail.rfcId) : msgId);
-  async function apply(env, mailbox, msgId, mail, x, at, needsLook) {
+  // stub: a line-less placeholder for a mail that could not be read. It never counts as the mail applied, a clean reading
+  // of the same mail takes its place, and a clean reading that lands on another record takes it away.
+  async function apply(env, mailbox, msgId, mail, x, at, needsLook, stub) {
     const vendor = canonicalVendor(x.vendor) || 'Unknown vendor';
     const rfc = (mail && mail.rfcId) || null;
     const key = recordKey(vendor, x.order_number, mailId(msgId, mail));
-    const was = await getJson(env.PLAN, key);
-    const rec = was || { v: VERSION, key, vendor, order_number: x.order_number, mailbox, order_date: null, status: null, status_history: [], lines: [], ignored: 0, sources: [], review: 'new', created_at: iso(at) };
+    const found = await getJson(env.PLAN, key);
+    const was = found && found.stub && !stub ? null : found;
+    const rec = was || { v: VERSION, key, vendor, order_number: x.order_number, mailbox, order_date: null, status: null, status_history: [], lines: [], ignored: 0, sources: [], review: 'new', created_at: (found && found.created_at) || iso(at) };
+    if (stub) rec.stub = true;
     // already on its record: the index is written again, in case the run that wrote the record failed before it could
     if (rec.sources.some(s => s.message === msgId || (rfc && s.rfc === rfc))) { if (was) await writeIndex(env, [was], at); return { key, changed: false, why: 'seen', record: was }; }
     rec.sources.push({ message: msgId, ...(rfc ? { rfc } : {}), mailbox, kind: x.kind, at: iso(at) });
@@ -330,9 +334,9 @@ export function makeWorker(deps = {}) {
     await putJson(env.PLAN, key, rec);
     // a stub this same mail left when it could not be read before is taken away now that it has its order's record
     const stubs = [];
-    if (x.order_number) for (const k of new Set([recordKey(null, null, msgId), recordKey(null, null, mailId(msgId, mail))])) {
-      const stub = k !== key && (await getJson(env.PLAN, k));
-      if (stub && !stub.lines.length) { await env.PLAN.delete(k); stubs.push(k); }
+    if (!stub) for (const k of new Set([recordKey(null, null, msgId), recordKey(null, null, mailId(msgId, mail))])) {
+      const old = k !== key && (await getJson(env.PLAN, k));
+      if (old && old.stub) { await env.PLAN.delete(k); stubs.push(k); }
     }
     // the index follows each record at once, so a run that dies later leaves no record the planner cannot see
     await writeIndex(env, [rec], at, stubs);
@@ -352,10 +356,11 @@ export function makeWorker(deps = {}) {
   }
 
   // ── one message ──
-  async function handle(env, mailbox, token, msgId, at) {
+  async function handle(env, mailbox, token, msgId, at, q) {
     let msg;
     try { msg = await gmail(token, `/messages/${encodeURIComponent(msgId)}`, { format: 'full' }); } catch (e) { if (e.status === 404) e.gone = true; throw e; }   // gone: deleted since it arrived
     const mail = readMessage(msg);
+    if (q && mail.rfcId) q.rfc = mail.rfcId;   // kept on the queue, so a stub made after the last try carries it
     const own = mailboxList(env);
     if (own.includes(mail.from) || (msg.labelIds || []).includes('SENT') || (msg.labelIds || []).includes('DRAFT')) return { skipped: 'sent by the owner' };
     const known = vendorBySender(mail.from);
@@ -376,7 +381,7 @@ export function makeWorker(deps = {}) {
       if (data) pdfs.push(fromB64url(data));
     }
     const got = await extract(env, mail, pdfs);
-    if (!got.ok) return { record: await apply(env, mailbox, msgId, mail, { kind: 'order', vendor: known ? known.name : 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, 'The mail could not be read into an order (' + got.why + '). Open the mail.') };
+    if (!got.ok) return { record: await apply(env, mailbox, msgId, mail, { kind: 'order', vendor: known ? known.name : 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, 'The mail could not be read into an order (' + got.why + '). Open the mail.', true) };
     const x = got.value;
     if (x.kind === 'other') return { skipped: 'not order mail' };
     if (known) x.vendor = known.name;   // a known sender's vendor is its own, whatever the mail calls itself
@@ -452,7 +457,7 @@ export function makeWorker(deps = {}) {
       const seenKey = `seen:${mailbox}:${q.id}`;
       if (await env.ORDERS.get(seenKey)) { tally.skipped++; continue; }   // the same message delivered twice
       try {
-        const r = await handle(env, mailbox, token, q.id, at);
+        const r = await handle(env, mailbox, token, q.id, at, q);
         tally.read++;
         if (r.unmatched) tally.unmatched++;
         if (r.skipped) tally.skipped++;
@@ -463,14 +468,15 @@ export function makeWorker(deps = {}) {
         tally.failed++;
         // the whole run's trouble: this message and the rest wait, as they were, for the next run
         if (e.runWide) { stopped = String(e.message || e).slice(0, 120); left.push(q); log(`order import: ${mailbox}: the run stopped (${stopped})`); continue; }
-        if (q.tries + 1 < LIMITS.tries) left.push({ id: q.id, tries: q.tries + 1 });
+        const again = { id: q.id, tries: q.tries + 1, ...(q.rfc ? { rfc: q.rfc } : {}) };
+        if (q.tries + 1 < LIMITS.tries) left.push(again);
         else {
           // the last try: the message is not dropped unseen, it leaves a line-less record in the index for the grower to open.
           // It is not marked seen, so a later listing that finds it again can still read it.
           tally.dropped++;
           try {
-            await apply(env, mailbox, q.id, { from: '', subject: '', text: '' }, { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, `This mail could not be read after ${LIMITS.tries} tries (${String(e.message || e).slice(0, 80)}). Open the mail.`);
-          } catch (_) { left.push({ id: q.id, tries: q.tries + 1 }); }   // not even that could be kept: it stays queued
+            await apply(env, mailbox, q.id, { from: '', subject: '', text: '', rfcId: q.rfc || null }, { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, `This mail could not be read after ${LIMITS.tries} tries (${String(e.message || e).slice(0, 80)}). Open the mail.`, true);
+          } catch (_) { left.push(again); }   // not even that could be kept: it stays queued
         }
         log(`order import: ${mailbox}: a message could not be read (${String(e.message || e).slice(0, 120)})`);
       }

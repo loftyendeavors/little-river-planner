@@ -458,3 +458,43 @@ check('third reading 2: an alias counts only as whole words', canonicalVendor("L
   const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
   check('fifth reading 2: a later clean reading takes away the stub the failed tries left', stubbed === 1 && recs.length === 1 && recs[0].order_number === '5152' && entries.length === 1 && !entries[0].needs_look, { stubbed, keys: recs.map(r => r.key), entries });
 }
+
+// ── the API reviewer's sixth reading of PR #262 ──
+const eight = number => readAs({ kind: 'order', vendor: 'Bulb Farm', order_number: number, order_date: '2026-11-30', status: null, carrier: null, lines: Array.from({ length: 8 }, (_, i) => ({ description: 'Bulb ' + i, item_code: 'B' + i, category: 'crop', quantity: 1 })) });
+const failThenRead = async (rfc, laterId, laterNumber) => {
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const from = 'Bulb Farm <sales@bulbs.example>', subject = 'Your order confirmation';
+  s.w.add('m9', { from, subject, text: 'PROSECLASS order', rfc });
+  for (let i = 0; i < 5; i++) await s.worker.scheduled({}, s.env, null);
+  const stubbed = (await records(s)).filter(r => r.stub).length;
+  if (laterId === 'm9') { s.w.msgs.get('m9').msg = message('m9', { from, subject, text: 'order ' + eight(laterNumber), rfc }); s.w.historyGone = true; }
+  else s.w.add(laterId, { from, subject, text: 'order ' + eight(laterNumber), rfc });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  return { stubbed, recs, entries, ok: stubbed === 1 && recs.length === 1 && recs[0].lines.length === 8 && !recs[0].stub && entries.length === 1 && !entries[0].needs_look && entries[0].lines === 8 };
+};
+{
+  const t = await failThenRead(null, 'm9', null);
+  check('sixth reading 1: a clean reading with no number and no Message-ID replaces the stub on its own key', t.ok, { stubbed: t.stubbed, recs: t.recs.map(r => [r.key, r.lines.length]), entries: t.entries });
+}
+{
+  const t = await failThenRead('conf-9@mail.example', 'm9', null);
+  check('sixth reading 2a: a clean reading with a Message-ID and no number leaves no stub beside it', t.ok, { stubbed: t.stubbed, recs: t.recs.map(r => [r.key, r.lines.length]), entries: t.entries });
+}
+{
+  const t = await failThenRead('conf-9@mail.example', 'm9b', '900110');
+  check('sixth reading 2b: the copy in another mailbox, read with its number, takes away the first copy\'s stub', t.ok && t.recs[0].order_number === '900110', { stubbed: t.stubbed, recs: t.recs.map(r => [r.key, r.lines.length]), entries: t.entries });
+}
+{
+  // a stub made before the mail could be fetched (keyed by its Gmail id), then a clean reading with a Message-ID and no number
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const stub = { v: 1, key: 'incoming/orders/msg--m8.json', vendor: 'Unknown vendor', order_number: null, status: 'placed', status_history: [], lines: [], ignored: 0, sources: [{ message: 'm8' }], review: 'new', stub: true, needs_look: 'could not be read' };
+  await s.r2.bucket.put(stub.key, JSON.stringify(stub));
+  await s.r2.bucket.put('incoming/index.json', JSON.stringify({ v: 1, orders: [{ key: stub.key, lines: 0, needs_look: true }] }));
+  s.w.add('m8', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation', text: 'order ' + eight(null), rfc: 'conf-8@mail.example' });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('sixth reading 2a: a stub keyed by the Gmail id is taken away by a no-number reading keyed by its Message-ID', recs.length === 1 && recs[0].lines.length === 8 && entries.length === 1 && entries[0].lines === 8, { recs: recs.map(r => r.key), entries });
+}
