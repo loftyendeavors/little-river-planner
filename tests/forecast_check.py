@@ -487,6 +487,37 @@ with sync_playwright() as pw:
     check("from the keyboard, Enter sorts and the button keeps the focus, so a second Enter gives lowest first", k1["order"] == "high" and kf is True and k2["order"] == "low" and sorted_as(k2, "low"), {"first": k1["order"], "focused": kf, "second": k2["order"]})
     click("#hvPrev", 400); click('[data-hook="fc-measure"] [data-measure="amounts"]', 400)
 
+    # drawn only when needed (#233): the table is some thousands of cells, and a step of the date draws it again only when what it
+    # shows of the date has changed. A mark is put on the table: a table drawn again has lost it. The weeks and months are the
+    # plan's own: a whole week inside one month, and two months whose join is not a Monday (so that the week alone cannot move it)
+    rd = js("""const m = HV.model(), s = F.season(m), was = S.date, fitted = HV.fitted(), tbl = () => hook('fc-table'), mark = () => { tbl().dataset.kept = '1'; }, kept = () => tbl().dataset.kept === '1';
+      const now = () => { const th = tbl().querySelector('thead th.now'); return th ? th.dataset.col : null; }, named = () => txt($('hvWeek'));
+      const by = g => hooks('fc-by-choice').find(x => x.dataset.hvGrain === g).click();
+      const weeks = F.periods(m, 'week', s.i0, s.i1), k = weeks.findIndex((c, j) => j > 0 && j < weeks.length - 3 && c.start.getMonth() === c.end.getMonth() && c.i1 - c.i0 === 6), w = weeks[k], next = weeks[k + 1], later = weeks[k + 3];
+      const out = { week: w.key };
+      by('week'); A.setDate(w.start); mark(); const name0 = named();
+      A.setDate(E.addDays(w.start, 1)); A.setDate(E.addDays(w.start, 6));
+      out.within = { kept: kept(), now: now(), same: named() === name0 };
+      A.setDate(next.start); out.across = { kept: kept(), now: now(), want: next.key, moved: named() !== name0 };
+      const months = F.periods(m, 'month', s.i0, s.i1), j = months.findIndex((c, n) => n > 0 && n < months.length - 2 && months[n + 1].start.getDay() !== 1), mo = months[j], mo2 = months[j + 1];
+      by('month'); A.setDate(mo.end); mark(); out.month0 = now();
+      A.setDate(mo2.start); out.month = { kept: kept(), now: now(), want: mo2.key, was: mo.key, oneWeek: E.d2s(F.monday(mo.end)) === E.d2s(F.monday(mo2.start)) };
+      by('day'); A.setDate(w.start); mark(); const d0 = now(), tue = E.addDays(w.start, 1);
+      A.setDate(tue); out.day = { kept: kept(), was: d0, now: now(), want: E.d2s(tue), first: tbl().querySelector('thead th[data-col]').dataset.col };
+      by('week'); A.setDate(w.start); mark(); A.setView('timeline'); A.setView('harvest'); out.back = { kept: kept(), now: now() };
+      A.setView('timeline'); A.setDate(later.start); A.setView('harvest'); out.away = { kept: kept(), now: now(), want: later.key };
+      const before = m.date(Math.max(0, s.i0 - 17)), wk = F.periods(m, 'week', m.index(before), m.index(before))[0];
+      A.setDate(before); out.outside = { first: tbl().querySelector('thead th[data-col]').dataset.col, now: now(), want: wk.key, isOutside: m.index(before) < s.i0 };
+      A.setDate(E.addDays(before, -7)); out.outside2 = { first: tbl().querySelector('thead th[data-col]').dataset.col, now: now(), want: E.d2s(E.addDays(E.s2d(wk.key), -7)) };
+      A.setDate(was); if (fitted) HV.setFit(true); out.restored = { now: now(), date: E.d2s(S.date) === E.d2s(was) };
+      return out;""")
+    check("by the week, a step of the date inside one week draws nothing: the table is the one that was there, with the same week marked and named", rd["within"]["kept"] is True and rd["within"]["now"] == rd["week"] and rd["within"]["same"] is True, rd["within"])
+    check("a step into the next week draws the table again, with that week marked and named", rd["across"]["kept"] is False and rd["across"]["now"] == rd["across"]["want"] and rd["across"]["moved"] is True, rd["across"])
+    check("by the month, a step from a month's last day to the next month's first, inside one week, moves the marked month", rd["month"]["oneWeek"] is True and rd["month0"] == rd["month"]["was"] and rd["month"]["kept"] is False and rd["month"]["now"] == rd["month"]["want"], rd["month"])
+    check("by the day, a step of one day moves the marked day, the four weeks still beginning at the planning week's Monday", rd["day"]["was"] == rd["week"] and rd["day"]["kept"] is False and rd["day"]["now"] == rd["day"]["want"] and rd["day"]["first"] == rd["week"], rd["day"])
+    check("coming back to the page with nothing changed draws nothing; a date changed on another page is drawn on coming back", rd["back"]["kept"] is True and rd["back"]["now"] == rd["week"] and rd["away"]["kept"] is False and rd["away"]["now"] == rd["away"]["want"], {"back": rd["back"], "away": rd["away"]})
+    check("before the season the columns begin at the planning week, and follow it a week further back", rd["outside"]["isOutside"] is True and rd["outside"]["first"] == rd["outside"]["want"] == rd["outside"]["now"] and rd["outside2"]["first"] == rd["outside2"]["want"] == rd["outside2"]["now"] and rd["restored"]["date"] is True, {"first": rd["outside"], "then": rd["outside2"]})
+
     # a narrow window with the full planner (Codex on #94): the weekly bars shrink with their line and stay inside it. A year of
     # weeks is 362 px of bars, the made-up farm's season about 240, so the window is made narrower than the farm's bars need
     page.set_viewport_size({"width": 260, "height": 800}); wait(400)

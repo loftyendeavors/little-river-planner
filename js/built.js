@@ -6,8 +6,9 @@
 (function (root) {
   'use strict';
   root.LRFBuilt = {
-    label: "0.138",
+    label: "0.139",
     builds: [
+      {"label":"0.139","on":"2026-12-09","did":"The Forecast opens at once when you come back to it, and stepping the date within a week no longer redraws its table.","steps":["Open Forecast, go to another page and come back: the table is there at once.","On Forecast, by the week, step the planning date a day at a time inside one week: the table stays as it is; step into the next week and the marked week moves."]},
       {"label":"0.138","on":"2026-12-09","did":"Nothing looks different. The unused dark colours were taken out, so the planner looks the same on every computer.","steps":["Set your computer to dark and open the planner: it looks exactly as it does on a computer set to light."]},
       {"label":"0.137","on":"2026-12-09","did":"A garden of any shape can be traced dot by dot over the photo in Edit layout; the planner reads its area and says how many pots fit inside it.","steps":["Edit layout, pick a whole garden, press “Trace its outline…” and click round its corners on the photo; click the first dot to close. Each side shows its length in feet as you go.","The garden's panel now reads the outline's area and side lengths, and for a garden of pots, how many fit inside the outline, with a button to set the count.","Drag a dot to move it, click a side's middle to add one, or click a dot and press Delete; each is one Undo."]},
       {"label":"0.136","on":"2026-12-08","did":"Live trays now shows the heated benches through the season under its figures, and the week is stepped from one place, at the right of the figures on Bench room and Live trays.","steps":["Open Nursery, Live trays: under the figures a strip shows the heated benches week by week against what they hold, with a line saying whether there is room to spare.","Type a larger number of trays a week for a crop: the strip and its line change at once on the same tab. Undo puts them back.","Press the arrows beside \"Week of\" at the right of the figures, on Bench room or Live trays: the week in hand moves, and both tabs follow."]},
