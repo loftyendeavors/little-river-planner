@@ -96,9 +96,13 @@ check('the last job passes a skip only when "scope" passed and said only notes c
 // an unknown root note and a rename (both its names, as --no-renames lists them) do not
 const pat = (cjob('scope').match(/grep -Ev '([^']+)'/) || [])[1];
 const notesOnly = files => !!pat && files.length > 0 && files.every(f => new RegExp(pat).test(f));
-const NOTES = [['README.md'], ['AGENTS.md', 'CLAUDE.md'], ['tests/README.md', 'tests/REVIEW.md'], ['tools/README.md'], ['worker/x/y.md'], ['.github/notes.md']];
+const NOTES = [['README.md'], ['AGENTS.md', 'CLAUDE.md'], ['tests/README.md', 'tests/REVIEW.md'], ['tools/README.md'], ['worker/x/y.md'], ['.github/notes.md'],
+  // the API builder's and reviewer's own scripts: no part reads them and the site serves none of them
+  ['.github/claude/build.mjs'], ['.github/claude/review.mjs', '.github/claude/review.md'], ['.github/claude/build.mjs', 'README.md']];
 const NOT = [['DESIGN.md'], ['notes.md'], ['CHANGELOG.md'], ['js/sync.js'], ['js/x.md'], ['css/README.md'], ['index.html'], ['.github/workflows/checks.yml'], ['tests/run.sh'],
-  ['AGENTS.md', 'js/ui.js'], ['js/sync.js', 'tests/sync.md'], ['tests/README.md.js'], ['README.md.bak'], ['"tests/odd\\tname.md"']];
+  ['AGENTS.md', 'js/ui.js'], ['js/sync.js', 'tests/sync.md'], ['tests/README.md.js'], ['README.md.bak'], ['"tests/odd\\tname.md"'],
+  ['.github/claude/build.mjs', 'js/ui.js'], ['.github/workflows/claude-build.yml'], ['.github/claude/build.mjs', '.github/workflows/claude-build.yml'], ['.github/claude/deep/x.mjs'],
+  ['.github/claude/build.mjs.bak'], ['.github/claude/build.js'], ['.github/x.mjs'], ['tools/scale.mjs'], ['tools/claude/build.mjs']];
 check('"scope" counts only notes about the planner as notes, both names of a file moved, and runs everything for the rest',
   /git diff --no-renames --name-only/.test(cjob('scope')) && NOTES.every(notesOnly) && !NOT.some(notesOnly),
   { pattern: pat || null, missed: NOTES.filter(f => !notesOnly(f)), passed: NOT.filter(notesOnly) });

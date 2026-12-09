@@ -86,7 +86,9 @@ jobs:
   # What this run's commit changes, against where it left main (on main, the commit before the push). When it changes only notes
   # about the planner (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/ or .github/; not
   # DESIGN.md, which tools/scale.mjs reads), nothing the app runs or the site serves as the planner has changed: the parts and
-  # lint are skipped and the last job says so. Any other file, a file renamed or moved (both its names are counted), an empty
+  # lint are skipped and the last job says so. The API builder's and reviewer's own scripts (a .mjs file directly in
+  # .github/claude/) count with the notes: the site serves none of them, no part reads them and lint reads js/ and worker/
+  # alone, so the parts would only be run again on an app that has not changed. A workflow file is not among them. Any other file, a file renamed or moved (both its names are counted), an empty
   # change or a base that cannot be found runs everything. It reads git only and runs nothing of the branch; it does not run when
   # the plan says a pull request's own run will. tests/take_main_job_test.cjs holds the pattern to a list of paths.
   scope:
@@ -115,7 +117,7 @@ jobs:
           if [ -n "$base" ] && [ "$(git rev-parse "$base")" != "$(git rev-parse HEAD)" ]; then
             files=$(git diff --no-renames --name-only "$base" HEAD)
             printf '%s\n' "$files"
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github)/([^/]+/)*[^/]+\.md$' | grep -q .; then docs=true; fi
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github)/([^/]+/)*[^/]+\.md$|^\.github/claude/[^/]+\.mjs$' | grep -q .; then docs=true; fi
           fi
           echo "docs_only=$docs" | tee -a "$GITHUB_OUTPUT"
   part:
@@ -200,7 +202,7 @@ jobs:
       - name: Tools
         run: npm install --no-save --no-package-lock eslint@9.39.5 @eslint/js@9.39.5 globals@16.5.0
       - name: Lint
-        run: npx eslint -c tools/eslint.config.mjs js
+        run: npx eslint -c tools/eslint.config.mjs js worker
   all:
     name: ${{ needs.plan.outputs.mode == 'full' && 'All checks' || 'Fast checks' }}
     if: always()
@@ -217,7 +219,7 @@ jobs:
           LINT: ${{ needs.lint.result }}
         run: |
           if [ "$MODE" = none ]; then echo "this branch has an open pull request: the run of the pull request says every check, if the pull request has no conflict with main (GitHub starts none while it has)"; exit 0; fi
-          if [ "$SCOPE" = success ] && [ "$DOCS" = true ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "Only notes about the planner changed: nothing the app runs was checked"; exit 0; fi
+          if [ "$SCOPE" = success ] && [ "$DOCS" = true ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "Only notes about the planner, or the API builder's and reviewer's own scripts, changed: nothing the app runs was checked"; exit 0; fi
           if [ -n "$NOTE" ]; then echo "$NOTE"; fi
           test "${{ needs.part.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
       # bookkeeping, after the verdict and unable to change it: what every check ran, as tests/counts.json would hold it
@@ -238,6 +240,26 @@ jobs:
         continue-on-error: true
         shell: bash
         run: python3 -I tests/counts.py ran | tee counts.json
+      # bookkeeping too: where the run's time went. b.sh signs each check with its seconds and tests/verdict.py keeps them beside
+      # what the check ran (times-<part>.json); no pass or fail depends on them
+      - name: The ten slowest checks of this run
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          python3 -I - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, json
+          rows = []
+          for f in sorted(glob.glob('ran/times-*.json')):
+              for part, checks in json.load(open(f, encoding='utf-8')).items():
+                  rows += [(seconds, part, name) for name, seconds in checks]
+          if rows:
+              print('### The ten slowest checks of this run\n\n| Seconds | Part | Check |\n|---:|---|---|')
+              for seconds, part, name in sorted(rows, reverse=True)[:10]: print('| %d | %s | %s |' % (seconds, part, name))
+              print('\nEvery check that signed its time: %d checks, %d s in all, side by side in %d parts.' % (len(rows), sum(r[0] for r in rows), len({r[1] for r in rows})))
+          else:
+              print('No times-<part>.json reached this job: no check signed its time, or the parts kept none (tests/verdict.py).')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true

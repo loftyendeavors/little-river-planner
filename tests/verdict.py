@@ -27,6 +27,7 @@ except FileNotFoundError:
     COUNTS = {}
 checks = passed = 0
 bad = []
+times = []   # [name, seconds] for each check b.sh signed, in the order it ran: kept beside what the part ran, and weighed by nothing
 ran, slot = [], None   # [name, lines] for each result in the order it came; slot is the last result b.sh has not yet signed
 def count(name, lines, own=False):
     global slot
@@ -57,10 +58,12 @@ for line in text.splitlines():
     if m:   # b.sh skipped this one under LEAN=1: only a check it said so for may be absent
         skipped.add(m.group(1) + ('' if m.group(2) == '1280' else ' @' + m.group(2)) + (' dark' if m.group(3) == '1' else ''))
         continue
-    m = re.match(r'^\((\S+): \d+ s; WIDTH=(\S+) DARK=(\S+)\)$', s)
-    if m:   # b.sh signs each check it ran: the name it was asked for, the window's width, a computer set to dark
+    m = re.match(r'^\((\S+): (\d+) s; WIDTH=(\S+) DARK=(\S+)\)$', s)
+    if m:   # b.sh signs each check it ran: the name it was asked for, how long it took, the window's width, a computer set to dark
+        signed = m.group(1) + ('' if m.group(3) == '1280' else ' @' + m.group(3)) + (' dark' if m.group(4) == '1' else '')
+        times.append([signed, int(m.group(2))])
         if slot is not None:
-            ran[slot][0] = m.group(1) + ('' if m.group(2) == '1280' else ' @' + m.group(2)) + (' dark' if m.group(3) == '1' else '')
+            ran[slot][0] = signed
         slot = None
         continue
     if 'NO RESULT' in s or s.startswith('unknown ') or 'Traceback (most recent call last)' in s or re.match(r'^Node\.js v\d', s) or re.match(r'^\w*Error: ', s) or re.search(r'Segmentation fault|^Killed\b|: (command )?not found\b|No such file or directory', s):
@@ -123,5 +126,7 @@ if checks == 0:
 if len(sys.argv) > 3:   # what this part ran, for tests/counts.py to put together
     os.makedirs(os.path.dirname(os.path.abspath(sys.argv[3])), exist_ok=True)
     json.dump({part: did, **({'lean': True} if LEAN else {})}, open(sys.argv[3], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    # the seconds each check took, in a file of its own beside it: tests/counts.py reads ran-*.json alone, so this changes no count
+    json.dump({part: times}, open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[3])), 'times-%s.json' % part), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print(json.dumps({'checks': checks, 'passed': passed, 'known': known, 'notPassed': bad}, ensure_ascii=False, indent=1))
 sys.exit(0 if not bad else 1)
