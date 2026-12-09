@@ -118,26 +118,24 @@
         x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
       }
       const pad = 1.6 / feetPerPx, ground = groundOf(garden);
-      let plateTopY;
+      let plateTopY, plateBotY, plateX0, plateX1;
       // a garden with a ground of its own is drawn to it; any other round its spaces, a margin out
       const traced = ground && outlineOf(garden);
       if (traced) {
         plates.append(s('polygon.plate', { points: traced.map(p => p.map(n => n.toFixed(2)).join(',')).join(' '), 'data-garden': garden.id, 'data-outline': traced.length }));
-        plateTopY = Math.min(...traced.map(p => p[1]));
+        plateTopY = Math.min(...traced.map(p => p[1])); plateBotY = Math.max(...traced.map(p => p[1])); plateX0 = Math.min(...traced.map(p => p[0])); plateX1 = Math.max(...traced.map(p => p[0]));
       } else if (ground) {
         plates.append(s('rect.plate', { transform: `translate(${ground.x} ${ground.y}) rotate(${ground.rot})`, x: -ground.W / 2, y: -ground.L / 2, width: ground.W, height: ground.L, rx: Math.min(pad * 0.9, ground.W / 4, ground.L / 4), 'data-garden': garden.id }));
-        plateTopY = Math.min(...corners(ground).map(p => p[1]));
+        const gc = corners(ground); plateTopY = Math.min(...gc.map(p => p[1])); plateBotY = Math.max(...gc.map(p => p[1])); plateX0 = Math.min(...gc.map(p => p[0])); plateX1 = Math.max(...gc.map(p => p[0]));
       } else {
         plates.append(s('rect.plate', { transform: `rotate(${theta})`, x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: pad * 0.9, 'data-garden': garden.id }));
         const c = Math.cos(theta * Math.PI / 180), sn = Math.sin(theta * Math.PI / 180);
-        plateTopY = Math.min(
-          (x0 - pad) * sn + (y0 - pad) * c, (x1 + pad) * sn + (y0 - pad) * c,
-          (x0 - pad) * sn + (y1 + pad) * c, (x1 + pad) * sn + (y1 + pad) * c
-        );
+        const pc = [[x0 - pad, y0 - pad], [x1 + pad, y0 - pad], [x0 - pad, y1 + pad], [x1 + pad, y1 + pad]].map(([u, v]) => [u * c - v * sn, u * sn + v * c]);
+        plateTopY = Math.min(...pc.map(p => p[1])); plateBotY = Math.max(...pc.map(p => p[1])); plateX0 = Math.min(...pc.map(p => p[0])); plateX1 = Math.max(...pc.map(p => p[0]));
       }
       const box = bounds(own);
-      gardenBoxes.set(garden.id, { id: garden.id, name: garden.name, count: own.length, box, items: own });
-      const gl = s('g.garden-label', { 'data-garden': garden.id, 'data-gx': ((box.x0 + box.x1) / 2).toFixed(2), 'data-gy': plateTopY.toFixed(2) },
+      gardenBoxes.set(garden.id, { id: garden.id, name: garden.name, count: own.length, box, items: own, plate: { x0: plateX0, x1: plateX1, y0: plateTopY, y1: plateBotY } });
+      const gl = s('g.garden-label', { 'data-garden': garden.id, 'data-gx': ((box.x0 + box.x1) / 2).toFixed(2), 'data-gy': plateTopY.toFixed(2), 'data-gb': plateBotY.toFixed(2) },
         s('title', `Zoom to ${garden.name}`),
         s('rect.garden-pill'),
         s('text', { 'text-anchor': 'middle' }, garden.name));
@@ -700,7 +698,7 @@
     lastPillZ = z;
     for (const el of names) {
       const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
-      if (rePill || !el.getAttribute('transform')) el.setAttribute('transform', `translate(${gx} ${gy - 12 / z})`);
+      if (rePill || !el.getAttribute('transform')) { el.setAttribute('transform', `translate(${gx} ${gy - 12 / z})`); el._ty = gy - 12 / z; }
       const pill = el.querySelector('.garden-pill'), txt = el.querySelector('text');
       if (pill && txt && (rePill || !el._sw)) {
         const bb = txt.getBBox(), px = 6 / z, py = 2.5 / z, pw = bb.width + 2 * px, ph = bb.height + 2 * py;
@@ -711,20 +709,28 @@
         pill.setAttribute('rx', (4 / z).toFixed(2));
         el._sw = pw * z;
         el._sh = ph * z;
+        el._top = bb.y - py;   // the pill's top, from where its name is pinned
       }
     }
     const { m, top, foot } = overlays(), obs = document.body.dataset.layout ? [] : [...top, ...foot];
     const kept = [];
+    // a name sits above its garden; where that would cross another garden or name it goes under its own garden (his word, Dec 9),
+    // and where both would, it is left out
+    const plates = [...gardenBoxes.values()].filter(g => g.plate && Number.isFinite(g.plate.y0)).map(g => ({ id: g.id, l: g.plate.x0 * z + view.x, r: g.plate.x1 * z + view.x, t: g.plate.y0 * z + view.y, b: g.plate.y1 * z + view.y }));
     for (const el of names) {
-      const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
-      const cx = gx * z + view.x, cy = gy * z - 12 + view.y, sw = el._sw || 80, sh = el._sh || 18;
-      const box = { l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 };
-      const off = box.r < 0 || box.l > m.width || box.b < 0 || box.t > m.height;
-      const hit = !off && (kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
-        obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4));
-      const vis = hit ? 'hidden' : '';
+      const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0, gb = +el.dataset.gb || gy, sw = el._sw || 80, sh = el._sh || 18, top = Number.isFinite(el._top) ? el._top : -sh / z;
+      const at = ty => { const t = (ty + top) * z + view.y, cx = gx * z + view.x; return { ty, l: cx - sw / 2, r: cx + sw / 2, t, b: t + sh }; };
+      const clear = box => !(kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
+        obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4) ||
+        plates.some(p => p.id !== el.dataset.garden && box.l < p.r && p.l < box.r && box.t < p.b && p.t < box.b));
+      const above = at(gy - 12 / z), below = at(gb + 5 / z - top);
+      const box = clear(above) ? above : clear(below) ? below : null, shown = box || above;
+      const off = shown.r < 0 || shown.l > m.width || shown.b < 0 || shown.t > m.height;
+      if (el._ty !== shown.ty) { el.setAttribute('transform', `translate(${gx} ${shown.ty})`); el._ty = shown.ty; }
+      el.dataset.side = shown === below ? 'below' : 'above';
+      const vis = box || off ? '' : 'hidden';
       if (el.style.visibility !== vis) el.style.visibility = vis;
-      if (!hit && !off) kept.push(box);
+      if (box && !off) kept.push(box);
     }
     updateNotes(kept, []);
   }
@@ -757,8 +763,6 @@
     const hide = () => { host.hidden = true; lastNoteKey = ''; };
     const lensActive = root.LRFMapLens && root.LRFMapLens.lens() !== 'crop';
     if (!layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive) { hide(); return; }
-    // zoomed out, only the crowded places and beds short in fact (not merely small at this zoom) get call-outs (owner's word, Dec 8)
-    const far = view.z < (view.home || 0) * 1.25 || (view.z / feetPerPx) < 2.6;
     const { m, top, foot } = overlays();
     if (m.width < 520 || m.height < 260) { hide(); return; }
     const area = clearArea();
@@ -790,11 +794,7 @@
       }
     }
     const candidates = [];
-    let unlabeledCount = 0;
-    const longSides = [...beds.values()].filter(x => eng.isSoilBed(x.bed)).map(x => Math.max(x.geo.W, x.geo.L)).sort((a, b) => a - b);
-    const shortFt = (longSides[Math.floor(longSides.length / 2)] || 0) * 0.4;
     for (const { item, isCt, bx0, bx1, by0, by1 } of visible) {
-      if (far && !isCt && !(Math.max(item.geo.W, item.geo.L) < shortFt)) continue;
       const { bed, geo, parts } = item;
       const shownParts = parts.filter(p => p._shown);
       const hiddenAll = parts.filter(p => !p._shown);
@@ -803,7 +803,6 @@
       const shortBed = Math.max(geo.W, geo.L) * z < 72;
       let target = null, priority = 1, crops = [], vars = [], full = '', named = false;
       if (hiddenNovel.length) {
-        unlabeledCount++;
         target = hiddenNovel; priority = 0;
         const uniqCrops = [], uniqFull = [];
         for (const p of hiddenNovel) {
@@ -835,15 +834,12 @@
       const pid = target.length === 1 && !String(target[0].id || '').startsWith('season-') ? target[0].id : '';
       candidates.push({ bedId: bed.id, pid, priority, crops, vars, named, full, color: target[0].color || 'var(--ink)', ax, ay, bx0, bx1, by0, by1 });
     }
-    // what a call-out says: the name that tells it apart from its neighbours (the owner's word, Dec 8). One crop with a call-out of the
-    // same crop close by: its variety; otherwise the crop. No variety set: the crop. Three crops or more (a mixed crate): the crops.
-    const NEAR = 120, near = (a, b) => a.bx0 < b.bx1 + NEAR && b.bx0 < a.bx1 + NEAR && a.by0 < b.by1 + NEAR && b.by0 < a.by1 + NEAR;
     const joined = (list, most) => list.length <= 2 ? list.join(' · ') : `${list[0]} · ${list[1]} +${list.length - 2}`.slice(0, most);
     for (const c of candidates) {
-      const twin = c.crops.length === 1 && c.vars.length && (c.named || candidates.some(o => o !== c && o.crops.includes(c.crops[0]) && near(c, o)));
-      c.text = fitStr(twin ? joined(c.vars, 24) : joined(c.crops, 24), 24);
+      // crop and variety both, always (his word, Dec 9); a mixed crate names its crops
+      c.text = fitStr(c.crops.length === 1 && c.vars.length ? `${c.crops[0]} · ${joined(c.vars, 20)}` : joined(c.crops, 28), 30);
     }
-    if (!candidates.length || (unlabeledCount > 8 && unlabeledCount > visible.length * 0.45)) { hide(); return; }
+    if (!candidates.length) { hide(); return; }
     candidates.sort((a, b) => a.priority - b.priority || a.ay - b.ay);
     const sample = $('mapSample'), sr = sample && !sample.hidden ? sample.getBoundingClientRect() : null;
     const uiObs = [...top, ...foot, ...gardenPills, ...edgeBoxes];
@@ -855,8 +851,8 @@
       bedRects.some(o => overlaps(box, o, 4, 4)) ||
       placedNotes.some(o => overlaps(box, o, 6, 4));
     for (const mb of candidates) {
-      if (items.length >= 8) break;
-      const wNote = clamp(Math.round(mb.text.length * 6.0 + 20), 44, 168);
+      if (items.length >= 24) break;   // as many as fit clear of beds and of one another
+      const wNote = clamp(Math.round(mb.text.length * 6.0 + 20), 44, 200);
       const sides = [
         { k: 'l', d: Math.abs(mb.ax - mb.bx0) },
         { k: 'r', d: Math.abs(mb.bx1 - mb.ax) },
