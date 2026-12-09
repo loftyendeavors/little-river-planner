@@ -76,8 +76,9 @@
 
 <main class="work">
   <aside class="library" aria-label="Crop library">
+    <button type="button" class="lib-open" id="libOpen" data-hook="lib-open" title="Show the crop library" aria-label="Show the crop library" aria-controls="libList" aria-expanded="false"><span aria-hidden="true">›</span><span class="lib-open-word">Crop library</span></button>
     <header>
-      <h2>Crop library</h2>
+      <div class="lib-head"><h2>Crop library</h2><button type="button" class="lib-shut" id="libShut" data-hook="lib-shut" title="Hide the crop library, for more room on the map" aria-label="Hide the crop library" aria-controls="libList" aria-expanded="true">‹</button></div>
       <input type="search" id="libSearch" placeholder="Search crops and varieties" aria-label="Search crops and varieties" autocomplete="off">
       <div class="seg" role="group" aria-label="Which crops to list">
         <button type="button" data-lib-scope="mine" aria-pressed="true" title="Crops you have planted this season, or keep varieties of">My crops</button>

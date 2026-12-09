@@ -155,6 +155,16 @@
     host.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.lib-row') && !e.target.closest('.lib-more, .lib-series')) { e.preventDefault(); activate(e); } });
     $('libSearch').addEventListener('input', e => { lib.query = e.target.value; renderLibrary(); });
     $('libDone').addEventListener('click', () => App.arm(null));
+    // the library can be put away for more room on the map; the choice is kept in this browser only
+    const SHUT_KEY = 'lrf-next:lib-shut';
+    const shut = on => {
+      document.body.toggleAttribute('data-lib-shut', on);
+      $('libShut').setAttribute('aria-expanded', String(!on)); $('libOpen').setAttribute('aria-expanded', String(!on));
+      try { root.localStorage.setItem(SHUT_KEY, on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
+    };
+    try { if (root.localStorage.getItem(SHUT_KEY) === '1') shut(true); } catch (_) { /* open, the default */ }
+    $('libShut').addEventListener('click', () => shut(true));
+    $('libOpen').addEventListener('click', () => { shut(false); $('libSearch').focus(); });
     for (const button of document.querySelectorAll('[data-lib-scope]')) {
       button.addEventListener('click', () => setScope(button.dataset.libScope));
     }
