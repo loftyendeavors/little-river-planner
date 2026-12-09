@@ -253,4 +253,26 @@ check('the scale comes from two points and the real distance between them', near
   check('set about its middle again, nothing moves', JSON.stringify(again) === JSON.stringify(rec), again);
 }
 
+// crates in netted rows (rows run down the length, `across` crates to a row, an aisle between rows)
+{
+  const g = G.crateGrid({ count: 12, columns: 4, across: 2, cw: 1, cl: 1, gap: 0, aisle: 2 });
+  check('12 crates in rows of 2 with a 2 ft aisle: 6 ft wide, counted down the first row before the second',
+    g.W === 6 && g.L === 3 && g.pos(5).join() === '1,2' && g.pos(6).join() === '4,0' && g.at(4.5, 1.2) === 8 && g.at(3, 1) === null, { W: g.W, L: g.L });
+  const plain = G.crateGrid({ count: 6, columns: 3, cw: 1, cl: 1, gap: 0.5 });
+  check('without rows the grid is the plain one it was', plain.W === 4 && plain.L === 2.5 && plain.pos(4).join() === '1.5,1.5');
+  const m = G.seats([{ id: 'a', from: 0, to: 10, n: 2, crop: 'L' }, { id: 'b', from: 0, to: 10, n: 2, crop: 'K' }, { id: 'c', from: 5, to: 20, n: 3, crop: 'L' }, { id: 'e', from: 30, to: 40, n: 2, crop: 'L' }], 12, { band: 6 });
+  check('one crop to a row; its later successions stay in its row', m.get('a').join() === '0,1' && m.get('b').join() === '6,7' && m.get('c').join() === '2,3,4' && m.get('e').join() === '0,1', [...m]);
+  const s2 = G.seats([{ id: 'a', from: 0, to: 10, n: 4, crop: 'L' }, { id: 'c', from: 0, to: 10, n: 5, crop: 'L' }], 12, { band: 6 });
+  check('a crop too big for what is left of its row spills into the next row', s2.get('c').join() === '4,5,6,7,8', [...s2]);
+  const fit = G.netRowsFit(15, 50, 1, 2, 0, 2, 2.5);
+  check('15 × 50 ft of 1 × 2 ft crates in rows of 2, 2.5 ft aisles: 3 rows of 25 deep (4 would need 15.5 ft)', fit.bands === 3 && fit.rows === 25 && fit.count === 150, fit);
+  check('a 36" net covers two 16" crates a quarter foot apart, and none of a 40" crate', G.acrossUnder(3, 16 / 12, 0.25) === 2 && G.acrossUnder(3, 40 / 12) === 0);
+  const ragged = G.crateGrid({ count: 10, columns: 5, across: 2, cw: 1, cl: 1, gap: 0, aisle: 2 });
+  check('lines that are not a whole number of rows round up to whole rows: no crate past the group (#250 review)',
+    ragged.columns === 6 && [...Array(10).keys()].every(i => ragged.pos(i)[0] + 1 <= ragged.W + 1e-9 && ragged.pos(i)[1] + 1 <= ragged.L + 1e-9 && ragged.at(ragged.pos(i)[0] + 0.5, ragged.pos(i)[1] + 0.5) === i), { W: ragged.W });
+  const dflt = G.crateGrid({ count: 90, columns: 0, across: 3, cw: 1, cl: 1, aisle: 2 });
+  check('90 crates, lines left blank, 3 across: every crate inside the group', [...Array(90).keys()].every(i => dflt.pos(i)[0] + 1 <= dflt.W + 1e-9 && dflt.pos(i)[1] + 1 <= dflt.L + 1e-9));
+  check('the aisle unset is 2 ft, everywhere it is read', G.aisleOf({}) === 2 && G.aisleOf({ aisleFt: 0 }) === 0 && G.aisleOf({ aisleFt: 3 }) === 3);
+}
+
 finished = true;
