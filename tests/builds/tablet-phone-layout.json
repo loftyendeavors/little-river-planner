@@ -1,0 +1,21 @@
+{
+ "build": "Tablet (1024 px) and phone (390 px) responsive CSS layouts so all nine tabs fit on one line at 1280 and 1024 px, Seeds and Assumptions stay unclipped on tablet, and touch targets reach 44 px on phones without changing any planning figures or 1280+ desktop views.",
+ "words": [],
+ "code": [],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css"
+ ],
+ "screens": [
+  "tasks"
+ ],
+ "changes": {
+  "did": "Tablet and phone layouts refined so all nine header tabs fit down to 1024 px, Seeds and Assumptions fit cleanly on tablets, and phone controls meet 44 px touch targets.",
+  "steps": [
+   "Open the planner at 1280 px or 1024 px wide: all nine views, including Water, fit on one line without wrapping or clipping.",
+   "Open Seeds and Assumptions at 1024 px wide: buttons and table columns fit cleanly without colliding or clipping.",
+   "Open Tasks on a 390 px phone: controls measure at least 44 px tall with no horizontal scroll."
+  ]
+ }
+}

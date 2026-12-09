@@ -6,8 +6,9 @@
 (function (root) {
   'use strict';
   root.LRFBuilt = {
-    label: "0.139",
+    label: "0.140",
     builds: [
+      {"label":"0.140","on":"2026-12-09","did":"Tablet and phone layouts refined so all nine header tabs fit down to 1024 px, Seeds and Assumptions fit cleanly on tablets, and phone controls meet 44 px touch targets.","steps":["Open the planner at 1280 px or 1024 px wide: all nine views, including Water, fit on one line without wrapping or clipping.","Open Seeds and Assumptions at 1024 px wide: buttons and table columns fit cleanly without colliding or clipping.","Open Tasks on a 390 px phone: controls measure at least 44 px tall with no horizontal scroll."]},
       {"label":"0.139","on":"2026-12-09","did":"The Forecast opens at once when you come back to it, and stepping the date within a week no longer redraws its table.","steps":["Open Forecast, go to another page and come back: the table is there at once.","On Forecast, by the week, step the planning date a day at a time inside one week: the table stays as it is; step into the next week and the marked week moves."]},
       {"label":"0.138","on":"2026-12-09","did":"Nothing looks different. The unused dark colours were taken out, so the planner looks the same on every computer.","steps":["Set your computer to dark and open the planner: it looks exactly as it does on a computer set to light."]},
       {"label":"0.137","on":"2026-12-09","did":"A garden of any shape can be traced dot by dot over the photo in Edit layout; the planner reads its area and says how many pots fit inside it.","steps":["Edit layout, pick a whole garden, press “Trace its outline…” and click round its corners on the photo; click the first dot to close. Each side shows its length in feet as you go.","The garden's panel now reads the outline's area and side lengths, and for a garden of pots, how many fit inside the outline, with a button to set the count.","Drag a dot to move it, click a side's middle to add one, or click a dot and press Delete; each is one Undo."]},
