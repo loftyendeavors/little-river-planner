@@ -320,6 +320,7 @@ with sync_playwright() as pw:
             if kind == 'bed not there': p['plantings'][0]['bedId'] = 'no-such-bed'
             if kind == 'too large': p['guardCheckFigure'] = '__TOO_LARGE__'   # a record the planner does not read, so nothing else trips on it
             if kind == 'bad day': p['plantings'][0]['date'] = '%s-02-30' % p['plantings'][0]['date'][:4]
+            if kind == 'crossed ground': p['gardens'][0]['ground'] = { **(p['gardens'][0].get('ground') or {}), 'outline': [[0, 0], [10, 10], [10, 0], [0, 10]] }   # noted only where the page's map geometry is loaded
             text = json.dumps(p).replace('"__TOO_LARGE__"', '1e999')
             return text[:len(text) // 2] if kind == 'cut short' else text
         ENTER = """async ([how, text]) => {
@@ -340,7 +341,7 @@ with sync_playwright() as pw:
         whole_n = len(base['plantings'])
         for how in ['import', 'folder', 'snapshot', 'cloud']:
             got = {}
-            for kind in ['cut short', 'no beds', 'id twice', 'object name', 'bed not there', 'too large', 'bad day', 'good']:
+            for kind in ['cut short', 'no beds', 'id twice', 'object name', 'bed not there', 'too large', 'bad day', 'crossed ground', 'good']:
                 try: got[kind] = ev(ENTER, [how, variant(kind)])
                 except Exception as e: got[kind] = {'error': str(e)[:200]}
             g = got['cut short']
@@ -351,11 +352,24 @@ with sync_playwright() as pw:
             check('%s: a plan with a planting’s id twice is held by the plan guard, said, and nothing here changes' % how, not g.get('ok') and g.get('same') and g.get('storedSame') and g.get('holds') == 1 and 'Not opened' in g.get('toast', '') and 'each id once' in g.get('toast', ''), g)
             g = got['object name']
             check('%s: a plan with a garden’s name that is an object is held, nothing in it runs, and nothing here changes' % how, not g.get('ok') and g.get('same') and g.get('storedSame') and g.get('holds') == 1 and not g.get('ran') and 'not text' in g.get('toast', ''), g)
-            for kind, words in [('bed not there', 'a planting in a bed that is not there'), ('too large', 'a number too large to be one'), ('bad day', 'a day not on the calendar')]:
+            for kind, words in [('bed not there', 'a planting in a bed that is not there'), ('too large', 'a number too large to be one'), ('bad day', 'a day not on the calendar'), ('crossed ground', 'a garden’s traced ground whose sides cross')]:
                 g = got[kind]
                 check('%s: a plan with %s opens, every planting of it, with one note counted and nothing held' % (how, words), g.get('ok') and g.get('n') == whole_n and g.get('checks') == 1 and g.get('notes') == 1 and g.get('holds') == 0, g)
             g = got['good']
             check('%s: the good plan opens, every planting of it, checked once with nothing held or noted' % how, g.get('ok') and g.get('n') == whole_n and g.get('checks') == 1 and g.get('notes') == 0 and g.get('holds') == 0, g)
+        # a variety's page address that is not a web page: the plan opens (a note), and neither the Seeds table nor the seed card links it
+        links = json.loads(json.dumps(base)); bad_v, good_v = links['varieties'][0]['id'], links['varieties'][1]['id']
+        links['varieties'][0]['url'] = 'javascript://example.com/%0awindow.__ran=1'; links['varieties'][1]['url'] = 'https://example.com/a-variety'
+        page.set_viewport_size({'width': 1920, 'height': 900}); page.wait_for_timeout(300)   # wide enough that the Seeds list keeps its Supplier column
+        seen_links = ev("""async ([text, bad, good]) => { const A = LRFApp, ask = LRFUI.confirm; LRFUI.confirm = async () => true; const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)));
+          let ok = false; try { ok = await A.importBackup(new File([text], 'links.json', { type: 'application/json' })); } finally { LRFUI.confirm = ask; }
+          A.setView('seeds'); await frame(); if (LRFSeeds.render) LRFSeeds.render(); for (let i = 0; i < 40 && !document.querySelector('td.sd-sup'); i++) await frame();
+          const bads = () => [...document.querySelectorAll('a[href]')].filter(a => !/^(https?:|#|blob:|data:|mailto:)/i.test(a.getAttribute('href')) && /^[a-z][a-z0-9+.-]*:/i.test(a.getAttribute('href'))).map(a => a.getAttribute('href').slice(0, 40));
+          const sups = document.querySelectorAll('td.sd-sup').length, tableGood = !!document.querySelector('td.sd-sup a[href="https://example.com/a-variety"]'), table = bads(), card = id => { LRFSeeds.select({ type: 'variety', id }); return new Promise(r => setTimeout(() => { const l = document.querySelector('[data-hook="seed-card-page"]'); r(l ? l.getAttribute('href') : null); }, 300)); };
+          const badCard = await card(bad), badAll = bads(), goodCard = await card(good); LRFSeeds.select(null); A.setView('map');
+          return { ok: !!ok, sups, tableGood, table, badCard, badAll, goodCard }; }""", [json.dumps(links), bad_v, good_v])
+        page.set_viewport_size({'width': 1480, 'height': 900}); page.wait_for_timeout(300)
+        check('a variety’s page address that is javascript: opens as a note, and the Seeds table and its seed card link it nowhere (a web page address still is)', seen_links['ok'] and seen_links['tableGood'] and not seen_links['table'] and seen_links['badCard'] is None and not seen_links['badAll'] and seen_links['goodCard'] == 'https://example.com/a-variety', seen_links)
         # a new plan: started from an empty browser, checked once, nothing held or noted
         ev("""async () => { localStorage.clear(); const names = (await indexedDB.databases()).map(d => d.name); await Promise.all(names.map(n => new Promise(res => { const r = indexedDB.deleteDatabase(n); r.onsuccess = r.onerror = r.onblocked = () => res(); }))); }""")
         page.goto('about:blank'); page.goto(url); ready()
