@@ -719,7 +719,7 @@
     const name = uniqueGarden(String(D.name || '').trim() || 'New garden'), type = Lib.gardenTypes[D.type] ? D.type : 'field';
     const garden = { id: App.uid(), name, type, active: true, order: nextOrder(), ...Lib.gardenTypes[type], notes: '' };
     const beds = made.beds.map((b, i) => b.kind === 'pots'
-      ? { id: App.uid(), bed: '1', gardenId: garden.id, type: 'CT', orient: orient(b.rot), note: '', active: true, ct: D.ct, count: b.count, w: 0, l: 0, potLayout: { columns: b.columns, gapFt: 0, rows: 'ew' }, px: spot(b.x, b.y, b.rot) }
+      ? { id: App.uid(), bed: '1', gardenId: garden.id, type: 'CT', orient: orient(b.rot), note: '', active: true, ct: D.ct, count: b.count, w: 0, l: 0, potLayout: { columns: b.columns, gapFt: 0 }, px: spot(b.x, b.y, b.rot) }
       : { id: App.uid(), bed: String(i + 1), gardenId: garden.id, type: 'IG', orient: orient(b.rot), w: b.w, l: b.l, note: '', active: true, px: spot(b.x, b.y, b.rot) });
     if (!App.commit(`New garden: ${name}`, [{ kind: 'garden', before: null, after: garden }, ...beds.map(after => ({ kind: 'bed', before: null, after }))])) return;
     S.tool = null; S.draft = null;
@@ -1241,8 +1241,8 @@
     const seg = h('span.seg.cc-seg', { role: 'group', dataset: { hook: 'rows-run' } },
       ...[['ew', 'E–W', 'East–west'], ['ns', 'N–S', 'North–south']].map(([k, t, full]) => h('button', { type: 'button', title: full, 'aria-label': full, 'aria-pressed': String(dir === k), dataset: { rows: k }, onclick: () => flip(k) }, t)));
     const turn = x && !x.round ? (() => {
-      const spin = (d, title, t) => h('button.cc-spin', { type: 'button', title, 'aria-label': title, dataset: { hook: d < 0 ? 'turn-left' : 'turn-right' }, onclick: () => turnTo(x.rot + d * 90) }, t);
-      return h('div.cc-line', h('span', 'Turned'), h('span.cc-val', spin(-1, 'Turn 90° to the left', '⟲'), val('leTurn', round2(Geo.turn(x.rot)), n => turnTo(n), { min: 0, max: 360, step: 1 }), unit('°'), spin(1, 'Turn 90° to the right', '⟳')));
+      const spin = (d, title, t, dataset) => h('button.cc-spin', { type: 'button', title, 'aria-label': title, dataset, onclick: () => turnTo(x.rot + d * 90) }, t);
+      return h('div.cc-line', h('span', 'Turned'), h('span.cc-val', spin(-1, 'Turn 90° to the left', '⟲', { hook: 'turn-left' }), val('leTurn', round2(Geo.turn(x.rot)), n => turnTo(n), { min: 0, max: 360, step: 1 }), unit('°'), spin(1, 'Turn 90° to the right', '⟳', { hook: 'turn-right' })));
     })() : null;
     const rows = h('div.cc-group', h('div.cc-line', h('span', 'Rows run'), seg),
       line('Crates across', val('leAcross', across || null, n => setGroup(one, { across: n > 0 ? n : 0 }), { min: 0, max: 50, step: 1, placeholder: '—', title: 'Crates under one net; blank for one plain grid' })),
@@ -1270,41 +1270,45 @@
     return wrap;
   }
   /** Set a group into rows of `across`, `aisle` apart, as many as its garden's ground holds (or its count, laid out that way). */
-  function layUnderNets(bed, across, aisle, dirIn) {
-    const dir = dirIn || rowsOf(bed), layout = { ...(bed.potLayout || {}), across, aisleFt: aisle, rows: dir }, garden = gardenOf(bed), g = M.groundOf(garden);
+  /** keep: a flip of the rows, which keeps the number of containers (review of #282); Lay out under nets fills the ground. */
+  function layUnderNets(bed, across, aisle, dirIn, keep = false) {
+    const dir = dirIn || rowsOf(bed), layout = { ...(bed.potLayout || {}), across, aisleFt: aisle }, garden = gardenOf(bed), g = M.groundOf(garden);
+    delete layout.rows;   // which way rows run is read from the map, never kept (review of #282)
     if (g && !(garden.ground && garden.ground.outline)) {
       const [cw, cl] = eng().ctDims(eng().ctOf(bed)), ew = dir === 'ew', gw = +garden.ground.w, gl = +garden.ground.l;
       const fit = Geo.netRowsFit(ew ? gl : gw, ew ? gw : gl, cw, cl, +layout.gapFt || 0, across, aisle), rot = Geo.turn(g.rot + (ew ? 90 : 0));
       if (!(fit.count >= 1)) { App.refuse(`${garden.name}’s ground holds no row of ${num(across)}.`); refresh(); return; }
+      const now = Math.max(1, Math.floor(+bed.count || 1));
+      if (keep && fit.count < now) { App.refuse(`Rows ${ew ? 'east–west' : 'north–south'}, ${garden.name}’s ground holds ${plural(fit.count, 'crate')} under nets; the group has ${num(now)}: nothing was changed.`); refresh(); return; }
+      const count = keep ? now : fit.count;
       const need = peakNeed(bed);
-      if (fit.count < need) { App.refuse(`Under nets ${garden.name}’s ground holds ${plural(fit.count, 'crate')}; its plantings stand in ${num(need)} at their busiest: nothing was changed.`); refresh(); return; }
-      const grid = Geo.crateGrid({ count: fit.count, columns: fit.columns, across, cw, cl, gap: +layout.gapFt || 0, aisle }), k = pxPerFt(bed);
+      if (count < need) { App.refuse(`Under nets ${garden.name}’s ground holds ${plural(fit.count, 'crate')}; its plantings stand in ${num(need)} at their busiest: nothing was changed.`); refresh(); return; }
+      const grid = Geo.crateGrid({ count, columns: fit.columns, across, cw, cl, gap: +layout.gapFt || 0, aisle }), k = pxPerFt(bed);
       const bad = clash(new Map([[bed.id, { x: g.x, y: g.y, rot, W: grid.W * k, L: grid.L * k }]]));
       if (bad) { App.refuse(`${clashText(bad)} set out that way: nothing was changed.`); refresh(); return; }
-      if (!change(`Lay ${describe([bed.id])} out under nets, rows ${ew ? 'east–west' : 'north–south'}`, new Map([[bed.id, { x: g.x, y: g.y, rot, count: fit.count, potLayout: { ...layout, columns: fit.columns } }]]))) refresh();
+      if (!change(`Lay ${describe([bed.id])} out under nets, rows ${ew ? 'east–west' : 'north–south'}`, new Map([[bed.id, { x: g.x, y: g.y, rot, count, potLayout: { ...layout, columns: fit.columns } }]]))) refresh();
       return;
     }
     const count = Math.max(1, Math.floor(+bed.count || 1)), cols = Math.ceil(Math.max(1, (layout.columns || Math.ceil(Math.sqrt(count)))) / across) * across;
     setGroup(bed, { across, aisleFt: aisle, columns: Math.min(count, cols) });
   }
   /**
-   * Which way a group's rows run on the map: as last chosen, else as it stands. Rows run down the group's length, so a group
+   * Which way a group's rows run on the map, read from how it stands, never kept: rows run down the group's length, so a group
    * square to its ground (or, without one, to the top of the map) runs north–south, and a quarter turn from that east–west.
+   * A turn by ⟲, ⟳ or the box is so always shown as it is (review of #282).
    */
   function rowsOf(bed) {
-    const set = (bed.potLayout || {}).rows;
-    if (set === 'ew' || set === 'ns') return set;
     const x = M.shapeOf(bed.id), g = M.groundOf(gardenOf(bed)), rel = x ? Geo.turn(x.rot - (g ? g.rot : 0)) % 180 : 0;
     return rel > 45 && rel < 135 ? 'ew' : 'ns';
   }
   /** Turn a whole group's rows the other way: over its own rectangle ground it is laid out again; otherwise it turns a quarter about its middle. */
   function setRows(bed, dir, most, aisle) {
     const garden = gardenOf(bed), ground = M.groundOf(garden), layout = bed.potLayout || {};
-    if (ground && !(garden.ground && garden.ground.outline) && Number.isInteger(layout.across) && layout.across > 0 && most) { layUnderNets(bed, layout.across, aisle, dir); return; }
+    if (ground && !(garden.ground && garden.ground.outline) && Number.isInteger(layout.across) && layout.across > 0 && most) { layUnderNets(bed, layout.across, aisle, dir, true); return; }
     const x = M.shapeOf(bed.id);
     if (!x) return;
     const base = ground ? ground.rot : 0, to = base + (dir === 'ew' ? 90 : 0), list = shapes([bed.id]), [cx, cy] = middle(list, Geo.upright(x.rot));
-    if (!tidy(`Rows of ${describe([bed.id])} ${dir === 'ew' ? 'east–west' : 'north–south'}`, Geo.turnAbout(list, cx, cy, to - x.rot), true, false, { [bed.id]: { potLayout: { ...layout, rows: dir } } })) refresh();
+    if (!tidy(`Rows of ${describe([bed.id])} ${dir === 'ew' ? 'east–west' : 'north–south'}`, Geo.turnAbout(list, cx, cy, to - x.rot), true, false)) refresh();
   }
   /** The most crates a group's plantings stand in at any one time (a stand kept over several plantings counted once). */
   function peakNeed(bed) {
