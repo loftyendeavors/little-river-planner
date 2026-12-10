@@ -9,9 +9,10 @@
 # the first step says so and stops (green), and the branch keeps being served as before. Once switched, a commit whose run failed
 # or was cancelled is never put up, and the site stays at, or moves to, the newest build that passed.
 #
-# What is served is the repository's tree at that commit, as the branch source served it (.nojekyll: no Jekyll, every file as it
-# is), less .git and .github, which actions/upload-pages-artifact leaves out, and with one file more: deployed-commit.txt, the
-# commit put up, which the next run reads to know what is live.
+# What is served is the repository's tree at that commit (.nojekyll: no Jekyll, every file as it is), less .git and .github,
+# which actions/upload-pages-artifact leaves out, with js/built.js and sw.js written by tools/shared.cjs (never committed,
+# #296), and with deployed-commit.txt, the commit put up, which the next run reads to know what is live.
+# Pages has been set to "GitHub Actions" since Dec 10, 2026: only a commit whose checks passed is ever served.
 name: Pages
 on:
   workflow_run:
@@ -122,6 +123,23 @@ jobs:
         with:
           ref: ${{ steps.which.outputs.sha }}
           persist-credentials: false
+          fetch-depth: 0   # "What changed" is read from main's history (tools/shared.cjs)
+      - uses: actions/setup-node@v4
+        if: steps.which.outputs.go == 'true'
+        with:
+          node-version: 22
+      # js/built.js and sw.js are not committed: they are written here from the rest, as the checks wrote them for this commit
+      # (#296). The typefaces are pinned to the versions tests/setup.sh installs, so the site put up is the one checked.
+      - name: Write js/built.js and sw.js
+        if: steps.which.outputs.go == 'true'
+        run: |
+          set -eu
+          # a commit from before Dec 10, 2026 carries its own two files, written then by an older tools/shared.cjs
+          if [ ! -f tools/builds-before.json ]; then echo "This commit carries js/built.js and sw.js itself."; exit 0; fi
+          fonts="$RUNNER_TEMP/fonts"; mkdir -p "$fonts"
+          (cd "$fonts" && npm i --no-audit --no-fund --silent @fontsource-variable/bricolage-grotesque@5.3.1 @fontsource-variable/instrument-sans@5.3.1 @fontsource-variable/jetbrains-mono@5.3.1 > /dev/null)
+          node tools/shared.cjs . "$fonts/node_modules/@fontsource-variable"
+          test -s js/built.js && test -s sw.js
       - name: Say on the site which commit it was put up from
         if: steps.which.outputs.go == 'true'
         env:
