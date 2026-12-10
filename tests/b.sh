@@ -50,6 +50,7 @@ for n in "$@"; do
     bed-season) python3 -I $T/bed_season_check.py $APP $S/bed-season 2>&1 | tally bed-season ;;
     bed-season-site) python3 -I $T/bed_season_check.py $SITE $S/bed-season-site $ZIP 2>&1 | tally bed-season-built-site ;;
     bedpanel) python3 -I $T/bedpanel_check.py $APP $S/bedpanel 2>&1 | tally bed-panel ;;
+    libfold) python3 -I $T/libfold_check.py $APP $S/libfold 2>&1 | tally library-fold ;;   # the crop library put away (#257): the strip brings it back; shown while a crop is carried; no fold on a phone
     bedpanel-site) python3 -I $T/bedpanel_check.py $SITE $S/bedpanel-site $ZIP 2>&1 | tally bed-panel-built-site ;;
     mixed) python3 -I $T/mixed_check.py $APP $S/mixed 2>&1 | tally mixed-beds ;;
     mixed-site) python3 -I $T/mixed_check.py $SITE $S/mixed-site $ZIP 2>&1 | tally mixed-beds-built-site ;;

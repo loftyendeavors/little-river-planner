@@ -2,3 +2,5 @@ node_modules/
 __pycache__/
 equipment.env
 soil-archive/
+js/built.js
+sw.js

@@ -105,7 +105,7 @@ ul, ol { list-style: none; }
 .menu-pop p { padding: var(--space-8) var(--space-8) var(--space-4); border-top: 1px solid var(--line-soft); margin-top: 4px; font-family: var(--mono); font-size: var(--type-11); }
 
 /* ── three columns ── */
-.work { display: grid; grid-template-columns: 268px minmax(0, 1fr) 332px; min-height: 0; }
+.work { display: grid; grid-template-columns: var(--lib-w, 268px) minmax(0, 1fr) 332px; min-height: 0; }
 .library, .inspector { background: var(--surface); min-height: 0; display: flex; flex-direction: column; }
 .library { border-right: 1px solid var(--line); }
 .inspector { border-left: 1px solid var(--line); }
@@ -116,6 +116,18 @@ body[data-view="map"] .view-map, body[data-view="timeline"] .view-timeline, body
 /* ── crop library ── */
 .library header { padding: var(--space-12) var(--space-12) var(--space-8); display: grid; gap: var(--space-8); }
 .library h2, .insp-head h2 { font: 700 var(--type-18)/1.1 var(--display); font-stretch: 80%; }
+.lib-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.lib-shut { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); color: var(--ink-2); font-size: var(--type-18); line-height: 1; cursor: pointer; }
+.lib-shut:hover, .lib-open:hover { color: var(--ink); border-color: var(--ink-2); }
+.lib-open { display: none; }
+/* put away: a slim strip that opens it again (not on a phone, where the library sits under the map, and not while a crop is carried: its Done is in the library; review of #257) */
+@media (min-width: 701px) {
+body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: 36px; }
+body[data-layout] .lib-shut, body.phone .lib-shut { display: none; }   /* where the fold is off, its button is not offered (review of #257) */
+body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .library > :not(.lib-open) { display: none; }
+body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .lib-open { display: flex; flex-direction: column; align-items: center; gap: var(--space-12); flex: 1; width: 100%; padding: var(--space-12) 0; border: 0; background: none; color: var(--ink-2); cursor: pointer; font-size: var(--type-18); }
+}
+.lib-open-word { writing-mode: vertical-rl; transform: rotate(180deg); font: 700 var(--type-13)/1 var(--display); letter-spacing: .04em; }
 #libSearch { width: 100%; padding: var(--space-8) var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); }
 .seg { display: flex; border: 1px solid var(--line); border-radius: var(--corner-8); overflow: hidden; }
 .seg button { flex: 1; border: 0; background: var(--raised); padding: var(--space-4) var(--space-8); font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
@@ -678,7 +690,7 @@ body:not(.phone)[data-view="map"]:has(.stage > .lrf-card:not(.leaving)) .toast {
 
 /* ── narrower screens ── */
 @media (max-width: 1080px) {
-  .work { grid-template-columns: 232px minmax(0, 1fr); }
+  .work { grid-template-columns: var(--lib-w, 232px) minmax(0, 1fr); }
   .inspector { position: fixed; right: 0; top: 49px; bottom: 0; width: min(340px, 92vw); z-index: 30; box-shadow: var(--shadow); transform: translateX(105%); transition: transform var(--speed-move) var(--ease); }
   body[data-sel] .inspector { transform: none; }
   .brand-sub { display: none; }
@@ -689,6 +701,7 @@ body:not(.phone)[data-view="map"]:has(.stage > .lrf-card:not(.leaving)) .toast {
   .library { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); }
   .library header { grid-template-columns: 1fr auto; padding: var(--space-8); }
   .library h2 { display: none; }
+  .lib-shut { display: none; }
   .season { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-4); }
   .season-peak { grid-column: 1; }
   .date-big { font-size: var(--type-24); }
@@ -3229,8 +3242,8 @@ body.phone .top { padding-block: var(--space-4); }   /* the header stays one sho
    with the same short slide at every width.
    Off, none of this applies. */
 body[data-card="on"] .inspector { display: none; }
-body[data-card="on"] .work { grid-template-columns: 268px minmax(0, 1fr); }
-@media (max-width: 1080px) { body[data-card="on"] .work { grid-template-columns: 232px minmax(0, 1fr); } }
+body[data-card="on"] .work { grid-template-columns: var(--lib-w, 268px) minmax(0, 1fr); }
+@media (max-width: 1080px) { body[data-card="on"] .work { grid-template-columns: var(--lib-w, 232px) minmax(0, 1fr); } }
 @media (max-width: 700px) { body[data-card="on"] .work { grid-template-columns: minmax(0, 1fr); } }
 body[data-card="on"] .stage { position: relative; }
 .lrf-card { position: absolute; right: var(--space-12); z-index: 25; width: min(384px, calc(100% - 24px)); overflow-y: auto; overscroll-behavior: contain;
@@ -3774,6 +3787,7 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .view-assume .as.ah { min-width: 980px; width: 100%; }
   .view-assume .as.ah th:first-child { width: 176px; }
 }
+.save-open[data-newer]::after, #changesMenuBtn[data-newer] b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: var(--corner-pill); background: var(--flag); vertical-align: middle; }
 @media (hover: none) {
   .sd-name { flex: 1; }
   .sd-addlot { position: static; flex: none; margin-left: auto; }
@@ -3803,3 +3817,16 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
   .tk-mode button, .tk-today, .tk-date, .wf-board .btn, .wf-dashboard-head .seg button { min-height: var(--control-phone); }
 }
 
+/* The whole season, tidied (Dec 9 2026): the page's head lines up with the wider table under it; the crop column wide enough
+   for a name and its unit; each figure centred under its week; the table's height kept to the window (js/harvestview.js, fitHeight). */
+.hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: var(--frame); }
+.hv-wrap .hv-scroll.fit { max-width: min(100%, var(--frame)); margin-inline: var(--frame-edge) auto; }
+.hv.fit .hv-name { width: 184px; min-width: 184px; max-width: 184px; }
+.hv.fit .hv-total { left: 184px; width: 112px; min-width: 112px; }
+.hv.fit .hv-crop { gap: 6px; }
+.hv.fit .hv-crop small { font-weight: 400; }
+.hv.fit td.hv-c, .hv.fit tfoot td:not(.hv-name):not(.hv-total) { text-align: center; }
+.hv.fit thead th b { text-align: left; padding-left: 1px; letter-spacing: 0; text-overflow: clip; }
+.hv.fit tr.hv-sum .hv-name { text-align: left; }
+.hv.fit tr.hv-var .hv-name { padding-left: 26px; }
+.hv-wrap:has(.hv-scroll) { padding-bottom: var(--space-24); }

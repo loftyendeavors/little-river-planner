@@ -124,6 +124,12 @@ with sync_playwright() as pw:
     check("at 1024 px when the build chip hides, What changed opens from the Save menu",
           chip_hidden and open_btn_vis and wc["open"] and wc["lead"] and wc["builds"] >= 1, {"chipHidden": chip_hidden, "menuBtn": open_btn_vis, "dialog": wc})
 
+    # the sheet's close puts focus back on a button that can be seen, and a newer build shows its dot on the Save menu's button
+    back = page.evaluate("(() => { const a = document.activeElement; return { id: a && a.id, hook: a && a.dataset.hook }; })()")
+    dot = page.evaluate("(() => { window.LRFChanges.ready(); const b = document.querySelector('[data-hook=\"save-open\"]'); const c = getComputedStyle(b, '::after'); return { content: c.content, w: c.width }; })()")
+    check("at 1024 px closing What changed returns focus to the Save menu button, and a newer build shows its dot there",
+          back["hook"] == "save-open" and dot["content"] not in ("none", "normal", "") and dot["w"] == "7px", {"focus": back, "dot": dot})
+
     # Seeds horizontal scroll at 1024 px
     page.locator('[data-hook="view-tab"][data-view-btn="seeds"]').click(); page.wait_for_timeout(500)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
