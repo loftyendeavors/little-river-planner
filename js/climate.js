@@ -1,0 +1,259 @@
+/* Greenhouse climate rules: a controller's log, a house's day, and what to set next. No screen, no saved data.
+   Temperatures are °F as the controller logs them. Light is mol/m²/day. Every published figure names its source. */
+(function (root) {
+  'use strict';
+  const STAGES = ['DIF', 'DAY', 'NITE'], LEAN = 3, TRIM = 3;
+  const SOURCES = {
+    tomato: 'https://nevegetable.org/crops/tomato-greenhouse-and-high-tunnel',
+    tomatoBalance: 'https://www.alberta.ca/tomato-plant-propagation-in-commercial-greenhouse-tomato-production',
+    pepper: 'https://www.alberta.ca/production-of-sweet-bell-peppers',
+    pepperSet: 'https://nevegetable.org/crops/pepper',
+    sky: 'https://www.fao.org/4/x0490e/x0490e07.htm'
+  };
+  /* Starting values, each from the page named. The grower's own figure stands over any of them.
+     night: after a dull day, after a bright one. day: the same. step: °F of day temperature for one step of lean.
+     settle: one temperature day and night while a planting roots in. floor, ceiling: where the crop is harmed. */
+  const recipes = {
+    tomato: {
+      night: [60, 65],              // 60 to 62 after cloudy days, 62 to 65 after sunny days (SOURCES.tomato)
+      day: [75, 80], ceiling: 85,   // 75 to 80 is ideal; keep below 85 (SOURCES.tomato)
+      step: 3,                      // the day-night difference raised by up to 9 °F to steer to fruit: three steps of 3 (SOURCES.tomato)
+      settle: { days: 7, temp: 68 },// 20 °C day and night until a week after planting (SOURCES.tomatoBalance)
+      drop: [55, 95],               // flowers drop below 55 or over 95 (SOURCES.tomato)
+      humid: 90,                    // keep relative humidity below 90% (SOURCES.tomato)
+      stem: [10, 12],               // a balanced plant's stem is about 1 cm thick 6 inches below the tip (SOURCES.tomato)
+      sources: [SOURCES.tomato, SOURCES.tomatoBalance]
+    },
+    pepper: {
+      night: [61, 63],              // nights reaching 16 to 17 °C (SOURCES.pepper)
+      day: [70, 75], ceiling: 85,   // a day of 21 °C; most greenhouse vegetables grow best at 20 to 24 °C by day (SOURCES.pepper)
+      step: 3,
+      settle: { days: 7, temp: 69 },// a constant 20 to 21 °C for the first week in the house (SOURCES.pepper)
+      drop: [60, 85],               // poor set under 60 at night or over 85 by day (SOURCES.pepperSet)
+      humid: 90,
+      stem: null,
+      sources: [SOURCES.pepper, SOURCES.pepperSet]
+    }
+  };
+
+  const finite = v => typeof v === 'number' && Number.isFinite(v);
+  const round = (v, places = 1) => Number(v.toFixed(places));
+  const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
+  const num = raw => { if (finite(raw)) return raw; const s = String(raw ?? '').trim(); return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s) ? Number(s) : null; };
+  const median = list => { const s = list.filter(finite).sort((a, b) => a - b); if (!s.length) return null; const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const fToC = f => (f - 32) * 5 / 9, cToF = c => c * 9 / 5 + 32;
+  const saturation = c => 0.6108 * Math.exp(17.27 * c / (c + 237.3));   // kPa over water (Tetens)
+  const damp = rh => finite(rh) && rh > 0 && rh <= 100;
+
+  /* How hard the air pulls water from a leaf, in kPa. */
+  function vpd(tempF, rh) { return finite(tempF) && damp(rh) ? round(saturation(fToC(tempF)) * (1 - rh / 100), 2) : null; }
+  /* The temperature at which that air would wet a leaf. */
+  function dewPoint(tempF, rh) {
+    if (!finite(tempF) || !damp(rh)) return null;
+    const c = fToC(tempF), g = Math.log(rh / 100) + 17.27 * c / (c + 237.3);
+    return round(cToF(237.3 * g / (17.27 - g)), 1);
+  }
+
+  function stamp(raw) {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T](\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(raw || '').trim());
+    if (!m) return NaN;
+    const [mo, d, y, h, mi] = m.slice(1).map(Number);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return NaN;
+    return Date.UTC(y, mo - 1, d, h, mi);
+  }
+  function minuteOfDay(raw) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(raw || '').trim());
+    return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+  const within = (v, low, high) => v !== null && v >= low && v <= high ? v : null;
+  const running = raw => /^(1|on)$/i.test(String(raw || '').trim());
+
+  /* A controller's log, one line a reading: createdAt, time, stage, alarm, ct1, hum, sp1, v3p, v4p, c1..c4, h1, h2, ll, dli.
+     Times are kept as the file wrote them, moved by options.offsetMinutes to the farm's own clock.
+     A reading the controller has no sensor for (254, 255, a humidity of 0) is null, never a figure. */
+  function readLog(text, options = {}) {
+    if (typeof text !== 'string' || !text.trim()) throw Error('Choose a controller log saved as text.');
+    if (text.length > 40e6) throw Error('This log is too large. Download a shorter span.');
+    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
+    const head = lines.shift().split(',').map(s => s.trim());
+    const col = name => head.indexOf(name);
+    if (col('createdAt') < 0 || col('ct1') < 0) throw Error('This is not a controller log. Its first line must name createdAt and ct1.');
+    const shift = (num(options.offsetMinutes) || 0) * 60000, seen = new Set(), rows = [];
+    for (const line of lines) {
+      const cell = line.split(','), get = name => col(name) < 0 ? '' : (cell[col(name)] || '').trim();
+      const time = stamp(get('createdAt'));
+      if (!Number.isFinite(time) || seen.has(time)) continue;
+      seen.add(time);
+      const total = within(num(get('dli')), 0, 100000);
+      rows.push({
+        time: time + shift, clock: minuteOfDay(get('time')),
+        stage: STAGES.includes(get('stage')) ? get('stage') : null, alarm: get('alarm') || null,
+        temp: within(num(get('ct1')), -40, 150), hum: within(num(get('hum')), 1, 100), set: within(num(get('sp1')), 35, 120),
+        vent: Math.max(within(num(get('v3p')), 0, 100) ?? 0, within(num(get('v4p')), 0, 100) ?? 0),
+        heat: running(get('h1')) || running(get('h2')), cool: ['c1', 'c2', 'c3', 'c4'].some(name => running(get(name))),
+        light: total === null ? null : total / 100
+      });
+    }
+    if (!rows.length) throw Error('This log has no dated readings.');
+    return rows.sort((a, b) => a.time - b.time);
+  }
+
+  /* Each day of a log as a house lived it. A reading stands for the minutes until the next one, and for no more than
+     options.maxGapMinutes: a controller that was offline is not counted as having held its last temperature.
+     Night is the NITE and DIF stages together; day is the DAY stage. A day with under 22 hours of readings is not complete. */
+  function days(rows, options = {}) {
+    const humid = options.humid ?? 85, wet = options.wet ?? 90, gap = options.maxGapMinutes ?? 10;
+    const steps = rows.slice(1).map((row, i) => (row.time - rows[i].time) / 60000).filter(m => m > 0 && m <= gap);
+    const usual = median(steps) ?? 2, book = new Map();
+    rows.forEach((row, i) => {
+      const next = rows[i + 1], minutes = next ? Math.min((next.time - row.time) / 60000, gap) : usual;
+      const key = new Date(row.time).toISOString().slice(0, 10);
+      if (!book.has(key)) book.set(key, { minutes: 0, sum: 0, of: 0, part: { DAY: [0, 0], NITE: [0, 0], DIF: [0, 0] }, low: null, high: null, humid: 0, wet: 0, pull: [0, 0], light: null, heat: 0, cool: 0, vent: 0, alarms: {}, sets: { DAY: {}, NITE: {}, DIF: {} }, stage: { DAY: 0, NITE: 0, DIF: 0 }, drift: [] });
+      const d = book.get(key);
+      d.minutes += minutes;
+      if (row.stage) d.stage[row.stage] += minutes;
+      if (row.temp !== null) {
+        d.sum += row.temp * minutes; d.of += minutes;
+        d.low = d.low === null ? row.temp : Math.min(d.low, row.temp); d.high = d.high === null ? row.temp : Math.max(d.high, row.temp);
+        if (row.stage) { d.part[row.stage][0] += row.temp * minutes; d.part[row.stage][1] += minutes; }
+      }
+      if (row.hum !== null) {
+        if (row.hum >= humid) d.humid += minutes;
+        if (row.hum >= wet) d.wet += minutes;
+        const pull = vpd(row.temp, row.hum);
+        if (pull !== null && row.stage === 'DAY') { d.pull[0] += pull * minutes; d.pull[1] += minutes; }
+      }
+      if (row.light !== null) d.light = d.light === null ? row.light : Math.max(d.light, row.light);
+      if (row.heat) d.heat += minutes;
+      if (row.cool) d.cool += minutes;
+      d.vent = Math.max(d.vent, row.vent);
+      if (row.alarm) d.alarms[row.alarm] = (d.alarms[row.alarm] || 0) + minutes;
+      if (row.stage && row.set !== null) d.sets[row.stage][row.set] = (d.sets[row.stage][row.set] || 0) + minutes;
+      if (row.clock !== null) { const now = Math.floor(row.time / 60000) % 1440; d.drift.push(((row.clock - now + 2160) % 1440) - 720); }
+    });
+    const mean = ([sum, of]) => of ? round(sum / of) : null, hours = m => round(m / 60);
+    const most = held => { const top = Object.entries(held).sort((a, b) => b[1] - a[1])[0]; return top ? Number(top[0]) : null; };
+    return [...book].map(([date, d]) => {
+      const day = mean(d.part.DAY), night = mean([d.part.NITE[0] + d.part.DIF[0], d.part.NITE[1] + d.part.DIF[1]]);
+      const drift = median(d.drift);
+      return {
+        date, hours: hours(d.minutes), complete: d.minutes >= 22 * 60,
+        mean: mean([d.sum, d.of]), day, night, spread: day !== null && night !== null ? round(day - night) : null,
+        low: d.low, high: d.high, humidHours: hours(d.humid), wetHours: hours(d.wet), vpd: d.pull[1] ? round(d.pull[0] / d.pull[1], 2) : null,
+        light: d.light, heatHours: hours(d.heat), coolHours: hours(d.cool), vent: d.vent,
+        alarms: Object.fromEntries(Object.entries(d.alarms).map(([name, m]) => [name, hours(m)])),
+        set: { DIF: most(d.sets.DIF), DAY: most(d.sets.DAY), NITE: most(d.sets.NITE) },
+        stageHours: { DIF: hours(d.stage.DIF), DAY: hours(d.stage.DAY), NITE: hours(d.stage.NITE) },
+        drift: drift === null ? null : Math.round(drift)
+      };
+    });
+  }
+
+  /* The complete days of a span as one line: what the house averaged, its extremes, and its totals. */
+  function week(list) {
+    const full = list.filter(d => d.complete);
+    if (!full.length) return null;
+    const avg = key => { const v = full.map(d => d[key]).filter(finite); return v.length ? round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+    const total = key => round(full.reduce((a, d) => a + (d[key] || 0), 0));
+    const lows = full.map(d => d.low).filter(finite), highs = full.map(d => d.high).filter(finite), drift = median(full.map(d => d.drift));
+    return {
+      days: full.length, from: full[0].date, to: full[full.length - 1].date,
+      mean: avg('mean'), day: avg('day'), night: avg('night'), spread: avg('spread'), vpd: avg('vpd'), light: avg('light'),
+      low: lows.length ? Math.min(...lows) : null, high: highs.length ? Math.max(...highs) : null,
+      humidHours: total('humidHours'), wetHours: total('wetHours'), heatHours: total('heatHours'), coolHours: total('coolHours'),
+      drift: drift === null ? null : Math.round(drift), set: full[full.length - 1].set, stageHours: full[full.length - 1].stageHours
+    };
+  }
+
+  /* The light a cloudless day gives outdoors at a latitude, and the day's length (FAO-56, equations 21 to 25 and 37:
+     three quarters of the radiation above the air reaches the ground near sea level). 2.06 mol of growing light per MJ of sunlight. */
+  function clearSky(latitude, date) {
+    const at = Date.parse(`${date}T00:00:00Z`);
+    if (!finite(latitude) || Math.abs(latitude) > 66 || !Number.isFinite(at)) throw Error('Give a latitude between 66 south and 66 north, and a date.');
+    const turn = 2 * Math.PI * (Math.floor((at - Date.UTC(new Date(at).getUTCFullYear(), 0, 0)) / 86400000)) / 365;
+    const lat = latitude * Math.PI / 180, tip = 0.409 * Math.sin(turn - 1.39), far = 1 + 0.033 * Math.cos(turn);
+    const set = Math.acos(clamp(-Math.tan(lat) * Math.tan(tip), -1, 1));
+    const above = 24 * 60 / Math.PI * 0.0820 * far * (set * Math.sin(lat) * Math.sin(tip) + Math.cos(lat) * Math.cos(tip) * Math.sin(set));
+    return { light: round(0.75 * above * 2.06), dayHours: round(24 / Math.PI * set, 2) };
+  }
+  /* How bright a day was, 0 (overcast) to 1 (cloudless), from the light measured outdoors. A quarter of a cloudless day's
+     light or less is 0; 85% or more is 1. */
+  function sunniness(outdoorLight, latitude, date) {
+    if (!finite(outdoorLight) || outdoorLight < 0) return null;
+    return round(clamp((outdoorLight / clearSky(latitude, date).light - 0.25) / 0.6, 0, 1), 2);
+  }
+  /* The share of outdoor light a cover lets in: the middle one of the days that have both readings. Three days at least. */
+  function lightFactor(pairs) {
+    const shares = (pairs || []).filter(p => finite(p.indoor) && finite(p.outdoor) && p.outdoor >= 2 && p.indoor > 0).map(p => p.indoor / p.outdoor);
+    return shares.length < 3 ? null : round(clamp(median(shares), 0.2, 1), 2);
+  }
+
+  /* The week's lean, -3 (all leaf) to 3 (all fruit), moved one step by how the plants look. A balanced week moves it back toward 0. */
+  function lean(previous, balance) {
+    const was = clamp(Math.round(num(previous) || 0), -LEAN, LEAN);
+    if (balance === 'leafy') return Math.min(LEAN, was + 1);
+    if (balance === 'fruity') return Math.max(-LEAN, was - 1);
+    if (balance === 'balanced') return was - Math.sign(was);
+    throw Error('Say how the plants look: leafy, balanced or fruity.');
+  }
+  /* A stem's thickness as a balance, for a crop whose recipe names a balanced stem. */
+  function balanceFromStem(crop, millimetres) {
+    const range = recipes[crop] && recipes[crop].stem;
+    if (!range || !finite(millimetres) || millimetres <= 0) return null;
+    return millimetres < range[0] ? 'fruity' : millimetres > range[1] ? 'leafy' : 'balanced';
+  }
+
+  function dayHours(settings) {
+    const start = minuteOfDay(settings && settings.dayst), end = minuteOfDay(settings && settings.nitst);
+    return start === null || end === null || end <= start ? null : (end - start) / 60;
+  }
+
+  /* What a house should be set to this week, and what to change.
+     input: crop; daysIn (days since planting); sun (0 to 1, the week's brightness); lean (-3 to 3);
+     settings (the controller's own: daysp1, nitsp1, difsp1, h1t, c1t, alarm1l, dayst, nitst);
+     measured (a week(), when there is one).
+     The night target follows the light; a lean toward fruit raises the day, a lean toward leaf lowers it, and neither moves
+     the night. A heater comes on at its stage's set point less its offset, so the night's set point is the night target
+     plus that offset; cooling starts at the set point plus its offset, so the day's set point is the day target less that.
+     Where a week was measured and the night set point is already within 3 °F of that, it is trimmed by what the nights
+     missed, by 3 °F at most. Nothing here writes to a controller. */
+  function advise(input) {
+    const recipe = recipes[input && input.crop];
+    if (!recipe) throw Error('There is no climate recipe for this crop yet.');
+    const lit = finite(input.sun), sun = lit ? clamp(input.sun, 0, 1) : 0.5, tilt = clamp(Math.round(num(input.lean) || 0), -LEAN, LEAN);
+    const settling = finite(input.daysIn) && input.daysIn >= 0 && input.daysIn < recipe.settle.days;
+    const night = settling ? recipe.settle.temp : recipe.night[0] + (recipe.night[1] - recipe.night[0]) * sun;
+    const day = settling ? recipe.settle.temp : clamp(recipe.day[0] + (recipe.day[1] - recipe.day[0]) * sun + recipe.step * tilt, night + 2, recipe.ceiling - 2);
+    const s = input.settings || {}, heat = clamp(num(s.h1t) ?? 0, 0, 20), cool = clamp(num(s.c1t) ?? 0, 0, 20), m = input.measured || null;
+    const lightHours = dayHours(s) ?? 12;
+    const set = { daysp1: Math.round(Math.max(day - cool, night + heat)), nitsp1: Math.round(night + heat) };
+    const why = { daysp1: settling ? 'settle' : tilt ? 'balance' : 'light', nitsp1: settling ? 'settle' : 'light' };
+    const held = num(s.nitsp1);
+    if (!settling && m && m.days >= 3 && finite(m.night) && held !== null && Math.abs(held - set.nitsp1) <= TRIM) {
+      const miss = night - m.night;
+      if (Math.abs(miss) >= 1) { set.nitsp1 = Math.round(held + clamp(miss, -TRIM, TRIM)); why.nitsp1 = 'trim'; }
+    }
+    set.nitsp1 = clamp(set.nitsp1, 45, 90); set.daysp1 = clamp(Math.max(set.daysp1, set.nitsp1), 45, 90); set.difsp1 = set.nitsp1; why.difsp1 = why.nitsp1;
+    const changes = ['daysp1', 'nitsp1', 'difsp1'].filter(key => num(s[key]) !== set[key]).map(key => ({ key, from: num(s[key]), to: set[key], why: why[key] }));
+
+    const flags = [], alarm = num(s.alarm1l), heatOn = set.nitsp1 - heat;
+    if (!lit) flags.push({ code: 'no-light' });
+    if (alarm !== null && held !== null && held - heat - alarm < 3) flags.push({ code: 'alarm-at-heat-now', heatOn: held - heat, alarm });
+    if (alarm !== null && heatOn - alarm < 3) flags.push({ code: 'alarm-at-heat', heatOn, alarm, suggest: heatOn - 3 });
+    if (m) {
+      if (finite(m.low) && m.low < recipe.drop[0]) flags.push({ code: 'too-cold', low: m.low, limit: recipe.drop[0] });
+      if (finite(m.high) && m.high > recipe.drop[1]) flags.push({ code: 'too-hot', high: m.high, limit: recipe.drop[1] });
+      else if (finite(m.high) && m.high > recipe.ceiling) flags.push({ code: 'vent-late', high: m.high, limit: recipe.ceiling });
+      if (finite(m.wetHours) && m.days && m.wetHours / m.days >= (input.wetLimit ?? 2)) flags.push({ code: 'humid', hours: m.wetHours, days: m.days, limit: recipe.humid });
+      if (finite(m.drift) && Math.abs(m.drift) > 10) flags.push({ code: 'clock', minutes: m.drift });
+    }
+    return {
+      crop: input.crop, settling, sun, lean: tilt,
+      targets: { night: round(night), day: round(day), mean: round((day * lightHours + night * (24 - lightHours)) / 24), spread: round(day - night), humid: recipe.humid },
+      set, changes, flags, sources: recipe.sources
+    };
+  }
+
+  const api = { vpd, dewPoint, readLog, days, week, clearSky, sunniness, lightFactor, lean, balanceFromStem, advise, recipes, SOURCES };
+  if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFClimate = api;
+})(typeof window === 'object' ? window : globalThis);
