@@ -9,7 +9,11 @@
 //      not read as one, each noted and counted
 //   4. the join, the second way in: a good pair joined, a plan cut short, a list missing and an id twice refused, a dangling
 //      reference and a bad day joined with a note; and on the made-up farm the joined text is the build before's, byte for byte
-// The first way in, start-up, is checked in a browser (maint_check.py, section 4).
+//   5. part B (#187, with #220): a name, label, note, supplier or code that is an object or a list is held (and the join
+//      refuses it in the same words); a variety's page address that is not a web page and a garden's traced ground that is no
+//      outline are noted; the seed tables link only a web page; gate(), the one call at every way a whole plan comes in
+// Start-up, and every other way in (a file, the folder, a snapshot, the cloud, a new plan, the plan the page ships, the newer
+// plan it ships), are checked in a browser (maint_check.py, sections 4 and 5).
 // usage: node plan_guard_test.cjs <app-dir> <plan.json: a backup's> <js of the build before>
 const path = require('path'), fs = require('fs');
 const [APP, PLAN, OLD] = process.argv.slice(2);
@@ -126,4 +130,77 @@ if (Before) {
     });
   }
 }
+
+// ── 5. part B (#187, with #220): words are words; page addresses and traced ground noted; one gate for every way in ──
+const objName = edited(FARM, p => { p.gardens[0] = { ...p.gardens[0], name: { innerHTML: '<img src=x onerror=alert(1)>' } }; });
+const TEXT_HELD = [
+  ['a garden’s name that is an object', objName, `gardens.${FARM.gardens[0].id}.name`, 'has gardens with a name or a note that is not text'],
+  ['a bed’s label that is an object', edited(FARM, p => { p.beds[2] = { ...p.beds[2], bed: { textContent: 'x' } }; }), `beds.${FARM.beds[2].id}.bed`, 'has beds with a name or a note that is not text'],
+  ['a planting’s note that is a list', edited(FARM, p => { p.plantings[4] = { ...p.plantings[4], note: ['a', 'b'] }; }), `plantings.${FARM.plantings[4].id}.note`, 'has plantings with a name or a note that is not text'],
+  ['a variety’s supplier that is an object', edited(FARM, p => { p.varieties[1] = { ...p.varieties[1], supplier: { onclick: 'x' } }; }), `varieties.${FARM.varieties[1].id}.supplier`, 'has varieties with a name or a note that is not text'],
+];
+for (const [name, plan, where, what] of TEXT_HELD) tryCase(`${name} is held, and the plan’s words say which`, () => { const got = holdsOf(plan); return [got.length === 1 && got[0].where === where && got[0].what === what && Shape.why(plan) === what, got]; });
+// the rule holds an object exactly where the plan's written shape types the key as text, and nowhere else: a key named for one
+// list and not another, or named as something other than text, is never held by it (Claude's reading of #275)
+tryCase('an object is held in a name or a note only where tests/plan_shape.cjs types that key as text on that list', () => {
+  const { SHAPE } = require(path.join(__dirname, 'plan_shape.cjs')), wrong = [];
+  for (const list of ['gardens', 'beds', 'plantings', 'crops', 'varieties', 'seedInventory.lots']) for (const key of ['name', 'bed', 'note', 'notes', 'supplier', 'sku', 'unit', 'lotNumber', 'storageNote']) {
+    if (list !== 'seedInventory.lots' && !(FARM[list] || []).length) { wrong.push(`${list}: none on the made-up farm`); continue; }
+    const typed = String(SHAPE[`${list}[].${key}`] || '').split(' ')[0].split('|').includes('text');
+    const id = list === 'seedInventory.lots' ? 'l1' : FARM[list][0].id;
+    const p = list === 'seedInventory.lots'
+      ? edited(FARM, q => { q.seedInventory = { lots: [{ id, quantity: 10, unit: 'seeds', [key]: { onclick: 'x' } }], adjustments: [] }; })
+      : edited(FARM, q => { q[list][0] = { ...q[list][0], [key]: { textContent: 'x' } }; });
+    const got = holdsOf(p);
+    const held = got.some(x => x.where === `${list}.${id}.${key}` && (list !== 'seedInventory.lots' || x.what === 'has seed lots with a name or a note that is not text'));
+    if (held !== typed) wrong.push(`${list}.${key}: typed ${typed ? 'text' : SHAPE[`${list}[].${key}`] || 'nowhere'}, held ${held}`);
+    if (list === 'seedInventory.lots' && key === 'supplier' && Shape.why(p) !== 'has seed lots with a name or a note that is not text') wrong.push(`seedInventory.lots.supplier why: ${Shape.why(p)}`);
+  }
+  return [wrong.length === 0, wrong];
+});
+// a planting waiting to be placed is a planting (tests/plan_shape.cjs ALIAS 'lrfNext.waiting[]' → 'plantings[]'): the rule holds its
+// words as it holds a planting's, on the plan and in the note a saved file keeps (lrfNextKeep.keep.waiting), and nowhere else (Opus's reading of #275)
+tryCase('a planting waiting to be placed is held to a planting’s words, by the alias tests/plan_shape.cjs gives it, on the plan and in a saved file’s note', () => {
+  const { SHAPE, ALIAS } = require(path.join(__dirname, 'plan_shape.cjs')), wrong = [];
+  if (ALIAS['lrfNext.waiting[]'] !== 'plantings[]') wrong.push(`ALIAS lrfNext.waiting[]: ${ALIAS['lrfNext.waiting[]']}`);
+  const base = clone(FARM.plantings[0]);
+  for (const [at, put] of [['lrfNext.waiting', (q, w) => { q.lrfNext = { ...(q.lrfNext || {}), waiting: [w] }; }], ['lrfNextKeep.keep.waiting', (q, w) => { q.lrfNextKeep = { v: 1, keep: { waiting: [w] } }; }]]) {
+    for (const key of ['note', 'name', 'bed', 'notes', 'supplier']) {
+      const typed = String(SHAPE[`plantings[].${key}`] || '').split(' ')[0].split('|').includes('text');
+      const p = edited(FARM, q => put(q, { ...base, id: 'w1', [key]: { innerHTML: 'x' } })), got = holdsOf(p);
+      const held = got.some(x => x.where === `${at}.w1.${key}` && x.what === 'has plantings waiting to be placed with a name or a note that is not text');
+      if (held !== typed) wrong.push(`${at}.${key}: typed ${typed ? 'text' : 'not text'}, held ${held}`);
+    }
+    const fine = edited(FARM, q => put(q, { ...base, id: 'w1', note: 'sow when the bed is free' }));
+    if (holdsOf(fine).length) wrong.push(`${at}: a waiting planting with a note in words is held`);
+  }
+  const joined = M.joinTexts(text(FARM), text(mine), text(edited(theirs, q => { q.lrfNext = { ...(q.lrfNext || {}), waiting: [{ ...base, id: 'w1', note: ['a'] }] }; })));
+  if (joined.ok || joined.why !== 'The plan in the cloud has plantings waiting to be placed with a name or a note that is not text.') wrong.push(`join: ${joined.ok} ${joined.why}`);
+  return [wrong.length === 0, wrong];
+});
+tryCase('the made-up farm, its compact copy and an older plan hold nothing under the rule', () => [[FARM, compact, older].every(p => holdsOf(p).length === 0), [FARM, compact, older].map(p => holdsOf(p).length)]);
+tryCase('a name that is a number, or empty, is not held: only an object or a list is', () => { const p = edited(FARM, q => { q.gardens[0].name = 7; q.beds[0].note = ''; q.plantings[0].note = null; }); return [holdsOf(p).length === 0, holdsOf(p)]; });
+tryCase('the join refuses a plan with a garden’s name that is an object, in the same words', () => { const r = M.joinTexts(text(FARM), text(mine), text(edited(theirs, p => { p.gardens[0] = { ...p.gardens[0], name: { innerHTML: 'x' } }; }))); return [!r.ok && r.why === 'The plan in the cloud has gardens with a name or a note that is not text.', r.why]; });
+const NOTED_B = [
+  ['a variety’s page address that is javascript:', p => { p.varieties[0].url = 'javascript:alert(1)'; }, 'url'],
+  ['a variety’s page address with a host but no web page (javascript://)', p => { p.varieties[0].url = 'javascript://example.com/%0aalert(1)'; }, 'url'],
+  ['a garden’s traced ground of two dots', p => { p.gardens[0].ground = { ...(p.gardens[0].ground || {}), outline: [[0, 0], [10, 0]] }; }, 'outline'],
+  ['a garden’s traced ground whose sides cross', p => { p.gardens[0].ground = { ...(p.gardens[0].ground || {}), outline: [[0, 0], [10, 10], [10, 0], [0, 10]] }; }, 'outline'],
+];
+for (const [name, edit, key] of NOTED_B) tryCase(`${name}: noted, nothing held`, () => { const p = clone(FARM); edit(p); const got = Shape.check(p, opt); return [got.length === 1 && got[0].level === 'note' && got[0].where.endsWith('.' + key), got]; });
+tryCase('a garden’s traced ground that is a whole outline, and an https page address, are not noted', () => { const p = clone(FARM); p.gardens[0].ground = { ...(p.gardens[0].ground || {}), outline: [[0, 0], [10, 0], [10, 10], [0, 10]] }; p.varieties[0].url = 'https://seeds.example/a-variety'; return [Shape.check(p, opt).length === 0, Shape.check(p, opt)]; });
+const SL = require(path.join(APP, 'js/seedlib.js'));
+tryCase('the seed tables link a variety’s page only where its address is a web page (js/seedlib.js hostOf)', () => {
+  const got = ['https://www.seeds.example/x', 'http://seeds.example/x', 'javascript://example.com/%0aalert(1)', 'javascript:alert(1)', 'data:text/html,x', 'not an address'].map(SL.hostOf);
+  return [JSON.stringify(got) === JSON.stringify(['seeds.example', 'seeds.example', '', '', '', '']), got];
+});
+tryCase('the gate: a held plan may not open, says why in the planner’s words, and is counted where it came in', () => {
+  const was = (Shape.counts().folder || { checks: 0, holds: 0, notes: 0 }), g = Shape.gate(twice, 'folder', opt), now = Shape.counts().folder;
+  return [g.ok === false && g.why === 'has plantings that are not records with ids, each id once' && now.checks - was.checks === 1 && now.holds - was.holds === 1 && now.notes === was.notes, { g: [g.ok, g.why], was, now }];
+});
+tryCase('the gate: notes never stop a plan, and are counted where it came in', () => {
+  const p = edited(FARM, q => { q.plantings[0].bedId = 'no-such-bed'; }), was = (Shape.counts().cloud || { checks: 0, holds: 0, notes: 0 }), g = Shape.gate(p, 'cloud', opt), now = Shape.counts().cloud;
+  return [g.ok === true && g.why === '' && g.problems.length === 1 && now.notes - was.notes === 1 && now.holds === was.holds, { g: [g.ok, g.why], was, now }];
+});
+tryCase('the gate changes nothing in the plan it reads', () => { const p = clone(objName), before = JSON.stringify(p); Shape.gate(p, 'import', opt); Shape.gate(FARM, 'import', opt); return [JSON.stringify(p) === before, 'changed']; });
 finished = true;

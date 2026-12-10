@@ -32,6 +32,7 @@ def alone(cmd, timeout, env=None, cwd=None):
 
 NODE = [
   ('worker: a write lands whatever the bucket holds', 'worker/lrf-plan-sync.js', "if ((base === 'none') !== !there || (there && there.etag !== base)) return json(412", "if (false) return json(412", 'worker'),
+  ('worker: a listing reads the whole bucket, the order import\'s incoming/ with it', 'worker/lrf-plan-sync.js', "const got = await bucket.list({ prefix, cursor, include: ['customMetadata'] });", "const got = await bucket.list({ cursor, include: ['customMetadata'] });", 'worker'),
   ('worker: the write itself is not conditional', 'worker/lrf-plan-sync.js', "const put = await putIf(bucket, 'plan', bytes, there ? there.etag : null, {", "const put = await bucket.put('plan', bytes, {", 'worker'),
   ('worker: wrong passphrases are not counted', 'worker/lrf-plan-sync.js', "    next.n += 1;\n", "    next.n += 0;\n", 'worker'),
   ('worker: the count is rewritten without taking turns', 'worker/lrf-plan-sync.js', "const put = await putIf(bucket, GUARD.key, JSON.stringify(next), etag, {", "const put = await bucket.put(GUARD.key, JSON.stringify(next), {", 'worker'),

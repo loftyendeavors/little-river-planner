@@ -51,6 +51,7 @@ for n in "$@"; do
     bed-season-site) python3 -I $T/bed_season_check.py $SITE $S/bed-season-site $ZIP 2>&1 | tally bed-season-built-site ;;
     bedpanel) python3 -I $T/bedpanel_check.py $APP $S/bedpanel 2>&1 | tally bed-panel ;;
     libfold) python3 -I $T/libfold_check.py $APP $S/libfold 2>&1 | tally library-fold ;;   # the crop library put away (#257): the strip brings it back; shown while a crop is carried; no fold on a phone
+    crates) python3 -I $T/crate_panel_check.py $APP $S/crates 2>&1 | tally crate-panel ;;   # a group of containers in Edit layout (#282): its panel, count guard, rotate, rows E–W / N–S
     bedpanel-site) python3 -I $T/bedpanel_check.py $SITE $S/bedpanel-site $ZIP 2>&1 | tally bed-panel-built-site ;;
     mixed) python3 -I $T/mixed_check.py $APP $S/mixed 2>&1 | tally mixed-beds ;;
     mixed-site) python3 -I $T/mixed_check.py $SITE $S/mixed-site $ZIP 2>&1 | tally mixed-beds-built-site ;;
@@ -116,6 +117,7 @@ for n in "$@"; do
     rapid-tick) python3 -I $T/rapid_tick_check.py $APP $S/rapid-tick 2>&1 | tally rapid-tick ;;
     rapid-tick-site) python3 -I $T/rapid_tick_check.py $SITE $S/rapid-tick-site $ZIP 2>&1 | tally rapid-tick-site ;;
     today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen
+    layout) python3 -I $T/layout_check.py $APP $S/layout 2>&1 | tally layout ;;   # tablet (1024) and phone (390) responsive layouts, tab fit, and >= 44 px phone targets
     today-first-site) python3 -I $T/today_first_check.py $SITE $S/today-first-site $ZIP 2>&1 | tally today-first-built-site ;;
     tick-site) python3 -I $T/tick_check.py $SITE $S/tick-site $ZIP 2>&1 | tally tick-built-site ;;
     tasks2-site) python3 -I $T/tasks2_check.py $SITE $S/tasks2-site $ZIP 2>&1 | tally tasks-part-2-built-site ;;

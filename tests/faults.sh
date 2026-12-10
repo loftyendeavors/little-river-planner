@@ -81,6 +81,7 @@ join
 shape
 guard
 backup-save
+orders
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -97,6 +98,7 @@ script() {
     plain) SCRIPT=$T/mutate_plain.py; ARGS="$APP $F $T $REPO" ;;
     r1) SCRIPT=$T/mutate_r1.py; ARGS="$APP $F $T" ;;
     sup) SCRIPT=$T/mutate_sup.py; ARGS="$APP $F $T" ;;
+    orders) SCRIPT=$T/mutate_orders.py; ARGS="$REPO $F" ;;   # the order import Worker (worker)
     sync) SCRIPT=$T/mutate_sync.py; ARGS="$APP $REPO $F $T/sync_check.py" ;;
     maint) SCRIPT=$T/mutate_maint.py; ARGS="$APP $F $T/maint_check.py $PLAN" ;;
     bedpanel) SCRIPT=$T/mutate_bp.py; ARGS="$APP $F $T" ;;
@@ -113,7 +115,7 @@ script() {
     windows) SCRIPT=$T/mutate_windows.py; ARGS="$APP $REPO $F $T" ;;
     merge) SCRIPT=$T/mutate_merge.py; ARGS="$APP $F $T $PLAN $FARM/inventory.json" ;;
     join) SCRIPT=$T/mutate_join.py; ARGS="$APP $REPO $F $T" ;;
-    guard) SCRIPT=$T/mutate_plan_guard.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # the plan guard (js/planshape.js): a hold rule weakened, the check skipped at the join (node)
+    guard) SCRIPT=$T/mutate_plan_guard.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # the plan guard (js/planshape.js): a hold rule weakened, the check skipped at the join (node); skipped at another way a plan comes in: the maint set
     shape) SCRIPT=$T/mutate_shape.py; ARGS="$APP $F $T $PLAN $FARM/inventory.json $SCRATCH" ;;
     backup-save) SCRIPT=$T/mutate_backup_save.py; ARGS="$APP $REPO $F $ZIP" ;;
     scale) SCRIPT=$T/mutate_scale.py; ARGS="$REPO $F" ;;
