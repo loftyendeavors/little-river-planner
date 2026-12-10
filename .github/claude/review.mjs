@@ -53,10 +53,15 @@ for (let page = 1; page <= 10; page++) {
   earlier = earlier.concat(got);
   if (got.length < 100) break;
 }
-const readings = earlier.map((c) => c.body || '').filter((b) => /^Claude review \(API, claude-/.test(b) && !/could not run|Reading cut off|no reading owed|Round cap reached/.test(b));
+// Only finished readings by this tier's model count (a T2 reading on Sonnet does not use up a T3 pull request's readings on Opus),
+// told by the comment's first line and its own cut-off marker, never by words a finding may quote.
+const readings = earlier.map((c) => c.body || '').filter((b) => {
+  const head = b.split('\n')[0];
+  return head.startsWith(`Claude review (API, ${model}) of `) && !/could not run/.test(head) && !b.includes('**Reading cut off at the length cap');
+});
 const cap = tier3 ? 2 : 1;
 if (readings.length >= cap) {
-  await comment(`Claude review (API) of ${SHA}\nRound cap reached (${readings.length} of ${cap} for ${tier3 ? 'T3' : 'T1/T2'}): no further reading. Mend or answer the findings of the reading above on their thread; the tier's gates then stand on that.`);
+  await comment(`Round cap reached for #${PR} (${readings.length} of ${cap} readings for ${tier3 ? 'T3' : 'T1/T2'}): **${SHA} has not been read**, and this note is not a reading of it.${tier3 ? ' A T3 change pushed after the last reading needs the reading of its exact head from an agent (Claude or Gemini) that did not build it.' : ' Mend or answer the findings of the reading above on their thread; the tier\'s gates then stand on that.'}`);
   process.exit(0);
 }
 const previous = readings.length ? readings[readings.length - 1].replace(/\n\n<sub>[^]*$/, '').slice(0, 6000) : '';
