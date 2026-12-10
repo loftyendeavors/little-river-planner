@@ -126,8 +126,14 @@ check('the status follows the outcome of "All checks": success only when it pass
 {
   // the checks are started only once the branch names the commit just pushed, so the run checks (and marks) that commit
   const sj = jobs.send.join('\n'), wait = sj.indexOf('--jq .commit.sha'), start = sj.indexOf('gh workflow run checks.yml');
+  const seenIf = sj.indexOf('if [ -n "$seen" ]; then'), miss = sj.indexOf('the branch was not seen at $made');
   check('the checks for a branch are started only after the branch is seen at the commit pushed',
-    wait > 0 && start > wait && /= "\$made" \] && break/.test(sj), { wait, start });
+    wait > 0 && seenIf > wait && start > seenIf && miss > start && /= "\$made" \] && \{ seen=1; break; \}/.test(sj), { wait, seenIf, start, miss });
+  // a miss starts nothing, warns, and the pull request is not told its checks are running
+  const after = sj.slice(sj.indexOf('else', start), sj.indexOf('fi', miss));
+  check('a branch not seen at the commit pushed starts no checks, is warned about, and its comment does not say the checks are running',
+    /::warning::#\$number: the branch was not seen at \$made/.test(after) && !/gh workflow run/.test(after) && !/are running again/.test(after)
+    && /%s Pull the branch/.test(sj) && !/main \(%s\) was taken into this branch by itself[^\n]*The checks are running again/.test(sj));
 }
 check('the job that says the status may only write statuses, checks nothing out, uses no action and runs nothing of the repository',
   !!counted && JSON.stringify(cperms(counted)) === '{"statuses":"write"}' && !/^\s*(- )?uses:/m.test(cj) && !(commandsOf(cj).match(RUNS) || []).length,
