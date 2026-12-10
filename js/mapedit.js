@@ -1275,8 +1275,10 @@
     const dir = dirIn || rowsOf(bed), layout = { ...(bed.potLayout || {}), across, aisleFt: aisle }, garden = gardenOf(bed), g = M.groundOf(garden);
     delete layout.rows;   // which way rows run is read from the map, never kept (review of #282)
     if (g && !(garden.ground && garden.ground.outline)) {
-      const [cw, cl] = eng().ctDims(eng().ctOf(bed)), ew = dir === 'ew', gw = +garden.ground.w, gl = +garden.ground.l;
-      const fit = Geo.netRowsFit(ew ? gl : gw, ew ? gw : gl, cw, cl, +layout.gapFt || 0, across, aisle), rot = Geo.turn(g.rot + (ew ? 90 : 0));
+      // east–west and north–south are the map's, as the buttons say: the group is laid square to its ground, whichever of the two
+      // ways of lying on it is nearer the way asked for (review of #282)
+      const [cw, cl] = eng().ctDims(eng().ctOf(bed)), ew = dir === 'ew', swap = swapFor(g.rot, dir), gw = +garden.ground.w, gl = +garden.ground.l;
+      const fit = Geo.netRowsFit(swap ? gl : gw, swap ? gw : gl, cw, cl, +layout.gapFt || 0, across, aisle), rot = Geo.turn(g.rot + (swap ? 90 : 0));
       if (!(fit.count >= 1)) { App.refuse(`${garden.name}’s ground holds no row of ${num(across)}.`); refresh(); return; }
       const now = Math.max(1, Math.floor(+bed.count || 1));
       if (keep && fit.count < now) { App.refuse(`Rows ${ew ? 'east–west' : 'north–south'}, ${garden.name}’s ground holds ${plural(fit.count, 'crate')} under nets; the group has ${num(now)}: nothing was changed.`); refresh(); return; }
@@ -1298,8 +1300,13 @@
    * A turn by ⟲, ⟳ or the box is so always shown as it is (review of #282).
    */
   function rowsOf(bed) {
-    const x = M.shapeOf(bed.id), g = M.groundOf(gardenOf(bed)), rel = x ? Geo.turn(x.rot - (g ? g.rot : 0)) % 180 : 0;
-    return rel > 45 && rel < 135 ? 'ew' : 'ns';
+    const x = M.shapeOf(bed.id), a = x ? Geo.turn(x.rot) % 180 : 0;
+    return a > 45 && a < 135 ? 'ew' : 'ns';
+  }
+  /** Laid square to a ground turned `groundRot`, whether the group lies across it (a quarter turned) to run as `dir` on the map. */
+  function swapFor(groundRot, dir) {
+    const want = dir === 'ew' ? 90 : 0, off = a => { const d = Math.abs(Geo.turn(a) % 180 - want); return Math.min(d, 180 - d); };
+    return off(groundRot + 90) < off(groundRot);
   }
   /** Turn a whole group's rows the other way: over its own rectangle ground it is laid out again; otherwise it turns a quarter about its middle. */
   function setRows(bed, dir, most, aisle) {
@@ -1307,7 +1314,7 @@
     if (ground && !(garden.ground && garden.ground.outline) && Number.isInteger(layout.across) && layout.across > 0 && most) { layUnderNets(bed, layout.across, aisle, dir, true); return; }
     const x = M.shapeOf(bed.id);
     if (!x) return;
-    const base = ground ? ground.rot : 0, to = base + (dir === 'ew' ? 90 : 0), list = shapes([bed.id]), [cx, cy] = middle(list, Geo.upright(x.rot));
+    const base = ground ? ground.rot : 0, to = base + (swapFor(base, dir) ? 90 : 0), list = shapes([bed.id]), [cx, cy] = middle(list, Geo.upright(x.rot));
     if (!tidy(`Rows of ${describe([bed.id])} ${dir === 'ew' ? 'east–west' : 'north–south'}`, Geo.turnAbout(list, cx, cy, to - x.rot), true, false)) refresh();
   }
   /** The most crates a group's plantings stand in at any one time (a stand kept over several plantings counted once). */

@@ -61,11 +61,11 @@ def run(page, width):
 
     # on the map, before the layout is edited: one name a crop in each group of containers
     js("LRFMap.fitSpaces(['%s'], false, 0.9)" % gid); page.wait_for_timeout(700)
-    twice = js("""(() => { const e = LRFApp.state.engine; let worst = 0;
+    twice = js("""(() => { const e = LRFApp.state.engine; let worst = 0, seen_any = 0;
       for (const b of LRFApp.state.plan.beds.filter(b => e.isCt(b))) { const g = document.querySelector('#mapBeds [data-bed="' + b.id + '"]'); if (!g) continue;
-        const seen = {}; for (const t of g.querySelectorAll('text.bed-label')) { if (t.style.display === 'none') continue; const k = (t.firstChild && t.firstChild.textContent) || t.textContent; if (!k) continue; seen[k] = (seen[k] || 0) + 1; worst = Math.max(worst, seen[k]); } }
-      return worst; })()""")
-    check(tag + 'on the map, a crop in a group of containers is named once', twice <= 1, twice)
+        const seen = {}; for (const t of g.querySelectorAll('text.bed-label')) { if (t.style.display === 'none') continue; const k = (t.firstChild && t.firstChild.textContent) || t.textContent; if (!k) continue; seen_any++; seen[k] = (seen[k] || 0) + 1; worst = Math.max(worst, seen[k]); } }
+      return { worst, seen_any }; })()""")
+    check(tag + 'on the map, a crop in a group of containers is named once (and names are drawn)', twice['seen_any'] > 0 and twice['worst'] <= 1, twice)
 
     js("LRFMapEdit.open({})"); page.wait_for_timeout(250); pick()
     check(tag + 'picked in Edit layout, the group has a panel of its own: Rows run, ⟲ ⟳ beside Turned, How many',
@@ -80,27 +80,38 @@ def run(page, width):
     pick(); dir0 = pressed()
     page.click('[data-hook="turn-right"]'); page.wait_for_timeout(300)
     b1, said = bed(), toast()
-    if turned(b0['rot'], b1['rot']) == 90:
-        check(tag + '⟳ turns the group a quarter, the count unchanged', b1['count'] == b0['count'], {'b0': b0, 'b1': b1})
-        pick()
-        check(tag + 'after a turn by ⟳, Rows run shows the rows the other way (read from the map, never kept)',
-              dir0 in ('ew', 'ns') and pressed() in ('ew', 'ns') and pressed() != dir0, {'before': dir0, 'after': pressed()})
-        js('LRFApp.undo()'); page.wait_for_timeout(250)
-        check(tag + 'one Undo puts the turn back', bed() == b0, bed())
-    else:
-        check(tag + '⟳ turns the group a quarter, or is refused by a neighbour and says so', b1 == b0 and 'nothing was changed' in said, {'b1': b1, 'said': said})
+    check(tag + '⟳ turns the group a quarter, the count unchanged', turned(b0['rot'], b1['rot']) == 90 and b1['count'] == b0['count'], {'b0': b0, 'b1': b1, 'said': said})
+    pick()
+    check(tag + 'after a turn by ⟳, Rows run shows the rows the other way (read from the map, never kept)',
+          dir0 in ('ew', 'ns') and pressed() in ('ew', 'ns') and pressed() != dir0, {'before': dir0, 'after': pressed()})
+    js('LRFApp.undo()'); page.wait_for_timeout(250)
+    check(tag + 'one Undo puts the turn back', bed() == b0, bed())
 
     pick(); now = pressed(); other = 'ns' if now == 'ew' else 'ew'
     page.click('[data-hook="rows-run"] [data-rows="%s"]' % other); page.wait_for_timeout(300)
     b2, said = bed(), toast()
-    if b2 != b0:
-        pick()
-        check(tag + 'the other way turns the rows, square to the ground, keeps the number of containers, and shows it',
-              b2['rot'] != b0['rot'] and b2['count'] == b0['count'] and pressed() == other, {'b0': b0, 'b2': b2, 'shown': pressed()})
-        js('LRFApp.undo()'); page.wait_for_timeout(250)
-        check(tag + 'one Undo puts the rows and the count back', bed() == b0, bed())
-    else:
-        check(tag + 'the other way is refused by a neighbour or the ground, says so, and changes nothing', 'nothing was changed' in said, said)
+    pick()
+    check(tag + 'the other way turns the rows, keeps the number of containers, and shows it',
+          b2['rot'] != b0['rot'] and b2['count'] == b0['count'] and pressed() == other, {'b0': b0, 'b2': b2, 'shown': pressed(), 'said': said})
+    js('LRFApp.undo()'); page.wait_for_timeout(250)
+    check(tag + 'one Undo puts the rows and the count back', bed() == b0, bed())
+
+    # over a ground of its own, in netted rows: a flip lays the group out again on the ground and keeps its number (review of #282)
+    gnd = js("""(() => { const A = LRFApp, b = A.state.engine.bedOf('%s'), g = A.state.plan.gardens.find(x => x.id === b.gardenId), s = LRFMap.shapeOf('%s');
+      const sc = typeof g.mapScale === 'number' ? g.mapScale : 1, ft = LRFMap.feetPerPx() / sc, side = Math.ceil(Math.max(s.W, s.L) * ft * 1.6 + 8);
+      A.commit('Check: a square of ground', [{ kind: 'garden', before: g, after: { ...g, ground: { x: s.x, y: s.y, rot: 0, w: side, l: side } } }]); return side; })()""" % (gid, gid))
+    pick(); page.fill('#leAcross', '2'); page.press('#leAcross', 'Tab'); page.wait_for_timeout(250)
+    pick(); b3, layout3 = bed(), js("({ ...(LRFApp.state.engine.bedOf('%s').potLayout || {}) })" % gid)
+    now = pressed(); other = 'ns' if now == 'ew' else 'ew'
+    page.click('[data-hook="rows-run"] [data-rows="%s"]' % other); page.wait_for_timeout(300)
+    b4, layout4, said = bed(), js("({ ...(LRFApp.state.engine.bedOf('%s').potLayout || {}) })" % gid), toast()
+    pick()
+    check(tag + 'over a square of ground in netted rows, the other way lays it out again on the ground and keeps the number of containers',
+          layout3.get('across') == 2 and b4['count'] == b3['count'] and b4['rot'] != b3['rot'] and pressed() == other and 'Lay' in js('T_undo()' if False else "LRFApp.state.undo[LRFApp.state.undo.length - 1].label"),
+          {'side': gnd, 'b3': b3, 'b4': b4, 'layout': layout4, 'said': said, 'shown': pressed()})
+    for _ in range(3):
+        js('LRFApp.undo()'); page.wait_for_timeout(150)
+    check(tag + 'Undo takes back the flip, the crates across and the ground, one step each', bed() == b0 and js("!LRFApp.state.plan.gardens.find(x => x.id === LRFApp.state.engine.bedOf('%s').gardenId).ground" % gid), bed())
     js("LRFMapEdit.close()"); page.wait_for_timeout(150)
     check(tag + 'no error on the page', not errors, errors[:3])
 

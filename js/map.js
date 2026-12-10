@@ -420,10 +420,10 @@
           }
           fills.append(group); used += mine.length;
           const run = longestRun(mine, c);
-          if (mine.length >= c.count) item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, n: mine.length, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
+          if (mine.length >= c.count) item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, seats: mine, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
           else if (run) {
             // its name goes on the longest contiguous run of its containers (horizontal row or vertical column)
-            item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, n: mine.length, ...runPart(geo, c, run) });
+            item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, seats: mine, ...runPart(geo, c, run) });
           }
           continue;
         }
@@ -443,12 +443,14 @@
         const byCrop = new Map();
         for (const part of item.parts) {
           const had = byCrop.get(part.crop);
-          if (!had) { byCrop.set(part.crop, { keep: part, n: part.n || 0, vars: new Set(part.variety ? [part.variety] : []) }); continue; }
-          had.n += part.n || 0; if (part.variety) had.vars.add(part.variety);
+          // the containers a crop stands in, each once: successions in the same crates are not counted twice (review of #282)
+          if (!had) { byCrop.set(part.crop, { keep: part, seats: new Set(part.seats || []), vars: new Set(part.variety ? [part.variety] : []) }); continue; }
+          for (const i of part.seats || []) had.seats.add(i);
+          if (part.variety) had.vars.add(part.variety);
           if (part.w * part.l > had.keep.w * had.keep.l) had.keep = part;
         }
         const word = /pot/i.test(String((eng.ctOf(bed) || {}).name || '')) ? 'pots' : 'crates';
-        item.parts = [...byCrop.values()].map(({ keep, n, vars }) => ({ ...keep, variety: vars.size === 1 ? [...vars][0] : '', sub: vars.size === 1 ? '' : `${n} ${word}` }));
+        item.parts = [...byCrop.values()].map(({ keep, seats, vars }) => ({ ...keep, variety: vars.size === 1 ? [...vars][0] : '', sub: vars.size === 1 ? '' : `${seats.size} ${word}` }));
       }
       // Names are drawn after the fills so they sit on top.
       for (const part of item.parts) {
@@ -635,7 +637,8 @@
     const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}`;
     if (labelState !== lastLabelState) {
       lastLabelState = labelState;
-      for (const { bed, geo, parts, tag, planted: holds, lensEl } of beds.values()) {
+      for (const item of beds.values()) {
+        const { bed, geo, parts, tag, planted: holds, lensEl } = item;
         const planted = holds || !!lensEl;   // in another lens than Crop the space's figure stands in it, and its number at its foot
         for (const part of parts) {
           const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z;
@@ -696,7 +699,10 @@
         // a group of containers is named under its box as the map stands, whatever its turn: at its turned foot the name could sit on
         // its garden's name above it (owner's report, Dec 9: two names nearly on top of each other)
         const r = geo.rot * Math.PI / 180, down = (Math.abs(geo.W * Math.sin(r)) + Math.abs(geo.L * Math.cos(r))) / 2;
-        if (fits) tag.setAttribute('transform', !foot ? `rotate(${-geo.rot})` : geo.shape === 'cells' ? `rotate(${-geo.rot}) translate(0 ${down + 8.5 / z})` : `translate(0 ${geo.L / 2 + 8.5 / z}) rotate(${-geo.rot})`);
+        const at = !foot ? `rotate(${-geo.rot})` : geo.shape === 'cells' ? `rotate(${-geo.rot}) translate(0 ${down + 8.5 / z})` : `translate(0 ${geo.L / 2 + 8.5 / z}) rotate(${-geo.rot})`;
+        if (fits) tag.setAttribute('transform', at);
+        // alone in its garden it is named by the garden, unless the garden's name is hidden (below, once the names are placed)
+        item.aloneAt = alone && (foot || center) ? at : null;
       }
       for (const { geo, lensEl, lensText } of beds.values()) {
         if (!lensEl) continue;
@@ -750,6 +756,13 @@
       const dx = box ? box.dx : 0, dy = box ? box.dy : 0;
       if (el._dx !== dx || el._dy !== dy || rePill) { el._dx = dx; el._dy = dy; el.setAttribute('transform', `translate(${gx + dx / z} ${gy - 12 / z + dy / z})`); }
       if (box && !off) kept.push(box);
+    }
+    // a group alone in its garden takes its own name back while its garden's name is hidden, so something always names it (review of #282)
+    for (const item of beds.values()) {
+      if (!item.aloneAt) continue;
+      const pill = document.querySelector(`#mapGardens [data-garden="${item.bed.gardenId}"]`);
+      const want = layers.labels && pill && pill.style.visibility === 'hidden' ? '' : 'none';
+      if (item.tag.style.display !== want) { item.tag.style.display = want; if (!want) item.tag.setAttribute('transform', item.aloneAt); }
     }
     updateNotes(kept, []);
   }
