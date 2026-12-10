@@ -75,6 +75,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
       tick \
       rapid-tick \
       today-first \
+      layout \
       controller \
       ; WIDTH=390 sh $T/b.sh controller
       ;;
@@ -93,7 +94,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
       hand \
       bed-add \
       ;;
-    app4) sh $T/b.sh mapgeo; WIDTHS=${WIDTHS:-1280,1707,3440} sh $T/b.sh map; sh $T/b.sh map-views; sh $T/b.sh map-lenses; sh $T/b.sh ground; sh $T/b.sh libfold; sh $T/b.sh polish; sh $T/b.sh things controls ;;
+    app4) sh $T/b.sh mapgeo; WIDTHS=${WIDTHS:-1280,1707,3440} sh $T/b.sh map; sh $T/b.sh map-views; sh $T/b.sh map-lenses; sh $T/b.sh ground; sh $T/b.sh libfold; sh $T/b.sh crates; sh $T/b.sh polish; sh $T/b.sh things controls ;;
     new) sh $T/b.sh sup importer sup-site importer-site; WIDTH=3440 sh $T/b.sh sup-site importer-site ;;
     off) sh $T/b.sh offline ahead-off core-off sowing-off trays-off step2a-off f018-off step2b-off map-off ;;
     site1) sh $T/b.sh carry site step3a-site step3b-site wide-site step5a-site ;;

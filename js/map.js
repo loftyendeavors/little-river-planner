@@ -420,10 +420,10 @@
           }
           fills.append(group); used += mine.length;
           const run = longestRun(mine, c);
-          if (mine.length >= c.count) item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
+          if (mine.length >= c.count) item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, seats: mine, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
           else if (run) {
             // its name goes on the longest contiguous run of its containers (horizontal row or vertical column)
-            item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, ...runPart(geo, c, run) });
+            item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, seats: mine, ...runPart(geo, c, run) });
           }
           continue;
         }
@@ -436,6 +436,21 @@
         const rows = geo.ft && r.rows >= 1 && r.rows <= 16 ? r.rows : 0;
         if (rows) { let d = ''; for (let i = 0; i < rows; i++) { const x = b.x + (i + 0.5) / rows * b.w; d += `M${x} ${b.y}V${b.y + b.h}`; } fills.append(s('path.bed-rows', { d, stroke: shade(fill, ROWS) })); }
         item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, w: b.w, l: b.h, cx: b.x + b.w / 2, cy: b.y + b.h / 2, along: b.h >= b.w, f });
+      }
+      // Containers: one name a crop, not one a planting (owner's word, Dec 9). Its successions and varieties share the crop's largest
+      // run; the line under it is the variety when there is one, else how many containers the crop stands in.
+      if (geo.cells && item.parts.length > 1) {
+        const byCrop = new Map();
+        for (const part of item.parts) {
+          const had = byCrop.get(part.crop);
+          // the containers a crop stands in, each once: successions in the same crates are not counted twice (review of #282)
+          if (!had) { byCrop.set(part.crop, { keep: part, seats: new Set(part.seats || []), vars: new Set(part.variety ? [part.variety] : []) }); continue; }
+          for (const i of part.seats || []) had.seats.add(i);
+          if (part.variety) had.vars.add(part.variety);
+          if (part.w * part.l > had.keep.w * had.keep.l) had.keep = part;
+        }
+        const word = /pot/i.test(String((eng.ctOf(bed) || {}).name || '')) ? 'pots' : 'crates';
+        item.parts = [...byCrop.values()].map(({ keep, seats, vars }) => ({ ...keep, variety: vars.size === 1 ? [...vars][0] : '', sub: vars.size === 1 ? '' : `${seats.size} ${word}` }));
       }
       // Names are drawn after the fills so they sit on top.
       for (const part of item.parts) {
@@ -622,7 +637,8 @@
     const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}`;
     if (labelState !== lastLabelState) {
       lastLabelState = labelState;
-      for (const { bed, geo, parts, tag, planted: holds, lensEl } of beds.values()) {
+      for (const item of beds.values()) {
+        const { bed, geo, parts, tag, planted: holds, lensEl } = item;
         const planted = holds || !!lensEl;   // in another lens than Crop the space's figure stands in it, and its number at its foot
         for (const part of parts) {
           const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z;
@@ -633,7 +649,7 @@
             if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
             continue;
           }
-          const crop = part.crop || '', shortCrop = part.shortCrop || crop, variety = part.variety || '';
+          const crop = part.crop || '', shortCrop = part.shortCrop || crop, variety = part.variety || part.sub || '';
           const twoLine = across >= 28 && along >= 36 && !!variety && !!crop;
           const px = twoLine ? clamp(across * 0.36, 9.8, 12.0) : across < 8.2 ? clamp(across * 0.78, 6.4, 7.2) : clamp(across * 0.60, 8.0, 12.5);
           const pxKey = Math.round(px * 4);
@@ -680,7 +696,11 @@
         const center = !foot && !longCellTag && !planted && Math.min(geo.W, geo.L) * z >= 11;
         const fits = foot || center;
         tag.style.display = layers.labels && fits ? '' : 'none';
-        if (fits) tag.setAttribute('transform', foot ? `translate(0 ${geo.L / 2 + 8.5 / z}) rotate(${-geo.rot})` : `rotate(${-geo.rot})`);
+        // a group of containers is named under its box as the map stands, whatever its turn: at its turned foot the name could sit on
+        // its garden's name above it (owner's report, Dec 9: two names nearly on top of each other)
+        const r = geo.rot * Math.PI / 180, down = (Math.abs(geo.W * Math.sin(r)) + Math.abs(geo.L * Math.cos(r))) / 2;
+        const at = !foot ? `rotate(${-geo.rot})` : geo.shape === 'cells' ? `rotate(${-geo.rot}) translate(0 ${down + 8.5 / z})` : `translate(0 ${geo.L / 2 + 8.5 / z}) rotate(${-geo.rot})`;
+        if (fits) tag.setAttribute('transform', at);
       }
       for (const { geo, lensEl, lensText } of beds.values()) {
         if (!lensEl) continue;
