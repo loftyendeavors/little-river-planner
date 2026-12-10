@@ -91,6 +91,10 @@ jobs:
   # alone, so the parts would only be run again on an app that has not changed. A workflow file is not among them. Any other file, a file renamed or moved (both its names are counted), an empty
   # change or a base that cannot be found runs everything. It reads git only and runs nothing of the branch; it does not run when
   # the plan says a pull request's own run will. tests/take_main_job_test.cjs holds the pattern to a list of paths.
+  # It also says which parts run (owner's word, Dec 9: the queue was hours long). A pull request runs the lean set of 13 parts
+  # (every app part, the new grower, offline, one site part, the screens; not the eleven other site parts, which run the app's
+  # checks again on the built site at more widths) unless it changes a T3 file (AGENTS.md section 1), a workflow, worker/, or a
+  # check or tool itself: then every part, as main always runs. A base that cannot be found runs every part.
   scope:
     name: scope
     needs: plan
@@ -99,6 +103,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      parts: ${{ steps.scope.outputs.parts }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -110,16 +115,26 @@ jobs:
         shell: bash
         env:
           BEFORE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before || '' }}
+          ON_MAIN: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
+          PARTS: ${{ needs.plan.outputs.parts }}
         run: |
           base="$BEFORE"
           if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" > /dev/null; then base=$(git merge-base HEAD origin/main 2> /dev/null || true); fi
-          docs=false
+          docs=false; files=""; found=false
           if [ -n "$base" ] && [ "$(git rev-parse "$base")" != "$(git rev-parse HEAD)" ]; then
+            found=true
             files=$(git diff --no-renames --name-only "$base" HEAD)
             printf '%s\n' "$files"
             if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github)/([^/]+/)*[^/]+\.md$|^\.github/claude/[^/]+\.mjs$' | grep -q .; then docs=true; fi
           fi
           echo "docs_only=$docs" | tee -a "$GITHUB_OUTPUT"
+          parts="$PARTS"
+          if [ -z "$ON_MAIN" ] && [ "$found" = true ] && printf '%s' "$PARTS" | grep -q '"site12"' \
+            && ! printf '%s\n' "$files" | grep -Eq '^js/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js$|^worker/|^\.github/workflows/|^tests/[^/]+\.(cjs|mjs|py|sh|json)$|^tests/farm/|^tools/[^/]+\.(cjs|mjs|py)$'; then
+            parts='["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","site1","screens"]'
+            echo "lean: no T3 file, workflow, worker or check changed: 13 parts"
+          fi
+          echo "parts=$parts" | tee -a "$GITHUB_OUTPUT"
   part:
     name: ${{ matrix.part || 'parts' }}
     needs: [plan, scope]
@@ -129,7 +144,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+        part: ${{ fromJSON(needs.scope.outputs.parts) }}
     env:
       LRF_WORK: ${{ github.workspace }}/../lrf-work
       # on main the build before is what main was before this push; on a branch setup.sh finds where the branch left main

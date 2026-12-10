@@ -40,7 +40,13 @@ const commandsOf = t => t.split('\n').filter(l => !/^\s*#/.test(l)).map(l => l.r
 const RUNS = /\bnode\b|python3?\b|\bsh tests|\bbash tests|tools\/|tests\/\w+\.(cjs|py|sh)|npm |npx /g;
 
 check('the three jobs are there, and nothing is given to the workflow as a whole', !!jobs.list && !!jobs.take && !!jobs.send && Object.keys(jobs).length === 3 && /^permissions:\s*\{\}\s*$/m.test(head), { jobs: Object.keys(jobs) });
-check('"list" may only read the pull requests, and checks nothing out', JSON.stringify(perms('list')) === '{"pull-requests":"read"}' && !/actions\/checkout/.test(job('list')), perms('list'));
+check('"list" may only read (pull requests, the repository to compare, checks, statuses, runs), and checks nothing out',
+  JSON.stringify(perms('list')) === '{"pull-requests":"read","contents":"read","checks":"read","statuses":"read","actions":"read"}' && !/actions\/checkout/.test(job('list')) && !/: write/.test(job('list')), perms('list'));
+// one at a time (owner's word, Dec 9): unless a branch is named, only the next in line takes main in, and none while one is in line
+check('unless a branch is named by hand, main goes to one pull request at a time: the oldest green one behind main, and none while one is up to date and green or running',
+  /if \[ -z "\$ONLY" \]; then/.test(job('list')) && /sort_by\(\.number\)/.test(job('list')) && /if \[ "\$behind" = 0 \]; then\n\s+if running "\$at" \|\| green "\$at"; then inline="\$n"; break; fi/.test(job('list'))
+    && /if \[ "\$pick" = '\[\]' \] && green "\$at" && ! running "\$at"; then/.test(job('list')) && /if \[ -n "\$inline" \]; then [^\n]*pick='\[\]'; fi/.test(job('list')));
+check('a run of the checks that ended starts it, so a pull request that has just gone green is seen', /\n {2}workflow_run:\n {4}workflows: \[Checks\]\n {4}types: \[completed\]\n/.test(head));
 check('"take" may only read the repository, has no key in it, and its checkout leaves none behind',
   JSON.stringify(perms('take')) === '{"contents":"read"}' && !KEY.test(job('take')) && /persist-credentials:\s*false/.test(job('take')), { perms: perms('take'), key: (job('take').match(KEY) || [])[0] || null });
 check('"take" is one job a pull request, from the list, each handing on an artifact named for its own pull request',
@@ -75,7 +81,18 @@ check('the checks run on a push to a branch, on a pull request and by dispatch',
 check('a pull request, dispatch and main run in full; a branch with a pull request open runs nothing more, unless the pull request conflicts with main (then the fast tier, and a word that the full checks wait); any other branch runs the fast tier',
   /pull_request\|workflow_dispatch\) mode=full/.test(plan) && /\[ "\$REF" = refs\/heads\/main \]; then mode=full/.test(plan) && /if \[ -z "\$number" \]; then mode=fast/.test(plan) && /if \[ "\$mergeable" = false \]; then\n\s+mode=fast/.test(plan) && /else mode=none /.test(plan) && /fast\) parts='\["node"\]'/.test(plan));
 check('the parts, lint and the last job wait for the plan, and the parts and lint do not run when a pull request will',
-  /needs: \[plan, scope\]/.test(cjob('part')) && /needs: \[plan, scope\]/.test(cjob('lint')) && /mode != 'none'/.test(cjob('part')) && /mode != 'none'/.test(cjob('lint')) && /matrix:\n\s+part: \$\{\{ fromJSON\(needs\.plan\.outputs\.parts\) \}\}/.test(cjob('part')));
+  /needs: \[plan, scope\]/.test(cjob('part')) && /needs: \[plan, scope\]/.test(cjob('lint')) && /mode != 'none'/.test(cjob('part')) && /mode != 'none'/.test(cjob('lint')) && /matrix:\n\s+part: \$\{\{ fromJSON\(needs\.scope\.outputs\.parts\) \}\}/.test(cjob('part')));
+// the lean set (owner's word, Dec 9): off main, a change with no T3 file, workflow, worker or check runs 13 parts; anything else all
+{
+  const sc = cjob('scope'), t3 = (sc.match(/grep -Eq '([^']+)'/) || [])[1], re = t3 && new RegExp(t3);
+  const full = ['js/engine.js', 'js/sowing.js', 'js/forecast.js', 'js/farmdates.js', 'js/week.js', 'js/succession.js', 'js/trays.js', 'js/waterfeed.js',
+    'js/store.js', 'js/sync.js', 'js/merge.js', 'js/snapshots.js', 'worker/sync.js', '.github/workflows/checks.yml', 'tests/run.sh', 'tests/map_check.py', 'tests/farm/data/plan.json', 'tools/shared.cjs'];
+  const lean = ['js/map.js', 'js/mapedit.js', 'css/app.css', 'index.html', 'js/seeds.js', 'DESIGN.md'];
+  check('off main, a change with no T3 file, workflow, worker or check runs the 13 lean parts; any of those, main, or no base found runs every part',
+    !!re && full.every(f => re.test(f)) && !lean.some(f => re.test(f)) && /if \[ -z "\$ON_MAIN" \] && \[ "\$found" = true \] && printf '%s' "\$PARTS" \| grep -q '"site12"' \\\n\s+&& ! printf '%s\\n' "\$files" \| grep -Eq '/.test(sc)
+      && /parts='\["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","site1","screens"\]'/.test(sc) && /^ {6}parts: \$\{\{ steps\.scope\.outputs\.parts \}\}\s*$/m.test(sc),
+    { full: full.filter(f => !(re && re.test(f))), lean: lean.filter(f => re && re.test(f)) });
+}
 check('the plan may only read the pull requests, checks nothing out and runs nothing of any branch',
   JSON.stringify(cperms('plan')) === '{"pull-requests":"read"}' && !/actions\/checkout/.test(plan) && !(commandsOf(plan).match(RUNS) || []).length, { perms: cperms('plan'), runs: commandsOf(plan).match(RUNS) });
 check('a run that did not run every part does not pass as "All checks": the last job fails unless every part and lint passed, but for a branch with a pull request open',
