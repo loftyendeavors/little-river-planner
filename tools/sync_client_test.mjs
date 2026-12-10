@@ -610,6 +610,30 @@ if (Before) { // once a device joins, a page of the build before is told to relo
   check('a page of this build left on "Ask me" still sends: it says the planner\'s number once the cloud\'s plan carries one', i.status === 'in-step' && ids(JSON.parse(await wj.text('plan'))).includes('phone-1') && metaOf(wj).m === Sync.KNOWS, [i.status, i.error, metaOf(wj)]);
 }
 
+// ── a friend's farm on the same service, at an address with a path (/f/<name>) ──
+{
+  const wf = world();
+  wf.env = { ...wf.env, SYNC_FARMS: JSON.stringify({ 'friend-farm': 'friend passphrase one' }) };
+  const fr = browser(wf, 'friend', planOf(3, 'friend'));
+  let joinErr = null;
+  try { await fr.sync.connect(URL_ + '/f/friend-farm/', 'friend passphrase one', 'Friend'); } catch (e) { joinErr = e; }
+  check('a device signs in at a friend\'s farm address with that farm\'s passphrase', !joinErr && fr.sync.info().configured, joinErr && joinErr.message);
+  await fr.tick();
+  fr.map = { bytes: new Uint8Array([7, 7, 7]), mime: 'image/jpeg' };
+  const fi = await fr.change('friend-edit');
+  await fr.sync.putSnap('s-friend-1', { name: 'Friend snap', savedAt: '2027-02-01T10:00:00.000Z', plantings: 4 }, '{"plan":"friend"}');
+  const fs = await fr.sync.snaps();
+  const ls = fr.sync.linkService();
+  const offPath = wf.calls.filter(c => !/^[A-Z]+ \/f\/friend-farm\//.test(c));
+  const asked = ['POST /f/friend-farm/login', 'GET /f/friend-farm/state', 'PUT /f/friend-farm/plan', 'PUT /f/friend-farm/file/map', 'GET /f/friend-farm/snaps'];
+  check('a device set to a friend\'s farm address sends every request under that address, and its plan, photo and snapshot land in that farm only',
+    fi.status === 'in-step' && offPath.length === 0 && asked.every(a => wf.calls.some(c => c.startsWith(a))) &&
+    wf.store.has('farms/friend-farm/plan') && wf.store.has('farms/friend-farm/file/map') && wf.store.has('farms/friend-farm/snap/s-friend-1') &&
+    !wf.store.has('plan') && !wf.store.has('guard') && fs.some(x => x.id === 's-friend-1'),
+    { status: fi.status, offPath: offPath.slice(0, 4), keys: [...wf.store.keys()].filter(k => !k.startsWith('farms/friend-farm/')) });
+  check('and it hands the reader that address and the farm\'s own token', !!ls && ls.base === URL_ + '/f/friend-farm' && /^v2\.friend-farm\./.test(ls.key), ls && { base: ls.base });
+}
+
 // ── leaving ──
 a.sync.disconnect();
 check('and after disconnecting the reader gets nothing', a.sync.linkService() === null);

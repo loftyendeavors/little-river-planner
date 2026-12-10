@@ -56,6 +56,7 @@ NODE = [
   ("worker: each name guessed gets a record of its own, and the bucket grows", 'worker/lrf-plan-sync.js', "return `${UNSET.prefix}${hash[0] % UNSET.records}/`;", "return `${UNSET.prefix}${slug}/`;", 'worker'),
   ("worker: GET / prints the friends' farm names", 'worker/lrf-plan-sync.js', "Extra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}", "Extra farms set in SYNC_FARMS: ${Object.keys(farms.map).join(',')}", 'worker'),
   ("worker: list strips nothing from a friend's snapshot keys", 'worker/lrf-plan-sync.js', "return { ...got, objects: (got.objects || []).map(strip), truncated: got.truncated, cursor: got.cursor };", "return { ...got, objects: got.objects || [], truncated: got.truncated, cursor: got.cursor };", 'worker'),
+  ("client: a farm address loses its path, so a friend's sign-in lands on the owner's farm", 'js/sync.js', "return u.origin + u.pathname.replace(/\\/+$/, '');", "return u.origin;", 'client'),
   ('client: both changed, and it sends anyway', 'js/sync.js', "return dirty ? 'conflict' : 'newer';", "return dirty ? 'push' : 'newer';", 'client'),
   ('client: told the cloud has moved, it writes over it', 'js/sync.js', "        st.first = !cfg.base;\n", "        keep({ base: st.cloud.etag }); schedule('change', 10); set('in-step'); return;\n", 'client'),
   ('client: a newer plan is swapped in while the page is in use', 'js/sync.js', "if (reason === 'start' || reason === 'connect') { if (await pull())", "if (true) { if (await pull())", 'client'),
