@@ -19,12 +19,14 @@ fs.mkdirSync(bin);
 fs.writeFileSync(path.join(bin, 'gh'), `#!/usr/bin/env node
 const s = JSON.parse(require('fs').readFileSync(process.env.STATE, 'utf8')), a = process.argv.slice(2), p = a[1] || '', j = a.indexOf('--jq');
 let out = null, m;
+const at = x => s.at[x] || {};
+if (s.down && new RegExp(s.down).test(p)) { process.stderr.write('HTTP 502\\n'); process.exit(1); }
 if (/\\/commits\\/main$/.test(p)) out = { sha: s.main };
-else if ((m = p.match(/\\/compare\\/[^.]+\\.\\.\\.([0-9a-f]+)$/))) out = { behind_by: (s.at[m[1]] || {}).behind ?? 1 };
-else if ((m = p.match(/\\/commits\\/([0-9a-f]+)\\/check-runs/))) out = { check_runs: (s.at[m[1]] || {}).runs || [] };
-else if ((m = p.match(/\\/commits\\/([0-9a-f]+)\\/status$/))) out = { statuses: (s.at[m[1]] || {}).said || [] };
-else if ((m = p.match(/\\/commits\\/([0-9a-f]+)\\/statuses/))) out = (s.at[m[1]] || {}).statuses || [];
-else if ((m = p.match(/head_sha=([0-9a-f]+)/))) out = { workflow_runs: (s.at[m[1]] || {}).going ? [{ name: 'Checks', status: 'in_progress' }] : [] };
+else if ((m = p.match(/\\/compare\\/[^.]+\\.\\.\\.([0-9a-f]+)$/))) out = { behind_by: at(m[1]).behind ?? 1 };
+else if ((m = p.match(/\\/commits\\/([0-9a-f]+)\\/check-runs/))) out = { check_runs: at(m[1]).runs || [] };
+else if ((m = p.match(/\\/commits\\/([0-9a-f]+)\\/statuses/))) out = [...(at(m[1]).said || []), ...(at(m[1]).take || [])];
+else if ((m = p.match(/\\/commits\\/([0-9a-f]+)$/))) out = { commit: { committer: { date: at(m[1]).date || s.old } } };
+else if ((m = p.match(/head_sha=([0-9a-f]+)/))) out = { workflow_runs: at(m[1]).going ? [{ name: 'Checks', status: 'in_progress' }] : [] };
 if (out === null) { process.stderr.write('stand-in gh: no answer for ' + p + '\\n'); process.exit(1); }
 const text = JSON.stringify(out);
 if (j < 0) { process.stdout.write(text + '\\n'); process.exit(0); }
@@ -34,35 +36,45 @@ process.stdout.write(r.stdout); process.exit(r.status);
 
 const MAIN = 'aaaaaaaaaaaa0000000000000000000000000000', hours = h => new Date(Date.now() - h * 3600e3).toISOString().replace(/\.\d+Z$/, 'Z');
 const ok = (h = 0.2) => ({ status: 'completed', conclusion: 'success', completed_at: hours(h) });
-const bad = (c = 'failure') => ({ status: 'completed', conclusion: c, completed_at: hours(0.2) });
+const bad = (c = 'failure', h = 0.2) => ({ status: 'completed', conclusion: c, completed_at: hours(h) });
+const said = (state, h = 0.2) => ({ context: 'All checks', state, updated_at: hours(h) });
 const sha = n => String(n).repeat(40).slice(0, 40);
-/** Runs the selection over pull requests { n: { behind, runs, said, statuses, going } }; returns the numbers picked. */
-function pick(prs) {
-  const state = { main: MAIN, at: {} }, list = [];
+/** Runs the selection over pull requests { n: { behind, runs, said, take, going, date } }; returns the numbers picked. */
+function pick(prs, down) {
+  const state = { main: MAIN, at: {}, old: hours(30), down }, list = [];
   for (const [n, x] of Object.entries(prs)) { state.at[sha(n)] = x; list.push({ number: +n, branch: 'b' + n, at: sha(n) }); }
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state));
   fs.writeFileSync(path.join(dir, 'prs.json'), JSON.stringify(list));
-  execFileSync('bash', ['-e', '-c', script], { cwd: dir, env: { ...process.env, PATH: bin + ':' + process.env.PATH, STATE: path.join(dir, 'state.json'), ONLY: '', GITHUB_REPOSITORY: 'o/r' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync('bash', ['-e', '-c', script], { cwd: dir, env: { ...process.env, PATH: bin + ':' + process.env.PATH, STATE: path.join(dir, 'state.json'), ONLY: '', GITHUB_REPOSITORY: 'o/r', RUNNER_TEMP: dir }, stdio: ['ignore', 'pipe', 'pipe'] });
   return JSON.parse(fs.readFileSync(path.join(dir, 'prs.json'), 'utf8')).map(x => x.number).join(',');
 }
+const refusedAt = main => [{ context: 'Take main in', state: 'failure', description: `main ${main.slice(0, 12)} could not be taken in`, updated_at: hours(0.1) }];
 const cases = [
   ['two green pull requests behind main: only the older takes main in', { 1: { behind: 2, runs: [ok()] }, 2: { behind: 1, runs: [ok()] } }, '1'],
-  ['one has just taken main (its new commit has no run yet): it is in line, and no other takes main in', { 1: { behind: 0, runs: [] }, 2: { behind: 1, runs: [ok()] } }, ''],
-  ['an up-to-date one whose checks are running holds the line', { 1: { behind: 0, runs: [], going: true }, 2: { behind: 1, runs: [ok()] } }, ''],
+  ['one has just taken main (a new commit, no run yet): it is in line, and no other takes main in', { 1: { behind: 0, date: hours(0.1) }, 2: { behind: 1, runs: [ok()] } }, ''],
+  ['an up-to-date one whose checks were never started (no result, no run, an hour old) no longer holds the line', { 1: { behind: 0, date: hours(2) }, 2: { behind: 1, runs: [ok()] } }, '2'],
+  ['an up-to-date one whose checks are running holds the line', { 1: { behind: 0, going: true }, 2: { behind: 1, runs: [ok()] } }, ''],
+  ['an up-to-date one with a pending status holds the line', { 1: { behind: 0, said: [said('pending')] }, 2: { behind: 1, runs: [ok()] } }, ''],
   ['an up-to-date one whose checks failed waits for a mend, and the next green one takes main in', { 1: { behind: 0, runs: [bad()] }, 2: { behind: 1, runs: [ok()] } }, '2'],
   ['a cancelled run counts as not passed', { 1: { behind: 0, runs: [bad('cancelled')] }, 2: { behind: 1, runs: [ok()] } }, '2'],
   ['an up-to-date one that passed over three hours ago and is still not merged no longer holds the line', { 1: { behind: 0, runs: [ok(4)] }, 2: { behind: 1, runs: [ok()] } }, '2'],
+  ['the same when it passed as a status (a dispatched run) over three hours ago', { 1: { behind: 0, said: [said('success', 4)] }, 2: { behind: 1, runs: [ok()] } }, '2'],
   ['a pull request whose checks have not passed is not taken: none', { 1: { behind: 1, runs: [bad()] }, 2: { behind: 1, runs: [{ status: 'in_progress', conclusion: null }] } }, ''],
   ['one with a run of the checks going is not taken while it runs', { 1: { behind: 1, runs: [ok()], going: true }, 2: { behind: 1, runs: [ok()] } }, '2'],
   ['the newest "All checks" counts: passed before, failed since, is not green', { 1: { behind: 1, runs: [ok(1), bad()] }, 2: { behind: 1, runs: [ok()] } }, '2'],
-  ['"All checks" said as a status (a dispatched run) counts as green', { 1: { behind: 1, runs: [], said: [{ context: 'All checks', state: 'success' }] } }, '1'],
-  ['one main could not be taken into is passed over for that main, and the next green one is taken', { 1: { behind: 1, runs: [ok()], statuses: [{ context: 'Take main in', state: 'failure', description: `main ${MAIN.slice(0, 12)} could not be taken in` }] }, 2: { behind: 1, runs: [ok()] } }, '2'],
-  ['once main moves on, it is tried again', { 1: { behind: 1, runs: [ok()], statuses: [{ context: 'Take main in', state: 'failure', description: 'main bbbbbbbbbbbb could not be taken in' }] }, 2: { behind: 1, runs: [ok()] } }, '1'],
+  ['"All checks" said as a status (a dispatched run) counts as green', { 1: { behind: 1, said: [said('success')] } }, '1'],
+  ['an old passing status and a newer failed run: the newer, not green', { 1: { behind: 1, runs: [bad('failure', 0.1)], said: [said('success', 1)] }, 2: { behind: 1, runs: [ok()] } }, '2'],
+  ['a newer passing run and an old failed status: the newer, so it holds the line', { 1: { behind: 0, runs: [ok(0.1)], said: [said('failure', 1)] }, 2: { behind: 1, runs: [ok()] } }, ''],
+  ['one main could not be taken into is passed over for that main, and the next green one is taken', { 1: { behind: 1, runs: [ok()], take: refusedAt(MAIN) }, 2: { behind: 1, runs: [ok()] } }, '2'],
+  ['once main moves on, it is tried again', { 1: { behind: 1, runs: [ok()], take: refusedAt('bbbbbbbbbbbb0000') }, 2: { behind: 1, runs: [ok()] } }, '1'],
+  ['an answer from GitHub that cannot be read (the runs of a commit) picks none', { 1: { behind: 1, runs: [ok()] }, 2: { behind: 1, runs: [ok()] } }, '', 'head_sha='],
+  ['the same when the comparison with main cannot be read', { 1: { behind: 1, runs: [ok()] } }, '', '/compare/'],
+  ['an error after one was picked (the next pull request cannot be compared) still picks none', { 1: { behind: 1, runs: [ok()] }, 2: { behind: 1, runs: [ok()] } }, '', '/compare/.*\\.\\.\\.2'],
   ['nothing ready: none', {}, ''],
 ];
-for (const [name, prs, want] of cases) {
+for (const [name, prs, want, down] of cases) {
   let got;
-  try { got = pick(prs); } catch (e) { got = 'error: ' + String(e.stderr || e.message).slice(0, 300); }
+  try { got = pick(prs, down); } catch (e) { got = 'error: ' + String(e.stderr || e.message).slice(0, 300); }
   check(name, got === want, { want, got });
 }
 fs.rmSync(dir, { recursive: true, force: true });

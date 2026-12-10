@@ -67,35 +67,48 @@ jobs:
             --jq '[.[] | select(.isCrossRepository | not) | select(env.ONLY == "" or .headRefName == env.ONLY) | select(env.ONLY != "" or (.isDraft | not)) | {number, branch: .headRefName, at: .headRefOid}]' > prs.json
           cat prs.json
           # One at a time (owner's word, Dec 9: taking main into every ready pull request on each merge ran ~300 jobs and queued for
-          # hours). Unless a branch is named by hand, main goes only to the next in line: the oldest ready pull request whose own
-          # "All checks" last concluded success, that is behind main and has no run of the checks going. While one is up to date
-          # with main it is in line and nobody else takes main in, unless its "All checks" last concluded failure, cancelled or
-          # timed out (it waits for a mend), or passed more than three hours ago and it is still not merged (stalled; review of
-          # #284). A pull request main could not be taken into carries a "Take main in" status of failure naming that main (the
-          # job "send" writes it) and is passed over until main moves. tests/take_main_select_test.cjs runs this with a stand-in gh.
+          # hours). Unless a branch is named by hand, main goes only to the next in line: the oldest ready pull request whose newest
+          # "All checks" (a check run or a status, whichever is later) passed, that is behind main and has no run of the checks going.
+          # While one is up to date with main it is in line and nobody else takes main in, unless its newest "All checks" did not
+          # pass (it waits for a mend), passed more than three hours ago and it is still not merged (stalled), or it has no result
+          # and no run and its commit is more than an hour old (its checks were never started). A pull request main could not be
+          # taken into carries a "Take main in" status of failure naming the main tried (the job "send" writes it) and is passed over
+          # until main moves. Any answer from GitHub that cannot be read picks none (reviews of #284).
+          # tests/take_main_select_test.cjs runs this with a stand-in gh.
           if [ -z "$ONLY" ]; then
-            R="$GITHUB_REPOSITORY"; main=$(gh api "repos/$R/commits/main" --jq .sha); short=$(printf '%s' "$main" | cut -c1-12)
+            R="$GITHUB_REPOSITORY"; err="$RUNNER_TEMP/gh-failed"; [ -n "$RUNNER_TEMP" ] || err="$PWD/gh-failed"; rm -f "$err"
+            ask() { gh api "$@" 2>/dev/null || { touch "$err"; return 1; }; }
+            main=$(ask "repos/$R/commits/main" --jq .sha) || true; short=$(printf '%s' "$main" | cut -c1-12)
             now=$(date -u +%s)
-            last() { gh api "repos/$R/commits/$1/check-runs?check_name=All%20checks&per_page=50" --jq '[.check_runs[]|select(.status=="completed")]|sort_by(.completed_at)|last|((.conclusion // "") + " " + ((.completed_at // "1970-01-01T00:00:00Z")|fromdate|tostring))' 2>/dev/null; }
-            said() { gh api "repos/$R/commits/$1/status" --jq '[.statuses[]|select(.context=="All checks")][0].state // ""' 2>/dev/null; }
-            green() { case "$(last "$1")" in success\ *) return 0;; esac; [ "$(said "$1")" = success ]; }
-            red() { case "$(last "$1")" in failure\ *|cancelled\ *|timed_out\ *) return 0;; esac; [ "$(said "$1")" = failure ]; }
-            stale() { l=$(last "$1"); case "$l" in success\ *) [ $((now - ${l#success })) -gt 10800 ];; *) return 1;; esac; }
-            running() { gh api "repos/$R/actions/runs?head_sha=$1&per_page=20" --jq '[.workflow_runs[]|select(.name=="Checks" and .status!="completed")]|length' 2>/dev/null | grep -qv '^0$'; }
-            refused() { gh api "repos/$R/commits/$1/statuses?per_page=100" --jq '[.[]|select(.context=="Take main in")][0]|((.state // "") + " " + (.description // ""))' 2>/dev/null | grep -q "^failure main $short"; }
+            # the newest "All checks" of a commit, of either kind: "<state> <epoch>", or empty when it has none
+            verdict() {
+              runs=$(ask "repos/$R/commits/$1/check-runs?check_name=All%20checks&per_page=50" --jq '[.check_runs[]|select(.status=="completed")|{s: .conclusion, t: (.completed_at|fromdate)}]') || return 1
+              said=$(ask "repos/$R/commits/$1/statuses?per_page=100" --jq '[.[]|select(.context=="All checks")|{s: (if .state == "success" then "success" elif .state == "pending" then "pending" else "failure" end), t: (.updated_at|fromdate)}]') || return 1
+              printf '%s %s' "$runs" "$said" | jq -rs 'add|sort_by(.t)|last|if . == null then "" else "\(.s) \(.t)" end'
+            }
+            running() { n=$(ask "repos/$R/actions/runs?head_sha=$1&per_page=20" --jq '[.workflow_runs[]|select(.name=="Checks" and .status!="completed")]|length') || return 0; [ "$n" != 0 ]; }
+            young() { t=$(ask "repos/$R/commits/$1" --jq '.commit.committer.date|fromdate') || return 0; [ $((now - t)) -le 3600 ]; }
+            refused() { ask "repos/$R/commits/$1/statuses?per_page=100" --jq '[.[]|select(.context=="Take main in")][0]|((.state // "") + " " + (.description // ""))' | grep -q "^failure main $short"; }
             pick='[]'; inline=""
             for pr in $(jq -c 'sort_by(.number)|.[]' prs.json); do
               n=$(printf '%s' "$pr" | jq -r .number); at=$(printf '%s' "$pr" | jq -r .at)
-              behind=$(gh api "repos/$R/compare/$main...$at" --jq .behind_by 2>/dev/null || echo 1)
+              behind=$(ask "repos/$R/compare/$main...$at" --jq .behind_by) || break
+              v=$(verdict "$at") || break
               if [ "$behind" = 0 ]; then
-                if ! red "$at" && ! stale "$at"; then inline="$n"; break; fi
+                case "$v" in
+                  success\ *) [ $((now - ${v#success })) -gt 10800 ] || { inline="$n"; break; } ;;
+                  pending\ *) inline="$n"; break ;;
+                  "") if running "$at" || young "$at"; then inline="$n"; break; fi ;;
+                esac
                 continue
               fi
-              if [ "$pick" = '[]' ] && green "$at" && ! running "$at"; then
+              case "$v" in success\ *) ;; *) continue ;; esac
+              if [ "$pick" = '[]' ] && ! running "$at"; then
                 if refused "$at"; then echo "#$n: main ($short) could not be taken in before; passed over until main moves"; continue; fi
                 pick="[$pr]"
               fi
             done
+            if [ -e "$err" ]; then echo "::warning::an answer from GitHub could not be read: no pull request takes main in this time"; pick='[]'; inline=""; fi
             if [ -n "$inline" ]; then echo "#$inline is up to date with main and in line: no other pull request takes main in"; pick='[]'; fi
             printf '%s' "$pick" > prs.json
             echo "next in line: $(cat prs.json)"
@@ -141,14 +154,14 @@ jobs:
           TOOL="$RUNNER_TEMP/take_main.cjs"; cp tools/take_main.cjs "$TOOL"
           OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
           if ! git checkout -q -B take "$AT"; then
-            git rev-parse --short origin/main > "$OUT/main"
+            git rev-parse origin/main > "$OUT/main"
             jq -nc '{code: 1, said: "the branch could not be read"}' > "$OUT/outcome.json"; exit 0
           fi
           set +e
           out=$(node "$TOOL" . "$FONTS" --commit --abort 2>&1); code=$?
           set -e
           echo "$out"
-          git rev-parse --short origin/main > "$OUT/main"   # main as the tool fetched it, which is what was taken in
+          git rev-parse origin/main > "$OUT/main"   # main as the tool fetched it, which is what was taken in (whole: the status names it)
           jq -nc --argjson code "$code" --arg said "$(printf '%s\n' "$out" | tail -1)" '{code: $code, said: $said}' > "$OUT/outcome.json"
           git bundle create "$OUT/taken.bundle" refs/heads/take
       - uses: actions/upload-artifact@v4
@@ -187,7 +200,7 @@ jobs:
             # from the list: trusted. From the pull request's own "take" job (its own folder, made on its own machine): only the
             # commit it made, its exit code and what it said
             number=$(printf '%s' "$pr" | jq -r .number); branch=$(printf '%s' "$pr" | jq -r .branch); at=$(printf '%s' "$pr" | jq -r .at)
-            IN="$RUNNER_TEMP/in/taken-$number"; main=$(head -c 12 "$IN/main" 2>/dev/null | tr -cd '0-9a-f')
+            IN="$RUNNER_TEMP/in/taken-$number"; tried=$(head -c 40 "$IN/main" 2>/dev/null | tr -cd '0-9a-f'); main=$(printf '%s' "$tried" | cut -c1-7)
             code=$(jq -r '.code // 1' "$IN/outcome.json" 2>/dev/null || echo 1); said=$(jq -r '.said // "no outcome was handed on"' "$IN/outcome.json" 2>/dev/null || echo "no outcome was handed on")
             made=""
             if [ -f "$IN/taken.bundle" ] && git fetch -q "$IN/taken.bundle" "+refs/heads/take:refs/take/$number" 2>/dev/null; then made=$(git rev-parse -q --verify "refs/take/$number" || true); fi
@@ -208,7 +221,7 @@ jobs:
             fi
             # main could not be taken in: say so on the branch's commit too, naming main, so that "list" passes it over until main moves
             if [ "$code" != 0 ] || { [ -f "$body" ] && grep -q 'push was refused' "$body"; }; then
-              gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$at" -f state=failure -f context="Take main in" -f description="main $(printf '%s' "$MAIN" | cut -c1-12) could not be taken in" > /dev/null || echo "::warning::#$number: the status could not be written"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$at" -f state=failure -f context="Take main in" -f description="main $(printf '%s' "${tried:-$MAIN}" | cut -c1-12) could not be taken in" > /dev/null || echo "::warning::#$number: the status could not be written"
             fi
             if [ -f "$body" ]; then gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body" || echo "::warning::#$number: the comment could not be posted"; fi
           done < "$RUNNER_TEMP/prs.jsonl"
