@@ -839,7 +839,9 @@
     const joined = (list, most) => { if (list.length <= 2) return list.join(' · '); const more = ` +${list.length - 2}`; return fitStr(`${list[0]} · ${list[1]}`, most - more.length) + more; };
     for (const c of candidates) {
       // crop and variety both, always (his word, Dec 9); a mixed crate names its crops
-      c.text = fitStr(c.crops.length === 1 && c.vars.length ? `${c.crops[0]} · ${joined(c.vars, 20)}` : joined(c.crops, 28), 30);
+      // the crop's name is shortened first, so that the varieties' "+N" always fits inside the 30 (#281 review, 2)
+      if (c.crops.length === 1 && c.vars.length) { const crop = fitStr(c.crops[0], 14); c.text = `${crop} · ${joined(c.vars, 30 - crop.length - 3)}`; }
+      else c.text = joined(c.crops, 30);
     }
     if (!candidates.length) { hide(); return; }
     candidates.sort((a, b) => a.priority - b.priority || a.ay - b.ay);
