@@ -67,6 +67,8 @@ FAULTS = [
   ('a refused bucket read is charged to the message as a try', "const o = await bucket.get(key).catch(stopsRun('read', key));", "const o = await bucket.get(key);"),
   ('a confirmation after a sender-named status note of its number is not flagged', "|| (x.kind === 'order' && !!x.order_number && !!e.awaiting && !!e.fs &&", "|| (false &&"),
   ('a stub is made beside the record its mail is already on', "if (other && !other.stub && (other.sources || []).some(x => x.rfc === rfc)) return", "if (false) return"),
+  ('an unreadable stored value is taken for absent', "catch (_) { const e = new Error('A stored value could not be read (' + String(key).slice(0, 60) + ')'); e.runWide = true; throw e; }", "catch (_) { return fallback; }"),
+  ('a refused stub on the last try does not stop the run', "if (e2 && e2.runWide) {", "if (false) {"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)

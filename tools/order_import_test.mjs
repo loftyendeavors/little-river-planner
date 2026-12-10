@@ -709,3 +709,31 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   check('1cf5e9e 1: a shipping note under its sender first, then the confirmation of its number: flagged together, each naming the other',
     recs.length === 2 && note && order && (note.may_match || []).includes(order.key) && (order.may_match || []).includes(note.key), recs.map(r => [r.key, r.lines.length, r.needs_look]));
 }
+// ── the API reviewer's reading of 8afa568 ──
+{
+  // 8afa568 1: a queue that is there but cannot be read stops the run: the queue and the place read to stay as they were
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  await s.worker.scheduled({}, s.env, null);
+  const history = s.kv.m.get('history:' + OWNER);
+  s.kv.m.set('queue:' + OWNER, '[{"id":"b1","tries":2},');
+  s.w.add('u1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #5160', text: 'order ' + eight('5160') });
+  const out = await s.worker.scheduled({}, s.env, null);
+  check('8afa568 1: an unreadable queue stops the run: the queue key and the place read to are untouched, no record made',
+    !!out[0].error && s.kv.m.get('queue:' + OWNER) === '[{"id":"b1","tries":2},' && s.kv.m.get('history:' + OWNER) === history && !(await records(s)).length, { out: out[0], history, now: s.kv.m.get('history:' + OWNER) });
+}
+{
+  // 8afa568 2: on the last try, a bucket that refuses the stub stops the run; the mail stays queued and is not counted dropped
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('d2', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation #5161', text: 'PROSECLASS order ' + orderOf('Bulb Farm', '5161') });
+  s.w.add('d3', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation #5162', text: 'PROSECLASS order ' + orderOf('Bulb Farm', '5162') });
+  for (let i = 0; i < 4; i++) await s.worker.scheduled({}, s.env, null);
+  const put = s.env.PLAN.put.bind(s.env.PLAN);
+  s.env.PLAN = { ...s.env.PLAN, get: s.env.PLAN.get.bind(s.env.PLAN), put: async (k, ...a) => { if (k === 'incoming/last-run.json') return put(k, ...a); throw new Error('Too many API requests by single Worker invocation'); }, delete: s.env.PLAN.delete.bind(s.env.PLAN) };
+  const out = await s.worker.scheduled({}, s.env, null);
+  s.env.PLAN = { ...s.env.PLAN, put };
+  const q = JSON.parse(s.kv.m.get('queue:' + OWNER));
+  check('8afa568 2: a refused stub on the last try is not counted dropped, stops the run and leaves both mails queued',
+    out[0].dropped === 0 && !!out[0].stopped && q.length === 2 && !(await records(s)).length, { out: out[0], q });
+}

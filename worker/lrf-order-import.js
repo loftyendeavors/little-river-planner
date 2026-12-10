@@ -203,7 +203,9 @@ export function readMessage(msg) {
 }
 
 // ── KV and the bucket ──
-const kvJson = async (kv, key, fallback) => { const v = await kv.get(key); if (v == null) return fallback; try { return JSON.parse(v); } catch (_) { return fallback; } };
+// a value that is there but cannot be read stops the mailbox's run (runWide) before anything is rewritten, so a damaged
+// queue is never replaced by an emptier one and the place read to never moves past mail it no longer names
+const kvJson = async (kv, key, fallback) => { const v = await kv.get(key); if (v == null) return fallback; try { return JSON.parse(v); } catch (_) { const e = new Error('A stored value could not be read (' + String(key).slice(0, 60) + ')'); e.runWide = true; throw e; } };
 const putJson = (bucket, key, value) => bucket.put(key, JSON.stringify(value, null, 1), { httpMetadata: { contentType: 'application/json' } }).catch(stopsRun('write', key));
 // An object that is there but cannot be read stops the run (runWide), so the next write never takes it for absent and
 // replaces it: an index of 30 orders, or a record's lines, would be lost without a word (reading of c58156a, 2)
@@ -549,10 +551,14 @@ export function makeWorker(deps = {}) {
         else {
           // the last try: the message is not dropped unseen, it leaves a line-less record in the index for the grower to open.
           // It is not marked seen, so a later listing that finds it again can still read it.
-          tally.dropped++;
           try {
             await apply(env, mailbox, q.id, { from: '', subject: '', text: '', rfcId: q.rfc || null }, { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, `This mail could not be read after ${LIMITS.tries} tries (${String(e.message || e).slice(0, 80)}). Open the mail.`, true);
-          } catch (_) { left.push(again); }   // not even that could be kept: it stays queued
+            tally.dropped++;
+          } catch (e2) {
+            // not even that could be kept: it stays queued; a run-wide refusal stops the run there, as above
+            if (e2 && e2.runWide) { stopped = String(e2.message || e2).slice(0, 120); left.push(q); log(`order import: ${mailbox}: the run stopped (${stopped})`); continue; }
+            left.push(again);
+          }
         }
         log(`order import: ${mailbox}: a message could not be read (${String(e.message || e).slice(0, 120)})`);
       }
