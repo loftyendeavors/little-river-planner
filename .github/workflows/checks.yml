@@ -24,9 +24,11 @@ permissions:
 # One group for a branch's pull request run and its dispatched run (so that taking main in cancels the run of the commit it
 # replaced, as the push run once did); a push run is kept apart, so that a push run which does almost nothing can never cancel
 # the pull request's run of the same commit.
+# On main nothing is cancelled: every merge's full run finishes, so a later push (even notes only, which skips every part) cannot
+# leave a merge unchecked, as happened to #281 (owner's word, Dec 10 2026; reverted in #293).
 concurrency:
-  group: checks-${{ github.event_name == 'push' && 'push-' || '' }}${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  group: checks-${{ github.event_name == 'push' && 'push-' || '' }}${{ github.head_ref || github.ref_name }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   # Which tier this run is, and so which parts. Reads the open pull requests with a key that can only read them; checks nothing out
   # and runs nothing of any branch.
