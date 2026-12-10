@@ -91,8 +91,8 @@ check('the plan may only read the pull requests, checks nothing out and runs not
   JSON.stringify(cperms('plan')) === '{"pull-requests":"read"}' && !/actions\/checkout/.test(plan) && !(commandsOf(plan).match(RUNS) || []).length, { perms: cperms('plan'), runs: commandsOf(plan).match(RUNS) });
 check('a run that did not run every part does not pass as "All checks": the last job fails unless every part and lint passed, but for a branch with a pull request open',
   /if \[ "\$MODE" = none \]; then[^\n]*exit 0; fi/.test(cjob('all')) && /test "\$\{\{ needs\.part\.result \}\}" = "success" && test "\$\{\{ needs\.lint\.result \}\}" = "success"/.test(cjob('all')));
-check('a branch\'s pull request run and dispatched run share one concurrency group, and a push run has its own, so that a stale full run is cancelled and a push run never cancels the pull request\'s',
-  /^concurrency:\n {2}group: checks-\$\{\{ github\.event_name == 'push' && 'push-' \|\| '' \}\}\$\{\{ github\.head_ref \|\| github\.ref_name \}\}\n {2}cancel-in-progress: true\n/m.test(C.head + '\njobs:'));
+check('a branch\'s pull request run and dispatched run share one concurrency group, a push run has its own, and on main each push has its own group and is never cancelled',
+  /^concurrency:\n {2}group: checks-\$\{\{ github\.event_name == 'push' && 'push-' \|\| '' \}\}\$\{\{ github\.head_ref \|\| github\.ref_name \}\}\$\{\{ github\.ref == 'refs\/heads\/main' && format\('-\{0\}', github\.sha\) \|\| '' \}\}\n {2}cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}\n/m.test(C.head + '\njobs:'));
 check('a pull request is checked at its own commit, not at GitHub\'s merge of it with main', /ref: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/.test(cjob('part')) && /ref: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/.test(cjob('lint')));
 // a commit that changes only notes about the planner skips the parts and lint, and only then: "scope" decides, reads git alone and
 // runs nothing of the branch; the last job passes a skip only when "scope" passed and said so

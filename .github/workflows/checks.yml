@@ -24,9 +24,11 @@ permissions:
 # One group for a branch's pull request run and its dispatched run (so that taking main in cancels the run of the commit it
 # replaced, as the push run once did); a push run is kept apart, so that a push run which does almost nothing can never cancel
 # the pull request's run of the same commit.
+# On main nothing is cancelled: every merge's full run finishes, so a later push (even notes only, which skips every part) cannot
+# leave a merge unchecked, as happened to #281 (owner's word, Dec 10 2026; reverted in #293).
 concurrency:
-  group: checks-${{ github.event_name == 'push' && 'push-' || '' }}${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  group: checks-${{ github.event_name == 'push' && 'push-' || '' }}${{ github.head_ref || github.ref_name }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   # Which tier this run is, and so which parts. Reads the open pull requests with a key that can only read them; checks nothing out
   # and runs nothing of any branch.
@@ -185,10 +187,26 @@ jobs:
           LRF_SHOTS: ${{ runner.temp }}/shots     # the pictures the checks take: a place that can be kept with the run
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only (AGENTS.md section 9)
         run: sh tests/run.sh ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/part.log"   # kept outside the repository: the site serves every file at its root
+      # A built-site part (site1 to site12, smoke2; not site2 or smoke1, which hold the sync checks) that fails is run once more, whole, and the second verdict stands
+      # (owner's word, Dec 10 2026: one timing flake, #286, was turning whole runs red). Only those parts: the app's parts and node,
+      # which hold the saving and sync checks, are never retried, so an intermittent fault there still fails (reviewer on #291).
+      # A retry that passes is said in a warning so flakes stay visible; the first run's pictures are kept, the retry's go under retry/.
       - name: Verdict
+        id: verdict
         env:
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
-        run: python3 -I tests/verdict.py "$RUNNER_TEMP/part.log" ${{ matrix.part }} "$RUNNER_TEMP/ran/ran-${{ matrix.part }}.json"
+          LRF_SHOTS: ${{ runner.temp }}/shots
+          PART: ${{ matrix.part }}
+        run: |
+          if python3 -I tests/verdict.py "$RUNNER_TEMP/part.log" "$PART" "$RUNNER_TEMP/ran/ran-$PART.json"; then exit 0; fi
+          case "$PART" in site2|smoke1) exit 1 ;; site*|smoke*) ;; *) exit 1 ;; esac   # site2 and smoke1 hold sync-site and join-site
+          echo "retried=true" >> "$GITHUB_OUTPUT"
+          echo "::group::$PART failed once: running it again"
+          rm -f "$RUNNER_TEMP/ran/ran-$PART.json"
+          LRF_SHOTS="$LRF_SHOTS/retry" sh tests/run.sh "$PART" 2>&1 | tee "$RUNNER_TEMP/part2.log" || true   # verdict.py alone decides, as on the first run
+          echo "::endgroup::"
+          python3 -I tests/verdict.py "$RUNNER_TEMP/part2.log" "$PART" "$RUNNER_TEMP/ran/ran-$PART.json"
+          echo "::warning::$PART failed on its first run and passed on the second: a flaky check (see #286)"
       - name: Keep what each check of this part ran, for tests/counts.json
         if: always()
         uses: actions/upload-artifact@v4
@@ -205,8 +223,8 @@ jobs:
           path: ${{ runner.temp }}/shots/screens
           if-no-files-found: ignore
           retention-days: 14
-      - name: Keep the pictures of a part that failed
-        if: failure()
+      - name: Keep the pictures of a part that failed, or failed once
+        if: failure() || steps.verdict.outputs.retried == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: shots-${{ matrix.part }}
