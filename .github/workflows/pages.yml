@@ -1,0 +1,138 @@
+# The site, put up only after its checks pass (#266, part 2).
+#
+# Until now GitHub Pages served main the moment it changed (the "Deploy from a branch" source), whatever its checks said: a
+# commit whose run failed on main was already in every grower's browser by then. Each time a "Checks" run of a push to main ends,
+# this job puts up the newest commit of main whose run passed, unless a newer one's run is still going (its end decides) or
+# what is live is already that commit or newer.
+#
+# It does nothing until the owner sets Settings › Pages › Source to "GitHub Actions": while Pages still deploys from the branch,
+# the first step says so and stops (green), and the branch keeps being served as before. Once switched, a commit whose run failed
+# or was cancelled is never put up, and the site stays at, or moves to, the newest build that passed.
+#
+# What is served is the repository's tree at that commit, as the branch source served it (.nojekyll: no Jekyll, every file as it
+# is), less .git and .github, which actions/upload-pages-artifact leaves out, and with one file more: deployed-commit.txt, the
+# commit put up, which the next run reads to know what is live.
+name: Pages
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:   # by hand: the same choice, made now
+permissions: {}
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    name: Put the site up
+    # a run of Checks on main, pushed or started by hand (a pull request's run is never main's, and puts nothing up)
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: read
+      deployments: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Which commit, and whether this job is the one that puts the site up
+        id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS: ${{ github.event.workflow_run.workflow_id || 'checks.yml' }}   # the run that started this job, else by its file
+        run: |
+          set -eu
+          R=$GITHUB_REPOSITORY
+          stand() { echo "$1"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          # stand aside only on an answer: Pages not enabled (404), or set to deploy from the branch. Any other failure is red
+          if ! pages=$(gh api "repos/$R/pages" 2>&1); then
+            case "$pages" in *"HTTP 404"*) stand "Pages is not enabled for this repository: nothing is put up." ;; esac
+            echo "$pages"; exit 1
+          fi
+          source=$(printf '%s' "$pages" | jq -r .build_type); site=$(printf '%s' "$pages" | jq -r .html_url)
+          [ "$source" = workflow ] || stand "Pages is set to \"$source\", not GitHub Actions: this job stands aside, and Pages serves the branch as before."
+          # Main's recent commits, newest first, each with the outcome of its push run of Checks. The commit to put up is the newest
+          # whose run passed. A newer commit whose run is still going will decide when it ends (its end starts this job again). One
+          # whose run failed or was cancelled is passed over, so a build that passed is put up even when a later one fails.
+          # every run of Checks on main, pushed or started by hand, newest first (awk below takes a commit's newest run)
+          runs=$(gh api "repos/$R/actions/workflows/$CHECKS/runs?branch=main&per_page=50" --jq '.workflow_runs[] | "\(.head_sha) \(.status) \(.conclusion // "")"')
+          # each call is assigned on its own line, so that set -e stops the job (red) when one fails, and its value is tested
+          commits=$(gh api "repos/$R/commits?sha=main&per_page=20" --jq '.[].sha')
+          [ -n "$commits" ] || { echo "Main's commits could not be read: stopping."; exit 1; }
+          pick=""
+          for sha in $commits; do
+            run=$(printf '%s\n' "$runs" | awk -v s="$sha" '$1 == s { print $2 " " $3; exit }')
+            case "$run" in
+              "completed success") pick=$sha; break ;;
+              completed*) echo "passed over $sha: its run ended ${run#completed }" ;;
+              # Checks runs on every push (no path filter), so a commit with no run is one whose run is not listed yet (pushed as
+              # the last one ended) or was skipped ([skip ci]). It was never gated, so it is not passed over: that would serve an
+              # older tree with nothing failed. Its run's end starts this job again; for a skipped one, start Checks on main by hand.
+              "") stand "$sha has no run of Checks yet: when one ends this job runs again (if it was skipped, start Checks on main by hand)." ;;
+              *) stand "$sha has a run of Checks still going ($run): its end decides what is put up." ;;
+            esac
+          done
+          [ -n "$pick" ] || stand "None of main's last 20 commits has a passed run of Checks: nothing is put up."
+          # What is live: the commit the site itself says it was put up from (deployed-commit.txt, which this job writes beside it:
+          # a deployment is recorded under main's head, not under the commit put up). Before the first such put-up, the newest
+          # deployment that succeeded, as the branch source recorded it. Never an older build over a newer one, unless the one live
+          # is a commit whose run failed: the newest that passed replaces it. What cannot be read stops the job, red.
+          # The file is read up to three times. Only a 404 (no put-up by this job yet: each one writes the file) falls back to the
+          # deployments, which until then are the branch source's and name the commit it served. Any other failure is red: after
+          # a put-up by this job, a deployment's sha is main's head at the time, not what is served.
+          live=""; code=""
+          for try in 1 2 3; do
+            code=$(curl -sS -o /tmp/live.txt -w '%{http_code}' "${site%/}/deployed-commit.txt?at=$(date +%s)" || true)
+            [ "$code" = 200 ] && live=$(tr -dc '0-9a-f' < /tmp/live.txt | head -c 40)
+            [ "$code" = 200 ] || [ "$code" = 404 ] && break
+            sleep 10
+          done
+          if [ "$code" = 200 ] && [ "${#live}" != 40 ]; then echo "deployed-commit.txt does not hold a commit id: stopping."; exit 1; fi
+          if [ "$code" != 200 ] && [ "$code" != 404 ]; then echo "deployed-commit.txt could not be read (HTTP ${code:-none}, three tries): stopping."; exit 1; fi
+          if [ "$code" = 404 ]; then
+            deps=$(gh api "repos/$R/deployments?environment=github-pages&per_page=10" --jq '.[] | "\(.id) \(.sha)"')
+            while read -r id dsha; do
+              [ -n "$id" ] || continue
+              st=$(gh api "repos/$R/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
+              if [ "$st" = success ]; then live=$dsha; break; fi
+            done <<EOF
+          $deps
+          EOF
+          fi
+          # with nothing read as live, the ahead check could not be made: stop rather than put up a build unchecked
+          [ -n "$live" ] || { echo "What is live could not be read (no deployed-commit.txt and no successful deployment): stopping."; exit 1; }
+          echo "live: $live"
+          [ "$live" != "$pick" ] || stand "$pick is already live."
+          was=$(printf '%s\n' "$runs" | awk -v s="$live" '$1 == s { print $2 " " $3; exit }')
+          case "$was" in
+            "completed failure"|"completed cancelled"|"completed timed_out") echo "What is live ($live) is a commit whose run ended ${was#completed }: $pick, the newest that passed, replaces it." ;;
+            *) rel=$(gh api "repos/$R/compare/$live...$pick" --jq .status)
+               [ -n "$rel" ] || { echo "The compare of $live and $pick gave no answer: stopping."; exit 1; }
+               [ "$rel" = ahead ] || stand "$pick is not ahead of what is live ($live: $rel): nothing is put up." ;;
+          esac
+          echo "sha=$pick" >> "$GITHUB_OUTPUT"; echo "go=true" >> "$GITHUB_OUTPUT"
+          echo "Putting up $pick."
+      - uses: actions/checkout@v4
+        if: steps.which.outputs.go == 'true'
+        with:
+          ref: ${{ steps.which.outputs.sha }}
+          persist-credentials: false
+      - name: Say on the site which commit it was put up from
+        if: steps.which.outputs.go == 'true'
+        env:
+          SHA: ${{ steps.which.outputs.sha }}
+        run: printf '%s\n' "$SHA" > deployed-commit.txt
+      - uses: actions/configure-pages@v5
+        if: steps.which.outputs.go == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.which.outputs.go == 'true'
+        with:
+          path: .
+      - uses: actions/deploy-pages@v4
+        if: steps.which.outputs.go == 'true'
+        id: deployment
