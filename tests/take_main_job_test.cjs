@@ -40,7 +40,18 @@ const commandsOf = t => t.split('\n').filter(l => !/^\s*#/.test(l)).map(l => l.r
 const RUNS = /\bnode\b|python3?\b|\bsh tests|\bbash tests|tools\/|tests\/\w+\.(cjs|py|sh)|npm |npx /g;
 
 check('the three jobs are there, and nothing is given to the workflow as a whole', !!jobs.list && !!jobs.take && !!jobs.send && Object.keys(jobs).length === 3 && /^permissions:\s*\{\}\s*$/m.test(head), { jobs: Object.keys(jobs) });
-check('"list" may only read the pull requests, and checks nothing out', JSON.stringify(perms('list')) === '{"pull-requests":"read"}' && !/actions\/checkout/.test(job('list')), perms('list'));
+check('"list" may only read (pull requests, the repository to compare, checks, statuses, runs), and checks nothing out',
+  JSON.stringify(perms('list')) === '{"pull-requests":"read","contents":"read","checks":"read","statuses":"read","actions":"read"}' && !/actions\/checkout/.test(job('list')) && !/: write/.test(job('list')), perms('list'));
+// one at a time (owner's word, Dec 9): unless a branch is named, only the next in line takes main in, and none while one is in line
+check('unless a branch is named by hand, main goes to one pull request at a time: the oldest green one behind main, and none while one is up to date and not red or stalled (its behaviour: take_main_select_test.cjs)',
+  /if \[ -z "\$ONLY" \]; then/.test(job('list')) && /sort_by\(\.number\)/.test(job('list')) && /if \[ "\$behind" = 0 \]; then\n\s+case "\$v" in/.test(job('list'))
+    && /if \[ "\$pick" = '\[\]' \] && ! running "\$at"; then/.test(job('list')) && /if \[ -e "\$err" \]; then [^\n]*pick='\[\]'/.test(job('list')) && /if \[ -n "\$inline" \]; then [^\n]*pick='\[\]'; fi/.test(job('list')));
+check('a run of the checks that ended starts it, so a pull request that has just gone green is seen', /\n {2}workflow_run:\n {4}workflows: \[Checks\]\n {4}types: \[completed\]\n/.test(head));
+check('the line also runs every half hour, so a line released by time moves on by itself', /\n {2}schedule:\n {4}- cron: '[^']+'\n/.test(head));
+check('when main could not be taken into a branch, "send" starts the line again at once (not for a branch named by hand), only once the status naming main is written',
+  /then refused_any=1\n/.test(job('send')) && /if \[ -n "\$refused" \] && \[ \$\{#named\} = 12 \]; then/.test(job('send')) && (job('send').match(/\n\s+refused=1\n/g) || []).length === 4 && /elif \[ "\$code" = 0 \] && \[ -z "\$made" \]; then\n[^\n]*\n\s+refused=1\n/.test(job('send')) && !/grep -q 'push was refused'/.test(job('send')) && /if \[ -z "\$ONLY" \] && \[ -n "\$refused_any" \]; then gh workflow run take-main\.yml --repo "\$GITHUB_REPOSITORY"/.test(job('send')));
+check('a request by hand for a named branch waits in a group of its own, so the line never replaces it',
+  /^ {2}group: take-main\$\{\{ github\.event\.inputs\.branch && format\('-\{0\}', github\.event\.inputs\.branch\) \|\| '' \}\}\s*$/m.test(head));
 check('"take" may only read the repository, has no key in it, and its checkout leaves none behind',
   JSON.stringify(perms('take')) === '{"contents":"read"}' && !KEY.test(job('take')) && /persist-credentials:\s*false/.test(job('take')), { perms: perms('take'), key: (job('take').match(KEY) || [])[0] || null });
 check('"take" is one job a pull request, from the list, each handing on an artifact named for its own pull request',
