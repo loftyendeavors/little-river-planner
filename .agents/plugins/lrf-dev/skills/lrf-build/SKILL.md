@@ -17,26 +17,9 @@ Follow `tests/README.md` ("Making a build") and `AGENTS.md` §1–§3.
    ```
    Work on a clean feature branch off up-to-date `origin/main` (never `main`).
 
-2. **Add a build record only when browser-served files change** (`js/`, `css/app.css`, `index.html`, `manifest.webmanifest`, `fonts/`, `icons/`):
-   - Create ONE new file `tests/builds/<short-name>.json` (never edit earlier files in `tests/builds/`):
-     ```json
-     {
-       "words": [],
-       "code": ["example.js"],
-       "added": [],
-       "removed": [],
-       "page": [],
-       "screens": [],
-       "changes": {
-         "did": "One grower-readable line on what changed on the page",
-         "steps": ["One to three steps to verify in the app"]
-       }
-     }
-     ```
-   - Omit `tests/builds/*.json` completely for docs-only, test-only, or `.agents/`-only changes.
-   - Never hand-edit `js/built.js`, `sw.js`, `CHANGELOG.md`, or `tests/counts.json`.
+2. **No per-build file and no line counts.** Do not add `tests/builds/*.json` or touch `tests/counts.json` (both are gone). **The pull request title is the grower's line in "What changed"**: one plain line on what is different on the page ("nothing looks different" for work with no screen), nothing of any grower's plan. Never hand-edit `CHANGELOG.md`, and never commit `js/built.js` or `sw.js`: they are written by the build and are `.gitignore`d.
 
-3. **Run setup and generate site artifacts** (whenever served files changed):
+3. **Run setup and write the site** (whenever served files changed; this writes `js/built.js` and `sw.js` locally, uncommitted):
    ```bash
    export LRF_WORK=/tmp/lrf-work
    sh tests/setup.sh
@@ -52,13 +35,11 @@ Follow `tests/README.md` ("Making a build") and `AGENTS.md` §1–§3.
      ```bash
      npx eslint -c tools/eslint.config.mjs js worker
      ```
-   - If a check intentionally added or removed assertion lines, update `tests/counts.json` using `tests/counts.py` (never by hand):
-     ```bash
-     python3 -I tests/verdict.py /tmp/lrf-node.log node /tmp/ran/ran-node.json
-     python3 -I tests/counts.py /tmp/ran write
-     ```
+   - A part fails only when a check fails a line, stops, prints no result or runs nothing; there is no line count to keep.
    - Clean up temporary logs outside the repository (`/tmp/lrf-node.log`) when done.
 
 5. **Privacy check before pushing**:
    - Inspect `git diff` to verify zero real farm backups, photos, passphrases, or real garden/variety names appear.
-   - Open the PR as a draft while iterating, mark it ready when pushed, and wait for **All checks** + the tier's review gate before squash merging.
+   - Open the PR as a draft while iterating and mark it ready only when the build is done; every push to a ready PR runs the checks again.
+   - Take `main` in with plain `git fetch origin && git merge origin/main`. `main` does not require the branch to be up to date, only a green **All checks** on the PR head, and it takes pull requests one at a time.
+   - The API reviewer is asked for by commenting `@claude review` after the last push. It reads once for T1/T2 and at most twice for T3 per model, then says "Round cap reached". Squash-merge when the tier's gates are met and **All checks** is green.

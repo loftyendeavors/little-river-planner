@@ -40,5 +40,6 @@ A change to **any** of these paths is **T3 Critical** and must never be batched 
    - Post counts and figures only on the PR: dates moved, seed drawn, yield, projected revenue, beds booked twice (or `"Nothing changed"`). **Zero** garden or variety names, emails, or URLs.
 
 5. **Exact-head review**:
-   - After your final push, comment `@claude review` on the PR so the Claude reviewer reads and names the exact head SHA.
+   - After your final push, comment `@claude review` (Opus is chosen when a T3 file changes) on the PR so the reviewer names the exact head SHA. It reads at most twice for T3 per model, then says "Round cap reached"; a fresh Claude agent that did not build the change may read instead.
    - Mend or answer every finding on its thread before squash merging. Green CI checks alone do not satisfy T3.
+   - The pull request title is the grower's line in "What changed"; no `tests/builds/` file or line count is owed.

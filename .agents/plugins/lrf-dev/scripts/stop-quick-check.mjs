@@ -123,7 +123,7 @@ const hooksWatch = changed.some(
     f === 'index.html' ||
     f.startsWith('js/') ||
     f.startsWith('tools/') ||
-    (f.startsWith('tests/') && !/^tests\/builds\/[^/]+\.json$/.test(f))
+    f.startsWith('tests/')
 );
 
 if (hooksWatch) {

@@ -37,7 +37,7 @@ function findRepoRoot(startDir) {
   while (dir) {
     if (
       fs.existsSync(path.join(dir, 'tools', 'shared.cjs')) &&
-      fs.existsSync(path.join(dir, 'tests', 'what_changed.cjs'))
+      fs.existsSync(path.join(dir, 'tests', 'verdict.py'))
     ) {
       return dir;
     }
@@ -81,18 +81,6 @@ function tryGit(root, gitArgs) {
   }
 }
 
-function existsOnOriginMain(root, rel) {
-  try {
-    execFileSync('git', ['-C', root, 'cat-file', '-e', `origin/main:${rel}`], {
-      stdio: ['ignore', 'ignore', 'ignore'],
-      timeout: 5000,
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 if (
   toolName === 'write_to_file' ||
   toolName === 'replace_file_content' ||
@@ -121,7 +109,7 @@ if (
 
   if (rel === 'js/built.js' || rel === 'sw.js') {
     deny(
-      `Do not edit ${rel} by hand. Run \`node tools/shared.cjs . "$LRF_WORK/scratch/node_modules/@fontsource-variable"\` so it is generated deterministically (tests/README.md).`
+      `Do not edit ${rel}. It is written by \`node tools/shared.cjs . "$LRF_WORK/scratch/node_modules/@fontsource-variable"\` and is never committed (tests/README.md, "Two builds side by side").`
     );
   }
 
@@ -131,15 +119,9 @@ if (
     );
   }
 
-  if (rel === 'tests/counts.json') {
+  if (rel === 'tests/counts.json' || rel.startsWith('tests/builds/')) {
     deny(
-      'Do not edit tests/counts.json by hand. Update it with `python3 -I tests/counts.py` from real check output or a CI run (tests/README.md).'
-    );
-  }
-
-  if (/^tests\/builds\/[^/]+\.json$/.test(rel) && existsOnOriginMain(repoRoot, rel)) {
-    deny(
-      `Earlier build record ${rel} already exists on origin/main and must not be modified. Add a single new tests/builds/<name>.json for this build instead (tests/what_changed.cjs).`
+      `${rel} is gone: builds no longer keep a per-build file or a line count. The pull request title is the grower's line in "What changed" (tests/README.md).`
     );
   }
 
@@ -150,6 +132,199 @@ if (
   }
 
   allow();
+}
+
+// ---- run_command: read the command the way a shell would, then judge each git call ----
+
+// Split a command line into simple commands made of unquoted words (quotes removed), so that
+// text inside a quoted argument (a PR body, a commit message) is never taken for a command.
+function splitCommands(cmd) {
+  const commands = [];
+  let words = [];
+  let cur = '';
+  let has = false;
+  let quote = '';
+  const endWord = () => {
+    if (has) words.push(cur);
+    cur = '';
+    has = false;
+  };
+  const endCommand = () => {
+    endWord();
+    if (words.length) commands.push(words);
+    words = [];
+  };
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i];
+    if (quote) {
+      if (c === quote) quote = '';
+      else if (c === '\\' && quote === '"' && i + 1 < cmd.length) cur += cmd[++i];
+      else cur += c;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      has = true;
+    } else if (c === '\\' && i + 1 < cmd.length) {
+      cur += cmd[++i];
+      has = true;
+    } else if (c === ';' || c === '&' || c === '|' || c === '\n' || c === '(' || c === ')') {
+      endCommand();
+    } else if (/\s/.test(c)) {
+      endWord();
+    } else {
+      cur += c;
+      has = true;
+    }
+  }
+  endCommand();
+  return commands;
+}
+
+// Every simple command in the line, including those inside `sh -c "..."` / `bash -c '...'`.
+function allCommands(cmd, depth = 0) {
+  const out = [];
+  for (const words of splitCommands(cmd)) {
+    out.push(words);
+    const shell = words.findIndex(w => /^(?:.*\/)?(?:ba|z|da)?sh$/.test(w));
+    const c = shell >= 0 ? words.findIndex((w, i) => i > shell && /^-[a-z]*c$/.test(w)) : -1;
+    if (c >= 0 && words[c + 1] && depth < 3) out.push(...allCommands(words[c + 1], depth + 1));
+  }
+  return out;
+}
+
+// { sub, args, dir } for a command that runs git, else null. Skips `git -C dir` / `-c k=v` options.
+function asGit(words, baseDir) {
+  let i = 0;
+  while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
+  if (words[i] === 'env') i++;
+  while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
+  if (!words[i] || !/^(?:.*\/)?git$/.test(words[i])) return null;
+  i++;
+  let dir = baseDir;
+  while (i < words.length && words[i].startsWith('-')) {
+    if (words[i] === '-C' && words[i + 1]) {
+      dir = path.resolve(dir, words[i + 1]);
+      i += 2;
+    } else if ((words[i] === '-c' || words[i] === '--git-dir' || words[i] === '--work-tree' || words[i] === '--namespace') && words[i + 1]) {
+      i += 2;
+    } else {
+      i++;
+    }
+  }
+  if (!words[i]) return null;
+  return { sub: words[i], args: words.slice(i + 1), dir };
+}
+
+const PUSH_OPTIONS_WITH_VALUE = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec', '--force-with-lease-value']);
+
+// Which branches on the remote does this push write to? Returns { targets, reason } where targets
+// are branch names (refs/heads/ and a leading + removed, HEAD resolved to the current branch).
+function pushTargets(args, currentBranch) {
+  const flags = [];
+  const positional = [];
+  let afterDashDash = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (!afterDashDash && a === '--') {
+      afterDashDash = true;
+    } else if (!afterDashDash && a.startsWith('-')) {
+      flags.push(a);
+      if (PUSH_OPTIONS_WITH_VALUE.has(a)) i++;
+    } else {
+      positional.push(a);
+    }
+  }
+  const resolve = name => {
+    let n = name.replace(/^\+/, '').replace(/^refs\/heads\//, '');
+    if (n === 'HEAD') n = currentBranch || 'HEAD';
+    return n;
+  };
+  const sweeping = flags.some(f => f === '--all' || f === '--mirror' || f === '--branches');
+  const refspecs = positional.slice(1);
+  const targets = [];
+  for (const r of refspecs) {
+    const colon = r.indexOf(':');
+    // "src:dst" writes dst; ":dst" deletes dst; "src" writes a branch of that name.
+    targets.push(resolve(colon >= 0 ? r.slice(colon + 1) : r));
+  }
+  return { targets, sweeping, hasRefspec: refspecs.length > 0 };
+}
+
+function globToRegExp(g) {
+  const esc = g.replace(/[.+^${}()|\\]/g, '\\$&');
+  return new RegExp(`^${esc.replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*').replace(/\?/g, '[^/]')}$`);
+}
+
+function lines(out) {
+  return String(out || '').split('\n').map(s => s.trim()).filter(Boolean);
+}
+
+// Files a `git add ...` in this command line would stage, as repo-relative paths.
+function addedFiles(root, gitCall, cwd) {
+  const args = gitCall.args;
+  const everything = args.some(a => a === '-A' || a === '--all' || a === '.' || a === ':/' || a === '-u' || a === '--update');
+  const paths = [];
+  let afterDashDash = false;
+  for (const a of args) {
+    if (!afterDashDash && a === '--') afterDashDash = true;
+    else if (!afterDashDash && a.startsWith('-')) continue;
+    else paths.push(a);
+  }
+  const tracked = lines(tryGit(root, ['diff', '--name-only']));
+  const untracked = lines(tryGit(root, ['ls-files', '--others', '--exclude-standard']));
+  const forced = args.includes('-f') || args.includes('--force');
+  // Ignored files (built.js, sw.js) are only added with -f; list them too when forced.
+  const ignored = forced ? lines(tryGit(root, ['ls-files', '--others', '--ignored', '--exclude-standard'])) : [];
+  const pool = [...new Set([...tracked, ...untracked, ...ignored])];
+  const hits = new Set();
+  if (everything) {
+    const updateOnly = args.includes('-u') || args.includes('--update');
+    for (const f of updateOnly ? tracked : pool) hits.add(f);
+  }
+  for (const p of paths) {
+    if (p === '.' || p === ':/') continue;
+    const abs = path.resolve(gitCall.dir || cwd, p.replace(/^:\(?[^)]*\)?/, ''));
+    const rel = toPosix(path.relative(root, abs));
+    if (!rel || rel.startsWith('..')) continue;
+    const re = globToRegExp(rel);
+    for (const f of pool) if (f === rel || f.startsWith(`${rel}/`) || re.test(f)) hits.add(f);
+    // A named path is a hit even when git sees nothing to add yet (the file may be created first).
+    if (!/[*?[]/.test(rel)) hits.add(rel);
+  }
+  return [...hits];
+}
+
+const COMMIT_OPTIONS_WITH_VALUE = new Set(['-m', '-F', '-C', '-c', '-t', '--message', '--file', '--author', '--date', '--template', '--reuse-message', '--reedit-message', '--cleanup', '--trailer', '-S', '--gpg-sign']);
+
+function commitInfo(args) {
+  let all = false;
+  const paths = [];
+  let afterDashDash = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (!afterDashDash && a === '--') afterDashDash = true;
+    else if (!afterDashDash && a.startsWith('--')) {
+      if (a === '--all') all = true;
+      if (COMMIT_OPTIONS_WITH_VALUE.has(a) && !a.includes('=')) i++;
+    } else if (!afterDashDash && a.startsWith('-')) {
+      // A cluster such as -am: letters up to the first one that takes a value (m, F, C, c, t, S).
+      let takesValue = false;
+      for (const ch of a.slice(1)) {
+        if (ch === 'a') all = true;
+        if ('mFCctS'.includes(ch)) {
+          takesValue = a.endsWith(ch);
+          break;
+        }
+      }
+      if (takesValue) i++;
+    } else {
+      paths.push(a);
+    }
+  }
+  return { all, paths };
+}
+
+function isNeverCommitted(rel) {
+  return rel === 'js/built.js' || rel === 'sw.js' || rel === 'tests/counts.json' || rel.startsWith('tests/builds/');
 }
 
 if (toolName === 'run_command') {
@@ -166,65 +341,62 @@ if (toolName === 'run_command') {
   const gitRoot = findRepoRoot(cmdCwd);
   if (!gitRoot) allow();
 
-  // Block direct pushes to main
-  if (/\bgit\b[^;&|\n]*\bpush\b/.test(cmd)) {
-    if (/\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(?:\s|:)(?:refs\/heads\/)?main(?:\s|$|[;&|])/.test(cmd)) {
-      deny(
-        'Direct pushes to main are blocked. Push to a feature branch and open a pull request instead (AGENTS.md §4).'
-      );
-    }
+  const calls = allCommands(cmd)
+    .map(words => asGit(words, cmdCwd))
+    .filter(Boolean);
+  const headBranch = tryGit(gitRoot, ['rev-parse', '--abbrev-ref', 'HEAD']);
 
-    const headBranch = tryGit(gitRoot, ['rev-parse', '--abbrev-ref', 'HEAD']);
-    if (headBranch === 'main') {
-      const pushSeg = cmd.match(/\bgit\b[^;&|\n]*\bpush\b([^;&|\n]*)/)?.[1] || '';
-      const tokens = pushSeg.trim().split(/\s+/).filter(Boolean);
-      const positional = [];
-      for (let i = 0; i < tokens.length; i++) {
-        const t = tokens[i];
-        if (t === '-o' || t === '--push-option' || t === '--repo' || t === '--receive-pack' || t === '--exec') {
-          i++;
-          continue;
+  // The files this command line would commit: what is staged, what `git add` here stages, `commit -a`, `commit <paths>`.
+  let candidates = null;
+  const candidateFiles = () => {
+    if (candidates) return candidates;
+    const set = new Set(lines(tryGit(gitRoot, ['diff', '--cached', '--name-only'])));
+    for (const g of calls) {
+      if (g.sub === 'add') for (const f of addedFiles(gitRoot, g, cmdCwd)) set.add(f);
+      if (g.sub === 'commit') {
+        const { all, paths } = commitInfo(g.args);
+        if (all) for (const f of lines(tryGit(gitRoot, ['diff', '--name-only']))) set.add(f);
+        for (const p of paths) {
+          const rel = toPosix(path.relative(gitRoot, path.resolve(g.dir || cmdCwd, p)));
+          if (rel && !rel.startsWith('..')) set.add(rel);
         }
-        if (t.startsWith('-')) continue;
-        positional.push(t);
       }
-      const hasTagsOrDelete = tokens.some(t => t === '--tags' || t === '--delete' || t === '-d');
-      const refspecs = positional.slice(1);
-      const hasExplicitNonMainRefspec = refspecs.some(
-        r => !/^(?:refs\/heads\/)?main$|:refs\/heads\/main$|:main$/i.test(r)
-      );
-      if (!hasTagsOrDelete && !hasExplicitNonMainRefspec) {
+    }
+    candidates = [...set];
+    return candidates;
+  };
+
+  for (const g of calls) {
+    if (g.sub === 'push') {
+      const { targets, sweeping, hasRefspec } = pushTargets(g.args, headBranch);
+      if (targets.includes('main') || sweeping) {
         deny(
-          'Current branch is main; refusing implicit `git push` to main. Create/switch to a feature branch first (AGENTS.md §4).'
+          'Direct pushes to main are blocked (a named main, HEAD while on main, +main, --all and --mirror too). Push to a feature branch and open a pull request instead (AGENTS.md §4).'
+        );
+      }
+      if (!hasRefspec && headBranch === 'main') {
+        deny(
+          'Current branch is main; refusing a `git push` with no branch named, which would push main. Create/switch to a feature branch first (AGENTS.md §4).'
         );
       }
     }
-  }
-
-  // Block committing private farm artifacts or CHANGELOG.md off main
-  if (/\bgit\b[^;&|\n]*\bcommit\b/.test(cmd)) {
-    const stagedRaw = tryGit(gitRoot, ['diff', '--cached', '--name-only']) || '';
-    const staged = stagedRaw.split('\n').map(s => s.trim()).filter(Boolean);
-    const includesAll = /\bgit\b[^;&|\n]*\bcommit\b[^;&|\n]*\s(?:-[a-zA-Z]*a[a-zA-Z]*|--all)(?:\s|$|[;&|])/.test(cmd);
-    let candidateFiles = staged;
-    if (includesAll) {
-      const unstagedRaw = tryGit(gitRoot, ['diff', '--name-only']) || '';
-      const unstaged = unstagedRaw.split('\n').map(s => s.trim()).filter(Boolean);
-      candidateFiles = [...new Set([...staged, ...unstaged])];
-    }
-
-    const privateHits = candidateFiles.filter(isPrivateFarmPath);
-    if (privateHits.length) {
-      deny(
-        `Refusing commit containing potential private farm file(s): ${privateHits.join(', ')} (AGENTS.md §6).`
-      );
-    }
-
-    const headBranch = tryGit(gitRoot, ['rev-parse', '--abbrev-ref', 'HEAD']);
-    if (headBranch && headBranch !== 'main' && candidateFiles.includes('CHANGELOG.md')) {
-      deny(
-        'Refusing commit modifying CHANGELOG.md on a feature branch; CHANGELOG.md is updated on main via `node tools/changelog.cjs` (AGENTS.md §3).'
-      );
+    if (g.sub === 'commit') {
+      const files = candidateFiles();
+      const privateHits = files.filter(isPrivateFarmPath);
+      if (privateHits.length) {
+        deny(`Refusing commit containing potential private farm file(s): ${privateHits.join(', ')} (AGENTS.md §6).`);
+      }
+      const generated = files.filter(isNeverCommitted);
+      if (generated.length) {
+        deny(
+          `Refusing commit containing ${generated.join(', ')}: js/built.js and sw.js are written by the build and never committed; tests/counts.json and tests/builds/ are gone (tests/README.md).`
+        );
+      }
+      if (headBranch && headBranch !== 'main' && files.includes('CHANGELOG.md')) {
+        deny(
+          'Refusing commit modifying CHANGELOG.md on a feature branch; CHANGELOG.md is updated on main via `node tools/changelog.cjs` (AGENTS.md §3).'
+        );
+      }
     }
   }
 
