@@ -185,21 +185,23 @@ jobs:
           LRF_SHOTS: ${{ runner.temp }}/shots     # the pictures the checks take: a place that can be kept with the run
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only (AGENTS.md section 9)
         run: sh tests/run.sh ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/part.log"   # kept outside the repository: the site serves every file at its root
-      # A built-site part (site1 to site12, smoke1, smoke2) that fails is run once more, whole, and the second verdict stands
+      # A built-site part (site1 to site12, smoke2; not site2 or smoke1, which hold the sync checks) that fails is run once more, whole, and the second verdict stands
       # (owner's word, Dec 10 2026: one timing flake, #286, was turning whole runs red). Only those parts: the app's parts and node,
       # which hold the saving and sync checks, are never retried, so an intermittent fault there still fails (reviewer on #291).
-      # A retry that passes is said in a warning so flakes stay visible.
+      # A retry that passes is said in a warning so flakes stay visible; the first run's pictures are kept, the retry's go under retry/.
       - name: Verdict
+        id: verdict
         env:
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
           LRF_SHOTS: ${{ runner.temp }}/shots
           PART: ${{ matrix.part }}
         run: |
           if python3 -I tests/verdict.py "$RUNNER_TEMP/part.log" "$PART" "$RUNNER_TEMP/ran/ran-$PART.json"; then exit 0; fi
-          case "$PART" in site*|smoke*) ;; *) exit 1 ;; esac
+          case "$PART" in site2|smoke1) exit 1 ;; site*|smoke*) ;; *) exit 1 ;; esac   # site2 and smoke1 hold sync-site and join-site
+          echo "retried=true" >> "$GITHUB_OUTPUT"
           echo "::group::$PART failed once: running it again"
-          rm -rf "$RUNNER_TEMP/ran/ran-$PART.json" "$LRF_SHOTS"
-          sh tests/run.sh "$PART" 2>&1 | tee "$RUNNER_TEMP/part2.log" || true   # verdict.py alone decides, as on the first run
+          rm -f "$RUNNER_TEMP/ran/ran-$PART.json"
+          LRF_SHOTS="$LRF_SHOTS/retry" sh tests/run.sh "$PART" 2>&1 | tee "$RUNNER_TEMP/part2.log" || true   # verdict.py alone decides, as on the first run
           echo "::endgroup::"
           python3 -I tests/verdict.py "$RUNNER_TEMP/part2.log" "$PART" "$RUNNER_TEMP/ran/ran-$PART.json"
           echo "::warning::$PART failed on its first run and passed on the second: a flaky check (see #286)"
@@ -219,8 +221,8 @@ jobs:
           path: ${{ runner.temp }}/shots/screens
           if-no-files-found: ignore
           retention-days: 14
-      - name: Keep the pictures of a part that failed
-        if: failure()
+      - name: Keep the pictures of a part that failed, or failed once
+        if: failure() || steps.verdict.outputs.retried == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: shots-${{ matrix.part }}
