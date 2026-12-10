@@ -363,7 +363,7 @@
       });
       for (const part of item.parts) {
         const base = geo.shape === 'circle' ? -geo.rot : upright(geo.rot, part.along ? -90 : 0);
-        part.el = s('text.bed-label' + (part.dark ? '.light' : ''), { transform: `translate(${part.cx} ${part.cy}) rotate(${base})`, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+        part.el = s('text.bed-label' + (part.dark ? '.light' : ''), { transform: `translate(${part.cx} ${part.cy}) rotate(${base})`, 'text-anchor': 'middle', 'dominant-baseline': 'central', dataset: { hook: 'bed-label' } });
         fills.append(part.el);
       }
       item.planted = runs.length > 0;
@@ -420,10 +420,10 @@
           }
           fills.append(group); used += mine.length;
           const run = longestRun(mine, c);
-          if (mine.length >= c.count) item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
+          if (mine.length >= c.count) item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, seats: mine, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
           else if (run) {
             // its name goes on the longest contiguous run of its containers (horizontal row or vertical column)
-            item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, ...runPart(geo, c, run) });
+            item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, seats: mine, ...runPart(geo, c, run) });
           }
           continue;
         }
@@ -437,10 +437,25 @@
         if (rows) { let d = ''; for (let i = 0; i < rows; i++) { const x = b.x + (i + 0.5) / rows * b.w; d += `M${x} ${b.y}V${b.y + b.h}`; } fills.append(s('path.bed-rows', { d, stroke: shade(fill, ROWS) })); }
         item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, w: b.w, l: b.h, cx: b.x + b.w / 2, cy: b.y + b.h / 2, along: b.h >= b.w, f });
       }
+      // Containers: one name a crop, not one a planting (owner's word, Dec 9). Its successions and varieties share the crop's largest
+      // run; the line under it is the variety when there is one, else how many containers the crop stands in.
+      if (geo.cells && item.parts.length > 1) {
+        const byCrop = new Map();
+        for (const part of item.parts) {
+          const had = byCrop.get(part.crop);
+          // the containers a crop stands in, each once: successions in the same crates are not counted twice (review of #282)
+          if (!had) { byCrop.set(part.crop, { keep: part, seats: new Set(part.seats || []), vars: new Set(part.variety ? [part.variety] : []) }); continue; }
+          for (const i of part.seats || []) had.seats.add(i);
+          if (part.variety) had.vars.add(part.variety);
+          if (part.w * part.l > had.keep.w * had.keep.l) had.keep = part;
+        }
+        const word = /pot/i.test(String((eng.ctOf(bed) || {}).name || '')) ? 'pots' : 'crates';
+        item.parts = [...byCrop.values()].map(({ keep, seats, vars }) => ({ ...keep, variety: vars.size === 1 ? [...vars][0] : '', sub: vars.size === 1 ? '' : `${seats.size} ${word}` }));
+      }
       // Names are drawn after the fills so they sit on top.
       for (const part of item.parts) {
         const base = geo.shape === 'circle' ? -geo.rot : upright(geo.rot, part.along ? -90 : 0);
-        part.el = s('text.bed-label' + (part.dark ? '.light' : ''), { transform: `translate(${part.cx} ${part.cy}) rotate(${base})`, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+        part.el = s('text.bed-label' + (part.dark ? '.light' : ''), { transform: `translate(${part.cx} ${part.cy}) rotate(${base})`, 'text-anchor': 'middle', 'dominant-baseline': 'central', dataset: { hook: 'bed-label' } });
         fills.append(part.el);
       }
       const planted = here.length > 0;
@@ -858,7 +873,7 @@
             if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
             continue;
           }
-          const crop = part.crop || '', shortCrop = part.shortCrop || crop, variety = part.variety || '';
+          const crop = part.crop || '', shortCrop = part.shortCrop || crop, variety = part.variety || part.sub || '';
           const twoLine = across >= 28 && along >= 36 && !!variety && !!crop;
           const px = twoLine ? clamp(across * 0.36, 9.8, 12.0) : across < 8.2 ? clamp(across * 0.78, 6.4, 7.2) : clamp(across * 0.60, 8.0, 12.5);
           const minPx = across < 8.2 ? 6.4 : 8.0;
@@ -990,7 +1005,8 @@
         const ar = ((geo.rot + (p._rot || 0)) * Math.PI) / 180, hw = p._wPx / 2, hh = p._hPx / 2;
         const ex = hw * Math.abs(Math.cos(ar)) + hh * Math.abs(Math.sin(ar));
         const ey = hw * Math.abs(Math.sin(ar)) + hh * Math.abs(Math.cos(ar));
-        bedLabelBoxes.push({ l: sx - ex, r: sx + ex, t: sy - ey, b: sy + ey });
+        const box = { l: sx - ex, r: sx + ex, t: sy - ey, b: sy + ey };
+        if (Object.values(box).every(Number.isFinite)) bedLabelBoxes.push(box);   // a part without a finite box must not blind the overlap test
       }
     }
     updateNotes(kept, tagBoxes, bedLabelBoxes);
@@ -999,7 +1015,7 @@
     if (notesEl) return notesEl;
     const svg = $('map');
     if (!svg || !svg.parentElement) return null;
-    notesEl = h('div.map-notes', { id: 'mapNotes', 'aria-label': 'Short bed labels' });
+    notesEl = h('div.map-notes', { id: 'mapNotes', 'aria-label': 'Short bed labels', dataset: { hook: 'call-outs' } });
     notesEl.addEventListener('click', e => {
       const btn = e.target.closest('.note-pill[data-bed]');
       if (!btn) return;
@@ -1085,6 +1101,7 @@
     }
     const visibleIds = new Set(visible.map(v => v.item.bed.id));
     const candidates = [];
+    let unlabeledCount = 0;
     const longSides = [...beds.values()].filter(x => eng.isSoilBed(x.bed)).map(x => Math.max(x.geo.W, x.geo.L)).sort((a, b) => a - b);
     const shortFt = (longSides[Math.floor(longSides.length / 2)] || 0) * 0.4;
     for (const { item, isCt, bx0, bx1, by0, by1 } of visible) {
@@ -1097,6 +1114,7 @@
       const shortBed = Math.max(geo.W, geo.L) * z < 72;
       let target = null, priority = 1, crops = [], vars = [], full = '', named = false;
       if (hiddenNovel.length) {
+        unlabeledCount++;
         target = hiddenNovel; priority = 0;
         const uniqCrops = [], uniqFull = [];
         for (const p of hiddenNovel) {
@@ -1132,13 +1150,14 @@
     // same crop close by: its variety; otherwise the crop. No variety set: the crop. Three crops or more (a mixed crate): the crops.
     const NEAR = 120, near = (a, b) => a.bx0 < b.bx1 + NEAR && b.bx0 < a.bx1 + NEAR && a.by0 < b.by1 + NEAR && b.by0 < a.by1 + NEAR;
     const joined = (list, most) => list.length <= 2 ? list.join(' · ') : fitPillText(`${list[0]} · ${list[1]} +${list.length - 2}`, most);
-    const hNote = 22, GAP = 8, LEAD_MIN = 18, STUB = 8, MAX_NOTES = 24;
+    const hNote = 22, GAP = 8, LEAD_MIN = 18, STUB = 8, MAX_NOTES = 8;   // #230: at most 8 call-outs, none in a crowded block
     for (const c of candidates) {
       const twin = c.crops.length === 1 && c.vars.length && (c.named || candidates.some(o => o !== c && o.crops.includes(c.crops[0]) && near(c, o)));
       c.text = fitPillText(twin ? joined(c.vars, 26) : joined(c.crops, 26), 26);
       c.wNote = clamp(Math.ceil(measureBodyEm(c.text, 600) * 11) + 35, 52, 210);
     }
     if (!candidates.length) { syncClipFallback(far ? null : visibleIds, new Set()); hide(false); return; }
+    if (unlabeledCount > 8 && unlabeledCount > visible.length * 0.45) { hide(); return; }   // #230: a crowded block gets no call-outs
     const sample = $('mapSample'), sr = sample && !sample.hidden ? sample.getBoundingClientRect() : null;
     const uiObs = [...top, ...foot, ...gardenPills, ...tagBoxes, ...bedLabelBoxes];
     if (sr && sr.height) uiObs.push({ l: sr.left - m.left, r: sr.right - m.left, t: sr.top - m.top, b: sr.bottom - m.top });
@@ -1322,7 +1341,7 @@
         s('path.note-stem', { d }),
         s('circle.note-dot', { cx: String(sx), cy: String(sy), r: '2.2' })
       );
-      const btn = h('button.note-pill', { type: 'button', title: it.full && it.full !== it.text ? it.full : null, dataset: { bed: it.bedId, planting: it.pid } },
+      const btn = h('button.note-pill', { type: 'button', title: it.full && it.full !== it.text ? it.full : null, dataset: { bed: it.bedId, planting: it.pid, hook: 'call-out' } },
         h('i', { style: { background: it.color } }),
         h('span', it.text));
       btn.style.left = `${Math.round(it.box.l)}px`;

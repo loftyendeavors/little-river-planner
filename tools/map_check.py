@@ -127,7 +127,7 @@ def run(page, width):
         # the map names a group's crops inside it where a name fits, or in a call-out beside it where none does (owner's word, Dec 8)
         box = js("""(id => { const r = document.querySelector('#mapBeds [data-bed="' + id + '"] .bed-base').getBoundingClientRect(); return { x: r.left + 2, y: r.top + 2 }; })('%s')""" % group['id'])
         page.mouse.move(box['x'], box['y']); page.wait_for_timeout(200)
-        named = js("""document.querySelectorAll('.map-notes:not([hidden]) .note-pill[data-bed="%s"]').length + [...document.querySelectorAll('#mapBeds [data-bed="%s"] .bed-label')].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).length""" % (group['id'], group['id']))
+        named = js("""document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"][data-bed="%s"]').length + [...document.querySelectorAll('#mapBeds [data-bed="%s"] [data-hook="bed-label"]')].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).length""" % (group['id'], group['id']))
         check(tag + 'zoomed in, the crops in a group of containers are named', named >= 1, named)
         page.screenshot(path=os.path.join(shots, 'crates-%d.png' % width))
         # a crop dragged within its own group takes other containers; one that went in before it keeps its place
@@ -695,7 +695,7 @@ def run_card_toast(browser, width):
 
 
 def run_label_fit(browser):
-    """Multi-word crop labels never fall back to a shared partial word, and dense blocks keep call-outs (> 8) or clipped names so no bed is left nameless."""
+    """Multi-word crop labels never fall back to a shared partial word, and a crowded block keeps #230's cap of 8 call-outs and clipped names so no bed is left nameless."""
     ctx = browser.new_context(viewport={'width': 1280, 'height': 900}, service_workers='block')
     ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
@@ -742,8 +742,8 @@ def run_label_fit(browser):
           const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
           LRFMap.fitSpaces(ids, false, pad);
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
-            const labels = ids.map(id => [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] .bed-label`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).map(e => e.textContent.trim()));
-            const pills = ids.map(id => { const p = document.querySelector(`.map-notes:not([hidden]) .note-pill[data-bed="${id}"]`); return p ? p.textContent.trim() : ''; });
+            const labels = ids.map(id => [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] [data-hook="bed-label"]`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).map(e => e.textContent.trim()));
+            const pills = ids.map(id => { const p = document.querySelector(`[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"][data-bed="${id}"]`); return p ? p.textContent.trim() : ''; });
             res({ z: LRFMap.zoom(), along: shapes[0].L * LRFMap.zoom(), labels, pills });
           }, 150))));
         })""")
@@ -784,12 +784,12 @@ def run_label_fit(browser):
           const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
           LRFMap.fitSpaces(ids, false, pad);
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
-            const pills = [...document.querySelectorAll('.map-notes:not([hidden]) .note-pill')].filter(p => ids.includes(p.dataset.bed));
+            const pills = [...document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"]')].filter(p => ids.includes(p.dataset.bed));
             const badPartial = [], nameless = [];
             const badWords = new Set(['Sweet', 'Winter', 'Summer', 'Purple', 'Butterhead']);
             for (const id of ids) {
               const hasPill = pills.some(p => p.dataset.bed === id && p.textContent.trim());
-              const lbls = [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] .bed-label`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).map(e => e.textContent.trim());
+              const lbls = [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] [data-hook="bed-label"]`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).map(e => e.textContent.trim());
               if (lbls.some(t => badWords.has(t))) badPartial.push([id, lbls]);
               if (!hasPill && !lbls.length) nameless.push(id);
             }
@@ -825,18 +825,18 @@ def run_label_fit(browser):
           const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
           LRFMap.fitSpaces(ids, false, pad);
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
-            const pills = [...document.querySelectorAll('.map-notes:not([hidden]) .note-pill')].filter(p => ids.includes(p.dataset.bed));
+            const pills = [...document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"]')].filter(p => ids.includes(p.dataset.bed));
             const nameless = [];
             for (const id of ids) {
               const hasPill = pills.some(p => p.dataset.bed === id && p.textContent.trim());
-              const lbls = [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] .bed-label`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).map(e => e.textContent.trim());
+              const lbls = [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] [data-hook="bed-label"]`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).map(e => e.textContent.trim());
               if (!hasPill && !lbls.length) nameless.push(id);
             }
             res({ along: shapes[0].L * LRFMap.zoom(), pills: pills.length, nameless });
           }, 150))));
         })""")
-        check('label fit: a dense block of short beds keeps more than 8 call-outs and leaves no bed without a name even when boxed in',
-              dense['pills'] > 8 and not dense['badPartial'] and not dense['nameless'] and not boxed['nameless'],
+        check('label fit: a crowded block of short beds gets at most 8 call-outs (#230) and still leaves no bed without a name, even boxed in',
+              dense['pills'] <= 8 and not dense['badPartial'] and not dense['nameless'] and not boxed['nameless'],
               {'dense': dense, 'boxed': boxed})
     except Exception as e:
         check('label fit: the check ran to its end', False, repr(e)[:600])

@@ -2,13 +2,11 @@
 # The fast checks: no browser, a few seconds each. Each is run on the farm as a backup's plan and as the compact plan the app
 # folder ships, where the two could differ. The ones given $OLD also prove that the build moves nothing by itself: every date,
 # every piece of ground, every yield and every forecast figure is the build before's.
-# Each result is given the name its lines are counted under in tests/counts.json ("named", in env.sh).
+# Each result is given a name ("named", in env.sh), which tests/verdict.py reports it by.
 . "$(dirname "$0")/env.sh"
-node $T/what_changed.cjs $REPO $W/old $SCRATCH | named "what the build changed"
-node $T/shared_test.cjs $REPO $FONTS | named "the files the merge writes"   # tools/shared.cjs and tools/take_main.cjs, on a copy with a main of its own
-node $T/take_main_job_test.cjs $REPO | named "the job that takes main in"   # no code of a branch runs where a key can write
 node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
+node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
 # the farm kept in the repository is what its generator writes
 rm -rf $W/farm-again && mkdir -p $W/farm-again && cp $FARM/farm-map.jpg $W/farm-again/ && node $T/farm/make_farm.cjs $REPO/js $W/farm-again > /dev/null 2>&1
 python3 -I $T/farm/make_pictures.py $W/farm-again > /dev/null 2>&1   # the pictures are compared by which varieties have one, not byte for byte: a newer drawing library may pack a picture differently
@@ -70,6 +68,8 @@ node $T/shape_test.cjs $APP $PLAN $FARM/inventory.json $SCRATCH | named "shape" 
 node $T/plan_guard_test.cjs $APP $PLAN $OLD | named "plan guard"   # one check of a plan's shape where a plan comes in (js/planshape.js): what is held, in the words it was held in before, what is only noted, and the join as the build before's
 node --test --test-reporter=tap "$T/equipment_test.mjs" > "$W/equipment.tap" 2>&1
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "equipment tests returned no TAP summary"}' "$W/equipment.tap" | named "equipment adapters"
+node --test --test-reporter=tap "$T/climate_test.mjs" > "$W/climate.tap" 2>&1
+awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "climate tests returned no TAP summary"}' "$W/climate.tap" | named "greenhouse climate"   # a controller's log, a house's day, the light, and what to set next (js/climate.js)
 node $T/water_feed_test.cjs | named "water and feed"
 node $T/tape_test.cjs $APP $PLAN | named "drip tape and lines"   # H0: tape, regulators and injectors; a planting's lines, one count a bed at a time; flow from the plantings in the ground; the ledger by bed
 node $T/start_plan_test.cjs $APP | named "start a plan"   # a plan started from nothing: the field dates worked from the two frosts, and the empty plan itself

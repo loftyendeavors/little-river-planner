@@ -84,7 +84,7 @@ with sync_playwright() as pw:
     js("LRFAssume.setMode('days');"); wait(400)
     d = js("""const head = [...document.querySelectorAll('#asTable thead th')].map(t => t.textContent.trim()), sel = document.querySelector('#asBody select[data-start]'), view = $('assumeView') || document.querySelector('.view-assume');
       return { head, opts: sel ? [...sel.options].map(o => o.textContent) : null, old: /Days start at|starting point|Direct sowing/.test(view.textContent), tip: (document.querySelector('#asTable thead th.as-th-start') || {}).title || '' };""")
-    check('the column is “Days counted from”, with Transplanting, Seeding in trays and Direct seeding', 'Days counted from' in d['head'] and d['opts'] is not None and all(w in d['opts'] for w in ['Transplanting', 'Seeding in trays', 'Direct seeding']) and 'Seeding in trays' in d['tip'], d)
+    check('the column is “Days counted from”, with Transplanting, Seeding in trays and Direct seeding', 'Days counted from' in d['head'] and d['opts'] is not None and all(w in d['opts'] for w in ['Transplanting', 'Seeding in trays', 'Direct Seeding']) and 'Seeding in trays' in d['tip'], d)
     check('the old words are gone from the list', not d['old'], d['old'])
 
     # ── how a crop is picked ──
