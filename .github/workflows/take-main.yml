@@ -103,8 +103,7 @@ jobs:
               if [ "$behind" = 0 ]; then
                 case "$v" in
                   success\ *) [ $((now - ${v#success })) -gt 10800 ] || { inline="$n"; break; } ;;
-                  pending\ *) inline="$n"; break ;;
-                  "") if running "$at" || young "$at"; then inline="$n"; break; fi ;;
+                  pending\ *|"") if running "$at" || young "$at"; then inline="$n"; break; fi ;;
                 esac
                 continue
               fi
