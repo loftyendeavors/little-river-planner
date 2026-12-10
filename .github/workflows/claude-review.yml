@@ -11,7 +11,7 @@ on:
   # Safe here because no step runs code from the head: it is only read, as git objects, from head/.
   pull_request_target:
     types: [opened, ready_for_review]
-    paths-ignore: ["**/*.md", "icons/**", "fonts/**", "tests/builds/**"]
+    paths-ignore: ["**/*.md", "icons/**", "fonts/**"]
   issue_comment:
     types: [created]
 permissions:

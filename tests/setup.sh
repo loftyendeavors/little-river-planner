@@ -10,6 +10,12 @@ set -e
 mkdir -p "$W" "$APP/data" "$W/backup" "$SCRATCH" "$S"
 
 # 1. the app folder: the code as it stands in the repository, and the made-up farm as its data
+if [ ! -d "$FONTS/bricolage-grotesque" ] || [ ! -d "$SCRATCH/node_modules/acorn" ]; then
+  (cd "$SCRATCH" && npm i --no-audit --no-fund --silent @fontsource-variable/bricolage-grotesque @fontsource-variable/instrument-sans @fontsource-variable/jetbrains-mono acorn > /dev/null)
+fi
+# js/built.js and sw.js are written from the rest, here as when the site is published (tools/shared.cjs; never committed)
+node "$REPO/tools/shared.cjs" "$REPO" "$FONTS" > "$W/shared.out" || { cat "$W/shared.out"; exit 1; }
+LRF_LABEL=$(sed -n 's/^    label: "\([0-9][0-9.]*\)",$/\1/p' "$REPO/js/built.js" | head -1)
 node "$REPO/tools/app_folder.cjs" "$REPO" "$APP" > /dev/null
 cp "$FARM/plan.json" "$FARM/inventory.json" "$FARM/packs.json" "$FARM/plan-info.json" "$FARM/thumbs.json" "$FARM/farm-map.jpg" "$APP/data/"
 
@@ -28,7 +34,8 @@ PAGE="js css index.html sw.js manifest.webmanifest fonts icons"      # everythin
 rm -rf "$W/old"; mkdir -p "$W/old"
 if git -C "$REPO" rev-parse -q --verify "$BASE^{commit}" > /dev/null 2>&1; then
   # with it, what earlier builds said of themselves (tests/builds), where the build before has any: the file this build adds is its own
-  git -C "$REPO" archive "$BASE" $PAGE $(git -C "$REPO" ls-tree -d --name-only "$BASE" tests/builds) | tar -x -C "$W/old"
+  # only what the build before holds: from Dec 10, 2026 js/built.js and sw.js are written, not committed
+  git -C "$REPO" archive "$BASE" $(git -C "$REPO" ls-tree --name-only "$BASE" -- $PAGE) | tar -x -C "$W/old"
   # and any other page standing at the root of the build before (privacy.html): the site serves every file it holds
   ROOTS=$(git -C "$REPO" ls-tree --name-only "$BASE" | grep -vxE '\..*|js|css|index\.html|sw\.js|manifest\.webmanifest|fonts|icons|tests|tools|worker|README\.md|DESIGN\.md|AGENTS\.md|CLAUDE\.md|CHANGELOG\.md|BASE' || true)
   if [ -n "$ROOTS" ]; then git -C "$REPO" archive "$BASE" $ROOTS | tar -x -C "$W/old"; fi
@@ -49,7 +56,4 @@ mkdir -p "$W/weekly-0.112"
 git -C "$REPO" archive 0f7cb8a46316a4111658829b58e10e7b15153019 $PAGE | tar -x -C "$W/weekly-0.112"
 
 # 4. typefaces for the built site, and the parser that compares two scripts
-if [ ! -d "$FONTS/bricolage-grotesque" ] || [ ! -d "$SCRATCH/node_modules/acorn" ]; then
-  (cd "$SCRATCH" && npm i --no-audit --no-fund --silent @fontsource-variable/bricolage-grotesque @fontsource-variable/instrument-sans @fontsource-variable/jetbrains-mono acorn > /dev/null)
-fi
 echo "work folder: $W   label: $LRF_LABEL   farm: $(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['counts'])" "$FARM/plan-info.json")"

@@ -1,7 +1,5 @@
-/* Little River Farm Planner — the build that is running, and what each build changed. WRITTEN BY tools/shared.cjs: not by hand.
- * The label is the build before's, or the next after it for a build that changes what a browser is served. Each build writes its
- * own entry in its file under tests/builds ("changes"); the tool puts it at the head of this list with the label and the day the
- * label was given. js/changes.js draws the list; js/main.js says the label. Nothing of any grower's plan goes in here: it is public.
+/* Little River Farm Planner — the build that is running, and what each build changed. WRITTEN BY tools/shared.cjs when the
+ * site is built: not by hand, and not committed. js/changes.js draws the list; js/main.js says the label. It is public.
  */
 (function (root) {
   'use strict';
