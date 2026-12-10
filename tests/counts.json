@@ -233,6 +233,8 @@
  },
  "app5": {
 
+  "layout": 7,
+
   "rapid-tick": 29,
 
   "swap": 32,

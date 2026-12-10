@@ -53,10 +53,20 @@
   function init(label) {
     running = String(label || '').replace(/^Preview\s+/, '');
     const chip = $('buildChip');
-    if (!chip || !h) return;
-    chip.replaceChildren(h('span', 'Preview '), h('b', running));
-    chip.setAttribute('aria-label', `Preview ${running}: what changed`);
-    chip.addEventListener('click', open);
+    if (chip && h) {
+      chip.replaceChildren(h('span', 'Preview '), h('b', running));
+      chip.setAttribute('aria-label', `Preview ${running}: what changed`);
+      chip.addEventListener('click', open);
+    }
+    const menuBtn = $('changesMenuBtn');
+    if (menuBtn) {
+      menuBtn.addEventListener('click', () => {
+        const m = $('dataMenu'), b = $('dataBtn');
+        if (m) m.hidden = true;
+        if (b) b.setAttribute('aria-expanded', 'false');
+        open();
+      });
+    }
   }
   /** A newer build has been fetched and waits for a reload: the chip carries a dot, and the sheet says so with the one press. */
   function ready() {

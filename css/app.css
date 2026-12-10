@@ -3575,7 +3575,7 @@ dialog.run-edit { width: min(760px, 96vw); max-height: 88vh; overflow: auto; }
 .run-edit-table :is(th, td) { padding: var(--space-4) var(--space-8); text-align: start; }
 .pick-sheet .fld { display: grid; gap: var(--space-4); margin-block: var(--space-8); min-width: 0; }
 .pick-sheet :is(input,select) { min-width: 0; width: 100%; }
-@media (max-width: 700px) {
+@media (max-width: 680px) {
   .pick-sheet { max-width: calc(100vw - 16px); max-height: 90dvh; overflow: auto; }
   .pick-sheet :is(input,select,button), [data-view="sow"] .tk-top > .btn { min-height: var(--control-phone); }
 }
@@ -3751,7 +3751,7 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .sd-main > * { min-width: 0; }
   .sd-quick-form { flex-wrap: wrap; }
   .sd-row2 { flex-wrap: wrap; gap: var(--space-8); }
-  .sd-scroll { min-width: 0; }
+  .sd-scroll { min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   table.sd { min-width: 720px; width: 100%; }
   table.sd th:first-child { width: 220px; }
   .sd-name { flex: 1; }
