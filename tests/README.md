@@ -94,7 +94,14 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 | Push to a branch with no open pull request | **Fast tier**: lint and the part `node` (no browser; a few minutes). Its last job is named **Fast checks** |
 | Push to a branch whose open pull request **conflicts with main** | The fast tier too, with a warning that the full checks wait until the conflict is settled: GitHub starts no pull request run while there is a conflict, so this push run is the only one |
 | Push to a branch that has an open pull request (no conflict) | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
-| Pull request (opened, reopened, new commit), push to `main`, `workflow_dispatch` | **Full tier**: every part side by side, about eight minutes, and lint. Its last job is **All checks** |
+| Pull request (opened, reopened, new commit), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site12`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, or any file under `tests/` but its notes (`*.md`) and `tests/builds/` (so every check, its running, and the made-up farm in `tests/farm/`), or `checks.yml`, runs `site1` to `site12`, with the smoke set beside them so that the set is proved too. Its last job is **All checks** |
+| Push to `main` | **Full tier**: every part side by side, the twelve site parts included, and lint. Its last job is **All checks** |
+
+**The smoke set** (#264) runs each of a dozen checks of the built site once (`smoke1`: carry, site, tour, sync, join, the card;
+`smoke2`: the map, the Forecast, cleanup, things, the season, the look, and the look again at 3440, the widest screen served). Every one of the site checks has a twin that runs on the
+app's own folder in the app parts, which a pull request runs in full; what the site parts add is the built site at more widths,
+which main runs. A check's count at a width is the same in either set, so `tests/counts.py` writes what one set ran into the
+other, by name and width exactly: a pull request that adds lines writes them from its own run as before, and main's run holds the site parts to them.
 
 In a fast or full run, a commit that changes only notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md`
 file under `tests/`, `tools/`, `worker/` or `.github/`; not `DESIGN.md`, which the scale check reads) skips the parts and lint,
@@ -130,6 +137,12 @@ that passes says so again; a run that is cancelled says nothing. `take_main_job_
 kept with every run: **counts**, the file `tests/counts.json` as that run would have it, and **screens**, the pictures of
 every main screen that looks different from the build before (before, now, and the two side by side). The driver of the
 browser and the drawing library are installed at versions said outright in the workflow; the browser is the runner's own.
+
+`.github/workflows/pages.yml` puts the site up each time a "Checks" run of a push to `main` ends: the newest commit of main
+whose run passed, unless a newer commit's run is still going (its end decides), and never one older than what is live. A commit
+whose run failed or was cancelled is passed over, so a build that passed is still put up when the one after it fails. The site
+carries `deployed-commit.txt`, the commit it was put up from, which is how the next run knows what is live. It works only once Settings, Pages, Source is "GitHub Actions"; while
+Pages deploys from the branch it says so and does nothing, and the branch is served the moment it changes, as before (#266).
 
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:
 it is started by hand from the Actions page ("Faults", "Run workflow", and the branch to run it on). It is for the build that
@@ -367,7 +380,8 @@ work gets one focused check of that failure. `faults.yml` is started by hand and
 6. **Take `main` in** before the merge if it has moved: `node tools/take_main.cjs . <fonts> --commit` ("Two builds side by
    side"; on GitHub the job does it by itself), and let the checks run again on the two together.
 7. **Merge** as one commit (squash) or as a merge commit, never by rebase: on `main` the build before is the commit before.
-   Then confirm that the Pages run for the merge succeeded. A push to `main` is a release: the site is served from it.
+   Then confirm that the site was put up for the merge ("Pages", after "Checks" on main). A push to `main` is a release: the site
+   is served from it once its checks pass.
 
 ## Writing a check
 

@@ -37,7 +37,7 @@
 
   "look-a, compact": 17,
 
-  "map geometry": 112,
+  "map geometry": 121,
 
   "merge": 159,
 
@@ -107,7 +107,7 @@
 
   "the files the merge writes": 24,
 
-  "the job that takes main in": 29,
+  "the job that takes main in": 30,
 
   "the made-up farm": 7,
 
@@ -222,7 +222,7 @@
 
   "map-views": 62,
 
-  "mapgeo": 112,
+  "mapgeo": 121,
 
   "polish": 54,
 
@@ -287,7 +287,7 @@
 
   "find": 68,
 
-  "forecast": 61,
+  "forecast": 67,
 
   "hand": 23,
 
@@ -541,9 +541,9 @@
 
   "cleanup-site @3440": 39,
 
-  "forecast-site @1707": 61,
+  "forecast-site @1707": 67,
 
-  "forecast-site @3440": 61,
+  "forecast-site @3440": 67,
 
   "harvest-site @1707": 44,
 
@@ -552,7 +552,7 @@
  },
  "site11": {
 
-  "forecast-site": 61,
+  "forecast-site": 67,
 
   "harvest-site": 44,
 
@@ -597,6 +597,38 @@
  "screens": {
 
   "screens": 28
+
+ },
+ "smoke1": {
+
+  "card-site": 110,
+
+  "carry": 9,
+
+  "join-site": 59,
+
+  "site": 3,
+
+  "sync-site": 93,
+
+  "tour": 2
+
+ },
+ "smoke2": {
+
+  "cleanup-site": 39,
+
+  "forecast-site": 67,
+
+  "look-site": 33,
+
+  "look-site @3440": 33,
+
+  "map-site": 372,
+
+  "season-site": 58,
+
+  "things-site": 96
 
  }
 }

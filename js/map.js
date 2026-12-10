@@ -63,10 +63,11 @@
     let w, l, shape = 'rect', ft = 0, cells = null;
     if (eng.isCt(bed)) {
       const type = eng.ctOf(bed), [cw, cl] = eng.ctDims(type), count = Math.max(1, Math.floor(+bed.count || 1)), cfg = bed.potLayout || {};
-      const columns = Number.isInteger(cfg.columns) && cfg.columns > 0 ? Math.min(count, cfg.columns) : Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / columns);
-      const gap = typeof cfg.gapFt === 'number' && cfg.gapFt >= 0 && cfg.gapFt <= 100 ? cfg.gapFt : 0;
-      w = columns * cw + (columns - 1) * gap; l = rows * cl + (rows - 1) * gap; shape = 'cells';
-      cells = { count, columns, w: cw * pxPerFt, l: cl * pxPerFt, gap: gap * pxPerFt, round: type.shape === 'round' };
+      const gap = typeof cfg.gapFt === 'number' && cfg.gapFt >= 0 && cfg.gapFt <= 100 ? cfg.gapFt : 0, aisle = root.LRFMapGeo.aisleOf(cfg);
+      const grid = root.LRFMapGeo.crateGrid({ count, columns: Number.isInteger(cfg.columns) && cfg.columns > 0 ? cfg.columns : 0, across: cfg.across, cw, cl, gap, aisle }), columns = grid.columns;
+      w = grid.W; l = grid.L; shape = 'cells';
+      const px = root.LRFMapGeo.crateGrid({ count, columns, across: cfg.across, cw: cw * pxPerFt, cl: cl * pxPerFt, gap: gap * pxPerFt, aisle: aisle * pxPerFt });
+      cells = { count, columns, w: cw * pxPerFt, l: cl * pxPerFt, gap: gap * pxPerFt, round: type.shape === 'round', grid: px, band: px.bands > 1 ? px.across * px.rows : 0 };
     } else if (eng.isTower(bed)) { w = l = 3; shape = map.towerShape === 'square' ? 'rect' : 'circle'; }
     else { w = +bed.w || 1; l = +bed.l || 1; ft = eng.isSoilBed(bed) ? eng.capOf(bed) : 0; }
     const px = bed.px && Number.isFinite(+bed.px.x) && Number.isFinite(+bed.px.y) ? bed.px : slot;
@@ -227,12 +228,13 @@
       const r = eng.calc(p);
       if (!r) continue;
       const key = eng.standKey(p) || p.id, through = eng.occupancyThrough(p, r), seat = trial && trial.id === p.id ? trial.seat : p.seat;
-      const item = { id: key, ids: [p.id], from: E.dayDiff(eng.occupancyFrom(p, r), EPOCH), to: through === Infinity ? 1e9 : E.dayDiff(through, EPOCH), n: Math.max(1, Math.round(r.len)), pin: Number.isInteger(seat) ? seat : undefined };
+      const item = { id: key, ids: [p.id], from: E.dayDiff(eng.occupancyFrom(p, r), EPOCH), to: through === Infinity ? 1e9 : E.dayDiff(through, EPOCH), n: Math.max(1, Math.round(r.len)), crop: p.cropId, pin: Number.isInteger(seat) ? seat : undefined };
       const had = byKey.get(key);   // one stand kept over several plantings takes one place
       if (had) { had.ids.push(p.id); had.from = Math.min(had.from, item.from); had.to = Math.max(had.to, item.to); had.n = Math.max(had.n, item.n); if (had.pin === undefined || (trial && trial.id === p.id)) had.pin = item.pin; }
       else byKey.set(key, item);
     }
-    const byStand = Geo.seats([...byKey.values()], count), out = new Map();
+    const cells = (beds.get(bed.id) || {}).geo, band = cells && cells.cells ? cells.cells.band : 0;
+    const byStand = Geo.seats([...byKey.values()], count, { band }), out = new Map();
     for (const item of byKey.values()) for (const id of item.ids) out.set(id, byStand.get(item.id) || []);
     return out;
   }
@@ -245,8 +247,7 @@
     const { geo } = item, c = geo.cells, rect = $('map').getBoundingClientRect(), a = -geo.rot * Math.PI / 180;
     const wx = (cx - rect.left - view.x) / view.z - geo.x, wy = (cy - rect.top - view.y) / view.z - geo.y;
     const bx = wx * Math.cos(a) - wy * Math.sin(a) + geo.W / 2, by = wx * Math.sin(a) + wy * Math.cos(a) + geo.L / 2;
-    const col = Math.floor(bx / (c.w + c.gap)), row = Math.floor(by / (c.l + c.gap)), i = row * c.columns + col;
-    return bx >= 0 && by >= 0 && col < c.columns && i < c.count ? i : null;
+    return c.grid.at(bx, by);
   }
   /**
    * Where a crop picked up in its own group of containers would stand if set down at `cell`: it moves as far as the
@@ -261,34 +262,34 @@
     const start = clamp(now[0] + cell - held.cell, 0, Math.max(0, count - now.length)), got = seatsFor(item.bed, count, { id: p.id, seat: start }).get(p.id) || [];
     return { p, item, start, n: now.length, same: start === now[0] && got.length === now.length, free: got.length === now.length && got[0] === start && got[got.length - 1] === start + now.length - 1 };
   }
-  /** The longest contiguous run of a crop's containers along either a row or a column: where its name is written. */
-  function longestRun(indexes, columns, c) {
+  /** The longest unbroken run of a crop's containers along a line or down a row (never across an aisle): where its name is written. */
+  function longestRun(indexes, c) {
     if (!indexes || !indexes.length) return null;
-    const cw = c ? c.w : 1, cl = c ? c.l : 1, gap = c ? c.gap : 0;
+    const g = c.grid, set = new Set(indexes), cell = new Map(indexes.map(i => [g.rc(i).join(','), i]));
     let best = null;
-    const spanPx = (n, dim) => n * dim + Math.max(0, n - 1) * gap;
-    // Horizontal row runs
-    const byRow = [...indexes].sort((a, b) => a - b);
-    let run = null;
-    for (const i of byRow) {
-      const row = Math.floor(i / columns), col = i % columns;
-      if (run && row === run.row && col === run.c1 + 1) run.c1 = col;
-      else run = { dir: 'row', row, c0: col, c1: col };
-      const px = spanPx(run.c1 - run.c0 + 1, cw);
-      if (!best || px > best.px) best = { ...run, n: run.c1 - run.c0 + 1, px };
-    }
-    // Vertical column runs
-    const byCol = [...indexes].sort((a, b) => (a % columns) - (b % columns) || a - b);
-    run = null;
-    for (const i of byCol) {
-      const row = Math.floor(i / columns), col = i % columns;
-      if (run && col === run.col && row === run.r1 + 1) run.r1 = row;
-      else run = { dir: 'col', col, r0: row, r1: row };
-      const px = spanPx(run.r1 - run.r0 + 1, cl);
-      if (!best || px > best.px) best = { ...run, n: run.r1 - run.r0 + 1, px };
+    // every run along a line first, then down a row, each from the lowest container: ties go as they always have
+    const byLine = [...indexes].sort((a, b) => a - b), byRow = [...indexes].sort((a, b) => g.rc(a)[1] - g.rc(b)[1] || g.rc(a)[0] - g.rc(b)[0]);
+    for (const [dir, list] of [['row', byLine], ['col', byRow]]) for (const i of list) {
+      const [r, col] = g.rc(i);
+      {
+        const prev = dir === 'row' ? cell.get(`${r},${col - 1}`) : cell.get(`${r - 1},${col}`);
+        if (prev != null && g.band(prev) === g.band(i)) continue;   // not the start of a run
+        let last = i, n = 1;
+        for (;;) {
+          const [lr, lc] = g.rc(last), next = dir === 'row' ? cell.get(`${lr},${lc + 1}`) : cell.get(`${lr + 1},${lc}`);
+          if (next == null || !set.has(next) || g.band(next) !== g.band(last)) break;
+          last = next; n++;
+        }
+        const px = dir === 'row' ? n * c.w + (n - 1) * c.gap : n * c.l + (n - 1) * c.gap;
+        if (!best || px > best.px) best = { dir, n, px, first: i, last };
+      }
     }
     return best;
   }
+  /** Where a run's name sits in its group, about the group's middle. */
+  const runPart = (geo, c, run) => { const [x0, y0] = c.grid.pos(run.first), [x1, y1] = c.grid.pos(run.last);
+    return run.dir === 'row' ? { w: run.px, l: c.l, cx: -geo.W / 2 + (x0 + x1 + c.w) / 2, cy: -geo.L / 2 + y0 + c.l / 2, along: false }
+      : { w: c.w, l: run.px, cx: -geo.W / 2 + x0 + c.w / 2, cy: -geo.L / 2 + (y0 + y1 + c.l) / 2, along: true }; };
 
   // ── the whole season at once ──
   // "Through the season" (once "Whole season") shows, in every space, everything it grows this year: one band per crop, first crop
@@ -341,22 +342,16 @@
           const idxs = [];
           for (let i = i0; i < Math.min(c.count, i1); i++) {
             idxs.push(i);
-            const x = -geo.W / 2 + (i % c.columns) * (c.w + c.gap), y = -geo.L / 2 + Math.floor(i / c.columns) * (c.l + c.gap);
+            const [gx, gy] = c.grid.pos(i), x = -geo.W / 2 + gx, y = -geo.L / 2 + gy;
             group.append(c.round ? s('circle', { ...attrs, cx: x + c.w / 2, cy: y + c.l / 2, r: c.w * 0.46 }) : s('rect', { ...attrs, x: x + c.w * 0.04, y: y + c.l * 0.04, width: c.w * 0.92, height: c.l * 0.92, rx: c.w * 0.08 }));
           }
           fills.append(group);
           const singleVar = run.varieties.size === 1 ? [...run.varieties][0] : '';
           if (runs.length === 1) item.parts.push({ id: `season-${k}`, crop, shortCrop, variety: singleVar, color, dark, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
           else {
-            const lr = longestRun(idxs, c.columns, c);
+            const lr = longestRun(idxs, c);
             if (lr && lr.n >= 2) {
-              if (lr.dir === 'row') {
-                const w = lr.px;
-                item.parts.push({ id: `season-${k}`, crop, shortCrop, variety: '', color, dark, w, l: c.l, cx: -geo.W / 2 + lr.c0 * (c.w + c.gap) + w / 2, cy: -geo.L / 2 + lr.row * (c.l + c.gap) + c.l / 2, along: false });
-              } else {
-                const l = lr.px;
-                item.parts.push({ id: `season-${k}`, crop, shortCrop, variety: '', color, dark, w: c.w, l, cx: -geo.W / 2 + lr.col * (c.w + c.gap) + c.w / 2, cy: -geo.L / 2 + lr.r0 * (c.l + c.gap) + l / 2, along: true });
-              }
+              item.parts.push({ id: `season-${k}`, crop, shortCrop, variety: '', color, dark, ...runPart(geo, c, lr) });
             }
           }
           return;
@@ -420,21 +415,15 @@
           // each crop in the containers that are its own for the season
           const c = geo.cells, mine = seatsOf(bed, c.count).get(id) || [], group = s('g', { 'data-planting': id });
           for (const i of mine) {
-            const x = -geo.W / 2 + (i % c.columns) * (c.w + c.gap), y = -geo.L / 2 + Math.floor(i / c.columns) * (c.l + c.gap);
+            const [gx, gy] = c.grid.pos(i), x = -geo.W / 2 + gx, y = -geo.L / 2 + gy;
             group.append(c.round ? s('circle', { ...attrs, cx: x + c.w / 2, cy: y + c.l / 2, r: c.w * 0.46 }) : s('rect', { ...attrs, x: x + c.w * 0.04, y: y + c.l * 0.04, width: c.w * 0.92, height: c.l * 0.92, rx: c.w * 0.08 }));
           }
           fills.append(group); used += mine.length;
-          const run = longestRun(mine, c.columns, c);
+          const run = longestRun(mine, c);
           if (mine.length >= c.count) item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
           else if (run) {
             // its name goes on the longest contiguous run of its containers (horizontal row or vertical column)
-            if (run.dir === 'row') {
-              const w = run.px;
-              item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, w, l: c.l, cx: -geo.W / 2 + run.c0 * (c.w + c.gap) + w / 2, cy: -geo.L / 2 + run.row * (c.l + c.gap) + c.l / 2, along: false });
-            } else {
-              const l = run.px;
-              item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, w: c.w, l, cx: -geo.W / 2 + run.col * (c.w + c.gap) + c.w / 2, cy: -geo.L / 2 + run.r0 * (c.l + c.gap) + l / 2, along: true });
-            }
+            item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, ...runPart(geo, c, run) });
           }
           continue;
         }
@@ -492,7 +481,7 @@
    * group shows it alone and lists its crops beside it; a click on one of those shows that crop alone. What does not fit
    * waits behind "+n". The group shown alone stays in the line when nothing of it is in the ground, so it can be let go.
    */
-  let legendOpen = false;
+  let legendOpen = false, legendStale = false;
   function paintLegend(counts) {
     const eng = App.state.engine, host = clear($('mapLegend')), groups = new Map(), Lens = root.LRFMapLens;
     // a lens: its own key, its scale and what the figure is, in the bar's place (js/maplens.js). The key's heading names the choice in hand
@@ -529,6 +518,9 @@
     fitLegend();
   }
   function fitLegend() {
+    // it measures the key where it stands, which makes the browser lay the page out: while another page shows it waits for the Map
+    if (App.state.view !== 'map') { legendStale = true; return; }
+    legendStale = false;
     const host = $('mapLegend'), more = $('legendMore'), bar = $('mapBar'), chips = [...host.querySelectorAll('.legend-chip')];
     for (const chip of chips) chip.hidden = false;
     bar.classList.toggle('open', legendOpen && chips.length > 0);
@@ -1465,7 +1457,7 @@
     if (to && to.p.bedId === targetId) {
       // within its own group: the containers it would take, drawn one by one
       const c = item.geo.cells, layer = s('g.drop-layer', { transform: bedTransform(item.geo) });
-      for (let i = to.start; i < to.start + to.n; i++) layer.append(s('rect.drop-ghost.cell', { x: -item.geo.W / 2 + (i % c.columns) * (c.w + c.gap), y: -item.geo.L / 2 + Math.floor(i / c.columns) * (c.l + c.gap), width: c.w, height: c.l, rx: c.w * 0.08, 'data-state': to.free ? 'ok' : 'blocked' }));
+      for (let i = to.start; i < to.start + to.n; i++) layer.append(s('rect.drop-ghost.cell', { x: -item.geo.W / 2 + c.grid.pos(i)[0], y: -item.geo.L / 2 + c.grid.pos(i)[1], width: c.w, height: c.l, rx: c.w * 0.08, 'data-state': to.free ? 'ok' : 'blocked' }));
       over.append(layer);
       return;
     }
@@ -1553,6 +1545,7 @@
     // what the series tool would plant is marked while it is open; drawn when the map is next looked at, if it is not on the page now
     let ghostsStale = false;
     App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!seasonOn()) paint(); });
+    App.on('view', () => { if (App.state.view === 'map' && legendStale) fitLegend(); });
     App.on('view', () => { if (App.state.view === 'map' && ghostsStale) { ghostsStale = false; if (!seasonOn()) paint(); } });
     App.on('sel', () => { paintSelection(); scheduleLabels(); if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { lastPillZ = 0; lastLabelState = ''; scheduleLabels(); });

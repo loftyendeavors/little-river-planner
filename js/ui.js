@@ -38,7 +38,11 @@
   const plainDays = text => String(text || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (all, y, m, d) => `${MONTHS[+m - 1]} ${+d}`);
   const dayLong = d => E.validDate(d) ? `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : '—';
   const span = (a, b) => `${day(a)} – ${day(b)}`;
-  const num = (n, digits = 0) => n == null || Number.isNaN(+n) ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: digits });
+  // One formatter for each number of decimals, made once: toLocaleString makes a new one at every call, and a screen calls num
+  // some thousands of times. What it writes is the same, character for character.
+  const numFormats = new Map();
+  const numFormat = digits => { let f = numFormats.get(digits); if (!f) { f = new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }); numFormats.set(digits, f); } return f; };
+  const num = (n, digits = 0) => n == null || Number.isNaN(+n) ? '—' : numFormat(digits).format(Number(n));
   const feet = n => `${num(n, 1)} ft`;
   /**
    * A date field whose date is taken when the grower has finished with it. A browser says `change` after every key that leaves
