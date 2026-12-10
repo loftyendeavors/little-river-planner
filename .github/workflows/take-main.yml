@@ -221,6 +221,10 @@ jobs:
                 refused=1
                 printf 'main (%s) was taken into this branch, but the push was refused: the branch moved meanwhile, or the taking in brings a change to a workflow file, which cannot be pushed from here. Take it in by hand: `node tools/take_main.cjs . <fonts> --commit` (tests/README.md, "Two builds side by side").\n' "$main" > "$body"
               fi
+            elif [ "$code" = 0 ] && [ -z "$made" ]; then
+              # the taking in said it worked but handed on no commit: nothing is pushed, and the line must not stay on this branch
+              refused=1
+              printf 'main (%s) was taken into this branch, but no commit was handed on, so nothing was pushed. Take it in by hand: `node tools/take_main.cjs . <fonts> --commit` (tests/README.md, "Two builds side by side").\n' "$main" > "$body"
             elif [ "$code" = 3 ]; then
               refused=1
               files=$(printf '%s' "$said" | jq -r '(.conflicts // []) | join(", ")' 2>/dev/null || echo "some files")
