@@ -31,7 +31,8 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 - **Batch by area** (map, nursery, seeds, successions, water): one branch, one pull request, one review. All T1 polish for a batch goes in one pull request. T3 is never batched: it goes alone and merges as soon as its gates pass.
 - **Parallel builders only on disjoint areas**, each in its own worktree. Work in the same area runs one after another.
-- **Open a pull request as a draft while building; mark it ready when pushed.** Only ready pull requests take `main` in by themselves (`.github/workflows/take-main.yml`).
+- **Open a pull request as a draft while building; mark it ready only when the build is done.** Every push to a ready pull request runs its checks again, so mend in as few pushes as you can.
+- **Checks are lean, and main is taken in one pull request at a time** (owner's word, Dec 9, 2026). A pull request checks the built site with a smoke set (#264); one that touches a T3 file, the site's build scripts, `tests/` or `checks.yml` runs every part, as main does after every merge. Main goes only to the oldest ready pull request whose own "All checks" passed (`.github/workflows/take-main.yml`). Do not take main in by hand unless yours is next. A "Checks" run that says *action required* after the bot's push is expected: never approve it.
 - **A pull request not ready by the end of its session is closed or split**, not parked.
 - **Merge with a squash as soon as the tier's gates are met and "All checks" is green.** The owner's word to merge is given ahead; he is not asked to press anything on GitHub. If the session refuses the merge, ask him once in the chat and do not look for a way round.
 - **Notes-only pushes** (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md` under `tests/`, `tools/`, `worker/` or `.github/`; not `DESIGN.md`) skip the app's checks. Keep them apart from code.
@@ -41,6 +42,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 ## 4. Who does what
 
+- **Every builder follows section 3:** Claude, Gemini in Antigravity, and Perplexity when it builds (owner's word, Dec 9, 2026).
 - **Claude and Gemini are equal partners** (owner's word, Dec 9, 2026). Gemini (Google Antigravity: Gemini 4 Neon at High, never Flash; or Opus 5.5 in Antigravity) is trusted as a Claude agent is. It builds, reviews and walks at any tier, T3 included. It commits, pushes, opens and merges pull requests on the tier's gates. It has Cloudflare access (Workers, Pages, KV, D1, R2, secrets) for the work an issue gives it.
 - **The one rule for both:** no change reviews itself. The reading a tier owes comes from an agent (Claude or Gemini) or the API reviewer that did not build it. `main` is reached only through a pull request on its gates, never by a direct push. Gemini's readings begin "Review by Gemini" and name the model and the commit read.
 - **The API reviewer** (`.github/workflows/claude-review.yml` running `.github/claude/review.mjs`) is one Messages API call on the planner-CI promotional credit, not on chat usage. It reads every pull request when it is opened or marked ready (Sonnet; Opus when a T3 file changes) and posts one comment naming the model and head SHA; notes-only changes get "no reading owed". It is the T2 reading. For T3, comment `@claude review` after the last push so the reading names the exact head. Prefer it to a chat agent: it costs no chat usage.

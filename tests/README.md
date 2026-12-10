@@ -33,6 +33,7 @@ Everything here runs on a made-up farm. No grower's plan is needed to check a bu
 | `mutate*.py` | The faults themselves |
 | `shared_test.cjs` | The files the merge writes (`tools/shared.cjs`) and the taking of main into a branch (`tools/take_main.cjs`), on a copy of the repository with a main of its own ("Two builds side by side") |
 | `take_main_job_test.cjs` | The job that takes main in, and the checks it starts, read as text: no code of a branch runs where a key can write, and a run of the checks started by dispatch says **All checks** as a status the merge counts ("On GitHub") |
+| `take_main_select_test.cjs` | Who takes main in next: the job "list" run for real by bash with a stand-in `gh`, over made-up pull requests (one at a time; the line held after a take; a failed, cancelled or stalled one passed by; a refused one passed over until main moves) |
 | `join_check.py`, `snaps_test.cjs`, `mutate_join.py` | Two devices that both changed the plan, joined record by record, in two real browsers against the sync service's own code (the switch, taking in, undo after it, "Use mine"); which snapshots stay; and their faults. The join rules themselves are `merge_test.cjs`, and the order of taking in is in `tools/sync_client_test.mjs` |
 | `hooks_test.cjs` | Every hook a check reads is written by the planner, and nothing styles one ("Hooks") |
 | `plan_shape.cjs`, `shape_test.cjs`, `shape_check.py` | The plan's shape written down, and the two checks that hold the farm, the planner and the merge to it ("The plan's shape") |

@@ -1,4 +1,4 @@
-# When main moves, every open pull request from this repository that is ready (not a draft) takes it in by itself (tools/take_main.cjs): js/built.js, sw.js
+# When main moves, the next ready pull request in line takes it in by itself (tools/take_main.cjs): js/built.js, sw.js
 # and the site written again, tests/counts.json joined check by check, the next label given. A pull request whose code conflicts
 # with main is left as it was, and a comment names the files to settle by hand. It can be started by hand for one branch too.
 #
@@ -17,26 +17,38 @@
 # counted (checks.yml, the job "counted"); no empty commit is needed to merge after a taking in. How it fits with a chat that is
 # building: tests/README.md, "Two builds side by side". tests/take_main_job_test.cjs holds the three jobs, and that job, to this.
 #
-# Only pull requests that are ready take main in: a draft is still being built, and taking main into it on every push to main
-# would start all its checks again each time for nothing. A draft takes main in when it is marked ready for review
-# (pull_request_target, ready_for_review: this workflow as main has it). That run takes main into every ready pull request, as a
-# push to main does, and not only the one marked ready: the runs share one queue, and a run for one branch that replaced a waiting
-# run for all would leave the others behind main. A branch that already holds main gets no push. Started by hand for a branch
-# that is named, a draft takes it in too.
+# Only pull requests that are ready take main in, and only one at a time (owner's word, Dec 9): the oldest ready pull request whose
+# own "All checks" passed and that is behind main. While one is up to date with main and its checks are green or running, it is in
+# line and no other takes main in; when it merges, main moves and the next is taken. Started on a push to main, on a pull request
+# marked ready (pull_request_target, ready_for_review: this workflow as main has it), when a run of the checks ends (workflow_run:
+# a builder's own push; a run this workflow starts runs as its token, which GitHub lets start no workflow, so for that the half
+# hour carries it), and every half hour (schedule). A branch that already holds main gets no push; one main
+# could not be taken into is passed over until main moves. Started by hand for a branch that is named, that branch takes main in,
+# a draft too, whatever the line.
 name: Take main in
 on:
   push:
     branches: [main]
   pull_request_target:
     types: [ready_for_review]
+  # a run of the checks that ended: a pull request that has just gone green may be the next to take main in
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+  # every half hour too, so that a line released by time (a stalled pull request, or checks never started) moves without
+  # waiting for some other event (review of #284)
+  schedule:
+    - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
       branch:
         description: The branch of an open pull request (empty for every one)
         required: false
 permissions: {}
+# A request by hand for a named branch has a group of its own, so that the line's runs (every merge, check and half hour) never
+# replace it while it waits (review of #284). Two runs that push to one branch are still kept apart by --force-with-lease.
 concurrency:
-  group: take-main
+  group: take-main${{ github.event.inputs.branch && format('-{0}', github.event.inputs.branch) || '' }}
   cancel-in-progress: false
 jobs:
   list:
@@ -44,8 +56,13 @@ jobs:
     timeout-minutes: 5
     permissions:
       pull-requests: read
+      contents: read      # to compare a branch with main
+      checks: read        # to read a commit's "All checks"
+      statuses: read      # the same, said as a status by a dispatched run
+      actions: read       # to see a run of the checks still going
     outputs:
       prs: ${{ steps.list.outputs.prs }}
+      main: ${{ steps.list.outputs.main }}
     steps:
       - name: The open pull requests from this repository
         id: list
@@ -56,7 +73,55 @@ jobs:
           gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 500 --json number,headRefName,headRefOid,isCrossRepository,isDraft \
             --jq '[.[] | select(.isCrossRepository | not) | select(env.ONLY == "" or .headRefName == env.ONLY) | select(env.ONLY != "" or (.isDraft | not)) | {number, branch: .headRefName, at: .headRefOid}]' > prs.json
           cat prs.json
+          # One at a time (owner's word, Dec 9: taking main into every ready pull request on each merge ran ~300 jobs and queued for
+          # hours). Unless a branch is named by hand, main goes only to the next in line: the oldest ready pull request whose newest
+          # "All checks" (a check run or a status, whichever is later) passed, that is behind main and has no run of the checks going.
+          # While one is up to date with main it is in line and nobody else takes main in, unless its newest "All checks" did not
+          # pass (it waits for a mend), passed more than three hours ago and it is still not merged (stalled), or it has no result
+          # and no run and its commit is more than an hour old (its checks were never started). A pull request main could not be
+          # taken into carries a "Take main in" status of failure naming the main tried (the job "send" writes it) and is passed over
+          # until main moves. Any answer from GitHub that cannot be read picks none (reviews of #284).
+          # tests/take_main_select_test.cjs runs this with a stand-in gh.
+          if [ -z "$ONLY" ]; then
+            R="$GITHUB_REPOSITORY"; err="$RUNNER_TEMP/gh-failed"; [ -n "$RUNNER_TEMP" ] || err="$PWD/gh-failed"; rm -f "$err"
+            ask() { gh api "$@" 2>/dev/null || { touch "$err"; return 1; }; }
+            main=$(ask "repos/$R/commits/main" --jq .sha) || true; short=$(printf '%s' "$main" | cut -c1-12)
+            now=$(date -u +%s)
+            # the newest "All checks" of a commit, of either kind: "<state> <epoch>", or empty when it has none
+            verdict() {
+              local runs said
+              runs=$(ask "repos/$R/commits/$1/check-runs?check_name=All%20checks&per_page=50" --jq '[.check_runs[]|select(.status=="completed")|{s: .conclusion, t: (.completed_at|fromdate)}]') || return 1
+              said=$(ask "repos/$R/commits/$1/statuses?per_page=100" --jq '[.[]|select(.context=="All checks")|{s: (if .state == "success" then "success" elif .state == "pending" then "pending" else "failure" end), t: (.updated_at|fromdate)}]') || return 1
+              printf '%s %s' "$runs" "$said" | jq -rs 'add|sort_by(.t)|last|if . == null then "" else "\(.s) \(.t)" end'
+            }
+            running() { local going; going=$(ask "repos/$R/actions/runs?head_sha=$1&per_page=20" --jq '[.workflow_runs[]|select(.name=="Checks" and .status!="completed")]|length') || return 0; [ "$going" != 0 ]; }
+            young() { local t; t=$(ask "repos/$R/commits/$1" --jq '.commit.committer.date|fromdate') || return 0; [ $((now - t)) -le 3600 ]; }
+            refused() { ask "repos/$R/commits/$1/statuses?per_page=100" --jq '[.[]|select(.context=="Take main in")][0]|((.state // "") + " " + (.description // ""))' | grep -q "^failure main $short"; }
+            pick='[]'; inline=""
+            for pr in $(jq -c 'sort_by(.number)|.[]' prs.json); do
+              n=$(printf '%s' "$pr" | jq -r .number); at=$(printf '%s' "$pr" | jq -r .at)
+              behind=$(ask "repos/$R/compare/$main...$at" --jq .behind_by) || break
+              v=$(verdict "$at") || break
+              if [ "$behind" = 0 ]; then
+                case "$v" in
+                  success\ *) [ $((now - ${v#success })) -gt 10800 ] || { inline="$n"; break; } ;;
+                  pending\ *|"") if running "$at" || young "$at"; then inline="$n"; break; fi ;;
+                esac
+                continue
+              fi
+              case "$v" in success\ *) ;; *) continue ;; esac
+              if [ "$pick" = '[]' ] && ! running "$at"; then
+                if refused "$at"; then echo "#$n: main ($short) could not be taken in before; passed over until main moves"; continue; fi
+                pick="[$pr]"
+              fi
+            done
+            if [ -e "$err" ]; then echo "::warning::an answer from GitHub could not be read: no pull request takes main in this time"; pick='[]'; inline=""; fi
+            if [ -n "$inline" ]; then echo "#$inline is up to date with main and in line: no other pull request takes main in"; pick='[]'; fi
+            printf '%s' "$pick" > prs.json
+            echo "next in line: $(cat prs.json)"
+          fi
           echo "prs=$(jq -c . prs.json)" >> "$GITHUB_OUTPUT"
+          echo "main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
   take:
     needs: list
     if: needs.list.outputs.prs != '[]'
@@ -96,14 +161,14 @@ jobs:
           TOOL="$RUNNER_TEMP/take_main.cjs"; cp tools/take_main.cjs "$TOOL"
           OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
           if ! git checkout -q -B take "$AT"; then
-            git rev-parse --short origin/main > "$OUT/main"
+            git rev-parse origin/main > "$OUT/main"
             jq -nc '{code: 1, said: "the branch could not be read"}' > "$OUT/outcome.json"; exit 0
           fi
           set +e
           out=$(node "$TOOL" . "$FONTS" --commit --abort 2>&1); code=$?
           set -e
           echo "$out"
-          git rev-parse --short origin/main > "$OUT/main"   # main as the tool fetched it, which is what was taken in
+          git rev-parse origin/main > "$OUT/main"   # main as the tool fetched it, which is what was taken in (whole: the status names it)
           jq -nc --argjson code "$code" --arg said "$(printf '%s\n' "$out" | tail -1)" '{code: $code, said: $said}' > "$OUT/outcome.json"
           git bundle create "$OUT/taken.bundle" refs/heads/take
       - uses: actions/upload-artifact@v4
@@ -120,6 +185,7 @@ jobs:
       contents: write         # to push the taking in to the pull request's branch
       pull-requests: write    # to say on the pull request what was done
       actions: write          # to start the checks for the branch
+      statuses: write         # to mark a branch main could not be taken into, so the line passes it over (review of #284)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,30 +200,51 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PRS: ${{ needs.list.outputs.prs }}
+          MAIN: ${{ needs.list.outputs.main }}
+          ONLY: ${{ github.event.inputs.branch }}
         run: |
           printf '%s' "$PRS" | jq -c '.[]' > "$RUNNER_TEMP/prs.jsonl"
+          refused_any=""
           while read -r pr; do
             # from the list: trusted. From the pull request's own "take" job (its own folder, made on its own machine): only the
             # commit it made, its exit code and what it said
             number=$(printf '%s' "$pr" | jq -r .number); branch=$(printf '%s' "$pr" | jq -r .branch); at=$(printf '%s' "$pr" | jq -r .at)
-            IN="$RUNNER_TEMP/in/taken-$number"; main=$(head -c 12 "$IN/main" 2>/dev/null | tr -cd '0-9a-f')
+            IN="$RUNNER_TEMP/in/taken-$number"; tried=$(head -c 40 "$IN/main" 2>/dev/null | tr -cd '0-9a-f'); main=$(printf '%s' "$tried" | cut -c1-7)
             code=$(jq -r '.code // 1' "$IN/outcome.json" 2>/dev/null || echo 1); said=$(jq -r '.said // "no outcome was handed on"' "$IN/outcome.json" 2>/dev/null || echo "no outcome was handed on")
             made=""
             if [ -f "$IN/taken.bundle" ] && git fetch -q "$IN/taken.bundle" "+refs/heads/take:refs/take/$number" 2>/dev/null; then made=$(git rev-parse -q --verify "refs/take/$number" || true); fi
-            body="$RUNNER_TEMP/body-$number.md"; rm -f "$body"
+            body="$RUNNER_TEMP/body-$number.md"; rm -f "$body"; refused=""
             if [ "$code" = 0 ] && [ -n "$made" ] && [ "$made" != "$at" ]; then
               if git -c core.hooksPath=/dev/null push --no-verify -q --force-with-lease="refs/heads/$branch:$at" origin "$made:refs/heads/$branch"; then
                 gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" || echo "::warning::#$number: the checks could not be started"
                 label=$(printf '%s' "$said" | jq -r '.label // "?"' 2>/dev/null || echo "?"); both=$(printf '%s' "$said" | jq -r '(.counts // []) | join(", ")' 2>/dev/null || true)
                 printf 'main (%s) was taken into this branch by itself (`tools/take_main.cjs`): the label is now %s.%s The checks are running again on the two together. Pull the branch before your next push.\n' "$main" "$label" "${both:+ The counts of $both were changed on both sides and are to be confirmed by the run.}" > "$body"
               else
+                refused=1
                 printf 'main (%s) was taken into this branch, but the push was refused: the branch moved meanwhile, or the taking in brings a change to a workflow file, which cannot be pushed from here. Take it in by hand: `node tools/take_main.cjs . <fonts> --commit` (tests/README.md, "Two builds side by side").\n' "$main" > "$body"
               fi
+            elif [ "$code" = 0 ] && [ -z "$made" ]; then
+              # the taking in said it worked but handed on no commit: nothing is pushed, and the line must not stay on this branch
+              refused=1
+              printf 'main (%s) was taken into this branch, but no commit was handed on, so nothing was pushed. Take it in by hand: `node tools/take_main.cjs . <fonts> --commit` (tests/README.md, "Two builds side by side").\n' "$main" > "$body"
             elif [ "$code" = 3 ]; then
+              refused=1
               files=$(printf '%s' "$said" | jq -r '(.conflicts // []) | join(", ")' 2>/dev/null || echo "some files")
               printf 'main (%s) could not be taken into this branch by itself: %s conflict in the code, not in the files the merge writes. Settle them by hand (tests/README.md, "Two builds side by side"). Nothing was pushed.\n' "$main" "$files" > "$body"
             elif [ "$code" != 0 ]; then
+              refused=1
               printf 'main (%s) could not be taken into this branch by itself, and nothing was pushed:\n\n```\n%s\n```\n\nTake it in by hand (tests/README.md, "Two builds side by side").\n' "$main" "$(printf '%s' "$said" | cut -c1-600 | tr -d '`')" > "$body"
+            fi
+            # main could not be taken in: say so on the branch's commit too, naming main, so that "list" passes it over until main moves
+            # Only when the main tried is known, and only once the status is written, is the line started again: a status that
+            # could not be written, or one naming no main, would have the same branch picked again and again (review of #284)
+            named=$(printf '%s' "${tried:-$MAIN}" | tr -cd '0-9a-f' | cut -c1-12)
+            if [ -n "$refused" ] && [ ${#named} = 12 ]; then
+              if gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$at" -f state=failure -f context="Take main in" -f description="main $named could not be taken in" > /dev/null; then refused_any=1
+              else echo "::warning::#$number: the status could not be written; the line is not started again"; fi
             fi
             if [ -f "$body" ]; then gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body" || echo "::warning::#$number: the comment could not be posted"; fi
           done < "$RUNNER_TEMP/prs.jsonl"
+          # a branch main could not be taken into is passed over now; start the line again at once so the next in line is
+          # taken, not left waiting for the next merge, check or half hour (review of #284)
+          if [ -z "$ONLY" ] && [ -n "$refused_any" ]; then gh workflow run take-main.yml --repo "$GITHUB_REPOSITORY" || echo "::warning::the line could not be started again"; fi
