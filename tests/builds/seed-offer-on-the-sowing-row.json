@@ -1,7 +1,0 @@
-{
-  "code": ["card.js", "panels.js", "seedlib.js", "sowview.js"],
-  "changes": {
-    "did": "A sowing counted as sown by later work, whose seed was never taken off stock, now offers it on the planting's own Sowing row, in the panel and on the card: the day it was planned, the plan's amount, and Take off stock.",
-    "steps": ["Harden off a planting whose sowing was never recorded, and leave the answer's Take seed off stock alone.", "Open that planting: its Sowing row says it is counted as sown with its seed still in stock, and offers the day it was planned and the plan's amount.", "Press Take off stock: the sowing is recorded with Undo, the seed comes off the oldest lot, and the row offers Take it back."]
-  }
-}

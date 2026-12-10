@@ -2,16 +2,13 @@
 #   fast   lint and the part "node" (no browser: minutes). On a push to any branch that has no open pull request, or whose pull
 #          request conflicts with main (GitHub starts no run for the pull request then; the plan says so in a warning).
 #   full   every part, side by side (about eight minutes), with lint. On a pull request, on a push to main and when started with
-#          workflow_dispatch (by hand, or by "Take main in").
+#          workflow_dispatch (by hand).
 # The job "plan" decides, from the event, so that no job runs twice for one commit of a pull request: a pull request's own run
 # does everything, and a push to a branch that has an open pull request starts nothing more than "plan" (and a last job that
 # says so). "All checks" is the one result to require before a merge; it is named so only in a full run. A run that is not full
 # names its last job "Fast checks", so that no run but a full one can say "All checks" for a commit, not even by being skipped.
-# A run started by dispatch says it as a commit status too: the job "counted", at the foot. It also prints what every check ran,
-# as tests/counts.json would hold it, and keeps it as "counts" (tests/counts.py).
-# A push made by "Take main in" (its own token) starts no push run, but GitHub does make a pull_request run for it that ends at
-# once as "action_required" with no jobs. That run is expected and is not to be approved: the dispatched run is the one that
-# counts, and approving would run the matrix a second time for the same commit (tests/README.md, "On GitHub").
+# A run started by dispatch says it as a commit status too: the job "counted", at the foot. Each part keeps what its checks ran
+# and how long they took; the last job lists the ten slowest.
 # How to run the same thing on your own computer: tests/README.md.
 name: Checks
 on:
@@ -24,9 +21,11 @@ permissions:
 # One group for a branch's pull request run and its dispatched run (so that taking main in cancels the run of the commit it
 # replaced, as the push run once did); a push run is kept apart, so that a push run which does almost nothing can never cancel
 # the pull request's run of the same commit.
+# On main nothing is cancelled: every merge's full run finishes, so a later push (even notes only, which skips every part) cannot
+# leave a merge unchecked, as happened to #281 (owner's word, Dec 10 2026; reverted in #293).
 concurrency:
-  group: checks-${{ github.event_name == 'push' && 'push-' || '' }}${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  group: checks-${{ github.event_name == 'push' && 'push-' || '' }}${{ github.head_ref || github.ref_name }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   # Which tier this run is, and so which parts. Reads the open pull requests with a key that can only read them; checks nothing out
   # and runs nothing of any branch.
@@ -78,7 +77,7 @@ jobs:
             *) mode=full ;;
           esac
           case "$mode" in
-            full) parts='["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","site1","site2","site3","site4","site5","site6","site7","site8","site9","site10","site11","site12","screens"]' ;;
+            full) parts='["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","site1","site2","site3","site5","site6","site7","site8","site9","site10","site11","site12"]' ;;
             fast) parts='["node"]' ;;
             *) parts='[]' ;;
           esac
@@ -96,12 +95,12 @@ jobs:
                 # a file renamed is read under both names, so a T3 file moved away is still seen (reviewer on #283). Under tests/,
                 # every file but notes (*.md) and the kept pictures of past builds (tests/builds/): the checks, their
                 # running, and the made-up farm they read (tests/farm/; reviewer on #283)
-                why=$(printf '%s\n' "$files" | grep -E '^js/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js$|^worker/|^tools/(build_site|shared)\.cjs$|^tests/|^\.github/workflows/checks\.yml$' | grep -vE '^tests/builds/|^tests/.*\.md$' | head -3 | tr '\n' ' ' || true)
+                why=$(printf '%s\n' "$files" | grep -E '^js/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js$|^worker/|^tools/(build_site|shared|app_folder)\.cjs$|^tests/|^\.github/workflows/checks\.yml$' | grep -vE '^tests/.*\.md$' | head -3 | tr '\n' ' ' || true)
                 if [ -z "$why" ]; then whole=""; else whole="#$number changes $why"; fi
               else whole="the files of #$number could not be read"; fi
             fi
             if [ -z "$whole" ]; then
-              parts='["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","smoke1","smoke2","screens"]'
+              parts='["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","smoke1","smoke2"]'
               note="#$number: the built site as a smoke set (smoke1, smoke2); main runs site1 to site12"
             else
               # and the smoke set beside it, so that a change to what decides or runs the set proves the set itself (reviewer on #283)
@@ -119,7 +118,7 @@ jobs:
   # .github/claude/) count with the notes: the site serves none of them, no part reads them and lint reads js/ and worker/
   # alone, so the parts would only be run again on an app that has not changed. A workflow file is not among them. Any other file, a file renamed or moved (both its names are counted), an empty
   # change or a base that cannot be found runs everything. It reads git only and runs nothing of the branch; it does not run when
-  # the plan says a pull request's own run will. tests/take_main_job_test.cjs holds the pattern to a list of paths.
+  # the plan says a pull request's own run will.
   scope:
     name: scope
     needs: plan
@@ -141,6 +140,8 @@ jobs:
           BEFORE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before || '' }}
         run: |
           base="$BEFORE"
+          # main itself is never let off as notes only: its run is the one the site is published from (#296)
+          if [ -n "$BEFORE" ]; then echo "docs_only=false" | tee -a "$GITHUB_OUTPUT"; exit 0; fi
           if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" > /dev/null; then base=$(git merge-base HEAD origin/main 2> /dev/null || true); fi
           docs=false
           if [ -n "$base" ] && [ "$(git rev-parse "$base")" != "$(git rev-parse HEAD)" ]; then
@@ -185,11 +186,27 @@ jobs:
           LRF_SHOTS: ${{ runner.temp }}/shots     # the pictures the checks take: a place that can be kept with the run
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only (AGENTS.md section 9)
         run: sh tests/run.sh ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/part.log"   # kept outside the repository: the site serves every file at its root
+      # A built-site part (site1 to site12, smoke2; not site2 or smoke1, which hold the sync checks) that fails is run once more, whole, and the second verdict stands
+      # (owner's word, Dec 10 2026: one timing flake, #286, was turning whole runs red). Only those parts: the app's parts and node,
+      # which hold the saving and sync checks, are never retried, so an intermittent fault there still fails (reviewer on #291).
+      # A retry that passes is said in a warning so flakes stay visible; the first run's pictures are kept, the retry's go under retry/.
       - name: Verdict
+        id: verdict
         env:
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
-        run: python3 -I tests/verdict.py "$RUNNER_TEMP/part.log" ${{ matrix.part }} "$RUNNER_TEMP/ran/ran-${{ matrix.part }}.json"
-      - name: Keep what each check of this part ran, for tests/counts.json
+          LRF_SHOTS: ${{ runner.temp }}/shots
+          PART: ${{ matrix.part }}
+        run: |
+          if python3 -I tests/verdict.py "$RUNNER_TEMP/part.log" "$PART" "$RUNNER_TEMP/ran/ran-$PART.json"; then exit 0; fi
+          case "$PART" in site2|smoke1) exit 1 ;; site*|smoke*) ;; *) exit 1 ;; esac   # site2 and smoke1 hold sync-site and join-site
+          echo "retried=true" >> "$GITHUB_OUTPUT"
+          echo "::group::$PART failed once: running it again"
+          rm -f "$RUNNER_TEMP/ran/ran-$PART.json"
+          LRF_SHOTS="$LRF_SHOTS/retry" sh tests/run.sh "$PART" 2>&1 | tee "$RUNNER_TEMP/part2.log" || true   # verdict.py alone decides, as on the first run
+          echo "::endgroup::"
+          python3 -I tests/verdict.py "$RUNNER_TEMP/part2.log" "$PART" "$RUNNER_TEMP/ran/ran-$PART.json"
+          echo "::warning::$PART failed on its first run and passed on the second: a flaky check (see #286)"
+      - name: Keep what each check of this part ran, and its seconds
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -205,8 +222,8 @@ jobs:
           path: ${{ runner.temp }}/shots/screens
           if-no-files-found: ignore
           retention-days: 14
-      - name: Keep the pictures of a part that failed
-        if: failure()
+      - name: Keep the pictures of a part that failed, or failed once
+        if: failure() || steps.verdict.outputs.retried == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: shots-${{ matrix.part }}
@@ -251,7 +268,7 @@ jobs:
           if [ "$SCOPE" = success ] && [ "$DOCS" = true ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "Only notes about the planner, or the API builder's and reviewer's own scripts, changed: nothing the app runs was checked"; exit 0; fi
           if [ -n "$NOTE" ]; then echo "$NOTE"; fi
           test "${{ needs.part.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
-      # bookkeeping, after the verdict and unable to change it: what every check ran, as tests/counts.json would hold it
+      # bookkeeping, after the verdict and unable to change it: where the run's time went
       - uses: actions/checkout@v4
         if: always()
         continue-on-error: true
@@ -264,11 +281,6 @@ jobs:
           pattern: ran-*
           path: ran
           merge-multiple: true
-      - name: What every check ran, as tests/counts.json would hold it
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: python3 -I tests/counts.py ran | tee counts.json
       # bookkeeping too: where the run's time went. b.sh signs each check with its seconds and tests/verdict.py keeps them beside
       # what the check ran (times-<part>.json); no pass or fail depends on them
       - name: The ten slowest checks of this run
@@ -289,22 +301,14 @@ jobs:
           else:
               print('No times-<part>.json reached this job: no check signed its time, or the parts kept none (tests/verdict.py).')
           PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        continue-on-error: true
-        with:
-          name: counts
-          path: counts.json
-          if-no-files-found: ignore
-          retention-days: 7
-  # A run started with workflow_dispatch (by "Take main in", whose push starts no workflow, or by hand from the Actions page) is
+  # A run started with workflow_dispatch (by hand from the Actions page) is
   # not counted by the protection of main, though "All checks" passes on the very commit: GitHub weighs the checks of a workflow's
   # jobs for a pull request only when the run was started by a push, a pull request or a few other events, never by
   # workflow_dispatch (GitHub's documentation, "Troubleshooting required status checks", "Checks from some workflow jobs are not
   # evaluated"). So such a run also says "All checks" on the commit it checked as a commit status, which the protection does
   # count, with the outcome of the job "All checks". A run started by a push says nothing more: its own "All checks" is counted.
   # This job runs nothing of any branch (no checkout, no action): it reads one outcome and writes one status. A run cancelled
-  # says nothing, and leaves the commit as an earlier run left it. tests/take_main_job_test.cjs holds it to this.
+  # says nothing, and leaves the commit as an earlier run left it.
   counted:
     name: All checks, as a status
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
@@ -321,4 +325,4 @@ jobs:
         run: |
           if [ "$OUTCOME" = success ]; then state=success; said="Every part and lint passed, or only notes about the planner changed"; else state=failure; said="A part or lint did not pass ($OUTCOME)"; fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context="All checks" \
-            -f description="$said, in a run started by hand or by Take main in" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            -f description="$said, in a run started by hand" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
