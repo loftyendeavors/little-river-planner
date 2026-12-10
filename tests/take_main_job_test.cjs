@@ -43,8 +43,8 @@ check('the three jobs are there, and nothing is given to the workflow as a whole
 check('"list" may only read (pull requests, the repository to compare, checks, statuses, runs), and checks nothing out',
   JSON.stringify(perms('list')) === '{"pull-requests":"read","contents":"read","checks":"read","statuses":"read","actions":"read"}' && !/actions\/checkout/.test(job('list')) && !/: write/.test(job('list')), perms('list'));
 // one at a time (owner's word, Dec 9): unless a branch is named, only the next in line takes main in, and none while one is in line
-check('unless a branch is named by hand, main goes to one pull request at a time: the oldest green one behind main, and none while one is up to date and green or running',
-  /if \[ -z "\$ONLY" \]; then/.test(job('list')) && /sort_by\(\.number\)/.test(job('list')) && /if \[ "\$behind" = 0 \]; then\n\s+if running "\$at" \|\| green "\$at"; then inline="\$n"; break; fi/.test(job('list'))
+check('unless a branch is named by hand, main goes to one pull request at a time: the oldest green one behind main, and none while one is up to date and not red or stalled (its behaviour: take_main_select_test.cjs)',
+  /if \[ -z "\$ONLY" \]; then/.test(job('list')) && /sort_by\(\.number\)/.test(job('list')) && /if \[ "\$behind" = 0 \]; then\n\s+if ! red "\$at" && ! stale "\$at"; then inline="\$n"; break; fi/.test(job('list'))
     && /if \[ "\$pick" = '\[\]' \] && green "\$at" && ! running "\$at"; then/.test(job('list')) && /if \[ -n "\$inline" \]; then [^\n]*pick='\[\]'; fi/.test(job('list')));
 check('a run of the checks that ended starts it, so a pull request that has just gone green is seen', /\n {2}workflow_run:\n {4}workflows: \[Checks\]\n {4}types: \[completed\]\n/.test(head));
 check('"take" may only read the repository, has no key in it, and its checkout leaves none behind',

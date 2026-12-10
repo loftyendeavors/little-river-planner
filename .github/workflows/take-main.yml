@@ -55,6 +55,7 @@ jobs:
       actions: read       # to see a run of the checks still going
     outputs:
       prs: ${{ steps.list.outputs.prs }}
+      main: ${{ steps.list.outputs.main }}
     steps:
       - name: The open pull requests from this repository
         id: list
@@ -67,26 +68,31 @@ jobs:
           cat prs.json
           # One at a time (owner's word, Dec 9: taking main into every ready pull request on each merge ran ~300 jobs and queued for
           # hours). Unless a branch is named by hand, main goes only to the next in line: the oldest ready pull request whose own
-          # "All checks" passed and which is behind main. While one is up to date with main and its checks are green or still
-          # running, it is in line and nobody else takes main in. A pull request main could not be taken into for this main
-          # (the bot said so in a comment naming it) is passed over until main moves.
+          # "All checks" last concluded success, that is behind main and has no run of the checks going. While one is up to date
+          # with main it is in line and nobody else takes main in, unless its "All checks" last concluded failure, cancelled or
+          # timed out (it waits for a mend), or passed more than three hours ago and it is still not merged (stalled; review of
+          # #284). A pull request main could not be taken into carries a "Take main in" status of failure naming that main (the
+          # job "send" writes it) and is passed over until main moves. tests/take_main_select_test.cjs runs this with a stand-in gh.
           if [ -z "$ONLY" ]; then
-            R="$GITHUB_REPOSITORY"; main=$(gh api "repos/$R/commits/main" --jq .sha); short=$(printf '%s' "$main" | cut -c1-7)
-            green() { gh api "repos/$R/commits/$1/check-runs?check_name=All%20checks&per_page=20" --jq '[.check_runs[]|select(.conclusion=="success")]|length' 2>/dev/null | grep -qv '^0$' \
-              || gh api "repos/$R/commits/$1/status" --jq '[.statuses[]|select(.context=="All checks" and .state=="success")]|length' 2>/dev/null | grep -qv '^0$'; }
+            R="$GITHUB_REPOSITORY"; main=$(gh api "repos/$R/commits/main" --jq .sha); short=$(printf '%s' "$main" | cut -c1-12)
+            now=$(date -u +%s)
+            last() { gh api "repos/$R/commits/$1/check-runs?check_name=All%20checks&per_page=50" --jq '[.check_runs[]|select(.status=="completed")]|sort_by(.completed_at)|last|((.conclusion // "") + " " + ((.completed_at // "1970-01-01T00:00:00Z")|fromdate|tostring))' 2>/dev/null; }
+            said() { gh api "repos/$R/commits/$1/status" --jq '[.statuses[]|select(.context=="All checks")][0].state // ""' 2>/dev/null; }
+            green() { case "$(last "$1")" in success\ *) return 0;; esac; [ "$(said "$1")" = success ]; }
+            red() { case "$(last "$1")" in failure\ *|cancelled\ *|timed_out\ *) return 0;; esac; [ "$(said "$1")" = failure ]; }
+            stale() { l=$(last "$1"); case "$l" in success\ *) [ $((now - ${l#success })) -gt 10800 ];; *) return 1;; esac; }
             running() { gh api "repos/$R/actions/runs?head_sha=$1&per_page=20" --jq '[.workflow_runs[]|select(.name=="Checks" and .status!="completed")]|length' 2>/dev/null | grep -qv '^0$'; }
+            refused() { gh api "repos/$R/commits/$1/statuses?per_page=100" --jq '[.[]|select(.context=="Take main in")][0]|((.state // "") + " " + (.description // ""))' 2>/dev/null | grep -q "^failure main $short"; }
             pick='[]'; inline=""
             for pr in $(jq -c 'sort_by(.number)|.[]' prs.json); do
               n=$(printf '%s' "$pr" | jq -r .number); at=$(printf '%s' "$pr" | jq -r .at)
               behind=$(gh api "repos/$R/compare/$main...$at" --jq .behind_by 2>/dev/null || echo 1)
               if [ "$behind" = 0 ]; then
-                if running "$at" || green "$at"; then inline="$n"; break; fi
+                if ! red "$at" && ! stale "$at"; then inline="$n"; break; fi
                 continue
               fi
               if [ "$pick" = '[]' ] && green "$at" && ! running "$at"; then
-                if gh api "repos/$R/issues/$n/comments?per_page=100" --jq '.[]|select(.user.login=="github-actions[bot]")|.body' 2>/dev/null | grep -q "^main ($short[0-9a-f]*) could not be taken\|^main ($short[0-9a-f]*) was taken into this branch, but the push was refused"; then
-                  echo "#$n: main ($short) could not be taken in before; passed over until main moves"; continue
-                fi
+                if refused "$at"; then echo "#$n: main ($short) could not be taken in before; passed over until main moves"; continue; fi
                 pick="[$pr]"
               fi
             done
@@ -95,6 +101,7 @@ jobs:
             echo "next in line: $(cat prs.json)"
           fi
           echo "prs=$(jq -c . prs.json)" >> "$GITHUB_OUTPUT"
+          echo "main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
   take:
     needs: list
     if: needs.list.outputs.prs != '[]'
@@ -158,6 +165,7 @@ jobs:
       contents: write         # to push the taking in to the pull request's branch
       pull-requests: write    # to say on the pull request what was done
       actions: write          # to start the checks for the branch
+      statuses: write         # to mark a branch main could not be taken into, so the line passes it over (review of #284)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -172,6 +180,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PRS: ${{ needs.list.outputs.prs }}
+          MAIN: ${{ needs.list.outputs.main }}
         run: |
           printf '%s' "$PRS" | jq -c '.[]' > "$RUNNER_TEMP/prs.jsonl"
           while read -r pr; do
@@ -196,6 +205,10 @@ jobs:
               printf 'main (%s) could not be taken into this branch by itself: %s conflict in the code, not in the files the merge writes. Settle them by hand (tests/README.md, "Two builds side by side"). Nothing was pushed.\n' "$main" "$files" > "$body"
             elif [ "$code" != 0 ]; then
               printf 'main (%s) could not be taken into this branch by itself, and nothing was pushed:\n\n```\n%s\n```\n\nTake it in by hand (tests/README.md, "Two builds side by side").\n' "$main" "$(printf '%s' "$said" | cut -c1-600 | tr -d '`')" > "$body"
+            fi
+            # main could not be taken in: say so on the branch's commit too, naming main, so that "list" passes it over until main moves
+            if [ "$code" != 0 ] || { [ -f "$body" ] && grep -q 'push was refused' "$body"; }; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$at" -f state=failure -f context="Take main in" -f description="main $(printf '%s' "$MAIN" | cut -c1-12) could not be taken in" > /dev/null || echo "::warning::#$number: the status could not be written"
             fi
             if [ -f "$body" ]; then gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body" || echo "::warning::#$number: the comment could not be posted"; fi
           done < "$RUNNER_TEMP/prs.jsonl"
