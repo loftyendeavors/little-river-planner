@@ -1,12 +1,3 @@
-I've opened the `AGENTS.md` editor on GitHub in your laptop's Chrome, in the tab group I've been using. The edit happens entirely on your side:
-
-1. Click inside the editor, press **Ctrl+A**, then **Delete**.
-2. Paste the text below. The code block's copy button copies all of it.
-3. Click **Commit changes…** (top right), keep "Commit directly to the main branch", and commit.
-
-It's notes-only, so it skips the app's checks and takes effect for every agent right away.
-
-```markdown
 # For agents that work on this repository
 
 This page and `CLAUDE.md` are loaded on every turn, so they hold rules only. Detail lives in `tests/README.md` (builds and checks), `tests/REVIEW.md` (reviewing), `DESIGN.md` (screens) and the issue. On who reads a build and what it owes before merge, this page stands over any other note. Edit it rarely and in one batch.
@@ -100,6 +91,3 @@ All app code is in `js/`, one file per area. Rules sit apart from their screens;
 | Full "All checks" run time | Under 10 min |
 | T2 changes reverted or fixed after merge | Fewer than 1 in 5 |
 | Share of commits to main that change the app | At least 70% |
-```
-
-Once you've committed, tell me and I'll check that it landed and close #296.
