@@ -74,6 +74,7 @@ FAULTS = [
   ('the classifier is not shown the PDF', "classified = await classify(env, mail, pdfs.slice(0, 1));", "classified = await classify(env, mail, []);"),
   ('filling in a waiting record clears its duplicate flag', "else if (rec.needs_look) { rec.needs_look = rec.needs_look.replace(NO_LINES, '').trim(); if (!rec.needs_look) delete rec.needs_look; }", "else delete rec.needs_look;"),
   ('a later warning writes over an earlier one', "if (!r.needs_look) r.needs_look = text; else if (!r.needs_look.includes(text)) r.needs_look += ' ' + text;", "r.needs_look = text;"),
+  ('a stub landing on a real record marks it a stub', "if (stub && (!found || found.stub)) rec.stub = true;", "if (stub) rec.stub = true;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)

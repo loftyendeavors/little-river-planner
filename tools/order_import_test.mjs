@@ -797,3 +797,17 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   check('8ff513d 2: a duplicate notice is added to an earlier warning, not written over it',
     recs.length === 2 && first && /different lines/.test(first.needs_look || '') && /may be the same order/.test(first.needs_look || ''), recs.map(r => [r.key, r.needs_look]));
 }
+// ── the API reviewer's reading of c4d2b01 ──
+{
+  // c4d2b01 1: one mail with no order number read cleanly; its other copy (same Message-ID) fails every try: the real
+  // record and its index entry stay real
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('k8', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation', text: 'order ' + eight(null), rfc: 'nonumber@bulbs.example' });
+  await s.worker.scheduled({}, s.env, null);
+  s.w.add('k9', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation', text: 'PROSECLASS order', rfc: 'nonumber@bulbs.example' });
+  for (let i = 0; i < 5; i++) await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('c4d2b01 1: a numberless order\'s other copy failing every try leaves the record and its index entry unmarked as a stub',
+    recs.length === 1 && !recs[0].stub && recs[0].lines.length === 8 && entries.length === 1 && entries[0].stub === false && entries[0].lines === 8, { recs: recs.map(r => [r.key, r.stub, r.lines.length]), entries });
+}

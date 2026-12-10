@@ -328,7 +328,7 @@ export function makeWorker(deps = {}) {
     const found = await getJson(env.PLAN, key);
     const was = found && found.stub && !stub ? null : found;
     const rec = was || { v: VERSION, key, vendor, order_number: x.order_number, mailbox, order_date: null, status: null, status_history: [], lines: [], ignored: 0, sources: [], review: 'new', created_at: (found && found.created_at) || iso(at) };
-    if (stub) rec.stub = true;
+    if (stub && (!found || found.stub)) rec.stub = true;   // a stub that lands on a real record never marks it one (reading of c4d2b01)
     if (!was && x.vendorFromSender) rec.vendor_from_sender = true;   // its vendor is its sender's: a later confirmation can match it (reading of 1cf5e9e)
     // already on its record: the index is written again, in case the run that wrote the record failed before it could
     // (a stub this mail left is swept here too, in case that run deleted it but failed to write the index)
