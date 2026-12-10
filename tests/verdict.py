@@ -1,7 +1,7 @@
 """Reads what tests/run.sh printed and says whether every check passed.
 
     sh tests/run.sh node | tee /tmp/part.log; python3 -I tests/verdict.py /tmp/part.log node       (exit 0: all passed; 1: not)
-    python3 -I tests/verdict.py /tmp/part.log node /tmp/ran/ran-node.json     also writes what each check of the part ran, for tests/counts.py
+    python3 -I tests/verdict.py /tmp/part.log node /tmp/ran/ran-node.json     also writes what each check of the part ran, and its seconds
 
 Keep the log out of the repository's folder: the site serves every file at its root, and what_changed.cjs fails on one it does not know.
 
@@ -16,15 +16,9 @@ until it is taken off the list: the list cannot outlive the faults on it.
 import ast, json, os, re, sys
 
 text = open(sys.argv[1], encoding='utf-8', errors='replace').read()
-# The number of lines each check runs is written down in tests/counts.json, part by part and check by check. A check that runs
-# another number fails, and so does one that did not run or that nothing wrote down: a check that stopped early, a block that was
-# skipped for want of a subject, a check run twice or a line added without saying so all show, by name. The counts are kept by
-# check so that two builds made side by side write different lines of that file unless they change the same check.
+# The part's name: what it ran is kept under it (sys.argv[3]). Until Dec 10, 2026 each check's number of lines was also held
+# to tests/counts.json; that lock made every change to a check a change to a shared file, and is gone (#296).
 part = sys.argv[2] if len(sys.argv) > 2 else None
-try:
-    COUNTS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'counts.json'), encoding='utf-8'))
-except FileNotFoundError:
-    COUNTS = {}
 checks = passed = 0
 bad = []
 times = []   # [name, seconds] for each check b.sh signed, in the order it ran: kept beside what the part ran, and weighed by nothing
@@ -107,26 +101,14 @@ for name, lines in ran:   # a check that ran twice under one name is told apart,
     key, n = name, 1
     while key in did: n += 1; key = '%s #%d' % (name, n)
     did[key] = lines
-# LEAN=1 (a pull request's run): the checks b.sh leaves for main (at 1480 or 1707) may be absent.
-LEAN = os.environ.get('LEAN') == '1'
-LEFT_FOR_MAIN = re.compile(r' @(1480|1707)\b')
-want = COUNTS.get(part) if part else None
 if not part:
-    bad.append('no part was named, so the number of lines was compared with nothing: python3 -I tests/verdict.py <log> <part>')
-elif not isinstance(want, dict):
-    bad.append('tests/counts.json has no counts for the part “%s”' % part)
-else:
-    for key in list(did) + [k for k in want if k not in did]:
-        if key not in want: bad.append('“%s” ran %d lines and is not in tests/counts.json under “%s”' % (key, did[key], part))
-        elif key not in did and LEAN and key in skipped and LEFT_FOR_MAIN.search(key): continue   # b.sh said it left this for main
-        elif key not in did: bad.append('“%s” is in tests/counts.json under “%s” with %d lines and did not run' % (key, part, want[key]))
-        elif want[key] != did[key]: bad.append('“%s” ran %d lines and tests/counts.json says %d: if lines were added or taken out on purpose, write the new count there (tests/counts.py)' % (key, did[key], want[key]))
+    bad.append('no part was named: python3 -I tests/verdict.py <log> <part>')
 if checks == 0:
     bad.append('no result at all')
-if len(sys.argv) > 3:   # what this part ran, for tests/counts.py to put together
+if len(sys.argv) > 3:   # what this part ran, kept with the run
     os.makedirs(os.path.dirname(os.path.abspath(sys.argv[3])), exist_ok=True)
-    json.dump({part: did, **({'lean': True} if LEAN else {})}, open(sys.argv[3], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    # the seconds each check took, in a file of its own beside it: tests/counts.py reads ran-*.json alone, so this changes no count
+    json.dump({part: did}, open(sys.argv[3], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    # the seconds each check took, in a file of its own beside it (the run's ten slowest checks are read from it)
     json.dump({part: times}, open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[3])), 'times-%s.json' % part), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print(json.dumps({'checks': checks, 'passed': passed, 'known': known, 'notPassed': bad}, ensure_ascii=False, indent=1))
 sys.exit(0 if not bad else 1)
