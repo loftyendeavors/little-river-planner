@@ -204,11 +204,14 @@ export function readMessage(msg) {
 
 // ── KV and the bucket ──
 const kvJson = async (kv, key, fallback) => { const v = await kv.get(key); if (v == null) return fallback; try { return JSON.parse(v); } catch (_) { return fallback; } };
-const putJson = (bucket, key, value) => bucket.put(key, JSON.stringify(value, null, 1), { httpMetadata: { contentType: 'application/json' } });
+const putJson = (bucket, key, value) => bucket.put(key, JSON.stringify(value, null, 1), { httpMetadata: { contentType: 'application/json' } }).catch(stopsRun('write', key));
 // An object that is there but cannot be read stops the run (runWide), so the next write never takes it for absent and
 // replaces it: an index of 30 orders, or a record's lines, would be lost without a word (reading of c58156a, 2)
+// A refused read or write of the bucket (its per-run limit of operations, an outage) stops the run too: charged to one
+// message as a try, five of them would leave a line-less stub where an order was (reading of 163c056, 1)
+const stopsRun = (what, key) => e => { const w = new Error('The bucket refused a ' + what + ' (' + String(key).slice(0, 60) + '): ' + String((e && e.message) || e).slice(0, 60)); w.runWide = true; throw w; };
 const getJson = async (bucket, key) => {
-  const o = await bucket.get(key);
+  const o = await bucket.get(key).catch(stopsRun('read', key));
   if (!o) return null;
   try { return JSON.parse(await o.text()); } catch (_) { const e = new Error('A stored object could not be read (' + String(key).slice(0, 60) + ')'); e.runWide = true; throw e; }
 };
@@ -314,7 +317,7 @@ export function makeWorker(deps = {}) {
     if (stub && rfc) {
       const index = await getJson(env.PLAN, 'incoming/index.json');
       for (const o of (index && index.orders) || []) {
-        if (o.key === key) continue;
+        if (o.key === key || o.stub || (Array.isArray(o.rf) && !o.rf.includes(fnv(rfc)))) continue;   // an entry without rf (older) is opened
         const other = await getJson(env.PLAN, o.key);
         if (other && !other.stub && (other.sources || []).some(x => x.rfc === rfc)) return { key: other.key, changed: false, why: 'seen', record: other };
       }
@@ -364,18 +367,21 @@ export function makeWorker(deps = {}) {
     // (the numbers, where both were read, agree); or a numbered status note whose vendor came only from its sender (reading
     // of 2672da4). Two orders with the same lines and different numbers are two orders: a repeat order is not flagged.
     const mine = x.kind === 'order' ? lineSet(x.lines.filter(l => l.category !== 'ignore')) : '';
-    const sameLines = other => !!mine && other.lines.length > 0 && lineSet(other.lines) === mine && (!x.order_number || !other.order_number || other.order_number === x.order_number);
-    const fromSender = other => x.kind === 'status' && !!x.order_number && !!x.vendorFromSender && other.order_number === x.order_number && other.lines.length > 0;
     if (!was && !stub) {
       const index = await getJson(env.PLAN, 'incoming/index.json');
       for (const o of (index && index.orders) || []) {
-        if (o.key === key) continue;
-        const sameVendor = vendorKey(o.vendor) === vendorKey(vendor), otherSpelling = twoWays && known(o.vendor) && o.order_number === x.order_number && spelt(o.vendor, vendor);
+        if (o.key === key || o.stub) continue;
+        // decided on the entry; an entry written before entries carried ls (older) is opened to decide
+        const old = typeof o.ls !== 'string', sameVendor = vendorKey(o.vendor) === vendorKey(vendor), otherSpelling = twoWays && known(o.vendor) && o.order_number === x.order_number && spelt(o.vendor, vendor);
+        const firstRule = e => sameVendor && ((x.kind === 'status' && x.order_number) || (x.kind === 'order' && !x.order_number))
+          && (x.kind === 'status' ? !e.order_number && e.lines > 0 && (e.status === 'placed' || e.status === 'backordered') : e.order_number && e.awaiting);
+        const onEntry = e => otherSpelling || firstRule(e) || (!!mine && e.lines > 0 && e.ls === fnv(mine) && (!x.order_number || !e.order_number || e.order_number === x.order_number))
+          || (x.kind === 'status' && !!x.order_number && !!x.vendorFromSender && e.order_number === x.order_number && e.lines > 0);
+        if (!old && !onEntry(o)) continue;
         const other = await getJson(env.PLAN, o.key);
         if (!other || other.stub) continue;
-        const firstRule = sameVendor && ((x.kind === 'status' && x.order_number) || (x.kind === 'order' && !x.order_number))
-          && (x.kind === 'status' ? !other.order_number && other.lines.length && (other.status === 'placed' || other.status === 'backordered') : other.order_number && other.awaiting_confirmation);
-        if (otherSpelling || firstRule || sameLines(other) || fromSender(other)) pair.push(other);
+        const seen = { order_number: other.order_number, lines: other.lines.length, status: other.status, awaiting: !!other.awaiting_confirmation, ls: other.lines.length ? fnv(lineSet(other.lines)) : '' };
+        if (onEntry(seen)) pair.push(other);
       }
       for (const other of pair) {
         other.needs_look = `This may be the same order as ${rec.key.split('/').pop()}. Open both mails.`;
@@ -407,7 +413,10 @@ export function makeWorker(deps = {}) {
     const index = (await getJson(env.PLAN, 'incoming/index.json')) || { v: VERSION, orders: [] };
     if (removed.length) index.orders = index.orders.filter(o => !removed.includes(o.key));
     for (const r of records) {
-      const entry = { key: r.key, vendor: r.vendor, order_number: r.order_number, status: r.status, lines: r.lines.length, review: r.review, needs_look: !!r.needs_look, updated_at: r.updated_at };
+      // what matching needs, so a new record is matched on the index alone and only its matches are opened (reading of 163c056):
+      // the lines' fingerprint, the Message-IDs' fingerprints, whether it is a stub and whether it waits for its confirmation
+      const entry = { key: r.key, vendor: r.vendor, order_number: r.order_number, status: r.status, lines: r.lines.length, review: r.review, needs_look: !!r.needs_look, updated_at: r.updated_at,
+        ls: r.lines.length ? fnv(lineSet(r.lines)) : '', rf: [...new Set((r.sources || []).filter(x => x.rfc).map(x => fnv(x.rfc)))], stub: !!r.stub, awaiting: !!r.awaiting_confirmation };
       const i = index.orders.findIndex(o => o.key === r.key);
       if (i >= 0) index.orders[i] = entry; else index.orders.push(entry);
     }

@@ -665,3 +665,34 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const recs = await records(s);
   check('2672da4: a repeat order, the same lines under another number, is two orders and neither is flagged', recs.length === 2 && recs.every(r => !r.needs_look), recs.map(r => [r.key, r.needs_look]));
 }
+// ── the API reviewer's reading of 163c056 ──
+{
+  // 163c056 1: a new order is matched on the index alone; with 300 orders listed, it opens only its few matches
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('g1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #7000', text: 'order ' + eight('7000') });
+  await s.worker.scheduled({}, s.env, null);
+  const idx = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes));
+  for (let i = 0; i < 300; i++) idx.orders.push({ key: 'incoming/orders/other' + i + '--' + (8000 + i) + '.json', vendor: 'Other ' + i, order_number: String(8000 + i), status: 'placed', lines: 3, review: 'new', needs_look: false, updated_at: idx.updated_at, ls: 'abcdef' + i, rf: [], stub: false, awaiting: false });
+  await s.env.PLAN.put('incoming/index.json', JSON.stringify(idx));
+  let gets = 0;
+  const get = s.env.PLAN.get.bind(s.env.PLAN);
+  s.env.PLAN = { ...s.env.PLAN, get: async k => { gets++; return get(k); }, put: s.env.PLAN.put.bind(s.env.PLAN), delete: s.env.PLAN.delete.bind(s.env.PLAN) };
+  s.w.add('g2', { from: 'Helper <helper@elsewhere.example>', subject: 'Fwd: your order', text: 'order ' + eight(null) });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), a = recs.find(r => r.order_number === '7000'), b = recs.find(r => !r.order_number);
+  check('163c056 1: with 300 orders in the index, a new order opens only its match (a few reads), and is still flagged with it',
+    gets <= 12 && a && b && (a.may_match || []).includes(b.key) && (b.may_match || []).includes(a.key), { gets, recs: recs.map(r => [r.key, r.needs_look]) });
+}
+{
+  // 163c056 1: a bucket that refuses its operations (its per-run limit) stops the run: no try charged, no stub, the mail kept
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const get = s.env.PLAN.get.bind(s.env.PLAN);
+  s.env.PLAN = { ...s.env.PLAN, get: async () => { throw new Error('Too many API requests by single Worker invocation'); }, put: s.env.PLAN.put.bind(s.env.PLAN), delete: s.env.PLAN.delete.bind(s.env.PLAN) };
+  s.w.add('g3', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #7100', text: 'order ' + eight('7100') });
+  for (let i = 0; i < 6; i++) await s.worker.scheduled({}, s.env, null);
+  s.env.PLAN = { ...s.env.PLAN, get };
+  const q = JSON.parse(s.kv.m.get('queue:' + OWNER) || '[]'), recs = await records(s), item = q.find(x => x.id === 'g3');
+  check('163c056 1: a bucket refusing its reads stops each run: the mail is kept, charged no try, and no stub is made', item && !(item.tries > 0) && !recs.some(r => r.stub) && !s.kv.m.get('seen:' + OWNER + ':g3'), { q, recs: recs.map(r => [r.key, r.stub]) });
+}
