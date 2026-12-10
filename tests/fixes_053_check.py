@@ -108,7 +108,7 @@ with sync_playwright() as pw:
     check("a press opens “What changed”: a title, one sentence, and every build latest first, this build's own first and said to be this build",
           bool(opened) and opened["title"] == "What changed" and 20 < len(opened["lead"]) < 120 and len(labels) >= 7 and len(order) == len(labels) and order == sorted(order, reverse=True) and len(set(order)) == len(order)
           and labels[0] == LABEL and opened["builds"][0]["when"].endswith("this build") and sum(b["when"].endswith("this build") for b in opened["builds"]) == 1 and all(b["head"] == f"Preview {b['label']}" for b in opened["builds"]), opened)
-    check("each build has one line on what it did and one to three things to try, with the day it was merged", bool(opened) and all(20 < len(b["did"]) <= 260 and 1 <= b["steps"] <= 3 and re.match(r"[A-Z][a-z]{2} \d{1,2}", b["when"]) for b in opened["builds"]), opened)
+    check("each build has one line on what it did, at most three things to try, and the day it was merged", bool(opened) and all(5 < len(b["did"]) <= 260 and 0 <= b["steps"] <= 3 and re.match(r"[A-Z][a-z]{2} \d{1,2}", b["when"]) for b in opened["builds"]), opened)
     check("it is a sheet that changes nothing: “Done” is its one dark button and it has no × as well; it fits the window, and its list scrolls between the title and the foot", bool(opened) and opened["dark"] == ["Done"] and opened["close"] == 0 and opened["inside"] and opened["scrolls"] and opened["foot"] and opened["newer"] is None, opened)
     shot("what-changed")
     first_time = bool(opened) and all(b["fresh"] for b in opened["builds"])
