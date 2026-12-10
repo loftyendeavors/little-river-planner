@@ -74,6 +74,9 @@ const decodeText = data => { try { return new TextDecoder().decode(Uint8Array.fr
 const mailboxList = env => String((env && env.MAILBOXES) || '').split(',').map(lower).filter(s => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(s));
 const addressOf = header => { const m = /<([^>]+)>/.exec(String(header || '')); return lower(m ? m[1] : String(header || '').split(',')[0]); };
 const domainOf = address => lower(String(address).split('@')[1] || '');
+// a public mail service's domain names no vendor: two small growers mailing from it are two senders (reading of b58b18a)
+const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'yahoo.co.uk', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'aol.com', 'icloud.com', 'me.com', 'mac.com', 'comcast.net', 'verizon.net', 'att.net', 'sbcglobal.net', 'charter.net', 'cox.net', 'protonmail.com', 'proton.me', 'gmx.com', 'gmx.net', 'mail.com', 'zoho.com', 'fastmail.com']);
+const senderName = address => { const a = addressOf(address), d = domainOf(a); return d ? (FREE_MAIL.has(d) ? a : d) : ''; };
 const iso = ms => new Date(ms).toISOString();
 const page = (status, text) => new Response(text, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 
@@ -432,7 +435,7 @@ export function makeWorker(deps = {}) {
     }
     index.updated_at = iso(at);
     await putJson(env.PLAN, 'incoming/index.json', index);
-    for (const k of removed) await env.PLAN.delete(k);
+    for (const k of removed) await env.PLAN.delete(k).catch(stopsRun('delete', k));   // refused: the run stops, no try is charged (reading of b58b18a)
   }
 
   // ── one message ──
@@ -468,7 +471,7 @@ export function makeWorker(deps = {}) {
     if (known) x.vendor = known.name;   // a known sender's vendor is its own, whatever the mail calls itself
     // a reading with no vendor name takes the sender's domain, else the classifier's: never one shared "Unknown vendor",
     // under which two vendors' orders with the same number would land on one record
-    else if (!canonicalVendor(x.vendor)) { x.vendor = String(mail.from || '').split('@')[1] || (classified && classified.vendor) || null; x.vendorFromSender = true; }
+    else if (!canonicalVendor(x.vendor)) { x.vendor = senderName(mail.from) || (classified && classified.vendor) || null; x.vendorFromSender = true; }
     // a status with no order number cannot be joined to its order: it makes no record of its own, and the run notes it
     if (x.kind === 'status' && !x.order_number) return { skipped: 'status with no order number', unmatched: true };
     return { record: await apply(env, mailbox, msgId, mail, x, at, leftOut ? `${leftOut} PDF attachment${leftOut > 1 ? 's were' : ' was'} too large to read and left out. Open the mail.` : undefined) };

@@ -811,3 +811,35 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   check('c4d2b01 1: a numberless order\'s other copy failing every try leaves the record and its index entry unmarked as a stub',
     recs.length === 1 && !recs[0].stub && recs[0].lines.length === 8 && entries.length === 1 && entries[0].stub === false && entries[0].lines === 8, { recs: recs.map(r => [r.key, r.stub, r.lines.length]), entries });
 }
+// ── the API reviewer's reading of b58b18a ──
+{
+  // b58b18a 1: two growers mailing from one free mail service, vendor not read, one order number: two records, each its lines
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const one = (desc, qty) => readAs({ kind: 'order', vendor: null, order_number: '1001', order_date: null, status: null, carrier: null, lines: [{ description: desc, category: 'crop', quantity: qty }] });
+  s.w.add('f1', { from: 'Small Nursery <smallnursery@gmail.com>', subject: 'Order #1001', text: 'order ' + one('Rose', 1) });
+  s.w.add('f2', { from: 'Seed Farm <seedfarm@gmail.com>', subject: 'Order #1001', text: 'order ' + one('Kale', 2) });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  check('b58b18a 1: two senders on one free mail domain with one order number are two records, each with its own line',
+    recs.length === 2 && recs.some(r => r.lines[0] && r.lines[0].description === 'Rose') && recs.some(r => r.lines[0] && r.lines[0].description === 'Kale') && recs.every(r => !/different lines/.test(r.needs_look || '')), recs.map(r => [r.key, r.lines.map(l => l.description)]));
+}
+{
+  // b58b18a 2: a clean reading whose stub cannot be deleted stops the run, charges no try, and the stub goes on the next run
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('g9', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation #5190', text: 'PROSECLASS order ' + orderOf('Bulb Farm', '5190') });
+  for (let i = 0; i < 5; i++) await s.worker.scheduled({}, s.env, null);
+  const stubbed = (await records(s)).filter(r => r.stub).length;
+  s.w.msgs.get('g9').msg = message('g9', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation #5190', text: 'order ' + orderOf('Bulb Farm', '5190') });
+  s.w.historyGone = true;
+  const del = s.env.PLAN.delete.bind(s.env.PLAN);
+  s.env.PLAN = { ...s.env.PLAN, get: s.env.PLAN.get.bind(s.env.PLAN), put: s.env.PLAN.put.bind(s.env.PLAN), delete: async () => { throw new Error('Too many API requests by single Worker invocation'); } };
+  const out = await s.worker.scheduled({}, s.env, null);
+  const q = JSON.parse(s.kv.m.get('queue:' + OWNER)), item = q.find(x => x.id === 'g9');
+  s.env.PLAN = { ...s.env.PLAN, delete: del };
+  check('b58b18a 2: a refused delete of the stub stops the run and charges the mail no try', stubbed === 1 && !!out[0].stopped && item && item.tries === 0, { stubbed, out: out[0], item });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('b58b18a 2: on the next run the stub is gone and the order stands alone in the index', recs.length === 1 && !recs[0].stub && recs[0].order_number === '5190' && entries.length === 1 && !entries[0].stub, { recs: recs.map(r => [r.key, r.stub]), entries: entries.map(e => [e.key, e.stub]) });
+}

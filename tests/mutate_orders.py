@@ -45,7 +45,7 @@ FAULTS = [
   ('PDFs left out do not flag the order', "leftOut ? `${leftOut} PDF", "false ? `${leftOut} PDF"),
   ('a mail in two mailboxes is applied twice', "s.message === msgId || (rfc && s.rfc === rfc)", "s.message === msgId"),
   ('a mail with no number is keyed by its Gmail id', "recordKey(vendor, x.order_number, mailId(msgId, mail))", "recordKey(vendor, x.order_number, msgId)"),
-  ('a stub is left beside its order once read', "for (const k of removed) await env.PLAN.delete(k);", ""),
+  ('a stub is left beside its order once read', "for (const k of removed) await env.PLAN.delete(k).catch(stopsRun('delete', k));", ""),
   ('a stub counts as its mail applied', "const was = found && found.stub && !stub ? null : found;", "const was = found;"),
   ('stubs are taken away only for a numbered reading', "await writeIndex(env, [rec, ...pair], at, stub ? [] :", "await writeIndex(env, [rec, ...pair], at, stub || !x.order_number ? [] :"),
   ('a mail already applied does not sweep the stub it left', "if (was) await writeIndex(env, [was], at, stub ? [] : await stubsOf(env, key, msgId, mail));", "if (was) await writeIndex(env, [was], at);"),
@@ -75,6 +75,8 @@ FAULTS = [
   ('filling in a waiting record clears its duplicate flag', "else if (rec.needs_look) { rec.needs_look = rec.needs_look.replace(NO_LINES, '').trim(); if (!rec.needs_look) delete rec.needs_look; }", "else delete rec.needs_look;"),
   ('a later warning writes over an earlier one', "if (!r.needs_look) r.needs_look = text; else if (!r.needs_look.includes(text)) r.needs_look += ' ' + text;", "r.needs_look = text;"),
   ('a stub landing on a real record marks it a stub', "if (stub && (!found || found.stub)) rec.stub = true;", "if (stub) rec.stub = true;"),
+  ('a free mail domain is taken for a vendor', "return d ? (FREE_MAIL.has(d) ? a : d) : '';", "return d;"),
+  ('a refused delete of a stub is charged to the mail as a try', "await env.PLAN.delete(k).catch(stopsRun('delete', k));", "await env.PLAN.delete(k);"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)
