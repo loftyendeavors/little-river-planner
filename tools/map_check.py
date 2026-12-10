@@ -694,6 +694,155 @@ def run_card_toast(browser, width):
     ctx.close()
 
 
+def run_label_fit(browser):
+    """Multi-word crop labels never fall back to a shared partial word, and dense blocks keep call-outs (> 8) or clipped names so no bed is left nameless."""
+    ctx = browser.new_context(viewport={'width': 1280, 'height': 900}, service_workers='block')
+    ctx.add_init_script(SIDE_PANEL)
+    page = ctx.new_page()
+    if BACKUP:
+        page.route('**/*', lambda r: r.continue_() if r.request.url.startswith('http://127.0.0.1') else r.abort())
+    try:
+        page.goto(url); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
+        if BACKUP and page.evaluate('LRFApp.isSample()'):
+            page.set_input_files('#importFile', BACKUP)
+            page.wait_for_function('!LRFApp.isSample() && LRFThumbs.count() > 100', timeout=240000)
+        page.evaluate("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); LRFMap.fit()")
+        page.wait_for_timeout(400)
+
+        page.evaluate("""() => {
+          const A = LRFApp, plan = A.state.plan, yr = A.planYear(), fpp = LRFMap.feetPerPx();
+          const imgW = (plan.map && plan.map.imgW) || 2400, imgH = (plan.map && plan.map.imgH) || 1200;
+          const ops = [];
+          for (const b of plan.beds) if (b.active !== false) ops.push({ kind: 'bed', before: b, after: { ...b, active: false } });
+          const garden = (id, name, order) => ({ id, name, type: 'field', active: true, order, soilN: null, soilP: null, soilK: null, compost: null, dtmFactor: 1, frost: true, frostOffset: 0, curveMode: 'crop', gapMode: 'crop', open: '', close: '', notes: '' });
+          const crop = (id, name) => ({ id, name, family: 'Nightshade', method: 'TP', inRow: 12, rowSp: 24, seedsFt: 1, gh: 4, tray: 72, spc: 1, dtm: 55, hw: 30, yBasis: 'ft', yield: 1, baseUnit: 'lb', price: 3, fieldSeason: 'warm', harvestMode: 'window' });
+          const bed = (id, num, gardenId, x, y) => ({ id, bed: String(num), gardenId, type: 'RB', orient: 'NS', w: 2.5, l: 4, note: '', active: true, px: { x, y, rot: 0 } });
+          const plant = (id, bedId, cropId) => ({ id, bedId, date: `${yr}-05-15`, cropId, ft: 4, dtm: 55, timingMode: 'manual' });
+          ops.push({ kind: 'garden', before: null, after: garden('lf-anchor-g', 'Anchors', 90) });
+          ops.push({ kind: 'bed', before: null, after: bed('lf-anc-1', 1, 'lf-anchor-g', 80, 80) });
+          ops.push({ kind: 'bed', before: null, after: bed('lf-anc-2', 2, 'lf-anchor-g', imgW - 80, imgH - 80) });
+          const names = [['lf_c1', 'Sweet Potato'], ['lf_c2', 'Sweet Corn'], ['lf_c3', 'Winter Squash'], ['lf_c4', 'Summer Squash'], ['lf_c5', 'Purple Sprouting'], ['lf_c6', 'Butterhead Lettuce']];
+          for (const [id, nm] of names) ops.push({ kind: 'crop', before: null, after: crop(id, nm) });
+          ops.push({ kind: 'garden', before: null, after: garden('lf-pair-g', 'Pair Block', 91) });
+          ops.push({ kind: 'bed', before: null, after: bed('lf-pair-1', 1, 'lf-pair-g', imgW / 2, imgH / 2 - 3 / fpp) });
+          ops.push({ kind: 'bed', before: null, after: bed('lf-pair-2', 2, 'lf-pair-g', imgW / 2, imgH / 2 + 3 / fpp) });
+          ops.push({ before: null, after: plant('lf-pp-1', 'lf-pair-1', 'lf_c1') });
+          ops.push({ before: null, after: plant('lf-pp-2', 'lf-pair-2', 'lf_c2') });
+          A.commit('label fit pair setup', ops, { unchecked: true });
+          LRFMap.fit();
+        }""")
+        page.wait_for_timeout(200)
+        pair = page.evaluate("""() => new Promise(res => {
+          const ids = ['lf-pair-1', 'lf-pair-2'];
+          const r = document.getElementById('map').getBoundingClientRect();
+          const shapes = ids.map(id => LRFMap.shapeOf(id));
+          const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
+          const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
+          const wantZ = 40 / shapes[0].L;
+          const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
+          LRFMap.fitSpaces(ids, false, pad);
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+            const labels = ids.map(id => [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] .bed-label`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).map(e => e.textContent.trim()));
+            const pills = ids.map(id => { const p = document.querySelector(`.map-notes:not([hidden]) .note-pill[data-bed="${id}"]`); return p ? p.textContent.trim() : ''; });
+            res({ z: LRFMap.zoom(), along: shapes[0].L * LRFMap.zoom(), labels, pills });
+          }, 150))));
+        })""")
+        check('label fit: multi-word crops with a shared word never label beds with the partial word and get distinct call-outs',
+              pair['pills'] == ['Sweet Potato', 'Sweet Corn'] and all('Sweet' not in lbls for lbls in pair['labels']), pair)
+
+        dense = page.evaluate("""() => new Promise(res => {
+          const A = LRFApp, plan = A.state.plan, yr = A.planYear(), fpp = LRFMap.feetPerPx();
+          const imgW = (plan.map && plan.map.imgW) || 2400, imgH = (plan.map && plan.map.imgH) || 1200;
+          const garden = (id, name, order) => ({ id, name, type: 'field', active: true, order, soilN: null, soilP: null, soilK: null, compost: null, dtmFactor: 1, frost: true, frostOffset: 0, curveMode: 'crop', gapMode: 'crop', open: '', close: '', notes: '' });
+          const bed = (id, num, gardenId, x, y) => ({ id, bed: String(num), gardenId, type: 'RB', orient: 'NS', w: 2.5, l: 4, note: '', active: true, px: { x, y, rot: 0 } });
+          const plant = (id, bedId, cropId) => ({ id, bedId, date: `${yr}-05-15`, cropId, ft: 4, dtm: 55, timingMode: 'manual' });
+          const crops = ['lf_c1', 'lf_c2', 'lf_c3', 'lf_c4', 'lf_c5', 'lf_c6'];
+          const ops = [];
+          for (const id of ['lf-pair-1', 'lf-pair-2']) {
+            const b = plan.beds.find(x => x.id === id);
+            if (b) ops.push({ kind: 'bed', before: b, after: { ...b, active: false } });
+          }
+          ops.push({ kind: 'garden', before: null, after: garden('lf-dense-l', 'Dense West', 92) });
+          ops.push({ kind: 'garden', before: null, after: garden('lf-dense-r', 'Dense East', 93) });
+          const ids = [];
+          for (let col = 0; col < 2; col++) {
+            const gid = col === 0 ? 'lf-dense-l' : 'lf-dense-r';
+            const cx = imgW / 2 + (col === 0 ? -8 : 8) / fpp;
+            for (let row = 0; row < 6; row++) {
+              const id = `lf-d-${col}-${row}`, cy = imgH / 2 + (row - 2.5) * (5.2 / fpp);
+              ids.push(id);
+              ops.push({ kind: 'bed', before: null, after: bed(id, row + 1, gid, cx, cy) });
+              ops.push({ before: null, after: plant(`lf-dp-${col}-${row}`, id, crops[(col * 6 + row) % crops.length]) });
+            }
+          }
+          A.commit('label fit dense setup', ops, { unchecked: true });
+          const r = document.getElementById('map').getBoundingClientRect();
+          const shapes = ids.map(id => LRFMap.shapeOf(id));
+          const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
+          const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
+          const wantZ = 40 / shapes[0].L;
+          const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
+          LRFMap.fitSpaces(ids, false, pad);
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+            const pills = [...document.querySelectorAll('.map-notes:not([hidden]) .note-pill')].filter(p => ids.includes(p.dataset.bed));
+            const badPartial = [], nameless = [];
+            const badWords = new Set(['Sweet', 'Winter', 'Summer', 'Purple', 'Butterhead']);
+            for (const id of ids) {
+              const hasPill = pills.some(p => p.dataset.bed === id && p.textContent.trim());
+              const lbls = [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] .bed-label`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).map(e => e.textContent.trim());
+              if (lbls.some(t => badWords.has(t))) badPartial.push([id, lbls]);
+              if (!hasPill && !lbls.length) nameless.push(id);
+            }
+            res({ along: shapes[0].L * LRFMap.zoom(), pills: pills.length, badPartial, nameless });
+          }, 150))));
+        })""")
+
+        boxed = page.evaluate("""() => new Promise(res => {
+          const A = LRFApp, plan = A.state.plan, yr = A.planYear(), fpp = LRFMap.feetPerPx();
+          const imgW = (plan.map && plan.map.imgW) || 2400, imgH = (plan.map && plan.map.imgH) || 1200;
+          const garden = (id, name, order) => ({ id, name, type: 'field', active: true, order, soilN: null, soilP: null, soilK: null, compost: null, dtmFactor: 1, frost: true, frostOffset: 0, curveMode: 'crop', gapMode: 'crop', open: '', close: '', notes: '' });
+          const bed = (id, num, gardenId, x, y) => ({ id, bed: String(num), gardenId, type: 'RB', orient: 'NS', w: 2.5, l: 4, note: '', active: true, px: { x, y, rot: 0 } });
+          const plant = (id, bedId, cropId) => ({ id, bedId, date: `${yr}-05-15`, cropId, ft: 4, dtm: 55, timingMode: 'manual' });
+          const crops = ['lf_c1', 'lf_c2', 'lf_c3', 'lf_c4', 'lf_c5', 'lf_c6'];
+          const ops = [];
+          for (const b of plan.beds) if (b.id.startsWith('lf-d-') && b.active !== false) ops.push({ kind: 'bed', before: b, after: { ...b, active: false } });
+          ops.push({ kind: 'garden', before: null, after: garden('lf-box-g', 'Boxed Block', 94) });
+          const ids = [];
+          for (let row = 0; row < 3; row++) {
+            for (let col = 0; col < 4; col++) {
+              const id = `lf-box-${row}-${col}`, cx = imgW / 2 + (col - 1.5) * (3.0 / fpp), cy = imgH / 2 + (row - 1) * (4.5 / fpp);
+              ids.push(id);
+              ops.push({ kind: 'bed', before: null, after: bed(id, row * 4 + col + 1, 'lf-box-g', cx, cy) });
+              ops.push({ before: null, after: plant(`lf-bp-${row}-${col}`, id, crops[(row * 4 + col) % crops.length]) });
+            }
+          }
+          A.commit('label fit boxed setup', ops, { unchecked: true });
+          const r = document.getElementById('map').getBoundingClientRect();
+          const shapes = ids.map(id => LRFMap.shapeOf(id));
+          const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
+          const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
+          const wantZ = 40 / shapes[0].L;
+          const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
+          LRFMap.fitSpaces(ids, false, pad);
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+            const pills = [...document.querySelectorAll('.map-notes:not([hidden]) .note-pill')].filter(p => ids.includes(p.dataset.bed));
+            const nameless = [];
+            for (const id of ids) {
+              const hasPill = pills.some(p => p.dataset.bed === id && p.textContent.trim());
+              const lbls = [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] .bed-label`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).map(e => e.textContent.trim());
+              if (!hasPill && !lbls.length) nameless.push(id);
+            }
+            res({ along: shapes[0].L * LRFMap.zoom(), pills: pills.length, nameless });
+          }, 150))));
+        })""")
+        check('label fit: a dense block of short beds keeps more than 8 call-outs and leaves no bed without a name even when boxed in',
+              dense['pills'] > 8 and not dense['badPartial'] and not dense['nameless'] and not boxed['nameless'],
+              {'dense': dense, 'boxed': boxed})
+    except Exception as e:
+        check('label fit: the check ran to its end', False, repr(e)[:600])
+    ctx.close()
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     for width in [int(w) for w in (os.environ.get('WIDTHS') or '1480').split(',')]:
@@ -709,6 +858,7 @@ with sync_playwright() as pw:
         ctx.close()
         run_no_photo(browser, width)
         run_card_toast(browser, width)
+    run_label_fit(browser)
     browser.close()
 
 print('\n'.join(results))

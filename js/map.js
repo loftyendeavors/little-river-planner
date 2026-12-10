@@ -645,17 +645,10 @@
     measureCache.set(key, em);
     return em;
   }
+  /** Whole-name fit only: never return a partial word from a multi-word crop name (Sweet Potato / Sweet Corn must never both read "Sweet"). */
   function wholeWordFit(str, maxPx, px, weight = 600) {
     if (!str || maxPx <= 0) return '';
-    if (measureBodyEm(str, weight) * px <= maxPx) return str;
-    const words = String(str).trim().split(/\s+/).filter(Boolean);
-    if (words.length <= 1) return '';
-    let best = '', bestW = Infinity;
-    for (const w of words) {
-      const ww = measureBodyEm(w, weight) * px;
-      if (ww <= maxPx && (!best || w.length < best.length || (w.length === best.length && ww <= bestW + 0.5))) { best = w; bestW = ww; }
-    }
-    return best;
+    return measureBodyEm(str, weight) * px <= maxPx ? str : '';
   }
   function fitPxFor(str, pxMax, pxMin, avail, weight = 600) {
     const em = measureBodyEm(str, weight);
@@ -861,7 +854,7 @@
           const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z;
           const show = layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
           if (!show) {
-            part._shown = false; part._varShown = false;
+            part._shown = false; part._varShown = false; part._canClip = false; part._fallback = false;
             if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
             continue;
           }
@@ -912,10 +905,11 @@
           }
           if (!line1) {
             part._shown = false; part._varShown = false;
+            part._canClip = true; part._clipPx = minPx; part._clipAvail = avail; part._clipCrop = shortCrop || crop; part._fallback = false;
             if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
             continue;
           }
-          part._shown = true; part._varShown = varShown;
+          part._shown = true; part._varShown = varShown; part._canClip = false; part._fallback = false;
           part._rot = geo.shape === 'circle' ? -geo.rot : upright(geo.rot, part.along ? -90 : 0);
           part._wPx = twoLine && line2 ? Math.max(measureBodyEm(line1, 600), measureBodyEm(line2, 400)) * usePx
             : line2 ? (measureBodyEm(line1, 600) + measureBodyEm(' · ' + line2, 400)) * usePx
@@ -1019,15 +1013,42 @@
     svg.after(notesEl);
     return notesEl;
   }
+  function syncClipFallback(allowBeds, notedBeds) {
+    const z = view.z;
+    for (const { bed, parts } of beds.values()) {
+      const want = allowBeds && allowBeds.has(bed.id) && !notedBeds.has(bed.id);
+      for (const part of parts) {
+        if (part._shown) continue;
+        if (want && part._canClip && part._clipCrop) {
+          const chars = Math.max(2, Math.floor(part._clipAvail / (part._clipPx * 0.56)));
+          const text = fitStr(part._clipCrop, chars);
+          const k = `clip|${Math.round(part._clipPx * 4)}|${text}`;
+          part._fallback = true;
+          if (part._k !== k) {
+            part._k = k;
+            part.el.style.display = '';
+            part.el.style.setProperty('--label-size', (part._clipPx / z) + 'px');
+            part.el.textContent = text;
+          }
+        } else if (part._fallback) {
+          part._fallback = false;
+          if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
+        }
+      }
+    }
+  }
   /**
-   * Strictly limited local micro-callouts: at working zoom or closer, places whisper-quiet local tags right beside
+   * Local call-outs: at working zoom or closer, places whisper-quiet tags right beside
    * short beds, narrow container strips (e.g. potted berry varieties), or dense blocks whose crop or variety name
    * could not fit natively—strictly avoiding every bed, never active at Fit farm or when zoomed out too far.
    */
   function updateNotes(gardenPills = [], tagBoxes = [], bedLabelBoxes = []) {
     const host = ensureNotes();
     if (!host) return;
-    const hide = () => { host.hidden = true; lastNoteKey = ''; };
+    const hide = (clearFallback = true) => {
+      if (clearFallback) syncClipFallback(null, new Set());
+      host.hidden = true; lastNoteKey = '';
+    };
     const lensActive = root.LRFMapLens && root.LRFMapLens.lens() !== 'crop';
     if (!layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive) { hide(); return; }
     // zoomed out, only the crowded places and beds short in fact (not merely small at this zoom) get call-outs (owner's word, Dec 8)
@@ -1062,8 +1083,8 @@
         cropByGarden.set(key, (cropByGarden.get(key) || 0) + 1);
       }
     }
+    const visibleIds = new Set(visible.map(v => v.item.bed.id));
     const candidates = [];
-    let unlabeledCount = 0;
     const longSides = [...beds.values()].filter(x => eng.isSoilBed(x.bed)).map(x => Math.max(x.geo.W, x.geo.L)).sort((a, b) => a - b);
     const shortFt = (longSides[Math.floor(longSides.length / 2)] || 0) * 0.4;
     for (const { item, isCt, bx0, bx1, by0, by1 } of visible) {
@@ -1076,7 +1097,6 @@
       const shortBed = Math.max(geo.W, geo.L) * z < 72;
       let target = null, priority = 1, crops = [], vars = [], full = '', named = false;
       if (hiddenNovel.length) {
-        unlabeledCount++;
         target = hiddenNovel; priority = 0;
         const uniqCrops = [], uniqFull = [];
         for (const p of hiddenNovel) {
@@ -1112,13 +1132,13 @@
     // same crop close by: its variety; otherwise the crop. No variety set: the crop. Three crops or more (a mixed crate): the crops.
     const NEAR = 120, near = (a, b) => a.bx0 < b.bx1 + NEAR && b.bx0 < a.bx1 + NEAR && a.by0 < b.by1 + NEAR && b.by0 < a.by1 + NEAR;
     const joined = (list, most) => list.length <= 2 ? list.join(' · ') : fitPillText(`${list[0]} · ${list[1]} +${list.length - 2}`, most);
-    const hNote = 22, GAP = 8, LEAD_MIN = 18, STUB = 8;
+    const hNote = 22, GAP = 8, LEAD_MIN = 18, STUB = 8, MAX_NOTES = 24;
     for (const c of candidates) {
       const twin = c.crops.length === 1 && c.vars.length && (c.named || candidates.some(o => o !== c && o.crops.includes(c.crops[0]) && near(c, o)));
       c.text = fitPillText(twin ? joined(c.vars, 26) : joined(c.crops, 26), 26);
       c.wNote = clamp(Math.ceil(measureBodyEm(c.text, 600) * 11) + 35, 52, 210);
     }
-    if (!candidates.length || (unlabeledCount > 8 && unlabeledCount > visible.length * 0.45)) { hide(); return; }
+    if (!candidates.length) { syncClipFallback(far ? null : visibleIds, new Set()); hide(false); return; }
     const sample = $('mapSample'), sr = sample && !sample.hidden ? sample.getBoundingClientRect() : null;
     const uiObs = [...top, ...foot, ...gardenPills, ...tagBoxes, ...bedLabelBoxes];
     if (sr && sr.height) uiObs.push({ l: sr.left - m.left, r: sr.right - m.left, t: sr.top - m.top, b: sr.bottom - m.top });
@@ -1210,9 +1230,10 @@
       const inView = arr.every(c => c.bx0 >= L && c.bx1 <= R && c.by0 >= T && c.by1 <= B) ? 1 : 0;
       return { pri: arr[0].priority, inView, ay: arr[0].ay, arr };
     }).sort((a, b) => a.pri - b.pri || b.inView - a.inView || a.ay - b.ay);
+    let tried = 0;
     for (const grp of groups) {
-      if (items.length >= 8) break;
-      const todo = grp.arr.slice(0, 8 - items.length);
+      if (items.length >= MAX_NOTES || tried > 60) break;
+      const todo = grp.arr.slice(0, MAX_NOTES - items.length);
       const clusters = [];
       for (const c of todo) {
         const cur = clusters[clusters.length - 1], prev = cur && cur[cur.length - 1];
@@ -1221,10 +1242,11 @@
         else clusters.push([c]);
       }
       for (const cluster of clusters) {
-        if (items.length >= 8) break;
-        const cl = cluster.slice(0, 8 - items.length);
+        if (items.length >= MAX_NOTES || tried > 60) break;
+        const cl = cluster.slice(0, MAX_NOTES - items.length);
         let stacked = false;
         if (cl.length >= 2) {
+          tried += cl.length;
           const gMinX = Math.min(...cl.map(c => c.bx0)), gMaxX = Math.max(...cl.map(c => c.bx1));
           const maxW = Math.max(...cl.map(c => c.wNote)), k = cl.length;
           const pitch = clamp(Math.round((cl[k - 1].ay - cl[0].ay) / (k - 1)), hNote + GAP, 48);
@@ -1266,7 +1288,7 @@
         }
         if (!stacked) {
           for (const mb of cl) {
-            if (items.length >= 8) break;
+            if (items.length >= MAX_NOTES || ++tried > 60) break;
             const spot = placeSingle(mb);
             if (!spot) continue;
             placedNotes.push(spot.box);
@@ -1275,7 +1297,9 @@
         }
       }
     }
-    if (!items.length) { hide(); return; }
+    const notedBeds = new Set(items.map(it => it.bedId));
+    syncClipFallback(far ? null : visibleIds, notedBeds);
+    if (!items.length) { hide(false); return; }
     const key = items.map(it => `${it.bedId}:${it.text}:${Math.round(it.box.l)},${Math.round(it.box.t)}:${Math.round(it.sx)},${Math.round(it.sy)}:${Math.round(it.ex)},${Math.round(it.ey)}:${it.side}`).join('|');
     host.hidden = false;
     if (key === lastNoteKey) return;
