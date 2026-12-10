@@ -26,3 +26,5 @@ The owner sets every secret himself, in the Cloudflare dashboard. No agent types
 What it writes: `incoming/orders/<vendor>--<order>.json` (one per order), `incoming/index.json`, `incoming/last-run.json` and `incoming/run-lock.json` (one run at a time). The sync Worker (`lrf-plan-sync.js`) reads and lists only `plan`, `snap/` and `day/`, so it never touches `incoming/`.
 The planner reads these in a later issue; nothing here changes the plan. Checks: `tools/order_import_test.mjs` (`order import`
 in the fast checks) and its faults, `sh tests/faults.sh orders`.
+
+Card numbers: the mail's text is scrubbed before it is sent to the Claude API. An attached PDF is sent as it is (a PDF's pages cannot be scrubbed), so a card printed in a PDF invoice reaches the API under the owner's own key. No record keeps it: payment details, addresses and totals are dropped before anything is stored.

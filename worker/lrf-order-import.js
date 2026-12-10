@@ -5,6 +5,11 @@
  * `incoming/`, where the planner will offer it for one tap. It never changes the plan itself: nothing reaches the crop
  * library without the grower's word.
  *
+ * Card numbers: the mail's text is scrubbed before it is sent to the Claude API (card wording near a Luhn-valid run, or any
+ * Luhn-valid 15- or 16-digit run not named an order or tracking number). An attached PDF is sent as it is: its pages cannot
+ * be scrubbed, so a card printed in a PDF invoice reaches the API (the owner's own key). Nothing of it is kept: a record holds
+ * only the fields of SCHEMA, and payment details, addresses and totals the reading returns are dropped before it is stored.
+ *
  * It needs (the owner sets these in Cloudflare; nobody types them for him):
  *
  *   an R2 bucket bound as                    PLAN       (the sync service's bucket; this Worker writes under incoming/ only)
