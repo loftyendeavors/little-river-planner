@@ -40,12 +40,13 @@ const bad = (c = 'failure', h = 0.2) => ({ status: 'completed', conclusion: c, c
 const said = (state, h = 0.2) => ({ context: 'All checks', state, updated_at: hours(h) });
 const sha = n => String(n).repeat(40).slice(0, 40);
 /** Runs the selection over pull requests { n: { behind, runs, said, take, going, date } }; returns the numbers picked. */
+const last = { said: '' };
 function pick(prs, down) {
   const state = { main: MAIN, at: {}, old: hours(30), down }, list = [];
   for (const [n, x] of Object.entries(prs)) { state.at[sha(n)] = x; list.push({ number: +n, branch: 'b' + n, at: sha(n) }); }
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state));
   fs.writeFileSync(path.join(dir, 'prs.json'), JSON.stringify(list));
-  execFileSync('bash', ['-e', '-c', script], { cwd: dir, env: { ...process.env, PATH: bin + ':' + process.env.PATH, STATE: path.join(dir, 'state.json'), ONLY: '', GITHUB_REPOSITORY: 'o/r', RUNNER_TEMP: dir }, stdio: ['ignore', 'pipe', 'pipe'] });
+  last.said = execFileSync('bash', ['-e', '-c', script], { cwd: dir, env: { ...process.env, PATH: bin + ':' + process.env.PATH, STATE: path.join(dir, 'state.json'), ONLY: '', GITHUB_REPOSITORY: 'o/r', RUNNER_TEMP: dir }, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
   return JSON.parse(fs.readFileSync(path.join(dir, 'prs.json'), 'utf8')).map(x => x.number).join(',');
 }
 // the description "send" writes, read out of the workflow, so that what "list" looks for is held to what "send" says (review of #284)
@@ -77,6 +78,14 @@ const cases = [
   ['an error after one was picked (the next pull request cannot be compared) still picks none', { 1: { behind: 1, runs: [ok()] }, 2: { behind: 1, runs: [ok()] } }, '', '/compare/.*\\.\\.\\.2'],
   ['nothing ready: none', {}, ''],
 ];
+// what it says names the pull request it means: helpers that count runs must not take the loop's number (#258 was said as "#1")
+{
+  let got = '', said = '';
+  try { got = pick({ 41: { behind: 0, going: true }, 42: { behind: 1, runs: [ok()] } }); said = last.said; } catch (e) { got = 'error: ' + String(e.stderr || e.message).slice(0, 300); }
+  check('the line held says the pull request holding it, by its own number', got === '' && /#41 is up to date with main and in line/.test(said), { got, said });
+  try { got = pick({ 51: { behind: 1, runs: [ok()], going: false, take: refusedAt(MAIN) }, 52: { behind: 1, runs: [ok()] } }); said = last.said; } catch (e) { got = 'error: ' + String(e.stderr || e.message).slice(0, 300); }
+  check('a pull request passed over is said by its own number', got === '52' && /#51: main \(/.test(said), { got, said });
+}
 for (const [name, prs, want, down] of cases) {
   let got;
   try { got = pick(prs, down); } catch (e) { got = 'error: ' + String(e.stderr || e.message).slice(0, 300); }
