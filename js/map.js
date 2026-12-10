@@ -1157,7 +1157,7 @@
       c.wNote = clamp(Math.ceil(measureBodyEm(c.text, 600) * 11) + 35, 52, 210);
     }
     if (!candidates.length) { syncClipFallback(far ? null : visibleIds, new Set()); hide(false); return; }
-    if (unlabeledCount > 8 && unlabeledCount > visible.length * 0.45) { hide(); return; }   // #230: a crowded block gets no call-outs
+    if (unlabeledCount > 8 && unlabeledCount > visible.length * 0.45) { syncClipFallback(far ? null : visibleIds, new Set()); hide(false); return; }   // #230: a crowded block gets no call-outs; its beds keep a clipped name
     const sample = $('mapSample'), sr = sample && !sample.hidden ? sample.getBoundingClientRect() : null;
     const uiObs = [...top, ...foot, ...gardenPills, ...tagBoxes, ...bedLabelBoxes];
     if (sr && sr.height) uiObs.push({ l: sr.left - m.left, r: sr.right - m.left, t: sr.top - m.top, b: sr.bottom - m.top });
