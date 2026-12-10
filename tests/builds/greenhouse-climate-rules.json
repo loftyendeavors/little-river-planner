@@ -1,5 +1,5 @@
 {
- "build": "Greenhouse climate rules, with no screen and no saved data: a climate controller's log read into the days a house lived (averages by day and night, humid hours, light, heater and cooling hours, a clock that has drifted), how bright a day was against a cloudless one, and what a heated house of tomatoes or peppers should be set to for the week from published guidance. Nothing calls them yet.",
+ "build": "Greenhouse climate rules, with no screen and no saved data: a climate controller's log read into the days a house lived (averages by day and night, humid hours, light added up from the light as it falls, heater and cooling hours, cooling that follows the heater, hours in alarm, a clock that has drifted), how bright a day was against the sensor's own clear day, and what a heated house of tomatoes, peppers or cucumbers should be set to for the week from published guidance. Nothing calls them yet.",
  "changes": {
   "did": "Nothing looks different. The rules that will read a greenhouse controller's log and suggest a week's temperatures are in place, ready for the screen that will use them.",
   "steps": [

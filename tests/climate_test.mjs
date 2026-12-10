@@ -9,7 +9,7 @@ function log(day, shape, lag = 0) {
   const lines = [];
   for (let minute = 0; minute < 1440; minute += 2) {
     const r = shape(minute), clock = (minute + lag + 1440) % 1440;
-    lines.push([`${day} ${two(Math.floor(minute / 60))}:${two(minute % 60)}`, `${Math.floor(clock / 60)}:${two(clock % 60)}`, r.stage, r.alarm || '', r.temp, r.temp, 254, r.hum, r.set, 60, 255, '', '', r.vent || 0, 0, r.cool ? 1 : 0, 0, 0, 0, r.heat ? 1 : 0, 0, 0, 0, 7, r.light, 55, 60, ''].join(','));
+    lines.push([`${day} ${two(Math.floor(minute / 60))}:${two(minute % 60)}`, `${Math.floor(clock / 60)}:${two(clock % 60)}`, r.stage, r.alarm || '', r.temp, r.temp, 254, r.hum, r.set, 60, 255, '', '', r.vent || 0, 0, r.cool ? 1 : 0, 0, 0, 0, r.heat ? 1 : 0, 0, 0, 0, r.flux ?? '', r.light ?? '', 55, 60, ''].join(','));
   }
   return lines;
 }
@@ -73,22 +73,22 @@ test('alarms are hours by name, and a week is the complete days only', () => {
 });
 
 test('a cloudless day: more light and longer in June than in December, the same either side of the equator', () => {
-  const june = C.clearSky(41.7, '2027-06-21'), december = C.clearSky(41.7, '2027-12-21');
+  const june = C.clearSky(45, '2027-06-21'), december = C.clearSky(45, '2027-12-21');
   assert.ok(june.light > 60 && june.light < 70, String(june.light));
-  assert.ok(december.light > 15 && december.light < 22, String(december.light));
-  assert.ok(Math.abs(june.dayHours - 15.1) < 0.2 && Math.abs(december.dayHours - 9.0) < 0.2, `${june.dayHours} ${december.dayHours}`);
-  assert.ok(Math.abs(C.clearSky(-41.7, '2027-12-21').light - june.light) < 6);   // the sun is nearer in January
+  assert.ok(december.light > 12 && december.light < 20, String(december.light));
+  assert.ok(Math.abs(june.dayHours - 15.6) < 0.2 && Math.abs(december.dayHours - 8.7) < 0.2, `${june.dayHours} ${december.dayHours}`);
+  assert.ok(Math.abs(C.clearSky(-45, '2027-12-21').light - june.light) < 6);   // the sun is nearer in January
   assert.equal(C.clearSky(0, '2027-03-21').dayHours, 12);
   assert.throws(() => C.clearSky(80, '2027-06-21'));
-  assert.throws(() => C.clearSky(41.7, 'June'));
+  assert.throws(() => C.clearSky(45, 'June'));
 });
 
 test('brightness runs from 0 to 1 and says nothing without a reading', () => {
-  const clear = C.clearSky(41.7, '2027-05-04').light;
-  assert.equal(C.sunniness(clear, 41.7, '2027-05-04'), 1);
-  assert.equal(C.sunniness(clear * 0.2, 41.7, '2027-05-04'), 0);
-  assert.equal(C.sunniness(clear * 0.55, 41.7, '2027-05-04'), 0.5);
-  assert.equal(C.sunniness(null, 41.7, '2027-05-04'), null);
+  const clear = C.clearSky(45, '2027-05-04').light;
+  assert.equal(C.sunniness(clear, 45, '2027-05-04'), 1);
+  assert.equal(C.sunniness(clear * 0.2, 45, '2027-05-04'), 0);
+  assert.equal(C.sunniness(clear * 0.55, 45, '2027-05-04'), 0.5);
+  assert.equal(C.sunniness(null, 45, '2027-05-04'), null);
 });
 
 test('a cover\'s share of the light is the middle of the days that have both readings', () => {
@@ -115,28 +115,52 @@ test('tomato nights follow the light inside the published band, and the day is s
   assert.ok(dull.sources.every(url => url.startsWith('https://')));
 });
 
-test('a lean to fruit raises the day and a lean to leaf lowers it; neither moves the night; the crop\'s limits hold', () => {
-  const at = tilt => C.advise({ crop: 'tomato', daysIn: 30, sun: 0.5, lean: tilt, settings: held }).targets;
-  assert.deepEqual([-3, -1, 0, 1, 3, 9].map(t => at(t).day), [68.5, 74.5, 77.5, 80.5, 83, 83]);
-  assert.deepEqual([-3, 0, 3].map(t => at(t).night), [62.5, 62.5, 62.5]);
-  assert.equal(C.advise({ crop: 'pepper', daysIn: 30, sun: 0, lean: -3, settings: held }).targets.day, 63);   // never under the night plus 2
-  assert.equal(C.advise({ crop: 'tomato', daysIn: 30, sun: 0.5, lean: 1, settings: held }).changes[0].why, 'balance');
+test('a lean to fruit raises the day, to 9 °F at most; a lean to leaf lowers it, never under the published day; neither moves the night', () => {
+  const at = (tilt, sun = 0.5) => C.advise({ crop: 'tomato', daysIn: 30, sun, lean: tilt, settings: held });
+  assert.deepEqual([-3, -1, 0, 1, 3, 9].map(t => at(t).targets.day), [75, 75, 77.5, 80.5, 83, 83]);   // 83 is 2 under the ceiling
+  assert.deepEqual([-3, -1, 0].map(t => at(t, 1).targets.day), [75, 77, 80]);
+  assert.deepEqual([-3, 0, 3].map(t => at(t, 0).targets.day), [75, 75, 83]);                          // a dull week has no day to give up
+  assert.deepEqual([-3, 0, 3].map(t => at(t).targets.night), [62.5, 62.5, 62.5]);
+  assert.equal(at(1).changes[0].why, 'balance');
+  assert.deepEqual([at(2).levers, at(-2).levers, at(0).levers], [['spread-wider', 'evening-drop', 'drier-air', 'vent-more'], ['day-lower', 'night-hold', 'damper-air', 'vent-less'], []]);
 });
 
-test('a planting rooting in is held at one temperature day and night', () => {
+test('a crop whose source gives no step is not moved by the lean: what its source steers by is named instead', () => {
+  for (const crop of ['pepper', 'cucumber']) {
+    const even = C.advise({ crop, daysIn: 30, sun: 0.5, lean: 0, settings: held }), leaning = C.advise({ crop, daysIn: 30, sun: 0.5, lean: 3, settings: held });
+    assert.deepEqual(leaning.targets, even.targets);
+    assert.deepEqual(leaning.set, even.set);
+    assert.deepEqual([leaning.lean, leaning.levers, even.levers], [0, ['fruit-load', 'average'], []]);
+  }
+  const cuke = C.advise({ crop: 'cucumber', daysIn: 30, sun: 1, settings: held });
+  assert.deepEqual([cuke.targets.night, cuke.targets.day], [71, 84]);
+  assert.deepEqual(cuke.set, { daysp1: 81, nitsp1: 76, difsp1: 76 });
+  assert.ok(Object.values(C.recipes).every(r => r.sources.length && r.sources.every(url => Object.values(C.SOURCES).includes(url))));
+});
+
+test('a planting rooting in: every stage is set so the heater holds the one temperature, and the band the offsets leave above it is flagged', () => {
   const a = C.advise({ crop: 'pepper', daysIn: 3, sun: 1, lean: 2, settings: held });
   assert.deepEqual([a.settling, a.targets.day, a.targets.night, a.targets.spread], [true, 69, 69, 0]);
-  assert.deepEqual(a.set, { daysp1: 74, nitsp1: 74, difsp1: 74 });
+  assert.deepEqual(a.set, { daysp1: 74, nitsp1: 74, difsp1: 74 });       // the heater comes on 5 under: 69
+  assert.deepEqual(a.flags.find(f => f.code === 'settle-band'), { code: 'settle-band', low: 69, high: 77 });   // cooling starts 3 over 74
+  const tight = C.advise({ crop: 'pepper', daysIn: 3, sun: 1, settings: { ...held, h1t: 1, c1t: 2, alarm1l: 50 } });
+  assert.deepEqual([tight.set, tight.flags], [{ daysp1: 70, nitsp1: 70, difsp1: 70 }, []]);
   assert.equal(C.advise({ crop: 'pepper', daysIn: 7, sun: 1, settings: held }).settling, false);
 });
 
-test('measured nights trim a night set point that is already near, by 3 °F at most, and leave one that is far to the recipe', () => {
+test('nights that ran under where the set point should have held them raise it, by 3 °F at most; the same nights give the same advice, and warm nights move nothing', () => {
   const near = { ...held, nitsp1: 66, difsp1: 66 }, week = night => ({ days: 5, night, low: 58, high: 80, wetHours: 0, drift: 0 });
-  const trim = night => C.advise({ crop: 'tomato', daysIn: 30, sun: 0, settings: near, measured: week(night) });
-  assert.deepEqual([trim(58.5).set.nitsp1, trim(51).set.nitsp1, trim(62).set.nitsp1, trim(59.6).set.nitsp1], [68, 69, 64, 65]);
+  const trim = (night, settings = near) => C.advise({ crop: 'tomato', daysIn: 30, sun: 0, settings, measured: week(night) });
+  // set 66 with the heater 5 under should hold 61; the recipe's own set point is 65
+  assert.deepEqual([trim(58.5).set.nitsp1, trim(51).set.nitsp1, trim(62).set.nitsp1, trim(70).set.nitsp1, trim(60.6).set.nitsp1], [68, 68, 65, 65, 65]);
   assert.equal(trim(58.5).changes.find(c => c.key === 'nitsp1').why, 'trim');
-  assert.equal(C.advise({ crop: 'tomato', daysIn: 30, sun: 0, settings: held, measured: week(55) }).set.nitsp1, 65);
+  assert.equal(trim(55, held).set.nitsp1, 65);                             // set 60 held 55, as it should: nothing to mend
   assert.equal(C.advise({ crop: 'tomato', daysIn: 30, sun: 0, settings: near, measured: { ...week(55), days: 2 } }).set.nitsp1, 65);
+  // a heater that cannot hold the night: the advice does not climb week on week, nor fall back; it is flagged
+  const weeks = [66, 68, 69, 75].map(set => trim(55, { ...held, nitsp1: set, difsp1: set }));
+  assert.deepEqual(weeks.map(a => a.set.nitsp1), [68, 68, 68, 68]);
+  assert.deepEqual(weeks[2].flags.find(f => f.code === 'heater-short'), { code: 'heater-short', night: 55, expected: 64, set: 69 });
+  assert.equal(trim(60.6).flags.some(f => f.code === 'heater-short'), false);
 });
 
 test('what needs the grower is flagged: a heater at its alarm, cold, heat, wet nights, a wrong clock, no light reading', () => {
@@ -150,4 +174,39 @@ test('what needs the grower is flagged: a heater at its alarm, cold, heat, wet n
   assert.deepEqual(codes(C.advise({ crop: 'tomato', daysIn: 30, settings: { ...held, alarm1l: 50 }, measured: week })), ['no-light', 'too-cold', 'too-hot', 'humid', 'clock']);
   assert.deepEqual(codes(C.advise({ crop: 'tomato', daysIn: 30, sun: 1, settings: { ...held, alarm1l: 50 }, measured: { ...week, low: 60, high: 88, wetHours: 7, drift: -8 } })), ['vent-late']);
   assert.throws(() => C.advise({ crop: 'lettuce' }));
+});
+
+test('light is added up from the light as it falls, less what the sensor reads in the dark; a log with only a total uses the day\'s largest', () => {
+  // dark 7 all night; 407 from 08:00 to 16:00: 400 µmol/m²/s for 8 hours is 11.52 mol. The controller's total says more.
+  const shape = minute => ({ ...plain(minute), flux: minute >= 480 && minute < 960 ? 407 : 7, light: 1500 });
+  const [day] = C.days(C.readLog([HEAD, ...log('05/04/2027', shape)].join('\n')));
+  assert.equal(day.light, 11.52);
+  assert.equal(C.days(C.readLog(text))[0].light, 12.24);
+  const sparse = log('05/04/2027', shape).filter((_, i) => i % 2 === 0);     // a reading every 4 minutes gives the same day
+  assert.equal(C.days(C.readLog([HEAD, ...sparse].join('\n')))[0].light, 11.52);
+});
+
+test('a sensor\'s clear day is learned from its own brightest days, and brightness is measured against it', () => {
+  const dates = Array.from({ length: 12 }, (_, i) => `2027-12-${two(i + 1)}`);
+  const list = dates.map((date, i) => ({ date, light: C.clearSky(45, date).light * (i % 3 ? 0.4 : 0.15) }));   // a shaded sensor: 40% on its clear days
+  assert.equal(C.skyShare(list, 45), 0.4);
+  assert.equal(C.skyShare(list.slice(0, 9), 45), null);
+  const clear = C.clearSky(45, '2027-12-05').light;
+  assert.equal(C.sunniness(clear * 0.4, 45, '2027-12-05'), 0.25);          // read against the whole sky, a clear day looks dull
+  assert.equal(C.sunniness(clear * 0.4, 45, '2027-12-05', 0.4), 1);
+  assert.equal(C.sunniness(clear * 0.4, 45, '2027-12-05', null), 0.25);
+});
+
+test('a heater and cooling taking turns are measured: the hours of cooling within 20 minutes of the heater, and how far the house coasts past its set point', () => {
+  // every 16 minutes at night: the heater for 4, the house coasts to 67 against a set point of 60, then cooling for 4
+  const turn = minute => { const p = plain(minute), at = minute % 16; return p.stage === 'DAY' ? { ...p, cool: false } : { ...p, set: 60, heat: at < 4, cool: at >= 6 && at < 10, temp: at < 4 ? 58 : at < 8 ? 67 : 61, alarm: 'LOW1' }; };
+  const calm = minute => ({ ...plain(minute), cool: false });
+  const list = C.days(C.readLog([HEAD, ...log('05/04/2027', turn), ...log('05/05/2027', turn), ...log('05/06/2027', turn), ...log('05/07/2027', calm)].join('\n')));
+  assert.deepEqual([list[0].fightHours, list[0].overshoot, list[0].alarmHours], [3.7, 7, 15]);
+  assert.deepEqual([list[3].fightHours, list[3].overshoot, list[3].alarmHours], [0, null, 0]);
+  const w = C.week(list.slice(0, 3)), a = C.advise({ crop: 'tomato', daysIn: 30, sun: 0.5, settings: { ...held, h1t: 0, c1t: 0, alarm1l: 50, dhSp: 70 }, measured: w });
+  assert.deepEqual(a.flags.find(f => f.code === 'heat-then-cool'), { code: 'heat-then-cool', hours: 11.1, days: 3, overshoot: 7, cool: 0, suggest: 8, dehumidify: 70 });
+  assert.deepEqual(a.flags.find(f => f.code === 'alarm-standing'), { code: 'alarm-standing', name: 'LOW1', hours: 45, days: 3 });
+  const quiet = C.advise({ crop: 'tomato', daysIn: 30, sun: 0.5, settings: { ...held, alarm1l: 50 }, measured: C.week(list.slice(3)) });
+  assert.equal(quiet.flags.some(f => ['heat-then-cool', 'alarm-standing'].includes(f.code)), false);
 });
