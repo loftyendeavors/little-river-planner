@@ -101,9 +101,10 @@ export function canonicalVendor(name) {
   const n = lower(name).replace(/[’`]/g, "'");
   if (!n) return '';
   const k = vendorKey(name);
-  // an alias counts only as whole words ("Leonard's Nursery" is not A. M. Leonard), or as the whole squashed name
-  const words = ' ' + n.replace(/[^a-z0-9']+/g, ' ').trim() + ' ';
-  const hit = VENDORS.find(v => lower(v.name).replace(/[’`]/g, "'") === n || vendorKey(v.name) === k || v.domains.some(d => vendorKey(d) === k) || v.aliases.some(a => a && (words.includes(' ' + a + ' ') || k === vendorKey(a))));
+  // only the whole name, squashed, names a known vendor: an alias inside a longer name ("Johnny's Greenhouse") is another
+  // vendor, whose orders must not land on the known one's records (reading of c923005). A known sender is named by its
+  // address before this is asked (vendorBySender).
+  const hit = VENDORS.find(v => lower(v.name).replace(/[’`]/g, "'") === n || vendorKey(v.name) === k || v.domains.some(d => vendorKey(d) === k) || v.aliases.some(a => a && k === vendorKey(a)));
   return hit ? hit.name : String(name).trim().slice(0, 80);
 }
 
@@ -421,9 +422,22 @@ export function makeWorker(deps = {}) {
     }
     return out;
   }
+  // The index is read, changed and written only if no other run wrote it meanwhile (a run started by hand during the cron's):
+  // a write that finds it changed reads it again and applies its records again (reading of c923005, 2)
   async function writeIndex(env, records, at, removed = []) {
     if (!records.length) return;
-    const index = (await getJson(env.PLAN, 'incoming/index.json')) || { v: VERSION, orders: [] };
+    for (let attempt = 0; ; attempt++) {
+      if (await writeIndexOnce(env, records, at, removed)) break;
+      if (attempt >= 4) { const e = new Error('The index kept changing under this run'); e.runWide = true; throw e; }
+    }
+    for (const k of removed) await env.PLAN.delete(k).catch(stopsRun('delete', k));   // refused: the run stops, no try is charged (reading of b58b18a)
+  }
+  async function writeIndexOnce(env, records, at, removed) {
+    const KEY = 'incoming/index.json';
+    const o = await env.PLAN.get(KEY).catch(stopsRun('read', KEY));
+    let index = null;
+    if (o) { try { index = JSON.parse(await o.text()); } catch (_) { const e = new Error('A stored object could not be read (' + KEY + ')'); e.runWide = true; throw e; } }
+    index = index || { v: VERSION, orders: [] };
     if (removed.length) index.orders = index.orders.filter(o => !removed.includes(o.key));
     for (const r of records) {
       // what matching needs, so a new record is matched on the index alone and only its matches are opened (reading of 163c056):
@@ -434,8 +448,15 @@ export function makeWorker(deps = {}) {
       if (i >= 0) index.orders[i] = entry; else index.orders.push(entry);
     }
     index.updated_at = iso(at);
-    await putJson(env.PLAN, 'incoming/index.json', index);
-    for (const k of removed) await env.PLAN.delete(k).catch(stopsRun('delete', k));   // refused: the run stops, no try is charged (reading of b58b18a)
+    const body = JSON.stringify(index, null, 1), opts = { httpMetadata: { contentType: 'application/json' } };
+    let put;
+    if (o) put = await env.PLAN.put(KEY, body, { ...opts, onlyIf: { etagMatches: o.etag } }).catch(stopsRun('write', KEY));
+    else {
+      // "only if nothing is there", asked with the standard header; a bucket that refuses that form writes without it
+      try { put = await env.PLAN.put(KEY, body, { ...opts, onlyIf: new Headers({ 'if-none-match': '*' }) }); }
+      catch (_) { put = await env.PLAN.put(KEY, body, opts).catch(stopsRun('write', KEY)); }
+    }
+    return !!put;
   }
 
   // ── one message ──

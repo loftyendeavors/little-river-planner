@@ -36,7 +36,7 @@ FAULTS = [
   ('a classifier reply out of its shape is taken for no', "if (!got || typeof got.order_mail !== 'boolean') throw", "if (false) throw"),
   ('a message past its last try leaves no record', "await apply(env, mailbox, q.id, { from: '', subject: '', text: '', rfcId", "await (async () => {})(env, mailbox, q.id, { from: '', subject: '', text: '', rfcId"),
   ('a later order mail with other lines is not flagged', "} else if (lineSet(x.lines.filter(l => l.category !== 'ignore')) !== lineSet(rec.lines)) {", "} else if (false) {"),
-  ('an alias matches inside another name', "words.includes(' ' + a + ' ')", "n.includes(a)"),
+  ('an alias matches inside another name', "v.aliases.some(a => a && k === vendorKey(a))", "v.aliases.some(a => a && k.includes(vendorKey(a)))"),
   ('a stale carried page stops the mailbox', "if (!(carried && e.status === 400)) throw e;", "throw e;"),
   ('a run-wide failure is charged to each message as a try', "if (e.runWide) { stopped", "if (false) { stopped"),
   ('a refused key is taken for one message\'s trouble', "const runWideStatus = s => s === 401 ||", "const runWideStatus = s => s === 1 ||"),
@@ -77,6 +77,8 @@ FAULTS = [
   ('a stub landing on a real record marks it a stub', "if (stub && (!found || found.stub)) rec.stub = true;", "if (stub) rec.stub = true;"),
   ('a free mail domain is taken for a vendor', "return d ? (FREE_MAIL.has(d) ? a : d) : '';", "return d;"),
   ('a refused delete of a stub is charged to the mail as a try', "await env.PLAN.delete(k).catch(stopsRun('delete', k));", "await env.PLAN.delete(k);"),
+  ('an alias inside a longer name gives a known vendor\'s name', "v.aliases.some(a => a && k === vendorKey(a))", "v.aliases.some(a => a && (k === vendorKey(a) || (' ' + n.replace(/[^a-z0-9']+/g, ' ') + ' ').includes(' ' + a + ' ')))"),
+  ('the index is written over another run\'s write', "try { put = await env.PLAN.put(KEY, body, { ...opts, onlyIf: new Headers({ 'if-none-match': '*' }) }); }", "try { put = await env.PLAN.put(KEY, body, opts); }"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)

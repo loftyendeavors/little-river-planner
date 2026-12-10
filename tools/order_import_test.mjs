@@ -843,3 +843,35 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
   check('b58b18a 2: on the next run the stub is gone and the order stands alone in the index', recs.length === 1 && !recs[0].stub && recs[0].order_number === '5190' && entries.length === 1 && !entries[0].stub, { recs: recs.map(r => [r.key, r.stub]), entries: entries.map(e => [e.key, e.stub]) });
 }
+// ── the API reviewer's reading of c923005 ──
+{
+  // c923005 1: "Johnny's Greenhouse" (an unknown sender) is not Johnny's Selected Seeds: its order of the same number is its own
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('j1', { from: fromJohnny, subject: 'Order #1001', text: ORDER_TEXT.replace('900001', '1001') });
+  s.w.add('j2', { from: "Johnny's Greenhouse <sales@johnnysgreenhouse.example>", subject: 'Order #1001', text: 'order ' + readAs({ kind: 'order', vendor: "Johnny's Greenhouse", order_number: '1001', order_date: null, status: null, carrier: null, lines: [1, 2, 3].map(i => ({ description: 'Plug ' + i, category: 'crop', quantity: 1 })) }) });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  check('c923005 1: an unknown vendor whose name holds a known one\'s alias keeps its own record and its 3 lines',
+    recs.length === 2 && recs.some(r => r.vendor === "Johnny's Selected Seeds" && r.lines.length === 8 && !r.needs_look) && recs.some(r => r.vendor === "Johnny's Greenhouse" && r.lines.length === 3), recs.map(r => [r.key, r.vendor, r.lines.length, r.needs_look]));
+}
+{
+  // c923005 2: another run writes the index between this run's read and write: both runs' entries are kept
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  const raw = s.env.PLAN, enc = new TextEncoder();
+  let raced = false;
+  s.env.PLAN = { ...raw, get: raw.get.bind(raw), delete: raw.delete.bind(raw), list: raw.list && raw.list.bind(raw), head: raw.head && raw.head.bind(raw),
+    put: async (k, v, o) => {
+      if (k === 'incoming/index.json' && !raced) {
+        raced = true;   // the other run's write lands first
+        await raw.put(k, JSON.stringify({ v: 1, orders: [{ key: 'incoming/orders/other--77.json', vendor: 'Other', order_number: '77', lines: 1, ls: 'x', rf: [], stub: false }] }));
+      }
+      return raw.put(k, v, o);
+    } };
+  s.w.add('r1', { from: fromJohnny, subject: 'Order #900400', text: ORDER_TEXT.replace('900001', '900400') });
+  await s.worker.scheduled({}, s.env, null);
+  const entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('c923005 2: an index written by another run meanwhile is read again: both entries are kept',
+    raced && entries.length === 2 && entries.some(e => e.key === 'incoming/orders/other--77.json') && entries.some(e => e.order_number === '900400'), entries.map(e => e.key));
+}
