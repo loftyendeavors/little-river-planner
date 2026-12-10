@@ -28,8 +28,7 @@ import glob, json, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__))
 ORDER = ['node', 'build', 'app1', 'app2', 'app3', 'app4', 'app5', 'app6', 'app7', 'new', 'off', 'site1', 'site2', 'site3', 'site4', 'site5', 'site6', 'site7', 'site8', 'site9', 'site10', 'site11', 'site12', 'screens', 'smoke1', 'smoke2']
 # A pull request runs the built site as a smoke set (smoke1, smoke2) in place of site1 … site12, which main runs (#264). A full
-# run has every part but one of the two sets; a check of the built site has one count at one width wherever it runs, so what one
-# set ran is written to the same check in the other
+# run has every part but one of the two sets (or both); what one set ran is written to the same check, at the same width, in the other
 SITE, SMOKE = ['site%d' % i for i in range(1, 13)], ['smoke1', 'smoke2']
 def lay(counts):
     if not isinstance(counts, dict): return json.dumps(counts)
@@ -109,9 +108,8 @@ out = ordered({part: ran.get(part, have.get(part)) for part in {**have, **ran}})
 for one, other in ((SMOKE, SITE), (SITE, SMOKE)):   # what the set that ran says of a check, the set that did not says too
     said = {k: v for p in one if isinstance(ran.get(p), dict) for k, v in ran[p].items()}
     for p in other:
-        # and at its other widths: a check of the built site runs as many lines at every width today. One that comes to differ
-        # fails main's run by name, and is written from that run
-        if p not in ran and isinstance(out.get(p), dict): out[p] = {k: said.get(k, said.get(k.split(' @')[0], v)) for k, v in out[p].items()}
+        # by its name and width exactly: a count at one width is never taken for another's (reviewer on #283)
+        if p not in ran and isinstance(out.get(p), dict): out[p] = {k: said.get(k, v) for k, v in out[p].items()}
 text = text_of(out)
 if len(sys.argv) > 2 and sys.argv[2] == 'write':
     open(os.path.join(here, 'counts.json'), 'w', encoding='utf-8').write(text)

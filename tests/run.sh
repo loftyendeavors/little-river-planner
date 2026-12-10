@@ -109,7 +109,8 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
     # a pull request's built site, as a smoke set (#264): each of these once, in place of site1 to site12, which main runs in full
     # (.github/workflows/checks.yml, the plan); the checks of the app itself run as on main
     smoke1) sh $T/b.sh carry site tour sync-site join-site card-site ;;
-    smoke2) sh $T/b.sh map-site forecast-site cleanup-site things-site season-site look-site ;;
+    # and one at the widest screen the planner serves, so a change that hides something there is seen before merge (reviewer on #283)
+    smoke2) sh $T/b.sh map-site forecast-site cleanup-site things-site season-site look-site; WIDTH=3440 sh $T/b.sh look-site ;;
     screens) sh $T/b.sh screens ;;   # a picture of each main screen, compared with the build before
     *) echo "unknown part $part" ;;
   esac
