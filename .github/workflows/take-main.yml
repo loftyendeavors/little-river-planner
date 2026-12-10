@@ -216,9 +216,27 @@ jobs:
             body="$RUNNER_TEMP/body-$number.md"; rm -f "$body"; refused=""
             if [ "$code" = 0 ] && [ -n "$made" ] && [ "$made" != "$at" ]; then
               if git -c core.hooksPath=/dev/null push --no-verify -q --force-with-lease="refs/heads/$branch:$at" origin "$made:refs/heads/$branch"; then
-                gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" || echo "::warning::#$number: the checks could not be started"
+                # a dispatch made at once can still find the branch at its old commit, and would check (and mark) that one: wait
+                # until the branch names the commit just pushed (Dec 10, #274's run checked 07c13fc, not the 7712e2c pushed)
+                seen=""; for _ in $(seq 1 30); do [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .commit.sha 2>/dev/null)" = "$made" ] && { seen=1; break; }; sleep 2; done
+                if [ -n "$seen" ]; then
+                  started=""
+                  if gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"; then
+                    # the run started is the one that checks the commit pushed, or the pull request is told to start one by hand
+                    for _ in $(seq 1 15); do sleep 2; [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs?branch=$branch&event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].head_sha' 2>/dev/null)" = "$made" ] && { started=1; break; }; done
+                  fi
+                  if [ -n "$started" ]; then running='The checks are running again on the two together.'
+                  else
+                    echo "::warning::#$number: no run of the checks was seen on $made"
+                    running='The checks could not be started on the two together: start them by hand (Actions, "Checks", Run workflow on this branch).'
+                  fi
+                else
+                  # not seen in a minute: a run started now could check the old commit, so none is started; the pull request is told
+                  echo "::warning::#$number: the branch was not seen at $made; its checks were not started"
+                  running='The checks could not be started on the two together: start them by hand (Actions, "Checks", Run workflow on this branch).'
+                fi
                 label=$(printf '%s' "$said" | jq -r '.label // "?"' 2>/dev/null || echo "?"); both=$(printf '%s' "$said" | jq -r '(.counts // []) | join(", ")' 2>/dev/null || true)
-                printf 'main (%s) was taken into this branch by itself (`tools/take_main.cjs`): the label is now %s.%s The checks are running again on the two together. Pull the branch before your next push.\n' "$main" "$label" "${both:+ The counts of $both were changed on both sides and are to be confirmed by the run.}" > "$body"
+                printf 'main (%s) was taken into this branch by itself (`tools/take_main.cjs`): the label is now %s.%s %s Pull the branch before your next push.\n' "$main" "$label" "${both:+ The counts of $both were changed on both sides and are to be confirmed by the run.}" "$running" > "$body"
               else
                 refused=1
                 printf 'main (%s) was taken into this branch, but the push was refused: the branch moved meanwhile, or the taking in brings a change to a workflow file, which cannot be pushed from here. Take it in by hand: `node tools/take_main.cjs . <fonts> --commit` (tests/README.md, "Two builds side by side").\n' "$main" > "$body"
