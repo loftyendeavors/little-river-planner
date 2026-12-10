@@ -61,6 +61,20 @@ for (const [name, met] of [['the first device\'s copy standing', { ...early, rep
 }
 const kept = { ...added.book, cancelled: { [typed.job]: true } };
 check('a typed watering taken back no longer takes the run with it: the run stands as a watering of its own', (g => g.length === 1 && g[0].reports.length === 1 && g[0].chosen.id === 'hw:11:101:1:dev1')(W.groups(kept, 'run')));
+// a typed watering taken back writes cancelled[its job] (js/waterview.js report()); a controller's run that starts on the same minute has a job of its own
+const seven = run('11:101:7', 1, '2026-07-15T11:00:00.000Z', 600, { planned: 600 });
+const typedAt7 = W.run(zones[0], { id: 'hand7', at: '2026-07-15T11:00:00.000Z', entered: '2026-07-15T11:20:00.000Z', elapsed: 10, planned: '', meter: '', status: 'Completed', source: 'Grower observation' });
+const takeBack = (b, row) => { const next = W.put(b, 'reports', row); return { ...next, voids: { ...next.voids, [row.id]: true }, ...(W.groups(b, 'run').some(g => g.id === row.job) ? {} : { cancelled: { ...next.cancelled, [row.job]: true } }) }; };
+const plain = { zones: book.zones, reports: {} }, undone7 = takeBack(plain, typedAt7);
+const after7 = H.add(undone7, H.pending(undone7, zones, [seven]).ready, null, 'dev1').book;
+check('one device: a typed 07:00 watering taken back, then the 07:00:00 run added, is one watering with its gallons', (g => g.length === 1 && g[0].chosen.id === 'hw:11:101:7:dev1' && W.water(g[0]).gallons === 40)(W.groups(after7, 'run')), W.groups(after7, 'run').map(g => [g.id, g.reports.map(x => x.id)]));
+// device A types the 07:00 watering, its Undo built then (a new watering: cancelled[its job]); device B adds the run of 07:00:00; the books meet
+// (one watering, joined); then A presses Undo
+const devA = W.put(plain, 'reports', typedAt7), devB = H.add(plain, H.pending(plain, zones, [seven]).ready, null, 'devB').book;
+const meet = (x, y) => ({ ...x, reports: { ...x.reports, ...y.reports }, voids: { ...(x.voids || {}), ...(y.voids || {}) }, cancelled: { ...(x.cancelled || {}), ...(y.cancelled || {}) } });
+const joined7 = meet(devA, devB), undoneA = meet(takeBack(plain, typedAt7), devB);
+check('two devices: a typed 07:00 watering joined by the 07:00:00 run, then taken back on one device, leaves the run a watering with its gallons, on both', W.groups(joined7, 'run').length === 1 && W.groups(joined7, 'run')[0].reports.length === 2
+  && (g => g.length === 1 && g[0].reports.length === 1 && g[0].chosen.id === 'hw:11:101:7:devB' && W.water(g[0]).gallons === 40)(W.groups(undoneA, 'run')) && H.pending(undoneA, zones, [seven]).ready.length === 0, W.groups(undoneA, 'run').map(g => [g.id, g.reports.map(x => x.id)]));
 const apart = { ...added.book, review: { 'hw:11:101:1:dev1': 'separate' } };
 check('a run the grower sets apart from the typed watering stays apart', W.groups(apart, 'run').length === 2);
 const two = W.put(book, 'reports', W.run(zones[0], { id: 'hand2', at: '2026-07-15T09:58:00.000Z', entered: '2026-07-15T12:01:00.000Z', elapsed: 9, planned: '', meter: '', status: 'Completed', source: 'Grower observation' }));

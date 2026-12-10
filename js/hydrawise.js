@@ -47,6 +47,9 @@
     const short = run.planned > 0 && run.seconds < run.planned - 30;
     const r = W.run(zone, { id: 'hw:' + run.id + ':' + addId, at, entered: ended, elapsed: minutes(run.seconds), planned: run.planned > 0 ? minutes(run.planned) : '', meter: '', status: short ? 'Interrupted' : 'Completed', source: 'Controller record' });
     Object.assign(r, E.station(zone.controller, zone.station));
+    // its job is the run's zone and start marked as the controller's: the same on every device, and never the job of a watering
+    // typed for that zone at that minute, so taking back a typed watering (cancelled[job]) never hides the controller's run
+    r.job = JSON.stringify([zone.id, at, 'hw']);
     r.reference = 'Hydrawise · ' + (WHO[run.by] || WHO.controller);
     if (flow) r.flow = flow;
     return r;   // its job is its zone and its start, the same on every device; the watering it joins is worked out when runs are grouped (W.groups)
