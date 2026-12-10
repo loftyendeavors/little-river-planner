@@ -11,12 +11,13 @@
     cucumber: 'https://ag.purdue.edu/department/hla/extension/extension-publications-library/ext-pubs/id-521-w.html',
     cucumberSet: 'https://extension.psu.edu/growing-cucumbers-in-high-tunnels',
     cucumberSettle: 'https://ag.missouristate.edu/StateFruit/_Files/GHHT_HTCucumber_PatrickByers.pdf',
+    heat: 'https://blog.uvm.edu/commhort/high-and-hot-managing-heat-stress-in-high-tunnels/',
     sky: 'https://www.fao.org/4/x0490e/x0490e07.htm'
   };
   /* Starting values, each from the page named; one with no page behind it says so. The grower's own figure stands over any of them.
      night: after a dull day, after a bright one. day: the same. step: °F of day temperature for one step of lean, and 0
-     where no page gives one. settle: the temperature a planting roots in at. drop: where flowers or fruit are lost.
-     ceiling: the day's limit. */
+     where no page gives one. settle: the temperature a planting roots in at. drop: the night average under which, and the
+     reading over which, flowers or fruit are lost. ceiling: the reading over which the day is too warm, under drop's own. */
   const recipes = {
     tomato: {
       night: [60, 65],              // 60 to 62 after cloudy days, 62 to 65 after sunny days (SOURCES.tomato)
@@ -31,7 +32,7 @@
     },
     pepper: {
       night: [61, 63],              // nights reaching 16 to 17 °C (SOURCES.pepper)
-      day: [70, 75], ceiling: 85,   // a day of 21 °C; most greenhouse vegetables grow best at 20 to 24 °C by day (SOURCES.pepper)
+      day: [70, 75], ceiling: 80,   // a day of 21 °C; most greenhouse vegetables grow best at 20 to 24 °C by day; fruit set falls above 27 °C (SOURCES.pepper)
       step: 0,                      // no page gives a step: the source steers peppers by fruit left on the stem and by the 24-hour average
       settle: { days: 7, temp: 69 },// a constant 20 to 21 °C for the first week in the house (SOURCES.pepper)
       drop: [60, 85],               // poor set under 60 at night or over 85 by day (SOURCES.pepperSet)
@@ -40,14 +41,14 @@
       sources: [SOURCES.pepper, SOURCES.pepperSet]
     },
     cucumber: {
-      night: [64, 71],              // nights of 64 to 71 (SOURCES.cucumber)
-      day: [77, 84], ceiling: 90,   // days of 77 to 84 (SOURCES.cucumber); fruit set fails above about 90 (SOURCES.cucumberSet)
+      night: [65, 71],              // nights of 64 to 71 (SOURCES.cucumber), begun at 65: fruit is misshapen under that (SOURCES.cucumberSet, which owns drop)
+      day: [77, 84], ceiling: 85,   // days of 77 to 84 (SOURCES.cucumber); above 85 growth slows and fruit set may fall (SOURCES.heat)
       step: 0,                      // no page gives a step
       settle: { days: 7, temp: 75 },// 73 to 77 day and night for the first week after transplanting (SOURCES.cucumberSettle)
       drop: [65, 90],               // misshapen fruit under 65; set fails over about 90 (SOURCES.cucumberSet)
       humid: 90,                    // a starting value with no cucumber page behind it: the tomato guide's limit
       stem: null,
-      sources: [SOURCES.cucumber, SOURCES.cucumberSet, SOURCES.cucumberSettle]
+      sources: [SOURCES.cucumber, SOURCES.cucumberSet, SOURCES.cucumberSettle, SOURCES.heat]
     }
   };
 
@@ -85,7 +86,9 @@
 
   /* A controller's log, one line a reading: createdAt, time, stage, alarm, ct1, hum, sp1, v3p, v4p, c1..c4, h1, h2, ll, dli.
      ll is the light as it falls (µmol/m²/s); dli is the controller's own running total (hundredths of a mol).
-     Times are kept as the file wrote them, moved by options.offsetMinutes to the farm's own clock.
+     createdAt is in the zone the log was downloaded in, and is kept as written, moved by options.offsetMinutes to the
+     farm's own clock. A log taken in local time repeats an hour when the clocks go back: those readings are kept, and
+     only a line that repeats whole (two downloads that overlap) is dropped.
      A reading the controller has no sensor for (254, 255, a humidity of 0) is null, never a figure. */
   function readLog(text, options = {}) {
     if (typeof text !== 'string' || !text.trim()) throw Error('Choose a controller log saved as text.');
@@ -98,8 +101,8 @@
     for (const line of lines) {
       const cell = line.split(','), get = name => col(name) < 0 ? '' : (cell[col(name)] || '').trim();
       const time = stamp(get('createdAt'));
-      if (!Number.isFinite(time) || seen.has(time)) continue;
-      seen.add(time);
+      if (!Number.isFinite(time) || seen.has(line)) continue;
+      seen.add(line);
       const total = within(num(get('dli')), 0, 100000);
       rows.push({
         time: time + shift, clock: minuteOfDay(get('time')),
@@ -271,7 +274,10 @@
      point less the heater's offset), the night's set point is raised by that, by 3 °F at most: the same nights give the
      same advice whatever was set, and a heater that ran 3 °F or more short is flagged, not chased. Nights that ran over
      move nothing: warm weather does that, and no set point mends it. While a planting roots in, every stage is set to hold the one temperature, and the band
-     the two offsets leave above it is flagged. Nothing here writes to a controller. */
+     the two offsets leave above it is flagged. starts gives, for the day and for the night, the temperature the heater
+     comes on under and the one cooling starts over, as the set points and the offsets make them. A night average under
+     the crop's limit is flagged too-cold; one reading over its upper limit too-hot, and over its ceiling vent-late.
+     Nothing here writes to a controller. */
   function advise(input) {
     const recipe = recipes[input && input.crop];
     if (!recipe) throw Error('There is no climate recipe for this crop yet.');
@@ -280,7 +286,7 @@
     const settling = finite(input.daysIn) && input.daysIn >= 0 && input.daysIn < recipe.settle.days;
     const night = settling ? recipe.settle.temp : recipe.night[0] + (recipe.night[1] - recipe.night[0]) * sun;
     const plain = recipe.day[0] + (recipe.day[1] - recipe.day[0]) * sun;
-    const day = settling ? recipe.settle.temp : clamp(plain + recipe.step * tilt, Math.max(night + 2, Math.min(plain, recipe.day[0])), recipe.ceiling - 2);
+    const day = settling ? recipe.settle.temp : clamp(plain + recipe.step * tilt, Math.max(night + 2, Math.min(plain, recipe.day[0])), Math.max(plain, recipe.ceiling - 2));
     const s = input.settings || {}, heat = clamp(num(s.h1t) ?? 0, 0, 20), cool = clamp(num(s.c1t) ?? 0, 0, 20), m = input.measured || null;
     const lightHours = dayHours(s) ?? 12, base = Math.round(night + heat);
     const set = { daysp1: settling ? base : Math.round(Math.max(day - cool, night + heat)), nitsp1: base };
@@ -300,7 +306,7 @@
     if (alarm !== null && held !== null && held - heat - alarm < 3) flags.push({ code: 'alarm-at-heat-now', heatOn: held - heat, alarm });
     if (alarm !== null && heatOn - alarm < 3) flags.push({ code: 'alarm-at-heat', heatOn, alarm, suggest: heatOn - 3 });
     if (m) {
-      if (finite(m.low) && m.low < recipe.drop[0]) flags.push({ code: 'too-cold', low: m.low, limit: recipe.drop[0] });
+      if (finite(m.night) && m.night < recipe.drop[0]) flags.push({ code: 'too-cold', night: m.night, low: m.low ?? null, limit: recipe.drop[0] });
       if (finite(m.high) && m.high > recipe.drop[1]) flags.push({ code: 'too-hot', high: m.high, limit: recipe.drop[1] });
       else if (finite(m.high) && m.high > recipe.ceiling) flags.push({ code: 'vent-late', high: m.high, limit: recipe.ceiling });
       if (finite(m.wetHours) && m.days && m.wetHours / m.days >= (input.wetLimit ?? 2)) flags.push({ code: 'humid', hours: m.wetHours, days: m.days, limit: recipe.humid });
@@ -317,7 +323,8 @@
     return {
       crop: input.crop, settling, sun, lean: tilt,
       targets: { night: round(night), day: round(day), mean: round((day * lightHours + night * (24 - lightHours)) / 24), spread: round(day - night), humid: recipe.humid },
-      set, changes, flags, levers, sources: recipe.sources
+      set, starts: { day: { heat: set.daysp1 - heat, cool: set.daysp1 + cool }, night: { heat: set.nitsp1 - heat, cool: set.nitsp1 + cool } },
+      changes, flags, levers, sources: recipe.sources
     };
   }
 
