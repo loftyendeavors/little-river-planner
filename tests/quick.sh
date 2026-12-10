@@ -6,6 +6,7 @@
 . "$(dirname "$0")/env.sh"
 node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
+node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
 # the farm kept in the repository is what its generator writes
 rm -rf $W/farm-again && mkdir -p $W/farm-again && cp $FARM/farm-map.jpg $W/farm-again/ && node $T/farm/make_farm.cjs $REPO/js $W/farm-again > /dev/null 2>&1
 python3 -I $T/farm/make_pictures.py $W/farm-again > /dev/null 2>&1   # the pictures are compared by which varieties have one, not byte for byte: a newer drawing library may pack a picture differently
