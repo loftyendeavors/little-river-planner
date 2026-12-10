@@ -20,8 +20,9 @@
 # Only pull requests that are ready take main in, and only one at a time (owner's word, Dec 9): the oldest ready pull request whose
 # own "All checks" passed and that is behind main. While one is up to date with main and its checks are green or running, it is in
 # line and no other takes main in; when it merges, main moves and the next is taken. Started on a push to main, on a pull request
-# marked ready (pull_request_target, ready_for_review: this workflow as main has it), and when a run of the checks ends
-# (workflow_run), so that a pull request that has just gone green is seen. A branch that already holds main gets no push; one main
+# marked ready (pull_request_target, ready_for_review: this workflow as main has it), when a run of the checks ends (workflow_run:
+# a builder's own push; a run this workflow starts runs as its token, which GitHub lets start no workflow, so for that the half
+# hour carries it), and every half hour (schedule). A branch that already holds main gets no push; one main
 # could not be taken into is passed over until main moves. Started by hand for a branch that is named, that branch takes main in,
 # a draft too, whatever the line.
 name: Take main in
@@ -88,12 +89,13 @@ jobs:
             now=$(date -u +%s)
             # the newest "All checks" of a commit, of either kind: "<state> <epoch>", or empty when it has none
             verdict() {
+              local runs said
               runs=$(ask "repos/$R/commits/$1/check-runs?check_name=All%20checks&per_page=50" --jq '[.check_runs[]|select(.status=="completed")|{s: .conclusion, t: (.completed_at|fromdate)}]') || return 1
               said=$(ask "repos/$R/commits/$1/statuses?per_page=100" --jq '[.[]|select(.context=="All checks")|{s: (if .state == "success" then "success" elif .state == "pending" then "pending" else "failure" end), t: (.updated_at|fromdate)}]') || return 1
               printf '%s %s' "$runs" "$said" | jq -rs 'add|sort_by(.t)|last|if . == null then "" else "\(.s) \(.t)" end'
             }
-            running() { n=$(ask "repos/$R/actions/runs?head_sha=$1&per_page=20" --jq '[.workflow_runs[]|select(.name=="Checks" and .status!="completed")]|length') || return 0; [ "$n" != 0 ]; }
-            young() { t=$(ask "repos/$R/commits/$1" --jq '.commit.committer.date|fromdate') || return 0; [ $((now - t)) -le 3600 ]; }
+            running() { local going; going=$(ask "repos/$R/actions/runs?head_sha=$1&per_page=20" --jq '[.workflow_runs[]|select(.name=="Checks" and .status!="completed")]|length') || return 0; [ "$going" != 0 ]; }
+            young() { local t; t=$(ask "repos/$R/commits/$1" --jq '.commit.committer.date|fromdate') || return 0; [ $((now - t)) -le 3600 ]; }
             refused() { ask "repos/$R/commits/$1/statuses?per_page=100" --jq '[.[]|select(.context=="Take main in")][0]|((.state // "") + " " + (.description // ""))' | grep -q "^failure main $short"; }
             pick='[]'; inline=""
             for pr in $(jq -c 'sort_by(.number)|.[]' prs.json); do
