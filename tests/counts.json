@@ -190,7 +190,6 @@
   "bed-season": 123,
 
   "bedpanel": 59,
-  "libfold": 9,
 
   "plain": 47,
 
@@ -216,6 +215,7 @@
   "controls": 35,
 
   "ground": 110,
+  "libfold": 9,
 
   "map": 372,
 
