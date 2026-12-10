@@ -3614,6 +3614,7 @@ dialog.run-edit { width: min(760px, 96vw); max-height: 88vh; overflow: auto; }
 .wf-board-head h3, .wf-garden h3 { font: 700 var(--type-24)/1.2 var(--display); margin: 0; }
 .wf-board-head > span, .wf-place small, .wf-nitrogen small, .wf-job small, .wf-stats small, .wf-time-axis, .wf-axis-wrap > span, .wf-year-axis { color: var(--muted); font: 600 var(--type-13)/1.4 var(--body); }
 .wf-board > .wf-line { margin-top: var(--space-16); }
+body.phone .wf-hw-btn { min-height: var(--control-phone); }   /* Start, Stop and Stop all work a valve and are pressed with a thumb: 44 high on a phone */
 .wf-summary-row { display: grid; grid-template-columns: minmax(150px,1.2fr) minmax(150px,1fr) auto; align-items: center; gap: var(--space-16); padding: var(--space-12) 0; border-top: 1px solid var(--line-soft); }
 .wf-summary-row > :last-child { justify-self: end; }
 .wf-place, .wf-lane-name, .wf-setup-link, .wf-job { background: none; border: 0; color: var(--ink); cursor: pointer; text-align: left; font: inherit; }
