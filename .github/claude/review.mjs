@@ -95,7 +95,9 @@ if (!r.ok) {
 }
 const text = out.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 const u = out.usage || {};
-const cut = out.stop_reason === 'max_tokens' ? '\n\n**Reading cut off at the length cap: findings incomplete. Not a passed gate.**' : '';
+// on a cut-off, say what the cap was spent on (block types and their sizes), so a cap too low is told from a reading too long
+const spent = out.content.map((c) => `${c.type} ${String(c.text ?? c.thinking ?? '').length} chars`).join(', ');
+const cut = out.stop_reason === 'max_tokens' ? `\n\n**Reading cut off at the length cap: findings incomplete. Not a passed gate.** (Spent on: ${spent || 'nothing returned'}.)` : '';
 await comment(`Claude review (API, ${model}) of ${SHA}\n\n${text}${cut}\n\n<sub>${u.input_tokens ?? '?'} tokens in, ${u.output_tokens ?? '?'} out.</sub>`);
 if (cut) process.exitCode = 1;
 console.log(`model=${model} in=${u.input_tokens} out=${u.output_tokens}`);
