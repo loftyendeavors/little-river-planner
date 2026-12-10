@@ -216,6 +216,9 @@ jobs:
             body="$RUNNER_TEMP/body-$number.md"; rm -f "$body"; refused=""
             if [ "$code" = 0 ] && [ -n "$made" ] && [ "$made" != "$at" ]; then
               if git -c core.hooksPath=/dev/null push --no-verify -q --force-with-lease="refs/heads/$branch:$at" origin "$made:refs/heads/$branch"; then
+                # a dispatch made at once can still find the branch at its old commit, and would check (and mark) that one: wait
+                # until the branch names the commit just pushed (Dec 10, #274's run checked 07c13fc, not the 7712e2c pushed)
+                for _ in $(seq 1 30); do [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .commit.sha 2>/dev/null)" = "$made" ] && break; sleep 2; done
                 gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" || echo "::warning::#$number: the checks could not be started"
                 label=$(printf '%s' "$said" | jq -r '.label // "?"' 2>/dev/null || echo "?"); both=$(printf '%s' "$said" | jq -r '(.counts // []) | join(", ")' 2>/dev/null || true)
                 printf 'main (%s) was taken into this branch by itself (`tools/take_main.cjs`): the label is now %s.%s The checks are running again on the two together. Pull the branch before your next push.\n' "$main" "$label" "${both:+ The counts of $both were changed on both sides and are to be confirmed by the run.}" > "$body"

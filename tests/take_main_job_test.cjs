@@ -123,6 +123,12 @@ check('a run of the checks started by dispatch says "All checks" as a commit sta
 check('the status follows the outcome of "All checks": success only when it passed, and said whatever it concluded',
   !!counted && /^ {4}needs: all\s*$/m.test(cj) && /OUTCOME: \$\{\{ needs\.all\.result \}\}/.test(cj) && /if \[ "\$OUTCOME" = success \]; then state=success; [^\n]*else state=failure;/.test(cj)
     && (cj.match(/state=success/g) || []).length === 1 && /^ {4}if: \$\{\{ !cancelled\(\) && /m.test(cj));
+{
+  // the checks are started only once the branch names the commit just pushed, so the run checks (and marks) that commit
+  const sj = jobs.send.join('\n'), wait = sj.indexOf('--jq .commit.sha'), start = sj.indexOf('gh workflow run checks.yml');
+  check('the checks for a branch are started only after the branch is seen at the commit pushed',
+    wait > 0 && start > wait && /= "\$made" \] && break/.test(sj), { wait, start });
+}
 check('the job that says the status may only write statuses, checks nothing out, uses no action and runs nothing of the repository',
   !!counted && JSON.stringify(cperms(counted)) === '{"statuses":"write"}' && !/^\s*(- )?uses:/m.test(cj) && !(commandsOf(cj).match(RUNS) || []).length,
   { perms: counted && cperms(counted), runs: commandsOf(cj).match(RUNS) });
