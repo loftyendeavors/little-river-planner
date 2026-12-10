@@ -1118,6 +1118,7 @@
     if (soil.length) panel.append(h('div.stats.dims', { id: 'leDims' }, stat('Width (ft)', w == null ? 'mixed' : num(w, 2), 'leWidth'), stat('Length (ft)', l == null ? 'mixed' : num(l, 2), 'leLength'),
       stat(soil.length > 1 ? 'Beds (sq ft)' : 'Area (sq ft)', num(soil.reduce((n, b) => n + b.w * b.l, 0)), 'leArea')));
     if (garden) panel.append(groundPanel(garden, beds));
+    if (one && kindOf(one) === 'containers') { panel.append(crateCard(one, garden, plantings)); return; }
     const form = h('section.insp-section.form', { id: 'leForm' });
     if (garden && beds.length > 1) {
       form.append(field('Garden', h('input', { type: 'text', id: 'leGarden', value: garden.name, maxLength: 60, onchange: e => renameGarden(garden, e.target.value) })));
@@ -1137,12 +1138,6 @@
       h('div.le-offer-acts',
         h('button.btn.primary', { type: 'button', id: 'leOfferSet', onclick: () => resize('l', offer.l) }, `Set ${beds.length === 1 ? 'it' : `all ${beds.length}`} to ${num(offer.l, 1)} ft`),
         h('button.btn', { type: 'button', id: 'leOfferDrop', onclick: () => { S.propose = null; refresh(); } }, beds.length === 1 ? 'Leave it as it is' : 'Leave them as they are'))));
-    if (one && kindOf(one) === 'containers') {
-      const cells = M.cellsOf(one.id) || { columns: 1 }, layout = one.potLayout || {};
-      form.append(field('Kind of container', h('select', { id: 'leCt', onchange: e => setGroup(one, { ct: e.target.value }) }, (plan().containers || []).map(c => h('option', { value: c.id, selected: c.id === one.ct }, c.name)))),
-        field('How many', number('leCount', one.count, n => setGroup(one, { count: n }), { min: 1, max: 5000, step: 1, dataset: { hook: 'group-count' } })));
-      form.append(netPanel(one, cells, layout));
-    }
     if (x && !x.round) {
       // turned a step at a press: a quarter turn for containers, 15° for beds; the box stays for an exact angle (owner's word, Dec 9)
       const step = beds.every(b => kindOf(b) === 'containers') ? 90 : 15;
@@ -1195,38 +1190,84 @@
       act('leRemove', 'Remove', plantings ? 'Not while plantings stand here' : 'Off the map and out of the plan (Delete)', () => remove(), '.danger'))));
   }
   /**
-   * Crates in netted rows: the wording of a grower's spacing (in-row, between rows), the net's width bounding how many crates
-   * stand across one row, and one action that sets the group out that way over its garden's ground. Crops are then seated
-   * one crop to a row, a crop's successions in its own row, spilling into the next row when the row is full (Geo.seats).
+   * One group of pots or crates, picked in Edit layout (owner's drawing, Dec 9): a picture of the group as the map stands, its
+   * crops in their colours on the map's date; one line of what it comes to; then the settings one to a line, label left and value
+   * right, in two groups (what it is; how its rows are set out); then one button and three small ones. "Lines side by side" is
+   * asked only of a plain grid: in netted rows it follows from the count and the crates across.
    */
-  function netPanel(one, cells, layout) {
-    const [cw] = eng().ctDims(eng().ctOf(one)), gap = +layout.gapFt || 0, net = +layout.netIn > 0 ? +layout.netIn : 36, aisle = Geo.aisleOf(layout);
+  function crateCard(one, garden, plantings) {
+    const e = eng(), cells = M.cellsOf(one.id) || { columns: 1, count: one.count }, layout = one.potLayout || {}, x = M.shapeOf(one.id);
+    const [cw] = e.ctDims(e.ctOf(one)), gap = +layout.gapFt || 0, net = +layout.netIn > 0 ? +layout.netIn : 36, aisle = Geo.aisleOf(layout);
     const most = Geo.acrossUnder(net / 12, cw, gap), across = Number.isInteger(layout.across) && layout.across > 0 ? layout.across : 0;
-    const wide = across ? across * cw + (across - 1) * gap : 0, over = across && wide * 12 > net + 1e-6;
-    const dir = rowsOf(one), flip = to => { if (to !== dir) setRows(one, to, most, aisle); };
-    const sec = h('section.insp-section.form', { id: 'leNet', dataset: { hook: 'net-rows' } }, h('h3', 'Rows under netting'),
-      h('div.field', h('span', 'Rows run'), h('div.seg', { role: 'group', dataset: { hook: 'rows-run' } },
-        h('button', { type: 'button', class: dir === 'ew' ? 'on' : '', 'aria-pressed': String(dir === 'ew'), dataset: { rows: 'ew' }, onclick: () => flip('ew') }, 'East–west'),
-        h('button', { type: 'button', class: dir === 'ns' ? 'on' : '', 'aria-pressed': String(dir === 'ns'), dataset: { rows: 'ns' }, onclick: () => flip('ns') }, 'North–south'))),
-      h('p.help', `A ${num(net)}" net covers ${most ? `${plural(most, 'crate')} across` : 'no crate of this kind'} (${num(cw * 12, 1)}" wide).`),
-      h('div.field-pair',
-        field('Crates across each row', number('leAcross', across || null, n => setGroup(one, { across: n > 0 ? n : 0 }), { min: 0, max: 50, step: 1, placeholder: 'no rows' }), 'Blank for one plain grid.'),
-        field('Net width (in)', number('leNetIn', net, n => setGroup(one, { netIn: n }), { min: 6, max: 600, step: 1 }))),
-      h('div.field-pair',
-        field('In-row spacing (ft)', number('leGap', gap, n => setGroup(one, { gapFt: n }), { min: 0, max: 100, step: 0.25 }), 'Edge to edge, crate to crate.'),
-        field('Aisle between rows (ft)', h('select', { id: 'leAisle', onchange: e => setGroup(one, { aisleFt: +e.target.value }) },
-          [1.5, 2, 2.5, 3, 4].concat([1.5, 2, 2.5, 3, 4].includes(aisle) ? [] : [aisle]).sort((a, b) => a - b).map(v => h('option', { value: v, selected: v === aisle }, `${num(v, 1)} ft`))))),
-      h('div.field-pair', field('Lines side by side', number('leColumns', cells.columns, n => setGroup(one, { columns: n }), { min: 1, max: 500, step: 1 }), across ? `${plural(Math.ceil(cells.columns / across), 'row')} of ${num(across)}` : 'Crates across the whole group.')));
-    if (over) sec.append(h('p.note.warn', { dataset: { hook: 'net-over' } }, `${num(across)} across is ${num(wide * 12, 1)}": wider than the ${num(net)}" net.`));
-    if (!most) sec.append(h('p.note.warn', `One crate is wider than the ${num(net)}" net.`));
-    const garden = gardenOf(one), ground = M.groundOf(garden);
+    const wide = across ? across * cw + (across - 1) * gap : 0, over = across && wide * 12 > net + 1e-6, dir = rowsOf(one);
+    const word = /pot/i.test(String((e.ctOf(one) || {}).name || '')) ? 'pot' : 'crate';
+    const short = shortOf(one), wrap = h('div.crate-card', { id: 'leForm', dataset: { hook: 'net-rows' } });
+    if (short.length) wrap.append(h('p.cc-short', { dataset: { hook: 'net-short' }, title: short.map(s => `${s.name} is up to ${plural(s.n, word)} short at its busiest`).join('; ') },
+      short.length === 1 ? `${short[0].name} ${num(short[0].n)} short` : `${plural(short.length, 'crop')} short of ${word}s`));
+    // the picture: the group's own grid, turned as it stands on the map, each container in the colour of the crop standing in it
+    const grid = cells.grid, inUse = new Map();
+    if (grid) {
+      const seats = M.seatsOf(one.id), standing = (e.bedStatus(one, App.state.date) || {}).crops || [];
+      for (const r of standing) for (const i of seats.get(r.planting.id) || []) inUse.set(i, e.cropColor(r.c));
+      const k = 1 / Math.max(cells.w, cells.l), W = grid.W, L = grid.L, rot = x ? x.rot : 0, rad = rot * Math.PI / 180;
+      const bw = Math.abs(W * Math.cos(rad)) + Math.abs(L * Math.sin(rad)), bl = Math.abs(W * Math.sin(rad)) + Math.abs(L * Math.cos(rad)), pad = Math.max(cells.w, cells.l) * 0.6;
+      const svg = s('svg.cc-pic', { viewBox: `${-bw / 2 - pad} ${-bl / 2 - pad} ${bw + 2 * pad} ${bl + 2 * pad}`, role: 'img', 'aria-label': `${plural(cells.count, word)}, ${num(inUse.size)} in use on this date` });
+      const g = s('g', { transform: `rotate(${rot})` });
+      for (let i = 0; i < cells.count; i++) {
+        const [gx, gy] = grid.pos(i), fill = inUse.get(i), r = Math.min(cells.w, cells.l) * 0.12;
+        const at = { x: -W / 2 + gx + cells.w * 0.05, y: -L / 2 + gy + cells.l * 0.05, width: cells.w * 0.9, height: cells.l * 0.9, rx: r };
+        g.append(cells.round ? s('circle', { cx: at.x + at.width / 2, cy: at.y + at.height / 2, r: at.width / 2, class: fill ? '' : 'free', fill: fill || 'none' }) : s('rect', { ...at, class: fill ? '' : 'free', fill: fill || 'none' }));
+      }
+      svg.append(g); void k;
+      const shape = across && grid.bands > 1 ? `${plural(grid.bands, 'row')} of ${num(grid.across)} across` : `${num(grid.columns)} × ${num(grid.rows)}`;
+      wrap.append(h('figure.cc-fig', svg, h('figcaption', h('span', shape), h('span', `${plural(cells.count, word)} · ${num(inUse.size)} in use`))));
+    }
+    // one setting a line: label at the left, the value at the right, typed in place
+    const unit = u => u ? h('i.cc-unit', u) : null;
+    const line = (label, control, u, hook) => h('label.cc-line', hook ? { dataset: { hook } } : {}, h('span', label), h('span.cc-val', control, unit(u)));
+    const val = (id, value, onset, attrs = {}) => number(id, value, onset, { class: 'cc-in', ...attrs });
+    const what = h('div.cc-group',
+      h('label.cc-line', h('span', 'Name'), h('span.cc-val', h('input.cc-in.cc-text', { type: 'text', id: 'leBed', value: one.bed, maxLength: 40, onchange: ev => renameBed(one, ev.target.value) }))),
+      line('Container', h('select.cc-in', { id: 'leCt', onchange: ev => setGroup(one, { ct: ev.target.value }) }, (plan().containers || []).map(c => h('option', { value: c.id, selected: c.id === one.ct }, c.name)))),
+      line('How many', val('leCount', one.count, n => setGroup(one, { count: n }), { min: 1, max: 5000, step: 1, dataset: { hook: 'group-count' } })));
+    const F = root.LRFForecast;
+    if (F && F.useOfBed && App.setUse) {
+      const now = F.useOfBed(e, one).use, words = root.LRFPanels && root.LRFPanels.useWords;
+      what.append(h('div.cc-line', { id: 'leUseField' }, h('span', h('label', { for: 'leUse', dataset: { hook: 'use-label' } }, 'Grown for'), words ? UI.help(null, null, words, { label: 'What Grown for means', hook: 'use-help', card: { hook: 'use-help-card' } }) : null),
+        h('span.cc-val', h('select.cc-in', { id: 'leUse', dataset: { scope: 'bed', use: now }, onchange: ev => { if (!App.setUse('bed', [one.id], ev.target.value)) refresh(); } },
+          h('option', { value: 'commercial', selected: now === 'commercial' }, 'Commercial'), h('option', { value: 'personal', selected: now === 'personal' }, 'Personal use')))));
+    }
+    const flip = to => { if (to !== dir) setRows(one, to, most, aisle); };
+    const seg = h('span.seg.cc-seg', { role: 'group', dataset: { hook: 'rows-run' } },
+      ...[['ew', 'E–W', 'East–west'], ['ns', 'N–S', 'North–south']].map(([k, t, full]) => h('button', { type: 'button', title: full, 'aria-label': full, 'aria-pressed': String(dir === k), dataset: { rows: k }, onclick: () => flip(k) }, t)));
+    const turn = x && !x.round ? (() => {
+      const spin = (d, title, t) => h('button.cc-spin', { type: 'button', title, 'aria-label': title, dataset: { hook: d < 0 ? 'turn-left' : 'turn-right' }, onclick: () => turnTo(x.rot + d * 90) }, t);
+      return h('div.cc-line', h('span', 'Turned'), h('span.cc-val', spin(-1, 'Turn 90° to the left', '⟲'), val('leTurn', round2(Geo.turn(x.rot)), n => turnTo(n), { min: 0, max: 360, step: 1 }), unit('°'), spin(1, 'Turn 90° to the right', '⟳')));
+    })() : null;
+    const rows = h('div.cc-group', h('div.cc-line', h('span', 'Rows run'), seg),
+      line('Crates across', val('leAcross', across || null, n => setGroup(one, { across: n > 0 ? n : 0 }), { min: 0, max: 50, step: 1, placeholder: '—', title: 'Crates under one net; blank for one plain grid' })),
+      across ? null : line('Side by side', val('leColumns', cells.columns, n => setGroup(one, { columns: n }), { min: 1, max: 500, step: 1 })),
+      line('Net width', val('leNetIn', net, n => setGroup(one, { netIn: n }), { min: 6, max: 600, step: 1 }), 'in'),
+      line('In-row spacing', val('leGap', gap, n => setGroup(one, { gapFt: n }), { min: 0, max: 100, step: 0.25 }), 'ft'),
+      line('Aisle', h('select.cc-in', { id: 'leAisle', onchange: ev => setGroup(one, { aisleFt: +ev.target.value }) },
+        [1.5, 2, 2.5, 3, 4].concat([1.5, 2, 2.5, 3, 4].includes(aisle) ? [] : [aisle]).sort((a, b) => a - b).map(v => h('option', { value: v, selected: v === aisle }, num(v, 1)))), 'ft'),
+      turn);
+    wrap.append(what, rows);
+    if (over) wrap.append(h('p.cc-note', { dataset: { hook: 'net-over' } }, `${num(across)} across is ${num(wide * 12, 1)}": wider than the ${num(net)}" net.`));
+    if (!most) wrap.append(h('p.cc-note', `One ${word} is wider than the ${num(net)}" net.`));
+    // the foot: one button, three small ones
     const fit = most ? netFit(one, most, aisle) : null, now = Math.max(1, Math.floor(+one.count || 1));
-    const said = fit ? `${num(most)} across each row, ${num(aisle, 1)} ft aisles: ${fit.count === now ? `${num(now)} crates, as now` : `${num(now)} → ${num(fit.count)} crates`} on ${garden.name}’s ground`
-      : `${num(most)} across each row, ${num(aisle, 1)} ft aisles; the ${num(now)} crates stay ${ground ? '(a traced ground is not filled)' : '(the garden has no ground of its own to fill)'}`;
-    if (most) sec.append(h('div.fix-actions', act('leNetLay', 'Lay out under nets', said, () => layUnderNets(one, most, aisle))));
-    const short = shortOf(one);
-    if (short.length) sec.append(h('p.note.warn', { dataset: { hook: 'net-short' } }, `Not enough crates: ${short.map(x => `${x.name} is up to ${plural(x.n, 'crate')} short`).join('; ')}.`));
-    return sec;
+    const said = fit ? (fit.count === now ? `${num(most)} across, ${num(aisle, 1)} ft aisles: ${plural(now, word)}, as now` : `${num(most)} across, ${num(aisle, 1)} ft aisles: ${num(now)} → ${num(fit.count)} ${word}s`)
+      : `${num(most)} across each row, ${num(aisle, 1)} ft aisles`;
+    const small = (id, title, glyphText, run, cls = '') => h('button.cc-icon' + cls, { type: 'button', id, title, 'aria-label': title, onclick: run }, glyphText);
+    wrap.append(h('div.cc-foot', { id: 'leActions' },
+      most ? h('button.btn.cc-main', { type: 'button', id: 'leNetLay', title: said, onclick: () => layUnderNets(one, most, aisle) }, 'Lay out under nets') : h('span'),
+      small('leAdd', 'Add the next one', '＋', () => addNext([one.id])),
+      small('leCopy', 'Copy (Ctrl+D)', '⧉', duplicate),
+      !garden ? small('leWhole', `Pick the whole garden`, '▢', () => pickGarden(one.gardenId)) : null,
+      small('leRemove', plantings ? 'Not while plantings stand here' : 'Remove (Delete)', '✕', () => remove(), '.danger')));
+    wrap.append(h('p.help.cc-follow', { id: 'leFollow' }, plantings ? `${plural(plantings, 'planting')} this season follow this group: moving and turning change nothing in the plan.` : 'Nothing is planted here this season.'));
+    return wrap;
   }
   /** Set a group into rows of `across`, `aisle` apart, as many as its garden's ground holds (or its count, laid out that way). */
   function layUnderNets(bed, across, aisle, dirIn) {
