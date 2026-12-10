@@ -138,7 +138,7 @@ with sync_playwright() as pw:
         page.locator('[data-hook="wf-hw-runs"]').click(); page.wait_for_timeout(300)
         page.get_by_role("button", name="Add 1 watering", exact=True).click(); page.wait_for_timeout(400)
         g1 = groups()
-        check("adding it records one watering of its zone, from the controller", len(g1) == len(g0) + 1 and ["hw:11:101:a"] in g1 and page.locator('[data-hook="wf-hw-waiting"]').count() == 0, g1)
+        check("adding it records one watering of its zone, from the controller", len(g1) == len(g0) + 1 and any(len(g) == 1 and g[0].startswith("hw:11:101:a:") for g in g1) and page.locator('[data-hook="wf-hw-waiting"]').count() == 0, g1)
         page.evaluate("LRFApp.undo()"); page.wait_for_timeout(300)
         check("Undo takes it back and leaves every other watering as it was", groups() == g0, groups())
         # ── a station linked to a planner zone, moved to another, and unlinked ──

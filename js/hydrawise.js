@@ -38,13 +38,14 @@
   const minutes = seconds => Math.round(seconds / 6) / 10;
   const WHO = { planner: 'started from the planner', schedule: 'scheduled run', controller: 'started at the controller' };
   /**
-   * A controller's run as a report of a watering of its zone. Its id is the run's own, so two devices that add the same run add
-   * one report, and nothing in it depends on what else a device's book holds. flow: the flow stored on it where its garden has a drip tape (the screen works it, as for a run typed by hand).
+   * A controller's run as a report of a watering of its zone. Its id is the run's own with the id of the act that added it (addId), and its job is the run's zone
+   * and start. So two devices that add the same run hold two reports of one watering, counted once; and a device that takes its
+   * own back voids its own report alone, never the one another device added and kept. flow: the flow stored on it where its garden has a drip tape (the screen works it, as for a run typed by hand).
    */
-  function report(zone, run, flow) {
+  function report(zone, run, flow, addId) {
     const at = new Date(run.start).toISOString(), ended = new Date(Date.parse(at) + run.seconds * 1000).toISOString();
     const short = run.planned > 0 && run.seconds < run.planned - 30;
-    const r = W.run(zone, { id: 'hw:' + run.id, at, entered: ended, elapsed: minutes(run.seconds), planned: run.planned > 0 ? minutes(run.planned) : '', meter: '', status: short ? 'Interrupted' : 'Completed', source: 'Controller record' });
+    const r = W.run(zone, { id: 'hw:' + run.id + ':' + addId, at, entered: ended, elapsed: minutes(run.seconds), planned: run.planned > 0 ? minutes(run.planned) : '', meter: '', status: short ? 'Interrupted' : 'Completed', source: 'Controller record' });
     Object.assign(r, E.station(zone.controller, zone.station));
     r.reference = 'Hydrawise · ' + (WHO[run.by] || WHO.controller);
     if (flow) r.flow = flow;
@@ -55,11 +56,12 @@
    * of it), unlinked (its station is no planner zone yet), unseen (started from the planner and never seen running: not offered
    * as water applied). A run already in the plan, taken back or not, is in none.
    */
+  const has = (book, run) => Object.keys(book.reports || {}).some(id => id.startsWith('hw:' + run.id + ':'));
   function pending(book, zones, runs) {
     const out = { ready: [], unlinked: [], unseen: [] };
     for (const run of runs || []) {
       if (!run || !run.id || !(run.seconds > 0) || !Number.isFinite(Date.parse(run.start))) continue;
-      if (book.reports && book.reports['hw:' + run.id]) continue;
+      if (has(book, run)) continue;
       const zone = zoneOf(zones, run.cn, run.relay);
       if (run.confirmed === false) out.unseen.push({ run, zone });
       else if (zone) out.ready.push({ run, zone });
@@ -72,12 +74,12 @@
    *  out, and the flow to store on the run where its garden has a drip tape (as for a watering typed by hand).
    *  undo: the same book with those reports taken back and nothing else touched, so that Undo can never take a watering the
    *  grower typed, joined by a run or not. */
-  function add(book, ready, prep) {
+  function add(book, ready, prep, addId = Math.random().toString(36).slice(2, 10)) {
     let next = book;
     const added = [];
     for (const { run, zone } of ready) {
       const made = prep ? prep(zone, new Date(run.start).toISOString()) : { zone, flow: null };
-      const r = report(made.zone, run, made.flow);
+      const r = report(made.zone, run, made.flow, addId);
       next = W.put(next, 'reports', r); added.push(r);
     }
     return { book: next, added, undo: { ...next, voids: { ...next.voids, ...Object.fromEntries(added.map(r => [r.id, true])) } } };

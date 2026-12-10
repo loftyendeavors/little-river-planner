@@ -65,19 +65,19 @@
     const own = r => (book.review?.[r.id] === 'separate' ? r.id : r.job);
     const typed = kind === 'run' && live.some(fromController) ? live.filter(r => !fromController(r) && !book.cancelled?.[own(r)]) : [];
     const gap = (a, b) => Math.abs(Date.parse(a.at) - Date.parse(b.at));
-    // A typed watering takes one controller's run at most: the nearest to it (then by id, the same on every device). A second
+    // A typed watering takes one controller's run at most: the nearest to it (then by the run's own job, the same on every device). A second
     // run near it was another opening of the valve and stands as a watering of its own, never a third report of the first.
     const taken = new Map(), joined = new Map();
     if (typed.length) for (const r of live.filter(r => fromController(r) && book.review?.[r.id] !== 'separate')) {
       const near = typed.filter(x => x.zoneId === r.zoneId && gap(x, r) <= NEAR).sort((a, b) => gap(a, r) - gap(b, r) || a.id.localeCompare(b.id))[0];
       if (!near) continue;
-      const job = own(near), d = gap(near, r), had = taken.get(job);
-      if (!had || d < had.d || (d === had.d && r.id.localeCompare(had.id) < 0)) taken.set(job, { id: r.id, d });
+      const job = own(near), d = gap(near, r), had = taken.get(job);   // r.job is the run itself: the same on every report of it, whichever device added it
+      if (!had || d < had.d || (d === had.d && r.job.localeCompare(had.run) < 0)) taken.set(job, { run: r.job, d });
     }
-    for (const [job, t] of taken) joined.set(t.id, job);
+    for (const [job, t] of taken) joined.set(t.run, job);
     const jobOf = r => {
       if (book.review?.[r.id] === 'separate') return r.id;
-      return joined.get(r.id) || r.job;
+      return (fromController(r) && joined.get(r.job)) || r.job;
     };
     for (const r of live.sort((a,b) => a.entered.localeCompare(b.entered) || a.id.localeCompare(b.id))) {
       const groupId = jobOf(r);
