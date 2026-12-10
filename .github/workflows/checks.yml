@@ -92,8 +92,9 @@ jobs:
             if [ -z "$number" ]; then number=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty' || true); fi
             whole="no pull request found"
             if [ -n "$number" ]; then
-              if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files" --jq '.[].filename') && [ -n "$files" ]; then
-                # under tests/, every file but notes (*.md) and the kept pictures of past builds (tests/builds/): the checks, their
+              if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files" --jq '.[] | .filename, (.previous_filename // empty)') && [ -n "$files" ]; then
+                # a file renamed is read under both names, so a T3 file moved away is still seen (reviewer on #283). Under tests/,
+                # every file but notes (*.md) and the kept pictures of past builds (tests/builds/): the checks, their
                 # running, and the made-up farm they read (tests/farm/; reviewer on #283)
                 why=$(printf '%s\n' "$files" | grep -E '^js/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js$|^worker/|^tools/(build_site|shared)\.cjs$|^tests/|^\.github/workflows/checks\.yml$' | grep -vE '^tests/builds/|^tests/.*\.md$' | head -3 | tr '\n' ' ' || true)
                 if [ -z "$why" ]; then whole=""; else whole="#$number changes $why"; fi
