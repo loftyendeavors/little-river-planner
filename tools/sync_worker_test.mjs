@@ -470,7 +470,7 @@ for (const wildcard of [true, false, 'throws']) {
   check('token renewal keeps farm scope, and changing or removing one farm leaves all others signed in',
     /^v2\.meadow\./.test(renTok || '') && renOnRoot.status === 401 && renOnHollow.status === 401 &&
     oldMRevoked === 401 && rootStaysAfterMeadowRot === 200 && hollowStaysAfterMeadowRot === 200 &&
-    rootRevoked === 401 && meadowStaysAfterRootRot === 200 && removedState === 404 && removedLogin === 404,
+    rootRevoked === 401 && meadowStaysAfterRootRot === 200 && removedState === 401 && removedLogin === 401,
     { renTok: !!renTok, oldMRevoked, rootRevoked, meadowStaysAfterRootRot, removedState, removedLogin });
 
   // 7. Supplier /fetch on friend farm
@@ -489,9 +489,58 @@ for (const wildcard of [true, false, 'throws']) {
     } finally { globalThis.fetch = real; }
   }
 
-  // 8. Unknown & malformed slugs
-  const nobodyLogin = await askFarm(iso, 'nobody', 'login', { method: 'POST', body: JSON.stringify({ key: 'guess' }) });
-  const nobodyState = await askFarm(iso, 'nobody', 'state', { token: tM });
+  // 8. A farm name that is not set up answers exactly like one that is (owner's word, Dec 10 2026: which names exist is not told)
+  {
+    const u = makeFarms({ meadow: MEADOW_KEY, 'hollow-oak': HOLLOW_KEY });
+    const uRoot = (await login(u, KEY)).token, uHollow = (await loginFarm(u, 'hollow-oak', HOLLOW_KEY)).token;
+    const forge = async (head) => {
+      const k = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode('lrf-plan-sync token v1\n')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      const sig = Buffer.from(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(head))).toString('base64url');
+      return `${head}.${sig}`;
+    };
+    const exp = Math.floor(clock / 1000) + 86400;
+    const before = [...u.store.keys()].sort().join('|');
+    const touched = [];
+    const realPlan = u.env.PLAN;
+    u.env = { ...u.env, PLAN: new Proxy(realPlan, { get: (t, name) => (typeof t[name] === 'function' ? (...a) => { touched.push(name); return t[name](...a); } : t[name]) }) };
+    const fetchQ = 'fetch?url=' + encodeURIComponent('https://www.johnnyseeds.com/x.html');
+    const asks = [['state'], ['plan'], ['snaps'], ['file/map'], ['snap/s-0001'], [fetchQ], [''], ['guard'], ['login'],
+      ['plan', 'PUT'], ['file/map', 'PUT'], ['snap/s-0001', 'DELETE']];
+    const differ = [];
+    for (const [path, method = 'GET'] of asks) {
+      for (const tok of [undefined, uRoot, uHollow, 'forged']) {
+        const answer = async slug => {
+          const token = tok === 'forged' ? await forge(`v2.${slug}.${exp}`) : tok;
+          const res = await askFarm(u, slug, path, { method, token, body: method === 'PUT' ? 'X' : undefined, headers: method === 'PUT' ? { 'x-lrf-base': 'none', 'x-lrf-meta': metaHeader({ savedAt: new Date(clock).toISOString() }) } : {} });
+          return res.status + ' ' + (await res.text());
+        };
+        const [known, unset] = [await answer('meadow'), await answer('nobody')];
+        if (known !== unset || !/^40[15] /.test(unset)) differ.push([path, method, tok, known, unset]);
+      }
+    }
+    check('a farm name that is not set up answers every address as a set-up one does without its passphrase, and no token opens it',
+      differ.length === 0, differ.slice(0, 4));
+    u.env = { ...u.env, PLAN: realPlan };
+    check('and answering it reads or writes nothing in the bucket', touched.length === 0 && [...u.store.keys()].sort().join('|') === before, { touched: touched.slice(0, 6), keys: [...u.store.keys()] });
+
+    const tries = async (w, slug, keys) => { const seen = []; for (const key of keys) { const res = await loginFarm(w, slug, key); seen.push(res.status + ':' + (res.error || '') + ':' + (res.left ?? '')); } return seen; };
+    const guesses = ['guess one', '', KEY, HOLLOW_KEY, MEADOW_KEY, 'guess six', 'guess seven'];
+    const kW = makeFarms({ meadow: 'not any of the guesses', 'hollow-oak': HOLLOW_KEY }), nW = makeFarms({ meadow: MEADOW_KEY, 'hollow-oak': HOLLOW_KEY });
+    const knownSeen = await tries(kW, 'meadow', guesses), unsetSeen = await tries(nW, 'nobody', guesses);
+    const unsetKeys = [...nW.store.keys()];
+    check('signing in at a name not set up is answered "wrong" try by try and then locked, as a set-up farm is, whatever passphrase is sent',
+      JSON.stringify(knownSeen) === JSON.stringify(unsetSeen) && unsetSeen[0].startsWith('401:wrong:') && unsetSeen.at(-1).startsWith('429:'), { knownSeen, unsetSeen });
+    const rootOk = await login(nW, KEY), meadowOk = await loginFarm(nW, 'meadow', MEADOW_KEY);
+    check('those guesses are counted apart from the owner and every set-up farm, which still sign in',
+      unsetKeys.length > 0 && unsetKeys.every(k => /^nofarm\/\d+\/guard$/.test(k)) && rootOk.status === 200 && meadowOk.status === 200, { unsetKeys, root: rootOk.status, meadow: meadowOk.status });
+    const many = makeFarms({ meadow: MEADOW_KEY });
+    for (let i = 0; i < 120; i++) await loginFarm(many, 'guess-' + i, 'x');
+    const manyKeys = [...many.store.keys()];
+    check('guesses at many names keep a few records at most: the bucket does not grow with them',
+      manyKeys.length <= 16 && manyKeys.every(k => /^nofarm\/\d+\/guard$/.test(k)), manyKeys.length);
+  }
+
+  // 9. Malformed farm paths, which no farm can have
   const badRoutes = await Promise.all([
     ask(iso, 'f', { token: tM }),
     ask(iso, 'f/', { token: tM }),
@@ -502,9 +551,7 @@ for (const wildcard of [true, false, 'throws']) {
     askFarm(iso, 'meadow', 'guard', { token: tM }),
     ask(iso, 'f/meadow/state', { method: 'OPTIONS' })
   ]);
-  check('unknown or malformed farm paths return 404 without touching R2, and OPTIONS still answers',
-    nobodyLogin.status === 404 && nobodyState.status === 404 && !iso.store.has('farms/nobody/guard') &&
+  check('a malformed farm path answers 404 without touching the bucket, and OPTIONS still answers',
     badRoutes.slice(0, 7).every(x => x.status === 404) && badRoutes[7].status === 204,
-    [nobodyLogin.status, nobodyState.status, ...badRoutes.map(x => x.status)]);
+    badRoutes.map(x => x.status));
 }
-

@@ -9,6 +9,9 @@
  * Optional: a secret named SYNC_FARMS holding a JSON object {"<slug>":"<passphrase>",...} gives each
  * named farm its own isolated slot at /f/<slug>/* (keys stored under farms/<slug>/ in the same bucket,
  * with its own passphrase, login guard, and farm-scoped tokens). The root farm at / is untouched.
+ * A well-formed name that is not set up answers exactly as a set-up farm answers a wrong passphrase or a missing
+ * token, so nobody can learn from the answers which names exist. Its wrong passphrases are counted in one of a few
+ * shared records (nofarm/<n>/guard), so a guess at an unknown name locks the same way and the bucket never grows.
  *
  * What it answers (everything but the first two needs a token from /login):
  *
@@ -48,6 +51,7 @@ const TOKEN = { life: 180 * 24 * 3600, renew: 7 * 24 * 3600 };
 const FILES = { map: true, thumbs: true };
 const VERSION = 3;
 const FARM_SLUG = /^[a-z0-9][a-z0-9-]{1,31}$/;
+const UNSET = { records: 16, prefix: 'nofarm/' };
 
 const isLocal = origin => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 const allowedOrigin = origin => PLANNERS.includes(origin) || isLocal(origin);
@@ -91,11 +95,17 @@ function resolveScope(pathname, env, farms) {
     const fm = /^\/f\/([a-z0-9][a-z0-9-]{1,31})(\/.*)?$/.exec(pathname);
     if (!fm) return { error: 404, message: 'Nothing is served at that address.' };
     const slug = fm[1], path = (fm[2] || '/').replace(/\/+$/, '') || '/';
-    const key = Object.hasOwn(farms.map, slug) ? farms.map[slug] : '';
-    if (!key) return { error: 404, message: 'No farm is set up at that address.' };
-    return { slug, prefix: `farms/${slug}/`, key, path };
+    // a name that is not set up is answered like one that is, with a wrong passphrase: which names exist is not told
+    if (!Object.hasOwn(farms.map, slug)) return { slug, unset: true, prefix: null, key: '', path };
+    return { slug, prefix: `farms/${slug}/`, key: farms.map[slug], path };
   }
   return { slug: null, prefix: '', key: env && typeof env.SYNC_KEY === 'string' ? env.SYNC_KEY : '', path: pathname.replace(/\/+$/, '') || '/' };
+}
+/** Where an unknown name's wrong passphrases are counted: one of UNSET.records shared records, picked by a hash of the name. */
+async function unsetPrefix(env, slug) {
+  const secret = env && typeof env.SYNC_KEY === 'string' ? env.SYNC_KEY : '';
+  const hash = await sha('lrf-plan-sync unset farm\n' + secret + '\n' + slug);
+  return `${UNSET.prefix}${hash[0] % UNSET.records}/`;
 }
 function scopeBucket(bucket, prefix) {
   if (!prefix) return bucket;
@@ -130,7 +140,9 @@ async function tokenLeft(scope, header, now) {
     : /^Bearer (v1)\.(\d{9,12})\.([A-Za-z0-9_-]{20,90})$/.exec(raw);
   if (!m || +m[2] <= now) return 0;
   if (scope.slug && m[1] !== `v2.${scope.slug}`) return 0;
-  return (await same(m[3], await sign(scope.key, `${m[1]}.${m[2]}`))) ? +m[2] - now : 0;
+  const good = await same(m[3], await sign(scope.key, `${m[1]}.${m[2]}`));
+  // a name that is not set up has no passphrase to sign with, so no token opens it
+  return good && !scope.unset ? +m[2] - now : 0;
 }
 
 // ── the count of wrong passphrases ──
@@ -369,8 +381,9 @@ export default {
       if (!ready) return json(503, { error: 'No bucket is bound to this Worker under the name PLAN.' }, origin);
       const scope = resolveScope(url.pathname, env, farms);
       if (scope.error) return json(scope.error, { error: scope.message }, origin);
-      if (!scope.key) return json(503, { error: 'No passphrase is set on this Worker (the secret SYNC_KEY).' }, origin);
-      const bucket = scopeBucket(env.PLAN, scope.prefix);
+      if (!scope.key && !scope.unset) return json(503, { error: 'No passphrase is set on this Worker (the secret SYNC_KEY).' }, origin);
+      const prefix = scope.unset ? await unsetPrefix(env, scope.slug) : scope.prefix;
+      const bucket = scopeBucket(env.PLAN, prefix);
       if (scope.path === '/login') {
         if (request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
         let given = null;
@@ -378,7 +391,8 @@ export default {
         if (given == null || given.length > 400) return json(400, { error: 'Send the passphrase.' }, origin);
         const turn = await claim(bucket, now);
         if (!turn.go) return json(429, { error: 'locked', until: new Date(turn.until * 1000).toISOString(), wait: Math.max(1, turn.until - now) }, origin, { 'retry-after': String(Math.max(1, turn.until - now)) });
-        if (!(await same(given, scope.key))) return json(401, { error: 'wrong', left: turn.left }, origin);
+        const right = await same(given, scope.key);
+        if (scope.unset || !right) return json(401, { error: 'wrong', left: turn.left }, origin);
         await bucket.put(GUARD.key, JSON.stringify(freshGuard()), { httpMetadata: { contentType: 'application/json' } });
         return json(200, await newToken(scope, now), origin);
       }
