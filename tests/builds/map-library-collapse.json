@@ -1,0 +1,21 @@
+{
+  "code": [
+    "panels.js"
+  ],
+  "screens": [
+    "map",
+    "timeline"
+  ],
+  "changes": {
+    "did": "The crop library folds away to a thin strip beside the map, for more room; the planner remembers the choice in this browser.",
+    "steps": [
+      "Map: press ‹ beside the Crop library heading. The library folds to a strip and the map widens.",
+      "Press the strip (› Crop library). The library opens again with the search box ready.",
+      "Reload the page: the library stays as you left it. On a phone, and while Edit layout is on, it does not fold."
+    ]
+  },
+  "page": [
+    "css/app.css",
+    "index.html"
+  ]
+}
