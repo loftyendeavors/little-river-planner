@@ -6,8 +6,9 @@
 (function (root) {
   'use strict';
   root.LRFBuilt = {
-    label: "0.144",
+    label: "0.145",
     builds: [
+      {"label":"0.145","on":"2026-12-10","did":"Nothing looks different. The rules that will read a greenhouse controller's log and suggest a week's temperatures are in place, ready for the screen that will use them.","steps":["Open the Map, Tasks and Water: each opens and works as before.","Press the build's number beside the farm's name: this build is at the head of the list, marked “New”."]},
       {"label":"0.144","on":"2026-12-10","did":"The map's garden names and call-outs are back as they were before Dec 10, while a fault in dragging and zooming the map photo is mended.","steps":["Map, Fit farm: garden names sit above their gardens as before.","Drag the photo past its edge and let go part way: it springs back."]},
       {"label":"0.143","on":"2026-12-10","did":"A garden's name moves under its garden where, above it, it would cross another garden or name; every bed whose name does not fit gets a call-out at every zoom, naming the crop and its variety.","steps":["Map, Fit farm: two gardens one above the other show both names, the lower one under its garden.","Zoom out: a bed too small for its name still has a call-out beside it.","Each call-out reads crop · variety, as Lettuce · a variety name."]},
       {"label":"0.142","on":"2026-12-10","did":"The crop library folds away to a thin strip beside the map, for more room; the planner remembers the choice in this browser.","steps":["Map: press ‹ beside the Crop library heading. The library folds to a strip and the map widens.","Press the strip (› Crop library). The library opens again with the search box ready.","Reload the page: the library stays as you left it. On a phone, and while Edit layout is on, it does not fold."]},
