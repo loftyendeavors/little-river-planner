@@ -35,6 +35,11 @@ test('a log is read as written: no sensor is no figure, and what is not a log is
   assert.equal(odd.length, 2);                                 // a line that repeats whole is dropped; an hour that repeats when the clocks go back is kept
   assert.deepEqual([odd[0].temp, odd[0].hum, odd[0].set, odd[0].light], [null, null, null, null]);
   assert.deepEqual([odd[1].temp, odd[1].hum, odd[1].set], [61, 70, 60]);
+  // dates are month/day/year: a log that writes the day first is refused whole, not misfiled
+  assert.throws(() => C.readLog([HEAD, again, again.replace('05/04/2027', '25/04/2027')].join('\n')), /month\/day\/year/);
+  // no light sensor is an empty column; 254 and 255 there are light like any other
+  const lit = C.readLog([HEAD, again.replace(',0,0,,,55,60,', ',0,0,254,1200,55,60,'), again.replace('00:00,0:00', '00:02,0:02')].join('\n'));
+  assert.deepEqual(lit.map(r => [r.flux, r.light]), [[254, 12], [null, null]]);
   for (const bad of ['', 'a,b,c\n1,2,3', HEAD, 42]) assert.throws(() => C.readLog(bad));
   assert.equal(C.readLog(text, { offsetMinutes: -300 })[0].time, C.readLog(text)[0].time - 300 * 60000);
 });

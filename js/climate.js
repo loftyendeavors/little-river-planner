@@ -3,6 +3,11 @@
 (function (root) {
   'use strict';
   const STAGES = ['DIF', 'DAY', 'NITE'], LEAN = 3, TRIM = 3;
+  /* Starting values with no page behind them, each the grower's to change once a season has been read: a night set point
+     moved by 3 °F at most (TRIM); a day counted from overcast at a quarter of a clear day's light to cloudless at 85% of it
+     (sunniness); wet air flagged at 2 hours a day at the crop's limit; an alarm at 6 hours a day; a clock at 10 minutes out;
+     cooling counted against the heater within 20 minutes of it and flagged at an hour a day; a low alarm wanted 3 °F under
+     the heater. The crops' own temperatures are not among these: each names its page in recipes. */
   const SOURCES = {
     tomato: 'https://nevegetable.org/crops/tomato-greenhouse-and-high-tunnel',
     tomatoBalance: 'https://www.alberta.ca/tomato-plant-propagation-in-commercial-greenhouse-tomato-production',
@@ -86,6 +91,9 @@
 
   /* A controller's log, one line a reading: createdAt, time, stage, alarm, ct1, hum, sp1, v3p, v4p, c1..c4, h1, h2, ll, dli.
      ll is the light as it falls (µmol/m²/s); dli is the controller's own running total (hundredths of a mol).
+     createdAt is written month/day/year, the one order this controller's log has: a log with a month over 12 is refused
+     whole, not read with its days and months changed over. Where there is no light sensor the ll column is empty, so
+     254 and 255 there are light like any other; in the temperature and set point columns they mean no sensor.
      createdAt is in the zone the log was downloaded in, and is kept as written, moved by options.offsetMinutes to the
      farm's own clock. A log taken in local time repeats an hour when the clocks go back: those readings are kept, and
      only a line that repeats whole (two downloads that overlap) is dropped.
@@ -100,6 +108,7 @@
     const shift = (num(options.offsetMinutes) || 0) * 60000, seen = new Set(), rows = [];
     for (const line of lines) {
       const cell = line.split(','), get = name => col(name) < 0 ? '' : (cell[col(name)] || '').trim();
+      if (/^(1[3-9]|[2-9]\d)\/\d{1,2}\/\d{4}\b/.test(get('createdAt'))) throw Error('This log writes its dates day first. It must write them month/day/year.');
       const time = stamp(get('createdAt'));
       if (!Number.isFinite(time) || seen.has(line)) continue;
       seen.add(line);
