@@ -1,8 +1,0 @@
-{
-  "code": ["map.js"],
-  "screens": ["map"],
-  "changes": {
-    "did": "A garden's name moves under its garden where, above it, it would cross another garden or name; every bed whose name does not fit gets a call-out at every zoom, naming the crop and its variety.",
-    "steps": ["Map, Fit farm: two gardens one above the other show both names, the lower one under its garden.", "Zoom out: a bed too small for its name still has a call-out beside it.", "Each call-out reads crop · variety, as Lettuce · a variety name."]
-  }
-}
