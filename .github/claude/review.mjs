@@ -84,7 +84,9 @@ const user = `Pull request #${PR}: ${pr.title}\nHead: ${SHA}\n\n${(pr.body || ''
 const r = await fetch('https://api.anthropic.com/v1/messages', {
   method: 'POST',
   headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-  body: JSON.stringify({ model, max_tokens: 8000, system, messages: [{ role: 'user', content: user }] }),
+  // the model's thinking counts against max_tokens: a T3 reading of a large Worker spent all of 8000 thinking and wrote
+  // nothing (#262, Dec 10, three readings cut off), so a reading by Opus may run to 20000 (still well inside one unstreamed request)
+  body: JSON.stringify({ model, max_tokens: /opus/.test(model) ? 20000 : 8000, system, messages: [{ role: 'user', content: user }] }),
 });
 const out = await r.json();
 if (!r.ok) {
