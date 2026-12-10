@@ -1,5 +1,5 @@
 {
-  "code": ["map.js", "panels.js", "ui.js"],
+  "code": ["panels.js"],
   "screens": ["map"],
   "changes": {
     "did": "The crop library folds away to a thin strip beside the map, for more room; the planner remembers the choice in this browser.",
