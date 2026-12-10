@@ -72,7 +72,7 @@ check('"send" takes the pull request, its branch and its commit from "list", and
 check('"send" goes on to tell each pull request when nothing at all was handed on', /download-artifact@v4\n\s+continue-on-error: true/.test(job('send')) && /if: always\(\)/.test(job('send')));
 check('"send" pushes with no hook of the repository run', /core\.hooksPath=\/dev\/null push --no-verify/.test(job('send')));
 // after the push it starts the checks on the branch it pushed (a push with this key starts none by itself)
-check('"send" starts the checks on the branch it pushed', /\n\s+gh workflow run checks\.yml --repo "\$GITHUB_REPOSITORY" --ref "\$branch"/.test(job('send')));
+check('"send" starts the checks on the branch it pushed', /\n\s+(if )?gh workflow run checks\.yml --repo "\$GITHUB_REPOSITORY" --ref "\$branch"/.test(job('send')));
 
 // The checks it starts
 const C = read('.github/workflows/checks.yml'), cjob = n => (C.jobs[n] || []).join('\n'), cperms = permsOf(C.jobs);
@@ -134,6 +134,11 @@ check('the status follows the outcome of "All checks": success only when it pass
   check('a branch not seen at the commit pushed starts no checks, is warned about, and its comment does not say the checks are running',
     /::warning::#\$number: the branch was not seen at \$made/.test(after) && !/gh workflow run/.test(after) && !/are running again/.test(after)
     && /%s Pull the branch/.test(sj) && !/main \(%s\) was taken into this branch by itself[^\n]*The checks are running again/.test(sj));
+  // a dispatch that fails, or a run not seen on the commit pushed, is not reported as running
+  const ran = sj.slice(seenIf, sj.indexOf('else', sj.indexOf('if [ -n "$started" ]')));
+  check('the pull request is told its checks are running only once a run is seen on the commit pushed',
+    /if gh workflow run checks\.yml[^\n]*; then/.test(sj) && /event=workflow_dispatch[^\n]*head_sha[^\n]*= "\$made" \] && \{ started=1; break; \}/.test(sj)
+    && /if \[ -n "\$started" \]; then running='The checks are running again/.test(ran) && (sj.match(/are running again/g) || []).length === 1);
 }
 check('the job that says the status may only write statuses, checks nothing out, uses no action and runs nothing of the repository',
   !!counted && JSON.stringify(cperms(counted)) === '{"statuses":"write"}' && !/^\s*(- )?uses:/m.test(cj) && !(commandsOf(cj).match(RUNS) || []).length,
