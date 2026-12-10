@@ -701,8 +701,6 @@
         const r = geo.rot * Math.PI / 180, down = (Math.abs(geo.W * Math.sin(r)) + Math.abs(geo.L * Math.cos(r))) / 2;
         const at = !foot ? `rotate(${-geo.rot})` : geo.shape === 'cells' ? `rotate(${-geo.rot}) translate(0 ${down + 8.5 / z})` : `translate(0 ${geo.L / 2 + 8.5 / z}) rotate(${-geo.rot})`;
         if (fits) tag.setAttribute('transform', at);
-        // alone in its garden it is named by the garden, unless the garden's name is hidden (below, once the names are placed)
-        item.aloneAt = alone && (foot || center) ? at : null;
       }
       for (const { geo, lensEl, lensText } of beds.values()) {
         if (!lensEl) continue;
@@ -737,32 +735,16 @@
     }
     const { m, top, foot } = overlays(), obs = document.body.dataset.layout ? [] : [...top, ...foot];
     const kept = [];
-    // Two gardens side by side whose names would meet: the smaller one's name slides aside along its plate's top (or lifts a line)
-    // rather than vanishing; it is hidden only when no nearby spot is clear (owner's report, Dec 9).
-    const clashes = box => kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
-      obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4);
     for (const el of names) {
       const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
       const cx = gx * z + view.x, cy = gy * z - 12 + view.y, sw = el._sw || 80, sh = el._sh || 18;
-      const at = (dx, dy) => ({ l: cx - sw / 2 + dx, r: cx + sw / 2 + dx, t: cy - sh / 2 + dy, b: cy + sh / 2 + dy, dx, dy });
-      const home = at(0, 0), off = home.r < 0 || home.l > m.width || home.b < 0 || home.t > m.height;
-      let box = home;
-      if (!off && clashes(home)) {
-        const reach = sw * 0.75 + 8, lift = sh + 4;
-        box = [at(reach, 0), at(-reach, 0), at(0, -lift), at(reach, -lift), at(-reach, -lift)].find(b => !clashes(b)) || null;
-      }
-      const vis = box ? '' : 'hidden';
+      const box = { l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 };
+      const off = box.r < 0 || box.l > m.width || box.b < 0 || box.t > m.height;
+      const hit = !off && (kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
+        obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4));
+      const vis = hit ? 'hidden' : '';
       if (el.style.visibility !== vis) el.style.visibility = vis;
-      const dx = box ? box.dx : 0, dy = box ? box.dy : 0;
-      if (el._dx !== dx || el._dy !== dy || rePill) { el._dx = dx; el._dy = dy; el.setAttribute('transform', `translate(${gx + dx / z} ${gy - 12 / z + dy / z})`); }
-      if (box && !off) kept.push(box);
-    }
-    // a group alone in its garden takes its own name back while its garden's name is hidden, so something always names it (review of #282)
-    for (const item of beds.values()) {
-      if (!item.aloneAt) continue;
-      const pill = document.querySelector(`#mapGardens [data-garden="${item.bed.gardenId}"]`);
-      const want = layers.labels && pill && pill.style.visibility === 'hidden' ? '' : 'none';
-      if (item.tag.style.display !== want) { item.tag.style.display = want; if (!want) item.tag.setAttribute('transform', item.aloneAt); }
+      if (!hit && !off) kept.push(box);
     }
     updateNotes(kept, []);
   }
