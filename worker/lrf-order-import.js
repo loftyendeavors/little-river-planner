@@ -326,6 +326,7 @@ export function makeWorker(deps = {}) {
     const was = found && found.stub && !stub ? null : found;
     const rec = was || { v: VERSION, key, vendor, order_number: x.order_number, mailbox, order_date: null, status: null, status_history: [], lines: [], ignored: 0, sources: [], review: 'new', created_at: (found && found.created_at) || iso(at) };
     if (stub) rec.stub = true;
+    if (!was && x.vendorFromSender) rec.vendor_from_sender = true;   // its vendor is its sender's: a later confirmation can match it (reading of 1cf5e9e)
     // already on its record: the index is written again, in case the run that wrote the record failed before it could
     // (a stub this mail left is swept here too, in case that run deleted it but failed to write the index)
     if (rec.sources.some(s => s.message === msgId || (rfc && s.rfc === rfc))) { if (was) await writeIndex(env, [was], at, stub ? [] : await stubsOf(env, key, msgId, mail)); return { key, changed: false, why: 'seen', record: was }; }
@@ -376,11 +377,13 @@ export function makeWorker(deps = {}) {
         const firstRule = e => sameVendor && ((x.kind === 'status' && x.order_number) || (x.kind === 'order' && !x.order_number))
           && (x.kind === 'status' ? !e.order_number && e.lines > 0 && (e.status === 'placed' || e.status === 'backordered') : e.order_number && e.awaiting);
         const onEntry = e => otherSpelling || firstRule(e) || (!!mine && e.lines > 0 && e.ls === fnv(mine) && (!x.order_number || !e.order_number || e.order_number === x.order_number))
-          || (x.kind === 'status' && !!x.order_number && !!x.vendorFromSender && e.order_number === x.order_number && e.lines > 0);
+          || (x.kind === 'status' && !!x.order_number && !!x.vendorFromSender && e.order_number === x.order_number && e.lines > 0)
+          // the other way round: a numbered order, and a status note of that number already waiting under its sender's name
+          || (x.kind === 'order' && !!x.order_number && !!e.awaiting && !!e.fs && e.order_number === x.order_number);
         if (!old && !onEntry(o)) continue;
         const other = await getJson(env.PLAN, o.key);
         if (!other || other.stub) continue;
-        const seen = { order_number: other.order_number, lines: other.lines.length, status: other.status, awaiting: !!other.awaiting_confirmation, ls: other.lines.length ? fnv(lineSet(other.lines)) : '' };
+        const seen = { order_number: other.order_number, lines: other.lines.length, status: other.status, awaiting: !!other.awaiting_confirmation, ls: other.lines.length ? fnv(lineSet(other.lines)) : '', fs: !!other.vendor_from_sender };
         if (onEntry(seen)) pair.push(other);
       }
       for (const other of pair) {
@@ -416,7 +419,7 @@ export function makeWorker(deps = {}) {
       // what matching needs, so a new record is matched on the index alone and only its matches are opened (reading of 163c056):
       // the lines' fingerprint, the Message-IDs' fingerprints, whether it is a stub and whether it waits for its confirmation
       const entry = { key: r.key, vendor: r.vendor, order_number: r.order_number, status: r.status, lines: r.lines.length, review: r.review, needs_look: !!r.needs_look, updated_at: r.updated_at,
-        ls: r.lines.length ? fnv(lineSet(r.lines)) : '', rf: [...new Set((r.sources || []).filter(x => x.rfc).map(x => fnv(x.rfc)))], stub: !!r.stub, awaiting: !!r.awaiting_confirmation };
+        ls: r.lines.length ? fnv(lineSet(r.lines)) : '', rf: [...new Set((r.sources || []).filter(x => x.rfc).map(x => fnv(x.rfc)))], stub: !!r.stub, awaiting: !!r.awaiting_confirmation, fs: !!r.vendor_from_sender };
       const i = index.orders.findIndex(o => o.key === r.key);
       if (i >= 0) index.orders[i] = entry; else index.orders.push(entry);
     }

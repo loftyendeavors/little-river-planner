@@ -696,3 +696,16 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const q = JSON.parse(s.kv.m.get('queue:' + OWNER) || '[]'), recs = await records(s), item = q.find(x => x.id === 'g3');
   check('163c056 1: a bucket refusing its reads stops each run: the mail is kept, charged no try, and no stub is made', item && !(item.tries > 0) && !recs.some(r => r.stub) && !s.kv.m.get('seen:' + OWNER + ':g3'), { q, recs: recs.map(r => [r.key, r.stub]) });
 }
+// ── the API reviewer's reading of 1cf5e9e ──
+{
+  // 1cf5e9e 1: the shipping note first, its vendor not read; then the confirmation of that number: flagged together
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('h1', { from: 'Ship <ship@carrier.example>', subject: 'Order #5150 shipped', text: 'shipped ' + readAs({ kind: 'status', vendor: null, order_number: '5150', order_date: null, status: 'shipped', carrier: 'UPS', lines: [] }) });
+  await s.worker.scheduled({}, s.env, null);
+  s.w.add('h2', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #5150', text: 'order ' + eight('5150') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), note = recs.find(r => !r.lines.length), order = recs.find(r => r.lines.length === 8);
+  check('1cf5e9e 1: a shipping note under its sender first, then the confirmation of its number: flagged together, each naming the other',
+    recs.length === 2 && note && order && (note.may_match || []).includes(order.key) && (order.may_match || []).includes(note.key), recs.map(r => [r.key, r.lines.length, r.needs_look]));
+}

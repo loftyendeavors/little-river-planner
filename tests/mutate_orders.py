@@ -65,6 +65,7 @@ FAULTS = [
   ('a repeat order under another number is flagged', "(!x.order_number || !e.order_number || e.order_number === x.order_number)", "true"),
   ('a new order opens every record the index lists', "if (!old && !onEntry(o)) continue;", ""),
   ('a refused bucket read is charged to the message as a try', "const o = await bucket.get(key).catch(stopsRun('read', key));", "const o = await bucket.get(key);"),
+  ('a confirmation after a sender-named status note of its number is not flagged', "|| (x.kind === 'order' && !!x.order_number && !!e.awaiting && !!e.fs &&", "|| (false &&"),
   ('a stub is made beside the record its mail is already on', "if (other && !other.stub && (other.sources || []).some(x => x.rfc === rfc)) return", "if (false) return"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
