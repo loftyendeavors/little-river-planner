@@ -57,6 +57,7 @@ FAULTS = [
  ('the plan the page ships is opened without the plan guard', 'js/app.js', " if (!checked.ok) throw new Error(`it ${checked.why}`); }", " }"),
  ('the newer plan the page ships is taken up without the plan guard', 'js/app.js', "    if (!checked.ok) { toast(`The newer plan was not opened", "    if (false) { toast(`The newer plan was not opened"),
  ('the plan guard finds no map geometry in the page', 'js/planshape.js', "    if (root.LRFMapGeo) return root.LRFMapGeo;", "    if (root.LRFMapGeo) return null;"),
+ ('a folder plan that is not opened is taken as the folder’s all the same', 'js/app.js', "    if (ok) { clearTimeout(folderTimer); await Folder.accept(); }", "    clearTimeout(folderTimer); await Folder.accept();"),
  ('the Seeds table links any address of a variety’s page', 'js/seeds.js', "site = SL.hostOf(v.url);", "site = v.url ? 'a site' : '';"),
  ('the seed card links any address of a variety’s page', 'js/seedcard.js', "site = SL.hostOf(v.url)", "site = v.url ? 'a site' : ''"),
 ]

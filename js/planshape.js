@@ -5,7 +5,7 @@
  *          held somewhere before this file: gardens, beds and plantings are lists; and gardens, beds, plantings, crops,
  *          varieties, seed lots and changes to seed lots (where a plan has them) are records with ids, each id once. And
  *          one more (#187 part B, from #220): a name, a bed's label, a note, a supplier or a code on a garden, bed, planting,
- *          crop, variety or seed lot is text (or a number), never an object or a list, which the page would take for settings of what it draws.
+ *          crop, variety or seed lot (and a planting waiting to be placed) is text (or a number), never an object or a list, which the page would take for settings of what it draws.
  *   note   recorded and nothing more: a reference to a bed, garden, crop or variety that is not there; a number that is
  *          not a number (NaN, Infinity); a date that does not read as one; a variety's page address that is not http(s);
  *          a garden's traced ground with fewer than three dots or sides that cross. A note holds nothing.
@@ -61,6 +61,9 @@
   // the words of each list that the plan's shape types as text (tests/plan_shape.cjs), and no others: a key it names on one list
   // and not another (a planting's "name") is not this rule's to judge. tests/plan_guard_test.cjs holds the two lists to each other
   const TEXT = { gardens: ['name', 'notes'], beds: ['bed', 'note'], plantings: ['note'], crops: ['name', 'note'], varieties: ['name', 'notes', 'supplier', 'sku'], 'seedInventory.lots': ['name', 'note', 'supplier', 'unit', 'lotNumber', 'storageNote'] };
+  // a planting waiting to be placed is a planting (tests/plan_shape.cjs ALIAS): held to the plantings' words, on the plan and in
+  // the note a saved file keeps of it (lrfNextKeep.keep, which becomes lrfNext as the file opens). Placed, it is a planting
+  const WAITING = [['lrfNext.waiting', plan => (isObj(plan.lrfNext) ? plan.lrfNext.waiting : undefined)], ['lrfNextKeep.keep.waiting', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.waiting : undefined)]];
 
   /**
    * The hold rules: the plan's three lists, then its lists of records, in the order js/merge.js has always tested them. The
@@ -76,8 +79,8 @@
       ['seedInventory.lots', 'seed lots', inv ? inv.lots : undefined], ['seedInventory.adjustments', 'changes to seed lots', inv ? inv.adjustments : undefined]];
     for (const [where, name, list] of lists) if (list != null && !idsOf(list)) out.push({ level: 'hold', where, what: `has ${name} that are not records with ids, each id once` });
     // what the page draws as words is words: an object here would reach js/ui.js h() as the settings of what it draws (#220)
-    for (const [where, name, list] of lists) {
-      const keys = TEXT[where];
+    for (const [where, name, list] of [...lists, ...WAITING.map(([at, of]) => [at, 'plantings waiting to be placed', of(plan)])]) {
+      const keys = TEXT[where] || (where.endsWith('waiting') ? TEXT.plantings : null);
       if (!keys || !Array.isArray(list)) continue;
       const notText = x => keys.find(key => x[key] !== null && typeof x[key] === 'object');
       const bad = list.find(x => isObj(x) && notText(x));

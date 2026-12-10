@@ -158,6 +158,26 @@ tryCase('an object is held in a name or a note only where tests/plan_shape.cjs t
   }
   return [wrong.length === 0, wrong];
 });
+// a planting waiting to be placed is a planting (tests/plan_shape.cjs ALIAS 'lrfNext.waiting[]' → 'plantings[]'): the rule holds its
+// words as it holds a planting's, on the plan and in the note a saved file keeps (lrfNextKeep.keep.waiting), and nowhere else (Opus's reading of #275)
+tryCase('a planting waiting to be placed is held to a planting’s words, by the alias tests/plan_shape.cjs gives it, on the plan and in a saved file’s note', () => {
+  const { SHAPE, ALIAS } = require(path.join(__dirname, 'plan_shape.cjs')), wrong = [];
+  if (ALIAS['lrfNext.waiting[]'] !== 'plantings[]') wrong.push(`ALIAS lrfNext.waiting[]: ${ALIAS['lrfNext.waiting[]']}`);
+  const base = clone(FARM.plantings[0]);
+  for (const [at, put] of [['lrfNext.waiting', (q, w) => { q.lrfNext = { ...(q.lrfNext || {}), waiting: [w] }; }], ['lrfNextKeep.keep.waiting', (q, w) => { q.lrfNextKeep = { v: 1, keep: { waiting: [w] } }; }]]) {
+    for (const key of ['note', 'name', 'bed', 'notes', 'supplier']) {
+      const typed = String(SHAPE[`plantings[].${key}`] || '').split(' ')[0].split('|').includes('text');
+      const p = edited(FARM, q => put(q, { ...base, id: 'w1', [key]: { innerHTML: 'x' } })), got = holdsOf(p);
+      const held = got.some(x => x.where === `${at}.w1.${key}` && x.what === 'has plantings waiting to be placed with a name or a note that is not text');
+      if (held !== typed) wrong.push(`${at}.${key}: typed ${typed ? 'text' : 'not text'}, held ${held}`);
+    }
+    const fine = edited(FARM, q => put(q, { ...base, id: 'w1', note: 'sow when the bed is free' }));
+    if (holdsOf(fine).length) wrong.push(`${at}: a waiting planting with a note in words is held`);
+  }
+  const joined = M.joinTexts(text(FARM), text(mine), text(edited(theirs, q => { q.lrfNext = { ...(q.lrfNext || {}), waiting: [{ ...base, id: 'w1', note: ['a'] }] }; })));
+  if (joined.ok || joined.why !== 'The plan in the cloud has plantings waiting to be placed with a name or a note that is not text.') wrong.push(`join: ${joined.ok} ${joined.why}`);
+  return [wrong.length === 0, wrong];
+});
 tryCase('the made-up farm, its compact copy and an older plan hold nothing under the rule', () => [[FARM, compact, older].every(p => holdsOf(p).length === 0), [FARM, compact, older].map(p => holdsOf(p).length)]);
 tryCase('a name that is a number, or empty, is not held: only an object or a list is', () => { const p = edited(FARM, q => { q.gardens[0].name = 7; q.beds[0].note = ''; q.plantings[0].note = null; }); return [holdsOf(p).length === 0, holdsOf(p)]; });
 tryCase('the join refuses a plan with a garden’s name that is an object, in the same words', () => { const r = M.joinTexts(text(FARM), text(mine), text(edited(theirs, p => { p.gardens[0] = { ...p.gardens[0], name: { innerHTML: 'x' } }; }))); return [!r.ok && r.why === 'The plan in the cloud has gardens with a name or a note that is not text.', r.why]; });

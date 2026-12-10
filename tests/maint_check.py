@@ -327,17 +327,17 @@ with sync_playwright() as pw:
           const A = LRFApp, UI = LRFUI, T = document.getElementById('toast'), stored = () => localStorage.getItem('lrf-next:plan');
           const was = { key: A.contentKey(), stored: stored(), counts: LRFPlanShape.counts()[how] || { checks: 0, holds: 0, notes: 0 } };
           const ask = UI.confirm; UI.confirm = async () => true; T.textContent = ''; window.__ran = 0;
-          let ok = false;
+          let ok = false, folderKept = null;
           try {
             if (how === 'import') ok = await A.importBackup(new File([text], 'plan-to-check.json', { type: 'application/json' }));
-            else if (how === 'folder') { const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Guard ' + Math.random().toString(36).slice(2), { create: true }), h = await dir.getFileHandle(LRFFolder.PLAN, { create: true }), w = await h.createWritable(); await w.write(text); await w.close(); await LRFFolder.use(dir, { keep: false }); ok = await A.openFolderPlan(); await LRFFolder.forget(); }
+            else if (how === 'folder') { const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Guard ' + Math.random().toString(36).slice(2), { create: true }), h = await dir.getFileHandle(LRFFolder.PLAN, { create: true }), w = await h.createWritable(); await w.write(text); await w.close(); await LRFFolder.use(dir, { keep: false }); ok = await A.openFolderPlan(); if (!ok) { A.saveToFolder && await A.saveToFolder(); folderKept = (await (await h.getFile()).text()) === text && !!LRFFolder.info().conflict; } await LRFFolder.forget(); }
             else if (how === 'snapshot') { const row = await LRFSnaps.add({ name: 'guard check', plantings: 1 }, text); ok = await A.restoreSnapshot({ ...row, kind: 'snap', here: true }, { asked: true }); await LRFSnaps.remove(row.id); }
             else if (how === 'cloud') ok = await window.__lrfHost.open(text, { from: 'the cloud', why: 'guard check' });
           } finally { UI.confirm = ask; }
           await new Promise(res => setTimeout(res, 300));
           const now = LRFPlanShape.counts()[how] || { checks: 0, holds: 0, notes: 0 };
           return { ok: !!ok, n: A.state.plan.plantings.length, toast: T.textContent, same: A.contentKey() === was.key, storedSame: stored() === was.stored, ran: !!window.__ran,
-            checks: now.checks - was.counts.checks, holds: now.holds - was.counts.holds, notes: now.notes - was.counts.notes }; }"""
+            checks: now.checks - was.counts.checks, holds: now.holds - was.counts.holds, notes: now.notes - was.counts.notes, folderKept }; }"""
         whole_n = len(base['plantings'])
         for how in ['import', 'folder', 'snapshot', 'cloud']:
             got = {}
@@ -355,6 +355,10 @@ with sync_playwright() as pw:
             for kind, words in [('bed not there', 'a planting in a bed that is not there'), ('too large', 'a number too large to be one'), ('bad day', 'a day not on the calendar'), ('crossed ground', 'a garden’s traced ground whose sides cross')]:
                 g = got[kind]
                 check('%s: a plan with %s opens, every planting of it, with one note counted and nothing held' % (how, words), g.get('ok') and g.get('n') == whole_n and g.get('checks') == 1 and g.get('notes') == 1 and g.get('holds') == 0, g)
+            if how == 'folder':
+                # a plan the folder holds and the guard refuses is never written over by the plan here: the folder stays in question, and a save comes to nothing
+                bad = {k: got[k].get('folderKept') for k in ['cut short', 'no beds', 'id twice', 'object name']}
+                check('folder: a plan there that is not opened is left byte for byte as it was when the plan here is saved, and the folder stays in question', all(v is True for v in bad.values()), bad)
             g = got['good']
             check('%s: the good plan opens, every planting of it, checked once with nothing held or noted' % how, g.get('ok') and g.get('n') == whole_n and g.get('checks') == 1 and g.get('notes') == 0 and g.get('holds') == 0, g)
         # a variety's page address that is not a web page: the plan opens (a note), and neither the Seeds table nor the seed card links it
@@ -363,9 +367,9 @@ with sync_playwright() as pw:
         page.set_viewport_size({'width': 1920, 'height': 900}); page.wait_for_timeout(300)   # wide enough that the Seeds list keeps its Supplier column
         seen_links = ev("""async ([text, bad, good]) => { const A = LRFApp, ask = LRFUI.confirm; LRFUI.confirm = async () => true; const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)));
           let ok = false; try { ok = await A.importBackup(new File([text], 'links.json', { type: 'application/json' })); } finally { LRFUI.confirm = ask; }
-          A.setView('seeds'); await frame(); if (LRFSeeds.render) LRFSeeds.render(); for (let i = 0; i < 40 && !document.querySelector('td.sd-sup'); i++) await frame();
+          A.setView('seeds'); await frame(); if (LRFSeeds.render) LRFSeeds.render(); for (let i = 0; i < 40 && !document.querySelector('[data-hook="seeds-supplier-page"]'); i++) await frame();
           const bads = () => [...document.querySelectorAll('a[href]')].filter(a => !/^(https?:|#|blob:|data:|mailto:)/i.test(a.getAttribute('href')) && /^[a-z][a-z0-9+.-]*:/i.test(a.getAttribute('href'))).map(a => a.getAttribute('href').slice(0, 40));
-          const sups = document.querySelectorAll('td.sd-sup').length, tableGood = !!document.querySelector('td.sd-sup a[href="https://example.com/a-variety"]'), table = bads(), card = id => { LRFSeeds.select({ type: 'variety', id }); return new Promise(r => setTimeout(() => { const l = document.querySelector('[data-hook="seed-card-page"]'); r(l ? l.getAttribute('href') : null); }, 300)); };
+          const sups = document.querySelectorAll('[data-hook="seeds-supplier-page"]').length, tableGood = !!document.querySelector('[data-hook="seeds-supplier-page"][href="https://example.com/a-variety"]'), table = bads(), card = id => { LRFSeeds.select({ type: 'variety', id }); return new Promise(r => setTimeout(() => { const l = document.querySelector('[data-hook="seed-card-page"]'); r(l ? l.getAttribute('href') : null); }, 300)); };
           const badCard = await card(bad), badAll = bads(), goodCard = await card(good); LRFSeeds.select(null); A.setView('map');
           return { ok: !!ok, sups, tableGood, table, badCard, badAll, goodCard }; }""", [json.dumps(links), bad_v, good_v])
         page.set_viewport_size({'width': 1480, 'height': 900}); page.wait_for_timeout(300)
