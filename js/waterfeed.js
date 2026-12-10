@@ -54,10 +54,33 @@
     }
     return items;
   }
+  // A controller's own record of a run (js/hydrawise.js; its id begins "hw:") within five minutes of a watering of the same zone
+  // that somebody recorded is that watering. Which watering it is is worked out here, from the reports the book holds now, and is
+  // never stored on the report: a device that added the run before the typed watering reached it would otherwise have stored a
+  // job of its own, and the one watering would count twice once the two books met.
+  const NEAR = 5 * 60000, fromController = r => r.kind === 'run' && String(r.id).startsWith('hw:');
   function groups(book, kind) {
     const byJob = new Map();
-    for (const r of values(book.reports).filter(r=>r.kind===kind && !book.voids?.[r.id]).sort((a,b) => a.entered.localeCompare(b.entered) || a.id.localeCompare(b.id))) {
-      const groupId = book.review?.[r.id] === 'separate' ? r.id : r.job;
+    const live = values(book.reports).filter(r=>r.kind===kind && !book.voids?.[r.id]);
+    const own = r => (book.review?.[r.id] === 'separate' ? r.id : r.job);
+    const typed = kind === 'run' && live.some(fromController) ? live.filter(r => !fromController(r) && !book.cancelled?.[own(r)]) : [];
+    const gap = (a, b) => Math.abs(Date.parse(a.at) - Date.parse(b.at));
+    // A typed watering takes one controller's run at most: the nearest to it (then by the run's own job, the same on every device). A second
+    // run near it was another opening of the valve and stands as a watering of its own, never a third report of the first.
+    const taken = new Map(), joined = new Map();
+    if (typed.length) for (const r of live.filter(r => fromController(r) && book.review?.[r.id] !== 'separate')) {
+      const near = typed.filter(x => x.zoneId === r.zoneId && gap(x, r) <= NEAR).sort((a, b) => gap(a, r) - gap(b, r) || a.id.localeCompare(b.id))[0];
+      if (!near) continue;
+      const job = own(near), d = gap(near, r), had = taken.get(job);   // r.job is the run itself: the same on every report of it, whichever device added it
+      if (!had || d < had.d || (d === had.d && r.job.localeCompare(had.run) < 0)) taken.set(job, { run: r.job, d });
+    }
+    for (const [job, t] of taken) joined.set(t.run, job);
+    const jobOf = r => {
+      if (book.review?.[r.id] === 'separate') return r.id;
+      return (fromController(r) && joined.get(r.job)) || r.job;
+    };
+    for (const r of live.sort((a,b) => a.entered.localeCompare(b.entered) || a.id.localeCompare(b.id))) {
+      const groupId = jobOf(r);
       if (book.cancelled?.[groupId]) continue;
       if (!byJob.has(groupId)) byJob.set(groupId, []);
       byJob.get(groupId).push(r);
