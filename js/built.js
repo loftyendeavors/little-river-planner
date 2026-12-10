@@ -6,8 +6,9 @@
 (function (root) {
   'use strict';
   root.LRFBuilt = {
-    label: "0.140",
+    label: "0.141",
     builds: [
+      {"label":"0.141","on":"2026-12-09","did":"The Forecast's whole season lines up with the page, shows every crop name whole and keeps the revenue line in view.","steps":["On the Forecast press Whole season: the table and the head above it share one left and right edge, and names like Cucumber (Vining) are whole.","Scroll the table to its end: the last crop and the revenue line under it are in view, nothing cut off at the bottom."]},
       {"label":"0.140","on":"2026-12-09","did":"Crates can be set out in rows under netting: crates across each row (no wider than the net), in-row spacing, a chosen aisle, and each crop kept to its own row with its successions, spilling into the next row when full.","steps":["Map, Edit layout: pick a group of crates. Under Rows under netting, the net's width says how many crates it covers across.","Press Lay out under nets: the garden's ground fills with rows that many across, an aisle between them.","Close editing: each crop stands in a row of its own; a crop too big for its row carries on into the next."]},
       {"label":"0.139","on":"2026-12-09","did":"The Forecast opens at once when you come back to it, and stepping the date within a week no longer redraws its table.","steps":["Open Forecast, go to another page and come back: the table is there at once.","On Forecast, by the week, step the planning date a day at a time inside one week: the table stays as it is; step into the next week and the marked week moves."]},
       {"label":"0.138","on":"2026-12-09","did":"Nothing looks different. The unused dark colours were taken out, so the planner looks the same on every computer.","steps":["Set your computer to dark and open the planner: it looks exactly as it does on a computer set to light."]},
