@@ -48,7 +48,21 @@ def run(pw):
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     js = lambda body, arg=None: run_js(page, body, arg)
-    wait = page.wait_for_timeout
+    # A pause, then until what moves has stopped (#263, #286): the map's view, the card and the map's tools unchanged for eight
+    # frames running, three seconds at most. A slow runner measured a slide still on its way after a fixed 700 ms; a fast one
+    # waits no longer than before. A thing meant to stay put stays put either way; nothing here hides a move that should not be.
+    SETTLE = """() => new Promise(done => {
+      const at = () => { const v = window.LRFMap && LRFMap.view ? LRFMap.view() : {}, c = document.querySelector('.lrf-card'), t = document.querySelector('.map-tools');
+        const r = e => { if (!e) return ''; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(n => Math.round(n)).join(','); };
+        return [v.x, v.y, v.z, r(c), r(t)].join('|'); };
+      const end = performance.now() + 3000; let last = at(), still = 0;
+      const tick = () => { const now = at(); still = now === last ? still + 1 : 0; last = now; if (still >= 8 || performance.now() > end) done(); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); })"""
+    def wait(ms):
+        page.wait_for_timeout(ms)
+        if ms >= 300:
+            try: page.evaluate(SETTLE)
+            except Exception: pass   # a page going away (a reload, a navigation) has nothing to settle
     def open_page():
         page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
         if backup and page.evaluate("LRFApp.isSample()"):
