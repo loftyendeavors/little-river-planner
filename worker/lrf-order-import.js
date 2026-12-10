@@ -270,8 +270,9 @@ export function makeWorker(deps = {}) {
     if (!r.ok) {
       const said = await r.text().catch(() => '');
       const e = new Error('The Claude API answered ' + r.status); e.status = r.status;
-      // a 400 about the account's credit is the whole run's trouble, not this message's
-      e.runWide = runWideStatus(r.status) || (r.status === 400 && /credit|billing/i.test(said));
+      // the whole run's trouble, not this message's: a 400 about the account's credit or the model, and a 404 (the Messages
+      // API has no per-mail 404: it means the model asked for, or the address, is not there)
+      e.runWide = runWideStatus(r.status) || r.status === 404 || (r.status === 400 && /credit|billing|\bmodel\b/i.test(said));
       throw e;
     }
     const body = await r.json();
@@ -284,9 +285,9 @@ export function makeWorker(deps = {}) {
   }
   const mailBlock = mail => ({ type: 'text', text: `From: ${mail.from}\nSubject: ${scrub(mail.subject)}\nDate: ${mail.date}\n\n${scrub(mail.text)}` });
   /** Is mail from an unknown sender about an order of plants, seed or growing supplies? */
-  async function classify(env, mail) {
-    const system = 'You sort a farm\'s email. Answer with JSON only: {"order_mail": true|false, "vendor": string|null}. order_mail is true only for an order confirmation, invoice, receipt, shipping, delivery, backorder or cancellation notice from a company the farm bought from (including one forwarded by someone). Marketing, newsletters and personal mail are false.';
-    const got = await claude(env, system, [mailBlock(mail)], 200);
+  async function classify(env, mail, docs) {
+    const system = 'You sort a farm\'s email. Answer with JSON only: {"order_mail": true|false, "vendor": string|null}. order_mail is true only for an order confirmation, invoice, receipt, shipping, delivery, backorder or cancellation notice from a company the farm bought from (including one forwarded by someone). Marketing, newsletters and personal mail are false. When the text says little, judge by the attached PDF.';
+    const got = await claude(env, system, [mailBlock(mail), ...(docs || []).map(p => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: p } }))], 200);
     // a reply that is not the shape is a failure to retry, never a "no": a "no" marks the message seen for good
     if (!got || typeof got.order_mail !== 'boolean') throw new Error('The classifier gave no answer in its shape');
     return { order: !!(got && got.order_mail === true), vendor: got && typeof got.vendor === 'string' ? got.vendor : null };
@@ -439,12 +440,8 @@ export function makeWorker(deps = {}) {
     const own = mailboxList(env);
     if (own.includes(mail.from) || (msg.labelIds || []).includes('SENT') || (msg.labelIds || []).includes('DRAFT')) return { skipped: 'sent by the owner' };
     const known = vendorBySender(mail.from);
-    let classified = null;
-    if (!known) {
-      if (!ORDERY.test(mail.subject + '\n' + mail.text.slice(0, 3000))) return { skipped: 'not order mail' };
-      classified = await classify(env, mail);
-      if (!classified.order) return { skipped: 'not order mail' };
-    }
+    // an unknown sender's mail with no order word is passed over unread, unless it has a PDF: an invoice may be all in that
+    if (!known && !mail.pdfs.length && !ORDERY.test(mail.subject + '\n' + mail.text.slice(0, 3000))) return { skipped: 'not order mail' };
     // the PDFs sent in one request are held under LIMITS.pdfTotal (raw bytes), well inside the API's request size; any
     // left out flag the order for a look rather than failing it on every try
     const pdfs = [];
@@ -455,6 +452,11 @@ export function makeWorker(deps = {}) {
       total += size;
       const data = p.data || (await gmail(token, `/messages/${encodeURIComponent(msgId)}/attachments/${encodeURIComponent(p.attachmentId)}`)).data;
       if (data) pdfs.push(fromB64url(data));
+    }
+    let classified = null;
+    if (!known) {
+      classified = await classify(env, mail, pdfs.slice(0, 1));   // the first PDF is read too, so a PDF-only invoice is not passed over
+      if (!classified.order) return { skipped: 'not order mail' };
     }
     const got = await extract(env, mail, pdfs);
     const x = got.value;

@@ -66,12 +66,13 @@ function world() {
       const b = JSON.parse(body); w.claudeBodies.push(b);
       if (init.headers['x-api-key'] !== API_KEY) return json(401, {});
       const text = b.messages[0].content[0].text;
+      const docs = b.messages[0].content.filter(c => c.type === 'document').map(c => Buffer.from(c.source.data, 'base64').toString()).join('\n');
       if (w.fail.has('claude')) return json(529, {});
       if (w.fail.has('claude404')) return json(404, {});
       const say = x => json(200, { content: [{ type: 'text', text: JSON.stringify(x) }] });
       if (/You sort/.test(b.system) && /PROSECLASS/.test(text)) return json(200, { content: [{ type: 'text', text: 'This looks like an order to me.' }] });
-      if (/You sort/.test(b.system)) return say({ order_mail: /order|ship/i.test(text) && !/newsletter/i.test(text), vendor: "Johnny's Selected Seeds" });
-      const readAs = /READAS(\{.*\})/.exec(text);
+      if (/You sort/.test(b.system)) return say({ order_mail: (/order|ship/i.test(text) || /INVOICE/.test(docs)) && !/newsletter/i.test(text), vendor: "Johnny's Selected Seeds" });
+      const readAs = /READAS(\{.*\})/.exec(text) || /READAS(\{.*\})/.exec(docs);
       if (readAs) return json(200, { content: [{ type: 'text', text: readAs[1] }] });
       const order = /#\s?(\d+)/.exec(text);
       if (/SHIPPED/.test(text)) return say({ kind: 'status', vendor: "Johnny's", order_number: order[1], order_date: null, status: 'shipped', carrier: 'UPS', lines: [{ description: 'Sneaky extra line', category: 'crop' }] });
@@ -736,4 +737,30 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const q = JSON.parse(s.kv.m.get('queue:' + OWNER));
   check('8afa568 2: a refused stub on the last try is not counted dropped, stops the run and leaves both mails queued',
     out[0].dropped === 0 && !!out[0].stopped && q.length === 2 && !(await records(s)).length, { out: out[0], q });
+}
+// ── the API reviewer's reading of 2df0dac ──
+{
+  // 2df0dac 1: a 404 from the Claude API (a model that is not there) for five runs charges no try and makes no stub
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('n80', { from: fromJohnny, subject: 'Order #900080', text: ORDER_TEXT.replace('900001', '900080') });
+  s.w.add('n81', { from: fromJohnny, subject: 'Order #900081', text: ORDER_TEXT.replace('900001', '900081') });
+  s.w.fail.add('claude404');
+  let out;
+  for (let i = 0; i < 5; i++) out = await s.worker.scheduled({}, s.env, null);
+  const q = JSON.parse(s.kv.m.get('queue:' + OWNER));
+  check('2df0dac 1: five runs answered 404 by the Claude API charge no try and make no stub', !!out[0].stopped && out[0].dropped === 0 && q.length === 2 && q.every(x => x.tries === 0) && !(await records(s)).length, { out: out[0], q });
+  s.w.fail.delete('claude404');
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  check('2df0dac 1: with the model there again both orders are read with their 8 lines', recs.length === 2 && recs.every(r => r.lines.length === 8 && !r.stub), recs.map(r => [r.order_number, r.lines.length]));
+}
+{
+  // 2df0dac 2: a PDF-only invoice from an unknown sender, no order word in its subject or text, is read from its PDF
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('pd1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Documents from Bulb Farm', text: 'Please find attached.', pdf: true }, b64('%PDF-1.4 INVOICE ' + eight('5170')));
+  const out = await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  check('2df0dac 2: a PDF-only invoice with no order word is classified on its PDF and read', out[0].skipped === 0 && recs.length === 1 && recs[0].order_number === '5170' && recs[0].lines.length === 8 && !!s.kv.m.get('seen:' + OWNER + ':pd1'), { out: out[0], recs: recs.map(r => [r.order_number, r.lines.length]) });
 }

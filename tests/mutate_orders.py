@@ -69,6 +69,9 @@ FAULTS = [
   ('a stub is made beside the record its mail is already on', "if (other && !other.stub && (other.sources || []).some(x => x.rfc === rfc)) return", "if (false) return"),
   ('an unreadable stored value is taken for absent', "catch (_) { const e = new Error('A stored value could not be read (' + String(key).slice(0, 60) + ')'); e.runWide = true; throw e; }", "catch (_) { return fallback; }"),
   ('a refused stub on the last try does not stop the run', "if (e2 && e2.runWide) {", "if (false) {"),
+  ('a 404 from the Claude API is charged to each message', "|| r.status === 404 ||", "||"),
+  ('a PDF-only mail from an unknown sender is passed over unread', "if (!known && !mail.pdfs.length && !ORDERY.test(", "if (!known && !ORDERY.test("),
+  ('the classifier is not shown the PDF', "classified = await classify(env, mail, pdfs.slice(0, 1));", "classified = await classify(env, mail, []);"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)
