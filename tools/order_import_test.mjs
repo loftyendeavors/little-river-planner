@@ -572,7 +572,8 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const s = setup();
   s.kv.m.set('token:' + OWNER, REFRESH);
   s.w.add('k1', { from: 'Sales <sales@bakercreek.example>', subject: 'Order #5150', text: 'order ' + named('Baker Creek Heirloom Seeds', '5150') });
-  s.w.add('k2', { from: 'Helper <helper@farm.example>', subject: 'Fwd: Order #5150', text: 'order ' + named('Baker Creek Heirloom Seed Co.', '5150') });
+  // the second spelling's copy lists one line fewer, so only the two spellings and the number tie it to the first
+  s.w.add('k2', { from: 'Helper <helper@farm.example>', subject: 'Fwd: Order #5150', text: 'order ' + readAs({ ...JSON.parse(named('Baker Creek Heirloom Seed Co.', '5150').slice(6)), lines: JSON.parse(named('x', '1').slice(6)).lines.slice(1) }) });
   await s.worker.scheduled({}, s.env, null);
   const recs = await records(s), [a, b] = recs;
   check('c58156a 1: one order read under two spellings of its vendor, one number: two records, flagged, each naming the other',
@@ -583,10 +584,10 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const s = setup();
   s.kv.m.set('token:' + OWNER, REFRESH);
   s.w.add('k3', { from: 'Sales <sales@bakercreek.example>', subject: 'Order #5150', text: 'order ' + named('Baker Creek Heirloom Seeds', '5150') });
-  s.w.add('k4', { from: 'Orders <orders@fedco.example>', subject: 'Order #5150', text: 'order ' + named('Fedco Seeds', '5150') });
+  s.w.add('k4', { from: 'Orders <orders@fedco.example>', subject: 'Order #5150', text: 'order ' + readAs({ kind: 'order', vendor: 'Fedco Seeds', order_number: '5150', order_date: '2026-11-30', status: null, carrier: null, lines: [{ description: 'Kale', item_code: 'K1', category: 'crop', quantity: 2 }] }) });
   await s.worker.scheduled({}, s.env, null);
   const recs = await records(s);
-  check('c58156a 1: two vendors whose names are not one another\'s, one number: two records, neither flagged', recs.length === 2 && recs.every(r => !r.needs_look), recs.map(r => [r.key, r.needs_look]));
+  check('c58156a 1: two vendors whose names are not one another\'s, one number, other lines: two records, neither flagged', recs.length === 2 && recs.every(r => !r.needs_look), recs.map(r => [r.key, r.needs_look]));
 }
 {
   // c58156a 2: an index that is there but cannot be read stops the run; it is not replaced, and no record is written beside it
@@ -619,4 +620,48 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   await s.worker.scheduled({}, s.env, null);
   const kept = new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes), recs = await records(s);
   check('c58156a 2: with the index unreadable, an order whose vendor is not named writes no record either', kept === '{"orders": [ broken' && !recs.length, { kept, recs: recs.map(r => r.key) });
+}
+// ── the API reviewer's reading of 2672da4 ──
+{
+  // 2672da4 1: a copy forwarded by someone else, its vendor not read: keyed by the forwarder, flagged with the order by its lines
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('f1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #5150', text: 'order ' + eight('5150') });
+  s.w.add('f2', { from: 'Helper <helper@elsewhere.example>', subject: 'Fwd: Order #5150', text: 'order ' + readAs({ ...JSON.parse(eight('5150').slice(6)), vendor: null }) });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), [a, b] = recs;
+  check('2672da4 1: a forwarded copy whose vendor is not read is flagged with the order it repeats, each naming the other',
+    recs.length === 2 && /same order/.test(a.needs_look || '') && /same order/.test(b.needs_look || '') && (a.may_match || []).includes(b.key) && (b.may_match || []).includes(a.key), recs.map(r => [r.key, r.needs_look]));
+}
+{
+  // 2672da4 1: a numbered shipping note whose vendor is not read is flagged with the order of that number
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('f3', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #5150', text: 'order ' + eight('5150') });
+  s.w.add('f4', { from: 'Ship <ship@carrier.example>', subject: 'Order #5150 shipped', text: 'shipped ' + readAs({ kind: 'status', vendor: null, order_number: '5150', order_date: null, status: 'shipped', carrier: 'UPS', lines: [] }) });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), order = recs.find(r => r.lines.length === 8), note = recs.find(r => r !== order);
+  check('2672da4 1: a numbered shipping note whose vendor is not read is flagged with the order of that number',
+    recs.length === 2 && note && /same order/.test(order.needs_look || '') && (order.may_match || []).includes(note.key), recs.map(r => [r.key, r.lines.length, r.needs_look]));
+}
+{
+  // 2672da4 2: a forwarded copy whose number is not read, the vendor read: flagged with the numbered order by its lines
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('f5', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #5150', text: 'order ' + eight('5150') });
+  s.w.add('f6', { from: 'Helper <helper@elsewhere.example>', subject: 'Fwd: your order', text: 'order ' + eight(null) });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), a = recs.find(r => r.order_number), b = recs.find(r => !r.order_number);
+  check('2672da4 2: a forwarded copy whose number is not read is flagged with the numbered order it repeats',
+    recs.length === 2 && a && b && (a.may_match || []).includes(b.key) && (b.may_match || []).includes(a.key), recs.map(r => [r.key, r.order_number, r.needs_look]));
+}
+{
+  // 2672da4, the other way: a repeat order, the same lines and another number, is two orders and neither is flagged
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('f7', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #5150', text: 'order ' + eight('5150') });
+  s.w.add('f8', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #5190', text: 'order ' + eight('5190') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  check('2672da4: a repeat order, the same lines under another number, is two orders and neither is flagged', recs.length === 2 && recs.every(r => !r.needs_look), recs.map(r => [r.key, r.needs_look]));
 }

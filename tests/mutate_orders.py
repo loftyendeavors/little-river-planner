@@ -54,12 +54,15 @@ FAULTS = [
   ('a reading out of its shape is kept as an empty order', "if (!got.ok) throw new Error('The reading was not in its shape (' + got.why + ')');", "if (!got.ok) return { ok: true, value: { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null } };"),
   ('a reading cut off at its length limit is taken as read', "if (body && body.stop_reason === 'max_tokens')", "if (false)"),
   ('a reading is held to 4000 tokens', "readTokens: 16000", "readTokens: 4000"),
-  ('a no-number order and its numbered status mail are not flagged', "if (twin) pair.push(other);", ""),
+  ('a no-number order and its numbered status mail are not flagged', "const firstRule = sameVendor &&", "const firstRule = false &&"),
   ('the front page names the mailboxes', "lines.push(`${on} of", "lines.push(all.join(', ') + ` ${on} of"),
-  ('a reading with no vendor name is filed under one shared name', "else if (!canonicalVendor(x.vendor)) x.vendor =", "else if (false) x.vendor ="),
+  ('a reading with no vendor name is filed under one shared name', "else if (!canonicalVendor(x.vendor)) { x.vendor =", "else if (false) { x.vendor ="),
   ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
   ('one order under two spellings of its vendor is not flagged', "(p.startsWith(q) || q.startsWith(p))", "false"),
   ('a stored object that cannot be read is taken for absent', "catch (_) { const e = new Error('A stored object could not be read (' + String(key).slice(0, 60) + ')'); e.runWide = true; throw e; }", "catch (_) { return null; }"),
+  ('a forwarded copy with the same lines is not flagged', "if (otherSpelling || firstRule || sameLines(other) || fromSender(other)) pair.push(other);", "if (otherSpelling || firstRule || fromSender(other)) pair.push(other);"),
+  ('a status note whose vendor came from its sender is not flagged', "if (otherSpelling || firstRule || sameLines(other) || fromSender(other)) pair.push(other);", "if (otherSpelling || firstRule || sameLines(other)) pair.push(other);"),
+  ('a repeat order under another number is flagged', "(!x.order_number || !other.order_number || other.order_number === x.order_number)", "true"),
   ('a stub is made beside the record its mail is already on', "if (other && !other.stub && (other.sources || []).some(x => x.rfc === rfc)) return", "if (false) return"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]

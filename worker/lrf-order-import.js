@@ -360,17 +360,22 @@ export function makeWorker(deps = {}) {
     // vendor's key the start of the other's (reading of c58156a, 1). Two vendors that are not known stay apart (ninth reading).
     const known = v => v && v !== 'Unknown vendor', spelt = (a, b) => { const p = vendorKey(a), q = vendorKey(b); return p !== q && p.length >= 6 && q.length >= 6 && (p.startsWith(q) || q.startsWith(p)); };
     const twoWays = !was && !stub && x.order_number && known(vendor);
-    if (twoWays || (!was && !stub && ((x.kind === 'status' && x.order_number) || (x.kind === 'order' && !x.order_number)))) {
+    // And one order whose copy was forwarded: the same lines read again under another key, the vendor or the number not read
+    // (the numbers, where both were read, agree); or a numbered status note whose vendor came only from its sender (reading
+    // of 2672da4). Two orders with the same lines and different numbers are two orders: a repeat order is not flagged.
+    const mine = x.kind === 'order' ? lineSet(x.lines.filter(l => l.category !== 'ignore')) : '';
+    const sameLines = other => !!mine && other.lines.length > 0 && lineSet(other.lines) === mine && (!x.order_number || !other.order_number || other.order_number === x.order_number);
+    const fromSender = other => x.kind === 'status' && !!x.order_number && !!x.vendorFromSender && other.order_number === x.order_number && other.lines.length > 0;
+    if (!was && !stub) {
       const index = await getJson(env.PLAN, 'incoming/index.json');
       for (const o of (index && index.orders) || []) {
         if (o.key === key) continue;
         const sameVendor = vendorKey(o.vendor) === vendorKey(vendor), otherSpelling = twoWays && known(o.vendor) && o.order_number === x.order_number && spelt(o.vendor, vendor);
-        if (!sameVendor && !otherSpelling) continue;
         const other = await getJson(env.PLAN, o.key);
         if (!other || other.stub) continue;
-        const twin = otherSpelling || (x.kind === 'status' ? !other.order_number && other.lines.length && (other.status === 'placed' || other.status === 'backordered') : other.order_number && other.awaiting_confirmation);
-        if (twin && sameVendor && !(x.kind === 'status' || !x.order_number)) continue;
-        if (twin) pair.push(other);
+        const firstRule = sameVendor && ((x.kind === 'status' && x.order_number) || (x.kind === 'order' && !x.order_number))
+          && (x.kind === 'status' ? !other.order_number && other.lines.length && (other.status === 'placed' || other.status === 'backordered') : other.order_number && other.awaiting_confirmation);
+        if (otherSpelling || firstRule || sameLines(other) || fromSender(other)) pair.push(other);
       }
       for (const other of pair) {
         other.needs_look = `This may be the same order as ${rec.key.split('/').pop()}. Open both mails.`;
@@ -443,7 +448,7 @@ export function makeWorker(deps = {}) {
     if (known) x.vendor = known.name;   // a known sender's vendor is its own, whatever the mail calls itself
     // a reading with no vendor name takes the sender's domain, else the classifier's: never one shared "Unknown vendor",
     // under which two vendors' orders with the same number would land on one record
-    else if (!canonicalVendor(x.vendor)) x.vendor = String(mail.from || '').split('@')[1] || (classified && classified.vendor) || null;
+    else if (!canonicalVendor(x.vendor)) { x.vendor = String(mail.from || '').split('@')[1] || (classified && classified.vendor) || null; x.vendorFromSender = true; }
     // a status with no order number cannot be joined to its order: it makes no record of its own, and the run notes it
     if (x.kind === 'status' && !x.order_number) return { skipped: 'status with no order number', unmatched: true };
     return { record: await apply(env, mailbox, msgId, mail, x, at, leftOut ? `${leftOut} PDF attachment${leftOut > 1 ? 's were' : ' was'} too large to read and left out. Open the mail.` : undefined) };
