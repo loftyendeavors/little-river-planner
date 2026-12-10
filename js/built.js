@@ -6,9 +6,8 @@
 (function (root) {
   'use strict';
   root.LRFBuilt = {
-    label: "0.143",
+    label: "0.142",
     builds: [
-      {"label":"0.143","on":"2026-12-10","did":"A garden's name moves under its garden where, above it, it would cross another garden or name; every bed whose name does not fit gets a call-out at every zoom, naming the crop and its variety.","steps":["Map, Fit farm: two gardens one above the other show both names, the lower one under its garden.","Zoom out: a bed too small for its name still has a call-out beside it.","Each call-out reads crop · variety, as Lettuce · a variety name."]},
       {"label":"0.142","on":"2026-12-10","did":"The crop library folds away to a thin strip beside the map, for more room; the planner remembers the choice in this browser.","steps":["Map: press ‹ beside the Crop library heading. The library folds to a strip and the map widens.","Press the strip (› Crop library). The library opens again with the search box ready.","Reload the page: the library stays as you left it. On a phone, and while Edit layout is on, it does not fold."]},
       {"label":"0.141","on":"2026-12-09","did":"The Forecast's whole season lines up with the page, shows every crop name whole and keeps the revenue line in view.","steps":["On the Forecast press Whole season: the table and the head above it share one left and right edge, and names like Cucumber (Vining) are whole.","Scroll the table to its end: the last crop and the revenue line under it are in view, nothing cut off at the bottom."]},
       {"label":"0.140","on":"2026-12-09","did":"Crates can be set out in rows under netting: crates across each row (no wider than the net), in-row spacing, a chosen aisle, and each crop kept to its own row with its successions, spilling into the next row when full.","steps":["Map, Edit layout: pick a group of crates. Under Rows under netting, the net's width says how many crates it covers across.","Press Lay out under nets: the garden's ground fills with rows that many across, an aisle between them.","Close editing: each crop stands in a row of its own; a crop too big for its row carries on into the next."]},
