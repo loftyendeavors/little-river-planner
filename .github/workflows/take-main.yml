@@ -34,14 +34,20 @@ on:
   workflow_run:
     workflows: [Checks]
     types: [completed]
+  # every half hour too, so that a line released by time (a stalled pull request, or checks never started) moves without
+  # waiting for some other event (review of #284)
+  schedule:
+    - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
       branch:
         description: The branch of an open pull request (empty for every one)
         required: false
 permissions: {}
+# A request by hand for a named branch has a group of its own, so that the line's runs (every merge, check and half hour) never
+# replace it while it waits (review of #284). Two runs that push to one branch are still kept apart by --force-with-lease.
 concurrency:
-  group: take-main
+  group: take-main${{ github.event.inputs.branch && format('-{0}', github.event.inputs.branch) || '' }}
   cancel-in-progress: false
 jobs:
   list:
@@ -194,8 +200,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRS: ${{ needs.list.outputs.prs }}
           MAIN: ${{ needs.list.outputs.main }}
+          ONLY: ${{ github.event.inputs.branch }}
         run: |
           printf '%s' "$PRS" | jq -c '.[]' > "$RUNNER_TEMP/prs.jsonl"
+          refused_any=""
           while read -r pr; do
             # from the list: trusted. From the pull request's own "take" job (its own folder, made on its own machine): only the
             # commit it made, its exit code and what it said
@@ -221,7 +229,11 @@ jobs:
             fi
             # main could not be taken in: say so on the branch's commit too, naming main, so that "list" passes it over until main moves
             if [ "$code" != 0 ] || { [ -f "$body" ] && grep -q 'push was refused' "$body"; }; then
+              refused_any=1
               gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$at" -f state=failure -f context="Take main in" -f description="main $(printf '%s' "${tried:-$MAIN}" | cut -c1-12) could not be taken in" > /dev/null || echo "::warning::#$number: the status could not be written"
             fi
             if [ -f "$body" ]; then gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body" || echo "::warning::#$number: the comment could not be posted"; fi
           done < "$RUNNER_TEMP/prs.jsonl"
+          # a branch main could not be taken into is passed over now; start the line again at once so the next in line is
+          # taken, not left waiting for the next merge, check or half hour (review of #284)
+          if [ -z "$ONLY" ] && [ -n "$refused_any" ]; then gh workflow run take-main.yml --repo "$GITHUB_REPOSITORY" || echo "::warning::the line could not be started again"; fi
