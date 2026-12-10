@@ -300,3 +300,19 @@ for (const wildcard of [true, false, 'throws']) {
   r = await putPlan(v, t, 'MINE, ON PURPOSE, AND JOINED', p.plan.etag, { m: 2, merged: true }, { 'x-lrf-replace': '1' });
   check('a plan replaced on purpose is kept once, as that, and not as the plan before a join', r.status === 200 && keys('snap/auto-').length === 1 && bodyOf(keys('snap/auto-')[0]) === 'THE NEXT DAY' && keys('snap/merge-').length === 10 && !keys('snap/merge-').some(k => bodyOf(k) === 'THE NEXT DAY'), keys('snap/merge-').map(bodyOf).slice(-2));
 }
+
+// ── the order import's objects in the same bucket (#262): the sync service never reads, lists, counts or deletes incoming/ ──
+{
+  const v = make(), seeded = { 'incoming/orders/bulbfarm--5150.json': '{"lines":[1]}', 'incoming/index.json': '{"orders":[]}', 'incoming/last-run.json': '{}', 'incoming/run-lock.json': '{"until":0}' };
+  for (const [k, body] of Object.entries(seeded)) await v.bucket.put(k, body);
+  const t = (await login(v)).token;
+  let r = await putPlan(v, t, 'FIRST', 'none');
+  let p = await r.json();
+  for (let i = 0; i < 25; i++) { later(86400); r = await putPlan(v, t, 'DAY ' + i, p.plan.etag, {}, i % 2 ? { 'x-lrf-replace': '1' } : {}); p = await r.json(); }
+  const state = await (await ask(v, 'state', { token: t })).json();
+  const said = JSON.stringify(state);
+  const same = Object.entries(seeded).every(([k, body]) => v.store.has(k) && new TextDecoder().decode(v.store.get(k).bytes) === body);
+  const touched = v.log.filter(([op, k]) => k && String(k).startsWith('incoming/') && op !== 'put').concat(v.log.filter(([op, k]) => op === 'list' && !k));
+  check('the order import\'s objects under incoming/ are never listed, read, counted or deleted, and stay byte for byte',
+    r.status === 200 && same && !/incoming/.test(said) && !touched.length, { same, touched: touched.slice(0, 5), said: said.slice(0, 200) });
+}
