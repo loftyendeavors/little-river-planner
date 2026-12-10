@@ -185,10 +185,20 @@ jobs:
           LRF_SHOTS: ${{ runner.temp }}/shots     # the pictures the checks take: a place that can be kept with the run
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only (AGENTS.md section 9)
         run: sh tests/run.sh ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/part.log"   # kept outside the repository: the site serves every file at its root
+      # A part that fails is run once more, whole, and the second verdict stands (owner's word, Dec 10 2026: one timing flake, #286,
+      # was turning whole runs red). A real fault fails both times; a retry that passes is said in a warning so flakes stay visible.
       - name: Verdict
         env:
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
-        run: python3 -I tests/verdict.py "$RUNNER_TEMP/part.log" ${{ matrix.part }} "$RUNNER_TEMP/ran/ran-${{ matrix.part }}.json"
+          LRF_SHOTS: ${{ runner.temp }}/shots
+          PART: ${{ matrix.part }}
+        run: |
+          if python3 -I tests/verdict.py "$RUNNER_TEMP/part.log" "$PART" "$RUNNER_TEMP/ran/ran-$PART.json"; then exit 0; fi
+          echo "::group::$PART failed once: running it again"
+          sh tests/run.sh "$PART" 2>&1 | tee "$RUNNER_TEMP/part2.log"
+          echo "::endgroup::"
+          python3 -I tests/verdict.py "$RUNNER_TEMP/part2.log" "$PART" "$RUNNER_TEMP/ran/ran-$PART.json"
+          echo "::warning::$PART failed on its first run and passed on the second: a flaky check (see #286)"
       - name: Keep what each check of this part ran, for tests/counts.json
         if: always()
         uses: actions/upload-artifact@v4
