@@ -113,7 +113,15 @@ const CARD = /\b(?:\d[ -]?){12,18}\d\b/g;
 // a digit run is a card only when it passes the Luhn check and card wording stands near it, so a long order or tracking number is kept
 const CARD_WORDS = /card|visa|master\s?card|amex|american express|discover|credit|debit|paid with|payment/i;
 const luhn = digits => { let sum = 0; for (let i = 0; i < digits.length; i++) { let d = +digits[digits.length - 1 - i]; if (i % 2) { d *= 2; if (d > 9) d -= 9; } sum += d; } return sum % 10 === 0; };
-const isCard = (run, offset, text) => luhn(run.replace(/\D/g, '')) && CARD_WORDS.test(text.slice(Math.max(0, offset - 40), offset + run.length + 40));
+// A 15- or 16-digit run that passes Luhn is a card wherever it stands (a receipt table's "Card number" header may be far off),
+// unless order or tracking wording stands just before it (reading of ba7a20f, 3)
+const NUMBER_WORDS = /(order|invoice|tracking|track|shipment|confirmation|reference|ref|po)\b[^\n]{0,12}$/i;
+const isCard = (run, offset, text) => {
+  const digits = run.replace(/\D/g, '');
+  if (!luhn(digits)) return false;
+  if (CARD_WORDS.test(text.slice(Math.max(0, offset - 40), offset + run.length + 40))) return true;
+  return (digits.length === 15 || digits.length === 16) && !NUMBER_WORDS.test(text.slice(Math.max(0, offset - 30), offset).replace(/[#:\s]+$/, ' '));
+};
 const CARD_TAIL = /\b((?:ending|ends)\s+(?:in|with)\s*|x{2,}[ -]?|\*{2,}[ -]?)\d{4}\b/gi;
 const CVV = /\b(cvv|cvc|security code)\s*:?\s*\d{3,4}\b/gi;
 /** Card numbers and their last four digits taken out of a piece of text. */
@@ -596,12 +604,33 @@ export function makeWorker(deps = {}) {
     await env.ORDERS.put('queue:' + mailbox, JSON.stringify(left));
     return { mailbox, connected: true, scanned: found.scanned, ...tally, waiting: left.length, ...(stopped ? { stopped } : {}), ...(found.more ? { more_to_list: true } : {}) };
   }
+  // One run at a time (reading of ba7a20f, 1): a run started by hand while the cron's runs would read a record, the queue or
+  // the index before the other wrote it, and write over it. The lock is a small object taken only by an etag-matched write,
+  // which the bucket lets one writer win; it lapses by itself after LOCK_MS, so a run that died does not hold it.
+  const LOCK = 'incoming/run-lock.json', LOCK_MS = 20 * 60 * 1000;
+  async function takeLock(env) {
+    let o = await env.PLAN.get(LOCK).catch(stopsRun('read', LOCK));
+    if (!o) { await env.PLAN.put(LOCK, JSON.stringify({ until: 0 })).catch(stopsRun('write', LOCK)); o = await env.PLAN.get(LOCK).catch(stopsRun('read', LOCK)); }
+    if (!o) return null;
+    let held = null;
+    try { held = JSON.parse(await o.text()); } catch (_) { held = null; }
+    if (held && +held.until > now()) return null;
+    const mine = await env.PLAN.put(LOCK, JSON.stringify({ until: now() + LOCK_MS }), { onlyIf: { etagMatches: o.etag } }).catch(stopsRun('write', LOCK));
+    return mine ? mine.etag : null;
+  }
   async function runAll(env) {
+    let lock;
+    try { lock = await takeLock(env); } catch (e) { log(`order import: the run could not start (${String(e.message || e).slice(0, 120)})`); return [{ error: String(e.message || e).slice(0, 160) }]; }
+    if (!lock) { log('order import: another run is under way; this one read nothing'); return [{ busy: true }]; }
     const out = [];
-    for (const mailbox of mailboxList(env)) {
-      try { out.push(await runMailbox(env, mailbox)); } catch (e) { out.push({ mailbox, error: String(e.message || e).slice(0, 160) }); log(`order import: ${mailbox}: ${String(e.message || e).slice(0, 160)}`); }
+    try {
+      for (const mailbox of mailboxList(env)) {
+        try { out.push(await runMailbox(env, mailbox)); } catch (e) { out.push({ mailbox, error: String(e.message || e).slice(0, 160) }); log(`order import: ${mailbox}: ${String(e.message || e).slice(0, 160)}`); }
+      }
+      await putJson(env.PLAN, 'incoming/last-run.json', { v: VERSION, at: iso(now()), mailboxes: out });
+    } finally {
+      await env.PLAN.put(LOCK, JSON.stringify({ until: 0 }), { onlyIf: { etagMatches: lock } }).catch(() => null);   // given back; if it cannot be, it lapses
     }
-    await putJson(env.PLAN, 'incoming/last-run.json', { v: VERSION, at: iso(now()), mailboxes: out });
     return out;
   }
 

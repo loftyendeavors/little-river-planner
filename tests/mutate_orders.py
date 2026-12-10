@@ -79,6 +79,10 @@ FAULTS = [
   ('a refused delete of a stub is charged to the mail as a try', "await env.PLAN.delete(k).catch(stopsRun('delete', k));", "await env.PLAN.delete(k);"),
   ('an alias inside a longer name gives a known vendor\'s name', "v.aliases.some(a => a && k === vendorKey(a))", "v.aliases.some(a => a && (k === vendorKey(a) || (' ' + n.replace(/[^a-z0-9']+/g, ' ') + ' ').includes(' ' + a + ' ')))"),
   ('the index is written over another run\'s write', "try { put = await env.PLAN.put(KEY, body, { ...opts, onlyIf: new Headers({ 'if-none-match': '*' }) }); }", "try { put = await env.PLAN.put(KEY, body, opts); }"),
+  ('a run does not wait for another to finish', "if (held && +held.until > now()) return null;", ""),
+  ('the lock is taken without a condition', "{ until: now() + LOCK_MS }), { onlyIf: { etagMatches: o.etag } })", "{ until: now() + LOCK_MS }))"),
+  ('an existing index is written over another run\'s write', "put = await env.PLAN.put(KEY, body, { ...opts, onlyIf: { etagMatches: o.etag } })", "put = await env.PLAN.put(KEY, body, opts)"),
+  ('a card number far from card wording is sent', "return (digits.length === 15 || digits.length === 16) &&", "return false &&"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)

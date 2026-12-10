@@ -690,7 +690,7 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const s = setup();
   s.kv.m.set('token:' + OWNER, REFRESH);
   const get = s.env.PLAN.get.bind(s.env.PLAN);
-  s.env.PLAN = { ...s.env.PLAN, get: async () => { throw new Error('Too many API requests by single Worker invocation'); }, put: s.env.PLAN.put.bind(s.env.PLAN), delete: s.env.PLAN.delete.bind(s.env.PLAN) };
+  s.env.PLAN = { ...s.env.PLAN, get: async k => { if (k === 'incoming/run-lock.json') return get(k); throw new Error('Too many API requests by single Worker invocation'); }, put: s.env.PLAN.put.bind(s.env.PLAN), delete: s.env.PLAN.delete.bind(s.env.PLAN) };
   s.w.add('g3', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #7100', text: 'order ' + eight('7100') });
   for (let i = 0; i < 6; i++) await s.worker.scheduled({}, s.env, null);
   s.env.PLAN = { ...s.env.PLAN, get };
@@ -731,7 +731,7 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   s.w.add('d3', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation #5162', text: 'PROSECLASS order ' + orderOf('Bulb Farm', '5162') });
   for (let i = 0; i < 4; i++) await s.worker.scheduled({}, s.env, null);
   const put = s.env.PLAN.put.bind(s.env.PLAN);
-  s.env.PLAN = { ...s.env.PLAN, get: s.env.PLAN.get.bind(s.env.PLAN), put: async (k, ...a) => { if (k === 'incoming/last-run.json') return put(k, ...a); throw new Error('Too many API requests by single Worker invocation'); }, delete: s.env.PLAN.delete.bind(s.env.PLAN) };
+  s.env.PLAN = { ...s.env.PLAN, get: s.env.PLAN.get.bind(s.env.PLAN), put: async (k, ...a) => { if (k === 'incoming/last-run.json' || k === 'incoming/run-lock.json') return put(k, ...a); throw new Error('Too many API requests by single Worker invocation'); }, delete: s.env.PLAN.delete.bind(s.env.PLAN) };
   const out = await s.worker.scheduled({}, s.env, null);
   s.env.PLAN = { ...s.env.PLAN, put };
   const q = JSON.parse(s.kv.m.get('queue:' + OWNER));
@@ -875,3 +875,53 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   check('c923005 2: an index written by another run meanwhile is read again: both entries are kept',
     raced && entries.length === 2 && entries.some(e => e.key === 'incoming/orders/other--77.json') && entries.some(e => e.order_number === '900400'), entries.map(e => e.key));
 }
+// ── the API reviewer's reading of ba7a20f ──
+{
+  // ba7a20f 1: a run that starts while another holds the lock reads nothing; once the lock lapses, the mail is read
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('L1', { from: fromJohnny, subject: 'Order #900500', text: ORDER_TEXT.replace('900001', '900500') });
+  await s.env.PLAN.put('incoming/run-lock.json', JSON.stringify({ until: Date.UTC(2026, 11, 1, 15, 10, 0) }));
+  const out = await s.worker.scheduled({}, s.env, null);
+  check('ba7a20f 1: a run that finds another holding the lock reads nothing and writes no record', out[0].busy === true && !(await records(s)).length && !s.kv.m.get('queue:' + OWNER), out);
+  await s.env.PLAN.put('incoming/run-lock.json', JSON.stringify({ until: Date.UTC(2026, 11, 1, 14, 59, 0) }));
+  await s.worker.scheduled({}, s.env, null);
+  const lock = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/run-lock.json').bytes));
+  check('ba7a20f 1: with the lock lapsed the order is read, and the lock is given back', (await records(s)).length === 1 && lock.until === 0, lock);
+}
+{
+  // ba7a20f 1: two runs started together: one runs, the other finds the lock taken; the order is applied once
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('L2', { from: fromJohnny, subject: 'Order #900501', text: ORDER_TEXT.replace('900001', '900501') });
+  const [a, b] = await Promise.all([s.worker.scheduled({}, s.env, null), s.worker.scheduled({}, s.env, null)]);
+  const recs = await records(s);
+  check('ba7a20f 1: of two runs started together one reads and one stands aside; the order has one source', [a, b].filter(o => o[0] && o[0].busy).length === 1 && recs.length === 1 && recs[0].sources.length === 1, { a, b });
+}
+{
+  // ba7a20f 2: an index that exists, written by another run between this run's read and write: both entries kept
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('E1', { from: fromJohnny, subject: 'Order #900600', text: ORDER_TEXT.replace('900001', '900600') });
+  await s.worker.scheduled({}, s.env, null);
+  const raw = s.env.PLAN;
+  let raced = false;
+  s.env.PLAN = { ...raw, get: raw.get.bind(raw), delete: raw.delete.bind(raw), list: raw.list && raw.list.bind(raw), head: raw.head && raw.head.bind(raw),
+    put: async (k, v, o) => {
+      if (k === 'incoming/index.json' && !raced) {
+        raced = true;
+        const now = JSON.parse(new TextDecoder().decode(s.r2.store.get(k).bytes));
+        now.orders.push({ key: 'incoming/orders/other--78.json', vendor: 'Other', order_number: '78', lines: 1, ls: 'x', rf: [], stub: false });
+        await raw.put(k, JSON.stringify(now));
+      }
+      return raw.put(k, v, o);
+    } };
+  s.w.add('E2', { from: fromJohnny, subject: 'Order #900601', text: ORDER_TEXT.replace('900001', '900601') });
+  await s.worker.scheduled({}, s.env, null);
+  const entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('ba7a20f 2: an existing index changed by another write meanwhile is read again: all three entries kept',
+    raced && entries.length === 3 && ['900600', '900601', '78'].every(n => entries.some(e => e.order_number === n)), entries.map(e => e.key));
+}
+check('ba7a20f 3: a Luhn-valid 16-digit run is taken out with no card wording near it; an order or tracking number is kept',
+  !/4111/.test(scrub('Card number            Expires\n-----------------------------------------------------\n4111111111111111       12/29')) && scrub('Order #1000234567801, tracking 9400111202555842332211') === 'Order #1000234567801, tracking 9400111202555842332211'
+  && scrub('Order number: 4111111111111111') === 'Order number: 4111111111111111');
