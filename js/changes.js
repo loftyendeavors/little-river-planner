@@ -27,12 +27,20 @@
   const seen = () => { try { return root.localStorage.getItem(SEEN_KEY) || ''; } catch (_) { return ''; } };
   const keep = label => { try { root.localStorage.setItem(SEEN_KEY, label); } catch (_) { /* a browser that keeps nothing still works */ } };
 
-  let running = '', newer = false, dlg = null;
+  let running = '', newer = false, dlg = null, opener = null;
   const when = iso => { const [y, m, d] = String(iso).split('-').map(Number); return UI.day(new Date(y, m - 1, d)); };
-  function close() { if (!dlg) return; dlg.close(); dlg.remove(); dlg = null; }   // the browser gives the focus back to the chip that opened it
+  /** Focus goes back to whatever opened the sheet if it can still be seen: the chip, or at a width where the chip is hidden, the Save menu's button. */
+  function close() {
+    if (!dlg) return;
+    dlg.close(); dlg.remove(); dlg = null;
+    const back = [opener, $('buildChip'), $('dataBtn')].find(el => el && el.isConnected && el.getClientRects().length);
+    if (back) back.focus();
+    opener = null;
+  }
   /** The sheet: every build, latest first. Builds this browser has not opened the list for are marked. It changes nothing. */
   function open() {
     if (dlg || !h) return;
+    opener = document.activeElement;
     const last = seen();
     dlg = h('dialog.dialog.wc', { id: 'changesDlg', oncancel: e => { e.preventDefault(); close(); } },
       h('h2', 'What changed'),
@@ -53,16 +61,28 @@
   function init(label) {
     running = String(label || '').replace(/^Preview\s+/, '');
     const chip = $('buildChip');
-    if (!chip || !h) return;
-    chip.replaceChildren(h('span', 'Preview '), h('b', running));
-    chip.setAttribute('aria-label', `Preview ${running}: what changed`);
-    chip.addEventListener('click', open);
+    if (chip && h) {
+      chip.replaceChildren(h('span', 'Preview '), h('b', running));
+      chip.setAttribute('aria-label', `Preview ${running}: what changed`);
+      chip.addEventListener('click', open);
+    }
+    const menuBtn = $('changesMenuBtn');
+    if (menuBtn) {
+      menuBtn.addEventListener('click', () => {
+        const m = $('dataMenu'), b = $('dataBtn');
+        if (m) m.hidden = true;
+        if (b) b.setAttribute('aria-expanded', 'false');
+        open();
+      });
+    }
   }
   /** A newer build has been fetched and waits for a reload: the chip carries a dot, and the sheet says so with the one press. */
   function ready() {
     newer = true;
     const chip = $('buildChip');
     if (chip) { chip.dataset.newer = '1'; chip.title = 'A newer build is ready: reload the page to use it. Press for what changed.'; }
+    // where the chip is hidden (a tablet, a phone) the Save menu's button and its "What changed" line carry the same dot
+    for (const id of ['dataBtn', 'changesMenuBtn']) { const el = $(id); if (el) el.dataset.newer = '1'; }
   }
 
   root.LRFChanges = { builds: BUILDS, init, open, close, ready, later, running: () => running };

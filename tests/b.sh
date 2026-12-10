@@ -116,6 +116,7 @@ for n in "$@"; do
     rapid-tick) python3 -I $T/rapid_tick_check.py $APP $S/rapid-tick 2>&1 | tally rapid-tick ;;
     rapid-tick-site) python3 -I $T/rapid_tick_check.py $SITE $S/rapid-tick-site $ZIP 2>&1 | tally rapid-tick-site ;;
     today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen
+    layout) python3 -I $T/layout_check.py $APP $S/layout 2>&1 | tally layout ;;   # tablet (1024) and phone (390) responsive layouts, tab fit, and >= 44 px phone targets
     today-first-site) python3 -I $T/today_first_check.py $SITE $S/today-first-site $ZIP 2>&1 | tally today-first-built-site ;;
     tick-site) python3 -I $T/tick_check.py $SITE $S/tick-site $ZIP 2>&1 | tally tick-built-site ;;
     tasks2-site) python3 -I $T/tasks2_check.py $SITE $S/tasks2-site $ZIP 2>&1 | tally tasks-part-2-built-site ;;

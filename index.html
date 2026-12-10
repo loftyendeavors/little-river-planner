@@ -13,14 +13,14 @@
 </head>
 <body data-view="map">
 
-<header class="top">
+<header class="top" data-hook="top-bar">
   <div class="brand">
     <span class="brand-mark" aria-hidden="true"></span>
     <span class="brand-name">Little River</span>
     <span class="brand-sub">Farm planner <b id="seasonYear"></b></span>
-    <button type="button" class="build-chip" id="buildChip" aria-haspopup="dialog" title="The build that is running. Press for what each build changed, with three things to try."></button>
+    <button type="button" class="build-chip" id="buildChip" data-hook="build-chip" aria-haspopup="dialog" title="The build that is running. Press for what each build changed, with three things to try."></button>
   </div>
-  <nav class="views" aria-label="Views">
+  <nav class="views" aria-label="Views" data-hook="views-nav">
     <button type="button" data-view-btn="map" data-hook="view-tab" aria-pressed="true" title="The plan on the farm: where each crop goes">Map</button>
     <button type="button" data-view-btn="timeline" data-hook="view-tab" aria-pressed="false" title="The plan through the season: when each crop goes in and comes out">Timeline</button>
     <button type="button" data-view-btn="succession" data-hook="view-tab" aria-pressed="false" title="A crop planted again and again: whole beds a number of days apart, to an amount a week, or back to back">Successions</button>
@@ -37,11 +37,11 @@
     <button type="button" class="icon-btn find-btn" id="findBtn" aria-label="Find" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" title="Find  Ctrl K" data-hook="find-open"></button>
     <button type="button" class="wait-badge" id="waitBadge" hidden></button>
     <button type="button" class="settle-badge" id="settleBadge" hidden></button>
-    <button type="button" class="btn wk-full" id="wkFull" title="The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit.">Full planner</button>
-    <button type="button" class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+    <button type="button" class="btn wk-full" id="wkFull" data-hook="full-planner" title="The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit.">Full planner</button>
+    <button type="button" class="icon-btn" id="undoBtn" data-hook="undo-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
     <button type="button" class="icon-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
     <div class="menu save-menu">
-      <button type="button" class="save-state" id="saveState" data-state="loading">Opening plan…</button><button type="button" class="save-open" id="dataBtn" aria-haspopup="true" aria-expanded="false" aria-label="Saving and backup">▾</button>
+      <button type="button" class="save-state" id="saveState" data-hook="save-state" data-state="loading">Opening plan…</button><button type="button" class="save-open" id="dataBtn" data-hook="save-open" aria-haspopup="true" aria-expanded="false" aria-label="Saving and backup">▾</button>
       <div class="menu-pop" id="dataMenu" hidden>
         <div class="save-said" id="saveSaid" data-hook="save-said"></div>
         <button type="button" id="saveNowBtn"><b>Save now</b><small id="saveNowNote">Downloads a backup file</small></button>
@@ -53,6 +53,7 @@
         <input type="file" id="importFile" accept=".zip,.json,application/zip,application/json" hidden>
         <button type="button" id="photosBtn"><b>Add photos…</b><small>The farm photo or variety photos for this plan. The plan is not replaced.</small></button>
         <input type="file" id="photosFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.json,.zip,application/json,application/zip" multiple hidden>
+        <button type="button" id="changesMenuBtn" data-hook="changes-open"><b>What changed…</b><small>Every build, latest first, and what is new</small></button>
         <p id="buildNote"></p>
       </div>
     </div>
@@ -226,8 +227,8 @@
             <div class="sd-filters" id="sdFilters" role="group" aria-label="Which varieties to list"></div>
             <button type="button" class="btn" id="sdOrder" title="What is short today, by supplier, in each supplier’s own sizes">Order sheet…</button>
           </div>
-          <div class="sd-scroll" id="sdScroll">
-            <table class="as sd" id="sdTable">
+          <div class="sd-scroll" id="sdScroll" data-hook="seeds-scroll">
+            <table class="as sd" id="sdTable" data-hook="seeds-table">
               <thead id="sdHead"></thead>
               <tbody id="sdBody"></tbody>
             </table>

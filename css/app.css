@@ -3745,6 +3745,78 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 .bn-strip .bn-chart-wrap { margin-top: var(--space-4); }
 .tr-wrap[data-tab="live"] .bn-strip + .tr-plan, .tr-wrap[data-tab="live"] .bn-strip + .tr-callout { margin-top: var(--space-16); }
 
+/* ── Responsive tablet (1024px) header/Seeds/Assumptions & phone (390px) touch targets (#246) ── */
+@media (max-width: 1180px) {
+  .top { gap: var(--space-8); padding-inline: var(--space-8); }
+  .top .build-chip { display: none; }
+  .views button { padding: var(--space-4) var(--space-8); font-size: var(--type-13); white-space: nowrap; }
+  .views-sep { margin: 0 2px; }
+  .top-actions { gap: var(--space-4); }
+  .save-menu .save-state { padding: 0 var(--space-4) 0 var(--space-8); }
+}
+@media (max-width: 1080px) {
+  .views button { padding: var(--space-4) var(--space-4); }
+}
+@media (max-width: 1200px) {
+  .sd-shell { grid-template-columns: minmax(0, 1fr) 320px; }
+  .sd-shell > * { min-width: 0; }
+  .sd-main { grid-template-columns: minmax(0, 1fr); }
+  .sd-main > * { min-width: 0; }
+  .sd-quick-form { flex-wrap: wrap; }
+  .sd-row2 { flex-wrap: wrap; gap: var(--space-8); }
+  .sd-scroll { min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table.sd { min-width: 720px; width: 100%; }
+  table.sd th:first-child { width: 220px; }
+  .sd-name { flex: 1; }
+  .sd-addlot { position: static; flex: none; margin-left: auto; }
+  .view-assume .as-wrap { padding-inline: var(--space-16); overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .view-assume .as-mode { width: auto; max-width: 100%; display: inline-flex; flex-wrap: wrap; }
+  .view-assume .as-mode button { flex: 0 1 auto; white-space: nowrap; padding-inline: var(--space-12); }
+  .view-assume[data-way="card"] .as-wrap > .as-mode { flex: 0 1 auto; width: auto; margin: 0; }
+  .view-assume table.as:not(.ah) { min-width: 920px; width: 100%; }
+  .view-assume .as:not(.ah) th:first-child { width: 180px; }
+  .view-assume .as:not(.ah) th:nth-child(2) { width: 156px; }
+  .view-assume .as:not(.ah) th:nth-child(3) { width: 72px; }
+  .view-assume .as:not(.ah) th:nth-child(4) { width: 120px; }
+  .view-assume .as:not(.ah) th:nth-child(5) { width: 136px; }
+  .view-assume .as:not(.ah) th:nth-child(6) { width: 72px; }
+  .view-assume .as:not(.ah) th:nth-child(7) { width: 96px; }
+  .view-assume .as:not(.ah) th:nth-child(8) { width: 88px; }
+  .view-assume .as .as-nc b { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+  .view-assume .as-cell input { width: 60px; }
+  .view-assume .as.ah { min-width: 980px; width: 100%; }
+  .view-assume .as.ah th:first-child { width: 176px; }
+}
+.save-open[data-newer]::after, #changesMenuBtn[data-newer] b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: var(--corner-pill); background: var(--flag); vertical-align: middle; }
+@media (hover: none) {
+  .sd-name { flex: 1; }
+  .sd-addlot { position: static; flex: none; margin-left: auto; }
+}
+@media (max-width: 700px) {
+  body:not(.phone) .top .views { min-width: 0; overflow-x: auto; }
+  body:not(.phone) .top .brand, body:not(.phone) .top .top-actions { flex-shrink: 0; }
+}
+body.phone .tk-wk-head { flex-wrap: wrap; row-gap: var(--space-4); }
+body.phone .tk-wk-date { min-width: 0; min-height: var(--control-phone); }
+body.phone .tk-today { flex: none; padding-inline: var(--space-8); }
+body.phone .tk-mode { flex: none; }
+body.phone .tk-mode button { white-space: nowrap; padding: 0 var(--space-8); min-width: var(--control-phone); min-height: var(--control-phone); }
+body.phone .tk-tabs button { min-height: var(--control-phone); }
+body.phone #undoBtn, body.phone .tk-x, body.phone .tk-calhead button, body.phone .help-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
+body.phone #undoBtn, body.phone .tk-x, body.phone .tk-calhead button { width: var(--control-phone); height: var(--control-phone); }
+body.phone .save-menu { height: auto; min-height: var(--control-phone); box-sizing: border-box; }
+body.phone .save-menu .save-state, body.phone .save-open { min-height: var(--control-phone); }
+body.phone .save-open { min-width: var(--control-phone); }
+body.phone .as-wrap { padding-top: var(--space-8); }
+body.phone .tk-pick { z-index: 2; }
+body.phone .tk-date { min-height: var(--control-phone); margin-block: calc(-1 * var(--space-8)); }
+body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboard-head .seg button, body.phone .wf-more .btn { min-height: var(--control-phone); }
+@media (pointer: coarse) {
+  .icon-btn, .tk-step button, .tk-x, .tk-calhead button, .card-cal-month .icon-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
+  .tk-cell, .card-cal-day { width: var(--control-phone); height: var(--control-phone); }
+  .tk-mode button, .tk-today, .tk-date, .wf-board .btn, .wf-dashboard-head .seg button { min-height: var(--control-phone); }
+}
+
 /* The whole season, tidied (Dec 9 2026): the page's head lines up with the wider table under it; the crop column wide enough
    for a name and its unit; each figure centred under its week; the table's height kept to the window (js/harvestview.js, fitHeight). */
 .hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: var(--frame); }
