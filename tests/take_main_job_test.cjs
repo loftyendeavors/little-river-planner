@@ -118,4 +118,18 @@ check('the job that says the status may only write statuses, checks nothing out,
 check('no other job of the checks, all of which run the branch\'s code, is given a key that writes',
   /^permissions:\n {2}contents: read\s*$/m.test(C.head) && Object.keys(C.jobs).filter(n => n !== counted).every(n => Object.values(cperms(n) || {}).every(v => v === 'read' || v === 'none')),
   { jobs: Object.keys(C.jobs).map(n => [n, cperms(n)]) });
+// a pull request runs the built site as a smoke set, and main all of it (#264): the plan swaps site1 … site12 for smoke1 and smoke2
+// only off main, and not for a pull request that changes a T3 file. The T3 files are read from AGENTS.md, so that a file added
+// there and not here fails this line; run.sh runs both smoke parts, and counts.json counts them
+{
+  const t3 = [...(fs.readFileSync(path.join(REPO, 'AGENTS.md'), 'utf8').match(/^- \*\*T3 files\.\*\*.*$/m) || [''])[0].matchAll(/`(js\/[\w.-]+\.js|worker\/)`/g)].map(m => m[1]);
+  const guard = (plan.match(/grep -E '([^']+)'/) || [])[1] || '';
+  const covered = t3.filter(f => { try { return new RegExp(guard).test(f.endsWith('/') ? f + 'x.js' : f); } catch (_) { return false; } });
+  const RUN = fs.readFileSync(path.join(REPO, 'tests/run.sh'), 'utf8'), COUNTS = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/counts.json'), 'utf8'));
+  check('a pull request checks the built site as a smoke set, main and a pull request that changes a T3 file all of it',
+    /if \[ "\$mode" = full \] && \[ "\$REF" != refs\/heads\/main \]; then/.test(plan) && /parts='\["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","smoke1","smoke2","screens"\]'/.test(plan)
+      && /whole="no pull request found"/.test(plan) && t3.length >= 13 && covered.length === t3.length && !new RegExp(guard).test('js/map.js')
+      && /^\s+smoke1\) sh \$T\/b\.sh /m.test(RUN) && /^\s+smoke2\) sh \$T\/b\.sh /m.test(RUN) && !!COUNTS.smoke1 && !!COUNTS.smoke2,
+    { t3, missed: t3.filter(f => !covered.includes(f)) });
+}
 done = true;
