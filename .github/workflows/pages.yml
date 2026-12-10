@@ -129,7 +129,7 @@ jobs:
         with:
           node-version: 22
       # js/built.js and sw.js are not committed: they are written here from the rest, as the checks wrote them for this commit
-      # (#296). The typefaces' versions are those tests/setup.sh installs.
+      # (#296). The typefaces are pinned to the versions tests/setup.sh installs, so the site put up is the one checked.
       - name: Write js/built.js and sw.js
         if: steps.which.outputs.go == 'true'
         run: |
@@ -137,7 +137,7 @@ jobs:
           # a commit from before Dec 10, 2026 carries its own two files, written then by an older tools/shared.cjs
           if [ ! -f tools/builds-before.json ]; then echo "This commit carries js/built.js and sw.js itself."; exit 0; fi
           fonts="$RUNNER_TEMP/fonts"; mkdir -p "$fonts"
-          (cd "$fonts" && npm i --no-audit --no-fund --silent @fontsource-variable/bricolage-grotesque @fontsource-variable/instrument-sans @fontsource-variable/jetbrains-mono > /dev/null)
+          (cd "$fonts" && npm i --no-audit --no-fund --silent @fontsource-variable/bricolage-grotesque@5.3.1 @fontsource-variable/instrument-sans@5.3.1 @fontsource-variable/jetbrains-mono@5.3.1 > /dev/null)
           node tools/shared.cjs . "$fonts/node_modules/@fontsource-variable"
           test -s js/built.js && test -s sw.js
       - name: Say on the site which commit it was put up from

@@ -11,7 +11,7 @@ mkdir -p "$W" "$APP/data" "$W/backup" "$SCRATCH" "$S"
 
 # 1. the app folder: the code as it stands in the repository, and the made-up farm as its data
 if [ ! -d "$FONTS/bricolage-grotesque" ] || [ ! -d "$SCRATCH/node_modules/acorn" ]; then
-  (cd "$SCRATCH" && npm i --no-audit --no-fund --silent @fontsource-variable/bricolage-grotesque @fontsource-variable/instrument-sans @fontsource-variable/jetbrains-mono acorn > /dev/null)
+  (cd "$SCRATCH" && npm i --no-audit --no-fund --silent @fontsource-variable/bricolage-grotesque@5.3.1 @fontsource-variable/instrument-sans@5.3.1 @fontsource-variable/jetbrains-mono@5.3.1 acorn > /dev/null)
 fi
 # js/built.js and sw.js are written from the rest, here as when the site is published (tools/shared.cjs; never committed)
 node "$REPO/tools/shared.cjs" "$REPO" "$FONTS" > "$W/shared.out" || { cat "$W/shared.out"; exit 1; }
