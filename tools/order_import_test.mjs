@@ -10,7 +10,17 @@ const results = [], check = (name, ok, detail) => { results.push((ok ? 'ok   ' :
 const OWNER = 'grower@farm.example', OFFICE = 'office@farm.example';
 const REFRESH = 'refresh-token-SECRET-1', SECRET = 'client-secret-SECRET-2', API_KEY = 'sk-ant-SECRET-3';
 const b64 = s => Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const fakeKv = () => { const m = new Map(); return { m, get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async k => { m.delete(k); } }; };
+// clock given: KV's own limit, a second write of one key within a second refused with a 429, as Cloudflare documents it
+const fakeKv = clock => {
+  const m = new Map(), wroteAt = new Map(), puts = [];
+  const put = async (k, v) => {
+    puts.push(k);
+    if (clock && wroteAt.has(k) && clock() - wroteAt.get(k) < 1000) throw new Error('KV PUT failed: 429 Too Many Requests');
+    if (clock) wroteAt.set(k, clock());
+    m.set(k, String(v));
+  };
+  return { m, puts, get: async k => (m.has(k) ? m.get(k) : null), put, delete: async k => { m.delete(k); } };
+};
 
 // ── a made-up order: 8 crop lines, 2 shears ──
 const CARD = '4111 1111 1111 1111';
@@ -91,11 +101,11 @@ function world() {
   return w;
 }
 const logs = [];
-const setup = () => {
-  const w = world(), kv = fakeKv(), r2 = fakeBucket();
-  const env = { PLAN: r2.bucket, ORDERS: kv, GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: SECRET, ANTHROPIC_API_KEY: API_KEY, MAILBOXES: `${OWNER}, ${OFFICE}` };
+const setup = (opts = {}) => {
   let clock = Date.UTC(2026, 11, 1, 15, 0, 0);
-  const worker = makeWorker({ fetch: w.fetch, now: () => clock, log: l => logs.push(l) });
+  const w = world(), kv = fakeKv(opts.kvLimit ? () => clock : null), r2 = fakeBucket();
+  const env = { PLAN: r2.bucket, ORDERS: kv, GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: SECRET, ANTHROPIC_API_KEY: API_KEY, MAILBOXES: `${OWNER}, ${OFFICE}` };
+  const worker = makeWorker({ fetch: w.fetch, now: () => clock, log: l => logs.push(l), sleep: async ms => { clock += ms; } });
   return { w, kv, r2, env, worker, later: s => { clock += s * 1000; } };
 };
 const records = async s => { const out = []; for (const k of [...s.r2.store.keys()].filter(k => k.startsWith('incoming/orders/'))) out.push(JSON.parse(new TextDecoder().decode(s.r2.store.get(k).bytes))); return out; };
@@ -993,3 +1003,51 @@ check('ba7a20f 3: a Luhn-valid 16-digit run is taken out with no card wording ne
     !!out[0].stopped && loose && /may be the same order/.test(loose.needs_look || '') && entries.length === 2 && entries.find(e => e.key === loose.key).needs_look === true, { out: out[0], entries: entries.map(e => [e.key, e.needs_look]) });
 }
 check('e550234: a last four written after asterisks is taken out', ['Paid with Visa **** **** **** 4242', 'card ****4242', 'Mastercard xxxx-4242'].every(t => !/4242/.test(scrub(t))), ['Paid with Visa **** **** **** 4242', 'card ****4242'].map(scrub));
+
+// ── the independent reading of 7116fbf ──
+{
+  // 1, input A: a quiet run (nothing new, nothing queued or only mail already seen) makes no second write of the queue
+  const s = setup({ kvLimit: true });
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.kv.m.set('history:' + OWNER, String(s.w.historyId));
+  s.kv.m.set('queue:' + OWNER, '[]');
+  let out = await s.worker.scheduled({}, s.env, null);
+  check('7116fbf 1 A: a quiet run reports its tally, not a refused queue write', !out[0].error && out[0].connected === true && out[0].read === 0 && out[0].waiting === 0, out[0]);
+  check('7116fbf 1 A: a quiet run does not write the queue at all', !s.kv.puts.includes('queue:' + OWNER), s.kv.puts);
+  s.later(3 * 3600);
+  s.kv.m.set('queue:' + OWNER, JSON.stringify([{ id: 'old1', tries: 0 }]));
+  s.kv.m.set('seen:' + OWNER + ':old1', '1');
+  out = await s.worker.scheduled({}, s.env, null);
+  check('7116fbf 1 A: a quiet run whose queue held only mail already seen empties it, with no error', !out[0].error && out[0].skipped === 1 && JSON.parse(s.kv.m.get('queue:' + OWNER)).length === 0, out[0]);
+}
+{
+  // 1, input B: a new order mail that fails at once is queued and then stored with its try counted, run after run, until its
+  // last try leaves a line-less record for the grower to open
+  const s = setup({ kvLimit: true });
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.kv.m.set('history:' + OWNER, String(s.w.historyId));
+  s.w.add('fast1', { from: fromJohnny, subject: 'Order #900300', text: 'Order #900300 BROKEN' });
+  let out = await s.worker.scheduled({}, s.env, null);
+  const tries = () => { const q = JSON.parse(s.kv.m.get('queue:' + OWNER) || '[]'); return q.length === 1 ? q[0].tries : -1; };
+  check('7116fbf 1 B: a mail that fails fast has its try stored, the queue written twice in one run', !out[0].error && out[0].failed === 1 && tries() === 1, { out: out[0], queue: s.kv.m.get('queue:' + OWNER) });
+  for (let i = 0; i < 4; i++) { s.later(3 * 3600); out = await s.worker.scheduled({}, s.env, null); }
+  const index = s.r2.store.get('incoming/index.json');
+  const entries = index ? JSON.parse(new TextDecoder().decode(index.bytes)).orders : [];
+  check('7116fbf 1 B: after its last try it reaches the index as a record to open, and leaves the queue', !out[0].error && out[0].dropped === 1 && tries() === -1 && entries.length === 1 && entries[0].needs_look === true, { out: out[0], entries });
+}
+// 2: a card number followed by its expiry, or by more digits after a space
+check('7116fbf 2: a Visa number followed by its expiry is taken out', !/4111/.test(scrub('Visa 4111 1111 1111 1111 12/27')), scrub('Visa 4111 1111 1111 1111 12/27'));
+check('7116fbf 2: a Mastercard number followed by its expiry in two parts is taken out', !/5555|4444/.test(scrub('Mastercard 5555 5555 5555 4444 12 27')), scrub('Mastercard 5555 5555 5555 4444 12 27'));
+check('7116fbf 2: an Amex number followed by its expiry is taken out', !/378282246310005/.test(scrub('Card on file 378282246310005 1225')), scrub('Card on file 378282246310005 1225'));
+{
+  // 3: a status mail that moves a backordered line's date changes that date, and adds no line
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('b1', { from: fromJohnny, subject: 'Order confirmation #900001', text: ORDER_TEXT });
+  await s.worker.scheduled({}, s.env, null);
+  s.w.add('b2', { from: 'Johnny\'s <ship@johnnyseeds.com>', subject: 'Backorder update for order #900001', text: readAs({ kind: 'status', vendor: "Johnny's Selected Seeds", order_number: '900001', order_date: null, status: 'backordered', carrier: null,
+    lines: [{ description: 'Moonvale Parsley 1/4 lb', item_code: 'PZ-0417', quantity: 1, category: 'crop', backorder_until: '2027-02-01' }] }) });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), parsley = recs.length === 1 && recs[0].lines.find(l => l.item_code === 'PZ-0417');
+  check('7116fbf 3: a backorder update moves PZ-0417 from 2027-01-15 to 2027-02-01 and adds no line', parsley && parsley.backorder_until === '2027-02-01' && recs[0].lines.length === 8 && recs[0].sources.length === 2, recs.map(r => [r.key, r.lines.length, parsley && parsley.backorder_until]));
+}

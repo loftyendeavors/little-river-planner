@@ -130,7 +130,25 @@ const isCard = (run, offset, text) => {
 const CARD_TAIL = /(\b(?:ending|ends)\s+(?:in|with)\s*|\bx{2,}[ -]?|\*{2,}[ -]?)\d{4}\b/gi;   // a run of * has no word boundary before it (reading of e550234)
 const CVV = /\b(cvv|cvc|security code)\s*:?\s*\d{3,4}\b/gi;
 /** Card numbers and their last four digits taken out of a piece of text. */
-export const scrub = text => String(text == null ? '' : text).replace(CARD, (run, offset, all) => (isCard(run, offset, all) ? '[removed]' : run)).replace(CARD_TAIL, '[removed]').replace(CVV, '[removed]');
+// A run that fails as a whole may be a card with its expiry or another number run on after a space or a dash: its leading and
+// trailing 13–19-digit parts that end or start on a separator are tested by the same rule, and the one that passes is removed
+// (independent reading of 7116fbf, 2)
+const digitCount = t => t.replace(/\D/g, '').length;
+const cardLength = t => digitCount(t) >= 13 && digitCount(t) <= 19;
+const cardRun = (run, offset, all) => {
+  if (isCard(run, offset, all)) return '[removed]';
+  const seps = [...run.matchAll(/[ -]/g)].map(m => m.index);
+  for (const i of [...seps].reverse()) {
+    const head = run.slice(0, i);
+    if (cardLength(head) && isCard(head, offset, all)) return '[removed]' + run.slice(i);
+  }
+  for (const i of seps) {
+    const tail = run.slice(i + 1);
+    if (cardLength(tail) && isCard(tail, offset + i + 1, all)) return run.slice(0, i + 1) + '[removed]';
+  }
+  return run;
+};
+export const scrub = text => String(text == null ? '' : text).replace(CARD, cardRun).replace(CARD_TAIL, '[removed]').replace(CVV, '[removed]');
 
 // ── the record's shape ──
 const SCHEMA = `{
@@ -245,6 +263,7 @@ export function makeWorker(deps = {}) {
   const net = deps.fetch || ((...a) => fetch(...a));
   const now = deps.now || (() => Date.now());
   const log = deps.log || (line => console.log(line));
+  const sleep = deps.sleep || (ms => new Promise(done => setTimeout(done, ms)));
 
   // ── Google sign-in ──
   async function signState(env, text) {
@@ -577,9 +596,23 @@ export function makeWorker(deps = {}) {
     const found = await newIds(env, mailbox, token, profile);
     // the queue keeps what is still to read, so a message that fails, or one past this run's share, is read next time
     const queue = await kvJson(env.ORDERS, 'queue:' + mailbox, []);
+    // KV refuses a second write of one key within a second (a 429): the queue is written only when it changed, and a write
+    // refused so is made once more a second later (independent reading of 7116fbf, 1)
+    let storedQueue = JSON.stringify(queue);
+    const writeQueue = async list => {
+      const text = JSON.stringify(list);
+      if (text === storedQueue) return;
+      try { await env.ORDERS.put('queue:' + mailbox, text); }
+      catch (e) {
+        if (!/\b429\b/.test(String((e && e.message) || e))) throw e;
+        await sleep(1000);
+        await env.ORDERS.put('queue:' + mailbox, text);
+      }
+      storedQueue = text;
+    };
     for (const id of [...new Set(found.ids)]) if (!queue.some(q => q.id === id)) queue.push({ id, tries: 0 });
     // from here on the queue holds every id found, so the place read to can move on
-    await env.ORDERS.put('queue:' + mailbox, JSON.stringify(queue));
+    await writeQueue(queue);
     if (found.more) await env.ORDERS.put('paging:' + mailbox, JSON.stringify(found.more));   // not read to its end: carry on from there next run
     else {
       await env.ORDERS.delete('paging:' + mailbox);
@@ -620,7 +653,7 @@ export function makeWorker(deps = {}) {
         log(`order import: ${mailbox}: a message could not be read (${String(e.message || e).slice(0, 120)})`);
       }
     }
-    await env.ORDERS.put('queue:' + mailbox, JSON.stringify(left));
+    await writeQueue(left);
     return { mailbox, connected: true, scanned: found.scanned, ...tally, waiting: left.length, ...(stopped ? { stopped } : {}), ...(found.more ? { more_to_list: true } : {}) };
   }
   // One run at a time (reading of ba7a20f, 1): a run started by hand while the cron's runs would read a record, the queue or

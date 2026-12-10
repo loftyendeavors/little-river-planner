@@ -31,7 +31,7 @@ FAULTS = [
   ('the index is not written again for a message already on its record', "await writeIndex(env, [was, ...paired], at, stub ? [] : await stubsOf(env, key, msgId, mail));", ""),
   ('a listing past its pages moves the place read to', "if (found.more) await env.ORDERS.put('paging:'", "if (false) await env.ORDERS.put('paging:'"),
   ('the model variable is not used', "model: modelOf(env),", "model: MODEL,"),
-  ('a long order number is scrubbed as a card', "replace(CARD, (run, offset, all) => (isCard(run, offset, all) ? '[removed]' : run))", "replace(CARD, '[removed]')"),
+  ('a long order number is scrubbed as a card', "replace(CARD, cardRun)", "replace(CARD, '[removed]')"),
   ('an order number is scrubbed when read back', "order_number: codeField(raw.order_number, 40),", "order_number: str(raw.order_number, 40),"),
   ('a classifier reply out of its shape is taken for no', "if (!got || typeof got.order_mail !== 'boolean') throw", "if (false) throw"),
   ('a message past its last try leaves no record', "await apply(env, mailbox, q.id, { from: '', subject: '', text: '', rfcId", "await (async () => {})(env, mailbox, q.id, { from: '', subject: '', text: '', rfcId"),
@@ -87,6 +87,10 @@ FAULTS = [
   ('any failure of a conditional first write falls back to a plain write', "if (e instanceof TypeError) return", "if (true) return"),
   ('a retry indexes only its own record, not the ones flagged with it', "for (const k of was.may_match || []) { const o = await getJson(env.PLAN, k); if (o) paired.push(o); }", ""),
   ('a last four after asterisks is sent', "|\\*{2,}[ -]?)\\d{4}\\b/gi;   // a run of *", "|\\b\\*{2,}[ -]?)\\d{4}\\b/gi;   // a run of *"),
+  ('an unchanged queue is written again', "if (text === storedQueue) return;", ""),
+  ('a queue write refused with a 429 is not made again', "await sleep(1000);\n        await env.ORDERS.put('queue:' + mailbox, text);", "throw e;"),
+  ('a card followed by its expiry is sent', "const seps = [...run.matchAll(/[ -]/g)].map(m => m.index);", "const seps = [];"),
+  ('a backorder update does not move its line\'s date', "for (const l of x.lines) for (const mine of rec.lines) if (l.backorder_until && l.item_code && l.item_code === mine.item_code) mine.backorder_until = l.backorder_until;", ""),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)
