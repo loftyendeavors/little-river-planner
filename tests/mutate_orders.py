@@ -58,6 +58,9 @@ FAULTS = [
   ('the front page names the mailboxes', "lines.push(`${on} of", "lines.push(all.join(', ') + ` ${on} of"),
   ('a reading with no vendor name is filed under one shared name', "else if (!canonicalVendor(x.vendor)) x.vendor =", "else if (false) x.vendor ="),
   ('the state never expires', "if (!m || +m[2] < Math.floor(now() / 1000)) return null;", "if (!m) return null;"),
+  ('one order under two spellings of its vendor is not flagged', "(p.startsWith(q) || q.startsWith(p))", "false"),
+  ('a stored object that cannot be read is taken for absent', "catch (_) { const e = new Error('A stored object could not be read (' + String(key).slice(0, 60) + ')'); e.runWide = true; throw e; }", "catch (_) { return null; }"),
+  ('a stub is made beside the record its mail is already on', "if (other && !other.stub && (other.sources || []).some(x => x.rfc === rfc)) return", "if (false) return"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)

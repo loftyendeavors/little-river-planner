@@ -205,7 +205,13 @@ export function readMessage(msg) {
 // ── KV and the bucket ──
 const kvJson = async (kv, key, fallback) => { const v = await kv.get(key); if (v == null) return fallback; try { return JSON.parse(v); } catch (_) { return fallback; } };
 const putJson = (bucket, key, value) => bucket.put(key, JSON.stringify(value, null, 1), { httpMetadata: { contentType: 'application/json' } });
-const getJson = async (bucket, key) => { const o = await bucket.get(key); if (!o) return null; try { return JSON.parse(await o.text()); } catch (_) { return null; } };
+// An object that is there but cannot be read stops the run (runWide), so the next write never takes it for absent and
+// replaces it: an index of 30 orders, or a record's lines, would be lost without a word (reading of c58156a, 2)
+const getJson = async (bucket, key) => {
+  const o = await bucket.get(key);
+  if (!o) return null;
+  try { return JSON.parse(await o.text()); } catch (_) { const e = new Error('A stored object could not be read (' + String(key).slice(0, 60) + ')'); e.runWide = true; throw e; }
+};
 
 /**
  * The Worker, with its outside world handed in so it can be run without a network.
@@ -304,6 +310,15 @@ export function makeWorker(deps = {}) {
     const vendor = canonicalVendor(x.vendor) || 'Unknown vendor';
     const rfc = (mail && mail.rfcId) || null;
     const key = recordKey(vendor, x.order_number, mailId(msgId, mail));
+    // a stub for a mail whose other copy (same Message-ID) is already on a record is not made (reading of c58156a, 3)
+    if (stub && rfc) {
+      const index = await getJson(env.PLAN, 'incoming/index.json');
+      for (const o of (index && index.orders) || []) {
+        if (o.key === key) continue;
+        const other = await getJson(env.PLAN, o.key);
+        if (other && !other.stub && (other.sources || []).some(x => x.rfc === rfc)) return { key: other.key, changed: false, why: 'seen', record: other };
+      }
+    }
     const found = await getJson(env.PLAN, key);
     const was = found && found.stub && !stub ? null : found;
     const rec = was || { v: VERSION, key, vendor, order_number: x.order_number, mailbox, order_date: null, status: null, status_history: [], lines: [], ignored: 0, sources: [], review: 'new', created_at: (found && found.created_at) || iso(at) };
@@ -341,13 +356,20 @@ export function makeWorker(deps = {}) {
     // one order read twice under two keys: a confirmation read with no number, and a numbered status mail that made a
     // waiting record of its own. Neither can be joined to the other for sure, so both are flagged, each naming the other.
     const pair = [];
-    if (!was && !stub && ((x.kind === 'status' && x.order_number) || (x.kind === 'order' && !x.order_number))) {
+    // Also one order under two spellings of one vendor ("Baker Creek Heirloom Seeds" and "… Seed Co."): the same number, and one
+    // vendor's key the start of the other's (reading of c58156a, 1). Two vendors that are not known stay apart (ninth reading).
+    const known = v => v && v !== 'Unknown vendor', spelt = (a, b) => { const p = vendorKey(a), q = vendorKey(b); return p !== q && p.length >= 6 && q.length >= 6 && (p.startsWith(q) || q.startsWith(p)); };
+    const twoWays = !was && !stub && x.order_number && known(vendor);
+    if (twoWays || (!was && !stub && ((x.kind === 'status' && x.order_number) || (x.kind === 'order' && !x.order_number)))) {
       const index = await getJson(env.PLAN, 'incoming/index.json');
       for (const o of (index && index.orders) || []) {
-        if (o.key === key || vendorKey(o.vendor) !== vendorKey(vendor)) continue;
+        if (o.key === key) continue;
+        const sameVendor = vendorKey(o.vendor) === vendorKey(vendor), otherSpelling = twoWays && known(o.vendor) && o.order_number === x.order_number && spelt(o.vendor, vendor);
+        if (!sameVendor && !otherSpelling) continue;
         const other = await getJson(env.PLAN, o.key);
         if (!other || other.stub) continue;
-        const twin = x.kind === 'status' ? !other.order_number && other.lines.length && (other.status === 'placed' || other.status === 'backordered') : other.order_number && other.awaiting_confirmation;
+        const twin = otherSpelling || (x.kind === 'status' ? !other.order_number && other.lines.length && (other.status === 'placed' || other.status === 'backordered') : other.order_number && other.awaiting_confirmation);
+        if (twin && sameVendor && !(x.kind === 'status' || !x.order_number)) continue;
         if (twin) pair.push(other);
       }
       for (const other of pair) {

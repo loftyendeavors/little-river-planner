@@ -565,3 +565,58 @@ const twinRun = async first => {
   const recs = await records(s);
   check('ninth reading 1: two vendors read with no name and one order number are two records, each with its lines', recs.length === 2 && recs.every(r => r.lines.length === 1 && !r.needs_look), recs.map(r => [r.key, r.lines.length]));
 }
+// ── the API reviewer's reading of c58156a ──
+const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: number, order_date: '2026-11-30', status: null, carrier: null, lines: Array.from({ length: 8 }, (_, i) => ({ description: 'Seed ' + i, item_code: 'S' + i, category: 'crop', quantity: 1 })) });
+{
+  // c58156a 1: one order under two spellings of one vendor, one number: two records, flagged, each naming the other
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('k1', { from: 'Sales <sales@bakercreek.example>', subject: 'Order #5150', text: 'order ' + named('Baker Creek Heirloom Seeds', '5150') });
+  s.w.add('k2', { from: 'Helper <helper@farm.example>', subject: 'Fwd: Order #5150', text: 'order ' + named('Baker Creek Heirloom Seed Co.', '5150') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), [a, b] = recs;
+  check('c58156a 1: one order read under two spellings of its vendor, one number: two records, flagged, each naming the other',
+    recs.length === 2 && /same order/.test(a.needs_look || '') && /same order/.test(b.needs_look || '') && (a.may_match || []).includes(b.key) && (b.may_match || []).includes(a.key), recs.map(r => [r.key, r.needs_look]));
+}
+{
+  // c58156a 1, the other way: two vendors whose names are not one another's, one number: two records, neither flagged
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('k3', { from: 'Sales <sales@bakercreek.example>', subject: 'Order #5150', text: 'order ' + named('Baker Creek Heirloom Seeds', '5150') });
+  s.w.add('k4', { from: 'Orders <orders@fedco.example>', subject: 'Order #5150', text: 'order ' + named('Fedco Seeds', '5150') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  check('c58156a 1: two vendors whose names are not one another\'s, one number: two records, neither flagged', recs.length === 2 && recs.every(r => !r.needs_look), recs.map(r => [r.key, r.needs_look]));
+}
+{
+  // c58156a 2: an index that is there but cannot be read stops the run; it is not replaced, and no record is written beside it
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  await s.env.PLAN.put('incoming/index.json', '{"orders": [ broken');
+  s.w.add('k5', { from: 'Sales <sales@bakercreek.example>', subject: 'Order #5151', text: 'order ' + named('Baker Creek Heirloom Seeds', '5151') });
+  const out = await s.worker.scheduled({}, s.env, null);
+  const kept = new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes), recs = await records(s), q = JSON.parse(s.kv.m.get('queue:' + OWNER) || '[]');
+  check('c58156a 2: an index that cannot be read stops the run: kept as it was, no record written, the mail left to try again',
+    kept === '{"orders": [ broken' && !recs.length && q.some(x => x.id === 'k5') && !s.kv.m.get('seen:' + OWNER + ':k5') && /could not be read/.test(JSON.stringify(out)), { kept, recs: recs.length, q, out });
+}
+{
+  // c58156a 3: one mail twice (one Message-ID): one copy read, the other failing every try leaves no stub beside the record
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('k6', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation', text: 'order ' + eight('900300'), rfc: 'same-mail@bulbs.example' });
+  await s.worker.scheduled({}, s.env, null);
+  s.w.add('k7', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order confirmation', text: 'PROSECLASS order', rfc: 'same-mail@bulbs.example' });
+  for (let i = 0; i < 5; i++) await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('c58156a 3: one mail\'s other copy failing every try leaves no stub beside the order it is already on', recs.length === 1 && !recs[0].stub && recs[0].lines.length === 8 && entries.length === 1, { recs: recs.map(r => [r.key, r.stub, r.lines.length]), entries: entries.map(e => e.key) });
+}
+{
+  // c58156a 2, by the other path: an order whose vendor is not named reads no index before its record; it still writes none
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  await s.env.PLAN.put('incoming/index.json', '{"orders": [ broken');
+  s.w.add('k8', { from: 'Shop <shop@small-nursery.example>', subject: 'Order #6001', text: 'order ' + readAs({ kind: 'order', vendor: null, order_number: '6001', order_date: null, status: null, carrier: null, lines: [{ description: 'Rose', category: 'crop', quantity: 1 }] }) });
+  await s.worker.scheduled({}, s.env, null);
+  const kept = new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes), recs = await records(s);
+  check('c58156a 2: with the index unreadable, an order whose vendor is not named writes no record either', kept === '{"orders": [ broken' && !recs.length, { kept, recs: recs.map(r => r.key) });
+}
