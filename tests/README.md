@@ -131,6 +131,12 @@ kept with every run: **counts**, the file `tests/counts.json` as that run would 
 every main screen that looks different from the build before (before, now, and the two side by side). The driver of the
 browser and the drawing library are installed at versions said outright in the workflow; the browser is the runner's own.
 
+`.github/workflows/pages.yml` puts the site up each time a "Checks" run of a push to `main` ends: the newest commit of main
+whose run passed, unless a newer commit's run is still going (its end decides), and never one older than what is live. A commit
+whose run failed or was cancelled is passed over, so a build that passed is still put up when the one after it fails. The site
+carries `deployed-commit.txt`, the commit it was put up from, which is how the next run knows what is live. It works only once Settings, Pages, Source is "GitHub Actions"; while
+Pages deploys from the branch it says so and does nothing, and the branch is served the moment it changes, as before (#266).
+
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:
 it is started by hand from the Actions page ("Faults", "Run workflow", and the branch to run it on). It is for the build that
 changes a check or the part of the planner a check covers.
@@ -367,7 +373,8 @@ work gets one focused check of that failure. `faults.yml` is started by hand and
 6. **Take `main` in** before the merge if it has moved: `node tools/take_main.cjs . <fonts> --commit` ("Two builds side by
    side"; on GitHub the job does it by itself), and let the checks run again on the two together.
 7. **Merge** as one commit (squash) or as a merge commit, never by rebase: on `main` the build before is the commit before.
-   Then confirm that the Pages run for the merge succeeded. A push to `main` is a release: the site is served from it.
+   Then confirm that the site was put up for the merge ("Pages", after "Checks" on main). A push to `main` is a release: the site
+   is served from it once its checks pass.
 
 ## Writing a check
 
