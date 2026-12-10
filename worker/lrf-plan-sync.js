@@ -6,6 +6,13 @@
  *   an R2 bucket bound to this Worker under the variable name   PLAN
  *   a secret holding the passphrase, under the name             SYNC_KEY
  *
+ * Optional: a secret named SYNC_FARMS holding a JSON object {"<slug>":"<passphrase>",...} gives each
+ * named farm its own isolated slot at /f/<slug>/* (keys stored under farms/<slug>/ in the same bucket,
+ * with its own passphrase, login guard, and farm-scoped tokens). The root farm at / is untouched.
+ * A well-formed name that is not set up answers exactly as a set-up farm answers a wrong passphrase or a missing
+ * token, so nobody can learn from the answers which names exist. Its wrong passphrases are counted in one of a few
+ * shared records (nofarm/<n>/guard), so a guess at an unknown name locks the same way and the bucket never grows.
+ *
  * What it answers (everything but the first two needs a token from /login):
  *
  *   GET    /                 says whether it is set up
@@ -50,6 +57,8 @@ const GUARD = { key: 'guard', tries: 5, window: 15 * 60, lock: 15 * 60, longest:
 const TOKEN = { life: 180 * 24 * 3600, renew: 7 * 24 * 3600 };
 const FILES = { map: true, thumbs: true };
 const VERSION = 3;
+const FARM_SLUG = /^[a-z0-9][a-z0-9-]{1,31}$/;
+const UNSET = { records: 16, prefix: 'nofarm/' };
 
 const isLocal = origin => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 const allowedOrigin = origin => PLANNERS.includes(origin) || isLocal(origin);
@@ -74,16 +83,73 @@ async function same(a, b) {
   for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
   return diff === 0;
 }
-async function sign(env, text) {
-  const key = await crypto.subtle.importKey('raw', await sha('lrf-plan-sync token v1\n' + env.SYNC_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+function parseFarms(env) {
+  const raw = env && typeof env.SYNC_FARMS === 'string' ? env.SYNC_FARMS.trim() : '';
+  if (!raw) return { map: Object.create(null), count: 0, invalid: false };
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch (_) { return { map: Object.create(null), count: 0, invalid: true }; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { map: Object.create(null), count: 0, invalid: true };
+  const map = Object.create(null);
+  let count = 0, invalid = false;
+  for (const [slug, pass] of Object.entries(parsed)) {
+    if (FARM_SLUG.test(slug) && typeof pass === 'string' && pass.length > 0) { map[slug] = pass; count += 1; }
+    else invalid = true;
+  }
+  return { map, count, invalid };
+}
+function resolveScope(pathname, env, farms) {
+  if (pathname === '/f' || pathname.startsWith('/f/')) {
+    const fm = /^\/f\/([a-z0-9][a-z0-9-]{1,31})(\/.*)?$/.exec(pathname);
+    if (!fm) return { error: 404, message: 'Nothing is served at that address.' };
+    const slug = fm[1], path = (fm[2] || '/').replace(/\/+$/, '') || '/';
+    // a name that is not set up is answered like one that is, with a wrong passphrase: which names exist is not told
+    if (!Object.hasOwn(farms.map, slug)) return { slug, unset: true, prefix: null, key: '', path };
+    return { slug, prefix: `farms/${slug}/`, key: farms.map[slug], path };
+  }
+  return { slug: null, prefix: '', key: env && typeof env.SYNC_KEY === 'string' ? env.SYNC_KEY : '', path: pathname.replace(/\/+$/, '') || '/' };
+}
+/** Where an unknown name's wrong passphrases are counted: one of UNSET.records shared records, picked by a hash of the name. */
+async function unsetPrefix(env, slug) {
+  const secret = env && typeof env.SYNC_KEY === 'string' ? env.SYNC_KEY : '';
+  const hash = await sha('lrf-plan-sync unset farm\n' + secret + '\n' + slug);
+  return `${UNSET.prefix}${hash[0] % UNSET.records}/`;
+}
+function scopeBucket(bucket, prefix) {
+  if (!prefix) return bucket;
+  const p = key => prefix + key;
+  const strip = o => (o && typeof o.key === 'string' && o.key.startsWith(prefix)
+    ? { key: o.key.slice(prefix.length), size: o.size, etag: o.etag, uploaded: o.uploaded, customMetadata: o.customMetadata, httpMetadata: o.httpMetadata }
+    : o);
+  return {
+    get: key => bucket.get(p(key)),
+    head: key => bucket.head(p(key)),
+    put: (key, value, opts) => bucket.put(p(key), value, opts),
+    delete: ks => bucket.delete(Array.isArray(ks) ? ks.map(p) : p(ks)),
+    async list(opts) {
+      const got = await bucket.list({ ...(opts || {}), prefix: p((opts && opts.prefix) || '') });
+      return { ...got, objects: (got.objects || []).map(strip), truncated: got.truncated, cursor: got.cursor };
+    }
+  };
+}
+async function sign(secret, text) {
+  const key = await crypto.subtle.importKey('raw', await sha('lrf-plan-sync token v1\n' + secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64url(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
 }
-const newToken = async (env, now) => { const exp = now + TOKEN.life; return { token: `v1.${exp}.${await sign(env, `v1.${exp}`)}`, exp }; };
+const newToken = async (scope, now) => {
+  const exp = now + TOKEN.life, head = scope.slug ? `v2.${scope.slug}.${exp}` : `v1.${exp}`;
+  return { token: `${head}.${await sign(scope.key, head)}`, exp };
+};
 /** @returns seconds left on a good token, or 0. A token is made from the passphrase: change the passphrase and every token stops working. */
-async function tokenLeft(env, header, now) {
-  const m = /^Bearer (v1)\.(\d{9,12})\.([A-Za-z0-9_-]{20,90})$/.exec(String(header || ''));
+async function tokenLeft(scope, header, now) {
+  const raw = String(header || '');
+  const m = scope.slug
+    ? /^Bearer (v2\.[a-z0-9][a-z0-9-]{1,31})\.(\d{9,12})\.([A-Za-z0-9_-]{20,90})$/.exec(raw)
+    : /^Bearer (v1)\.(\d{9,12})\.([A-Za-z0-9_-]{20,90})$/.exec(raw);
   if (!m || +m[2] <= now) return 0;
-  return (await same(m[3], await sign(env, `v1.${m[2]}`))) ? +m[2] - now : 0;
+  if (scope.slug && m[1] !== `v2.${scope.slug}`) return 0;
+  const good = await same(m[3], await sign(scope.key, `${m[1]}.${m[2]}`));
+  // a name that is not set up has no passphrase to sign with, so no token opens it
+  return good && !scope.unset ? +m[2] - now : 0;
 }
 
 // ── the count of wrong passphrases ──
@@ -185,13 +251,13 @@ async function pruneMerges(bucket, now) {
   const old = all.filter(key => !keep.has(key));
   for (let i = 0; i < old.length; i += 40) await bucket.delete(old.slice(i, i + 40));
 }
-async function putPlan(request, env, origin, now) {
+async function putPlan(request, bucket, origin, now) {
   const base = request.headers.get('x-lrf-base') || '', replace = request.headers.get('x-lrf-replace') === '1', meta = readMeta(request);
   if (!base) return json(400, { error: 'Say which plan this one replaces (x-lrf-base).' }, origin);
   if (!meta || !dayOf(meta.savedAt)) return json(400, { error: 'The note sent with the plan could not be read.' }, origin);
   const bytes = await body(request, LIMITS.plan);
   if (!bytes) return json(413, { error: 'The plan is empty or larger than this service stores.' }, origin);
-  const bucket = env.PLAN, there = await bucket.head('plan');
+  const there = await bucket.head('plan');
   // an older planner does not write over a newer one's plan, whatever it names and even "on purpose": it is told to reload
   if (there && (metaOf(there).m || 0) > (meta.m || 0)) return json(409, { error: 'This device is running an older planner. Reload the page.', plan: stamp(there) }, origin);
   if ((base === 'none') !== !there || (there && there.etag !== base)) return json(412, { error: 'changed', plan: stamp(there) }, origin);
@@ -495,16 +561,17 @@ async function irrigation(request, env, origin, path, url, now) {
   return json(404, { error: 'Nothing is served at that address.' }, origin);
 }
 
-async function route(request, env, origin, url, now) {
-  const bucket = env.PLAN, path = url.pathname.replace(/\/+$/, '') || '/', method = request.method;
+async function route(request, env, bucket, origin, url, path, now) {
+  const method = request.method;
+  // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
+  if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now);
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
-  if (path.startsWith('/hw/')) return irrigation(request, env, origin, path, url, now);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
     return json(200, { v: VERSION, plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
-  if (path === '/plan' && method === 'PUT') return putPlan(request, env, origin, now);
+  if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now);
   let m = /^\/file\/([a-z]+)$/.exec(path);
   if (m && FILES[m[1]]) {
     if (method === 'GET') { const obj = await bucket.get('file/' + m[1]); return obj ? send(obj, origin, { 'x-lrf-type': (obj.customMetadata && obj.customMetadata.type) || '' }) : json(404, { error: 'Not stored here.' }, origin); }
@@ -541,29 +608,36 @@ export default {
   async fetch(request, env) {
     const origin = request.headers.get('origin') || '', url = new URL(request.url), now = Math.floor(Date.now() / 1000);
     const ready = !!(env && env.PLAN && typeof env.PLAN.get === 'function'), keyed = !!(env && typeof env.SYNC_KEY === 'string' && env.SYNC_KEY.length);
+    const farms = parseFarms(env);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       if (!allowedOrigin(origin)) return json(403, { error: 'This service answers the planner only.' }, origin);
-      if (!ready || !keyed) return json(503, { error: !ready ? 'No bucket is bound to this Worker under the name PLAN.' : 'No passphrase is set on this Worker (the secret SYNC_KEY).' }, origin);
-      if (url.pathname === '/login') {
+      if (!ready) return json(503, { error: 'No bucket is bound to this Worker under the name PLAN.' }, origin);
+      const scope = resolveScope(url.pathname, env, farms);
+      if (scope.error) return json(scope.error, { error: scope.message }, origin);
+      if (!scope.key && !scope.unset) return json(503, { error: 'No passphrase is set on this Worker (the secret SYNC_KEY).' }, origin);
+      const prefix = scope.unset ? await unsetPrefix(env, scope.slug) : scope.prefix;
+      const bucket = scopeBucket(env.PLAN, prefix);
+      if (scope.path === '/login') {
         if (request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
         let given = null;
         try { const sent = await request.json(); given = sent && typeof sent.key === 'string' ? sent.key : null; } catch (_) { given = null; }
         if (given == null || given.length > 400) return json(400, { error: 'Send the passphrase.' }, origin);
-        const turn = await claim(env.PLAN, now);
+        const turn = await claim(bucket, now);
         if (!turn.go) return json(429, { error: 'locked', until: new Date(turn.until * 1000).toISOString(), wait: Math.max(1, turn.until - now) }, origin, { 'retry-after': String(Math.max(1, turn.until - now)) });
-        if (!(await same(given, env.SYNC_KEY))) return json(401, { error: 'wrong', left: turn.left }, origin);
-        await env.PLAN.put(GUARD.key, JSON.stringify(freshGuard()), { httpMetadata: { contentType: 'application/json' } });
-        return json(200, await newToken(env, now), origin);
+        const right = await same(given, scope.key);
+        if (scope.unset || !right) return json(401, { error: 'wrong', left: turn.left }, origin);
+        await bucket.put(GUARD.key, JSON.stringify(freshGuard()), { httpMetadata: { contentType: 'application/json' } });
+        return json(200, await newToken(scope, now), origin);
       }
       // the seed library's reader sends its token the way it sends a key to a fetch service of its own
-      const viaKey = url.pathname === '/fetch' && !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;
-      const left = await tokenLeft(env, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);
+      const viaKey = scope.path === '/fetch' && !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;
+      const left = await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);
       if (!left) return json(401, { error: 'signin' }, origin);
-      const response = await route(request, env, origin, url, now);
+      const response = await route(request, env, bucket, origin, url, scope.path, now);
       // a device in regular use never has to type the passphrase again: its token is renewed as it goes
-      if (response.ok && left < TOKEN.life - TOKEN.renew) response.headers.set('x-lrf-token', (await newToken(env, now)).token);
+      if (response.ok && left < TOKEN.life - TOKEN.renew) response.headers.set('x-lrf-token', (await newToken(scope, now)).token);
       return response;
     } catch (error) {
       return json(500, { error: 'The sync service failed: ' + String((error && error.message) || error).slice(0, 200) }, origin);

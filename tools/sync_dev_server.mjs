@@ -8,7 +8,7 @@ import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
 
 const port = +(process.argv[2] || 8791), key = process.argv[3] || 'dev passphrase';
-const { bucket, store } = fakeBucket(), env = { PLAN: bucket, SYNC_KEY: key };
+const { bucket, store } = fakeBucket(), env = { PLAN: bucket, SYNC_KEY: key, ...(process.env.SYNC_FARMS ? { SYNC_FARMS: process.env.SYNC_FARMS } : {}) };
 let skew = 0;
 const realNow = Date.now.bind(Date);
 Date.now = () => realNow() + skew * 1000;
@@ -18,7 +18,14 @@ http.createServer(async (req, res) => {
   for await (const chunk of req) chunks.push(chunk);
   const bodyBytes = Buffer.concat(chunks);
   if (process.env.LRF_SYNC_DEV === '1' && req.url === '/__dev') {
-    try { const ask = JSON.parse(bodyBytes.toString() || '{}'); skew += +ask.add || 0; if (typeof ask.key === 'string') env.SYNC_KEY = ask.key; if (ask.wipe) store.clear(); } catch (_) { /* nothing asked */ }
+    try {
+      const ask = JSON.parse(bodyBytes.toString() || '{}');
+      skew += +ask.add || 0;
+      if (typeof ask.key === 'string') env.SYNC_KEY = ask.key;
+      if (typeof ask.farms === 'string') env.SYNC_FARMS = ask.farms;
+      else if (ask.farms && typeof ask.farms === 'object') env.SYNC_FARMS = JSON.stringify(ask.farms);
+      if (ask.wipe) store.clear();
+    } catch (_) { /* nothing asked */ }
     res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ skew, keys: [...store.keys()].sort() })); return;
   }
   const headers = new Headers();

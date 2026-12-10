@@ -255,6 +255,8 @@ The passphrase is typed once per device and is not kept: the browser keeps a sig
 
 Sync works from the planner's web address, in any current browser. The single offline file keeps its plan in that browser only.
 
+**Optional friend slots on the same Worker:** to give another grower a private sync space without setting up a second Cloudflare account, add a secret named `SYNC_FARMS` holding a JSON object mapping short names (lowercase letters, digits and `-`, 2–32 characters) to passphrases, such as `{"friend-farm":"a-separate-passphrase"}`. Give them the address `https://<your-worker>/f/friend-farm` and their passphrase. Their plan, photos, snapshots, daily backups, login lockouts and sign-in tokens stay completely isolated under `farms/friend-farm/` in the bucket, leaving the root farm untouched.
+
 ## Snapshots
 
 **Backup**, **Snapshots…** lists the whole plan as it stood at earlier moments, and goes back to any of them.

@@ -63,6 +63,20 @@ let s = await status(w, t); check('with no Hydrawise key set, the service says s
 r = await ask(w, 'hw/command', { method: 'POST', token: t, body: { action: 'run', controller: 11, zone: 101, seconds: 600 } }); check('and takes no command', r.status === 503 && w.hw.asked.length === 0);
 r = await ask(w, '', { origin: '' }); let text = await r.text(); check('its front page says the key is not set', /HYDRAWISE_KEY: no/.test(text));
 
+// ── a friend's farm (/f/<slug>, #279) never reaches the owner's controllers ──
+{
+  const fw = make(), FRIEND = 'meadow green radish four';
+  fw.env.SYNC_FARMS = JSON.stringify({ meadow: FRIEND });
+  const ft = (await (await ask(fw, 'f/meadow/login', { method: 'POST', body: { key: FRIEND } })).json()).token;
+  const friendStatus = await ask(fw, 'f/meadow/hw/status', { token: ft });
+  const friendCommand = await ask(fw, 'f/meadow/hw/command', { method: 'POST', token: ft, body: { action: 'stopall', controller: 11 } });
+  const friendRuns = await ask(fw, 'f/meadow/hw/runs', { token: ft });
+  check('a friend signed in to their own farm gets nothing at its /hw/ addresses, and Hydrawise is asked nothing',
+    friendStatus.status === 404 && friendCommand.status === 404 && friendRuns.status === 404 && fw.hw.asked.length === 0, [friendStatus.status, friendCommand.status, friendRuns.status, fw.hw.asked.length]);
+  const ownerStatus = await status(fw, await login(fw));
+  check('the owner\'s own /hw/status still answers beside friends\' farms', ownerStatus.configured === true && ownerStatus.controllers.length === 2, ownerStatus);
+}
+
 // ── reading ──
 w = make(); t = await login(w);
 r = await ask(w, '', { origin: '' }); text = await r.text(); check('its front page says the key is set and never shows it', /HYDRAWISE_KEY: yes/.test(text) && !text.includes(HWKEY));
