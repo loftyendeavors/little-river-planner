@@ -6,6 +6,7 @@ The rules under test:
   - above a phone's width, ‹ folds the library to a strip of 36 px and the map takes the room;
   - the strip opens it again and puts the cursor in the search box; the choice is kept across a reload;
   - while a crop is carried the library shows, folded or not, so its Done is there to press;
+  - folded, and the layout edited: the library is whole, the layout's panel shows, and ‹ is not offered;
   - on a phone's width a library kept folded is shown exactly as one never folded.
 """
 import functools, http.server, json, os, socketserver, sys, threading
@@ -59,11 +60,16 @@ with sync_playwright() as pw:
         page.reload(); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000); js("LRFApp.setView('map')"); page.wait_for_timeout(300)
         check('1000 wide: folded, it stays folded across a reload', js(WIDE) == 36)
         crop = js("(() => { const c = LRFApp.state.engine.crops ? LRFApp.state.engine.crops()[0] : null; return c ? c.id : null; })()")
-        if crop:
-            js("LRFApp.arm({ cropId: '%s' })" % crop); page.wait_for_timeout(250)
-            check('1000 wide: while a crop is carried the library shows, so its Done is there to press', js(WIDE) > 36 and js(SEEN + "('#libDone')"), {'wide': js(WIDE)})
-            js("LRFApp.arm(null)"); page.wait_for_timeout(250)
-            check('1000 wide: put down, the library folds again as it was', js(WIDE) == 36, js(WIDE))
+        check('the made-up farm has a crop to carry', bool(crop), crop)
+        js("LRFApp.arm({ cropId: '%s' })" % crop); page.wait_for_timeout(250)
+        check('1000 wide: while a crop is carried (body.armed) the library shows, so its Done is there to press',
+              js("document.body.classList.contains('armed')") and js(WIDE) > 36 and js(SEEN + "('#libDone')"), {'wide': js(WIDE), 'armed': js("document.body.classList.contains('armed')")})
+        js("LRFApp.arm(null)"); page.wait_for_timeout(250)
+        check('1000 wide: put down, the library folds again as it was', js(WIDE) == 36, js(WIDE))
+        # folded, then the layout edited: the library is whole and the layout's own panel is there to work in
+        js("LRFMapEdit.open({})"); page.wait_for_timeout(300)
+        check('1000 wide: folded, and the layout edited: the library is whole and the layout panel shows', js(WIDE) > 36 and js(SEEN + "('#layoutSide')") and not js(SEEN + "('[data-hook=\"lib-shut\"]')"), {'wide': js(WIDE)})
+        js("LRFMapEdit.close()"); page.wait_for_timeout(200)
         page.click('[data-hook="lib-open"]'); page.wait_for_timeout(300)
         check('1000 wide: the strip opens it again, with the cursor in the search box', js(WIDE) == w0 and js("document.activeElement && document.activeElement.id") == 'libSearch', {'wide': js(WIDE), 'focus': js("document.activeElement && document.activeElement.id")})
         ctx.close()

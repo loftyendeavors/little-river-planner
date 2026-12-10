@@ -163,7 +163,14 @@
       try { root.localStorage.setItem(SHUT_KEY, on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
     };
     try { if (root.localStorage.getItem(SHUT_KEY) === '1') shut(true); } catch (_) { /* open, the default */ }
-    $('libShut').addEventListener('click', () => { if (App.state.armed) App.arm(null); shut(true); $('libOpen').focus(); });   // a crop in hand is put down: its Done goes with the library
+    // where the fold is off (the layout edited, a phone) a press would only keep a choice for later: it does nothing (review of #257)
+    const foldOff = () => !!document.body.dataset.layout || document.body.classList.contains('phone');
+    $('libShut').addEventListener('click', () => {
+      if (foldOff()) return;
+      if (App.state.armed) App.arm(null);   // a crop in hand is put down: its Done goes with the library
+      shut(true);
+      const strip = $('libOpen'); if (strip.getClientRects().length) strip.focus();
+    });
     $('libOpen').addEventListener('click', () => { shut(false); $('libSearch').focus(); });
     for (const button of document.querySelectorAll('[data-lib-scope]')) {
       button.addEventListener('click', () => setScope(button.dataset.libScope));
