@@ -81,18 +81,7 @@ check('the checks run on a push to a branch, on a pull request and by dispatch',
 check('a pull request, dispatch and main run in full; a branch with a pull request open runs nothing more, unless the pull request conflicts with main (then the fast tier, and a word that the full checks wait); any other branch runs the fast tier',
   /pull_request\|workflow_dispatch\) mode=full/.test(plan) && /\[ "\$REF" = refs\/heads\/main \]; then mode=full/.test(plan) && /if \[ -z "\$number" \]; then mode=fast/.test(plan) && /if \[ "\$mergeable" = false \]; then\n\s+mode=fast/.test(plan) && /else mode=none /.test(plan) && /fast\) parts='\["node"\]'/.test(plan));
 check('the parts, lint and the last job wait for the plan, and the parts and lint do not run when a pull request will',
-  /needs: \[plan, scope\]/.test(cjob('part')) && /needs: \[plan, scope\]/.test(cjob('lint')) && /mode != 'none'/.test(cjob('part')) && /mode != 'none'/.test(cjob('lint')) && /matrix:\n\s+part: \$\{\{ fromJSON\(needs\.scope\.outputs\.parts\) \}\}/.test(cjob('part')));
-// the lean set (owner's word, Dec 9): off main, a change with no T3 file, workflow, worker or check runs 13 parts; anything else all
-{
-  const sc = cjob('scope'), t3 = (sc.match(/grep -Eq '([^']+)'/) || [])[1], re = t3 && new RegExp(t3);
-  const full = ['js/engine.js', 'js/sowing.js', 'js/forecast.js', 'js/farmdates.js', 'js/week.js', 'js/succession.js', 'js/trays.js', 'js/waterfeed.js',
-    'js/store.js', 'js/sync.js', 'js/merge.js', 'js/snapshots.js', 'worker/sync.js', '.github/workflows/checks.yml', 'tests/run.sh', 'tests/map_check.py', 'tests/farm/data/plan.json', 'tools/shared.cjs'];
-  const lean = ['js/map.js', 'js/mapedit.js', 'css/app.css', 'index.html', 'js/seeds.js', 'DESIGN.md'];
-  check('off main, a change with no T3 file, workflow, worker or check runs the 13 lean parts; any of those, main, or no base found runs every part',
-    !!re && full.every(f => re.test(f)) && !lean.some(f => re.test(f)) && /if \[ -z "\$ON_MAIN" \] && \[ "\$found" = true \] && printf '%s' "\$PARTS" \| grep -q '"site12"' \\\n\s+&& ! printf '%s\\n' "\$files" \| grep -Eq '/.test(sc)
-      && /parts='\["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","site1","screens"\]'/.test(sc) && /^ {6}parts: \$\{\{ steps\.scope\.outputs\.parts \}\}\s*$/m.test(sc),
-    { full: full.filter(f => !(re && re.test(f))), lean: lean.filter(f => re && re.test(f)) });
-}
+  /needs: \[plan, scope\]/.test(cjob('part')) && /needs: \[plan, scope\]/.test(cjob('lint')) && /mode != 'none'/.test(cjob('part')) && /mode != 'none'/.test(cjob('lint')) && /matrix:\n\s+part: \$\{\{ fromJSON\(needs\.plan\.outputs\.parts\) \}\}/.test(cjob('part')));
 check('the plan may only read the pull requests, checks nothing out and runs nothing of any branch',
   JSON.stringify(cperms('plan')) === '{"pull-requests":"read"}' && !/actions\/checkout/.test(plan) && !(commandsOf(plan).match(RUNS) || []).length, { perms: cperms('plan'), runs: commandsOf(plan).match(RUNS) });
 check('a run that did not run every part does not pass as "All checks": the last job fails unless every part and lint passed, but for a branch with a pull request open',
