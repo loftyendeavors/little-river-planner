@@ -120,8 +120,11 @@
     'beds[].note': 'text',
     'beds[].orient': 'text',
     'beds[].potLayout': 'object whole',
+    'beds[].potLayout.across': 'number',
+    'beds[].potLayout.aisleFt': 'number',
     'beds[].potLayout.columns': 'number',
     'beds[].potLayout.gapFt': 'number',
+    'beds[].potLayout.netIn': 'number',
     'beds[].px': 'null|object whole',
     'beds[].px.rot': 'number',
     'beds[].px.x': 'number',
@@ -228,6 +231,9 @@
     'gardens[].gapMode': 'text',
     'gardens[].ground': 'object whole',          // a garden's own ground (#180): its middle and turn in map pixels as a bed's px, its width and length in real feet; read together
     'gardens[].ground.l': 'number',
+    'gardens[].ground.outline': 'list',          // a ground traced dot by dot (#213): each dot [u, v] in real feet about its middle, in its lines
+    'gardens[].ground.outline[]': 'list',
+    'gardens[].ground.outline[][]': 'number',
     'gardens[].ground.rot': 'number',
     'gardens[].ground.w': 'number',
     'gardens[].ground.x': 'number',

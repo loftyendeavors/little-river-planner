@@ -286,9 +286,9 @@ with sync_playwright() as pw:
     check('and the plan is back as it was', page.evaluate('LRFApp.state.plan.plantings.length') == n0 and page.evaluate('LRFApp.waiting().length') == 0)
     page.evaluate("LRFApp.select(null)"); page.wait_for_timeout(100)
 
-    # narrower and dark
-    for (w, hgt, scheme, name) in [(1280, 720, 'light', '1280'), (1480, 900, 'dark', 'dark')]:
-        page.set_viewport_size({'width': w, 'height': hgt}); page.emulate_media(color_scheme=scheme)
+    # narrower, and wider again
+    for (w, hgt, name) in [(1280, 720, '1280'), (1480, 900, '1480')]:
+        page.set_viewport_size({'width': w, 'height': hgt})
         page.click('[data-view-btn="harvest"]'); page.wait_for_timeout(200)
         page.screenshot(path=os.path.join(shots, 'harvest-%s.png' % name))
         page.click('[data-view-btn="timeline"]'); page.wait_for_timeout(250)

@@ -23,7 +23,8 @@
   function urlKey(value) {
     try { const u = new URL(value); if (u.protocol !== 'https:') return ''; u.hash = ''; for (const k of [...u.searchParams.keys()]) if (/^(utm_|fbclid$|gclid$|srsltid$|mc_)/i.test(k)) u.searchParams.delete(k); return u.href; } catch (_) { return ''; }
   }
-  const hostOf = value => { try { return new URL(value).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
+  /** The site of a web page's address ('' for anything that is not http or https: the seed tables link a variety's page only where this names one, #220). */
+  const hostOf = value => { try { const u = new URL(value); return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, '') : ''; } catch (_) { return ''; } };
 
   /** Which crop a product page is most likely for, or ''. The grower confirms it. */
   function inferCrop(data, crops) {

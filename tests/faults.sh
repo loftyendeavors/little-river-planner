@@ -1,7 +1,7 @@
 #!/bin/sh
 # The deliberate faults: each puts one fault into a copy of the app and requires that the check then fails where it passed before
-# (eleven sets name the line that has to fail: changed, cleanup, join, look, map, merge, scale, screens, shape, shared, windows). They prove that the checks can fail. One way in for all of them:
-#   sh tests/faults.sh <set> [mode] [words…]      FROM=0 TO=12 in front runs a part; WIDTH= and DARK= reach the page checks
+# (ten sets name the line that has to fail: cleanup, guard, join, look, map, merge, scale, screens, shape, windows). They prove that the checks can fail. One way in for all of them:
+#   sh tests/faults.sh <set> [mode] [words…]      FROM=0 TO=12 in front runs a part; WIDTH= reaches the page checks
 #   sh tests/faults.sh list                        every set, its modes and the number of faults in each
 # With no mode a set runs its first one, which is its fast one where it has one (node, worker: seconds a fault; the page modes
 # take about a minute a fault). Words pick out the faults whose names hold them.
@@ -35,7 +35,6 @@ ask
 cleanup
 look
 map
-changed
 screens
 numbers
 card
@@ -80,8 +79,9 @@ weekly-overplanting
 merge
 join
 shape
+guard
 backup-save
-shared
+orders
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -98,6 +98,7 @@ script() {
     plain) SCRIPT=$T/mutate_plain.py; ARGS="$APP $F $T $REPO" ;;
     r1) SCRIPT=$T/mutate_r1.py; ARGS="$APP $F $T" ;;
     sup) SCRIPT=$T/mutate_sup.py; ARGS="$APP $F $T" ;;
+    orders) SCRIPT=$T/mutate_orders.py; ARGS="$REPO $F" ;;   # the order import Worker (worker)
     sync) SCRIPT=$T/mutate_sync.py; ARGS="$APP $REPO $F $T/sync_check.py" ;;
     maint) SCRIPT=$T/mutate_maint.py; ARGS="$APP $F $T/maint_check.py $PLAN" ;;
     bedpanel) SCRIPT=$T/mutate_bp.py; ARGS="$APP $F $T" ;;
@@ -109,14 +110,13 @@ script() {
     cleanup) SCRIPT=$T/mutate_cleanup.py; ARGS="$APP $F $T" ;;
     look) SCRIPT=$T/mutate_look.py; ARGS="$APP $F $T $PLAN" ;;
     map) SCRIPT=$REPO/tools/mutate_map.py; ARGS="$APP $F $REPO/tools" ;;
-    changed) SCRIPT=$T/mutate_changed.py; ARGS="$REPO $F $T $W/old $SCRATCH" ;;
     screens) SCRIPT=$T/mutate_screens.py; ARGS="$REPO $F $T $W/old $ZIP" ;;
     numbers) SCRIPT=$T/mutate_numbers.py; ARGS="$APP $F $T" ;;
     windows) SCRIPT=$T/mutate_windows.py; ARGS="$APP $REPO $F $T" ;;
     merge) SCRIPT=$T/mutate_merge.py; ARGS="$APP $F $T $PLAN $FARM/inventory.json" ;;
     join) SCRIPT=$T/mutate_join.py; ARGS="$APP $REPO $F $T" ;;
+    guard) SCRIPT=$T/mutate_plan_guard.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # the plan guard (js/planshape.js): a hold rule weakened, the check skipped at the join (node); skipped at another way a plan comes in: the maint set
     shape) SCRIPT=$T/mutate_shape.py; ARGS="$APP $F $T $PLAN $FARM/inventory.json $SCRATCH" ;;
-    shared) SCRIPT=$T/mutate_shared.py; ARGS="$REPO $F $FONTS" ;;
     backup-save) SCRIPT=$T/mutate_backup_save.py; ARGS="$APP $REPO $F $ZIP" ;;
     scale) SCRIPT=$T/mutate_scale.py; ARGS="$REPO $F" ;;
     loose) SCRIPT=$T/mutate_loose.py; ARGS="$APP $F $T" ;;

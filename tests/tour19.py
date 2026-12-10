@@ -11,7 +11,7 @@ url = 'http://127.0.0.1:%d/index.html' % srv.server_address[1]
 out = {}
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    for width, height, scheme in ((1480, 900, 'light'), (1280, 720, 'dark'), (1280, 720, 'light'), (1480, 900, 'dark')):
+    for width, height, scheme in ((1480, 900, 'light'), (1280, 720, 'light')):
         ctx = b.new_context(viewport={'width': width, 'height': height}, color_scheme=scheme, service_workers='block')
         page = ctx.new_page(); errs = []
         page.on('pageerror', lambda e: errs.append(str(e)[:300]))

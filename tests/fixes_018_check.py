@@ -161,13 +161,13 @@ with sync_playwright() as pw:
     page.wait_for_timeout(250)
     off = js("({ pressed: String(LRFMap.wholeSeason()), title: document.querySelector('[data-hook=lens-menu]').textContent, dated: document.querySelectorAll('#mapBeds .bed-fill[data-planting]').length, season: document.querySelectorAll('#mapBeds .bed-fill.season').length })")
     check('In the ground chosen again, the map is back on the planning date as it was', off['pressed'] == 'false' and off['title'].lower() == 'in the ground' and off['dated'] == before['dated'] and off['season'] == 0, [off, before['dated']])
-    for (w, hgt, scheme) in ((1280, 720, 'dark'), (1480, 900, 'light')):
-        page.set_viewport_size({'width': w, 'height': hgt}); page.emulate_media(color_scheme=scheme)
+    for (w, hgt) in ((1280, 720), (1480, 900)):
+        page.set_viewport_size({'width': w, 'height': hgt})
         js("LRFMap.wholeSeason(true); LRFMap.fit()")
         page.wait_for_timeout(350)
         tools = js("(() => { const t = document.querySelector('.map-tools').getBoundingClientRect(), m = document.getElementById('mapView').getBoundingClientRect(), kids = [...document.querySelector('.map-tools').children].map(e => e.getBoundingClientRect()); return { inside: t.left >= m.left && t.right <= m.right + 1, rows: new Set(kids.map(r => Math.round(r.top))).size }; })()")
         check('the map tools fit on one line at %d wide' % w, tools['inside'] and tools['rows'] == 1, tools)
-        page.screenshot(path=os.path.join(shots, 'map-season-%d-%s.png' % (w, scheme)))
+        page.screenshot(path=os.path.join(shots, 'map-season-%d.png' % w))
         js("LRFMap.wholeSeason(false)")
 
     # ═══ B. a seed lot added under the variety's own row ═══
@@ -250,9 +250,7 @@ with sync_playwright() as pw:
     open_lot(row)
     narrow = js(state)
     check('at 1280 wide the line still fits inside the list, under its variety', narrow['open'] and narrow['inside'] and narrow['indent'] >= 0 and narrow['oneLine'] <= 2, narrow)
-    page.emulate_media(color_scheme='dark')
-    page.wait_for_timeout(150)
-    page.screenshot(path=os.path.join(shots, 'seeds-lot-1280-dark.png'))
+    page.screenshot(path=os.path.join(shots, 'seeds-lot-1280.png'))
     page.click('#lrClose')
     check('no script errors', not errors, errors[:4])
     browser.close()

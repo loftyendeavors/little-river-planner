@@ -3,9 +3,10 @@
 // It reads and edits files in this checkout only, runs the quick checks, then pushes a branch, opens a ready pull
 // request, starts "All checks" by dispatch and runs the API reviewer on it (a pull request opened with the workflow
 // token starts no workflow by itself). It never merges. Started by "@claude build" on an issue (AGENTS.md section 1).
-import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync } from 'node:fs';
-import { dirname, resolve, relative } from 'node:path';
+import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, resolve, relative, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 
 const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, ISSUE } = process.env;
 // The keys stay in this process only: nothing the build runs (tests/quick.sh) sees them, and the checkout keeps no
@@ -91,6 +92,8 @@ const agents = readFileSync('AGENTS.md', 'utf8');
 const system = `You build one change to the Little River Farm Planner, unattended, in a checkout of main. Follow these rules exactly:\n\n${agents}\n\n` +
   `Work only from the issue's context pack: open the files it names and the module map; search wider only if they prove wrong. ` +
   `Keep the diff small and clean; tidy only what you touch. Never edit CHANGELOG.md or anything under .github/ (what runs with the key). ` +
+  `Write the pull request title for a grower who has not read the code: it becomes this build's line in "What changed" in the app (one line on what is different on the page, nothing of any grower's plan). ` +
+  `Do not edit js/built.js or sw.js (written when the site is built, never committed), nor js/pwa.js, fonts/ or the manifest by hand. ` +
   `Run run_quick_checks before finishing and fix what it reports. Nothing of the owner's farm goes in. ` +
   `When done, or if the issue cannot be built as written, call finish once. You have at most ${MAX_TURNS} turns.`;
 const messages = [{ role: 'user', content: `Issue #${ISSUE}: ${issue.title}\n\n${issue.body || ''}` }];
@@ -138,6 +141,10 @@ if (!result || !result.done || !changed) {
   process.exit(result?.done === false || !result ? 1 : 0);
 }
 
+// js/built.js and sw.js are written when the site is built and never committed (#296): nothing is written here after the edits.
+const sharedFailed = '', countsNote = '';
+sh('git', ['checkout', '--', '.github']);
+
 const branch = `build/issue-${ISSUE}-${Date.now().toString(36)}`;
 sh('git', ['config', 'user.name', 'github-actions[bot]']);
 sh('git', ['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com']);
@@ -152,7 +159,7 @@ try {
 let pr;
 try {
 const owed = tierPromoted ? `\n\n**Promoted to T3:** it changed ${files.filter((f) => T3.test(f)).join(', ')}. Opened as a draft: the design note, the before/after table, the deliberate faults and an exact-head Claude reading are owed before it is marked ready.` : '';
-pr = await gh('pulls', { method: 'POST', body: JSON.stringify({ title: result.title, head: branch, base: 'main', draft: tierPromoted, body: `**Tier: ${tier}**. Closes #${ISSUE}. Built by the API builder (${spent}).${owed}\n\n${result.body}` }) });
+pr = await gh('pulls', { method: 'POST', body: JSON.stringify({ title: result.title, head: branch, base: 'main', draft: tierPromoted || !!sharedFailed, body: `**Tier: ${tier}**. Closes #${ISSUE}. Built by the API builder (${spent}).${owed}${sharedFailed ? `\n\n**Opened as a draft:** tools/shared.cjs failed, so the label and the built site are not written (message on the issue).` : ''}${countsNote}\n\n${result.body}` }) });
 await gh('actions/workflows/checks.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: branch }) });
 } catch (e) {
   await say(`API builder pushed \`${branch}\` but ${pr ? `could not start "All checks" on #${pr.number}` : 'could not open its pull request'}: ${e.message.slice(0, 300)}`);

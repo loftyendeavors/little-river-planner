@@ -202,4 +202,77 @@ check('the scale comes from two points and the real distance between them', near
   check('crates count the gap only between them: 6 across and 4 down a 10 ft square', crate.columns === 6 && crate.rows === 4 && crate.count === 24, crate);
 }
 
+// ── a ground traced dot by dot (#213) ──
+{
+  // the expected example of the design note: 12 × 30 ft with a 6 × 10 ft corner cut out, 1 ft pots half a foot apart
+  const L = [[0, 0], [6, 0], [6, 10], [12, 10], [12, 30], [0, 30]];
+  check('the L-shaped outline’s area is 300 sq ft, either way round', near(G.outlineArea(L), 300) && near(G.outlineArea([...L].reverse()), 300), G.outlineArea(L));
+  const sides = G.outlineSides(L);
+  check('each side’s length is read, the closing side last', JSON.stringify(sides) === JSON.stringify([6, 10, 6, 20, 12, 30]), sides);
+  const fit = G.potsFitIn(L, 1, 1, 0.5);
+  check('the L-shaped outline holds 132 pots: the 160 of its box less the 28 places wholly or partly in the cut corner', fit.count === 132 && fit.columns === 8 && fit.rows === 20, fit);
+  const rect = G.potsFitIn([[0, 0], [12, 0], [12, 30], [0, 30]], 1, 1, 0.5);
+  check('an outline that is a rectangle holds what the rectangle holds: 160', rect.count === 160 && rect.count === G.potsFit(12, 30, 1, 1, 0.5).count, rect);
+  check('a rectangle with no outline is counted as before', G.potsFit(12, 30, 1, 1, 0.5).count === 160);
+  const where = L.map(([u, v]) => [u - 6, v - 15]);
+  check('the grid starts at the outline’s first corner wherever its middle is: a 1.4 ft square holds one 1 ft pot', G.potsFitIn(where, 1, 1, 0.5).count === 132 && G.potsFitIn([[3, 3], [4.4, 3], [4.4, 4.4], [3, 4.4]], 1, 1, 0.5).count === 1);
+  check('a pot touching the outline’s edge from inside counts, so does one past the cut; one across a side does not', G.outlineHoldsBox(L, 0, 6, 0, 1) && G.outlineHoldsBox(L, 5.5, 6.5, 10.5, 11.5) && !G.outlineHoldsBox(L, 5.5, 6.5, 9, 10));
+  const bow = [[0, 0], [10, 0], [10, 10], [5, -4], [0, 10]];
+  check('an outline whose sides cross is refused, in words', /crosses/.test(G.outlineFault(bow)), G.outlineFault(bow));
+  check('fewer than three dots, or no area, is refused; the L is taken', /three/.test(G.outlineFault([[0, 0], [1, 1]])) && /area/.test(G.outlineFault([[0, 0], [1, 1], [2, 2]])) && G.outlineFault(L) === '');
+  check('a point on the edge is inside; one in the cut corner is not', G.inOutline(L, [6, 5]) && G.inOutline(L, [3, 20]) && !G.inOutline(L, [9, 5]));
+  // dots dropped on a turned map, k map pixels a foot: the ground's box and its outline in feet, and back to the same dots
+  const k = 2.5, rot = 30, dots = L.map(([u, v]) => G.outOf(rot, (u + 40) * k, (v + 7) * k));
+  const rec = G.outlineFrom(dots, rot, k), back = G.outlineOn(rec, rec.outline, k);
+  check('dots on the map become a ground in feet: its box 12 × 30 ft at its turn, each dot about its middle', rec.w === 12 && rec.l === 30 && rec.rot === 30 && JSON.stringify(rec.outline[0]) === '[-6,-15]' && near(G.outlineArea(rec.outline), 300), rec);
+  check('the outline drawn back on the map lands on the dots it came from', back.every((p, i) => near(p[0], dots[i][0], 0.02) && near(p[1], dots[i][1], 0.02)), back);
+}
+
+// ── whole spaces inside an outline, and an outline set about its middle (#213, second reading of 1b48dcc) ──
+{
+  const U = [[0, 0], [10, 0], [10, 10], [7, 10], [7, 3], [3, 3], [3, 10], [0, 10]];
+  const sq = (u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+  const turned = G.corners({ x: 5, y: 1.5, rot: 30, W: 2, L: 1 });
+  check('a space across the gap of a U is not held though its corners are in the arms; one in an arm, or turned in the base, is',
+    !G.outlineHoldsShape(U, sq(1, 9, 5, 6)) && G.outlineHoldsShape(U, sq(0.5, 2.5, 4, 9)) && G.outlineHoldsShape(U, turned) && !G.outlineHoldsShape(U, G.corners({ x: 5, y: 3, rot: 30, W: 2, L: 1 })));
+  check('a notch whose dot lies inside a space, its sides through the space’s corners only, is not held',
+    !G.outlineHoldsShape([[0, 0], [2, 0], [2, 2], [1, 1], [0, 2]], sq(0, 2, 0, 2)) && G.outlineHoldsShape([[0, 0], [2, 0], [2, 2], [0, 2]], sq(0, 2, 0, 2)));
+  // the reviewer's U of d50fe37: 1 ft pots, 72 places (base 30, arms 42), one centred grid of 10 × 8 whose corners all lie in the arms
+  const fitU = G.potsFitIn(U, 1, 1, 0), grid = G.corners({ x: 5, y: 5, rot: 0, W: 10, L: Math.ceil(fitU.count / fitU.columns) });
+  check('on the U the pots are 72 in 10 columns, and the centred 10 × 8 grid is not held though its four corners are inside',
+    fitU.count === 72 && fitU.columns === 10 && grid.every(c => G.inOutline(U, c)) && !G.outlineHoldsShape(U, grid), { fitU, grid });
+  // a 5,000 ft ground in 0.5 ft crates: 100 million places, not counted, said so, quickly; asked again, the same answer from the cache
+  const big = [[0, 0], [5000, 0], [5000, 5000], [0, 5000]], t0 = Date.now(), many = G.potsFitIn(big, 0.5, 0.5, 0), ms = Date.now() - t0;
+  check('a 5,000 ft ground of 0.5 ft crates is too many to count, answered in under 50 ms, and the same again', many.tooMany === true && many.count === 0 && ms < 50 && G.potsFitIn(big, 0.5, 0.5, 0).tooMany === true, { many, ms });
+  const again1 = G.potsFitIn(U, 1, 1, 0); again1.count = -1;
+  check('a count kept for the next repaint is not changed by what a caller does with it', G.potsFitIn(U, 1, 1, 0).count === 72);
+  const rec = G.outlineAbout({ x: 100, y: 50, rot: 0 }, [[1, 1], [7.01, 1], [4, 8.33]], 2);
+  check('an outline set about its middle keeps each dot to the hundredth, its w and l read from its dots, the middle moved on the map',
+    JSON.stringify(rec.outline) === '[[-3.01,-3.67],[3,-3.67],[-0.01,3.66]]' && rec.w === 6.01 && rec.l === 7.33 && near(rec.x, 108.02) && near(rec.y, 59.34), rec);
+  const again = G.outlineAbout(rec, rec.outline, 2);
+  check('set about its middle again, nothing moves', JSON.stringify(again) === JSON.stringify(rec), again);
+}
+
+// crates in netted rows (rows run down the length, `across` crates to a row, an aisle between rows)
+{
+  const g = G.crateGrid({ count: 12, columns: 4, across: 2, cw: 1, cl: 1, gap: 0, aisle: 2 });
+  check('12 crates in rows of 2 with a 2 ft aisle: 6 ft wide, counted down the first row before the second',
+    g.W === 6 && g.L === 3 && g.pos(5).join() === '1,2' && g.pos(6).join() === '4,0' && g.at(4.5, 1.2) === 8 && g.at(3, 1) === null, { W: g.W, L: g.L });
+  const plain = G.crateGrid({ count: 6, columns: 3, cw: 1, cl: 1, gap: 0.5 });
+  check('without rows the grid is the plain one it was', plain.W === 4 && plain.L === 2.5 && plain.pos(4).join() === '1.5,1.5');
+  const m = G.seats([{ id: 'a', from: 0, to: 10, n: 2, crop: 'L' }, { id: 'b', from: 0, to: 10, n: 2, crop: 'K' }, { id: 'c', from: 5, to: 20, n: 3, crop: 'L' }, { id: 'e', from: 30, to: 40, n: 2, crop: 'L' }], 12, { band: 6 });
+  check('one crop to a row; its later successions stay in its row', m.get('a').join() === '0,1' && m.get('b').join() === '6,7' && m.get('c').join() === '2,3,4' && m.get('e').join() === '0,1', [...m]);
+  const s2 = G.seats([{ id: 'a', from: 0, to: 10, n: 4, crop: 'L' }, { id: 'c', from: 0, to: 10, n: 5, crop: 'L' }], 12, { band: 6 });
+  check('a crop too big for what is left of its row spills into the next row', s2.get('c').join() === '4,5,6,7,8', [...s2]);
+  const fit = G.netRowsFit(15, 50, 1, 2, 0, 2, 2.5);
+  check('15 × 50 ft of 1 × 2 ft crates in rows of 2, 2.5 ft aisles: 3 rows of 25 deep (4 would need 15.5 ft)', fit.bands === 3 && fit.rows === 25 && fit.count === 150, fit);
+  check('a 36" net covers two 16" crates a quarter foot apart, and none of a 40" crate', G.acrossUnder(3, 16 / 12, 0.25) === 2 && G.acrossUnder(3, 40 / 12) === 0);
+  const ragged = G.crateGrid({ count: 10, columns: 5, across: 2, cw: 1, cl: 1, gap: 0, aisle: 2 });
+  check('lines that are not a whole number of rows round up to whole rows: no crate past the group (#250 review)',
+    ragged.columns === 6 && [...Array(10).keys()].every(i => ragged.pos(i)[0] + 1 <= ragged.W + 1e-9 && ragged.pos(i)[1] + 1 <= ragged.L + 1e-9 && ragged.at(ragged.pos(i)[0] + 0.5, ragged.pos(i)[1] + 0.5) === i), { W: ragged.W });
+  const dflt = G.crateGrid({ count: 90, columns: 0, across: 3, cw: 1, cl: 1, aisle: 2 });
+  check('90 crates, lines left blank, 3 across: every crate inside the group', [...Array(90).keys()].every(i => dflt.pos(i)[0] + 1 <= dflt.W + 1e-9 && dflt.pos(i)[1] + 1 <= dflt.L + 1e-9));
+  check('the aisle unset is 2 ft, everywhere it is read', G.aisleOf({}) === 2 && G.aisleOf({ aisleFt: 0 }) === 0 && G.aisleOf({ aisleFt: 3 }) === 3);
+}
+
 finished = true;

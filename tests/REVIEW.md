@@ -49,9 +49,9 @@ What a reviewing agent flags on a pull request, and what it does not. `AGENTS.md
   thing has a hook (data-hook), and a style rule or a planner script that
   reads a hook. Why: hooks are what let a change of look leave the checks
   alone (tests/README.md, "Hooks").
-- Flag a hand edit to js/built.js or sw.js, or a label written anywhere
-  but by tools/shared.cjs. A build's entry for "What changed" is "changes"
-  in its own file under tests/builds.
+- Flag js/built.js or sw.js added to the pull request: they are written
+  when the site is built (tools/shared.cjs) and never committed. A build's
+  line in "What changed" is its pull request title.
 
 ## Not to flag
 - Style, naming and formatting: the linter owns these.

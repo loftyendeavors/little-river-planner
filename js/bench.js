@@ -73,10 +73,11 @@
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     document.body.append(dialog); dialog.showModal();
   }
-  function chart(fig, kind, tip) {
-    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, W = 980, H = main ? 240 : 150, M = { l: 40, r: 96, t: 16, b: 26 }, plotW = W - M.l - M.r, plotH = H - M.t - M.b;
+  function chart(fig, kind, tip, low) {
+    // low: the same chart as a strip (on Live trays): the same columns, colours, pointer and keys, with only the baseline and the top ruled
+    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, W = 980, H = low ? 112 : main ? 240 : 150, M = low ? { l: 40, r: 96, t: 12, b: 22 } : { l: 40, r: 96, t: 16, b: 26 }, plotW = W - M.l - M.r, plotH = H - M.t - M.b;
     const at = w => (w.pools ? w.pools[kind] : null), filled = p => !!p && p.used > 1e-9;
-    const top = Math.max(pool.cap, ...weeks.map(w => (at(w) ? Math.max(at(w).used, at(w).cap) : 0))), step = top > 400 ? 200 : top > 160 ? 100 : top > 60 ? 50 : top > 20 ? 10 : 5, yMax = Math.max(step, Math.ceil(top * 1.06 / step) * step);
+    const top = Math.max(pool.cap, ...weeks.map(w => (at(w) ? Math.max(at(w).used, at(w).cap) : 0))), unit = top > 400 ? 200 : top > 160 ? 100 : top > 60 ? 50 : top > 20 ? 10 : 5, yMax = Math.max(unit, Math.ceil(top * 1.06 / unit) * unit), step = low ? yMax : unit;
     const band = plotW / weeks.length, barW = Math.max(3, Math.min(24, band - 3)), y = v => M.t + plotH - v / yMax * plotH, x = i => M.l + i * band + (band - barW) / 2;
     const isOver = p => p.cap > 0 && p.over > 0.05;
     const svg = s('svg.bn-chart', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'data-pool': kind, 'aria-label': `Tray spaces wanted ${POOL_WORD[kind]} each week${pool.cap ? `, against the ${num(pool.cap)} those benches hold` : ''}. Arrow keys move between weeks.` });
@@ -326,6 +327,27 @@
       h('button.link', { type: 'button', id: 'bnLineGo', dataset: { hook: 'bench-line-go' }, onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('room'); } }, 'Bench room, in Nursery'));
   }
 
+  /**
+   * The heated benches through the season as one low strip, for Live trays: weekly demand is typed there and the room it takes is
+   * under heat, so the strip is drawn where the figure is typed. One line says how the benches stand (a dot and a word), then the
+   * same chart as Bench room, lower. Nothing where nothing stands under cover.
+   */
+  function strip() {
+    const fig = figures(), kind = 'heated', pool = fig.pools[kind], t = pool.tightest;
+    if (!fig.weeks.length || !t || !(t.used > 1e-9)) return null;
+    const live = t.used ? Math.round(t.live / t.used * 100) : 0, share = t.live > 1e-9 ? ` · live trays ${live}% of it` : '';
+    let state = '', word, reading;
+    if (!pool.cap) { word = 'No bench listed'; reading = `the most wanted is ${num(t.used, 0)} tray spaces, on ${dayName(t.date)}${share}`; }
+    else if (pool.over.length) { state = 'over'; word = `Over in ${plural(pool.over.length, 'week')}`; reading = `worst on ${dayName(t.date)}: ${num(t.used, 0)} wanted, ${num(t.cap)} there${share}`; }
+    else if (t.cap - t.used < 0.05) { state = 'full'; word = 'Full'; reading = `on ${dayName(t.date)}: ${num(t.used, 0)} of ${num(t.cap)}${share}`; }
+    else { state = 'ok'; word = 'Room to spare'; reading = `fullest on ${dayName(t.date)}: ${num(t.used, 0)} of ${num(t.cap)} · ${num(t.cap - t.used, 0)} free${share}`; }
+    const tip = h('div.bn-tip', { hidden: true, role: 'status' });
+    return h('section.bn-strip', { id: 'bnStrip', dataset: { state, hook: 'bench-strip' } },
+      h('div.bn-strip-head', h('h3', 'Heated benches'), h('span.bn-strip-state', h('i', { 'aria-hidden': 'true' }), h('b', word)), h('span.bn-strip-reading', reading), h('span.grow'),
+        h('button.link', { type: 'button', id: 'bnStripGo', dataset: { hook: 'bench-strip-go' }, title: 'Every kind of bench, week by week', onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('room'); } }, 'Bench room')),
+      h('div.bn-chart-wrap', chart(fig, kind, tip, true), tip));
+  }
+
   // ── what the season uses, less what is on the shelf ──
   function supplies() {
     const eng = App.state.engine, fig = figures(), sup = N.supplies(eng, App.planYear(), (App.state.plan.lrfNext || {}).supplies || null, fig);
@@ -412,5 +434,5 @@
   }
 
   // openEditor is kept for what was written against the old toggle: the benches are the Set-up tab now, and shutting them is going back to Bench room.
-  root.LRFBench = { figures, room, setup, line, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'room'); } };
+  root.LRFBench = { figures, room, setup, line, strip, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'room'); } };
 })(window);

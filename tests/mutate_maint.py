@@ -27,7 +27,9 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 FAULTS = [
  ('a change is saved over a stored plan that would not open', 'js/store.js', "      if (held) { status('held'); return; }\n      if (backend === 'memory') { status('unsaved'); return; }\n      status('pending');", "      if (backend === 'memory') { status('unsaved'); return; }\n      status('pending');"),
- ('something stored that is not a plan is opened as one', 'js/app.js', "if (saved && !(typeof saved === 'object' && Array.isArray(saved.plantings) && Array.isArray(saved.beds) && Array.isArray(saved.gardens)))", "if (saved && !(typeof saved === 'object'))"),
+ ('something stored that is not a plan is opened as one (the plan guard skipped at start-up)', 'js/app.js', "      if (held.length) { loadError = new Error(", "      if (false) { loadError = new Error("),
+ ('without js/planshape.js start-up opens the stored plan unchecked', 'js/app.js', ": [{ level: 'hold', where: '', what: 'could not be checked' }]", ": []"),
+ ('the plan guard at start-up holds only a plan with a list missing', 'js/app.js', "held = found.filter(x => x.level === 'hold');", "held = found.filter(x => x.level === 'hold' && x.what.startsWith('has no'));"),
  ('saving is not held when the stored plan cannot be opened', 'js/app.js', "      store.hold();\n      state.unreadable =", "      state.unreadable ="),
  ('an empty browser does not say it holds no plan', 'js/main.js', "$('firstRun').hidden = !show; $('firstRun').classList.toggle", "$('firstRun').hidden = true; $('firstRun').classList.toggle"),
  ('the strip does not go when a plan is opened', 'js/main.js', "show = App.state.ready && (App.isSample() || !!bad);", "show = App.state.ready;"),
@@ -47,6 +49,17 @@ FAULTS = [
  ('"Carry on from the plan shown" leaves saving held', 'js/app.js', "    if (!ok) return false;\n    store.release(); state.unreadable = null;\n    store.save(state.plan); emit('plan');", "    if (!ok) return false;\n    state.unreadable = null;\n    store.save(state.plan); emit('plan');"),
  ('"Download what is stored" gives the plan shown, not what is stored', 'js/app.js', "    const text = store && store.raw();\n    if (text == null)", "    const text = JSON.stringify(state.plan);\n    if (text == null)"),
  ('with a plan open the work area no longer fills the window', 'css/app.css', "body > .work { grid-row: 4; }", "body > .work { grid-row: 3; }"),
+ # the plan guard at every other way a whole plan comes in (#187 part B, section 5)
+ ('a loaded plan is opened without the plan guard', 'js/app.js', "    if (!checked.ok) { toast(`Not opened: the plan in", "    if (false) { toast(`Not opened: the plan in"),
+ ('the plan guard skipped for a snapshot and the cloud’s plan', 'js/app.js', "const checked = guard(parsed.plan, extra.entry || 'import');", "const checked = extra.exact ? { ok: true } : guard(parsed.plan, extra.entry || 'import');"),
+ ('the folder’s plan is checked as if it were a file', 'js/app.js', "{ entry: 'folder', image:", "{ image:"),
+ ('a new plan is opened unchecked', 'js/app.js', "fresh: true, entry: 'new plan' }", "fresh: true }"),
+ ('the plan the page ships is opened without the plan guard', 'js/app.js', " if (!checked.ok) throw new Error(`it ${checked.why}`); }", " }"),
+ ('the newer plan the page ships is taken up without the plan guard', 'js/app.js', "    if (!checked.ok) { toast(`The newer plan was not opened", "    if (false) { toast(`The newer plan was not opened"),
+ ('the plan guard finds no map geometry in the page', 'js/planshape.js', "    if (root.LRFMapGeo) return root.LRFMapGeo;", "    if (root.LRFMapGeo) return null;"),
+ ('a folder plan that is not opened is taken as the folder’s all the same', 'js/app.js', "    if (ok) { clearTimeout(folderTimer); await Folder.accept(); }", "    clearTimeout(folderTimer); await Folder.accept();"),
+ ('the Seeds table links any address of a variety’s page', 'js/seeds.js', "site = SL.hostOf(v.url);", "site = v.url ? 'a site' : '';"),
+ ('the seed card links any address of a variety’s page', 'js/seedcard.js', "site = SL.hostOf(v.url)", "site = v.url ? 'a site' : ''"),
 ]
 if mode == 'list': print(json.dumps({'page': len(FAULTS)})); sys.exit(0)
 faults = [f for f in FAULTS if not only or any(word in f[0] for word in only)]

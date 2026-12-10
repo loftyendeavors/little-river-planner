@@ -2,7 +2,7 @@
 Undo putting a record back where it stood, the To settle fix for bed lengths as a way into Edit layout that changes nothing
 itself, and personal use or commercial as a flag on a planting, a bed and a garden, with what it does to worth, to the Harvest
 page and to the list that is sent. Every figure on the page is checked against the forecast's own.
-usage: python3 -I bedpanel_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, DARK=1, STOP_AT_FAIL=1
+usage: python3 -I bedpanel_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
-WIDTH = int(os.environ.get("WIDTH", "1280")); DARK = os.environ.get("DARK") == "1"; STOP = os.environ.get("STOP_AT_FAIL") == "1"
+WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(target)))
@@ -32,7 +32,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, $ = id =>
        "const dollarsOf = ids => { let n = 0; for (const r of F.build(E.create({ ...S.plan, plantings: S.plan.plantings.map(p => { const q = { ...p }; delete q.use; return q; }), beds: S.plan.beds.map(b => { const q = { ...b }; delete q.use; return q; }), gardens: S.plan.gardens.map(g => { const q = { ...g }; delete q.use; return q; }) }, LRFLibrary)).rows) for (const x of r.plantings) if (ids.includes(x.p.id)) n += x.inYear * x.price; return n; };")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="dark" if DARK else "light")
+    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
     ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -247,11 +247,11 @@ with sync_playwright() as pw:
     # ── the Harvest page, and the list that is sent ──
     page.evaluate("LRFApp.setView('harvest')"); wait(600)
     hv = js("""const m = F.build(eng, { year: A.planYear() }), c = F.build(eng, { year: A.planYear(), use: 'commercial' }), o = F.build(eng, { year: A.planYear(), use: 'personal' });
-      const seg = $('hvUse'), tiles = ['week', 'season'].map(n => (document.querySelector(`[data-hook=fc-fig][data-fig=${n}]`) || {}).textContent || ''), rows = () => [...document.querySelectorAll('#hvTable tr.hv-row')].length;
+      const seg = $('hvUse'), tiles = ['week', 'season', 'ready'].map(n => (document.querySelector(`[data-hook=fc-fig][data-fig=${n}]`) || {}).textContent || ''), rows = () => [...document.querySelectorAll('#hvTable tr.hv-row')].length;
       return { seg: seg ? [...seg.querySelectorAll('button')].map(b => [b.dataset.hvUse, b.textContent, b.getAttribute('aria-pressed'), b.getBoundingClientRect().height]) : null, tiles, note: txt('hvOwnNote'), foot: (document.querySelector('[data-hook=fc-revenue-label]') || {}).textContent, footWorth: (document.querySelector('#hvTable tfoot .hv-total') || {}).textContent,
         rows: rows(), want: { all: m.rows.filter(r => r.total > 0).length, commercial: c.rows.filter(r => r.total > 0).length, personal: o.rows.filter(r => r.total > 0).length, marked: m.personal, worth: m.rows.reduce((n, r) => n + r.worth, 0) }, side: document.documentElement.scrollWidth > innerWidth + 1 };""")
     check("once something is marked, Harvest offers Everything, Commercial and Personal use, and opens on Everything", hv["seg"] is not None and [s[:3] for s in hv["seg"]] == [["all", "Everything", "true"], ["commercial", "Commercial", "false"], ["personal", "Personal use", "false"]] and all(s[3] < 40 for s in hv["seg"]) and hv["rows"] == hv["want"]["all"] and not hv["side"], hv)
-    check("its figures say which plantings they count: personal use included in the week's, commercial only in projected revenue and in the table's foot", "personal use included" in hv["tiles"][0] and "commercial only" in hv["tiles"][1] and money(hv["want"]["worth"]) in hv["tiles"][1] and hv["footWorth"] == money(hv["want"]["worth"]) and hv["foot"] == "Revenue, commercial only", hv["tiles"][:2])
+    check("its figures say which plantings they count: personal use included in the week's crops in harvest, commercial only in the week's revenue, in projected revenue and in the table's foot", "personal use included" in hv["tiles"][2] and "commercial only" in hv["tiles"][0] and "personal use" not in hv["tiles"][0] and "commercial only" in hv["tiles"][1] and money(hv["want"]["worth"]) in hv["tiles"][1] and hv["footWorth"] == money(hv["want"]["worth"]) and hv["foot"] == "Revenue, commercial only", hv["tiles"][:3])
     check("behind “?”, a note says how many plantings are marked and what that does", f"{hv['want']['marked']} planting" in hv["note"] and "A list to send" in hv["note"], hv["note"])
     shot("harvest-everything")
     click("#hvUse [data-hv-use=commercial]")

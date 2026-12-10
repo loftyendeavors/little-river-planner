@@ -1,6 +1,6 @@
 // The linter's rules for the planner's scripts. Run by .github/workflows/checks.yml (the job "lint") in every run but a push to a branch with a pull request open, whose own run has it, and by hand:
 //   npm install --no-save --no-package-lock eslint@9.39.5 @eslint/js@9.39.5 globals@16.5.0
-//   npx eslint -c tools/eslint.config.mjs js
+//   npx eslint -c tools/eslint.config.mjs js worker
 // It reads the code and runs none of it, so it answers in seconds for a kind of slip the browser checks only meet by luck: a name
 // used and never made, a key written twice, a branch that cannot be reached, a comparison that is always true.
 // An error fails the run. A warning (a name made and never used) is listed and fails nothing.
@@ -30,4 +30,7 @@ export default [
       'no-self-compare': 'error',
     },
   },
+  // The two Cloudflare Workers are modules (export default { fetch }), not page scripts: read as scripts they could not be parsed,
+  // so they were not read at all. They run in a worker, with no window and none of the planner's own objects.
+  { files: ['worker/**/*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.serviceworker } } },
 ];

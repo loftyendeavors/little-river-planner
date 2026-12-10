@@ -278,6 +278,140 @@
     return { columns, rows, count: columns * rows };
   }
 
+  // ── a ground traced dot by dot (#213): ground.outline, a closed list of [u, v] in real feet about the ground's middle, in its own lines ──
+  /** The area of an outline, in the square of its units (shoelace; either way round). */
+  function outlineArea(pts) {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length]; a += x0 * y1 - x1 * y0; }
+    return Math.abs(a) / 2;
+  }
+  /** The length of each side, the side from dot i to dot i + 1 first, the closing side last. */
+  const outlineSides = pts => pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]); });
+  /** Do segments ab and cd cross or touch? */
+  function segsMeet(a, b, c, d) {
+    const o = (p, q, r) => { const v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return Math.abs(v) < 1e-12 ? 0 : v > 0 ? 1 : -1; };
+    const on = (p, q, r) => Math.min(p[0], q[0]) - 1e-12 <= r[0] && r[0] <= Math.max(p[0], q[0]) + 1e-12 && Math.min(p[1], q[1]) - 1e-12 <= r[1] && r[1] <= Math.max(p[1], q[1]) + 1e-12;
+    const o1 = o(a, b, c), o2 = o(a, b, d), o3 = o(c, d, a), o4 = o(c, d, b);
+    if (o1 !== o2 && o3 !== o4) return true;
+    return (o1 === 0 && on(a, b, c)) || (o2 === 0 && on(a, b, d)) || (o3 === 0 && on(c, d, a)) || (o4 === 0 && on(c, d, b));
+  }
+  /**
+   * Why an outline cannot be a garden's ground, in the grower's words, or '' when it can: at least three dots, an area, and no
+   * side crossing or touching another (sides that meet at a shared dot are neighbours and do not count).
+   */
+  function outlineFault(pts) {
+    if (!Array.isArray(pts) || pts.length < 3) return 'An outline needs at least three dots';
+    if (outlineArea(pts) < 1e-6) return 'The outline has no area';
+    const n = pts.length;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      if (segsMeet(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return `Side ${i + 1} crosses side ${j + 1}`;
+    }
+    return '';
+  }
+  /** Is a point inside an outline? A point on its edge counts as inside. */
+  function inOutline(pts, p) {
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n], cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+      if (Math.abs(cross) <= 1e-9 * Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1])) && Math.min(a[0], b[0]) - 1e-9 <= p[0] && p[0] <= Math.max(a[0], b[0]) + 1e-9 && Math.min(a[1], b[1]) - 1e-9 <= p[1] && p[1] <= Math.max(a[1], b[1]) + 1e-9) return true;
+    }
+    let inside = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  /** Does an outline hold a box (u0, u1, v0, v1) wholly: its corners inside, no dot of the outline within it, no side cutting through it? */
+  function outlineHoldsBox(pts, u0, u1, v0, v1) {
+    const c = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    if (!c.every(p => inOutline(pts, p))) return false;
+    if (pts.some(([u, v]) => u > u0 + 1e-9 && u < u1 - 1e-9 && v > v0 + 1e-9 && v < v1 - 1e-9)) return false;
+    // a side passing through the box's inside: its middle inside the box, or crossing two of the box's sides
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (m[0] > u0 + 1e-9 && m[0] < u1 - 1e-9 && m[1] > v0 + 1e-9 && m[1] < v1 - 1e-9) return false;
+      const shrunkBox = [[u0 + 1e-7, v0 + 1e-7], [u1 - 1e-7, v0 + 1e-7], [u1 - 1e-7, v1 - 1e-7], [u0 + 1e-7, v1 - 1e-7]];
+      for (let k = 0; k < 4; k++) {
+        const p = shrunkBox[k], q = shrunkBox[(k + 1) % 4];
+        if (segsMeet(a, b, p, q) && !(Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < 1e-12 && Math.abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) < 1e-12)) return false;
+      }
+    }
+    return true;
+  }
+  /**
+   * How many pots or crates an outline holds: the grid potsFit would set out over the outline's box, from its first corner (the
+   * least u and v), keeping only the places that lie wholly inside the outline. All in feet. Returns { columns, rows, count },
+   * columns and rows being the grid over the box.
+   */
+  const FIT_CELLS = 200000, fitSeen = new Map();
+  function potsFitIn(pts, potW, potL, gapFt = 0) {
+    // counted once per outline, size and gap: the panel asks on every repaint
+    const key = JSON.stringify([pts, potW, potL, gapFt]);
+    if (fitSeen.has(key)) return { ...fitSeen.get(key) };
+    if (fitSeen.size > 50) fitSeen.clear();
+    const us = pts.map(p => p[0]), vs = pts.map(p => p[1]), u0 = Math.min(...us), v0 = Math.min(...vs);
+    const grid = potsFit(Math.max(...us) - u0, Math.max(...vs) - v0, potW, potL, gapFt), gap = gapFt > 0 ? gapFt : 0;
+    // past this many places the count is not made: too many to count, said so, never guessed
+    if (!(grid.columns * grid.rows <= FIT_CELLS)) { const out = { columns: grid.columns, rows: grid.rows, count: 0, tooMany: true }; fitSeen.set(key, out); return { ...out }; }
+    let count = 0;
+    for (let i = 0; i < grid.columns; i++) for (let j = 0; j < grid.rows; j++) {
+      const a = u0 + i * (potW + gap), b = v0 + j * (potL + gap);
+      if (outlineHoldsBox(pts, a, a + potW, b, b + potL)) count++;
+    }
+    const out = { columns: grid.columns, rows: grid.rows, count };
+    fitSeen.set(key, out);
+    return { ...out };
+  }
+  /**
+   * A ground from dots dropped on the map: points in map pixels, the turn of the ground's lines, k map pixels to a real foot.
+   * The ground's middle is the middle of the dots' box in those lines; its w and l are that box in feet; outline holds each dot
+   * in feet about that middle, to a hundredth. Returns { x, y, rot, w, l, outline }.
+   */
+  function outlineFrom(points, rot, k) {
+    const r2 = n => { const v = Math.round(n * 100) / 100; return Object.is(v, -0) ? 0 : v; };
+    const uv = points.map(([x, y]) => into(rot, x, y).map(n => n / k)), us = uv.map(p => p[0]), vs = uv.map(p => p[1]);
+    const cu = (Math.min(...us) + Math.max(...us)) / 2, cv = (Math.min(...vs) + Math.max(...vs)) / 2, outline = uv.map(([u, v]) => [r2(u - cu), r2(v - cv)]);
+    const [x, y] = outOf(rot, cu * k, cv * k), ou = outline.map(p => p[0]), ov = outline.map(p => p[1]);
+    return { x: r2(x), y: r2(y), rot: r2(turn(rot)), w: r2(Math.max(...ou) - Math.min(...ou)), l: r2(Math.max(...ov) - Math.min(...ov)), outline };
+  }
+  /**
+   * Does an outline (dots on the map) hold a space wholly: its four corners (turned as it is) inside, no dot of the outline strictly
+   * inside it, and no side of the outline crossing one of its sides. Corners alone would pass a space laid across the gap of a U.
+   */
+  function outlineHoldsShape(pts, quad) {
+    if (!quad.every(c => inOutline(pts, c))) return false;
+    const sgn = (p, q, r) => { const v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return Math.abs(v) < 1e-9 ? 0 : v > 0 ? 1 : -1; };
+    const strictly = p => { const s = quad.map((c, i) => sgn(c, quad[(i + 1) % 4], p)); return s.every(x => x === 1) || s.every(x => x === -1); };
+    if (pts.some(strictly)) return false;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) {
+      const a = pts[i], b = pts[(i + 1) % n], c = quad[j], d = quad[(j + 1) % 4];
+      const o1 = sgn(a, b, c), o2 = sgn(a, b, d), o3 = sgn(c, d, a), o4 = sgn(c, d, b);
+      if (o1 && o2 && o3 && o4 && o1 !== o2 && o3 !== o4) return false;   // a proper crossing: the outline passes through the space
+    }
+    return true;
+  }
+  /**
+   * An outline in feet (about any middle) set again about the middle of its own box, to a hundredth: ground { x, y, rot } in map
+   * pixels, k map pixels a foot. Only the middle moves; each dot keeps its place to the hundredth, and w and l are read from the
+   * stored dots, so the box and the outline always agree. Returns { x, y, rot, w, l, outline }.
+   */
+  function outlineAbout(ground, outline, k) {
+    const r2 = n => { const v = Math.round(n * 100) / 100; return Object.is(v, -0) ? 0 : v; };
+    const us = outline.map(p => p[0]), vs = outline.map(p => p[1]);
+    const cu = r2((Math.min(...us) + Math.max(...us)) / 2), cv = r2((Math.min(...vs) + Math.max(...vs)) / 2);
+    const out = outline.map(([u, v]) => [r2(u - cu), r2(v - cv)]), ou = out.map(p => p[0]), ov = out.map(p => p[1]);
+    const rot = ground.rot || 0, [dx, dy] = outOf(rot, cu * k, cv * k);
+    return { x: r2(ground.x + dx), y: r2(ground.y + dy), rot: r2(turn(rot)), w: r2(Math.max(...ou) - Math.min(...ou)), l: r2(Math.max(...ov) - Math.min(...ov)), outline: out };
+  }
+  /** A point on the map in feet about a ground { x, y, rot }, in its own lines, to a hundredth. */
+  const feetOn = (ground, p, k) => into(ground.rot || 0, p[0] - ground.x, p[1] - ground.y).map(n => Math.round(n / k * 100) / 100);
+  /** An outline's dots on the map: ground { x, y, rot } in map pixels, outline in feet about it, k map pixels to a foot. */
+  const outlineOn = (ground, outline, k) => outline.map(([u, v]) => { const [x, y] = outOf(ground.rot || 0, u * k, v * k); return [ground.x + x, ground.y + y]; });
+
   // ── new ground ──
   /**
    * Fill a block of ground with beds. block: { x, y, rot, W, L } in map pixels. bedFt and pathFt in feet; pxPerFt turns
@@ -330,6 +464,56 @@
     return rows.sort((p, q) => (Math.abs(p.b.v - q.b.v) > tall / 2 ? p.b.v - q.b.v : p.b.u - q.b.u)).map(r => r.shape);
   }
 
+
+  // ── pots and crates in netted rows ──
+  /**
+   * The grid a group of containers is set out in. cfg: { count, columns, across, cw, cl, gap, aisle } in any one unit.
+   * Without `across` it is the plain grid: so many side by side, then the next line, `gap` between neighbours.
+   * With `across` (crates across one netted row) the columns are taken `across` at a time into rows that run down the
+   * group's length, with `gap` between crates in a row and `aisle` between rows; the containers are counted down one row
+   * first, then the next, so that a crop fills its row before it spills into the next one.
+   * Returns { columns, rows, bands, W, L, pos(i) -> [x, y] (top-left of i), at(x, y) -> i or null, rc(i) -> [row, col], band(i) }.
+   */
+  function crateGrid({ count, columns, across, cw, cl, gap = 0, aisle = 0 }) {
+    const n = Math.max(1, Math.floor(count || 1)), g = gap > 0 ? gap : 0;
+    const cols = Math.max(1, Math.min(n, Math.round(columns) || Math.ceil(Math.sqrt(n)))), rows = Math.ceil(n / cols);
+    const a = Number.isInteger(across) && across > 0 && across < cols ? across : 0;
+    if (a) return netted(n, Math.ceil(cols / a) * a, a, cw, cl, g, aisle);
+    {
+      const rc = i => [Math.floor(i / cols), i % cols];
+      return { columns: cols, rows, bands: 1, across: cols, W: cols * cw + (cols - 1) * g, L: rows * cl + (rows - 1) * g,
+        rc, band: () => 0, pos: i => { const [r, c] = rc(i); return [c * (cw + g), r * (cl + g)]; },
+        at: (x, y) => { const c = Math.floor(x / (cw + g)), r = Math.floor(y / (cl + g)), i = r * cols + c; return x >= 0 && y >= 0 && c < cols && i < n ? i : null; } };
+    }
+  }
+  /** crateGrid's netted rows: `cols` a whole number of rows of `a`, so no crate stands past the last row (#250 review). */
+  function netted(n, cols, a, cw, cl, g, aisle) {
+    const rows = Math.ceil(n / cols), ai = aisle >= 0 ? aisle : g, bands = cols / a, per = a * rows;
+    const left = c => c * (cw + g) + Math.floor(c / a) * (ai - g);
+    const rc = i => { const b = Math.floor(i / per), j = i % per; return [Math.floor(j / a), b * a + (j % a)]; };
+    const W = left(cols - 1) + cw;
+    return { columns: cols, rows, bands, across: a, W, L: rows * cl + (rows - 1) * g, rc, band: i => Math.floor(i / per),
+      pos: i => { const [r, c] = rc(i); return [left(c), r * (cl + g)]; },
+      at: (x, y) => {
+        if (x < 0 || y < 0) return null;
+        const b = Math.floor(x / (a * (cw + g) - g + ai)), inX = x - b * (a * (cw + g) - g + ai), c = Math.floor(inX / (cw + g)), r = Math.floor(y / (cl + g));
+        if (b >= bands || c >= a || r >= rows) return null;
+        const i = b * per + r * a + c;
+        return i < n && b * a + c < cols ? i : null;
+      } };
+  }
+  /** A group's aisle between netted rows, in feet: as set, else 2 ft. */
+  const aisleOf = cfg => (cfg && typeof cfg.aisleFt === 'number' && cfg.aisleFt >= 0 && cfg.aisleFt <= 100 ? cfg.aisleFt : 2);
+  /** The most crates of width cw that one net of width net covers, gap between them: at least 0. */
+  const acrossUnder = (net, cw, gap = 0) => net > 0 && cw > 0 ? Math.max(0, Math.floor((net + (gap > 0 ? gap : 0)) / (cw + (gap > 0 ? gap : 0)) + 1e-9)) : 0;
+  /** How many crates a rectangle holds set out in netted rows: rows of `across` running down its length, `aisle` between them. */
+  function netRowsFit(groundW, groundL, cw, cl, gap, across, aisle) {
+    const g = gap > 0 ? gap : 0, ai = aisle >= 0 ? aisle : g, rowW = across * cw + (across - 1) * g;
+    const bands = across > 0 && rowW > 0 ? Math.max(0, Math.floor((groundW + ai) / (rowW + ai) + 1e-9)) : 0;
+    const down = cl > 0 ? Math.max(0, Math.floor((groundL + g) / (cl + g) + 1e-9)) : 0;
+    return { bands, rows: down, columns: bands * across, count: bands * across * down };
+  }
+
   // ── pots and crates: which ones a crop stands in ──
   /**
    * Which containers of a group each planting stands in, worked out for the whole season at once, so that a crop keeps
@@ -337,9 +521,11 @@
    * items: [{ id, from, to, n, pin? }], from and to being day numbers, both counted. cap: containers in the group.
    * First in, first seated: side by side where there is room for the whole crop, otherwise the lowest free ones.
    * A pin (the first container, chosen by hand) is kept whenever those containers are free.
+   * With opts.band (containers in one netted row), a crop goes first where it already grows (its earlier successions), then
+   * into a row no other crop has used, then anywhere; a run that does not fit carries on into the next row.
    * Returns Map id -> [index, ...]. A crop the group has no room for gets what is left, which may be none.
    */
-  function seats(items, cap) {
+  function seats(items, cap, opts = {}) {
     const order = [...items].sort((a, b) => a.from - b.from || String(a.id).localeCompare(String(b.id))), placed = [], out = new Map();
     const size = Math.max(0, Math.floor(cap));
     for (const item of order) {
@@ -348,6 +534,16 @@
       const freeRun = start => { if (start < 0 || start + want > size) return false; for (let i = start; i < start + want; i++) if (taken[i]) return false; return true; };
       let at = null;
       if (want > 0 && Number.isInteger(item.pin) && freeRun(item.pin)) at = item.pin;
+      const band = Number.isInteger(opts.band) && opts.band > 0 && opts.band < size ? opts.band : 0;
+      if (at == null && want > 0 && band) {
+        const bandOf = i => Math.floor(i / band), mineB = new Set(), usedB = new Set();
+        for (const other of placed) for (const i of other.at) { usedB.add(bandOf(i)); if (item.crop != null && other.item.crop === item.crop) mineB.add(bandOf(i)); }
+        const tryFrom = starts => { for (const i of starts) if (freeRun(i)) return i; return null; };
+        const inBands = set => { const out = []; for (const b of [...set].sort((p, q) => p - q)) for (let i = b * band; i < Math.min(size, (b + 1) * band); i++) out.push(i); return out; };
+        const empty = []; for (let b = 0; b * band < size; b++) if (!usedB.has(b)) empty.push(b * band);
+        at = tryFrom(inBands(mineB));
+        if (at == null) at = tryFrom(empty);
+      }
       if (at == null && want > 0) for (let i = 0; i + want <= size; i++) if (freeRun(i)) { at = i; break; }
       const mine = [];
       if (at != null) for (let i = at; i < at + want; i++) mine.push(i);
@@ -364,5 +560,5 @@
     return px > 0 && feet > 0 ? feet / px : null;
   }
 
-  return { rad, turn, offAxis, upright, into, outOf, corners, half, box, boxAll, frameOf, overlaps, newOverlaps, pathsOf, snap, snapTurn, align, spread, arrange, turnAbout, scaleAbout, stretch, pullGround, holds, potsFit, fillBlock, nextInRow, nextNames, reading, seats, scaleFrom };
+  return { rad, turn, offAxis, upright, into, outOf, corners, half, box, boxAll, frameOf, overlaps, newOverlaps, pathsOf, snap, snapTurn, align, spread, arrange, turnAbout, scaleAbout, stretch, pullGround, holds, potsFit, outlineArea, outlineSides, outlineFault, inOutline, outlineHoldsBox, potsFitIn, outlineFrom, outlineOn, outlineHoldsShape, outlineAbout, feetOn, fillBlock, nextInRow, nextNames, reading, crateGrid, aisleOf, acrossUnder, netRowsFit, seats, scaleFrom };
 });

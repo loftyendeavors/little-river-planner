@@ -1,7 +1,7 @@
 """Step 3a (preview 0.22) in a real browser: where a crop's days start, and the review of figures kept on plantings.
 
 usage: python3 -I step3a_check.py <app-dir-or-built-site-dir> <shots-dir> [backup.zip]
-       DARK=1 for a dark page; WIDTH=1480 for the wider window (default 1280).
+       WIDTH=1480 for the wider window (default 1280).
        The app folder opens the plan it ships with. A built site ships none: give it a backup to load.
 
 Everything expected is worked out in the page from the plan that is open, so the check holds for whatever plan ships.
@@ -22,7 +22,7 @@ SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStora
 
 target, shots = sys.argv[1], sys.argv[2]
 BACKUP = sys.argv[3] if len(sys.argv) > 3 else None
-DARK, WIDTH = os.environ.get('DARK') == '1', int(os.environ.get('WIDTH', '1280'))
+WIDTH = int(os.environ.get('WIDTH', '1280'))
 os.makedirs(shots, exist_ok=True)
 results, failed = [], []
 
@@ -71,7 +71,7 @@ CLIPPED = """(() => { const bad = [];
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    ctx = browser.new_context(viewport={'width': WIDTH, 'height': 860}, color_scheme='dark' if DARK else 'light', service_workers='block')
+    ctx = browser.new_context(viewport={'width': WIDTH, 'height': 860}, color_scheme='light', service_workers='block')
     ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     if BACKUP:
@@ -123,7 +123,7 @@ with sync_playwright() as pw:
         settle()
 
     def shot(name):
-        page.screenshot(path=os.path.join(shots, '%s-%d-%s.png' % (name, WIDTH, 'dark' if DARK else 'light')))
+        page.screenshot(path=os.path.join(shots, '%s-%d.png' % (name, WIDTH)))
 
     page.goto(url)
     ready()
@@ -138,7 +138,7 @@ with sync_playwright() as pw:
     rows = ev("""(() => { const e = LRFApp.state.engine; return [...document.querySelectorAll('#asBody tr.as-crop')].map(tr => { const c = e.crop(tr.dataset.crop), s = tr.querySelector('select.as-from'), seed = tr.querySelector('.as-seed').textContent, m = /^(\\d+) \\+ (\\d+) = (\\d+)$/.exec(seed);
       const main = m && e.ENVS.map(env => e.timingFor(c.id, null, env)).some(t => t.source !== 'none' && t.nursery === +m[1] && t.bed === +m[2] && t.total === +m[3]);
       return { name: c.name, fixed: e.startFixed(c), select: !!s, value: s && s.value, mine: !!(s && s.classList.contains('mine')), options: s ? [...s.options].map(o => o.value) : null, word: (tr.querySelector('.as-start .as-fixed') || {}).textContent || '', seed, sum: m ? +m[1] + +m[2] === +m[3] : null, main, method: c.method, hint: !!tr.querySelector('.as-hint'), offered: (() => { const h = e.startHint(c.id); return !!h; })() }; }); })()""")
-    check('%d crops listed; each with a choice has it, each without shows a word instead' % len(rows), len(rows) > 20 and all((r['fixed'] is None) == r['select'] and (r['select'] or r['word'] in ('direct seeding', 'seeding in trays', 'planting')) for r in rows), [r for r in rows if (r['fixed'] is None) != r['select']][:3])
+    check('%d crops listed; each with a choice has it, each without shows a word instead' % len(rows), len(rows) > 20 and all((r['fixed'] is None) == r['select'] and (r['select'] or r['word'] in ('Direct Seeding', 'seeding in trays', 'planting')) for r in rows), [r for r in rows if (r['fixed'] is None) != r['select']][:3])
     check('with nothing set every choice reads "Transplanting", none is marked as yours, and the three starts are offered', all(r['value'] == 'transplant' and not r['mine'] and r['options'] == ['transplant', 'seed', 'direct'] for r in rows if r['select']), [r for r in rows if r['select'] and r['value'] != 'transplant'][:3])
     seeded = [r for r in rows if r['seed']]
     check('"from seed" is nursery + bed = total, from the engine’s own figures, on %d transplanted rows and on no other' % len(seeded), len(seeded) > 8 and all(r['sum'] and r['main'] and r['select'] for r in seeded) and all(r['seed'] for r in rows if r['select']), [r for r in seeded if not (r['sum'] and r['main'])][:3])
@@ -182,7 +182,7 @@ with sync_playwright() as pw:
         ev("document.querySelector('#asBody tr.as-crop[data-crop=\"%s\"] .as-more').click()" % subj['cropId']); settle()
         vsel = '#asBody select[data-vstart="%s"]' % subj['varietyId']
         vopts = ev("(() => { const s = document.querySelector('%s'); return s ? { value: s.value, options: [...s.options].map(o => o.textContent) } : null; })()" % vsel.replace("'", "\\'"))
-        check('a variety row reads "As the crop" until it says otherwise', vopts is not None and vopts['value'] == 'unspecified' and vopts['options'] == ['As the crop', 'Transplanting', 'Seeding in trays', 'Direct seeding'], vopts)
+        check('a variety row reads "As the crop" until it says otherwise', vopts is not None and vopts['value'] == 'unspecified' and vopts['options'] == ['As the crop', 'Transplanting', 'Seeding in trays', 'Direct Seeding'], vopts)
         pick(vsel, 'transplant')
         check('a variety set to Transplanting keeps its printed days under a crop set to Sowing', ev(days) == subj['printed'] and ev("LRFApp.state.engine.variety('%s').catalogMaturityBasis" % subj['varietyId']) == 'transplant', ev(days))
         undo()

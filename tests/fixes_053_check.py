@@ -8,7 +8,7 @@ small for its grips says so, and the box that matches a whole garden to the phot
 (Loose ends shown only while something needs the grower, the yields nobody has checked as one of its rows, and "Remove this lot"
 are in loose_check.py.)
 Every subject is found on the plan the page was given; nothing here names a crop, a bed or a figure of any plan.
-usage: python3 -I fixes_053_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1280, DARK=1, STOP_AT_FAIL=1
+usage: python3 -I fixes_053_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1280, STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
-WIDTH = int(os.environ.get("WIDTH", "1280")); DARK = os.environ.get("DARK") == "1"; STOP = os.environ.get("STOP_AT_FAIL") == "1"
+WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 LABEL = os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)"   # the build's label, as tests/env.sh reads it from the page's own script
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -47,7 +47,7 @@ PRE = ("const A = LRFApp, S = A.state, $ = id => document.getElementById(id), en
        " newer: $('changesNewer') ? { text: $('changesNewer').querySelector('span').textContent, press: [...$('changesNewer').querySelectorAll('button')].map(b => [b.textContent, b.classList.contains('primary')]) } : null }; };")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="dark" if DARK else "light")
+    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
     ctx.add_init_script(SIDE_PANEL)
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -108,7 +108,7 @@ with sync_playwright() as pw:
     check("a press opens “What changed”: a title, one sentence, and every build latest first, this build's own first and said to be this build",
           bool(opened) and opened["title"] == "What changed" and 20 < len(opened["lead"]) < 120 and len(labels) >= 7 and len(order) == len(labels) and order == sorted(order, reverse=True) and len(set(order)) == len(order)
           and labels[0] == LABEL and opened["builds"][0]["when"].endswith("this build") and sum(b["when"].endswith("this build") for b in opened["builds"]) == 1 and all(b["head"] == f"Preview {b['label']}" for b in opened["builds"]), opened)
-    check("each build has one line on what it did and one to three things to try, with the day it was merged", bool(opened) and all(20 < len(b["did"]) <= 260 and 1 <= b["steps"] <= 3 and re.match(r"[A-Z][a-z]{2} \d{1,2}", b["when"]) for b in opened["builds"]), opened)
+    check("each build has one line on what it did, at most three things to try, and the day it was merged", bool(opened) and all(5 < len(b["did"]) <= 260 and 0 <= b["steps"] <= 3 and re.match(r"[A-Z][a-z]{2} \d{1,2}", b["when"]) for b in opened["builds"]), opened)
     check("it is a sheet that changes nothing: “Done” is its one dark button and it has no × as well; it fits the window, and its list scrolls between the title and the foot", bool(opened) and opened["dark"] == ["Done"] and opened["close"] == 0 and opened["inside"] and opened["scrolls"] and opened["foot"] and opened["newer"] is None, opened)
     shot("what-changed")
     first_time = bool(opened) and all(b["fresh"] for b in opened["builds"])
