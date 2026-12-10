@@ -344,7 +344,16 @@ export function makeWorker(deps = {}) {
     if (!was && x.vendorFromSender) rec.vendor_from_sender = true;   // its vendor is its sender's: a later confirmation can match it (reading of 1cf5e9e)
     // already on its record: the index is written again, in case the run that wrote the record failed before it could
     // (a stub this mail left is swept here too, in case that run deleted it but failed to write the index)
-    if (rec.sources.some(s => s.message === msgId || (rfc && s.rfc === rfc))) { if (was) await writeIndex(env, [was], at, stub ? [] : await stubsOf(env, key, msgId, mail)); return { key, changed: false, why: 'seen', record: was }; }
+    // the records it was flagged with are indexed again too: their flags were written before an index write that may have failed
+    // (reading of 9959147)
+    if (rec.sources.some(s => s.message === msgId || (rfc && s.rfc === rfc))) {
+      if (was) {
+        const paired = [];
+        for (const k of was.may_match || []) { const o = await getJson(env.PLAN, k); if (o) paired.push(o); }
+        await writeIndex(env, [was, ...paired], at, stub ? [] : await stubsOf(env, key, msgId, mail));
+      }
+      return { key, changed: false, why: 'seen', record: was };
+    }
     rec.sources.push({ message: msgId, ...(rfc ? { rfc } : {}), mailbox, kind: x.kind, at: iso(at) });
     // a record's warnings are added to, never written over: a duplicate notice does not hide that lines were left out, and
     // filling in the lines takes away only the note that there were none (reading of 8ff513d)

@@ -972,3 +972,23 @@ check('ba7a20f 3: a Luhn-valid 16-digit run is taken out with no card wording ne
   const out = await s.worker.scheduled({}, s.env, null);
   check('91f1d55 1: a free lock taken by another run after this one read it makes this run stand aside', crossed && out[0].busy === true && !(await records(s)).length, out);
 }
+// ── the API reviewer's reading of 9959147 ──
+{
+  // 9959147 1: a pairing run whose index write fails: on the retry, the record flagged then has its flag in the index too
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('P1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order', text: 'order ' + eight(null) });
+  await s.worker.scheduled({}, s.env, null);
+  const raw = s.env.PLAN;
+  let refuse = true;
+  s.env.PLAN = { ...raw, get: raw.get.bind(raw), delete: raw.delete.bind(raw), list: raw.list && raw.list.bind(raw), head: raw.head && raw.head.bind(raw),
+    put: async (k, v, o) => { if (refuse && k === 'incoming/index.json') throw new Error('Too many API requests by single Worker invocation'); return raw.put(k, v, o); } };
+  s.w.add('P2', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #900210 shipped', text: 'shipped ' + readAs({ kind: 'status', vendor: 'Bulb Farm', order_number: '900210', order_date: null, status: 'shipped', carrier: 'UPS', lines: [] }) });
+  const out = await s.worker.scheduled({}, s.env, null);
+  refuse = false;
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), loose = recs.find(r => !r.order_number);
+  const entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('9959147 1: after a failed index write on a pairing run, the retry indexes the flagged record with its flag',
+    !!out[0].stopped && loose && /may be the same order/.test(loose.needs_look || '') && entries.length === 2 && entries.find(e => e.key === loose.key).needs_look === true, { out: out[0], entries: entries.map(e => [e.key, e.needs_look]) });
+}

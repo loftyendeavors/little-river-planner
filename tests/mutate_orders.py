@@ -28,7 +28,7 @@ FAULTS = [
   ('any 404 is taken for a deleted message', "if (e.gone) { tally.skipped++; continue; }", "if (e.status === 404) { tally.skipped++; continue; }"),
   ('a known sender takes the vendor name the mail gives', "if (known) x.vendor = known.name;", "if (known && !x.vendor) x.vendor = known.name;"),
   ('the record key uses the vendor name as read', "`incoming/orders/${slug(vendorKey(vendor) || 'unknown')}--", "`incoming/orders/${slug(vendor)}--"),
-  ('the index is not written again for a message already on its record', "if (was) await writeIndex(env, [was], at, stub ? [] : await stubsOf(env, key, msgId, mail));", ""),
+  ('the index is not written again for a message already on its record', "await writeIndex(env, [was, ...paired], at, stub ? [] : await stubsOf(env, key, msgId, mail));", ""),
   ('a listing past its pages moves the place read to', "if (found.more) await env.ORDERS.put('paging:'", "if (false) await env.ORDERS.put('paging:'"),
   ('the model variable is not used', "model: modelOf(env),", "model: MODEL,"),
   ('a long order number is scrubbed as a card', "replace(CARD, (run, offset, all) => (isCard(run, offset, all) ? '[removed]' : run))", "replace(CARD, '[removed]')"),
@@ -48,7 +48,7 @@ FAULTS = [
   ('a stub is left beside its order once read', "for (const k of removed) await env.PLAN.delete(k).catch(stopsRun('delete', k));", ""),
   ('a stub counts as its mail applied', "const was = found && found.stub && !stub ? null : found;", "const was = found;"),
   ('stubs are taken away only for a numbered reading', "await writeIndex(env, [rec, ...pair], at, stub ? [] :", "await writeIndex(env, [rec, ...pair], at, stub || !x.order_number ? [] :"),
-  ('a mail already applied does not sweep the stub it left', "if (was) await writeIndex(env, [was], at, stub ? [] : await stubsOf(env, key, msgId, mail));", "if (was) await writeIndex(env, [was], at);"),
+  ('a mail already applied does not sweep the stub it left', "await writeIndex(env, [was, ...paired], at, stub ? [] : await stubsOf(env, key, msgId, mail));", "await writeIndex(env, [was, ...paired], at);"),
   ('the Message-ID is not kept on the queue', "if (q && mail.rfcId) q.rfc = mail.rfcId;", ""),
   ('a stub taken away stays in the index', "if (removed.length) index.orders = ", "if (false) index.orders = "),
   ('a reading out of its shape is kept as an empty order', "if (!got.ok) throw new Error('The reading was not in its shape (' + got.why + ')');", "if (!got.ok) return { ok: true, value: { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null } };"),
@@ -85,6 +85,7 @@ FAULTS = [
   ('a card number far from card wording is sent', "return (digits.length === 15 || digits.length === 16) &&", "return false &&"),
   ('the first lock is made without a condition', "const made = await putIfAbsent(env, LOCK, JSON.stringify({ until: now() + LOCK_MS }), {});", "const made = await env.PLAN.put(LOCK, JSON.stringify({ until: now() + LOCK_MS }));"),
   ('any failure of a conditional first write falls back to a plain write', "if (e instanceof TypeError) return", "if (true) return"),
+  ('a retry indexes only its own record, not the ones flagged with it', "for (const k of was.may_match || []) { const o = await getJson(env.PLAN, k); if (o) paired.push(o); }", ""),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)

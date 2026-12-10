@@ -23,6 +23,6 @@ The owner sets every secret himself, in the Cloudflare dashboard. No agent types
    `/oauth/start?mailbox=<address>` and sign in as that mailbox. The refresh token is kept in KV under that mailbox only; a
    sign-in as any other account is refused. To disconnect, remove the app at myaccount.google.com/permissions.
 
-What it writes: `incoming/orders/<vendor>--<order>.json` (one per order), `incoming/index.json` and `incoming/last-run.json`.
+What it writes: `incoming/orders/<vendor>--<order>.json` (one per order), `incoming/index.json`, `incoming/last-run.json` and `incoming/run-lock.json` (one run at a time). The sync Worker (`lrf-plan-sync.js`) reads and lists only `plan`, `snap/` and `day/`, so it never touches `incoming/`.
 The planner reads these in a later issue; nothing here changes the plan. Checks: `tools/order_import_test.mjs` (`order import`
 in the fast checks) and its faults, `sh tests/faults.sh orders`.
