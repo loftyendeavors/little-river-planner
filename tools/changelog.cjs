@@ -2,8 +2,7 @@
 /* CHANGELOG.md, written from the merged pull requests, newest merge first.
  *   node tools/changelog.cjs [N]       writes CHANGELOG.md with the last N merged pull requests (25 by default)
  *   node tools/changelog.cjs [N] --print    prints it and writes nothing
- * Needs the gh command, signed in. A pull request never edits CHANGELOG.md (two that did would conflict, and tools/take_main.cjs
- * leaves a conflict it does not own to be settled by hand): it is run on main as a step of closing a batch, and committed there
+ * Needs the gh command, signed in. A pull request never edits CHANGELOG.md (two that did would conflict): it is run on main as a step of closing a batch, and committed there
  * (AGENTS.md, "Batches"). Only merged pull requests count, ordered by when they merged. The version label is the one in the merge
  * commit's first line, "(0.120)" (the label is raised at the merge), or else the one in the title; the words are the title without them. Nothing else is read.
  */
@@ -43,7 +42,7 @@ const out = `# Changelog
 What merged into \`main\`, newest merge first: one line for each of the last ${N} merged pull requests, with the build's version label
 where the title or the merge commit gives one. **Written by \`node tools/changelog.cjs\`, never by hand and never in a pull request**
 (two that edited it would conflict): it is run on main as a step of closing a batch (AGENTS.md, "Batches") and committed there.
-A build's own words for the grower are in its file under \`tests/builds\` ("What changed" in the app). Dates are UTC; last merge
+A build's line for the grower is its pull request's title ("What changed" in the app). Dates are UTC; last merge
 ${first.toISOString().slice(0, 10)}.
 
 | Date | Version | What changed | PR |

@@ -3,17 +3,17 @@
  * The header says which build is running. A press on it opens "What changed": every build, latest first, with one line on
  * what it did and three things to try.
  *
- * The label and the list are not written here, nor by hand: tools/shared.cjs writes them into js/built.js, from the build
- * before's list and the entry each build writes in its own file under tests/builds ("changes": { did, steps }). An entry is
- * written for a grower who has not read the code: "did" is one line on what is different on the page, "steps" three things to
- * try at most, each saying what should be seen. Nothing of any grower's plan goes in one: no garden, bed, variety or figure.
+  * The label and the list are not written here, nor by hand: tools/shared.cjs writes them into js/built.js when the site is
+ * built. Builds up to Dec 10, 2026 keep the words written for them ("did" and up to three "steps"); each later build is one
+ * merged pull request, and its title is its "did". So a pull request's title is written for a grower who has not read the code,
+ * and holds nothing of any grower's plan: no garden, bed, variety or figure.
  *
  * The checks find the sheet's parts by their hooks (data-hook), which say what a thing is and are never styled: a change of
  * look keeps them where they are.
  */
 (function (root) {
   'use strict';
-  // The list is written by tools/shared.cjs into js/built.js, from each build's own file under tests/builds.
+  // The list is written by tools/shared.cjs into js/built.js when the site is built.
   const BUILDS = (root.LRFBuilt && root.LRFBuilt.builds) || [];
 
   const UI = root.LRFUI, h = UI && UI.h;
@@ -36,12 +36,12 @@
     const last = seen();
     dlg = h('dialog.dialog.wc', { id: 'changesDlg', oncancel: e => { e.preventDefault(); close(); } },
       h('h2', 'What changed'),
-      h('p.wc-lead', { dataset: { hook: 'changes-lead' } }, 'Every build, latest first: what it did, and three things to try on your own plan.'),
+      h('p.wc-lead', { dataset: { hook: 'changes-lead' } }, 'Every build, latest first: what it did, and for some, things to try on your own plan.'),
       newer ? h('p.wc-newer', { id: 'changesNewer', dataset: { hook: 'changes-newer' } }, h('span', 'A newer build than this one is ready.'), h('button.btn', { type: 'button', onclick: () => root.location.reload() }, 'Reload')) : null,
       h('div.wc-list', { id: 'changesList' }, BUILDS.map(b => h('section.wc-build', { dataset: { hook: 'changes-build', build: b.label, fresh: later(b.label, last) ? '1' : '' } },
         h('h3', { dataset: { hook: 'changes-head' } }, `Preview ${b.label}`, later(b.label, last) ? h('span.wc-new', { dataset: { hook: 'changes-new' } }, 'New') : null, h('small', { dataset: { hook: 'changes-when' } }, b.label === running ? `${when(b.on)} · this build` : when(b.on))),
         h('p', { dataset: { hook: 'changes-did' } }, b.did),
-        h('ol', b.steps.map(step => h('li', { dataset: { hook: 'changes-step' } }, step)))))),
+        (b.steps || []).length ? h('ol', b.steps.map(step => h('li', { dataset: { hook: 'changes-step' } }, step))) : null))),
       h('div.sheet-foot', h('button.btn.primary', { type: 'button', id: 'changesDone', onclick: close }, 'Done')));
     document.body.append(dlg);
     dlg.showModal();
