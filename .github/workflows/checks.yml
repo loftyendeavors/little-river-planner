@@ -48,6 +48,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           BRANCH: ${{ github.ref_name }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           note=""
           case "$EVENT" in
@@ -81,6 +82,34 @@ jobs:
             fast) parts='["node"]' ;;
             *) parts='[]' ;;
           esac
+          # A pull request's full run (and its dispatched one) checks the built site with a smoke set, smoke1 and smoke2, in place of
+          # site1 to site12; the app's own checks run as on main, and main runs everything (#264). The whole site set still runs on
+          # a pull request that changes a T3 file (AGENTS.md section 1), the scripts that build the site, or any file under tests/
+          # but notes and tests/builds/ (a check not in the smoke set, edited, is run, and so is any change to the made-up farm;
+          # reviewer on #283). Anything not known, such as no pull request found or a list of files that cannot be read, runs it all.
+          if [ "$mode" = full ] && [ "$REF" != refs/heads/main ]; then
+            number=$PR
+            if [ -z "$number" ]; then number=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty' || true); fi
+            whole="no pull request found"
+            if [ -n "$number" ]; then
+              if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files" --jq '.[] | .filename, (.previous_filename // empty)') && [ -n "$files" ]; then
+                # a file renamed is read under both names, so a T3 file moved away is still seen (reviewer on #283). Under tests/,
+                # every file but notes (*.md) and the kept pictures of past builds (tests/builds/): the checks, their
+                # running, and the made-up farm they read (tests/farm/; reviewer on #283)
+                why=$(printf '%s\n' "$files" | grep -E '^js/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js$|^worker/|^tools/(build_site|shared)\.cjs$|^tests/|^\.github/workflows/checks\.yml$' | grep -vE '^tests/builds/|^tests/.*\.md$' | head -3 | tr '\n' ' ' || true)
+                if [ -z "$why" ]; then whole=""; else whole="#$number changes $why"; fi
+              else whole="the files of #$number could not be read"; fi
+            fi
+            if [ -z "$whole" ]; then
+              parts='["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","smoke1","smoke2","screens"]'
+              note="#$number: the built site as a smoke set (smoke1, smoke2); main runs site1 to site12"
+            else
+              # and the smoke set beside it, so that a change to what decides or runs the set proves the set itself (reviewer on #283)
+              parts=$(printf '%s' "$parts" | jq -c '. + ["smoke1", "smoke2"]')
+              note="the whole built site runs, and the smoke set beside it: $whole"
+            fi
+            echo "$note"
+          fi
           echo "$EVENT on $REF: $mode ($parts)"
           { echo "mode=$mode"; echo "parts=$parts"; echo "note=$note"; } >> "$GITHUB_OUTPUT"
   # What this run's commit changes, against where it left main (on main, the commit before the push). When it changes only notes

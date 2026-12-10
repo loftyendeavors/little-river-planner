@@ -94,7 +94,14 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 | Push to a branch with no open pull request | **Fast tier**: lint and the part `node` (no browser; a few minutes). Its last job is named **Fast checks** |
 | Push to a branch whose open pull request **conflicts with main** | The fast tier too, with a warning that the full checks wait until the conflict is settled: GitHub starts no pull request run while there is a conflict, so this push run is the only one |
 | Push to a branch that has an open pull request (no conflict) | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
-| Pull request (opened, reopened, new commit), push to `main`, `workflow_dispatch` | **Full tier**: every part side by side, about eight minutes, and lint. Its last job is **All checks** |
+| Pull request (opened, reopened, new commit), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site12`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, or any file under `tests/` but its notes (`*.md`) and `tests/builds/` (so every check, its running, and the made-up farm in `tests/farm/`), or `checks.yml`, runs `site1` to `site12`, with the smoke set beside them so that the set is proved too. Its last job is **All checks** |
+| Push to `main` | **Full tier**: every part side by side, the twelve site parts included, and lint. Its last job is **All checks** |
+
+**The smoke set** (#264) runs each of a dozen checks of the built site once (`smoke1`: carry, site, tour, sync, join, the card;
+`smoke2`: the map, the Forecast, cleanup, things, the season, the look, and the look again at 3440, the widest screen served). Every one of the site checks has a twin that runs on the
+app's own folder in the app parts, which a pull request runs in full; what the site parts add is the built site at more widths,
+which main runs. A check's count at a width is the same in either set, so `tests/counts.py` writes what one set ran into the
+other, by name and width exactly: a pull request that adds lines writes them from its own run as before, and main's run holds the site parts to them.
 
 In a fast or full run, a commit that changes only notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md`
 file under `tests/`, `tools/`, `worker/` or `.github/`; not `DESIGN.md`, which the scale check reads) skips the parts and lint,
