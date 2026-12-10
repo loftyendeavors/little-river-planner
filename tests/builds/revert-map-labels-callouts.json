@@ -1,0 +1,8 @@
+{
+  "code": ["map.js"],
+  "screens": ["map"],
+  "changes": {
+    "did": "The map's garden names and call-outs are back as they were before Dec 10, while a fault in dragging and zooming the map photo is mended.",
+    "steps": ["Map, Fit farm: garden names sit above their gardens as before.", "Drag the photo past its edge and let go part way: it springs back."]
+  }
+}
