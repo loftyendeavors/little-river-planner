@@ -48,8 +48,8 @@ check('unless a branch is named by hand, main goes to one pull request at a time
     && /if \[ "\$pick" = '\[\]' \] && ! running "\$at"; then/.test(job('list')) && /if \[ -e "\$err" \]; then [^\n]*pick='\[\]'/.test(job('list')) && /if \[ -n "\$inline" \]; then [^\n]*pick='\[\]'; fi/.test(job('list')));
 check('a run of the checks that ended starts it, so a pull request that has just gone green is seen', /\n {2}workflow_run:\n {4}workflows: \[Checks\]\n {4}types: \[completed\]\n/.test(head));
 check('the line also runs every half hour, so a line released by time moves on by itself', /\n {2}schedule:\n {4}- cron: '[^']+'\n/.test(head));
-check('when main could not be taken into a branch, "send" starts the line again at once (not for a branch named by hand)',
-  /refused_any=1\n/.test(job('send')) && /if \[ -z "\$ONLY" \] && \[ -n "\$refused_any" \]; then gh workflow run take-main\.yml --repo "\$GITHUB_REPOSITORY"/.test(job('send')));
+check('when main could not be taken into a branch, "send" starts the line again at once (not for a branch named by hand), only once the status naming main is written',
+  /then refused_any=1\n/.test(job('send')) && /if \[ -n "\$refused" \] && \[ \$\{#named\} = 12 \]; then/.test(job('send')) && (job('send').match(/\n\s+refused=1\n/g) || []).length === 3 && !/grep -q 'push was refused'/.test(job('send')) && /if \[ -z "\$ONLY" \] && \[ -n "\$refused_any" \]; then gh workflow run take-main\.yml --repo "\$GITHUB_REPOSITORY"/.test(job('send')));
 check('a request by hand for a named branch waits in a group of its own, so the line never replaces it',
   /^ {2}group: take-main\$\{\{ github\.event\.inputs\.branch && format\('-\{0\}', github\.event\.inputs\.branch\) \|\| '' \}\}\s*$/m.test(head));
 check('"take" may only read the repository, has no key in it, and its checkout leaves none behind',

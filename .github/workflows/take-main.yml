@@ -211,25 +211,31 @@ jobs:
             code=$(jq -r '.code // 1' "$IN/outcome.json" 2>/dev/null || echo 1); said=$(jq -r '.said // "no outcome was handed on"' "$IN/outcome.json" 2>/dev/null || echo "no outcome was handed on")
             made=""
             if [ -f "$IN/taken.bundle" ] && git fetch -q "$IN/taken.bundle" "+refs/heads/take:refs/take/$number" 2>/dev/null; then made=$(git rev-parse -q --verify "refs/take/$number" || true); fi
-            body="$RUNNER_TEMP/body-$number.md"; rm -f "$body"
+            body="$RUNNER_TEMP/body-$number.md"; rm -f "$body"; refused=""
             if [ "$code" = 0 ] && [ -n "$made" ] && [ "$made" != "$at" ]; then
               if git -c core.hooksPath=/dev/null push --no-verify -q --force-with-lease="refs/heads/$branch:$at" origin "$made:refs/heads/$branch"; then
                 gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" || echo "::warning::#$number: the checks could not be started"
                 label=$(printf '%s' "$said" | jq -r '.label // "?"' 2>/dev/null || echo "?"); both=$(printf '%s' "$said" | jq -r '(.counts // []) | join(", ")' 2>/dev/null || true)
                 printf 'main (%s) was taken into this branch by itself (`tools/take_main.cjs`): the label is now %s.%s The checks are running again on the two together. Pull the branch before your next push.\n' "$main" "$label" "${both:+ The counts of $both were changed on both sides and are to be confirmed by the run.}" > "$body"
               else
+                refused=1
                 printf 'main (%s) was taken into this branch, but the push was refused: the branch moved meanwhile, or the taking in brings a change to a workflow file, which cannot be pushed from here. Take it in by hand: `node tools/take_main.cjs . <fonts> --commit` (tests/README.md, "Two builds side by side").\n' "$main" > "$body"
               fi
             elif [ "$code" = 3 ]; then
+              refused=1
               files=$(printf '%s' "$said" | jq -r '(.conflicts // []) | join(", ")' 2>/dev/null || echo "some files")
               printf 'main (%s) could not be taken into this branch by itself: %s conflict in the code, not in the files the merge writes. Settle them by hand (tests/README.md, "Two builds side by side"). Nothing was pushed.\n' "$main" "$files" > "$body"
             elif [ "$code" != 0 ]; then
+              refused=1
               printf 'main (%s) could not be taken into this branch by itself, and nothing was pushed:\n\n```\n%s\n```\n\nTake it in by hand (tests/README.md, "Two builds side by side").\n' "$main" "$(printf '%s' "$said" | cut -c1-600 | tr -d '`')" > "$body"
             fi
             # main could not be taken in: say so on the branch's commit too, naming main, so that "list" passes it over until main moves
-            if [ "$code" != 0 ] || { [ -f "$body" ] && grep -q 'push was refused' "$body"; }; then
-              refused_any=1
-              gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$at" -f state=failure -f context="Take main in" -f description="main $(printf '%s' "${tried:-$MAIN}" | cut -c1-12) could not be taken in" > /dev/null || echo "::warning::#$number: the status could not be written"
+            # Only when the main tried is known, and only once the status is written, is the line started again: a status that
+            # could not be written, or one naming no main, would have the same branch picked again and again (review of #284)
+            named=$(printf '%s' "${tried:-$MAIN}" | tr -cd '0-9a-f' | cut -c1-12)
+            if [ -n "$refused" ] && [ ${#named} = 12 ]; then
+              if gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$at" -f state=failure -f context="Take main in" -f description="main $named could not be taken in" > /dev/null; then refused_any=1
+              else echo "::warning::#$number: the status could not be written; the line is not started again"; fi
             fi
             if [ -f "$body" ]; then gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body" || echo "::warning::#$number: the comment could not be posted"; fi
           done < "$RUNNER_TEMP/prs.jsonl"

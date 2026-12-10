@@ -48,7 +48,11 @@ function pick(prs, down) {
   execFileSync('bash', ['-e', '-c', script], { cwd: dir, env: { ...process.env, PATH: bin + ':' + process.env.PATH, STATE: path.join(dir, 'state.json'), ONLY: '', GITHUB_REPOSITORY: 'o/r', RUNNER_TEMP: dir }, stdio: ['ignore', 'pipe', 'pipe'] });
   return JSON.parse(fs.readFileSync(path.join(dir, 'prs.json'), 'utf8')).map(x => x.number).join(',');
 }
-const refusedAt = main => [{ context: 'Take main in', state: 'failure', description: `main ${main.slice(0, 12)} could not be taken in`, updated_at: hours(0.1) }];
+// the description "send" writes, read out of the workflow, so that what "list" looks for is held to what "send" says (review of #284)
+const said12 = (wf.match(/context="Take main in" -f description="([^"]*)\$named([^"]*)"/) || []).slice(1);
+const named = (wf.match(/named=\$\(printf '%s' "\$\{tried:-\$MAIN\}" \| tr -cd '0-9a-f' \| cut -c1-(\d+)\)/) || [])[1];
+check('"send" writes the status "list" reads: the main tried, cut to the same 12', said12.length === 2 && named === '12', { said12, named });
+const refusedAt = main => [{ context: 'Take main in', state: 'failure', description: `${said12[0]}${main.slice(0, +named || 12)}${said12[1]}`, updated_at: hours(0.1) }];
 const cases = [
   ['two green pull requests behind main: only the older takes main in', { 1: { behind: 2, runs: [ok()] }, 2: { behind: 1, runs: [ok()] } }, '1'],
   ['one has just taken main (a new commit, no run yet): it is in line, and no other takes main in', { 1: { behind: 0, date: hours(0.1) }, 2: { behind: 1, runs: [ok()] } }, ''],
