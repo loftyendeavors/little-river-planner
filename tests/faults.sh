@@ -81,6 +81,7 @@ join
 shape
 guard
 backup-save
+orders
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -97,6 +98,7 @@ script() {
     plain) SCRIPT=$T/mutate_plain.py; ARGS="$APP $F $T $REPO" ;;
     r1) SCRIPT=$T/mutate_r1.py; ARGS="$APP $F $T" ;;
     sup) SCRIPT=$T/mutate_sup.py; ARGS="$APP $F $T" ;;
+    orders) SCRIPT=$T/mutate_orders.py; ARGS="$REPO $F" ;;   # the order import Worker (worker)
     sync) SCRIPT=$T/mutate_sync.py; ARGS="$APP $REPO $F $T/sync_check.py" ;;
     maint) SCRIPT=$T/mutate_maint.py; ARGS="$APP $F $T/maint_check.py $PLAN" ;;
     bedpanel) SCRIPT=$T/mutate_bp.py; ARGS="$APP $F $T" ;;
