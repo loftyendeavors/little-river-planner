@@ -925,3 +925,50 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
 check('ba7a20f 3: a Luhn-valid 16-digit run is taken out with no card wording near it; an order or tracking number is kept',
   !/4111/.test(scrub('Card number            Expires\n-----------------------------------------------------\n4111111111111111       12/29')) && scrub('Order #1000234567801, tracking 9400111202555842332211') === 'Order #1000234567801, tracking 9400111202555842332211'
   && scrub('Order number: 4111111111111111') === 'Order number: 4111111111111111');
+// ── the API reviewer's reading of 91f1d55 ──
+{
+  // 91f1d55 1: the bucket's first run: another run makes the lock between this run's read (none) and its own making of it
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('F1', { from: fromJohnny, subject: 'Order #900700', text: ORDER_TEXT.replace('900001', '900700') });
+  const raw = s.env.PLAN;
+  let crossed = false;
+  s.env.PLAN = { ...raw, put: raw.put.bind(raw), delete: raw.delete.bind(raw), list: raw.list && raw.list.bind(raw), head: raw.head && raw.head.bind(raw),
+    get: async k => {
+      const o = await raw.get(k);
+      if (k === 'incoming/run-lock.json' && !o && !crossed) { crossed = true; await raw.put(k, JSON.stringify({ until: Date.UTC(2026, 11, 1, 15, 15, 0) })); }
+      return o;
+    } };
+  const out = await s.worker.scheduled({}, s.env, null);
+  check('91f1d55 1: a lock made by another run after this one found none makes this run stand aside', crossed && out[0].busy === true && !(await records(s)).length, out);
+}
+{
+  // 91f1d55 2: the conditional first write of the index fails with a 503: the run stops, nothing is written without the condition
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('F2', { from: fromJohnny, subject: 'Order #900701', text: ORDER_TEXT.replace('900001', '900701') });
+  const raw = s.env.PLAN;
+  s.env.PLAN = { ...raw, get: raw.get.bind(raw), delete: raw.delete.bind(raw), list: raw.list && raw.list.bind(raw), head: raw.head && raw.head.bind(raw),
+    put: async (k, v, o) => { if (k === 'incoming/index.json' && o && o.onlyIf instanceof Headers) throw new Error('503 Service Unavailable'); return raw.put(k, v, o); } };
+  const out = await s.worker.scheduled({}, s.env, null);
+  const q = JSON.parse(s.kv.m.get('queue:' + OWNER) || '[]');
+  check('91f1d55 2: a failed conditional first write of the index stops the run and writes no index without its condition',
+    !!out[0].stopped && !s.r2.store.get('incoming/index.json') && q.some(x => x.id === 'F2' && x.tries === 0), { out: out[0], q });
+}
+{
+  // 91f1d55 1, the lock already made and free: another run takes it between this run's read and its take: this one stands aside
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('F3', { from: fromJohnny, subject: 'Order #900702', text: ORDER_TEXT.replace('900001', '900702') });
+  const raw = s.env.PLAN;
+  await raw.put('incoming/run-lock.json', JSON.stringify({ until: 0 }));
+  let crossed = false;
+  s.env.PLAN = { ...raw, put: raw.put.bind(raw), delete: raw.delete.bind(raw), list: raw.list && raw.list.bind(raw), head: raw.head && raw.head.bind(raw),
+    get: async k => {
+      const o = await raw.get(k);
+      if (k === 'incoming/run-lock.json' && !crossed) { crossed = true; await raw.put(k, JSON.stringify({ until: Date.UTC(2026, 11, 1, 15, 15, 0) })); }
+      return o;
+    } };
+  const out = await s.worker.scheduled({}, s.env, null);
+  check('91f1d55 1: a free lock taken by another run after this one read it makes this run stand aside', crossed && out[0].busy === true && !(await records(s)).length, out);
+}

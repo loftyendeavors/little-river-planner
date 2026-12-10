@@ -459,12 +459,17 @@ export function makeWorker(deps = {}) {
     const body = JSON.stringify(index, null, 1), opts = { httpMetadata: { contentType: 'application/json' } };
     let put;
     if (o) put = await env.PLAN.put(KEY, body, { ...opts, onlyIf: { etagMatches: o.etag } }).catch(stopsRun('write', KEY));
-    else {
-      // "only if nothing is there", asked with the standard header; a bucket that refuses that form writes without it
-      try { put = await env.PLAN.put(KEY, body, { ...opts, onlyIf: new Headers({ 'if-none-match': '*' }) }); }
-      catch (_) { put = await env.PLAN.put(KEY, body, opts).catch(stopsRun('write', KEY)); }
-    }
+    else put = await putIfAbsent(env, KEY, body, opts);
     return !!put;
+  }
+  // "Only if nothing is there", asked with the standard header. Only a bucket that refuses that form (a TypeError) writes
+  // without it; any other failure (a refusal, a 5xx) stops the run, never a write without the condition (reading of 91f1d55, 2)
+  async function putIfAbsent(env, key, body, opts) {
+    try { return await env.PLAN.put(key, body, { ...opts, onlyIf: new Headers({ 'if-none-match': '*' }) }); }
+    catch (e) {
+      if (e instanceof TypeError) return env.PLAN.put(key, body, opts).catch(stopsRun('write', key));
+      return stopsRun('write', key)(e);
+    }
   }
 
   // ── one message ──
@@ -610,8 +615,11 @@ export function makeWorker(deps = {}) {
   const LOCK = 'incoming/run-lock.json', LOCK_MS = 20 * 60 * 1000;
   async function takeLock(env) {
     let o = await env.PLAN.get(LOCK).catch(stopsRun('read', LOCK));
-    if (!o) { await env.PLAN.put(LOCK, JSON.stringify({ until: 0 })).catch(stopsRun('write', LOCK)); o = await env.PLAN.get(LOCK).catch(stopsRun('read', LOCK)); }
-    if (!o) return null;
+    if (!o) {
+      // the first lock is made only if none is there: a run that finds one made meanwhile stands aside (reading of 91f1d55, 1)
+      const made = await putIfAbsent(env, LOCK, JSON.stringify({ until: now() + LOCK_MS }), {});
+      return made ? made.etag : null;
+    }
     let held = null;
     try { held = JSON.parse(await o.text()); } catch (_) { held = null; }
     if (held && +held.until > now()) return null;
