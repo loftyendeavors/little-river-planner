@@ -29,6 +29,9 @@ rm -rf "$W/old"; mkdir -p "$W/old"
 if git -C "$REPO" rev-parse -q --verify "$BASE^{commit}" > /dev/null 2>&1; then
   # with it, what earlier builds said of themselves (tests/builds), where the build before has any: the file this build adds is its own
   git -C "$REPO" archive "$BASE" $PAGE $(git -C "$REPO" ls-tree -d --name-only "$BASE" tests/builds) | tar -x -C "$W/old"
+  # and any other page standing at the root of the build before (privacy.html): the site serves every file it holds
+  ROOTS=$(git -C "$REPO" ls-tree --name-only "$BASE" | grep -vxE '\..*|js|css|index\.html|sw\.js|manifest\.webmanifest|fonts|icons|tests|tools|worker|README\.md|DESIGN\.md|AGENTS\.md|CLAUDE\.md|CHANGELOG\.md|BASE' || true)
+  if [ -n "$ROOTS" ]; then git -C "$REPO" archive "$BASE" $ROOTS | tar -x -C "$W/old"; fi
   git -C "$REPO" rev-parse "$BASE" > "$W/old/BASE"
   echo "build before: $BASE ($(git -C "$REPO" rev-parse --short "$BASE"))"
 else
