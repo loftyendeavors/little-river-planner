@@ -334,6 +334,10 @@ export function makeWorker(deps = {}) {
     // (a stub this mail left is swept here too, in case that run deleted it but failed to write the index)
     if (rec.sources.some(s => s.message === msgId || (rfc && s.rfc === rfc))) { if (was) await writeIndex(env, [was], at, stub ? [] : await stubsOf(env, key, msgId, mail)); return { key, changed: false, why: 'seen', record: was }; }
     rec.sources.push({ message: msgId, ...(rfc ? { rfc } : {}), mailbox, kind: x.kind, at: iso(at) });
+    // a record's warnings are added to, never written over: a duplicate notice does not hide that lines were left out, and
+    // filling in the lines takes away only the note that there were none (reading of 8ff513d)
+    const note = (r, text) => { if (!r.needs_look) r.needs_look = text; else if (!r.needs_look.includes(text)) r.needs_look += ' ' + text; };
+    const NO_LINES = 'The order mail was read but no lines were found in it (a scanned PDF?). Open the mail.';
     let status = x.status;
     if (x.kind === 'order') {
       if (!rec.lines.length && !rec.ignored) {
@@ -341,11 +345,11 @@ export function makeWorker(deps = {}) {
         rec.lines = kept;
         rec.ignored = x.lines.length - kept.length;
         delete rec.awaiting_confirmation;
-        if (!kept.length && !rec.ignored) rec.needs_look = 'The order mail was read but no lines were found in it (a scanned PDF?). Open the mail.';
-        else delete rec.needs_look;
+        if (!kept.length && !rec.ignored) note(rec, NO_LINES);
+        else if (rec.needs_look) { rec.needs_look = rec.needs_look.replace(NO_LINES, '').trim(); if (!rec.needs_look) delete rec.needs_look; }
       } else if (lineSet(x.lines.filter(l => l.category !== 'ignore')) !== lineSet(rec.lines)) {
         // an updated or split order: its lines are kept as first read, and the grower is told the later mail lists others
-        rec.needs_look = 'A later order mail lists different lines from the ones kept. Open the mail.';
+        note(rec, 'A later order mail lists different lines from the ones kept. Open the mail.');
       }
       if (x.order_date && !rec.order_date) rec.order_date = x.order_date;
       if (!status) status = x.lines.some(l => l.backorder_until) ? 'backordered' : 'placed';
@@ -358,7 +362,7 @@ export function makeWorker(deps = {}) {
       rec.status_history.push({ status, at: iso(at), message: msgId });
       if (!rec.status || status === 'cancelled' || (rec.status !== 'cancelled' && RANK[status] > RANK[rec.status])) rec.status = status;
     }
-    if (needsLook) rec.needs_look = needsLook;
+    if (needsLook) note(rec, needsLook);
     rec.updated_at = iso(at);
     // one order read twice under two keys: a confirmation read with no number, and a numbered status mail that made a
     // waiting record of its own. Neither can be joined to the other for sure, so both are flagged, each naming the other.
@@ -390,12 +394,12 @@ export function makeWorker(deps = {}) {
         if (onEntry(seen)) pair.push(other);
       }
       for (const other of pair) {
-        other.needs_look = `This may be the same order as ${rec.key.split('/').pop()}. Open both mails.`;
+        note(other, `This may be the same order as ${rec.key.split('/').pop()}. Open both mails.`);
         other.may_match = [...new Set([...(other.may_match || []), rec.key])];
         other.updated_at = iso(at);
         await putJson(env.PLAN, other.key, other);
       }
-      if (pair.length) { rec.needs_look = `This may be the same order as ${pair.map(o => o.key.split('/').pop()).join(', ')}. Open both mails.`; rec.may_match = pair.map(o => o.key); }
+      if (pair.length) { note(rec, `This may be the same order as ${pair.map(o => o.key.split('/').pop()).join(', ')}. Open both mails.`); rec.may_match = [...new Set([...(rec.may_match || []), ...pair.map(o => o.key)])]; }
     }
     await putJson(env.PLAN, key, rec);
     // a stub this same mail left when it could not be read before is taken away now that it has its order's record

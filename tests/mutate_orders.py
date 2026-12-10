@@ -15,7 +15,7 @@ FAULTS = [
   ('status mail adds lines', "if (x.kind === 'order') {", "if (x.kind === 'order' || x.kind === 'status') {"),
   ('a confirmation after shipping sets the order back to placed', "if (!rec.status || status === 'cancelled' || (rec.status !== 'cancelled' && RANK[status] > RANK[rec.status])) rec.status = status;", "rec.status = status;"),
   ('a status before its order is not marked as waiting', "if (!was) rec.awaiting_confirmation = true;", ""),
-  ('an order with no lines is not flagged for a look', "if (!kept.length && !rec.ignored) rec.needs_look", "if (false) rec.needs_look"),
+  ('an order with no lines is not flagged for a look', "if (!kept.length && !rec.ignored) note(rec, NO_LINES);", "if (false) note(rec, NO_LINES);"),
   ('PDFs are not sent as documents', "...pdfs.map(p => ({ type: 'document'", "...[].map(p => ({ type: 'document'"),
   ('card numbers are sent to be read', "${scrub(mail.text)}", "${mail.text}"),
   ('keys outside the shape are kept', "const out = { kind: raw.kind,", "const out = { ...raw, kind: raw.kind,"),
@@ -72,6 +72,8 @@ FAULTS = [
   ('a 404 from the Claude API is charged to each message', "|| r.status === 404 ||", "||"),
   ('a PDF-only mail from an unknown sender is passed over unread', "if (!known && !mail.pdfs.length && !ORDERY.test(", "if (!known && !ORDERY.test("),
   ('the classifier is not shown the PDF', "classified = await classify(env, mail, pdfs.slice(0, 1));", "classified = await classify(env, mail, []);"),
+  ('filling in a waiting record clears its duplicate flag', "else if (rec.needs_look) { rec.needs_look = rec.needs_look.replace(NO_LINES, '').trim(); if (!rec.needs_look) delete rec.needs_look; }", "else delete rec.needs_look;"),
+  ('a later warning writes over an earlier one', "if (!r.needs_look) r.needs_look = text; else if (!r.needs_look.includes(text)) r.needs_look += ' ' + text;", "r.needs_look = text;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)

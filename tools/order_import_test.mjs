@@ -764,3 +764,36 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const recs = await records(s);
   check('2df0dac 2: a PDF-only invoice with no order word is classified on its PDF and read', out[0].skipped === 0 && recs.length === 1 && recs[0].order_number === '5170' && recs[0].lines.length === 8 && !!s.kv.m.get('seen:' + OWNER + ':pd1'), { out: out[0], recs: recs.map(r => [r.order_number, r.lines.length]) });
 }
+// ── the API reviewer's reading of 8ff513d ──
+{
+  // 8ff513d 1: a confirmation with no number, then a shipping note of #900200 (flagged together), then the confirmation of
+  // #900200 filling the waiting record: the waiting record keeps its flag
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('w1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order', text: 'order ' + eight(null) });
+  await s.worker.scheduled({}, s.env, null);
+  s.w.add('w2', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #900200 shipped', text: 'shipped ' + readAs({ kind: 'status', vendor: 'Bulb Farm', order_number: '900200', order_date: null, status: 'shipped', carrier: 'UPS', lines: [] }) });
+  await s.worker.scheduled({}, s.env, null);
+  s.w.add('w3', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #900200', text: 'order ' + eight('900200') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), numbered = recs.find(r => r.order_number === '900200'), loose = recs.find(r => !r.order_number);
+  const entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('8ff513d 1: filling in a waiting record keeps its "may be the same order" flag, in the record and the index',
+    recs.length === 2 && numbered && loose && numbered.lines.length === 8 && /may be the same order/.test(numbered.needs_look || '') && (numbered.may_match || []).includes(loose.key)
+    && entries.find(e => e.key === numbered.key).needs_look === true, recs.map(r => [r.key, r.lines.length, r.needs_look]));
+}
+{
+  // 8ff513d 2: a record already warned (a later mail lists other lines) and then paired with a forwarded copy keeps both notes
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('v1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #5180', text: 'order ' + eight('5180') });
+  await s.worker.scheduled({}, s.env, null);
+  const seven = readAs({ kind: 'order', vendor: 'Bulb Farm', order_number: '5180', order_date: '2026-11-30', status: null, carrier: null, lines: Array.from({ length: 7 }, (_, i) => ({ description: 'Bulb ' + i, item_code: 'B' + i, category: 'crop', quantity: 2 })) });
+  s.w.add('v2', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #5180 updated', text: 'order ' + seven });
+  await s.worker.scheduled({}, s.env, null);
+  s.w.add('v3', { from: 'Friend <friend@example.org>', subject: 'Fwd: Order #5180', text: 'order ' + eight('5180').replace('"vendor":"Bulb Farm"', '"vendor":null') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s), first = recs.find(r => r.key.includes('bulbfarm'));
+  check('8ff513d 2: a duplicate notice is added to an earlier warning, not written over it',
+    recs.length === 2 && first && /different lines/.test(first.needs_look || '') && /may be the same order/.test(first.needs_look || ''), recs.map(r => [r.key, r.needs_look]));
+}
