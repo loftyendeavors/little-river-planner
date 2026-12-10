@@ -127,7 +127,7 @@ const isCard = (run, offset, text) => {
   if (CARD_WORDS.test(text.slice(Math.max(0, offset - 40), offset + run.length + 40))) return true;
   return (digits.length === 15 || digits.length === 16) && !NUMBER_WORDS.test(text.slice(Math.max(0, offset - 30), offset).replace(/[#:\s]+$/, ' '));
 };
-const CARD_TAIL = /\b((?:ending|ends)\s+(?:in|with)\s*|x{2,}[ -]?|\*{2,}[ -]?)\d{4}\b/gi;
+const CARD_TAIL = /(\b(?:ending|ends)\s+(?:in|with)\s*|\bx{2,}[ -]?|\*{2,}[ -]?)\d{4}\b/gi;   // a run of * has no word boundary before it (reading of e550234)
 const CVV = /\b(cvv|cvc|security code)\s*:?\s*\d{3,4}\b/gi;
 /** Card numbers and their last four digits taken out of a piece of text. */
 export const scrub = text => String(text == null ? '' : text).replace(CARD, (run, offset, all) => (isCard(run, offset, all) ? '[removed]' : run)).replace(CARD_TAIL, '[removed]').replace(CVV, '[removed]');

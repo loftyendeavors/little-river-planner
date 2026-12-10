@@ -86,6 +86,7 @@ FAULTS = [
   ('the first lock is made without a condition', "const made = await putIfAbsent(env, LOCK, JSON.stringify({ until: now() + LOCK_MS }), {});", "const made = await env.PLAN.put(LOCK, JSON.stringify({ until: now() + LOCK_MS }));"),
   ('any failure of a conditional first write falls back to a plain write', "if (e instanceof TypeError) return", "if (true) return"),
   ('a retry indexes only its own record, not the ones flagged with it', "for (const k of was.may_match || []) { const o = await getJson(env.PLAN, k); if (o) paired.push(o); }", ""),
+  ('a last four after asterisks is sent', "|\\*{2,}[ -]?)\\d{4}\\b/gi;   // a run of *", "|\\b\\*{2,}[ -]?)\\d{4}\\b/gi;   // a run of *"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)

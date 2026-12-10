@@ -992,3 +992,4 @@ check('ba7a20f 3: a Luhn-valid 16-digit run is taken out with no card wording ne
   check('9959147 1: after a failed index write on a pairing run, the retry indexes the flagged record with its flag',
     !!out[0].stopped && loose && /may be the same order/.test(loose.needs_look || '') && entries.length === 2 && entries.find(e => e.key === loose.key).needs_look === true, { out: out[0], entries: entries.map(e => [e.key, e.needs_look]) });
 }
+check('e550234: a last four written after asterisks is taken out', ['Paid with Visa **** **** **** 4242', 'card ****4242', 'Mastercard xxxx-4242'].every(t => !/4242/.test(scrub(t))), ['Paid with Visa **** **** **** 4242', 'card ****4242'].map(scrub));
