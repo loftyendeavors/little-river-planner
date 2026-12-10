@@ -166,6 +166,9 @@ if (micro.length) {
   const s0 = N.supplies(unsaid, year, null), s1 = N.supplies(cells, year, null), sOpen = N.supplies(saidOpen, year, null), row = (s, id) => s.rows.find(r => r.id === id) || { need: 0, fills: 0 };
   const inYear = mine.filter(x => String(x.p.date).slice(0, 4) === String(year)).reduce((n, x) => n + x.r.len, 0);
   check('a live tray sown in cells goes out in a celled tray of that size; until the cells are said, in a tray whose kind is not known; broadcast, in an open one', row(s1, 'live-unsaid').need === row(s0, 'live-unsaid').need - inYear && row(s1, 'tray-72').need === row(s0, 'tray-72').need + inYear && row(s1, 'tray-72').fills === row(s0, 'tray-72').fills + inYear && row(sOpen, 'open').need === row(s0, 'open').need + inYear && row(sOpen, 'live-unsaid').need === row(s0, 'live-unsaid').need - inYear && inYear > 0, { unsaid: [row(s0, 'live-unsaid').need, row(s1, 'live-unsaid').need], t72: [row(s0, 'tray-72').need, row(s1, 'tray-72').need], inYear });
+  // with plug trays reused (the preview's 88acae3), a live tray sold in its cells still goes with the crop: it is bought on top of the most in use at once
+  const r72 = row(N.supplies(cells, year, { reuseTrays: true }), 'tray-72'), at72 = (r72.how || []).find(x => x.aside), sold72 = (s1.liveCells.find(x => x[0] === 72) || [0, 0])[1];
+  check('reused, a tray sold as a live tray is still bought once for every one sold, on top of the most plug trays in use at once', sold72 >= inYear && r72.need === (at72 ? at72.n : 0) + sold72 && r72.fills === row(s1, 'tray-72').fills, { need: r72.need, at: at72 && at72.n, sold72 });
 } else check('the plan holds live trays to test with', false);
 
 // ── 6. what the season uses ──
@@ -203,6 +206,37 @@ if (micro.length) {
   const bad = [throws(() => N.setSupply(null, 'have', 'x', '-1')), throws(() => N.setSupply(null, 'have', 'x', '1.5')), throws(() => N.setSupply(null, 'mix', 'x', 'lots')), throws(() => N.setSupply(null, 'price', 'x', '1'))];
   check('a count on hand is a whole number, mix is a number, and neither is less than nothing', bad.every(m => typeof m === 'string' && m.length > 8) && !throws(() => N.setSupply(null, 'have', 'mix', '12.5')), bad);
   check('supplies count this year\'s plantings and no others', N.supplies(E.create({ ...plan, settings: { ...plan.settings, year: year + 5 } }, Lib), year + 5, null).rows.length === 0);
+
+  // the supplies options (from the preview's 88acae3 and 79e1f4f): reused plug trays and pots, the bag size, the blend
+  check('with no option set, the supplies say nothing of the options: the figures are as they were, byte for byte', !('reuseTrays' in sup) && !('bagOwn' in sup.mix) && !('productOwn' in sup.mix) && sup.mix.bag === N.BAG_CUFT && sup.mix.product === N.BAG_NAME
+    && JSON.stringify(N.supplies(eng, year, N.setSupply(N.setSupply(null, 'reuseTrays', null, true), 'reuseTrays', null, false), fig)) === JSON.stringify(sup));
+  const reuse = N.setSupply(null, 'reuseTrays', null, true), sR = N.supplies(eng, year, reuse, fig), rowR = id => sR.rows.find(r => r.id === id);
+  check('reuse is one word on the record, and taking it off leaves no record', JSON.stringify(reuse) === '{"reuseTrays":true}' && N.setSupply(reuse, 'reuseTrays', null, false) === null && sR.reuseTrays === true);
+  const plugs = [...plugMost.keys()].filter(id => row(id) && row(id).fills > 0);
+  check('reused, a plug tray is bought for the most in use at once, never more than were filled, and still never fewer than in use on one day', plugs.length > 0 && plugs.every(id => rowR(id).need <= row(id).need && rowR(id).need >= plugMost.get(id) && rowR(id).how.some(x => x.aside && x.on)) && plugs.some(id => rowR(id).need < row(id).need),
+    plugs.map(id => [id, row(id).need, rowR(id).need, plugMost.get(id)]));
+  check('reused, every tray and pot still takes mix at every fill: the mix and the bags do not move', sR.rows.every(r => { const was = row(r.id); return was && r.fills === was.fills && r.mixCuFt === was.mixCuFt; }) && near(sR.mix.need, sup.mix.need) && sR.mix.bags === sup.mix.bags);
+  const potsRows = sup.rows.filter(r => /^pot-/.test(r.id));
+  check('reused, a pot is bought for the most in use at once, never more than were filled', potsRows.length > 0 && potsRows.every(r => rowR(r.id).need <= r.need && rowR(r.id).need > 0 && rowR(r.id).how[0].n === r.need), potsRows.map(r => [r.id, r.need, rowR(r.id).need]));
+  {
+    // two pottings of one size that are never on the bench together: reused, the pots are bought once, for the larger
+    const potted = eng.benchItems().filter(it => it.kind === 'prop' && !it.r.tw && ['pot', 'potup'].includes(it.r.c.prop) && String(it.p.date).slice(0, 4) === String(year));
+    const late = potted[potted.length - 1], size = late && 'pot-' + (+late.r.c.potSize > 0 ? +late.r.c.potSize : 4.5);
+    const shifted = late && E.create({ ...plan, plantings: P.map(p => (p.id === late.p.id ? { ...p, date: iso(E.addDays(E.s2d(p.date), 70)) } : p)) }, Lib);
+    const once = shifted && N.supplies(shifted, year, null).rows.find(r => r.id === size), reused = shifted && N.supplies(shifted, year, reuse).rows.find(r => r.id === size);
+    check('reused, pots of one size used at different times are bought once, for the most in use at once; filled, every one counts', potted.length >= 2 && once && reused && reused.need < once.need && reused.need > 0 && reused.how[0].n === once.need && reused.fills === once.fills, { potted: potted.length, once: once && once.need, reused: reused && reused.need });
+  }
+  check('reused, rockwool, the open trays under it and crates are counted as before', sR.rows.filter(r => !/^(tray|pot)-/.test(r.id)).every(r => r.need === row(r.id).need));
+  const big = N.setSupply(N.setSupply(null, 'bagCuFt', null, '3.8'), 'bagName', null, '  A blend  '), sB = N.supplies(eng, year, big, fig);
+  check('a bag of his own size counts the bags by it, and every "about so many a bag" with it; the mix itself does not move', JSON.stringify(big) === '{"bagCuFt":3.8,"bagName":"A blend"}' && sB.mix.bag === 3.8 && sB.mix.bagOwn === true && near(sB.mix.need, sup.mix.need) && sB.mix.bags === Math.ceil(sup.mix.need / 3.8 - 1e-9) && sB.mix.bags < sup.mix.bags
+    && sB.rows.every(r => { const was = row(r.id), p = Math.pow(10, Math.max(0, Math.floor(Math.log10(3.8 / r.mixEach)) - 1)); return r.perBag == null ? was.perBag == null : r.perBag === Math.round(3.8 / r.mixEach / p) * p && r.perBag >= was.perBag; }) && sB.rows.some(r => r.perBag > (row(r.id).perBag || 0)), { bags: [sup.mix.bags, sB.mix.bags], need: sup.mix.need });
+  check('the blend he names is the mix\'s name, trimmed, and clearing either brings the round figure back', sB.mix.product === 'A blend' && sB.mix.productOwn === true && N.setSupply(N.setSupply(big, 'bagCuFt', null, ''), 'bagName', null, ' ') === null
+    && JSON.stringify(N.supplies(eng, year, N.setSupply(big, 'bagCuFt', null, ''), fig).mix.bag) === String(N.BAG_CUFT));
+  const halfShelf = N.setSupply(N.setSupply(null, 'bagCuFt', null, '5.6'), 'have', 'mix', '2'), sH = N.supplies(eng, year, halfShelf, fig);
+  check('bags on hand come off bags of his size', sH.mix.have === 2 && sH.mix.buy === Math.max(0, Math.ceil(sH.mix.bags - 2 - 1e-9)) && sH.mix.bags === Math.ceil(sup.mix.need / 5.6 - 1e-9));
+  const refusedOpts = [throws(() => N.setSupply(null, 'bagCuFt', null, '0')), throws(() => N.setSupply(null, 'bagCuFt', null, '101')), throws(() => N.setSupply(null, 'bagCuFt', null, 'big')), throws(() => N.setSupply(null, 'bagName', null, 'x'.repeat(81)))];
+  check('a bag of no size, of more than 100 cu ft, not a number, or a name over 80 letters is refused in words, and the bag size keeps two places', refusedOpts.every(m => typeof m === 'string' && m.length > 10) && N.setSupply(null, 'bagCuFt', null, '2.456').bagCuFt === 2.46 && !throws(() => N.setSupply(null, 'bagName', null, 'x'.repeat(80))), refusedOpts);
+  check('the options keep what else is on the record, and go with it when it is cleared', JSON.stringify(N.setSupply(N.setSupply(own, 'reuseTrays', null, true), 'bagCuFt', null, '3')) === JSON.stringify({ ...own, reuseTrays: true, bagCuFt: 3 }) && JSON.stringify(N.setSupply(N.setSupply({ ...own, reuseTrays: true }, 'reuseTrays', null, false), 'bagName', null, '')) === JSON.stringify(own));
 }
 
 // ── 7. what travels and what stays ──
@@ -248,5 +282,12 @@ if (micro.length) {
   const after = turned.lots.find(l => l.id === 'lot-1');
   check('a lot weighed in grams is turned into seeds by the variety\'s seeds per gram, and the lot handed in is not touched', near(rate, 120) && SL.perGram({ seedsPerG: 300 }) === 300 && SL.perGram({}) === null && after.unit === 'seeds' && after.quantity === 30000 && lot.unit === 'g' && lot.quantity === 250 && turned.adjustments.length === 1);
   check('a part seed is refused, and a change of unit alone still reads the number as it stands', typeof throws(() => SL.moveLot(lib, 'lot-1', { unit: 'seeds', quantity: 10.5 }, ctx)) === 'string' && SL.moveLot(lib, 'lot-1', { unit: 'seeds' }, ctx).lots[0].quantity === 250);
+  // a lot's number and where it is kept (from the preview's 88acae3): written trimmed, changed, cleared, and nothing else moves
+  const tagged = SL.addLot(lib, { key: 'v:some-variety', unit: 'seeds', quantity: 500, status: 'usable', lotNumber: ' L-77 ', storageNote: ' Fridge B2 ' }, ctx), made = tagged.lots[tagged.lots.length - 1];
+  const moved = SL.updateLot(tagged, made.id, { storageNote: 'Shelf 3' }, 'details', ctx) || tagged, m1 = moved.lots.find(l => l.id === made.id), cleared = (SL.updateLot(moved, made.id, { storageNote: '', lotNumber: '' }, 'details', ctx) || moved).lots.find(l => l.id === made.id);
+  check('a lot keeps its number and where it is kept, trimmed; changing one keeps the other, and either clears to nothing', made.lotNumber === 'L-77' && made.storageNote === 'Fridge B2' && m1.storageNote === 'Shelf 3' && m1.lotNumber === 'L-77' && m1.quantity === 500 && cleared.storageNote === '' && cleared.lotNumber === '' && SL.addLot(lib, { key: 'v:some-variety', unit: 'seeds', quantity: 1 }, ctx).lots.slice(-1)[0].storageNote === '', { made, m1, cleared });
+  const v = plan.varieties.find(x => x.active !== false && !x.deleted);
+  const quick = v && SL.quickLot(plan, lib, { varietyId: v.id, quantity: 100, unit: 'seeds', status: 'usable', lotNumber: 'Q-1', storageNote: 'Bin 4' }, ctx), plainQuick = v && SL.quickLot(plan, lib, { varietyId: v.id, quantity: 100, unit: 'seeds', status: 'usable' }, ctx);
+  check('a lot added from the seed list keeps the number and the place typed with it, and none when none is typed', !!quick && quick.lot.lotNumber === 'Q-1' && quick.lot.storageNote === 'Bin 4' && plainQuick.lot.lotNumber === '' && plainQuick.lot.storageNote === '', quick && quick.lot);
 }
 finished = true;

@@ -193,6 +193,17 @@ tryCase('seed lots added, counted, received, moved and deleted by the planner\'s
   const plan = { ...FARM, seedInventory: inv }, changes = (inv.adjustments || []).length - (FARM.seedInventory.adjustments || []).length, a = fitsPlan(plan);
   return [changes >= 4 && a[0], { changes, plan: a[1] }];
 });
+tryCase('the supplies options (reused trays and pots, a bag of his size, a blend) and a lot\'s number and storage place, by the planner\'s own functions, leave a plan that fits, as the planner holds it and as a file holds it', () => {
+  const N = require(path.join(APP, 'js/nursery.js'));
+  const lots = FARM.seedInventory.lots.filter(l => l.deleted !== true);
+  if (!lots.length) return [false, 'the farm has no seed lot'];
+  let own = (FARM.lrfNext || {}).supplies || null;
+  own = N.setSupply(own, 'reuseTrays', null, true); own = N.setSupply(own, 'bagCuFt', null, '3.8'); own = N.setSupply(own, 'bagName', null, 'A blend');
+  let inv = SL.updateLot(FARM.seedInventory, lots[0].id, { lotNumber: 'L-1', storageNote: 'Fridge' }, 'details', ctx) || FARM.seedInventory;
+  inv = SL.addLot(inv, { key: lots[0].key, unit: 'seeds', quantity: 9, status: 'usable', lotNumber: 'L-2', storageNote: 'Bin 4' }, ctx);
+  const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), supplies: own }, seedInventory: inv }, a = fitsPlan(plan), b = fitsFile(plan);
+  return [own.reuseTrays === true && own.bagCuFt === 3.8 && own.bagName === 'A blend' && inv.lots.some(l => l.storageNote === 'Bin 4') && a[0] && b[0], { own, plan: a[1], file: b[1] }];
+});
 
 // the variety editor and the crop editor: the screens that call them are not on the page's tour, so their own functions are called here
 tryCase('a variety saved from a supplier page, one with no days given, and one edited by hand, by the planner\'s own functions, fit', () => {

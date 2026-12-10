@@ -607,6 +607,9 @@
       } }),
       h('input.sd-year', { type: 'number', min: 1900, max: 2200, step: 1, value: lot.year || '', placeholder: 'year', title: 'Packed-for year', 'aria-label': 'Packed-for year', onchange: e => change({ year: e.target.value }, 'details', 'packed-for year') }),
       h('button.icon-btn', { type: 'button', title: 'Delete this lot', 'aria-label': 'Delete this lot', dataset: { hook: 'seed-lot-delete' }, onclick: () => { if (App.editStock(`${name}: delete a lot`, (lib, ctx) => SL.deleteLot(lib, lot.id, ctx), name)) toast(`${name}: a lot deleted`, { label: 'Undo', run: App.undo }); else redo(); } }, '×'),
+      h('div.sd-lot-meta',
+        h('input', { type: 'text', maxLength: 60, value: lot.lotNumber || '', placeholder: 'Lot # (organic audit)', 'aria-label': 'Lot number', onchange: e => change({ lotNumber: e.target.value }, 'details', 'lot number') }),
+        h('input', { type: 'text', maxLength: 80, value: lot.storageNote || '', placeholder: 'Bin / fridge location', 'aria-label': 'Storage location', onchange: e => change({ storageNote: e.target.value }, 'details', 'storage location') })),
       from ? h('small', from) : null,
       odd ? h('div.sd-oddbox', unitChoice(odd, name)) : null);
   }
@@ -1020,7 +1023,7 @@
     if (App.isSample()) return 'This is the sample plan. Load your own first.';
     const ctx = { now: new Date().toISOString(), uid: App.uid, year: App.planYear(), name: '' }, before = App.state.plan.seedInventory || null, unit = stockUnitOf(v);
     let done;
-    try { done = SL.quickLot(App.state.plan, App.inventoryNow(), { varietyId: v.id, name: v.name, cropId: '', vendor: a.supplier, year: a.year, quantity: a.amount, unit, status: a.status }, ctx); }
+    try { done = SL.quickLot(App.state.plan, App.inventoryNow(), { varietyId: v.id, name: v.name, cropId: '', vendor: a.supplier, year: a.year, quantity: a.amount, lotNumber: a.lotNumber || '', storageNote: a.storageNote || '', unit, status: a.status }, ctx); }
     catch (error) { return error.message || 'That lot could not be added.'; }
     const what = `${num(done.lot.quantity, unit === 'g' ? 1 : 0)} ${unit === 'g' ? 'g' : unit} of ${v.name}`, state = a.status === 'ordered' ? 'on order' : 'on hand';
     if (!App.commit(`${what} ${state}`, [{ kind: 'inventory', before, after: done.inventory }], { unchecked: true })) return 'That lot could not be added.';

@@ -201,6 +201,12 @@ const only = (e2, mine, fields) => {
   const joined = merged.ok && N.supplies(E.create(merged.plan, Lib), year, merged.plan.lrfNext.supplies);
   const have = size => joined && joined.rows.find(r => r.pockets === size)?.have;
   check('an older client changing pockets cannot relabel twelve 15-pot carriers or hide seven 10-pot carriers', have(15) === 12 && have(10) === 7, [have(15), have(10)]);
+  // the supplies options (from the preview's 88acae3): one device says its trays are reused, the other names its bag; both stand
+  const optMine = clone(base), optRemote = clone(base);
+  optMine.lrfNext.supplies = N.setSupply(base.lrfNext.supplies, 'reuseTrays', null, true);
+  optRemote.lrfNext.supplies = N.setSupply(N.setSupply(base.lrfNext.supplies, 'bagCuFt', null, '3.8'), 'bagName', null, 'A blend');
+  const optJoined = req('merge.js').merge(base, optMine, optRemote), optSup = optJoined.ok && optJoined.plan.lrfNext.supplies;
+  check('the supplies options set on two devices are joined key by key: reuse from one, the bag from the other, the shelf from both', !!optSup && optSup.reuseTrays === true && optSup.bagCuFt === 3.8 && optSup.bagName === 'A blend' && optSup.have && optSup.have.carrier === 12, optSup);
 
 }
 

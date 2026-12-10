@@ -1,0 +1,26 @@
+{
+ "build": "Nursery supplies options, brought from the preview branch (88acae3, 79e1f4f). Supplies for the season gains three options that change nothing until set: Reuse plug trays & pots (plug trays and pots are then counted at the most in use on one day, while mix still counts every fill), the potting mix bag size in cubic feet (bags to buy and \"about so many a bag\" follow it) and the blend's name. Each is one key on the grower's supplies record (lrfNext.supplies.reuseTrays, bagCuFt, bagName), cleared back to no key, and joined key by key between devices. With none set the supplies figures are the build before's, byte for byte. Seed lots keep a lot number and a storage place (bin or fridge), typed when a lot is added or on the lot itself; a lot of seed two or more years past its packed-for year, by its crop's storage life, says to run a germination test; a variety whose name or notes say organic, untreated or pelleted shows that as a tag on its card. No date, yield, price, seed count or bench figure moves.",
+ "changes": {
+  "did": "Nursery's Supplies can count plug trays and pots as reused, and takes your own potting mix bag size and blend. Seed lots keep a lot number and where they are stored, and old seed asks for a germination test.",
+  "steps": [
+   "Open Nursery, Supplies for the season, and tick Reuse plug trays & pots: plug trays and pots to buy drop to the most in use on one day; potting mix does not change. Untick it and the figures come back.",
+   "Type 3.8 in Mix bag, cu ft: the bags of mix to buy are counted in 3.8 cu ft bags. Clear it and 2.8 comes back.",
+   "On a seed card, add a lot with a Lot # and a Bin / storage place: both show on the lot's line."
+  ]
+ },
+ "words": [],
+ "code": [
+  "app.js",
+  "bench.js",
+  "nursery.js",
+  "seedcard.js",
+  "seedlib.js",
+  "seeds.js"
+ ],
+ "added": [],
+ "removed": [],
+ "page": [
+  "css/app.css"
+ ],
+ "screens": []
+}

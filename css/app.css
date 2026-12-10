@@ -3730,6 +3730,17 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 .wf-work-sheet { scroll-padding-block: var(--space-16) 64px; }
 .wf-work-sheet .dialog-actions > :nth-last-child(3) { margin-right: auto; }
 
+/* ── Nursery supplies options & Seed stock metadata/badges ── */
+.bn-sup-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin: var(--space-8) 0; padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: var(--surface); border: 1px solid var(--line-soft); font-size: var(--type-13); }
+.bn-sup-check { display: inline-flex; align-items: center; gap: var(--space-8); cursor: pointer; color: var(--ink-2); }
+.bn-sup-check input { width: 16px; height: 16px; accent-color: var(--good); }
+.bn-sup-field { display: inline-flex; align-items: center; gap: var(--space-8); color: var(--muted); }
+.bn-sup-field .bn-bag-name { width: 170px; height: var(--control-in); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); color: var(--ink); padding: 0 var(--space-8); font-size: var(--type-13); }
+.sd-lot-meta { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.sd-lot .sd-lot-meta input { text-align: left; }
+.sc-lot-meta { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
+.sc-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-4); margin-left: 6px; vertical-align: middle; }
+.sc-tag { display: inline-block; padding: 1px var(--space-8); border-radius: var(--corner-pill); background: var(--good-soft, var(--surface)); color: var(--good); font: 700 var(--type-11)/1.3 var(--mono); letter-spacing: 0.03em; }
 /* the Nursery's week in hand: one stepper, at the right of the line of figures on Bench room and Live trays */
 /* it keeps the top right corner of the figures whatever they wrap to, so it stands in one place on both tabs; in a narrow window it follows them */
 .tr-stats.nu-stats:has(.nu-step) { position: relative; padding-right: 280px; }
