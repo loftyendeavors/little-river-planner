@@ -458,6 +458,8 @@ body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
 .le-row .le-icon:nth-child(4) { margin-left: 8px; }
 .le-icon { width: 34px; height: 32px; border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); display: grid; place-items: center; padding: 0; }
 .le-icon:hover { border-color: var(--flag); background: var(--flag-soft); }
+.le-turnrow { display: grid; grid-template-columns: 34px 1fr 34px; gap: var(--space-8); align-items: center; }
+.le-turnrow .le-icon { font-size: var(--type-15); }
 .le-glyph line { stroke: var(--flag); stroke-width: 1.5px; }
 .le-glyph rect { fill: var(--ink-2); }
 .le-made { font: 600 var(--type-13) var(--mono); color: var(--ink); background: var(--paper); border-radius: var(--corner-8); padding: var(--space-8) var(--space-8); }
@@ -3830,3 +3832,39 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
 .hv.fit tr.hv-sum .hv-name { text-align: left; }
 .hv.fit tr.hv-var .hv-name { padding-left: 26px; }
 .hv-wrap:has(.hv-scroll) { padding-bottom: var(--space-24); }
+
+/* One group of pots or crates in Edit layout (owner's drawing, Dec 9): picture, then one setting a line in two soft groups */
+.crate-card { padding: var(--space-12); display: grid; gap: var(--space-12); }
+.cc-short { justify-self: start; margin: 0; font-size: var(--type-11); font-weight: 600; color: var(--warn); background: var(--warn-soft); padding: var(--space-4) var(--space-8); border-radius: var(--corner-pill); }
+.cc-fig { margin: 0; display: grid; gap: var(--space-8); }
+.cc-pic { width: 100%; height: 156px; background: var(--paper); border-radius: var(--corner-12); }
+.cc-pic rect, .cc-pic circle { stroke: rgba(8, 18, 14, 0.12); stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
+.cc-pic .free { fill: var(--surface); stroke: var(--line); }
+.cc-fig figcaption { display: flex; justify-content: space-between; font-size: var(--type-13); color: var(--muted); }
+.cc-group { background: var(--paper); border-radius: var(--corner-12); padding: 0 var(--space-12); }
+.cc-line { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); min-height: 36px; border-bottom: 1px solid var(--line-soft); font-size: var(--type-13); }
+.cc-line:last-child { border-bottom: 0; }
+.cc-line > span:first-child { color: var(--ink-2); display: inline-flex; align-items: center; gap: var(--space-4); }
+.cc-val { display: inline-flex; align-items: center; gap: var(--space-4); }
+.cc-in { border: 1px solid transparent; background: transparent; border-radius: var(--corner-8); padding: var(--space-4) var(--space-4); font: inherit; font-weight: 600; color: var(--ink); text-align: right; width: 7ch; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+.cc-in::-webkit-inner-spin-button, .cc-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
+.cc-text { width: 14ch; }
+.cc-in:hover { background: var(--surface); border-color: var(--line-soft); }
+.cc-in:focus { outline: none; background: var(--surface); border-color: var(--flag); }
+.cc-unit { font-style: normal; color: var(--muted); min-width: 1.4em; }
+#leForm .cc-line .cc-seg { flex: none; display: inline-flex; width: auto; margin-left: auto; font-size: var(--type-11); }
+.cc-seg button { flex: none; padding: var(--space-4) var(--space-12); }
+.cc-line > span:first-child { white-space: nowrap; }
+.cc-line > span:first-child > button { width: 20px; height: 20px; font-size: var(--type-11); }
+.cc-spin { width: 28px; height: 28px; border: 0; background: transparent; border-radius: var(--corner-8); color: var(--ink-2); font-size: var(--type-15); display: grid; place-items: center; padding: 0; }
+.cc-spin:hover { background: var(--surface); color: var(--ink); }
+.cc-note { margin: 0; font-size: var(--type-13); color: var(--warn); }
+.cc-foot { display: flex; align-items: center; gap: var(--space-4); }
+.cc-main { flex: 1; }
+.cc-icon { width: 32px; height: 32px; border: 1px solid transparent; background: transparent; border-radius: var(--corner-8); color: var(--ink-2); font-size: var(--type-15); display: grid; place-items: center; padding: 0; }
+.cc-icon:hover { border-color: var(--line); background: var(--raised); color: var(--ink); }
+.cc-icon.danger { color: var(--bad); }
+.cc-icon.danger:hover { border-color: var(--bad); background: var(--bad-soft); }
+.cc-follow { margin: 0; }
+@media (hover: none) { .cc-in { border-bottom-color: var(--line); } }
