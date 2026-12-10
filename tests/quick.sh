@@ -7,6 +7,7 @@
 node $T/what_changed.cjs $REPO $W/old $SCRATCH | named "what the build changed"
 node $T/shared_test.cjs $REPO $FONTS | named "the files the merge writes"   # tools/shared.cjs and tools/take_main.cjs, on a copy with a main of its own
 node $T/take_main_job_test.cjs $REPO | named "the job that takes main in"   # no code of a branch runs where a key can write
+node $T/take_main_select_test.cjs $REPO | named "who takes main in next"   # the job "list" run for real, with a stand-in gh
 node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
 # the farm kept in the repository is what its generator writes
