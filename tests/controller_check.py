@@ -157,6 +157,14 @@ with sync_playwright() as pw:
         check("unlinked, it is on no zone, and the zones linked before are as they were", three == start, three)
         for _ in range(3): page.evaluate("LRFApp.undo()"); page.wait_for_timeout(200)
         check("Undo, three times, leaves the book as it was before the first link", book() == whole and links() == start, links())
+        # ── two devices each linked the same station to a different zone before they met ──
+        page.evaluate("(() => { const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed; LRFApp.saveWaterFeed(W.put(b, 'zones', { ...b.zones.cz4, controller: 'Barn clock', station: 1 }), 'A second link'); })()"); page.wait_for_timeout(400)
+        first = page.locator('[data-hook="wf-hw-station"]').first
+        check("a station two zones name says so on its row, as neither zone", first.locator('[data-hook="wf-hw-clash"]').count() == 1 and "North zone" not in first.inner_text() and "West zone" not in first.inner_text(), first.inner_text())
+        first.locator('[data-hook="wf-hw-station-open"]').click(); page.wait_for_timeout(300)
+        said = page.locator('[data-hook="wf-hw-clash-note"]').count()
+        page.get_by_label("Planner zone", exact=True).select_option("cz1"); page.get_by_role("button", name="Save", exact=True).click(); page.wait_for_timeout(400)
+        check("its sheet names the two zones; choosing one takes the station off the other, and the row is a zone again", said == 1 and links() == start and page.locator('[data-hook="wf-hw-clash"]').count() == 0, links())
         check("no error was raised on the page", not errors, errors[:3])
     except Exception as ex:
         check("the check ran to its end", False, str(ex)[:600])

@@ -10,16 +10,29 @@
   'use strict';
   const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
   /** The planner zone a station is: the one that names this controller and this station number. */
-  const zoneOf = (zones, controllerName, station) => zones.find(z => z.controller && same(z.controller, controllerName) && z.station === station) || null;
+  const zonesOf = (zones, controllerName, station) => zones.filter(z => z.controller && same(z.controller, controllerName) && z.station === station);
+  /** The one zone a station is. Where two zones name it (two devices each linked it before they met) it is neither, until the grower chooses. */
+  const zoneOf = (zones, controllerName, station) => { const all = zonesOf(zones, controllerName, station); return all.length === 1 ? all[0] : null; };
   /** Every station of every controller with the planner zone it is, if any: [{ controller, station, zone }]. */
   function stations(status, zones) {
-    return ((status && status.controllers) || []).flatMap(c => (c.zones || []).map(s => ({ controller: c, station: s, zone: zoneOf(zones, c.name, s.relay) })));
+    return ((status && status.controllers) || []).flatMap(c => (c.zones || []).map(s => ({ controller: c, station: s, zone: zoneOf(zones, c.name, s.relay), clash: (all => (all.length > 1 ? all : null))(zonesOf(zones, c.name, s.relay)) })));
   }
-  /** The station a planner zone is, as last read: { controller, station } or null. */
-  function stationOf(status, zone) {
+  /** The station a planner zone is, as last read: { controller, station } or null. zones: every zone, to tell a station two of them name. */
+  function stationOf(status, zone, zones) {
     if (!zone || !zone.controller) return null;
+    if (zones && zonesOf(zones, zone.controller, zone.station).length > 1) return null;   // a station two zones name works neither, until one is chosen
     for (const c of (status && status.controllers) || []) if (same(c.name, zone.controller)) { const s = (c.zones || []).find(x => x.relay === zone.station); if (s) return { controller: c, station: s }; }
     return null;
+  }
+  /** The zones with a station linked to one of them, or to none: it is taken off every zone that names it, so no station is two zones. */
+  function link(zones, controllerName, station, zoneId) {
+    const table = {};
+    for (const z of Object.values(zones || {})) {
+      if (z.controller && same(z.controller, controllerName) && z.station === station && z.id !== zoneId) { const { controller: _c, station: _s, ...rest } = z; table[z.id] = rest; }
+      else table[z.id] = z;
+    }
+    if (zoneId && table[zoneId]) table[zoneId] = { ...table[zoneId], ...E.station(controllerName, station) };
+    return table;
   }
   /** Minutes from seconds, to the tenth: what a run's length is recorded as. */
   const minutes = seconds => Math.round(seconds / 6) / 10;
@@ -91,5 +104,5 @@
     }
     return body;
   }
-  return { zoneOf, stations, stationOf, report, pending, add, state, command, minutes };
+  return { zoneOf, zonesOf, link, stations, stationOf, report, pending, add, state, command, minutes };
 });

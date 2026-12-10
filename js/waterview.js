@@ -1507,16 +1507,13 @@
     const zones = rows('zones'), pick = field('Planner zone', row.zone?.id || '', null, [['', 'Not a planner zone'], ...zones.map(z => [z.id, gardenName(z.gardenId) + ' · ' + z.name])]);
     const days = field('Days to suspend', '', 'number'), status = h('p.wf-error', { role: 'alert', hidden: true });
     const act = (action, said) => { try { hwSend(H.command(action, row.controller, row.station, days.get()), said, status); } catch (ex) { status.textContent = ex.message; status.hidden = false; } };
-    sheet(row.controller.name + ' · ' + hwName(row), [note('Linked to a zone, this station’s runs are offered for that zone’s records, and the zone can be started from its garden.'), pick.el,
+    sheet(row.controller.name + ' · ' + hwName(row), [row.clash ? h('p.wf-error', { dataset: { hook: 'wf-hw-clash-note' } }, 'Two zones name this station: ' + row.clash.map(z => z.name).join(' and ') + '. Choose the one it waters and save.') : null, note('Linked to a zone, this station’s runs are offered for that zone’s records, and the zone can be started from its garden.'), pick.el,
       h('details.wf-section', h('summary', 'Suspend its schedule'), note('The controller skips this station’s scheduled runs until the days are up. Resume lets them go again now.'), days.el,
         line(button('Suspend', () => act('suspend', 'Schedule suspended · ' + hwName(row)), 'wf-hw-suspend'), button('Resume schedule', () => act('resume', 'Schedule resumed · ' + hwName(row)), 'wf-hw-resume'))), status],
       'Save', () => {
         const b = book(), chosen = b.zones?.[pick.get()] || null, was = row.zone && b.zones?.[row.zone.id];
-        if ((chosen?.id || '') === (was?.id || '')) return true;
-        const table = { ...b.zones };
-        if (was) { const { controller: _c, station: _s, ...rest } = was; table[was.id] = rest; }
-        if (chosen) table[chosen.id] = { ...chosen, ...E.station(row.controller.name, row.station.relay) };
-        return save({ ...b, zones: table }, chosen ? 'Station linked · ' + chosen.name : 'Station unlinked');
+        if (!row.clash && (chosen?.id || '') === (was?.id || '')) return true;
+        return save({ ...b, zones: H.link(b.zones, row.controller.name, row.station.relay, chosen?.id || '') }, chosen ? 'Station linked · ' + chosen.name : 'Station unlinked');
       }, 'wf-work-sheet');
   }
   /** A zone as a run of it is recorded: its rated flow worked out, and its flow from the beds planted that day where its garden has a tape. */
@@ -1546,7 +1543,7 @@
     if (!hwService() || hw.off) return null;
     if (!hw.status) return hw.error ? board('Controllers', 'Hydrawise', note(hw.error), button('Read again', () => hwLoad(true), 'wf-hw-refresh')) : null;
     if (!hw.status.configured) return null;
-    const zones = rows('zones'), mine = x => !garden || x.zone?.gardenId === garden.id;
+    const zones = rows('zones'), mine = x => !garden || x.zone?.gardenId === garden.id || (x.clash || []).some(z => z.gardenId === garden.id);
     const all = H.stations(hw.status, zones).filter(mine), found = H.pending(book(), zones, hw.runs);
     for (const key of Object.keys(found)) found[key] = found[key].filter(x => !garden || x.zone?.gardenId === garden.id);
     if (garden && !all.length) return null;
@@ -1557,13 +1554,13 @@
       hw.status.controllers.filter(c => all.some(x => x.controller.id === c.id)).map(c => {
         const own = all.filter(x => x.controller.id === c.id);
         return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? hwButton('Stop all', () => hwStop(own[0], true), { hook: 'wf-hw-stopall' }) : null),
-          own.map(x => h('div.wf-line', { dataset: { hook: 'wf-hw-station' } }, h('b', hwName(x)), h('span', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : 'Not a planner zone'), h('span', hwState(x.station)),
+          own.map(x => h('div.wf-line', { dataset: { hook: 'wf-hw-station' } }, h('b', hwName(x)), x.clash ? h('strong', { dataset: { hook: 'wf-hw-clash' } }, 'Two zones name it · choose one in Station…') : h('span', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : 'Not a planner zone'), h('span', hwState(x.station)),
             x.station.running ? hwButton('Stop', () => hwStop(x), { hook: 'wf-hw-stop' }) : hwButton('Start…', () => hwStart(x), { hook: 'wf-hw-start' }), hwButton('Station…', () => hwStation(x), { hook: 'wf-hw-station-open' }))));
       }), line(hwButton('Read again', () => hwLoad(true), { hook: 'wf-hw-refresh' })));
   }
   /** On a zone's own row in its garden: what its station is doing, and Start or Stop. */
   function hwZone(zone) {
-    const at = hw.status?.configured ? H.stationOf(hw.status, zone) : null;
+    const at = hw.status?.configured ? H.stationOf(hw.status, zone, rows('zones')) : null;
     if (!at) return [];
     const row = { ...at, zone };
     return [h('span', hwState(at.station)), at.station.running ? hwButton('Stop', () => hwStop(row), { hook: 'wf-hw-stop' }) : hwButton('Start…', () => hwStart(row), { hook: 'wf-hw-start' })];

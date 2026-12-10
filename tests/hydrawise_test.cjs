@@ -73,6 +73,16 @@ check('a watering typed for another zone at that time is not joined', W.groups(H
 added = H.add(book, H.pending(book, zones, [run('11:101:9', 1, '2026-07-15T10:30:00.000Z', 600)]).ready);
 check('a run half an hour later is a watering of its own', W.groups(added.book, 'run').length === 2);
 
+// two devices each linked the same station to a different zone before they met
+const both = [...zones.slice(0, 2), { ...zones[2], controller: 'barn clock', station: 1 }];
+check('a station two zones name is neither: its row says which two, and its runs wait', H.zoneOf(both, 'Barn clock', 1) === null && H.stations(status, both)[0].clash.map(z => z.id).join() === 'z1,z3' && H.stations(status, both)[1].clash === null
+  && (p => p.ready.length === 0 && p.unlinked.length === 1)(H.pending({ reports: {} }, both, [a])), H.stations(status, both)[0]);
+check('and neither zone can be started from its garden', H.stationOf(status, both[0], both) === null && H.stationOf(status, both[2], both) === null && H.stationOf(status, both[1], both).station.id === 102);
+const table = Object.fromEntries(both.map(z => [z.id, z]));
+let linked = H.link(table, 'Barn clock', 1, 'z3');
+check('choosing one takes the station off every other zone that named it', !('controller' in linked.z1) && !('station' in linked.z1) && linked.z3.station === 1 && linked.z2.station === 2 && H.zoneOf(Object.values(linked), 'Barn clock', 1).id === 'z3', linked);
+linked = H.link(table, 'Barn clock', 1, '');
+check('unlinking takes it off all of them', !Object.values(linked).some(z => z.station === 1) && linked.z2.station === 2);
 const now = Date.UTC(2026, 6, 15);
 check('a command to run carries seconds', JSON.stringify(H.command('run', { id: 11 }, { id: 101 }, '12.5')) === JSON.stringify({ action: 'run', controller: 11, zone: 101, seconds: 750 }));
 check('a suspension carries the day it ends', H.command('suspend', { id: 11 }, { id: 101 }, 3, now).until === now / 1000 + 3 * 86400 && H.command('suspendall', { id: 11 }, null, 1, now).zone === undefined);

@@ -454,7 +454,7 @@ async function hwCommand(request, env, origin, now) {
   }
   const refused = answer.message_type === 'error';
   // Hydrawise has taken the command: the valve has moved whatever happens next. Should the record not be written (too many
-  // requests writing it at once), the page is still told that the command went, never that it failed, so that nobody presses
+  // requests writing it at once, or the bucket failing), the page is still told that the command went, never that it failed, so that nobody presses
   // Start a second time; the minute's read then finds the run for itself.
   let late = false;
   if (!refused) try { await hwChange(env.PLAN, async state => {
@@ -471,7 +471,7 @@ async function hwCommand(request, env, origin, now) {
     if (state.status[controller.id]) state.status[controller.id].at = 0;   // the next read shows what the command did
     if (state.asked) delete state.asked[controller.id];
     if (done.length) await hwKeep(env.PLAN, done);
-  }); } catch (error) { if (!error.hw) throw error; late = true; }
+  }); } catch (_) { late = true; }   // whatever went wrong with the record, a busy turn or the bucket itself
   return json(refused ? 409 : 200, refused ? { error: 'Hydrawise refused: ' + hwText(answer.message) } : { ok: true, message: hwText(answer.message), ...(late ? { note: 'Done. The record of it will catch up on the next read.' } : {}) }, origin);
 }
 async function irrigation(request, env, origin, path, url, now) {

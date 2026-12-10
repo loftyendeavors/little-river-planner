@@ -198,6 +198,10 @@ w.bucket.put = async (key, value, options) => (key === 'hw/state' && w.hw.asked.
 c = await command(w, t, { action: 'run', controller: 11, zone: 101, seconds: 540 }); went = w.hw.asked.filter(a => a.page === 'setzone.php').length;
 w.bucket.put = honest;
 check('a command Hydrawise took is answered as done even where its record could not be written, with a note', c.status === 200 && c.ok === true && /catch up/.test(c.note || '') && went === 1, c);
+w.bucket.put = async (key, value, options) => { if (key === 'hw/state' && w.hw.asked.filter(a => a.page === 'setzone.php').length > 1) throw new Error('the bucket failed'); return honest(key, value, options); };
+later(31); c = await command(w, t, { action: 'stop', controller: 11, zone: 101 }); w.bucket.put = honest;
+check('and so is one whose record the bucket itself refused: never as a failure of the service', c.status === 200 && c.ok === true && /catch up/.test(c.note || ''), c);
+w.hw.relays[11][0].until = epoch() + 500;
 later(61); s = await status(w, t);
 check('and the next read finds the run for itself', s.open.length === 1 && s.open[0].zone === 101, s.open);
 w = make(); t = await login(w); w.hw.schedule(102, 90, 480); const lateDue = epoch() + 90; await worker.scheduled({}, w.env);
