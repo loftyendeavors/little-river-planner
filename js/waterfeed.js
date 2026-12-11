@@ -1151,13 +1151,14 @@
     }
     const crop = resolvedCropInfo(cropId, plan);
     const label = String(crop?.name || cropId || '').trim();
-    if (/\btomato/i.test(label) && !isContainer) {
+    const fam = String(crop?.family || '').toLowerCase();
+    if (/\btomato(es)?\b/i.test(label) && !isContainer && (!fam || fam.includes('solan'))) {
       return 'tomato_in_ground';
     }
-    if (/\bpepper/i.test(label)) {
+    if (/\bpeppers?\b/i.test(label) && (!fam || fam.includes('solan'))) {
       return 'pepper_grow_bags';
     }
-    if (/\bcucumber/i.test(label)) {
+    if (/\bcucumbers?\b/i.test(label) && (!fam || fam.includes('cucurb'))) {
       return 'cucumber_grow_bags';
     }
     return '';

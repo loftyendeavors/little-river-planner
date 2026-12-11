@@ -108,6 +108,10 @@ faults = {
          "      const base = out[key] || { id: key, label: '', cropId: '', cropIds: [], method: '', judgedBy: 'drain', feedMin: null, feedMax: null, rootMin: null, rootMax: null, source: '', none: false };",
          "      continue;",
          "assert.equal(W.plantingFertility(bWidened,plan.plantings[2],plan,{asOf:'2027-06-01'}).status,'In range');"),
+        ("peppermint falsely receives pepper grow-bag target", "waterfeed.js",
+         "    if (/\\bpeppers?\\b/i.test(label) && (!fam || fam.includes('solan'))) {",
+         "    if (/\\bpepper/i.test(label)) {",
+         "assert.equal(W.plantingFertility({},plan.plantings[7],plan,{asOf:'2027-06-01'}).status,'No target');"),
     ],
     "page": [
         ("switch, Features: the switch does not hide the tab", "waterview.js",

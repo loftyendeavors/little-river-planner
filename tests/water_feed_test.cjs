@@ -391,6 +391,9 @@ check('Fertility targets default cleanly, judge checks in mS/cm, never judge fro
     crops:[
       {id:'c_snack_cuc',name:'Cucumber (Snack)',family:'Cucurbit'},
       {id:'c_bush_tom',name:'Tomato (Bush)',family:'Solanaceae'},
+      {id:'c_peppermint',name:'Peppermint',family:'Lamiaceae'},
+      {id:'c_pepper_cress',name:'Pepper cress',family:'Brassica'},
+      {id:'c_tomatillo',name:'Tomatillo',family:'Solanaceae'},
     ],
     plantings:[
       {id:'p-tom',bedId:'ha-1',cropId:'tomato',date:'2027-04-10'},
@@ -400,16 +403,23 @@ check('Fertility targets default cleanly, judge checks in mS/cm, never judge fro
       {id:'p-basil',bedId:'hb-3',cropId:'basil',date:'2027-04-10'},
       {id:'p-snap',bedId:'cr-1',cropId:'snapdragon',date:'2027-04-12'},
       {id:'p-statice',bedId:'cr-1',cropId:'statice',date:'2027-04-12'},
+      {id:'p-mint',bedId:'hb-3',cropId:'c_peppermint',date:'2027-04-15'},
+      {id:'p-cress',bedId:'hb-3',cropId:'c_pepper_cress',date:'2027-04-15'},
+      {id:'p-tomatillo',bedId:'ha-1',cropId:'c_tomatillo',date:'2027-04-15'},
     ],
   };
   const defaults=W.cropTargetsList({});
   assert.equal(defaults.length,5);
   assert.equal(W.cropTargetFor({},plan.plantings[0],plan).id,'tomato_in_ground');
   assert.equal(W.cropTargetFor({},plan.plantings[1],plan).judgedBy,'drain');
+  assert.equal(W.cropTargetFor({},plan.plantings[3],plan).id,'cucumber_grow_bags');
   assert.equal(W.cropTargetFor({},plan.plantings[5],plan).id,'flowers_medium_containers');
   assert.equal(W.cropTargetFor({},plan.plantings[6],plan).id,'flowers_light_containers');
   assert.equal(W.cropTargetFor({},plan.plantings[4],plan),null);
   assert.equal(W.plantingFertility({},plan.plantings[4],plan,{asOf:'2027-06-01'}).status,'No target');
+  assert.equal(W.plantingFertility({},plan.plantings[7],plan,{asOf:'2027-06-01'}).status,'No target');
+  assert.equal(W.plantingFertility({},plan.plantings[8],plan,{asOf:'2027-06-01'}).status,'No target');
+  assert.equal(W.plantingFertility({},plan.plantings[9],plan,{asOf:'2027-06-01'}).status,'No target');
   assert.equal(W.plantingFertility({},plan.plantings[1],plan,{asOf:'2027-06-01'}).status,'Check due');
   // Probe readings with 0, 1, or 2 matched checks never produce a verdict or judge the crop
   let probeBook={
