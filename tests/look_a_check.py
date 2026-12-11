@@ -156,7 +156,7 @@ with sync_playwright() as pw:
     if box:
         m = js("const r = $('map').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };")
         page.mouse.move(box["x"] + 60, box["y"] + box["height"] / 2); page.mouse.down(); page.mouse.move(box["x"] + 200, box["y"] + 60, steps=4); page.mouse.move(m["x"], m["y"], steps=8); wait(500)
-        SURVEY = """const n = c => q('#map .bed.' + c).length, quiet = q('#map .bed:not(.drop-ok):not(.drop-target)'), free = q('#map .bed.drop-ok:not(.drop-target)');
+        SURVEY = """const n = c => q('#map .bed.' + c).length, quiet = q('#map .bed:not(.drop-ok):not(.drop-target):not(.drop-partial)'), free = q('#map .bed.drop-ok:not(.drop-target)');
           const op = sel => { const set = new Set(); for (const g of quiet) for (const el of q(sel, g)) set.add(getComputedStyle(el).opacity); return [...set]; };
           const out = { dropping: $('map').classList.contains('dropping'), ok: n('drop-ok'), other: n('drop-partial') + n('drop-swap') + n('drop-split') + n('drop-blocked'), target: n('drop-target'), fills: op('.bed-fill'), rows: op('.bed-rows'),
             beds: [...new Set(quiet.map(g => getComputedStyle(g).opacity))], dashed: quiet.filter(g => getComputedStyle(g.querySelector('.bed-edge')).strokeDasharray !== 'none').length, orange: quiet.filter(g => px(getComputedStyle(g.querySelector('.bed-edge')).stroke).slice(0, 3).join() === px(token('--flag')).slice(0, 3).join()).length,

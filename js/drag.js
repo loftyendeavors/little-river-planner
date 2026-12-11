@@ -34,11 +34,15 @@
     const p = drag.base.plantingId ? App.state.engine.planting(drag.base.plantingId) : null;
     return p ? E.s2d(p.date) : App.state.date;
   }
+  /** One pass over the farm: what would a drop of `payload` on `date` do in each space? Each space answers for itself (App.preview); nothing is guessed from an empty bed. */
+  function survey(payload, date) {
+    const rows = [];
+    for (const bed of App.state.plan.beds) if (bed.active !== false) rows.push({ bed, res: App.preview(payload, { bedId: bed.id, date, survey: true }) });
+    return rows;
+  }
   function surveyMap() {
-    // One pass over the farm: what would a drop do in each space?
     drag.states = new Map();
-    const payload = payloadNow();
-    for (const bed of App.state.plan.beds) if (bed.active !== false) drag.states.set(bed.id, App.preview(payload, { bedId: bed.id, date: dateFor({}), survey: true }).state);
+    for (const { bed, res } of survey(payloadNow(), dateFor({}))) drag.states.set(bed.id, res.state);
   }
   function begin(spec, alt) {
     const ghost = h('div.drag-ghost', h('i', { style: { background: spec.color } }), h('b', spec.label), h('span.drag-hint', ''));
@@ -78,6 +82,7 @@
     done.ghost.remove();
     document.body.classList.remove('dragging');
     root.LRFMap.showDrop(null); root.LRFTimeline.showDrop(null);
+    if (App.state.armed && root.LRFPanels) root.LRFPanels.drawHand();   // a crop still carried keeps its beds marked
     return done;
   }
   function onUp() {
@@ -87,5 +92,5 @@
   function cancel() { finish(); }
 
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && drag) { e.stopPropagation(); cancel(); } }, true);
-  root.LRFDrag = { watch, cancel, active: () => !!drag, pending: () => !!pending };
+  root.LRFDrag = { watch, cancel, survey, active: () => !!drag, pending: () => !!pending };
 })(window);

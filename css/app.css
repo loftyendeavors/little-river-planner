@@ -247,6 +247,9 @@ body.armed #map, body.armed #map * { cursor: crosshair; }
 #map.dropping .bed:not(.drop-ok):not(.drop-target) .bed-fill, #map.dropping .bed:not(.drop-ok):not(.drop-target) .bed-rows { opacity: 0.6; }
 .bed.drop-ok .bed-edge { stroke: var(--ink); stroke-width: 2.5px; }
 .on-photo .bed.drop-ok .bed-base, .bed.drop-ok .bed-base { fill: #fff; }
+/* a bed with room for part of it: the dashed edge it has under the pointer, lighter than a whole fit, and not stepped back */
+.bed.drop-partial .bed-edge { stroke: color-mix(in srgb, var(--ink) 70%, transparent); stroke-width: 2px; stroke-dasharray: 5 4; }
+#map.dropping .bed.drop-partial:not(.drop-target) .bed-fill, #map.dropping .bed.drop-partial:not(.drop-target) .bed-rows { opacity: 1; }
 .bed.drop-target .bed-edge, .on-photo .bed.drop-target .bed-edge { stroke: var(--flag); stroke-width: 4px; }
 .bed.drop-target.drop-partial .bed-edge { stroke-dasharray: 5 4; }
 .bed.drop-target.drop-swap .bed-edge { stroke-dasharray: 1.5 4.5; stroke-linecap: round; }
@@ -2644,6 +2647,12 @@ body.phone .bn-line { display: none; }
    the Planting pill above the mixing pill when both stand */
 .mix-pill, .hand-pill { bottom: 80px; }
 .hand-pill.over { bottom: 130px; }
+/* what the carried crop fits, said in one line, with the beds as a short list above the pill (it closes on a choice or Esc) */
+.hand-pill .hand-fit { color: var(--ink); font-weight: 600; }
+.hand-beds { border-radius: var(--corner-pill); padding: var(--space-4) var(--space-12); }
+.hand-list { position: absolute; left: 0; bottom: calc(100% + var(--space-8)); display: grid; gap: 1px; min-width: 220px; max-height: min(320px, 50vh); overflow-y: auto; padding: var(--space-4); background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-12); box-shadow: var(--shadow); }
+.hand-opt { display: block; width: 100%; text-align: left; padding: var(--space-8) var(--space-12); border: 0; border-radius: var(--corner-8); background: none; color: var(--ink); font: 500 var(--type-13)/1.2 var(--body); font-variant-numeric: tabular-nums; cursor: pointer; }
+.hand-opt:hover, .hand-opt:focus-visible { background: var(--flag-soft); }
 /* several varieties ticked in a planting's panel, and who it shares its bed with */
 .mix-pick { border: 1px solid var(--line); border-radius: var(--corner-8); padding: var(--space-8) var(--space-8); display: grid; gap: var(--space-4); background: var(--raised); }
 .mix-pick > b { font-size: var(--type-13); }

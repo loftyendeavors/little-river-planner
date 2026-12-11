@@ -2,11 +2,12 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "lrf-dev",
   "displayName": "Little River Planner Dev Kit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Workspace guards, build/T3/Zoom-Out skills, and read-only reviewer subagent for Little River Farm Planner.",
   "suggestedPrompts": [
     "Run /lrf-spec-review on an issue or design note before implementing",
     "Run /lrf-build to update generated site files and verify fast checks",
-    "Run /lrf-t3-gate to check plan_shape.cjs, merge rules, and deliberate faults"
+    "Run /lrf-t3-gate to check plan_shape.cjs, merge rules, and deliberate faults",
+    "Run /lrf-queue to take the next labelled issue or pull request reading"
   ]
 }
