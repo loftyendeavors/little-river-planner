@@ -74,6 +74,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
     app5) sh $T/b.sh \
       trycard \
       swap \
+      shelf \
       tasks2 \
       tick \
       rapid-tick \
