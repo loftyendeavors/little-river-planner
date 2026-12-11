@@ -174,6 +174,9 @@ NODE = [
   # #313: yearly soil lab baselines (settleLabReports)
   ('a lab report typed offline on two devices stays twice', "      plan = settleLabReports(ctx, start, mine, theirs, plan);\n", "", 'one lab report typed offline on both devices is kept once'),
   ('two distinct lab reports are paired as duplicates when settling', "        const idx = leftTheirs.findIndex(y => sameLabReport(x, y));", "        const idx = 0;", 'one lab report typed offline on both devices is kept once'),
+  # #314: fertility targets and checks (settleFertilityChecks)
+  ('a fertility check typed offline on two devices stays twice', "      plan = settleFertilityChecks(ctx, start, mine, theirs, plan);\n", "", 'one fertility check entered offline on both devices is kept once'),
+  ('two distinct fertility checks are paired as duplicates when settling', "        const idx = leftTheirs.findIndex(y => sameFertilityCheck(x, y));", "        const idx = 0;", 'one fertility check entered offline on both devices is kept once'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE)})); sys.exit(0)
 
