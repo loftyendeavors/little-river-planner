@@ -162,4 +162,6 @@ test('pairLabWithProbe matches probe EC readings across #306 placements, moves, 
   const pairMac=E.pairLabWithProbe(macBook,{id:'lab-mac',gardenId:'g1',bedIds:['bed-mac'],date:'2027-07-10'});
   assert.equal(pairMac.readingId,'r-mac');
   assert.equal(pairMac.bedId,'bed-mac');
+  // Unreadable calendar date (Feb 30) must never roll into March and match a probe reading
+  assert.equal(E.pairLabWithProbe(book,{id:'lab-bad-date',gardenId:'g1',bedIds:[],date:'2027-02-30'}),null);
 });

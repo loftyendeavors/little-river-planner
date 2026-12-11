@@ -80,6 +80,10 @@ faults = {
          "        status = report.solubleSalts < lo ? 'Below target' : report.solubleSalts > hi ? 'Above target' : 'In range';",
          "        status = report.solubleSalts < lo ? 'Below target' : report.solubleSalts > hi ? 'Above target' : 'Baseline';",
          "assert.equal(julStatus.status,'In range');"),
+        ("unreadable lab date throws instead of Check date", "waterfeed.js",
+         "    const cleanDate = validLabDate(report?.date);\n    if (!cleanDate) {",
+         "    const cleanDate = report?.date;\n    if (!cleanDate) {",
+         "Unreadable lab date must not throw"),
     ],
     "page": [
         ("Water shows though nothing is recorded and nothing was said", "waterview.js",

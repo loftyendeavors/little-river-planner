@@ -603,6 +603,56 @@ try:
         page.evaluate('LRFApp.undo()')
         check('Undo removes the last added lab report cleanly',
               page.locator('[data-hook=wf-lab-report-row]').count() == 0 and not errors)
+        # An imported unreadable date renders safely as Check date across Now and Soil tests
+        page.evaluate("""([gid, y]) => {
+            const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+            const list = [...(b.labReports || []), { id: 'bad-d-ui', gardenId: gid, bedIds: [], sampleName: 'Imported Bad Date', labNumber: '', date: y + '-02-30', solubleSalts: 1.5, nitrate: null, ammonium: null, ph: null, organicMatter: null }];
+            LRFApp.saveWaterFeed({ ...b, labReports: list }, 'Imported bad date test');
+        }""", [houses['b'], year])
+        bad_status = page.locator('[data-hook=wf-lab-report-row][data-report-id=bad-d-ui] [data-hook=wf-lab-report-status]').inner_text()
+        press('Now')
+        now_bad_text = page.locator(f'[data-hook=wf-house-baseline][data-garden-id="{houses["b"]}"]').inner_text()
+        press('Soil tests')
+        check('Imported lab report with unreadable date renders Check date across Now and Soil tests without crashing',
+              bad_status == 'Check date' and 'Check date' in now_bad_text and not errors,
+              {'soil': bad_status, 'now': now_bad_text, 'errors': errors})
+        page.evaluate('LRFApp.undo()')
+        # Editing a bed-scoped report preserves inactive beds even when only other fields change
+        beds_a = page.evaluate("""gid => (LRFApp.state.plan.beds || []).filter(b => b.gardenId === gid && b.active !== false).slice(0, 2).map(b => b.id)""", houses['a'])
+        page.get_by_label('Garden', exact=True).select_option(houses['a'])
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'Tunnel A two-bed')
+        fill('Sample date', f'{year}-07-12')
+        fill('Soluble salts (mmhos/cm)', '2.4')
+        page.locator('details.wf-section summary').click()
+        for bid in beds_a:
+            page.locator(f'[data-hook=wf-lab-bed][data-bed-id="{bid}"]').check()
+        press('Save lab report')
+        page.evaluate("""([gid, b2]) => {
+            const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === b2);
+            if (bed) bed.active = false;
+        }""", [houses['a'], beds_a[1]])
+        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).click()
+        fill('pH', '6.3')
+        press('Save lab report')
+        after_one_inactive = page.evaluate("""() => (LRFApp.state.plan.lrfNext.waterFeed.labReports || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || []""")
+        page.evaluate("""([gid, b1]) => {
+            const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === b1);
+            if (bed) bed.active = false;
+        }""", [houses['a'], beds_a[0]])
+        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).click()
+        fill('pH', '6.5')
+        press('Save lab report')
+        after_all_inactive = page.evaluate("""() => (LRFApp.state.plan.lrfNext.waterFeed.labReports || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || []""")
+        page.evaluate("""([gid, bids]) => {
+            for (const bid of bids) {
+                const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === bid);
+                if (bed) bed.active = true;
+            }
+        }""", [houses['a'], beds_a])
+        check('Editing a bed-scoped lab report preserves untouched inactive beds instead of dropping them or turning into whole house',
+              after_one_inactive == beds_a and after_all_inactive == beds_a and not errors,
+              {'expected': beds_a, 'oneInactive': after_one_inactive, 'allInactive': after_all_inactive, 'errors': errors})
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

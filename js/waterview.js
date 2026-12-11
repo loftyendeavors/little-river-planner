@@ -1775,10 +1775,10 @@
       return null;
     }
     const baseText = summary.baseline && summary.latest && summary.latest.id !== summary.baseline.id
-      ? 'Latest (' + summary.latest.date + '): ' + formatLabFigures(summary.latest) + ' · Baseline (' + summary.baseline.date + '): ' + formatLabFigures(summary.baseline)
+      ? 'Latest (' + (summary.latest.date || 'No date') + '): ' + formatLabFigures(summary.latest) + ' · Baseline (' + summary.baseline.date + '): ' + formatLabFigures(summary.baseline)
       : summary.baseline
         ? 'Baseline (' + summary.baseline.date + '): ' + formatLabFigures(summary.baseline)
-        : 'Latest (' + summary.latest.date + '): ' + formatLabFigures(summary.latest);
+        : 'Latest (' + (summary.latest.date || 'No date') + '): ' + formatLabFigures(summary.latest);
     const statusText = summary.checkDue ? 'Check due' : (summary.status || 'Recorded');
     return h('div.wf-line', { dataset: { hook: 'wf-house-baseline', gardenId: g.id } },
       h('strong', statusText),
@@ -1812,7 +1812,7 @@
     const renderBeds = checkedIds => {
       const gid = gardenSelect.value;
       const picked = new Set(Array.isArray(checkedIds) ? checkedIds : []);
-      const list = (plan.beds || []).filter(bed => bed.gardenId === gid && bed.active !== false);
+      const list = (plan.beds || []).filter(bed => bed.gardenId === gid && (bed.active !== false || picked.has(bed.id)));
       bedBoxes = list.map(bed => {
         const box = h('input', { type: 'checkbox', checked: picked.has(bed.id), dataset: { hook: 'wf-lab-bed', bedId: bed.id } });
         box.onchange = () => {
@@ -1820,7 +1820,8 @@
           autoMatched = false;
           matchedHint.hidden = true;
         };
-        return { bed, box, el: h('label.wf-choice', box, String(bed.bed || bed.id)) };
+        const label = String(bed.bed || bed.id) + (bed.active === false ? ' (inactive)' : '');
+        return { bed, box, el: h('label.wf-choice', box, label) };
       });
       if (!gid) {
         bedsHost.replaceChildren(note('Choose a house or type a previously used sample name to match it automatically.'));
@@ -1978,14 +1979,14 @@
           const metaText = [r.labNumber ? '#' + r.labNumber : '', scopeLabel].filter(Boolean).join(' · ');
           const pairText = pair ? num(pair.ec, 2) + ' mS/cm · ' + when(pair.at) : 'No paired probe reading';
           return h('tr', { dataset: { hook: 'wf-lab-report-row', reportId: r.id } },
-            h('th', { scope: 'row' }, r.sampleName, metaText ? note(metaText) : null),
-            h('td', r.date),
+            h('th', { scope: 'row' }, r.sampleName || 'Untitled sample', metaText ? note(metaText) : null),
+            h('td', r.date || 'No date'),
             h('td', formatLabFigures(r)),
             h('td', { dataset: { hook: 'wf-lab-probe-pair', reportId: r.id } }, pairText),
             h('td', { dataset: { hook: 'wf-lab-report-status', reportId: r.id } }, r.status),
             h('td', h('button.btn.small', {
               type: 'button',
-              'aria-label': 'Edit ' + r.sampleName,
+              'aria-label': 'Edit ' + (r.sampleName || 'lab report'),
               dataset: { hook: 'wf-lab-report-edit', reportId: r.id },
               onclick: () => labReportSheet(r),
             }, 'Edit')));
@@ -2001,7 +2002,7 @@
     const byGarden = gardens().map(g => ({ g, summary: W.houseLabSummary(b, g.id, plan, { asOf }) })).filter(item => item.summary.reports.length > 0);
     const houseRows = byGarden.map(({ g, summary }) => {
       const lead = summary.baseline && summary.latest && summary.latest.id !== summary.baseline.id
-        ? 'Latest ' + summary.latest.date + ': ' + formatLabFigures(summary.latest) + ' · Baseline ' + summary.baseline.date + ': ' + formatLabFigures(summary.baseline)
+        ? 'Latest ' + (summary.latest.date || 'No date') + ': ' + formatLabFigures(summary.latest) + ' · Baseline ' + summary.baseline.date + ': ' + formatLabFigures(summary.baseline)
         : summary.baseline
           ? 'Baseline ' + summary.baseline.date + ': ' + formatLabFigures(summary.baseline)
           : formatLabFigures(summary.latest);

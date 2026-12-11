@@ -354,6 +354,22 @@ check('Lab baselines mark pre-season Baseline, July 2.6 In range, >12 months Che
   assert.equal(Array.isArray(W.labReports(bRemoved)),true);
   assert.equal(W.labReports(bRemoved).length,2);
   assert.equal(W.rememberedLabArea(bRemoved,'Tunnel A East').gardenId,'g-house-a');
+  // Unreadable dates imported by join or file never crash status or house summaries
+  assert.equal(W.isLabOverdue('2027-02-30','2028-07-20'),false);
+  let badDateStatus;
+  assert.doesNotThrow(()=>{badDateStatus=W.labReportStatus({id:'bad-d',gardenId:'g-house-a',bedIds:[],date:'2027-02-30',solubleSalts:1.1},plan,{asOf:'2027-07-20'});},'Unreadable lab date must not throw');
+  assert.equal(badDateStatus.status,'Check date');
+  assert.equal(badDateStatus.dueOn,null);
+  assert.equal(badDateStatus.overdue,false);
+  const badOnlySum=W.houseLabSummary({labReports:[{id:'bad-d',gardenId:'g-house-b',bedIds:[],date:'2027-02-30',solubleSalts:2.5}]},'g-house-b',plan,{asOf:'2027-07-20'});
+  assert.equal(badOnlySum.status,'Check date');
+  assert.equal(badOnlySum.dueOn,null);
+  assert.equal(badOnlySum.checkDue,false);
+  assert.equal(badOnlySum.inSeason,null);
+  const mixedBadSum=W.houseLabSummary({labReports:[julRow,{id:'bad-d2',gardenId:'g-house-a',bedIds:[],date:'2027-02-30',solubleSalts:2.5}]},'g-house-a',plan,{asOf:'2027-07-20'});
+  assert.equal(mixedBadSum.latest.id,'lab-jul');
+  assert.equal(mixedBadSum.status,'In range');
+  assert.equal(mixedBadSum.reports[1].status,'Check date');
   assert.deepEqual(SH.check({...pa,lrfNext:{waterFeed:b3}}),{unknown:[],wrong:[]});
   assert.deepEqual(SH.check(JSON.parse(file(b3))),{unknown:[],wrong:[]});
 });

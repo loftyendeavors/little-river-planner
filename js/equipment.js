@@ -187,7 +187,18 @@
     if (!book || !report || !report.gardenId || !report.date) {
       return null;
     }
-    const midMs = Date.parse(report.date + 'T12:00:00Z');
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(report.date).trim());
+    if (!dm) {
+      return null;
+    }
+    const dy = Number(dm[1]);
+    const dmo = Number(dm[2]);
+    const dd = Number(dm[3]);
+    const dt = new Date(Date.UTC(dy, dmo - 1, dd, 12));
+    if (dt.getUTCFullYear() !== dy || dt.getUTCMonth() !== dmo - 1 || dt.getUTCDate() !== dd) {
+      return null;
+    }
+    const midMs = dt.getTime();
     if (!Number.isFinite(midMs)) {
       return null;
     }

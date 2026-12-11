@@ -829,20 +829,31 @@
     }
     return { sampleName: prior.sampleName, gardenId: prior.gardenId, bedIds: cleanIds(prior.bedIds) };
   }
-  function labDate(raw) {
+  function validLabDate(raw) {
     const text = String(raw || '').trim();
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
     if (!m) {
-      throw Error('Enter the sample date (YYYY-MM-DD).');
+      return null;
     }
     const y = Number(m[1]);
     const mo = Number(m[2]);
     const d = Number(m[3]);
     const dt = new Date(Date.UTC(y, mo - 1, d));
     if (y < 2000 || y > 2099 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
-      throw Error('Enter a valid calendar date for the sample.');
+      return null;
     }
     return text;
+  }
+  function labDate(raw) {
+    const text = String(raw || '').trim();
+    if (!/^(\d{4})-(\d{2})-(\d{2})$/.test(text)) {
+      throw Error('Enter the sample date (YYYY-MM-DD).');
+    }
+    const clean = validLabDate(text);
+    if (!clean) {
+      throw Error('Enter a valid calendar date for the sample.');
+    }
+    return clean;
   }
   function labFigure(raw, label, min, max) {
     if (raw === undefined || raw === null || String(raw).trim() === '') {
@@ -921,6 +932,9 @@
     return `${String(ny).padStart(4, '0')}-${String(nm).padStart(2, '0')}-${String(nd).padStart(2, '0')}`;
   }
   function isLabOverdue(isoDate, asOf) {
+    if (!validLabDate(isoDate)) {
+      return false;
+    }
     const asOfText = String(asOf || '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfText)) {
       return false;
@@ -948,12 +962,16 @@
     return `${year}-04-01`;
   }
   function labReportStatus(report, plan, opts = {}) {
+    const cleanDate = validLabDate(report?.date);
+    if (!cleanDate) {
+      return { status: 'Check date', preSeason: false, overdue: false, dueOn: null, seasonStart: null };
+    }
     const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
-    const year = Number(String(report.date || '').slice(0, 4));
+    const year = Number(cleanDate.slice(0, 4));
     const seasonStart = areaSeasonStart(plan, report.gardenId, report.bedIds, year);
-    const preSeason = report.date < seasonStart;
-    const dueOn = addLabMonths(report.date, 12);
-    const overdue = isLabOverdue(report.date, asOf);
+    const preSeason = cleanDate < seasonStart;
+    const dueOn = addLabMonths(cleanDate, 12);
+    const overdue = isLabOverdue(cleanDate, asOf);
     const target = opts.target !== undefined ? opts.target : LAB_TUNNEL_TARGET;
     let status = 'No target';
     if (overdue) {
@@ -976,11 +994,18 @@
     const matching = labReports(book)
       .map((r, idx) => ({ r, idx }))
       .filter(({ r }) => r && r.gardenId === gardenId && (!bedId || !Array.isArray(r.bedIds) || !r.bedIds.length || r.bedIds.includes(bedId)))
-      .sort((a, b) => String(b.r.date || '').localeCompare(String(a.r.date || '')) || b.idx - a.idx)
+      .sort((a, b) => {
+        const aValid = Boolean(validLabDate(a.r.date));
+        const bValid = Boolean(validLabDate(b.r.date));
+        if (aValid !== bValid) {
+          return bValid ? 1 : -1;
+        }
+        return String(b.r.date || '').localeCompare(String(a.r.date || '')) || b.idx - a.idx;
+      })
       .map(({ r }) => ({ ...r, ...labReportStatus(r, plan, opts) }));
     const latest = matching[0] || null;
     const baseline = matching.find(x => x.preSeason && !x.overdue) || matching.find(x => x.preSeason) || null;
-    const inSeason = matching.find(x => !x.preSeason) || null;
+    const inSeason = matching.find(x => !x.preSeason && x.dueOn != null) || null;
     const dueOn = latest ? latest.dueOn : null;
     const checkDue = Boolean(latest && latest.overdue);
     const status = latest ? latest.status : null;
