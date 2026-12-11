@@ -56,7 +56,7 @@ ECOWITT WH52 | LIVE READINGS ON THIS COMPUTER
    in the archive. Re-importing the day does not duplicate it. A late packet
    can revise yesterday's file. If it differs, review the existing summary,
    remove it if superseded, then accept the revised file.
-   Offline periods and sleep leave gaps. There is no cloud history backfill.
+   Offline periods and sleep leave gaps in this local archive (the local reader does not backfill). Where the Ecowitt cloud collector Worker is deployed, Ecowitt cloud history fills missed windows while the vendor still holds them.
 
 Each measurement retains its sensor timestamp. The screen flags observations
 older than 15 minutes. Missing values stay unknown, including unavailable EC
