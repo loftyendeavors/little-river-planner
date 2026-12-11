@@ -4,8 +4,8 @@
  *
  * The map sheet: one landscape letter page. The farm drawn in ink, a bed in use on the day light grey, a free bed white, no
  * photo and no crop colour. Each bed with field work on the day (sow, transplant, harvest) carries a numbered disc; the list
- * beside the map says, by number, the bed, the job and the amount, with a box to tick. Past 18 jobs the list carries on to a
- * second page and the map stays on the first. Other jobs that day with a bed (moving containers out) are listed under "Also
+ * beside the map says, by number, the bed, the job and the amount, with a box to tick. Past 18 jobs (fewer where long names
+ * fill the room) the list carries on to a second page and the map stays on the first. Other jobs that day with a bed (moving containers out) are listed under "Also
  * today", without a disc. Jobs with no bed stay on the Tasks sheet.
  * The bench sheet: the week, as the Tasks sheet is, with today's rows marked. What stands on the benches, heated, unheated
  * and hardening off; then what is sown and what leaves the benches this week, by day.
@@ -17,6 +17,7 @@
   const { h, s, num, day } = UI;
   const $ = id => document.getElementById(id);
   const FIRST_PAGE = 18;   // jobs listed beside the map on page 1; the rest carry on to page 2
+  const PAGE_LINES = 44;   // printed lines the list beside the map has room for
 
   const nameOf = r => (r.c.vname ? `${r.c.vname} · ${r.c.name}` : r.c.name);
   const ft = n => `${num(n, 1)} ft`;
@@ -127,15 +128,23 @@
   /** The map sheet for a day: page 1 the map and up to 18 jobs; a second page for the rest. */
   function mapSheet(date = App.state.date) {
     const work = fieldWork(date), e = App.state.engine, farm = (App.state.plan.settings && App.state.plan.settings.farm) || 'The farm';
-    const first = work.beds.slice(0, FIRST_PAGE), rest = work.beds.slice(FIRST_PAGE);
+    // page 1 holds up to 18 jobs, fewer where long names would run the list off the page: about 44 printed lines beside the map
+    let lines = 0, cut = 0;
+    for (const b of work.beds) {
+      const need = b.jobs.reduce((n, j) => n + Math.ceil((j.what.length + j.amount.length + 3) / 34), 0);
+      if (cut >= FIRST_PAGE || (cut && lines + need > PAGE_LINES)) break;
+      lines += need;
+      cut += 1;
+    }
+    const first = work.beds.slice(0, cut), rest = work.beds.slice(cut);
     const also = work.also.length ? h('div.crew-also', h('h3', 'Also today'), h('ul', work.also.map(a => h('li', `${bedName(e, a.bed)}: ${a.what}`)))) : null;
     return h('div.crew-sheet.crew-map-sheet', { dataset: { hook: 'crew-map-sheet', jobs: String(work.beds.length) } },
       h('section.crew-page',
-        h('header.crew-top', h('h1', `${farm} · ${UI.dayLong(date)}`), h('p', `${work.beds.length ? `${work.beds.length} bed${work.beds.length === 1 ? '' : 's'} with work` : 'No field work on this day'}${rest.length ? ' · page 1 of 2' : ''}`)),
+        h('header.crew-top', h('h1', `${farm} · ${UI.dayLong(date)}`), h('p', `${work.beds.length ? `${work.beds.length} bed${work.beds.length === 1 ? '' : 's'} with work` : 'No field work on this day'}${rest.length ? ' · the list goes on overleaf' : ''}`)),
         h('div.crew-body', h('div.crew-mapbox', inkMap(date, work)),
           h('div.crew-side', h('h2', 'Today'), work.beds.length ? jobTable(first, 0) : h('p', 'Nothing to sow, transplant or harvest.'), rest.length ? null : also,
             h('p.crew-notes', 'Notes: ________________________________')))),
-      rest.length ? h('section.crew-page.crew-page2', h('header.crew-top', h('h1', `${farm} · ${UI.dayLong(date)}`), h('p', 'page 2 of 2')), jobTable(rest, FIRST_PAGE), also) : null);
+      rest.length ? h('section.crew-page.crew-page2', h('header.crew-top', h('h1', `${farm} · ${UI.dayLong(date)}`), h('p', 'the list, continued')), jobTable(rest, cut), also) : null);
   }
 
   /** The bench sheet for the week of a day: what stands on the benches, then what is sown and what leaves, by day, today marked. */
