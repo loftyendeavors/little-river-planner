@@ -29,6 +29,9 @@ SU, SS, HV, AP = "js/succession.js", "js/successions.js", "js/harvestview.js", "
 # node: that the build by itself moves nothing (stepF_test.cjs, against the build before). The series sized by harvest that these
 # faults also held went with 0.84; a run's solver has its faults in mutate_runs.py.
 NODE = [
+  # #256: the Forecast's amounts, written by one formatter kept for each form; the build before's strings, string for string
+  ("amounts under ten lose their decimal", "js/forecast.js", "const TENTH = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });", "const TENTH = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });"),
+  ("amounts lose the comma between thousands", "js/forecast.js", "const WHOLE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });", "const WHOLE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0, useGrouping: false });"),
  ("a yield moved by itself", "js/engine.js", "const figure = liveTray ? 1 : nonNegative(own ? p.yield : mine != null ? mine : c.yield);", "const figure = liveTray ? 1 : nonNegative(own ? p.yield : mine != null ? mine : c.yield) * 1.01;"),
  ("the forecast moved a day by itself, its totals the same", "js/forecast.js", "if (avail[k]) { row.days[i] += avail[k];", "if (avail[k]) { row.days[Math.min(i + 1, row.days.length - 1)] += avail[k];"),
  ("the bench room moved by itself on one day", "js/engine.js", "        if (date < it.from || date >= it.to) continue;\n        if (it.floor)", "        if (date < it.from || date > it.to) continue;\n        if (it.floor)"),

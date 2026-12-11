@@ -85,7 +85,10 @@
     if (!(n > 0)) return 0;
     return n >= 10 ? Math.floor(n + 1e-6) : Math.floor(n * 10 + 1e-6) / 10;
   }
-  const fmt = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: n >= 10 ? 0 : 1 });
+  // One formatter for each of the two forms, made once (#256): making one at every call was a third of drawing the Forecast's table.
+  const WHOLE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+  const TENTH = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+  const fmt = n => (n >= 10 ? WHOLE : TENTH).format(Number(n));
   /** "Micro · Arugula" is listed under Microgreens as "Arugula". */
   const short = name => String(name || '').replace(/^micro\s*[·-]?\s*/i, '').trim() || String(name || '');
   const amount = (n, unit, group) => { const v = shown(n), w = unitWord(v, unit, group); return `${fmt(v)}${w ? ' ' + w : ''}`; };
