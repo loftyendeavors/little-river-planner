@@ -109,6 +109,11 @@ with sync_playwright() as pw:
         check('Start over gives an empty plan of the new name', done['r'] is True and done['farm'] == 'Second Try' and done['n'] == 0, done)
         check('and the plan before is kept as a snapshot', done['snaps'] is None or any(n.startswith('Before starting over') for n in done['snaps']), done['snaps'])
         check('the plan changed', page.evaluate('LRFApp.contentKey()') != before)
+        # with no snapshot kept, nothing is replaced
+        page.evaluate("() => { LRFSnaps.add = async () => { throw new Error('the browser refused'); }; }")
+        key = page.evaluate('LRFApp.contentKey()')
+        held = page.evaluate("(async () => { const r = await LRFApp.startOver({ farm: 'Third Try', year: LRFApp.planYear(), frostLast: '05-01', frostFirst: '10-01' }); return { r, said: (LRFApp.state.last || {}).text || '' }; })()")
+        check('with no snapshot kept, Start over replaces nothing', held['r'] is False and page.evaluate('LRFApp.contentKey()') == key and 'snapshot' in held['said'], held)
         ctx.close()
     except Exception as error:
         failed.append(f'stopped: {error}')

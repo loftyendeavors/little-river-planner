@@ -3066,11 +3066,11 @@
     const start = startPlanCheck(input);
     if (!start.ok) return refuse(start.why);
     const kept = await snapshot(`Before starting over (${start.farm}, ${start.year})`, { plan: state.plan, quiet: true });
-    if (!kept && Snaps) return refuse('The plan here could not be kept as a snapshot first, so nothing was replaced. Download a backup, then try again.');
+    if (!kept) return refuse('The plan here could not be kept as a snapshot first, so nothing was replaced. Download a backup, then try again.');
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
     if (!(await importBackup(file, { quiet: true, fresh: true, asked: true, entry: 'new plan', why: `Before starting over (${start.farm}, ${start.year})` }))) return false;
     try { await store.saveNow(state.plan); } catch (_) { /* the save line says so */ }
-    toast(`${start.farm}, ${start.year}: a new plan is started. The plan before is under Snapshots.`, kept ? { label: 'Snapshots', run: () => root.LRFBackupUI && root.LRFBackupUI.openSnaps() } : undefined);
+    toast(`${start.farm}, ${start.year}: a new plan is started. The plan before is under Snapshots.`, { label: 'Snapshots', run: () => root.LRFBackupUI && root.LRFBackupUI.openSnaps() });
     return true;
   }
 
