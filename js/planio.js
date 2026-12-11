@@ -258,10 +258,20 @@
   }
   /**
    * A plan with nothing in it, for a grower who starts one of their own: the farm's name, its year and its five dates, the
-   * library's other defaults, and no ground, crop of its own or planting. As a file holds a plan (it is opened as one).
+   * library's other defaults (less what is one farm's own), and no ground, crop of its own or planting. As a file holds a plan (it is opened as one).
    */
+  // What the library's defaults hold for one farm in particular (its name, frosts, product choices, costs, soil and bench figures):
+  // a plan started by a grower carries none of it. Nothing in the planner reads these keys from a plan, and a plan that lacks one
+  // is worked out as before, from the library (the frosts) or not at all.
+  const OWNER_DEFAULTS = ['farm', 'frostLast', 'frostFirst', 'firstCoolField', 'firstWarmField', 'lastOutdoorField', 'benchTrays',
+    'prodBase', 'prodN', 'prodP', 'prodK', 'compostCost', 'towerNut', 'cellCost', 'trayCost', 'soilN', 'soilP', 'soilK'];
+  function neutral(defaults) {
+    const out = JSON.parse(JSON.stringify(defaults));
+    for (const key of OWNER_DEFAULTS) delete out[key];
+    return out;
+  }
   function blank(lib, start) {
-    const settings = { ...JSON.parse(JSON.stringify(lib.defaults)), ...start.dates, farm: start.farm, year: start.year };
+    const settings = { ...neutral(lib.defaults), ...start.dates, farm: start.farm, year: start.year };
     // a new farm starts with every part of js/features.js switched off (#342): the grower switches on what the farm has
     settings.features = { ...(settings.features || {}), water: false, climate: false, towers: false, crates: false };
     return {

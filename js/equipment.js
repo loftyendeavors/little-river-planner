@@ -1300,6 +1300,210 @@
       summary: summaryBits.join(' · ')
     };
   }
+  const gwToken = raw => String(raw || '').trim().toLowerCase().replace(/\s+/g, '-');
+  const chToken = raw => {
+    const clean = String(raw || '').trim();
+    const wh52Alt = /^(?:wh52[_-]?(?:ch)?|ch_soil_ec_temp_hum)([1-9]|1[0-6])$/i.exec(clean);
+    return wh52Alt ? 'soil_moisture_ec_ch' + wh52Alt[1] : clean;
+  };
+  function sameProbeSource(a, b) {
+    const chA = chToken(a?.channel);
+    const chB = chToken(b?.channel);
+    if (!chA || !chB || chA !== chB) {
+      return false;
+    }
+    const idA = gwToken(a?.gatewayId);
+    const idB = gwToken(b?.gatewayId);
+    if (idA && idB) {
+      return idA === idB;
+    }
+    const listA = [idA, gwToken(a?.gateway)].filter(Boolean);
+    const listB = [idB, gwToken(b?.gateway)].filter(Boolean);
+    return listA.some(tok => listB.includes(tok));
+  }
+  function resolveReadingPlacement(book, reading, obsMs) {
+    const map = book?.probePlacements;
+    if (!map || typeof map !== 'object') {
+      return { status: 'unplaced', placement: null };
+    }
+    const voids = book?.voids || {};
+    if (!chToken(reading?.channel) || (!gwToken(reading?.gatewayId) && !gwToken(reading?.gateway)) || !Number.isFinite(obsMs)) {
+      return { status: 'unplaced', placement: null };
+    }
+    const matches = [];
+    for (const p of Object.values(map)) {
+      if (!p || !p.id || voids[p.id]) {
+        continue;
+      }
+      if (!sameProbeSource(reading, p)) {
+        continue;
+      }
+      const startMs = Date.parse(p.startAt);
+      const endMs = p.endAt == null ? Infinity : Date.parse(p.endAt);
+      if (!Number.isFinite(startMs) || (!Number.isFinite(endMs) && endMs !== Infinity) || endMs <= startMs) {
+        continue;
+      }
+      if (obsMs >= startMs && obsMs < endMs) {
+        matches.push(p);
+      }
+    }
+    if (!matches.length) {
+      return { status: 'unplaced', placement: null };
+    }
+    if (matches.length > 1) {
+      return { status: 'conflict', placement: null };
+    }
+    if (reading?.gardenId && matches[0].gardenId !== reading.gardenId) {
+      return { status: 'conflict', placement: null };
+    }
+    return { status: 'matched', placement: matches[0] };
+  }
+  function pairLabWithProbe(book, report, opts = {}) {
+    if (!book || !report || !report.gardenId || !report.date) {
+      return null;
+    }
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(report.date).trim());
+    if (!dm) {
+      return null;
+    }
+    const dy = Number(dm[1]);
+    const dmo = Number(dm[2]);
+    const dd = Number(dm[3]);
+    const dt = new Date(Date.UTC(dy, dmo - 1, dd, 12));
+    if (dt.getUTCFullYear() !== dy || dt.getUTCMonth() !== dmo - 1 || dt.getUTCDate() !== dd) {
+      return null;
+    }
+    const midMs = dt.getTime();
+    if (!Number.isFinite(midMs)) {
+      return null;
+    }
+    const maxHours = opts.maxHours ?? 48;
+    const maxMs = maxHours * 3600000;
+    const voids = book.voids || {};
+    const reportBeds = Array.isArray(report.bedIds) ? report.bedIds.filter(Boolean) : [];
+    const acceptable = (resolved, gardenId) => {
+      if (resolved.status === 'conflict') {
+        return false;
+      }
+      if (resolved.status === 'matched') {
+        if (resolved.placement.gardenId !== report.gardenId) {
+          return false;
+        }
+        return !reportBeds.length || reportBeds.includes(resolved.placement.bedId);
+      }
+      return gardenId === report.gardenId && reportBeds.length === 0;
+    };
+    const soilCandidates = [];
+    for (const r of Object.values(book.soil || {})) {
+      if (!r || voids[r.id] || r.kind !== 'ec' || !Number.isFinite(r.value)) {
+        continue;
+      }
+      const atText = String(r.observedAt !== undefined ? r.observedAt : r.at || '');
+      const obsMs = Date.parse(atText);
+      if (!Number.isFinite(obsMs)) {
+        continue;
+      }
+      const dist = Math.abs(obsMs - midMs);
+      if (dist > maxMs) {
+        continue;
+      }
+      const resolved = resolveReadingPlacement(book, r, obsMs);
+      if (!acceptable(resolved, r.gardenId)) {
+        continue;
+      }
+      const sameDay = atText.slice(0, 10) === report.date;
+      soilCandidates.push({
+        source: 'soil',
+        readingId: r.id,
+        gateway: r.gateway,
+        channel: r.channel,
+        ec: r.value,
+        unit: r.unit || 'mS/cm',
+        at: new Date(obsMs).toISOString(),
+        placement: resolved.placement,
+        sameDay,
+        dist,
+      });
+    }
+    const sortBest = (a, b) => (a.sameDay === b.sameDay ? a.dist - b.dist || a.at.localeCompare(b.at) : a.sameDay ? -1 : 1);
+    const chosenDirect = soilCandidates.sort(sortBest)[0];
+    if (chosenDirect) {
+      const salt = typeof report.solubleSalts === 'number' ? report.solubleSalts : null;
+      return {
+        source: 'soil',
+        readingId: chosenDirect.readingId,
+        gateway: chosenDirect.gateway,
+        channel: chosenDirect.channel,
+        ec: chosenDirect.ec,
+        unit: chosenDirect.unit,
+        at: chosenDirect.at,
+        labSolubleSalts: salt,
+        delta: salt == null ? null : Number((chosenDirect.ec - salt).toFixed(4)),
+        scope: chosenDirect.placement ? 'bed' : 'garden',
+        placementId: chosenDirect.placement?.id || null,
+        bedId: chosenDirect.placement?.bedId || null,
+        zoneId: chosenDirect.placement?.zoneId || null,
+      };
+    }
+    const reportDayMs = Date.parse(report.date + 'T00:00:00Z');
+    const dayCandidates = [];
+    for (const d of Object.values(book.soilDays || {})) {
+      if (!d || voids[d.id] || !d.summary || !Array.isArray(d.summary.ec) || !d.date) {
+        continue;
+      }
+      const dayMs = Date.parse(d.date + 'T00:00:00Z');
+      if (!Number.isFinite(dayMs) || Math.abs(dayMs - reportDayMs) > 86400000) {
+        continue;
+      }
+      const ecArr = d.summary.ec;
+      const latestEc = Number(ecArr[2]);
+      const epochSec = Number(ecArr[3]);
+      if (!Number.isFinite(latestEc) || !Number.isFinite(epochSec) || epochSec <= 0) {
+        continue;
+      }
+      const obsMs = epochSec * 1000;
+      const resolved = resolveReadingPlacement(book, d, obsMs);
+      if (!acceptable(resolved, d.gardenId)) {
+        continue;
+      }
+      const sameDay = d.date === report.date;
+      dayCandidates.push({
+        source: 'soilDays',
+        readingId: d.id,
+        gateway: d.gateway,
+        channel: d.channel,
+        ec: latestEc,
+        unit: 'mS/cm',
+        at: new Date(obsMs).toISOString(),
+        placement: resolved.placement,
+        sameDay,
+        dist: Math.abs(obsMs - midMs),
+      });
+    }
+    const chosenDay = dayCandidates.sort(sortBest)[0];
+    if (!chosenDay) {
+      return null;
+    }
+    const salt = typeof report.solubleSalts === 'number' ? report.solubleSalts : null;
+    return {
+      source: 'soilDays',
+      readingId: chosenDay.readingId,
+      gateway: chosenDay.gateway,
+      channel: chosenDay.channel,
+      ec: chosenDay.ec,
+      unit: chosenDay.unit,
+      at: chosenDay.at,
+      labSolubleSalts: salt,
+      delta: salt == null ? null : Number((chosenDay.ec - salt).toFixed(4)),
+      scope: chosenDay.placement ? 'bed' : 'garden',
+      placementId: chosenDay.placement?.id || null,
+      bedId: chosenDay.placement?.bedId || null,
+      zoneId: chosenDay.placement?.zoneId || null,
+    };
+  }
+  function labProbePairs(book, reports, opts = {}) {
+    return (Array.isArray(reports) ? reports : []).map(r => ({ report: r, probe: pairLabWithProbe(book, r, opts) }));
+  }
   const api = {
     unpack,
     readFile,
@@ -1339,7 +1543,9 @@
     resolvePlacement,
     attributeReadings,
     placementBoundaries,
-    describePlacement
+    describePlacement,
+    pairLabWithProbe,
+    labProbePairs
   };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFEquipment = api;
 })(typeof window === 'object' ? window : globalThis);

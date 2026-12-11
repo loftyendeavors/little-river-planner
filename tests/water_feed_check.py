@@ -311,7 +311,7 @@ try:
               water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on
               and page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports).length") >= 4)
         # drip lines are core (#342): a soil bed's tape lines stand on its panel and are changed there with Water and feed off
-        lines = page.evaluate("""() => { const e = LRFApp.state.engine, W = LRFWaterFeed, d = LRFApp.state.date;
+        lines = page.evaluate("""() => { LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); const e = LRFApp.state.engine, W = LRFWaterFeed, d = LRFApp.state.date;
           const bed = LRFApp.state.plan.beds.find(b => e.isSoilBed(b) && !e.isPool(b) && W.bedLinesOn(e, b, d).plantings.length);
           LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: bed.id }); const p = W.bedLinesOn(e, bed, d).plantings[0];
           return { id: p.id, was: W.linesOf(e, p, d).lines }; }""")
@@ -576,6 +576,118 @@ try:
               and page.locator('[data-hook=wf-feed-injector-add]').count() == 0
               and 'Up to three fertilizer injectors' in page.locator('[data-hook=wf-feed-injectors]').inner_text()
               and not errors)
+        page.clock.set_fixed_time(f'{year}-07-20T14:00:00Z')
+        press('Soil tests')
+        houses = page.evaluate("""() => {
+            const gs = LRFApp.state.plan.gardens || [];
+            const ha = gs.find(g => g.name === 'House A') || gs[0];
+            const hb = gs.find(g => g.name === 'House B') || gs[1];
+            return { a: ha.id, aName: ha.name, b: hb.id, bName: hb.name };
+        }""")
+        page.get_by_label('Garden', exact=True).select_option(houses['a'])
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'Tunnel A spring')
+        fill('Lab number', 'L-101')
+        fill('Sample date', f'{year}-03-10')
+        fill('Soluble salts (mmhos/cm)', '1.1')
+        fill('Nitrate-N (ppm)', '8')
+        fill('pH', '6.4')
+        press('Save lab report')
+        mar_status = page.locator('[data-hook=wf-lab-report-status]').first.inner_text()
+        check('March lab result of 1.1 mmhos/cm reads Baseline, not Below target',
+              mar_status == 'Baseline' and '1.1' in page.locator('[data-hook=wf-lab-baseline-line]').inner_text(), mar_status)
+        page.get_by_label('Garden', exact=True).select_option('')
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'Tunnel A spring')
+        matched_garden = page.locator('[data-hook=wf-lab-garden]').input_value()
+        matched_note = page.locator('[data-hook=wf-lab-matched-area]').inner_text()
+        fill('Lab number', 'L-204')
+        fill('Sample date', f'{year}-07-10')
+        fill('Soluble salts (mmhos/cm)', '2.6')
+        fill('Nitrate-N (ppm)', '140')
+        press('Save lab report')
+        page.get_by_label('Garden', exact=True).select_option(houses['a'])
+        statuses_a = page.locator('[data-hook=wf-lab-report-status]').all_inner_texts()
+        check('Second report with the same sample name lands on House A automatically and July 2.6 reads In range',
+              matched_garden == houses['a'] and houses['aName'] in matched_note and 'In range' in statuses_a and 'Baseline' in statuses_a,
+              {'matched': matched_garden, 'statuses': statuses_a})
+        page.get_by_label('Garden', exact=True).select_option(houses['b'])
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'House B soil')
+        fill('Sample date', f'{year - 1}-03-10')
+        fill('Soluble salts (mmhos/cm)', '2.6')
+        press('Save lab report')
+        status_b = page.locator('[data-hook=wf-lab-report-status]').first.inner_text()
+        check('A lab result older than twelve months reads Check due', status_b == 'Check due', status_b)
+        page.evaluate('LRFApp.undo()')
+        check('Undo removes the last added lab report cleanly',
+              page.locator('[data-hook=wf-lab-report-row]').count() == 0 and not errors)
+        # An imported unreadable date renders safely as Check date across Now and Soil tests
+        page.evaluate("""([gid, y]) => {
+            const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+            const list = [...(b.labReports || []), { id: 'bad-d-ui', gardenId: gid, bedIds: [], sampleName: 'Imported Bad Date', labNumber: '', date: y + '-02-30', solubleSalts: 1.5, nitrate: null, ammonium: null, ph: null, organicMatter: null }];
+            LRFApp.saveWaterFeed({ ...b, labReports: list }, 'Imported bad date test');
+        }""", [houses['b'], year])
+        bad_status = page.locator('[data-hook=wf-lab-report-row][data-report-id=bad-d-ui] [data-hook=wf-lab-report-status]').inner_text()
+        press('Now')
+        now_bad_text = page.locator(f'[data-hook=wf-house-baseline][data-garden-id="{houses["b"]}"]').inner_text()
+        press('Soil tests')
+        check('Imported lab report with unreadable date renders Check date across Now and Soil tests without crashing',
+              bad_status == 'Check date' and 'Check date' in now_bad_text and not errors,
+              {'soil': bad_status, 'now': now_bad_text, 'errors': errors})
+        page.evaluate('LRFApp.undo()')
+        # Editing a bed-scoped report preserves inactive beds even when only other fields change
+        beds_a = page.evaluate("""gid => (LRFApp.state.plan.beds || []).filter(b => b.gardenId === gid && b.active !== false).slice(0, 2).map(b => b.id)""", houses['a'])
+        page.get_by_label('Garden', exact=True).select_option(houses['a'])
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'Tunnel A two-bed')
+        fill('Sample date', f'{year}-07-12')
+        fill('Soluble salts (mmhos/cm)', '2.4')
+        page.locator('details.wf-section summary').click()
+        for bid in beds_a:
+            page.locator(f'[data-hook=wf-lab-bed][data-bed-id="{bid}"]').check()
+        press('Save lab report')
+        page.evaluate("""([gid, b2]) => {
+            const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === b2);
+            if (bed) bed.active = false;
+        }""", [houses['a'], beds_a[1]])
+        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).click()
+        fill('pH', '6.3')
+        press('Save lab report')
+        after_one_inactive = page.evaluate("""() => (LRFApp.state.plan.lrfNext.waterFeed.labReports || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || []""")
+        page.evaluate("""([gid, b1]) => {
+            const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === b1);
+            if (bed) bed.active = false;
+        }""", [houses['a'], beds_a[0]])
+        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).click()
+        fill('pH', '6.5')
+        press('Save lab report')
+        after_all_inactive = page.evaluate("""() => (LRFApp.state.plan.lrfNext.waterFeed.labReports || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || []""")
+        page.evaluate("""([gid, bids]) => {
+            for (const bid of bids) {
+                const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === bid);
+                if (bed) bed.active = true;
+            }
+        }""", [houses['a'], beds_a])
+        check('Editing a bed-scoped lab report preserves untouched inactive beds instead of dropping them or turning into whole house',
+              after_one_inactive == beds_a and after_all_inactive == beds_a and not errors,
+              {'expected': beds_a, 'oneInactive': after_one_inactive, 'allInactive': after_all_inactive, 'errors': errors})
+        # Clearing House or area on a remembered/edited sample refuses to save instead of resetting bedIds to Whole house
+        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).click()
+        page.locator('[data-hook=wf-lab-garden]').select_option('')
+        press('Save lab report')
+        area_err = page.get_by_role('dialog').get_by_role('alert').inner_text()
+        after_clear = page.evaluate("""() => {
+            const wf = LRFApp.state.plan.lrfNext.waterFeed;
+            return {
+                reportBeds: (wf.labReports || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || [],
+                sampleBeds: wf.labSamples?.['tunnel a two-bed']?.bedIds || [],
+            };
+        }""")
+        press('Cancel')
+        check('Clearing House or area refuses to save and keeps sampled beds and remembered area intact',
+              'house or growing area' in area_err.lower() and after_clear['reportBeds'] == beds_a and after_clear['sampleBeds'] == beds_a and not errors,
+              {'err': area_err, 'after': after_clear, 'expected': beds_a, 'errors': errors})
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

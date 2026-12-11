@@ -521,7 +521,7 @@ def run(pw):
     js("LRFMap.fit(); return null;"); wait(500)
 
     # the map's key opened with a card open: the card is placed again above it, and the key's "Less" can be pressed (GPT Zoom Out on #146)
-    js("A.select(null); LRFMap.fit(); return null;"); wait(700)
+    js("A.setDate(new Date(A.planYear(), 5, 15)); A.select(null); LRFMap.fit(); return null;"); wait(700)   # the plan opens on its first sowing day now; the key has chips once beds are planted, mid-June
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
     KEY = """const c = card(), k = $('mapBar').getBoundingClientRect(), b = $('legendMore'), r = c ? c.getBoundingClientRect() : null, q = b.getBoundingClientRect();
       const e = q.width ? document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) : null;

@@ -810,9 +810,212 @@
   const feedLabel = injector => (injector ? `${injector.name} · ${injector.strength} mS/cm` : 'Plain water');
   const injectorPlantings = (book, injector, plan) => (!injector ? [] : (plan?.plantings || []).filter(p => feedSourceOf(book, p, plan)?.id === injector.id));
 
+  const LAB_TUNNEL_TARGET = { solubleSalts: [2.0, 4.0], nitrate: [100, 200] };
+  const labReports = book => (Array.isArray(book?.labReports) ? book.labReports : []);
+  const labSamples = book => (book?.labSamples && typeof book.labSamples === 'object' && !Array.isArray(book.labSamples) ? book.labSamples : {});
+  const labSampleKey = raw => String(raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  function rememberedLabArea(book, sampleName) {
+    const key = labSampleKey(sampleName);
+    if (!key) {
+      return null;
+    }
+    const saved = labSamples(book)[key];
+    if (saved && saved.gardenId) {
+      return { sampleName: saved.sampleName || String(sampleName || '').trim(), gardenId: saved.gardenId, bedIds: cleanIds(saved.bedIds) };
+    }
+    const prior = labReports(book).filter(r => labSampleKey(r?.sampleName) === key && r?.gardenId).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).at(-1);
+    if (!prior) {
+      return null;
+    }
+    return { sampleName: prior.sampleName, gardenId: prior.gardenId, bedIds: cleanIds(prior.bedIds) };
+  }
+  function validLabDate(raw) {
+    const text = String(raw || '').trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!m) {
+      return null;
+    }
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (y < 2000 || y > 2099 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+      return null;
+    }
+    return text;
+  }
+  function labDate(raw) {
+    const text = String(raw || '').trim();
+    if (!/^(\d{4})-(\d{2})-(\d{2})$/.test(text)) {
+      throw Error('Enter the sample date (YYYY-MM-DD).');
+    }
+    const clean = validLabDate(text);
+    if (!clean) {
+      throw Error('Enter a valid calendar date for the sample.');
+    }
+    return clean;
+  }
+  function labFigure(raw, label, min, max) {
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+      return null;
+    }
+    const value = Number(String(raw).trim());
+    if (!Number.isFinite(value) || value < min || value > max) {
+      throw Error(`Enter ${label} between ${min} and ${max}.`);
+    }
+    return value;
+  }
+  function labReport(id, fields, plan) {
+    const rowId = String(id || '').trim();
+    if (!rowId) {
+      throw Error('Each lab report needs an identity.');
+    }
+    const sampleName = name(fields?.sampleName, 'a sample name');
+    const labNumber = String(fields?.labNumber || '').trim();
+    const date = labDate(fields?.date);
+    const gardenId = String(fields?.gardenId || '').trim();
+    if (!gardenId) {
+      throw Error('Choose the house or growing area for this sample.');
+    }
+    if (Array.isArray(plan?.gardens) && !plan.gardens.some(g => g.id === gardenId)) {
+      throw Error('Choose a valid house or growing area.');
+    }
+    const bedIds = cleanIds(fields?.bedIds);
+    if (Array.isArray(plan?.beds) && bedIds.length) {
+      for (const bid of bedIds) {
+        const bed = plan.beds.find(b => b.id === bid);
+        if (!bed || bed.gardenId !== gardenId) {
+          throw Error('Choose beds belonging to that house or area.');
+        }
+      }
+    }
+    const solubleSalts = labFigure(fields?.solubleSalts, 'soluble salts (mmhos/cm)', 0, 20);
+    const nitrate = labFigure(fields?.nitrate, 'nitrate-N (ppm)', 0, 5000);
+    const ammonium = labFigure(fields?.ammonium, 'ammonium-N (ppm)', 0, 5000);
+    const ph = labFigure(fields?.ph, 'pH', 0, 14);
+    const organicMatter = labFigure(fields?.organicMatter, 'organic matter (%)', 0, 100);
+    if ([solubleSalts, nitrate, ammonium, ph, organicMatter].every(v => v === null)) {
+      throw Error('Enter at least one soil lab figure.');
+    }
+    return { id: rowId, gardenId, bedIds, sampleName, labNumber, date, solubleSalts, nitrate, ammonium, ph, organicMatter };
+  }
+  function saveLabReport(book, fields, plan) {
+    const rawGarden = String(fields?.gardenId || '').trim();
+    const remembered = !rawGarden ? rememberedLabArea(book, fields?.sampleName) : null;
+    const keepBeds = remembered && fields?.bedIds == null
+      ? (Array.isArray(plan?.beds)
+        ? remembered.bedIds.filter(bid => plan.beds.some(bed => bed.id === bid && bed.gardenId === remembered.gardenId))
+        : remembered.bedIds)
+      : fields?.bedIds;
+    const resolvedFields = remembered ? { ...fields, gardenId: remembered.gardenId, bedIds: keepBeds } : (fields || {});
+    const row = labReport(resolvedFields.id, resolvedFields, plan);
+    const list = labReports(book);
+    const exists = list.some(x => x.id === row.id);
+    const nextList = exists ? list.map(x => (x.id === row.id ? row : x)) : [...list, row];
+    const key = labSampleKey(row.sampleName);
+    const nextSamples = { ...labSamples(book), [key]: { sampleName: row.sampleName, gardenId: row.gardenId, bedIds: row.bedIds } };
+    return { ...(book || {}), labReports: nextList, labSamples: nextSamples };
+  }
+  function removeLabReport(book, id) {
+    return { ...(book || {}), labReports: labReports(book).filter(x => x.id !== id) };
+  }
+  function addLabMonths(isoDate, months) {
+    const clean = labDate(isoDate);
+    const y = Number(clean.slice(0, 4));
+    const m = Number(clean.slice(5, 7));
+    const d = Number(clean.slice(8, 10));
+    const total = y * 12 + (m - 1) + months;
+    const ny = Math.floor(total / 12);
+    const nm = (total % 12) + 1;
+    const maxDay = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+    const nd = Math.min(d, maxDay);
+    return `${String(ny).padStart(4, '0')}-${String(nm).padStart(2, '0')}-${String(nd).padStart(2, '0')}`;
+  }
+  function isLabOverdue(isoDate, asOf) {
+    if (!validLabDate(isoDate)) {
+      return false;
+    }
+    const asOfText = String(asOf || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfText)) {
+      return false;
+    }
+    return asOfText > addLabMonths(isoDate, 12);
+  }
+  function areaSeasonStart(plan, gardenId, bedIds, year) {
+    const areaBeds = new Set(Array.isArray(bedIds) && bedIds.length ? bedIds : (plan?.beds || []).filter(b => b.gardenId === gardenId).map(b => b.id));
+    const dates = (plan?.plantings || []).filter(p => areaBeds.has(p.bedId) && /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || ''))).map(p => p.date).sort();
+    const prefix = String(year) + '-';
+    const sameYear = dates.filter(d => d.startsWith(prefix));
+    if (sameYear.length) {
+      return sameYear[0];
+    }
+    if (dates.length) {
+      const mmdd = dates.map(d => d.slice(5)).sort()[0];
+      const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+      const clamped = mmdd === '02-29' && !isLeap ? '02-28' : mmdd;
+      return `${year}-${clamped}`;
+    }
+    const frost = String(plan?.settings?.frostLast || '').trim();
+    if (/^\d{2}-\d{2}$/.test(frost)) {
+      return `${year}-${frost}`;
+    }
+    return `${year}-04-01`;
+  }
+  function labReportStatus(report, plan, opts = {}) {
+    const cleanDate = validLabDate(report?.date);
+    if (!cleanDate) {
+      return { status: 'Check date', preSeason: false, overdue: false, dueOn: null, seasonStart: null };
+    }
+    const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
+    const year = Number(cleanDate.slice(0, 4));
+    const seasonStart = areaSeasonStart(plan, report.gardenId, report.bedIds, year);
+    const preSeason = cleanDate < seasonStart;
+    const dueOn = addLabMonths(cleanDate, 12);
+    const overdue = isLabOverdue(cleanDate, asOf);
+    const target = opts.target !== undefined ? opts.target : LAB_TUNNEL_TARGET;
+    let status = 'No target';
+    if (overdue) {
+      status = 'Check due';
+    } else if (preSeason) {
+      status = 'Baseline';
+    } else if (target) {
+      if (report.solubleSalts != null && Array.isArray(target.solubleSalts)) {
+        const [lo, hi] = target.solubleSalts;
+        status = report.solubleSalts < lo ? 'Below target' : report.solubleSalts > hi ? 'Above target' : 'In range';
+      } else if (report.nitrate != null && Array.isArray(target.nitrate)) {
+        const [lo, hi] = target.nitrate;
+        status = report.nitrate < lo ? 'Below target' : report.nitrate > hi ? 'Above target' : 'In range';
+      }
+    }
+    return { status, preSeason, overdue, dueOn, seasonStart };
+  }
+  function houseLabSummary(book, gardenId, plan, opts = {}) {
+    const bedId = opts.bedId || '';
+    const matching = labReports(book)
+      .map((r, idx) => ({ r, idx }))
+      .filter(({ r }) => r && r.gardenId === gardenId && (!bedId || !Array.isArray(r.bedIds) || !r.bedIds.length || r.bedIds.includes(bedId)))
+      .sort((a, b) => {
+        const aValid = Boolean(validLabDate(a.r.date));
+        const bValid = Boolean(validLabDate(b.r.date));
+        if (aValid !== bValid) {
+          return bValid ? 1 : -1;
+        }
+        return String(b.r.date || '').localeCompare(String(a.r.date || '')) || b.idx - a.idx;
+      })
+      .map(({ r }) => ({ ...r, ...labReportStatus(r, plan, opts) }));
+    const latest = matching[0] || null;
+    const baseline = matching.find(x => x.preSeason && !x.overdue) || matching.find(x => x.preSeason) || null;
+    const inSeason = matching.find(x => !x.preSeason && x.dueOn != null) || null;
+    const dueOn = latest ? latest.dueOn : null;
+    const checkDue = Boolean(latest && latest.overdue);
+    const status = latest ? latest.status : null;
+    return { reports: matching, latest, baseline, inSeason, status, checkDue, dueOn };
+  }
+
   const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING,
-    MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings };
+    MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings,
+    LAB_TUNNEL_TARGET, labReports, labSamples, labSampleKey, rememberedLabArea, labDate, labFigure, labReport, saveLabReport, removeLabReport, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;
 })(typeof self !== 'undefined' ? self : this);

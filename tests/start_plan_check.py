@@ -45,10 +45,14 @@ with sync_playwright() as pw:
         first = page.evaluate(STATE)
         check("a browser with no plan shows the sample, and its first screen offers “Start a new plan…” beside the ways to bring one in", first["sample"] and first["strip"] and first["start"], first)
         page.click("#firstStart"); page.wait_for_timeout(300)
+        page.fill(hook("start-farm"), FARM); page.wait_for_timeout(100)
+        held = page.evaluate("() => ({ go: document.querySelector('[data-hook=\"start-go\"]').disabled, hint: (document.querySelector('[data-hook=\"start-frost-hint\"]') || {}).textContent })")
+        check("a name alone does not start a plan: both frosts are asked for, with a line on where to find them", held["go"] is True and "extension office" in (held["hint"] or ""), held)
+        page.fill(hook("start-farm"), ""); page.wait_for_timeout(100)
         dlg = page.evaluate("""() => { const d = document.querySelector('[data-hook="start-dialog"]'), q = n => d && d.querySelector('[data-hook="' + n + '"]');
           return d ? { open: d.open, go: q('start-go').disabled, year: q('start-year').value, says: q('start-says').textContent, lf: q('start-frostLast').value, ff: q('start-frostFirst').value } : null; }""")
-        check("it asks the farm's name, the year and the two frosts; the year offered is the season's, the frosts the built-in ones, and nothing can be started without a name", bool(dlg) and dlg["open"] and dlg["go"] is True and dlg["year"] == "2027" and dlg["says"] == ""
-              and re.fullmatch(r"2027-\d\d-\d\d", dlg["lf"] or "") and re.fullmatch(r"2027-\d\d-\d\d", dlg["ff"] or ""), dlg)
+        check("it asks the farm's name, the year and the two frosts; the year offered is the season's, the frosts are empty (no day is offered), and nothing can be started without a name and both frosts", bool(dlg) and dlg["open"] and dlg["go"] is True and dlg["year"] == "2027" and dlg["says"] == ""
+              and dlg["lf"] == "" and dlg["ff"] == "", dlg)
         page.fill(hook("start-farm"), FARM); page.fill(hook("start-frostLast"), "2027-10-12"); page.fill(hook("start-frostFirst"), "2027-05-10"); page.wait_for_timeout(150)
         bad = page.evaluate("() => ({ go: document.querySelector('[data-hook=\"start-go\"]').disabled, says: document.querySelector('[data-hook=\"start-says\"]').textContent })")
         check("a first fall frost before the last spring frost is refused in words, and nothing can be started", bad["go"] is True and "after the last spring frost" in bad["says"], bad)
@@ -89,6 +93,15 @@ with sync_playwright() as pw:
         toast = page.evaluate("""document.querySelector('[data-hook="toast"]').textContent""")
         check("and the page says what to do first, by the control's own name", FARM in toast and "New garden…" in toast, toast)
         page.screenshot(path=str(shots / "start-started.png"))
+        # a new plan carries no farm's own figures, opens on Jan 1 of its year (it is empty and not that year), and its name and year can be changed
+        kept = page.evaluate("() => { const s = LRFApp.state.plan.settings, d = LRFApp.state.date; return { owner: ['prodBase', 'trayCost', 'soilN', 'benchTrays', 'compostCost'].filter(k => k in s), day: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() }; }")
+        check("the new plan holds none of the library farm's product, cost, soil or bench figures, and opens on January 1 of its year", kept["owner"] == [] and kept["day"] == "2028-1-1", kept)
+        page.evaluate("() => LRFSeason.openDates()"); page.wait_for_timeout(200)
+        page.fill(hook("farm-name"), "Hollow Oak Orchard"); page.fill(hook("farm-year"), "2029"); page.click(hook("farm-save")); page.wait_for_timeout(300)
+        renamed = page.evaluate("() => ({ farm: LRFApp.state.plan.settings.farm, year: LRFApp.state.plan.settings.year, brand: document.querySelector('.brand-name').textContent, sub: document.getElementById('seasonYear').textContent, open: !!document.getElementById('seasonDlg') })")
+        check("the farm's name and year are changed after the start, in the Season dialog: the plan, the header and the year all follow, in one step", renamed["farm"] == "Hollow Oak Orchard" and renamed["year"] == 2029 and renamed["brand"] == "Hollow Oak Orchard" and renamed["sub"] == "2029" and not renamed["open"], renamed)
+        page.evaluate("() => LRFApp.undo()"); page.wait_for_timeout(200)
+        check("and one undo puts both back", page.evaluate("() => LRFApp.state.plan.settings.farm + '|' + LRFApp.state.plan.settings.year") == FARM + "|2028")
         with page.expect_download() as dl:
             page.evaluate("void LRFApp.exportBackup()")
         name = dl.value.suggested_filename
@@ -147,7 +160,7 @@ with sync_playwright() as pw:
         ctx2.add_init_script("(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lrf-next:plan')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; })();")
         full = ctx2.new_page(); full.on("pageerror", lambda e: errors.append(str(e)[:300])); full.set_default_timeout(20000); full.route("**/data/**", lambda r: r.abort())
         full.goto(url); full.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); full.wait_for_timeout(400)
-        full.click("#firstStart"); full.fill(hook("start-farm"), FARM); full.click(hook("start-go")); full.wait_for_function("!LRFApp.isSample()", timeout=20000); full.wait_for_timeout(1500)
+        full.click("#firstStart"); full.fill(hook("start-farm"), FARM); full.fill(hook("start-frostLast"), "2027-05-10"); full.fill(hook("start-frostFirst"), "2027-10-12"); full.click(hook("start-go")); full.wait_for_function("!LRFApp.isSample()", timeout=20000); full.wait_for_timeout(1500)
         unkept = full.evaluate("""({ toast: document.querySelector('[data-hook="toast"]').textContent, save: document.getElementById('saveState').dataset.state, farm: LRFApp.state.plan.settings.farm })""")
         check("where the browser cannot write the plan it is opened, said plainly not to be saved, with what to do, and the header says so too", unkept["farm"] == FARM and "could not be saved" in unkept["toast"] and "Download a backup" in unkept["toast"] and "kept in this browser" not in unkept["toast"] and unkept["save"] == "error", unkept)
         ctx2.close()

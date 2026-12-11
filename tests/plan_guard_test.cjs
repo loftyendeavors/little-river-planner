@@ -253,4 +253,47 @@ tryCase('feedInjectors out-of-range strength, >3 injectors, dangling references,
     && probs.some(x => x.what.includes('not there')) && probs.some(x => x.what.includes(`more than one injector (${p0})`))
     && probs.some(x => x.what.includes(`more than one injector (${pInG0})`)), probs];
 });
+
+// ── 7. #313: yearly soil lab baselines and sample links in the plan guard ──
+tryCase('an old plan with no labReports or labSamples round-trips untouched without gaining keys', () => {
+  const parts = Store.toParts(FARM, {});
+  const fromStore = Store.fromParts(parts.parts, parts.buckets);
+  return [!('labReports' in (fromStore.lrfNext?.waterFeed || {})) && !('labSamples' in (fromStore.lrfNext?.waterFeed || {})), fromStore.lrfNext?.waterFeed];
+});
+tryCase('valid labReports and labSamples pass with nothing held and nothing noted', () => {
+  const g0 = FARM.gardens[0].id;
+  const b0 = FARM.beds.find(b => b.gardenId === g0).id;
+  const wf = {
+    labReports: [{ id: 'lab-1', gardenId: g0, bedIds: [b0], sampleName: 'Tunnel A', labNumber: 'L-12', date: '2027-03-10', solubleSalts: 1.1, nitrate: 8, ammonium: 2, ph: 6.5, organicMatter: 5.0 }],
+    labSamples: { 'tunnel a': { sampleName: 'Tunnel A', gardenId: g0, bedIds: [b0] } },
+  };
+  const inPlan = edited(FARM, q => { q.lrfNext = { ...(q.lrfNext || {}), waterFeed: wf }; });
+  const inFile = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { waterFeed: wf } }; });
+  return [Shape.check(inPlan, opt).length === 0 && Shape.check(inFile, opt).length === 0, [Shape.check(inPlan, opt), Shape.check(inFile, opt)]];
+});
+tryCase('labReports with duplicate or missing ids or non-text sampleName are held, and refused by the join', () => {
+  const dup = edited(FARM, q => { q.lrfNext = { waterFeed: { labReports: [{ id: 'l1', sampleName: 'A', date: '2027-03-10' }, { id: 'l1', sampleName: 'B', date: '2027-03-11' }] } }; });
+  const noId = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { waterFeed: { labReports: [{ sampleName: 'A', date: '2027-03-10' }] } } }; });
+  const objSample = edited(FARM, q => { q.lrfNext = { waterFeed: { labReports: [{ id: 'l1', sampleName: { x: 1 }, date: '2027-03-10' }] } }; });
+  const objDate = edited(FARM, q => { q.lrfNext = { waterFeed: { labReports: [{ id: 'l1', sampleName: 'Tunnel A', date: { innerHTML: '<b>x</b>' } }] } }; });
+  const j1 = M.joinTexts(text(FARM), text(mine), text(dup));
+  const j2 = M.joinTexts(text(FARM), text(mine), text(objSample));
+  const j3 = M.joinTexts(text(FARM), text(mine), text(objDate));
+  return [holdsOf(dup).length === 1 && holdsOf(dup)[0].where === 'lrfNext.waterFeed.labReports'
+    && holdsOf(noId).length === 1 && holdsOf(noId)[0].where === 'lrfNextKeep.keep.waterFeed.labReports'
+    && holdsOf(objSample).length === 1 && holdsOf(objSample)[0].where === 'lrfNext.waterFeed.labReports.l1.sampleName'
+    && holdsOf(objDate).length === 1 && holdsOf(objDate)[0].where === 'lrfNext.waterFeed.labReports.l1.date'
+    && !j1.ok && !j2.ok && !j3.ok, [holdsOf(dup), holdsOf(noId), holdsOf(objSample), holdsOf(objDate), j1.why, j2.why, j3.why]];
+});
+tryCase('labReports out-of-range figures, bad date, or dangling area are noted and not held', () => {
+  const bad = edited(FARM, q => {
+    q.lrfNext = { waterFeed: { labReports: [{
+      id: 'l1', gardenId: 'no-garden', bedIds: ['no-bed'], sampleName: 'House', labNumber: '1', date: '2027-02-30',
+      solubleSalts: 25, nitrate: -1, ph: 15, organicMatter: 105,
+    }] } };
+  });
+  const probs = Shape.check(bad, opt);
+  return [holdsOf(bad).length === 0 && probs.some(x => x.where.endsWith('.ph')) && probs.some(x => x.where.endsWith('.solubleSalts'))
+    && probs.some(x => x.where.endsWith('.date')) && probs.some(x => x.where.endsWith('.gardenId')) && probs.some(x => x.where.endsWith('.bedIds')), probs];
+});
 finished = true;

@@ -386,7 +386,8 @@ def run(pw):
     future_page = open_page(1280, 720, day=(2026, 11, 4))
     future = future_page.evaluate("(arg) => { " + PRE + """const SU = LRFSuccessions, E = LRFEngine, year = A.planYear(), eng = A.state.engine;
       const c = eng.crop(arg);
-      if (!c || E.d2s(S.date) !== year + '-06-15' || new Date().getFullYear() >= year) return null;
+      if (!c || new Date().getFullYear() >= year) return null;
+      A.setDate(new Date(year, 5, 15));   // a plan for a later year opens on its first sowing day now: the check stands on mid-June, as it did
       for (const g of LRFSuccession.gardensFor(eng, c).filter(g => g.kind === 'bed' && g.garden.type === 'field')) {
         SU.open({ cropId: c.id, by: 'beds', gardenId: g.garden.id, from: year + '-05-01' });
         const sows = [...document.querySelectorAll('[data-hook="succ-sow"] > span')];
