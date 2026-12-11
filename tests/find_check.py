@@ -750,8 +750,8 @@ def run_header(context):
     page.screenshot(path=str(shots / "find-header-1281-water.png"), clip={"x": 0, "y": 0, "width": 1281, "height": 64})
     own = page.evaluate("""() => { const tab = document.querySelector('[data-hook="view-tab"]'), name = document.querySelector('.brand-name');
         return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(), tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
-                 brand: /^"?Bricolage Grotesque/.test(getComputedStyle(name).fontFamily) }; }""")
-    check("the header is measured in the planner's own typefaces", own["tab"] and own["brand"] and len(own["faces"]) == 3 and all(f.endswith(" loaded") for f in own["faces"]), own)
+                 brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
+    check("the header is measured in the planner's own typeface", own["tab"] and own["brand"] and "Instrument Sans loaded" in own["faces"], own)
     check("with Water on and the find button in, the row of nine views fits at 1281, 1340, 1341, 1401, 1681, 1761 and 1920: its last tab in sight, the build's number not covered, the button whole beside it",
           all(widths.values()), widths)
     # Water turned off (on by default on a plan that holds no switch, #342): eight views, their names at the size the header gives them without the button

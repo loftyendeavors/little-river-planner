@@ -157,8 +157,9 @@ def run(pw):
         clear: b.right <= r.left - 11 || b.left >= r.right || b.bottom <= r.top || b.top >= r.bottom }};""")
     check("a click on a bed on the map opens its card in place of the side panel: the bed's name, Edit layout as a button, the bed's year, its plantings and its openings, Grown for sale as a tick",
           bool(bed) and bed["kind"] == "bed" and bed["title"].endswith(" " + pick["bedName"]) and bed["rows"] == pick["n"] and bed["opens"] == pick["open"] and bed["year"] and bed["layout"] and bed["sale"] == bed["saleWant"] and not bed["panel"] and bed["sel"] == BED, [bed, pick])
+    # the look of Dec 11 sets the map 12 in from the window, its tools and the card at the map's own edge: 0 to 16 from it
     check("on the Map the card floats over the map, which keeps its whole width: 384 wide on a corner of 20 at the right, under the map's tools, never reaching down to its key, with a floating thing's shadow",
-          bool(bed) and bed["w"] == min(384, WIDTH) and bed["radius"] == "20px" and 8 <= bed["right"] <= 16 and bed["under"] >= 4 and bed["above"] >= 4 and bed["mapW"] == v0["w"] and bed["pad"] == "0px" and bed["shadow"], [bed, v0])
+          bool(bed) and bed["w"] == min(384, WIDTH) and bed["radius"] == "20px" and 0 <= bed["right"] <= 16 and bed["under"] >= 4 and bed["above"] >= 4 and bed["mapW"] == v0["w"] and bed["pad"] == "0px" and bed["shadow"], [bed, v0])
     # what follows from the card in the page's own layout (the key wrapping) moves nothing either
     js("$('mapBar').style.paddingBottom = '40px'; return null;"); wait(400)
     zoom2 = js("const z = LRFMap.zoom(); $('mapBar').style.paddingBottom = ''; return z;"); wait(300)

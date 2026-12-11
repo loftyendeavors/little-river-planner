@@ -3967,8 +3967,8 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 @media screen {
 /* ── 1. the tokens: three things to turn (ground, ink, flag), the rest follows ── */
 :root {
-  --look-ground: oklch(0.955 0.004 135);        /* the page: daylight grey, a breath of green, never cream */
-  --look-ground-deep: oklch(0.915 0.008 140);   /* the tray under the map's sheet */
+  --look-ground: #eff1ee;                       /* the page: daylight grey, a breath of green, never cream */
+  --look-ground-deep: #e0e4df;                  /* the tray under the map's sheet */
   --look-ink: #13241c;                          /* pine black: kept */
   --ink-a: 19 36 28;                            /* the ink, for alphas */
 
@@ -4268,7 +4268,7 @@ h2, h3, .date-big, .brand-name { letter-spacing: -0.022em; }
 .chip { border: 0; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); transition: background-color var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
 .chip:hover { background: var(--tint); }
 .chip[aria-pressed="true"] { background: var(--tint-2); color: var(--ink); box-shadow: inset 0 0 0 1.5px rgb(var(--ink-a) / 0.55); border-color: transparent; }
-.chip small, .seg button small { font-family: var(--body); font-variant-numeric: tabular-nums; opacity: 0.7; }
+.chip small, .seg button small { font-family: var(--body); font-variant-numeric: tabular-nums; opacity: 0.8; }   /* a count reads at 4.5:1 or more, on white and on the ground */
 
 /* a tool that is on says so with a dot, not with ink */
 .tool-btn[aria-pressed="true"], #tlOpenToggle[aria-pressed="true"] { background: var(--raised); color: var(--ink); border: 0; }
@@ -4433,9 +4433,7 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
   ::view-transition-old(lrf-top) { display: none; }
   @keyframes lrf-out { to { opacity: 0; } }
   @keyframes lrf-in { from { opacity: 0; translate: 0 6px; } }
-  /* what floats arrives from where it was asked for */
-  .lrf-card:not(.leaving) { animation: lrf-card-in 260ms cubic-bezier(0.2, 0.9, 0.25, 1) both; transform-origin: top right; }
-  @keyframes lrf-card-in { from { opacity: 0; scale: 0.97; translate: 10px 0; } }
+  /* what floats arrives from where it was asked for: the card keeps the planner's own short slide from the right (card-in) */
   .menu-pop:not([hidden]) { animation: lrf-pop-in 160ms cubic-bezier(0.2, 0.9, 0.25, 1) both; transform-origin: top right; }
   @keyframes lrf-pop-in { from { opacity: 0; scale: 0.96; } }
 }
@@ -4452,7 +4450,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .first-run { margin: var(--gap-plate) var(--gap-plate) 0; border: 0; border-radius: var(--corner-20); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--flag) 55%, transparent), var(--shadow-card); position: relative; z-index: 25; }
 .loose, .find, .find-sheet { border: 0; box-shadow: var(--shadow-float); }
 /* a farm with no photo stands on a quiet green, not on grey (the owner's, Dec 5: a green that is easy on the eye) */
-body[data-view="map"]:has(#map:not(.on-photo)) { background: oklch(0.86 0.035 145); }
+body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 #map:not(.on-photo) .plate { fill: rgb(250 251 249 / 0.96); stroke: rgb(var(--ink-a) / 0.14); filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.12)) drop-shadow(0 5px 10px rgb(0 0 0 / 0.1)); }
 /* photographs get room: in the library a variety's picture is read, not guessed at */
 .lib-row > .thumb { width: 28px !important; height: 28px !important; border-radius: var(--corner-8); }
@@ -4628,4 +4626,48 @@ td, th, .tr-stat b, .frame-figs b, .fc-fig b, .tk-up-fig b, .lib-count { font-va
 .bed-planting-copy .row-name { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
 /* the Forecast's bar keeps to one line on a laptop */
 .hv-bar .seg button { padding-inline: var(--space-8); }
+
+/* ── 12. fit: what the planner's checks measured in build 1 ── */
+/* the Map's sheet runs under the plates to the window's edge, and no further: the page never scrolls sideways */
+.work { overflow-x: clip; }
+/* a switch whose sides are sentences may take two lines in a narrow window rather than run out of it (Cloud sync) */
+.bk-join button { flex: 0 1 auto; white-space: normal; line-height: 1.25; padding-block: var(--space-4); }
+/* every select carries the drawn arrow, so every select keeps room for it: the boxes that set their own narrow padding too */
+:is(.as-place, .field, .fld, .sd-filters, .sd-lot, .sc-dl, .sd-quick-form, .sr-beds, .au-do, .od-add, .th-kind, .card-box) select, .sc-edit .fld select { padding-inline-end: var(--space-24); }
+/* the panel beside the map stands over the map's sheet, as the plates do: the sheet runs under it, never over it */
+.inspector { position: relative; z-index: 20; }
+/* the Map's tools are one row of one height: the 30 px the bar's buttons are given, not a control's 32 for some of them */
+.map-tools .tool-btn { min-height: 0; }
+/* below 1400 the tools keep the planner's narrower buttons, so they stay clear of the scale marker at the map's other corner (#294) */
+@media (max-width: 1400px) { .map-tools .tool-btn { padding-inline: var(--space-8); } }
+/* the library folded is still a strip of 36 px: its column gives the plate's margin besides */
+body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(36px + var(--gap-plate)); }
+/* where the header is short of room (the brand has stepped down, js/main.js fitHeader) the tabs stand in the row, not centred
+   over the page, and draw closer, so that every tab stays whole beside a long status line */
+.top:is([data-brand="short"], [data-brand="cut"]) .views { position: static; translate: none; gap: 0; }
+.top:is([data-brand="short"], [data-brand="cut"]) .views button { padding-inline: var(--space-8); }
+.top[data-brand="cut"] { gap: var(--space-8); }
+/* Water's page stands in the same frame as Tasks: its own padding is the page's */
+@media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
+/* figures stand in columns in a table's head too: a head's own font does not undo them */
+:is(.as, .hv, .sd, .au, .yc-grid, .wkp, .bn-edit, .tr-plan, .bn-sup, .tr-weeks, .wf-grid-table) :is(thead th, th) { font-variant-numeric: tabular-nums; }
+/* on a phone the plates stand closer to the edge and the switches' tracks are thinner, so a small phone shows Today's first job
+   on its first screen */
+body.phone { --gap-plate: var(--space-4); }
+body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
+/* where the brand has stepped down the build's number stands alone under the year, with no ground of its own */
+.top:is([data-brand="short"], [data-brand="cut"]) .build-chip { background: none; }
+/* the "?" among the Map's tools is as wide as it is high */
+.map-tools .help-btn { width: 30px; }
+/* a planting waiting for a bed keeps its picture of 40 in the library's To place list */
+.lib-row.wait-row > .thumb { width: 40px !important; height: 40px !important; }
+/* Assumptions' tools keep to one line in the frame on a laptop: the search box gives way first */
+.view-assume[data-mode="harvest"][data-way="card"] #asSearch { flex-basis: 160px; }
+/* on a short window (a laptop of 840 or less) the header and the sheet stand closer to the top, so that a crop's card in
+   Assumptions shows its last row above its bar */
+@media (max-height: 860px) {
+  .top { margin-top: var(--space-4); }
+  .view-assume, .view-seeds, .view-trays, .view-harvest, .view-succession { margin-top: var(--space-4); }
+  .view-assume[data-way="card"] .as-wrap { padding-top: var(--space-4); }
+}
 }

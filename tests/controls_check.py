@@ -48,10 +48,11 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, UI = LRFUI, eng = () => S.
        "const strength = el => { let o = 1; for (let e = el; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };"
        "const contrast = el => { const cs = getComputedStyle(el), g = ground(el), c = parse(cs.color); const f = blend([c[0], c[1], c[2], c[3] * strength(el)], g), a = lum(f), b = lum(g); return Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 100) / 100; };"
        "const look = el => { if (!el) return null; const cs = getComputedStyle(el), r = el.getBoundingClientRect(); return { tag: el.tagName, text: el.textContent.trim().slice(0, 40), under: cs.textDecorationLine.includes('underline'), h: Math.round(r.height), w: Math.round(r.width),"
-       "  edge: parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' && !clear(cs.borderTopColor), ground: !clear(cs.backgroundColor), size: cs.fontSize, weight: cs.fontWeight, round: parseFloat(cs.borderTopLeftRadius) >= r.height / 2 - 1, strength: Math.round(strength(el) * 100) / 100, type: el.type || '' }; };"
+       "  edge: (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' && !clear(cs.borderTopColor)) || cs.boxShadow !== 'none', ground: !clear(cs.backgroundColor), size: cs.fontSize, weight: cs.fontWeight, round: parseFloat(cs.borderTopLeftRadius) >= r.height / 2 - 1, strength: Math.round(strength(el) * 100) / 100, type: el.type || '' }; };"
        "const asLink = l => !!l && l.under && !l.edge && !l.ground && ['11px', '13px'].includes(l.size) && l.weight === '600';"
        "const asButton = (l, high) => !!l && l.tag === 'BUTTON' && !l.under && l.h === high;"
        "const ink = (() => { const i = document.createElement('i'); i.style.color = 'var(--ink)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; })();"
+       "const white = (() => { const i = document.createElement('i'); i.style.color = 'var(--raised)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; })();"
        "const hush = () => { const t = hook('toast'); if (t) t.replaceChildren(); };"
        "const said = () => { const t = hook('toast'), s = t && t.querySelector('span'); return s ? s.textContent : ''; };"
        "const offers = () => hooks('toast-action').map(b => b.textContent);"
@@ -172,10 +173,11 @@ def run(pw):
 
     # ══ 4. Days · Weeks · Months, and the filter pills ══
     tl = js("""A.select(null); A.setView('timeline'); await sleep(500); const box = hook('tl-by'), ch = hooks('tl-by-choice', box || undefined);
-      return { box: look(box), words: ch.map(b => b.textContent.trim()), pressed: ch.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => getComputedStyle(b).backgroundColor), others: ch.filter(b => b.getAttribute('aria-pressed') !== 'true').map(b => getComputedStyle(b).backgroundColor), ink,
+      return { box: look(box), words: ch.map(b => b.textContent.trim()), pressed: ch.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => getComputedStyle(b).backgroundColor), others: ch.filter(b => b.getAttribute('aria-pressed') !== 'true').map(b => getComputedStyle(b).backgroundColor), white,
         filters: hooks('tl-filter').map(b => ({ ...look(b), count: !!b.querySelector('small') && /^[0-9,]+$/.test(b.querySelector('small').textContent), pressed: b.getAttribute('aria-pressed') })) };""")
-    check("the Timeline's scale is one switch of 32, bordered, reading Days · Weeks · Months, the chosen side in ink",
-          bool(tl["box"]) and tl["box"]["h"] == 32 and tl["box"]["edge"] and tl["words"] == ["Days", "Weeks", "Months"] and tl["pressed"] == [tl["ink"]] and tl["ink"] not in tl["others"], tl)
+    # one switch (DESIGN.md, the look of Dec 11): its sides lie in a track, the chosen one raised in white
+    check("the Timeline's scale is one switch of 38, its sides in a track, reading Days · Weeks · Months, the chosen side raised in white",
+          bool(tl["box"]) and tl["box"]["h"] == 38 and tl["box"]["ground"] and tl["words"] == ["Days", "Weeks", "Months"] and tl["pressed"] == [tl["white"]] and tl["white"] not in tl["others"], tl)
     fc = js("""A.setView('harvest'); await sleep(700); const box = hook('fc-by'), ch = hooks('fc-by-choice', box || undefined), season = hook('fc-season-btn');
       return { box: look(box), words: ch.map(b => b.textContent.trim()), last: !!box && !!season && box.lastElementChild === season, season: season && season.textContent, filters: hooks('fc-filter').map(look) };""")
     check("the Forecast's reads the same words in the same order, at the same height, with Whole season its own fourth choice after them",
@@ -188,10 +190,10 @@ def run(pw):
       pick('months').click(); await sleep(400); return { days, s0, s1, s2, months: $('tlInner').dataset.tier };""")
     check("Days goes to the days scale; + and − still step it by half again, and back", zoom["days"] == {"tier": "days", "pressed": "true"} and abs(zoom["s1"] - zoom["s0"] * 1.5) < 1e-6 and abs(zoom["s2"] - zoom["s0"]) < 1e-6 and zoom["months"] == "months", zoom)
     towers = js("""const pick = f => hooks('tl-filter').find(b => b.dataset.tlFilter === f), kinds = () => [...new Set(hooks('tl-space').filter(drawn).map(r => eng().spaceKind(eng().bedOf(r.dataset.bed))))];
-      const all = kinds(); pick('tower').click(); await sleep(500); const only = kinds(), kept = LRFTimeline.prefs().filter, pressed = getComputedStyle(pick('tower')).backgroundColor === ink && pick('tower').getAttribute('aria-pressed') === 'true';
+      const all = kinds(); pick('tower').click(); await sleep(500); const only = kinds(), kept = LRFTimeline.prefs().filter, pressed = getComputedStyle(pick('tower')).backgroundColor !== getComputedStyle(pick('all')).backgroundColor && pick('tower').getAttribute('aria-pressed') === 'true';
       pick('all').click(); await sleep(500); return { all, only, kept, pressed, again: kinds().length === all.length };""")
     page.screenshot(path=str(shots / f"timeline-{WIDTH}.png"))
-    check("Towers hides every other kind of space, its pill in ink, and All shows every kind again", len(towers["all"]) > 1 and all(k == "tower" for k in towers["only"]) and towers["kept"] == "tower" and towers["pressed"] and towers["again"], towers)
+    check("Towers hides every other kind of space, its pill tinted as chosen, and All shows every kind again", len(towers["all"]) > 1 and all(k == "tower" for k in towers["only"]) and towers["kept"] == "tower" and towers["pressed"] and towers["again"], towers)
 
     # ══ 5. Nursery › Set-up: how trays and crates are counted ══
     nu = js("""A.setView('trays'); await sleep(300); LRFTraysView.setTab('setup'); await sleep(600); const box = $('bnCount'), a = hook('bench-crates-floor'), b = hook('bench-share-trays');

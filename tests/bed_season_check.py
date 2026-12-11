@@ -374,9 +374,9 @@ def run_surface(context, floating):
     remove = mine.locator(hook("bed-planting-remove"))
     spot = page.evaluate("""() => { const q = n => document.querySelector('[data-hook="' + n + '"]'), f = q('bed-planting-full'), x = q('bed-planting-remove');
       if (!f || !x || f.parentElement !== x.parentElement) return null; const a = f.getBoundingClientRect(), b = x.getBoundingClientRect(), o = x.parentElement.getBoundingClientRect(), cs = getComputedStyle(f);
-      return { line: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2), gap: b.left - a.right, ends: Math.abs(a.left - o.left) < 2 && Math.abs(b.right - o.right) < 2, under: cs.textDecorationLine.includes('underline'), edge: parseFloat(cs.borderTopWidth) > 0, tag: f.tagName }; }""")
+      return { line: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2), gap: b.left - a.right, ends: Math.abs(a.left - o.left) < 2 && Math.abs(b.right - o.right) < 2, under: cs.textDecorationLine.includes('underline'), edge: parseFloat(cs.borderTopWidth) > 0 || cs.boxShadow !== 'none', tag: f.tagName }; }""")
     plain = page.evaluate("id => LRFRails.fixed(LRFApp.state.engine, { p: LRFApp.state.engine.planting(id) }) !== 'recorded'", sample["id"])
-    verify("Planting details is a bordered button and Remove stands on its line at the far end, said plainly for a planting with no recorded work",
+    verify("Planting details is an edged button (a border, or the ring the look draws) and Remove stands on its line at the far end, said plainly for a planting with no recorded work",
            bool(spot) and spot["line"] < 2 and spot["ends"] and spot["gap"] > 24 and not spot["under"] and spot["edge"] and spot["tag"] == "BUTTON" and plain and remove.inner_text().strip() == "Remove", spot)
     answer = (lambda: loc("card-said").inner_text()) if floating else (lambda: page.locator("#toast").inner_text())
     before, rows_before = key(), loc("card-planting").count()

@@ -174,6 +174,9 @@ Agreed on the owner's own plan, in three passes on a preview. On the screen:
 - **Chosen.** The chosen side of a switch is raised in white on a track; a chosen filter is a tint; ink is for the one main button
   of a screen and for today.
 - **Quiet until wanted.** A box in a table row has no ring until the pointer or the keyboard is on it. Scroll bars are thin.
+- **Room.** Where room is short the frame gives way before anything is cut: the tabs stand in the row and draw closer once the
+  brand steps down; on a phone and on a window 860 high or less the plates stand closer to the edge; a page never scrolls
+  sideways, and the Map's sheet runs under the plates and the side panel, never over them.
 - **Where it lives.** The closing section of `css/app.css`, inside `@media screen`, on the scale above. The rules it overrides are
   deleted area by area (#360); until then a screen's colour, type or frame is changed there, not in the rule above it. A
   printed sheet is not touched by it.

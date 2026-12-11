@@ -69,7 +69,7 @@ def run(pw):
     view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700))
 
     faces = js("return [...document.fonts].map(f => f.family.replace(/\"/g, '') + ' ' + f.status).sort();")
-    check("the page is measured in the planner's own typefaces", len(faces) == 3 and all(f.endswith(" loaded") for f in faces), faces)
+    check("the page is measured in the planner's own typeface", "Instrument Sans loaded" in faces, faces)
 
     # ══ 1. the tables in the text typeface, with tabular figures in every column of figures ══
     EVERY = """const out = [];
@@ -108,7 +108,7 @@ def run(pw):
     check("2. a bar's name stands on a plate, with the bar showing 2 px above and below it", plate["bars"] > 20 and plate["edges"] == ["2/2"], plate)
     check("2. the name reads at 4.5:1 or more on its plate, on the farm's bars (some found) and in every crop colour", plate["bars"] > 0 and plate["worst"] >= 4.5 and plate["hues"] >= 20 and len(plate["every"]) == plate["hues"] and all(r >= 4.5 for _, r in plate["every"]), plate)
 
-    # ══ 3. the tables' pages share one edge and one top; Tasks and Water stay centred, Seeds fills the window, as before ══
+    # ══ 3. the pages that are read stand in one frame ══
     TITLE = """const v = document.querySelector('.view-' + arg); const t = [...v.querySelectorAll('h2')].filter(vis).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
       const w = v.querySelector('.as-wrap, .sd-main'), wr = w && w.getBoundingClientRect(), r = t && t.getBoundingClientRect();
       return t ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, wrapLeft: Math.round(wr.left), wrapRight: Math.round(innerWidth - wr.right) } : null;"""
@@ -119,11 +119,16 @@ def run(pw):
         for v in ("succession", "harvest", "trays", "assume", "sow", "water", "seeds"):
             view(v); at[v] = js(TITLE, v)
         view("trays"); js("LRFTraysView.setTab('supplies'); return 1;"); page.wait_for_timeout(400); at["supplies"] = js(TITLE, "trays"); js("LRFTraysView.setTab('room'); return 1;")
-        want = max(24, (width - 1480) / 2 + 24)
-        framed = {k: at[k] for k in ("succession", "harvest", "trays", "supplies", "assume")}
-        check(f"3. at {width} wide the tables' pages put their title at one edge, {want:g} px, and its top at one height", all(x and abs(x["left"] - want) <= 1 and 75.5 <= x["top"] <= 78.5 for x in framed.values()), framed)
-        rest = {k: at[k] for k in ("sow", "water", "seeds")}
-        check(f"3. at {width} wide Tasks and Water stand centred in their own width and Seeds fills the window, as before 0.99", all(rest[k] and abs(rest[k]["wrapLeft"] - rest[k]["wrapRight"]) <= 1 for k in ("sow", "water")) and rest["seeds"] and rest["seeds"]["wrapLeft"] == 0 and abs(rest["seeds"]["left"] - 16) <= 1, rest)
+        # the look of Dec 11 (DESIGN.md, "One frame"): a page that is read has one width in one place, so its name does not move from
+        # tab to tab; the sheets' names stand at one height, Tasks' and Water's (cards on the ground) at one of their own; Forecast and
+        # Seeds may run wider, never narrower
+        framed = {k: at[k] for k in ("succession", "trays", "supplies", "assume", "sow", "water")}
+        edge = framed["succession"] and framed["succession"]["left"]
+        check(f"3. at {width} wide the pages in the frame (Successions, Nursery and its supplies, Assumptions, Tasks, Water) put their name at one edge", all(x and abs(x["left"] - edge) <= 1 for x in framed.values()), framed)
+        sheets, desk = [at[k] for k in ("succession", "trays", "supplies", "assume")], [at[k] for k in ("sow", "water")]
+        check(f"3. at {width} wide the sheets' names stand at one height, and Tasks' and Water's at one of their own", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets) and all(x and abs(x["top"] - desk[0]["top"]) <= 1 for x in desk), {"sheets": [x and x["top"] for x in sheets], "desk": [x and x["top"] for x in desk]})
+        wide = {k: at[k] for k in ("harvest", "seeds")}
+        check(f"3. at {width} wide Forecast and Seeds run at least as wide as the frame", all(x and x["left"] <= edge + 1 for x in wide.values()), [wide, edge])
     js("document.querySelector('[data-view-btn=\"water\"]').hidden = true; return 1;")
     page.set_viewport_size({"width": 1280, "height": 720}); page.wait_for_timeout(300)
 
@@ -201,7 +206,7 @@ def run(pw):
                 js(TAKE, extra); page.wait_for_timeout(250); whole[(k, extra, width)] = js(FIT)
             js(TAKE, 0)
     js(TAKE, 0); js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["short"])
-    bad5 = {f"{k} +{e} @{w}": f for (k, e, w), f in whole.items() if not (f["tabs"] == 9 and f["whole"] and f["size"] == "15px" and f["high"] == 52)}
+    bad5 = {f"{k} +{e} @{w}": f for (k, e, w), f in whole.items() if not (f["tabs"] == 9 and f["whole"] and f["size"] == "13px" and f["high"] <= 52)}
     check("5. with Water on, for a farm's name of 12, 30 and 60 letters, every tab is whole on one line at every laptop's width, and still with 90 px more taken", not bad5, bad5)
     forms = {w: whole[("short", 0, w)]["form"] for w in (1280, 1707)}
     check("5. the brand steps down only as far as the room asks, in full on a wide window and shorter on a small laptop", forms == {1280: "short", 1707: "long"} and whole[("60", 90, 1280)]["form"] == "cut", [forms, whole[("60", 90, 1280)]])
@@ -307,8 +312,9 @@ def run(pw):
     view("assume"); page.mouse.move(2, 715)
     sel = page.locator("#asTable .as-from").first
     as_rest = sel.evaluate(LOOK); sel.hover(); page.wait_for_timeout(150); as_under = sel.evaluate(LOOK); page.mouse.move(2, 715)
-    check("8. Seeds and Assumptions draw a box's arrow only on the row under the pointer or in focus, in a room kept for it, so the box is as wide either way",
-          not at_rest["arrow"] and not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and not as_rest["arrow"] and not as_rest["native"] and as_under["arrow"] and as_under["w"] == as_rest["w"] and all(x["room"] for x in (at_rest, under, as_rest, as_under)), [at_rest, under, as_rest, as_under])
+    # the look of Dec 11 draws every box's arrow, at rest too; what is quiet at rest in a row is the box's ring (DESIGN.md, "Quiet until wanted")
+    check("8. Seeds and Assumptions draw a box's arrow in a room kept for it, so the box is as wide at rest as under the pointer",
+          not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and not as_rest["native"] and as_under["arrow"] and as_under["w"] == as_rest["w"] and all(x["room"] for x in (at_rest, under, as_rest, as_under)), [at_rest, under, as_rest, as_under])
 
     # ══ 11. Successions opens on no crop, and asks for one ══
     js("LRFSuccessions.state.UI.planning = true; LRFSuccessions.state.D.fresh = true; A.setView('succession'); return 1;"); page.wait_for_timeout(800)
