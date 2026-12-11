@@ -21,6 +21,7 @@
   root.LRFBackupUI.init();
   root.LRFFind.init();
   root.LRFCrewSheet.init();
+  root.LRFInvite.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
   // tests/env.sh). The header's chip says it from the first moment; the line at the foot of the Backup menu says it with the
   // plan's own facts.
@@ -54,7 +55,7 @@
   root.addEventListener('resize', () => root.setTimeout(firstRun, 0));   // the phone's page comes and goes with the window's width, and with it “Start a new plan…”
   $('firstLoad').addEventListener('click', () => $('importFile').click());
   /** "Start a new plan…": the farm's name, its year and its two frosts, then an empty plan of the grower's own with the layout open to draw in. */
-  function startDialog() {
+  function startDialog(over = false) {
     const { h } = root.LRFUI, IO = root.LRFPlanIO, FD = root.LRFFarmDates, defaults = root.LRFLibrary.defaults, year0 = IO.seasonYear();
     const name = h('input', { type: 'text', maxlength: 60, autocomplete: 'organization', 'aria-label': 'Farm name', dataset: { hook: 'start-farm' } });
     const year = h('input', { type: 'number', min: 2000, max: 2100, step: 1, value: year0, 'aria-label': 'Year of the plan', dataset: { hook: 'start-year' } });
@@ -69,8 +70,8 @@
       h('label.fld', 'Farm name', name), h('label.fld', 'Year', year),
       h('div.su-pair', h('label.fld', 'Last spring frost', last), h('label.fld', 'First fall frost', first)), says,
       h('div.dialog-actions', h('button.btn', { type: 'button', onclick: () => dialog.close() }, 'Cancel'), go));
-    const dialog = h('dialog.dialog', { 'aria-label': 'Start a new plan', dataset: { hook: 'start-dialog' } }, h('h2', 'Start a new plan'),
-      h('p', 'An empty plan for your farm, kept in this browser. The sample goes, with any change made to it.'), form);
+    const dialog = h('dialog.dialog', { 'aria-label': over === true ? 'Start over' : 'Start a new plan', dataset: { hook: 'start-dialog' } }, h('h2', over === true ? 'Start over' : 'Start a new plan'),
+      h('p', over === true ? 'An empty plan in place of this one, kept in this browser. The plan here is kept as a snapshot first, so you can go back to it.' : 'An empty plan for your farm, kept in this browser. The sample goes, with any change made to it.'), form);
     function draw() {
       const c = App.startPlanCheck(read()), touched = name.value.trim() !== '';
       go.disabled = running || !c.ok;
@@ -85,14 +86,15 @@
       e.preventDefault();
       if (go.disabled || running) return;
       running = true; draw();
-      const started = await App.startPlan(read());
+      const started = await (over === true ? App.startOver(read()) : App.startPlan(read()));
       running = false;
       if (started) { dialog.close(); if (root.LRFMapEdit) root.LRFMapEdit.open(); } else draw();
     });
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     document.body.append(dialog); draw(); dialog.showModal(); name.focus();
   }
-  $('firstStart').addEventListener('click', startDialog);
+  $('firstStart').addEventListener('click', () => startDialog());
+  root.LRFStart = { open: over => startDialog(!!over) };
 
   $('firstFolder').addEventListener('click', () => App.openMyFolder());
   $('firstStored').addEventListener('click', () => App.downloadStored());
