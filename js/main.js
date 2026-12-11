@@ -20,6 +20,7 @@
   root.LRFSuccessions.init();
   root.LRFBackupUI.init();
   root.LRFFind.init();
+  root.LRFCrewSheet.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
   // tests/env.sh). The header's chip says it from the first moment; the line at the foot of the Backup menu says it with the
   // plan's own facts.
