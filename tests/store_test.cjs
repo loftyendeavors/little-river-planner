@@ -92,7 +92,8 @@ async function open(b, name, { deaf = false, meanwhile = null } = {}) {
   /** What this window has written of the plan and its count, in order. */
   w.wrote = () => b.writes.filter(x => x.by === name && (x.key === PLAN || x.key === COUNT)).map(x => x.key);
   b.windows.push(w);
-  w.store = w.box.LRFStore.create(info => w.said.push(info.state + (info.detail ? ':' + info.detail : '')));
+  w.infos = [];
+  w.store = w.box.LRFStore.create(info => { w.infos.push(info); w.said.push(info.state + (info.detail ? ':' + info.detail : '')); });
   // A window that finds the lock taken asks again for a moment before it gives up: time is let pass in it until it has its answer.
   let known = false; const connecting = w.store.connect().then(value => { known = true; return value; });
   await settle(); if (meanwhile) meanwhile(w);
@@ -230,8 +231,24 @@ const refused = async promise => { try { await promise; return null; } catch (er
   const fits = b.text(); b.room = fits.length + 5;
   const full = await refused(a.store.saveNow(plan(400, 'too large for the room there is')));
   check('a write the browser refuses is said, stays waiting, and leaves the stored plan as it was', full !== null && b.text() === fits && a.store.pending === true && a.said.some(x => x.startsWith('error')) && a.store.readOnly === '', [full, a.store.pending, a.said.slice(-2)]);
+  check('a write refused for room names the cause and the way out', /no room left/.test(a.store.full) && /Download a backup/.test(a.store.full) && a.said[a.said.length - 1] === 'error:' + a.store.full, a.said.slice(-1));
   b.room = Infinity; a.store.retry(); await settle();
   check('and is written when there is room again', JSON.parse(b.text()).word === 'too large for the room there is' && a.store.pending === false && Number(b.count()) === a.store.count, [b.count(), a.store.count]);
+
+  b = browser();
+  const sized = await open(b, 'sized');
+  await sized.store.saveNow(plan(50, 'sized'));
+  const last = sized.infos.filter(x => x.state === 'saved').pop();
+  check('a save says how many characters the stored plan takes, for the warning as it nears the room', sized.store.room === 2000000 && !!last && last.size === b.text().length, [sized.store.room, last && last.size, b.text().length]);
+
+  // ── a write refused for another reason is not called a full browser ──
+  b = browser();
+  const otherWin = await open(b, 'other');
+  await otherWin.store.saveNow(plan(2, 'kept'));
+  const real = otherWin.box.localStorage.setItem;
+  otherWin.box.localStorage.setItem = (key, value) => { if (key === PLAN) throw Object.assign(new Error('The operation is insecure.'), { name: 'SecurityError' }); return real(key, value); };
+  const other = await refused(otherWin.store.saveNow(plan(3, 'refused')));
+  check('a write refused for another reason keeps its own words', other !== null && otherWin.said[otherWin.said.length - 1] === 'error:The operation is insecure.', otherWin.said.slice(-1));
 
   ended = true;
 })();

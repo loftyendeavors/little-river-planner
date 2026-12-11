@@ -25,6 +25,12 @@
   'use strict';
 
   const DEVICE_KEY = 'lrf-next:plan', COUNT_KEY = 'lrf-next:plan-n', LOCK = 'lrf-next:plan', PART_TARGET = 100000, LOAD_TIMEOUT_MS = 10000, AGAIN = 10;
+  // Browser storage holds about 5 MiB a site (MDN, "Storage quotas and eviction criteria"); some browsers count it in two-byte
+  // characters, so a plan of about 2.5 million characters can fill it. Past ROOM characters the page warns once; when a write is
+  // refused for room, the save fails with FULL, which names the cause and the way out.
+  const ROOM = 2000000;
+  const FULL = 'This browser has no room left for the plan, so it is not saved here. Download a backup now (Backup), then keep the plan in a folder or in the cloud.';
+  const isFull = error => !!error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014);
   const SESSION = Math.random().toString(36).slice(2, 10);
   const BUCKETED = ['plantings', 'varieties'], WHOLE = ['gardens', 'beds', 'crops'];
   /** One large record cut into pieces of JSON text: seed stock and its change log grow with every count. */
@@ -80,8 +86,8 @@
 
   function create(onStatus) {
     let db = null, backend = 'memory', rev = 0, saved = {}, buckets = {}, dirty = null, saving = false, unsubscribe = null, failed = false;
-    let timer = null, readOnly = '', count = 0, read = false, letGo = null, channel = null, given = null;
-    const status = (state, detail) => onStatus && onStatus({ backend, state, detail: detail || '' });
+    let timer = null, readOnly = '', count = 0, read = false, letGo = null, channel = null, given = null, size = 0;
+    const status = (state, detail) => onStatus && onStatus({ backend, state, detail: detail || '', size });
     /** From here on this window writes nothing. The first reason stands. */
     function stop(why) {
       if (readOnly) return;
@@ -227,8 +233,17 @@
     function writeDevice(core) {
       const text = JSON.stringify(core);
       if (countNow() !== count) { stop('changed'); return false; }
-      root.localStorage.setItem(COUNT_KEY, String(count + 1)); count += 1;
-      root.localStorage.setItem(DEVICE_KEY, text);
+      try {
+        root.localStorage.setItem(COUNT_KEY, String(count + 1));
+        count += 1;
+        root.localStorage.setItem(DEVICE_KEY, text);
+      } catch (error) {
+        if (!isFull(error)) throw error;
+        const full = new Error(FULL);
+        full.full = true;
+        throw full;
+      }
+      size = text.length;
       return true;
     }
     async function flush() {
@@ -332,7 +347,7 @@
       if (manifest.exists) await db.doc(`blob-${name}/manifest`).delete();
     }
 
-    return { connect, load, save, saveNow, retry, hold, release, raw, get held() { return held; }, takeOver, get readOnly() { return readOnly; }, get count() { return count; }, watch, saveBlob, loadBlob, clearBlob, get backend() { return backend; }, get pending() { return !!dirty || saving; } };
+    return { room: ROOM, full: FULL, connect, load, save, saveNow, retry, hold, release, raw, get held() { return held; }, takeOver, get readOnly() { return readOnly; }, get count() { return count; }, watch, saveBlob, loadBlob, clearBlob, get backend() { return backend; }, get pending() { return !!dirty || saving; } };
   }
 
   root.LRFStore = { create, toParts, fromParts };
