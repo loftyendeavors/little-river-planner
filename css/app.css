@@ -1697,7 +1697,7 @@ body.print-landscape #printSheet { page: crewland; }
 
 /* a seed lot in one line, at the top of the seed library */
 .sd-quick { padding: 0 var(--space-16) var(--space-8); }
-.sd-quick-form { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); border: 1px solid var(--line-soft); border-radius: var(--corner-12); background: var(--raised); }
+.sd-quick-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); border: 1px solid var(--line-soft); border-radius: var(--corner-12); background: var(--raised); }
 .ql-label { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); white-space: nowrap; margin-right: 2px; }
 .sd-quick-form input, .sd-quick-form select { height: 30px; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--surface); color: var(--ink); padding: 0 var(--space-8); font: 500 var(--type-13) var(--body); min-width: 0; }
 .sd-quick-form input:focus, .sd-quick-form select:focus { outline: 2px solid var(--ink-2); outline-offset: 0; }
@@ -1726,6 +1726,7 @@ body.print-landscape #printSheet { page: crewland; }
 .sd-quick-form .btn { flex: none; height: 30px; padding: 0 var(--space-12); }
 .ql-say { margin: 6px 2px 0; font-size: var(--type-13); color: var(--bad); }
 .ql-say:empty { display: none; }
+.ql-say.is-done { color: var(--good); }
 @media (max-width: 1360px) { .ql-label { display: none; } #qlVendor { flex-basis: 128px; width: 128px; } }
 
 /* a space's measurements, to read at a glance */
@@ -3824,7 +3825,6 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .sd-shell > * { min-width: 0; }
   .sd-main { grid-template-columns: minmax(0, 1fr); }
   .sd-main > * { min-width: 0; }
-  .sd-quick-form { flex-wrap: wrap; }
   .sd-row2 { flex-wrap: wrap; gap: var(--space-8); }
   .sd-scroll { min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   table.sd { min-width: 720px; width: 100%; }
