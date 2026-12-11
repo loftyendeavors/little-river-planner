@@ -353,7 +353,7 @@ with sync_playwright() as pw:
     page.click('[data-view-btn="map"]'); wait(400)
     end = js("return { key: A.contentKey(), undo: S.undo.length, n: S.plan.plantings.length, bg: getComputedStyle(document.body).backgroundColor };")
     check("after all of it the plan is as it was found", end["key"] == key0 and end["undo"] == 0 and end["n"] == start["n"], end)
-    check("the page is light, whatever the computer says", end["bg"] == "rgb(230, 236, 232)", end["bg"])
+    check("the page is light, whatever the computer says", end["bg"] in ("rgb(239, 241, 238)", "rgb(224, 228, 223)"), end["bg"])   # the look's ground, and its deeper tray under the Map and Timeline
     page.evaluate("localStorage.removeItem('lrf-next:tasks')")
     ctx.close()
 
