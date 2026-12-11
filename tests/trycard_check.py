@@ -172,11 +172,13 @@ def run(pw):
     # On a wide screen the fitted farm may stand clear of where the card comes: zoomed in about the map's left edge until a space is there
     def under_card():
         js("A.select(null); LRFMap.fit(); return null;"); wait(500)
+        # each wheel step's zoom is eased: the spaces are read only once the map has stopped (wait() settles from 300 ms). Read
+        # while it still moved, a slow runner wheeled on past the space, or clicked where the space had been (#286)
         for _ in range(14):
             got = js(SPACES)["right"]
-            if got: wait(300); return got
+            if got: return got
             m0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + 30), y: Math.round(m.top + m.height / 2) };")
-            page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); wait(250)
+            page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); wait(300)
         return None
     subj["right"] = under_card()
     check("the map has a space in plain view in its left half and one at its right, where the card stands, for the check to click", bool(subj["plain"]) and bool(subj["right"]), subj)
