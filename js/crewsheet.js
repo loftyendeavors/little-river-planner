@@ -54,10 +54,18 @@
         }
       }
     }
+    // picking: one line a crop in each bed, however many of its varieties stand there (a house of tomatoes is one job)
+    const picking = new Map();
     for (const p of App.state.plan.plantings) {
       const r = e.calc(p);
       if (!r || !(r.harvestDays > 0) || !e.pickingOn(p, r, date)) continue;
-      add(p.bedId, `Harvest ${nameOf(r)}`, r.partial ? ft(r.physicalLength || r.len) : '');
+      const key = `${p.bedId}|${r.c.name}`;
+      if (!picking.has(key)) picking.set(key, { bedId: p.bedId, crop: r.c.name, kinds: new Set() });
+      picking.get(key).kinds.add(r.c.vname || '');
+    }
+    for (const x of picking.values()) {
+      const named = [...x.kinds].filter(Boolean);
+      add(x.bedId, `Harvest ${x.crop}`, named.length > 2 ? `${named.length} varieties` : named.join(', '));
     }
     const order = x => { const g = e.gardenOf(x.bed) || {}; return [+g.order || 0, String(g.name || '')]; };
     const sorted = list => list.sort((a, b) => {
@@ -77,8 +85,9 @@
       const rad = sh.rot * Math.PI / 180, ex = Math.abs(Math.cos(rad)) * sh.W / 2 + Math.abs(Math.sin(rad)) * sh.L / 2, ey = Math.abs(Math.sin(rad)) * sh.W / 2 + Math.abs(Math.cos(rad)) * sh.L / 2;
       x0 = Math.min(x0, sh.x - ex); x1 = Math.max(x1, sh.x + ex); y0 = Math.min(y0, sh.y - ey); y1 = Math.max(y1, sh.y + ey);
     }
-    const pad = Math.max(x1 - x0, y1 - y0) * 0.04, W = x1 - x0 + 2 * pad, H = y1 - y0 + 2 * pad;
-    const disc = Math.max(W, H) / 55;   // a disc stays readable at the page's size whatever the farm's
+    const pad = Math.max(x1 - x0, y1 - y0) * 0.04, disc = Math.max(x1 - x0, y1 - y0) / 60;   // a disc stays readable at the page's size whatever the farm's
+    const foot = disc * 4;   // a strip under the farm for the north arrow and the scale bar, so neither lies on a bed
+    const W = x1 - x0 + 2 * pad, H = y1 - y0 + 2 * pad + foot;
     const svg = s('svg.crew-ink', { viewBox: `${x0 - pad} ${y0 - pad} ${W} ${H}`, preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': 'The farm, with a number on each bed that has work today' });
     const numbered = new Map(work.beds.map((b, i) => [b.bed.id, i + 1]));
     for (const sh of shapes) {
@@ -89,16 +98,22 @@
       shape.setAttribute('class', inUse ? 'crew-bed used' : 'crew-bed');
       svg.append(s('g', { transform: `translate(${sh.x} ${sh.y}) rotate(${sh.rot})` }, shape));
     }
-    for (const sh of shapes) {
-      const n = numbered.get(sh.id);
-      if (!n) continue;
-      svg.append(s('g.crew-disc', { transform: `translate(${sh.x} ${sh.y})` }, s('circle', { r: disc }), s('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': disc * 1.2 }, String(n))));
+    // beds side by side (a house of rows) would put their discs on one another: each disc takes the first place along its own
+    // bed, from the middle outwards, that clears the discs already set; a bed too short for any keeps its middle
+    const placed = [];
+    for (const sh of shapes.filter(x => numbered.has(x.id)).sort((a, b) => numbered.get(a.id) - numbered.get(b.id))) {
+      const rad = sh.rot * Math.PI / 180, ax = -Math.sin(rad), ay = Math.cos(rad), reach = Math.max(0, sh.L / 2 - disc);
+      const tries = [0];
+      for (let k = 1; k * disc * 2.2 <= reach; k++) tries.push(k * disc * 2.2, -k * disc * 2.2);
+      const spot = tries.map(t => [sh.x + ax * t, sh.y + ay * t]).find(([x, y]) => placed.every(([px, py]) => Math.hypot(px - x, py - y) >= disc * 2.1)) || [sh.x, sh.y];
+      placed.push(spot);
+      svg.append(s('g.crew-disc', { transform: `translate(${spot[0]} ${spot[1]})` }, s('circle', { r: disc }), s('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': disc * 1.2 }, String(numbered.get(sh.id)))));
     }
     // north is up on the map; the scale bar, as on the map, a round number of feet about a sixth of the drawing wide
     const want = W * fpp / 6, step = [5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(n => n >= want) || 2000, bar = step / fpp;
-    const bx = x0 - pad + W - bar - pad / 2, by = y0 - pad + H - pad / 2;
+    const bx = x1 - bar, by = y1 + pad + foot * 0.7;
     svg.append(s('g.crew-scale', s('path', { d: `M${bx} ${by - disc * 0.5}V${by}H${bx + bar}V${by - disc * 0.5}` }), s('text', { x: bx + bar / 2, y: by - disc * 0.8, 'text-anchor': 'middle', 'font-size': disc }, `${step} ft`)));
-    const nx = x0 - pad + pad, ny = y0 - pad + pad;
+    const nx = x0, ny = y1 + pad + foot * 0.7 - disc * 2.4;
     svg.append(s('g.crew-north', s('path', { d: `M${nx} ${ny + disc * 2.4}L${nx} ${ny}M${nx - disc * 0.6} ${ny + disc}L${nx} ${ny}L${nx + disc * 0.6} ${ny + disc}` }), s('text', { x: nx + disc * 0.9, y: ny + disc * 0.9, 'font-size': disc * 1.1 }, 'N')));
     return svg;
   }

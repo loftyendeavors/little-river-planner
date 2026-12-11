@@ -1603,7 +1603,7 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 .crew-list { width: 100%; border-collapse: collapse; font-size: 10pt; }
 .crew-list th, .crew-list td { border-bottom: 0.5pt solid #777; padding: 3pt 4pt; text-align: left; vertical-align: top; }
 .crew-n { width: 18pt; font: 700 10pt Arial, sans-serif; }
-.crew-where { white-space: nowrap; }
+.crew-where { width: 34%; }
 .crew-box { width: 16pt; text-align: center; font-size: 13pt; }
 .crew-today td { font-weight: 700; border-bottom: 1.2pt solid #000; }
 .crew-day { width: 44pt; white-space: nowrap; }
