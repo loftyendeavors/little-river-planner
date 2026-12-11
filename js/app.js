@@ -882,8 +882,11 @@
   async function auditApply(rows, choices) {
     const step = Audit.build(state.plan, rows, choices), n = step.plantings;
     if (!step.ops.length) return false;
-    const view = Audit.preview(state.plan, Lib, step.ops, state.engine);
-    await snapshot('Before plantings followed the list');
+    const view = Audit.preview(state.plan, Lib, step.ops, state.engine), plan = state.plan;
+    // the plan as it stood is kept first; when it cannot be, nothing is changed (as for taking back a season and a join)
+    const kept = await snapshot('Before plantings followed the list', { plan, quiet: true });
+    if (!kept && Snaps && !isSample()) return refuse('The plan as it stands could not be kept as a snapshot first, so no planting was changed.');
+    if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept. Look at the list again.');
     const label = `${n} planting${n === 1 ? '' : 's'} follow${n === 1 ? 's' : ''} the list`;
     if (!commit(label, step.ops, { unchecked: true })) return false;
     const moved = view.harvest || view.sowing ? `${view.harvest} harvest date${view.harvest === 1 ? '' : 's'} and ${view.sowing} sowing date${view.sowing === 1 ? '' : 's'} moved` : 'no date moved';
@@ -2293,6 +2296,7 @@
     const monday = carried.keep.trayStart === 'monday' ? traysToMonday(core, records) : { plan: core, moved: [] };
     core = monday.plan;
     const kept = [...carried.notes, ...monday.moved.map(m => `${m.name} opening on a Monday (${day(E.s2d(m.to))}, not ${day(E.s2d(m.from))})`)];
+    const wasUnreadable = !!state.unreadable;
     if (state.unreadable) {
       const ok = await UI.confirm({ title: 'Replace what is stored here?', body: `The plan stored in this browser could not be opened. Loading this one (${info.plantings} plantings for ${info.year || 'an unknown year'}) puts it in that place, and what is stored now is gone for good. If it may hold work that is nowhere else, cancel and use “Download what is stored” first.`, confirmLabel: 'Replace it', danger: true });
       if (!ok) return false;
@@ -2306,7 +2310,14 @@
       if (!ok) return false;
     }
     // Whatever replaces a whole plan, the plan that was open is kept as a snapshot first, so it can be gone back to.
+    // When it cannot be kept, nothing is replaced until the grower has a copy: the plan is downloaded first, or the load stops.
+    // (Not when what was stored could not be opened: the grower has already agreed that it is gone.)
     if (replacing) state.lastAuto = await snapshot(extra.why || `Before loading ${file.name}`, { auto: true, skipSame: true });
+    if (replacing && !state.lastAuto && !wasUnreadable) {
+      const go = await UI.confirm({ title: 'Keep a copy first?', body: `The plan open here could not be kept as a snapshot, so it has not been replaced. Download it as a backup first, and ${file.name} is then loaded in its place.`, confirmLabel: 'Download, then load' });
+      if (!go) { toast('Nothing was loaded. The plan here is as it was.'); return false; }
+      if (!(await exportBackup())) { toast('The plan here was not downloaded, so nothing was loaded. It is as it was.'); return false; }
+    }
     const cloud = store.backend !== 'memory';   // somewhere durable to keep the photo and the rest of the backup
     // A file that holds the plan only brings no pictures. The ones already here stay with the varieties they belong to, and the
     // farm photo stays while the new plan was drawn on the same one, so loading a newer plan file does not strip the app bare.

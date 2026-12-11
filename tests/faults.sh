@@ -83,6 +83,7 @@ guard
 backup-save
 orders
 controller
+snapfirst
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -119,6 +120,7 @@ script() {
     guard) SCRIPT=$T/mutate_plan_guard.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # the plan guard (js/planshape.js): a hold rule weakened, the check skipped at the join (node); skipped at another way a plan comes in: the maint set
     shape) SCRIPT=$T/mutate_shape.py; ARGS="$APP $F $T $PLAN $FARM/inventory.json $SCRATCH" ;;
     backup-save) SCRIPT=$T/mutate_backup_save.py; ARGS="$APP $REPO $F $ZIP" ;;
+    snapfirst) SCRIPT=$T/mutate_snapshot_first.py; ARGS="$APP $F $T" ;;   # nothing replaced or rewritten unless the plan was kept first (#221)
     scale) SCRIPT=$T/mutate_scale.py; ARGS="$REPO $F" ;;
     loose) SCRIPT=$T/mutate_loose.py; ARGS="$APP $F $T" ;;
     f053) SCRIPT=$T/mutate_f053.py; ARGS="$APP $F $T" ;;
