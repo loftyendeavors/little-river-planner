@@ -1,0 +1,101 @@
+"""The season's record of advice (#317) on the page, on the made-up farm: a week kept with its advice, run, outcome and a tripped
+link shows under Water, Irrigation, Season; the record comes back whole after a backup and a restore; and with Water and feed
+switched off the list is not drawn, and the record is still in the plan when it is switched on again."""
+import functools
+import http.server
+import json
+import sys
+import threading
+from playwright.sync_api import sync_playwright
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=sys.argv[1]))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+passed, failed = [], []
+def check(label, result, detail=None):
+    (passed if result else failed).append(label)
+    if not result and detail is not None:
+        print('   ', label, '::', str(detail)[:600], file=sys.stderr)
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': 1280, 'height': 900}, timezone_id='UTC')
+        errors = []
+        page.on('pageerror', lambda err: errors.append(str(err)))
+        page.goto(f'http://127.0.0.1:{server.server_port}/')
+        page.wait_for_function('window.LRFApp?.state.ready')
+        # a house of the plan, found on it, and a Wednesday in June of the plan's year
+        setup = page.evaluate("""() => {
+          const A = LRFAdviceLog, plan = LRFApp.state.plan, year = LRFApp.planYear();
+          const house = plan.gardens.find(g => g.type === 'greenhouse' && plan.beds.some(b => b.gardenId === g.id));
+          if (!house) return null;
+          const june = new Date(Date.UTC(year, 5, 1)), wed = new Date(+june + ((3 - june.getUTCDay() + 7) % 7) * 86400000);
+          const day = wed.toISOString().slice(0, 10), at = day + 'T06:00:00.000Z';
+          let book = LRFApp.state.plan.lrfNext?.waterFeed || {};
+          book = A.advise(book, house.id, day, { minutes: 40, light: 'mixed', at });
+          book = A.ran(book, house.id, day, { minutes: 40, at });
+          book = A.after(book, house.id, day, { verdict: 'right', note: 'back to its full line by noon', at });
+          book = A.link(book, house.id, day, 'disease', { status: 'look', at });
+          LRFApp.saveWaterFeed(book, 'Advice kept for a check');
+          return { gid: house.id, day, week: A.weekOf(day) };
+        }""")
+        check('the plan has a house to keep a record for', setup is not None)
+        kept = lambda: page.evaluate("""([gid, week]) => {
+          const w = LRFAdviceLog.weeks(LRFApp.state.plan.lrfNext?.waterFeed || {}, { gardenId: gid })[0];
+          return w ? { week: w.week, advised: w.advisedMinutes, ran: w.ranMinutes, right: w.verdicts.right, tripped: w.tripped.join() } : null;
+        }""", [setup['gid'], setup['week']])
+        whole = {'week': setup['week'], 'advised': 40, 'ran': 40, 'right': 1, 'tripped': 'disease'}
+        check('a week with one watering suggestion and one tripped link is kept with its outcome', kept() == whole, kept())
+
+        def season_list():
+            page.evaluate("LRFApp.setView('water')")
+            page.get_by_role('button', name='Irrigation', exact=True).click()
+            page.get_by_role('button', name='Season', exact=True).click()
+            return page.locator('[data-hook=wf-advice-week]')
+        rows = season_list()
+        text = rows.first.inner_text() if rows.count() else ''
+        check('Irrigation, Season lists the week with its advice, the minutes run, the outcome and the link that tripped',
+              rows.count() == 1 and ('Week %d' % int(setup['week'].split('-W')[1])) in text and '40 min' in text and 'mixed' in text
+              and 'Disease weather' in text, text)
+
+        # a backup and a restore: the download is caught, the record cleared, the file opened again
+        restored = page.evaluate("""async () => {
+          let text = null;
+          window.claude = { use: async () => ({ save: async ({ data }) => { text = await data.text(); } }) };
+          await LRFApp.exportBackup();
+          delete window.claude;
+          if (!text) return 'no backup was made';
+          const book = { ...(LRFApp.state.plan.lrfNext?.waterFeed || {}) };
+          delete book.weeks;
+          LRFApp.saveWaterFeed(book, 'Advice cleared for a check');
+          const cleared = !LRFApp.state.plan.lrfNext?.waterFeed?.weeks;
+          const ask = LRFUI.confirm;
+          LRFUI.confirm = async () => true;
+          let ok = false;
+          try { ok = await LRFApp.importBackup(new File([text], 'advice-check.json', { type: 'application/json' }), { asked: true }); } finally { LRFUI.confirm = ask; }
+          return { ok: !!ok, cleared };
+        }""")
+        check('the record survives a backup and a restore', isinstance(restored, dict) and restored['ok'] and restored['cleared'] and kept() == whole, [restored, kept()])
+
+        # Water and feed switched off: no list; on again: the record as it was
+        page.evaluate("LRFApp.setFeature('water', false)")
+        page.evaluate("LRFApp.setView('water')")
+        page.wait_for_timeout(200)
+        off = page.evaluate("""() => ({ tab: !document.querySelector('[data-view-btn=water]')?.hidden, view: LRFApp.state.view,
+          list: document.querySelectorAll('[data-hook=wf-advice-record]').length + document.querySelectorAll('[data-hook=wf-advice-week]').length })""")
+        check('with Water and feed off the record\'s list is not shown', not off['tab'] and off['list'] == 0 and off['view'] != 'water', off)
+        check('switched off, the record stays in the plan', kept() == whole, kept())
+        page.evaluate("LRFApp.setFeature('water', true)")
+        rows = season_list()
+        check('switched on again, the week is listed as before', rows.count() == 1, rows.count())
+        check('no page error', not errors, errors)
+        browser.close()
+except Exception as exc:
+    failed.append(str(exc))
+finally:
+    server.shutdown()
+print(json.dumps({'passed': len(passed), 'of': len(passed) + len(failed), 'failed': failed}))
+sys.exit(bool(failed))

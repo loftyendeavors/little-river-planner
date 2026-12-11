@@ -70,6 +70,7 @@ early
 e2d
 season-work
 water
+advice
 tape
 lenses
 bedrow
@@ -148,6 +149,7 @@ script() {
     e2d) SCRIPT=$T/mutate_e2d.py; ARGS="$APP $F $T $PLAN" ;;
     season-work) SCRIPT=$T/mutate_season_work.py; ARGS="$APP $F $T" ;;
     water) SCRIPT=$T/mutate_water.py; ARGS="$APP $F $T" ;;   # Water and feed: its arithmetic (node) and its page (page)
+    advice) SCRIPT=$T/mutate_advice.py; ARGS="$APP $F $T $PLAN" ;;   # #317: the season's record of advice: its rules, shape, notes and join (node); its list, a backup and Water and feed off (page)
     tape) SCRIPT=$T/mutate_tape.py; ARGS="$APP $F $T $PLAN" ;;   # H0: drip tape, a planting's lines and the ledger by bed (node)
     lenses) SCRIPT=$T/mutate_lenses.py; ARGS="$APP $F $T" ;;   # The map's lenses and the year (page)
     bedrow) SCRIPT=$T/mutate_bedrow.py; ARGS="$APP $F $T" ;;   # a bed's open row with Remove (page)
