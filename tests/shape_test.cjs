@@ -284,6 +284,44 @@ tryCase('soil probe placements (placed, moved and undoBook), by the planner\'s o
   return [results.every(r => r[0]), results.filter(r => !r[0]).map(r => r[1])];
 });
 
+tryCase('farm timezone setting and both farm-day and legacy UTC soil day summaries fit, as the planner holds them and as a file holds them', () => {
+  const EQ = require(path.join(APP, 'js/equipment.js'));
+  const g = FARM.gardens[0];
+  if (!g) return [false, 'the farm has no garden'];
+  const startWf = FARM.lrfNext?.waterFeed || {};
+  const archive = {
+    format: 'ecowitt-soil-day-v1',
+    gateway: 'Garden hub',
+    date: '2026-01-01',
+    timeZone: 'America/New_York',
+    snapshots: [{ code: 0, data: { soil_ch1: { soilmoisture: { value: 44, unit: '%', time: Date.parse('2026-01-02T00:30:00Z') / 1000 } } } }]
+  };
+  const parsed = EQ.readFile(archive, Date.parse('2026-01-05T12:00:00Z'));
+  const farmRow = EQ.dayRecord([], 'Garden hub', parsed[0], g.id);
+  const legacyRow = {
+    id: 'legacy-utc-shape',
+    gardenId: g.id,
+    gateway: 'Garden hub',
+    channel: 'soil_ch1',
+    date: '2026-01-01',
+    summary: { soilmoisture: [40, 46, 45, 1767268800, 3] }
+  };
+  const plan = {
+    ...FARM,
+    settings: { ...FARM.settings, timeZone: 'America/New_York' },
+    lrfNext: {
+      ...(FARM.lrfNext || {}),
+      waterFeed: {
+        ...startWf,
+        soilDays: { ...(startWf.soilDays || {}), [farmRow.id]: farmRow, [legacyRow.id]: legacyRow }
+      }
+    }
+  };
+  const a = fitsPlan(plan);
+  const b = fitsFile(plan);
+  return [a[0] && b[0], { plan: a[1], file: b[1] }];
+});
+
 // ── the check itself finds what it is there for ──
 const P0 = FARM.plantings[0];
 const withPlanting = change => ({ ...FARM, plantings: [{ ...P0, ...change }, ...FARM.plantings.slice(1)] });

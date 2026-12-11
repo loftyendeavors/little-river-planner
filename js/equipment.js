@@ -43,40 +43,146 @@
     if (!probes.length) throw Error('No supported soil channels were found in this snapshot.');
     return probes;
   }
+  const DEFAULT_TIME_ZONE = 'America/New_York';
+  const IANA_TZ_RE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$/;
+  const FIXED_TZ_RE = /^(?:Etc\/|UTC|GMT)/i;
+  const TZ_DAY_SUFFIX_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+  const dayFormatters = new Map();
+  function dayFormatterFor(timeZone) {
+    let fmt = dayFormatters.get(timeZone);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      });
+      dayFormatters.set(timeZone, fmt);
+    }
+    return fmt;
+  }
+  function validateFarmTimeZone(raw) {
+    const tz = typeof raw === 'string' ? raw.trim() : '';
+    if (!tz || !IANA_TZ_RE.test(tz) || FIXED_TZ_RE.test(tz)) {
+      throw Error('Choose an IANA farm timezone such as America/New_York, not a fixed offset.');
+    }
+    try {
+      dayFormatterFor(tz);
+    } catch {
+      throw Error('Choose a valid IANA farm timezone such as America/New_York.');
+    }
+    return tz;
+  }
+  function farmTimeZone(planOrTz) {
+    if (typeof planOrTz === 'string' && planOrTz.trim()) {
+      return validateFarmTimeZone(planOrTz);
+    }
+    if (planOrTz && typeof planOrTz === 'object') {
+      const raw = planOrTz.settings?.timeZone ?? planOrTz.timeZone;
+      if (typeof raw === 'string' && raw.trim()) {
+        return validateFarmTimeZone(raw);
+      }
+    }
+    return DEFAULT_TIME_ZONE;
+  }
+  function farmDayOf(instant, timeZone = DEFAULT_TIME_ZONE) {
+    const tz = validateFarmTimeZone(timeZone);
+    let ms = NaN;
+    if (typeof instant === 'number') ms = instant;
+    else if (instant instanceof Date) ms = instant.getTime();
+    else if (typeof instant === 'string' && TZ_DAY_SUFFIX_RE.test(instant.trim())) ms = Date.parse(instant.trim());
+    if (!Number.isFinite(ms)) {
+      throw Error('Enter a valid timestamp with UTC or timezone offset.');
+    }
+    let year = '';
+    let month = '';
+    let day = '';
+    for (const part of dayFormatterFor(tz).formatToParts(new Date(ms))) {
+      if (part.type === 'year') year = part.value;
+      if (part.type === 'month') month = part.value;
+      if (part.type === 'day') day = part.value;
+    }
+    return year + '-' + month + '-' + day;
+  }
+  function isLegacyUtcDay(row) {
+    return typeof row?.timeZone !== 'string' || !row.timeZone.trim() || row.timeZone.trim().toUpperCase() === 'UTC';
+  }
+  function dayLabel(row) {
+    if (!row?.date) return '';
+    if (isLegacyUtcDay(row)) return row.date + ' UTC (legacy)';
+    return row.date + ' · ' + row.timeZone;
+  }
+  function utcDayOf(instant) {
+    const ms = typeof instant === 'number' ? instant : Date.parse(String(instant || ''));
+    if (!Number.isFinite(ms)) {
+      throw Error('Enter a valid timestamp with UTC or timezone offset.');
+    }
+    return new Date(ms).toISOString().slice(0, 10);
+  }
   function readFile(payload, now = Date.now()) {
-    if (payload?.format !== 'ecowitt-soil-day-v1') return unpack(payload,now);
+    if (payload?.format !== 'ecowitt-soil-day-v1') return unpack(payload, now);
     gatewayName(payload.gateway);
-    if (!Array.isArray(payload.snapshots) || !payload.snapshots.length || payload.snapshots.length>150) throw Error('This daily archive is empty or too large.');
+    if (!Array.isArray(payload.snapshots) || !payload.snapshots.length || payload.snapshots.length > 150) {
+      throw Error('This daily archive is empty or too large.');
+    }
+    const legacy = payload.timeZone === undefined || payload.timeZone === null;
+    const tz = legacy ? 'UTC' : validateFarmTimeZone(payload.timeZone);
     const channels = new Map();
     for (const snapshot of payload.snapshots) {
-      for (const probe of unpack(snapshot,now)) {
-        if (!channels.has(probe.key)) channels.set(probe.key,{...probe,readings:[],missing:[]});
+      for (const probe of unpack(snapshot, now)) {
+        if (!channels.has(probe.key)) channels.set(probe.key, { ...probe, readings: [], missing: [] });
         const joined = channels.get(probe.key);
         joined.readings.push(...probe.readings);
         joined.missing = probe.missing;
       }
     }
-    const all=[...channels.values()];
-    const date=payload.date || all.flatMap(p=>p.readings.map(r=>r.at.slice(0,10))).sort().at(-1);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw Error('The archive needs a UTC capture date.');
+    const all = [...channels.values()];
+    const dayKeyOf = legacy ? utcDayOf : (iso => farmDayOf(iso, tz));
+    const allDays = [...new Set(all.flatMap(p => p.readings.map(r => dayKeyOf(r.at))))].sort();
+    if (!allDays.length) {
+      throw Error('No timestamped soil observations were found in this archive.');
+    }
+    let date = '';
+    if (payload.date != null) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(payload.date))) {
+        throw Error('The archive needs a valid capture date.');
+      }
+      date = String(payload.date);
+      if (allDays.length > 1 || allDays[0] !== date) {
+        throw Error('Archive timestamps (' + allDays.join(', ') + ') do not match ' + date + ' in ' + tz + '. Do not re-bucket partial day archives.');
+      }
+    } else {
+      if (legacy) {
+        throw Error('Legacy daily archives need a capture date.');
+      }
+      if (allDays.length > 1) {
+        throw Error('This archive spans multiple farm days (' + allDays.join(', ') + ') in ' + tz + '.');
+      }
+      date = allDays[0];
+    }
     for (const p of all) {
-      const seen=new Map(), summary={};
-      p.readings.sort((a,b)=>b.at.localeCompare(a.at));
+      const seen = new Map();
+      const summary = {};
+      p.readings.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
       for (const r of p.readings) {
-        if (r.at.slice(0,10)!==date) continue;
-        const key=r.kind+' '+r.at;
+        if (dayKeyOf(r.at) !== date) continue;
+        const ms = Date.parse(r.at);
+        const key = r.kind + ' ' + ms;
         if (seen.has(key)) {
-          if (seen.get(key)!==r.value) throw Error('Two different values share one sensor timestamp. Check the source archive.');
+          if (seen.get(key) !== r.value) throw Error('Two different values share one sensor timestamp. Check the source archive.');
           continue;
         }
-        seen.set(key,r.value);
+        seen.set(key, r.value);
         // Per metric: smallest, largest, latest, latest sensor epoch, count of distinct timestamps.
-        const a=summary[r.kind] ||= [r.value,r.value,r.value,Date.parse(r.at)/1000,0];
-        a[0]=Math.min(a[0],r.value); a[1]=Math.max(a[1],r.value); a[4]++;
+        const a = summary[r.kind] ||= [r.value, r.value, r.value, ms / 1000, 0];
+        a[0] = Math.min(a[0], r.value);
+        a[1] = Math.max(a[1], r.value);
+        a[4] += 1;
       }
-      p.missing=Object.keys(metrics).filter(k=>(k==='soilmoisture' || p.key.startsWith('soil_moisture_ec_')) && !summary[k]).map(k=>metrics[k]);
-      p.day={date,summary};
-      p.readings=p.readings.filter((r,i,all)=>all.findIndex(other=>other.kind===r.kind)===i);
+      p.missing = Object.keys(metrics).filter(k => (k === 'soilmoisture' || p.key.startsWith('soil_moisture_ec_')) && !summary[k]).map(k => metrics[k]);
+      p.day = { date, timeZone: tz, summary };
+      const dayReadings = p.readings.filter(r => dayKeyOf(r.at) === date);
+      p.readings = dayReadings.filter((r, i, arr) => arr.findIndex(other => other.kind === r.kind) === i);
     }
     return all;
   }
@@ -104,15 +210,106 @@
     }
     return result;
   }
-  function dayRecord(existing,gateway,probe,gardenId) {
-    const name=gatewayName(gateway), {date,summary}=probe.day;
-    if (!gardenId || !Object.keys(summary).length) throw Error('This channel has no timestamped observations on that UTC day.');
-    const fingerprint=Object.keys(metrics).map(kind=>summary[kind] || []);
-    const id=JSON.stringify(['day',name.toLowerCase(),probe.key,date,gardenId,...fingerprint]);
-    const same=existing.filter(r=>r.gateway.toLowerCase()===name.toLowerCase() && r.channel===probe.key && r.date===date);
-    if (same.some(r=>r.id!==id)) throw Error('A different summary already exists for this gateway, channel and day. Review the saved day and its garden.');
-    if (same.length) throw Error('This daily summary is already saved.');
-    return {id,gardenId,gateway:name,channel:probe.key,date,summary};
+  function dayRecord(existing, gateway, probe, gardenId) {
+    const name = gatewayName(gateway);
+    const { date, summary, timeZone } = probe.day;
+    const legacy = isLegacyUtcDay(probe.day);
+    const tz = legacy ? 'UTC' : validateFarmTimeZone(timeZone);
+    if (!gardenId || !Object.keys(summary).length) {
+      throw Error('This channel has no timestamped observations on that day.');
+    }
+    const fingerprint = Object.keys(metrics).map(kind => summary[kind] || []);
+    const keyParts = legacy
+      ? ['day', name.toLowerCase(), probe.key, date, gardenId, ...fingerprint]
+      : ['day', name.toLowerCase(), probe.key, date, tz, gardenId, ...fingerprint];
+    const id = JSON.stringify(keyParts);
+    const same = existing.filter(r =>
+      r.gateway.toLowerCase() === name.toLowerCase() &&
+      r.channel === probe.key &&
+      r.date === date &&
+      (legacy ? isLegacyUtcDay(r) : (!isLegacyUtcDay(r) && r.timeZone === tz))
+    );
+    if (same.some(r => r.id !== id)) {
+      throw Error('A different summary already exists for this gateway, channel and day. Review the saved day and its garden.');
+    }
+    if (same.length) {
+      throw Error('This daily summary is already saved.');
+    }
+    if (legacy) {
+      return { id, gardenId, gateway: name, channel: probe.key, date, summary };
+    }
+    return { id, gardenId, gateway: name, channel: probe.key, date, timeZone: tz, summary };
+  }
+  function summarizeFarmDays(readings, options = {}) {
+    const tz = validateFarmTimeZone(options.timeZone ?? farmTimeZone(options.plan));
+    const buckets = new Map();
+    for (const r of (readings || [])) {
+      const ts = r?.observedAt ?? r?.at;
+      const tsText = typeof ts === 'string' ? ts.trim() : '';
+      const ms = tsText && TZ_DAY_SUFFIX_RE.test(tsText) ? Date.parse(tsText) : NaN;
+      if (!Number.isFinite(ms) || !Number.isFinite(r?.value) || !metrics[r?.kind]) continue;
+      let gwName = '';
+      let gwId = '';
+      let ch = '';
+      try {
+        gwName = r.gateway ? gatewayName(r.gateway) : (r.gatewayLabel ? gatewayName(r.gatewayLabel) : normalizeGatewayId(r.gatewayId));
+        gwId = r.gatewayId ? normalizeGatewayId(r.gatewayId) : gatewaySlug(gwName);
+        ch = canonicalChannel(r.channel);
+      } catch {
+        continue;
+      }
+      const date = farmDayOf(ms, tz);
+      const bucketKey = gwId + '|' + ch + '|' + date;
+      if (!buckets.has(bucketKey)) {
+        buckets.set(bucketKey, { gateway: gwName, gatewayId: gwId, channel: ch, date, timeZone: tz, seen: new Map(), summary: {} });
+      }
+      const bucket = buckets.get(bucketKey);
+      const obsKey = r.kind + '|' + ms;
+      if (bucket.seen.has(obsKey)) {
+        if (bucket.seen.get(obsKey) !== r.value) throw Error('Two different values share one sensor timestamp. Check the source archive.');
+        continue;
+      }
+      bucket.seen.set(obsKey, r.value);
+      const existing = bucket.summary[r.kind];
+      if (!existing) {
+        bucket.summary[r.kind] = [r.value, r.value, r.value, ms / 1000, 1];
+      } else {
+        existing[0] = Math.min(existing[0], r.value);
+        existing[1] = Math.max(existing[1], r.value);
+        if (ms > existing[3] * 1000) {
+          existing[2] = r.value;
+          existing[3] = ms / 1000;
+        }
+        existing[4] += 1;
+      }
+    }
+    return [...buckets.values()]
+      .map(b => ({ gateway: b.gateway, gatewayId: b.gatewayId, channel: b.channel, date: b.date, timeZone: b.timeZone, legacy: false, summary: b.summary }))
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.gatewayId + '|' + a.channel).localeCompare(b.gatewayId + '|' + b.channel));
+  }
+  function separateLegacyDays(rebuiltDays, savedDays) {
+    const farmDays = [];
+    const seen = new Set();
+    for (const day of (rebuiltDays || [])) {
+      if (!day || isLegacyUtcDay(day)) continue;
+      const key = JSON.stringify([safeSourceKey(day), day.date, day.timeZone]);
+      seen.add(key);
+      farmDays.push(day);
+    }
+    const legacyDays = [];
+    for (const row of (savedDays || [])) {
+      if (!row) continue;
+      if (isLegacyUtcDay(row)) {
+        legacyDays.push(row);
+        continue;
+      }
+      const key = JSON.stringify([safeSourceKey(row), row.date, row.timeZone]);
+      if (!seen.has(key)) {
+        seen.add(key);
+        farmDays.push(row);
+      }
+    }
+    return { farmDays, legacyDays };
   }
   function station(controller, stationNumber) {
     const clock = String(controller || '').trim(), slot = String(stationNumber ?? '').trim();
@@ -587,6 +784,14 @@
     unpack,
     readFile,
     dayRecord,
+    DEFAULT_TIME_ZONE,
+    validateFarmTimeZone,
+    farmTimeZone,
+    farmDayOf,
+    isLegacyUtcDay,
+    dayLabel,
+    summarizeFarmDays,
+    separateLegacyDays,
     gatewayName,
     identity,
     candidates,
