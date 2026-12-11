@@ -3,10 +3,10 @@
  * PDF" in the print window gives a PDF too. Nothing here writes the plan: it reads the engine and the Tasks rows.
  *
  * The map sheet: one landscape letter page. The farm drawn in ink, a bed in use on the day light grey, a free bed white, no
- * photo and no crop colour. Each bed with field work on the day (sow, transplant, harvest) carries a numbered disc; the list
+ * photo and no crop colour. Each bed with field work on the day (sow, transplant, the first pick, clearing) carries a numbered disc; the list
  * beside the map says, by number, the bed, the job and the amount, with a box to tick. Past 18 jobs (fewer where long names
  * fill the room) the list carries on to a second page and the map stays on the first. Other jobs that day with a bed (moving containers out) are listed under "Also
- * today", without a disc. Jobs with no bed stay on the Tasks sheet.
+ * today", without a disc, as is one line for the beds picked as on other days. Jobs with no bed stay on the Tasks sheet.
  * The bench sheet: the week, as the Tasks sheet is, with today's rows marked. What stands on the benches, heated, unheated
  * and hardening off; then what is sown and what leaves the benches this week, by day.
  * The owner's answers to the plan, Dec 9, 2026 (#269).
@@ -55,25 +55,35 @@
         }
       }
     }
-    // picking: one line a crop in each bed, however many of its varieties stand there (a house of tomatoes is one job)
-    const picking = new Map();
+    // picking (the owner's word, Dec 10): a disc only where picking starts that day or the bed is cleared; the beds picked as
+    // on other days are one line under the list, by garden, so a midsummer day does not fill the map with numbers
+    const picking = new Map(), ongoing = new Map();
     for (const p of App.state.plan.plantings) {
       const r = e.calc(p);
       if (!r || !(r.harvestDays > 0) || !e.pickingOn(p, r, date)) continue;
-      const key = `${p.bedId}|${r.c.name}`;
-      if (!picking.has(key)) picking.set(key, { bedId: p.bedId, crop: r.c.name, kinds: new Set() });
-      picking.get(key).kinds.add(r.c.vname || '');
+      const windows = e.pickWindows(p, r), starts = windows.some(([a]) => E.d2s(a) === key), clears = windows.length && E.d2s(windows[windows.length - 1][1]) === key;
+      if (!starts && !clears) { ongoing.set(p.bedId, true); continue; }
+      const what = starts ? `Start picking ${r.c.name}` : `Clear ${r.c.name}`, k = `${p.bedId}|${what}`;
+      if (!picking.has(k)) picking.set(k, { bedId: p.bedId, what, kinds: new Set() });
+      picking.get(k).kinds.add(r.c.vname || '');
     }
     for (const x of picking.values()) {
       const named = [...x.kinds].filter(Boolean);
-      add(x.bedId, `Harvest ${x.crop}`, named.length > 2 ? `${named.length} varieties` : named.join(', '));
+      add(x.bedId, x.what, named.length > 2 ? `${named.length} varieties` : named.join(', '));
+    }
+    const still = new Map();
+    for (const bedId of ongoing.keys()) {
+      const bed = e.bedOf(bedId);
+      if (!bed || bed.active === false || byBed.has(bed.id)) continue;
+      const g = (e.gardenOf(bed) || {}).name || 'Garden';
+      still.set(g, (still.get(g) || 0) + 1);
     }
     const order = x => { const g = e.gardenOf(x.bed) || {}; return [+g.order || 0, String(g.name || '')]; };
     const sorted = list => list.sort((a, b) => {
       const [ao, an] = order(a), [bo, bn] = order(b);
       return ao - bo || an.localeCompare(bn) || String(a.bed.bed).localeCompare(String(b.bed.bed), undefined, { numeric: true });
     });
-    return { beds: sorted([...byBed.values()]), also: sorted(also) };
+    return { beds: sorted([...byBed.values()]), also: sorted(also), picking: [...still].map(([garden, n]) => ({ garden, n })) };
   }
 
   /** The farm in ink: every placed bed, grey where something is in the ground on the day, a disc where there is work. */
@@ -126,18 +136,22 @@
   const jobTable = (list, from) => h('table.crew-list', h('thead', h('tr', h('th', '#'), h('th', 'Bed'), h('th', 'Job'), h('th', 'Done'))), h('tbody', jobRows(list, from)));
 
   /** The map sheet for a day: page 1 the map and up to 18 jobs; a second page for the rest. */
-  function mapSheet(date = App.state.date) {
+  function mapSheet(date = App.state.date, opts = {}) {
+    const most = opts.firstPage || FIRST_PAGE;
     const work = fieldWork(date), e = App.state.engine, farm = (App.state.plan.settings && App.state.plan.settings.farm) || 'The farm';
     // page 1 holds up to 18 jobs, fewer where long names would run the list off the page (measured on a farm's real names, Dec 10)
     let lines = 0, cut = 0;
     for (const b of work.beds) {
       const need = Math.max(2, b.jobs.reduce((n, j) => n + Math.ceil((j.what.length + j.amount.length + 3) / 34), 0)) + 0.4;
-      if (cut >= FIRST_PAGE || (cut && lines + need > PAGE_ROOM)) break;
+      if (cut >= most || (cut && lines + need > PAGE_ROOM)) break;
       lines += need;
       cut += 1;
     }
     const first = work.beds.slice(0, cut), rest = work.beds.slice(cut);
-    const also = work.also.length ? h('div.crew-also', h('h3', 'Also today'), h('ul', work.also.map(a => h('li', `${bedName(e, a.bed)}: ${a.what}`)))) : null;
+    const pickN = work.picking.reduce((n, x) => n + x.n, 0);
+    const also = work.also.length || pickN ? h('div.crew-also', h('h3', 'Also today'), h('ul',
+      pickN ? h('li', { dataset: { hook: 'crew-picking' } }, `Picking as usual: ${pickN} bed${pickN === 1 ? '' : 's'} (${work.picking.map(x => `${x.garden} ${x.n}`).join(', ')})`) : null,
+      work.also.map(a => h('li', `${bedName(e, a.bed)}: ${a.what}`)))) : null;
     return h('div.crew-sheet.crew-map-sheet', { dataset: { hook: 'crew-map-sheet', jobs: String(work.beds.length) } },
       h('section.crew-page',
         h('header.crew-top', h('h1', `${farm} · ${UI.dayLong(date)}`), h('p', `${work.beds.length ? `${work.beds.length} bed${work.beds.length === 1 ? '' : 's'} with work` : 'No field work on this day'}${rest.length ? ' · the list goes on overleaf' : ''}`)),

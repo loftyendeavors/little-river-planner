@@ -34,12 +34,13 @@ def check(name, ok, detail=None):
         print(f"FAIL {name}: {detail}", file=sys.stderr)
 
 
-# the day's field work worked out apart from the sheet: the beds of the plantings sown in the ground, planted out or picked that day
+# the day's field work worked out apart from the sheet: the beds of the plantings sown in the ground, planted out, first picked or cleared that day
 EXPECTED = """(() => {
   const e = LRFApp.state.engine, date = LRFApp.state.date, key = LRFEngine.d2s(date), beds = new Set();
   for (const l of LRFSowView.figures().list) if (l.kind === 'direct' && l.date === key && !l.skipped) for (const m of l.members) beds.add(m.p.bedId);
   for (const j of LRFSowView.jobs()) if (j.section === 'plant' && j.date === key && !j.skipped && !j.passed) for (const m of j.members) beds.add(m.p.bedId);
-  for (const p of LRFApp.state.plan.plantings) { const r = e.calc(p); if (r && r.harvestDays > 0 && e.pickingOn(p, r, date)) beds.add(p.bedId); }
+  for (const p of LRFApp.state.plan.plantings) { const r = e.calc(p); if (!r || !(r.harvestDays > 0) || !e.pickingOn(p, r, date)) continue;
+    const w = e.pickWindows(p, r); if (w.some(([a]) => LRFEngine.d2s(a) === key) || LRFEngine.d2s(w[w.length - 1][1]) === key) beds.add(p.bedId); }
   return [...beds].filter(id => { const b = e.bedOf(id); return b && b.active !== false; }).sort();
 })()"""
 SHEET = """() => {
@@ -72,20 +73,19 @@ with sync_playwright() as pw:
         check("the map sheet lists every bed with field work on the day, each once, and no other", got and got["listed"] == want and len(want) > 0, [got and got["listed"][:5], want[:5]])
         check("each listed bed has one numbered disc on the map, numbered from 1", got and got["discs"] == len(want) and got["numbers"] == list(range(1, len(want) + 1)), got and [got["discs"], got["numbers"][:5]])
         check("ink only: beds white or grey, no farm photo", got and got["ink"] and not got["photo"], got)
+        picking = page.evaluate("""(() => { const e = LRFApp.state.engine, date = LRFApp.state.date, key = LRFEngine.d2s(date), work = LRFCrewSheet.fieldWork(date), disc = new Set(work.beds.map(b => b.bed.id)), beds = new Set();
+          for (const p of LRFApp.state.plan.plantings) { const r = e.calc(p); if (r && r.harvestDays > 0 && e.pickingOn(p, r, date) && !disc.has(p.bedId) && e.bedOf(p.bedId).active !== false) beds.add(p.bedId); }
+          const line = document.querySelector('#printSheet [data-hook=crew-picking]'); return { n: beds.size, line: line ? line.textContent : '' }; })()""")
+        check("beds picked as on other days are one line, counted, with no disc", (picking["n"] == 0 and not picking["line"]) or f"{picking['n']} bed" in picking["line"], picking)
         check("a short day: one page", got and (len(want) > 12 or got["pages"] == 1), got and got["pages"])
 
-        # a day with more than 18 beds at work: the season's busiest
-        busiest = page.evaluate("""(() => { const y = LRFApp.planYear(); let best = null, n = -1;
-          for (let m = 4; m <= 9; m++) for (let d = 1; d <= 28; d += 3) { const at = new Date(y, m, d), k = LRFCrewSheet.fieldWork(at).beds.length; if (k > n) { n = k; best = +at; } }
-          return { at: best, n }; })()""")
-        if busiest["n"] > 18:
-            page.evaluate("t => LRFApp.setDate(new Date(t))", busiest["at"])
-            page.wait_for_timeout(300)
-            page.click("[data-hook=crew-print-map]")
-            got = page.evaluate(SHEET)
-            check("past 18 jobs the list carries on to a second page, the map on the first", got and got["pages"] == 2 and 0 < got["firstPage"] <= 18 and len(got["listed"]) == busiest["n"], got and [got["pages"], got["firstPage"], len(got["listed"])])
-        else:
-            check("the made-up farm has a day with more than 18 beds at work", False, busiest)
+        # a long day: the list carries on to a second page and the map stays on the first (the page's room made small to see it)
+        split = page.evaluate("""(() => { const y = LRFApp.planYear(); let at = null, n = -1;
+          for (let m = 3; m <= 9; m++) for (let d = 1; d <= 28; d += 2) { const t = new Date(y, m, d), k = LRFCrewSheet.fieldWork(t).beds.length; if (k > n) { n = k; at = t; } }
+          const all = n, el = LRFCrewSheet.mapSheet(at, { firstPage: 3 }), pages = el.querySelectorAll('.crew-page');
+          return { all, pages: pages.length, first: pages[0].querySelectorAll('.crew-list tbody tr').length, maps: pages[0].querySelectorAll('svg').length + (pages[1] ? pages[1].querySelectorAll('svg').length * 10 : 0),
+            numbers: [...el.querySelectorAll('.crew-n')].map(td => +td.textContent) }; })()""")
+        check("past the page's room the list carries on to a second page, numbered on, the map on the first only", split["all"] > 3 and split["pages"] == 2 and split["first"] == 3 and split["maps"] == 1 and split["numbers"] == list(range(1, split["all"] + 1)), split)
 
         page.evaluate("LRFApp.setView('sow')")
         page.wait_for_timeout(200)
