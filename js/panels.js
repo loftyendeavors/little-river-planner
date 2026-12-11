@@ -112,6 +112,7 @@
     const toggle = handPill.querySelector('.hand-beds'), opts = () => [...handPill.querySelectorAll('.hand-opt')];
     toggle.setAttribute('aria-expanded', 'true');
     const list = h('div.hand-list', { role: 'group', 'aria-label': 'Beds that fit', dataset: { hook: 'hand-list' },
+      onmousedown: e => e.preventDefault(), // keep focus in the pill so Safari's blur never closes the list before the click lands
       onkeydown: e => {
         const at = opts().indexOf(document.activeElement);
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeHandList(true); }
