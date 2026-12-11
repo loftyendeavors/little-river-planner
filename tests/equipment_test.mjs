@@ -117,3 +117,53 @@ test('readings arriving around farm midnight extend the correct farm day',async(
     assert.deepEqual(daily.summary.soilmoisture,[48,87,87,seconds('2026-11-21T04:59Z'),2]);
   } finally {await rm(folder,{recursive:true});}
 });
+
+test('pairLabWithProbe matches probe EC readings across #306 placements, moves, conflicts, and unplaced fallbacks',()=>{
+  const book={
+    soil:{
+      rBefore:{id:'r-before',gardenId:'g1',gateway:'Main GH',channel:'soil_moisture_ec_ch1',kind:'ec',value:1.95,unit:'mS/cm',at:'2027-07-10T09:00:00Z'},
+      rAfter:{id:'r-after',gardenId:'g1',gateway:'Main GH',channel:'soil_moisture_ec_ch1',kind:'ec',value:2.55,unit:'mS/cm',at:'2027-07-10T15:00:00Z'},
+      rUnplaced:{id:'r-unplaced',gardenId:'g2',gateway:'East',channel:'soil_moisture_ec_ch2',kind:'ec',value:2.4,unit:'mS/cm',at:'2027-07-10T12:00:00Z'},
+      rConflict:{id:'r-conflict',gardenId:'g1',gateway:'Main GH',channel:'soil_moisture_ec_ch3',kind:'ec',value:3.1,unit:'mS/cm',at:'2027-07-10T12:00:00Z'},
+    },
+    soilDays:{
+      dFallback:{id:'d-fallback',gardenId:'g3',gateway:'North',channel:'soil_moisture_ec_ch4',date:'2027-07-10',summary:{ec:[2.1,2.5,2.35,Date.parse('2027-07-10T18:00:00Z')/1000,6]}},
+    },
+    probePlacements:{
+      pBedA:{id:'pl-1',gateway:'Main GH',gatewayId:'main-gh',channel:'soil_moisture_ec_ch1',gardenId:'g1',bedId:'bed-a',zoneId:'z1',startAt:'2027-07-01T00:00:00Z',endAt:'2027-07-10T12:00:00Z'},
+      pBedB:{id:'pl-2',gateway:'Main GH',gatewayId:'main-gh',channel:'soil_moisture_ec_ch1',gardenId:'g1',bedId:'bed-b',zoneId:'z2',startAt:'2027-07-10T12:00:00Z',endAt:null},
+      pOverlap1:{id:'ov-1',gateway:'Main GH',channel:'soil_moisture_ec_ch3',gardenId:'g1',bedId:'bed-a',startAt:'2027-07-01T00:00:00Z',endAt:null},
+      pOverlap2:{id:'ov-2',gateway:'Main GH',channel:'soil_moisture_ec_ch3',gardenId:'g1',bedId:'bed-b',startAt:'2027-07-05T00:00:00Z',endAt:null},
+    },
+  };
+  const pairA=E.pairLabWithProbe(book,{id:'lab-a',gardenId:'g1',bedIds:['bed-a'],date:'2027-07-10',solubleSalts:2.0});
+  assert.equal(pairA.readingId,'r-before');
+  assert.equal(pairA.bedId,'bed-a');
+  assert.equal(pairA.delta,-0.05);
+  const pairB=E.pairLabWithProbe(book,{id:'lab-b',gardenId:'g1',bedIds:['bed-b'],date:'2027-07-10',solubleSalts:2.4});
+  assert.equal(pairB.readingId,'r-after');
+  assert.equal(pairB.zoneId,'z2');
+  // Overlap rejects ch3 even for bed-a or whole-house
+  assert.equal(E.pairLabWithProbe(book,{id:'lab-ov',gardenId:'g1',bedIds:[],date:'2027-07-10'}).readingId,'r-before');
+  // Unplaced reading allowed for whole-house g2, never guessed for bed-specific g2 sample
+  assert.equal(E.pairLabWithProbe(book,{id:'lab-g2-house',gardenId:'g2',bedIds:[],date:'2027-07-10'}).scope,'garden');
+  assert.equal(E.pairLabWithProbe(book,{id:'lab-g2-bed',gardenId:'g2',bedIds:['bed-g2-1'],date:'2027-07-10'}),null);
+  // Daily summary fallback
+  const pairDay=E.pairLabWithProbe(book,{id:'lab-g3',gardenId:'g3',bedIds:[],date:'2027-07-10',solubleSalts:2.2});
+  assert.equal(pairDay.source,'soilDays');
+  assert.equal(pairDay.ec,2.35);
+  // Gateway name on reading matches placement carrying a distinct gatewayId
+  const macBook={
+    soil:{
+      rMac:{id:'r-mac',gardenId:'g1',gateway:'Main GH',channel:'soil_moisture_ec_ch1',kind:'ec',value:2.3,unit:'mS/cm',at:'2027-07-10T10:00:00Z'},
+    },
+    probePlacements:{
+      pMac:{id:'pl-mac',gateway:'Main GH',gatewayId:'mac-main-gh',channel:'soil_moisture_ec_ch1',gardenId:'g1',bedId:'bed-mac',startAt:'2027-07-01T00:00:00Z',endAt:null},
+    },
+  };
+  const pairMac=E.pairLabWithProbe(macBook,{id:'lab-mac',gardenId:'g1',bedIds:['bed-mac'],date:'2027-07-10'});
+  assert.equal(pairMac.readingId,'r-mac');
+  assert.equal(pairMac.bedId,'bed-mac');
+  // Unreadable calendar date (Feb 30) must never roll into March and match a probe reading
+  assert.equal(E.pairLabWithProbe(book,{id:'lab-bad-date',gardenId:'g1',bedIds:[],date:'2027-02-30'}),null);
+});

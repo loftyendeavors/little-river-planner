@@ -72,6 +72,14 @@
     ['lrfNext.waterFeed.feedInjectors', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.feedInjectors : undefined)],
     ['lrfNextKeep.keep.waterFeed.feedInjectors', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.feedInjectors : undefined)],
   ];
+  const LAB_REPORTS = [
+    ['lrfNext.waterFeed.labReports', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.labReports : undefined)],
+    ['lrfNextKeep.keep.waterFeed.labReports', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.labReports : undefined)],
+  ];
+  const LAB_SAMPLES = [
+    ['lrfNext.waterFeed.labSamples', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.labSamples : undefined)],
+    ['lrfNextKeep.keep.waterFeed.labSamples', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.labSamples : undefined)],
+  ];
 
   /**
    * The hold rules: the plan's three lists, then its lists of records, in the order js/merge.js has always tested them. The
@@ -106,6 +114,37 @@
       const badInj = list.find(x => isObj(x) && x.name !== null && typeof x.name === 'object');
       if (badInj) {
         out.push({ level: 'hold', where: `${where}.${usable(badInj.id) ? badInj.id : list.indexOf(badInj)}.name`, what: 'has feed injectors with a name or a note that is not text' });
+      }
+    }
+    for (const [where, of] of LAB_REPORTS) {
+      const list = of(plan);
+      if (list == null) {
+        continue;
+      }
+      if (!idsOf(list)) {
+        out.push({ level: 'hold', where, what: 'has lab reports that are not records with ids, each id once' });
+        continue;
+      }
+      const badLabKey = r => ['sampleName', 'labNumber', 'date'].find(k => r[k] !== null && typeof r[k] === 'object');
+      const badLab = list.find(x => isObj(x) && badLabKey(x));
+      if (badLab) {
+        out.push({ level: 'hold', where: `${where}.${usable(badLab.id) ? badLab.id : list.indexOf(badLab)}.${badLabKey(badLab)}`, what: 'has lab reports with a name or a note that is not text' });
+      }
+    }
+    for (const [where, of] of LAB_SAMPLES) {
+      const map = of(plan);
+      if (map == null) {
+        continue;
+      }
+      if (!isObj(map)) {
+        out.push({ level: 'hold', where, what: 'has lab sample links that are not a map' });
+        continue;
+      }
+      for (const [key, entry] of Object.entries(map)) {
+        if (isObj(entry) && entry.sampleName !== null && typeof entry.sampleName === 'object') {
+          out.push({ level: 'hold', where: `${where}.${key}.sampleName`, what: 'has lab sample links with a name that is not text' });
+          break;
+        }
       }
     }
     return out;
@@ -213,6 +252,69 @@
               note(at + '.gardenIds', `a garden is on more than one injector (${gid})`);
             } else if (given(gid)) {
               seenGardens.add(gid);
+            }
+          }
+        }
+      }
+    }
+    const labLimits = [
+      ['solubleSalts', 0, 20, 'soluble salts reading outside 0 to 20 mmhos/cm'],
+      ['nitrate', 0, 5000, 'nitrate reading outside 0 to 5000 ppm'],
+      ['ammonium', 0, 5000, 'ammonium reading outside 0 to 5000 ppm'],
+      ['ph', 0, 14, 'pH outside 0 to 14'],
+      ['organicMatter', 0, 100, 'organic matter outside 0 to 100%'],
+    ];
+    for (const [where, of] of LAB_REPORTS) {
+      const list = of(plan);
+      if (!Array.isArray(list)) {
+        continue;
+      }
+      for (const r of list) {
+        if (!isObj(r)) {
+          continue;
+        }
+        const at = `${where}.${r.id}`;
+        if (given(r.date) && !(typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && isDay(r.date))) {
+          note(`${at}.date`, `a day that does not read as one (${r.date})`);
+        }
+        if (given(r.gardenId) && !gardens.has(r.gardenId)) {
+          note(`${at}.gardenId`, `a lab report names a garden that is not there (${r.gardenId})`);
+        }
+        if (Array.isArray(r.bedIds)) {
+          for (const bid of r.bedIds) {
+            if (given(bid) && !beds.has(bid)) {
+              note(`${at}.bedIds`, `a lab report names a bed that is not there (${bid})`);
+            }
+          }
+        }
+        for (const [key, min, max, label] of labLimits) {
+          const val = r[key];
+          if (val === undefined || val === null) {
+            continue;
+          }
+          if (typeof val !== 'number' || (Number.isFinite(val) && (val < min || val > max))) {
+            note(`${at}.${key}`, `a lab ${label} (${val})`);
+          }
+        }
+      }
+    }
+    for (const [where, of] of LAB_SAMPLES) {
+      const map = of(plan);
+      if (!isObj(map)) {
+        continue;
+      }
+      for (const [key, entry] of Object.entries(map)) {
+        if (!isObj(entry)) {
+          continue;
+        }
+        const at = `${where}.${key}`;
+        if (given(entry.gardenId) && !gardens.has(entry.gardenId)) {
+          note(`${at}.gardenId`, `a lab sample link names a garden that is not there (${entry.gardenId})`);
+        }
+        if (Array.isArray(entry.bedIds)) {
+          for (const bid of entry.bedIds) {
+            if (given(bid) && !beds.has(bid)) {
+              note(`${at}.bedIds`, `a lab sample link names a bed that is not there (${bid})`);
             }
           }
         }
