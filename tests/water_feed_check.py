@@ -672,6 +672,22 @@ try:
         check('Editing a bed-scoped lab report preserves untouched inactive beds instead of dropping them or turning into whole house',
               after_one_inactive == beds_a and after_all_inactive == beds_a and not errors,
               {'expected': beds_a, 'oneInactive': after_one_inactive, 'allInactive': after_all_inactive, 'errors': errors})
+        # Clearing House or area on a remembered/edited sample refuses to save instead of resetting bedIds to Whole house
+        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).click()
+        page.locator('[data-hook=wf-lab-garden]').select_option('')
+        press('Save lab report')
+        area_err = page.get_by_role('dialog').get_by_role('alert').inner_text()
+        after_clear = page.evaluate("""() => {
+            const wf = LRFApp.state.plan.lrfNext.waterFeed;
+            return {
+                reportBeds: (wf.labReports || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || [],
+                sampleBeds: wf.labSamples?.['tunnel a two-bed']?.bedIds || [],
+            };
+        }""")
+        press('Cancel')
+        check('Clearing House or area refuses to save and keeps sampled beds and remembered area intact',
+              'house or growing area' in area_err.lower() and after_clear['reportBeds'] == beds_a and after_clear['sampleBeds'] == beds_a and not errors,
+              {'err': area_err, 'after': after_clear, 'expected': beds_a, 'errors': errors})
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

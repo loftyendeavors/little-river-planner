@@ -1987,11 +1987,13 @@
     if (!summary.reports.length) {
       return null;
     }
+    const latestDate = typeof summary.latest.date === 'string' && summary.latest.date ? summary.latest.date : 'No date';
+    const baseDate = summary.baseline && typeof summary.baseline.date === 'string' && summary.baseline.date ? summary.baseline.date : 'No date';
     const baseText = summary.baseline && summary.latest && summary.latest.id !== summary.baseline.id
-      ? 'Latest (' + (summary.latest.date || 'No date') + '): ' + formatLabFigures(summary.latest) + ' · Baseline (' + summary.baseline.date + '): ' + formatLabFigures(summary.baseline)
+      ? 'Latest (' + latestDate + '): ' + formatLabFigures(summary.latest) + ' · Baseline (' + baseDate + '): ' + formatLabFigures(summary.baseline)
       : summary.baseline
-        ? 'Baseline (' + summary.baseline.date + '): ' + formatLabFigures(summary.baseline)
-        : 'Latest (' + (summary.latest.date || 'No date') + '): ' + formatLabFigures(summary.latest);
+        ? 'Baseline (' + baseDate + '): ' + formatLabFigures(summary.baseline)
+        : 'Latest (' + latestDate + '): ' + formatLabFigures(summary.latest);
     const statusText = summary.checkDue ? 'Check due' : (summary.status || 'Recorded');
     return h('div.wf-line', { dataset: { hook: 'wf-house-baseline', gardenId: g.id } },
       h('strong', statusText),
@@ -2009,10 +2011,10 @@
     const b = book();
     const plan = App.state.plan;
     const today = local().slice(0, 10);
-    const initialGarden = old ? old.gardenId : defaultGardenId || '';
-    const sampleInput = h('input.field', { type: 'text', value: old ? old.sampleName : '', 'aria-required': 'true', dataset: { hook: 'wf-lab-sample-name' } });
-    const labNumInput = h('input.field', { type: 'text', value: old ? old.labNumber : '', dataset: { hook: 'wf-lab-number' } });
-    const dateInput = h('input.field', { type: 'date', value: old ? old.date : today, 'aria-required': 'true', dataset: { hook: 'wf-lab-date' } });
+    const initialGarden = old && typeof old.gardenId === 'string' ? old.gardenId : defaultGardenId || '';
+    const sampleInput = h('input.field', { type: 'text', value: old && typeof old.sampleName === 'string' ? old.sampleName : '', 'aria-required': 'true', dataset: { hook: 'wf-lab-sample-name' } });
+    const labNumInput = h('input.field', { type: 'text', value: old && typeof old.labNumber === 'string' ? old.labNumber : '', dataset: { hook: 'wf-lab-number' } });
+    const dateInput = h('input.field', { type: 'date', value: old && typeof old.date === 'string' ? old.date : today, 'aria-required': 'true', dataset: { hook: 'wf-lab-date' } });
     const gardenSelect = h('select.field', { 'aria-required': 'true', dataset: { hook: 'wf-lab-garden' } },
       h('option', { value: '' }, 'Choose a house or area'),
       opts(gardens()).map(([gid, gname]) => h('option', { value: gid, selected: gid === initialGarden }, gname)));
@@ -2122,6 +2124,9 @@
       }
       const bedIds = bedBoxes.filter(item => item.box.checked).map(item => item.bed.id);
       try {
+        if (!gardenSelect.value) {
+          throw Error('Choose the house or growing area for this sample.');
+        }
         const next = W.saveLabReport(book(), {
           id: old ? old.id : App.uid(),
           sampleName: sampleInput.value,
@@ -2189,17 +2194,20 @@
         h('tbody', summary.reports.map(r => {
           const pair = E.pairLabWithProbe(b, r);
           const scopeLabel = r.bedIds?.length ? 'Beds ' + bedNames(r.bedIds) : 'Whole house';
-          const metaText = [r.labNumber ? '#' + r.labNumber : '', scopeLabel].filter(Boolean).join(' · ');
+          const labNumText = typeof r.labNumber === 'string' && r.labNumber ? '#' + r.labNumber : '';
+          const sampleText = typeof r.sampleName === 'string' && r.sampleName ? r.sampleName : 'Untitled sample';
+          const dateText = typeof r.date === 'string' && r.date ? r.date : 'No date';
+          const metaText = [labNumText, scopeLabel].filter(Boolean).join(' · ');
           const pairText = pair ? num(pair.ec, 2) + ' mS/cm · ' + when(pair.at) : 'No paired probe reading';
           return h('tr', { dataset: { hook: 'wf-lab-report-row', reportId: r.id } },
-            h('th', { scope: 'row' }, r.sampleName || 'Untitled sample', metaText ? note(metaText) : null),
-            h('td', r.date || 'No date'),
+            h('th', { scope: 'row' }, sampleText, metaText ? note(metaText) : null),
+            h('td', dateText),
             h('td', formatLabFigures(r)),
             h('td', { dataset: { hook: 'wf-lab-probe-pair', reportId: r.id } }, pairText),
             h('td', { dataset: { hook: 'wf-lab-report-status', reportId: r.id } }, r.status),
             h('td', h('button.btn.small', {
               type: 'button',
-              'aria-label': 'Edit ' + (r.sampleName || 'lab report'),
+              'aria-label': 'Edit ' + sampleText,
               dataset: { hook: 'wf-lab-report-edit', reportId: r.id },
               onclick: () => labReportSheet(r),
             }, 'Edit')));
@@ -2214,10 +2222,12 @@
     const allReports = W.labReports(b);
     const byGarden = gardens().map(g => ({ g, summary: W.houseLabSummary(b, g.id, plan, { asOf }) })).filter(item => item.summary.reports.length > 0);
     const houseRows = byGarden.map(({ g, summary }) => {
+      const latestDate = typeof summary.latest.date === 'string' && summary.latest.date ? summary.latest.date : 'No date';
+      const baseDate = summary.baseline && typeof summary.baseline.date === 'string' && summary.baseline.date ? summary.baseline.date : 'No date';
       const lead = summary.baseline && summary.latest && summary.latest.id !== summary.baseline.id
-        ? 'Latest ' + (summary.latest.date || 'No date') + ': ' + formatLabFigures(summary.latest) + ' · Baseline ' + summary.baseline.date + ': ' + formatLabFigures(summary.baseline)
+        ? 'Latest ' + latestDate + ': ' + formatLabFigures(summary.latest) + ' · Baseline ' + baseDate + ': ' + formatLabFigures(summary.baseline)
         : summary.baseline
-          ? 'Baseline ' + summary.baseline.date + ': ' + formatLabFigures(summary.baseline)
+          ? 'Baseline ' + baseDate + ': ' + formatLabFigures(summary.baseline)
           : formatLabFigures(summary.latest);
       return h('div.wf-line', { dataset: { hook: 'wf-lab-house-row', gardenId: g.id } },
         h('strong', g.name),

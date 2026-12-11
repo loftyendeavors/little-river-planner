@@ -275,12 +275,15 @@ tryCase('labReports with duplicate or missing ids or non-text sampleName are hel
   const dup = edited(FARM, q => { q.lrfNext = { waterFeed: { labReports: [{ id: 'l1', sampleName: 'A', date: '2027-03-10' }, { id: 'l1', sampleName: 'B', date: '2027-03-11' }] } }; });
   const noId = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { waterFeed: { labReports: [{ sampleName: 'A', date: '2027-03-10' }] } } }; });
   const objSample = edited(FARM, q => { q.lrfNext = { waterFeed: { labReports: [{ id: 'l1', sampleName: { x: 1 }, date: '2027-03-10' }] } }; });
+  const objDate = edited(FARM, q => { q.lrfNext = { waterFeed: { labReports: [{ id: 'l1', sampleName: 'Tunnel A', date: { innerHTML: '<b>x</b>' } }] } }; });
   const j1 = M.joinTexts(text(FARM), text(mine), text(dup));
   const j2 = M.joinTexts(text(FARM), text(mine), text(objSample));
+  const j3 = M.joinTexts(text(FARM), text(mine), text(objDate));
   return [holdsOf(dup).length === 1 && holdsOf(dup)[0].where === 'lrfNext.waterFeed.labReports'
     && holdsOf(noId).length === 1 && holdsOf(noId)[0].where === 'lrfNextKeep.keep.waterFeed.labReports'
     && holdsOf(objSample).length === 1 && holdsOf(objSample)[0].where === 'lrfNext.waterFeed.labReports.l1.sampleName'
-    && !j1.ok && !j2.ok, [holdsOf(dup), holdsOf(noId), holdsOf(objSample), j1.why, j2.why]];
+    && holdsOf(objDate).length === 1 && holdsOf(objDate)[0].where === 'lrfNext.waterFeed.labReports.l1.date'
+    && !j1.ok && !j2.ok && !j3.ok, [holdsOf(dup), holdsOf(noId), holdsOf(objSample), holdsOf(objDate), j1.why, j2.why, j3.why]];
 });
 tryCase('labReports out-of-range figures, bad date, or dangling area are noted and not held', () => {
   const bad = edited(FARM, q => {

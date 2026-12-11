@@ -121,7 +121,7 @@
         out.push({ level: 'hold', where, what: 'has lab reports that are not records with ids, each id once' });
         continue;
       }
-      const badLabKey = r => ['sampleName', 'labNumber'].find(k => r[k] !== null && typeof r[k] === 'object');
+      const badLabKey = r => ['sampleName', 'labNumber', 'date'].find(k => r[k] !== null && typeof r[k] === 'object');
       const badLab = list.find(x => isObj(x) && badLabKey(x));
       if (badLab) {
         out.push({ level: 'hold', where: `${where}.${usable(badLab.id) ? badLab.id : list.indexOf(badLab)}.${badLabKey(badLab)}`, what: 'has lab reports with a name or a note that is not text' });
