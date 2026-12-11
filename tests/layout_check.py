@@ -60,7 +60,6 @@ with sync_playwright() as pw:
         page = ctx.new_page()
         own_faces(page)
         page.add_init_script(fake(2027, 5, 9))
-        page.add_init_script("try { localStorage.setItem('lrf.water', '1'); } catch (_) {}")
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
         page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000); page.wait_for_timeout(500)

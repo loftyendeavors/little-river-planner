@@ -5,30 +5,14 @@
   const { h, num } = UI;
   let lastWateredGarden='', lens = 'Fertility', period = 'Today', fertilityView = 'Now', gardenId = '', activeDialog, refreshSheet;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
-  // Water and feed is shown where it is in use. A browser that has said neither way shows it once the plan holds a record of
-  // it, so a device that takes such a plan in has the page without being told; the tick under the Map's "?" says otherwise,
-  // either way, for this browser only. Off, nothing recorded is touched: the records stay in the plan and its backups.
-  const KEY = 'lrf.water';
-  function on() {
-    let said = null;
-    try { said = root.localStorage.getItem(KEY); } catch (_) { /* a browser that keeps nothing: on by default */ }
-    return said !== '0';
-  }
-  function turn(yes) {
-    try { root.localStorage.setItem(KEY, yes ? '1' : '0'); } catch (_) { /* kept nowhere: the plan decides again at the next load */ }
-    show();
-    root.LRFPanels.redraw();   // a bed's panel carries a way into its garden's records
-  }
+  // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
+  // drawn, and nothing recorded is touched: the records stay in the plan and its backups, and come back when it is on again.
+  const on = () => App.feature('water');
   /** Put the page's ways in (its tab, Assumptions' button) where the switch stands, and leave the page when it goes off. */
   function show() {
     const yes = on();
     for (const el of [document.querySelector('[data-view-btn="water"]'), document.getElementById('wfAssumptions')]) if (el) el.hidden = !yes;
-    document.body.classList.toggle('water-on', yes);
     if (!yes && App.state.view === 'water') { close(); App.setView(document.body.classList.contains('phone') ? 'sow' : 'map'); }
-  }
-  function tick() {
-    const box = h('input', { type: 'checkbox', checked: on(), dataset: { hook: 'water-on' }, onchange: e => turn(e.target.checked) });
-    return h('label.card-try', box, h('span', 'Fertilizer and irrigation records by garden: a Water page, refills on Tasks, fertilizer on Supplies. Kept in this browser only. Off, what was recorded stays in the plan.'));
   }
   const gardens = () => App.state.plan.gardens || [];
   const rows = (table, id) => W.values(book()[table]).filter(r => !id || r.gardenId === id);
@@ -1840,6 +1824,6 @@
     host.replaceChildren(...content.filter(Boolean));
     if(isWater && !hw.timer && !hw.busy) hwLoad();
   }
-  function init() { App.on('view',()=>{close();if(!hwShown()){clearTimeout(hw.timer);hw.timer=null;}render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); }
-  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,on,tick};
+  function init() { App.on('view',()=>{close();if(!hwShown()){clearTimeout(hw.timer);hw.timer=null;}render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); App.on('sync',show); }
+  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,on};
 })(window);

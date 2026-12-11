@@ -122,7 +122,7 @@ try:
         js('LRFApp.undo()')
 
         # ── the card, ticked on, at a desk's width and a phone's ──
-        js("localStorage.setItem('lrf.tryCard', '1'); localStorage.setItem('lrf.water', '1')")
+        js("localStorage.setItem('lrf.tryCard', '1')")
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-07-15T14:00:00Z')

@@ -2103,8 +2103,7 @@
       ['Colours', 'Pale: growing · Full: being picked · Hatched: turnover. Click a group in the bar under the map to show only that group.'],
       ['Labels ▾', 'Off, Names, or Names and call-outs. Call-outs naming crop and variety appear once you zoom in to work on a few beds. Kept in this browser.'],
       ['In the ground ▾', 'Chooses what the colours show: In the ground on the map’s date, Through the season, Projected revenue or In use. Kept in this browser; the key’s heading names it.'],
-      ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : []),
-      ...(root.LRFWaterView ? [['Water and feed', root.LRFWaterView.tick()]] : [])
+      ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : [])
     ], { id: 'mapHelp', label: 'What can be done on the map', cols: true }));
     // A window that changes size (dragged to the other monitor, made full screen) is fitted again, unless the grower has moved the view since.
     // Untouched by hand, the map frames the farm again when its size changes. A card open on the map is work in hand: while it stands
