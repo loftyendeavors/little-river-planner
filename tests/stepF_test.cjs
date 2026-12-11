@@ -53,6 +53,21 @@ if (oldDir) {
   const benchOff = [];
   for (let d = new Date(year, 0, 1); d.getFullYear() === year; d = E.addDays(d, 1)) { const a = now.benchDay(d), b = eng0.benchDay(d); if (!near(a.total, b.total, 1e-9)) benchOff.push(iso(d)); }
   check('the bench room is the build before’s, day by day', !benchOff.length, benchOff.slice(0, 5));
+  // every amount the Forecast writes, string for string (#256: one formatter kept for each form, not one made at each call):
+  // each crop's season, its days, and every tenth up to two thousand, in each crop's own unit
+  const steps = Array.from({ length: 20001 }, (_, i) => i / 10).concat([0.05, 9.95, 9.99, 10 - 1e-7, 1e6 + 0.5, -1, NaN]);
+  const amountOff = [];
+  let amounts = 0;
+  for (const [i, r] of m1.rows.entries()) {
+    const values = [r.total, ...r.days.filter(v => v > 0), ...(i < 12 ? steps : [])];
+    for (const v of values) {
+      amounts += 2;
+      if (F.amount(v, r.unit, r.group) !== F0.amount(v, r.unit, r.group)) amountOff.push([r.key, v, F.amount(v, r.unit, r.group), F0.amount(v, r.unit, r.group)]);
+      if (F.sendAmount(v, r.unit, r.group) !== F0.sendAmount(v, r.unit, r.group)) amountOff.push([r.key, v, F.sendAmount(v, r.unit, r.group), F0.sendAmount(v, r.unit, r.group)]);
+    }
+  }
+  check('every amount the Forecast writes is the build before’s, string for string', amounts > 0 && !amountOff.length, amountOff.slice(0, 5));
+  figures.amounts = amounts;
   figures.unchanged = { plantings: base.plantings.length, rows: m1.rows.length, days: m1.rows.reduce((n, r) => n + r.days.length, 0) };
 } else check('the build before was given, to prove nothing moves by itself', false, 'give the folder of the previous js as the third argument');
 
