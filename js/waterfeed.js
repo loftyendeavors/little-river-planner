@@ -702,8 +702,117 @@
     const nearest=Math.round(packs);
     return {gross,short,bags:nearest>0 && Math.abs(packs-nearest)<=Number.EPSILON*packs*4 ? nearest : Math.ceil(packs)};
   }
+  const MAX_FEED_INJECTORS = 3;
+  const feedInjectors = book => (Array.isArray(book?.feedInjectors) ? book.feedInjectors : []);
+  function feedStrength(raw) {
+    if (raw == null || String(raw).trim() === '') {
+      throw Error('Enter a feed strength from 0 to 10 mS/cm.');
+    }
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 10) throw Error('Enter a feed strength from 0 to 10 mS/cm.');
+    return value;
+  }
+  const cleanIds = list => [...new Set((Array.isArray(list) ? list : []).map(x => String(x || '').trim()).filter(Boolean))].sort();
+  function feedInjector(id, fields) {
+    const rowId = String(id || '').trim();
+    if (!rowId) {
+      throw Error('Each injector needs an identity.');
+    }
+    return {
+      id: rowId,
+      name: name(fields?.name, 'an injector name'),
+      strength: feedStrength(fields?.strength),
+      plantingIds: cleanIds(fields?.plantingIds),
+      gardenIds: cleanIds(fields?.gardenIds),
+    };
+  }
+  function saveFeedInjector(book, fields, plan) {
+    const row = feedInjector(fields?.id, fields);
+    const list = feedInjectors(book);
+    const exists = list.some(x => x.id === row.id);
+    if (!exists && list.length >= MAX_FEED_INJECTORS) {
+      throw Error('Up to three fertilizer injectors can be set up.');
+    }
+    if (list.some(x => x.id !== row.id && String(x.name || '').trim().toLowerCase() === row.name.toLowerCase())) {
+      throw Error('Another injector already has that name.');
+    }
+    const bedGarden = new Map((plan?.beds || []).map(b => [b.id, b.gardenId]));
+    const plantingGarden = new Map((plan?.plantings || []).map(p => [p.id, bedGarden.get(p.bedId) || '']));
+    const gardenPlantings = new Map();
+    for (const p of plan?.plantings || []) {
+      const gid = plantingGarden.get(p.id);
+      if (!gid) {
+        continue;
+      }
+      if (!gardenPlantings.has(gid)) {
+        gardenPlantings.set(gid, []);
+      }
+      gardenPlantings.get(gid).push(p.id);
+    }
+    for (const ids of gardenPlantings.values()) {
+      ids.sort();
+    }
+    const newGardens = new Set(row.gardenIds);
+    const newPlantings = new Set(row.plantingIds.filter(pid => !newGardens.has(plantingGarden.get(pid))));
+    const cleanedRow = { ...row, plantingIds: [...newPlantings].sort(), gardenIds: [...newGardens].sort() };
+    const nextList = list.map(x => {
+      if (x.id === cleanedRow.id) {
+        return cleanedRow;
+      }
+      let gids = (x.gardenIds || []).filter(g => !newGardens.has(g));
+      const pids = new Set((x.plantingIds || []).filter(pid => !newPlantings.has(pid) && !newGardens.has(plantingGarden.get(pid))));
+      for (const gid of gids.slice()) {
+        if ([...newPlantings].some(pid => plantingGarden.get(pid) === gid)) {
+          gids = gids.filter(g => g !== gid);
+          for (const pid of gardenPlantings.get(gid) || []) {
+            if (!newPlantings.has(pid)) {
+              pids.add(pid);
+            }
+          }
+        }
+      }
+      return { ...x, plantingIds: [...pids].sort(), gardenIds: gids.sort() };
+    });
+    if (!exists) {
+      nextList.push(cleanedRow);
+    }
+    return { ...(book || {}), feedInjectors: nextList };
+  }
+  function removeFeedInjector(book, id) {
+    return { ...(book || {}), feedInjectors: feedInjectors(book).filter(x => x.id !== id) };
+  }
+  function feedSourceOf(book, planting, plan) {
+    if (!planting) {
+      return null;
+    }
+    const pid = planting.id;
+    const list = feedInjectors(book);
+    for (const inj of list) {
+      if (Array.isArray(inj.plantingIds) && inj.plantingIds.includes(pid)) {
+        return inj;
+      }
+    }
+    let gid = '';
+    if (typeof plan === 'string') {
+      gid = plan;
+    } else if (planting.bedId && Array.isArray(plan?.beds)) {
+      gid = plan.beds.find(b => b.id === planting.bedId)?.gardenId || '';
+    }
+    if (gid) {
+      for (const inj of list) {
+        if (Array.isArray(inj.gardenIds) && inj.gardenIds.includes(gid)) {
+          return inj;
+        }
+      }
+    }
+    return null;
+  }
+  const feedLabel = injector => (injector ? `${injector.name} · ${injector.strength} mS/cm` : 'Plain water');
+  const injectorPlantings = (book, injector, plan) => (!injector ? [] : (plan?.plantings || []).filter(p => feedSourceOf(book, p, plan)?.id === injector.id));
+
   const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
-    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING };
+    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING,
+    MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;
 })(typeof self !== 'undefined' ? self : this);

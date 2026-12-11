@@ -640,6 +640,192 @@
   }
 
   /**
+   * Each planting sits on at most one fertilizer injector at a time. When two devices concurrently assign the same garden or
+   * planting to different injectors, or assign a garden on one side and a planting in that garden on the other, settleInjectors
+   * keeps the cloud's assignment (or expands a garden-wide assignment into individual plantings when the cloud assigned a
+   * single planting in that garden elsewhere) and reports the dropped assignment.
+   */
+  function settleInjectors(ctx, start, mine, theirs, plan) {
+    const wfOf = p => (isObj(p) && isObj(p.lrfNext) && isObj(p.lrfNext.waterFeed) ? p.lrfNext.waterFeed : null);
+    const keepWfOf = p => (isObj(p) && isObj(p.lrfNextKeep) && isObj(p.lrfNextKeep.keep) && isObj(p.lrfNextKeep.keep.waterFeed) ? p.lrfNextKeep.keep.waterFeed : null);
+    const hasOverlapRisk = r => isObj(r) && Array.isArray(r.gardenIds) && r.gardenIds.length > 0 && Array.isArray(r.plantingIds) && r.plantingIds.length > 0;
+    const needsSettle = wf => isObj(wf) && Array.isArray(wf.feedInjectors) && (wf.feedInjectors.length >= 2 || wf.feedInjectors.some(hasOverlapRisk));
+    if (!needsSettle(wfOf(plan)) && !needsSettle(keepWfOf(plan))) {
+      return plan;
+    }
+    const bedGarden = new Map(listOf(plan, 'beds').map(b => [b.id, b.gardenId]));
+    const plantingGarden = new Map(listOf(plan, 'plantings').map(p => [p.id, bedGarden.get(p.bedId) || '']));
+    const gardenPlantings = new Map();
+    for (const p of listOf(plan, 'plantings')) {
+      const gid = plantingGarden.get(p.id);
+      if (!gid) {
+        continue;
+      }
+      if (!gardenPlantings.has(gid)) {
+        gardenPlantings.set(gid, []);
+      }
+      gardenPlantings.get(gid).push(p.id);
+    }
+    for (const ids of gardenPlantings.values()) {
+      ids.sort();
+    }
+    const clean = (wf, sWf, mWf, tWf, path) => {
+      if (!isObj(wf) || !Array.isArray(wf.feedInjectors)) {
+        return wf;
+      }
+      if (!recordLists(sWf?.feedInjectors, mWf?.feedInjectors, tWf?.feedInjectors, wf.feedInjectors)) {
+        return wf;
+      }
+      const rows = wf.feedInjectors.map(x => ({
+        ...x,
+        plantingIds: Array.isArray(x.plantingIds) ? x.plantingIds.slice() : [],
+        gardenIds: Array.isArray(x.gardenIds) ? x.gardenIds.slice() : [],
+      }));
+      const theirsList = Array.isArray(tWf?.feedInjectors) ? tWf.feedInjectors.filter(isObj) : [];
+      const rowInTheirs = id => theirsList.find(r => r.id === id);
+      const hasInTheirs = (id, key, val) => {
+        const tr = rowInTheirs(id);
+        return Boolean(tr && Array.isArray(tr[key]) && tr[key].includes(val));
+      };
+      let changed = false;
+
+      if (rows.length >= 2) {
+        // Pass 1: duplicate gardenIds across injectors
+        const byGarden = new Map();
+        for (const row of rows) {
+          for (const gid of row.gardenIds) {
+            if (!byGarden.has(gid)) {
+              byGarden.set(gid, []);
+            }
+            byGarden.get(gid).push(row);
+          }
+        }
+        for (const [gid, holders] of byGarden) {
+          if (holders.length < 2) {
+            continue;
+          }
+          const winner = holders.find(r => hasInTheirs(r.id, 'gardenIds', gid)) || holders[0];
+          const losers = holders.filter(r => r.id !== winner.id);
+          for (const r of losers) {
+            r.gardenIds = r.gardenIds.filter(x => x !== gid);
+          }
+          changed = true;
+          said(ctx, { kind: 'same-box', path: path.concat('garden', gid), mine: losers.map(r => r.id), theirs: winner.id });
+        }
+
+        // Pass 2: cross-conflict (gardenIds on Row A vs plantingIds in that garden on Row B)
+        for (const rowA of rows) {
+          const expand = [];
+          for (const gid of rowA.gardenIds) {
+            const claims = [];
+            for (const rowB of rows) {
+              if (rowB.id === rowA.id) {
+                continue;
+              }
+              for (const pid of rowB.plantingIds) {
+                if (plantingGarden.get(pid) === gid) {
+                  claims.push({ pid, rowB });
+                }
+              }
+            }
+            if (!claims.length) {
+              continue;
+            }
+            const cloudAssignedGarden = hasInTheirs(rowA.id, 'gardenIds', gid);
+            const claimingRows = new Set();
+            for (const { pid, rowB } of claims) {
+              const cloudPutPlanting = hasInTheirs(rowB.id, 'plantingIds', pid);
+              if (cloudPutPlanting || !cloudAssignedGarden) {
+                claimingRows.add(rowB.id);
+              } else {
+                rowB.plantingIds = rowB.plantingIds.filter(x => x !== pid);
+                changed = true;
+                said(ctx, { kind: 'same-box', path: path.concat('planting', pid), mine: rowB.id, theirs: rowA.id });
+              }
+            }
+            if (claimingRows.size) expand.push({ gid, claimingIds: [...claimingRows] });
+          }
+          if (expand.length) {
+            const claimedByOthers = new Set();
+            for (const other of rows) {
+              if (other.id === rowA.id) {
+                continue;
+              }
+              for (const pid of other.plantingIds) {
+                claimedByOthers.add(pid);
+              }
+            }
+            for (const { gid, claimingIds } of expand) {
+              rowA.gardenIds = rowA.gardenIds.filter(x => x !== gid);
+              const nextPids = new Set(rowA.plantingIds);
+              for (const pid of gardenPlantings.get(gid) || []) {
+                if (!claimedByOthers.has(pid)) {
+                  nextPids.add(pid);
+                }
+              }
+              rowA.plantingIds = [...nextPids].sort();
+              changed = true;
+              said(ctx, { kind: 'same-box', path: path.concat('garden', gid), mine: rowA.id, theirs: claimingIds });
+            }
+          }
+        }
+
+        // Pass 3: duplicate plantingIds across injectors
+        const byPlanting = new Map();
+        for (const row of rows) {
+          for (const pid of row.plantingIds) {
+            if (!byPlanting.has(pid)) {
+              byPlanting.set(pid, []);
+            }
+            byPlanting.get(pid).push(row);
+          }
+        }
+        for (const [pid, holders] of byPlanting) {
+          if (holders.length < 2) {
+            continue;
+          }
+          const winner = holders.find(r => hasInTheirs(r.id, 'plantingIds', pid)) || holders[0];
+          const losers = holders.filter(r => r.id !== winner.id);
+          for (const r of losers) {
+            r.plantingIds = r.plantingIds.filter(x => x !== pid);
+          }
+          changed = true;
+          said(ctx, { kind: 'same-box', path: path.concat('planting', pid), mine: losers.map(r => r.id), theirs: winner.id });
+        }
+      }
+
+      // Normalize redundant self-overlap on any injector row holding both a garden and a planting in that garden
+      for (const row of rows) {
+        if (!row.gardenIds.length || !row.plantingIds.length) {
+          continue;
+        }
+        const ownedGardens = new Set(row.gardenIds);
+        const filtered = row.plantingIds.filter(pid => !ownedGardens.has(plantingGarden.get(pid)));
+        if (filtered.length !== row.plantingIds.length) {
+          row.plantingIds = filtered;
+          changed = true;
+        }
+      }
+
+      return changed ? { ...wf, feedInjectors: rows } : wf;
+    };
+    const out = { ...plan };
+    if (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed)) {
+      const nextWf = clean(wfOf(plan), wfOf(start), wfOf(mine), wfOf(theirs), ['lrfNext', 'waterFeed', 'feedInjectors']);
+      if (nextWf !== wfOf(plan)) {
+        out.lrfNext = { ...plan.lrfNext, waterFeed: nextWf };
+      }
+    }
+    if (isObj(keepWfOf(plan))) {
+      const nextKeepWf = clean(keepWfOf(plan), keepWfOf(start), keepWfOf(mine), keepWfOf(theirs), ['lrfNextKeep', 'keep', 'waterFeed', 'feedInjectors']);
+      if (nextKeepWf !== keepWfOf(plan)) {
+        out.lrfNextKeep = { ...plan.lrfNextKeep, keep: { ...plan.lrfNextKeep.keep, waterFeed: nextKeepWf } };
+      }
+    }
+    return out.lrfNext === plan.lrfNext && (!isObj(plan.lrfNextKeep) || out.lrfNextKeep === plan.lrfNextKeep) ? plan : out;
+  }
+
+  /**
    * The weekly batches of a live-tray demand plan follow the demand plan that stands. A demand plan is taken whole (WHOLE):
    * where both devices changed one, the cloud's stands; where one took it out and the other changed it, the changed one stays.
    * Its batches are then that side's, each as that side holds it: one the other side made for its own version goes, one the
@@ -894,6 +1080,7 @@
       if (plan === mine || plan === theirs) return { ok: true, plan, report };   // one side changed nothing: the other's plan, as it is
       plan = settleStock(ctx, start, mine, theirs, settleTwins(ctx, start, mine, theirs, settleTrays(ctx, start, mine, theirs, plan)));
       plan = settleWaiting(ctx, start, mine, theirs, settleHarvests(ctx, start, mine, theirs, settlePickings(ctx, start, mine, theirs, plan)));
+      plan = settleInjectors(ctx, start, mine, theirs, plan);
       const why = verify(start, mine, theirs, plan, report);
       return why ? { ok: false, why, report } : { ok: true, plan, report };
     } catch (error) {

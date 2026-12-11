@@ -654,6 +654,67 @@ tryCase('a planting put on a bed on one side and changed as it waited on the oth
   const a = M.merge(s, placed, edited), b = M.merge(s, edited, placed);
   return [ok(a) && ok(b) && [a, b].every(r => r.plan.plantings.filter(p => p.id === 'waits-1').length === 1 && !r.plan.lrfNext.waiting.length && items(r, 'placed-and-waiting').length === 1), [a.why, b.why, a.report, b.report]];
 });
+// #312: fertilizer injectors
+tryCase('two devices editing different injectors or adding separate injectors keep both', () => {
+  const wf = (plan, list) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), feedInjectors: list } } });
+  const i1 = { id: 'inj-1', name: 'Injector 1', strength: 1.5, plantingIds: [], gardenIds: [] };
+  const i2 = { id: 'inj-2', name: 'Injector 2', strength: 2.7, plantingIds: [], gardenIds: [] };
+  const s = wf(FARM, [i1, i2]);
+  const m = wf(s, [{ ...i1, strength: 2.0 }, i2]);
+  const t = wf(s, [i1, { ...i2, plantingIds: [X1] }]);
+  const r = M.merge(s, m, t);
+  const both = M.merge(FARM, wf(FARM, [i1]), wf(FARM, [i2]));
+  const diffFields = M.merge(s, wf(s, [{ ...i1, name: 'Main' }, i2]), wf(s, [{ ...i1, strength: 3.1 }, i2]));
+  const out = r.ok && r.plan.lrfNext.waterFeed.feedInjectors;
+  const m1 = out && out.find(x => x.id === 'inj-1'), m2 = out && out.find(x => x.id === 'inj-2');
+  const df = diffFields.ok && diffFields.plan.lrfNext.waterFeed.feedInjectors.find(x => x.id === 'inj-1');
+  return [ok(r) && m1.strength === 2.0 && same(m2.plantingIds, [X1]) && !r.report.items.length
+    && ok(both) && both.plan.lrfNext.waterFeed.feedInjectors.length === 2 && !both.report.items.length
+    && ok(diffFields) && df.name === 'Main' && df.strength === 3.1, [r.why, both.why, diffFields.why]];
+});
+tryCase('two devices assigning the same planting to different injectors keep the cloud\'s assignment and strip the other', () => {
+  const wf = (plan, list) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), feedInjectors: list } } });
+  const i1 = { id: 'inj-1', name: 'Injector 1', strength: 2.0, plantingIds: [], gardenIds: [] };
+  const i2 = { id: 'inj-2', name: 'Injector 2', strength: 2.7, plantingIds: [], gardenIds: [] };
+  const s = wf(FARM, [i1, i2]);
+  const r = M.merge(s, wf(s, [{ ...i1, plantingIds: [X1] }, i2]), wf(s, [i1, { ...i2, plantingIds: [X1] }]));
+  const out = r.ok && r.plan.lrfNext.waterFeed.feedInjectors;
+  const j1 = out && out.find(x => x.id === 'inj-1'), j2 = out && out.find(x => x.id === 'inj-2');
+  return [ok(r) && same(j1.plantingIds, []) && same(j2.plantingIds, [X1]) && items(r, 'same-box').length >= 1, [r.why, out, r.report.items]];
+});
+tryCase('a whole garden assigned on one device and a planting in that garden assigned on the cloud keeps both without overlap', () => {
+  const g0 = FARM.gardens.find(g => FARM.beds.some(b => b.gardenId === g.id && FARM.plantings.some(p => p.bedId === b.id)));
+  const gPlantings = FARM.plantings.filter(p => FARM.beds.some(b => b.id === p.bedId && b.gardenId === g0.id));
+  if (!g0 || gPlantings.length < 2) return [false, 'no garden with two plantings'];
+  const pTarget = gPlantings[0].id;
+  const wf = (plan, list) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), feedInjectors: list } } });
+  const i1 = { id: 'inj-1', name: 'Injector 1', strength: 2.0, plantingIds: [], gardenIds: [] };
+  const i2 = { id: 'inj-2', name: 'Injector 2', strength: 2.7, plantingIds: [], gardenIds: [] };
+  const s = wf(FARM, [i1, i2]);
+  const r = M.merge(s, wf(s, [{ ...i1, gardenIds: [g0.id] }, i2]), wf(s, [i1, { ...i2, plantingIds: [pTarget] }]));
+  const out = r.ok && r.plan.lrfNext.waterFeed.feedInjectors;
+  const j1 = out && out.find(x => x.id === 'inj-1'), j2 = out && out.find(x => x.id === 'inj-2');
+  return [ok(r) && same(j1.gardenIds, []) && !j1.plantingIds.includes(pTarget) && j1.plantingIds.length === gPlantings.length - 1
+    && same(j2.plantingIds, [pTarget]), [r.why, j1, j2]];
+});
+tryCase('two devices adding their first injectors from an old plan with the same planting, and lrfNextKeep file joins, strip the overlap cleanly', () => {
+  const i1 = { id: 'inj-1', name: 'Injector 1', strength: 2.0, plantingIds: [X1], gardenIds: [] };
+  const i2 = { id: 'inj-2', name: 'Injector 2', strength: 2.7, plantingIds: [X1], gardenIds: [] };
+  const withWf = (plan, list) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), feedInjectors: list } } });
+  const freshConflict = M.merge(FARM, withWf(FARM, [i1]), withWf(FARM, [i2]));
+  const fcOut = freshConflict.ok && freshConflict.plan.lrfNext.waterFeed.feedInjectors;
+  const fc1 = fcOut && fcOut.find(x => x.id === 'inj-1'), fc2 = fcOut && fcOut.find(x => x.id === 'inj-2');
+  const keepFile = (list, at, dev) => JSON.stringify({ ...FARM, lrfNextKeep: { v: 1, savedAt: at, device: dev, keep: { waterFeed: { feedInjectors: list } } } });
+  const kj = M.joinTexts(
+    keepFile([{ ...i1, plantingIds: [] }, { ...i2, plantingIds: [] }], '2027-03-01T08:00:00.000Z', 'd-start'),
+    keepFile([i1, { ...i2, plantingIds: [] }], '2027-03-02T08:00:00.000Z', 'd-mine'),
+    keepFile([{ ...i1, plantingIds: [] }, i2], '2027-03-03T08:00:00.000Z', 'd-theirs')
+  );
+  const kOut = kj.ok && kj.plan.lrfNextKeep.keep.waterFeed.feedInjectors;
+  const k1 = kOut && kOut.find(x => x.id === 'inj-1'), k2 = kOut && kOut.find(x => x.id === 'inj-2');
+  return [ok(freshConflict) && same(fc1.plantingIds, []) && same(fc2.plantingIds, [X1])
+    && ok(kj) && same(k1.plantingIds, []) && same(k2.plantingIds, [X1]), [freshConflict.why, fcOut, kj.why, kOut]];
+});
 
 // a recording is one unit
 tryCase('what the merge reads in the seed log is what the planner writes there: a sowing\'s draw, and its return', () => {

@@ -242,6 +242,13 @@ tryCase('a run of successions, worked out by the planner\'s own solver and kept 
   const a = fitsPlan(plan), b = fitsFile(plan);
   return [a[0] && b[0] && r.sowings.every(x => x.p.run && x.p.run.id === 'run-shape'), { plan: a[1], file: b[1] }];
 });
+tryCase('a fertilizer injector saved by the planner\'s own function fits, as the planner holds it and as a file holds it', () => {
+  const WF = require(path.join(APP, 'js/waterfeed.js'));
+  const nextBook = WF.saveFeedInjector((FARM.lrfNext || {}).waterFeed, { id: 'inj-shape', name: 'Injector 1', strength: 2.4, plantingIds: [FARM.plantings[0].id], gardenIds: [] }, FARM);
+  const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: nextBook } };
+  const a = fitsPlan(plan), b = fitsFile(plan);
+  return [a[0] && b[0], { plan: a[1], file: b[1] }];
+});
 
 // ── the check itself finds what it is there for ──
 const P0 = FARM.plantings[0];
