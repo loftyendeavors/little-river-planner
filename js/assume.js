@@ -31,7 +31,7 @@
   const LABEL = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers' };
   const START = { transplant: 'Transplanting', seed: 'Seeding in trays', direct: 'Direct Seeding' };
   const FROM = { transplant: 'transplanting', seed: 'seeding in trays', direct: 'direct seeding' };
-  const FIXED = { sown: ['Direct Seeding', 'Seeded in place: its days are counted from the day it is seeded.'], planted: ['planting', 'Planted as a bulb or a bought plant: its days are counted from the day it goes in.'], tray: ['seeding in trays', 'Its days are counted from the day the tray is seeded.'] };
+  const FIXED = { sown: ['Direct Seeding', 'Seeded in place: its days are counted from the day it is seeded.'], planted: ['Planting', 'Planted as a bulb or a bought plant: its days are counted from the day it goes in.'], tray: ['Seeding in trays', 'Its days are counted from the day the tray is seeded.'] };
   const ui = { scope: 'mine', query: '', open: new Set(), dirty: true, frame: 0, mode: 'days', way: 'card' };
   const SHORT = { field: 'Field', tunnel: 'Tunnel', heated: 'Heated', tower: 'Towers' };
   const UNITS = ['each', 'bunch', 'lb', 'pint', 'quart', 'clamshell', 'head', 'stem'];
@@ -410,8 +410,8 @@
   }
   function comesTo(hc, env, unit) {
     const cell = hc.cells[env];
-    if (hc.micro) return h('td.as-seed.ah-comes', 'a tray is a tray');
-    if (!cell || cell.value == null) return h('td.as-seed.ah-comes.bad', { title: 'No yield is set, so nothing is forecast for this crop.' }, 'no yield');
+    if (hc.micro) return h('td.as-seed.ah-comes', 'A tray is a tray');
+    if (!cell || cell.value == null) return h('td.as-seed.ah-comes.bad', { title: 'No yield is set, so nothing is forecast for this crop.' }, 'No yield');
     const u = unit === 'each' ? '' : ' ' + unit, weeks = fig(hc.nominal / 7), per = fromSaid(App.state.engine, hc, cell);
     const tip = `${LABEL[env]}: ${fig(cell.total)}${u} from ${per} over ${hc.nominal} harvest days, which is ${fig(cell.weekly)} a week. ${hc.house.sold}% of it is counted as sold.`;
     const from = hc.basis === 'ft' ? (cell.rows ? `a bed-ft of ${cell.rows} rows` : 'a bed-ft') : 'a plant';
@@ -450,7 +450,7 @@
         : h('td.as-start', h('select.as-from.ah-sel' + (hc.unit.mine ? '.mine' : ''), { 'aria-label': `${c.name}: sold by`, dataset: { hk: `unit|${c.id}` }, title: hc.unit.mine ? `Your choice. The crop’s record says ${hc.unit.fallback}.` : 'From the crop’s record. Choose another to change it.',
           onchange: async e => { const value = e.target.value, to = value === '(default)' ? hc.unit.fallback : value; root.LRFYieldCard.unitChanged(c.id, unit); if (!await App.setSell(c.id, { unit: value === '(default)' || value === hc.unit.fallback ? null : value }, `${c.name}: ${soldBy(to)}`)) schedule(); } },
           unitOptions(unit, hc.unit.fallback).map(x => h('option', { value: x, selected: x === unit }, x)), hc.unit.mine ? h('option', { value: '(default)' }, `Back to ${hc.unit.fallback}`) : null));
-      const pickCell = hc.micro ? h('td.as-start', h('span.as-fixed', { title: 'A live tray is counted whole on the Monday it is due.' }, 'when due'))
+      const pickCell = hc.micro ? h('td.as-start', h('span.as-fixed', { title: 'A live tray is counted whole on the Monday it is due.' }, 'When due'))
         : h('td.as-start', h('select.as-from.ah-sel' + (hc.pattern.mine ? '.mine' : ''), { 'aria-label': `${c.name}: picked`, dataset: { hk: `pick|${c.id}` }, title: `${PATTERN_TIP[hc.pattern.value]}${hc.pattern.mine ? '' : ' Not set: the default.'}`,
           onchange: async e => { const value = e.target.value; if (!await App.setSell(c.id, { pattern: value === 'unset' ? null : value }, `${c.name}: ${value === 'unset' ? 'picked as before' : PATTERN_SAY[value]}`)) schedule(); } },
           Object.entries(PATTERN).map(([value, text]) => h('option', { value, selected: hc.pattern.value === value }, text)), hc.pattern.mine ? h('option', { value: 'unset' }, 'Back to not set') : null));

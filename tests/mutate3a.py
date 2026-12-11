@@ -92,7 +92,7 @@ PAGE = [
  ('the days-less box runs into the next column', 'css/app.css', ".view-assume .as th:nth-child(2) { width: 196px; }", ".view-assume .as th:nth-child(2) { width: 150px; }"),
  ('a long crop name is cut short beside its offer', 'css/app.css', ".as-nc b { flex: none; overflow: visible; }", ".as-nc b { flex: 0 1 auto; }\n.as-nc { flex-wrap: nowrap !important; }"),
  ('a planting that follows the list does not say what came off', 'js/panels.js', "${c.assumed.off ? `. ${c.assumed.typed} days from", "${false ? `. ${c.assumed.typed} days from"),
- ('Seeds does not offer direct seeding', 'js/seeds.js', "const BASIS_SHORT = [['unspecified', 'as the crop'], ['seed', 'seeding'], ['direct', 'direct seeding'], ['transplant', 'transplanting']];", "const BASIS_SHORT = [['unspecified', 'as the crop'], ['seed', 'seeding'], ['transplant', 'transplanting']];"),
+ ('Seeds does not offer direct seeding', 'js/seeds.js', "const BASIS_SHORT = [['unspecified', 'As the crop'], ['seed', 'Seeding'], ['direct', 'Direct seeding'], ['transplant', 'Transplanting']];", "const BASIS_SHORT = [['unspecified', 'As the crop'], ['seed', 'Seeding'], ['transplant', 'Transplanting']];"),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE)})); sys.exit(0)
 faults = [f for f in (NODE if mode == 'node' else PAGE) if not only or any(word in f[0] for word in only)]
