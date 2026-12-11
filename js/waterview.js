@@ -463,7 +463,7 @@
     return h('details.wf-section', h('summary', 'Daily soil summaries · ' + own.length), own.map(r => {
       const legacy = E.isLegacyUtcDay(r);
       const tz = legacy ? 'UTC' : r.timeZone;
-      const conflict = data.some(other => other.id !== r.id && other.channel === r.channel && other.date === r.date && (other.timeZone || 'UTC') === (r.timeZone || 'UTC') && other.gateway.toLowerCase() === r.gateway.toLowerCase());
+      const conflict = data.some(other => other.id !== r.id && other.channel === r.channel && other.date === r.date && (E.isLegacyUtcDay(other) ? 'UTC' : other.timeZone) === tz && other.gateway.toLowerCase() === r.gateway.toLowerCase());
       return h('details.wf-history',
         h('summary', E.dayLabel(r) + ' · ' + probeName(r)),
         conflict ? note('Conflicting day summaries. Review the source archive and remove the incorrect entry.') : null,
@@ -484,13 +484,24 @@
     const submitLabel=()=>{const el=preview.closest('form')?.querySelector('button[type=submit]');if(el) el.textContent=payload?.format==='ecowitt-soil-day-v1'?'Save daily summary':'Save channel to garden';};
     function draw() {
       const p=probes.find(item=>item.key===choice.get());
+      const farmTz = E.farmTimeZone(App.state.plan);
+      const dayClosedRef = p?.day ? (E.isLegacyUtcDay(p.day) ? new Date().toISOString().slice(0, 10) : E.farmDayOf(Date.now(), p.day.timeZone)) : '';
+      const stillOpen = p?.day ? p.day.date >= dayClosedRef : false;
+      let dayNote = p?.day ? 'Only this one daily summary is saved for the farm day (' + p.day.timeZone + '). The full samples stay in the archive.' : '';
+      if (p?.day && E.isLegacyUtcDay(p.day)) {
+        dayNote = stillOpen
+          ? 'Collection is still in progress in UTC. Legacy UTC archives stay labeled UTC (legacy) so no hours are cut off.'
+          : 'Legacy archive without a farm timezone. Saved as UTC (legacy) so no hours across midnight are dropped.';
+      } else if (p?.day && stillOpen) {
+        dayNote = 'Collection is still in progress. Review today and save the summary after the farm day closes (' + p.day.timeZone + ').';
+      } else if (p?.day && p.day.timeZone !== farmTz) {
+        dayNote = 'Archived in ' + p.day.timeZone + ' (farm setting is ' + farmTz + '). Kept with its ' + p.day.timeZone + ' day boundary so no hours are cut off.';
+      }
       preview.replaceChildren(...(!p?[]:[
         ...(p.day ? [
           note('Daily range · ' + E.dayLabel(p.day)),
           ...Object.entries(p.day.summary).map(([k, v]) => note(soilDayLine(k, v, p.day.timeZone))),
-          note(p.day.date >= E.farmDayOf(Date.now(), p.day.timeZone)
-            ? 'Collection is still in progress. Review today and save the summary after the farm day closes (' + p.day.timeZone + ').'
-            : 'Only this one daily summary is saved for the farm day (' + p.day.timeZone + '). The full samples stay in the archive.')
+          note(dayNote)
         ] : []),
         ...(p.day?[]:p.readings).map(r=>note(soilLabel(r)+' · '+when(r.at)+(stale(r.at)?' · Over 15 minutes old':''))),
         ...(p.missing.length?[note('Unavailable or invalid · '+p.missing.join(', '))]:[])]));
@@ -502,7 +513,7 @@
       try {
         const imported=await get();
         if (seq!==sequence || !preview.isConnected) return;
-        const parsed = E.readFile(imported, Date.now(), { timeZone: E.farmTimeZone(App.state.plan) });
+        const parsed = E.readFile(imported, Date.now());
         probes=parsed; payload=imported; gateway.control.value=imported.gateway ? E.gatewayName(imported.gateway) : '';
         choice.control.replaceChildren(h('option',{value:''},'Choose the installed channel'),...parsed.map(p=>h('option',{value:p.key},p.label)));
         status.textContent='Match a channel to its installed location in '+gardenName(id)+'.'; submitLabel(); draw();
@@ -540,7 +551,11 @@
         if (!p?.readings.length) throw Error('Choose a channel with at least one timestamped reading.');
         const b=book();
         if (p.day) {
-          if (p.day.date >= E.farmDayOf(Date.now(), p.day.timeZone)) throw Error('Save the daily summary after this farm day closes (' + p.day.timeZone + ').');
+          const dayClosedRef = E.isLegacyUtcDay(p.day) ? new Date().toISOString().slice(0, 10) : E.farmDayOf(Date.now(), p.day.timeZone);
+          if (p.day.date >= dayClosedRef) {
+            const scope = E.isLegacyUtcDay(p.day) ? 'UTC day' : 'farm day (' + p.day.timeZone + ')';
+            throw Error('Save the daily summary after this ' + scope + ' closes.');
+          }
           const row=E.dayRecord(activeSoil('soilDays'),gateway.get(),p,id);
           if (b.voids?.[row.id]) throw Error('This summary was previously removed.');
           const next=W.put(b,'soilDays',row);

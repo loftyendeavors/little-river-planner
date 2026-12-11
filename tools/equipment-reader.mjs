@@ -93,56 +93,88 @@ export function reader(env, request = fetch, clock = Date.now) {
   };
 }
 
+function archivePath(folder, gateway, date, tzSuffix = '') {
+  const base = encodeURIComponent(gateway.toLowerCase()) + '-' + date;
+  const suffix = tzSuffix ? '-' + encodeURIComponent(tzSuffix.toLowerCase().replace(/[^a-z0-9_-]+/g, '_')) : '';
+  return resolve(folder, base + suffix + '.json');
+}
+
 export async function archiveSoil(folder, snapshot, at = new Date(), timeZone = DEFAULT_TIME_ZONE) {
   const tz = validateFarmTimeZone(timeZone);
-  const gateway=snapshot.gateway;
+  const gateway = snapshot.gateway;
   if (!/^[a-z0-9][a-z0-9 _-]{0,39}$/i.test(gateway || '')) throw Error('Invalid gateway name.');
-  const days=new Map();
-  for (const [channel,fields] of Object.entries(snapshot.data)) {
+  const days = new Map();
+  for (const [channel, fields] of Object.entries(snapshot.data)) {
     if (!/^(?:soil_ch|soil_moisture_ec_ch)(?:[1-9]|1[0-6])$/.test(channel)) continue;
-    for (const kind of ['soilmoisture','temperature','ec']) {
-      const item=fields[kind], seconds=Number(item?.time);
-      if (!Number.isSafeInteger(seconds) || seconds<=0 || seconds*1000>at.getTime()+60000) continue;
+    for (const kind of ['soilmoisture', 'temperature', 'ec']) {
+      const item = fields[kind];
+      const seconds = Number(item?.time);
+      if (!Number.isSafeInteger(seconds) || seconds <= 0 || seconds * 1000 > at.getTime() + 60000) continue;
       const day = farmDayOf(seconds * 1000, tz);
-      if (!days.has(day)) days.set(day,{});
-      const data=days.get(day);
-      (data[channel] ||= {})[kind]=item;
+      if (!days.has(day)) days.set(day, {});
+      const data = days.get(day);
+      (data[channel] ||= {})[kind] = item;
     }
   }
   if (!days.size) throw Error('No timestamped soil readings to archive.');
-  for (const [day,data] of days) await appendDay(folder,gateway,day,data,tz);
+  const errors = [];
+  for (const [day, data] of days) {
+    try {
+      await appendDay(folder, gateway, day, data, tz);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length) throw errors[0];
 }
 
-async function appendDay(folder,gateway,date,data,timeZone) {
-  // Distinct configured aliases (including spaces, underscores and dashes) get separate files.
-  const file = resolve(folder, encodeURIComponent(gateway.toLowerCase())+'-'+date+'.json');
-  await mkdir(folder,{recursive:true,mode:0o700});
+async function writeArchiveFile(file, gateway, date, data, timeZone) {
   let archive;
-  try { archive=JSON.parse(await readFile(file,'utf8')); }
-  catch (error) {
-    if (error.code!=='ENOENT') throw Error('Could not read the existing archive. It was left in place.');
-    archive={format:'ecowitt-soil-day-v1',gateway,date,timeZone,snapshots:[]};
+  try {
+    archive = JSON.parse(await readFile(file, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw Error('Could not read the existing archive. It was left in place.');
+    archive = { format: 'ecowitt-soil-day-v1', gateway, date, timeZone, snapshots: [] };
   }
-  if (archive.format!=='ecowitt-soil-day-v1' || archive.gateway.toLowerCase()!==gateway.toLowerCase() || !Array.isArray(archive.snapshots)) throw Error('Unexpected archive format.');
+  if (archive.format !== 'ecowitt-soil-day-v1' || archive.gateway.toLowerCase() !== gateway.toLowerCase() || !Array.isArray(archive.snapshots)) {
+    throw Error('Unexpected archive format.');
+  }
   if ((archive.timeZone || 'UTC') !== timeZone) {
-    throw Error('Existing daily archive uses ' + (archive.timeZone || 'legacy UTC') + ', not ' + timeZone + '. Keep separate archives by timezone.');
+    return false;
   }
-  const known=new Set();
-  const signature=(ch,k,x)=>JSON.stringify([ch,k,String(x.time),String(x.value),x.unit]);
+  const known = new Set();
+  const signature = (ch, k, x) => JSON.stringify([ch, k, String(x.time), String(x.value), x.unit]);
   for (const entry of archive.snapshots) {
-    for (const [ch,fields] of Object.entries(entry.data)) for (const [kind,item] of Object.entries(fields)) known.add(signature(ch,kind,item));
+    for (const [ch, fields] of Object.entries(entry.data)) {
+      for (const [kind, item] of Object.entries(fields)) known.add(signature(ch, kind, item));
+    }
   }
-  const fresh={};
-  for (const [ch,fields] of Object.entries(data)) {
-    for (const [kind,item] of Object.entries(fields)) if (!known.has(signature(ch,kind,item))) (fresh[ch] ||= {})[kind]=item;
+  const fresh = {};
+  for (const [ch, fields] of Object.entries(data)) {
+    for (const [kind, item] of Object.entries(fields)) {
+      if (!known.has(signature(ch, kind, item))) (fresh[ch] ||= {})[kind] = item;
+    }
   }
-  if (!Object.keys(fresh).length) return;
-  const entry={code:0,data:fresh};
-  if (archive.snapshots.length>=150) throw Error('Daily archive is full.');
+  if (!Object.keys(fresh).length) return true;
+  const entry = { code: 0, data: fresh };
+  if (archive.snapshots.length >= 150) throw Error('Daily archive is full.');
   archive.snapshots.push(entry);
-  const temp=file+'.tmp';
-  await writeFile(temp,JSON.stringify(archive),{mode:0o600});
-  await rename(temp,file);
+  const temp = file + '.tmp';
+  await writeFile(temp, JSON.stringify(archive), { mode: 0o600 });
+  await rename(temp, file);
+  return true;
+}
+
+async function appendDay(folder, gateway, date, data, timeZone) {
+  // Distinct configured aliases (including spaces, underscores and dashes) get separate files.
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  const primary = archivePath(folder, gateway, date);
+  if (await writeArchiveFile(primary, gateway, date, data, timeZone)) return;
+  // Never overwrite or block on a legacy UTC or different-timezone archive; store the farm-day archive beside it.
+  const fallback = archivePath(folder, gateway, date, timeZone);
+  if (!(await writeArchiveFile(fallback, gateway, date, data, timeZone))) {
+    throw Error('Existing daily archive uses another timezone and fallback archive did not match ' + timeZone + '.');
+  }
 }
 
 function startArchive(minutes,folder,capture,timeZone=DEFAULT_TIME_ZONE) {

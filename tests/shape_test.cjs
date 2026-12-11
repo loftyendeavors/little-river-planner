@@ -293,9 +293,10 @@ tryCase('farm timezone setting and both farm-day and legacy UTC soil day summari
     format: 'ecowitt-soil-day-v1',
     gateway: 'Garden hub',
     date: '2026-01-01',
+    timeZone: 'America/New_York',
     snapshots: [{ code: 0, data: { soil_ch1: { soilmoisture: { value: 44, unit: '%', time: Date.parse('2026-01-02T00:30:00Z') / 1000 } } } }]
   };
-  const parsed = EQ.readFile(archive, Date.parse('2026-01-05T12:00:00Z'), { timeZone: 'America/New_York' });
+  const parsed = EQ.readFile(archive, Date.parse('2026-01-05T12:00:00Z'));
   const farmRow = EQ.dayRecord([], 'Garden hub', parsed[0], g.id);
   const legacyRow = {
     id: 'legacy-utc-shape',

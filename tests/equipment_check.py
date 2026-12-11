@@ -39,7 +39,7 @@ try:
         btn('Save channel to garden').click()
         assert 'already saved' in dialog.get_by_role('alert').inner_text()
         btn('Cancel').click()
-        archive = {'format':'ecowitt-soil-day-v1','date':'2026-05-15','gateway':'Demo gateway','snapshots':[sample,sample]}
+        archive = {'format':'ecowitt-soil-day-v1','date':'2026-05-15','timeZone':'America/New_York','gateway':'Demo gateway','snapshots':[sample,sample]}
         upload(archive)
         btn('Save daily summary').click()
         assert page.get_by_text('Daily soil summaries · 1',exact=True).is_visible()
@@ -137,9 +137,10 @@ try:
                 format: 'ecowitt-soil-day-v1',
                 gateway: 'Demo gateway',
                 date: '2026-01-01',
+                timeZone: 'America/New_York',
                 snapshots: [{ code: 0, data: { soil_ch1: { soilmoisture: { value: 42, unit: '%', time: Date.parse('2026-01-02T00:30:00Z') / 1000 } } } }]
             };
-            const parsed = LRFEquipment.readFile(farmArch, Date.parse('2026-01-05T12:00:00Z'), { timeZone: LRFEquipment.farmTimeZone(LRFApp.state.plan) });
+            const parsed = LRFEquipment.readFile(farmArch, Date.parse('2026-01-05T12:00:00Z'));
             const farmRow = LRFEquipment.dayRecord([], 'Demo gateway', parsed[0], gid);
             const legacyRow = {
                 id: 'legacy-utc-2026-01-01',
@@ -164,7 +165,7 @@ try:
         legacy_text = legacy_hist.inner_text()
         assert '1 readings' in farm_text and '7:30 PM EST' in farm_text and 'Conflicting day summaries' not in farm_text, farm_text
         assert '5 readings' in legacy_text and 'UTC' in legacy_text and 'Legacy UTC summary' in legacy_text and 'Conflicting day summaries' not in legacy_text, legacy_text
-        # Import archive under America/Los_Angeles browser TZ and verify America/New_York bucketing holds
+        # Import farm-day archive under America/Los_Angeles browser TZ and verify America/New_York bucketing holds
         west_btn('Read soil probes').click()
         west_page.get_by_label('Ecowitt snapshot JSON').set_input_files({
             'name': 'jan-crossing.json',
@@ -173,6 +174,7 @@ try:
                 'format': 'ecowitt-soil-day-v1',
                 'gateway': 'Demo gateway',
                 'date': '2026-01-01',
+                'timeZone': 'America/New_York',
                 'snapshots': [{'code': 0, 'data': {'soil_ch2': {'soilmoisture': {'value': 44, 'unit': '%', 'time': 1767313800}}}}]
             }).encode()
         })
@@ -181,6 +183,22 @@ try:
         assert 'Daily range · 2026-01-01 · America/New_York' in west_dialog_text and '7:30 PM EST' in west_dialog_text and '1 readings' in west_dialog_text, west_dialog_text
         west_btn('Save daily summary').click()
         assert west_page.get_by_text('Daily soil summaries · 3', exact=True).is_visible()
+        # Import a legacy no-timeZone archive and verify it stays labeled UTC (legacy)
+        west_btn('Read soil probes').click()
+        west_page.get_by_label('Ecowitt snapshot JSON').set_input_files({
+            'name': 'legacy-utc.json',
+            'mimeType': 'application/json',
+            'buffer': json.dumps({
+                'format': 'ecowitt-soil-day-v1',
+                'gateway': 'Demo gateway',
+                'date': '2025-12-31',
+                'snapshots': [{'code': 0, 'data': {'soil_ch3': {'soilmoisture': {'value': 39, 'unit': '%', 'time': 1767211200}}}}]
+            }).encode()
+        })
+        west_page.get_by_label('Probe channel').select_option('soil_ch3')
+        legacy_dialog_text = west_page.get_by_role('dialog').inner_text()
+        assert 'Daily range · 2025-12-31 UTC (legacy)' in legacy_dialog_text, legacy_dialog_text
+        west_btn('Cancel').click()
         west_page.close()
         assert not errors, errors
         browser.close()

@@ -60,6 +60,8 @@ check('00:30Z on Jan 2 buckets to 2026-01-01 across host TZ processes', () => {
   const archive = {
     format: 'ecowitt-soil-day-v1',
     gateway: 'Main barn',
+    date: '2026-01-01',
+    timeZone: 'America/New_York',
     snapshots: [{ code: 0, data: { soil_ch1: { soilmoisture: { value: '44', unit: '%', time: String(epochSec) } } } }]
   };
 
@@ -70,7 +72,7 @@ check('00:30Z on Jan 2 buckets to 2026-01-01 across host TZ processes', () => {
       "const arch = JSON.parse(process.env.LRF_ARCH);",
       "const day = eq.farmDayOf('2026-01-02T00:30:00Z', 'America/New_York');",
       "const nextDay = eq.farmDayOf('2026-01-02T05:00:00Z', 'America/New_York');",
-      "const parsed = eq.readFile(arch, Date.parse('2026-01-05T12:00:00Z'), { timeZone: eq.farmTimeZone({ settings: { timeZone: 'America/New_York' } }) });",
+      "const parsed = eq.readFile(arch, Date.parse('2026-01-05T12:00:00Z'));",
       "const row = eq.dayRecord([], 'Main barn', parsed[0], 'g-1');",
       "console.log(JSON.stringify({ day, nextDay, pd: parsed[0].day, row }));"
     ].join('\n');
@@ -90,14 +92,53 @@ check('00:30Z on Jan 2 buckets to 2026-01-01 across host TZ processes', () => {
   assert.equal(outputs[0], outputs[1]);
   assert.equal(outputs[1], outputs[2]);
 
-  const laArchive = {
+  // Archive captured in America/Chicago keeps all Chicago hours intact even when farm/viewer defaults differ
+  const chicagoArch = {
     format: 'ecowitt-soil-day-v1',
     gateway: 'Main barn',
-    snapshots: [{ code: 0, data: { soil_ch1: { soilmoisture: item(44, '%', '2026-01-02T07:30:00Z') } } }]
+    date: '2026-01-01',
+    timeZone: 'America/Chicago',
+    snapshots: [
+      { code: 0, data: { soil_ch1: { soilmoisture: item(40, '%', '2026-01-01T06:00:00Z') } } },
+      { code: 0, data: { soil_ch1: { soilmoisture: item(48, '%', '2026-01-02T05:30:00Z') } } }
+    ]
   };
-  const laParsed = EQ.readFile(laArchive, Date.parse('2026-01-05T12:00:00Z'), { timeZone: 'America/Los_Angeles' });
-  assert.equal(laParsed[0].day.date, '2026-01-01');
-  assert.equal(laParsed[0].day.timeZone, 'America/Los_Angeles');
+  const chicagoParsed = EQ.readFile(chicagoArch, Date.parse('2026-01-05T12:00:00Z'));
+  assert.equal(chicagoParsed[0].day.date, '2026-01-01');
+  assert.equal(chicagoParsed[0].day.timeZone, 'America/Chicago');
+  assert.deepEqual(chicagoParsed[0].day.summary.soilmoisture, [40, 48, 48, Date.parse('2026-01-02T05:30:00Z') / 1000, 2]);
+
+  // Legacy archive without timeZone stays labeled as UTC (legacy) and never re-buckets or drops early UTC hours
+  const legacyArch = {
+    format: 'ecowitt-soil-day-v1',
+    gateway: 'Main barn',
+    date: '2026-01-01',
+    snapshots: [
+      { code: 0, data: { soil_ch1: { soilmoisture: item(35, '%', '2026-01-01T02:00:00Z') } } },
+      { code: 0, data: { soil_ch1: { soilmoisture: item(45, '%', '2026-01-01T20:00:00Z') } } }
+    ]
+  };
+  const legacyParsed = EQ.readFile(legacyArch, Date.parse('2026-01-05T12:00:00Z'));
+  assert.equal(legacyParsed[0].day.date, '2026-01-01');
+  assert.equal(EQ.isLegacyUtcDay(legacyParsed[0].day), true);
+  assert.equal(EQ.dayLabel(legacyParsed[0].day), '2026-01-01 UTC (legacy)');
+  assert.deepEqual(legacyParsed[0].day.summary.soilmoisture, [35, 45, 45, Date.parse('2026-01-01T20:00:00Z') / 1000, 2]);
+  const legacySaved = EQ.dayRecord([], 'Main barn', legacyParsed[0], 'g-1');
+  assert.equal(EQ.isLegacyUtcDay(legacySaved), true);
+  assert.equal(legacySaved.timeZone, undefined);
+  assert.throws(() => EQ.dayRecord([legacySaved], 'Main barn', legacyParsed[0], 'g-1'), /already saved/);
+
+  // Archive whose timestamps span outside payload.date is refused instead of truncated
+  assert.throws(() => EQ.readFile({
+    format: 'ecowitt-soil-day-v1',
+    gateway: 'Main barn',
+    date: '2026-01-01',
+    timeZone: 'America/New_York',
+    snapshots: [
+      { code: 0, data: { soil_ch1: { soilmoisture: item(40, '%', '2026-01-02T00:30:00Z') } } },
+      { code: 0, data: { soil_ch1: { soilmoisture: item(49, '%', '2026-01-02T05:30:00Z') } } }
+    ]
+  }, Date.parse('2026-01-05T12:00:00Z')), /do not match/);
 });
 
 check('DST spring-forward creates no synthetic readings', () => {
@@ -233,9 +274,10 @@ check('legacy UTC records stay separate and distinctly labeled without inflating
     format: 'ecowitt-soil-day-v1',
     gateway: 'Main barn',
     date: '2026-01-01',
+    timeZone: 'America/New_York',
     snapshots: [{ code: 0, data: { soil_ch1: { soilmoisture: item(44, '%', '2026-01-02T00:30:00Z') } } }]
   };
-  const parsed = EQ.readFile(arch, Date.parse('2026-01-05T12:00:00Z'), { timeZone: 'America/New_York' });
+  const parsed = EQ.readFile(arch, Date.parse('2026-01-05T12:00:00Z'));
   const farmRow = EQ.dayRecord([legacyNoTz, legacyWithUtc], 'Main barn', parsed[0], 'g-1');
   assert.equal(EQ.isLegacyUtcDay(farmRow), false);
   assert.equal(EQ.dayLabel(farmRow), '2026-01-01 · America/New_York');
@@ -326,9 +368,10 @@ check('plan_shape accepts settings.timeZone and separates valid from invalid fie
     format: 'ecowitt-soil-day-v1',
     gateway: 'Main barn',
     date: '2026-01-01',
+    timeZone: 'America/New_York',
     snapshots: [{ code: 0, data: { soil_ch1: { soilmoisture: item(44, '%', '2026-01-02T00:30:00Z') } } }]
   };
-  const parsed = EQ.readFile(arch, Date.parse('2026-01-05T12:00:00Z'), { timeZone: 'America/New_York' });
+  const parsed = EQ.readFile(arch, Date.parse('2026-01-05T12:00:00Z'));
   const farmRow = EQ.dayRecord([], 'Main barn', parsed[0], g.id);
   const legacyRow = {
     id: 'legacy-row-1',
@@ -358,7 +401,7 @@ check('plan_shape accepts settings.timeZone and separates valid from invalid fie
   assert.equal(bad.wrong.some(w => w.place === 'settings.timeZone'), true);
 });
 
-checkAsync('equipment-reader archiveSoil buckets by farm day and refuses mixed legacy archives', async () => {
+checkAsync('equipment-reader archiveSoil buckets by farm day, writes beside legacy archives, and isolates per-day errors', async () => {
   const readerMod = await import(pathToFileURL(READER_PATH).href);
   assert.throws(() => readerMod.validateFarmTimeZone('-05:00'), /timezone/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lrf-farmday-'));
@@ -371,7 +414,7 @@ checkAsync('equipment-reader archiveSoil buckets by farm day and refuses mixed l
     assert.deepEqual(files, ['trial-2026-01-01.json', 'trial-2026-01-02.json']);
     const jan1 = JSON.parse(fs.readFileSync(path.join(dir, 'trial-2026-01-01.json'), 'utf8'));
     assert.equal(jan1.timeZone, 'America/New_York');
-    const parsedJan1 = EQ.readFile(jan1, Date.parse('2026-01-05T12:00:00Z'), { timeZone: 'America/New_York' });
+    const parsedJan1 = EQ.readFile(jan1, Date.parse('2026-01-05T12:00:00Z'));
     assert.equal(parsedJan1[0].day.date, '2026-01-01');
     assert.equal(parsedJan1[0].day.timeZone, 'America/New_York');
 
@@ -389,11 +432,39 @@ checkAsync('equipment-reader archiveSoil buckets by farm day and refuses mixed l
       date: '2026-01-01',
       snapshots: [{ code: 0, data: { soil_ch1: { soilmoisture: item(50, '%', '2026-01-01T12:00:00Z') } } }]
     }));
-    const clashSnap = { code: 0, gateway: 'Legacy', data: { soil_ch1: { soilmoisture: item(51, '%', '2026-01-02T00:30:00Z') } } };
+    const clashSnap1 = { code: 0, gateway: 'Legacy', data: { soil_ch1: { soilmoisture: item(51, '%', '2026-01-02T00:30:00Z') } } };
+    const clashSnap2 = { code: 0, gateway: 'Legacy', data: { soil_ch1: { soilmoisture: item(52, '%', '2026-01-02T01:30:00Z') } } };
+    await readerMod.archiveSoil(dir, clashSnap1, new Date('2026-01-02T02:00:00Z'), 'America/New_York');
+    await readerMod.archiveSoil(dir, clashSnap2, new Date('2026-01-02T02:00:00Z'), 'America/New_York');
+    const legacyAfter = JSON.parse(fs.readFileSync(legacyFile, 'utf8'));
+    assert.equal(legacyAfter.timeZone, undefined);
+    assert.equal(legacyAfter.snapshots.length, 1);
+    const sideFile = path.join(dir, 'legacy-2026-01-01-america_new_york.json');
+    const sideArchive = JSON.parse(fs.readFileSync(sideFile, 'utf8'));
+    assert.equal(sideArchive.timeZone, 'America/New_York');
+    assert.equal(sideArchive.snapshots.length, 2);
+    const parsedSide = EQ.readFile(sideArchive, Date.parse('2026-01-05T12:00:00Z'));
+    assert.equal(parsedSide[0].day.date, '2026-01-01');
+    assert.deepEqual(parsedSide[0].day.summary.soilmoisture, [51, 52, 52, Date.parse('2026-01-02T01:30:00Z') / 1000, 2]);
+
+    const badFile = path.join(dir, 'badmix-2026-01-01.json');
+    fs.writeFileSync(badFile, 'corrupt-json');
+    const multiDaySnap = {
+      code: 0,
+      gateway: 'Badmix',
+      data: {
+        soil_ch1: { soilmoisture: item(41, '%', '2026-01-02T00:30:00Z') },
+        soil_ch2: { soilmoisture: item(47, '%', '2026-01-02T06:00:00Z') }
+      }
+    };
     await assert.rejects(
-      readerMod.archiveSoil(dir, clashSnap, new Date('2026-01-02T01:00:00Z'), 'America/New_York'),
-      /Existing daily archive uses legacy UTC/
+      readerMod.archiveSoil(dir, multiDaySnap, new Date('2026-01-02T07:00:00Z'), 'America/New_York'),
+      /left in place/
     );
+    assert.equal(fs.readFileSync(badFile, 'utf8'), 'corrupt-json');
+    const healthyOtherDay = JSON.parse(fs.readFileSync(path.join(dir, 'badmix-2026-01-02.json'), 'utf8'));
+    assert.equal(healthyOtherDay.timeZone, 'America/New_York');
+    assert.equal(healthyOtherDay.snapshots.length, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
