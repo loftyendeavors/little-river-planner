@@ -297,14 +297,14 @@ def run(pw):
     # ══ 12. with nothing counted, what can wait is reached from the Assumptions page ══
     loose = js("""A.setView('assume'); await sleep(500); const before = { badge: drawn(document.getElementById('settleBadge')), link: drawn(hook('loose-link')) };
       const c = LRFRails.cleanup(eng()), ids = new Set([...c.long.map(x => x.p.id), ...c.groups.map(g => g.late.id)]);
-      A.removePlantings([...ids]); await sleep(500);
+      A.removePlantings([...ids]); await sleep(500); await Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))]);
       const rows = LRFPanels.looseEnds(), needs = LRFPanels.needsYou(rows);
       const now = { needs, rows: rows.length, badge: drawn(document.getElementById('settleBadge')), link: drawn(hook('loose-link')), text: hook('loose-link') && hook('loose-link').textContent };
       if (now.link) { hook('loose-link').click(); await sleep(300); }
       const list = document.getElementById('looseList'); now.open = !!list && drawn(list); now.listed = list ? list.querySelectorAll('[data-loose]').length : 0;
       now.under = list && hook('loose-link') ? Math.round(list.getBoundingClientRect().top - hook('loose-link').getBoundingClientRect().bottom) : null;
       hook('loose-link') && hook('loose-link').click(); await sleep(200); now.shut = !document.getElementById('looseList');
-      A.undo(); await sleep(500); const back = { badge: drawn(document.getElementById('settleBadge')), link: drawn(hook('loose-link')) };
+      A.undo(); await sleep(500); await Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))]); const back = { badge: drawn(document.getElementById('settleBadge')), link: drawn(hook('loose-link')) };
       return { before, now, back };""")
     n = loose.get("now") or {}
     check("while something needs him, Loose ends is in the header and the Assumptions page has no link", loose["before"]["badge"] is True and loose["before"]["link"] is False, loose)

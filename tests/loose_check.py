@@ -6,7 +6,7 @@ under it and not counted. Each row opens where the thing is mended. The button i
 grower (0.53); a lot whose variety record is wholly gone can be removed from where it is shown. The notices that stood on the Assumptions list and in the Seeds panel are gone from those pages: two are
 sheets opened from the list, seed on order is a filter of the Seeds list, and each page has one line of figures.
 Every count is read from the plan the page was given; nothing here names a crop, a bed or a number of any plan.
-usage: python3 -I loose_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
+usage: python3 -I loose_check.py <app-dir-or-built-site> <shots-dir> <backup.zip>     env: WIDTH=1480, STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
@@ -69,6 +69,15 @@ with sync_playwright() as pw:
         for _ in range(4):
             if not js("return !!document.querySelector('dialog[open]')"): return
             page.keyboard.press("Escape"); wait(300)
+    def settled():
+        """Wait for the count itself (#256): it is worked out when the page is at rest, so a check waits on that, never on a fixed time.
+        False when it is not drawn within five seconds of being asked."""
+        return page.evaluate("Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))])")
+    def badge(step="", arg=None):
+        """A step, then, waiting in the same turn for the count to be drawn, what the header's button says and what the plan as it
+        stands says it should."""
+        return page.evaluate("async (arg) => { " + PRE + " " + step + "; const rest = await Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))]); const b = $('settleBadge'), n = LRFPanels.needsYou(LRFPanels.looseEnds());"
+                             " return { rest, shown: !b.hidden, said: b.hidden ? 0 : +(b.querySelector('b') || {}).textContent.replace(/,/g, ''), needs: n }; }", arg)
     def open_list():
         shut()
         if not js("return !!$('looseList')"): press("#settleBadge")
@@ -203,7 +212,7 @@ with sync_playwright() as pw:
 
     # ══ seed no row can count: it needs the grower, so it is counted; the plan has none, so one is filed where no row can see it ══
     before = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), keys: LRFPanels.looseEnds().map(r => r.key), text: $('settleBadge').textContent }")
-    made = js("return !!A.editStock('A lot for a variety that is gone', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:a-variety-that-is-gone', unit: 'seeds', quantity: 500, status: 'usable' }, ctx), 'A variety that is gone')"); wait(700)
+    made = js("return !!A.editStock('A lot for a variety that is gone', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:a-variety-that-is-gone', unit: 'seeds', quantity: 500, status: 'usable' }, ctx), 'A variety that is gone')"); wait(700); settled()
     after = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), rows: LRFPanels.looseEnds().filter(r => r.key === 'lots').map(r => [r.kind, r.word, r.n]), text: $('settleBadge').textContent, undo: S.undo.length }")
     check("a lot filed where no row can see it is one more thing that needs the grower: the count goes up by one", made and "lots" not in before["keys"] and after["rows"] == [["needs", "1 lot", 1]] and after["needs"] == before["needs"] + 1 and after["text"] == f"Loose ends{after['needs']:,}", [before, after])
     js("A.setView('seeds'); LRFSeeds.select(null);"); wait(700)
@@ -226,7 +235,7 @@ with sync_playwright() as pw:
     put = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), keys: LRFPanels.looseEnds().map(r => r.key), lots: A.inventoryNow().lots.filter(l => !l.deleted).length, undo: S.undo.length }")
     check("Undo puts the lot back, and it is counted again", bool(rm) and put["lots"] == rm["lots"] and "lots" in put["keys"] and put["needs"] == before["needs"] + 1 and put["undo"] == rm["undo"], put)
 
-    shut(); js("A.undo()"); wait(900)
+    shut(); js("A.undo()"); wait(900); settled()
     back = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), keys: LRFPanels.looseEnds().map(r => r.key), text: $('settleBadge').textContent, box: !!$('sdUnlisted'), figs: !!$('sdFigs'), key: A.contentKey() }")
     check("undone, the count is what it was, and the Seeds panel is back to its line of figures", back["needs"] == before["needs"] and "lots" not in back["keys"] and back["text"] == before["text"] and not back["box"] and back["figs"] and back["key"] == key0, back)
 
@@ -236,14 +245,41 @@ with sync_playwright() as pw:
     js("A.setView('map'); A.select(null)"); wait(300)
     ids = js("const c = LRFRails.cleanup(eng); return [...new Set([...c.long.map(x => x.p.id), ...c.groups.map(g => g.late.id)])]")
     was_open = bool(open_list())   # the list is open when the last of it is settled: it goes with the button
-    js("A.removePlantings(arg, 'The ground settled, by the check')", ids); wait(1200)
+    js("A.removePlantings(arg, 'The ground settled, by the check')", ids); wait(1200); settled()
     calm = js("const rows = LRFPanels.looseEnds(), b = $('settleBadge'); return { settle: LRFPanels.settleCount(), needs: LRFPanels.needsYou(rows), wait: rows.filter(r => r.kind === 'minute').length, hidden: b.hidden, drawn: drawn(b), left: !!$('looseList'), undo: S.undo.length }")
     js("$('settleBadge').click()"); wait(250)
     calm["list"] = js("return !!$('looseList')")
-    js("A.undo()"); wait(1200)
+    js("A.undo()"); wait(1200); settled()
     stirred = js("const b = $('settleBadge'); return { text: b.textContent, drawn: drawn(b), key: A.contentKey() }")
     check("with the ground settled and nothing else that needs the grower, the button is not in the header, the list that was open has gone with it and none can be opened, though things can still wait; when something needs him again it is back with its count",
           len(ids) > 0 and was_open and calm["settle"] == 0 and calm["needs"] == 0 and calm["wait"] >= 3 and calm["hidden"] and not calm["drawn"] and not calm["left"] and not calm["list"] and stirred["drawn"] and stirred["text"] == before["text"] and stirred["key"] == key0, [len(ids), calm, stirred])
+
+    # ══ the count is worked out when the page is at rest, once for a run of edits (#256) ══
+    # An edit answers without it: nothing of the count is worked out inside the edit. It may be a moment behind; once the page is at
+    # rest it is right, after an edit, an undo and a date step; and the list, opened at once after an edit, is worked out first.
+    shut(); js("A.setView('map'); A.select(null)"); settled()
+    lates = js("const c = LRFRails.cleanup(eng); return c.groups.map(g => g.late.id)")
+    rest = js("""const seeds = LRFSeeds.loose; let asked = 0; LRFSeeds.loose = (...a) => { asked++; return seeds(...a); }; window.__looseAsked = () => asked; window.__looseBack = () => { LRFSeeds.loose = seeds; };
+      const P = S.plan.plantings, ids = P.filter(p => p.bedId).slice(0, 5).map(p => p.id), u0 = S.undo.length; window.__looseUndo = () => { while (S.undo.length > u0) A.undo(); };
+      for (const [i, id] of ids.entries()) A.updatePlanting(id, { note: 'at rest ' + i }, 'A note');
+      return { edits: ids.length, inside: asked, undo: S.undo.length };""")
+    run = {"rest": settled()}
+    run["asked"] = js("return window.__looseAsked()")
+    js("window.__looseUndo()"); settled()
+    check("the count is not worked out inside an edit, and a run of five edits is counted once, when the page is at rest", rest["edits"] == 5 and rest["inside"] == 0 and run["rest"] and run["asked"] == 1, [rest, run])
+    at = {"before": badge()}
+    ground0 = js("return LRFPanels.settleCount()")
+    at["edit"] = badge("A.removePlantings(arg, 'One collision settled, by the check')", lates[:1])
+    at["undo"] = badge("A.undo()")
+    at["date"] = badge("window.__day = S.date; const d = new Date(S.date); d.setDate(d.getDate() + 7); A.setDate(d)")
+    js("A.setDate(window.__day)"); settled()
+    check("at rest the button says what the plan says after an edit, an undo and a date step: fewer after a collision is settled, and the same again after Undo",
+          len(lates) > 0 and all(v["rest"] and v["shown"] and v["said"] == v["needs"] for v in at.values()) and at["edit"]["said"] < at["before"]["said"] and at["undo"]["said"] == at["before"]["said"], at)
+    quick = js("""A.removePlantings(arg, 'One collision settled, by the check'); $('settleBadge').click(); const r = document.querySelector('#looseList [data-loose="ground"] .row-word');
+      const b = $('settleBadge');
+      return { word: r ? r.textContent.replace('›', '').trim() : '', ground: LRFPanels.settleCount(), said: +(b.querySelector('b') || {}).textContent.replace(/,/g, ''), needs: LRFPanels.needsYou(LRFPanels.looseEnds()) };""", lates[:1])
+    page.keyboard.press("Escape"); js("A.undo(); window.__looseBack()"); settled()
+    check("the list opened at once after an edit is worked out first, and the button with it: both count the plan as it is now, not as it was", quick["word"] == f"{quick['ground']:,}" and quick["ground"] < ground0 and quick["said"] == quick["needs"], [quick, ground0])
 
     # ══ a phone shows Tasks and nothing else: no loose ends there ══
     page.set_viewport_size({"width": 390, "height": 800}); wait(700)
@@ -255,6 +291,17 @@ with sync_playwright() as pw:
     js("A.select(null); A.setView('map')"); wait(400)
     end = js("return saved()")
     check("after all of it the plan is the one the check started from", end["key"] == start_key, end)
+    # ══ a plan opened from a backup: at rest the button says what the opened plan says (#256) ══
+    if backup:
+        less = badge("A.removePlantings(arg, 'One collision settled, by the check')", lates[:1])
+        n1 = js("return S.plan.plantings.length")
+        page.set_input_files("#importFile", backup); wait(400)
+        replace = page.locator("dialog[open] .btn.danger, dialog[open] .btn.primary")
+        if replace.count(): replace.first.click()
+        page.wait_for_function(f"!document.querySelector('dialog[open]') && LRFApp.state.plan.plantings.length !== {n1}", timeout=60000)
+        opened = badge()
+        check("after a plan is opened from a backup, at rest the button says what that plan says", opened["rest"] and opened["shown"] and opened["said"] == opened["needs"] and opened["said"] > less["said"], [less, opened])
+    else: check("after a plan is opened from a backup, at rest the button says what that plan says", False, "no backup file was given")
     check("the page raised no error", not errors, errors[:4])
     browser.close()
 finish()

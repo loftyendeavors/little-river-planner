@@ -48,7 +48,7 @@ PAGE = [
  ("at the narrowest desktop width the button pushes the tabs over the year", CSS, "@media (max-width: 1340px) { .settle-badge { padding-inline: var(--space-4); gap: var(--space-4); } .settle-badge b { padding-inline: var(--space-4); } }", ""),
  ("the line of figures is gone from the Assumptions list", CSS, ".view-assume .as-head #asCount { display: block;", ".view-assume .as-head #asCount { display: none;"),
  ("the button stays in the header when nothing needs the grower", PN, "    badge.hidden = !n;\n", "    badge.hidden = !looseRows.length;\n"),
- ("the list stays open when the last thing that needed the grower is settled", PN, "    if (!n) { if (link && looseFrom === link && k) fillLoose(); else closeLoose(); return; }", "    if (!n) { if (link && looseFrom === link && k) fillLoose(); return; }"),
+ ("the list stays open when the last thing that needed the grower is settled", PN, "      if (link && looseFrom === link && k) fillLoose();\n      else closeLoose();\n", "      if (link && looseFrom === link && k) fillLoose();\n"),
  ("with nothing that needs the grower the list can still be opened", PN, "    if (from === $('settleBadge') ? !needsYou(looseRows) : !looseRows.length) return;", "    if (!looseRows.length) return;"),
  ("yields nobody has checked are no row of Loose ends", AS, "open.crops.length ? { key: 'yields',", "false ? { key: 'yields',"),
  ("the row of yields counts yields and prices, not crops", AS, "word: plural(open.crops.length, 'crop'), n: open.crops.length, open: openUnchecked }", "word: plural(open.yields + open.prices + 1, 'crop'), n: open.crops.length, open: openUnchecked }"),
@@ -58,6 +58,13 @@ PAGE = [
  ("a lot whose variety is gone has no way to be removed", SE, "}, 'Remove this lot'));", "}, 'Remove this lot').firstChild);"),
  ("“Remove this lot” removes nothing", SE, "if (App.editStock(said, (lib, ctx) => SL.deleteLot(lib, u.lot.id, ctx), was)) toast(said", "if (App.editStock(said, lib => lib, was)) toast(said"),
  ("a lot removed offers no Undo", SE, "toast(said, { label: 'Undo', run: App.undo }); } }, 'Remove this lot')", "toast(said); } }, 'Remove this lot')"),
+ # #256: the count is worked out when the page is at rest, once for a run of edits; the list is worked out before it opens
+ ("the count is worked out inside every edit again", PN, "    if (!settleSoon) settleSoon = idle(drawSettle);\n", "    drawSettle();\n"),
+ ("each edit of a run asks for a count of its own", PN, "    if (!settleSoon) settleSoon = idle(drawSettle);\n", "    idle(drawSettle);\n"),
+ ("the count is never worked out at rest", PN, "    if (!settleSoon) settleSoon = idle(drawSettle);\n", "    if (!settleSoon) settleSoon = { cancel() {} };\n"),
+ ("the list opens on the count from before the edit", PN, "    if (settleSoon) drawSettle();\n    if (!looseWhole) {", "    if (!looseWhole) {"),
+ ("the checks are told the count is drawn while it is still to come", PN, "    if (settleSoon || settleDone !== settleAsked) return;", "    if (false) return;"),
+ ("the list holds only what needs the grower when it is opened", PN, "    if (!looseWhole) {\n      looseRows = looseEnds();", "    if (false) {\n      looseRows = looseEnds();"),
  ("“Remove this lot” is underlined text, not a button", SE, "h('button.btn.small', { type: 'button', dataset: { act: 'remove' },", "h('button.link', { type: 'button', dataset: { act: 'remove' },"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
@@ -77,7 +84,7 @@ for name, rel, was, new in ([(None, None, None, None)] if faults else []) + faul
         f = copy / rel; s = f.read_text(encoding="utf-8")
         if s.count(was) != 1 or was == new: broken.append((name, s.count(was))); print(f"BROKEN {name} :: the text to change is there {s.count(was)} times", flush=True); continue
         f.write_text(s.replace(was, new), encoding="utf-8")
-    out = alone([sys.executable, "-I", str(tests / "loose_check.py"), str(copy), str(scratch / "mutant-loose-shots")], 600)[0]
+    out = alone([sys.executable, "-I", str(tests / "loose_check.py"), str(copy), str(scratch / "mutant-loose-shots"), str(app.parent / "backup.zip")], 600)[0]
     try: d = json.loads(out[out.rfind('{"passed"'):]); names = [x["name"] if isinstance(x, dict) else str(x) for x in d["failed"]]; ran = True
     except Exception: names = []; ran = False; print("   no result: " + out[-300:].replace("\n", " "), flush=True)
     if name is None: already = unfaulted(names, ran); continue
