@@ -320,6 +320,8 @@ def run(page, width):
     for value in ['for', 'grown', '']:
         js(f'localStorage.setItem("lrf.map.lens", {json.dumps(value)})')
         reload()
+        js("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10))")   # a reload opens on the plan's first sowing day now; beds are dated by July
+        page.wait_for_timeout(500)
         st = js(STATE)
         st['ticked'] = chosen()
         falls[value or 'empty'] = st
