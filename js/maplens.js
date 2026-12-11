@@ -232,7 +232,7 @@
     if (lens === 'revenue') return [
       ['Revenue', 'Each space’s projected revenue for the season, from the Forecast, divided by its length in feet. The deeper the blue, the more a foot of it earns.'],
       ['Towers, containers, benches', `Per ${placesSaid(fig)}, on a scale of their own: they have no bed-feet.`],
-      ['Personal use', 'A planting grown for the farm’s own table earns nothing, as in the Forecast; one marked for sale earns, whatever its ground.'],
+      ['Personal use', 'A planting grown for personal use earns nothing, as in the Forecast; one marked for sale earns, whatever its ground.'],
       ['Grey', 'Planted, no revenue: grown for personal use, grown for sale with no price set (Loose ends lists the prices to set), a cover crop, or in a month’s map a crop not yet picked. White is free ground.'],
       ['Dashed edge', 'Ground grown for personal use.'],
       ['On the map', `${money(fig.onMap)} of ${money(fig.all)} projected revenue${fig.off > 0.5 ? `; ${money(fig.off)} more is on the heated benches, which the map does not draw` : ''}.`],

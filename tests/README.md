@@ -32,6 +32,7 @@ Everything here runs on a made-up farm. No grower's plan is needed to check a bu
 | `mutate*.py` | The faults themselves |
 | `join_check.py`, `snaps_test.cjs`, `mutate_join.py` | Two devices that both changed the plan, joined record by record, in two real browsers against the sync service's own code (the switch, taking in, undo after it, "Use mine"); which snapshots stay; and their faults. The join rules themselves are `merge_test.cjs`, and the order of taking in is in `tools/sync_client_test.mjs` |
 | `hooks_test.cjs` | Every hook a check reads is written by the planner, and nothing styles one ("Hooks") |
+| `glossary_test.cjs` | No user-facing string holds a word that `docs/glossary.md` retires; comments and tests are not read |
 | `agents_plugin_test.cjs` | The Antigravity plugin's guard (`.agents/plugins/lrf-dev/`): payloads fed to the real script in a throwaway repository; a push to main in any spelling, a commit of a file that must not be committed, and the paths it must allow |
 | `plan_shape.cjs`, `shape_test.cjs`, `shape_check.py` | The plan's shape written down, and the two checks that hold the farm, the planner and the merge to it ("The plan's shape") |
 | `plan_guard_test.cjs`, `mutate_plan_guard.py` | The plan guard (`js/planshape.js`): what holds a plan and what is only noted, at the join, and the one gate every other way in calls; start-up's lines, and every other way in (a file, the folder, a snapshot, the cloud, a new plan, the plan the page ships), are in `maint_check.py` |
