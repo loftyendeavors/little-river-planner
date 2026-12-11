@@ -40,26 +40,40 @@ jobs:
           FAST = ('node', 'worker')
           PIECE = {'f018': 8, 'step2a': 8, 'step3a': 8, 'step3b': 8, 'step5a': 4, 'step5b': 5, 'sup': 8, 'sync': 2, 'season': 8, 'map': 6, 'trycard': 4}
           want = (os.environ.get('SETS') or 'all').replace(',', ' ').split()
-          sets, jobs = [], []
+          # GitHub refuses a matrix of more than 256 jobs: the whole list ("all") was 301 on Dec 10 and no piece ran. So the
+          # pieces are made larger, one step at a time, until the matrix fits, and each piece's time limit grows with them.
+          MATRIX_MAX = 256
+          rows = []
           for line in open('list.txt', encoding='utf-8'):
               words = line.split()
               if len(words) < 3 or len(words) % 2 == 0: sys.exit('a line of the list that cannot be read: ' + line)
-              name = words[0]; sets.append(name)
-              if 'all' not in want and name not in want: continue
-              for mode, n in zip(words[1::2], map(int, words[2::2])):
-                  if mode in FAST: jobs.append({'set': name, 'mode': mode, 'from': 0, 'to': n, 'part': ''}); continue
-                  pieces = math.ceil(n / PIECE.get(name, 12)); size = math.ceil(n / pieces)
-                  for a in range(0, n, size): jobs.append({'set': name, 'mode': mode, 'from': a, 'to': min(n, a + size), 'part': '%d to %d of %d' % (a + 1, min(n, a + size), n) if pieces > 1 else ''})
+              rows.append((words[0], list(zip(words[1::2], map(int, words[2::2])))))
+          sets = [name for name, _ in rows]
+          def cut(scale):
+              jobs = []
+              for name, modes in rows:
+                  if 'all' not in want and name not in want: continue
+                  for mode, n in modes:
+                      if mode in FAST: jobs.append({'set': name, 'mode': mode, 'from': 0, 'to': n, 'part': '', 'minutes': 30}); continue
+                      pieces = math.ceil(n / (PIECE.get(name, 12) * scale)); size = math.ceil(n / pieces)
+                      for a in range(0, n, size): jobs.append({'set': name, 'mode': mode, 'from': a, 'to': min(n, a + size), 'part': '%d to %d of %d' % (a + 1, min(n, a + size), n) if pieces > 1 else '', 'minutes': min(30 * scale, 300)})
+              return jobs
+          scale = 1
+          jobs = cut(scale)
+          while len(jobs) > MATRIX_MAX and scale < 10:
+              scale += 1
+              jobs = cut(scale)
+          if len(jobs) > MATRIX_MAX: sys.exit('%d jobs even with pieces %d times larger: run fewer sets at a time' % (len(jobs), scale))
           unknown = [w for w in want if w != 'all' and w not in sets]
           if unknown or not jobs: sys.exit('no such set: %s. The sets are: %s' % (' '.join(unknown) or '(none asked for)', ' '.join(sets)))
-          print('%d jobs, %d faults' % (len(jobs), sum(j['to'] - j['from'] for j in jobs)), file=sys.stderr)
+          print('%d jobs, %d faults, pieces %d times the usual size' % (len(jobs), sum(j['to'] - j['from'] for j in jobs), scale), file=sys.stderr)
           print('matrix=' + json.dumps(jobs))
           EOF
   faults:
     name: ${{ matrix.set }} ${{ matrix.mode }} ${{ matrix.part }}
     needs: pieces
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.minutes }}
     strategy:
       fail-fast: false
       matrix:
