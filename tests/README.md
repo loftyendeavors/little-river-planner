@@ -120,7 +120,7 @@ checked as a commit status, with the outcome of **All checks**, and that is coun
 (`counted` in `checks.yml`): it may write statuses and nothing else, checks nothing out and runs nothing of the branch. A run
 started by a push says nothing more. A dispatched run that fails says so on its commit, and a later run on the same commit
 that passes says so again; a run that is cancelled says nothing. The pictures a failed part took are kept with the run for a
-week, and the run's last job lists its ten slowest checks. The driver of the
+week, and the run's last job lists its ten slowest checks. Each part writes the seconds each of its checks took to `times-<part>.json` (`tests/verdict.py`); those files are read for that list and decide no pass or fail. A full run takes about 22 to 28 minutes on GitHub (the figures of the runs of 9 Dec 2026), not the eight minutes once said; the parts run side by side, so the longest part sets the time. The driver of the
 browser and the drawing library are installed at versions said outright in the workflow; the browser is the runner's own.
 
 `.github/workflows/pages.yml` puts the site up each time a "Checks" run of a push to `main` ends: the newest commit of main
