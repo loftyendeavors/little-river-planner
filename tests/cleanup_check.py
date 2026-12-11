@@ -188,7 +188,7 @@ with sync_playwright() as pw:
     # ── Assumptions ──
     js("A.setView('assume'); return 1;"); wait(1000)
     fixed = js("return [...new Set([...document.querySelectorAll('#asBody .as-start .as-fixed')].map(x => x.textContent))];") or []
-    check("a crop with no choice of where its days are counted from says so in the list's own words", len(fixed) > 0 and all(w in ("Direct Seeding", "seeding in trays", "planting") for w in fixed), fixed)
+    check("a crop with no choice of where its days are counted from says so in the list's own words", len(fixed) > 0 and all(w in ("Direct Seeding", "Seeding in trays", "Planting") for w in fixed), fixed)
     lead = js("return { lead: $('asLead').textContent, diff: ($('asDiffLine') || {}).textContent || '' };") or {}
     check("the list's first line speaks of what days are counted from", "what its days are counted from" in lead.get("lead", "") and "where its days start" not in lead.get("lead", ""), lead)
     js("const d = $('asAuditMore'); if (d) d.open = true; return 1;"); look("Assumptions, days")
