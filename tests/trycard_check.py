@@ -189,6 +189,16 @@ def run(pw):
         page.evaluate("() => { window.__frames = []; const f = () => { window.__frames.push(LRFMap.view().x); if (window.__frames.length < 120) requestAnimationFrame(f); }; requestAnimationFrame(f); }")
         page.mouse.click(subj["right"]["x"], subj["right"]["y"])
         wait(700)
+        # on a loaded runner the slide (and the card's own arrival) can still be moving at 700 ms (#286): measured once the view and
+        # the card have held still over three looks 120 ms apart, for at most 3 s more
+        last, still = None, 0
+        for _ in range(25):
+            now = [where()["x"], js(ON_RIGHT)]
+            still = still + 1 if now == last else 0
+            if still >= 2:
+                break
+            last = now
+            wait(120)
         slid = {**where(), **(js(ON_RIGHT) or {})}
         xs = page.evaluate("() => window.__frames")
         between = [x for x in xs if slid["x"] + 1 < x < v1["x"] - 1]

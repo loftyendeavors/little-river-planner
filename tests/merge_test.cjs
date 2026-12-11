@@ -1048,6 +1048,28 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
   });
 }
 
+// the seed log slimmed (#223): a line keeps the count and what changed. An older device's log, a whole lot before and after in
+// every line, is slimmed as the plan opens; nothing a count, a sowing or a join reads may move with it
+const fat = plan => ({ ...plan, seedInventory: { ...plan.seedInventory, adjustments: plan.seedInventory.adjustments.map(e => {
+  const now = plan.seedInventory.lots.find(l => l.id === e.lotId) || {}, whole = q => ({ ...now, quantity: q, receiptAudit: { note: 'x'.repeat(200) } });
+  return { ...e, before: e.before ? whole(e.before.quantity) : null, after: whole(e.after ? e.after.quantity : now.quantity) };
+}) } });
+const slimmed = plan => { const inv = SL.slimLog(plan.seedInventory); return inv ? { ...plan, seedInventory: inv } : plan; };
+const moves = plan => { const out = {}; for (const e of plan.seedInventory.adjustments) if (e.before && e.after) out[e.lotId] = (out[e.lotId] || 0) + (e.after.quantity || 0) - (e.before.quantity || 0); return JSON.stringify(out); };
+tryCase('a line written now keeps the lot\'s count and only what changed, not two whole copies of the lot', () => {
+  const m = countLot(FARM, LOT, HELD - 20, mine()), line = m.seedInventory.adjustments[m.seedInventory.adjustments.length - 1];
+  return [line.kind === 'count' && JSON.stringify(line.before) === JSON.stringify({ quantity: HELD }) && JSON.stringify(line.after) === JSON.stringify({ quantity: HELD - 20 }), line];
+});
+tryCase('an old whole-copy log slimmed: every lot\'s count and every line\'s change as before, far shorter, and slimming again changes nothing', () => {
+  const old = fat(record(countLot(FARM, LOT, HELD - 20, mine()), A1.id, 'sow', DAY, mine())), thin = slimmed(old);
+  const lotsSame = JSON.stringify(old.seedInventory.lots) === JSON.stringify(thin.seedInventory.lots), shorter = JSON.stringify(thin.seedInventory).length < JSON.stringify(old.seedInventory).length * 0.6;
+  return [thin !== old && lotsSame && moves(thin) === moves(old) && shorter && SL.slimLog(thin.seedInventory) === null, { lotsSame, shorter, a: moves(old).slice(0, 200), b: moves(thin).slice(0, 200) }];
+});
+tryCase('a slimmed plan joined with an older device\'s whole-copy log: the counts are those of two whole-copy logs joined', () => {
+  const start = fat(FARM), m = countLot(start, LOT, HELD - 20, mine()), t = record(start, A1.id, 'sow', DAY, theirs());
+  const a = M.merge(start, m, t), b = M.merge(start, slimmed(m), t);
+  return [ok(a) && ok(b) && lot(b.plan, LOT).quantity === lot(a.plan, LOT).quantity && lot(b.plan, LOT).quantity === HELD - 20 - A1.need && JSON.stringify(b.plan.seedInventory.lots) === JSON.stringify(a.plan.seedInventory.lots), [a.ok, b.ok, b.why, lot(b.plan || {seedInventory:{lots:[]}}, LOT)]];
+});
 // ───────────────────────────── 2. the five tests ─────────────────────────────
 {
   const m = record(setP(FARM, X1, { note: 'mine' }), A1.id, 'sow', DAY, mine()), t = record(FARM, A2.id, 'sow', DAY, theirs()), good = M.merge(FARM, m, t);

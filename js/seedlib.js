@@ -307,7 +307,36 @@
     if (!Number.isInteger(n) || n < 1900 || n > 2200) throw new Error('Packed-for year: enter a year such as 2026, or leave it empty.');
     return n;
   }
-  const logged = (lib, kind, before, after, reason, ctx) => { lib.adjustments.push({ id: 'seed_adjustment_' + ctx.uid(), lotId: after.id, at: after.updatedAt, kind, reason: reason || '', before: before ? copy(before) : null, after: copy(after) }); };
+  /**
+   * The change log keeps, of the lot before and after, only the count and what changed (#223: with two whole copies of a lot in
+   * every line the log had grown to some 530,000 characters, most of a browser's room). The count is all any reader takes from
+   * a line (js/merge.js changeOf); the lot itself, kept in lots, holds the rest. A line already slim stays as it is.
+   */
+  const LOG_KEPT = ['quantity'];
+  function slim(before, after) {
+    const keys = new Set(LOG_KEPT);
+    if (before && after) {
+      for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+        if (k !== 'updatedAt' && JSON.stringify(before[k]) !== JSON.stringify(after[k])) keys.add(k);
+      }
+    }
+    const pick = x => (x && typeof x === 'object' ? Object.fromEntries([...keys].filter(k => k in x).map(k => [k, copy(x[k])])) : null);
+    return { before: pick(before), after: pick(after) };
+  }
+  const logged = (lib, kind, before, after, reason, ctx) => { lib.adjustments.push({ id: 'seed_adjustment_' + ctx.uid(), lotId: after.id, at: after.updatedAt, kind, reason: reason || '', ...slim(before, after) }); };
+  /** The stock with every line of its log slimmed as new lines are; null when no line is wider than that (as most opens will find). */
+  function slimLog(inventory) {
+    if (!inventory || typeof inventory !== 'object' || !Array.isArray(inventory.adjustments)) return null;
+    let changed = false;
+    const adjustments = inventory.adjustments.map(e => {
+      if (!e || typeof e !== 'object') return e;
+      const was = { before: e.before === undefined ? null : e.before, after: e.after === undefined ? null : e.after }, now = slim(was.before, was.after);
+      if (JSON.stringify(now) === JSON.stringify(was)) return e;
+      changed = true;
+      return { ...e, before: now.before, after: now.after };
+    });
+    return changed ? { ...inventory, adjustments } : null;
+  }
   function findLot(lib, id) {
     const found = lib.lots.filter(l => l && l.id === id && l.deleted !== true);
     if (found.length !== 1) throw new Error('That lot is no longer there.');
@@ -772,6 +801,6 @@
     return out;
   }
 
-  return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
+  return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
     sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, recordSowing, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });
