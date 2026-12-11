@@ -46,6 +46,8 @@ NODE = [
   ('the shape loses the spacing of a run', SHAPE, "    'lrfNext.runs[].every': 'number',\n", "", 'a run of successions, worked out by the planner'),
   ('a run worked out by the solver carries a field named nowhere', 'js/succession.js', "const run = { ...o.record, ...(every ? { every } : {}) };", "const run = { ...o.record, ...(every ? { every } : {}), madeOn: 'device' };", 'a run of successions, worked out by the planner'),
   ('the check passes over the attic in a plan as the planner holds it', SHAPE, "const unknown = [], wrong = [], limit = options.limit || 50, core = options.attic ?", "const unknown = [], wrong = [], limit = options.limit || 50, core = true ?", 'passed over in a file and nowhere else'),
+  ('the shape loses a fertilizer injector\'s feed strength', SHAPE, "    'lrfNext.waterFeed.feedInjectors[].strength': 'number',\n", "", 'a fertilizer injector saved by the planner'),
+  ('saving a fertilizer injector writes a field named nowhere', 'js/waterfeed.js', "      gardenIds: cleanIds(fields?.gardenIds),\n    };", "      gardenIds: cleanIds(fields?.gardenIds),\n      madeOn: 'device',\n    };", 'a fertilizer injector saved by the planner'),
 ]
 PAGE = [
   ('a planting edited by the page takes a field named nowhere', 'js/app.js', "  const changed = (record, change) => { const after = { ...record };", "  const changed = (record, change) => { const after = { ...record, touched: true };", 'every record each step of the tour wrote'),

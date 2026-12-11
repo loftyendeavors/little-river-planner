@@ -1795,6 +1795,188 @@
     return [h('span', hwState(at.station)), at.station.running ? hwButton('Stop', () => hwStop(row), { hook: 'wf-hw-stop' }) : hwButton('Start…', () => hwStart(row), { hook: 'wf-hw-start' })];
   }
 
+  function feedInjectorSheet(old = null) {
+    const b = book();
+    const plan = App.state.plan;
+    const existing = W.feedInjectors(b);
+    const usedNames = new Set(existing.map(x => String(x.name || '').trim().toLowerCase()));
+    const defaultName = [1, 2, 3].map(n => 'Injector ' + n).find(label => !usedNames.has(label.toLowerCase())) || 'Injector ' + (existing.length + 1);
+    const nameInput = h('input.field', { type: 'text', value: old ? old.name : defaultName, 'aria-required': 'true', dataset: { hook: 'wf-inj-name' } });
+    const strengthInput = h('input.field', { type: 'text', inputMode: 'decimal', value: old ? String(old.strength) : '', placeholder: '0 to 10', 'aria-required': 'true', dataset: { hook: 'wf-inj-strength' } });
+    const filterInput = h('input.field', { type: 'search', placeholder: 'Filter by crop, variety or area…', dataset: { hook: 'wf-inj-filter' } });
+    nameInput.addEventListener('input', () => nameInput.removeAttribute('aria-invalid'));
+    strengthInput.addEventListener('input', () => strengthInput.removeAttribute('aria-invalid'));
+    const bedById = new Map((plan.beds || []).map(x => [x.id, x]));
+    const plantingsByGarden = new Map();
+    for (const p of plan.plantings || []) {
+      const gid = bedById.get(p.bedId)?.gardenId || '';
+      if (!plantingsByGarden.has(gid)) {
+        plantingsByGarden.set(gid, []);
+      }
+      plantingsByGarden.get(gid).push(p);
+    }
+    const sortPlantings = list => list.slice().sort((a, c) => {
+      const ba = String(bedById.get(a.bedId)?.bed || '');
+      const bb = String(bedById.get(c.bedId)?.bed || '');
+      return ba.localeCompare(bb, undefined, { numeric: true }) || String(a.date || '').localeCompare(String(c.date || '')) || App.cropLabel(a).localeCompare(App.cropLabel(c));
+    });
+    const gardenBlocks = gardens().map(g => {
+      const list = sortPlantings(plantingsByGarden.get(g.id) || []);
+      const initialGardenChecked = !!(old && (old.gardenIds || []).includes(g.id));
+      const wholeOther = existing.find(inj => (!old || inj.id !== old.id) && (inj.gardenIds || []).includes(g.id));
+      const gBox = h('input', { type: 'checkbox', checked: initialGardenChecked, dataset: { hook: 'wf-inj-garden', gardenId: g.id } });
+      const gLabel = h('label.wf-choice', gBox, h('strong', g.name), h('span.wf-note', countOf(list.length, 'planting') + (wholeOther ? ' · currently on ' + wholeOther.name : '')));
+      const pRows = list.map(p => {
+        const bed = bedById.get(p.bedId);
+        const checked = !!(old && (initialGardenChecked || (old.plantingIds || []).includes(p.id)));
+        const src = W.feedSourceOf(b, p, plan);
+        const other = src && (!old || src.id !== old.id) ? src : null;
+        const cropText = App.cropLabel(p);
+        const bedText = bed ? 'Bed ' + bed.bed : 'Unplaced';
+        const text = [cropText, bedText, p.date ? UI.plainDays(p.date) : ''].filter(Boolean).join(' · ') + (other ? ' · currently on ' + other.name : '');
+        const pBox = h('input', { type: 'checkbox', checked, dataset: { hook: 'wf-inj-planting', plantingId: p.id } });
+        const rowEl = h('label.wf-choice', pBox, h('span', text));
+        pBox.onchange = () => {
+          if (!pBox.checked && gBox.checked) {
+            gBox.checked = false;
+          }
+        };
+        return { p, pBox, rowEl, search: (g.name + ' ' + cropText + ' ' + (bed?.bed || '') + ' ' + (p.date || '')).toLowerCase() };
+      });
+      gBox.onchange = () => {
+        for (const item of pRows) {
+          item.pBox.checked = gBox.checked;
+        }
+      };
+      const hasInitial = initialGardenChecked || pRows.some(r => r.pBox.checked) || gardenId === g.id;
+      const details = list.length ? h('details.wf-section', { open: hasInitial }, h('summary', g.name + ' plantings · ' + list.length), pRows.map(r => r.rowEl)) : null;
+      const block = h('div.wf-entry', gLabel, details);
+      return { g, gBox, pRows, details, block, hasInitial, gardenSearch: g.name.toLowerCase() };
+    });
+    filterInput.oninput = () => {
+      const q = filterInput.value.trim().toLowerCase();
+      for (const item of gardenBlocks) {
+        if (!q) {
+          item.block.hidden = false;
+          for (const r of item.pRows) {
+            r.rowEl.hidden = false;
+          }
+          if (item.details) {
+            item.details.open = item.hasInitial;
+          }
+          continue;
+        }
+        const gMatch = item.gardenSearch.includes(q);
+        let anyPlanting = false;
+        for (const r of item.pRows) {
+          const hit = gMatch || r.search.includes(q);
+          r.rowEl.hidden = !hit;
+          if (hit) {
+            anyPlanting = true;
+          }
+        }
+        item.block.hidden = !gMatch && !anyPlanting;
+        if (item.details && anyPlanting) {
+          item.details.open = true;
+        }
+      }
+    };
+    const removeBtn = old ? h('button.btn.small', {
+      type: 'button',
+      dataset: { hook: 'wf-inj-remove' },
+      onclick: () => {
+        if (save(W.removeFeedInjector(book(), old.id), 'Injector removed · ' + old.name)) {
+          close();
+        }
+      },
+    }, 'Remove injector') : null;
+    const removeLine = removeBtn ? h('div.wf-line', removeBtn) : null;
+    sheet(old ? 'Edit fertilizer injector' : 'Add fertilizer injector', [
+      line(h('label.wf-field', h('span', 'Injector name'), nameInput), h('label.wf-field', h('span', 'Feed strength (mS/cm)'), strengthInput)),
+      note('Strength from 0 to 10 mS/cm. Each planting sits on one injector at a time; ticking a planting under another injector moves it.'),
+      h('fieldset.wf-group', h('legend', 'What this injector feeds'), h('label.wf-field', h('span', 'Filter crops or areas'), filterInput),
+        gardenBlocks.length ? gardenBlocks.map(item => item.block) : note('Add a garden on the Map first.')),
+      removeLine,
+    ], 'Save injector', () => {
+      nameInput.removeAttribute('aria-invalid');
+      strengthInput.removeAttribute('aria-invalid');
+      const gardenIds = gardenBlocks.filter(item => item.gBox.checked).map(item => item.g.id);
+      const checkedGardens = new Set(gardenIds);
+      const plantingIds = gardenBlocks.flatMap(item => (checkedGardens.has(item.g.id) ? [] : item.pRows.filter(r => r.pBox.checked).map(r => r.p.id)));
+      try {
+        const next = W.saveFeedInjector(book(), { id: old ? old.id : App.uid(), name: nameInput.value, strength: strengthInput.value, plantingIds, gardenIds }, plan);
+        const savedName = W.name(nameInput.value, 'an injector name');
+        return save(next, (old ? 'Injector updated · ' : 'Injector saved · ') + savedName);
+      } catch (ex) {
+        if (/strength|mS\/cm/i.test(ex.message)) {
+          strengthInput.setAttribute('aria-invalid', 'true');
+          strengthInput.focus();
+        } else if (/name/i.test(ex.message)) {
+          nameInput.setAttribute('aria-invalid', 'true');
+          nameInput.focus();
+        }
+        throw ex;
+      }
+    }, 'wf-wide');
+  }
+  function plantingFeedList(garden) {
+    const plan = App.state.plan;
+    const b = book();
+    const bedById = new Map((plan.beds || []).map(x => [x.id, x]));
+    const list = (plan.plantings || []).filter(p => !garden || bedById.get(p.bedId)?.gardenId === garden.id).slice().sort((a, c) => {
+      const ba = bedById.get(a.bedId);
+      const bb = bedById.get(c.bedId);
+      const ga = ba ? gardenName(ba.gardenId) : '';
+      const gb = bb ? gardenName(bb.gardenId) : '';
+      return ga.localeCompare(gb) || String(ba?.bed || '').localeCompare(String(bb?.bed || ''), undefined, { numeric: true }) || String(a.date || '').localeCompare(String(c.date || '')) || App.cropLabel(a).localeCompare(App.cropLabel(c));
+    });
+    if (!list.length) {
+      return note('No plantings in this area.');
+    }
+    const heads = garden ? ['Crop', 'Bed', 'Planting', 'Feed source'] : ['Garden', 'Crop', 'Bed', 'Planting', 'Feed source'];
+    const table = h('div.wf-table-scroll', h('table.wf-grid-table',
+      h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
+      h('tbody', list.map(p => {
+        const bed = bedById.get(p.bedId);
+        const src = W.feedSourceOf(b, p, plan);
+        return h('tr', { dataset: { hook: 'wf-planting-feed', plantingId: p.id } },
+          garden ? null : h('td', bed ? gardenName(bed.gardenId) : '—'),
+          h('th', { scope: 'row' }, App.cropLabel(p)),
+          h('td', bed ? String(bed.bed || bed.id) : '—'),
+          h('td', p.date ? UI.plainDays(p.date) : '—'),
+          h('td', { dataset: { hook: 'wf-planting-feed-source', plantingId: p.id } }, W.feedLabel(src)));
+      }))));
+    return garden ? h('div.wf-section', h('strong', 'Feed by planting'), table)
+      : h('details.wf-section', h('summary', 'Feed by planting · ' + list.length), table);
+  }
+  function feedInjectorsBoard(garden) {
+    const b = book();
+    const list = W.feedInjectors(b);
+    const plan = App.state.plan;
+    const bedById = new Map((plan.beds || []).map(x => [x.id, x]));
+    const rowsEl = list.map(inj => {
+      const fed = W.injectorPlantings(b, inj, plan);
+      const fedInGarden = garden ? fed.filter(p => bedById.get(p.bedId)?.gardenId === garden.id) : fed;
+      const areaNames = (inj.gardenIds || []).map(gid => gardenName(gid));
+      const detail = garden
+        ? (fedInGarden.length ? countOf(fedInGarden.length, 'planting') + ' in ' + garden.name : fed.length ? countOf(fed.length, 'planting') + ' in other areas' : 'Nothing ticked')
+        : (areaNames.length ? areaNames.join(', ') + ' · ' : '') + (fed.length ? countOf(fed.length, 'planting') : 'Nothing ticked');
+      return h('div.wf-line', { dataset: { hook: 'wf-feed-injector-row', injectorId: inj.id } },
+        h('strong', inj.name),
+        h('span', num(inj.strength, 2) + ' mS/cm'),
+        h('span.wf-note', detail),
+        h('button.btn.small', { type: 'button', 'aria-label': 'Edit ' + inj.name, dataset: { hook: 'wf-feed-injector-edit' }, onclick: () => feedInjectorSheet(inj) }, 'Edit'));
+    });
+    const addControl = list.length < W.MAX_FEED_INJECTORS
+      ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-feed-injector-add' }, onclick: () => feedInjectorSheet() }, 'Add fertilizer injector')
+      : note('Up to three fertilizer injectors can be set up.');
+    return h('section.wf-board', { dataset: { hook: 'wf-feed-injectors' } },
+      h('header.wf-board-head', h('h3', 'Fertilizer injectors'), h('span', list.length ? list.length + ' of ' + W.MAX_FEED_INJECTORS : 'None set up')),
+      list.length ? rowsEl : note('Add an injector, set its feed strength in mS/cm, and tick what it feeds.'),
+      h('div.wf-line', addControl),
+      plantingFeedList(garden));
+  }
+
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') return;
@@ -1870,6 +2052,7 @@
     } else if(fertilityView==='Now') {
       if(garden) content.push(fertilityGarden(garden,tanks,records,dueByTank,true));
       else content.push(...fertilityOverview(all,tanks.filter(t=>dueByTank.has(t.id)),configured));
+      content.push(feedInjectorsBoard(garden));
     } else if(fertilityView==='Season') {
       content.push(...selected.map(seasonBoard));
       if(!garden) {

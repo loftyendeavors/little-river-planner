@@ -360,6 +360,16 @@
     'lrfNext.waterFeed.injectors.*.maxGpm': 'number',
     'lrfNext.waterFeed.injectors.*.minRatio': 'number',
     'lrfNext.waterFeed.injectors.*.maxRatio': 'number',
+    // #312: named fertilizer injectors (up to three), their feed strength in mS/cm (0–10), and what each feeds
+    'lrfNext.waterFeed.feedInjectors': 'records',
+    'lrfNext.waterFeed.feedInjectors[]': 'object',
+    'lrfNext.waterFeed.feedInjectors[].id': 'text',
+    'lrfNext.waterFeed.feedInjectors[].name': 'text',
+    'lrfNext.waterFeed.feedInjectors[].strength': 'number',
+    'lrfNext.waterFeed.feedInjectors[].plantingIds': 'list',
+    'lrfNext.waterFeed.feedInjectors[].plantingIds[]': 'text',
+    'lrfNext.waterFeed.feedInjectors[].gardenIds': 'list',
+    'lrfNext.waterFeed.feedInjectors[].gardenIds[]': 'text',
     'lrfNext.waterFeed.standard': 'object',        // each kind chosen by itself: one key each, joined key by key
     'lrfNext.waterFeed.standard.tapes': 'text',
     'lrfNext.waterFeed.standard.regulators': 'text',

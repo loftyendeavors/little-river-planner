@@ -167,6 +167,10 @@ NODE = [
   ('the five tests let one record of the cloud\'s answer for two of this device\'s', " || answers.get(at + '|' + kept) !== 1) return false;", ") return false;", 'the five tests hold the rule'),
   ('the five tests let one of this device\'s own answer for another of its own', "T.has(kept) && !S.has(kept) && !M.has(kept) && !!after", "!!after", 'the five tests hold the rule'),
   ('the five tests excuse a picking of the cloud\'s that is gone', "      return M.has(rec.id) && !S.has(rec.id) && !T.has(rec.id) && T.has(kept)", "      return T.has(kept)", 'the five tests hold the rule'),
+  # #312: fertilizer injectors (settleInjectors)
+  ('a planting assigned to two different injectors stays on both', "      plan = settleInjectors(ctx, start, mine, theirs, plan);\n", "", 'two devices assigning the same planting to different injectors'),
+  ('a planting assigned on both devices keeps this device\'s injector over the cloud\'s', "          const winner = holders.find(r => hasInTheirs(r.id, 'plantingIds', pid)) || holders[0];", "          const winner = holders[0];", 'two devices assigning the same planting to different injectors'),
+  ('a garden assigned here and a planting in it assigned there leaves the overlap', "            if (claimingRows.size) expand.push({ gid, claimingIds: [...claimingRows] });", "            if (false) expand.push({ gid, claimingIds: [...claimingRows] });", 'a whole garden assigned on one device and a planting in that garden assigned on the cloud'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE)})); sys.exit(0)
 

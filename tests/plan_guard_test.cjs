@@ -203,4 +203,54 @@ tryCase('the gate: notes never stop a plan, and are counted where it came in', (
   return [g.ok === true && g.why === '' && g.problems.length === 1 && now.notes - was.notes === 1 && now.holds === was.holds, { g: [g.ok, g.why], was, now }];
 });
 tryCase('the gate changes nothing in the plan it reads', () => { const p = clone(objName), before = JSON.stringify(p); Shape.gate(p, 'import', opt); Shape.gate(FARM, 'import', opt); return [JSON.stringify(p) === before, 'changed']; });
+
+// ── 6. #312: fertilizer injectors in the plan guard and old-plan round-trip ──
+const Store = require(path.join(APP, 'js/store.js'));
+tryCase('an old plan with no feedInjectors round-trips byte-for-byte through Shape, IO, Store, and Merge', () => {
+  const before = JSON.stringify(FARM);
+  const splitOut = IO.split(backup);
+  const reJoined = IO.join(splitOut.core, splitOut.attic);
+  const parts = Store.toParts(FARM, {});
+  const fromStore = Store.fromParts(parts.parts, parts.buckets);
+  const merged = M.merge(FARM, FARM, FARM);
+  return [Shape.check(FARM, opt).length === 0 && JSON.stringify(FARM) === before && !('feedInjectors' in (fromStore.lrfNext?.waterFeed || {}))
+    && M.same(fromStore, FARM) && JSON.stringify(reJoined) === JSON.stringify(backup) && merged.ok && JSON.stringify(merged.plan) === before, 'changed'];
+});
+tryCase('valid feedInjectors (1 to 3 records) pass with nothing held and nothing noted', () => {
+  const g0 = FARM.gardens[0].id;
+  const g0Beds = new Set(FARM.beds.filter(b => b.gardenId === g0).map(b => b.id));
+  const pOther = FARM.plantings.find(p => !g0Beds.has(p.bedId)).id;
+  const inj = [{ id: 'inj-1', name: 'Injector 1', strength: 2.7, plantingIds: [pOther], gardenIds: [] }, { id: 'inj-2', name: 'Injector 2', strength: 0, plantingIds: [], gardenIds: [g0] }];
+  const inPlan = edited(FARM, q => { q.lrfNext = { ...(q.lrfNext || {}), waterFeed: { feedInjectors: inj } }; });
+  const inFile = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { waterFeed: { feedInjectors: inj } } }; });
+  return [Shape.check(inPlan, opt).length === 0 && Shape.check(inFile, opt).length === 0, [Shape.check(inPlan, opt), Shape.check(inFile, opt)]];
+});
+tryCase('feedInjectors with duplicate ids, missing ids, or non-text name are held, and refused by the join', () => {
+  const dup = edited(FARM, q => { q.lrfNext = { waterFeed: { feedInjectors: [{ id: 'i1', name: 'A', strength: 2 }, { id: 'i1', name: 'B', strength: 3 }] } }; });
+  const noId = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { waterFeed: { feedInjectors: [{ name: 'A', strength: 2 }] } } }; });
+  const objInjName = edited(FARM, q => { q.lrfNext = { waterFeed: { feedInjectors: [{ id: 'i1', name: { innerHTML: 'x' }, strength: 2 }] } }; });
+  const j1 = M.joinTexts(text(FARM), text(mine), text(dup)), j2 = M.joinTexts(text(FARM), text(mine), text(objInjName));
+  return [holdsOf(dup).length === 1 && holdsOf(dup)[0].where === 'lrfNext.waterFeed.feedInjectors'
+    && holdsOf(noId).length === 1 && holdsOf(noId)[0].where === 'lrfNextKeep.keep.waterFeed.feedInjectors'
+    && holdsOf(objInjName).length === 1 && holdsOf(objInjName)[0].where === 'lrfNext.waterFeed.feedInjectors.i1.name'
+    && !j1.ok && !j2.ok, [holdsOf(dup), holdsOf(noId), holdsOf(objInjName), j1.why, j2.why]];
+});
+tryCase('feedInjectors out-of-range strength, >3 injectors, dangling references, or duplicate planting are noted and not held', () => {
+  const g0 = FARM.gardens[0].id;
+  const g0Beds = new Set(FARM.beds.filter(b => b.gardenId === g0).map(b => b.id));
+  const p0 = FARM.plantings[0].id;
+  const pInG0 = FARM.plantings.find(p => g0Beds.has(p.bedId) && p.id !== p0).id;
+  const bad = edited(FARM, q => {
+    q.lrfNext = { waterFeed: { feedInjectors: [
+      { id: 'i1', name: 'A', strength: 11, plantingIds: [p0, 'no-such-p'], gardenIds: ['no-such-g'] },
+      { id: 'i2', name: 'B', strength: -1, plantingIds: [p0, pInG0], gardenIds: [] },
+      { id: 'i3', name: 'C', strength: 2, plantingIds: [], gardenIds: [g0] },
+      { id: 'i4', name: 'D', strength: 3, plantingIds: [], gardenIds: [] },
+    ] } };
+  });
+  const probs = Shape.check(bad, opt);
+  return [holdsOf(bad).length === 0 && probs.length >= 7 && probs.some(x => x.where.endsWith('.strength')) && probs.some(x => x.what.includes('more than three'))
+    && probs.some(x => x.what.includes('not there')) && probs.some(x => x.what.includes(`more than one injector (${p0})`))
+    && probs.some(x => x.what.includes(`more than one injector (${pInG0})`)), probs];
+});
 finished = true;
