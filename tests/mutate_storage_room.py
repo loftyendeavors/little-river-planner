@@ -1,0 +1,63 @@
+"""Browser storage running out (#223): each fault takes out a part of the warning or of the full-browser message, and the
+check must fail on its own line."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+app, scratch, tests = map(Path, sys.argv[1:4])
+faults = [
+    ("page", "the warning is given at every save", "app.js",
+     "    roomSaid = true;\n", "",
+     "a plan past the mark is warned of once in a session"),
+    ("page", "the warning is never given", "app.js",
+     "    if (info.state !== 'saved' || info.backend !== 'device' || roomSaid || !(info.size > store.room)) return;", "    return;",
+     "a plan past the mark is warned of once in a session"),
+    ("page", "the full-browser message is shown at every failed save", "app.js",
+     "      if (fullSaid) return;\n", "",
+     "the message that the browser is full is shown once"),
+    ("page", "the save indicator does not say the browser is full", "app.js",
+     "error: store && info.detail === store.full ? 'Browser full · not saved · click to retry' : 'Save failed · click to retry'", "error: 'Save failed · click to retry'",
+     "a save refused for room says the browser is full"),
+]
+mode = sys.argv[4]
+if mode == "list":
+    print(json.dumps({"page": len(faults)}))
+    sys.exit(0)
+selected = [f for f in faults if f[0] == mode and all(word in f[1] for word in sys.argv[5:])]
+selected = selected[int(os.environ.get("FROM", 0)):int(os.environ.get("TO", len(selected)))]
+
+
+def run(target):
+    process = subprocess.run([sys.executable, "-I", tests / "storage_room_check.py", target], capture_output=True, text=True, timeout=300)
+    return process.returncode, process.stdout + process.stderr
+
+
+report = {"faults": len(selected), "caught": 0, "missed": [], "broken": []}
+code, output = run(app)
+if code:
+    print(output)
+    report["broken"].append("the check failed without a fault")
+else:
+    for index, (_, name, script, old, new, expected) in enumerate(selected):
+        target = scratch / str(index)
+        shutil.copytree(app, target, dirs_exist_ok=True)
+        file = target / "js" / script
+        source = file.read_text()
+        if source.count(old) != 1:
+            report["broken"].append(name)
+            print("BROKEN", name)
+            continue
+        file.write_text(source.replace(old, new, 1))
+        code, output = run(target)
+        missed = code == 0 or not any(line.startswith(("FAIL " + expected, expected + ":")) for line in output.splitlines())
+        if missed:
+            report["missed"].append(name)
+            print("MISSED", name, output[-1000:])
+        else:
+            report["caught"] += 1
+            print("caught", name)
+print(json.dumps(report))
+sys.exit(0 if report["caught"] == report["faults"] and not report["missed"] and not report["broken"] else 1)

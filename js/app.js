@@ -2867,6 +2867,22 @@
     const year = planYear(), today = new Date();
     return today.getFullYear() === year ? today : new Date(year, 5, 15);
   }
+  // Browser storage running out (js/store.js): said once a session as the plan nears the room a browser gives a site, and once
+  // when a save is refused for room, with the way out. Not a standing notice (DESIGN.md rule 1).
+  let roomSaid = false, fullSaid = false;
+  function roomNote(info) {
+    if (!store) return;
+    if (info.state === 'error' && info.detail === store.full) {
+      if (fullSaid) return;
+      fullSaid = true;
+      toast(info.detail, { label: 'Backup', run: () => exportBackup() });
+      return;
+    }
+    if (info.state !== 'saved' || info.backend !== 'device' || roomSaid || !(info.size > store.room)) return;
+    roomSaid = true;
+    const millions = Math.round(info.size / 1e5) / 10;
+    toast(`This browser is close to full: the plan takes ${millions} million characters of the about 2.5 million a browser may keep. Download a backup, then keep the plan in a folder or in the cloud.`, { label: 'Backup', run: () => exportBackup() });
+  }
   function showStatus(info) {
     const el = document.getElementById('saveState');
     if (!el) return;
@@ -2875,7 +2891,7 @@
     // A window that only shows the plan says so here whatever was last reported: nothing is saved from it.
     if (elsewhere()) { sayStatus(el, 'Not saving in this window', 'error', elsewhere(), '', false); return; }
     const f = folderInfo(), where = info.backend === 'cloud' ? 'Saved' : info.backend === 'device' ? 'Saved on this device' : 'Not saved';
-    let text = info.label || { saving: 'Saving…', pending: 'Saving…', saved: where, error: 'Save failed · click to retry', unsaved: 'Not saved in this view', loading: 'Opening plan…', sample: 'Sample plan', held: 'Not saving · stored plan unreadable' }[info.state] || where;
+    let text = info.label || { saving: 'Saving…', pending: 'Saving…', saved: where, error: store && info.detail === store.full ? 'Browser full · not saved · click to retry' : 'Save failed · click to retry', unsaved: 'Not saved in this view', loading: 'Opening plan…', sample: 'Sample plan', held: 'Not saving · stored plan unreadable' }[info.state] || where;
     if (isSample() && info.state === 'saved') text = 'Sample plan';
     let state2 = info.state === 'held' ? 'error' : isSample() && info.state === 'saved' ? 'sample' : info.state, title = info.state === 'held' ? 'The plan stored in this browser could not be opened. It is kept as it is; nothing is saved over it until you choose. Click for the choices.' : info.detail || (info.backend === 'cloud' ? 'Synced to this page’s database' : info.backend === 'device' ? 'Kept in this browser only. Backup, Keep the plan in a folder, puts a file on the computer too.' : 'Storage is not available here');
     // With a plan folder, the indicator answers for the file as well as for the browser's own copy.
@@ -2923,7 +2939,7 @@
   async function start() {
     showStatus({ backend: 'cloud', state: 'loading' });
     // What the store reports goes to the indicator. Sync is told when the plan has reached the browser's storage, and the page when this window stops taking changes.
-    store = root.LRFStore.create(info => { showStatus(info); if (info.state === 'saved' && sync) sync.saved(); if (info.state === 'elsewhere') { emit('window'); if (sync) sync.run('window'); } });
+    store = root.LRFStore.create(info => { showStatus(info); roomNote(info); if (info.state === 'saved' && sync) sync.saved(); if (info.state === 'elsewhere') { emit('window'); if (sync) sync.run('window'); } });
     const getJSON = path => fetch(path).then(r => r.ok ? r.json() : null).catch(() => null);
     const inlined = root.LRF_BUNDLED || null;   // the single-file build carries its data in the page
     // The built site carries no plan of its own (no data folder): it is the page installed as an app, the one with a manifest, and
