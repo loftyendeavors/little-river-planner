@@ -436,6 +436,20 @@
     return svg('svg.fc-spark', { viewBox: `0 0 ${shown.length * W - (W - BAR)} ${H}`, width: shown.length * W - (W - BAR), height: H, role: 'img', dataset: { hook: 'fc-spark' },
       'aria-label': `Revenue by week, ${day(shown[0].c.start)} to ${day(shown[shown.length - 1].c.start)}; peak week ${day(best.c.start)}, ${money(best.worth)}` }, bars);
   }
+  /** A crop whose price is the library's and has not been looked at for the plan's year. */
+  function priceUnconfirmed(eng, cropId, year) {
+    const hc = eng.harvestFor(cropId);
+    return !!hc && hc.looked !== year && !(hc.price && hc.price.mine != null);
+  }
+  /** Under the figures: how much of the revenue stands on library prices nobody has looked at, and the way to look. The total counts it as ever. */
+  function unconfirmedNote(m) {
+    const eng = App.state.engine, unsure = m.rows.filter(r => r.worth >= 0.5 && !r.thing && priceUnconfirmed(eng, r.cropId, m.year));
+    const ids = [...new Set(unsure.map(r => r.cropId))], worth = unsure.reduce((n, r) => n + r.worth, 0);
+    if (!ids.length) return null;
+    return h('div.hv-note', { dataset: { hook: 'fc-unconfirmed' }, title: `The price of ${ids.length === 1 ? 'this crop is' : 'these crops are'} the library's and ${ids.length === 1 ? 'has' : 'have'} not been looked at for ${m.year}. The total above counts ${ids.length === 1 ? 'it' : 'them'} as it always did.` },
+      `${money(worth)} of this is at ${num(ids.length)} unconfirmed price${ids.length === 1 ? '' : 's'}. `,
+      h('button.link', { type: 'button', dataset: { hook: 'fc-to-prices' }, onclick: () => { App.setView('assume'); root.LRFAssume.setMode('harvest', 'list', ids[0]); } }, 'Check them under Assumptions'));
+  }
   function figures(m, noYield) {
     // the harvest season starts with the year's own harvest: stock carried in from the year before is sold in the year, not picked in it
     const wk = thisWeek(m), now = F.glance(m, wk.i0, wk.i1), all = F.glance(m, 0, m.days - 1), s = F.season(m, m.rows.map(r => (r.carriedTotal > 1e-9 ? { days: r.days.map((v, i) => v - r.carried[i]) } : r)));
@@ -605,6 +619,7 @@
           h('button.btn', { type:'button', dataset:{hook:'fc-buyers'}, onclick:()=>openBuyerDemand() }, 'Buyer demand…'),
           h('button.btn.primary', { type: 'button', id: 'hvShareBtn', onclick: share }, 'A list to send…'))),
       figures(m, noYield),
+      unconfirmedNote(m),
       h('div.hv-bar',
         h('span.tr-stepper', h('button.icon-btn', { type: 'button', 'aria-label': 'Back one week', id: 'hvPrev', onclick: () => App.setDate(E.addDays(App.state.date, -7)) }, '‹'),
           h('b', { id: 'hvWeek' }, `Week of ${day(wk.start)}`), h('button.icon-btn', { type: 'button', 'aria-label': 'Forward one week', id: 'hvNext', onclick: () => App.setDate(E.addDays(App.state.date, 7)) }, '›')),

@@ -936,6 +936,19 @@
     toast(label, { label: 'Undo', run: undo });
     return true;
   }
+  /** The farm's name and the plan's year, changed after the plan was started: one step, one undo. Plantings keep their own dates. */
+  function setFarmInfo(input) {
+    const farm = String((input && input.farm) || '').replace(/\s+/g, ' ').trim(), year = Number(input && input.year), was = state.plan.settings || {};
+    if (!farm) return refuse('Give the farm a name.');
+    if (farm.length > 60) return refuse('A name of 60 letters or fewer.');
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) return refuse('A year, such as ' + IO.seasonYear() + '.');
+    if (farm === was.farm && year === planYear()) return false;
+    const label = year === planYear() ? `Rename the farm to ${farm}` : farm === was.farm ? `Set the plan’s year to ${year}` : `Name the farm ${farm}, ${year}`;
+    if (!commit(label, [{ kind: 'settings', before: was, after: { ...was, farm, year } }], { unchecked: true })) return false;
+    setDate(state.date);
+    toast(label, { label: 'Undo', run: undo });
+    return true;
+  }
   /** Say what kind of place a garden is. Its house factor and frost setting follow. */
   function setGardenType(gardenId, type) {
     const before = state.plan.gardens.find(g => g.id === gardenId), preset = Lib.gardenTypes[type];
@@ -2883,7 +2896,16 @@
   // ───────────────────────────── start-up ─────────────────────────────
   function defaultDate() {
     const year = planYear(), today = new Date();
-    return today.getFullYear() === year ? today : new Date(year, 5, 15);
+    if (today.getFullYear() === year) return today;
+    // a plan for another year opens on its first sowing day, or on January 1 where nothing is planted yet
+    let first = null;
+    for (const p of (state.plan && state.plan.plantings) || []) {
+      let r = null;
+      try { r = state.engine.effective(p); } catch (_) { r = null; }
+      const d = r && (r.sow || r.field);
+      if (E.validDate(d) && d.getFullYear() === year && (!first || d < first)) first = d;
+    }
+    return first ? new Date(first.getFullYear(), first.getMonth(), first.getDate()) : new Date(year, 0, 1);
   }
   // Browser storage running out (js/store.js): said once a session as the plan nears the room a browser gives a site, and once
   // when a save is refused for room, with the way out. Not a standing notice (DESIGN.md rule 1).
@@ -3128,7 +3150,7 @@
 
   root.LRFApp = {
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
-    commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, feature, setFeature, friendsFarm, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, weeklyOverplanting, setWeeklyOverplanting, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
+    commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, setFarmInfo, feature, setFeature, friendsFarm, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, weeklyOverplanting, setWeeklyOverplanting, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
     auditSurvey, auditStudy, auditPreview, auditApply,
     waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !cloudMayHoldPlan(),
     revise: assume, impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (store ? store.backend : 'memory'),
