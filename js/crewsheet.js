@@ -17,7 +17,7 @@
   const { h, s, num, day } = UI;
   const $ = id => document.getElementById(id);
   const FIRST_PAGE = 18;   // jobs listed beside the map on page 1; the rest carry on to page 2
-  const PAGE_LINES = 44;   // printed lines the list beside the map has room for
+  const PAGE_ROOM = 39;   // the list beside the map has room for about 39 printed lines; a row takes at least two (the bed's name wraps)
 
   const nameOf = r => (r.c.vname ? `${r.c.vname} · ${r.c.name}` : r.c.name);
   const ft = n => `${num(n, 1)} ft`;
@@ -128,11 +128,11 @@
   /** The map sheet for a day: page 1 the map and up to 18 jobs; a second page for the rest. */
   function mapSheet(date = App.state.date) {
     const work = fieldWork(date), e = App.state.engine, farm = (App.state.plan.settings && App.state.plan.settings.farm) || 'The farm';
-    // page 1 holds up to 18 jobs, fewer where long names would run the list off the page: about 44 printed lines beside the map
+    // page 1 holds up to 18 jobs, fewer where long names would run the list off the page (measured on a farm's real names, Dec 10)
     let lines = 0, cut = 0;
     for (const b of work.beds) {
-      const need = b.jobs.reduce((n, j) => n + Math.ceil((j.what.length + j.amount.length + 3) / 34), 0);
-      if (cut >= FIRST_PAGE || (cut && lines + need > PAGE_LINES)) break;
+      const need = Math.max(2, b.jobs.reduce((n, j) => n + Math.ceil((j.what.length + j.amount.length + 3) / 34), 0)) + 0.4;
+      if (cut >= FIRST_PAGE || (cut && lines + need > PAGE_ROOM)) break;
       lines += need;
       cut += 1;
     }
