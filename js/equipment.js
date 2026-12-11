@@ -12,6 +12,42 @@
     if (typeof raw === 'number') return raw;
     return typeof raw === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw.trim()) ? Number(raw) : NaN;
   }
+  function extractBattery(data, extended, slot, fields, now) {
+    const bag = data && data.battery && typeof data.battery === 'object' && !Array.isArray(data.battery) ? data.battery : null;
+    const keys = extended
+      ? ['soilmoisture_ec_sensor_ch' + slot, 'soil_moisture_ec_sensor_ch' + slot, 'soil_ec_sensor_ch' + slot]
+      : ['soilmoisture_sensor_ch' + slot, 'soil_sensor_ch' + slot];
+    let entry = null;
+    if (bag) {
+      for (const k of keys) {
+        if (bag[k] && typeof bag[k] === 'object') {
+          entry = bag[k];
+          break;
+        }
+      }
+    }
+    if (!entry && fields && fields.battery && typeof fields.battery === 'object') {
+      entry = fields.battery;
+    }
+    if (!entry) return null;
+    const raw = decimal(entry.value);
+    if (!Number.isFinite(raw) || raw < 0) return null;
+    const unitNorm = typeof entry.unit === 'string'
+      ? entry.unit.trim().normalize('NFKC').replace(/[º°]/g, '').toLowerCase()
+      : '';
+    let outUnit = null;
+    if (unitNorm === 'v' && raw <= 20) outUnit = 'V';
+    else if (unitNorm === '%' && raw <= 100) outUnit = '%';
+    else if (unitNorm === '' && Number.isInteger(raw) && raw <= 6) outUnit = '';
+    else return null;
+    let observedAt = null;
+    if (entry.time != null && String(entry.time).trim() !== '') {
+      const sec = decimal(entry.time);
+      if (!Number.isSafeInteger(sec) || sec <= 0 || sec * 1000 > now + 60000) return null;
+      observedAt = new Date(sec * 1000).toISOString();
+    }
+    return { value: Number(raw.toFixed(6)), unit: outUnit, observedAt };
+  }
   function unpack(payload, now = Date.now()) {
     if (payload?.code !== 0 || !payload.data || typeof payload.data !== 'object') throw Error('Choose an Ecowitt V3 real-time JSON snapshot with a successful response.');
     const probes = [];
@@ -19,7 +55,8 @@
       const match = channelPattern.exec(key);
       if (!match || !fields || typeof fields !== 'object') continue;
       const extended = match[1] === 'soil_moisture_ec_ch';
-      const probe = {key, label:(extended ? 'WH52' : 'Moisture probe')+' · channel '+ match[2], readings:[], missing:[]};
+      const battery = extractBattery(payload.data, extended, match[2], fields, now);
+      const probe = {key, label:(extended ? 'WH52' : 'Moisture probe')+' · channel '+ match[2], battery, readings:[], missing:[]};
       for (const kind of extended ? Object.keys(metrics) : ['soilmoisture']) {
         const item = fields[kind], seconds = decimal(item?.time), raw = decimal(item?.value);
         const unit = typeof item?.unit === 'string' ? item.unit.trim().normalize('NFKC').replace(/[º°]/g,'').replace(/μ/g,'u').toLowerCase() : '';
@@ -780,6 +817,489 @@
       geometry: parts.join(' · ')
     };
   }
+  const HEALTH_DEFAULTS = Object.freeze({
+    cadenceSeconds: 900,
+    jitterSeconds: 300,
+    moistureJump: 15,
+    ecJump: 1.0,
+    tempJump: 18,
+    maxJumpWindowSeconds: 10800,
+    minFlatlineSamples: 8,
+    minFlatlineHours: 12,
+    contextFlatlineSamples: 6,
+    contextFlatlineHours: 6
+  });
+  function formatBattery(battery) {
+    const raw = battery && typeof battery === 'object' ? battery.value : null;
+    const val = decimal(raw);
+    const unitRaw = battery && typeof battery.unit === 'string'
+      ? battery.unit.trim().normalize('NFKC').replace(/[º°]/g, '').toLowerCase()
+      : null;
+    if (!battery || typeof battery !== 'object' || !Number.isFinite(val) || val < 0 || unitRaw == null) {
+      return { status: 'unknown', low: false, value: null, unit: null, observedAt: null, label: 'Battery Unknown' };
+    }
+    let unit = null;
+    if (unitRaw === 'v' && val <= 20) unit = 'V';
+    else if (unitRaw === '%' && val <= 100) unit = '%';
+    else if (unitRaw === '' && Number.isInteger(val) && val <= 6) unit = '';
+    if (unit == null) {
+      return { status: 'unknown', low: false, value: null, unit: null, observedAt: null, label: 'Battery Unknown' };
+    }
+    const rounded = Number(val.toFixed(6));
+    const hasObs = typeof battery.observedAt === 'string' && TZ_SUFFIX_RE.test(battery.observedAt.trim());
+    const obsMs = hasObs ? Date.parse(battery.observedAt.trim()) : NaN;
+    const observedAt = Number.isFinite(obsMs) ? new Date(obsMs).toISOString() : null;
+    let low = false;
+    let label = '';
+    if (unit === 'V') {
+      low = rounded <= 1.2;
+      label = 'Battery ' + rounded + ' V' + (low ? ' (low)' : '');
+    } else if (unit === '%') {
+      low = rounded <= 15;
+      label = 'Battery ' + rounded + '%' + (low ? ' (low)' : '');
+    } else {
+      low = rounded <= 1;
+      label = 'Battery level ' + rounded + (low ? ' (low)' : '');
+    }
+    return {
+      status: low ? 'low' : 'ok',
+      low,
+      value: rounded,
+      unit,
+      observedAt,
+      label
+    };
+  }
+  function parseBoundedStampMs(raw, nowMs) {
+    const text = typeof raw === 'string' ? raw.trim() : '';
+    if (!text || !TZ_SUFFIX_RE.test(text)) return NaN;
+    const ms = Date.parse(text);
+    if (!Number.isFinite(ms) || ms <= 0 || ms > nowMs + 60000) return NaN;
+    return ms;
+  }
+  function normalizeWaterings(input) {
+    const book = input?.book || input?.plan?.lrfNext?.waterFeed || null;
+    const voids = book?.voids || {};
+    const items = [];
+    if (Array.isArray(input?.waterings)) {
+      for (const entry of input.waterings) {
+        if (!entry) continue;
+        const row = entry.chosen || entry;
+        if (entry.voided || voids[row?.id]) continue;
+        const startMs = row?.at && TZ_SUFFIX_RE.test(String(row.at).trim()) ? Date.parse(String(row.at).trim()) : Date.parse(String(row?.at || ''));
+        if (!Number.isFinite(startMs)) continue;
+        const rawElapsed = entry.elapsed ?? row?.elapsed;
+        const elapsedNum = Number(rawElapsed);
+        const elapsed = Number.isFinite(elapsedNum) && elapsedNum > 0 ? elapsedNum : 30;
+        const status = row?.status || 'Completed';
+        const workConflict = Boolean(entry.workConflict);
+        if (status === 'Skipped' && !workConflict) continue;
+        items.push({
+          startMs,
+          endMs: startMs + Math.max(15, elapsed) * 60000,
+          gardenId: row?.gardenId || null,
+          zoneId: row?.zoneId || null,
+          beds: Array.isArray(row?.beds) ? row.beds : [],
+          status,
+          workConflict
+        });
+      }
+      return items;
+    }
+    const reportsObj = book?.reports;
+    if (!reportsObj || typeof reportsObj !== 'object') return items;
+    const byJob = new Map();
+    for (const r of Object.values(reportsObj)) {
+      if (!r || !r.id || voids[r.id] || r.kind !== 'run') continue;
+      const key = r.job || r.id;
+      if (!byJob.has(key)) byJob.set(key, []);
+      byJob.get(key).push(r);
+    }
+    for (const group of byJob.values()) {
+      const nonSkipped = group.filter(r => r.status !== 'Skipped');
+      const hasSkipped = group.some(r => r.status === 'Skipped');
+      if (!nonSkipped.length) continue;
+      const latest = group.slice().sort((a, b) => String(b.entered || b.at || '').localeCompare(String(a.entered || a.at || '')))[0];
+      const stamps = new Set(group.map(r => r.at).filter(Boolean));
+      const zones = new Set(group.map(r => r.zoneId || ''));
+      const workConflict = hasSkipped || stamps.size > 1 || zones.size > 1;
+      const startMs = Date.parse(String(latest?.at || ''));
+      if (!Number.isFinite(startMs)) continue;
+      const elapsedNum = Number(latest?.elapsed);
+      const elapsed = Number.isFinite(elapsedNum) && elapsedNum > 0 ? elapsedNum : 30;
+      items.push({
+        startMs,
+        endMs: startMs + Math.max(15, elapsed) * 60000,
+        gardenId: latest?.gardenId || null,
+        zoneId: latest?.zoneId || null,
+        beds: Array.isArray(latest?.beds) ? latest.beds : [],
+        status: latest?.status || 'Completed',
+        workConflict
+      });
+    }
+    return items;
+  }
+  function wateringMatchesProbe(run, placementRes, gardenId) {
+    if (placementRes && placementRes.status === 'matched') {
+      const p = placementRes.placement;
+      if (run.zoneId && p.zoneId) return run.zoneId === p.zoneId;
+      if (Array.isArray(run.beds) && run.beds.length > 0 && p.bedId) return run.beds.includes(p.bedId);
+      return Boolean(run.gardenId && run.gardenId === p.gardenId);
+    }
+    if (gardenId) return Boolean(run.gardenId && run.gardenId === gardenId);
+    return false;
+  }
+  function evaluateWateringJump(runs, prevMs, currMs, placementRes, gardenId) {
+    let matched = false;
+    let conflicting = false;
+    for (const run of runs) {
+      if (!wateringMatchesProbe(run, placementRes, gardenId)) continue;
+      const inWindow = run.startMs <= currMs && run.endMs >= prevMs - 30 * 60000 && currMs - run.startMs <= 6 * 3600000;
+      if (!inWindow) continue;
+      if (run.workConflict) conflicting = true;
+      else matched = true;
+    }
+    return { matched, conflicting };
+  }
+  function resolveRainContext(input, effectiveGardenId, prevMs, currMs) {
+    let isCovered = null;
+    if (typeof input?.covered === 'boolean') {
+      isCovered = input.covered;
+    } else if (effectiveGardenId && Array.isArray(input?.plan?.gardens)) {
+      const garden = input.plan.gardens.find(g => g && g.id === effectiveGardenId);
+      if (garden) {
+        const gType = String(garden.type || '');
+        if (/tunnel|greenhouse|house|indoor|hoop/i.test(gType)) isCovered = true;
+        else if (gType.toLowerCase() === 'field') isCovered = false;
+      }
+    }
+    const rain = input?.rain;
+    if (rain === true || rain?.occurred === true) {
+      return { isCovered, rainState: 'occurred' };
+    }
+    if (Array.isArray(rain)) {
+      const hit = rain.some(ev => {
+        if (!ev) return false;
+        const start = Date.parse(String(ev.startAt ?? ev.at ?? ''));
+        const end = ev.endAt != null ? Date.parse(String(ev.endAt)) : start;
+        if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+        return start <= currMs && end >= prevMs - 30 * 60000;
+      });
+      return { isCovered, rainState: hit ? 'occurred' : 'ruled-out' };
+    }
+    if (rain === false || rain?.occurred === false || isCovered === true) {
+      return { isCovered, rainState: 'ruled-out' };
+    }
+    return { isCovered, rainState: 'unknown' };
+  }
+  function seriesForMetric(readings, kind) {
+    const byObs = new Map();
+    for (const r of readings) {
+      if (r.kind !== kind) continue;
+      byObs.set(r.obsMs, r);
+    }
+    return [...byObs.values()].sort((a, b) => a.obsMs - b.obsMs);
+  }
+  function probeHealth(input) {
+    const opts = input || {};
+    const nowMs = Number.isFinite(opts.now) ? opts.now : Date.now();
+    const rawCadence = Number(opts.cadenceSeconds);
+    const cadenceSeconds = Number.isFinite(rawCadence) && rawCadence > 0 ? rawCadence : HEALTH_DEFAULTS.cadenceSeconds;
+    const rawJitter = Number(opts.jitterSeconds);
+    const jitterSeconds = Number.isFinite(rawJitter) && rawJitter >= 0
+      ? rawJitter
+      : Math.min(900, Math.max(180, Math.round(cadenceSeconds / 3)));
+    const rawStale = Number(opts.staleAfterSeconds);
+    const staleAfterSeconds = Number.isFinite(rawStale) && rawStale > 0 ? rawStale : cadenceSeconds + jitterSeconds;
+    let srcObj = opts.source || null;
+    if (!srcObj && Array.isArray(opts.readings)) {
+      srcObj = opts.readings.find(r => Boolean(safeSourceKey(r))) || null;
+    }
+    const srcKey = safeSourceKey(srcObj);
+    const normalized = [];
+    for (const r of (opts.readings || [])) {
+      if (!r || typeof r !== 'object') continue;
+      const rKey = safeSourceKey(r);
+      if (srcKey && rKey && rKey !== srcKey) continue;
+      if (srcKey && !rKey) continue;
+      const kind = r.kind || r.metric;
+      const value = decimal(r.value);
+      if (!metrics[kind] || !Number.isFinite(value)) continue;
+      const rawObs = r.observedAt !== undefined ? r.observedAt : r.at;
+      const obsMs = parseBoundedStampMs(rawObs, nowMs);
+      if (!Number.isFinite(obsMs)) continue;
+      const colMs = r.collectedAt != null ? parseBoundedStampMs(r.collectedAt, nowMs) : NaN;
+      const capture = r.capture === 'backfill' ? 'backfill' : 'live';
+      normalized.push({ kind, value, obsMs, colMs, capture, gardenId: r.gardenId || null });
+    }
+    normalized.sort((a, b) => a.obsMs - b.obsMs);
+    const cs = opts.channelStatus || null;
+    let lastObservedMs = NaN;
+    let lastLiveObservedMs = NaN;
+    let lastCollectedMs = NaN;
+    for (const r of normalized) {
+      if (!Number.isFinite(lastObservedMs) || r.obsMs > lastObservedMs) lastObservedMs = r.obsMs;
+      if (r.capture !== 'backfill' && (!Number.isFinite(lastLiveObservedMs) || r.obsMs > lastLiveObservedMs)) {
+        lastLiveObservedMs = r.obsMs;
+      }
+      if (Number.isFinite(r.colMs) && (!Number.isFinite(lastCollectedMs) || r.colMs > lastCollectedMs)) {
+        lastCollectedMs = r.colMs;
+      }
+    }
+    if (cs) {
+      const csObs = parseBoundedStampMs(cs.lastObservedAt, nowMs);
+      const csLive = parseBoundedStampMs(cs.lastLiveObservedAt, nowMs);
+      const csCol = parseBoundedStampMs(cs.lastCollectedAt, nowMs);
+      if (Number.isFinite(csObs) && (!Number.isFinite(lastObservedMs) || csObs > lastObservedMs)) lastObservedMs = csObs;
+      if (Number.isFinite(csLive) && (!Number.isFinite(lastLiveObservedMs) || csLive > lastLiveObservedMs)) lastLiveObservedMs = csLive;
+      if (Number.isFinite(csCol) && (!Number.isFinite(lastCollectedMs) || csCol > lastCollectedMs)) lastCollectedMs = csCol;
+    }
+    let freshnessStatus = 'unknown';
+    let freshnessLabel = 'Unknown';
+    let ageSeconds = null;
+    let lateArrival = false;
+    let backfillOnly = false;
+    if (Number.isFinite(lastLiveObservedMs)) {
+      ageSeconds = Math.max(0, Math.round((nowMs - lastLiveObservedMs) / 1000));
+      lateArrival = Number.isFinite(lastCollectedMs) && (lastCollectedMs - lastLiveObservedMs > staleAfterSeconds * 1000);
+      if (ageSeconds > staleAfterSeconds) {
+        freshnessStatus = 'stale';
+        freshnessLabel = lateArrival ? 'Stale (late arrival)' : 'Stale';
+      } else {
+        freshnessStatus = 'fresh';
+        freshnessLabel = 'Fresh';
+      }
+    } else if (Number.isFinite(lastObservedMs)) {
+      ageSeconds = Math.max(0, Math.round((nowMs - lastObservedMs) / 1000));
+      lateArrival = Number.isFinite(lastCollectedMs) && (lastCollectedMs - lastObservedMs > staleAfterSeconds * 1000);
+      freshnessStatus = 'stale';
+      freshnessLabel = 'Stale (backfill only)';
+      backfillOnly = true;
+    }
+    const freshness = {
+      status: freshnessStatus,
+      label: freshnessLabel,
+      ageSeconds,
+      staleAfterSeconds,
+      cadenceSeconds,
+      jitterSeconds,
+      lateArrival,
+      backfillOnly
+    };
+    const batteryInput = opts.battery !== undefined ? opts.battery : (cs?.battery ?? opts.probe?.battery);
+    const battery = formatBattery(batteryInput);
+    const rawPlacements = opts.placements || opts.book || opts.plan?.lrfNext?.waterFeed;
+    const placements = Array.isArray(rawPlacements) ? rawPlacements.filter(Boolean) : activePlacements(rawPlacements);
+    const lastObservedAt = Number.isFinite(lastObservedMs) ? new Date(lastObservedMs).toISOString() : null;
+    const lastLiveObservedAt = Number.isFinite(lastLiveObservedMs) ? new Date(lastLiveObservedMs).toISOString() : null;
+    const lastCollectedAt = Number.isFinite(lastCollectedMs) ? new Date(lastCollectedMs).toISOString() : null;
+    const boundaries = srcObj ? placementBoundaries(placements, srcObj) : [];
+    let baselineResetMs = null;
+    if (Number.isFinite(lastObservedMs)) {
+      for (const bIso of boundaries) {
+        const bMs = Date.parse(bIso);
+        if (Number.isFinite(bMs) && bMs <= lastObservedMs) baselineResetMs = bMs;
+      }
+    }
+    const baselineResetAt = baselineResetMs != null ? new Date(baselineResetMs).toISOString() : null;
+    const latestPlacementRes = srcObj && lastObservedAt
+      ? resolvePlacement(placements, srcObj, lastObservedAt)
+      : { status: 'unplaced', placement: null, matches: [] };
+    const latestGardenFromReadings = normalized.length ? normalized.at(-1).gardenId : null;
+    const effectiveGardenId = latestPlacementRes.status === 'matched'
+      ? latestPlacementRes.placement.gardenId
+      : (opts.gardenId || srcObj?.gardenId || latestGardenFromReadings || null);
+    const baselineReadings = baselineResetMs != null
+      ? normalized.filter(r => r.obsMs >= baselineResetMs)
+      : normalized;
+    const moistureSeries = seriesForMetric(baselineReadings, 'soilmoisture');
+    const ecSeries = seriesForMetric(baselineReadings, 'ec');
+    const tempSeries = seriesForMetric(baselineReadings, 'temperature');
+    const sampleCount = moistureSeries.length;
+    const spanHours = sampleCount >= 2 ? Number(((moistureSeries.at(-1).obsMs - moistureSeries[0].obsMs) / 3600000).toFixed(4)) : 0;
+    const runs = normalizeWaterings(opts);
+    const hasWateringContext = opts.waterings !== undefined || opts.book !== undefined || opts.wateringRuledOut === true;
+    const jumpThresholds = {
+      soilmoisture: Number.isFinite(Number(opts.moistureJump)) ? Number(opts.moistureJump) : HEALTH_DEFAULTS.moistureJump,
+      ec: Number.isFinite(Number(opts.ecJump)) ? Number(opts.ecJump) : HEALTH_DEFAULTS.ecJump,
+      temperature: Number.isFinite(Number(opts.tempJump)) ? Number(opts.tempJump) : HEALTH_DEFAULTS.tempJump
+    };
+    const maxJumpWinSec = Number.isFinite(Number(opts.maxJumpWindowSeconds))
+      ? Number(opts.maxJumpWindowSeconds)
+      : HEALTH_DEFAULTS.maxJumpWindowSeconds;
+    const anomaly = {
+      status: 'none',
+      kind: null,
+      metric: null,
+      delta: null,
+      sampleCount,
+      spanHours,
+      cannotRuleOut: [],
+      detail: null
+    };
+    if (latestPlacementRes.status === 'conflict') {
+      anomaly.status = 'uncertain';
+      anomaly.kind = 'placement-conflict';
+      anomaly.cannotRuleOut = ['movement'];
+      anomaly.detail = 'Overlapping or mismatched probe placement — check placement history';
+    }
+    if (anomaly.status === 'none') {
+      const checkSeries = [
+        ['soilmoisture', moistureSeries],
+        ['ec', ecSeries],
+        ['temperature', tempSeries]
+      ];
+      for (const [kind, series] of checkSeries) {
+        if (series.length < 2) continue;
+        const prev = series.at(-2);
+        const curr = series.at(-1);
+        const dtSec = (curr.obsMs - prev.obsMs) / 1000;
+        const delta = Number((curr.value - prev.value).toFixed(6));
+        if (dtSec <= 0 || dtSec > maxJumpWinSec) continue;
+        if (Math.abs(delta) < jumpThresholds[kind]) continue;
+        anomaly.metric = kind;
+        anomaly.delta = delta;
+        const canWaterExplain = (kind === 'soilmoisture' && delta > 0) || kind === 'ec';
+        const waterEval = canWaterExplain
+          ? evaluateWateringJump(runs, prev.obsMs, curr.obsMs, latestPlacementRes, effectiveGardenId)
+          : { matched: false, conflicting: false };
+        const rainCtx = resolveRainContext(opts, effectiveGardenId, prev.obsMs, curr.obsMs);
+        if (waterEval.matched) {
+          anomaly.status = 'explained';
+          anomaly.kind = 'watering-jump';
+          anomaly.detail = 'Jump after recorded watering';
+        } else if (kind === 'soilmoisture' && delta > 0 && rainCtx.rainState === 'occurred') {
+          anomaly.status = 'explained';
+          anomaly.kind = 'rain-jump';
+          anomaly.detail = 'Jump after recorded rain';
+        } else {
+          const cannotRuleOut = [];
+          const prevRes = srcObj ? resolvePlacement(placements, srcObj, new Date(prev.obsMs).toISOString()) : { status: 'unplaced', placement: null };
+          const placementDiffers = prevRes.status !== 'matched' || latestPlacementRes.status !== 'matched' || prevRes.placement.id !== latestPlacementRes.placement.id;
+          if (opts.movementRuledOut === false || (opts.movementRuledOut !== true && placementDiffers)) {
+            cannotRuleOut.push('movement');
+          }
+          if (canWaterExplain && (opts.wateringRuledOut === false || waterEval.conflicting || (!hasWateringContext && opts.wateringRuledOut !== true))) {
+            cannotRuleOut.push('watering');
+          }
+          if (((kind === 'soilmoisture' && delta > 0) || kind === 'ec') && rainCtx.rainState === 'unknown') {
+            cannotRuleOut.push('rain');
+          }
+          const established = series.length >= 3 || opts.baselineEstablished === true;
+          anomaly.cannotRuleOut = cannotRuleOut;
+          if (cannotRuleOut.length > 0 || !established) {
+            anomaly.status = 'uncertain';
+            anomaly.kind = 'jump';
+            const reasonStr = cannotRuleOut.length ? cannotRuleOut.join(', ') + ' cannot be ruled out; ' : 'limited baseline; ';
+            anomaly.detail = 'Possible jump — ' + reasonStr + 'check the probe';
+          } else {
+            anomaly.status = 'suspect';
+            anomaly.kind = 'unexplained-jump';
+            anomaly.detail = 'Unexplained jump — check the probe';
+          }
+        }
+        break;
+      }
+    }
+    if (anomaly.status === 'none' && sampleCount >= 2) {
+      let minVal = moistureSeries[0].value;
+      let maxVal = moistureSeries[0].value;
+      for (const point of moistureSeries) {
+        if (point.value < minVal) minVal = point.value;
+        if (point.value > maxVal) maxVal = point.value;
+      }
+      const spread = Number((maxVal - minVal).toFixed(6));
+      if (spread === 0) {
+        const startMs = moistureSeries[0].obsMs;
+        const endMs = moistureSeries.at(-1).obsMs;
+        const minFlatSamples = Number.isFinite(Number(opts.minFlatlineSamples))
+          ? Number(opts.minFlatlineSamples)
+          : HEALTH_DEFAULTS.minFlatlineSamples;
+        const minFlatHours = Number.isFinite(Number(opts.minFlatlineHours))
+          ? Number(opts.minFlatlineHours)
+          : HEALTH_DEFAULTS.minFlatlineHours;
+        const ctxSamples = Number.isFinite(Number(opts.contextFlatlineSamples))
+          ? Number(opts.contextFlatlineSamples)
+          : HEALTH_DEFAULTS.contextFlatlineSamples;
+        const ctxHours = Number.isFinite(Number(opts.contextFlatlineHours))
+          ? Number(opts.contextFlatlineHours)
+          : HEALTH_DEFAULTS.contextFlatlineHours;
+        const wateredDuring = runs.some(run =>
+          !run.workConflict &&
+          wateringMatchesProbe(run, latestPlacementRes, effectiveGardenId) &&
+          run.startMs >= startMs &&
+          run.startMs <= endMs - 15 * 60000
+        );
+        let companionTempFrozen = false;
+        if (tempSeries.length >= ctxSamples) {
+          const tempSpanHours = (tempSeries.at(-1).obsMs - tempSeries[0].obsMs) / 3600000;
+          if (tempSpanHours >= ctxHours) {
+            let tMin = tempSeries[0].value;
+            let tMax = tempSeries[0].value;
+            for (const tp of tempSeries) {
+              if (tp.value < tMin) tMin = tp.value;
+              if (tp.value > tMax) tMax = tp.value;
+            }
+            if (tMax - tMin === 0) companionTempFrozen = true;
+          }
+        }
+        const pureFlatline = sampleCount >= minFlatSamples && spanHours >= minFlatHours;
+        const contextFlatline = sampleCount >= ctxSamples && spanHours >= ctxHours && (wateredDuring || companionTempFrozen);
+        if (pureFlatline || contextFlatline) {
+          anomaly.status = 'suspect';
+          anomaly.kind = 'flatline';
+          anomaly.metric = 'soilmoisture';
+          anomaly.delta = 0;
+          anomaly.detail = wateredDuring
+            ? 'Possible flatline — moisture unchanged after watering; check the probe'
+            : 'Possible flatline — readings unchanged; check the probe';
+        }
+      }
+    }
+    let status = 'healthy';
+    let label = 'Healthy';
+    if (freshnessStatus === 'unknown') {
+      status = 'unknown';
+      label = 'Unknown';
+    } else if (anomaly.status === 'suspect') {
+      status = 'suspect';
+      label = 'Suspect';
+    } else if (freshnessStatus === 'stale') {
+      status = 'stale';
+      label = 'Stale';
+    } else if (anomaly.status === 'uncertain') {
+      status = 'uncertain';
+      label = 'Uncertain';
+    }
+    const ineligibleReasons = [];
+    if (freshnessStatus === 'unknown') ineligibleReasons.push('unknown');
+    if (freshnessStatus === 'stale') ineligibleReasons.push('stale');
+    if (anomaly.status === 'suspect') {
+      ineligibleReasons.push('suspect');
+      if (anomaly.kind) ineligibleReasons.push(anomaly.kind);
+    }
+    if (anomaly.status === 'uncertain') ineligibleReasons.push('uncertain');
+    const eligibleForSuggestions = ineligibleReasons.length === 0;
+    const summaryBits = [label];
+    if (anomaly.detail) summaryBits.push(anomaly.detail);
+    else if (freshnessStatus === 'stale') summaryBits.push(freshnessLabel);
+    summaryBits.push(lastObservedAt ? 'Last observed ' + lastObservedAt : 'Last observed Unknown');
+    summaryBits.push(battery.label);
+    return {
+      status,
+      label,
+      freshness,
+      battery,
+      anomaly,
+      baselineResetAt,
+      lastObservedAt,
+      lastLiveObservedAt,
+      lastCollectedAt,
+      eligibleForSuggestions,
+      ineligibleReasons,
+      summary: summaryBits.join(' · ')
+    };
+  }
   const gwToken = raw => String(raw || '').trim().toLowerCase().replace(/\s+/g, '-');
   const chToken = raw => {
     const clean = String(raw || '').trim();
@@ -996,6 +1516,9 @@
     dayLabel,
     summarizeFarmDays,
     separateLegacyDays,
+    HEALTH_DEFAULTS,
+    formatBattery,
+    probeHealth,
     gatewayName,
     identity,
     candidates,

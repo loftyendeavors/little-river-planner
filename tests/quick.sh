@@ -73,6 +73,7 @@ node --test --test-reporter=tap "$T/equipment_test.mjs" > "$W/equipment.tap" 2>&
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "equipment tests returned no TAP summary"}' "$W/equipment.tap" | named "equipment adapters"
 node $T/probe_placements_test.cjs $APP $PLAN | named "probe placements"
 node $T/soil_farm_day_test.cjs $APP $PLAN | named "soil farm day"
+node $T/probe_health_test.cjs $APP $PLAN | named "probe health"
 node --test --test-reporter=tap "$T/climate_test.mjs" > "$W/climate.tap" 2>&1
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "climate tests returned no TAP summary"}' "$W/climate.tap" | named "greenhouse climate"   # a controller's log, a house's day, the light, and what to set next (js/climate.js)
 node $T/water_feed_test.cjs | named "water and feed"
