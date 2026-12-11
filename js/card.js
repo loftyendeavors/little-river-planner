@@ -788,6 +788,18 @@
         h('button.btn.primary.small', { type: 'button', disabled: !fits, dataset: { hook: 'bed-add-save' }, onclick: commit }, 'Add planting')));
   }
 
+  /** A bed free on the map's day and booked later: one press takes the map to that day, with the bed still picked (#252). */
+  function nextChange(e, bed, status, date) {
+    if (status.crops.length) return null;
+    const next = e.nextPlanting(bed.id, date);
+    if (!next) return null;
+    const go = () => {
+      const was = App.state.date;
+      App.setDate(next.field);
+      UI.toast(`The date is now ${day(App.state.date)} (was ${day(was)})`, { label: 'Undo', run: () => App.setDate(was) });
+    };
+    return h('button.btn.quiet.small.card-next', { type: 'button', dataset: { hook: 'card-next-change', date: E.d2s(next.field) }, onclick: go }, `Next: ${next.c.name} on ${day(next.field)} →`);
+  }
   function bedCard(bed) {
     const e = eng(), date = App.state.date, status = e.bedStatus(bed, date), g = e.gardenOf(bed) || {}, unit = e.capUnit(bed), soil = e.isSoilBed(bed), pool = e.isPool(bed);
     const all = e.plantingsIn(bed.id).map(p => ({ p, r: e.calc(p) })).filter(x => x.r).sort((x, y) => x.r.field - y.r.field);
@@ -803,7 +815,8 @@
       settlePart(bed.id),
       root.LRFMapLens ? root.LRFMapLens.bedLine(bed) : null,   // the figure the map's colour stands for, in a lens other than Crop
       soil ? root.LRFPanels.bedLinesBox(e, bed, date, LINES_BOX) : null,   // H0: the lines of the planting in the ground on the map's day
-      bedSeason(bed, all, status, `${plural(all.length, 'planting')} · ${status.crops.length ? `${num(status.used, 1)} of ${num(status.cap, 1)} ${unit} planted ${day(date)}` : status.resting ? `turning over ${day(date)}` : `free ${day(date)}`}`)];
+      bedSeason(bed, all, status, `${plural(all.length, 'planting')} · ${status.crops.length ? `${num(status.used, 1)} of ${num(status.cap, 1)} ${unit} planted ${day(date)}` : status.resting ? `turning over ${day(date)}` : `free ${day(date)}`}`),
+      nextChange(e, bed, status, date)];
     const S = root.LRFSuccession, openings = soil && S && all.length ? S.openings(e, { bedId: bed.id }) : [];
     const editable = root.LRFMapEdit && (soil || !pool), use = root.LRFForecast.useOfBed(e, bed);
     const sale = h('input', { type: 'checkbox', checked: !use.personal, dataset: { hook: 'card-sale' }, onchange: ev => { if (!App.setUse('bed', [bed.id], ev.target.checked ? 'commercial' : 'personal')) draw(); } });
@@ -835,6 +848,7 @@
         !root.LRFSuccessions?.canStartHere(e, bed) ? null : h('button.btn.small', { type: 'button', dataset: { hook: 'card-succession' }, onclick: () => App.openAhead({ mode: 'succession', bedId: bed.id, from: E.d2s(App.state.date) }) }, 'Plan a succession here')) : null,
       soil ? bedYear(bed, all, openings) : null,
       h('p.card-sums', { dataset: { hook: 'card-sums' } }, `${plural(all.length, 'planting')} this season · ${now}`),
+      nextChange(e, bed, status, date),
       editable ? h('label.card-tick', sale, h('span', 'Grown for sale'), use.by === 'garden' ? h('small', `As all of ${g.name || 'its garden'}`) : null) : null,
       all.length ? h('div.card-list', all.map(rowOf)) : h('p.card-note', 'Nothing planned here yet. Drag a crop onto this bed.'),
       openings.length ? h('div.card-list.card-opens', openings.map(openRow)) : null];

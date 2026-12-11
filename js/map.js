@@ -621,7 +621,7 @@
       map.classList.toggle('z-tags', ftPx >= 2.6);
       // Close in, the photo is only a blur: let it fall back so the beds read.
       $('mapPhoto').style.opacity = clamp(1 - (rel - 1.6) * 0.16, 0.34, 1);
-      const bar = $('mapScale'), nice = [5, 10, 20, 50, 100, 200, 500, 1000].find(n => n * ftPx >= 64) || 1000;
+      const bar = $('mapScale'), nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(n => n * ftPx >= 64) || 1000;   // 1 and 2 ft zoomed right in (#252)
       bar.style.width = (nice * ftPx) + 'px'; bar.textContent = `${nice} ft`;
       paintHandles();
     }
@@ -1076,6 +1076,64 @@
         }
       }
     }
+  }
+  // ── the keyboard: one tab stop for the map; arrows walk the beds, garden by garden; Enter opens a bed; Escape comes back (#252) ──
+  let keyBed = null, openedByKeys = false;
+  function keyOrder() {
+    const eng = App.state.engine, items = [...beds.values()].filter(x => !x.g.classList.contains('dim'));
+    const gardenRank = x => { const g = eng.gardenOf(x.bed) || {}; return [+g.order || 0, String(g.name || '')]; };
+    return items.sort((a, b) => {
+      const [ao, an] = gardenRank(a), [bo, bn] = gardenRank(b);
+      return ao - bo || an.localeCompare(bn) || String(a.bed.bed).localeCompare(String(b.bed.bed), undefined, { numeric: true });
+    });
+  }
+  function sayBed(item) {
+    const eng = App.state.engine, g = eng.gardenOf(item.bed) || {}, status = eng.bedStatus(item.bed, App.state.date);
+    const what = status.crops.length ? [...new Set(status.crops.map(r => r.c.name))].join(', ') : status.resting ? 'turning over' : 'free';
+    return `${g.name || 'Garden'} · bed ${item.bed.bed} · ${what}`;
+  }
+  function focusBed(item) {
+    for (const x of beds.values()) x.g.classList.remove('key-focus');
+    keyBed = item ? item.bed.id : null;
+    if (!item) return;
+    item.g.classList.add('key-focus');
+    $('mapSay').textContent = sayBed(item);
+    const r = $('map').getBoundingClientRect(), box = item.g.getBoundingClientRect();
+    if (box.right < r.left || box.left > r.right || box.bottom < r.top || box.top > r.bottom) reveal(item.bed.id);
+  }
+  function keyWalk() {
+    const svg = $('map');
+    svg.setAttribute('tabindex', '0');
+    svg.setAttribute('aria-label', 'Farm map. Arrow keys go from bed to bed, Enter opens a bed, Escape comes back to the map.');
+    svg.after(h('p.map-say', { id: 'mapSay', 'aria-live': 'polite' }));
+    svg.addEventListener('focus', () => { if (!keyBed) { const first = keyOrder()[0]; if (first) focusBed(first); } else if (beds.get(keyBed)) focusBed(beds.get(keyBed)); });
+    svg.addEventListener('blur', () => { for (const x of beds.values()) x.g.classList.remove('key-focus'); });
+    svg.addEventListener('keydown', e => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (step) {
+        e.preventDefault();
+        e.stopPropagation();   // on the map the arrows walk the beds; elsewhere Left and Right still move the date
+        const order = keyOrder();
+        if (!order.length) return;
+        const i = order.findIndex(x => x.bed.id === keyBed);
+        focusBed(order[i < 0 ? 0 : (i + step + order.length) % order.length]);
+        return;
+      }
+      if (e.key === 'Enter' && keyBed && beds.get(keyBed)) {
+        e.preventDefault();
+        openedByKeys = true;
+        App.select({ type: 'bed', id: keyBed });
+      }
+    });
+    // Escape closes the card (the page's own Escape) and the focus comes back to the bed it was opened from
+    root.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !openedByKeys) return;
+      setTimeout(() => {
+        if (App.state.sel) return;
+        openedByKeys = false;
+        svg.focus({ preventScroll: true });
+      }, 0);
+    });
   }
   // ── Labels: a small menu among the map's tools, as "In the ground" is ──
   let labelPop = null;
@@ -2030,6 +2088,7 @@
     $('mapDimToggle').checked = layers.dim;
     $('mapDimToggle').addEventListener('change', e => { layers.dim = e.currentTarget.checked; try { root.localStorage.setItem(DIM_KEY, layers.dim ? '1' : '0'); } catch (_) { /* as above */ } build(); });
     labelsMenu();
+    keyWalk();
     // What can be done on the map is behind "?" at the end of its tools, as a card of two columns (DESIGN.md, rule 1: the
     // explanation is behind "?"). It stood as a list in the side panel. The tools that carry words of their own are listed under it.
     const tools = document.querySelector('.map-tools');

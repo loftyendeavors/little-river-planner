@@ -189,6 +189,10 @@ body.armed #map, body.armed #map * { cursor: crosshair; }
 #map.on-photo.photo-dim #mapPhoto { filter: saturate(0.7) brightness(0.9); }
 .bed { cursor: pointer; }
 .bed-base { fill: var(--bed-empty); pointer-events: all; }
+#map:focus { outline: none; }
+#map:focus .bed.key-focus .bed-edge { stroke: var(--flag); stroke-width: 2px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.map-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.card-next { align-self: flex-start; }
 /* on the photo an empty bed is white on its plate; anything in colour is planted */
 .on-photo .bed-base, .on-photo .hatch-bg { fill: #fbfcfb; }
 .on-photo .hatch-line { stroke: rgba(19, 36, 28, 0.24); }
