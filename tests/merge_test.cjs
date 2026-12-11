@@ -715,6 +715,45 @@ tryCase('two devices adding their first injectors from an old plan with the same
   return [ok(freshConflict) && same(fc1.plantingIds, []) && same(fc2.plantingIds, [X1])
     && ok(kj) && same(k1.plantingIds, []) && same(k2.plantingIds, [X1]), [freshConflict.why, fcOut, kj.why, kOut]];
 });
+// #313: yearly soil lab baselines and sample links
+tryCase('two devices adding separate lab reports or sample links keep both, while edits to one report take cloud whole', () => {
+  const g0 = FARM.gardens[0].id;
+  const withLab = (plan, reports, samples) => ({
+    ...plan,
+    lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), labReports: reports, ...(samples ? { labSamples: samples } : {}) } },
+  });
+  const r1 = { id: 'lab-1', gardenId: g0, bedIds: [], sampleName: 'House A', labNumber: 'L1', date: '2027-03-10', solubleSalts: 1.1, nitrate: 8, ammonium: null, ph: null, organicMatter: null };
+  const r2 = { id: 'lab-2', gardenId: g0, bedIds: [], sampleName: 'House A July', labNumber: 'L2', date: '2027-07-10', solubleSalts: 2.6, nitrate: 140, ammonium: null, ph: null, organicMatter: null };
+  const both = M.merge(FARM, withLab(FARM, [r1], { 'house a': { sampleName: 'House A', gardenId: g0, bedIds: [] } }), withLab(FARM, [r2], { 'house a july': { sampleName: 'House A July', gardenId: g0, bedIds: [] } }));
+  const sameRec = M.merge(
+    withLab(FARM, [r1]),
+    withLab(FARM, [{ ...r1, solubleSalts: 1.5, nitrate: 9 }]),
+    withLab(FARM, [{ ...r1, ph: 6.4 }])
+  );
+  const outSame = sameRec.ok && sameRec.plan.lrfNext.waterFeed.labReports[0];
+  return [ok(both) && both.plan.lrfNext.waterFeed.labReports.length === 2 && !both.report.items.length
+    && ok(sameRec) && outSame.ph === 6.4 && outSame.solubleSalts === 1.1 && items(sameRec, 'same-box').length >= 1, [both.why, sameRec.why, outSame]];
+});
+tryCase('one lab report typed offline on both devices is kept once (cloud stands) and passes the five tests, in plan and lrfNextKeep file', () => {
+  const g0 = FARM.gardens[0].id;
+  const rMine = { id: 'lab-m', gardenId: g0, bedIds: [], sampleName: '  House   A ', labNumber: 'l-1', date: '2027-03-10', solubleSalts: 1.1, nitrate: 8, ammonium: null, ph: null, organicMatter: null };
+  const rTheirs = { id: 'lab-t', gardenId: g0, bedIds: [], sampleName: 'House A', labNumber: 'L-1', date: '2027-03-10', solubleSalts: 1.1, nitrate: 8, ammonium: null, ph: null, organicMatter: null };
+  const rDiff = { id: 'lab-diff', gardenId: g0, bedIds: [], sampleName: 'House A', labNumber: 'L-1', date: '2027-03-10', solubleSalts: 2.6, nitrate: 8, ammonium: null, ph: null, organicMatter: null };
+  const withLab = (plan, list) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), labReports: list } } });
+  const dedup = M.merge(FARM, withLab(FARM, [rMine]), withLab(FARM, [rTheirs]));
+  const distinct = M.merge(FARM, withLab(FARM, [rDiff]), withLab(FARM, [rTheirs]));
+  const keepFile = (list, at, dev) => JSON.stringify({ ...FARM, lrfNextKeep: { v: 1, savedAt: at, device: dev, keep: { waterFeed: { labReports: list } } } });
+  const kj = M.joinTexts(
+    keepFile([], '2027-03-01T08:00:00.000Z', 'd-start'),
+    keepFile([rMine], '2027-03-02T08:00:00.000Z', 'd-mine'),
+    keepFile([rTheirs], '2027-03-03T08:00:00.000Z', 'd-theirs')
+  );
+  return [ok(dedup) && dedup.plan.lrfNext.waterFeed.labReports.length === 1 && dedup.plan.lrfNext.waterFeed.labReports[0].id === 'lab-t'
+    && items(dedup, 'lab-report-twice').length === 1
+    && ok(distinct) && distinct.plan.lrfNext.waterFeed.labReports.length === 2
+    && ok(kj) && kj.plan.lrfNextKeep.keep.waterFeed.labReports.length === 1 && kj.plan.lrfNextKeep.keep.waterFeed.labReports[0].id === 'lab-t',
+    [dedup.why, dedup.report, distinct.why, kj.why]];
+});
 
 // a recording is one unit
 tryCase('what the merge reads in the seed log is what the planner writes there: a sowing\'s draw, and its return', () => {

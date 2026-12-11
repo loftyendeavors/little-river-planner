@@ -1247,6 +1247,7 @@
         dueByTank.has(t.id)?button('Refill due · Tasks',()=>openRefill(t.id),'wf-open-tasks'):button('Request refill',()=>request(t),'wf-request'))),
       f && (target||f.applied||f.injected||f.mixed)?nutrientTable(f,target):null,f?injectorRates(f):null,
       f?feedNote(f):null,
+      houseBaselineLine(g),
       line(button('Record field application',()=>spreadForm(g.id),'wf-spread'),button('Season targets',()=>seasonSheet(g.id),'wf-targets'),
         (selected||!tanks.length)?button('Add tank',()=>setup(g.id,'tank'),'wf-add-tank'):null));
   }
@@ -1748,6 +1749,274 @@
       plantingFeedList(garden));
   }
 
+  function formatLabFigures(r) {
+    const parts = [];
+    if (r.solubleSalts != null) {
+      parts.push(num(r.solubleSalts, 2) + ' mmhos/cm salts');
+    }
+    if (r.nitrate != null) {
+      parts.push(num(r.nitrate, 0) + ' ppm nitrate-N');
+    }
+    if (r.ammonium != null) {
+      parts.push(num(r.ammonium, 0) + ' ppm ammonium-N');
+    }
+    if (r.ph != null) {
+      parts.push('pH ' + num(r.ph, 2));
+    }
+    if (r.organicMatter != null) {
+      parts.push(num(r.organicMatter, 1) + '% OM');
+    }
+    return parts.join(' · ') || 'No figures entered';
+  }
+  function houseBaselineLine(g) {
+    const b = book();
+    const summary = W.houseLabSummary(b, g.id, App.state.plan, { asOf: local().slice(0, 10) });
+    if (!summary.reports.length) {
+      return null;
+    }
+    const baseText = summary.baseline && summary.latest && summary.latest.id !== summary.baseline.id
+      ? 'Latest (' + summary.latest.date + '): ' + formatLabFigures(summary.latest) + ' · Baseline (' + summary.baseline.date + '): ' + formatLabFigures(summary.baseline)
+      : summary.baseline
+        ? 'Baseline (' + summary.baseline.date + '): ' + formatLabFigures(summary.baseline)
+        : 'Latest (' + summary.latest.date + '): ' + formatLabFigures(summary.latest);
+    const statusText = summary.checkDue ? 'Check due' : (summary.status || 'Recorded');
+    return h('div.wf-line', { dataset: { hook: 'wf-house-baseline', gardenId: g.id } },
+      h('strong', statusText),
+      h('span.wf-note', baseText + (summary.dueOn ? ' · Renew by ' + summary.dueOn : '')),
+      h('button.btn.small', {
+        type: 'button',
+        dataset: { hook: 'wf-open-soil-tests' },
+        onclick: () => {
+          fertilityView = 'Soil tests';
+          selectGarden(g.id);
+        },
+      }, 'Soil tests'));
+  }
+  function labReportSheet(old = null, defaultGardenId = '') {
+    const b = book();
+    const plan = App.state.plan;
+    const today = local().slice(0, 10);
+    const initialGarden = old ? old.gardenId : defaultGardenId || '';
+    const sampleInput = h('input.field', { type: 'text', value: old ? old.sampleName : '', 'aria-required': 'true', dataset: { hook: 'wf-lab-sample-name' } });
+    const labNumInput = h('input.field', { type: 'text', value: old ? old.labNumber : '', dataset: { hook: 'wf-lab-number' } });
+    const dateInput = h('input.field', { type: 'date', value: old ? old.date : today, 'aria-required': 'true', dataset: { hook: 'wf-lab-date' } });
+    const gardenSelect = h('select.field', { 'aria-required': 'true', dataset: { hook: 'wf-lab-garden' } },
+      h('option', { value: '' }, 'Choose a house or area'),
+      opts(gardens()).map(([gid, gname]) => h('option', { value: gid, selected: gid === initialGarden }, gname)));
+    gardenSelect.value = initialGarden;
+    const matchedHint = h('p.wf-note', { role: 'status', dataset: { hook: 'wf-lab-matched-area' }, hidden: true });
+    const bedsHost = h('div.wf-group');
+    let bedBoxes = [];
+    let areaTouched = false;
+    let autoMatched = false;
+    const renderBeds = checkedIds => {
+      const gid = gardenSelect.value;
+      const picked = new Set(Array.isArray(checkedIds) ? checkedIds : []);
+      const list = (plan.beds || []).filter(bed => bed.gardenId === gid && bed.active !== false);
+      bedBoxes = list.map(bed => {
+        const box = h('input', { type: 'checkbox', checked: picked.has(bed.id), dataset: { hook: 'wf-lab-bed', bedId: bed.id } });
+        box.onchange = () => {
+          areaTouched = true;
+          autoMatched = false;
+          matchedHint.hidden = true;
+        };
+        return { bed, box, el: h('label.wf-choice', box, String(bed.bed || bed.id)) };
+      });
+      if (!gid) {
+        bedsHost.replaceChildren(note('Choose a house or type a previously used sample name to match it automatically.'));
+      } else if (!bedBoxes.length) {
+        bedsHost.replaceChildren(note('Whole house (no active beds in this area).'));
+      } else {
+        bedsHost.replaceChildren(h('details.wf-section', { open: picked.size > 0 },
+          h('summary', 'Beds sampled (leave unticked for the whole house)'),
+          bedBoxes.map(item => item.el)));
+      }
+    };
+    renderBeds(old ? old.bedIds : []);
+    const applyRememberedArea = () => {
+      if (old || areaTouched) {
+        return;
+      }
+      const match = W.rememberedLabArea(b, sampleInput.value);
+      if (match && gardens().some(g => g.id === match.gardenId)) {
+        gardenSelect.value = match.gardenId;
+        gardenSelect.removeAttribute('aria-invalid');
+        renderBeds(match.bedIds);
+        const bedsNote = match.bedIds.length ? ' (beds ' + bedNames(match.bedIds) + ')' : '';
+        matchedHint.textContent = 'Matched to ' + gardenName(match.gardenId) + bedsNote + ' (remembered from earlier report).';
+        matchedHint.hidden = false;
+        autoMatched = true;
+      } else if (autoMatched) {
+        gardenSelect.value = initialGarden;
+        renderBeds([]);
+        autoMatched = false;
+        matchedHint.hidden = true;
+      } else {
+        matchedHint.hidden = true;
+      }
+    };
+    sampleInput.addEventListener('input', () => {
+      sampleInput.removeAttribute('aria-invalid');
+      applyRememberedArea();
+    });
+    sampleInput.addEventListener('change', applyRememberedArea);
+    dateInput.addEventListener('input', () => dateInput.removeAttribute('aria-invalid'));
+    gardenSelect.onchange = () => {
+      areaTouched = true;
+      autoMatched = false;
+      gardenSelect.removeAttribute('aria-invalid');
+      matchedHint.hidden = true;
+      renderBeds([]);
+    };
+    const numField = (hook, val, ph) => {
+      const el = h('input.field', { type: 'text', inputMode: 'decimal', value: val != null ? String(val) : '', placeholder: ph, dataset: { hook } });
+      el.addEventListener('input', () => el.removeAttribute('aria-invalid'));
+      return el;
+    };
+    const saltsInput = numField('wf-lab-salts', old?.solubleSalts, '2.0 to 4.0');
+    const nitrateInput = numField('wf-lab-nitrate', old?.nitrate, '100 to 200');
+    const ammoniumInput = numField('wf-lab-ammonium', old?.ammonium, '0+');
+    const phInput = numField('wf-lab-ph', old?.ph, '5.5 to 7.0');
+    const omInput = numField('wf-lab-om', old?.organicMatter, '0 to 100');
+    const removeBtn = old ? h('button.btn.small', {
+      type: 'button',
+      dataset: { hook: 'wf-lab-report-remove' },
+      onclick: () => {
+        if (save(W.removeLabReport(book(), old.id), 'Lab report removed · ' + old.sampleName)) {
+          close();
+        }
+      },
+    }, 'Remove report') : null;
+    const removeLine = removeBtn ? h('div.wf-line', removeBtn) : null;
+    sheet(old ? 'Edit soil lab report' : 'Add soil lab report', [
+      line(h('label.wf-field', h('span', 'Sample name'), sampleInput),
+        h('label.wf-field', h('span', 'Lab number'), labNumInput),
+        h('label.wf-field', h('span', 'Sample date'), dateInput)),
+      h('label.wf-field', h('span', 'House or area'), gardenSelect),
+      matchedHint,
+      bedsHost,
+      line(h('label.wf-field', h('span', 'Soluble salts (mmhos/cm)'), saltsInput),
+        h('label.wf-field', h('span', 'Nitrate-N (ppm)'), nitrateInput),
+        h('label.wf-field', h('span', 'Ammonium-N (ppm)'), ammoniumInput)),
+      line(h('label.wf-field', h('span', 'pH'), phInput),
+        h('label.wf-field', h('span', 'Organic matter (%)'), omInput)),
+      note('A sample taken before planting starts reads Baseline. Reports are due for renewal after 12 months.'),
+      removeLine,
+    ], 'Save lab report', () => {
+      for (const el of [sampleInput, dateInput, gardenSelect, saltsInput, nitrateInput, ammoniumInput, phInput, omInput]) {
+        el.removeAttribute('aria-invalid');
+      }
+      const bedIds = bedBoxes.filter(item => item.box.checked).map(item => item.bed.id);
+      try {
+        const next = W.saveLabReport(book(), {
+          id: old ? old.id : App.uid(),
+          sampleName: sampleInput.value,
+          labNumber: labNumInput.value,
+          date: dateInput.value,
+          gardenId: gardenSelect.value,
+          bedIds,
+          solubleSalts: saltsInput.value,
+          nitrate: nitrateInput.value,
+          ammonium: ammoniumInput.value,
+          ph: phInput.value,
+          organicMatter: omInput.value,
+        }, plan);
+        const savedSample = W.name(sampleInput.value, 'a sample name');
+        return save(next, (old ? 'Lab report updated · ' : 'Lab report saved · ') + savedSample);
+      } catch (ex) {
+        if (/sample name/i.test(ex.message)) {
+          sampleInput.setAttribute('aria-invalid', 'true');
+          sampleInput.focus();
+        } else if (/date/i.test(ex.message)) {
+          dateInput.setAttribute('aria-invalid', 'true');
+          dateInput.focus();
+        } else if (/house|area|beds/i.test(ex.message)) {
+          gardenSelect.setAttribute('aria-invalid', 'true');
+          gardenSelect.focus();
+        } else if (/soluble salts/i.test(ex.message)) {
+          saltsInput.setAttribute('aria-invalid', 'true');
+          saltsInput.focus();
+        } else if (/nitrate/i.test(ex.message)) {
+          nitrateInput.setAttribute('aria-invalid', 'true');
+          nitrateInput.focus();
+        } else if (/ammonium/i.test(ex.message)) {
+          ammoniumInput.setAttribute('aria-invalid', 'true');
+          ammoniumInput.focus();
+        } else if (/pH/i.test(ex.message)) {
+          phInput.setAttribute('aria-invalid', 'true');
+          phInput.focus();
+        } else if (/organic matter/i.test(ex.message)) {
+          omInput.setAttribute('aria-invalid', 'true');
+          omInput.focus();
+        }
+        throw ex;
+      }
+    }, 'wf-wide');
+  }
+  function labBaselinesBoard(garden) {
+    const b = book();
+    const plan = App.state.plan;
+    const asOf = local().slice(0, 10);
+    const addBtn = h('button.btn.small', {
+      type: 'button',
+      dataset: { hook: 'wf-lab-report-add' },
+      onclick: () => labReportSheet(null, garden ? garden.id : ''),
+    }, 'Add lab report');
+    if (garden) {
+      const summary = W.houseLabSummary(b, garden.id, plan, { asOf });
+      const baseNote = summary.baseline
+        ? 'Baseline · ' + summary.baseline.date + ' · ' + formatLabFigures(summary.baseline)
+        : 'No pre-season baseline recorded yet for ' + garden.name + '.';
+      const dueNote = summary.dueOn
+        ? note(summary.checkDue ? 'Check due · annual renewal was due ' + summary.dueOn : 'Next annual check due ' + summary.dueOn)
+        : null;
+      const table = summary.reports.length ? h('div.wf-table-scroll', h('table.wf-grid-table',
+        h('thead', h('tr', ['Sample', 'Date', 'Figures', 'Probe EC', 'Status', ''].map(label => h('th', { scope: 'col' }, label)))),
+        h('tbody', summary.reports.map(r => {
+          const pair = E.pairLabWithProbe(b, r);
+          const scopeLabel = r.bedIds?.length ? 'Beds ' + bedNames(r.bedIds) : 'Whole house';
+          const metaText = [r.labNumber ? '#' + r.labNumber : '', scopeLabel].filter(Boolean).join(' · ');
+          const pairText = pair ? num(pair.ec, 2) + ' mS/cm · ' + when(pair.at) : 'No paired probe reading';
+          return h('tr', { dataset: { hook: 'wf-lab-report-row', reportId: r.id } },
+            h('th', { scope: 'row' }, r.sampleName, metaText ? note(metaText) : null),
+            h('td', r.date),
+            h('td', formatLabFigures(r)),
+            h('td', { dataset: { hook: 'wf-lab-probe-pair', reportId: r.id } }, pairText),
+            h('td', { dataset: { hook: 'wf-lab-report-status', reportId: r.id } }, r.status),
+            h('td', h('button.btn.small', {
+              type: 'button',
+              'aria-label': 'Edit ' + r.sampleName,
+              dataset: { hook: 'wf-lab-report-edit', reportId: r.id },
+              onclick: () => labReportSheet(r),
+            }, 'Edit')));
+        })))) : null;
+      return h('section.wf-board', { dataset: { hook: 'wf-lab-baselines' } },
+        h('header.wf-board-head', h('h3', 'Soil lab baselines'), h('span', summary.status || 'No reports')),
+        h('p.wf-note', { dataset: { hook: 'wf-lab-baseline-line' } }, baseNote),
+        dueNote,
+        table,
+        h('div.wf-line', addBtn));
+    }
+    const allReports = W.labReports(b);
+    const byGarden = gardens().map(g => ({ g, summary: W.houseLabSummary(b, g.id, plan, { asOf }) })).filter(item => item.summary.reports.length > 0);
+    const houseRows = byGarden.map(({ g, summary }) => {
+      const lead = summary.baseline && summary.latest && summary.latest.id !== summary.baseline.id
+        ? 'Latest ' + summary.latest.date + ': ' + formatLabFigures(summary.latest) + ' · Baseline ' + summary.baseline.date + ': ' + formatLabFigures(summary.baseline)
+        : summary.baseline
+          ? 'Baseline ' + summary.baseline.date + ': ' + formatLabFigures(summary.baseline)
+          : formatLabFigures(summary.latest);
+      return h('div.wf-line', { dataset: { hook: 'wf-lab-house-row', gardenId: g.id } },
+        h('strong', g.name),
+        h('span', { dataset: { hook: 'wf-lab-house-status', gardenId: g.id } }, summary.status || 'Recorded'),
+        h('span.wf-note', lead + (summary.dueOn ? ' · Due ' + summary.dueOn : '')),
+        h('button.btn.small', { type: 'button', onclick: () => selectGarden(g.id) }, 'View tests'));
+    });
+    return h('section.wf-board', { dataset: { hook: 'wf-lab-baselines' } },
+      h('header.wf-board-head', h('h3', 'Soil lab baselines'), h('span', countOf(allReports.length, 'report'))),
+      houseRows.length ? houseRows : note('Record a yearly lab test (soluble salts, nitrate, ammonium, pH, organic matter) to track each house’s baseline.'),
+      h('div.wf-line', addBtn));
+  }
+
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') return;
@@ -1762,6 +2031,7 @@
     for (const group of groups) configured.add(group.chosen.gardenId);
     if(!isWater) {
       for(const table of ['labs','targets']) for(const row of rows(table)) configured.add(row.gardenId);
+      for(const row of W.labReports(b)) if(row?.gardenId) configured.add(row.gardenId);
       for(const group of W.groups(b,'spread')) configured.add(group.chosen.gardenId);
     }
     const selected=garden?[garden]:all.filter(g=>configured.has(g.id));
@@ -1830,10 +2100,11 @@
         const waiting=all.filter(g=>!configured.has(g.id));
         if(waiting.length) content.push(board('Gardens to set up',waiting.length,setupRows(waiting,false)));
       }
-    } else if(garden) content.push(gardenTests(garden));
-    else {
+    } else if(garden) {
+      content.push(labBaselinesBoard(garden), gardenTests(garden));
+    } else {
       const labs=rows('labs'), withReports=all.filter(g=>labs.some(r=>r.gardenId===g.id));
-      content.push(board('Soil and tissue tests',labs.length+' readings',withReports.length?withReports.map(g=>
+      content.push(labBaselinesBoard(null), board('Soil and tissue tests',labs.length+' readings',withReports.length?withReports.map(g=>
         h('div.wf-summary-row',gardenLink(g),button('View readings',()=>selectGarden(g.id),'wf-select-garden'))):
         note('Choose a garden to review its first lab report.')));
     }

@@ -557,6 +557,52 @@ try:
               and page.locator('[data-hook=wf-feed-injector-add]').count() == 0
               and 'Up to three fertilizer injectors' in page.locator('[data-hook=wf-feed-injectors]').inner_text()
               and not errors)
+        page.clock.set_fixed_time(f'{year}-07-20T14:00:00Z')
+        press('Soil tests')
+        houses = page.evaluate("""() => {
+            const gs = LRFApp.state.plan.gardens || [];
+            const ha = gs.find(g => g.name === 'House A') || gs[0];
+            const hb = gs.find(g => g.name === 'House B') || gs[1];
+            return { a: ha.id, aName: ha.name, b: hb.id, bName: hb.name };
+        }""")
+        page.get_by_label('Garden', exact=True).select_option(houses['a'])
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'Tunnel A spring')
+        fill('Lab number', 'L-101')
+        fill('Sample date', f'{year}-03-10')
+        fill('Soluble salts (mmhos/cm)', '1.1')
+        fill('Nitrate-N (ppm)', '8')
+        fill('pH', '6.4')
+        press('Save lab report')
+        mar_status = page.locator('[data-hook=wf-lab-report-status]').first.inner_text()
+        check('March lab result of 1.1 mmhos/cm reads Baseline, not Below target',
+              mar_status == 'Baseline' and '1.1' in page.locator('[data-hook=wf-lab-baseline-line]').inner_text(), mar_status)
+        page.get_by_label('Garden', exact=True).select_option('')
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'Tunnel A spring')
+        matched_garden = page.locator('[data-hook=wf-lab-garden]').input_value()
+        matched_note = page.locator('[data-hook=wf-lab-matched-area]').inner_text()
+        fill('Lab number', 'L-204')
+        fill('Sample date', f'{year}-07-10')
+        fill('Soluble salts (mmhos/cm)', '2.6')
+        fill('Nitrate-N (ppm)', '140')
+        press('Save lab report')
+        page.get_by_label('Garden', exact=True).select_option(houses['a'])
+        statuses_a = page.locator('[data-hook=wf-lab-report-status]').all_inner_texts()
+        check('Second report with the same sample name lands on House A automatically and July 2.6 reads In range',
+              matched_garden == houses['a'] and houses['aName'] in matched_note and 'In range' in statuses_a and 'Baseline' in statuses_a,
+              {'matched': matched_garden, 'statuses': statuses_a})
+        page.get_by_label('Garden', exact=True).select_option(houses['b'])
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'House B soil')
+        fill('Sample date', f'{year - 1}-03-10')
+        fill('Soluble salts (mmhos/cm)', '2.6')
+        press('Save lab report')
+        status_b = page.locator('[data-hook=wf-lab-report-status]').first.inner_text()
+        check('A lab result older than twelve months reads Check due', status_b == 'Check due', status_b)
+        page.evaluate('LRFApp.undo()')
+        check('Undo removes the last added lab report cleanly',
+              page.locator('[data-hook=wf-lab-report-row]').count() == 0 and not errors)
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

@@ -312,4 +312,49 @@ check('Feed injectors enforce strength 0-10, max 3, exclusive planting assignmen
   assert.deepEqual(SH.check({...pa,lrfNext:{waterFeed:b3}}),{unknown:[],wrong:[]});
   assert.deepEqual(SH.check(JSON.parse(file(b3))),{unknown:[],wrong:[]});
 });
+check('Lab baselines mark pre-season Baseline, July 2.6 In range, >12 months Check due, remember sample areas, and fit shape',()=>{
+  const plan={
+    settings:{year:2027,frostLast:'05-08',frostFirst:'10-18'},
+    gardens:[{id:'g-house-a',name:'House A'},{id:'g-house-b',name:'House B'}],
+    beds:[{id:'b-a1',gardenId:'g-house-a'},{id:'b-a2',gardenId:'g-house-a'},{id:'b-b1',gardenId:'g-house-b'}],
+    plantings:[{id:'p-a1',bedId:'b-a1',date:'2027-04-03'},{id:'p-b1',bedId:'b-b1',date:'2027-04-03'}],
+  };
+  assert.equal(W.addLabMonths('2024-02-29',12),'2025-02-28');
+  assert.equal(W.isLabOverdue('2026-03-15','2027-03-15'),false);
+  assert.equal(W.isLabOverdue('2026-03-15','2027-03-16'),true);
+  assert.throws(()=>W.saveLabReport({}, {id:'bad-date',sampleName:'House A',date:'2027-02-30',gardenId:'g-house-a',solubleSalts:1.1}, plan));
+  assert.throws(()=>W.saveLabReport({}, {id:'bad-empty',sampleName:'House A',date:'2027-03-10',gardenId:'g-house-a'}, plan));
+  assert.throws(()=>W.saveLabReport({}, {id:'bad-ph',sampleName:'House A',date:'2027-03-10',gardenId:'g-house-a',ph:15}, plan));
+  let b1=W.saveLabReport({}, {id:'lab-mar',gardenId:'g-house-a',bedIds:['b-a1'],sampleName:'Tunnel A East',labNumber:'L-101',date:'2027-03-10',solubleSalts:'1.1',nitrate:'8',ammonium:'2',ph:'6.4',organicMatter:'5.2'}, plan);
+  const marStatus=W.labReportStatus(W.labReports(b1)[0],plan,{asOf:'2027-07-20'});
+  assert.equal(marStatus.status,'Baseline');
+  assert.equal(marStatus.preSeason,true);
+  const rem=W.rememberedLabArea(b1,'  tunnel a   east ');
+  assert.equal(rem.gardenId,'g-house-a');
+  assert.deepEqual(rem.bedIds,['b-a1']);
+  // Second report omitting gardenId automatically uses the remembered house and beds for the same sample name
+  let b2;
+  assert.doesNotThrow(()=>{b2=W.saveLabReport(b1,{id:'lab-jul',sampleName:'tunnel a east',labNumber:'L-204',date:'2027-07-10',solubleSalts:2.6,nitrate:140},plan);},'Second report must recall remembered area');
+  const julRow=W.labReports(b2).find(r=>r.id==='lab-jul');
+  assert.equal(julRow.gardenId,'g-house-a');
+  assert.deepEqual(julRow.bedIds,['b-a1']);
+  const julStatus=W.labReportStatus(julRow,plan,{asOf:'2027-07-20'});
+  assert.equal(julStatus.status,'In range');
+  assert.equal(W.labReportStatus({...julRow,solubleSalts:1.8},plan,{asOf:'2027-07-20'}).status,'Below target');
+  assert.equal(W.labReportStatus({...julRow,solubleSalts:4.3},plan,{asOf:'2027-07-20'}).status,'Above target');
+  let b3=W.saveLabReport(b2, {id:'lab-old',gardenId:'g-house-b',sampleName:'House B soil',labNumber:'L-010',date:'2026-03-10',solubleSalts:2.6,nitrate:130}, plan);
+  const oldRow=W.labReports(b3).find(r=>r.id==='lab-old');
+  assert.equal(W.labReportStatus(oldRow,plan,{asOf:'2027-07-20'}).status,'Check due');
+  const sumA=W.houseLabSummary(b3,'g-house-a',plan,{asOf:'2027-07-20'});
+  assert.equal(sumA.baseline.id,'lab-mar');
+  assert.equal(sumA.inSeason.id,'lab-jul');
+  assert.equal(sumA.status,'In range');
+  assert.equal(sumA.checkDue,false);
+  const bRemoved=W.removeLabReport(b3,'lab-jul');
+  assert.equal(Array.isArray(W.labReports(bRemoved)),true);
+  assert.equal(W.labReports(bRemoved).length,2);
+  assert.equal(W.rememberedLabArea(bRemoved,'Tunnel A East').gardenId,'g-house-a');
+  assert.deepEqual(SH.check({...pa,lrfNext:{waterFeed:b3}}),{unknown:[],wrong:[]});
+  assert.deepEqual(SH.check(JSON.parse(file(b3))),{unknown:[],wrong:[]});
+});
 console.log(JSON.stringify({passed,of:passed,failed:[]}));
