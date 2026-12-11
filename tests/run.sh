@@ -100,7 +100,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
     new) sh $T/b.sh sup importer sup-site importer-site; WIDTH=3440 sh $T/b.sh sup-site importer-site ;;
     off) sh $T/b.sh offline ahead-off core-off sowing-off trays-off step2a-off f018-off step2b-off map-off ;;
     site1) sh $T/b.sh carry site step3a-site step3b-site wide-site step5a-site ;;
-    site2) sh $T/b.sh step5b-site successions-site succession-spaces-site plain-site r1-site sync-site join-site tour loose-site f053-site typed-dates-site room-site start-plan-site ;;
+    site2) sh $T/b.sh step5b-site successions-site succession-spaces-site plain-site r1-site sync-site invite-site join-site tour loose-site f053-site typed-dates-site room-site start-plan-site ;;
     site11) sh $T/b.sh trycard-site swap-site tasks2-site tick-site harvest-site forecast-site ;;
     site12) sh $T/b.sh year-edge-site bought-site seedcard-site early-young-site tlpick-site e2d-site n1-site polish-site hand-site; WIDTH=1480 sh $T/b.sh messages-site; WIDTH=390 sh $T/b.sh rapid-tick-site bed-add-site; WIDTH=1080 sh $T/b.sh hand-site ;;
     site3) WIDTHS=${WIDTHS:-1280,1707,3440} sh $T/b.sh map-site; sh $T/b.sh map-views-site; sh $T/b.sh things-site; WIDTH=1480 sh $T/b.sh controls-site ;;

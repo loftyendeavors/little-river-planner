@@ -3053,6 +3053,27 @@
     return true;
   }
 
+  /**
+   * Start over (#278, a trial behind ?invites): an empty plan in place of the one here, for a grower trying the planner out.
+   * The plan here is kept as a named snapshot first, and nothing is replaced when it cannot be. Not while Cloud sync is
+   * connected: an empty plan sent over the cloud's would be joined with the old one on the other devices.
+   */
+  async function startOver(input) {
+    if (elsewhere()) return refuse(elsewhere());
+    if (isSample()) return startPlan(input);
+    if (state.unreadable) return refuse('The plan stored in this browser could not be opened. The choices are at the top of the page.');
+    if (sync && sync.info().configured) return refuse('Disconnect Cloud sync under Backup first, so the old plan is not joined back in. Connect again afterwards and keep the new plan.');
+    const start = startPlanCheck(input);
+    if (!start.ok) return refuse(start.why);
+    const kept = await snapshot(`Before starting over (${start.farm}, ${start.year})`, { plan: state.plan, quiet: true });
+    if (!kept && Snaps) return refuse('The plan here could not be kept as a snapshot first, so nothing was replaced. Download a backup, then try again.');
+    const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
+    if (!(await importBackup(file, { quiet: true, fresh: true, asked: true, entry: 'new plan', why: `Before starting over (${start.farm}, ${start.year})` }))) return false;
+    try { await store.saveNow(state.plan); } catch (_) { /* the save line says so */ }
+    toast(`${start.farm}, ${start.year}: a new plan is started. The plan before is under Snapshots.`, kept ? { label: 'Snapshots', run: () => root.LRFBackupUI && root.LRFBackupUI.openSnaps() } : undefined);
+    return true;
+  }
+
   /** Replace the plan saved here with the one this copy of the page carries. */
   async function useBundled() {
     const inlined = root.LRF_BUNDLED || null, compact = inlined ? inlined.plan : await fetch('data/plan.json').then(r => r.ok ? r.json() : null).catch(() => null);
@@ -3091,7 +3112,7 @@
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
     commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, weeklyOverplanting, setWeeklyOverplanting, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
     auditSurvey, auditStudy, auditPreview, auditApply,
-    waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !cloudMayHoldPlan(),
+    waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !cloudMayHoldPlan(),
     revise: assume, impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (store ? store.backend : 'memory'),
     yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
     saveTrays, removeTrays, trayRecords, useBundled, keepMine, exportBackup, importBackup, retrySave: () => { if (elsewhere()) { refuse(elsewhere()); return null; } if (state.unreadable) { toast('The plan stored in this browser could not be opened. The choices are at the top of the page.'); return null; } const f = folderInfo(); if (f.needsPermission) return reconnectFolder(); if (f.error && f.connected) return saveToFolder(); return store && store.retry(); },
