@@ -100,8 +100,9 @@ with sync_playwright() as pw:
     check("a box that comes or goes above the list does not push it out of sight; once the panel is scrolled by hand it is left alone", held["before"] is not None and abs(held["before"]) <= 4 and held["box"] != held["boxBefore"] and held["boxHigh"] > 60 and abs(held["withBox"]) <= 4 and abs(held["without"]) <= 4
           and held["same"] and abs(held["touched"]) > 60 and held["key"] == key0 and held["undo"] == 0, held)
     if click("#toSettle .fix .fix-btn", 700):
+        page.evaluate("Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))])")   # the count is worked out when the page is at rest (#256): wait for it, not for a time
         less = js("return { text: $('settleBadge').hidden ? '' : $('settleBadge').textContent, count: LRFPanels.settleCount(), undo: S.undo.length };")
-        js("A.undo()"); wait(600)
+        js("A.undo()"); wait(600); page.evaluate("Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))])")
         again = js("return { text: $('settleBadge').textContent, key: A.contentKey() };")
         check("settling one takes one off the count, and undoing puts it back", less["count"] == n_settle - 1 and less["text"] in ((said(n_settle - 1),) if n_settle > 1 or st["lots"] else ("Loose ends", "")) and less["undo"] == 1 and again["text"] == said(n_settle) and again["key"] == key0, [less, again])
     else: check("settling one takes one off the count, and undoing puts it back", False, "no fix to press")

@@ -1010,7 +1010,7 @@
   // Two kinds. "Needs you" is counted, and its count alone is in orange on the button; "when you have a minute" is listed and
   // not counted, so the count stays worth looking at. Each row opens where the thing is mended. Ground booked twice is this
   // file's own row; the others are handed over by the pages that own them (LRFSeeds.loose, LRFAssume.loose).
-  let settleTimer = 0, looseRows = [], looseBox = null;
+  let looseRows = [], looseBox = null, looseWhole = false;
   // After the click, the list is held at the top of the panel until the panel is touched: a box above it can come or go
   // (pictures still being read after a backup is loaded), and the list must not slide out of sight with it.
   let holdSettle = false;
@@ -1020,11 +1020,15 @@
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
   const LOOSE = { newer: -1, ground: 0, lots: 1, differ: 2, guide: 3, yields: 4, starts: 5, photos: 6 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
-  /** Every loose end of the plan as it stands: { key, kind: 'needs' | 'minute', name, detail, word, n, open }. */
-  function looseEnds() {
+  /**
+   * Every loose end of the plan as it stands: { key, kind: 'needs' | 'minute', name, detail, word, n, open }. With `all` false the
+   * Assumptions page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
+   */
+  function looseEnds(all = true) {
     if (App.isSample()) return [];
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
-    for (const page of [root.LRFSeeds, root.LRFAssume]) if (page && page.loose) rows.push(...page.loose());
+    const pages = all ? [root.LRFSeeds, root.LRFAssume] : [root.LRFSeeds];
+    for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());
     return rows.sort((a, b) => LOOSE[a.key] - LOOSE[b.key]);
   }
@@ -1052,6 +1056,12 @@
   }
   function openLoose(from = $('settleBadge')) {
     if (looseBox) { const again = looseFrom === from; closeLoose(); if (again) return; }
+    // the list is worked out before it opens: the count may be a moment behind an edit, the list never is
+    if (settleSoon) drawSettle();
+    if (!looseWhole) {
+      looseRows = looseEnds();
+      looseWhole = true;
+    }
     if (from === $('settleBadge') ? !needsYou(looseRows) : !looseRows.length) return;
     looseBox = h('div.loose', { id: 'looseList', role: 'group', 'aria-label': 'Loose ends' });
     looseFrom = from;
@@ -1065,23 +1075,59 @@
     document.addEventListener('pointerdown', looseAway, true); document.addEventListener('keydown', looseKey, true);
   }
   function drawSettle() {
+    if (settleSoon) settleSoon.cancel();
+    settleSoon = null;
+    settleDone = settleAsked;
     const badge = $('settleBadge'), link = $('asLoose');
-    if (!badge || !App.state.ready) return;
-    looseRows = looseEnds();
-    const n = needsYou(looseRows);
+    if (!badge || !App.state.ready) return atRest();
+    // What can wait is worked out only where it is shown: in the open list, or on the quiet link while nothing is counted.
+    const counted = looseEnds(false), n = needsYou(counted);
+    looseWhole = !n || !!looseBox;
+    looseRows = looseWhole ? looseEnds() : counted;
     // The button is shown only while something needs the grower (his, Nov 16): with nothing counted it is not in the header. What
     // can wait is then reached from one quiet link on the Assumptions page, where most of it is listed (L3, his to turn back).
     badge.hidden = !n;
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }
-    if (!n) { if (link && looseFrom === link && k) fillLoose(); else closeLoose(); return; }
+    if (!n) {
+      if (link && looseFrom === link && k) fillLoose();
+      else closeLoose();
+      return atRest();
+    }
     if (link && looseFrom === link) closeLoose();
     clear(badge); add(badge, 'Loose ends', h('b', num(n)));
     badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed, or seed no row can count. What can wait is under it.`;
     if (looseBox) fillLoose();
+    atRest();
   }
-  /** Worked out a moment after the plan changes, so a run of changes costs one count and typing is never held up by it. */
-  function laterSettle() { clearTimeout(settleTimer); settleTimer = setTimeout(drawSettle, 120); }
+  // ── when the count is worked out (#256) ──
+  // Not inside an edit: when the page is at rest (an idle moment, or SETTLE_LATEST at the most on a page that is never idle), and
+  // once for a run of edits, so an edit answers without it. The count may be a moment behind an edit; it is never behind once the
+  // page is at rest. `settled()` answers when it is drawn for every change so far: the checks wait on it, not on a fixed time.
+  const SETTLE_LATEST = 500;
+  let settleSoon = null, settleAsked = 0, settleDone = 0, settleWaiting = [];
+  function idle(run) {
+    if (root.requestIdleCallback) {
+      const id = root.requestIdleCallback(run, { timeout: SETTLE_LATEST });
+      return { cancel: () => root.cancelIdleCallback(id) };
+    }
+    const id = setTimeout(run, 120);
+    return { cancel: () => clearTimeout(id) };
+  }
+  function laterSettle() {
+    settleAsked++;
+    if (!settleSoon) settleSoon = idle(drawSettle);
+  }
+  function atRest() {
+    if (settleSoon || settleDone !== settleAsked) return;
+    const waiting = settleWaiting;
+    settleWaiting = [];
+    for (const done of waiting) done();
+  }
+  const settled = () => new Promise(done => {
+    settleWaiting.push(done);
+    atRest();
+  });
   function showSettle() {
     if (!['map', 'timeline'].includes(App.state.view)) App.setView('map');
     if (root.LRFCard && root.LRFCard.on()) { root.LRFCard.walk(0); return; }   // with the card tried, it is walked on the bed's own card
@@ -1126,7 +1172,7 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), useWords: USE_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
     // The Map can switch between the details panel and the card without changing the selection.
     redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
