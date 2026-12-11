@@ -2873,7 +2873,7 @@ table.as tr.as-thing td { background: var(--surface); }
 .sd-swap .btn { justify-self: start; }
 .sd-swapsay { margin: 0; font-size: var(--type-13); color: var(--ink); }
 .sd-swapsay .btn { margin: -6px 0 -6px var(--space-8); }
-.sd-shelf { all: unset; box-sizing: border-box; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; color: var(--muted); font-size: var(--type-11); line-height: 1.2; text-decoration: underline dotted; }
+.sd-shelf { all: unset; box-sizing: border-box; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; color: var(--muted); font-size: var(--type-11); line-height: 1.2; }
 .sd-shelf:hover, .sd-shelf:focus-visible { color: var(--ink); }
 .sd-shelf:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
 .sc-standin { margin: 0; font-size: var(--type-13); color: var(--ink); }
