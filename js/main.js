@@ -49,7 +49,9 @@
     $('firstRun').hidden = !show; $('firstRun').classList.toggle('bad', !!bad); $('firstRun').setAttribute('aria-label', bad ? 'The stored plan could not be opened' : 'No plan in this browser');
     $('firstNone').hidden = !!bad; $('firstBad').hidden = !bad;
     $('firstFolder').hidden = !App.folder().supported; $('firstStored').hidden = !(bad && bad.stored); $('firstUse').hidden = !bad;
-    $('firstStart').hidden = !App.canStartPlan() || document.body.classList.contains('phone');   // only where no plan is here or to be fetched; and at a desk: the phone is the Tasks page
+    const phone = document.body.classList.contains('phone');
+    $('firstNew').textContent = phone ? 'Start your plan at a computer; the phone follows it once it syncs.' : 'New here? Start a plan for your farm.';
+    $('firstStart').hidden = !App.canStartPlan() || phone;   // only where no plan is here or to be fetched; and at a desk: the phone is the Tasks page
     if (bad) { $('firstBadWhat').textContent = App.isSample() ? 'a sample' : 'the plan this copy of the planner came with'; $('firstBadWhy').textContent = bad.why ? `(The browser said: ${String(bad.why).slice(0, 140)}.)` : ''; }
   };
   App.on('plan', firstRun); App.on('window', firstRun); App.on('sync', firstRun); firstRun();
@@ -57,19 +59,21 @@
   $('firstLoad').addEventListener('click', () => $('importFile').click());
   /** "Start a new plan…": the farm's name, its year and its two frosts, then an empty plan of the grower's own with the layout open to draw in. */
   function startDialog(over = false) {
-    const { h } = root.LRFUI, IO = root.LRFPlanIO, FD = root.LRFFarmDates, defaults = root.LRFLibrary.defaults, year0 = IO.seasonYear();
+    const { h } = root.LRFUI, IO = root.LRFPlanIO, FD = root.LRFFarmDates, year0 = IO.seasonYear();
     const name = h('input', { type: 'text', maxlength: 60, autocomplete: 'organization', 'aria-label': 'Farm name', dataset: { hook: 'start-farm' } });
     const year = h('input', { type: 'number', min: 2000, max: 2100, step: 1, value: year0, 'aria-label': 'Year of the plan', dataset: { hook: 'start-year' } });
-    const frost = (key, label) => h('input', { type: 'date', value: `${year0}-${defaults[key]}`, 'aria-label': label, dataset: { hook: 'start-' + key } });
+    // no day is offered: the grower's own last spring and first fall frost are asked for, and the plan will not start without them
+    const frost = (key, label) => h('input', { type: 'date', required: '', 'aria-label': label, dataset: { hook: 'start-' + key } });
     const last = frost('frostLast', 'Last spring frost'), first = frost('frostFirst', 'First fall frost');
     const says = h('p', { role: 'status', dataset: { hook: 'start-says' } }), go = h('button.btn.primary', { type: 'submit', dataset: { hook: 'start-go' } }, 'Start the plan');
     const md = input => String(input.value || '').slice(5), read = () => ({ farm: name.value, year: year.valueAsNumber, frostLast: md(last), frostFirst: md(first) });
     // the day typed for each frost, kept apart from its field: a field shown in a year that lacks the day (Feb 29) is empty until the year has it again
-    const typed = new Map([[last, md(last)], [first, md(first)]]);
+    const typed = new Map([[last, ''], [first, '']]);
     let running = false;
     const form = h('form', { method: 'dialog', novalidate: '' },
       h('label.fld', 'Farm name', name), h('label.fld', 'Year', year),
-      h('div.su-pair', h('label.fld', 'Last spring frost', last), h('label.fld', 'First fall frost', first)), says,
+      h('div.su-pair', h('label.fld', 'Last spring frost', last), h('label.fld', 'First fall frost', first)),
+      h('p.dlg-hint', { dataset: { hook: 'start-frost-hint' } }, 'Your last spring and first fall frost; your extension office lists them.'), says,
       h('div.dialog-actions', h('button.btn', { type: 'button', onclick: () => dialog.close() }, 'Cancel'), go));
     const dialog = h('dialog.dialog', { 'aria-label': over === true ? 'Start over' : 'Start a new plan', dataset: { hook: 'start-dialog' } }, h('h2', over === true ? 'Start over' : 'Start a new plan'),
       h('p', over === true ? 'An empty plan in place of this one, kept in this browser. The plan here is kept as a snapshot first, so you can go back to it.' : 'An empty plan for your farm, kept in this browser. The sample goes, with any change made to it.'), form);
@@ -77,7 +81,7 @@
       const c = App.startPlanCheck(read()), touched = name.value.trim() !== '';
       go.disabled = running || !c.ok;
       says.textContent = c.ok ? `Cool-season crops from ${FD.word(c.dates.firstCoolField)}, warm-season from ${FD.word(c.dates.firstWarmField)}, outdoor planting ends ${FD.word(c.dates.lastOutdoorField)}: worked from the two frosts. All five can be changed under Season…`
-        : c.key === 'farm' && !touched ? '' : c.why;
+        : (c.key === 'farm' && !touched) || (c.key === 'frostLast' && !last.value && !first.value) ? '' : c.why;
     }
     // the frosts are days of the plan's year: when the year typed changes they are shown in it, so that Feb 29 is offered only by a year that has one
     for (const el of [last, first]) el.addEventListener('input', () => typed.set(el, md(el)));

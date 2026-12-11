@@ -158,11 +158,19 @@
       inputs[f.key] = input; notes[f.key] = h('small.fd-was');
       return h('div.fd-row', { dataset: { key: f.key, changed: 'false' } }, h('label', { for: 'fd-' + f.key }, f.label), h('span.fd-set', input, notes[f.key]), h('p.fd-does', f.does));
     };
+    // the farm's name and the plan's year, changed after the plan was started (they are written once, by the start dialog, otherwise)
+    const nameIn = h('input', { type: 'text', maxlength: 60, id: 'fdFarm', value: (App.state.plan.settings && App.state.plan.settings.farm) || '', 'aria-label': 'Farm name', dataset: { hook: 'farm-name' } });
+    const yearIn = h('input', { type: 'number', min: 2000, max: 2100, step: 1, id: 'fdYear', value: year, 'aria-label': 'Year of the plan', dataset: { hook: 'farm-year' } });
+    const saveFarm = h('button.btn', { type: 'button', id: 'fdFarmSave', dataset: { hook: 'farm-save' }, onclick: () => { if (App.setFarmInfo({ farm: nameIn.value, year: yearIn.valueAsNumber })) close(); } }, 'Save name and year');
+    const farmBox = h('section.fd-farm', { dataset: { group: 'farm' } }, h('h3', 'The farm'),
+      h('div.su-pair', h('label.fld', 'Farm name', nameIn), h('label.fld', 'Year', yearIn)),
+      h('p.fd-fine', 'Plantings keep their own dates; a new year changes the year the map and the Forecast show.'), h('div.dialog-actions', h('span.grow'), saveFarm));
     const el = h('dialog.dialog.bk.fd', { id: 'seasonDlg', oncancel: e => { e.preventDefault(); close(); } },
       h('button.icon-btn.close', { type: 'button', id: 'fdClose', 'aria-label': 'Close', title: 'Close. Nothing is changed.', onclick: () => close() }, '×'),
       h('h2', `The season’s dates, ${year}`),
       h('p.dlg-lead', 'Five days of the year the plan is worked out from. Change one and what it does to the plan is shown below. Nothing changes until you press Apply.'),
       Object.entries(FD.GROUPS).map(([group, title]) => h('section.fd-group', { dataset: { group } }, h('h3', title), FD.FIELDS.filter(f => f.group === group).map(row))),
+      farmBox,
       h('p.fd-fine.fd-cover', 'A tunnel that still freezes counts the frost dates with its own days of protection added. A crop with a field day of its own keeps it.'),
       sum,
       h('div.dialog-actions', reset, h('span.grow'), h('button.btn', { type: 'button', id: 'fdCancel', onclick: () => close() }, 'Cancel'), apply));

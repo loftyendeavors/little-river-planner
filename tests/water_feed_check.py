@@ -311,7 +311,7 @@ try:
               water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on
               and page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports).length") >= 4)
         # drip lines are core (#342): a soil bed's tape lines stand on its panel and are changed there with Water and feed off
-        lines = page.evaluate("""() => { const e = LRFApp.state.engine, W = LRFWaterFeed, d = LRFApp.state.date;
+        lines = page.evaluate("""() => { LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); const e = LRFApp.state.engine, W = LRFWaterFeed, d = LRFApp.state.date;
           const bed = LRFApp.state.plan.beds.find(b => e.isSoilBed(b) && !e.isPool(b) && W.bedLinesOn(e, b, d).plantings.length);
           LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: bed.id }); const p = W.bedLinesOn(e, bed, d).plantings[0];
           return { id: p.id, was: W.linesOf(e, p, d).lines }; }""")
