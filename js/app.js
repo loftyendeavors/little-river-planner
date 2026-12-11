@@ -2174,7 +2174,10 @@
   function tidy(plan) {
     let changed = false;
     const gardens = (plan.gardens || []).map(g => { const after = Trays.poolRenamed(g); if (after) changed = true; return after || g; });
-    return changed ? { ...plan, gardens } : plan;
+    // the seed log's lines slimmed to the count and what changed (#223): no count, date or total moves, the plan takes less room
+    const seedInventory = SL.slimLog(plan.seedInventory);
+    if (!changed && !seedInventory) return plan;
+    return { ...plan, ...(changed ? { gardens } : {}), ...(seedInventory ? { seedInventory } : {}) };
   }
 
   // ─────────────────────────── backup in / out ───────────────────────────

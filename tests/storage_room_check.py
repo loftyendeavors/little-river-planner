@@ -74,6 +74,7 @@ with sync_playwright() as pw:
         # the browser refuses the plan for room, twice
         page.evaluate("""() => {
           const real = Storage.prototype.setItem;
+          window.realSetItem = real;
           Storage.prototype.setItem = function (key, value) {
             if (key === 'lrf-next:plan') { const e = new Error('The quota has been exceeded.'); Object.defineProperty(e, 'name', { value: 'QuotaExceededError' }); throw e; }
             return real.call(this, key, value);
@@ -89,6 +90,26 @@ with sync_playwright() as pw:
         saved(page)
         full = [s for s in page.evaluate("window.said") if "no room left" in s]
         check("the message that the browser is full is shown once", len(full) == 1, page.evaluate("window.said"))
+        # a plan whose seed log holds two whole copies of a lot in each line (an older build's) is slimmed as it is opened and
+        # stored so: the counts as they were, the stored plan shorter (#223)
+        page.evaluate("() => { Storage.prototype.setItem = window.realSetItem || Storage.prototype.setItem; }")
+        page.reload()
+        page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        opened = page.evaluate("""(async () => {
+          if (LRFApp.loadInventory) await LRFApp.loadInventory();
+          const plan = JSON.parse(JSON.stringify(LRFApp.state.plan)), inv = plan.seedInventory = JSON.parse(JSON.stringify(plan.seedInventory || LRFApp.inventoryNow()));
+          if (!inv || !inv.adjustments || !inv.adjustments.length) return { none: true };
+          inv.adjustments = inv.adjustments.map(e => { const lot = inv.lots.find(l => l.id === e.lotId) || {}; return { ...e, before: e.before ? { ...lot, quantity: e.before.quantity, audit: 'x'.repeat(300) } : null, after: { ...lot, quantity: (e.after || lot).quantity, audit: 'x'.repeat(300) } }; });
+          delete plan.lrfNext;
+          const wide = JSON.stringify(inv).length, counts = JSON.stringify(inv.lots.map(l => [l.id, l.quantity]));
+          await LRFApp.importBackup(new File([JSON.stringify(plan)], 'older.json', { type: 'application/json' }), { asked: true });
+          await new Promise(r => setTimeout(r, 1500));
+          const now = LRFApp.state.plan.seedInventory, stored = JSON.parse(localStorage.getItem('lrf-next:plan') || '{}').seedInventory || {};
+          return { wide, slim: JSON.stringify(now).length, storedSlim: JSON.stringify(stored).length, same: JSON.stringify(now.lots.map(l => [l.id, l.quantity])) === counts,
+            lines: now.adjustments.every(e => !e.after || Object.keys(e.after).length <= 3) };
+        })()""")
+        check("a plan opened with an older, whole-copy seed log is slimmed: counts as they were, every line short", bool(opened.get("same") and opened.get("lines")) and (opened.get("slim") or 10 ** 9) < (opened.get("wide") or 0) * 0.6, opened)
+        check("and stored slimmed", (opened.get("storedSlim") or 10 ** 9) < (opened.get("wide") or 0) * 0.6, opened)
     except Exception as error:
         failed.append(f"stopped: {error}")
         print(error, file=sys.stderr)

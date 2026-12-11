@@ -118,6 +118,10 @@ NODE = [
   ('a thing taken whole that a side only stamped again is changed there', "      if (isObj(s)) { if (same(bare(s), bare(t))) return m; if (same(bare(s), bare(m))) return t; }\n", "", 'changed and changed back'),
   ('a thing taken whole that the cloud only stamped again is changed there', "if (same(bare(s), bare(t))) return m; ", "", 'undo after a join'),
   ('a thing taken whole that this device only stamped again is changed there', " if (same(bare(s), bare(m))) return t; }", " }", 'changed and changed back'),
+  # the seed log slimmed (js/seedlib.js, #223)
+  ('a new line of the seed log keeps two whole copies of the lot again', "...slim(before, after) });", "before: before ? copy(before) : null, after: copy(after) });", 'a line written now keeps the lot', 'seedlib.js'),
+  ('a slimmed line drops the count', "  const LOG_KEPT = ['quantity'];", "  const LOG_KEPT = [];", 'an old whole-copy log slimmed', 'seedlib.js'),
+  ('an old whole-copy log is never slimmed', "    return changed ? { ...inventory, adjustments } : null;", "    return null;", 'an old whole-copy log slimmed', 'seedlib.js'),
   # the ids a demand plan makes (js/trays.js)
   ('a new batch takes a random id again', "free(base, x => taken.has(x))", "uid()", 'two devices that widen one demand plan alike make one record', 'trays.js'),
   ('a new batch takes its worked id though another plan\'s batch holds it', "free(base, x => taken.has(x))", "base", 'any other planting under it keeps it', 'trays.js'),
