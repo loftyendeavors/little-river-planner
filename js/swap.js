@@ -20,6 +20,9 @@
  *   LRFSwap.choices(engine, fromId)                  -> the crop's other varieties that can take its place
  *   LRFSwap.preview(engine, fromId, toId, options)   -> what the swap would do, worked out on copies of the plan
  *        options: { ticked: [planting ids] (default: every planting the swap takes), stock: LRFSeedLib.stock(…) }
+ *   LRFSwap.offers(need, candidates)                 -> the shelf's answer to a shortfall, best first (a pure ranking)
+ *   LRFSwap.shelf(engine, fromId, row, stock)        -> the same for a short variety, from the crop's other varieties' seed
+ *   LRFSwap.standsIn(engine, lotVarietyId, rows, stock) -> the short varieties of its crop a variety's seed could stand in for
  * The second half is the sheet (LRFSwap.open), opened from a variety on the Seeds page.
  */
 (function (root, factory) {
@@ -50,6 +53,46 @@
   function doneOn(p) {
     const days = IN_KINDS.map(k => SL.doneDate(p, k)).filter(Boolean).sort();
     return days.length ? days[0] : null;
+  }
+
+  /** The days a variety takes to harvest, as the swap sheet counts them. */
+  const daysNow = v => (v.catalogDtm > 0 ? v.catalogDtm : v.dtm > 0 ? v.dtm : null);
+
+  /**
+   * What seed already on the shelf could cover a shortfall. need: { short, unit, days }; each candidate: { id, name, unit, have, days }
+   * (have: on hand and on order, in the candidate's own unit). A candidate in another unit, or with nothing, is left out. Best first:
+   * one that covers the whole shortfall before one that covers part, then nearest in days, then by name.
+   */
+  function offers(need, candidates) {
+    const gap = d => (d == null || need.days == null ? null : d - need.days);
+    const out = (candidates || []).filter(c => c.unit === need.unit && c.have > 0).map(c => {
+      const covers = c.have >= need.short, diff = gap(c.days);
+      const how = covers ? 'covers it' : `covers ${c.have} of ${need.short}`;
+      const when = diff == null ? '' : diff === 0 ? ' · the same days' : ` · ${Math.abs(diff)} day${Math.abs(diff) === 1 ? '' : 's'} ${diff > 0 ? 'later' : 'sooner'}`;
+      return { id: c.id, name: c.name, have: c.have, covers, diff, text: how + when };
+    });
+    const rank = o => (o.diff == null ? Infinity : Math.abs(o.diff));
+    return out.sort((a, b) => (b.covers - a.covers) || (rank(a) - rank(b)) || String(a.name).localeCompare(String(b.name)));
+  }
+  const heldOf = (stock, v, unit) => { const s = (stock || {})['v:' + v.id + '|' + SL.stockUnit(unit)]; return s ? (s.onHand || 0) + (s.onOrder || 0) : 0; };
+  /** The offers for one short row of the Seeds list ({ short, unit, variety }): the crop's other varieties, from the shelf. */
+  function shelf(eng, fromId, row, stock) {
+    const from = eng.variety(fromId);
+    if (!from || !row || !(row.short > 0)) return [];
+    const list = choices(eng, fromId).map(v => ({ id: v.id, name: v.name, unit: row.unit, have: heldOf(stock, v, row.unit), days: daysNow(v) }));
+    return offers({ short: row.short, unit: row.unit, days: daysNow(from) }, list);
+  }
+  /** The other side: the short varieties of a variety's crop that its own seed could stand in for, each with the offer it would make. */
+  function standsIn(eng, lotId, rows, stock) {
+    const lot = eng.variety(lotId);
+    if (!lot) return [];
+    const out = [];
+    for (const row of rows || []) {
+      if (!row.variety || row.variety.id === lot.id || row.variety.cropId !== lot.cropId || !(row.short > 0)) continue;
+      const hit = offers({ short: row.short, unit: row.unit, days: daysNow(row.variety) }, [{ id: lot.id, name: lot.name, unit: row.unit, have: heldOf(stock, lot, row.unit), days: daysNow(lot) }])[0];
+      if (hit) out.push({ from: row.variety, offer: hit });
+    }
+    return out.sort((a, b) => (b.offer.covers - a.offer.covers) || String(a.from.name).localeCompare(String(b.from.name)));
   }
 
   function choices(eng, fromId) {
@@ -167,7 +210,7 @@
     failed: () => 'Marked failed: left as it is',
     'moves-sowing': () => 'Its sowing day would move: left as it is'
   };
-  function open(fromId, onDone) {
+  function open(fromId, onDone, toId) {
     const App = root.LRFApp, UI = root.LRFUI, T = root.LRFThumbs, { h, clear, add, num, day } = UI;
     if (sheet || !App || !App.state.ready) return null;
     const eng0 = App.state.engine, from = eng0.variety(fromId);
@@ -199,6 +242,13 @@
         photo(v),
         h('span', h('span.row-name', v.name), h('span.row-detail', `${daysOf(v)}${held}`)),
         h('input', { type: 'radio', name: 'swapTo', value: v.id, 'aria-label': v.name, onchange: () => { state.to = v.id; state.ticked = null; draw(); } })));
+    }
+
+    // opened from an offer: that variety is already chosen, and nothing is written until the dark button
+    if (toId && others.some(v => v.id === toId)) {
+      state.to = toId;
+      const radio = [...pickBox.querySelectorAll('input')].find(i => i.value === toId);
+      if (radio) radio.checked = true;
     }
 
     function draw() {
@@ -290,5 +340,5 @@
     return { text: said.text, canUndo: App.state.undo[App.state.undo.length - 1] === said.step };
   }
 
-  return { choices, preview, harvestSaid, open, swap, answer, isOpen: () => !!sheet, close: () => { if (sheet) sheet.close(); } };
+  return { choices, offers, shelf, standsIn, preview, harvestSaid, open, swap, answer, isOpen: () => !!sheet, close: () => { if (sheet) sheet.close(); } };
 });

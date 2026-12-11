@@ -485,6 +485,7 @@
       const s = stock[r.stockKey + '|' + r.stockUnit] || { onHand: 0, onOrder: 0 };
       r.onHand = s.onHand; r.onOrder = s.onOrder; r.short = Math.max(0, r.unit === 'g' ? Math.round((r.toSow - s.onHand - s.onOrder) * 10) / 10 : Math.ceil(r.toSow - s.onHand - s.onOrder));
       r.cover = r.variety && r.short > 0 ? App.coverFor(r.short, r.unit, r.variety) : null;   // what covers the shortfall, in the vendor's own sizes
+      r.shelf = r.variety && r.short > 0 && root.LRFSwap ? root.LRFSwap.shelf(eng, r.variety.id, r, stock) : [];   // seed of the crop already on the shelf
       if (r.variety) {
         // a variety counted two ways (sown for one planting, bought in as plants for another) keeps its seed row first, the other under it
         const was = byV.get(r.variety.id);
@@ -765,7 +766,13 @@
     while (at) { const next = at.nextSibling; at.remove(); at = next; }
   }
   const lotsSig = r => SL.lotsFor(App.inventoryNow(), r.stockKey).map(l => [l.id, l.quantity, l.unit, l.life, l.usable === true]);
-  const needSig = r => !r ? 0 : [r.key, r.unit, r.stockUnit, r.toSow, r.onHand, r.onOrder, r.short, r.first ? +r.first : 0, r.waiting, r.plantings, r.cover ? [r.cover.how, r.cover.text, r.cover.cost, r.cover.total] : 0, r.odd ? r.odd.map(u => [u.lot.id, u.lot.quantity, u.lot.unit, u.unit]) : 0, lotsSig(r), r.alt ? r.alt.map(needSig) : 0];
+  /** One quiet line under a short variety: the best seed of its crop already on the shelf. It opens the swap sheet with that variety chosen. */
+  function shelfLine(r, v) {
+    const best = r && r.shelf && r.shelf[0];
+    if (!best) return null;
+    return h('button.sd-shelf', { type: 'button', dataset: { hook: 'shelf-offer', offer: best.id }, title: `${best.name} is on the shelf. Opens the swap sheet with it chosen; nothing changes until you confirm there.`, onclick: () => root.LRFSwap.open(v.id, () => schedule(), best.id) }, `${best.name} · ${best.text}`);
+  }
+  const needSig = r => !r ? 0 : [r.key, r.unit, r.stockUnit, r.toSow, r.onHand, r.onOrder, r.short, r.first ? +r.first : 0, r.waiting, r.plantings, r.cover ? [r.cover.how, r.cover.text, r.cover.cost, r.cover.total] : 0, r.shelf && r.shelf.length ? [r.shelf[0].id, r.shelf[0].text] : 0, r.odd ? r.odd.map(u => [u.lot.id, u.lot.quantity, u.lot.unit, u.unit]) : 0, lotsSig(r), r.alt ? r.alt.map(needSig) : 0];
   const thumbSig = id => { const uri = T.get(id); return uri ? uri.length + uri.slice(-12) : T.remoteOf(id); };
   function listTable(m, list, q) {
     const { eng } = m, grouped = ui.sort === 'crop', plan = listCols(), ids = plan.cols.map(c => c[0]);
@@ -797,7 +804,7 @@
       const r = m.byV.get(v.id), basis = v.catalogMaturityBasis || 'unspecified', crop = eng.crop(v.cropId), site = SL.hostOf(v.url);
       const stage = v.catalogHarvestStage && v.catalogHarvestStage !== 'unspecified' ? v.catalogHarvestStage : '';
       const cell = {
-        name: () => h('td', h('div.sd-cell', T.el({ varietyId: v.id, color: crop && eng.cropColor(crop), label: v.name, size: 34 }), h('span.sd-name', h('span.as-vname', v.name), flat ? h('small', cropName(crop)) : null),
+        name: () => h('td', h('div.sd-cell', T.el({ varietyId: v.id, color: crop && eng.cropColor(crop), label: v.name, size: 34 }), h('span.sd-name', h('span.as-vname', v.name), flat ? h('small', cropName(crop)) : null, shelfLine(r, v)),
           h('button.sd-addlot', { type: 'button', title: lotRow.varietyId === v.id ? 'Close without adding a lot' : `Add a seed lot of ${v.name}: a line opens under this row`, 'aria-label': `Add a seed lot of ${v.name}`, 'aria-expanded': String(lotRow.varietyId === v.id), onclick: () => openLotRow(v) }, '+ lot'))),
         sup: () => h('td.sd-sup', supplierShort(v) || (v.source === 'Farm entry' ? 'By hand' : ''), site ? h('a', { href: v.url, target: '_blank', rel: 'noopener noreferrer', dataset: { hook: 'seeds-supplier-page' }, title: `${v.sku ? v.sku + ' · ' : ''}open the page on ${site}` }, ' ↗') : null),
         days: () => h('td.sd-num.sd-days', daysText(v) || '—', stage ? h('small', stage) : null),
@@ -994,6 +1001,8 @@
       },
       swapCan: !!W && n > 0 && W.choices(App.state.engine, v.id).length > 0,
       swapOpen: () => W.open(v.id, redraw),
+      shelfOffer: r && r.shelf && r.shelf[0] ? { ...r.shelf[0], open: () => W.open(v.id, redraw, r.shelf[0].id) } : null,
+      standIn: () => (W && n === 0 ? W.standsIn(App.state.engine, v.id, [...m.byV.values()], m.stock).map(x => ({ ...x, open: () => W.open(x.from.id, redraw, v.id) })) : []),
       swapSaid: () => (said ? h('p.card-said.sd-swapsay', { role: 'status', dataset: { hook: 'swap-said' } }, h('span', said.text), said.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'swap-undo' }, onclick: () => App.undo() }, 'Undo') : null) : null),
       pickPhoto: () => {
         const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
