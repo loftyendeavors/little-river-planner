@@ -52,7 +52,7 @@ PAGE = [
  ("the sort button is only as tall as its word", CSS, "width: 100%; min-height: var(--control-in); border: 0; background: none;", "border: 0; background: none;"),
  ("the sort button loses the keyboard's focus", HV, "if (kept && $('hvSort')) $('hvSort').focus();", ""),
  ("the table's foot still says worth", HV, "model().personal > 0 ? 'Revenue, commercial only' : 'Revenue'),", "model().personal > 0 ? 'Revenue, commercial only' : 'Worth, at each crop’s own price'),"),
- ("a dollar cell is the amount", HV, "const v = F.sum(series, c.i0, c.i1), text = cash$ ? cash(v) : qty(v),", "const v = F.sum(series, c.i0, c.i1), text = qty(v),"),
+ ("a dollar cell is the amount", HV, "const v = F.sum(series, c.i0, c.i1), text = cash$ ? cash(v) : qty(v, unit && unit.unit),", "const v = F.sum(series, c.i0, c.i1), text = qty(v, unit && unit.unit),"),
  ("dollars read what is picked, not what is sold", HV, "const seriesOf = (m, x) => (dollars() ? x.value :", "const seriesOf = (m, x) => (dollars() ? x.days :"),
  ("a crop's season in dollars is its amount", HV, "}, money(worth))\n", "}, money(whole))\n"),
  ("a week's worth leaves out the last crop", HV, "c => rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0));", "c => rows.slice(0, -1).reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0));"),
@@ -81,8 +81,8 @@ PAGE = [
  ("a step into the next month, inside one week, leaves the old month marked", HV, "return [thisWeek(m).key, d.getFullYear(), d.getMonth(),", "return [thisWeek(m).key, d.getFullYear(), 0,"),
  ("by the day, a step of one day leaves the old day marked", HV, "d.getMonth(), grain === 'day' ? todayIndex(m) : ''].join('|'); };", "d.getMonth(), ''].join('|'); };"),
  ("the table is drawn again at every step of the date", HV, "else if (dirty || drawnFor !== dayKey()) render(); });", "else render(); });"),
- ("coming back to the page draws the table again", HV, "if (App.state.view === 'harvest' && (dirty || drawnFor !== dayKey())) render(); });", "if (App.state.view === 'harvest') render(); });"),
- ("a date changed on another page is never drawn", HV, "App.on('view', () => { if (App.state.view === 'harvest' && (dirty || drawnFor !== dayKey())) render(); });\n    App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else", "App.on('view', () => { if (App.state.view === 'harvest' && dirty) render(); });\n    App.on('date', () => { if (App.state.view !== 'harvest') return; else"),
+ ("coming back to the page draws the table again", HV, "if (App.state.view !== 'harvest') return; if (dirty || drawnFor !== dayKey()) render(); else fitHeight($('hvScroll')); });", "if (App.state.view !== 'harvest') return; render(); });"),
+ ("a date changed on another page is never drawn", HV, "if (App.state.view !== 'harvest') return; if (dirty || drawnFor !== dayKey()) render(); else fitHeight($('hvScroll')); });\n    App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else", "if (App.state.view !== 'harvest') return; if (dirty) render(); else fitHeight($('hvScroll')); });\n    App.on('date', () => { if (App.state.view !== 'harvest') return; else"),
  ("\"?\" is not beside the title", HV, "h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), helpBtn, lead(m, marked)", "h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), lead(m, marked)"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

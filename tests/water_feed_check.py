@@ -51,21 +51,21 @@ try:
             button = shown('[data-hook=wf-assumptions]')
             page.evaluate("LRFApp.setView('map')")
             return {'tab': shown('[data-view-btn=water]'), 'assumptions': button, 'tasks': tasks, 'supplies': supplies}
-        # on for everyone by default (the owner's word, Dec 8): with nothing recorded and nothing said, the tab is there
-        check('With nothing recorded and nothing said, Water and feed is on: its tab is there',
-              shown('[data-view-btn=water]') and page.evaluate("localStorage.getItem('lrf.water')") is None
+        def switch(key, word):
+            # the farm's switch (#342): the plan's menu, Features…, the part's row, On or Off, Done
+            page.locator('#dataBtn').click()
+            page.locator('#featuresBtn').click()
+            page.locator(f'[data-hook=feature-row][data-feature={key}] [data-hook=feature-{word}]').click()
+            page.locator('[data-hook=features-done]').click()
+        # a plan that holds no switch (every plan made before #342): Water and feed is on, and its tab is there
+        check('On a plan that holds no switch, Water and feed is on: its tab is there, and its row in Features says so',
+              shown('[data-view-btn=water]') and page.evaluate("LRFApp.feature('water')") is True
               and page.evaluate("[...document.querySelectorAll('.views [data-view-btn]')].filter(b => !b.hidden).length") == 9)
-        page.locator('#mapHelp').click()
-        page.locator('[data-hook=water-on]').uncheck()
-        page.keyboard.press('Escape')
-        check('Its tick under the Map’s “?” takes it away, for this browser: no tab, no button on Assumptions, nothing on Tasks or Supplies',
-              water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate("localStorage.getItem('lrf.water')") == '0')
-        page.locator('#mapHelp').click()
-        page.locator('[data-hook=water-on]').check()
-        page.keyboard.press('Escape')
-        check('Ticked again, it brings the page back, for this browser',
-              shown('[data-view-btn=water]') and page.evaluate("localStorage.getItem('lrf.water')") == '1'
-              and page.evaluate("document.body.classList.contains('water-on')"))
+        switch('water', 'off')
+        check('Switched off in Features, for the farm: no tab, no button on Assumptions, nothing on Tasks or Supplies, and the plan says off',
+              water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate("LRFApp.state.plan.settings.features.water") is False)
+        switch('water', 'on')
+        check('Switched on again, it brings the page back', shown('[data-view-btn=water]') and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
         press('Water')
         check_current_words('Fertility')
         gardens = page.get_by_label('Garden', exact=True)
@@ -301,21 +301,40 @@ try:
             return button, todo
         way_on, todo_on = ways_in()
         key_on = page.evaluate('LRFApp.contentKey()')
+        book_on = page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)")
         page.evaluate("LRFApp.setView('map')")
-        page.locator('#mapHelp').click()
-        page.locator('[data-hook=water-on]').uncheck()
-        page.keyboard.press('Escape')
+        switch('water', 'off')
         way_off, todo_off = ways_in()
-        check('Unticked, a bed’s panel has no way in to the garden’s records, and the refill that is due is not counted in the work to do',
+        check('Switched off, a bed’s panel has no way in to the garden’s records, and the refill that is due is not counted in the work to do',
               (way_on, way_off) == (1, 0) and todo_on - todo_off == 1, [way_on, way_off, todo_on, todo_off])
-        check('Unticked, the page and its lists go, and every record stays in the plan',
-              water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate('LRFApp.contentKey()') == key_on
+        check('Switched off, the page and its lists go, and every record stays in the plan',
+              water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on
               and page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports).length") >= 4)
-        page.evaluate("localStorage.removeItem('lrf.water')")
-        page.reload()
-        page.wait_for_function('window.LRFApp?.state.ready')
-        check('A browser that has said neither way shows Water once the plan holds a record of it',
-              page.evaluate('LRFApp.contentKey()') == key_on and water_parts() == {'tab': True, 'assumptions': True, 'tasks': 1, 'supplies': 1})
+        # drip lines are core (#342): a soil bed's tape lines stand on its panel and are changed there with Water and feed off
+        lines = page.evaluate("""() => { const e = LRFApp.state.engine, W = LRFWaterFeed, d = LRFApp.state.date;
+          const bed = LRFApp.state.plan.beds.find(b => e.isSoilBed(b) && !e.isPool(b) && W.bedLinesOn(e, b, d).plantings.length);
+          LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: bed.id }); const p = W.bedLinesOn(e, bed, d).plantings[0];
+          return { id: p.id, was: W.linesOf(e, p, d).lines }; }""")
+        box = page.locator('[data-hook=card-lines]')
+        shown_off = box.count()
+        pick = 3 if lines['was'] != 3 else 2
+        if shown_off: box.first.locator(f'button[data-lines="{pick}"]').click()
+        now = page.evaluate("id => LRFApp.state.plan.plantings.find(p => p.id === id).tapeLines", lines['id'])
+        check('Switched off, a bed’s tape lines still stand on its panel, and a press there sets them', shown_off >= 1 and now == pick, [shown_off, lines, now])
+        page.evaluate("LRFApp.undo(); LRFApp.select(null)")
+        switch('water', 'on')
+        check('Switched on again, the page, its button and its lists are back, with every record as it was',
+              page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on and water_parts() == {'tab': True, 'assumptions': True, 'tasks': 1, 'supplies': 1})
+        # a friend's farm in the sync service (#279, #329): Water and feed is off whatever the plan says, and Features offers nothing
+        friend = browser.new_page(viewport={'width': 1480, 'height': 900}, timezone_id='UTC')
+        friend.add_init_script("localStorage.setItem('lrf-next:sync', JSON.stringify({ url: 'http://127.0.0.1:9/f/meadow', token: 'a made-up token', label: 'A device' }))")
+        friend.route('http://127.0.0.1:9/**', lambda r: r.abort())
+        friend.goto(f'http://127.0.0.1:{server.server_port}/')
+        friend.wait_for_function('window.LRFApp?.state.ready')
+        friend.wait_for_timeout(500)
+        seen = friend.evaluate("({ friend: LRFApp.friendsFarm(), on: LRFApp.feature('water'), climate: LRFApp.feature('climate'), tab: !document.querySelector('[data-view-btn=water]').hidden, menu: !document.getElementById('featuresBtn').hidden })")
+        check('Signed in to a friend’s farm, Water and feed and Climate are off and Features is not offered', seen == {'friend': True, 'on': False, 'climate': False, 'tab': False, 'menu': False}, seen)
+        friend.close()
         check('The workflow raised no page errors', not errors)
         # A grower with no Water records can complete setup, then water without creating a zone.
         page=browser.new_page(viewport={'width':1280,'height':840},timezone_id='UTC')
@@ -332,7 +351,7 @@ try:
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
-        page.evaluate("localStorage.setItem('lrf.water', '1'); LRFApp.setView('map')")
+        page.evaluate("LRFApp.setView('map')")
         def tabs_fit(width):
             page.set_viewport_size({'width': width, 'height': 840})
             # the tabs are measured in their own typeface: before it has loaded, a narrower one stands in and the row fits whatever the style sheet says

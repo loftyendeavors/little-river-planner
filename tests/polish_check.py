@@ -43,10 +43,9 @@ def own_faces(page):
 PRE = "const A = LRFApp, S = A.state, $ = id => document.getElementById(id), vis = e => !!e && !!(e.offsetWidth || e.offsetHeight) && e.getClientRects().length > 0;"
 def run(pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    def open_page(width, height, day=(2027, 4, 5), water=False):
+    def open_page(width, height, day=(2027, 4, 5)):
         ctx = browser.new_context(viewport={"width": width, "height": height})
         page = ctx.new_page(); own_faces(page); page.add_init_script(fake(*day))
-        if water: page.add_init_script("localStorage.setItem('lrf.water', '1')")
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("request", lambda r: asked.append(r.url))
         page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(900)
@@ -113,7 +112,7 @@ def run(pw):
     TITLE = """const v = document.querySelector('.view-' + arg); const t = [...v.querySelectorAll('h2')].filter(vis).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
       const w = v.querySelector('.as-wrap, .sd-main'), wr = w && w.getBoundingClientRect(), r = t && t.getBoundingClientRect();
       return t ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, wrapLeft: Math.round(wr.left), wrapRight: Math.round(innerWidth - wr.right) } : null;"""
-    js("localStorage.setItem('lrf.water', '1'); document.querySelector('[data-view-btn=\"water\"]').hidden = false; return 1;")
+    js("document.querySelector('[data-view-btn=\"water\"]').hidden = false; return 1;")
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
         page.set_viewport_size({"width": width, "height": height}); page.wait_for_timeout(300)
         at = {}
@@ -125,7 +124,7 @@ def run(pw):
         check(f"3. at {width} wide the tables' pages put their title at one edge, {want:g} px, and its top at one height", all(x and abs(x["left"] - want) <= 1 and 75.5 <= x["top"] <= 78.5 for x in framed.values()), framed)
         rest = {k: at[k] for k in ("sow", "water", "seeds")}
         check(f"3. at {width} wide Tasks and Water stand centred in their own width and Seeds fills the window, as before 0.99", all(rest[k] and abs(rest[k]["wrapLeft"] - rest[k]["wrapRight"]) <= 1 for k in ("sow", "water")) and rest["seeds"] and rest["seeds"]["wrapLeft"] == 0 and abs(rest["seeds"]["left"] - 16) <= 1, rest)
-    js("localStorage.removeItem('lrf.water'); document.querySelector('[data-view-btn=\"water\"]').hidden = true; return 1;")
+    js("document.querySelector('[data-view-btn=\"water\"]').hidden = true; return 1;")
     page.set_viewport_size({"width": 1280, "height": 720}); page.wait_for_timeout(300)
 
     # ══ 4. the one control for saving ══
@@ -183,7 +182,7 @@ def run(pw):
     page.close()
 
     # the header with Water on (nine tabs) and Loose ends counted, for a farm's name short and long, and with 90 px more taken from it
-    page = open_page(1280, 800, water=True)
+    page = open_page(1280, 800)   # Water and feed on: the made-up farm holds no switch (#342)
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     page.wait_for_function("!document.getElementById('settleBadge').hidden")
     FIT = """const top = document.querySelector('header.top'), nav = document.querySelector('nav.views'), nb = nav.getBoundingClientRect(), tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(vis), last = tabs[tabs.length - 1].getBoundingClientRect();

@@ -245,7 +245,7 @@ def run(page, url, backup, shots, width, check):
     press(tick(b))
     if width <= 700:
         # The phone stays in phone mode. Use its route through Water in the sample browser.
-        page.evaluate("() => { localStorage.setItem('lrf.water', '1'); LRFSowView.openWater(); }")
+        page.evaluate("() => { LRFSowView.openWater(); }")
         went_away = page.evaluate("LRFApp.state.view === 'water' && document.body.classList.contains('phone')")
         press(page.locator('[data-hook="wf-return-tasks"]'))
     else:

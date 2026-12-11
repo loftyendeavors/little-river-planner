@@ -221,7 +221,6 @@ def run_page(page):
     check("the “Esc” in the head closes Find, and so does a press outside the card; each gives the focus back",
           not by_cap["open"] and by_cap["focus"] == "assume" and not by_press["open"] and by_press["focus"] == "assume", [by_cap, by_press])
     # Water
-    page.evaluate("localStorage.setItem('lrf.water', '1'); LRFApp.emit('plan')")
     water = page.evaluate("!__fd.tab('water').hidden")
     with_water = [r["name"] for r in find(page, "")] if water else []
     page.keyboard.press("Escape")
@@ -737,9 +736,6 @@ def run_header(context):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url)
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
-    page.evaluate("localStorage.setItem('lrf.water', '1')")
-    page.reload()
-    page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     page.wait_for_function("!document.getElementById('settleBadge').hidden && /^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
 
     def fits(width):
@@ -758,10 +754,8 @@ def run_header(context):
     check("the header is measured in the planner's own typefaces", own["tab"] and own["brand"] and len(own["faces"]) == 3 and all(f.endswith(" loaded") for f in own["faces"]), own)
     check("with Water on and the find button in, the row of nine views fits at 1281, 1340, 1341, 1401, 1681, 1761 and 1920: its last tab in sight, the build's number not covered, the button whole beside it",
           all(widths.values()), widths)
-    # Water turned off (it is on by default since the owner's word of Dec 8): eight views, their names at the size the header gives them without the button
-    page.evaluate("localStorage.setItem('lrf.water', '0')")
-    page.reload()
-    page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+    # Water turned off (on by default on a plan that holds no switch, #342): eight views, their names at the size the header gives them without the button
+    page.evaluate("LRFApp.setFeature('water', false)")   # the farm's switch (#342)
     page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
 
     def room(width):

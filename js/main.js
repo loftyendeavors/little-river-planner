@@ -19,6 +19,7 @@
   root.LRFSeries.init();
   root.LRFSuccessions.init();
   root.LRFBackupUI.init();
+  root.LRFFeaturesView.init();
   root.LRFFind.init();
   root.LRFCrewSheet.init();
   root.LRFInvite.init();

@@ -5,30 +5,14 @@
   const { h, num } = UI;
   let lastWateredGarden='', lens = 'Fertility', period = 'Today', fertilityView = 'Now', gardenId = '', activeDialog, refreshSheet;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
-  // Water and feed is shown where it is in use. A browser that has said neither way shows it once the plan holds a record of
-  // it, so a device that takes such a plan in has the page without being told; the tick under the Map's "?" says otherwise,
-  // either way, for this browser only. Off, nothing recorded is touched: the records stay in the plan and its backups.
-  const KEY = 'lrf.water';
-  function on() {
-    let said = null;
-    try { said = root.localStorage.getItem(KEY); } catch (_) { /* a browser that keeps nothing: on by default */ }
-    return said !== '0';
-  }
-  function turn(yes) {
-    try { root.localStorage.setItem(KEY, yes ? '1' : '0'); } catch (_) { /* kept nowhere: the plan decides again at the next load */ }
-    show();
-    root.LRFPanels.redraw();   // a bed's panel carries a way into its garden's records
-  }
+  // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
+  // drawn, and nothing recorded is touched: the records stay in the plan and its backups, and come back when it is on again.
+  const on = () => App.feature('water');
   /** Put the page's ways in (its tab, Assumptions' button) where the switch stands, and leave the page when it goes off. */
   function show() {
     const yes = on();
     for (const el of [document.querySelector('[data-view-btn="water"]'), document.getElementById('wfAssumptions')]) if (el) el.hidden = !yes;
-    document.body.classList.toggle('water-on', yes);
     if (!yes && App.state.view === 'water') { close(); App.setView(document.body.classList.contains('phone') ? 'sow' : 'map'); }
-  }
-  function tick() {
-    const box = h('input', { type: 'checkbox', checked: on(), dataset: { hook: 'water-on' }, onchange: e => turn(e.target.checked) });
-    return h('label.card-try', box, h('span', 'Fertilizer and irrigation records by garden: a Water page, refills on Tasks, fertilizer on Supplies. Kept in this browser only. Off, what was recorded stays in the plan.'));
   }
   const gardens = () => App.state.plan.gardens || [];
   const rows = (table, id) => W.values(book()[table]).filter(r => !id || r.gardenId === id);
@@ -539,18 +523,247 @@
         return save({...b,soil},'Soil readings saved',undone);
       });
   }
+  function bedChoices(gid) {
+    return App.state.plan.beds
+      .filter(b => b.gardenId === gid && b.active !== false)
+      .map(b => [b.id, String(b.bed || b.id)]);
+  }
+  function zoneChoicesFor(gid, bid) {
+    if (!bid) return { options: [['', 'No zone / unknown']], defaultZoneId: '' };
+    const { serving, unspecified } = E.zonesForBed(book().zones, gid, bid);
+    const options = [['', 'No zone / unknown']];
+    for (const z of serving) options.push([z.id, z.name]);
+    for (const z of unspecified) options.push([z.id, z.name + ' (beds not listed)']);
+    const defaultZoneId = serving.length === 1 ? serving[0].id : '';
+    return { options, defaultZoneId };
+  }
+  function fillSelect(control, options, selected) {
+    control.replaceChildren(...options.map(([value, text]) => h('option', { value }, text)));
+    control.value = selected ?? '';
+  }
+  function confirmRemovePlacement(p, desc) {
+    const summary = probeName(p) + ' · ' + desc.bedDisplay + ' · ' + when(p.startAt);
+    sheet('Remove probe placement?', [note(summary)], 'Remove placement', () => {
+      const b = book();
+      const next = { ...b, voids: { ...b.voids, [p.id]: true } };
+      return save(next, 'Probe placement removed', b);
+    });
+  }
+  function placementForm(id) {
+    const beds = bedChoices(id);
+    const gateway = field('Gateway name', '');
+    const channel = field('Probe channel', E.CHANNEL_OPTIONS[0][0], null, E.CHANNEL_OPTIONS);
+    const bed = field('Bed', '', null, [['', beds.length ? 'Choose a bed' : 'No active beds in this garden'], ...beds]);
+    const zone = field('Irrigation zone', '', null, [['', 'No zone / unknown']]);
+    const depth = field('Depth (in, optional)', '', 'number');
+    const distance = field('Distance from drip tape (in, optional)', '', 'number');
+    const startAt = field('Placed at', local(), 'datetime-local');
+    const probeId = field('Hardware probe ID (optional)', '');
+    const noteInput = field('Placement note (optional)', '');
+    function syncZones() {
+      const { options, defaultZoneId } = zoneChoicesFor(id, bed.get());
+      fillSelect(zone.control, options, defaultZoneId);
+    }
+    bed.control.onchange = syncZones;
+    syncZones();
+    sheet('Place soil probe · ' + gardenName(id), [
+      gateway.el,
+      channel.el,
+      bed.el,
+      zone.el,
+      line(depth.el, distance.el),
+      startAt.el,
+      h('details.wf-section', h('summary', 'Hardware ID and note (optional)'), probeId.el, noteInput.el)
+    ], 'Save placement', () => {
+      const startIso = whenRecorded(startAt.get());
+      const res = E.placeProbe(book(), {
+        gateway: gateway.get(),
+        channel: channel.get(),
+        probeId: probeId.get(),
+        gardenId: id,
+        bedId: bed.get(),
+        zoneId: zone.get(),
+        depthIn: depth.get(),
+        distanceTapeIn: distance.get(),
+        startAt: startIso,
+        note: noteInput.get()
+      }, { plan: App.state.plan, book: book(), uid: App.uid, now: Date.now() });
+      return save(res.book, 'Probe placed', res.undoBook);
+    });
+  }
+  function movePlacementForm(prior) {
+    const desc = E.describePlacement(prior, App.state.plan, book());
+    const garden = field('Destination garden', prior.gardenId, null, opts(gardens()));
+    const bed = field('Destination bed', '', null, []);
+    const zone = field('Irrigation zone', '', null, []);
+    const depth = field('Depth (in, optional)', '', 'number');
+    const distance = field('Distance from drip tape (in, optional)', '', 'number');
+    const movedAt = field('Moved at', local(), 'datetime-local');
+    const noteInput = field('Move note (optional)', '');
+    function syncZones() {
+      const { options, defaultZoneId } = zoneChoicesFor(garden.get(), bed.get());
+      fillSelect(zone.control, options, defaultZoneId);
+    }
+    function syncBeds() {
+      const beds = bedChoices(garden.get());
+      fillSelect(bed.control, [['', beds.length ? 'Choose a bed' : 'No active beds in this garden'], ...beds], '');
+      syncZones();
+    }
+    garden.control.onchange = syncBeds;
+    bed.control.onchange = syncZones;
+    syncBeds();
+    sheet('Move soil probe', [
+      note('Moving ' + probeName(prior) + ' from ' + desc.bedDisplay + ' (keeps readings before the move time on that bed).'),
+      garden.el,
+      bed.el,
+      zone.el,
+      line(depth.el, distance.el),
+      movedAt.el,
+      noteInput.el
+    ], 'Save move', () => {
+      const moveIso = whenRecorded(movedAt.get());
+      const res = E.moveProbe(book(), prior.id, {
+        gardenId: garden.get(),
+        bedId: bed.get(),
+        zoneId: zone.get(),
+        depthIn: depth.get(),
+        distanceTapeIn: distance.get(),
+        startAt: moveIso,
+        note: noteInput.get()
+      }, { plan: App.state.plan, book: book(), uid: App.uid, now: Date.now() });
+      return save(res.book, 'Probe moved', res.undoBook);
+    });
+  }
+  function endPlacementForm(prior) {
+    const desc = E.describePlacement(prior, App.state.plan, book());
+    const endedAt = field('Ended at', local(), 'datetime-local');
+    sheet('End probe placement', [
+      note(probeName(prior) + ' · ' + desc.bedDisplay + ' · started ' + when(prior.startAt)),
+      endedAt.el
+    ], 'End placement', () => {
+      const endIso = whenRecorded(endedAt.get());
+      const res = E.endPlacement(book(), prior.id, endIso, { now: Date.now() });
+      return save(res.book, 'Probe placement ended', res.undoBook);
+    });
+  }
+  function relinkPlacementForm(prior) {
+    const desc = E.describePlacement(prior, App.state.plan, book());
+    const confirm = h('input', { type: 'checkbox' });
+    const garden = field('Garden', prior.gardenId, null, opts(gardens()));
+    const bed = field('Bed', '', null, []);
+    const zone = field('Irrigation zone', '', null, []);
+    const depth = field('Depth (in, optional)', '', 'number');
+    const distance = field('Distance from drip tape (in, optional)', '', 'number');
+    const startAt = field('Relinked start time', local(), 'datetime-local');
+    const probeId = field('Hardware probe ID (optional)', '');
+    const noteInput = field('Placement note (optional)', '');
+    function syncZones() {
+      const { options, defaultZoneId } = zoneChoicesFor(garden.get(), bed.get());
+      fillSelect(zone.control, options, defaultZoneId);
+    }
+    function syncBeds() {
+      const beds = bedChoices(garden.get());
+      fillSelect(bed.control, [['', beds.length ? 'Choose a bed' : 'No active beds in this garden'], ...beds], '');
+      syncZones();
+    }
+    garden.control.onchange = syncBeds;
+    bed.control.onchange = syncZones;
+    syncBeds();
+    sheet('Relink probe channel', [
+      note('Start a fresh history on ' + probeName(prior) + (prior.endAt == null ? ' and end its current placement on ' + desc.bedDisplay + ' at the new start time.' : '.')),
+      h('label.wf-choice', confirm, 'Confirm reusing this channel for another probe without merging histories'),
+      garden.el,
+      bed.el,
+      zone.el,
+      line(depth.el, distance.el),
+      startAt.el,
+      h('details.wf-section', h('summary', 'Hardware ID and note (optional)'), probeId.el, noteInput.el)
+    ], 'Save relinked placement', () => {
+      if (!confirm.checked) throw Error('Confirm relinking this channel before saving.');
+      const startIso = whenRecorded(startAt.get());
+      const res = E.relinkChannel(book(), {
+        gateway: prior.gateway,
+        gatewayId: prior.gatewayId,
+        channel: prior.channel,
+        probeId: probeId.get(),
+        gardenId: garden.get(),
+        bedId: bed.get(),
+        zoneId: zone.get(),
+        depthIn: depth.get(),
+        distanceTapeIn: distance.get(),
+        startAt: startIso,
+        note: noteInput.get()
+      }, {
+        plan: App.state.plan,
+        book: book(),
+        uid: App.uid,
+        now: Date.now(),
+        confirmed: confirm.checked,
+        replaceActive: prior.endAt == null
+      });
+      return save(res.book, 'Channel relinked', res.undoBook);
+    });
+  }
+  function probePlacementsSection(id) {
+    const b = book();
+    const allActive = E.activePlacements(b);
+    const own = allActive
+      .filter(p => p.gardenId === id)
+      .sort((a, c) => (a.endAt == null ? 0 : 1) - (c.endAt == null ? 0 : 1) || c.startAt.localeCompare(a.startAt) || a.id.localeCompare(c.id));
+    if (!own.length) return null;
+    const conflictingIds = new Set();
+    for (const conflict of E.placementConflicts(allActive)) {
+      conflictingIds.add(conflict.a.id);
+      conflictingIds.add(conflict.b.id);
+    }
+    const hasConflict = own.some(p => conflictingIds.has(p.id));
+    return h('details.wf-section', { open: true },
+      h('summary', 'Probe placements · ' + own.length),
+      hasConflict ? h('p.wf-error', { role: 'alert' }, 'Overlapping probe placements exist on the same channel. Affected readings stay unresolved until one entry is removed.') : null,
+      own.map(p => {
+        const desc = E.describePlacement(p, App.state.plan, b);
+        const key = E.safeSourceKey(p);
+        const hasOpenOnSource = Boolean(key && allActive.some(other => other.endAt == null && E.safeSourceKey(other) === key));
+        const reasonText = p.reason === 'moved' ? 'Moved' : p.reason === 'relinked' ? 'Channel relinked' : 'Placed';
+        const meta = [desc.zoneDisplay, desc.geometry, reasonText + ' ' + when(p.startAt), p.probeId ? 'Probe ' + p.probeId : null].filter(Boolean).join(' · ');
+        return h('section.wf-task',
+          line(h('strong', probeName(p)), desc.bedDisplay, p.endAt == null ? 'Current' : 'Ended ' + when(p.endAt)),
+          note(meta),
+          p.note ? note(p.note) : null,
+          conflictingIds.has(p.id) ? h('p.wf-error', { role: 'alert' }, 'Placement overlap — readings in this window stay unresolved.') : null,
+          line(
+            p.endAt == null ? button('Move probe', () => movePlacementForm(p), 'wf-probe-move') : null,
+            p.endAt == null ? button('End placement', () => endPlacementForm(p), 'wf-probe-end') : null,
+            (p.endAt == null || !hasOpenOnSource) ? button('Relink channel', () => relinkPlacementForm(p), 'wf-probe-relink') : null,
+            button('Remove placement', () => confirmRemovePlacement(p, desc), 'wf-probe-remove')
+          )
+        );
+      })
+    );
+  }
   function soilHistory(id) {
     const data=activeSoil(), all=data.filter(r=>r.gardenId===id).sort((a,b)=>b.at.localeCompare(a.at));
     if (!all.length) return null;
+    const placements = E.activePlacements(book());
     const byKey=new Map(), latest=new Map();
     for (const r of data) {
       const key=E.identity(r.gateway,r.channel,r);
       byKey.set(key,(byKey.get(key)||0)+1);
     }
+    function attribution(r) {
+      const res = E.resolvePlacement(placements, r, r.at);
+      if (res.status === 'conflict') return h('b', 'Placement conflict — unresolved');
+      if (res.status !== 'matched') return 'Garden-level reading';
+      const desc = E.describePlacement(res.placement, App.state.plan, book());
+      const bits = [desc.bedDisplay];
+      if (res.placement.zoneId) bits.push(desc.zoneDisplay);
+      if (desc.geometry) bits.push(desc.geometry);
+      return bits.join(' · ');
+    }
     function observation(r) {
       const key=E.identity(r.gateway,r.channel,r);
       const conflict=byKey.get(key)>1;
-      return line(h('b',conflict?'Conflicting probe reports':soilLabel(r)), conflict?soilLabel(r):null,when(r.at),stale(r.at)?'Over 15 minutes old':null);
+      return line(h('b',conflict?'Conflicting probe reports':soilLabel(r)), conflict?soilLabel(r):null,attribution(r),when(r.at),stale(r.at)?'Over 15 minutes old':null);
     }
     for (const r of all) {
       const key=JSON.stringify([r.gateway.toLowerCase(),r.channel,r.kind]);
@@ -1219,7 +1432,7 @@
         const latest=records.filter(group=>group.chosen.zoneId===z.id).at(-1), r=latest?.chosen;
         const last=r ? latest.workConflict?'Run details disputed':r.status+' · '+(latest.elapsed==null?'Duration unknown':num(latest.elapsed,2)+(latest.planned==null?'':' of '+num(latest.planned,2))+' min') : '';
         return line(h('strong',z.name),stationText(z)||null,r?last+' · '+when(r.at):'No run in this period',hwZone(z),button('Record run',()=>runForm(z),'wf-run'));
-      }),soilHistory(g.id),soilDays(g.id),line(button('Add zone',()=>setup(g.id,'zone'),'wf-add-zone'),button('Read soil probes',()=>soilImport(g.id),'wf-soil-import')),
+      }),probePlacementsSection(g.id),soilHistory(g.id),soilDays(g.id),line(button('Add zone',()=>setup(g.id,'zone'),'wf-add-zone'),button('Place probe',()=>placementForm(g.id),'wf-probe-place'),button('Read soil probes',()=>soilImport(g.id),'wf-soil-import')),
       records.length ? h('details.wf-section',h('summary','Irrigation history · '+records.length),records.slice().reverse().map(x=>history(x,'run'))) : null);
   }
   function enableConstant(tank) {
@@ -2028,7 +2241,7 @@
     const groups=(isWater?runGroups(b):W.groups(b,'refill')).filter(r=>!gardenId||r.chosen.gardenId===gardenId);
     const records=isWater?groups.filter(g=>insidePeriod(g.chosen)):groups, total=isWater?W.runSummary(records):null;
     const configured=new Set((isWater?zones:tanks).map(row=>row.gardenId));
-    if(isWater) for(const r of [...activeSoil(),...activeSoil('soilDays')]) configured.add(r.gardenId);
+    if(isWater) for(const r of [...activeSoil(),...activeSoil('soilDays'),...E.activePlacements(b)]) configured.add(r.gardenId);
     for (const group of groups) configured.add(group.chosen.gardenId);
     if(!isWater) {
       for(const table of ['labs','targets']) for(const row of rows(table)) configured.add(row.gardenId);
@@ -2112,6 +2325,6 @@
     host.replaceChildren(...content.filter(Boolean));
     if(isWater && !hw.timer && !hw.busy) hwLoad();
   }
-  function init() { App.on('view',()=>{close();if(!hwShown()){clearTimeout(hw.timer);hw.timer=null;}render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); }
-  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,on,tick};
+  function init() { App.on('view',()=>{close();if(!hwShown()){clearTimeout(hw.timer);hw.timer=null;}render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); App.on('sync',show); }
+  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,on};
 })(window);

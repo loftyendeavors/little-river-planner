@@ -3928,3 +3928,10 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 .cc-icon.danger:hover { border-color: var(--bad); background: var(--bad-soft); }
 .cc-follow { margin: 0; }
 @media (hover: none) { .cc-in { border-bottom-color: var(--line); } }
+
+/* The Features sheet (#342): a row per part, its name over one line, and the switch */
+.dialog.ft { width: min(520px, calc(100vw - 32px)); max-width: none; }
+.ft-row { display: flex; align-items: center; gap: var(--space-16); padding: var(--space-12) 0; border-bottom: 1px solid var(--line-soft); }
+.ft-text { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; min-width: 0; }
+.ft-text b { font-size: var(--type-15); }
+.ft-text small { font-size: var(--type-13); color: var(--muted); }
