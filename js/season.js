@@ -20,7 +20,7 @@
 
   /** Share of growing spaces holding a crop, sampled weekly. */
   function occupancy() {
-    const eng = App.state.engine, spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b)), out = [];
+    const eng = App.state.engine, spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b) && App.shows(eng).bed(b)), out = [];
     for (let d = yearStart(), i = 0; i < 53; i++, d = E.addDays(d, 7)) {
       if (d.getFullYear() !== App.planYear()) break;
       let used = 0;
@@ -185,7 +185,7 @@
   function openCalendar() {
     const Card = root.LRFCard, eng = App.state.engine, year = App.planYear();
     if (!Card || !Card.pickDay || !App.state.ready) return;
-    const spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b));
+    const spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b) && App.shows(eng).bed(b));
     const says = value => {
       const d = E.s2d(value), n = spaces.filter(b => eng.cropsAt(b.id, d).length).length;
       return [h('p', h('b', `${UI.DAYS[d.getDay()]} ${UI.day(d)}`), ` · week ${UI.isoWeek(d)}`), h('p', h('b', UI.num(n)), ` of ${UI.num(spaces.length)} spaces planted`)];

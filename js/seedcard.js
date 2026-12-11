@@ -226,8 +226,9 @@
   }
   function placeOf(d) {
     const eng = App.state.engine, beds = new Map();
-    for (const it of [...d.items, ...d.recorded]) if (it.r && it.r.b) beds.set(it.r.b.id, it.r.b);
+    for (const it of [...d.items, ...d.recorded]) if (it.r && it.r.b && App.shows(eng).bed(it.r.b)) beds.set(it.r.b.id, it.r.b);
     const list = [...beds.values()];
+    if (!list.length) return '';
     if (list.length === 1) return App.bedLabel(list[0]);
     const gardens = [...new Set(list.map(b => (eng.gardenOf(b) || {}).name || 'Garden'))];
     return gardens.length === 1 ? `${gardens[0]}, ${list.length} places` : `${list.length} places in ${gardens.length} gardens`;
@@ -304,7 +305,7 @@
     const open = state.dayOpen === d.key, kind = d.items.concat(d.recorded).some(it => it.r && it.r.sow && d.date && +it.r.sow === +d.date) ? 'sow' : 'plant out';
     const amount = d.done ? plural(d.recorded.length, 'planting') : [...d.need].map(([r, x]) => { const u = measure(r, kit.v); return `${u.txt(x)} ${u.word}`; }).join(' · ');
     const sw = d.done ? { el: null, note: null } : daySwitch(kit, d);
-    const list = open ? [...d.items, ...d.recorded].sort((a, b) => a.r.field - b.r.field) : [];
+    const list = open ? [...d.items, ...d.recorded].filter(it => App.shows().planting(it.p)).sort((a, b) => a.r.field - b.r.field) : [];   // #355: a hidden part's plantings are not listed
     // what the day needs and is short of, by unit, for the checks to add up against the Seeds row ("seeds=216 plants=66")
     const byUnit = list => list.map(([r, x]) => `${r.unit}=${x}`).join(' ');
     return h('div.sc-day' + (open ? '.open' : ''), { dataset: { hook: 'seed-day', day: d.key, done: String(d.done), plantings: [...d.items, ...d.recorded].map(it => it.p.id).join(' '), need: byUnit([...d.need]), short: byUnit((d.cover || []).map(c => [c.r, c.short])) } },
@@ -321,7 +322,7 @@
     // every planting of the variety is reachable here: those with no day to sow or go out (a stand in place, one marked failed and
     // never sown, one of an earlier season) stand in a last group under the days, as the plan's list gave them
     const eng = App.state.engine, dated = new Set(days.flatMap(d => [...d.items, ...d.recorded].map(it => it.p.id)));
-    const also = App.state.plan.plantings.filter(p => p.varietyId === kit.v.id && !dated.has(p.id)).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r).sort((a, b) => a.r.field - b.r.field);
+    const also = App.state.plan.plantings.filter(p => p.varietyId === kit.v.id && !dated.has(p.id) && App.shows(eng).planting(p)).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r).sort((a, b) => a.r.field - b.r.field);
     const figs = !days.length ? (also.length ? `Nothing to sow · ${plural(also.length, 'planting')} in the plan` : 'Nothing dated') : !waiting.length ? 'All recorded' : [plural(waiting.length, 'day'), waiting[0].date ? `next ${day(waiting[0].date)}` : '', short ? (short.date ? `short from ${day(short.date)}` : 'short') : 'all covered'].filter(Boolean).join(' · ');
     const title = kit.rows.some(r => seedUnit(r.unit)) || (kit.crop && (kit.crop.plantingMaterial || 'seed') === 'seed') ? 'Sowings and plugs' : 'Planting out';
     return row(kit, 'days', title, figs, () => {

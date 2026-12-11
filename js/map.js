@@ -100,9 +100,10 @@
     $('map').classList.toggle('photo-dim', hasPhoto && layers.photo && layers.dim);
     $('mapPhotoToggle').hidden = !hasPhoto;
 
-    const slots = unplacedSlots(plan, eng);
+    const slots = unplacedSlots(plan, eng), shows = App.shows(eng);
     for (const bed of plan.beds) {
       if (bed.active === false || (eng.gardenOf(bed) || {}).active === false || eng.isPool(bed)) continue;
+      if (!shows.bed(bed) || !shows.garden(eng.gardenOf(bed))) continue;   // Towers or Crates and containers off (#355): not drawn, still kept
       const geo = geometry(bed, slots.get(bed.id) || { x: 0, y: 0, rot: 0 });
       const g = s('g.bed', { transform: bedTransform(geo), 'data-bed': bed.id });
       const shape = cls => geo.shape === 'circle' ? s('circle.' + cls, { r: geo.W / 2 }) : s('rect.' + cls, { x: -geo.W / 2, y: -geo.L / 2, width: geo.W, height: geo.L, rx: Math.min(geo.W, geo.L) * (geo.shape === 'cells' ? 0.04 : 0.1) });

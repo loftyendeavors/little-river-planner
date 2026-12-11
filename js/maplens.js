@@ -49,7 +49,9 @@
 
   // ── the figures, worked out once for an engine (a change to the plan makes a new engine) ──
   /** The spaces the map draws: every active space of an active garden, but the shared heated benches (js/map.js, build). */
-  const drawn = eng => eng.plan.beds.filter(b => b.active !== false && (eng.gardenOf(b) || {}).active !== false && !eng.isPool(b));
+  const drawn = eng => eng.plan.beds.filter(b => b.active !== false && (eng.gardenOf(b) || {}).active !== false && !eng.isPool(b) && shown(eng, b));
+  /** A space a part switched off in Features hides (#355): the map does not draw it, so the lens leaves it out too. */
+  const shown = (eng, b) => { const v = App.shows(eng); return v.bed(b) && v.garden(eng.gardenOf(b)); };
   /** The farm's season: from the first day of field planting (the earlier of its two dates) to the first fall frost. */
   function seasonOf(eng, year) {
     const dates = FD.read(eng).dates, starts = [dates.firstCoolField, dates.firstWarmField].map(md => E.monthDayDate(year, md)).filter(E.validDate);
@@ -96,7 +98,10 @@
         ...grownFor(eng, b, use) });
     }
     const list = [...spaces.values()], onMap = list.reduce((n, x) => n + x.revenue, 0);
-    const out = { eng, year, m, season, spaces, entries, all, onMap, off: all - onMap,
+    // what grows in spaces a switched-off part hides: still in the Forecast's figure, and not on the heated benches
+    let hidden = 0;
+    for (const [id, own] of entries) { const b = id && eng.bedOf(id); if (b && !shown(eng, b)) hidden += own.reduce((n, x) => n + x.inYear * x.price, 0); }
+    const out = { eng, year, m, season, spaces, entries, all, onMap, hidden, off: all - onMap - hidden,
       top: { ft: topOf(list.filter(x => x.soil).map(x => x.per)), place: topOf(list.filter(x => !x.soil).map(x => x.per)) }, months: null };
     KEPT.set(eng, out);
     return out;
@@ -195,6 +200,12 @@
     const words = [...new Set([...fig.spaces.values()].filter(x => !x.soil).map(x => placeWord(fig.eng, x.bed)))];
     return words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}` : words[0] || 'place';
   }
+  /** The kinds of space drawn off the bed-foot scale, as one heading: "Towers, containers, benches", only those the map draws. */
+  function placesKind(fig) {
+    const kinds = [...new Set([...fig.spaces.values()].filter(x => !x.soil).map(x => fig.eng.isTower(x.bed) ? 'towers' : fig.eng.isCt(x.bed) ? 'containers' : 'benches'))];
+    const order = ['towers', 'containers', 'benches'].filter(k => kinds.includes(k)).join(', ');
+    return order ? order[0].toUpperCase() + order.slice(1) : '';
+  }
   const dollars = n => n >= 100 ? money(n) : '$' + (Math.round(n * 10) / 10).toLocaleString('en-US');
   const TITLE = Object.fromEntries(CHOICES.map(([k, t]) => [k, t]));
   /** The key for the lens in hand, drawn into the map's bar in place of the crops in the ground. */
@@ -208,7 +219,8 @@
         list.some(x => x.use.personal) ? [h('i.lens-step.lens-dash'), h('span', 'personal use')] : null));
       // what the map adds up to, and beside it what grows where the map does not draw (the Forecast's figure is the two together)
       parts.push(h('span.lens-sum', { dataset: { hook: 'lens-total', total: fig.onMap.toFixed(2) } }, h('b', money(fig.onMap)), ' on the map',
-        fig.off > 0.5 ? [' · ', h('b', money(fig.off)), ' more on the heated benches'] : null));
+        fig.off > 0.5 ? [' · ', h('b', money(fig.off)), ' more on the heated benches'] : null,
+        fig.hidden > 0.5 ? [' · ', h('b', money(fig.hidden)), ' more in parts switched off'] : null));
     } else if (lens === 'use') {
       const idle = list.filter(x => x.held <= 0).length, full = list.filter(x => x.held >= fig.season.days).length;
       const steps = ramp('use', 0);
@@ -231,12 +243,12 @@
     const estimates = ['Projected', 'Worked out from the yield and price estimates under Assumptions, not from what has sold.'];
     if (lens === 'revenue') return [
       ['Revenue', 'Each space’s projected revenue for the season, from the Forecast, divided by its length in feet. The deeper the blue, the more a foot of it earns.'],
-      ['Towers, containers, benches', `Per ${placesSaid(fig)}, on a scale of their own: they have no bed-feet.`],
+      placesKind(fig) ? [placesKind(fig), `Per ${placesSaid(fig)}, on a scale of their own: they have no bed-feet.`] : null,
       ['Personal use', 'A planting grown for personal use earns nothing, as in the Forecast; one marked for sale earns, whatever its ground.'],
       ['Grey', 'Planted, no revenue: grown for personal use, grown for sale with no price set (Loose ends lists the prices to set), a cover crop, or in a month’s map a crop not yet picked. White is free ground.'],
       ['Dashed edge', 'Ground grown for personal use.'],
-      ['On the map', `${money(fig.onMap)} of ${money(fig.all)} projected revenue${fig.off > 0.5 ? `; ${money(fig.off)} more is on the heated benches, which the map does not draw` : ''}.`],
-      estimates];
+      ['On the map', `${money(fig.onMap)} of ${money(fig.all)} projected revenue${fig.off > 0.5 ? `; ${money(fig.off)} more is on the heated benches, which the map does not draw` : ''}${fig.hidden > 0.5 ? `; ${money(fig.hidden)} more grows in parts switched off under Features` : ''}.`],
+      estimates].filter(Boolean);
     return [
       ['In use', `The share of the season, ${day(fig.season.from)} to ${day(fig.season.to)}, on which a crop stands in the space. The palest ground stands idle: room for a crop.`],
       ['The season', 'From the first day of field planting to the first fall frost: the farm’s dates, under Season… on the ribbon.'],

@@ -34,6 +34,10 @@
   const FIXED = { sown: ['Direct seeding', 'Seeded in place: its days are counted from the day it is seeded.'], planted: ['Planting', 'Planted as a bulb or a bought plant: its days are counted from the day it goes in.'], tray: ['Seeding in trays', 'Its days are counted from the day the tray is seeded.'] };
   const ui = { scope: 'mine', query: '', open: new Set(), dirty: true, frame: 0, mode: 'days', way: 'card' };
   const SHORT = { field: 'Field', tunnel: 'Tunnel', heated: 'Heated', tower: 'Towers' };
+  /** The kinds of place drawn as columns: Towers only while Towers is on in Features (#355). Every figure behind them is kept. */
+  const envs = (eng = App.state.engine) => eng.ENVS.filter(env => env !== 'tower' || App.shows(eng).towers);
+  /** A kind of place counted toward where a crop mostly grows: none for one whose column is not drawn. */
+  const shownEnv = (eng, env) => (env && envs(eng).includes(env) ? env : null);
   const UNITS = ['each', 'bunch', 'lb', 'pint', 'quart', 'clamshell', 'head', 'stem'];
   const PATTERN = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };
   const PATTERN_SAY = { weekly: 'picked gradually', once: 'cleared at once', spread: 'picked on demand' };
@@ -76,8 +80,9 @@
 
   function places() {
     const eng = App.state.engine, plan = App.state.plan, body = clear($('asPlacesBody')), counts = {};
+    const shows = App.shows(eng);
     for (const g of [...plan.gardens].sort((a, b) => String(a.name).localeCompare(String(b.name)))) {
-      const spaces = plan.beds.filter(b => b.gardenId === g.id && b.active !== false);
+      const spaces = plan.beds.filter(b => b.gardenId === g.id && b.active !== false && shows.bed(b));
       if (!spaces.length || g.active === false) continue;
       const towers = spaces.every(b => eng.isTower(b)), env = eng.envOf(spaces[0]);
       if (env) counts[env] = (counts[env] || 0) + 1;
@@ -86,7 +91,7 @@
           [['field', 'Field'], ['tunnel', 'Unheated tunnel'], ['greenhouse', 'Heated greenhouse']].map(([value, text]) => h('option', { value, selected: g.type === value }, text)));
       body.append(h('label.as-place', h('span', h('b', g.name), h('small', `${spaces.length} space${spaces.length === 1 ? '' : 's'}`)), pick));
     }
-    $('asPlacesSum').textContent = `Where things grow · ${eng.ENVS.filter(e => counts[e]).map(e => `${LABEL[e]} ${counts[e]}`).join(' · ')}`;
+    $('asPlacesSum').textContent = `Where things grow · ${envs(eng).filter(e => counts[e]).map(e => `${LABEL[e]} ${counts[e]}`).join(' · ')}`;
   }
 
   // ───────────────────────── where days start ─────────────────────────
@@ -217,8 +222,8 @@
         fig('own yield', hv.yield, 'Plantings that carry their own yield', 'yield'), fig('own harvest window', hv.window, 'Plantings that carry their own harvest window', 'window'), fig('own turnover', hv.turnover, 'Plantings that carry their own turnover days', 'turnover'),
         hv.copy ? fig('copied crop values', hv.copy, 'Plantings holding a copy of crop values made with them: yield, price, marketable share, harvest window, unit', 'copy') : null,
         d.waiting ? fig('to place', d.waiting, 'Waiting plantings that carry their own days', 'waiting') : null, fig('tray batches', s.trays, 'Tray batches take their days from the tray plan, which is their own list. They are left alone.', 'trays'),
-        hv.cycles ? fig('tower cycles', hv.cycles, 'A tower cycle’s single harvest day and no turnover are what make it a cycle. They are left alone.', 'cycles') : null),
-      h('p.au-line', { id: 'asAuditLine' }, !d.own ? 'Every planting follows this list for its days to harvest.' : `${num(d.own)} of ${num(s.plantings - s.trays)} plantings in beds, towers and crates keep their own days. ${d.agree ? `${num(d.agree)} carry the number the list already gives; ` : ''}${num(d.differ)} carry a different one.`),
+        hv.cycles && App.shows().towers ? fig('tower cycles', hv.cycles, 'A tower cycle’s single harvest day and no turnover are what make it a cycle. They are left alone.', 'cycles') : null),
+      h('p.au-line', { id: 'asAuditLine' }, !d.own ? 'Every planting follows this list for its days to harvest.' : `${num(d.own)} of ${num(s.plantings - s.trays)} plantings in ${App.shows().all ? 'beds, towers and crates' : ['beds', App.shows().towers && 'towers', App.shows().crates && 'crates'].filter(Boolean).join(App.shows().towers !== App.shows().crates ? ' and ' : ', ')} keep their own days. ${d.agree ? `${num(d.agree)} carry the number the list already gives; ` : ''}${num(d.differ)} carry a different one.`),
       h('p.au-line', { id: 'asHarvestLine' }, !later ? 'Every planting follows this list for its yield, harvest window and turnover.' : `${num(hv.yield)} keep their own yield, ${num(hv.window)} their own harvest window and ${num(hv.turnover)} their own turnover days${hv.copy ? `; ${num(hv.copy)} carry a copy of crop values taken when they were made` : ''}. “See what differs…” shows what letting each go would change, before anything does.`),
       s.guessed.plantings ? h('p.au-line.au-warn', { id: 'asGuessLine' }, `${plural(s.guessed.plantings, 'planting')} count${s.guessed.plantings === 1 ? 's' : ''} from a start guessed from the wording of a supplier’s page: ${s.guessed.crops.map(id => (App.state.engine.crop(id) || {}).name).filter(Boolean).join(', ')}. Setting “Days counted from” for the crop settles it.`) : null,
       h('p.au-fine', `Spacing set on ${num(s.later.spacing)} stays with the planting: beds differ.${d.recorded + hv.recorded ? ` ${plural(d.recorded + hv.recorded, 'planting')} with recorded work keep${d.recorded + hv.recorded === 1 ? 's' : ''} ${d.recorded + hv.recorded === 1 ? 'its' : 'their'} figures.` : ''}`)));
@@ -402,7 +407,7 @@
       th('.ah-price', 'Price $', 'What one unit sells for. A variety can have its own.'),
       th('.ah-pick', 'Picked', 'The harvest pattern. Gradually: a week’s picking, every week. Clear: all of it the day it is ready. On demand: a total, spread evenly.'),
       th('.ah-days', 'Picked to', 'The harvest window: to the season’s end where it grows, or for a set number of days. The ground is held that long.'),
-      App.state.engine.ENVS.map(env => th('.ah-y', SHORT[env], `Yield ${LABEL[env].toLowerCase()}, for a plant or a bed-foot as the row says: a total, or a week’s picking where the crop is picked each week`, 'Yield')),
+      envs().map(env => th('.ah-y', SHORT[env], `Yield ${LABEL[env].toLowerCase()}, for a plant or a bed-foot as the row says: a total, or a week’s picking where the crop is picked each week`, 'Yield')),
       th('.ah-comes', 'Comes to', 'The total and the week’s figure, where the crop mostly grows. One is yours; the other follows from the harvest window.'),
       h('th.ah-s', { title: 'The part of what is packed that is sold: what is left after the share for personal use', hidden: App.state.plan.settings.houseKeeps === false }, 'Sold %'),
       th('.ah-s', 'Keeps wk', 'Weeks the crop keeps after picking. What is picked is then counted as there to sell evenly over those weeks.'),
@@ -431,7 +436,7 @@
     for (const p of plan.plantings) {
       bump(used, p.cropId);
       if (p.yield != null && p.yield !== '' && !p.liveTray) bump(ownY, p.cropId);
-      const env = eng.envOf(eng.bedOf(p.bedId));
+      const env = shownEnv(eng, eng.envOf(eng.bedOf(p.bedId)));
       if (env) { const m = where.get(p.cropId) || new Map(); bump(m, env); where.set(p.cropId, m); if (p.varietyId) { const mv = whereV.get(p.varietyId) || new Map(); bump(mv, env); whereV.set(p.varietyId, mv); } }
     }
     const mainEnv = (m, cells) => { const best = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null; return best && cells[best].used ? best : eng.ENVS.find(e => cells[e].used) || 'field'; };
@@ -456,7 +461,7 @@
           Object.entries(PATTERN).map(([value, text]) => h('option', { value, selected: hc.pattern.value === value }, text)), hc.pattern.mine ? h('option', { value: 'unset' }, 'Back to not set') : null));
       const fixed = (text, title) => h('td.as-cell.none', { title }, text);
       // A yield is shown only for a place the crop is planted in: elsewhere the box stays, empty, for a figure that is to wait there.
-      const yields = (kind, id, x, name, planted) => eng.ENVS.map(env => {
+      const yields = (kind, id, x, name, planted) => envs(eng).map(env => {
         const cell = x.cells[env];
         if (x.micro) return fixed('—', 'A live tray is one tray.');
         if (!cell.used) return fixed('—', `Nothing on the farm is ${LABEL[env].toLowerCase()} yet`);
@@ -485,7 +490,7 @@
         hc.micro ? fixed('—') : figCell({ cls: '.ah-s', key: `keep|${c.id}`, mine: hc.keep.mine, fallback: 0, max: 60, label: `${c.name}: keeps, weeks`, tip: 'Weeks it keeps after picking. What is picked is counted as there to sell evenly over those weeks. Nothing set: it is sold as it is picked.', save: n => App.setSell(c.id, { keep: n }, n == null || n === 0 ? `${c.name}: sold as it is picked` : `${c.name}: keeps ${fig(n)} week${n === 1 ? '' : 's'}`) }),
         hc.micro ? fixed('—') : figCell({ cls: '.ah-s', key: `turn|${c.id}`, mine: hc.turnover.mine, fallback: hc.turnover.fallback, whole: true, max: 120, label: `${c.name}: turnover days`, tip: `Days the ground is held after the last harvest. ${hc.turnover.mine != null ? 'Yours for this crop.' : `Nothing set: the farm’s ${hc.turnover.fallback} days.`} A planting with its own number keeps it.`, save: n => App.setSell(c.id, { turnover: n }, n == null ? `${c.name}: turnover back to ${hc.turnover.fallback} days` : `${c.name}: ${n} turnover day${n === 1 ? '' : 's'}`) })));
       // a line for each other thing the crop sells: the same figures as its column on the card (js/things.js)
-      for (const line of root.LRFThings.listRows({ eng, c, hc, figCell, places: eng.ENVS.length, house: hc.house.farm })) body.append(line);
+      for (const line of root.LRFThings.listRows({ eng, c, hc, figCell, places: envs(eng).length, house: hc.house.farm })) body.append(line);
       if (!open) continue;
       for (const v of (nameHit ? varieties : hits)) {
         const hv = eng.harvestFor(c.id, v.id), vu = hv.unit.value;
@@ -523,7 +528,8 @@
   function chrome() {
     const harvest = ui.mode === 'harvest', start = ui.mode === 'start', card = (harvest && ui.way === 'card') || start, view = document.getElementById('assumeView');
     $('asTitle').textContent = HEAD[ui.mode][0]; $('asLead').textContent = HEAD[harvest && card ? 'card' : ui.mode][1];
-    $('asTable').hidden = harvest || start; $('ahTable').hidden = !harvest || card; $('snHost').hidden = !start; $('snFigs').hidden = !start;
+    $('asTable').hidden = harvest || start;
+    for (const th of document.querySelectorAll('#asTable th[data-env=tower]')) th.hidden = !App.shows().towers; $('ahTable').hidden = !harvest || card; $('snHost').hidden = !start; $('snFigs').hidden = !start;
     $('asPlaces').hidden = start; $('asKey').hidden = start;
     for (const b of document.querySelectorAll('[data-as-mode]')) b.setAttribute('aria-pressed', String(b.dataset.asMode === ui.mode));
     view.dataset.mode = ui.mode;
@@ -549,7 +555,7 @@
       const own = eng.pinned(p) && !p.liveTray;
       bump(used, p.cropId); if (own) bump(pins, p.cropId);
       if (p.varietyId) { bump(usedV, p.varietyId); if (own) bump(pinsV, p.varietyId); }
-      const env = eng.envOf(eng.bedOf(p.bedId));
+      const env = shownEnv(eng, eng.envOf(eng.bedOf(p.bedId)));
       if (env) { const m = where.get(p.cropId) || new Map(); bump(m, env); where.set(p.cropId, m); if (p.varietyId) { const mv = whereV.get(p.varietyId) || new Map(); bump(mv, env); whereV.set(p.varietyId, mv); } }
     }
     places(); auditNote(); chrome(); countLine(plan);
@@ -594,7 +600,7 @@
           h('span.as-nc', h('b', c.name),
             hint ? h('button.as-hint', { type: 'button', dataset: { hint: c.id }, title: `${hint.says}. Press to use it; what moves is shown first.`, onclick: () => App.setStart(c.id, hintChange(eng, c, hint), `${c.name}: days counted from ${hintWord(hint)}`) }, `Johnny’s: ${hintWord(hint)}`) : null))),
         startCell(eng, c),
-        eng.ENVS.map(env => cell('crops', c.id, env, row[env], c.name)),
+        envs(eng).map(env => cell('crops', c.id, env, row[env], c.name)),
         seedCell(row[main], main),
         useCell(used.get(c.id) || 0, pins.get(c.id) || 0)));
       if (!open) continue;
@@ -606,7 +612,7 @@
             guess ? h('small.as-guess', { title: 'The supplier does not say what these days count from: this reads its page’s wording, a guess. Set the crop’s row or this variety.' }, `read as from ${FROM[guess.start]}: a guess`) : null,
             !guess && v.catalogMaturityBasis === 'seed' && eng.startRule(c.id).from === 'direct' ? h('small.as-guess', { title: 'Its days count from seeding in trays, so the nursery time comes off. If its supplier meant seed sown in place, set it to Direct seeding.' }, 'seeding in trays, not the crop’s direct seeding') : null))),
           varietyStartCell(eng, c, v),
-          eng.ENVS.map(env => cell('varieties', v.id, env, t[env], v.name)),
+          envs(eng).map(env => cell('varieties', v.id, env, t[env], v.name)),
           (mine => seedCell(t[mine], mine))(mainEnv(whereV.get(v.id), t, main)),
           useCell(usedV.get(v.id) || 0, pinsV.get(v.id) || 0)));
       }
@@ -643,7 +649,7 @@
         ['A young stand', 'A cane stand gives a share of a mature stand’s yield the year it is planted and the year after, all of it from the third. The grey figures are published ones and count only once a stand’s year is typed on its planting; yours replace them. An empty year is a mature stand.']]
     };
     // the controls it names are the page's own tools; the crop list's rows carry titles too, and are not controls of the page
-    $('asTitle').after(UI.help(() => $('asLead').textContent, () => document.querySelector('#assumeView .as-tools'), () => WORDS[ui.mode] || [], { hook: 'assume-help', card: { hook: 'assume-help-card' }, label: 'What this page is for' }));
+    $('asTitle').after(UI.help(() => $('asLead').textContent, () => document.querySelector('#assumeView .as-tools'), () => (WORDS[ui.mode] || []).filter(([term]) => term !== 'Days in rockwool' || App.shows().towers), { hook: 'assume-help', card: { hook: 'assume-help-card' }, label: 'What this page is for' }));
     sheets();
     $('asSearch').addEventListener('input', e => { ui.query = e.target.value; render(); });
     for (const button of document.querySelectorAll('[data-as-scope]')) {

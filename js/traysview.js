@@ -26,6 +26,11 @@
     ['setup', 'Set-up', 'The benches themselves, and the rules for what stands where. Changing any of it moves no sowing, planting or harvest day.']
   ];
   let tab = 'room', drawn = null;
+  /** A tab's line without the parts switched off in Features (#355). */
+  function leadOf(text) {
+    const v = App.shows();
+    return v.towers ? text : text.replace('seedling trays, tower seedlings, pots', 'seedling trays, pots').replace('trays, rockwool, pots', 'trays, pots');
+  }
   function setTab(next) { if (!TABS.some(t => t[0] === next)) return false; tab = next; render(); return true; }
   /** Go to the Nursery, on one of its tabs: the way in from the other views. */
   function open(next) { if (next && TABS.some(t => t[0] === next)) tab = next; if (App.state.view !== 'trays') App.setView('trays'); else render(); }
@@ -265,7 +270,7 @@
     if (!App.state.ready || App.state.view !== 'trays') { dirty = true; return; }
     dirty = false;
     const host = $('trWrap'), scroller = host.parentElement, keep = drawn === tab ? scroller.scrollTop : 0, focus = document.activeElement && host.contains(document.activeElement) ? [document.activeElement.getAttribute('aria-label'), document.activeElement.closest('[data-plan]') && document.activeElement.closest('[data-plan]').dataset.plan] : null;
-    const [, title, lead] = TABS.find(x => x[0] === tab);
+    const [, title, said] = TABS.find(x => x[0] === tab), lead = leadOf(said);
     clear(host);
     host.dataset.tab = tab;
     add(host,

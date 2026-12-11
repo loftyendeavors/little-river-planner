@@ -54,7 +54,7 @@
   function planningDays(variety) {
     const plan = App.state.plan, others = plan.varieties.filter(v => v.id !== variety.id);
     const eng = E.create({ ...plan, varieties: [...others, variety] }, Lib), out = [];
-    for (const env of eng.ENVS) { const t = eng.timingFor(variety.cropId, variety.id, env); if (t.source !== 'none' && t.bed) out.push({ env, days: t.bed, source: t.source, printed: t.printed, basis: t.basis, off: t.off, by: t.startBy }); }
+    for (const env of eng.ENVS.filter(x => x !== 'tower' || App.shows().towers)) { const t = eng.timingFor(variety.cropId, variety.id, env); if (t.source !== 'none' && t.bed) out.push({ env, days: t.bed, source: t.source, printed: t.printed, basis: t.basis, off: t.off, by: t.startBy }); }
     return out;
   }
   function planningLine(variety, crop) {
