@@ -64,6 +64,10 @@
   // a planting waiting to be placed is a planting (tests/plan_shape.cjs ALIAS): held to the plantings' words, on the plan and in
   // the note a saved file keeps of it (lrfNextKeep.keep, which becomes lrfNext as the file opens). Placed, it is a planting
   const WAITING = [['lrfNext.waiting', plan => (isObj(plan.lrfNext) ? plan.lrfNext.waiting : undefined)], ['lrfNextKeep.keep.waiting', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.waiting : undefined)]];
+  const ADVICE_WEEKS = [
+    ['lrfNext.waterFeed.weeks', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.weeks : undefined)],
+    ['lrfNextKeep.keep.waterFeed.weeks', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.weeks : undefined)],
+  ];
   const FEED_INJECTORS = [
     ['lrfNext.waterFeed.feedInjectors', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.feedInjectors : undefined)],
     ['lrfNextKeep.keep.waterFeed.feedInjectors', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.feedInjectors : undefined)],
@@ -210,6 +214,22 @@
             } else if (given(gid)) {
               seenGardens.add(gid);
             }
+          }
+        }
+      }
+    }
+    // #317: the season's record of advice (js/advicelog.js): noted, a day that does not read as one, and minutes outside a day's length
+    for (const [where, of] of ADVICE_WEEKS) {
+      const weeks = of(plan);
+      if (!isObj(weeks)) continue;
+      for (const [key, rec] of Object.entries(weeks)) {
+        if (!isObj(rec) || !isObj(rec.days)) continue;
+        for (const [day, x] of Object.entries(rec.days)) {
+          const at = `${where}.${key}.days.${day}`;
+          if (!isDay(day) || day.length !== 10) note(at, `a day that does not read as one (${day})`);
+          for (const part of ['advised', 'ran']) {
+            const m = isObj(x) && isObj(x[part]) ? x[part].minutes : undefined;
+            if (m !== undefined && !(typeof m === 'number' && m >= 0 && m <= 1440)) note(`${at}.${part}.minutes`, `minutes of watering outside 0 to 1440 (${m})`);
           }
         }
       }
