@@ -738,7 +738,7 @@ def run_label_fit(browser):
           const shapes = ids.map(id => LRFMap.shapeOf(id));
           const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
           const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
-          const wantZ = 40 / shapes[0].L;
+          const wantZ = 80 / shapes[0].L;   // call-outs come once the beds in view are 48 px long (#294)
           const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
           LRFMap.fitSpaces(ids, false, pad);
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
@@ -747,8 +747,10 @@ def run_label_fit(browser):
             res({ z: LRFMap.zoom(), along: shapes[0].L * LRFMap.zoom(), labels, pills });
           }, 150))));
         })""")
+        # each bed is named in full, by a call-out or in the bed (zoomed in to work, #294, the names may fit in the bed itself)
+        named = [pill or ' '.join(lbls) for pill, lbls in zip(pair['pills'], pair['labels'])]
         check('label fit: multi-word crops with a shared word never label beds with the partial word and get distinct call-outs',
-              pair['pills'] == ['Sweet Potato', 'Sweet Corn'] and all('Sweet' not in lbls for lbls in pair['labels']), pair)
+              named == ['Sweet Potato', 'Sweet Corn'] and all('Sweet' not in lbls for lbls in pair['labels']), pair)
 
         dense = page.evaluate("""() => new Promise(res => {
           const A = LRFApp, plan = A.state.plan, yr = A.planYear(), fpp = LRFMap.feetPerPx();
@@ -780,7 +782,7 @@ def run_label_fit(browser):
           const shapes = ids.map(id => LRFMap.shapeOf(id));
           const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
           const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
-          const wantZ = 40 / shapes[0].L;
+          const wantZ = 80 / shapes[0].L;   // call-outs come once the beds in view are 48 px long (#294)
           const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
           LRFMap.fitSpaces(ids, false, pad);
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
@@ -821,7 +823,7 @@ def run_label_fit(browser):
           const shapes = ids.map(id => LRFMap.shapeOf(id));
           const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
           const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
-          const wantZ = 40 / shapes[0].L;
+          const wantZ = 80 / shapes[0].L;   // call-outs come once the beds in view are 48 px long (#294)
           const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
           LRFMap.fitSpaces(ids, false, pad);
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {

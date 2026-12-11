@@ -1,0 +1,117 @@
+"""Labels on the Map (#294): a menu of Off, Names, and Names and call-outs, kept in this browser. Call-outs only once zoomed in
+to work: none at Fit farm, some on zooming in, gone again at Fit farm. Names: never a call-out. Off: no names.
+usage: python3 -I map_labels_check.py <app-dir>
+"""
+import functools
+import http.server
+import json
+import os
+import sys
+import threading
+
+from playwright.sync_api import sync_playwright
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+target = sys.argv[1]
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=target))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
+failed = []
+count = 0
+
+
+def check(name, ok, detail=None):
+    global count
+    count += 1
+    if not ok:
+        failed.append(name)
+        print(f"FAIL {name}: {detail}", file=sys.stderr)
+
+
+CALLOUTS = "document.querySelectorAll('[data-hook=\"call-outs\"]:not([hidden]) [data-hook=\"call-out\"]').length"
+NAMES = "[...document.querySelectorAll('#mapBeds [data-hook=\"bed-label\"]')].filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).length"
+GARDENS = "getComputedStyle(document.getElementById('mapGardens')).display !== 'none'"
+
+
+def settle(page):
+    page.wait_for_timeout(450)
+
+
+def choose(page, mode):
+    page.click("#mapLabelToggle")
+    page.click(f"[data-hook=labels-choice][data-labels={mode}]")
+    settle(page)
+
+
+def most_callouts(page, steps=6):
+    """Zoom in step by step from Fit farm; the most call-outs seen at any step."""
+    page.click("#mapFit")
+    settle(page)
+    most = 0
+    for _ in range(steps):
+        page.click("#mapZoomIn")
+        settle(page)
+        most = max(most, page.evaluate(CALLOUTS))
+    return most
+
+
+def open_map(page):
+    page.goto(url)
+    page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+    page.evaluate("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15))")
+    settle(page)
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    context = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 900}, service_workers="block")
+    page = context.new_page()
+    page.set_default_timeout(20000)
+    try:
+        open_map(page)
+        menu = page.evaluate("(() => { const b = document.getElementById('mapLabelToggle'); b.click(); const items = [...document.querySelectorAll('[data-hook=labels-choice]')]; const r = { popup: b.getAttribute('aria-haspopup'), expanded: b.getAttribute('aria-expanded'), items: items.map(i => i.dataset.labels), on: items.filter(i => i.getAttribute('aria-checked') === 'true').map(i => i.dataset.labels) }; b.click(); return r; })()")
+        check("Labels is a menu of Off, Names, Names and call-outs, with Names and call-outs chosen at first", menu["popup"] == "menu" and menu["expanded"] == "true" and menu["items"] == ["off", "names", "callouts"] and menu["on"] == ["callouts"], menu)
+
+        page.click("#mapFit")
+        settle(page)
+        check("Names and call-outs, at Fit farm: no call-out", page.evaluate(CALLOUTS) == 0, page.evaluate(CALLOUTS))
+        seen = most_callouts(page)
+        check("zoomed in to work: call-outs appear", seen > 0, seen)
+        page.click("#mapFit")
+        settle(page)
+        check("back at Fit farm: the call-outs are gone", page.evaluate(CALLOUTS) == 0, page.evaluate(CALLOUTS))
+
+        choose(page, "names")
+        seen = most_callouts(page)
+        check("Names: names show and no call-out at any zoom", seen == 0 and page.evaluate(NAMES) > 0 and page.evaluate(GARDENS), [seen, page.evaluate(NAMES)])
+
+        choose(page, "off")
+        check("Off: no names on the map", page.evaluate(NAMES) == 0 and not page.evaluate(GARDENS) and page.evaluate(CALLOUTS) == 0, [page.evaluate(NAMES), page.evaluate(GARDENS)])
+
+        open_map(page)
+        kept = page.evaluate("[...document.querySelectorAll('#mapBeds [data-hook=\"bed-label\"]')].length >= 0 && localStorage.getItem('lrf.map.labels')")
+        check("the choice is kept through a reload", kept == "off" and page.evaluate(NAMES) == 0 and not page.evaluate(GARDENS), kept)
+        choose(page, "callouts")
+
+        # a browser that keeps nothing: the map still works, with the first choice
+        bare = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 900}, service_workers="block")
+        bare.add_init_script("(() => { const no = () => { throw new Error('storage is off'); }; for (const k of ['getItem', 'setItem']) { const real = Storage.prototype[k]; Storage.prototype[k] = function (key, ...rest) { if (String(key).startsWith('lrf.map.')) no(); return real.call(this, key, ...rest); }; } })()")
+        other = bare.new_page()
+        open_map(other)
+        seen = most_callouts(other)
+        check("in a browser that keeps nothing, the map works with Names and call-outs", seen > 0 and other.evaluate(NAMES) > 0, seen)
+        bare.close()
+    except Exception as error:
+        failed.append(f"stopped: {error}")
+        print(error, file=sys.stderr)
+    finally:
+        browser.close()
+        server.shutdown()
+
+print(json.dumps({"passed": count - len([f for f in failed if not f.startswith("stopped")]), "of": count, "failed": failed}))
+sys.exit(1 if failed else 0)
