@@ -13,6 +13,7 @@
     const yes = on();
     for (const el of [document.querySelector('[data-view-btn="water"]'), document.getElementById('wfAssumptions')]) if (el) el.hidden = !yes;
     if (!yes && App.state.view === 'water') { close(); App.setView(document.body.classList.contains('phone') ? 'sow' : 'map'); }
+    if (!yes) document.getElementById('wfWrap')?.replaceChildren();   // nothing of the part stays drawn while it is off
   }
   const gardens = () => App.state.plan.gardens || [];
   const rows = (table, id) => W.values(book()[table]).filter(r => !id || r.gardenId === id);
@@ -2241,6 +2242,38 @@
       h('div.wf-line', addBtn));
   }
 
+  /**
+   * The season's record of advice (#317, js/advicelog.js): week by week, what was advised, what was run and what the probe
+   * showed after, with any of the four links that tripped. Read only; drawn under Irrigation, Season, while Water and feed is on.
+   */
+  function adviceBoard(garden) {
+    if (!on()) return null;
+    const A = root.LRFAdviceLog;
+    const opts = { gardenId: garden ? garden.id : '', year: App.planYear() };
+    const list = A.weeks(book(), opts);
+    const sums = A.tally(book(), opts);
+    const verdictWord = { right: 'right', short: 'short', over: 'over', unread: 'no reading' };
+    const dayLine = d => {
+      const parts = [];
+      if (d.advised) parts.push('Advised ' + num(d.advised.minutes, 0) + ' min on a ' + d.advised.light + ' day');
+      if (d.ran) parts.push(num(d.ran.minutes, 0) + ' run');
+      if (d.after) parts.push(verdictWord[d.after.verdict] + (d.after.note ? ': ' + d.after.note : ''));
+      return parts.join(' · ');
+    };
+    const rows = list.map(w => {
+      const days = w.days.filter(d => d.advised || d.ran || d.after);
+      const tripped = w.tripped.map(A.linkName);
+      return h('div.wf-line', { dataset: { hook: 'wf-advice-week', week: w.week, gardenId: w.gardenId } },
+        h('strong', 'Week ' + Number(w.week.split('-W')[1]) + ' · ' + gardenName(w.gardenId)),
+        days.map(d => h('span', { dataset: { hook: 'wf-advice-day' } }, UI.day(new Date(d.day + 'T12:00:00')) + ' · ' + dayLine(d))),
+        tripped.length ? h('span.wf-note', { dataset: { hook: 'wf-advice-links' } }, 'Links that tripped: ' + tripped.join(', ')) : null);
+    });
+    const meta = sums.weeks ? countOf(sums.weeks, 'week') + ' · right ' + sums.right + ' of ' + sums.advised + ' advised' : null;
+    return h('section.wf-board', { dataset: { hook: 'wf-advice-record' } },
+      h('header.wf-board-head', h('h3', 'Advice kept'), meta ? h('span', meta) : null),
+      rows.length ? rows : note('Nothing kept yet. Each week the watering advice, the minutes run and what the probes showed after are kept here for the season.'));
+  }
+
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') return;
@@ -2297,6 +2330,7 @@
       const summaryBoard=board(span,null,summary,period==='Last 7 days' && records.length?weekChart(records):null,
         period==='Today'?button('Season totals',()=>{period='Season';render();},'wf-season-totals'):null);
       if(period!=='Today') content.push(summaryBoard);
+      if(period==='Season') content.push(adviceBoard(garden));
       if(garden) content.push(irrigationGarden(garden,zones,records));
       else {
         const quiet=selected.filter(g=>!reviews.some(r=>r.chosen.gardenId===g.id));
