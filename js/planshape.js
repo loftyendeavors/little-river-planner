@@ -64,6 +64,10 @@
   // a planting waiting to be placed is a planting (tests/plan_shape.cjs ALIAS): held to the plantings' words, on the plan and in
   // the note a saved file keeps of it (lrfNextKeep.keep, which becomes lrfNext as the file opens). Placed, it is a planting
   const WAITING = [['lrfNext.waiting', plan => (isObj(plan.lrfNext) ? plan.lrfNext.waiting : undefined)], ['lrfNextKeep.keep.waiting', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.waiting : undefined)]];
+  const FEED_INJECTORS = [
+    ['lrfNext.waterFeed.feedInjectors', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.feedInjectors : undefined)],
+    ['lrfNextKeep.keep.waterFeed.feedInjectors', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.feedInjectors : undefined)],
+  ];
 
   /**
    * The hold rules: the plan's three lists, then its lists of records, in the order js/merge.js has always tested them. The
@@ -85,6 +89,20 @@
       const notText = x => keys.find(key => x[key] !== null && typeof x[key] === 'object');
       const bad = list.find(x => isObj(x) && notText(x));
       if (bad) out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${notText(bad)}`, what: `has ${name} with a name or a note that is not text` });
+    }
+    for (const [where, of] of FEED_INJECTORS) {
+      const list = of(plan);
+      if (list == null) {
+        continue;
+      }
+      if (!idsOf(list)) {
+        out.push({ level: 'hold', where, what: 'has feed injectors that are not records with ids, each id once' });
+        continue;
+      }
+      const badInj = list.find(x => isObj(x) && x.name !== null && typeof x.name === 'object');
+      if (badInj) {
+        out.push({ level: 'hold', where: `${where}.${usable(badInj.id) ? badInj.id : list.indexOf(badInj)}.name`, what: 'has feed injectors with a name or a note that is not text' });
+      }
     }
     return out;
   }
@@ -133,6 +151,68 @@
       const dots = Array.isArray(line) && line.every(d => Array.isArray(d) && d.length >= 2 && Number.isFinite(d[0]) && Number.isFinite(d[1])), geo = mapGeo();
       const fault = !dots || line.length < 3 ? 'An outline needs at least three dots' : geo ? geo.outlineFault(line) : '';
       if (fault) note(`gardens.${g.id}.ground.outline`, `a garden's traced ground that is not an outline (${fault})`);
+    }
+    const plantingIds = idSet(plan.plantings);
+    const bedGarden = new Map((Array.isArray(plan.beds) ? plan.beds : []).filter(isObj).map(b => [b.id, b.gardenId]));
+    const plantingGarden = new Map((Array.isArray(plan.plantings) ? plan.plantings : []).filter(isObj).map(p => [p.id, bedGarden.get(p.bedId) || '']));
+    for (const [where, of] of FEED_INJECTORS) {
+      const list = of(plan);
+      if (!Array.isArray(list)) {
+        continue;
+      }
+      if (list.length > 3) {
+        note(where, `more than three feed injectors (${list.length})`);
+      }
+      const seenPlantings = new Set();
+      const seenGardens = new Set();
+      const gardenOwner = new Map();
+      for (const inj of list) {
+        if (!isObj(inj) || !Array.isArray(inj.gardenIds)) {
+          continue;
+        }
+        for (const gid of inj.gardenIds) {
+          if (given(gid) && !gardenOwner.has(gid)) {
+            gardenOwner.set(gid, inj.id);
+          }
+        }
+      }
+      for (const inj of list) {
+        if (!isObj(inj)) {
+          continue;
+        }
+        const at = `${where}.${inj.id}`;
+        const badStrength = inj.strength !== undefined && (typeof inj.strength !== 'number' || (Number.isFinite(inj.strength) && (inj.strength < 0 || inj.strength > 10)));
+        if (badStrength) {
+          note(at + '.strength', `an injector strength outside 0 to 10 mS/cm (${inj.strength})`);
+        }
+        if (Array.isArray(inj.plantingIds)) {
+          for (const pid of inj.plantingIds) {
+            if (given(pid) && !plantingIds.has(pid)) {
+              note(at + '.plantingIds', `an injector names a planting that is not there (${pid})`);
+            }
+            const pGid = given(pid) ? plantingGarden.get(pid) : '';
+            const ownerId = pGid ? gardenOwner.get(pGid) : undefined;
+            const overlapsGarden = ownerId !== undefined && ownerId !== inj.id;
+            if (given(pid) && (seenPlantings.has(pid) || overlapsGarden)) {
+              note(at + '.plantingIds', `a planting is on more than one injector (${pid})`);
+            } else if (given(pid)) {
+              seenPlantings.add(pid);
+            }
+          }
+        }
+        if (Array.isArray(inj.gardenIds)) {
+          for (const gid of inj.gardenIds) {
+            if (given(gid) && !gardens.has(gid)) {
+              note(at + '.gardenIds', `an injector names a garden that is not there (${gid})`);
+            }
+            if (given(gid) && seenGardens.has(gid)) {
+              note(at + '.gardenIds', `a garden is on more than one injector (${gid})`);
+            } else if (given(gid)) {
+              seenGardens.add(gid);
+            }
+          }
+        }
+      }
     }
     (function walk(path, node) {
       if (typeof node === 'number') { if (!Number.isFinite(node)) note(path, `a number that is not one (${node})`); return; }

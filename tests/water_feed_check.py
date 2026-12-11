@@ -489,6 +489,74 @@ try:
         page.get_by_label('Garden watered').select_option(selected)
         check('Changing gardens restores the selected garden’s own dial',
               '1:100' in page.get_by_role('dialog').inner_text() and '1:200' not in page.get_by_role('dialog').inner_text() and not errors)
+        press('Cancel')
+        press('Fertility')
+        target_info = page.evaluate("""() => {
+            const p = LRFApp.state.plan, bedGarden = new Map(p.beds.map(b => [b.id, b.gardenId]));
+            const byG = new Map();
+            for (const x of p.plantings) {
+                const gid = bedGarden.get(x.bedId);
+                if (!gid) continue;
+                if (!byG.has(gid)) byG.set(gid, []);
+                byG.get(gid).push(x.id);
+            }
+            const g = p.gardens.find(item => (byG.get(item.id) || []).length >= 3);
+            return g ? { gid: g.id, pids: byG.get(g.id).slice(0, 3) } : null;
+        }""")
+        p1, p2, p3 = target_info['pids']
+        page.get_by_label('Garden', exact=True).select_option(target_info['gid'])
+        feed_of = lambda pid: page.locator(f'[data-hook=wf-planting-feed-source][data-planting-id="{pid}"]').inner_text()
+        check('Unticked plantings read Plain water before any fertilizer injector is set up',
+              all(feed_of(pid) == 'Plain water' for pid in (p1, p2, p3)))
+        page.locator('[data-hook=wf-feed-injector-add]').click()
+        fill('Injector name', 'Injector 2')
+        fill('Feed strength (mS/cm)', '10.5')
+        press('Save injector')
+        high_err = page.get_by_role('dialog').get_by_role('alert').inner_text()
+        fill('Feed strength (mS/cm)', '-1')
+        press('Save injector')
+        low_err = page.get_by_role('dialog').get_by_role('alert').inner_text()
+        check('Feed strengths outside 0 to 10 mS/cm are refused without saving',
+              '0 to 10' in high_err and '0 to 10' in low_err
+              and page.evaluate("!(LRFApp.state.plan.lrfNext.waterFeed.feedInjectors || []).length"))
+        fill('Feed strength (mS/cm)', '2.7')
+        page.locator(f'[data-hook=wf-inj-planting][data-planting-id="{p1}"]').check()
+        page.locator(f'[data-hook=wf-inj-planting][data-planting-id="{p2}"]').check()
+        press('Save injector')
+        check('Ticking two plantings on Injector 2 shows its name and strength while unticked stays Plain water',
+              feed_of(p1) == 'Injector 2 · 2.7 mS/cm' and feed_of(p2) == 'Injector 2 · 2.7 mS/cm' and feed_of(p3) == 'Plain water')
+        page.locator('[data-hook=wf-feed-injector-add]').click()
+        fill('Injector name', 'Injector 3')
+        fill('Feed strength (mS/cm)', '1.8')
+        press('Save injector')
+        page.get_by_role('button', name='Edit Injector 3', exact=True).click()
+        page.locator(f'[data-hook=wf-inj-planting][data-planting-id="{p1}"]').check()
+        press('Save injector')
+        moved_state = page.evaluate("""([a, b]) => {
+            const list = LRFApp.state.plan.lrfNext.waterFeed.feedInjectors || [];
+            const i2 = list.find(x => x.name === 'Injector 2'), i3 = list.find(x => x.name === 'Injector 3');
+            return { i2: i2?.plantingIds || [], i3: i3?.plantingIds || [], hasA: (i2?.plantingIds || []).includes(a), hasB: (i2?.plantingIds || []).includes(b) };
+        }""", [p1, p2])
+        check('Ticking a planting under a second injector removes it from the first',
+              feed_of(p1) == 'Injector 3 · 1.8 mS/cm' and feed_of(p2) == 'Injector 2 · 2.7 mS/cm' and feed_of(p3) == 'Plain water'
+              and not moved_state['hasA'] and moved_state['hasB'] and moved_state['i3'] == [p1], moved_state)
+        page.evaluate('LRFApp.undo()')
+        restored_state = page.evaluate("""() => {
+            const list = LRFApp.state.plan.lrfNext.waterFeed.feedInjectors || [];
+            return { i2: list.find(x => x.name === 'Injector 2')?.plantingIds || [], i3: list.find(x => x.name === 'Injector 3')?.plantingIds || [] };
+        }""")
+        check('Undo restores both injectors to their prior plantings',
+              feed_of(p1) == 'Injector 2 · 2.7 mS/cm' and feed_of(p2) == 'Injector 2 · 2.7 mS/cm'
+              and sorted(restored_state['i2']) == sorted([p1, p2]) and restored_state['i3'] == [], restored_state)
+        page.locator('[data-hook=wf-feed-injector-add]').click()
+        fill('Injector name', 'Injector 1')
+        fill('Feed strength (mS/cm)', '1.5')
+        press('Save injector')
+        check('At most three fertilizer injectors can be added',
+              page.locator('[data-hook=wf-feed-injector-row]').count() == 3
+              and page.locator('[data-hook=wf-feed-injector-add]').count() == 0
+              and 'Up to three fertilizer injectors' in page.locator('[data-hook=wf-feed-injectors]').inner_text()
+              and not errors)
         browser.close()
 except Exception as exc:
     failed.append(str(exc))
