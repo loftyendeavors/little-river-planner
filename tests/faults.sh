@@ -85,6 +85,7 @@ orders
 controller
 snapfirst
 fullroom
+ecowitt
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -160,6 +161,7 @@ script() {
     bed-add) SCRIPT=$T/mutate_bed_add.py; ARGS="$APP $F $T" ;;
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
     controller) SCRIPT=$T/mutate_controller.py; ARGS="$APP $F $T $REPO" ;;   # the irrigation controllers: the service's /hw routes and the planner's rules (node)
+    ecowitt) SCRIPT=$T/mutate_ecowitt.py; ARGS="$REPO $F" ;;   # the Ecowitt soil collector Worker (worker)
     *) return 1 ;;
   esac
 }
