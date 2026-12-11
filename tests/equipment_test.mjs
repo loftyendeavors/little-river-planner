@@ -102,16 +102,18 @@ test('offline duplicate station and start under different zones hold all volume 
   assert.equal(W.sameRunEvidence(r,{...r,station:2}),false);
 });
 
-test('readings arriving after midnight extend the correct sensor day',async()=>{
+test('readings arriving around farm midnight extend the correct farm day',async()=>{
   const folder=await mkdtemp(join(tmpdir(),'soil-midnight-'));
   const seconds=value=>Date.parse(value)/1000;
   const sample=(m,v)=>({code:0,gateway:'Trial',data:{soil_ch1:{soilmoisture:item(v,'%',seconds(m))}}});
   try {
-    await archiveSoil(folder,sample('2026-11-20T23:45Z',48),new Date('2026-11-20T23:46Z'));
-    await archiveSoil(folder,sample('2026-11-20T23:59Z',87),new Date('2026-11-21T00:02Z'));
-    await archiveSoil(folder,sample('2026-11-21T00:15Z',49),new Date('2026-11-21T00:16Z'));
-    const names=(await readdir(folder)).sort();assert.equal(names.length,2);
+    await archiveSoil(folder,sample('2026-11-21T00:15Z',48),new Date('2026-11-21T00:16Z'));
+    await archiveSoil(folder,sample('2026-11-21T04:59Z',87),new Date('2026-11-21T05:02Z'));
+    await archiveSoil(folder,sample('2026-11-21T05:15Z',49),new Date('2026-11-21T05:16Z'));
+    const names=(await readdir(folder)).sort();
+    assert.deepEqual(names,['trial-2026-11-20.json','trial-2026-11-21.json']);
     const daily=E.readFile(JSON.parse(await readFile(join(folder,names[0]))),now)[0].day;
-    assert.deepEqual(daily.summary.soilmoisture,[48,87,87,seconds('2026-11-20T23:59Z'),2]);
+    assert.equal(daily.timeZone,'America/New_York');
+    assert.deepEqual(daily.summary.soilmoisture,[48,87,87,seconds('2026-11-21T04:59Z'),2]);
   } finally {await rm(folder,{recursive:true});}
 });

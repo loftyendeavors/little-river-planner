@@ -27,6 +27,21 @@
   const now = () => new Date().toISOString();
   const local = (date = new Date()) => new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
   const when = stamp => new Date(stamp).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const whenInZone = (stamp, timeZone) => {
+    try {
+      return new Date(stamp).toLocaleString(undefined, {
+        timeZone: timeZone || E.DEFAULT_TIME_ZONE,
+        timeZoneName: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+      });
+    } catch {
+      return when(stamp);
+    }
+  };
   const whenRecorded = raw => {
     const date = new Date(raw);
     if (!Number.isFinite(+date) || +date > Date.now() + 60000) throw Error('Enter the time the work actually happened, up to now.');
@@ -437,18 +452,29 @@
       return report(evidence,'Hunter reading attached');
     });
   }
-  const soilDayLine=(kind,v)=>E.metrics[kind]+' · '+num(v[0],3)+'–'+num(v[1],3)+' '+({soilmoisture:'%',ec:'mS/cm',temperature:'°F'})[kind]+' · '+v[4]+' readings · latest '+num(v[2],3)+' at '+when(v[3]*1000);
-  const probeName=r=>r.gateway+' · '+(r.channel.startsWith('soil_moisture_ec_')?'WH52':'Moisture probe')+' · channel '+r.channel.split('ch').at(-1);
+  const soilDayLine = (kind, v, timeZone) => E.metrics[kind] + ' · ' + num(v[0], 3) + '–' + num(v[1], 3) + ' ' + ({ soilmoisture: '%', ec: 'mS/cm', temperature: '°F' })[kind] + ' · ' + v[4] + ' readings · latest ' + num(v[2], 3) + ' at ' + whenInZone(v[3] * 1000, timeZone || 'UTC');
+  const probeName = r => r.gateway + ' · ' + (r.channel.startsWith('soil_moisture_ec_') ? 'WH52' : 'Moisture probe') + ' · channel ' + r.channel.split('ch').at(-1);
   function soilDays(id) {
-    const data=activeSoil('soilDays'), own=data.filter(r=>r.gardenId===id).sort((a,b)=>b.date.localeCompare(a.date));
+    const data = activeSoil('soilDays');
+    const own = data
+      .filter(r => r.gardenId === id)
+      .sort((a, b) => b.date.localeCompare(a.date) || Number(E.isLegacyUtcDay(a)) - Number(E.isLegacyUtcDay(b)));
     if (!own.length) return null;
-    return h('details.wf-section',h('summary','Daily soil summaries · '+own.length),own.map(r=>h('details.wf-history',
-      h('summary',r.date+' UTC · '+probeName(r)),
-      data.some(other=>other.id!==r.id && other.channel===r.channel && other.date===r.date && other.gateway.toLowerCase()===r.gateway.toLowerCase())?note('Conflicting day summaries. Review the source archive and remove the incorrect entry.'):null,
-      Object.entries(r.summary).map(([kind,v])=>note(soilDayLine(kind,v))),
-      button('Remove summary',()=>sheet('Remove daily summary?',[note(probeName(r)+' · '+r.date+' UTC')],'Remove summary',()=>{
-        const b=book();return save({...b,voids:{...b.voids,[r.id]:true}},'Daily summary removed');
-      }),'wf-soil-day-remove'))));
+    return h('details.wf-section', h('summary', 'Daily soil summaries · ' + own.length), own.map(r => {
+      const legacy = E.isLegacyUtcDay(r);
+      const tz = legacy ? 'UTC' : r.timeZone;
+      const conflict = data.some(other => other.id !== r.id && other.channel === r.channel && other.date === r.date && (other.timeZone || 'UTC') === (r.timeZone || 'UTC') && other.gateway.toLowerCase() === r.gateway.toLowerCase());
+      return h('details.wf-history',
+        h('summary', E.dayLabel(r) + ' · ' + probeName(r)),
+        conflict ? note('Conflicting day summaries. Review the source archive and remove the incorrect entry.') : null,
+        legacy ? note('Legacy UTC summary saved before farm-day bucketing. Keep as-is or re-import raw samples for a farm-day summary.') : null,
+        Object.entries(r.summary).map(([kind, v]) => note(soilDayLine(kind, v, tz))),
+        button('Remove summary', () => sheet('Remove daily summary?', [note(probeName(r) + ' · ' + E.dayLabel(r))], 'Remove summary', () => {
+          const b = book();
+          return save({ ...b, voids: { ...b.voids, [r.id]: true } }, 'Daily summary removed');
+        }), 'wf-soil-day-remove')
+      );
+    }));
   }
   function soilImport(id) {
     const upload=h('input.field',{type:'file',accept:'.json,application/json','aria-label':'Ecowitt snapshot JSON'});
@@ -459,8 +485,13 @@
     function draw() {
       const p=probes.find(item=>item.key===choice.get());
       preview.replaceChildren(...(!p?[]:[
-        ...(p.day?[note('Daily range · '+p.day.date+' UTC'),...Object.entries(p.day.summary).map(([k,v])=>note(soilDayLine(k,v))),
-        note(p.day.date>=new Date().toISOString().slice(0,10)?'Collection is still in progress. Review today and save the summary after the UTC day closes.':'Only this one daily summary is saved. The full samples stay in the archive.')]:[]),
+        ...(p.day ? [
+          note('Daily range · ' + E.dayLabel(p.day)),
+          ...Object.entries(p.day.summary).map(([k, v]) => note(soilDayLine(k, v, p.day.timeZone))),
+          note(p.day.date >= E.farmDayOf(Date.now(), p.day.timeZone)
+            ? 'Collection is still in progress. Review today and save the summary after the farm day closes (' + p.day.timeZone + ').'
+            : 'Only this one daily summary is saved for the farm day (' + p.day.timeZone + '). The full samples stay in the archive.')
+        ] : []),
         ...(p.day?[]:p.readings).map(r=>note(soilLabel(r)+' · '+when(r.at)+(stale(r.at)?' · Over 15 minutes old':''))),
         ...(p.missing.length?[note('Unavailable or invalid · '+p.missing.join(', '))]:[])]));
     }
@@ -471,7 +502,7 @@
       try {
         const imported=await get();
         if (seq!==sequence || !preview.isConnected) return;
-        const parsed=E.readFile(imported);
+        const parsed = E.readFile(imported, Date.now(), { timeZone: E.farmTimeZone(App.state.plan) });
         probes=parsed; payload=imported; gateway.control.value=imported.gateway ? E.gatewayName(imported.gateway) : '';
         choice.control.replaceChildren(h('option',{value:''},'Choose the installed channel'),...parsed.map(p=>h('option',{value:p.key},p.label)));
         status.textContent='Match a channel to its installed location in '+gardenName(id)+'.'; submitLabel(); draw();
@@ -509,7 +540,7 @@
         if (!p?.readings.length) throw Error('Choose a channel with at least one timestamped reading.');
         const b=book();
         if (p.day) {
-          if (p.day.date>=new Date().toISOString().slice(0,10)) throw Error('Save the daily summary after this UTC day closes.');
+          if (p.day.date >= E.farmDayOf(Date.now(), p.day.timeZone)) throw Error('Save the daily summary after this farm day closes (' + p.day.timeZone + ').');
           const row=E.dayRecord(activeSoil('soilDays'),gateway.get(),p,id);
           if (b.voids?.[row.id]) throw Error('This summary was previously removed.');
           const next=W.put(b,'soilDays',row);
