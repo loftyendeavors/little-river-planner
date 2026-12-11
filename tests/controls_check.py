@@ -32,7 +32,7 @@ def finish():
 LINKS = ["panel-bed", "bed-planting-back", "panel-live-trays", "panel-mate", "card-bed", "card-full", "opening-back", "fc-from-map",
          "seeds-open-crop", "succ-see", "succ-kept-link", "succ-undrop", "yield-to-list", "yield-to-days", "yield-differs", "yield-typed-crop", "thing-open",
          "supply-carrier-setting", "start-to-setup", "start-to-live", "start-to-seeds",
-         "nursery-to-tasks", "nursery-week-tasks", "bench-line-go", "bench-strip-go", "loose-link", "settle-bed"]
+         "nursery-to-tasks", "nursery-week-tasks", "bench-line-go", "bench-strip-go", "loose-link", "settle-bed", "fc-to-prices"]
 # the title of a card of To settle is a link drawn as that card's title: underlined, no edge and no ground, at its title's size
 TITLES = ["settle-bed"]
 # How a control looks, read from the page: underlined, an edge, a ground, its height, its type, how strongly it is drawn, and its contrast.

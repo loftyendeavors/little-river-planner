@@ -2901,7 +2901,7 @@
     let first = null;
     for (const p of (state.plan && state.plan.plantings) || []) {
       let r = null;
-      try { r = state.engine.effective(p); } catch (_) { r = null; }
+      try { r = state.engine.calc(p); } catch (_) { r = null; }
       const d = r && (r.sow || r.field);
       if (E.validDate(d) && d.getFullYear() === year && (!first || d < first)) first = d;
     }
