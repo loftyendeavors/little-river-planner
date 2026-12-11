@@ -35,6 +35,12 @@
   const gardenBoxes = new Map(); // gardenId -> { id, name, count, box, items }
   let notesEl = null, lastNoteKey = '', paintGen = 0, lastLabelState = '', hoveredBedId = null;
   const DIM_KEY = 'lrf.map.dimPhoto';
+  // Labels: Off, Names, or Names and call-outs (the owner's word, Dec 10, #294), kept in this browser. Call-outs come only once the
+  // beds are big enough on screen to work on: the middle bed's long side in view at CALLOUT_PX or more (the issue's "about 60";
+  // 48 lets a block of 4 ft beds seen whole have its call-outs), never at Fit farm or wider.
+  const LABELS_KEY = 'lrf.map.labels', CALLOUT_PX = 48;
+  const LABEL_CHOICES = [['off', 'Off', 'No names on the map'], ['names', 'Names', 'Garden and bed names, and the crops that fit'], ['callouts', 'Names and call-outs', 'Call-outs name crop and variety once you zoom in to work']];
+  let labelMode = 'callouts';
   let layers = { photo: true, dim: false, labels: true }, highlightCrop = null, highlightGroup = null, feetPerPx = 0.1, raf = 0, spaceDown = false;
   // While the layout is being edited this map only moves the view: picking, dragging and hover cards are the editor's.
   let locked = false;
@@ -1011,6 +1017,24 @@
     }
     updateNotes(kept, tagBoxes, bedLabelBoxes);
   }
+  /** Zoomed in to work: past Fit farm, and the middle soil bed in view at least CALLOUT_PX long on screen. */
+  function workingZoom() {
+    if (!(view.home > 0) || view.z <= view.home * 1.001) return false;
+    const m = $('map').getBoundingClientRect(), eng = App.state.engine, sides = [];
+    for (const { bed, geo } of beds.values()) {
+      if (!eng.isSoilBed(bed)) continue;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [wx, wy] of corners(geo)) {
+        const sx = wx * view.z + view.x, sy = wy * view.z + view.y;
+        x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+      }
+      if (x1 < 0 || x0 > m.width || y1 < 0 || y0 > m.height) continue;
+      sides.push(Math.max(geo.W, geo.L) * view.z);
+    }
+    if (!sides.length) return false;
+    sides.sort((a, b) => a - b);
+    return sides[Math.floor(sides.length / 2)] >= CALLOUT_PX;
+  }
   function ensureNotes() {
     if (notesEl) return notesEl;
     const svg = $('map');
@@ -1053,10 +1077,65 @@
       }
     }
   }
+  // ── Labels: a small menu among the map's tools, as "In the ground" is ──
+  let labelPop = null;
+  function setLabelMode(mode) {
+    labelMode = mode;
+    layers.labels = mode !== 'off';
+    try { root.localStorage.setItem(LABELS_KEY, mode); } catch (_) { /* a browser that keeps nothing still works */ }
+    lastLabelState = '';
+    updateLabels();
+  }
+  function closeLabels(focus) {
+    if (!labelPop) return;
+    labelPop.remove();
+    labelPop = null;
+    $('mapLabelToggle').setAttribute('aria-expanded', 'false');
+    if (focus) $('mapLabelToggle').focus({ preventScroll: true });
+  }
+  function openLabels() {
+    if (labelPop) { closeLabels(true); return; }
+    const btn = $('mapLabelToggle');
+    labelPop = h('div.menu-pop.lens-menu', { id: 'mapLabelsMenu', role: 'menu', 'aria-labelledby': 'mapLabelToggle', dataset: { hook: 'labels-menu-list' } },
+      LABEL_CHOICES.map(([key, label, says]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(key === labelMode), tabIndex: -1, dataset: { labels: key, hook: 'labels-choice' },
+        onclick: () => { closeLabels(true); setLabelMode(key); } }, h('span.lens-menu-name', label), h('small', says))));
+    labelPop.addEventListener('keydown', e => {
+      const items = [...labelPop.querySelectorAll('button')], i = items.indexOf(document.activeElement), n = items.length;
+      const to = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); items[to].focus(); return; }
+      if (e.key === 'Tab') closeLabels(true);
+    });
+    document.body.append(labelPop);
+    const r = btn.getBoundingClientRect();
+    labelPop.style.left = Math.round(Math.max(8, Math.min(r.right - labelPop.offsetWidth, root.innerWidth - labelPop.offsetWidth - 8))) + 'px';
+    labelPop.style.top = Math.round(r.bottom + 6) + 'px';
+    btn.setAttribute('aria-expanded', 'true');
+    const items = [...labelPop.querySelectorAll('button')];
+    (items.find(el => el.dataset.labels === labelMode) || items[0]).focus({ preventScroll: true });
+  }
+  function labelsMenu() {
+    const btn = $('mapLabelToggle');
+    try {
+      const kept = root.localStorage.getItem(LABELS_KEY);
+      if (LABEL_CHOICES.some(([key]) => key === kept)) labelMode = kept;
+    } catch (_) { /* as above */ }
+    layers.labels = labelMode !== 'off';
+    btn.addEventListener('click', () => openLabels());
+    btn.addEventListener('keydown', e => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !labelPop) { e.preventDefault(); openLabels(); } });
+    root.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !labelPop || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeLabels(true);
+    }, true);
+    document.addEventListener('pointerdown', e => { if (labelPop && !labelPop.contains(e.target) && !btn.contains(e.target)) closeLabels(false); }, true);
+    App.on('view', () => { if (App.state.view !== 'map') closeLabels(false); });
+  }
   /**
    * Local call-outs: at working zoom or closer, places whisper-quiet tags right beside
    * short beds, narrow container strips (e.g. potted berry varieties), or dense blocks whose crop or variety name
-   * could not fit natively—strictly avoiding every bed, never active at Fit farm or when zoomed out too far.
+   * could not fit natively—strictly avoiding every bed. Only with "Names and call-outs" chosen under Labels, and only zoomed in to
+   * work (workingZoom): never at Fit farm or wider, and gone again on zooming back out.
    */
   function updateNotes(gardenPills = [], tagBoxes = [], bedLabelBoxes = []) {
     const host = ensureNotes();
@@ -1066,7 +1145,8 @@
       host.hidden = true; lastNoteKey = '';
     };
     const lensActive = root.LRFMapLens && root.LRFMapLens.lens() !== 'crop';
-    if (!layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive) { hide(); return; }
+    if (labelMode !== 'callouts' || !layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive) { hide(); return; }
+    if (!workingZoom()) { hide(); return; }
     // zoomed out, only the crowded places and beds short in fact (not merely small at this zoom) get call-outs (owner's word, Dec 8)
     const far = view.z < (view.home || 0) * 1.25 || (view.z / feetPerPx) < 2.6;
     const { m, top, foot } = overlays();
@@ -1949,7 +2029,7 @@
     try { layers.dim = root.localStorage.getItem(DIM_KEY) === '1'; } catch (_) { /* a browser that keeps nothing still works */ }
     $('mapDimToggle').checked = layers.dim;
     $('mapDimToggle').addEventListener('change', e => { layers.dim = e.currentTarget.checked; try { root.localStorage.setItem(DIM_KEY, layers.dim ? '1' : '0'); } catch (_) { /* as above */ } build(); });
-    $('mapLabelToggle').addEventListener('click', e => { layers.labels = !layers.labels; e.currentTarget.setAttribute('aria-pressed', layers.labels); updateLabels(); });
+    labelsMenu();
     // What can be done on the map is behind "?" at the end of its tools, as a card of two columns (DESIGN.md, rule 1: the
     // explanation is behind "?"). It stood as a list in the side panel. The tools that carry words of their own are listed under it.
     const tools = document.querySelector('.map-tools');
@@ -1962,6 +2042,7 @@
       ['Share a bed', 'Drop a crop from the library on a bed that is taken, then split it or replace what is there. Push a planting’s end into its neighbour to move the line.'],
       ['Zoom and pan', 'Wheel · drag · Space and drag · click a garden’s name.'],
       ['Colours', 'Pale: growing · Full: being picked · Hatched: turnover. Click a group in the bar under the map to show only that group.'],
+      ['Labels', 'Off, Names, or Names and call-outs. Call-outs naming crop and variety appear once you zoom in to work on a few beds. Kept in this browser.'],
       ['In the ground ▾', 'Chooses what the colours show: In the ground on the map’s date, Through the season, Projected revenue or In use. Kept in this browser; the key’s heading names it.'],
       ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : []),
       ...(root.LRFWaterView ? [['Water and feed', root.LRFWaterView.tick()]] : [])
