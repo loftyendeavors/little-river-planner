@@ -48,6 +48,7 @@
         <div id="folderMenu"></div>
         <button type="button" id="syncBtn"><b>Cloud sync…</b><small id="syncNote">Keep a copy off this computer, for a second computer or a phone</small></button>
         <button type="button" id="snapBtn"><b>Snapshots…</b><small>Go back to the plan as it was</small></button>
+        <button type="button" id="featuresBtn" data-hook="features-open" hidden><b>Features…</b><small>Parts of the planner switched on or off for this farm</small></button>
         <button type="button" id="exportBtn"><b>Download a backup</b><small>The plan as one file, to keep somewhere safe or load again</small></button>
         <button type="button" id="importBtn"><b>Load a backup…</b><small>Replace this plan with a .zip or .json backup</small></button>
         <input type="file" id="importFile" accept=".zip,.json,application/zip,application/json" hidden>
@@ -274,6 +275,7 @@
 <script src="js/sowing.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/planio.js"></script>
+<script src="js/features.js"></script>
 <script src="js/zip.js"></script>
 <script src="js/reader.js"></script>
 <script src="js/seedlib.js"></script>
@@ -320,6 +322,7 @@
 <script src="js/successions.js"></script>
 <script src="js/card.js"></script>
 <script src="js/backupui.js"></script>
+<script src="js/featuresview.js"></script>
 <script src="js/built.js"></script>
 <script src="js/changes.js"></script>
 <script src="js/waterfeed.js"></script>

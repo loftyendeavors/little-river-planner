@@ -921,6 +921,21 @@
     toast(`${label} · ${moved}${fresh}${worth}`, { label: 'Undo', run: undo });
     return view;
   }
+  // ── Features (#342): whole parts of the planner switched for this farm, kept in the plan (js/features.js) ──
+  /** Is this browser signed in to a friend's farm of the sync service? Its parts kept for the owner's farm are then off. */
+  const friendsFarm = () => root.LRFFeatures.friends(syncInfo().url);
+  /** Is a part of the planner on for this farm? */
+  const feature = key => root.LRFFeatures.on(state.plan, key, friendsFarm());
+  /** Switch a part on or off: one step, one undo. Nothing it recorded is touched. */
+  function setFeature(key, yes) {
+    const F = root.LRFFeatures, row = F.rows(friendsFarm()).find(f => f.key === key);
+    if (!row || feature(key) === !!yes) return false;
+    const label = `${row.name} switched ${yes ? 'on' : 'off'}`;
+    const after = F.set(state.plan.settings, key, yes);
+    if (!commit(label, [{ kind: 'settings', before: state.plan.settings, after }], { unchecked: true })) return false;
+    toast(label, { label: 'Undo', run: undo });
+    return true;
+  }
   /** Say what kind of place a garden is. Its house factor and frost setting follow. */
   function setGardenType(gardenId, type) {
     const before = state.plan.gardens.find(g => g.id === gardenId), preset = Lib.gardenTypes[type];
@@ -3113,7 +3128,7 @@
 
   root.LRFApp = {
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
-    commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, weeklyOverplanting, setWeeklyOverplanting, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
+    commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates, farmDatesPreview, setFarmDates, feature, setFeature, friendsFarm, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption, setGardenType, setStart, setStarts, setYield, setSell, setSellV, setLooked, setStartLooked, setStarting, setHouse, setHouseFarm, weeklyOverplanting, setWeeklyOverplanting, addThing, setThing, removeThing, thingWaits, thingWhy, THING_UNITS, sellOps, thingsAfter,
     auditSurvey, auditStudy, auditPreview, auditApply,
     waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !cloudMayHoldPlan(),
     revise: assume, impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (store ? store.backend : 'memory'),

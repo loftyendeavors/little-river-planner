@@ -280,6 +280,7 @@ with sync_playwright() as pw:
     js("A.setView('map'); void LRFBackupUI.openSnaps(); return 1;"); wait(700); look("Snapshots"); page.keyboard.press("Escape"); wait(300)
     if js("return !!$('syncBtn') && !$('syncBtn').hidden;"):
         js("void LRFBackupUI.openSync(); return 1;"); wait(700); look("Cloud sync"); page.keyboard.press("Escape"); wait(300)
+    js("LRFFeaturesView.open(); return 1;"); wait(400); look("Features"); page.keyboard.press("Escape"); wait(300)   # #342
 
     # ── a second window of the same browser: it only shows the plan, and a strip across the page says so ──
     second = ctx.new_page(); second.goto(url); second.wait_for_function("window.LRFApp && LRFApp.state.ready"); second.wait_for_timeout(700)

@@ -261,9 +261,12 @@
    * library's other defaults, and no ground, crop of its own or planting. As a file holds a plan (it is opened as one).
    */
   function blank(lib, start) {
+    const settings = { ...JSON.parse(JSON.stringify(lib.defaults)), ...start.dates, farm: start.farm, year: start.year };
+    // a new farm starts with every part of js/features.js switched off (#342): the grower switches on what the farm has
+    settings.features = { ...(settings.features || {}), water: false, climate: false, towers: false, crates: false };
     return {
       v: 3, gardens: [], beds: [], plantings: [], crops: [], varieties: [], customers: [], containers: [], map: {},
-      settings: { ...JSON.parse(JSON.stringify(lib.defaults)), ...start.dates, farm: start.farm, year: start.year }, cropUnits: {}, salesMix: {}, products: []
+      settings, cropUnits: {}, salesMix: {}, products: []
     };
   }
   /** The year a plan started today is most likely for: from October on, the year to come. */

@@ -885,6 +885,10 @@
     'settings.features.succession': 'bool',
     'settings.features.varieties': 'bool',
     'settings.features.weather': 'bool',
+    'settings.features.climate': 'bool',   // #342: the Features sheet's switches, js/features.js; a missing key reads on
+    'settings.features.crates': 'bool',
+    'settings.features.towers': 'bool',
+    'settings.features.water': 'bool',
     'settings.fertilityEnabled': 'bool',
     'settings.firstCoolField': 'text',
     'settings.firstWarmField': 'text',
