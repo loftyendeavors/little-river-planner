@@ -29,9 +29,9 @@
   const { h, clear, num } = UI;
   const $ = id => document.getElementById(id);
   const LABEL = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers' };
-  const START = { transplant: 'Transplanting', seed: 'Seeding in trays', direct: 'Direct Seeding' };
+  const START = { transplant: 'Transplanting', seed: 'Seeding in trays', direct: 'Direct seeding' };
   const FROM = { transplant: 'transplanting', seed: 'seeding in trays', direct: 'direct seeding' };
-  const FIXED = { sown: ['Direct Seeding', 'Seeded in place: its days are counted from the day it is seeded.'], planted: ['Planting', 'Planted as a bulb or a bought plant: its days are counted from the day it goes in.'], tray: ['Seeding in trays', 'Its days are counted from the day the tray is seeded.'] };
+  const FIXED = { sown: ['Direct seeding', 'Seeded in place: its days are counted from the day it is seeded.'], planted: ['Planting', 'Planted as a bulb or a bought plant: its days are counted from the day it goes in.'], tray: ['Seeding in trays', 'Its days are counted from the day the tray is seeded.'] };
   const ui = { scope: 'mine', query: '', open: new Set(), dirty: true, frame: 0, mode: 'days', way: 'card' };
   const SHORT = { field: 'Field', tunnel: 'Tunnel', heated: 'Heated', tower: 'Towers' };
   const UNITS = ['each', 'bunch', 'lb', 'pint', 'quart', 'clamshell', 'head', 'stem'];
@@ -604,7 +604,7 @@
           h('td', h('div.as-name', root.LRFThumbs.el({ varietyId: v.id, color: eng.cropColor(c), label: v.name, size: 22 }), h('span.as-nc', h('span.as-vname', v.name),
             v.catalogDtm ? h('small', `prints ${v.catalogDtm} d`) : null,
             guess ? h('small.as-guess', { title: 'The supplier does not say what these days count from: this reads its page’s wording, a guess. Set the crop’s row or this variety.' }, `read as from ${FROM[guess.start]}: a guess`) : null,
-            !guess && v.catalogMaturityBasis === 'seed' && eng.startRule(c.id).from === 'direct' ? h('small.as-guess', { title: 'Its days count from seeding in trays, so the nursery time comes off. If its supplier meant seed sown in place, set it to Direct Seeding.' }, 'seeding in trays, not the crop’s direct seeding') : null))),
+            !guess && v.catalogMaturityBasis === 'seed' && eng.startRule(c.id).from === 'direct' ? h('small.as-guess', { title: 'Its days count from seeding in trays, so the nursery time comes off. If its supplier meant seed sown in place, set it to Direct seeding.' }, 'seeding in trays, not the crop’s direct seeding') : null))),
           varietyStartCell(eng, c, v),
           eng.ENVS.map(env => cell('varieties', v.id, env, t[env], v.name)),
           (mine => seedCell(t[mine], mine))(mainEnv(whereV.get(v.id), t, main)),
@@ -636,7 +636,7 @@
       start: [['Germination', 'The share of seeds that come up. Cells and seed are counted for it.'], ['Spare', 'Seedlings raised over the plants the bed takes.'], ['Seeds a cell', 'Seeds sown in one cell of a plug tray.'],
         ['Days from sowing to planting', 'How long a crop is in the nursery before it goes in the bed.'], ['Days in rockwool', 'How long a tower crop is in its rockwool sheet before it goes in a tower.'], ['Pots a carrier', 'How many pots one carrying tray holds: 10 or 15.']],
       days: [['Transplanting', 'Days count from the day the crop goes in the bed.'], ['Seeding in trays', 'Days count from sowing in the nursery, so the nursery time comes off.'],
-        ['Direct Seeding', 'A figure for seed sown in place. As a transplant the crop is in the bed about two weeks less.'], ['Seed to harvest', 'Days in the nursery plus days in the bed, where the crop mostly grows.']],
+        ['Direct seeding', 'A figure for seed sown in place. As a transplant the crop is in the bed about two weeks less.'], ['Seed to harvest', 'Days in the nursery plus days in the bed, where the crop mostly grows.']],
       harvest: [['Weekly overplanting', 'Extra planned for new Weekly amount successions. Blank uses 0%. A draft keeps the percentage it started with. Nursery spare plants are counted separately.'], ['Marketable yield', 'What is packed and fit to sell: from a plant, from a tray, or, for a crop sown in rows, from a whole bed whose length and rows the box says.'], ['Row-foot', 'One foot of one row. A sown crop’s yield typed for a bed is kept a row-foot, so a bed gives it by its rows and its length. A figure that does not say its rows is a bed-foot: every bed gives it by its length alone.'], ['Gradually', 'The yield is a week’s picking, every week of the harvest window.'],
         ['Clear', 'The yield is a total, all of it on the day it is ready.'], ['On demand', 'The yield is a total, spread evenly over the harvest window.'], ['Harvest window', 'The days a planting is picked: to the season’s end, or a set number.'],
         ['Days before', 'How many days before the crop’s days to harvest something else it sells is first picked, as baby carrots are before the big ones. Empty: picked with the crop. No date moves.'],
