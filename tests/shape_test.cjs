@@ -243,6 +243,40 @@ tryCase('a run of successions, worked out by the planner\'s own solver and kept 
   return [a[0] && b[0] && r.sowings.every(x => x.p.run && x.p.run.id === 'run-shape'), { plan: a[1], file: b[1] }];
 });
 
+tryCase('soil probe placements (placed, moved and undoBook), by the planner\'s own functions, fit, as the planner holds them and as a file holds them', () => {
+  const EQ = require(path.join(APP, 'js/equipment.js'));
+  const g = FARM.gardens.find(x => FARM.beds.filter(b => b.gardenId === x.id && b.active !== false).length >= 2);
+  if (!g) return [false, 'the farm has no garden with two active beds'];
+  const beds = FARM.beds.filter(b => b.gardenId === g.id && b.active !== false);
+  const startWf = FARM.lrfNext?.waterFeed || {};
+  const zone = { id: 'zone-shape', gardenId: g.id, name: 'Drip 1', beds: [beds[0].id] };
+  const withZone = { ...startWf, zones: { ...(startWf.zones || {}), [zone.id]: zone } };
+  let seq = 0;
+  const uid = () => 'pl-shape-' + (++seq);
+  const placed = EQ.placeProbe(withZone, {
+    gateway: 'Garden hub',
+    channel: 'soil_moisture_ec_ch1',
+    gardenId: g.id,
+    bedId: beds[0].id,
+    zoneId: zone.id,
+    depthIn: 4,
+    distanceTapeIn: 6,
+    startAt: '2027-05-15T08:00:00Z'
+  }, { plan: FARM, book: withZone, uid });
+  const moved = EQ.moveProbe(placed.book, placed.placed.id, {
+    bedId: beds[1].id,
+    depthIn: 8,
+    distanceTapeIn: 3,
+    startAt: '2027-05-15T12:00:00Z',
+    note: 'Moved after morning soak'
+  }, { plan: FARM, book: placed.book, uid });
+  const results = [moved.book, moved.undoBook].flatMap(wf => {
+    const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: wf } };
+    return [fitsPlan(plan), fitsFile(plan)];
+  });
+  return [results.every(r => r[0]), results.filter(r => !r[0]).map(r => r[1])];
+});
+
 // ── the check itself finds what it is there for ──
 const P0 = FARM.plantings[0];
 const withPlanting = change => ({ ...FARM, plantings: [{ ...P0, ...change }, ...FARM.plantings.slice(1)] });

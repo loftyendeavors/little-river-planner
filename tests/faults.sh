@@ -86,6 +86,7 @@ controller
 snapfirst
 fullroom
 ecowitt
+placements
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -162,6 +163,7 @@ script() {
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
     controller) SCRIPT=$T/mutate_controller.py; ARGS="$APP $F $T $REPO" ;;   # the irrigation controllers: the service's /hw routes and the planner's rules (node)
     ecowitt) SCRIPT=$T/mutate_ecowitt.py; ARGS="$REPO $F" ;;   # the Ecowitt soil collector Worker (worker)
+    placements) SCRIPT=$T/mutate_placements.py; ARGS="$APP $F $T $PLAN" ;;   # Ecowitt dated bed and irrigation-zone probe placements (#306)
     *) return 1 ;;
   esac
 }
