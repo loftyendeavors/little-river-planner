@@ -530,7 +530,7 @@ body[data-view="timeline"] .view-timeline { display: grid; grid-template-rows: a
 .tl-label { position: sticky; left: 0; z-index: 6; flex: none; background: var(--surface); border-right: 1px solid var(--line); padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--type-13); cursor: pointer; }
 .tl-label small { font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }
 .tl-lane { position: relative; flex: none; }
-.tl-grid { position: absolute; top: 26px; bottom: 0; pointer-events: none; z-index: 1; }
+.tl-grid { position: absolute; top: 26px; bottom: 0; pointer-events: none; z-index: 0; }
 .tl-grid i { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line-soft); }
 .tl-bar { z-index: 2; }
 .tl-bar { position: absolute; height: 16px; border-radius: 3px; cursor: grab; font-size: var(--type-11); font-weight: 600; line-height: 16px; white-space: nowrap; user-select: none; -webkit-user-select: none; }
