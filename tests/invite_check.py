@@ -83,11 +83,6 @@ with sync_playwright() as pw:
         page.wait_for_function(READY)
         page.wait_for_timeout(800)
         check('a browser already connected is not moved, and is told so', dialog(page, 'Join Test Farm?').count() == 0 and page.evaluate("(document.getElementById('toast') || {}).textContent || ''").find('already connected') >= 0)
-        # Start over refuses while connected
-        page.goto(ORIGIN + '/index.html?invites')
-        page.wait_for_function(READY)
-        refused = page.evaluate("(async () => { const r = await LRFApp.startOver({ farm: 'Second Try', year: LRFApp.planYear(), frostLast: '05-01', frostFirst: '10-01' }); return { r, said: (LRFApp.state.last || {}).text || '' }; })()")
-        check('Start over refuses while Cloud sync is connected', refused['r'] is False and 'disconnect' in refused['said'].lower(), refused)
         ctx.close()
 
         # a link that cannot be read
@@ -109,6 +104,12 @@ with sync_playwright() as pw:
         check('Start over gives an empty plan of the new name', done['r'] is True and done['farm'] == 'Second Try' and done['n'] == 0, done)
         check('and the plan before is kept as a snapshot', done['snaps'] is None or any(n.startswith('Before starting over') for n in done['snaps']), done['snaps'])
         check('the plan changed', page.evaluate('LRFApp.contentKey()') != before)
+        # while Cloud sync is connected, Start over refuses (the old plan would be joined back in on other devices)
+        page.evaluate("([u, k]) => LRFApp.sync().connect(u, k, 'test').catch(() => null)", [SYNC, KEY])
+        page.wait_for_function('LRFApp.syncInfo().configured')
+        refused = page.evaluate("(async () => { const r = await LRFApp.startOver({ farm: 'Again', year: LRFApp.planYear(), frostLast: '05-01', frostFirst: '10-01' }); return { r, said: (LRFApp.state.last || {}).text || '' }; })()")
+        check('Start over refuses while Cloud sync is connected', refused['r'] is False and 'disconnect' in refused['said'].lower(), refused)
+        page.evaluate("LRFApp.sync().disconnect()")
         # with no snapshot kept, nothing is replaced
         page.evaluate("() => { LRFSnaps.add = async () => { throw new Error('the browser refused'); }; }")
         key = page.evaluate('LRFApp.contentKey()')
