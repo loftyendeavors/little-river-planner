@@ -440,7 +440,7 @@ const order = (n, date, at, status) => {
       seedCountSource: `Order size: ${size} Seeds`, invoiceId: id, orderNumber, orderLineId: `line-${v.sku}-${k}`, productCode: v.sku, productURL: v.url, sourceText: `${v.name} · ${cropName} seed · Product ID: ${v.sku} · Size: ${size} Seeds · Quantity: 1`,
       id: 'seed_lot_' + uid(), createdAt: at, updatedAt: at, name: `${cropName} · ${v.name}` };
     lots.push(lot); mine.push(lot.id); lines.push(lot.orderLineId);
-    adjustments.push({ id: 'seed_adjustment_' + uid(), lotId: lot.id, at, kind: 'add', reason: '', before: null, after: { ...lot } });
+    adjustments.push({ id: 'seed_adjustment_' + uid(), lotId: lot.id, at, kind: 'add', reason: '', before: null, after: { quantity: lot.quantity } });   // a log line keeps the count (#223)
   }
   receipts.push({ id, orderNumber, orderDate: date, sourceName: 'Order history (made up).html', lotIds: mine, lineIds: lines });
 };
@@ -449,7 +449,7 @@ order(9, '10/2/26', '2026-10-06T15:00:00.000Z', 'usable'); order(12, '10/20/26',
 for (const [v, quantity, unit] of [[byCrop.radish[0], 1500, 'seeds'], [byCrop.carrot[0], 4000, 'seeds'], [byCrop.bean_bush[0], 600, 'seeds'], [byCrop.blackberry[0], 5, 'plants'], [byCrop.raspberry[0], 10, 'plants'], [byCrop.lettuce_head[0], 2500, 'seeds'], [byCrop.kale[0], 400, 'seeds']]) {
   const at = '2026-11-08T15:00:00.000Z', lot = { quantity, year: unit === 'plants' ? 2025 : 2026, supplier: '', lotNumber: '', usable: true, storageNote: '', note: '', key: 'v:' + v.id, unit, status: 'usable', germination: { percent: null, date: '' },
     id: 'seed_lot_' + uid(), createdAt: at, updatedAt: at, name: `${(libCrop(v.cropId) || {}).name || ''} · ${v.name}` };
-  lots.push(lot); adjustments.push({ id: 'seed_adjustment_' + uid(), lotId: lot.id, at, kind: 'add', reason: '', before: null, after: { ...lot } });
+  lots.push(lot); adjustments.push({ id: 'seed_adjustment_' + uid(), lotId: lot.id, at, kind: 'add', reason: '', before: null, after: { quantity: lot.quantity } });   // a log line keeps the count (#223)
 }
 for (const v of live) {
   if (rnd() < 0.15) continue;
