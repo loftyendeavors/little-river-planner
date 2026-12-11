@@ -504,7 +504,10 @@
           ...Object.entries(p.day.summary).map(([k, v]) => note(soilDayLine(k, v, p.day.timeZone))),
           note(dayNote)
         ] : []),
-        ...(p.day?[]:p.readings).map(r=>note(soilLabel(r)+' · '+when(r.at)+(stale(r.at)?' · Over 15 minutes old':''))),
+        ...(p.day ? [] : [
+          note(E.formatBattery(p.battery).label),
+          ...p.readings.map(r => note(soilLabel(r) + ' · ' + when(r.at) + (stale(r.at) ? ' · Over 15 minutes old' : '')))
+        ]),
         ...(p.missing.length?[note('Unavailable or invalid · '+p.missing.join(', '))]:[])]));
     }
     async function read(get) {
@@ -758,6 +761,8 @@
       .filter(p => p.gardenId === id)
       .sort((a, c) => (a.endAt == null ? 0 : 1) - (c.endAt == null ? 0 : 1) || c.startAt.localeCompare(a.startAt) || a.id.localeCompare(c.id));
     if (!own.length) return null;
+    const soilRows = activeSoil();
+    const seenSources = new Set(soilRows.map(r => E.safeSourceKey(r)).filter(Boolean));
     const conflictingIds = new Set();
     for (const conflict of E.placementConflicts(allActive)) {
       conflictingIds.add(conflict.a.id);
@@ -771,11 +776,13 @@
         const desc = E.describePlacement(p, App.state.plan, b);
         const key = E.safeSourceKey(p);
         const hasOpenOnSource = Boolean(key && allActive.some(other => other.endAt == null && E.safeSourceKey(other) === key));
+        const noReadingsYet = Boolean(p.endAt == null && key && !seenSources.has(key));
         const reasonText = p.reason === 'moved' ? 'Moved' : p.reason === 'relinked' ? 'Channel relinked' : 'Placed';
         const meta = [desc.zoneDisplay, desc.geometry, reasonText + ' ' + when(p.startAt), p.probeId ? 'Probe ' + p.probeId : null].filter(Boolean).join(' · ');
         return h('section.wf-task',
           line(h('strong', probeName(p)), desc.bedDisplay, p.endAt == null ? 'Current' : 'Ended ' + when(p.endAt)),
           note(meta),
+          noReadingsYet ? h('p.wf-note', { dataset: { hook: 'wf-probe-health' } }, 'Health: Unknown · Last observed Unknown · Battery Unknown · Not used for suggestions') : null,
           p.note ? note(p.note) : null,
           conflictingIds.has(p.id) ? h('p.wf-error', { role: 'alert' }, 'Placement overlap — readings in this window stay unresolved.') : null,
           line(
@@ -792,7 +799,8 @@
     const data=activeSoil(), all=data.filter(r=>r.gardenId===id).sort((a,b)=>b.at.localeCompare(a.at));
     if (!all.length) return null;
     const placements = E.activePlacements(book());
-    const byKey=new Map(), latest=new Map();
+    const runGroups = W.groups(book(), 'run');
+    const byKey=new Map(), latest=new Map(), bySource=new Map();
     for (const r of data) {
       const key=E.identity(r.gateway,r.channel,r);
       byKey.set(key,(byKey.get(key)||0)+1);
@@ -815,8 +823,32 @@
     for (const r of all) {
       const key=JSON.stringify([r.gateway.toLowerCase(),r.channel,r.kind]);
       if (!latest.has(key)) latest.set(key,r);
+      const sKey = E.safeSourceKey(r) || (r.gateway.toLowerCase() + '|' + r.channel);
+      if (!bySource.has(sKey)) bySource.set(sKey, r);
     }
+    const nowMs = Date.now();
+    const healthRows = [...bySource.values()].map(sampleRow => {
+      const health = E.probeHealth({
+        source: sampleRow,
+        readings: all,
+        placements,
+        waterings: runGroups,
+        plan: App.state.plan,
+        gardenId: id,
+        now: nowMs
+      });
+      return h('div.wf-line',
+        { dataset: { hook: 'wf-probe-health' } },
+        probeName(sampleRow),
+        h('strong', health.label),
+        health.anomaly.detail || (health.freshness.status === 'stale' ? health.freshness.label : null),
+        'Last observed ' + (health.lastObservedAt ? when(health.lastObservedAt) : 'Unknown'),
+        health.battery.label,
+        !health.eligibleForSuggestions ? 'Not used for suggestions' : null
+      );
+    });
     return h('details.wf-section',h('summary','Soil readings · '+all.length),
+      healthRows,
       [...latest.values()].map(r=>line(probeName(r),observation(r))),
       button('Reading history',()=>sheet('Probe history · '+gardenName(id),all.map(r=>h('section.wf-task',
         h('strong',probeName(r)),observation(r),button('Remove reading',()=>sheet('Remove this reading?',[note(probeName(r)+' · '+soilLabel(r)+' · '+when(r.at))],'Remove reading',()=>{
