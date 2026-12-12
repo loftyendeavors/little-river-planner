@@ -12,7 +12,8 @@
   function show() {
     const yes = on();
     for (const el of [document.querySelector('[data-view-btn="water"]'), document.getElementById('wfAssumptions')]) if (el) el.hidden = !yes;
-    if (!yes && App.state.view === 'water') { close(); App.setView(document.body.classList.contains('phone') ? 'sow' : 'map'); }
+    if (!yes) close();
+    if (!yes && App.state.view === 'water') App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
     if (!yes) document.getElementById('wfWrap')?.replaceChildren();   // nothing of the part stays drawn while it is off
   }
   const gardens = () => App.state.plan.gardens || [];
@@ -338,7 +339,7 @@
         if(!orders.length) throw Error('Enter remaining work before downloading.');
         const title='Fertilizer order worksheet · '+App.planYear(), prepared=new Date().toLocaleDateString();
         const batchesPlanned=batches.filter(row=>Number(row.count.get())>0).map(({tank,count})=>
-          gardenName(tank.gardenId)+' · '+tank.name+' · '+count.get()+' batch(es) × '+num(tank.gallons,3)+' gal · '+b.recipes[tank.recipeId].name);
+          gardenName(tank.gardenId)+' · '+tank.name+' · '+count.get()+' batch(es) × '+num(tank.gallons,3)+' gal · '+(b.recipes?.[tank.recipeId]?.name || 'Recipe missing'));
         const fieldPlanned=products.flatMap((p,i)=>Number(fieldPounds[i].get())>0?[p.name+' · '+num(Number(fieldPounds[i].get()),3)+' lb']:[]);
         const lines=[title,'Prepared '+prepared+' · '+spare.get()+'% spare','', 'Remaining tank batches',...(batchesPlanned.length?batchesPlanned:['None']),
           '', 'Remaining field applications',...(fieldPlanned.length?fieldPlanned:['None']),'','Shopping list',...orders.map(row=>row.product.name+' · '+resultText(row)+' · '+num(row.need,3)+' lb planned · '+num(row.gross,3)+' lb with spare · '+balanceText(row.shelf))];
@@ -368,6 +369,9 @@
     }),line(products.length?button('Plan fertilizer order',orderSheet,'wf-order'):null,button('Products and recipes',library,'wf-products')));
   }
   function openSupplies() {
+    if (document.body.classList.contains('phone') && root.LRFSowView?.leavePhone) {
+      root.LRFSowView.leavePhone();
+    }
     App.setView('trays');
     root.LRFTraysView.setTab('supplies');
     requestAnimationFrame(()=>{
@@ -395,7 +399,14 @@
     return report(row,'Refill recorded · '+tank.name);
   }
   function mixDetails(tank) {
-    const b=book(), job=W.cycle(b,tank.id), shown=approved(tank), task=W.reminder(b,tank.id);
+    const b = book();
+    const job = W.cycle(b, tank.id);
+    const shown = approved(tank);
+    const task = W.reminder(b, tank.id);
+    if (!shown) {
+      UI.toast('Choose a stock recipe for this tank.');
+      return;
+    }
     const time=field('Back in service at',local(),'datetime-local'), gallons=field('Actual final stock (gal, blank if unknown)','','number'), carry=field('Measured remainder (gal, blank if unknown)',task?.reason==='Confirmed empty tank'?0:'','number');
     const items=rows('products').map(p=>[p.id,field('Fresh '+p.name+' (lb)','','number'),!!shown[p.id]]);
     sheet('Record actual refill · '+tank.name,[time.el,gallons.el,carry.el,note('Enter the fresh pounds actually added. A blank recipe ingredient stays unknown. Enter zero if none went in.'),items.map(([,f])=>f.el)],'Record actual refill',()=>
@@ -421,7 +432,7 @@
           line(finish,button('Actual amounts…',()=>mixDetails(t),'wf-actual'))] : note('Choose a stock recipe for this tank.'));
     });
     return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due.length ? cards : tanks.length?note('Nothing due'):null,
-      tanks.map(t=>{const last=W.lastMix(b,t.id);return line(t.name, last?'Last refill '+when(last.chosen.at):'No refill recorded',!W.reminder(b,t.id) && approved(t) ? button('Refill',()=>mixDetails(t),'wf-refill') : null);}),
+      tanks.map(t=>{const last=W.lastMix(b,t.id);return line(t.name+' · '+gardenName(t.gardenId), last?'Last refill '+when(last.chosen.at):'No refill recorded',!W.reminder(b,t.id) && approved(t) ? button('Refill',()=>mixDetails(t),'wf-refill') : null);}),
       phone && gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,
       phone?button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil'):null);
   }
@@ -1084,9 +1095,12 @@
       line(button('Use these figures for the same job',()=>decide(r,'same'),'wf-use-report'),(kind==='refill'||kind==='delivery') && r.id!==group.chosen.id ? button(kind==='refill'?'Count as a separate refill':'Count as a separate delivery',()=>decide(r,'separate'),'wf-separate') : null))),'Done');
   }
   function takeBack(group) {
-    const current=book(), voids={...current.voids};
-    for(const r of group.reports) voids[r.id]=true;
-    if(save({...current,voids,cancelled:{...current.cancelled,[group.id]:true}},'Entry taken back')) close();
+    const current = book();
+    const voids = { ...current.voids };
+    for (const r of group.reports) voids[r.id] = true;
+    const ok = save({ ...current, voids, cancelled: { ...current.cancelled, [group.id]: true } }, 'Entry taken back');
+    if (ok) close();
+    return ok;
   }
   function history(group, kind) {
     const r=group.chosen, run=kind==='run', w=run && W.water(group);
@@ -1515,16 +1529,25 @@
       records.length ? h('details.wf-section',h('summary','Irrigation history · '+records.length),records.slice().reverse().map(x=>history(x,'run'))) : null);
   }
   function enableConstant(tank) {
-    const current=book(), prior=current.constantFeed?.[tank.gardenId], stock=W.snapshot(current,tank.recipeId,1);
-    const detail=W.stockConcentration(stock,tank.ratio).n;
-    sheet('Use constant feed',[note(gardenName(tank.gardenId)+' · '+tank.name+' · '+current.recipes[tank.recipeId].name+' · 1:'+num(tank.ratio,2)),
-      note((detail==null?'':num(detail,1)+' ppm N estimated. ')+'New waterings will use this injector unless you change the feed for that watering.')],
-      'Use constant feed',()=>{
-        const b=book();
-        if(JSON.stringify(b.tanks?.[tank.id])!==JSON.stringify(tank) || JSON.stringify(b.constantFeed?.[tank.gardenId])!==JSON.stringify(prior) ||
-            JSON.stringify(W.snapshot(b,tank.recipeId,1))!==JSON.stringify(stock)) throw Error('The setup changed. Reopen the injector to see its current mix.');
-        return save(setUsual(b,tank,true),'Constant feed saved');
-      },'wf-work-sheet');
+    const current = book();
+    const recipe = current.recipes?.[tank.recipeId];
+    if (!recipe) {
+      UI.toast('Choose a stock recipe for this tank.');
+      return;
+    }
+    const prior = current.constantFeed?.[tank.gardenId];
+    const stock = W.snapshot(current, tank.recipeId, 1);
+    const detail = W.stockConcentration(stock, tank.ratio).n;
+    sheet('Use constant feed', [note(gardenName(tank.gardenId) + ' · ' + tank.name + ' · ' + recipe.name + ' · 1:' + num(tank.ratio, 2)),
+      note((detail == null ? '' : num(detail, 1) + ' ppm N estimated. ') + 'New waterings will use this injector unless you change the feed for that watering.')],
+      'Use constant feed', () => {
+        const b = book();
+        if (!b.recipes?.[tank.recipeId] || JSON.stringify(b.tanks?.[tank.id]) !== JSON.stringify(tank) || JSON.stringify(b.constantFeed?.[tank.gardenId]) !== JSON.stringify(prior) ||
+            JSON.stringify(W.snapshot(b, tank.recipeId, 1)) !== JSON.stringify(stock)) {
+          throw Error('The setup changed. Reopen the injector to see its current mix.');
+        }
+        return save(setUsual(b, tank, true), 'Constant feed saved');
+      }, 'wf-work-sheet');
   }
   function fertilityGarden(g, tanks, mixes, dueByTank, selected) {
     const latest=mixes.at(-1), f=selected?seasonFigures(g.id):null;
@@ -1535,7 +1558,7 @@
       latest?note('Last refill '+when(latest.chosen.at)):null,
       tanks.map(t=>line(h('strong',t.name),book().recipes?.[t.recipeId]?.name||'Recipe missing',
         t.ratio?'1:'+num(t.ratio,2):null,book().constantFeed?.[g.id]?.tankId===t.id?'Constant feed':null,
-        t.ratio && book().constantFeed?.[g.id]?.tankId!==t.id?button('Use constant feed',()=>enableConstant(t),'wf-enable-constant'):null,button(t.ratio?'Edit injector':'Edit tank',()=>setup(g.id,'tank',t),'wf-edit-tank'),
+        t.ratio && book().recipes?.[t.recipeId] && book().constantFeed?.[g.id]?.tankId!==t.id?button('Use constant feed',()=>enableConstant(t),'wf-enable-constant'):null,button(t.ratio?'Edit injector':'Edit tank',()=>setup(g.id,'tank',t),'wf-edit-tank'),
         dueByTank.has(t.id)?button('Refill due · Tasks',()=>openRefill(t.id),'wf-open-tasks'):button('Request refill',()=>request(t),'wf-request'))),
       f && (target||f.applied||f.injected||f.mixed)?nutrientTable(f,target):null,f?injectorRates(f):null,
       f?feedNote(f):null,
@@ -1558,7 +1581,11 @@
     return String(name || 'G').trim().slice(0, 2).toUpperCase();
   }
   function tile(g) {
-    const kind = g.kind || 'field';
+    const env = g.growingEnvironment?.kind;
+    let kind = g.kind || g.type || 'field';
+    if (g.liveTrayPool) kind = 'bench';
+    else if (kind === 'tunnel' || env === 'unheated') kind = 'unheated_tunnel';
+    else if (kind === 'greenhouse' || env === 'heated') kind = 'heated_greenhouse';
     return h('span.wf-tile.wf-mono-tile', { 'aria-hidden': 'true', dataset: { kind } }, gardenInitials(g.name));
   }
   function gardenLink(g,detail) {
@@ -1736,8 +1763,29 @@
   // Shown on a device that is on Cloud sync, once the service has a Hydrawise key. The page never holds the key and never asks
   // Hydrawise itself. A station is started only from a sheet that says which station and for how long.
   const H = root.LRFHydrawise;
-  const hw = { status: null, runs: [], error: '', at: 0, busy: false, timer: null, off: false };
+  const hw = { status: null, runs: [], error: '', at: 0, busy: false, sending: false, timer: null, off: false, serviceKey: '', year: 0, gen: 0 };
   const hwService = () => (App.linkService ? App.linkService() : null);
+  const hwServiceKey = () => {
+    const service = hwService();
+    return service ? service.base + '\0' + service.key : '';
+  };
+  function hwResetIfChanged() {
+    const key = hwServiceKey();
+    const year = App.planYear();
+    if (key === hw.serviceKey && year === hw.year) return false;
+    clearTimeout(hw.timer);
+    hw.timer = null;
+    hw.gen += 1;
+    hw.busy = false;
+    hw.status = null;
+    hw.runs = [];
+    hw.error = '';
+    hw.at = 0;
+    hw.off = false;
+    hw.serviceKey = key;
+    hw.year = year;
+    return true;
+  }
   async function hwAsk(path, body) {
     const service = hwService();
     if (!service) throw Error('Sign in to Cloud sync to reach the controllers.');
@@ -1752,28 +1800,62 @@
   const hwShown = () => App.state.ready && App.state.view === 'water' && lens === 'Irrigation';
   /** Read the controllers and their runs, at most twice a minute; again each minute while Irrigation is on screen. */
   async function hwLoad(force) {
-    clearTimeout(hw.timer); hw.timer = null;
-    if (!hwService() || hw.off) { hw.status = null; return; }
+    clearTimeout(hw.timer);
+    hw.timer = null;
+    const changed = hwResetIfChanged();
+    if (!hwService() || hw.off) {
+      hw.status = null;
+      return;
+    }
     if (!force && !hwShown()) return;
-    const again = () => { if (hwShown() && !hw.off) hw.timer = setTimeout(() => hwLoad(), 60000); };
-    if (!hw.busy && (force || Date.now() - hw.at > 30000)) {
+    const again = () => {
+      if (hwShown() && !hw.off) hw.timer = setTimeout(() => hwLoad(), 60000);
+    };
+    if (!hw.busy && (force || changed || !hw.at || Date.now() - hw.at > 30000)) {
+      const gen = hw.gen;
       hw.busy = true;
       try {
         const status = await hwAsk('/hw/status');
         const runs = status.configured ? (await hwAsk('/hw/runs?since=' + encodeURIComponent(new Date(App.planYear(), 0, 1).toISOString()))).runs : [];
+        if (hw.gen !== gen) return;
         Object.assign(hw, { status, runs: Array.isArray(runs) ? runs : [], error: '' });
       } catch (ex) {
+        if (hw.gen !== gen) return;
         if (ex.status === 404) hw.off = true;   // a sync service from before the controllers: it is not asked again in this visit
         else hw.error = ex.message;
+      } finally {
+        if (hw.gen === gen) {
+          hw.busy = false;
+          hw.at = Date.now();
+        }
       }
-      hw.busy = false; hw.at = Date.now(); again();
+      if (hw.gen !== gen) return;
+      again();
       if (hwShown()) render();
-    } else if (!hw.busy) again();
+    } else if (!hw.busy) {
+      again();
+    }
   }
   /** Send a command from a sheet: its answer is said in the sheet, and the sheet closes only when the controller took it. */
-  function hwSend(body, said, status) {
-    status.textContent = 'Sending…'; status.hidden = false;
-    hwAsk('/hw/command', body).then(() => { close(); UI.toast(said); setTimeout(() => hwLoad(true), 4000); }, ex => { status.textContent = ex.message; });
+  function hwSend(body, said, status, extraBtns = []) {
+    if (hw.sending) return false;
+    hw.sending = true;
+    const myDlg = activeDialog;
+    const btns = [...(myDlg ? myDlg.querySelectorAll('button[type="submit"]') : []), ...extraBtns];
+    for (const b of btns) b.disabled = true;
+    status.textContent = 'Sending…';
+    status.hidden = false;
+    hwAsk('/hw/command', body).then(() => {
+      if (activeDialog === myDlg) close();
+      UI.toast(said);
+      setTimeout(() => hwLoad(true), 4000);
+    }, ex => {
+      status.textContent = ex.message;
+      status.hidden = false;
+    }).finally(() => {
+      hw.sending = false;
+      for (const b of btns) b.disabled = false;
+    });
     return false;
   }
   const hwName = row => 'Station ' + row.station.relay + (row.station.name ? ' · ' + row.station.name : '');
@@ -1799,10 +1881,21 @@
   function hwStation(row) {
     const zones = rows('zones'), pick = field('Planner zone', row.zone?.id || '', null, [['', 'Not a planner zone'], ...zones.map(z => [z.id, gardenName(z.gardenId) + ' · ' + z.name])]);
     const days = field('Days to suspend', '', 'number'), status = h('p.wf-error', { role: 'alert', hidden: true });
-    const act = (action, said) => { try { hwSend(H.command(action, row.controller, row.station, days.get()), said, status); } catch (ex) { status.textContent = ex.message; status.hidden = false; } };
+    let suspendBtn;
+    let resumeBtn;
+    const act = (action, said) => {
+      try {
+        hwSend(H.command(action, row.controller, row.station, days.get()), said, status, [suspendBtn, resumeBtn]);
+      } catch (ex) {
+        status.textContent = ex.message;
+        status.hidden = false;
+      }
+    };
+    suspendBtn = button('Suspend', () => act('suspend', 'Schedule suspended · ' + hwName(row)), 'wf-hw-suspend');
+    resumeBtn = button('Resume schedule', () => act('resume', 'Schedule resumed · ' + hwName(row)), 'wf-hw-resume');
     sheet(row.controller.name + ' · ' + hwName(row), [row.clash ? h('p.wf-error', { dataset: { hook: 'wf-hw-clash-note' } }, 'Two zones name this station: ' + row.clash.map(z => z.name).join(' and ') + '. Choose the one it waters and save.') : null, note('Linked to a zone, this station’s runs are offered for that zone’s records, and the zone can be started from its garden.'), pick.el,
       h('details.wf-section', h('summary', 'Suspend its schedule'), note('The controller skips this station’s scheduled runs until the days are up. Resume lets them go again now.'), days.el,
-        line(button('Suspend', () => act('suspend', 'Schedule suspended · ' + hwName(row)), 'wf-hw-suspend'), button('Resume schedule', () => act('resume', 'Schedule resumed · ' + hwName(row)), 'wf-hw-resume'))), status],
+        line(suspendBtn, resumeBtn)), status],
       'Save', () => {
         const b = book(), chosen = b.zones?.[pick.get()] || null, was = row.zone && b.zones?.[row.zone.id];
         if (!row.clash && (chosen?.id || '') === (was?.id || '')) return true;
@@ -1844,7 +1937,7 @@
     return h('section.wf-board', { dataset: { hook: 'wf-hw' } }, h('header.wf-board-head', h('h3', 'Controllers'), h('span', 'Hydrawise · read ' + timeLabel(new Date(hw.at)))),
       hw.error || hw.status.note ? note(hw.error || hw.status.note) : null,
       waiting ? line(h('strong', { dataset: { hook: 'wf-hw-waiting' } }, countOf(waiting, 'controller run') + ' not in your records'), hwButton('Review and add', () => hwRuns(found), { hook: 'wf-hw-runs' }, true)) : null,
-      hw.status.controllers.filter(c => all.some(x => x.controller.id === c.id)).map(c => {
+      (hw.status.controllers || []).filter(c => all.some(x => x.controller.id === c.id)).map(c => {
         const own = all.filter(x => x.controller.id === c.id);
         return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? hwButton('Stop all', () => hwStop(own[0], true), { hook: 'wf-hw-stopall' }) : null),
           own.map(x => h('div.wf-line', { dataset: { hook: 'wf-hw-station' } }, h('b', hwName(x)), x.clash ? h('strong', { dataset: { hook: 'wf-hw-clash' } }, 'Two zones name it · choose one in Station…') : h('span', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : 'Not a planner zone'), h('span', hwState(x.station)),
@@ -2333,9 +2426,9 @@
     const verdictWord = { right: 'right', short: 'short', over: 'over', unread: 'no reading' };
     const dayLine = d => {
       const parts = [];
-      if (d.advised) parts.push('Advised ' + num(d.advised.minutes, 0) + ' min on a ' + d.advised.light + ' day');
+      if (d.advised) parts.push('Advised ' + num(d.advised.minutes, 0) + ' min' + (d.advised.light ? ' on a ' + d.advised.light + ' day' : ''));
       if (d.ran) parts.push(num(d.ran.minutes, 0) + ' run');
-      if (d.after) parts.push(verdictWord[d.after.verdict] + (d.after.note ? ': ' + d.after.note : ''));
+      if (d.after) parts.push((verdictWord[d.after.verdict] || d.after.verdict || 'no reading') + (d.after.note ? ': ' + d.after.note : ''));
       return parts.join(' · ');
     };
     const rows = list.map(w => {
@@ -2344,9 +2437,9 @@
       return h('div.wf-line', { dataset: { hook: 'wf-advice-week', week: w.week, gardenId: w.gardenId } },
         h('strong', 'Week ' + Number(w.week.split('-W')[1]) + ' · ' + gardenName(w.gardenId)),
         days.map(d => h('span', { dataset: { hook: 'wf-advice-day' } }, UI.day(new Date(d.day + 'T12:00:00')) + ' · ' + dayLine(d))),
-        tripped.length ? h('span.wf-note', { dataset: { hook: 'wf-advice-links' } }, 'Links that tripped: ' + tripped.join(', ')) : null);
+        tripped.length ? h('span.wf-note', { dataset: { hook: 'wf-advice-links' } }, 'Links that tripped: ' + tripped.join(', ')) : (!days.length ? h('span.wf-note', 'Links checked, none tripped') : null));
     });
-    const meta = sums.weeks ? countOf(sums.weeks, 'week') + ' · right ' + sums.right + ' of ' + sums.advised + ' advised' : null;
+    const meta = sums.weeks ? countOf(sums.weeks, 'week') + (sums.advised ? ' · right ' + sums.right + ' of ' + sums.advised + ' advised' : '') : null;
     return h('section.wf-board', { dataset: { hook: 'wf-advice-record' } },
       h('header.wf-board-head', h('h3', 'Advice kept'), meta ? h('span', meta) : null),
       rows.length ? rows : note('Nothing kept yet. Each week the watering advice, the minutes run and what the probes showed after are kept here for the season.'));
@@ -2552,7 +2645,7 @@
       h('div.wf-line', button('Add check', () => fertilityCheckSheet(planting, null), 'wf-add-check-in-sheet', true))
     ], 'Done');
   }
-  function cropTargetSheet(targetKey, prefillCropId = '') {
+  function cropTargetSheet(targetKey, prefillCropId = '', clearNone = false) {
     const plan = App.state.plan;
     const b = book();
     const map = W.cropTargetsMap(b);
@@ -2593,7 +2686,7 @@
     const feedMaxInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.feedMax != null ? String(old.feedMax) : '', dataset: { hook: 'wf-target-feed-max' } });
     const rootMinInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.rootMin != null ? String(old.rootMin) : '', dataset: { hook: 'wf-target-root-min' } });
     const rootMaxInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.rootMax != null ? String(old.rootMax) : '', dataset: { hook: 'wf-target-root-max' } });
-    const noneBox = h('input', { type: 'checkbox', checked: Boolean(old && old.none), dataset: { hook: 'wf-target-none' } });
+    const noneBox = h('input', { type: 'checkbox', checked: Boolean(old && old.none && !clearNone), dataset: { hook: 'wf-target-none' } });
     const resetBtn = old && old.customized ? button(old.isDefault ? 'Restore default' : 'Remove custom target', () => {
       const ok = save(W.resetCropTarget(book(), old.id), 'Crop target restored');
       if (ok) {
@@ -2681,10 +2774,11 @@
       const cropCell = h('th', { scope: 'row' },
         h('div', App.cropLabel(p)),
         h('small.wf-note', (bed ? 'Bed ' + String(bed.bed || bed.id) : '') + (p.date ? ' · ' + UI.plainDays(p.date) : '')));
+      const existingKey = !res.target ? W.cropTargetKey(b, p, plan) : '';
       const actionCell = h('td', h('div.wf-fertility-actions',
         h('button.btn.small', { type: 'button', dataset: { hook: 'wf-add-check', plantingId: p.id }, onclick: () => fertilityCheckSheet(p, null) }, 'Add check'),
         res.checks.length ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-list-checks', plantingId: p.id }, onclick: () => plantingChecksSheet(p) }, 'Checks (' + res.checks.length + ')') : null,
-        !res.target ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-set-crop-target', plantingId: p.id, cropId: safeText(p.cropId) }, onclick: () => cropTargetSheet('', safeText(p.cropId)) }, 'Set target') : null));
+        !res.target ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-set-crop-target', plantingId: p.id, cropId: safeText(p.cropId) }, onclick: () => cropTargetSheet(existingKey, safeText(p.cropId), true) }, 'Set target') : null));
       return h('tr', { dataset: { hook: 'wf-fertility-row', plantingId: p.id, cropId: safeText(p.cropId) } },
         garden ? null : h('td', bed ? gardenName(bed.gardenId) : '—'),
         cropCell,
@@ -2754,7 +2848,7 @@
     const waterHelp = UI.help('Fertility and irrigation records by garden. Records stay in this plan and its backups.', null, [
       ['Fertility', 'Track injector feeds, tank refills, granular field applications, and soil tests by garden.'],
       ['Irrigation', 'Log watering runs, zone flow rates, and soil moisture readings by day, week, or season.'],
-      ['Turning off', 'Hide this tab anytime under the Map’s ? help without deleting recorded history.']
+      ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
     ], { label: 'What Water and fertility tracks' });
     const title=h('header.wf-dashboard-head',h('div',h('div.wf-title',h('h2','Water'),waterHelp,navigation),
       h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due')))),timeLens);
@@ -2823,6 +2917,28 @@
     host.replaceChildren(...content.filter(Boolean));
     if(isWater && !hw.timer && !hw.busy) hwLoad();
   }
-  function init() { App.on('view',()=>{close();if(!hwShown()){clearTimeout(hw.timer);hw.timer=null;}render();}); App.on('plan',()=>{render();if(activeDialog?.open && refreshSheet) refreshSheet();}); App.on('sync',show); }
+  function init() {
+    App.on('view', () => {
+      close();
+      if (!hwShown()) {
+        clearTimeout(hw.timer);
+        hw.timer = null;
+      }
+      render();
+    });
+    App.on('plan', () => {
+      const changed = hwResetIfChanged();
+      render();
+      if (changed && hwShown()) hwLoad(true);
+      if (activeDialog?.open && refreshSheet) refreshSheet();
+    });
+    App.on('sync', () => {
+      show();
+      if (hwResetIfChanged() && hwShown()) {
+        render();
+        hwLoad(true);
+      }
+    });
+  }
   root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,on};
 })(window);
