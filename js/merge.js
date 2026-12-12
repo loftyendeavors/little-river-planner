@@ -95,6 +95,8 @@
     // a run of successions (E4): its record is read as one (its dates, its amount and its spacing were worked out together), and a
     // planting's place in it (which run, its number, the spacing it was made at) is one fact
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
+    // #347: a sale read from an invoice line, and a row of the table that places an item's spelling or SKU: each read as one (js/sales.js)
+    'lrfNext.sales[]', 'lrfNext.saleItems[]',
     'settings.weeklyOverplanting', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
