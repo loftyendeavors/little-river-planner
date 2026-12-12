@@ -267,7 +267,7 @@
     for (const el of document.querySelectorAll('.lens-seg button')) el.setAttribute('aria-pressed', String(el.dataset.lens === lens));
     for (const el of document.querySelectorAll('.lens-line')) fillLine(el);
     const btn = $('mapLensBtn');
-    if (btn) btn.textContent = TITLE[choice];
+    if (btn) btn.textContent = ['crop','season'].includes(choice) ? 'Map layers' : TITLE[choice];
     root.LRFMap.chosen();
     if (year) drawYear();
   }
@@ -445,7 +445,8 @@
     // the menu is one of the map's tools, styled as Photo and Labels (#139, build 1; placed after Labels, the owner's word of Dec 5)
     const btn = h('button.tool-btn.lens-btn', { type: 'button', id: 'mapLensBtn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'mapLensMenu',
       dataset: { hook: 'lens-menu' }, title: 'What the map shows: the whole season, one date, projected revenue or use' }, TITLE[choice]);
-    $('mapLabelToggle').after(btn);   // its place: after Labels, before "?". Left of Edit layout instead: $('mapEditToggle').before(btn)
+    if (['crop','season'].includes(choice)) btn.textContent='Map layers';
+    $('mapLabelToggle').after(btn);
     btn.addEventListener('click', () => openMenu());
     btn.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!menu) openMenu(e.key === 'ArrowUp' ? 'last' : null); }

@@ -243,42 +243,54 @@
   $('importBtn').before(element('b.review-group','Replace from a backup'));
   $('changesMenuBtn').before(element('b.review-group','Settings and changes'), $('featuresBtn'));
 
-  const readout = element('aside.near-bed',{hidden:true, 'aria-label':'Selected space'});
-  $('mapView').append(readout);
-  let dock = false, scheduled = 0;
-  function nearby() {
-    scheduled = 0;
-    const {sel,view,engine,date,armed} = App.state;
-    readout.hidden = true;
-    if (view !== 'map' || !engine || sel?.type !== 'bed' || armed || root.LRFMapEdit.on()) return;
-    const bed = engine.bedOf(sel.id);
-    const anchor = $('mapBeds').querySelector('[data-bed="'+CSS.escape(sel.id)+'"]');
-    if (!bed || !anchor) return;
-    const r = anchor.getBoundingClientRect(), m = $('mapView').getBoundingClientRect();
-    const status = engine.bedStatus(bed,date);
-    const next = engine.plantingsIn(bed.id).map(p=>({p,r:engine.calc(p)})).filter(x=>x.r && x.r.field > date).sort((a,b)=>a.r.field-b.r.field);
-    const {day} = root.LRFUI;
-    const opening = engine.isSoilBed(bed) ? root.LRFSuccession.openings(engine,{bedId:bed.id}).find(o=>o.from>date) : null;
-    readout.replaceChildren(element('div.near-top',element('b', App.bedLabel(bed)),
-      element('button.link',{type:'button', onclick:()=>{dock=!dock; nearby(); readout.querySelector('button')?.focus();}},dock?'Beside bed':'Pin to edge')),
-      element('p',day(date)+' · '+(status.crops.length ? status.crops.map(c=>c.name || c.c?.name).filter(Boolean).join(', ') || 'Occupied' : status.resting ? 'Turning over' : 'Free')),
-      element('small',next.length ? 'Next · '+next.length+' planned' : 'No later planting'),
-      ...next.slice(0,3).map(x=>element('button.near-row',{type:'button',onclick:()=>App.select({type:'planting',id:x.p.id})},day(x.r.field)+' · '+App.cropLabel(x.p))),
-      opening ? element('button.near-row',{type:'button',onclick:()=>App.select({type:'opening',id:opening.id,bedId:bed.id})}, 'Opening · '+day(opening.from)+' to '+day(opening.to)) : '',
-      element('button.link',{type:'button',onclick:()=>{readout.hidden=true;}}, 'Hide summary'));
-    if (m.width < 610 || m.height < 340) return;
-    readout.hidden = false;
-    const w=readout.offsetWidth, h=readout.offsetHeight;
-    let left = dock ? m.width-w-12 : r.right-m.left+12;
-    if (!dock && left+w>m.width-8) left=r.left-m.left-w-12;
-    if (left < 6 || left+w>m.width || r.right<m.left || r.left>m.right) { readout.hidden=true; return; }
-    readout.style.left=left+'px';
-    readout.style.top=Math.max(56,Math.min(dock?60:r.top-m.top,m.height-h-46))+'px';
+  // The overview is independent of the work date. Only a deliberate day change moves the crop lens.
+  const modeButton = (key,label) => element('button',{type:'button',dataset:{overview:key},onclick:()=>{
+    if ($('datePlay').getAttribute('aria-pressed')==='true') $('datePlay').click();
+    root.LRFMapLens.set(key); syncMapHeading();
+  }},label);
+  const whole = modeButton('season','Whole season'), daily = modeButton('crop','On date');
+  const gardens = element('select',{'aria-label':'Jump to a garden',onchange:()=>{
+    App.select(null);
+    if (gardens.value) root.LRFMap.fitGarden(gardens.value,true); else root.LRFMap.fitFarm(true);
+  }});
+  const work = element('button.week-jump',{type:'button',onclick:()=>root.LRFSowView.open('all',root.LRFTrays.monday(E.d2s(App.state.date)))});
+  const title = element('strong'), stats = element('small');
+  const mapHeading = element('div.farm-heading',element('div.farm-caption',title,stats),gardens,
+    element('div.seg',{'aria-label':'Map period',role:'group'},whole,daily), work);
+  $('mapView').before(mapHeading);
+  let lastWeek;
+  function syncMapHeading() {
+    if (!App.state.ready || App.state.view!=='map') return;
+    const {date,plan}=App.state, lens=root.LRFMapLens.choice();
+    whole.setAttribute('aria-pressed',String(lens==='season'));
+    daily.setAttribute('aria-pressed',String(lens==='crop'));
+    daily.textContent=root.LRFUI.day(date);
+    title.textContent=App.state.mapImageUrl ? 'Farm map' : 'Bed layout';
+    stats.textContent=plan.plantings.length.toLocaleString()+' plantings · '+$('mapBeds').children.length+' mapped spaces';
+    const week=root.LRFTrays.monday(E.d2s(date));
+    if (document.body.classList.contains('season-playing')) {
+      work.textContent='Week of '+root.LRFUI.day(E.s2d(week))+' ›'; lastWeek=null;
+    } else if (lastWeek!==week) {
+      lastWeek=week;
+      const counts=root.LRFSowView.weekCounts(week);
+      work.textContent='Week of '+root.LRFUI.day(E.s2d(week))+' · '+(counts.nursery+counts.field)+' jobs ›';
+    }
   }
-  function refreshBed(){ if (!scheduled) scheduled=requestAnimationFrame(nearby); }
-  for (const name of ['sel','plan','date','view','armed']) App.on(name,refreshBed);
-  root.addEventListener('resize',refreshBed);
-  new MutationObserver(refreshBed).observe($('mapWorld'),{attributes:true,attributeFilter:['transform']});
+  function updateGardens(){
+    if(!App.state.ready)return;
+    const before=gardens.value;
+    const ids = new Set(App.state.plan.beds.filter(b=>b.active!==false&&!App.state.engine.isPool(b)).map(b=>b.gardenId));
+    gardens.replaceChildren(new Option('All gardens',''), ...App.state.plan.gardens.filter(g=>g.active!==false&&ids.has(g.id)).sort((a,b)=>a.name.localeCompare(b.name)).map(g=>new Option(g.name,g.id)));
+    if(ids.has(before))gardens.value=before;
+    lastWeek=null;
+    syncMapHeading();
+  }
+  App.on('plan',updateGardens);
+  App.on('date',syncMapHeading);
+  App.on('view',syncMapHeading);
+  $('mapFit').addEventListener('click',()=>{gardens.value='';});
+  new MutationObserver(syncMapHeading).observe($('mapLensBtn'),{childList:true});
+  new MutationObserver(syncMapHeading).observe($('datePlay'),{attributeFilter:['aria-pressed']});
   const context = element('div.field-context',{hidden:true,role:'status'});
   document.body.append(context);
   document.addEventListener('focusin',e=>{

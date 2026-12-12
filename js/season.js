@@ -270,8 +270,12 @@
   function init() {
     $('dateRange').addEventListener('input', e => { if (playing) stop(); App.setDate(E.addDays(yearStart(), +e.target.value)); });
     $('dateOpen').addEventListener('click', () => { if (playing) stop(); openCalendar(); });
-    $('datePrev').addEventListener('click', () => App.setDate(E.addDays(App.state.date, -7)));
-    $('dateNext').addEventListener('click', () => App.setDate(E.addDays(App.state.date, 7)));
+    for (const [id,by,word] of [['datePrev',-1,'Back'],['dateNext',1,'Forward']]) {
+      const step=$(id);
+      step.title=word+' one day · Shift for a week';
+      step.setAttribute('aria-label',step.title);
+      step.addEventListener('click',e=>App.setDate(E.addDays(App.state.date,by*(e.shiftKey?7:1))));
+    }
     $('datePlay').addEventListener('click', play);
     $('dateRange').addEventListener('pointerdown', stop);
     $('seasonEdit').addEventListener('click', stop);

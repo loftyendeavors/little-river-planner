@@ -246,19 +246,22 @@
   // ── the tabs ──
   /** Bench room: the season at a glance, this week on the benches and in the nursery's list, then the lines and charts. */
   function roomTab() {
-    const bench = Bench.figures(), t = bench.tightest, now = linkedWeek || T.monday(E.d2s(App.state.date)), wk = bench.weeks.find(w => w.week === now), here = wk && wk.pools ? wk.pools : {};
-    const heat = here.heated, others = bench.shown.filter(k => k !== 'heated' && here[k] && (here[k].used > 1e-9 || here[k].cap)).map(k => `${root.LRFNursery.kindName(k).toLowerCase()} ${here[k].cap ? `${num(here[k].used, 0)} of ${num(here[k].cap)}` : num(here[k].used, 0)}`);
-    const hd = bench.hardening, days = bench.hardenDays, name = Bench.weekName(now), here0 = name === 'this week';
+    const bench = Bench.figures(), now = linkedWeek || T.monday(E.d2s(App.state.date)), wk = bench.weeks.find(w => w.week === now), here = wk && wk.pools ? wk.pools : {};
+    const name = Bench.weekName(now), here0 = name === 'this week';
     const todo = root.LRFSowView && root.LRFSowView.weekCounts ? root.LRFSowView.weekCounts(now) : null, parts = todo ? [['sow', 'to sow'], ['potup', 'to pot up'], ['harden', 'to harden off']].filter(([k]) => todo[k]).map(([k, w]) => `${num(todo[k])} ${w}`) : [];
-    return [h('div.tr-stats.nu-stats',
-      stat(bench.shown.length > 1 ? 'Heated benches, fullest' : 'Benches at their fullest', t ? (bench.cap ? `${num(t.used, 0)} of ${num(t.cap)}` : `${num(t.used, 0)} spaces`) : '—', !t ? 'nothing under cover' : !bench.cap ? `${day(t.date)} · no benches listed` : `${day(t.date)}${t.over > 0.05 ? ` · ▲ ${num(t.over, 1)} over` : ' · room to spare'}`, t && bench.cap && t.over > 0.05 ? 'over' : ''),
-      stat(`On the benches${here0 ? ' ' : ', '}${name}`, heat && heat.used > 1e-9 ? (heat.cap ? `${num(heat.used, 0)} of ${num(heat.cap)}` : `${num(heat.used, 0)} spaces`) : 'Nothing', [bench.shown.length > 1 && heat && heat.used > 1e-9 ? 'under heat' : '', ...others].filter(Boolean).join(' · ') || (heat && heat.used > 1e-9 ? `fullest on ${dayName(heat.date)}` : 'stands under heat'), heat && heat.cap && heat.over > 0.05 ? 'over' : ''),
-      stat('Hardening off, most at once', !days ? 'Not planned' : hd && hd.most > 1e-9 ? `${num(hd.most, 0)} spaces` : 'Nothing', !days ? 'seedlings stay under cover until planted' : hd && hd.most > 1e-9 ? `${day(hd.on)} · ${num(days)} day${days === 1 ? '' : 's'} before planting out` : `${num(days)} day${days === 1 ? '' : 's'} before planting out`),
+    return [h('div.tr-stats.nu-stats.week-focus',
+      h('div.week-caption',h('small','Work week'),h('b',day(d(now))+' – '+day(E.addDays(d(now),6))),weekStep()),
+      bench.shown.map(kind=>{
+        const p=here[kind],cap=p?.cap ?? bench.pools[kind]?.cap,used=p?.used || 0;
+        return h('div.week-pool',h('small',root.LRFNursery.kindName(kind)),
+          h('strong',wk ? num(used,1)+(cap?' / '+num(cap):' spaces'):'Outside plan'),
+          cap && wk ? h('progress',{value:Math.min(used,cap),max:cap,'aria-label':root.LRFNursery.kindName(kind)+' space used'}) : null);
+      }),
       h('div.tr-stat.nu-week', { id: 'nuWeek' }, h('span', here0 ? 'This week in the nursery' : `In the nursery, ${name}`), h('strong', todo && todo.nursery ? `${num(todo.nursery)} to do` : 'Nothing'), h('small', parts.join(' · ') || 'to sow, pot up or harden off'),
         h('button.link', { type: 'button', id: 'nuToTasks', dataset: { hook: 'nursery-week-tasks' }, title: 'The week’s list, with only the nursery’s tasks', onclick: () => {
           if (root.LRFSowView && root.LRFSowView.open) root.LRFSowView.open('nursery', now);
         } }, 'Open the nursery’s list, in Tasks')),
-      weekStep()),
+      ),
     Bench.room(linkedWeek ? { week: linkedWeek, choose: chooseLinkedWeek } : null)];
   }
   /** Live trays: the season's figures, each demand plan, and under them the same batches week by week. */

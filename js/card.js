@@ -1010,8 +1010,10 @@
   }
 
   // ── drawing the card ──
+  let pinned=false;
   function place() {
     if (!card) return;
+    card.style.left=''; card.style.right=''; delete card.dataset.near;
     const stage = card.parentElement, view = document.getElementById(App.state.view === 'map' ? 'mapView' : 'timelineView');
     const tools = view && view.querySelector(App.state.view === 'map' ? '.map-tools' : '.tl-tools');
     if (!stage || !view) return;
@@ -1024,6 +1026,15 @@
     const foot = NARROW.matches && bedAdd ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
     card.style.top = top + 'px';
     card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
+    if (!pinned && !bedAdd && !NARROW.matches && App.state.view==='map' && card.dataset.kind==='bed') {
+      const el=document.querySelector('#mapBeds [data-bed="'+CSS.escape(App.state.sel?.id || '')+'"]');
+      if (!el) return;
+      const r=el.getBoundingClientRect(),w=card.offsetWidth;
+      const x=r.right+w+26<v.right ? r.right+16 : r.left-w-16;
+      if(x<v.left || x+w>v.right || r.bottom<v.top || r.top>v.bottom)return;
+      card.style.left=(x-s.left)+'px';card.style.right='auto';card.dataset.near='true';
+      card.style.top=Math.max(top,Math.min(r.top-s.top,foot-s.top-card.offsetHeight))+'px';
+    }
   }
   /** What the card is made of for what it holds: null where there is nothing to show (an opening or a waiting planting gone). */
   function partsOf(what) {
@@ -1060,6 +1071,13 @@
     clear(card);
     card.dataset.kind = what.kind;
     add(card, parts);
+    if (what.kind==='bed' && !bedAdd && App.state.view==='map') {
+      const bed=what.bed, date=App.state.date, e=eng(), status=e.bedStatus(bed,date);
+      const next=e.plantingsIn(bed.id).map(p=>({p,r:e.calc(p)})).filter(x=>x.r?.field>date).sort((a,b)=>a.r.field-b.r.field)[0];
+      const pin=h('button.link',{type:'button',onclick:()=>{pinned=!pinned;place();pin.textContent=pinned?'Beside bed':'Pin to edge';if(pinned)revealPicked();}},pinned?'Beside bed':'Pin to edge');
+      card.firstElementChild.after(h('div.bed-now',h('div',h('b',day(date)+' · '+(status.crops.length?'Occupied':status.resting?'Turning over':'Free')),h('small',next?'Next: '+day(next.r.field)+' · '+App.cropLabel(next.p):'No later planting')),NARROW.matches?null:pin));
+    }
+    if (what.kind==='planting') card.firstElementChild.after(h('div.bed-now',h('b','Editing one planting · '+day(what.r.field)),h('small',App.bedLabel(what.r.b))));
     place();
     // over the map, a space just picked, a bench or a tower as much as a bed, is moved clear of the card as the card first comes or
     // turns to it, and as the Map is come back to with the card open (Codex on #85); a bed picked on the map asks the same itself

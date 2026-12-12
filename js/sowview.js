@@ -231,7 +231,8 @@
   /** The line under a task's name: the variety, how much, where; then anything that sets it apart. It wraps, and is never cut. */
   function detail(t) {
     const l = t.line, bits = [];
-    if (t.sow) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', howText(l), howNote(l), whereText(l));
+    if (t.sow && l.kind==='plugs' && l.group && l.groupLines.length>1) bits.push(slotText(l),whereText(l));
+    else if (t.sow) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', howText(l), howNote(l), whereText(l));
     else { const how = jobHow(l); bits.push(l.variety ? l.name : 'no variety chosen', how[0], how[1], jobWhere(l)); }
     bits.push(yearText(t));
     if (l.state === 'part') bits.push(`${num(l.members.length - l.open.length)} of ${num(l.members.length)} recorded`);
@@ -290,7 +291,7 @@
       h('div.tk-main',
         h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!open), 'aria-label': `${t.title}, ${l.name}`, dataset: { act: 'tick', hook: 'tasks-tick' } }, h('i', TICK())),
         Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' }),
-        h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open', hook: 'tasks-open' } }, h('span.tk-title', t.sow && l.kind === 'plugs' && l.group && l.variety ? l.name + ' · ' + t.title : t.title), h('span.tk-sub', detail(t))),
+        h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open', hook: 'tasks-open' } }, h('span.tk-title', t.sow && l.kind === 'plugs' && l.group && l.groupLines.length>1 ? l.name : t.title), h('span.tk-sub', detail(t))),
         right,
         flag ? h('span.tk-flag', WARN(), flag) : null,
         ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),
@@ -322,15 +323,21 @@
   const shares = t => t.sow && isOpen(t) && t.line.group && t.line.groupLines.length > 1 ? t.line.group : null;
   const withShares = (rows, stock, now) => rows.flatMap((t, i) => {
     const g = shares(t), l = t.line, first = g && (!i || shares(rows[i - 1]) !== g);
-    const result = first ? [shareLine(l)] : [];
-    if (g && l.kind === 'plugs' && g.medium !== 'rockwool') {
-      const per = g.tray.rows;
-      for (let at = l.rowsFrom; at < l.rowsTo;) {
-        const tray = Math.floor(at / per), start = tray * per, end = Math.min(start + per, l.rowsTo);
-        const strip = Array.from({length:per}, (_,j) => h('i' + (start+j >= at && start+j < end ? '.fill' : '')));
-        result.push(h('div.packet-rows', h('b', 'Tray ' + (tray+1) + ' of ' + g.trays),
-          h('span', {'aria-hidden':'true'}, strip), h('b', l.name + ' · rows ' + (at-start+1) + '–' + (end-start))));
-        at = end;
+    const plugs=g && l.kind==='plugs' && g.medium!=='rockwool';
+    const result = first && !plugs ? [shareLine(l)] : [];
+    if (plugs) {
+      const per=g.tray.rows;
+      for (let tray=Math.floor(l.rowsFrom/per);tray*per<l.rowsTo;tray++) {
+        if(!first && tray*per<l.rowsFrom)continue;
+        const begin=tray*per,end=begin+per;
+        const jobs=l.groupLines.filter(x=>x.rowsFrom<end && x.rowsTo>begin);
+        const used=jobs.reduce((n,x)=>n+Math.min(x.rowsTo,end)-Math.max(x.rowsFrom,begin),0);
+        const strip=Array.from({length:per},(_,j)=>{
+          const index=jobs.findIndex(x=>x.rowsFrom<=begin+j && x.rowsTo>begin+j);
+          return h('i'+(index<0?'':'.fill'),{title:'Row '+(j+1)+' · '+(jobs[index]?.name || 'Unfilled'),style:{background:index<0?'white':['#205744','#558d79','#b28845','#577893'][index%4]}});
+        });
+        result.push(h('div.packet-rows',h('b',T.short(l.crop.name)+' · Tray '+(tray+1)+' of '+g.trays),
+          h('span',{'aria-hidden':'true'},strip),h('small',used+' / '+per+' rows · '+g.tray.cells+' cells')));
       }
     }
     result.push(rowEl(t,stock,now));
