@@ -867,13 +867,15 @@
   }
   function updateLabels() {
     const z = view.z, tagsOn = $('map').classList.contains('z-tags');
-    const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}`;
+    const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}|${labelMode}`;
     if (labelState !== lastLabelState) {
       lastLabelState = labelState;
       for (const { geo, parts, lensEl, lensText } of beds.values()) {
+        // a row of pots drawn one by one: a name written across the pots cannot be read, so with call-outs chosen it is a call-out
+        const potted = labelMode === 'callouts' && !!geo.cells;
         for (const part of parts) {
           const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z;
-          const show = layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
+          const show = !potted && layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
           if (!show) {
             part._shown = false; part._varShown = false; part._canClip = false; part._fallback = false;
             if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
@@ -1017,12 +1019,20 @@
     }
     updateNotes(kept, tagBoxes, bedLabelBoxes);
   }
-  /** Zoomed in to work: past Fit farm, and the middle soil bed in view at least CALLOUT_PX long on screen. */
+  /**
+   * Zoomed in to work: past Fit farm, and the middle soil bed in view at least CALLOUT_PX long on screen. Where no soil bed is in
+   * view (zoomed in on pots or crates, the places call-outs are most wanted) the containers in view are measured instead.
+   */
   function workingZoom() {
     if (!(view.home > 0) || view.z <= view.home * 1.001) return false;
-    const m = $('map').getBoundingClientRect(), eng = App.state.engine, sides = [];
+    const m = $('map').getBoundingClientRect(), eng = App.state.engine;
+    return workingSides(m, bed => eng.isSoilBed(bed)) ?? workingSides(m, bed => eng.isCt(bed)) ?? false;
+  }
+  /** Whether the middle of the beds in view that pass `kind` is CALLOUT_PX long or more; null when none of them is in view. */
+  function workingSides(m, kind) {
+    const sides = [];
     for (const { bed, geo } of beds.values()) {
-      if (!eng.isSoilBed(bed)) continue;
+      if (!kind(bed)) continue;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const [wx, wy] of corners(geo)) {
         const sx = wx * view.z + view.x, sy = wy * view.z + view.y;
@@ -1031,7 +1041,7 @@
       if (x1 < 0 || x0 > m.width || y1 < 0 || y0 > m.height) continue;
       sides.push(Math.max(geo.W, geo.L) * view.z);
     }
-    if (!sides.length) return false;
+    if (!sides.length) return null;
     sides.sort((a, b) => a - b);
     return sides[Math.floor(sides.length / 2)] >= CALLOUT_PX;
   }

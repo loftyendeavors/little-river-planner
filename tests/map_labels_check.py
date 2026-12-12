@@ -86,6 +86,15 @@ with sync_playwright() as pw:
         settle(page)
         check("back at Fit farm: the call-outs are gone", page.evaluate(CALLOUTS) == 0, page.evaluate(CALLOUTS))
 
+        # zoomed in on a garden of pots or crates alone, with no soil bed in view: the place call-outs are for (#294, the owner's Dec 8)
+        potted = page.evaluate("(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine; const g = P.gardens.find(g => { const bs = P.beds.filter(b => b.gardenId === g.id); return bs.length && bs.every(b => e.isCt(b)) && bs.some(b => LRFMap.cellsOf(b.id)) && P.plantings.some(p => bs.some(b => b.id === p.bedId)); }); return g ? g.id : null; })()")
+        page.evaluate(f"LRFMap.fitGarden({json.dumps(potted)})")
+        settle(page)
+        pots = page.evaluate(CALLOUTS)
+        check("zoomed in on a garden of pots: its crops are named by call-outs", bool(potted) and pots > 0, [potted, pots])
+        page.click("#mapFit")
+        settle(page)
+
         choose(page, "names")
         seen = most_callouts(page)
         check("Names: names show and no call-out at any zoom", seen == 0 and page.evaluate(NAMES) > 0 and page.evaluate(GARDENS), [seen, page.evaluate(NAMES)])
