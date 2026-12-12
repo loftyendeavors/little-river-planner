@@ -199,7 +199,7 @@
   const unsent = new WeakSet();
   /** What can stand over the pick and take the removal keys: a sheet, a card's calendar or question (or a seed card's menu), the
    *  share question on the map. */
-  const OVER = ['dialog:modal', '.card-cal', '.card-menu', '#shareAsk'].join(', ');
+  const OVER = ['dialog:modal', '.card-cal', '.card-menu', '#shareAsk', '.menu-pop:not([hidden])', '.loose', '.hint', '.year', '.hand-list'].join(', ');
   document.addEventListener('input', e => { if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '')) unsent.add(e.target); }, true);
   for (const kind of ['change', 'focusout']) document.addEventListener(kind, e => { if (e.target) unsent.delete(e.target); }, true);
   document.addEventListener('keydown', e => {
@@ -209,6 +209,7 @@
     // never the plan's last change. Once the typing is taken (or with a list box or a tick in focus, which hold none) the keys
     // are the planner's, as they are anywhere outside a box: a figure just typed and taken is still undone from its own box.
     const writing = typing && unsent.has(e.target);
+    if (mod && !writing && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y') && document.querySelector('dialog[open]')) return;
     if (mod && !writing && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? App.redo() : App.undo(); return; }
     if (mod && !writing && e.key.toLowerCase() === 'y') { e.preventDefault(); App.redo(); return; }
     // Escape with a sheet or dialog open closes that, and nothing behind it
@@ -226,7 +227,7 @@
     // a bed's season with a planting's row open: Delete is that row's Remove (one with recorded work asks first)
     if (removing && App.state.sel && App.state.sel.type === 'bed' && root.LRFCard && root.LRFCard.removeOpenRow()) { e.preventDefault(); return; }
     if (removing && App.state.sel && App.state.sel.type === 'waiting') { e.preventDefault(); App.removeWaiting([App.state.sel.id]); return; }
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (App.state.view === 'map' || App.state.view === 'timeline')) { e.preventDefault(); App.setDate(E.addDays(App.state.date, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1))); }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (App.state.view === 'map' || App.state.view === 'timeline') && !document.querySelector(OVER) && menu.hidden) { e.preventDefault(); App.setDate(E.addDays(App.state.date, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1))); }
   });
 
   // One rule for every number box on the page, the ones drawn later too: a figure changes only by being typed.
