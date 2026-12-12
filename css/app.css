@@ -98,6 +98,10 @@ ul, ol { list-style: none; }
 .save-said-line[data-state="error"], .save-said-line[data-state="unsaved"] { color: var(--bad); }
 .save-said-line[data-state="error"]::before, .save-said-line[data-state="unsaved"]::before { background: var(--bad); }
 .menu { position: relative; }
+#dataMenu {
+  max-width: calc(100vw - var(--space-16)); max-height: calc(100dvh - var(--menu-from, 80px) - var(--space-12));
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-wrap: anywhere;
+}
 .menu-pop { position: absolute; right: 0; top: calc(100% + 6px); width: 290px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-12); box-shadow: var(--shadow); padding: var(--space-4); z-index: 40; display: grid; gap: 2px; }
 .menu-pop button { text-align: left; border: 0; background: none; padding: var(--space-8) var(--space-8); border-radius: var(--corner-8); display: grid; gap: 1px; }
 .menu-pop button:hover { background: var(--paper); }

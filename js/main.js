@@ -114,7 +114,8 @@
     if ($('saveState').dataset.ask === 'cloud') { root.LRFBackupUI.openSync(); return; }
     if (failed) { App.retrySave(); return; }
     if (f.connected && !f.conflict) { App.saveNow(); return; }
-    e.stopPropagation(); $('dataMenu').hidden = false; $('dataBtn').setAttribute('aria-expanded', 'true');   // it opens the menu, as on main; ▾ is the toggle
+    e.stopPropagation();
+    openMenu();
   });
   // the same act from inside the menu, for a keyboard that came in by ▾
   $('saveSaid').addEventListener('click', e => { if (!e.target.closest('[data-save-act]')) return; $('dataMenu').hidden = true; $('dataBtn').setAttribute('aria-expanded', 'false'); if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync(); else App.retrySave(); });
@@ -156,7 +157,25 @@
   // Backup menu
   const menu = $('dataMenu'), menuButton = $('dataBtn');
   const closeMenu = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
-  menuButton.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; menuButton.setAttribute('aria-expanded', String(!menu.hidden)); });
+  function fitSaveMenu() {
+    if (menu.hidden) return;
+    const anchor = menu.parentElement.getBoundingClientRect();
+    menu.style.setProperty('--menu-from', Math.ceil(anchor.bottom + 6) + 'px');
+    menu.style.right = Math.min(0, Math.floor(anchor.right - menu.offsetWidth - 8)) + 'px';
+  }
+  function openMenu() {
+    menu.hidden = false;
+    menuButton.setAttribute('aria-expanded', 'true');
+    menu.scrollTop = 0;
+    fitSaveMenu();
+  }
+  menuButton.addEventListener('click', e => {
+    e.stopPropagation();
+    if (menu.hidden) openMenu();
+    else closeMenu();
+  });
+  root.addEventListener('resize', fitSaveMenu);
+  if (root.ResizeObserver) new ResizeObserver(fitSaveMenu).observe(document.querySelector('header.top'));
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
   $('exportBtn').addEventListener('click', () => { closeMenu(); App.exportBackup(); });
   $('saveNowBtn').addEventListener('click', () => { closeMenu(); App.saveNow(); });
@@ -168,7 +187,11 @@
     const item = (title, small, run, id) => h('button', { type: 'button', id, onclick: () => { closeMenu(); run(); } }, h('b', title), small ? h('small', small) : null);
     host.replaceChildren();
     const cloud = App.syncInfo().configured;
-    $('saveNowNote').textContent = f.connected && !f.conflict ? `Writes the plan file in “${f.name}”${cloud ? ' and sends it to the cloud' : ''} (Ctrl+S)` : cloud ? 'Sends the plan to the cloud now (Ctrl+S)' : 'Downloads a backup file (Ctrl+S)';
+    const destination = $('saveNowNote');
+    if (f.needsPermission) destination.textContent = 'Asks to reconnect the folder (Ctrl+S)';
+    else if (f.conflict) destination.textContent = 'Choose which plan to keep before saving';
+    else if (f.connected) destination.textContent = `Writes the plan file in “${f.name}”${cloud ? ' and sends it to the cloud' : ''} (Ctrl+S)`;
+    else destination.textContent = cloud ? 'Sends the plan to the cloud now (Ctrl+S)' : 'Downloads a backup file (Ctrl+S)';
     if (!f.supported) { host.append(h('p.menu-note', App.storage() === 'cloud' ? 'On this page the plan is saved to the page’s own database as you work. Saving to a file by itself needs the site opened in Chrome or Edge on a computer.' : 'This browser cannot write to a folder by itself; Chrome and Edge on a computer can. The plan is kept in this browser: download a backup now and then.')); return; }
     if (f.needsPermission) host.append(item(`Reconnect the folder “${f.name}”`, 'The browser asks before it lets the planner write there again', App.reconnectFolder, 'folderReconnect'));
     else if (f.conflict) host.append(
