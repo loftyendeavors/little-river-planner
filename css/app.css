@@ -4408,7 +4408,7 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
 /* the three kinds of page. The farm: plates over the map. The desk: cards on the ground (Tasks, Water). The sheet: one
    white page on the ground, for what is read (Forecast, Nursery, Seeds, Successions, Assumptions) */
 .view-sow, .view-water { background: transparent; }
-.view-assume, .view-seeds, .view-trays, .view-harvest, .view-succession { background: var(--raised); margin: var(--gap-plate) var(--gap-plate) 0; border-radius: var(--corner-20) var(--corner-20) 0 0; box-shadow: var(--shadow-card); }
+.view-assume, .view-seeds, .view-trays, .view-harvest, .view-succession { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 .view-timeline { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-plate); overflow: hidden; }
 .tl-head, .tl-corner { background: var(--raised); }
 .tl-tools { padding: 10px 12px; border-bottom-color: var(--line-soft); }
@@ -4478,7 +4478,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 }
 .view-harvest, .view-seeds { width: min(100% - 2 * var(--gap-plate), var(--frame-wide) + 2 * var(--page-pad)); }
 .view-sow, .view-water { container: page / inline-size; }
-.view > .as-wrap { max-width: none !important; margin: 0; padding: var(--page-top) var(--page-pad) 80px; }
+.view > .as-wrap { max-width: none !important; margin: 0; padding: var(--page-top) var(--page-pad); }
 .view-sow > .as-wrap, .view-water > .as-wrap { max-width: calc(var(--frame) + 2 * var(--page-pad)) !important; margin-inline: auto; }
 .hv-wrap .as-head, .hv-wrap .tr-stats, .hv-wrap .fc-figs, .hv-bar, .hv-wrap > .hv-note,
 .hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: none; margin-inline: 0; }
