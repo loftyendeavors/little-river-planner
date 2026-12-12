@@ -327,7 +327,7 @@
     const eng = App.state.engine, counts = new Map(), sel = App.state.sel, selPlanting = sel && sel.type === 'planting' ? sel.id : null;
     for (const item of beds.values()) {
       const { bed, geo, g, fills } = item, runs = seasonOf(eng, bed);
-      clear(fills); item.parts = []; item.status = eng.bedStatus(bed, App.state.date); item.season = runs;
+      clear(fills); item.parts = []; item.key = null; item.status = eng.bedStatus(bed, App.state.date); item.season = runs;
       const holdsSel = !!selPlanting && runs.some(x => x.list.some(p => p.id === selPlanting));
       // where the bed's own starting end points on the page: down or right means the bands run from the other end
       const turn = (geo.rot || 0) * Math.PI / 180, flip = -Math.sin(turn) + Math.cos(turn) > 0;
@@ -402,9 +402,16 @@
     const Runs = root.LRFSuccessions, ghosts = Runs ? Runs.ghosts() : null, willPlant = new Set(((ghosts && ghosts.placed) || []).map(x => x.bed.id)), named = new Set((ghosts && ghosts.named) || []);
     for (const item of beds.values()) {
       const { bed, geo, g, fills } = item, status = eng.bedStatus(bed, date), cap = status.cap || 1;
-      clear(fills); item.parts = []; item.status = status;
+      item.status = status;
       const here = [...status.crops].sort((a, b) => a.field - b.field || String(a.planting.id).localeCompare(String(b.planting.id)));
       let used = 0, picking = false, holdsSel = false;
+      // a bed whose crops, picking and footprints are what they were last time is left as drawn: playing the season repaints only what changed
+      const key = selPlanting + '|' + cap + '|' + here.map(r => [r.planting.id, r.c.id, eng.cropColor(r.c), eng.pickingOn(r.planting, r, date) ? 1 : 0, r.len, r.rows, r.tw ? 1 : 0, JSON.stringify(eng.footprint(r.planting, r) || null)].join(',')).join(';');
+      if (key === item.key && item.parts) {
+        for (const r of here) { tally(counts, r.c.id, bed.id); picking = picking || eng.pickingOn(r.planting, r, date); holdsSel = holdsSel || r.planting.id === selPlanting; if (r.tw) break; }
+      } else {
+      item.key = key;
+      clear(fills); item.parts = [];
       for (const r of here) {
         // picking on the days what it is grown for is picked: something else it sells may be picked on days of its own (E2c part 2)
         const color = eng.cropColor(r.c), ripe = eng.pickingOn(r.planting, r, date), id = r.planting.id;
@@ -463,6 +470,7 @@
         const base = geo.shape === 'circle' ? -geo.rot : upright(geo.rot, part.along ? -90 : 0);
         part.el = s('text.bed-label' + (part.dark ? '.light' : ''), { transform: `translate(${part.cx} ${part.cy}) rotate(${base})`, 'text-anchor': 'middle', 'dominant-baseline': 'central', dataset: { hook: 'bed-label' } });
         fills.append(part.el);
+      }
       }
       const planted = here.length > 0;
       item.planted = planted;

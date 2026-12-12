@@ -80,21 +80,42 @@
     $('dateBig').textContent = UI.day(d);
     $('dateSub').textContent = `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()]} · week ${UI.isoWeek(d)} · ${d.getFullYear()}`;
     const range = $('dateRange');
-    range.max = yearDays() - 1; range.value = E.dayDiff(d, yearStart());
+    range.max = yearDays() - 1;
     range.setAttribute('aria-valuetext', UI.dayLong(d));
+    if (playing) return;   // while playing the run moves the slider and cursor itself, between days too
+    range.value = E.dayDiff(d, yearStart());
     $('seasonCursor').style.left = pct(d) + '%';
   }
 
-  function stop() { clearInterval(playing); playing = null; $('datePlay').setAttribute('aria-pressed', 'false'); $('datePlay').textContent = 'Play season'; }
+  // Playing glides: the cursor and slider move every frame, and the day changes the moment its day is reached, at most once a
+  // frame, so a slow repaint slows the run a little rather than making it stutter.
+  const PACE = 16;   // days a second: March to December in about twenty seconds
+  function stop() {
+    if (playing) cancelAnimationFrame(playing.raf);
+    playing = null;
+    $('datePlay').setAttribute('aria-pressed', 'false'); $('datePlay').textContent = 'Play season';
+    drawDate();
+  }
   function play() {
     if (playing) { stop(); return; }
     if (E.dayDiff(new Date(App.planYear(), 11, 31), App.state.date) < 7) App.setDate(new Date(App.planYear(), 2, 1));
     $('datePlay').setAttribute('aria-pressed', 'true'); $('datePlay').textContent = 'Pause';
-    playing = setInterval(() => {
-      const next = E.addDays(App.state.date, 7);
-      if (next.getFullYear() !== App.planYear()) { stop(); return; }
-      App.setDate(next);
-    }, 380);
+    const run = { raf: 0, at: E.dayDiff(App.state.date, yearStart()), last: 0 };
+    const last = yearDays() - 1, range = $('dateRange'), cursor = $('seasonCursor');
+    const step = now => {
+      if (playing !== run) return;
+      const dt = run.last ? Math.min(now - run.last, 100) : 0;
+      run.last = now;
+      run.at = Math.min(last, run.at + dt / 1000 * PACE);
+      cursor.style.left = ((run.at + 0.5) / yearDays() * 100) + '%';
+      range.value = Math.round(run.at);
+      const day = Math.floor(run.at);
+      if (day !== E.dayDiff(App.state.date, yearStart())) App.setDate(E.addDays(yearStart(), day));
+      if (run.at >= last) { stop(); return; }
+      run.raf = requestAnimationFrame(step);
+    };
+    playing = run;
+    run.raf = requestAnimationFrame(step);
   }
 
   // ── "Season…": the farm's dates, changed with what the change does shown first (js/farmdates.js) ──
