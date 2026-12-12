@@ -4359,6 +4359,8 @@ body[data-view="map"], body[data-view="timeline"] { background: var(--look-groun
 .lib-row.armed { background: var(--ink); }
 .lib-row .thumb, .lib-row img, .lib-row .ph { border-radius: var(--corner-8); }
 .lib-name { font-size: var(--type-13); font-weight: 600; letter-spacing: -0.005em; }
+.lib-carry { text-align: left; border: 0; padding: 0; background: none; color: inherit; height: 100%; cursor: inherit; }
+.lib-carry:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: var(--corner-4); }
 .lib-count { font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; }
 .lib-var { height: 30px; }
 .lib-vars { border-left: 0; margin-left: 12px; }
