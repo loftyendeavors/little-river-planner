@@ -79,7 +79,7 @@ with sync_playwright() as pw:
 
         # ── a run's two dates, on Successions: the page is drawn again when a date is taken ──
         page.evaluate("LRFApp.setView('succession')"); page.wait_for_timeout(500)
-        if not page.evaluate("!!document.querySelector('[data-hook=\"succ-from\"]')"):
+        if not page.locator('[data-hook="succ-from"], [data-hook="succ-ask"]').count():
             page.click('[data-hook="succ-new"]'); page.wait_for_timeout(400)
         if page.evaluate("!!document.querySelector('[data-hook=\"succ-ask\"]')"):   # a new run asks for its crop first (0.99)
             page.locator('[data-hook="succ-crop"]').select_option(index=1); page.wait_for_timeout(500)

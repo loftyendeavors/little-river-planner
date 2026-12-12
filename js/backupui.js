@@ -119,14 +119,21 @@
   function windowStrip() {
     const host = $('windowStrip'), why = App.windowState(), show = App.state.ready && !!why;
     if (!host) return;
+    host.classList.toggle('view-only', show && why === 'window');
     host.hidden = !show;
     if (!show) { host.replaceChildren(); return; }
     const reload = () => root.location.reload(), btn = (id, label, run, title) => h('button.btn.primary', { type: 'button', id, title, disabled: taking, onclick: run }, label);
     if (why === 'window') {
       host.setAttribute('aria-label', 'The planner is open in another window');
       host.replaceChildren(
-        h('p', { id: 'windowStripText' }, h('b', 'The planner is open in another window of this browser.'), ' Changes are made there.'),
-        h('div.first-run-actions', btn('windowUse', taking ? 'Asking the other window…' : 'Use this window instead', async () => { taking = true; windowStrip(); await App.useThisWindow(); }, 'The other window saves what it has and stops taking changes. This one opens the plan again and carries on.')));
+        h('p', { id: 'windowStripText' }, h('b', 'View only. '), 'The editable plan is open in another window of this browser.'),
+        h('details.window-options', { open: taking || !!host.querySelector('details[open]') },
+          h('summary', 'Window options'),
+          btn('windowUse', taking ? 'Asking the other window…' : 'Use this window instead', async () => {
+            taking = true;
+            windowStrip();
+            await App.useThisWindow();
+          }, 'The other window saves what it has and stops taking changes. This one opens the plan again and carries on.')));
     } else {
       host.setAttribute('aria-label', why === 'moved' ? 'The plan is being worked on in another window' : 'The plan was changed in another window');
       host.replaceChildren(

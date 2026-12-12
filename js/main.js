@@ -9,6 +9,28 @@
   root.LRFMap.init();
   root.LRFSeason.init();
   root.LRFTimeline.init();
+  // Repeat the focused bar outside the lanes. This is a readout, never a new selection.
+  const laneInfo = root.LRFUI.h('div.lane-readout', { hidden: true });
+  $('timelineView').append(laneInfo);
+  function hideLaneInfo() {
+    laneInfo.hidden = true;
+    laneInfo.replaceChildren();
+  }
+  $('tlScroll').addEventListener('focusin', event => {
+    const bar = event.target.closest('.tl-bar[role="button"]');
+    if (!bar || App.state.armed || !bar.title) return;
+    const space = bar.closest('.tl-row')?.dataset.bed;
+    const bed = space && App.state.engine.bedOf(space);
+    const where = bed ? App.bedLabel(bed) : '';
+    laneInfo.replaceChildren(root.LRFUI.h('b', where), root.LRFUI.h('span', bar.title));
+    laneInfo.hidden = false;
+  });
+  $('tlScroll').addEventListener('focusout', event => {
+    if (!event.relatedTarget?.closest?.('.tl-bar')) hideLaneInfo();
+  });
+  App.on('view', hideLaneInfo);
+  App.on('plan', hideLaneInfo);
+  new MutationObserver(hideLaneInfo).observe($('tlBody'), { childList: true });
   root.LRFPanels.init();
   root.LRFAssume.init();
   root.LRFSeeds.init();
@@ -18,11 +40,41 @@
   root.LRFAhead.init();
   root.LRFSeries.init();
   root.LRFSuccessions.init();
+  // The picker retains the original crop IDs and change handler. Search never starts a draft.
+  function cropSearch() {
+    const picker = $('suWrap').querySelector('.su-ask #suCrop');
+    if (!picker || $('suSearch')) return;
+    const search = root.LRFUI.h('input', { id: 'suSearch', type: 'search', placeholder: 'Search crops', 'aria-label': 'Search crops' });
+    const message = root.LRFUI.h('p.su-note', { role: 'status' });
+    const crops = Array.from(picker.options).filter(option => option.value);
+    search.addEventListener('input', () => {
+      const query = search.value.trim().toLowerCase();
+      let visible = 0;
+      for (const crop of crops) {
+        crop.hidden = !crop.text.toLowerCase().includes(query);
+        if (!crop.hidden) visible++;
+      }
+      message.textContent = !query ? '' : visible ? visible + (visible === 1 ? ' crop' : ' crops') : 'No matches. Clear the search to see all crops.';
+    });
+    picker.closest('.su-ask').prepend(search, message);
+  }
+  new MutationObserver(cropSearch).observe($('suWrap'), { childList: true, subtree: true });
   root.LRFBackupUI.init();
   root.LRFFeaturesView.init();
   root.LRFFind.init();
   root.LRFCrewSheet.init();
   root.LRFInvite.init();
+  const findKey = /Mac|iPad|iPhone/.test(root.navigator.platform) ? '⌘ K' : 'Ctrl K';
+  $('findBtn').append(root.LRFUI.h('span.find-key', { 'aria-hidden': 'true' }, 'Find ', root.LRFUI.h('kbd', findKey)));
+  // Keep the keyboard order the same as the visible order of the map tools.
+  const editLayout = $('mapEditToggle');
+  if (editLayout) {
+    editLayout.parentElement.append(editLayout);
+    const showLayout = () => {
+      editLayout.textContent = editLayout.getAttribute('aria-pressed') === 'true' ? 'Editing layout' : 'Edit layout';
+    };
+    new MutationObserver(showLayout).observe(editLayout, { attributes: true, attributeFilter: ['aria-pressed'] });
+  }
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
   // tests/env.sh). The header's chip says it from the first moment; the line at the foot of the Backup menu says it with the
   // plan's own facts.

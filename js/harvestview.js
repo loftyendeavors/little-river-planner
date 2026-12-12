@@ -504,7 +504,7 @@
   }
   // One tab stop, with the same detail sheet as a pointer click. Skip empty periods.
   function periodKeys(box) {
-    const selector = '[data-hook="fc-period"]:not(.zero)';
+    const selector = 'td.hv-c[aria-haspopup="dialog"]:not(.zero)';
     let current = box.querySelector(selector + '.now') || box.querySelector(selector);
     if (!current) return;
     current.tabIndex = 0;

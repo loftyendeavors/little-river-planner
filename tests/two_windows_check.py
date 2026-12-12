@@ -129,6 +129,7 @@ with sync_playwright() as pw:
     last = A.evaluate(CHANGE, [5, 'word-just-before-handing-over'])
     moved = {'asked': False}
     if B.query_selector('#windowUse'):
+        B.locator('#windowStrip details:not([open]) summary').click()
         with B.expect_navigation(timeout=30000):
             B.click('#windowUse')
         B.wait_for_function(READY, timeout=40000); B.wait_for_timeout(600)
