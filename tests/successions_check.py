@@ -75,12 +75,11 @@ with sync_playwright() as pw:
     check("a Successions tab stands between the Timeline and the Forecast", "succession" in tabs and tabs.index("succession") == tabs.index("timeline") + 1 and tabs.index("harvest") == tabs.index("succession") + 1, tabs)
     page.click('[data-view-btn="succession"]'); wait(1800)
     # from its tab the page asks for the crop first (0.99); with one chosen, the three numbered cards
-    asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length };") or {}
-    check("opened from its tab, the page asks for the crop and drafts nothing", asked.get("ask") and asked.get("cards") == 0, asked)
+    asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length, head: txt('succ-title'), inside: !!document.querySelector('[data-hook=\"succ-ask\"] [data-hook=\"succ-title\"]') };") or {}
+    check("opened from its tab, the page asks for the crop in one card headed “New succession” and drafts nothing", asked.get("ask") and asked.get("cards") == 0 and asked.get("inside") and asked.get("head") == "New succession", asked)
     page.locator('[data-hook="succ-crop"]').select_option(index=1); wait(1200)
-    frame = js("return { view: St.view, title: txt('succ-page-title'), help: !!q('succ-help'), figs: txt('succ-figs'), runs: !!q('succ-runs'), nothing: txt('succ-nothing-yet'), cards: qa('succ-card').map(c => c.getAttribute('aria-label')) };") or {}
+    frame = js("return { view: St.view, title: txt('succ-page-title'), help: !!q('succ-help'), figs: txt('succ-figs'), runs: !!q('succ-runs'), cards: qa('succ-card').map(c => c.getAttribute('aria-label')) };") or {}
     check("the page stands in the frame: its title, “?”, one line of figures, the successions at the left and the three numbered cards", frame.get("view") == "succession" and frame.get("title") == "Successions" and frame.get("help") and "successions in the plan" in frame.get("figs", "") and frame.get("runs") and frame.get("cards") == ["What and how much", "When", "Where"], frame)
-    check("it says that nothing is added until Add is pressed", frame.get("nothing") == "Nothing is added to the plan until you press Add.", frame.get("nothing"))
 
     # ── the subject: a crop the plan grows, counted, with a checked yield, and a field garden where a run to an amount a week places at least four whole beds ──
     sub = js("""const A2 = S.candidates(eng, true).filter(c => SU.plans(eng, c) && !(eng.harvestFor(c.id).open || {}).yield && ['head', 'each', 'bunch'].includes(eng.unitOf(c)));

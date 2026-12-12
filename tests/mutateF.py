@@ -76,7 +76,7 @@ PAGE = [
  ("a planting of a run sent to To place loses its mark, and is placed again outside the run", AP, "const w = { ...p }, asked =", "const w = (({ run, ...q }) => q)(p), asked ="),
  ("another variety put beside a planting of a run is in the run", AP, "'startFt', 'bedLayout', 'run', 'tapeLines',", "'startFt', 'bedLayout', 'tapeLines',"),
  ("a copy of a planting of a run, dropped on the page, is in the run", "js/rails.js", "delete next.run; delete next.startedFrom;", "delete next.startedFrom;"),
- ("the page says “series”", SS, "title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add.')", "title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add. A series.')"),   # the run's own title: the crop's question (0.100) says the same words
+ ("the page says “series”", SS, "h3', { id: 'suTitle', dataset: { hook: 'succ-title' } }, 'New succession')", "h3', { id: 'suTitle', dataset: { hook: 'succ-title' } }, 'New series')"),   # the crop's question (0.100): the page says succession, never series
  # ── Back to back (#148) ──
  ("Back to back is not offered", SS, "...(D.kind === 'bed' ? [['refill', 'Back to back', 'A set of beds, each planted again the day it clears']] : [])", "...[]"),
  ("Back to back's beds do not start from those free on the first date", SS, "D.beds = String(Math.max(1, S.freeOn(", "D.beds = String(Math.max(1, 1 + S.freeOn("),

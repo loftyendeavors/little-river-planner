@@ -2907,15 +2907,15 @@ body[data-view="succession"] .work { grid-template-columns: minmax(0, 1fr); }
 body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .view-succession { background: var(--surface); overflow: auto; }
 .su-wrap { max-width: 1480px; padding-inline: var(--space-24); display: grid; gap: var(--space-16); align-content: start; }
-.su-head { display: grid; gap: var(--space-8); }
-.su-head-text { display: flex; align-items: center; gap: var(--space-8); }
+.su-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
+.su-head .frame-figs { margin-left: var(--space-16); }
 .su-head h2 { margin: 0; font: 800 var(--type-24)/1.1 var(--display); font-stretch: 78%; }
 .su-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-16); align-items: start; }
 .su-main { display: grid; gap: var(--space-16); min-width: 0; }
 .su-runs { display: grid; gap: var(--space-4); padding: var(--space-12); }
 .su-runs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: 0 var(--space-4) var(--space-4); }
 .su-runs-head h3, .su-runs-head .btn { white-space: nowrap; }
-.su-runs-head h3, .su-card h3, .su-out h3 { margin: 0; font-size: var(--type-18); font-weight: 600; }
+.su-runs-head h3, .su-card h3, .su-out h3, .su-setup h3 { margin: 0; font-size: var(--type-18); font-weight: 600; }
 .su-run { width: 100%; border: 1px solid transparent; border-radius: var(--corner-12); background: none; text-align: left; font: inherit; color: var(--ink); padding: var(--space-8); }
 .su-run:hover { border-color: var(--line); }
 .su-run.on { border-color: var(--ink); }
@@ -2925,11 +2925,12 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-run .row-word { display: block; margin-top: 2px; font: 500 var(--type-11) var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .su-run.on .row-word { color: var(--flag-deep); }
 .su-bars.no-line::before { display: none; }
-.su-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
-.su-title h2 { margin: 0; font-size: var(--type-18); font-weight: 600; }
-.su-nothing, .su-note, .su-foot-note, .su-line { font-size: var(--type-13); color: var(--muted); margin: 0; }
-.su-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-16); }
-.su-card { display: grid; gap: var(--space-12); align-content: start; padding: var(--space-16); }
+.su-note, .su-foot-note, .su-line { font-size: var(--type-13); color: var(--muted); margin: 0; }
+.su-ask .fld { max-width: 360px; }
+.su-setup { display: grid; gap: var(--space-16); padding: var(--space-16); }
+.su-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-32); }
+.su-card { position: relative; display: grid; gap: var(--space-12); align-content: start; min-width: 0; }
+.su-card + .su-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--space-32) / -2); border-left: 1px solid var(--line); }
 .su-card-head { display: flex; align-items: center; gap: var(--space-8); }
 .su-num { font: 500 var(--type-11) var(--mono); background: var(--ink); color: var(--surface); border-radius: var(--corner-4); padding: 0 var(--space-4); }
 .su-card .fld > span { display: flex; align-items: center; gap: var(--space-4); }
@@ -3035,9 +3036,9 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-key i.su-k-new { outline: 1.5px dashed var(--flag); outline-offset: -1.5px; }
 .su-key i.su-k-other { background: color-mix(in srgb, var(--ink) 18%, var(--raised)); }
 .su-pair.su-what { grid-template-columns: minmax(0, 1fr); }   /* the crop and the variety each take a line, so the crop's whole name and the variety's "No variety chosen" both show at any width (#210) */
-@media (max-width: 1360px) { .su-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .su-body { grid-template-columns: 272px minmax(0, 1fr); } }
+@media (max-width: 1360px) { .su-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .su-card:nth-child(3)::before { top: calc(var(--space-32) / -2); bottom: auto; left: 0; right: calc(-100% - var(--space-32)); border-left: 0; border-top: 1px solid var(--line); } .su-body { grid-template-columns: 272px minmax(0, 1fr); } }
 /* a phone's width, in the full planner: the cards, the rail and the work one above the other, so that no control of a card is covered */
-@media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-pair, .su-pair.su-what { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-card + .su-card::before { top: calc(var(--space-32) / -2); bottom: auto; left: 0; right: 0; border-left: 0; border-top: 1px solid var(--line); } .su-pair, .su-pair.su-what { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Assumptions › Starting and nursery (N1): the list and the card of js/startcard.js, on the yield card's parts ── */
 .view-assume .as-mode { width: 480px; }
@@ -4495,7 +4496,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .help-btn:hover { background: var(--tint); }
 
 /* ── 11.3 one card: on the sheet a hairline and a soft corner; on the ground a white plate with a fall ── */
-.bn-edit, .tr-plan, .as-places, .bn-pools li, .su-card, .tr-callout, .sd-quick-form {
+.bn-edit, .tr-plan, .as-places, .bn-pools li, .tr-callout, .sd-quick-form {
   border: 0; border-radius: var(--corner-12); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line);
 }
 .bn-edit, .tr-plan { padding: 16px 18px 18px; }
