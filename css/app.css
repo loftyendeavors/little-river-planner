@@ -2503,6 +2503,10 @@ body.phone .tr-stepper { flex: 1 0 100%; }
 .tr-demand .tr-n { width: 56px; }
 .tr-demand .tr-sown .tr-n { width: 60px; padding: 0 var(--space-4); appearance: textfield; -moz-appearance: textfield; }
 .tr-demand .tr-sown .tr-n::-webkit-inner-spin-button, .tr-demand .tr-sown .tr-n::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* a typed figure stands on the right edge of its heading and of the total under it: no arrows inside the box, and the heading and the total set in by the box's own edge */
+.tr-demand .tr-n { appearance: textfield; -moz-appearance: textfield; }
+.tr-demand .tr-n::-webkit-inner-spin-button, .tr-demand .tr-n::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.tr-demand th:nth-child(n+2):nth-child(-n+6), .tr-demand tfoot td:nth-child(n+2):nth-child(-n+6) { padding-right: var(--space-12); }
 .sd-foot-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-12); margin-bottom: 8px; max-width: 96ch; }
 .sd-foot-list li { display: contents; }
 .sd-foot-list b { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 2px; white-space: nowrap; }
