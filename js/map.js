@@ -867,13 +867,17 @@
   }
   function updateLabels() {
     const z = view.z, tagsOn = $('map').classList.contains('z-tags');
-    const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}`;
+    // pots give their names to call-outs only while call-outs can stand; otherwise they keep them, as with Names
+    const potting = notesCanShow();
+    const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}|${potting ? 1 : 0}`;
     if (labelState !== lastLabelState) {
       lastLabelState = labelState;
       for (const { geo, parts, lensEl, lensText } of beds.values()) {
+        // a row of pots drawn one by one: a name written across the pots cannot be read, so with call-outs chosen it is a call-out
+        const potted = potting && !!geo.cells;
         for (const part of parts) {
           const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z;
-          const show = layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
+          const show = !potted && layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
           if (!show) {
             part._shown = false; part._varShown = false; part._canClip = false; part._fallback = false;
             if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
@@ -1017,12 +1021,20 @@
     }
     updateNotes(kept, tagBoxes, bedLabelBoxes);
   }
-  /** Zoomed in to work: past Fit farm, and the middle soil bed in view at least CALLOUT_PX long on screen. */
+  /**
+   * Zoomed in to work: past Fit farm, and the middle soil bed in view at least CALLOUT_PX long on screen. Where no soil bed is in
+   * view (zoomed in on pots or crates, the places call-outs are most wanted) the containers in view are measured instead.
+   */
   function workingZoom() {
     if (!(view.home > 0) || view.z <= view.home * 1.001) return false;
-    const m = $('map').getBoundingClientRect(), eng = App.state.engine, sides = [];
+    const m = $('map').getBoundingClientRect(), eng = App.state.engine;
+    return workingSides(m, bed => eng.isSoilBed(bed)) ?? workingSides(m, bed => eng.isCt(bed)) ?? false;
+  }
+  /** Whether the middle of the beds in view that pass `kind` is CALLOUT_PX long or more; null when none of them is in view. */
+  function workingSides(m, kind) {
+    const sides = [];
     for (const { bed, geo } of beds.values()) {
-      if (!eng.isSoilBed(bed)) continue;
+      if (!kind(bed)) continue;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const [wx, wy] of corners(geo)) {
         const sx = wx * view.z + view.x, sy = wy * view.z + view.y;
@@ -1031,7 +1043,7 @@
       if (x1 < 0 || x0 > m.width || y1 < 0 || y0 > m.height) continue;
       sides.push(Math.max(geo.W, geo.L) * view.z);
     }
-    if (!sides.length) return false;
+    if (!sides.length) return null;
     sides.sort((a, b) => a - b);
     return sides[Math.floor(sides.length / 2)] >= CALLOUT_PX;
   }
@@ -1195,6 +1207,13 @@
    * could not fit natively—strictly avoiding every bed. Only with "Names and call-outs" chosen under Labels, and only zoomed in to
    * work (workingZoom): never at Fit farm or wider, and gone again on zooming back out.
    */
+  /** Whether call-outs may stand on the map now: chosen, names on, nothing over the map, the crop colours, zoomed in to work, room. */
+  function notesCanShow() {
+    const lensActive = root.LRFMapLens && root.LRFMapLens.lens() !== 'crop';
+    if (labelMode !== 'callouts' || !layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive) return false;
+    const m = $('map').getBoundingClientRect();
+    return m.width >= 520 && m.height >= 260 && workingZoom();
+  }
   function updateNotes(gardenPills = [], tagBoxes = [], bedLabelBoxes = []) {
     const host = ensureNotes();
     if (!host) return;
@@ -1202,13 +1221,10 @@
       if (clearFallback) syncClipFallback(null, new Set());
       host.hidden = true; lastNoteKey = '';
     };
-    const lensActive = root.LRFMapLens && root.LRFMapLens.lens() !== 'crop';
-    if (labelMode !== 'callouts' || !layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive) { hide(); return; }
-    if (!workingZoom()) { hide(); return; }
+    if (!notesCanShow()) { hide(); return; }
     // zoomed out, only the crowded places and beds short in fact (not merely small at this zoom) get call-outs (owner's word, Dec 8)
     const far = view.z < (view.home || 0) * 1.25 || (view.z / feetPerPx) < 2.6;
     const { m, top, foot } = overlays();
-    if (m.width < 520 || m.height < 260) { hide(); return; }
     const area = clearArea();
     const L = 12, R = m.width - 12, T = Math.max(area.t + 2, 12), B = Math.min(area.b - 2, m.height - 12);
     const eng = App.state.engine, z = view.z;
@@ -1252,7 +1268,7 @@
       const shortBed = Math.max(geo.W, geo.L) * z < 72;
       let target = null, priority = 1, crops = [], vars = [], full = '', named = false;
       if (hiddenNovel.length) {
-        unlabeledCount++;
+        if (!geo.cells) unlabeledCount++;   // a row of pots hands its names over on purpose: it does not make a block crowded
         target = hiddenNovel; priority = 0;
         const uniqCrops = [], uniqFull = [];
         for (const p of hiddenNovel) {
