@@ -52,7 +52,7 @@ DRAWN = """(() => { const host = document.querySelector('[data-hook="tray-map"]'
     ready: host.querySelector('[data-hook="tray-map-ready"]').textContent, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth }; })()"""
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])
+    browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or "/usr/bin/google-chrome", args=["--no-sandbox"])
     errors = []
 
     def new_page(clock=None):
