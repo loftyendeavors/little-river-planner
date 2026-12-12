@@ -764,17 +764,41 @@
     ui.pop = { mode, key: t ? t.key : null, keys: keys || null, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
-    const go = $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
+    const go = $('tkPop').querySelector('.tk-quick button:enabled, .tk-menu button:enabled, .tk-cell:enabled') || $('tkPop').querySelector('button:enabled');
     if (go) go.focus({ preventScroll: true });
   }
-  function closePop() { if (!ui.pop) return; ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; render(); }
+  function popAnchor(p) {
+    const row = p.key ? rowOf(p.key) : p.keys ? rowOf(p.keys[0]) : null;
+    return (p.key && row && row.querySelector(p.mode === 'delay' ? '[data-act="delay"]' : '.tk-tick')) ||
+      (p.anchor && $(p.anchor)) || (row && row.querySelector('.tk-tick')) || $('tkDate') || $('tkWeek');
+  }
+  function hidePop(recorded = false) {
+    const p = ui.pop;
+    ui.pop = null;
+    $('tkPop').hidden = true;
+    $('tkScrim').hidden = true;
+    // A task render replaces its buttons. Resolve the opener after that render, never into a new sheet.
+    queueMicrotask(() => {
+      if (ui.pop || App.state.view !== 'sow' || document.querySelector('dialog[open]')) return;
+      const keep = p.mode === 'go' || p.mode === 'more' || p.mode === 'delay' || !recorded;
+      const el = keep && popAnchor(p);
+      const target = el && !el.disabled && el.getClientRects().length ? el : $('tkDate') || $('tkWeek');
+      if (target) target.focus({ preventScroll: true });
+    });
+  }
+  function closePop() {
+    if (!ui.pop) return;
+    hidePop();
+    render();
+  }
   /** Beside the list, so the row being answered for stays in view; a day to look at opens under the date that was pressed. */
   function placePop() {
     const p = ui.pop, pop = $('tkPop');
     $('tkScrim').hidden = false; pop.hidden = false; pop.style.left = ''; pop.style.top = '';
     if (isPhone()) return;
-    const row = p.key ? rowOf(p.key) : p.keys ? rowOf(p.keys[0]) : null, anchor = (p.key && row && row.querySelector(p.mode === 'delay' ? '.tk-put, .tk-soft' : '.tk-tick')) || (p.anchor && $(p.anchor)) || (row && row.querySelector('.tk-tick')) || $('tkDate') || $('tkWeek');
+    const anchor = popAnchor(p);
     if (!anchor) return;
+    const row = p.key ? rowOf(p.key) : p.keys ? rowOf(p.keys[0]) : null;
     const r = anchor.getBoundingClientRect(), card = ((row && row.closest('.tk-list')) || anchor).getBoundingClientRect(), w = pop.offsetWidth, ht = pop.offsetHeight, W = root.innerWidth, H = root.innerHeight;
     let left = null, top;
     if (row) { if (card.right + 12 + w <= W - 12) left = card.right + 12; else if (card.left - 12 - w >= 12) left = card.left - 12 - w; }
@@ -872,7 +896,7 @@
   }
   function pick(k) {
     const p = ui.pop, t = p.key ? byKey(p.key) : null, row = p.key ? rowOf(p.key) : null, weekly = !ui.day;
-    ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
+    hidePop(true);
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
     if (p.mode === 'all') { ui.open = null; finishAll(p.keys, k); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }
@@ -1139,6 +1163,15 @@
   }
   function onKey(e) {
     if (App.state.view !== 'sow') return;
+    if (ui.pop && e.key === 'Tab') {
+      const buttons = [...$('tkPop').querySelectorAll('button:enabled')].filter(b => b.getClientRects().length);
+      const i = buttons.indexOf(document.activeElement);
+      if (buttons.length && (i < 0 || i === (e.shiftKey ? 0 : buttons.length - 1))) {
+        e.preventDefault();
+        buttons[e.shiftKey ? buttons.length - 1 : 0].focus();
+      }
+      return;
+    }
     if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.note) { e.target.blur(); ui.open = null; render(); return; }
     if (e.key === 'Escape') { if (ui.pop) closePop(); else if (ui.open) { ui.open = null; render(); } return; }
     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || ui.pop || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
@@ -1150,10 +1183,24 @@
     if (!p) return;
     if (e.target.closest('[data-close]')) { closePop(); return; }
     const m = e.target.closest('[data-month]');
-    if (m) { const to = new Date(p.y, p.m + (+m.dataset.month), 1); p.y = to.getFullYear(); p.m = to.getMonth(); drawPop(); return; }
+    if (m) {
+      const to = new Date(p.y, p.m + (+m.dataset.month), 1);
+      p.y = to.getFullYear();
+      p.m = to.getMonth();
+      drawPop();
+      const back = $('tkPop').querySelector(`[data-month="${m.dataset.month}"]:enabled`) || $('tkPop').querySelector('button:enabled');
+      if (back) back.focus({ preventScroll: true });
+      return;
+    }
     const cell = e.target.closest('[data-pick]');
     if (cell) { pick(cell.dataset.pick); return; }
-    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today()); else render(); return; }
+    if (e.target.closest('[data-ahead]')) {
+      const t = byKey(p.key), row = rowOf(p.key);
+      hidePop(true);
+      if (t && isOpen(t)) strike(t, row, App.today());
+      else render();
+      return;
+    }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
   }
 
