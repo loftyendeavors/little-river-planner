@@ -25,6 +25,8 @@
  *                           stands whole and this device's is dropped whole, its seed with it. Two different jobs, one on
  *                           each side: both stand, and the planting's place and day are joined as for any planting
  *                           (joinPlanting says the rest).
+ *   a sale from the books   the later read of its invoice stands whole, whichever side it is on; a sale voided or deleted is
+ *                           kept as a mark with its read, so an older copy does not bring it back (joinSale, #347).
  *   seed on hand            a lot's count is never joined as a number. It is the cloud's count, plus what this device did to
  *                           it other than by a recorded sowing (read from the change log, whose entries have ids, so the same
  *                           change seen twice counts once), and then, sowing by sowing, the difference between what that
@@ -95,6 +97,8 @@
     // a run of successions (E4): its record is read as one (its dates, its amount and its spacing were worked out together), and a
     // planting's place in it (which run, its number, the spacing it was made at) is one fact
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
+    // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
+    'lrfNext.saleItems[]',
     'settings.weeklyOverplanting', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
@@ -179,7 +183,7 @@
     if (same(m, t) || same(s, m)) return t;
     if (same(s, t)) return m;
     // changed on both sides, and not to the same thing
-    const rule = ctx.rules[pat];
+    const rule = ctx.rules[pat] || ctx.rules[ownOf(pat)];
     if (rule) return rule(ctx, pat, path, s, m, t);
     const key = path[path.length - 1];
     if (STAMPS.has(key) && typeof m === 'string' && typeof t === 'string') return m > t ? m : t;
@@ -1226,8 +1230,52 @@
     return '';
   }
 
+  // ───────────────────────────── a sale read from the books ─────────────────────────────
+  /** An invoice's SyncToken as a number, or null: the books raise it by one at each edit. */
+  function tokenOf(rec) {
+    const raw = isObj(rec) && rec.syncToken != null ? String(rec.syncToken).trim() : '';
+    const n = raw === '' ? NaN : Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+  /** An invoice's LastUpdatedTime in milliseconds, or null. */
+  function updatedOf(rec) {
+    const ms = isObj(rec) && typeof rec.lastUpdated === 'string' ? Date.parse(rec.lastUpdated) : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  }
+  /**
+   * Which of two reads of one invoice line is the later: above zero for `a`, below for `b`, zero when they cannot be told.
+   * By the SyncToken, compared as a number; where either has none, or the two are equal, by LastUpdatedTime. Where neither
+   * tells, a mark of a sale gone is the later: the books do not bring back a voided or deleted invoice.
+   */
+  function laterRead(a, b) {
+    const ta = tokenOf(a);
+    const tb = tokenOf(b);
+    if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+    const ua = updatedOf(a);
+    const ub = updatedOf(b);
+    if (ua !== null && ub !== null && ua !== ub) return ua - ub;
+    const goneA = isObj(a) && !!a.gone;
+    const goneB = isObj(b) && !!b.gone;
+    if (goneA === goneB) return 0;
+    return goneA ? 1 : -1;
+  }
+  /**
+   * #347: one sale that both sides read again since they last agreed (js/sales.js). It is taken whole from the side whose read
+   * of the invoice is the later, the cloud or this device alike; a void or delete is kept as a mark with its read, so it beats
+   * an older edit. Two reads that cannot be told apart: the cloud's, and this device's is reported.
+   */
+  function joinSale(ctx, pat, path, s, m, t) {
+    const order = laterRead(m, t);
+    if (order > 0) return m;
+    if (order < 0) return t;
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return t;
+  }
+
   // ───────────────────────────── the merge ─────────────────────────────
-  const RULES = { 'plantings[]': joinPlanting, 'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t };   // a lot's count is worked out afterwards, from all three plans
+  /** A place under what a file keeps of the planner's own record, as the planner's own record names it: its rule is the same. */
+  const ownOf = pat => (pat.startsWith('lrfNextKeep.keep.') ? 'lrfNext' + pat.slice('lrfNextKeep.keep'.length) : pat);
+  const RULES = { 'plantings[]': joinPlanting, 'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t, 'lrfNext.sales[]': joinSale };   // a lot's count is worked out afterwards, from all three plans
   /**
    * Why a plan cannot be joined, or '' when it can: the hold rules of js/planshape.js (its gardens, beds and plantings, and its
    * crops, varieties and seed lots where it has them, must each be a list of records that have ids, none twice). A plan with a

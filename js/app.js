@@ -31,7 +31,7 @@
   }[store && store.readOnly] || '');
   const rebuild = () => { state.engine = E.create(state.plan, Lib); };
   /** What this app keeps beside a plan, apart from the plan's own records. It travels in a plan file's own note (see withOwn). */
-  const OWN_KEYS = ['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'buyerDemand', 'harvestEntries', 'waterFeed'];
+  const OWN_KEYS = ['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'buyerDemand', 'harvestEntries', 'sales', 'saleItems', 'waterFeed'];
   /**
    * A fingerprint of what the plan says: the same for the same plan, whenever and wherever it was opened. The app's own
    * bookkeeping (when the plan was loaded, from which file) is left out. Sync and snapshots tell "changed" from "the same" by it.
@@ -2787,7 +2787,7 @@
     return { ok: false, why: 'The plan here kept changing while the two were being joined. It is tried again at the next look.' };
   }
   const WORDS = { seedInventory: 'seed on hand', assumptions: 'the assumptions', beds: 'the layout', gardens: 'the layout', map: 'the layout', containers: 'the layout', varieties: 'the crop library', crops: 'the crop library', cropUnits: 'the crop library',
-    nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.buyerDemand': 'buyer demand' };
+    nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.buyerDemand': 'buyer demand' };
   /** What was taken in, as a line: "1 sowing recorded, 2 plantings changed". */
   function takenLine(t) {
     const parts = [], n = (count, one, many) => `${UI.num(count)} ${count === 1 ? one : many}`;
