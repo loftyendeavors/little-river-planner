@@ -412,5 +412,83 @@
     return Object.keys(next).length ? next : null;
   }
 
-  return { KINDS, KIND_IDS, STANDS, kindName, DRY_QT_PER_CUFT, BAG_CUFT, BAG_NAME, CASES, POCKETS, MIX_EACH, mixEach, mostAtOnce, identifyCarriers, carrierLots, blank, addBench, setBench, removeBench, moveBench, addArea, setOptions, setCool, removeCool, sharedNames, roomOf, season, supplies, setSupply };
+  // ───────────────────────────── the benches on one day ─────────────────────────────
+  const TRAY_W = 10 / 12, TRAY_L = 20 / 12;   // one 10 × 20 tray, in feet
+  /**
+   * How the tray spaces a bench holds lie on it, for drawing: `along` columns down its length, `across` to a column,
+   * each space `sl` by `sw` feet. A space always has a tray's own shape, one by two, turned whichever way lets it be
+   * drawn largest; it is a real 10 × 20 tray (`exact`) where the count fits so, and smaller where the bench's count
+   * (85% of its area, or the grower's own) is more than whole trays can reach.
+   */
+  function benchGrid(w, l, cap) {
+    const n = Math.max(0, Math.floor(cap));
+    if (!n || !(w > 0) || !(l > 0)) return { across: 0, along: 0, sw: 0, sl: 0, exact: false };
+    let best = null;
+    for (const turned of [false, true]) {
+      for (let across = 1; across <= n; across++) {
+        // turned: the tray's long side lies across the bench
+        const along = Math.ceil(n / across);
+        const short = Math.min(TRAY_W, turned ? Math.min(w / across / 2, l / along) : Math.min(w / across, l / along / 2));
+        const spare = across * along - n;
+        if (!best || short > best.short + 1e-9 || (Math.abs(short - best.short) <= 1e-9 && spare < best.spare)) best = { across, along, short, spare, turned };
+      }
+    }
+    const sw = best.short * (best.turned ? 2 : 1);
+    const sl = best.short * (best.turned ? 1 : 2);
+    return { across: best.across, along: best.along, sw, sl, exact: best.short >= TRAY_W - 1e-9 };
+  }
+  /** Parts that add up to `total` whole spaces, each as near its own share as whole numbers allow. */
+  function wholeParts(amounts, total) {
+    const sum = amounts.reduce((n, x) => n + x, 0);
+    const out = amounts.map(x => (sum > 0 ? Math.floor(x / sum * total + 1e-9) : 0));
+    // the spaces left over go to the parts that lost most to rounding down
+    const order = amounts.map((x, i) => [sum > 0 ? x / sum * total - out[i] : 0, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+    const left = total - out.reduce((n, x) => n + x, 0);
+    for (let i = 0; i < Math.min(left, order.length); i++) out[order[i][1]]++;
+    return out;
+  }
+  /**
+   * One day's load set out bench by bench, for the drawing of the benches. The planner counts room by kind of bench and
+   * keeps no record of which tray stands on which bench, so this is a way of showing the count and nothing more: the
+   * benches of a kind fill in the order of the list, with what stands there in the order of STANDS.
+   * `benches` is the engine's benchList(); `pools` is benchDay(date).pools. `loads`, where given, says what a kind of
+   * bench's count is made of: { heated: [{ stand, key, n }] … }, n in tray spaces; a stand's lots go largest first.
+   * Gives { benches: [{ ...bench, used, free, parts: [[stand, n, key]] }], kinds: { heated: { cap, used, free, over, benches } … } }.
+   */
+  function floor(benches, pools, loads) {
+    const out = [];
+    const kinds = {};
+    for (const kind of KIND_IDS) {
+      const pool = (pools && pools[kind]) || {};
+      const mine = benches.filter(b => b.kind === kind && b.active);
+      const total = Math.max(0, Math.round(pool.used || 0));   // to the whole space, as the page's own figures say it
+      const said = ((loads && loads[kind]) || []).filter(x => x.n > 1e-9 && STANDS.includes(x.stand));
+      const lots = said.length ? said.slice().sort((a, b) => STANDS.indexOf(a.stand) - STANDS.indexOf(b.stand) || b.n - a.n || String(a.key).localeCompare(String(b.key)))
+        : STANDS.map(stand => ({ stand, key: stand, n: Math.max(0, pool[stand] || 0) }));
+      const queue = wholeParts(lots.map(x => x.n), total).map((n, i) => [lots[i].stand, n, lots[i].key]).filter(x => x[1] > 0);
+      let placed = 0;
+      for (const b of benches.filter(x => x.kind === kind)) {
+        const parts = [];
+        let room = b.active ? b.cap : 0;
+        while (room > 0 && queue.length) {
+          const take = Math.min(room, queue[0][1]);
+          parts.push([queue[0][0], take, queue[0][2]]);
+          room -= take;
+          queue[0][1] -= take;
+          if (!queue[0][1]) queue.shift();
+        }
+        const used = parts.reduce((n, x) => n + x[1], 0);
+        placed += used;
+        out.push({ ...b, used, free: b.active ? b.cap - used : 0, parts });
+      }
+      const cap = mine.reduce((n, b) => n + b.cap, 0);
+      kinds[kind] = { cap, used: total, free: cap - placed, over: total - placed, benches: mine.length };
+    }
+    // in the order of the list, whatever the kind
+    const at = new Map(benches.map((b, i) => [b.id, i]));
+    out.sort((a, b) => at.get(a.id) - at.get(b.id));
+    return { benches: out, kinds };
+  }
+
+  return { KINDS, KIND_IDS, STANDS, kindName, DRY_QT_PER_CUFT, BAG_CUFT, BAG_NAME, CASES, POCKETS, MIX_EACH, mixEach, mostAtOnce, identifyCarriers, carrierLots, blank, addBench, setBench, removeBench, moveBench, addArea, setOptions, setCool, removeCool, sharedNames, roomOf, season, supplies, setSupply, benchGrid, floor };
 });
