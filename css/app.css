@@ -4774,11 +4774,11 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
   .tm-day { min-width: 0; }
 }
 
-/* The sowing report: letter, portrait, half-inch margins. Every sheet is 7.5 × 10 in and is filled by the script until the next
-   row of trays would not fit, so nothing is cut across sheets. Ink only; sizes in points, as the printed sheets' are. */
+/* The sowing report: letter, portrait, half-inch margins. Every sheet is 7.5 × 9.9 in, on the screen where it is filled and on
+   paper alike, and is filled by the script until the next row of trays would not fit, so nothing is cut across sheets. Ink only; sizes in points, as the printed sheets' are. */
 .tm-measure { position: absolute; left: -20000px; top: 0; }
 .tm-report { font-family: var(--body); color: #111; white-space: normal; }
-.tm-sheet { width: 720px; height: 960px; display: flex; flex-direction: column; overflow: hidden; font-size: 9.5pt; line-height: 1.35; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.tm-sheet { width: 7.5in; height: 9.9in; display: flex; flex-direction: column; overflow: hidden; font-size: 9.5pt; line-height: 1.35; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .tm-p-head { flex: none; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5pt solid #111; padding-bottom: 6pt; margin-bottom: 10pt; }
 .tm-p-title { font-size: 16pt; font-weight: 600; line-height: 1.15; }
 .tm-p-sub { font-size: 9.5pt; color: #333; margin-top: 2pt; }
@@ -4827,6 +4827,5 @@ body.print-traymap #printSheet { page: traymap; }
   body.printing #printSheet .tm-report { font: 9.5pt/1.35 var(--body); white-space: normal; }
   .tm-paper { break-after: page; break-inside: avoid; }
   .tm-paper:last-child { break-after: auto; }
-  .tm-sheet { height: 9.9in; }
   .tm-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

@@ -3,6 +3,7 @@ rows counted as Tasks counts them; a tick records the sowing as Tasks does, with
 the sowing report holds every tray once on letter sheets, none overflowing, each with its page number.
 usage: python3 -I traymap_check.py <app-dir>          WIDTH=1280 (default) or a wider one; not a phone's width, where the planner is Tasks alone
 """
+import datetime
 import functools
 import http.server
 import json
@@ -139,6 +140,16 @@ with sync_playwright() as p:
         link.click()
         page.wait_for_selector('[data-hook="tray-map"]')
         check("it opens the Nursery on Sowing", page.evaluate("LRFApp.state.view") == "trays" and page.evaluate("LRFTraysView.tab()") == "sow")
+    page.context.close()
+
+    # a day already past: a tick records nothing (Tasks asks which day), and says so
+    later = (datetime.date.fromisoformat(pick["shared"]) + datetime.timedelta(days=3)).isoformat()
+    page = new_page(clock=later + "T10:00:00")
+    open_day(page, pick["shared"])
+    page.click(".tm-row[data-key]")
+    page.wait_for_timeout(250)
+    said = page.evaluate("(document.getElementById('toast') || {}).textContent || ''")
+    check("a tick on a day already past records nothing, and says to use Tasks", page.evaluate(sown) == 0 and "past" in said and "Tasks" in said, said)
     check("no error on the page", not errors, errors[:3])
     browser.close()
 

@@ -117,13 +117,24 @@
   }
 
   // ── recording ──
-  /** A tick records the sowing today, as a tick on Tasks does, and takes a recorded one back; Tasks' own message says it, with Undo. */
+  /**
+   * A tick on the day itself, or up to a week before it, records the sowing today, as a tick on Tasks does; a tick on a recorded
+   * sowing takes it back. Tasks' own message says it, with Undo. A day already past is left to Tasks, which asks which day it was
+   * sown; so is a day a week or more ahead. A skipped sowing is not changed here.
+   */
   function tick(dm, keys) {
     const SV = root.LRFSowView, now = App.today(), ahead = E.dayDiff(E.s2d(dm.day), E.s2d(now));
-    const open = keys.filter(k => dm.lines.some(l => l.key === k && l.state !== 'done' && !l.skipped));
-    if (keys.length === 1 && !open.length) { SV.tickKey(keys[0], now); return; }   // a recorded sowing: taken back
+    const lineOf = k => dm.lines.find(l => l.key === k);
+    const open = keys.filter(k => { const l = lineOf(k); return l && l.state !== 'done' && !l.skipped; });
+    if (keys.length === 1 && !open.length) {
+      const l = lineOf(keys[0]);
+      if (l && l.state === 'done' && !l.skipped) SV.tickKey(keys[0], now);   // a recorded sowing: taken back
+      return;
+    }
     if (!open.length) return;
-    if (ahead >= AHEAD_ASK) { UI.toast(`This day is ${plural(ahead, 'day')} off. A sowing recorded that far ahead moves the plan: tick it on Tasks, which asks first.`, { label: 'Open Tasks', run: () => SV.open('nursery') }); return; }
+    const toTasks = { label: 'Open Tasks', run: () => SV.open('nursery') };
+    if (ahead < 0) { UI.toast(`This day is ${plural(-ahead, 'day')} past. Tick it on Tasks, which asks which day it was sown.`, toTasks); return; }
+    if (ahead >= AHEAD_ASK) { UI.toast(`This day is ${plural(ahead, 'day')} off. A sowing recorded that far ahead moves the plan: tick it on Tasks, which asks first.`, toTasks); return; }
     if (open.length === 1) SV.tickKey(open[0], now); else SV.tickKeys(open, now);
   }
   function hover(host, key) {
