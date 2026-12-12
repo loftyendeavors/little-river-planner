@@ -4634,8 +4634,9 @@ td, th, .tr-stat b, .frame-figs b, .fc-fig b, .tk-up-fig b, .lib-count { font-va
 .bk-join button { flex: 0 1 auto; white-space: normal; line-height: 1.25; padding-block: var(--space-4); }
 /* every select carries the drawn arrow, so every select keeps room for it: the boxes that set their own narrow padding too */
 :is(.as-place, .field, .fld, .sd-filters, .sd-lot, .sc-dl, .sd-quick-form, .sr-beds, .au-do, .od-add, .th-kind, .card-box) select, .sc-edit .fld select { padding-inline-end: var(--space-24); }
-/* the panel beside the map stands over the map's sheet, as the plates do: the sheet runs under it, never over it */
-.inspector { position: relative; z-index: 20; }
+/* where the side panel stands beside the map (the card not tried) the map's sheet stops at the map's right edge: it never runs
+   over the panel, which keeps every press of its own */
+@media (min-width: 701px) { body:not([data-card="on"]) #map { clip-path: inset(-100vh 0 -100vh -100vw); } }
 /* the Map's tools are one row of one height: the 30 px the bar's buttons are given, not a control's 32 for some of them */
 .map-tools .tool-btn { min-height: 0; }
 /* below 1400 the tools keep the planner's narrower buttons, so they stay clear of the scale marker at the map's other corner (#294) */

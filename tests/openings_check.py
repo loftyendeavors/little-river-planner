@@ -95,7 +95,7 @@ def run_page(page):
 
     # ── reached from a bounded button on the Timeline's head row ──
     opened = press(page, hook("openings-open"), 600)
-    check("a bounded button on the Timeline's head row opens the Openings list", opened and page.evaluate("__op.shown()") and page.evaluate("getComputedStyle(document.querySelector('[data-hook=\"openings-open\"]')).borderTopStyle") == "solid")
+    check("a bounded button on the Timeline's head row opens the Openings list", opened and page.evaluate("__op.shown()") and page.evaluate("(() => { const s = getComputedStyle(document.querySelector('[data-hook=\"openings-open\"]')); return s.borderTopStyle === 'solid' || s.boxShadow !== 'none'; })()"))   # bounded: a border, or the look's ring
     if not page.evaluate("__op.shown()"):
         return
     # from the defaults, whatever this browser kept: every kind of ground, 21 days, no crop, longest first

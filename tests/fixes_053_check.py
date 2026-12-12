@@ -38,7 +38,7 @@ PRE = ("const A = LRFApp, S = A.state, $ = id => document.getElementById(id), en
        "const saved = () => ({ key: A.contentKey(), undo: S.undo.length });"
        # the header as it stands: the chip, the year it stands by, the tabs, and whether the header is still one line with nothing pushed out of it
        "const head = () => { const t = document.querySelector('header.top'), c = $('buildChip'), cs = c ? getComputedStyle(c) : null; return { chip: box(c), words: c ? [...c.children].filter(drawn).map(x => x.textContent).join('') : '', year: box($('seasonYear')), name: box(document.querySelector('.brand-name')), tabs: box(document.querySelector('nav.views')),"
-       " high: Math.round(t.getBoundingClientRect().height), side: t.scrollWidth > t.clientWidth + 1, edge: cs ? parseFloat(cs.borderTopWidth) : -1, ground: !!cs && cs.backgroundColor !== 'transparent' && !/^rgba\\(.*, 0\\)$/.test(cs.backgroundColor), inBrand: !!c && !!c.closest('.brand'), button: !!c && c.tagName === 'BUTTON', said: c ? c.getAttribute('aria-label') : '' }; };"
+       " high: Math.round(t.getBoundingClientRect().height), headTop: Math.round(t.getBoundingClientRect().top), side: t.scrollWidth > t.clientWidth + 1, edge: cs ? parseFloat(cs.borderTopWidth) : -1, ground: !!cs && cs.backgroundColor !== 'transparent' && !/^rgba\\(.*, 0\\)$/.test(cs.backgroundColor), inBrand: !!c && !!c.closest('.brand'), button: !!c && c.tagName === 'BUTTON', said: c ? c.getAttribute('aria-label') : '' }; };"
        # the sheet "What changed", as it is read: its parts found by their hooks (tests/README.md, "Hooks"), so that a change of look leaves this alone
        "const hook = (name, within) => (within || document).querySelector(`[data-hook=\"${name}\"]`), hooks = (name, within) => [...(within || document).querySelectorAll(`[data-hook=\"${name}\"]`)];"
        "const sheet = () => { const d = $('changesDlg'); if (!d || !d.open) return null; const r = d.getBoundingClientRect(), l = $('changesList'), done = $('changesDone');"
@@ -98,7 +98,7 @@ with sync_playwright() as pw:
     size(WIDTH)
     check("where the header has no room for it (a small laptop's width at least) it is the number alone, under the year, and takes no width from the header: nothing in the brand reaches further right than before, the year keeps clear of the tabs, the header is one line",
           len(narrow) >= 1 and all(bool(n["chip"]) and n["words"] == LABEL and n["edge"] == 0 and not n["ground"] and n["chip"]["top"] >= n["year"]["bottom"] - 2 and n["chip"]["left"] == n["year"]["left"] and n["chip"]["w"] <= n["year"]["w"] + 4 and max(n["year"]["right"], n["chip"]["right"]) + 4 <= n["tabs"]["left"]
-              and n["chip"]["bottom"] <= n["high"] and n["high"] <= 60 and not n["side"] for n in narrow), narrow)
+              and n["chip"]["bottom"] <= n["headTop"] + n["high"] and n["high"] <= 60 and not n["side"] for n in narrow), narrow)
 
     # ══ what changed ══
     js("try { localStorage.removeItem('lrf.changes.seen'); } catch (e) {}")
