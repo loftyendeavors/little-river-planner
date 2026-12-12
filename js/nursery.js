@@ -437,6 +437,41 @@
     const sl = best.short * (best.turned ? 1 : 2);
     return { across: best.across, along: best.along, sw, sl, exact: best.short >= TRAY_W - 1e-9 };
   }
+  /**
+   * The scale, in pixels a foot, at which every floor's benches are drawn. `floors` is a list of floors, each a list of
+   * benches { feet, min }: a bench stands `feet` × scale + `pad` wide, and never narrower than `min` (its name over it).
+   * Benches fill a row of `width` from the left with `gap` between, as the page lays them. One row a floor where that
+   * leaves a foot at 18 px or more; else two rows, where a foot keeps 14; else three. Never over 24 or under 6.
+   */
+  function benchScale(floors, width, pad, gap) {
+    const rowsAt = scale => {
+      let most = 0;
+      for (const benches of floors) {
+        let rows = benches.length ? 1 : 0;
+        let taken = 0;
+        for (const b of benches) {
+          const wide = Math.max(b.feet * scale + pad, b.min || 0);
+          if (wide > width) return Infinity;   // a bench wider than its floor fits at no count of rows
+          if (taken && taken + gap + wide > width) {
+            rows++;
+            taken = 0;
+          }
+          taken += (taken ? gap : 0) + wide;
+        }
+        most = Math.max(most, rows);
+      }
+      return most;
+    };
+    const largest = rows => {
+      for (let scale = 24; scale >= 6; scale -= 0.5) if (rowsAt(scale) <= rows) return scale;
+      return 0;
+    };
+    const one = largest(1);
+    if (one >= 18) return one;
+    const two = largest(2);
+    if (two >= 14) return two;
+    return largest(3) || 6;
+  }
   /** Parts that add up to `total` whole spaces, each as near its own share as whole numbers allow. */
   function wholeParts(amounts, total) {
     const sum = amounts.reduce((n, x) => n + x, 0);
@@ -490,5 +525,5 @@
     return { benches: out, kinds };
   }
 
-  return { KINDS, KIND_IDS, STANDS, kindName, DRY_QT_PER_CUFT, BAG_CUFT, BAG_NAME, CASES, POCKETS, MIX_EACH, mixEach, mostAtOnce, identifyCarriers, carrierLots, blank, addBench, setBench, removeBench, moveBench, addArea, setOptions, setCool, removeCool, sharedNames, roomOf, season, supplies, setSupply, benchGrid, floor };
+  return { KINDS, KIND_IDS, STANDS, kindName, DRY_QT_PER_CUFT, BAG_CUFT, BAG_NAME, CASES, POCKETS, MIX_EACH, mixEach, mostAtOnce, identifyCarriers, carrierLots, blank, addBench, setBench, removeBench, moveBench, addArea, setOptions, setCool, removeCool, sharedNames, roomOf, season, supplies, setSupply, benchGrid, benchScale, floor };
 });

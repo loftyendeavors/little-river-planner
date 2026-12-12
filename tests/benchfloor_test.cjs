@@ -33,4 +33,14 @@ check('a bench that holds few draws only the columns it needs', few.exact && few
 const packed = N.benchGrid(3, 8, 40);
 check('a count of his own that real trays cannot reach is still drawn, every space inside the bench', !packed.exact && packed.across * packed.along >= 40 && packed.across * packed.sw <= 3 + 1e-9 && packed.along * packed.sl <= 8 + 1e-9, packed);
 check('a bench that holds nothing has no grid', N.benchGrid(3, 8, 0).across === 0);
+// the scale: floors of benches { feet, min } in a row 1000 wide, 24 round a bench top and 24 between
+const roomy = [[{ feet: 12 }, { feet: 12 }, { feet: 12 }]];
+check('a floor that fits one row large is drawn in one row', N.benchScale(roomy, 1000, 24, 24) >= 18 && 36 * N.benchScale(roomy, 1000, 24, 24) + 3 * 24 + 2 * 24 <= 1000);
+const crowded = [[3, 6, 4, 4, 4, 4, 12, 12, 6, 6, 6, 6].map(feet => ({ feet }))];
+const big = N.benchScale(crowded, 1000, 24, 24);
+check('a floor of many benches goes to two rows, not to benches too small to read', big >= 14 && 71 * big + 12 * 24 + 11 * 24 > 1000, big);
+const three = feet => [[{ feet, min: 0 }, { feet, min: 0 }, { feet, min: 0 }]];
+const named = [[{ feet: 20, min: 600 }, { feet: 20, min: 600 }, { feet: 20, min: 600 }]];
+check('a bench is never counted narrower than the name over it: long names send three benches to three rows', N.benchScale(three(20), 1000, 24, 24) === 23 && N.benchScale(named, 1000, 24, 24) === 24, [N.benchScale(three(20), 1000, 24, 24), N.benchScale(named, 1000, 24, 24)]);
+check('the scale stays between 6 and 24 px a foot', N.benchScale([[{ feet: 2 }]], 1000, 24, 24) === 24 && N.benchScale([[{ feet: 900 }]], 1000, 24, 24) === 6);
 console.log(JSON.stringify({ passed: count - failed.length, of: count, failed }));
