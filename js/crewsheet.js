@@ -32,7 +32,7 @@
     const e = App.state.engine, key = E.d2s(date), byBed = new Map(), also = [];
     const add = (bedId, what, amount) => {
       const bed = e.bedOf(bedId);
-      if (!bed || bed.active === false) return;
+      if (!bed || bed.active === false || !App.shows(e).bed(bed)) return;   // #355: nor its field work
       if (!byBed.has(bed.id)) byBed.set(bed.id, { bed, jobs: [] });
       byBed.get(bed.id).jobs.push({ what, amount });
     };
@@ -51,7 +51,7 @@
           const r = e.calc(m.p);
           if (!r) continue;
           if (job.section === 'plant') add(m.p.bedId, `Transplant ${nameOf(r)}`, r.plants ? `${num(r.plants)} plants` : ft(r.physicalLength || r.len || 0));
-          else if (job.section === 'move') { const bed = e.bedOf(m.p.bedId); if (bed) also.push({ bed, what: `Move out ${nameOf(r)}` }); }
+          else if (job.section === 'move') { const bed = e.bedOf(m.p.bedId); if (bed && App.shows(e).bed(bed)) also.push({ bed, what: `Move out ${nameOf(r)}` }); }
         }
       }
     }
@@ -59,6 +59,7 @@
     // on other days are one line under the list, by garden, so a midsummer day does not fill the map with numbers
     const picking = new Map(), ongoing = new Map();
     for (const p of App.state.plan.plantings) {
+      if (!App.shows(e).planting(p)) continue;   // #355: a part switched off in Features is not on the sheet
       const r = e.calc(p);
       if (!r || !(r.harvestDays > 0) || !e.pickingOn(p, r, date)) continue;
       const windows = e.pickWindows(p, r), starts = windows.some(([a]) => E.d2s(a) === key), clears = windows.length && E.d2s(windows[windows.length - 1][1]) === key;

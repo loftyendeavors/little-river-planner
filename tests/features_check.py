@@ -1,0 +1,194 @@
+"""Towers and Crates and containers switched off in Features (#355), on the made-up farm in a real browser.
+
+Off, no screen speaks of a tower, a crate, a container or rockwool, nor names a garden or container type that only they hold.
+Nothing is deleted or changed, an edit made while they are hidden does not reach them, and switched on again every record is
+back. On a plan that holds no switch (every plan made before #342, the owner's among them) both read on.
+usage: python3 -I features_check.py <app-dir>
+"""
+import functools
+import http.server
+import json
+import re
+import sys
+import threading
+from playwright.sync_api import sync_playwright
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=sys.argv[1]))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+passed, failed = [], []
+WORDS = r'\b(towers?|crates?|containers?|rockwool)\b'
+# the records the switch must never touch: the farm's ground, its plantings, its container types, its seed and its benches
+RECORDS = "JSON.stringify(['gardens', 'beds', 'plantings', 'containers', 'seedInventory', 'nursery', 'liveTrayPlans', 'varieties'].map(k => LRFApp.state.plan[k] ?? null))"
+# the spaces and plantings the two switches hide, as records, by the engine's own tests
+HIDDEN = """(() => { const e = LRFApp.state.engine, p = LRFApp.state.plan, hid = b => !!b && (e.isTower(b) || e.isCt(b));
+  const beds = p.beds.filter(hid), ids = new Set(beds.map(b => b.id));
+  return JSON.stringify({ beds, plantings: p.plantings.filter(x => ids.has(x.bedId)), containers: p.containers || [] }); })()"""
+
+
+def check(label, result, detail=None):
+    (passed if result else failed).append(label)
+    if not result and detail is not None:
+        print('   ', label, '::', str(detail)[:900], file=sys.stderr)
+
+
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': 1480, 'height': 900}, timezone_id='UTC')
+        errors = []
+        page.on('pageerror', lambda err: errors.append(str(err)))
+        page.goto(f'http://127.0.0.1:{server.server_port}/')
+        page.wait_for_function('window.LRFApp?.state.ready')
+        page.wait_for_timeout(400)
+        farm = page.evaluate("""(() => { const e = LRFApp.state.engine, p = e.plan, hid = b => e.isTower(b) || e.isCt(b);
+          const gardens = p.gardens.filter(g => { const bs = p.beds.filter(b => b.gardenId === g.id); return bs.length && bs.every(hid); }).map(g => g.name);
+          const beds = p.beds.filter(hid), ids = new Set(beds.map(b => b.id));
+          return { names: gardens.concat((p.containers || []).map(c => c.name)), hiddenBeds: beds.length, hiddenPlantings: p.plantings.filter(x => ids.has(x.bedId)).length,
+            crops: [...new Set(p.plantings.filter(x => ids.has(x.bedId)).map(x => x.cropId))].slice(0, 4),
+            varieties: [...new Set(p.plantings.filter(x => ids.has(x.bedId)).map(x => x.varietyId).filter(Boolean))].slice(0, 4) }; })()""")
+        said = re.compile(WORDS + '|' + '|'.join(re.escape(n) for n in farm['names']), re.I)
+
+        def words(where):
+            """Every line of words on the page and every hint a visible control carries that speaks of the hidden parts."""
+            page.wait_for_timeout(350)
+            text = page.evaluate("""(() => { const parts = [document.body.innerText];
+              for (const el of document.querySelectorAll('[title], [aria-label]')) { if (el.closest('[hidden], #featuresDlg') || !el.getClientRects().length) continue; parts.push(el.getAttribute('title') || '', el.getAttribute('aria-label') || ''); }
+              return parts.join('\\n'); })()""")
+            # the switch's own answer (its toast, Undo's label, the save state) names the part, as it must
+            return [where + ': ' + line.strip()[:140] for line in text.split('\n') if said.search(line) and not re.search(r'switched o(n|ff)|Nothing in the plan matches', line)]
+
+        def view(name):
+            page.evaluate(f"LRFApp.setView('{name}')")
+
+        def map_spaces():
+            view('map')
+            page.wait_for_timeout(250)
+            return page.locator('#map g.bed[data-bed]').count()
+
+        def sheet(key, word):
+            # the plan's menu, Features…, the part's row, On or Off, Done
+            page.locator('#dataBtn').click()
+            page.locator('#featuresBtn').click()
+            page.locator(f'[data-hook=feature-row][data-feature={key}] [data-hook=feature-{word}]').click()
+            page.locator('[data-hook=features-done]').click()
+            page.wait_for_timeout(250)
+
+        records, hidden, spaces_on = page.evaluate(RECORDS), page.evaluate(HIDDEN), map_spaces()
+        tasks_on = page.evaluate('LRFSowView.tasks().length')
+        check('On a plan that holds no switch, Towers and Crates and containers read on, and the map draws every space',
+              page.evaluate("LRFApp.feature('towers') && LRFApp.feature('crates')") is True and spaces_on > 0 and farm['hiddenBeds'] > 0,
+              {'spaces': spaces_on, 'farm': farm})
+        page.locator('#dataBtn').click()
+        page.locator('#featuresBtn').click()
+        offered = page.evaluate("[...document.querySelectorAll('[data-hook=feature-row]')].map(r => r.dataset.feature + ':' + r.dataset.on).join()")
+        page.locator('[data-hook=features-done]').click()
+        check('The Features sheet offers Towers and Crates and containers, both on', 'towers:true' in offered and 'crates:true' in offered, offered)
+
+        sheet('towers', 'off')
+        sheet('crates', 'off')
+        check('Switched off in Features, both read off and the plan says so; nothing else in it moved',
+              page.evaluate("LRFApp.state.plan.settings.features.towers === false && LRFApp.state.plan.settings.features.crates === false") and page.evaluate(RECORDS) == records)
+
+        # ── every screen, with both off ──
+        spaces_off = map_spaces()
+        seen = words('map')
+        view('map')
+        page.locator('#mapEditToggle').click()
+        seen += words('edit layout')
+        page.locator('#leNew').click()
+        seen += words('new garden')
+        check('Off, the map draws none of their spaces and Edit layout offers no pots or crates for a new garden',
+              spaces_off == spaces_on - farm['hiddenBeds'] and not seen and page.locator('#leWhatPots').count() == 0, {'spaces': [spaces_on, spaces_off], 'words': seen})
+        page.keyboard.press('Escape')
+
+        # an edit made while they are hidden: every space Edit layout can pick, nudged and undone; the hidden ones are never picked
+        page.evaluate("LRFMapEdit.open && !LRFMapEdit.on() && LRFMapEdit.open()")
+        page.evaluate("LRFMapEdit.setTool && LRFMapEdit.setTool('select')")
+        page.locator('#map').click(position={'x': 5, 'y': 5})
+        page.keyboard.press('Control+a')
+        picked = page.evaluate("LRFMapEdit.picked().length")
+        page.keyboard.press('ArrowRight')
+        page.wait_for_timeout(900)
+        moved = page.evaluate(RECORDS) != records
+        check('Off, picking every space in Edit layout and moving them leaves every tower and crate where it was',
+              picked == spaces_off and moved and page.evaluate(HIDDEN) == hidden, {'picked': picked, 'spaces': spaces_off, 'moved': moved})
+        page.evaluate("LRFApp.undo()")
+        page.wait_for_timeout(300)
+        page.evaluate("LRFMapEdit.on() && LRFMapEdit.close(true)")
+        check('Undone, the farm is as it was', page.evaluate(RECORDS) == records)
+
+        seen = []
+        view('timeline')
+        seen += words('timeline')
+        filters = page.evaluate("[...document.querySelectorAll('[data-hook=tl-filter]')].map(b => b.dataset.tlFilter).join()")
+        check('Off, the Timeline has no Towers or Crates group or filter', not seen and 'tower' not in filters and 'crate' not in filters, {'words': seen, 'filters': filters})
+
+        view('sow')
+        rows = page.evaluate("LRFSowView.tasks()")
+        seen = words('tasks')
+        mondays = page.evaluate("[...new Set(LRFSowView.tasks().map(t => LRFTrays.monday(t.due)))].sort()")
+        for monday in mondays[::3][:16]:
+            page.evaluate(f"LRFSowView.showWeek('{monday}')")
+            seen += words('tasks ' + monday)
+        kinds = {t['id'] for t in rows}
+        check('Off, Tasks lists no tower seedlings, no crates moved out and no hidden place, week after week',
+              not seen and 'rockwool' not in kinds and 'move' not in kinds and len(rows) < tasks_on, {'words': seen[:6], 'rows': [tasks_on, len(rows)]})
+
+        seen = []
+        view('trays')
+        for tab in ['room', 'live', 'supplies', 'setup']:
+            page.evaluate(f"LRFTraysView.setTab('{tab}')")
+            seen += words('nursery ' + tab)
+        check('Off, the Nursery has no tower seedlings, rockwool sheets or crates on its benches or among its supplies', not seen, seen[:6])
+
+        seen = []
+        view('assume')
+        for mode in ['days', 'harvest', 'start']:
+            page.locator(f'[data-as-mode={mode}]').first.click()
+            seen += words('assumptions ' + mode)
+        for crop in farm['crops']:
+            page.evaluate(f"LRFApp.setView('assume'); document.querySelector('[data-as-mode=harvest]').click(); LRFYieldCard.open('{crop}')")
+            seen += words('yield card ' + crop)
+        check('Off, Assumptions and a crop’s yield card have no Towers column, no tower days and no rockwool', not seen, seen[:6])
+
+        seen = []
+        for name in ['harvest', 'seeds', 'succession']:
+            view(name)
+            seen += words(name)
+        for crop in farm['crops']:
+            page.evaluate(f"LRFApp.setView('succession'); LRFSuccessions.open({{ cropId: '{crop}' }})")
+            seen += words('successions ' + crop)
+            page.evaluate(f"LRFApp.setView('seeds'); LRFSeeds.openCrop(LRFApp.state.engine.crop('{crop}'))")
+            seen += words('seeds ' + crop)
+            page.keyboard.press('Escape')
+        for variety in farm['varieties']:
+            page.evaluate(f"LRFApp.setView('seeds'); LRFSeeds.openVariety(LRFApp.state.engine.variety('{variety}'))")
+            seen += words('variety ' + variety)
+            page.keyboard.press('Escape')
+        for query in ['tower', 'crate', 'pot', farm['names'][0]]:
+            page.evaluate("LRFApp.setView('map'); LRFFind.open()")
+            page.keyboard.type(query)
+            seen += words('find ' + query)
+            page.keyboard.press('Escape')
+        check('Off, the Forecast, Seeds, Successions and search say nothing of them', not seen, seen[:6])
+
+        check('Hidden, every tower, crate, container type and their plantings are kept, record for record', page.evaluate(HIDDEN) == hidden and page.evaluate(RECORDS) == records)
+
+        sheet('towers', 'on')
+        sheet('crates', 'on')
+        view('trays')
+        page.evaluate("LRFTraysView.setTab('room')")
+        check('Switched on again, every space is drawn, Tasks lists every row and the records are the very ones',
+              map_spaces() == spaces_on and page.evaluate('LRFSowView.tasks().length') == tasks_on and page.evaluate(RECORDS) == records,
+              {'spaces': [spaces_on, map_spaces()], 'tasks': [tasks_on, page.evaluate('LRFSowView.tasks().length')]})
+        check('No error on the page', not errors, errors[:3])
+        browser.close()
+except Exception as error:   # a check that stops says so in its result
+    failed.append('the check stopped: ' + str(error)[:300])
+print(json.dumps({'passed': len(passed), 'of': len(passed) + len(failed), 'failed': failed}))

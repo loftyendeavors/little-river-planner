@@ -66,9 +66,10 @@
     const plan = eng.plan, crops = new Map(), row = id => { if (!crops.has(id)) crops.set(id, { n: 0, places: new Map(), worth: 0, units: new Map(), personal: 0, own: 0 }); return crops.get(id); };
     const place = (x, env) => { if (!x.places.has(env)) x.places.set(env, { n: 0, total: 0, worth: 0, per: [], own: 0 }); return x.places.get(env); };
     const envOf = p => { const b = eng.bedOf(p.bedId); return b ? (eng.isRack(b) ? 'tray' : eng.envOf(b) || 'tray') : null; };
+    const shows = App.shows(eng);   // a planting a part switched off in Features hides is not counted by place (#355); the crop's totals keep it
     for (const p of plan.plantings || []) {
       const env = envOf(p);
-      if (!env) continue;
+      if (!env || !shows.planting(p)) continue;
       const x = row(p.cropId), at = place(x, env);
       x.n++; at.n++;
       const r = eng.calc(p), y = r ? eng.yieldOf(p, r) : null;
@@ -84,7 +85,7 @@
       x.worth += line.worth; x.personal += line.plantings.filter(q => q.personal).length; total += line.worth;
       const u = x.units.get(line.key) || { unit: line.unit, group: line.group, total: 0, worth: 0, thing: line.thing || '', sold: line.sold || '' };
       u.total += line.total; u.worth += line.worth; x.units.set(line.key, u);
-      for (const q of line.plantings) { const env = envOf(q.p); if (!env) continue; const at = place(x, env); at.total += q.inYear; at.worth += q.inYear * q.price; }
+      for (const q of line.plantings) { const env = envOf(q.p); if (!env || !shows.planting(q.p)) continue; const at = place(x, env); at.total += q.inYear; at.worth += q.inYear * q.price; }
     }
     const waiting = new Map();
     for (const w of App.waiting()) waiting.set(w.cropId, (waiting.get(w.cropId) || 0) + 1);
@@ -94,6 +95,8 @@
   }
   const NONE = { n: 0, places: new Map(), worth: 0, units: new Map(), personal: 0, own: 0 };
   const of = (eng, id) => study(eng).crops.get(id) || NONE;
+  /** The kinds of place a column is drawn for: Towers only while Towers is on in Features (#355). */
+  const envsOf = eng => eng.ENVS.filter(env => env !== 'tower' || App.shows(eng).towers);
   /** The places whose plantings are sold as another thing, and no longer as the crop's own line (js/things.js). */
   const taken = (eng, id) => new Set(eng.thingsOf(id).filter(t => t.counts && t.from === 'place').map(t => t.place));
   /**
@@ -103,9 +106,9 @@
    */
   function waits(eng, c, hc) {
     if (eng.isCoverCrop(c)) return { price: false, yield: false, any: false, places: [], things: 0 };
-    const x = of(eng, c.id), price = hc.open.price && hc.price.mine == null, away = taken(eng, c.id), planted = hc.micro ? [] : eng.ENVS.filter(env => x.places.has(env) && !away.has(env));
+    const x = of(eng, c.id), price = hc.open.price && hc.price.mine == null, away = taken(eng, c.id), planted = hc.micro ? [] : envsOf(eng).filter(env => x.places.has(env) && !away.has(env));
     const places = !hc.open.yield || hc.micro ? [] : planted.length ? planted.filter(env => hc.cells[env].mine == null)
-      : eng.ENVS.every(env => hc.cells[env].mine == null) ? eng.ENVS.filter(env => hc.cells[env].used) : [];
+      : eng.ENVS.every(env => hc.cells[env].mine == null) ? envsOf(eng).filter(env => hc.cells[env].used) : [];
     // another thing the crop sells that still waits on a box of its own: the crop is not set until it counts, or is taken away
     const things = hc.micro ? 0 : eng.thingsOf(c.id).filter(t => !t.counts).length;
     return { price, yield: places.length > 0, places, things, any: price || places.length > 0 || things > 0 };
@@ -123,11 +126,11 @@
   /** The columns of a crop's grid: the places it is planted in; with nothing planted, every place the farm has. */
   function placesOf(eng, c, hc, x) {
     if (hc.micro) return { list: ['tray'], planted: x.n > 0 };
-    const planted = eng.ENVS.filter(env => x.places.has(env));
+    const planted = envsOf(eng).filter(env => x.places.has(env));
     // a place with a figure or a last picking of his own keeps its column, planted there or not, so what he set can be seen and cleared
     const his = env => hc.cells[env].mine != null || !!(hc.until || {})[env];
-    if (planted.length) return { list: eng.ENVS.filter(env => x.places.has(env) || his(env)), planted: true };
-    return { list: eng.ENVS.filter(env => hc.cells[env].used || !!(hc.until || {})[env]), planted: false };
+    if (planted.length) return { list: envsOf(eng).filter(env => x.places.has(env) || his(env)), planted: true };
+    return { list: envsOf(eng).filter(env => hc.cells[env].used || !!(hc.until || {})[env]), planted: false };
   }
 
   // ───────────────────────── the checklist ─────────────────────────
@@ -256,7 +259,7 @@
     }
     const was = pairs(eng), then = pairs(next), beds = [...new Set([...then].filter(([k]) => !was.has(k)).map(([, bedId]) => bedId))].map(id => App.bedLabel(next.bedOf(id), next));
     const worth = [study(eng).worth, F.build(next).rows.reduce((t, r) => t + r.worth, 0)];
-    return { n, own, places: eng.ENVS.filter(env => places.has(env)).map(env => ({ env, ...places.get(env) })), worth, beds, things: App.thingsAfter(c.id, ops) };
+    return { n, own, places: envsOf(eng).filter(env => places.has(env)).map(env => ({ env, ...places.get(env) })), worth, beds, things: App.thingsAfter(c.id, ops) };
   }
   /**
    * Set the harvest window: `to` is 'season', a number of days, or null (back to the crop's own record). What it moves is shown

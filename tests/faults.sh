@@ -89,6 +89,7 @@ fullroom
 ecowitt
 placements
 farmday
+features
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -168,6 +169,7 @@ script() {
     ecowitt) SCRIPT=$T/mutate_ecowitt.py; ARGS="$REPO $F" ;;   # the Ecowitt soil collector Worker (worker)
     placements) SCRIPT=$T/mutate_placements.py; ARGS="$APP $F $T $PLAN" ;;   # Ecowitt dated bed and irrigation-zone probe placements (#306)
     farmday) SCRIPT=$T/mutate_farmday.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # farm-day soil summary bucketing (#307)
+    features) SCRIPT=$T/mutate_features.py; ARGS="$APP $F $T" ;;   # #355: Towers and Crates and containers switched off (page)
     *) return 1 ;;
   esac
 }

@@ -454,7 +454,7 @@
     return rows;
   }
 
-  const inGround = () => { const eng = App.state.engine, spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b)); return `${spaces.filter(b => eng.cropsAt(b.id, App.state.date).length).length} of ${spaces.length}`; };
+  const inGround = () => { const eng = App.state.engine, spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b) && App.shows(eng).bed(b)); return `${spaces.filter(b => eng.cropsAt(b.id, App.state.date).length).length} of ${spaces.length}`; };
   function renderOverview(host) {
     const plan = App.state.plan, date = App.state.date;
     if (App.isSample() && !App.state.unreadable) {

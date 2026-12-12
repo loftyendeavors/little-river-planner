@@ -61,7 +61,9 @@
   /** The unit an amount of a run is in: the thing it is of, where it is of another thing the crop sells, else the crop's (or the variety's) own. */
   const unitFor = (eng, crop, thingId, varietyId) => { const t = thingId ? thingsFor(eng, crop.id).find(x => x.id === thingId) : null; return t ? t.unit : eng.unitOf(crop, varietyId ? eng.variety(varietyId) : undefined); };
   /** The gardens and kinds of space this crop can go in, in the farm's order. */
-  const bedGardens = (eng, crop) => S.runGardens(eng, crop).filter(g => crop.material !== 'bulb' || g.kind === 'containers');
+  // Towers or Crates and containers off in Features (#355): their gardens and kinds of space are not offered for a new run
+  const offered = (eng, g) => { const v = App.shows(eng); return v.garden(g.garden) && (g.kind !== 'tower' || v.towers) && (g.kind !== 'containers' || v.crates); };
+  const bedGardens = (eng, crop) => S.runGardens(eng, crop).filter(g => (crop.material !== 'bulb' || g.kind === 'containers') && offered(eng, g));
   function selectGarden(eng, crop, selected, planting) {
     D.gardenId = selected?.garden.id || '';
     D.kind = selected?.kind || 'bed';

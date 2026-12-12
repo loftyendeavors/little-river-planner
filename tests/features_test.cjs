@@ -36,7 +36,7 @@ check('a new plan writes the four keys the rules know, and no others of its own'
 // a friend's farm in the sync service: the owner's parts are off whatever the plan says, and are not offered
 const keen = { settings: { features: { water: true, climate: true, towers: true, crates: true } } };
 check('signed in to a friend\'s farm, Water and feed and Climate read off even where the plan says on', reads(keen, true).join() === 'false,false,true,true', reads(keen, true));
-check('a friend\'s farm is offered neither row', Feat.rows(true).length === 0 && Feat.rows(false).map(f => f.key).join() === 'water,climate');
+check('a friend\'s farm is offered Towers and Crates and containers, and neither of the owner\'s parts', Feat.rows(true).map(f => f.key).join() === 'towers,crates' && Feat.rows(false).map(f => f.key).join() === 'water,climate,towers,crates');
 check('an address ending /f/<name> is a friend\'s farm; the service\'s own address, none, or a bad one is not',
   Feat.friends('https://sync.example.test/f/meadow') && Feat.friends('https://sync.example.test/base/f/meadow/') && !Feat.friends('https://sync.example.test') && !Feat.friends('') && !Feat.friends('not an address') && !Feat.friends('https://sync.example.test/farm'));
 
@@ -48,4 +48,23 @@ check('one device switches Water and feed off, the other Climate: the joined pla
 const other = { ...farm, settings: { ...farm.settings, farm: 'A renamed farm' } };
 const both = M.merge(farm, mine, other);
 check('a switch on one device and another setting on the other both stand', both.ok && !Feat.on(both.plan, 'water', false) && both.plan.settings.farm === 'A renamed farm');
+
+// what a screen may draw with Towers or Crates and containers off (#355), by the engine's own tests; nothing left out of the plan
+const E = require(path.join(APP, 'js/engine.js'));
+const eng = E.create(farm, Lib), hid = b => eng.isTower(b) || eng.isCt(b);
+const kinds = view => ({ beds: farm.beds.filter(b => !view.bed(b)).length, plantings: farm.plantings.filter(p => !view.planting(p)).length, gardens: farm.gardens.filter(g => !view.garden(g)).map(g => g.id).sort().join() });
+const onAll = Feat.view(eng, false);
+check('with both on, a screen draws every space, garden and planting', onAll.all && kinds(onAll).beds === 0 && kinds(onAll).plantings === 0 && kinds(onAll).gardens === '');
+const bothOff = { ...farm, settings: Feat.set(Feat.set(farm.settings, 'towers', false), 'crates', false) }, engOff = E.create(bothOff, Lib), offView = Feat.view(engOff, false);
+const towerBeds = farm.beds.filter(b => eng.isTower(b)), crateBeds = farm.beds.filter(b => eng.isCt(b)), hidIds = new Set(farm.beds.filter(hid).map(b => b.id));
+const allHid = farm.gardens.filter(g => { const bs = farm.beds.filter(b => b.gardenId === g.id); return bs.length && bs.every(hid); }).map(g => g.id).sort().join();
+check('with both off, every tower and crate space is hidden, and their plantings and gardens with them; nothing else', towerBeds.length > 0 && crateBeds.length > 0
+  && kinds(offView).beds === hidIds.size && kinds(offView).plantings === farm.plantings.filter(p => hidIds.has(p.bedId)).length && kinds(offView).gardens === allHid, { off: kinds(offView), allHid });
+const towersOnly = Feat.view(E.create({ ...farm, settings: Feat.set(farm.settings, 'towers', false) }, Lib), false);
+check('with Towers alone off, the crates still show', towerBeds.every(b => !towersOnly.bed(b)) && crateBeds.every(b => towersOnly.bed(b)) && towersOnly.crates && !towersOnly.towers);
+check('a planting waiting for a space shows whatever is switched off', offView.planting({ id: 'x', cropId: 'lettuce_head' }));
+const seenPlan = Feat.seenPlan(bothOff, offView);
+check('the plan as drawn leaves out their spaces and plantings, and the plan itself is the very one', seenPlan !== bothOff && seenPlan.beds.length === farm.beds.length - hidIds.size
+  && seenPlan.plantings.every(p => !hidIds.has(p.bedId)) && bothOff.beds === farm.beds && bothOff.plantings === farm.plantings && bothOff.gardens === farm.gardens);
+check('with every part on, the plan as drawn is the plan itself', Feat.seenPlan(farm, onAll) === farm);
 finished = true;

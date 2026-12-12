@@ -288,9 +288,13 @@
       if (d.getDate() !== 1 && tier !== 'months') gridBox.append(h('i.' + (monday ? 'g-week' : 'g-day'), { style: at(i - boxStart) }));
     }
   }
+  /** The filters offered: Towers and Crates only while their parts are on in Features (#355). */
+  const filtersOn = () => { const v = App.shows(); return FILTERS.filter(([id]) => (id !== 'tower' || v.towers) && (id !== 'crate' || v.crates)); };
+  /** The filter in hand: one kept for a part switched off reads All, and is kept for when it is on again. */
+  const filterNow = () => filtersOn().some(f => f[0] === prefs.filter) ? prefs.filter : 'all';
   function drawFilters(counts) {
     const host = clear($('tlFilters'));
-    for (const [id, name] of FILTERS) host.append(h('button.chip', { type: 'button', dataset: { tlFilter: id, hook: 'tl-filter' }, 'aria-pressed': String(prefs.filter === id), title: id === 'all' ? 'Every growing space' : `Only ${SECTION_NAME[id].toLowerCase()}`, onclick: () => setFilter(id) }, name, h('small', num(counts[id] || 0))));
+    for (const [id, name] of filtersOn()) host.append(h('button.chip', { type: 'button', dataset: { tlFilter: id, hook: 'tl-filter' }, 'aria-pressed': String(filterNow() === id), title: id === 'all' ? 'Every growing space' : `Only ${SECTION_NAME[id].toLowerCase()}`, onclick: () => setFilter(id) }, name, h('small', num(counts[id] || 0))));
   }
 
   // ── rows ──
@@ -531,11 +535,12 @@
     for (const x of (ghosts && ghosts.placed) || []) { if (!ghostBy.has(x.bed.id)) ghostBy.set(x.bed.id, []); ghostBy.get(x.bed.id).push({ p: x.p, r: x.r, ghost: true }); }
     drawHead();
     waitRows(body, eng, ghosts);
-    const gardens = [...plan.gardens].filter(g => g.active !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
+    const shows = App.shows(eng);   // Towers or Crates and containers off (#355): their rows are not drawn; nothing is left out of the plan
+    const gardens = [...plan.gardens].filter(g => g.active !== false && shows.garden(g)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
     const sections = new Map(SECTIONS.map(s => [s, []])), counts = { all: 0 };
     for (const garden of gardens) {
       const parts = new Map();
-      for (const bed of plan.beds.filter(b => b.gardenId === garden.id && b.active !== false).sort((a, b) => natural(a.bed, b.bed))) { const s = sectionOf(eng, bed, garden); if (!parts.has(s)) parts.set(s, []); parts.get(s).push(bed); }
+      for (const bed of plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && shows.bed(b)).sort((a, b) => natural(a.bed, b.bed))) { const s = sectionOf(eng, bed, garden); if (!parts.has(s)) parts.set(s, []); parts.get(s).push(bed); }
       for (const [s, spaces] of parts) {
         const count = spaces.reduce((n, b) => n + eng.plantingsIn(b.id).length, 0);
         counts[s] = (counts[s] || 0) + count; counts.all += count;
@@ -543,8 +548,8 @@
       }
     }
     drawFilters(counts);
-    const all = prefs.filter === 'all';
-    for (const s of all ? SECTIONS : [prefs.filter]) {
+    const filter = filterNow(), all = filter === 'all';
+    for (const s of all ? SECTIONS : [filter]) {
       const groups = sections.get(s);
       if (!groups.length) continue;
       if (all) body.append(h('div.tl-section', { dataset: { section: s } }, h('span', SECTION_NAME[s], h('small', s === 'trays' ? plural(counts[s] || 0, 'batch', 'batches') : `${plural(groups.length, s === 'tower' ? 'bank' : 'garden')} · ${plural(counts[s] || 0, 'planting')}`))));
@@ -562,7 +567,7 @@
         }
       }
     }
-    if (!body.querySelector('.tl-group, .tl-row[data-bed]')) body.append(h('p.tl-none', all ? 'No growing space is set up yet.' : `This plan has no ${SECTION_NAME[prefs.filter].toLowerCase()}.`));
+    if (!body.querySelector('.tl-group, .tl-row[data-bed]')) body.append(h('p.tl-none', all ? 'No growing space is set up yet.' : `This plan has no ${SECTION_NAME[filter].toLowerCase()}.`));
     roomLine(eng);
     refit(); cursor();
   }
@@ -660,7 +665,7 @@
   }
   const PRESET = { months: () => fitPpd(), weeks: () => 8, days: () => 26 };
   function setFilter(id) {
-    if (!FILTERS.some(f => f[0] === id) || id === prefs.filter) return;
+    if (!filtersOn().some(f => f[0] === id) || id === filterNow()) return;
     prefs.filter = id; savePrefs();
     $('tlScroll').scrollTop = 0;
     render();
@@ -675,9 +680,11 @@
   function revealSpace(eng, bed, cropId) {
     const garden = bed && eng.gardenOf(bed);
     if (!bed || !garden) return false;
+    const shows = App.shows(eng);
+    if (!shows.bed(bed) || !shows.garden(garden)) return false;   // a space a part switched off hides has no row to open to
     const s = sectionOf(eng, bed, garden), key = `${s}:${garden.id}`;
     let changed = false;
-    if (prefs.filter !== 'all' && prefs.filter !== s && s !== 'trays') { prefs.filter = s; changed = true; }
+    if (filterNow() !== 'all' && filterNow() !== s && s !== 'trays') { prefs.filter = s; changed = true; }
     if (s === 'tower' && !prefs.open[key]) { prefs.open[key] = true; changed = true; }
     if (s !== 'tower' && s !== 'trays' && prefs.shut[key]) { delete prefs.shut[key]; changed = true; }
     if (s === 'crate' && cropId) { const k = `crop:${bed.id}:${cropId}`; if (!prefs.open[k] && eng.plantingsIn(bed.id).length > CROWDED) { prefs.open[k] = true; changed = true; } }

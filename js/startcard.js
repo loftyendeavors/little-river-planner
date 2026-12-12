@@ -73,11 +73,11 @@
   const sheetOf = () => (Sow && Sow.ROCKWOOL_SHEET) || { cells: 98 };
   /** A crop's plantings, and where they stand. */
   function plantingsOf(eng, c) {
-    const out = { all: [], beds: [], towers: [], racks: [], gardens: new Map() };
+    const out = { all: [], beds: [], towers: [], racks: [], gardens: new Map() }, shows = App.shows(eng);
     for (const p of eng.plan.plantings || []) {
       if (p.cropId !== c.id) continue;
       const b = eng.bedOf(p.bedId);
-      if (!b) continue;
+      if (!b || !shows.planting(p)) continue;   // a planting a part switched off hides is not shown here (#355); its figures still follow the crop's
       out.all.push(p);
       if (eng.isTower(b)) out.towers.push(p); else if (eng.isRack(b)) out.racks.push(p); else out.beds.push(p);
       const g = eng.gardenOf(b), name = g ? g.name : 'Garden';
@@ -475,7 +475,7 @@
     };
     const clean = ops => ops && ops.map(o => { if (o.kind !== 'crop') return o; const a = { ...o.after }; for (const k of Object.keys(a)) if (a[k] === undefined) delete a[k]; return { ...o, after: a }; });
     const bulbs = ['bulb', 'clove', 'piece'].includes(materialOf(c));
-    const sides = SIDES.map(([v, w]) => [v, w,
+    const sides = SIDES.filter(([v]) => v !== 'rockwool' || App.shows(eng).towers).map(([v, w]) => [v, w,
       v === 'rockwool' ? 'Only the towers start in rockwool: see For the towers' : (v === 'live') !== (group === 'live') ? (group === 'live' ? 'A live-tray crop is sown in its tray' : 'Only a live-tray crop is sown in a live tray') : group === 'live' ? 'A live-tray crop is sown in its tray'
         : bulbs && v !== 'bought' ? `Planted from ${MATERIAL[materialOf(c)]}: say otherwise on Seeds, in the crop’s own record` : null]);
     const sw = choice({ key: 'started', sides, on: side, name, label: 'Started as', ops: v => clean(flip(v)), cropIds: ids, hook: 'start-as' });
@@ -645,7 +645,7 @@
     if (g === 'direct') { UI.add(p, 'Sown in place · ', h('b', `${num(pl.all.reduce((n, q) => n + ((eng.calc(q) || {}).seeds || 0), 0))} seeds`), ` for ${plural(pl.all.length, 'planting')} · no trays and no bench room`, boughtOwn(eng, pl)); return p; }
     const gh = +c.gh || 0, rw = Math.round(+c.rockwoolDays || 0);
     UI.add(p, 'Sown ', h('b', gh ? `${num(gh, 1)} weeks` : 'the day'), ' before planting', pl.towers.length ? [', ', h('b', `${rw} days`), ' for the towers'] : null,
-      t.trays.length ? [' · ', h('b', traysSaid(t))] : null, t.sheets ? [t.trays.length ? ' and ' : ' · ', h('b', plural(t.sheets, 'rockwool sheet'))] : null,
+      t.trays.length ? [' · ', h('b', traysSaid(t))] : null, t.sheets && App.shows(eng).towers ? [t.trays.length ? ' and ' : ' · ', h('b', plural(t.sheets, 'rockwool sheet'))] : null,
       t.pots ? [', potted up into ', h('b', `${num(t.pots)} pots of ${t.size} in`), ' · ', h('b', `${plural(t.carriers, 'carrier')} of ${t.per} at the most`)] : null,
       ' · ', h('b', `${num(t.seeds)} seeds`), t.mix ? [' · ', h('b', cuft(t.mix)), ' of mix'] : null, boughtOwn(eng, pl),
       bench.most ? [' · up to ', h('b', `${num(bench.most, 1)} tray spaces`), `, ${UI.day(bench.from)} – ${UI.day(bench.to)}`] : null);
@@ -738,7 +738,7 @@
     if (g === 'live') { const how = eng.liveSow(c); return { text: how.set ? `live · ${how.how === 'cells' ? `${num(how.seeds, 1)} seeds a tray` : `${num(how.grams, 1)} g a tray`}` : 'not counted · live', warn: !how.set, mine }; }
     if (g === 'bought') return { text: materialOf(c) === 'plant' ? `plants · ${num(cropFig(eng, c, 'spare', boughtSpare(plan)).value, 1)}% spare` : MATERIAL[materialOf(c)] || 'bought in', mine };
     if (g === 'direct') return { text: `direct${+c.seedsFt > 0 ? ` · ${num(+c.seedsFt, 1)} a foot` : ''}`, mine };
-    const towers = (eng.plan.plantings || []).some(p => p.cropId === c.id && eng.isTower(eng.bedOf(p.bedId)));
+    const towers = App.shows(eng).towers && (eng.plan.plantings || []).some(p => p.cropId === c.id && eng.isTower(eng.bedOf(p.bedId)));
     const offered = (+c.spc > 1 && c.station !== true) || (OFFER_DAYS[c.id] && Math.round((+c.gh || 0) * 7) !== OFFER_DAYS[c.id] && !(own && own.gh != null));
     // what is offered comes first, so that it is never the part cut short in a narrow list
     return { text: `${offered ? 'offered · ' : ''}${c.prop === 'pot' ? 'pot' : 'plug ' + (+c.tray || 72)}${c.prop === 'potup' ? ' → pot' : ''}${+c.spc > 1 ? ` · ${num(+c.spc, 1)} seeds` : ''}${towers ? ` · towers ${Math.round(+c.rockwoolDays || 0)} d` : ` · ${Math.round((+c.gh || 0) * 7)} d`}`, warn: !!offered, mine };

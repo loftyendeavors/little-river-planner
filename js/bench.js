@@ -28,10 +28,13 @@
     return monday === cur ? 'this week' : monday === plus(7) ? 'next week' : monday === plus(-7) ? 'last week' : `week of ${day(d(monday))}`;
   }
   let tipTimer = null, refocus = null, newHouse = null;
+  /** Words joined as a list: "a", "a and b", "a, b and c". */
+  const and = list => { const w = list.filter(Boolean); return w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0] || ''; };
 
   const cache = new WeakMap();
   /** The season on the benches (LRFNursery.season), worked out once per plan state, with the kinds of thing that stand there. */
-  function figures(eng = App.state.engine) {
+  // Read from the plan as drawn (App.seenEngine): with Towers or Crates and containers off (#355), their seedlings and crates are not counted here.
+  function figures(eng = App.seenEngine()) {
     if (cache.has(eng)) return cache.get(eng);
     const fig = N.season(eng, App.planYear());
     fig.kinds = KINDS.filter(([k]) => fig.weeks.some(w => w.row && w.row[k] > 0));
@@ -42,7 +45,7 @@
   /** One kind of bench through the season. */
   /** Show the sowings behind the selected pool's peak day. Shared trays are counted once per batch. */
   function weekDetail(week, kind) {
-    const eng = App.state.engine, peak = week.pools?.[kind], date = peak?.date || d(week.week);
+    const eng = App.seenEngine(), peak = week.pools?.[kind], date = peak?.date || d(week.week);
     const row = eng.benchDay(date, true), pool = row.pools[kind], batches = new Map();
     for (const item of row.items) {
       const sowing = item.r.sowing, group = (item.kind === 'tray' || item.kind === 'rockwool') && sowing?.trayGroup;
@@ -269,15 +272,17 @@
     const eng = App.state.engine, apart = eng.shareTrays === false, SHEET = root.LRFSowing.ROCKWOOL_SHEET;
     const tick = (dataset, on, label, does, set) => h('label.bn-check', h('input', { type: 'checkbox', checked: on, dataset, onchange: e => { if (!set(e.target.checked)) e.target.checked = on; } }),
       h('span', h('b', label), h('small', does)));
-    const crates = fig.onBenches || fig.floorMost ? tick({ hook: 'bench-crates-floor' }, !fig.onBenches, 'Sheltered crates stand on the floor',
+    const shows = App.shows();   // Towers or Crates and containers off (#355): their words go with them
+    const crates = shows.crates && (fig.onBenches || fig.floorMost) ? tick({ hook: 'bench-crates-floor' }, !fig.onBenches, 'Sheltered crates stand on the floor',
       fig.onBenches ? 'They are counted as standing on the benches.' : `Up to ${num(fig.floorMost)} are sheltered under heat${fig.floorUntil ? ` until ${day(fig.floorUntil)}` : ''}. They take no bench room.`,
       on => App.setOwn('crates', on ? null : 'bench', on ? 'Sheltered crates stand on the floor' : 'Count sheltered crates on the benches')) : null;
     const sharing = eng.sowingBatches().length ? tick({ hook: 'bench-share-trays' }, !apart, 'Varieties of one crop share trays',
-      apart ? 'Every variety is counted in trays of its own.' : `Varieties of one crop sown the same day share trays in whole rows; tower crops share rockwool sheets of ${SHEET.cells}, whatever the crop.`,
+      apart ? 'Every variety is counted in trays of its own.' : `Varieties of one crop sown the same day share trays in whole rows${shows.towers ? `; tower crops share rockwool sheets of ${SHEET.cells}, whatever the crop` : ''}.`,
       on => App.setOwn('trays', on ? null : 'variety', on ? 'Varieties of one crop share trays' : 'Every variety in trays of its own')) : null;
     if (!crates && !sharing) return null;
-    return h('div.bn-edit.bn-counting', { id: 'bnCount', role: 'group', 'aria-label': 'How trays and crates are counted' },
-      h('div.bn-edit-head', h('h3', 'How trays and crates are counted')),
+    const title = shows.crates ? 'How trays and crates are counted' : 'How trays are counted';
+    return h('div.bn-edit.bn-counting', { id: 'bnCount', role: 'group', 'aria-label': title },
+      h('div.bn-edit-head', h('h3', title)),
       h('dl.bn-facts',
         crates ? [h('dt', 'Sheltered crates'), h('dd.bn-crates', crates)] : null,
         sharing ? [h('dt', 'Shared trays'), h('dd.bn-share', sharing)] : null));
@@ -350,7 +355,8 @@
 
   // ── what the season uses, less what is on the shelf ──
   function supplies() {
-    const eng = App.state.engine, fig = figures(), sup = N.supplies(eng, App.planYear(), (App.state.plan.lrfNext || {}).supplies || null, fig);
+    const wool = App.shows().towers, crate = App.shows().crates;   // #355: a part switched off is not named
+    const eng = App.seenEngine(), fig = figures(), sup = N.supplies(eng, App.planYear(), (App.state.plan.lrfNext || {}).supplies || null, fig);
     if (!sup.any) return null;
     const cuft = n => num(n, n > 0 && n < 0.1 ? 3 : 2);
     // one figure of his: shown is what he typed ('' where the page shows the round figure or nothing), said is the toast for what he types now
@@ -426,11 +432,11 @@
         h('label.bn-sup-field', h('span', 'Mix blend'), bagNameIn)),
       h('ul.bn-sup-notes',
         sup.reuseTrays
-          ? h('li', h('b', 'Plug trays and pots'), ' are washed and reused, so they are counted at the most in use on one day. Live trays and rockwool are still counted once.')
-          : h('li', h('b', 'Plug trays, live trays, rockwool and pots'), ' are used once, so every one filled is one to buy.'),
-        h('li', h('b', 'Carrying trays, the open trays under rockwool and crates'), ' come back, so they are counted at the most in use on one day.'),
-        h('li', h('b', 'Mix'), ` is in cubic feet and bags of ${bag}. Each tray, pot and crate starts from a round figure, in grey: type your own over it.`)),
-      h('div.tr-scroll', h('table.as.bn-supplies', h('thead', h('tr', h('th', 'Supply'), h('th', 'Needed'), h('th', 'Counted as'), h('th', 'On hand'), h('th', 'To buy'), h('th', { title: 'Cubic feet of potting mix one tray, pot or crate takes' }, 'Mix each, cu ft'), h('th', 'Mix, cu ft'))), body)));
+          ? h('li', h('b', 'Plug trays and pots'), ` are washed and reused, so they are counted at the most in use on one day. ${wool ? 'Live trays and rockwool are' : 'Live trays are'} still counted once.`)
+          : h('li', h('b', and(['Plug trays', 'live trays', wool && 'rockwool', 'pots'])), ' are used once, so every one filled is one to buy.'),
+        h('li', h('b', and(['Carrying trays', wool && 'the open trays under rockwool', crate && 'crates'])), ' come back, so they are counted at the most in use on one day.'),
+        h('li', h('b', 'Mix'), ` is in cubic feet and bags of ${bag}. ${crate ? 'Each tray, pot and crate' : 'Each tray and pot'} starts from a round figure, in grey: type your own over it.`)),
+      h('div.tr-scroll', h('table.as.bn-supplies', h('thead', h('tr', h('th', 'Supply'), h('th', 'Needed'), h('th', 'Counted as'), h('th', 'On hand'), h('th', 'To buy'), h('th', { title: `Cubic feet of potting mix one ${crate ? 'tray, pot or crate' : 'tray or pot'} takes` }, 'Mix each, cu ft'), h('th', 'Mix, cu ft'))), body)));
   }
 
   // openEditor is kept for what was written against the old toggle: the benches are the Set-up tab now, and shutting them is going back to Bench room.

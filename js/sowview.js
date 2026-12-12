@@ -65,6 +65,13 @@
     return jobCache.get(eng);
   }
 
+  /**
+   * Is a line on the list? With Towers or Crates and containers off (#355), a line whose every planting stands in a hidden space is not
+   * drawn; a line shared with a shown planting (a batch of plug trays for beds and crates) is drawn whole, so ticking it records all of
+   * it. figures() and jobs() keep every line: only what is drawn asks this.
+   */
+  const seen = l => { const v = App.shows(); return v.all || l.members.some(m => v.planting(m.p)); };
+
   // ── the lines of the list, worked out once per plan state ──
   const cache = new WeakMap();
   /**
@@ -131,7 +138,7 @@
     if (line.kind === 'live') { const how = App.state.engine.liveSow(line.crop), g = !how.set ? '' : how.how === 'cells' ? ` · ${num(how.cells)} cells, ${num(how.perCell, 1)} seed${how.perCell === 1 ? '' : 's'} a cell` : ` · ${num(how.grams, 1)} g a tray`; return `${plural(line.trays, 'tray')}${g}`; }
     if (line.kind === 'direct') {
       const rowFt = line.members.reduce((n, m) => n + (m.r.ct ? 0 : m.r.rows * m.r.physicalLength), 0), crates = line.members.reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);
-      return [rowFt ? `${num(rowFt)} row-ft` : '', crates ? plural(crates, 'container') : ''].filter(Boolean).join(' · ') || plural(line.members.reduce((n, m) => n + m.r.plants, 0), 'plant');
+      return [rowFt ? `${num(rowFt)} row-ft` : '', crates && App.shows().crates ? plural(crates, 'container') : ''].filter(Boolean).join(' · ') || plural(line.members.reduce((n, m) => n + m.r.plants, 0), 'plant');
     }
     const b = line.batch;
     if (!b) return `${num(line.members.reduce((n, m) => n + m.r.cells, 0))} cells`;
@@ -149,8 +156,13 @@
   const howNote = line => line.group ? slotText(line) : line.kind === 'plugs' && line.batch && line.batch.medium !== 'pots' ? `${num(line.batch.tray.cells)}-cell tray` : line.kind === 'rockwool' && line.batch ? `${num(line.batch.tray.cells)}-cell sheet` : '';
   /** Where it is going: the beds a transplant is raised for and the day it goes out, or the beds a direct sowing is in. */
   function placesText(members) {
-    const byGarden = new Map();
-    for (const m of members) { const list = byGarden.get(m.r.g.name) || []; list.push(String(m.r.b.bed)); byGarden.set(m.r.g.name, list); }
+    const byGarden = new Map(), v = App.shows();
+    for (const m of members) {
+      if (!v.planting(m.p)) continue;   // a space a part switched off hides is not named (#355)
+      const list = byGarden.get(m.r.g.name) || [];
+      list.push(String(m.r.b.bed));
+      byGarden.set(m.r.g.name, list);
+    }
     return [...byGarden].map(([garden, beds]) => { const uniq = [...new Set(beds)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); return `${garden}${/\d$/.test(garden) ? ':' : ''} ${uniq.length > 6 ? uniq.slice(0, 5).join(', ') + ` +${uniq.length - 5}` : uniq.join(', ')}`; }).join('; ');
   }
   function whereText(line) {
@@ -167,7 +179,8 @@
     if (line.section === 'harden') return [trays ? plural(trays, 'tray') : plural(line.pots, 'pot'), `${num(line.plants)} plants`];
     if (line.section === 'move') return [plural(line.containers, 'container'), `${num(line.plants)} plants`];
     const beds = new Set(line.members.filter(m => !m.r.ct && !m.r.tw).map(m => m.r.b.id)).size, towers = line.members.filter(m => m.r.tw).length;
-    return [amountText(whole(line.plants), line.stock ? line.stock.unit : 'plants'), [beds ? plural(beds, 'bed') : '', towers ? plural(towers, 'tower') : '', line.containers ? plural(line.containers, 'container') : ''].filter(Boolean).join(' · ')];
+    const v = App.shows();   // a kind of space a part switched off hides is not counted in words (#355); the plants are all there
+    return [amountText(whole(line.plants), line.stock ? line.stock.unit : 'plants'), [beds ? plural(beds, 'bed') : '', towers && v.towers ? plural(towers, 'tower') : '', line.containers && v.crates ? plural(line.containers, 'container') : ''].filter(Boolean).join(' · ')];
   }
   /** Where the work is, or what it is for. */
   function jobWhere(line) {
@@ -206,7 +219,7 @@
     const next = l => { const seasons = l.members.map(m => SL.seasonOf(eng, m.p, m.r)), later = [...new Set(seasons.filter(x => x > year))].sort((a, b) => a - b); return later.length ? { later, part: seasons.some(x => !(x > year)) } : null; };
     const make = (l, id, sow) => ({ key: l.key, line: l, sow, id, half: halfOf(id), state: l.skipped ? 'skipped' : l.state, due: !sow && l.state === 'done' && l.planned ? l.planned : l.date, on: l.skipped || (l.state === 'done' ? l.doneOn : null),
       title: `${ACT[id]} ${cropWord(l.crop.name)}`, items: () => l.open.map(m => ({ id: m.p.id, kind: sow ? m.s.kind : l.kind })), before: before(l), next: next(l) });
-    const out = [...figures().list.map(l => make(l, l.kind, true)), ...jobs().filter(l => !l.passed || l.skipped).map(l => make(l, l.section, false))];
+    const out = [...figures().list.filter(seen).map(l => make(l, l.kind, true)), ...jobs().filter(l => (!l.passed || l.skipped) && seen(l)).map(l => make(l, l.section, false))];
     // by day, then by kind; within a kind the lists' own order stands, which keeps sowings that share trays together
     out.forEach((t, i) => { t.at = i; });
     out.sort((a, b) => a.due.localeCompare(b.due) || ORDER.indexOf(a.id) - ORDER.indexOf(b.id) || a.at - b.at);
@@ -901,7 +914,7 @@
   }
   /** What is still to do in one week, by kind and by half: for a view that points here. */
   function weekCounts(week) {
-    const sow = figures().list.filter(l => l.week === week && l.state !== 'done'), other = jobs().filter(l => l.week === week && !l.passed && l.state !== 'done');
+    const sow = figures().list.filter(l => l.week === week && l.state !== 'done' && seen(l)), other = jobs().filter(l => l.week === week && !l.passed && l.state !== 'done' && seen(l));
     const n = k => other.filter(l => l.section === k).length, tray = sow.filter(l => l.kind !== 'direct').length, direct = sow.length - tray;
     return { sow: tray, direct, potup: n('potup'), harden: n('harden'), plant: n('plant'), move: n('move'), nursery: tray + n('potup') + n('harden'), field: direct + n('plant') + n('move') };
   }
@@ -1205,7 +1218,7 @@
   /** The week as a sheet of paper: every job with a box to tick and a place to write the day it was done. */
   function sheet(fig, now, span = 1) {
     const until = E.d2s(E.addDays(d(now), 7 * span - 1)), inSpan = l => l.week >= now && l.week <= until;
-    const sown = fig.list.filter(l => !l.skipped), all = jobs().filter(l => !l.skipped), week = sown.filter(inSpan), weekJobs = all.filter(inSpan), earlier = sown.filter(l => l.week < now && l.state !== 'done'), earlierJobs = all.filter(l => l.week < now && l.state !== 'done');
+    const sown = fig.list.filter(l => !l.skipped && seen(l)), all = jobs().filter(l => !l.skipped && seen(l)), week = sown.filter(inSpan), weekJobs = all.filter(inSpan), earlier = sown.filter(l => l.week < now && l.state !== 'done'), earlierJobs = all.filter(l => l.week < now && l.state !== 'done');
     const last = d(until), half = '', from = UI.dayLong(d(now)).replace(/^\w+ /, '');
     return h('div.wkp', { dataset: { scope: 'all' } },
       h('h1', span === 1 ? `${half}${half ? 'week' : 'Week'} of ${from}` : `${half}${num(span)} weeks from ${from}`), h('p.wkp-sub', `Monday ${day(d(now))} to Sunday ${day(last)} · ${plural(week.length + weekJobs.filter(l => !l.passed).length, 'task')} · printed ${day(new Date())}`),
