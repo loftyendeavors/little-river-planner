@@ -117,6 +117,7 @@ for n in "$@"; do
     bed-add) python3 -I $T/bed_add_check.py $APP $S/bed-add 2>&1 | tally bed-add ;;
     bed-add-site) python3 -I $T/bed_add_check.py $SITE $S/bed-add-site $ZIP 2>&1 | tally bed-add-site ;;
     swap) python3 -I $T/swap_check.py $APP $S/swap 2>&1 | tally variety-swap ;;   # the variety swap: one variety put in the place of another, the sowing days kept
+    shelf) python3 -I $T/shelf_check.py $APP $S/shelf 2>&1 | tally shelf-offer ;;   # a short variety offers seed of its crop already on the shelf; one click opens the swap sheet with it chosen; a lot no planting uses says what it could stand in for
     swap-site) python3 -I $T/swap_check.py $SITE $S/swap-site $ZIP 2>&1 | tally variety-swap-built-site ;;
     tasks2) python3 -I $T/tasks2_check.py $APP $S/tasks2 2>&1 | tally tasks-part-2 ;;   # Tasks part 2: Upcoming weeks, Trays to fill, Mark all done, the bed flag, a tick ahead asked first, everything recorded taken back, a planting marked failed
     tick) python3 -I $T/tick_check.py $APP $S/tick 2>&1 | tally tick ;;

@@ -282,7 +282,7 @@ with sync_playwright() as pw:
     refilled = js("const rows = [...document.querySelectorAll('#sdBody tr')]; return { n: rows.length, order: rows.map(r => r.dataset.variety || r.dataset.crop || r.dataset.key).filter(Boolean).length };")
     check("filtering the list away and back leaves it whole and in order", emptied == 0 and refilled["n"] == seeds["rows"], [emptied, refilled, seeds["rows"]])
     check("the plan is as it was found", js("return A.contentKey()") == key0 and js("return S.undo.length") == 0)
-    check("the page is light, whatever the computer says", light_only() in ("rgb(230, 236, 232)",), light_only())
+    check("the page is light, whatever the computer says", light_only() in ("rgb(239, 241, 238)", "rgb(224, 228, 223)"), light_only())   # the look's ground, and its deeper tray under the Map and Timeline
     ctx.close()
 
     # ── a phone has the week and no benches to edit ──

@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed;
-  const { h, num } = UI;
+  const { h, s, num } = UI;
   let lastWateredGarden='', lens = 'Fertility', period = 'Today', fertilityView = 'Now', gardenId = '', activeDialog, refreshSheet;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
@@ -504,7 +504,10 @@
           ...Object.entries(p.day.summary).map(([k, v]) => note(soilDayLine(k, v, p.day.timeZone))),
           note(dayNote)
         ] : []),
-        ...(p.day?[]:p.readings).map(r=>note(soilLabel(r)+' · '+when(r.at)+(stale(r.at)?' · Over 15 minutes old':''))),
+        ...(p.day ? [] : [
+          note(E.formatBattery(p.battery).label),
+          ...p.readings.map(r => note(soilLabel(r) + ' · ' + when(r.at) + (stale(r.at) ? ' · Over 15 minutes old' : '')))
+        ]),
         ...(p.missing.length?[note('Unavailable or invalid · '+p.missing.join(', '))]:[])]));
     }
     async function read(get) {
@@ -758,6 +761,8 @@
       .filter(p => p.gardenId === id)
       .sort((a, c) => (a.endAt == null ? 0 : 1) - (c.endAt == null ? 0 : 1) || c.startAt.localeCompare(a.startAt) || a.id.localeCompare(c.id));
     if (!own.length) return null;
+    const soilRows = activeSoil();
+    const seenSources = new Set(soilRows.map(r => E.safeSourceKey(r)).filter(Boolean));
     const conflictingIds = new Set();
     for (const conflict of E.placementConflicts(allActive)) {
       conflictingIds.add(conflict.a.id);
@@ -771,11 +776,13 @@
         const desc = E.describePlacement(p, App.state.plan, b);
         const key = E.safeSourceKey(p);
         const hasOpenOnSource = Boolean(key && allActive.some(other => other.endAt == null && E.safeSourceKey(other) === key));
+        const noReadingsYet = Boolean(p.endAt == null && key && !seenSources.has(key));
         const reasonText = p.reason === 'moved' ? 'Moved' : p.reason === 'relinked' ? 'Channel relinked' : 'Placed';
         const meta = [desc.zoneDisplay, desc.geometry, reasonText + ' ' + when(p.startAt), p.probeId ? 'Probe ' + p.probeId : null].filter(Boolean).join(' · ');
         return h('section.wf-task',
           line(h('strong', probeName(p)), desc.bedDisplay, p.endAt == null ? 'Current' : 'Ended ' + when(p.endAt)),
           note(meta),
+          noReadingsYet ? h('p.wf-note', { dataset: { hook: 'wf-probe-health' } }, 'Health: Unknown · Last observed Unknown · Battery Unknown · Not used for suggestions') : null,
           p.note ? note(p.note) : null,
           conflictingIds.has(p.id) ? h('p.wf-error', { role: 'alert' }, 'Placement overlap — readings in this window stay unresolved.') : null,
           line(
@@ -792,7 +799,8 @@
     const data=activeSoil(), all=data.filter(r=>r.gardenId===id).sort((a,b)=>b.at.localeCompare(a.at));
     if (!all.length) return null;
     const placements = E.activePlacements(book());
-    const byKey=new Map(), latest=new Map();
+    const runGroups = W.groups(book(), 'run');
+    const byKey=new Map(), latest=new Map(), bySource=new Map();
     for (const r of data) {
       const key=E.identity(r.gateway,r.channel,r);
       byKey.set(key,(byKey.get(key)||0)+1);
@@ -815,8 +823,32 @@
     for (const r of all) {
       const key=JSON.stringify([r.gateway.toLowerCase(),r.channel,r.kind]);
       if (!latest.has(key)) latest.set(key,r);
+      const sKey = E.safeSourceKey(r) || (r.gateway.toLowerCase() + '|' + r.channel);
+      if (!bySource.has(sKey)) bySource.set(sKey, r);
     }
+    const nowMs = Date.now();
+    const healthRows = [...bySource.values()].map(sampleRow => {
+      const health = E.probeHealth({
+        source: sampleRow,
+        readings: all,
+        placements,
+        waterings: runGroups,
+        plan: App.state.plan,
+        gardenId: id,
+        now: nowMs
+      });
+      return h('div.wf-line',
+        { dataset: { hook: 'wf-probe-health' } },
+        probeName(sampleRow),
+        h('strong', health.label),
+        health.anomaly.detail || (health.freshness.status === 'stale' ? health.freshness.label : null),
+        'Last observed ' + (health.lastObservedAt ? when(health.lastObservedAt) : 'Unknown'),
+        health.battery.label,
+        !health.eligibleForSuggestions ? 'Not used for suggestions' : null
+      );
+    });
     return h('details.wf-section',h('summary','Soil readings · '+all.length),
+      healthRows,
       [...latest.values()].map(r=>line(probeName(r),observation(r))),
       button('Reading history',()=>sheet('Probe history · '+gardenName(id),all.map(r=>h('section.wf-task',
         h('strong',probeName(r)),observation(r),button('Remove reading',()=>sheet('Remove this reading?',[note(probeName(r)+' · '+soilLabel(r)+' · '+when(r.at))],'Remove reading',()=>{
@@ -2320,6 +2352,381 @@
       rows.length ? rows : note('Nothing kept yet. Each week the watering advice, the minutes run and what the probes showed after are kept here for the season.'));
   }
 
+  const safeText = x => (typeof x === 'string' ? x : '');
+  const FERTILITY_STATUS_CLS = {
+    'In range': 'good',
+    'Above target': 'bad',
+    'Below target': 'warn',
+    'Check due': 'due',
+    'No target': 'none',
+    'Baseline': 'base'
+  };
+  function fertilityStatusBadge(status, plantingId) {
+    const cls = FERTILITY_STATUS_CLS[status] || 'none';
+    return h('span.wf-fertility-status.' + cls, { dataset: { hook: 'wf-planting-status', plantingId, status } }, status);
+  }
+  function fertilityChart(res, planting) {
+    const target = res.target;
+    const checks = res.checks || [];
+    const series = (res.probe && res.probe.series) || [];
+    const ecVals = [];
+    if (target) {
+      ecVals.push(target.rootMin, target.rootMax);
+    }
+    for (const c of checks) {
+      if (Number.isFinite(c.ec)) {
+        ecVals.push(c.ec);
+      }
+    }
+    for (const pt of series) {
+      if (Number.isFinite(pt.ec)) {
+        ecVals.push(pt.ec);
+      }
+    }
+    const W_BOX = 220;
+    const H_BOX = 48;
+    const PAD_X = 10;
+    const PAD_Y = 6;
+    const rawMin = ecVals.length ? Math.min(...ecVals) : 0;
+    const rawMax = ecVals.length ? Math.max(...ecVals) : 4.5;
+    const yMin = Math.max(0, Math.floor((rawMin - 0.4) * 2) / 2);
+    const yMax = Math.max(yMin + 1.0, Math.ceil((rawMax + 0.4) * 2) / 2);
+    const yOf = val => PAD_Y + ((yMax - val) / (yMax - yMin)) * (H_BOX - PAD_Y * 2);
+    const stamps = [];
+    for (const c of checks) {
+      const ms = Date.parse(safeText(c.date) + 'T12:00:00Z');
+      if (Number.isFinite(ms)) {
+        stamps.push(ms);
+      }
+    }
+    for (const pt of series) {
+      if (Number.isFinite(pt.ms)) {
+        stamps.push(pt.ms);
+      }
+    }
+    const minMs = stamps.length ? Math.min(...stamps) : 0;
+    const maxMs = stamps.length ? Math.max(...stamps) : 1;
+    const spanMs = maxMs - minMs;
+    const xOf = (ms, idx, count) => {
+      if (!Number.isFinite(ms) || spanMs <= 0) {
+        return count <= 1 ? W_BOX / 2 : PAD_X + (idx / Math.max(1, count - 1)) * (W_BOX - PAD_X * 2);
+      }
+      return PAD_X + ((ms - minMs) / spanMs) * (W_BOX - PAD_X * 2);
+    };
+    const nodes = [];
+    const chartTitle = App.cropLabel(planting) + ' EC ' + res.status;
+    nodes.push(s('title', chartTitle));
+    nodes.push(s('line.wf-chart-axis', { x1: PAD_X, y1: H_BOX - PAD_Y, x2: W_BOX - PAD_X, y2: H_BOX - PAD_Y }));
+    if (target) {
+      const yTop = yOf(target.rootMax);
+      const yBot = yOf(target.rootMin);
+      nodes.push(s('rect.wf-target-band', {
+        x: PAD_X,
+        y: yTop,
+        width: W_BOX - PAD_X * 2,
+        height: Math.max(2, yBot - yTop),
+        dataset: { hook: 'wf-target-band', plantingId: planting.id }
+      }));
+    }
+    if (series.length) {
+      const pts = series.map((pt, i) => [xOf(pt.ms, i, series.length), yOf(pt.ec)]);
+      let d = '';
+      if (pts.length === 1) {
+        d = 'M ' + (pts[0][0] - 8).toFixed(1) + ' ' + pts[0][1].toFixed(1) + ' L ' + (pts[0][0] + 8).toFixed(1) + ' ' + pts[0][1].toFixed(1);
+      } else {
+        d = pts.map(([x, y], idx) => (idx === 0 ? 'M ' : 'L ') + x.toFixed(1) + ' ' + y.toFixed(1)).join(' ');
+      }
+      const probeCls = res.probe && res.probe.faint ? 'faint' : 'solid';
+      nodes.push(s('path.wf-probe-line.' + probeCls, {
+        d,
+        dataset: {
+          hook: 'wf-probe-line',
+          plantingId: planting.id,
+          state: probeCls,
+          matched: String(res.probe ? res.probe.matchedCount : 0)
+        }
+      }));
+    }
+    for (let i = 0; i < checks.length; i++) {
+      const c = checks[i];
+      if (!Number.isFinite(c.ec)) {
+        continue;
+      }
+      const ms = Date.parse(safeText(c.date) + 'T12:00:00Z');
+      const cx = xOf(ms, i, checks.length);
+      const cy = yOf(c.ec);
+      const isJudge = Boolean(target && c.method === target.judgedBy);
+      const cls = isJudge ? 'judge' : 'other';
+      nodes.push(s('circle.wf-check-dot.' + cls, {
+        cx: cx.toFixed(1),
+        cy: cy.toFixed(1),
+        r: isJudge ? '4' : '3',
+        dataset: { hook: 'wf-check-dot', plantingId: planting.id, checkId: safeText(c.id), method: safeText(c.method) }
+      }, s('title', safeText(c.date) + ' · ' + (W.FERTILITY_METHOD_LABELS[c.method] || safeText(c.method)) + ' · ' + num(c.ec, 2) + ' mS/cm')));
+    }
+    const svgEl = s('svg.wf-fertility-svg', {
+      viewBox: '0 0 ' + W_BOX + ' ' + H_BOX,
+      role: 'img',
+      'aria-label': chartTitle,
+      dataset: { hook: 'wf-fertility-chart', plantingId: planting.id }
+    }, nodes);
+    const captionParts = [];
+    if (res.latestCheck) {
+      captionParts.push(num(res.latestCheck.ec, 2) + ' mS/cm · ' + (W.FERTILITY_METHOD_LABELS[res.latestCheck.method] || safeText(res.latestCheck.method)) + ' · ' + safeText(res.latestCheck.date));
+    } else if (checks.length) {
+      captionParts.push(countOf(checks.length, 'check') + ' (other method)');
+    } else {
+      captionParts.push('No grower checks yet');
+    }
+    if (series.length) {
+      const probe = res.probe || {};
+      if (probe.calibrated) {
+        captionParts.push('Probe solid (' + probe.matchedCount + ' checks matched)');
+      } else {
+        captionParts.push('Probe faint (' + (probe.matchedCount || 0) + '/3 matched · no probe verdict)');
+      }
+    }
+    return h('figure.wf-fertility-fig', svgEl, h('figcaption.wf-note', captionParts.join(' · ')));
+  }
+  function fertilityCheckSheet(planting, old = null) {
+    const plan = App.state.plan;
+    const b = book();
+    const target = W.cropTargetFor(b, planting, plan);
+    const today = local().slice(0, 10);
+    const bed = (plan.beds || []).find(x => x.id === planting.bedId);
+    const dateInput = h('input.field', { type: 'date', value: old && typeof old.date === 'string' ? old.date : today, 'aria-required': 'true', dataset: { hook: 'wf-check-date' } });
+    const defaultMethod = old && typeof old.method === 'string' ? old.method : (target ? target.judgedBy : 'drain');
+    const methodSelect = h('select.field', { 'aria-label': 'Check method', dataset: { hook: 'wf-check-method' } },
+      W.FERTILITY_METHODS.map(m => h('option', { value: m, selected: m === defaultMethod }, W.FERTILITY_METHOD_LABELS[m])));
+    methodSelect.value = defaultMethod;
+    const ecInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.ec != null ? String(old.ec) : '', 'aria-required': 'true', dataset: { hook: 'wf-check-ec' } });
+    const baseBox = h('input', { type: 'checkbox', checked: Boolean(old && old.baseline), dataset: { hook: 'wf-check-baseline' } });
+    const noteInput = h('input.field', { type: 'text', value: old && typeof old.note === 'string' ? old.note : '', dataset: { hook: 'wf-check-note' } });
+    const subtitle = App.cropLabel(planting) + (bed ? ' · ' + gardenName(bed.gardenId) + ' · Bed ' + String(bed.bed || bed.id) : '');
+    const title = (old ? 'Edit check · ' : 'Record check · ') + App.cropLabel(planting);
+    sheet(title, [
+      note(subtitle),
+      target ? note('Target root zone: ' + num(target.rootMin, 1) + ' to ' + num(target.rootMax, 1) + ' mS/cm · Judged by ' + W.FERTILITY_METHOD_LABELS[target.judgedBy]) : note('No EC target set for this crop yet.'),
+      line(h('label.wf-field', h('span', 'Date'), dateInput), h('label.wf-field', h('span', 'Check kind'), methodSelect)),
+      h('label.wf-field', h('span', 'Root zone EC (mS/cm)'), ecInput),
+      h('label.wf-choice', baseBox, 'Mark as pre-season baseline'),
+      h('label.wf-field', h('span', 'Note (optional)'), noteInput)
+    ], old ? 'Save check' : 'Save check', () => {
+      const next = W.saveFertilityCheck(book(), {
+        id: old && old.id ? old.id : 'fc-' + App.uid(),
+        plantingId: planting.id,
+        cropId: planting.cropId || '',
+        bedId: planting.bedId || '',
+        gardenId: bed ? bed.gardenId : '',
+        date: dateInput.value,
+        method: methodSelect.value,
+        ec: ecInput.value,
+        baseline: baseBox.checked,
+        note: noteInput.value
+      }, App.state.plan);
+      return save(next, old ? 'Fertility check updated' : 'Fertility check recorded');
+    });
+  }
+  function plantingChecksSheet(planting) {
+    const b = book();
+    const res = W.plantingFertility(b, planting, App.state.plan, { asOf: local().slice(0, 10) });
+    const list = res.checks || [];
+    const listRows = list.length ? list.map(c => {
+      const badge = c.fromLab ? 'Lab baseline report' : (c.baseline ? 'Baseline' : 'Hand check');
+      const details = safeText(c.date) + ' · ' + (W.FERTILITY_METHOD_LABELS[c.method] || safeText(c.method)) + ' · ' + num(c.ec, 2) + ' mS/cm · ' + badge + (c.note ? ' · ' + safeText(c.note) : '');
+      const actions = c.fromLab
+        ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-open-soil-tests' }, onclick: () => { close(); fertilityView = 'Soil tests'; selectGarden(safeText(c.gardenId)); } }, 'Soil tests')
+        : line(
+          h('button.btn.small', { type: 'button', dataset: { hook: 'wf-edit-check', checkId: safeText(c.id) }, onclick: () => fertilityCheckSheet(planting, c) }, 'Edit'),
+          h('button.btn.small', { type: 'button', dataset: { hook: 'wf-remove-check', checkId: safeText(c.id) }, onclick: () => {
+            const ok = save(W.removeFertilityCheck(book(), c.id), 'Fertility check removed');
+            if (ok) {
+              plantingChecksSheet(planting);
+            }
+          } }, 'Remove')
+        );
+      return h('div.wf-line', h('span', details), actions);
+    }) : [note('No checks recorded for this planting yet.')];
+    sheet('Checks · ' + App.cropLabel(planting), [
+      ...listRows,
+      h('div.wf-line', button('Add check', () => fertilityCheckSheet(planting, null), 'wf-add-check-in-sheet', true))
+    ], 'Done');
+  }
+  function cropTargetSheet(targetKey, prefillCropId = '') {
+    const plan = App.state.plan;
+    const b = book();
+    const map = W.cropTargetsMap(b);
+    const old = targetKey ? map[targetKey] : null;
+    const cropMap = new Map();
+    for (const c of (root.LRFLibrary && root.LRFLibrary.crops) || []) {
+      if (c && c.id) {
+        cropMap.set(c.id, c.name || c.id);
+      }
+    }
+    for (const c of plan.crops || []) {
+      if (c && c.id) {
+        cropMap.set(c.id, c.name || c.id);
+      }
+    }
+    const cropOpts = [...cropMap.entries()].sort((a, c) => String(a[1]).localeCompare(String(c[1])));
+    const initialCrop = prefillCropId || (old && typeof old.cropId === 'string' ? old.cropId : (!targetKey && cropOpts.length ? String(cropOpts[0][0]) : ''));
+    const cropSelect = !targetKey ? h('select.field', { 'aria-label': 'Crop', dataset: { hook: 'wf-target-crop' } },
+      cropOpts.map(([cid, cname]) => h('option', { value: cid, selected: cid === initialCrop }, String(cname)))) : null;
+    if (cropSelect && initialCrop) {
+      cropSelect.value = initialCrop;
+    }
+    const initLabel = old && typeof old.label === 'string' ? old.label : (initialCrop ? String(cropMap.get(initialCrop) || initialCrop) : '');
+    const labelInput = h('input.field', { type: 'text', value: initLabel, 'aria-required': 'true', dataset: { hook: 'wf-target-label' } });
+    if (cropSelect) {
+      cropSelect.onchange = () => {
+        const picked = cropMap.get(cropSelect.value);
+        if (picked) {
+          labelInput.value = String(picked);
+        }
+      };
+    }
+    const initialJudged = old && typeof old.judgedBy === 'string' && W.FERTILITY_METHODS.includes(old.judgedBy) ? old.judgedBy : 'drain';
+    const judgedSelect = h('select.field', { 'aria-label': 'Judged by', dataset: { hook: 'wf-target-judged-by' } },
+      W.FERTILITY_METHODS.map(m => h('option', { value: m, selected: m === initialJudged }, W.FERTILITY_METHOD_LABELS[m])));
+    judgedSelect.value = initialJudged;
+    const feedMinInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.feedMin != null ? String(old.feedMin) : '', dataset: { hook: 'wf-target-feed-min' } });
+    const feedMaxInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.feedMax != null ? String(old.feedMax) : '', dataset: { hook: 'wf-target-feed-max' } });
+    const rootMinInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.rootMin != null ? String(old.rootMin) : '', dataset: { hook: 'wf-target-root-min' } });
+    const rootMaxInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.rootMax != null ? String(old.rootMax) : '', dataset: { hook: 'wf-target-root-max' } });
+    const noneBox = h('input', { type: 'checkbox', checked: Boolean(old && old.none), dataset: { hook: 'wf-target-none' } });
+    const resetBtn = old && old.customized ? button(old.isDefault ? 'Restore default' : 'Remove custom target', () => {
+      const ok = save(W.resetCropTarget(book(), old.id), 'Crop target restored');
+      if (ok) {
+        close();
+      }
+    }, 'wf-target-reset') : null;
+    sheet(old ? 'Edit target · ' + safeText(old.label) : 'Add crop target', [
+      note('Enter EC ranges in mS/cm. Leave feed blank for crops fed only by base soil or when feed range is not set.'),
+      cropSelect ? h('label.wf-field', h('span', 'Crop'), cropSelect) : null,
+      h('label.wf-field', h('span', 'Target label'), labelInput),
+      h('label.wf-field', h('span', 'Judged by'), judgedSelect),
+      line(h('label.wf-field', h('span', 'Feed min (mS/cm, optional)'), feedMinInput), h('label.wf-field', h('span', 'Feed max (mS/cm, optional)'), feedMaxInput)),
+      line(h('label.wf-field', h('span', 'Root zone min (mS/cm)'), rootMinInput), h('label.wf-field', h('span', 'Root zone max (mS/cm)'), rootMaxInput)),
+      h('label.wf-choice', noneBox, 'Clear target (No target)'),
+      resetBtn ? h('div.wf-line', resetBtn) : null
+    ], 'Save target', () => {
+      const chosenCrop = cropSelect ? cropSelect.value : (old && typeof old.cropId === 'string' ? old.cropId : '');
+      if (!targetKey && !chosenCrop) {
+        throw Error('Choose a crop for this target.');
+      }
+      const saveKey = targetKey || ('crop:' + chosenCrop);
+      const next = W.saveCropTarget(book(), saveKey, {
+        ...(old || {}),
+        id: saveKey,
+        label: labelInput.value,
+        cropId: chosenCrop,
+        judgedBy: judgedSelect.value,
+        feedMin: feedMinInput.value,
+        feedMax: feedMaxInput.value,
+        rootMin: rootMinInput.value,
+        rootMax: rootMaxInput.value,
+        none: noneBox.checked
+      });
+      return save(next, 'Crop target saved');
+    });
+  }
+  function plantingFertilityBoard(garden) {
+    const plan = App.state.plan;
+    const b = book();
+    const asOf = local().slice(0, 10);
+    const bedsById = new Map((plan.beds || []).map(x => [x.id, x]));
+    const gardensById = new Map((plan.gardens || []).map(x => [x.id, x]));
+    const allPlantings = (plan.plantings || []).filter(p => {
+      if (!p || !p.bedId) {
+        return false;
+      }
+      const bed = bedsById.get(p.bedId);
+      if (!bed) {
+        return false;
+      }
+      if (garden) {
+        return bed.gardenId === garden.id;
+      }
+      const g = gardensById.get(bed.gardenId);
+      const covered = Boolean(g && (g.type === 'greenhouse' || g.type === 'tunnel'));
+      const container = bed.type === 'CT';
+      const target = W.cropTargetFor(b, p, plan);
+      const hasChecks = W.plantingChecks(b, p, plan, { asOf }).length > 0;
+      return Boolean(target || hasChecks || covered || container);
+    }).slice().sort((a, c) => {
+      const ba = bedsById.get(a.bedId);
+      const bb = bedsById.get(c.bedId);
+      const ga = ba ? gardenName(ba.gardenId) : '';
+      const gb = bb ? gardenName(bb.gardenId) : '';
+      return ga.localeCompare(gb) || String(ba?.bed || '').localeCompare(String(bb?.bed || ''), undefined, { numeric: true }) || String(a.date || '').localeCompare(String(c.date || '')) || App.cropLabel(a).localeCompare(App.cropLabel(c));
+    });
+    if (!allPlantings.length) {
+      return h('section.wf-board', { dataset: { hook: 'wf-planting-fertility' } },
+        h('header.wf-board-head', h('h3', 'Planting fertility'), h('span', '0 plantings')),
+        note('No plantings found in this area. Choose a garden or add plantings on the Map.'));
+    }
+    const results = allPlantings.map(p => ({ p, bed: bedsById.get(p.bedId), res: W.plantingFertility(b, p, plan, { asOf }) }));
+    const heads = garden
+      ? ['Crop and bed', 'Target (mS/cm)', 'Trend and checks', 'Status', 'Checks']
+      : ['Garden', 'Crop and bed', 'Target (mS/cm)', 'Trend and checks', 'Status', 'Checks'];
+    const bodyRows = results.map(({ p, bed, res }) => {
+      const targetText = res.target
+        ? num(res.target.rootMin, 1) + ' to ' + num(res.target.rootMax, 1) + ' · ' + (W.FERTILITY_METHOD_LABELS[res.target.judgedBy] || safeText(res.target.judgedBy))
+        : 'No target';
+      const feedLine = res.feedSource && res.feedSource.kind !== 'none' ? W.feedLabel(res.feedSource) : '';
+      const targetSub = res.target && res.target.feedMin != null && res.target.feedMax != null
+        ? 'Feed ' + num(res.target.feedMin, 1) + ' to ' + num(res.target.feedMax, 1) + ' mS/cm'
+        : '';
+      const targetCell = h('td', h('div', targetText), targetSub ? h('small.wf-note', targetSub) : null, feedLine ? h('small.wf-note', feedLine) : null);
+      const cropCell = h('th', { scope: 'row' },
+        h('div', App.cropLabel(p)),
+        h('small.wf-note', (bed ? 'Bed ' + String(bed.bed || bed.id) : '') + (p.date ? ' · ' + UI.plainDays(p.date) : '')));
+      const actionCell = h('td', h('div.wf-fertility-actions',
+        h('button.btn.small', { type: 'button', dataset: { hook: 'wf-add-check', plantingId: p.id }, onclick: () => fertilityCheckSheet(p, null) }, 'Add check'),
+        res.checks.length ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-list-checks', plantingId: p.id }, onclick: () => plantingChecksSheet(p) }, 'Checks (' + res.checks.length + ')') : null,
+        !res.target ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-set-crop-target', plantingId: p.id, cropId: safeText(p.cropId) }, onclick: () => cropTargetSheet('', safeText(p.cropId)) }, 'Set target') : null));
+      return h('tr', { dataset: { hook: 'wf-fertility-row', plantingId: p.id, cropId: safeText(p.cropId) } },
+        garden ? null : h('td', bed ? gardenName(bed.gardenId) : '—'),
+        cropCell,
+        targetCell,
+        h('td', fertilityChart(res, p)),
+        h('td', fertilityStatusBadge(res.status, p.id)),
+        actionCell);
+    });
+    const dueCount = results.filter(x => x.res.status === 'Check due').length;
+    const summaryText = countOf(results.length, 'planting') + (dueCount ? ' · ' + countOf(dueCount, 'check') + ' due' : '');
+    return h('section.wf-board', { dataset: { hook: 'wf-planting-fertility' } },
+      h('header.wf-board-head', h('h3', 'Planting fertility'), h('span', summaryText)),
+      h('div.wf-table-scroll', h('table.wf-grid-table',
+        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
+        h('tbody', bodyRows))));
+  }
+  function cropTargetsBoard() {
+    const b = book();
+    const list = W.cropTargetsList(b);
+    const heads = ['Crop and method', 'Feed (mS/cm)', 'Root zone (mS/cm)', 'Judged by', 'Source', 'Edit'];
+    const bodyRows = list.map(t => {
+      const feedText = t.none ? '—' : (t.feedMin != null && t.feedMax != null ? num(t.feedMin, 1) + ' to ' + num(t.feedMax, 1) : 'none');
+      const rootText = t.none || t.rootMin == null || t.rootMax == null ? 'No target' : num(t.rootMin, 1) + ' to ' + num(t.rootMax, 1);
+      const judgeText = t.none ? '—' : (W.FERTILITY_METHOD_LABELS[t.judgedBy] || safeText(t.judgedBy));
+      const editBtn = h('button.btn.small', { type: 'button', dataset: { hook: 'wf-edit-target', targetId: safeText(t.id) }, onclick: () => cropTargetSheet(t.id) }, 'Edit');
+      const resetBtn = t.customized ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-reset-target', targetId: safeText(t.id) }, onclick: () => save(W.resetCropTarget(book(), t.id), 'Crop target restored') }, 'Reset') : null;
+      return h('tr', { dataset: { hook: 'wf-target-row', targetId: safeText(t.id) } },
+        h('th', { scope: 'row' }, safeText(t.label) || safeText(t.id)),
+        h('td', feedText),
+        h('td', rootText),
+        h('td', judgeText),
+        h('td', safeText(t.source) || (t.customized ? 'Custom' : '—')),
+        h('td', h('div.wf-fertility-actions', editBtn, resetBtn)));
+    });
+    return h('section.wf-board', { dataset: { hook: 'wf-crop-targets' } },
+      h('header.wf-board-head', h('h3', 'Crop fertility targets'), h('span', countOf(list.length, 'target') + ' · mS/cm')),
+      h('div.wf-table-scroll', h('table.wf-grid-table',
+        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
+        h('tbody', bodyRows))),
+      h('div.wf-line', button('Add crop target', () => cropTargetSheet('', ''), 'wf-add-crop-target')));
+  }
+
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') return;
@@ -2335,6 +2742,7 @@
     if(!isWater) {
       for(const table of ['labs','targets']) for(const row of rows(table)) configured.add(row.gardenId);
       for(const row of W.labReports(b)) if(row?.gardenId) configured.add(row.gardenId);
+      for(const row of W.fertilityChecks(b)) if(row?.gardenId) configured.add(row.gardenId);
       for(const group of W.groups(b,'spread')) configured.add(group.chosen.gardenId);
     }
     const selected=garden?[garden]:all.filter(g=>configured.has(g.id));
@@ -2397,7 +2805,7 @@
     } else if(fertilityView==='Now') {
       if(garden) content.push(fertilityGarden(garden,tanks,records,dueByTank,true));
       else content.push(...fertilityOverview(all,tanks.filter(t=>dueByTank.has(t.id)),configured));
-      content.push(feedInjectorsBoard(garden));
+      content.push(plantingFertilityBoard(garden), cropTargetsBoard(), feedInjectorsBoard(garden));
     } else if(fertilityView==='Season') {
       content.push(...selected.map(seasonBoard));
       if(!garden) {

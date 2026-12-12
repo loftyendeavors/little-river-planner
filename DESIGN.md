@@ -9,7 +9,10 @@ and what it leaves alone.
 
 ## The five rules
 
-1. **One frame for every page.** A title that says what is on screen ("Today", "Forecast"). One line of figures; one of them
+1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
+   tab to tab; Forecast and Seeds may run wider (`--frame-wide`). Where a page is wide its parts stand side by side (Tasks'
+   lists beside the coming weeks, Water's boards in two columns, Nursery supplies beside fertilizer, Nursery set-up two-up). A
+   title that says what is on screen ("Today", "Forecast"). One line of figures; one of them
    may lead, at the largest size. A lead may stand on a line of its own above that line, with a small chart of its own
    course beside it and the period in hand at the right (the Forecast: projected revenue, revenue by week as ink bars on the
    line's baseline with the week in hand in orange, then the season's figures on the one line under it; the work below is
@@ -27,12 +30,15 @@ and what it leaves alone.
 
 ## The scale
 
-- **Type**: 11, 13, 15, 18, 24, 32. Two weights. A figure the grower typed is ink and bold; a default is grey.
+- **Type**: 11, 13, 15, 18, 24, 32. Two weights. One typeface on the screen, Instrument Sans, in sentence case (no capitals for
+  a label, no condensed title, no second face for figures), with tabular figures down a column. A figure the grower typed is
+  ink and bold; a default is grey. Printed sheets keep their three typefaces (Bricolage Grotesque, Instrument Sans, JetBrains
+  Mono) until they are redrawn.
 - **Two densities on those steps.**
 
 | | Roomy: a list that is ticked (Tasks, Loose ends, a card's rows) | Dense: a table or a chart (Timeline, Forecast, Seeds, Successions, Assumptions) |
 |---|---|---|
-| Page title | 32 | 24 |
+| Page title | 24 | 24 |
 | Card or section title | 24 | 18 |
 | A row | 15 over 13 | 13 over 11 |
 
@@ -40,20 +46,30 @@ and what it leaves alone.
 - **Corners**: 4, 8, 12, 20, and the pill. 4 for a tick or a tag; 8 for a control; 12 for a photograph, a part inside a card,
   a menu or a hint; 20 for a card, a popup or a sheet.
 - **Controls**: 32 high on a page, 28 inside a card or a table, 44 for anything pressed on a phone. A button does something:
-  main (ink), standard (bounded) or quiet. A link goes somewhere and is underlined. One switch: bordered, the chosen side in
-  ink. One filter pill. A round tick finishes a job; a square tick sets a yes or a no.
-- **Colour**: the ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
+  main (ink), standard (white, bounded by a hairline ring) or quiet. A link goes somewhere and is underlined. One switch: a
+  track, the chosen side raised in white. One filter pill: the chosen one a tint. A round tick finishes a job; a square tick sets
+  a yes or a no. A box in a table row has no ring until the pointer or the keyboard is on it; every drop-down keeps room for its
+  arrow. Scroll bars are thin.
+- **Colour**: the page is a daylight grey (`--look-ground`), never cream; what is drawn on it is white. Ink is for the one main
+  button of a screen and for today, never for "chosen". The ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
   here now": the thing picked, today's line, where a drop will land, what is late or needs the grower. How a thing stands is
   a dot and a word: green (done, room to spare), amber (short of something), red (cannot be). One amber. Never a coloured
   panel, with one stated exception: **the answer block** of a variety's card on Seeds, the card's one tinted block (amber when
   short, green when covered, corner 12), which says what to buy or that it is covered, with its one button (the grower's, Nov 29).
-- **Depth**: a card rests on the page with a soft shadow and no border; a floating thing has the strong shadow.
+- **Depth**: what the planner draws on the ground is a white plate with a soft fall and a hairline ring, never a border. The
+  farm (Map, Timeline) runs to the window's edges, with the header, the library, the tools and the season as plates over it,
+  12 in from the window (`--gap-plate`); the Map's sheet runs under them, never over them, stops at the side panel where that
+  stands beside the map, and the page never scrolls sideways. Tasks and Water are cards on the ground; Forecast, Nursery, Seeds, Successions and Assumptions are one white
+  sheet. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion.
 
 ## Parts, made once
 
-Each part is given once, in the last block of `css/app.css` ("Parts, made once"), under a plain name. A page that already
+Each part is given once, in the "Parts, made once" block of `css/app.css`, under a plain name. On the screen the colour, type and
+frame of every part are given by the closing section of `css/app.css` ("The look", Dec 11, 2026, inside `@media screen`); the
+earlier rules it overrides are deleted area by area, and until then a screen's colour, type or frame is changed there, not in the
+rule above it. A printed sheet is not touched by it. A page that already
 had a name of its own for the same part is listed beside it there, so the two cannot drift apart.
 
 | Part | Its name | What it is |
@@ -62,16 +78,16 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A row | `.row`, with `.row-name`, `.row-detail`, `.row-word` | A photograph 40 square, a name over one line of detail, one word at the right |
 | A tick | `.tick.round`; any checkbox | The round one finishes a job; the square one sets a yes or a no, in ink |
 | A button | `.btn`; `.btn.primary` (or `.btn.main`); `.btn.quiet`; `.btn.small` | Standard is bounded, main is ink, quiet has no edge. 13 px, weight 600, corner 8 |
-| A switch | `.seg` | Bordered, the chosen side in ink |
-| A filter pill | `.chip` | A pill; the chosen one in ink |
+| A switch | `.seg` | A track, the chosen side raised in white |
+| A filter pill | `.chip` | A pill; the chosen one a tint, its count at 4.5:1 |
 | A box to type in or choose from | `.field`, `.fld` | As high as a button beside it |
 | A menu | `.menu-pop` | Floating, corner 12 |
-| A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 28. The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
+| A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 26 (square, 30, among the Map's tools). The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
 | A sheet and its foot | `.dialog`; `.sheet-foot` (or `.dialog-actions`) | Corner 20, 24 of padding. The foot: the way back at the left (`.back`), then Cancel and the one dark button at the right |
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |
 | The answer block | `.sc-answer` (`data-state` short or covered) | The one tinted block allowed (Colour, above): a lead of 15 over a line or two of 13, and one button at the right. On a variety's card only |
 | A meter | `.sc-meter` | 6 high, a pill: what is on hand in ink, what is on order in lighter ink, on the neutral track. Under a line of figures on a variety's card |
-| Loose ends | `#settleBadge`, `.loose`, `.loose-row`; in a script, `LRFPanels.looseEnds()` | The button in the header: the page's own surface, its count alone in orange. The list it opens: floating, corner 12, a row of the parts without its photograph for each loose end, under one of two kinds |
+| Loose ends | `#settleBadge`, `.loose`, `.loose-row`; in a script, `LRFPanels.looseEnds()` | The button in the header: on the header's neutral track, its count alone in orange. The list it opens: floating, corner 12, a row of the parts without its photograph for each loose end, under one of two kinds |
 
 A control's height is one of three, named at the head of the style sheet: `--control` (32, on a page), `--control-in` (28,
 inside a card or a table) and `--control-phone` (44, anything pressed on a phone).
@@ -85,6 +101,10 @@ inside a card or a table) and `--control-phone` (44, anything pressed on a phone
   left, then Cancel and the one dark button at the right. A sheet that changes nothing closes with "Done". No × as well.
 
 ## Where the frame stands
+
+The tabs stand centred over the page on a window 1500 wide or more. Where room is short the frame gives way before anything is
+cut: once the brand steps down (`js/main.js`, `fitHeader`) the tabs stand in the row and draw closer; on a phone, and on a window
+860 high or less, the plates stand closer to the edge.
 
 Tasks was built to it. Nursery, Seeds and Assumptions stand in it: no eyebrow, no standing paragraph, no standing notice, the
 title at 24 with "?" beside it, and one line of figures. On the Nursery the four tabs stand over the figures, not under them:
@@ -124,12 +144,8 @@ Tasks. A new notice is never the way to say that something needs the grower: it 
 ## Leave alone
 
 The Timeline's bars. The drag and the tooltip that names the dates before a drop. The bench chart and the supplies table. The
-seed gallery. The density of the Timeline and of the Forecast table. The three typefaces, each in its place: Bricolage Grotesque for titles
-and the brand; Instrument Sans for the text and, from 0.99, for the tables (the Forecast table, the Timeline, the Assumptions list
-and the Seeds list, which shares its rules), with tabular figures so that a column of figures lines up; JetBrains Mono for small
-labels and figures outside those tables (the line under the brand and the build's number, the date bar, the map's labels and
-keys, the side panels' and cards' small print, Tasks' tags, the Nursery's figures). The farm photograph in colour. No
-glass, no blur.
+seed gallery. The density of the Timeline and of the Forecast table. The one typeface of the screen and the three of the printed
+sheets (the scale, above). The farm photograph in colour. No glass, no blur.
 
 ## How the scale is held
 

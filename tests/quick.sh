@@ -52,6 +52,8 @@ node $T/e2d_test.cjs $APP $PLAN $OLD | named "rows in the figure, backup"   # E2
 node $T/e2d_test.cjs $APP $SHIP $OLD | named "rows in the figure, compact"
 node $T/swap_test.cjs $APP $PLAN | named "swap, backup"   # the variety swap: the sowing days kept, the harvest moved by the difference in days
 node $T/swap_test.cjs $APP $SHIP | named "swap, compact"
+node $T/shelf_test.cjs $APP $PLAN | named "shelf offer, backup"   # the shelf's offer for a short variety: full cover before partial, then nearest days, then name; units must match
+node $T/shelf_test.cjs $APP $SHIP | named "shelf offer, compact"
 node $T/failed_test.cjs $APP $PLAN $OLD | named "failed, backup"   # Tasks part 2: a planting marked failed (its bed free from that day, its harvest off the forecast, taken whole by the merge), and a day a year before its plan refused
 node $T/failed_test.cjs $APP $SHIP $OLD | named "failed, compact"
 node $T/year_edge_test.cjs $APP $PLAN $OLD | named "year edge, backup"   # the year's edge: a December sowing for January's trays counted once in Seeds and on Tasks, stock carried in across Jan 1, the plan's own end; nothing else moves
@@ -71,6 +73,7 @@ node --test --test-reporter=tap "$T/equipment_test.mjs" > "$W/equipment.tap" 2>&
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "equipment tests returned no TAP summary"}' "$W/equipment.tap" | named "equipment adapters"
 node $T/probe_placements_test.cjs $APP $PLAN | named "probe placements"
 node $T/soil_farm_day_test.cjs $APP $PLAN | named "soil farm day"
+node $T/probe_health_test.cjs $APP $PLAN | named "probe health"
 node --test --test-reporter=tap "$T/climate_test.mjs" > "$W/climate.tap" 2>&1
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "climate tests returned no TAP summary"}' "$W/climate.tap" | named "greenhouse climate"   # a controller's log, a house's day, the light, and what to set next (js/climate.js)
 node $T/water_feed_test.cjs | named "water and feed"

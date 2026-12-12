@@ -54,7 +54,7 @@ SERIES = """async () => { const A = LRFApp, eng = A.state.engine, S = LRFSuccess
     if (planted.length) out.grown.push([c.name, planted.some(selected)]);
   }
   A.setView('map'); A.select(null); return out; }"""
-LAYOUT = "(() => { const w = document.querySelector('main.work').getBoundingClientRect(), f = document.getElementById('firstRun'), fr = f.getBoundingClientRect(), top = document.querySelector('header.top').getBoundingClientRect(); return { shown: !f.hidden && fr.height > 0, under: Math.abs(fr.top - top.bottom) < 1.5, above: Math.abs(w.top - (f.hidden ? top.bottom : fr.bottom)) < 1.5, fills: Math.abs(w.bottom - innerHeight) < 1.5, sideways: document.documentElement.scrollWidth > innerWidth + 1, tall: document.documentElement.scrollHeight > innerHeight + 1, across: fr.width >= innerWidth - 1 }; })()"
+LAYOUT = "(() => { const w = document.querySelector('main.work').getBoundingClientRect(), f = document.getElementById('firstRun'), fr = f.getBoundingClientRect(), top = document.querySelector('header.top').getBoundingClientRect(); return { shown: !f.hidden && fr.height > 0, under: fr.top > top.bottom - 1.5 && fr.top - top.bottom < parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap-plate') || 0) + 1.5, above: Math.abs(w.top - (f.hidden ? top.bottom : fr.bottom)) < 1.5, fills: Math.abs(w.bottom - innerHeight) < 1.5, sideways: document.documentElement.scrollWidth > innerWidth + 1, tall: document.documentElement.scrollHeight > innerHeight + 1, across: Math.abs(fr.left - top.left) < 1.5 && Math.abs(fr.right - top.right) < 1.5 }; })()"
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
