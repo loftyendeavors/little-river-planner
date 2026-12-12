@@ -642,8 +642,8 @@
     'lrfNext.buyerDemand[].unit': 'text',
     'lrfNext.buyerDemand[].thing': 'text',
     'lrfNext.buyerDemand[].amount': 'number',
-    'lrfNext.sales': 'records',         // #347: one sale a line of an invoice, read from the farm's books (js/sales.js); joined sale by sale, each taken whole
-    'lrfNext.sales[]': 'object whole',
+    'lrfNext.sales': 'records',         // #347: one sale a line of an invoice, read from the farm's books (js/sales.js); joined sale by sale, the later read of its invoice whole
+    'lrfNext.sales[]': 'object rule',
     'lrfNext.sales[].id': 'text',
     'lrfNext.sales[].source': 'text',
     'lrfNext.sales[].invoiceId': 'text',
@@ -661,6 +661,9 @@
     'lrfNext.sales[].amount': 'number',
     'lrfNext.sales[].price': 'number',
     'lrfNext.sales[].held': 'text',
+    'lrfNext.sales[].syncToken': 'text',      // which read of the invoice: its SyncToken (a count the books raise at each edit) and its LastUpdatedTime
+    'lrfNext.sales[].lastUpdated': 'text',
+    'lrfNext.sales[].gone': 'text',           // a mark of a sale gone ('voided', 'deleted', 'taken off'): no sale, kept so an older copy cannot bring it back
     'lrfNext.saleItems': 'records',     // #347: the table that places an item sold: its SKU or its spelling, and the planner's key it means
     'lrfNext.saleItems[]': 'object whole',
     'lrfNext.saleItems[].id': 'text',

@@ -2,7 +2,8 @@
 // What was sold, read from invoice lines (#347), without a browser: one sale record a line, known by its invoice and line
 // (js/sales.js); read twice, one set; a voided or deleted invoice takes its records away; an edited line is corrected; a line
 // nothing places is held and listed once; an SKU that is the planner's key places a line before the table does. The records
-// are held to the plan's shape (plan_shape.cjs) and joined from two devices (js/merge.js). And they move nothing: every
+// are held to the plan's shape (plan_shape.cjs) and joined from two devices (js/merge.js): the later read of an invoice stands,
+// whichever device is the cloud, and a void beats an older edit. And they move nothing: every
 // planting's dates, seed, yield and price, the forecast day by day, the bench room and the Tasks lines of the made-up farm are
 // the same with a season of sales beside the plan as without.
 // Made-up invoices only: customers "Customer A" and "Customer B" are kept by id, and no figure is any farm's.
@@ -40,7 +41,10 @@ const day = (m, d) => `${year}-${String(m).padStart(2, '0')}-${String(d).padStar
 const line = (id, n, item, qty, price, extra = {}) => ({ Id: id, LineNum: n, DetailType: 'SalesItemLineDetail', Amount: qty * price,
   SalesItemLineDetail: { ItemRef: { value: 'item-' + item, name: item }, Qty: qty, UnitPrice: price, ...extra } });
 const invoice = (id, doc, date, customer, lines) => ({ Id: id, DocNumber: doc, TxnDate: date, CustomerRef: { value: customer, name: customer === 'c1' ? 'Customer A' : 'Customer B' },
+  SyncToken: '0', MetaData: { LastUpdatedTime: `${date}T08:00:00-05:00` },
   Line: [...lines, { DetailType: 'SubTotalLineDetail', Amount: 1, SubTotalLineDetail: {} }] });
+// an invoice as the books give it after an edit or a void: its SyncToken raised by one, its LastUpdatedTime at that hour
+const later = (inv, hour, change = {}) => ({ ...inv, ...change, SyncToken: String(+inv.SyncToken + 1), MetaData: { LastUpdatedTime: `${inv.TxnDate}T${hour}:00-05:00` } });
 // the table kept in the planner: an old spelling for the first crop, an SKU for the second, and a spelling that points
 // elsewhere than its SKU does, so that an SKU that is the planner's key is seen to win
 const items = [
@@ -67,10 +71,17 @@ const reread = S.read(one.records, books().reverse().concat(books()), items, { p
 check('the same invoice twice in one read counts once', reread.records.length === 4 && reread.added === 0, reread.records.length);
 
 // 2. a voided or deleted invoice takes its records away; an invoice not read is left as it was
-const voided = S.read(one.records, [{ ...books()[0], status: 'Voided' }], items, { products });
-check('a voided invoice removes its records', voided.records.every(r => r.invoiceId !== '101') && voided.removed === 2 && voided.records.length === 2, voided.records.map(r => r.id));
-const deleted = S.read(one.records, [{ Id: '102', status: 'Deleted' }], items, { products });
-check('a deleted invoice removes its records, and an invoice not in the read keeps its own', deleted.records.length === 2 && deleted.records.every(r => r.invoiceId === '101'), deleted.records.map(r => r.id));
+const voided = S.read(one.records, [later(books()[0], '09:00', { status: 'Voided' })], items, { products });
+const voidedSales = S.live(voided.records);
+check('a voided invoice removes its records', voidedSales.every(r => r.invoiceId !== '101') && voided.removed === 2 && voidedSales.length === 2, voidedSales.map(r => r.id));
+const marks = voided.records.filter(r => r.gone);
+check('a sale voided is kept only as a mark: no crop, amount or price, the void\'s read on it, never held or listed',
+  marks.length === 2 && marks.every(r => !r.product && !r.cropId && r.amount === undefined && r.price === undefined && r.syncToken === '1') && S.heldOf(voided.records).length === 0, marks);
+const voidedTwice = S.read(voided.records, [later(books()[0], '09:00', { status: 'Voided' })], items, { products });
+check('a voided invoice read again changes nothing', JSON.stringify(voidedTwice.records) === JSON.stringify(voided.records) && voidedTwice.removed === 0 && voidedTwice.added === 0);
+const deleted = S.read(one.records, [{ Id: '102', status: 'Deleted', MetaData: { LastUpdatedTime: `${day(6, 11)}T10:00:00-05:00` } }], items, { products });
+const deletedSales = S.live(deleted.records);
+check('a deleted invoice removes its records, and an invoice not in the read keeps its own', deletedSales.length === 2 && deletedSales.every(r => r.invoiceId === '101') && deleted.removed === 2, deletedSales.map(r => r.id));
 
 // 3. an edited invoice corrects its records: a line changed, a line taken off
 const edited = books();
@@ -78,7 +89,7 @@ edited[0].Line[0].SalesItemLineDetail.Qty = 10;
 edited[0].Line.splice(1, 1);
 const fixed = S.read(one.records, edited, items, { products });
 const after = fixed.records.find(r => r.id === S.idOf('101', '1'));
-check('an edited line is corrected in place, not added again', !!after && after.amount === 10 && fixed.records.filter(r => r.invoiceId === '101').length === 1 && fixed.changed === 1 && fixed.removed === 1, fixed.records);
+check('an edited line is corrected in place, not added again', !!after && after.amount === 10 && S.live(fixed.records).filter(r => r.invoiceId === '101').length === 1 && fixed.changed === 1 && fixed.removed === 1, fixed.records);
 
 // 4. a line nothing places is held, not guessed, and listed once
 const held = one.records.find(r => r.id === S.idOf('101', '2'));
@@ -99,28 +110,45 @@ check('a row of the table whose SKU differs does not place a line by spelling al
 // 6. held to the plan's shape, as the planner keeps it and as a file holds it
 const withSales = (plan, sales, table = items) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), sales, saleItems: table } });
 const asFile = sales => ({ ...farm, lrfNextKeep: { v: 1, savedAt: 'x', device: 'phone', keep: { sales, saleItems: items } } });
-check('the records and the table fit the plan\'s shape', [withSales(farm, one.records), asFile(one.records)].every(p => { const r = SH.check(p); return !r.unknown.length && !r.wrong.length; }),
-  SH.check(withSales(farm, one.records)));
+check('the records, a sale\'s mark and the table fit the plan\'s shape', [withSales(farm, voided.records), asFile(voided.records)].every(p => { const r = SH.check(p); return !r.unknown.length && !r.wrong.length; }),
+  SH.check(withSales(farm, voided.records)));
 
 // 7. two devices
 const base = withSales(farm, one.records);
-const phoneBooks = books();
-phoneBooks[0].Line[0].SalesItemLineDetail.Qty = 14;   // the phone's read saw the amount changed
-const deskBooks = books();
-deskBooks[0].Line[0].SalesItemLineDetail.UnitPrice = 3.5;   // the desktop's read, later, saw the price changed
-const phone = withSales(farm, S.read(one.records, phoneBooks, items, { products }).records);
-const desk = withSales(farm, S.read(one.records, deskBooks, items, { products }).records);
-const both = M.merge(base, phone, desk);
-const joinedSale = both.ok && both.plan.lrfNext.sales.find(r => r.id === S.idOf('101', '1'));
-const sides = [phone, desk].map(p => JSON.stringify(p.lrfNext.sales.find(r => r.id === S.idOf('101', '1'))));
-check('the same sale read differently on two devices is taken whole from one side, never half from each', !!joinedSale && sides.includes(JSON.stringify(joinedSale)), joinedSale);
-const later = S.read(one.records, [invoice('104', '1004', day(6, 17), 'c1', [line('1', 1, 'Greens, old spelling', 8, 3)])], items, { products });
-const gone = S.read(one.records, [{ Id: '102', status: 'Voided' }], items, { products });
-const mixed = M.merge(base, withSales(farm, later.records), withSales(farm, gone.records));
-const ids = mixed.ok ? mixed.plan.lrfNext.sales.map(r => r.id) : [];
+const saleIn = (plan, id) => plan.lrfNext.sales.find(r => r.id === id);
+const first = S.idOf('101', '1');
+// the invoice edited twice in the books: at 08:30 the amount, at 09:30 the price. One device read it after the first edit, the
+// other after the second
+const amountEdit = later(books()[0], '08:30');
+amountEdit.Line[0].SalesItemLineDetail.Qty = 14;
+const priceEdit = later(amountEdit, '09:30');
+priceEdit.Line = amountEdit.Line.map(l => JSON.parse(JSON.stringify(l)));
+priceEdit.Line[0].SalesItemLineDetail.UnitPrice = 3.5;
+const early = withSales(farm, S.read(one.records, [amountEdit], items, { products }).records);
+const late = withSales(farm, S.read(one.records, [priceEdit], items, { products }).records);
+const lateFirst = M.merge(base, late, early);
+const earlyFirst = M.merge(base, early, late);
+const priceOf = r => r && [r.amount, r.price].join(' at ');
+check('the later read of an invoice stands whole, whichever device is the cloud',
+  lateFirst.ok && earlyFirst.ok && [lateFirst, earlyFirst].every(j => priceOf(saleIn(j.plan, first)) === '14 at 3.5' && JSON.stringify(saleIn(j.plan, first)) === JSON.stringify(saleIn(late, first))),
+  [lateFirst, earlyFirst].map(j => j.ok && saleIn(j.plan, first)));
+const voidRead = withSales(farm, S.read(one.records, [later(amountEdit, '10:00', { status: 'Voided' })], items, { products }).records);
+const voidFirst = M.merge(base, voidRead, early);
+const voidLast = M.merge(base, early, voidRead);
+check('a void beats an older edit on the other device, whichever is the cloud: the sale does not come back',
+  voidFirst.ok && voidLast.ok && [voidFirst, voidLast].every(j => S.live(j.plan.lrfNext.sales).every(r => r.invoiceId !== '101') && S.live(j.plan.lrfNext.sales).length === 2),
+  [voidFirst, voidLast].map(j => j.ok && j.plan.lrfNext.sales.filter(r => r.invoiceId === '101')));
+const fileOf = sales => ({ ...farm, lrfNextKeep: { v: 1, savedAt: 'x', device: 'phone', keep: { sales, saleItems: items } } });
+const asFiles = M.merge(fileOf(one.records), fileOf(voidRead.lrfNext.sales), fileOf(early.lrfNext.sales));
+check('a void beats an older edit in plans as files hold them too', asFiles.ok && S.live(asFiles.plan.lrfNextKeep.keep.sales).every(r => r.invoiceId !== '101'),
+  asFiles.ok && asFiles.plan.lrfNextKeep.keep.sales.filter(r => r.invoiceId === '101'));
+const newer = S.read(one.records, [invoice('104', '1004', day(6, 17), 'c1', [line('1', 1, 'Greens, old spelling', 8, 3)])], items, { products });
+const gone = S.read(one.records, [{ Id: '102', status: 'Voided', SyncToken: '1' }], items, { products });
+const mixed = M.merge(base, withSales(farm, newer.records), withSales(farm, gone.records));
+const ids = mixed.ok ? S.live(mixed.plan.lrfNext.sales).map(r => r.id) : [];
 check('two devices\' reads join sale by sale: one\'s new invoice is added, the other\'s voided invoice is gone, nothing twice',
-  mixed.ok && ids.includes(S.idOf('104', '1')) && !ids.some(id => id.includes(':102:')) && new Set(ids).size === ids.length && ids.length === 3, ids);
-const same = M.merge(base, withSales(farm, later.records), withSales(farm, later.records));
+  mixed.ok && ids.includes(S.idOf('104', '1')) && !ids.some(id => id.includes(':102:')) && new Set(mixed.plan.lrfNext.sales.map(r => r.id)).size === mixed.plan.lrfNext.sales.length && ids.length === 3, ids);
+const same = M.merge(base, withSales(farm, newer.records), withSales(farm, newer.records));
 check('two devices that read the same invoice keep one record of each line', same.ok && same.plan.lrfNext.sales.length === 5, same.ok && same.plan.lrfNext.sales.length);
 
 // 8. the records move nothing in the plan

@@ -8,17 +8,23 @@
  *   Sales.read(records, invoices, items, options) -> { records, added, changed, removed, held }
  *   Sales.place(line, items, products)             -> { product, cropId, unit, thing } or null
  *   Sales.heldOf(records)                          -> the lines no row of the table could place, each once
+ *   Sales.live(records)                            -> the records that are sales: a mark of a sale gone is none
  *   Sales.idOf(invoiceId, lineId)                  -> a sale's identity
  *
  * An invoice is read in the shape QuickBooks gives it: { Id, DocNumber, TxnDate, CustomerRef: { value }, Line: [{ Id, LineNum,
- * DetailType, SalesItemLineDetail: { ItemRef: { value, name }, Qty, UnitPrice, Sku? } }] }, with `status: 'Deleted'` or
- * `'Voided'` (or `voided: true`) when it no longer stands. Only the customer's id is kept: no name, address or total.
+ * DetailType, SalesItemLineDetail: { ItemRef: { value, name }, Qty, UnitPrice, Sku? } }], SyncToken, MetaData: { LastUpdatedTime } },
+ * with `status: 'Deleted'` or `'Voided'` (or `voided: true`) when it no longer stands. Only the customer's id is kept: no
+ * name, address or total. Each record keeps which read of its invoice it came from: the invoice's SyncToken (an edit count
+ * the books raise at each change) and its LastUpdatedTime. Two devices that read one invoice at different times are joined
+ * by it: the later read stands (js/merge.js joinSale).
  *
  * Rules:
  *   1. A sale is known by its invoice's id and its line's id. Read again, the same line is the same record: never two.
  *   2. An invoice read again replaces its records: a line changed is corrected, a line taken off it is removed.
  *   3. A deleted or voided invoice removes its records. An invoice not in this read is left as it was (a read of some
- *      invoices is not a read of all of them).
+ *      invoices is not a read of all of them). A record removed (by a void, a delete or a line taken off) is kept as a mark,
+ *      `{ id, source, invoiceId, lineId, gone, syncToken, lastUpdated }`, so that an older copy on another device cannot
+ *      bring the sale back. A mark is no sale: it has no crop, amount or price, and live() and heldOf() leave it out.
  *   4. A line is placed by its item's SKU where the SKU is a key of the planner (crop|unit, or crop|unit|thing), then by a
  *      row of the table kept in the planner (`lrfNext.saleItems`: an SKU or an item's spelling, and the key it means).
  *      A line nothing places is held, not guessed: kept with its item's name and no key, and listed once.
@@ -33,6 +39,22 @@
   const spelling = v => text(v).toLowerCase().replace(/\s+/g, ' ');
   const num = v => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
   const gone = inv => /^(deleted|voided?)$/i.test(text(inv.status)) || inv.voided === true;
+  const goneWord = inv => (/^deleted$/i.test(text(inv.status)) ? 'deleted' : 'voided');
+
+  /** Which read of an invoice: its SyncToken and its LastUpdatedTime, as the books give them, onto a record. */
+  function stamp(rec, inv) {
+    const token = text(inv.SyncToken);
+    const when = text(inv.MetaData && inv.MetaData.LastUpdatedTime);
+    if (token) rec.syncToken = token;
+    if (when) rec.lastUpdated = when;
+    return rec;
+  }
+
+  /** The mark kept for a sale that is gone: its identity, why, and the read that saw it go. */
+  function markOf(id, invoiceId, lineId, why, inv) {
+    const rec = { id, source: SOURCE, invoiceId, lineId, gone: why };
+    return stamp(rec, inv);
+  }
 
   /** A planner key split into its parts, or null when it is not one: crop|unit or crop|unit|thing. */
   function keyParts(key) {
@@ -78,6 +100,7 @@
     const amount = num(d.Qty);
     const price = num(d.UnitPrice);
     const rec = { id: idOf(text(inv.Id), text(l.Id)), source: SOURCE, invoiceId: text(inv.Id), lineId: text(l.Id), date: text(inv.TxnDate) };
+    stamp(rec, inv);
     if (text(inv.DocNumber)) rec.invoice = text(inv.DocNumber);
     if (Number.isFinite(num(l.LineNum))) rec.line = num(l.LineNum);
     if (text(inv.CustomerRef && inv.CustomerRef.value)) rec.customerId = text(inv.CustomerRef.value);
@@ -111,35 +134,47 @@
     for (const inv of Array.isArray(invoices) ? invoices : []) if (inv && text(inv.Id)) last.set(text(inv.Id), inv);
     const fresh = new Map();
     for (const [id, inv] of last) {
-      if (gone(inv)) continue;
       for (const l of linesOf(inv)) {
         if (!text(l.Id)) continue;
-        const rec = recordOf(inv, l, items, products);
+        const rec = gone(inv) ? markOf(idOf(id, text(l.Id)), id, text(l.Id), goneWord(inv), inv) : recordOf(inv, l, items, products);
         fresh.set(rec.id, rec);
       }
     }
     const wasHeld = new Set(before.filter(r => r.held).map(r => r.id));
-    let changed = 0, removed = 0;
+    let changed = 0, removed = 0, added = 0;
     const out = [];
     for (const r of before) {
-      if (!last.has(text(r.invoiceId))) { out.push(r); continue; }
-      const now = fresh.get(r.id);
+      const inv = last.get(text(r.invoiceId));
+      if (!inv) {
+        out.push(r);
+        continue;
+      }
+      let now = fresh.get(r.id);
       fresh.delete(r.id);
-      if (!now) { removed++; continue; }
-      if (same(now, r)) { out.push(r); continue; }
-      changed++;
+      if (!now) now = markOf(r.id, text(r.invoiceId), text(r.lineId), gone(inv) ? goneWord(inv) : 'taken off', inv);
+      if (same(now, r)) {
+        out.push(r);
+        continue;
+      }
+      if (now.gone && !r.gone) removed++;
+      if (!now.gone && r.gone) added++;
+      if (!now.gone && !r.gone) changed++;
       out.push(now);
     }
-    const added = fresh.size;
-    for (const rec of fresh.values()) out.push(rec);
+    for (const rec of fresh.values()) {
+      if (!rec.gone) added++;
+      out.push(rec);
+    }
     const held = out.filter(r => r.held && !wasHeld.has(r.id));
     return { records: out, added, changed, removed, held };
   }
 
   /** The lines held for the grower to place, each once. */
-  const heldOf = records => (Array.isArray(records) ? records : []).filter(r => r && r.held);
+  const heldOf = records => (Array.isArray(records) ? records : []).filter(r => r && r.held && !r.gone);
+  /** The records that are sales (placed or held): a mark of a sale gone is left out. */
+  const live = records => (Array.isArray(records) ? records : []).filter(r => r && !r.gone);
 
-  const api = { SOURCE, idOf, keyParts, place, linesOf, read, heldOf };
+  const api = { SOURCE, idOf, keyParts, place, linesOf, read, heldOf, live };
   root.LRFSales = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);
