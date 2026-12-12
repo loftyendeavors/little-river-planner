@@ -368,9 +368,10 @@ try:
         own = page.evaluate("""() => { const tab = document.querySelector('.views [data-view-btn]'), name = document.querySelector('.brand-name');
             return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(),
                      tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
-                     brand: /^"?Bricolage Grotesque/.test(getComputedStyle(name).fontFamily) }; }""")
-        check('The header is measured in the planner’s own typefaces, not in whatever stands in for them',
-              own['tab'] and own['brand'] and len(own['faces']) == 3 and all(face.endswith(' loaded') for face in own['faces']), own)
+                     brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
+        # one typeface on screen (DESIGN.md, the look of Dec 11): the other two are declared for the printed sheets and load only there
+        check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
+              own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
         check('With Water on the row of nine views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
         # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.99): asserted outright at both
         # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)

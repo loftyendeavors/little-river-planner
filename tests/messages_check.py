@@ -152,6 +152,9 @@ def run(pw):
         # close enough to drag an end, not so close that both ends run off the map: a pick moves no planting that fills the map (Dec 3)
         for _ in range(4): page.mouse.wheel(0, -300); wait(70)
         wait(400)
+        # a press ends the wheel's glide and holds the view to its bounds (map.js, settle): made here with the middle button, which picks
+        # nothing, so that the view the grip is found in is the one the drag starts from
+        page.mouse.down(button="middle"); page.mouse.up(button="middle"); wait(300)
         grip = js("""A.select({ type: 'planting', id: arg.id }); await sleep(600); const mr = document.getElementById('map').getBoundingClientRect(), inView = x => { const r = x.getBoundingClientRect(); return r.top > mr.top + 40 && r.bottom < mr.bottom - 80 && r.left > mr.left && r.right < mr.right; };
           const g = hooks('planting-end').filter(inView).find(x => x.getAttribute('data-handle') === 'end') || hooks('planting-end').filter(inView)[0];
           const fill = document.querySelector('#mapBeds [data-planting="' + CSS.escape(arg.id) + '"]');
@@ -160,6 +163,12 @@ def run(pw):
         if not grip: return
         js("hush(); return 1;")
         dy = max(12, round(grip["h"] * 0.3)) * (1 if grip["edge"] == "end" else -1)
+        # the pointer brought over the map lets the view settle where the wheel left it (it is held to the farm photo, whose bounds the look's
+        # frame moved by a plate's gap): the grip is found again where it then stands, and pressed there
+        page.mouse.move(grip["x"], grip["y"])
+        js("const at = () => JSON.stringify(LRFMap.view()); for (let i = 0, was = ''; i < 30; i++) { const now = at(); if (now === was) break; was = now; await sleep(150); } return 1;")
+        again = js("""const g = hooks('planting-end').find(x => x.getAttribute('data-handle') === arg); if (!g) return null; const b = g.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) };""", grip["edge"])
+        if again: grip.update(again)
         page.mouse.move(grip["x"], grip["y"]); page.mouse.down(); page.mouse.move(grip["x"], grip["y"] + dy / 2, steps=3); page.mouse.move(grip["x"], grip["y"] + dy, steps=5)
         tip = js("const t = hook('map-tip'); return t ? { shown: drawn(t), text: t.textContent } : null;")
         page.mouse.up(); wait(500)
