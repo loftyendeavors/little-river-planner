@@ -4637,6 +4637,9 @@ td, th, .tr-stat b, .frame-figs b, .fc-fig b, .tk-up-fig b, .lib-count { font-va
 /* where the side panel stands beside the map (the card not tried) the map's sheet stops at the map's right edge: it never runs
    over the panel, which keeps every press of its own */
 @media (min-width: 701px) { body:not([data-card="on"]) #map { clip-path: inset(-100vh 0 -100vh -100vw); } }
+/* on a narrow window the library stands under the map and the card floats out over it: the map keeps to its box there, and the
+   card, not the library, is on top */
+@media (max-width: 700px) { #map { clip-path: inset(0); } .library { z-index: auto; } }
 /* the Map's tools are one row of one height: the 30 px the bar's buttons are given, not a control's 32 for some of them */
 .map-tools .tool-btn { min-height: 0; }
 /* below 1400 the tools keep the planner's narrower buttons, so they stay clear of the scale marker at the map's other corner (#294) */
