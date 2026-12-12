@@ -298,7 +298,7 @@
       : { w: c.w, l: run.px, cx: -geo.W / 2 + x0 + c.w / 2, cy: -geo.L / 2 + (y0 + y1 + c.l) / 2, along: true }; };
 
   // ── the whole season at once ──
-  // "Through the season" (once "Whole season") shows, in every space, everything it grows this year: one band per crop, first crop
+  // "Whole season" shows, in every space, everything it grows this year: one band per crop, first crop
   // first, each band as large as its share of the ground and the days it holds it. A tower is a pie; pots and crates are counted out.
   // It is one of the four choices of the key's heading (js/maplens.js), so it and a lens can never both be on.
   // While the layout is edited the map draws the ground as always, and the bands come back after it.
@@ -384,7 +384,7 @@
     paintGen++;
     scheduleLabels();
   }
-  /** Once the "Whole season" button; kept for its callers: on chooses Through the season, off goes back to In the ground. */
+  /** Once the "Whole season" button; kept for its callers: on chooses Whole season, off goes to On this date. */
   function setWholeSeason(on) {
     const L = root.LRFMapLens;
     if (!L) return;
@@ -507,7 +507,7 @@
     const eng = App.state.engine, host = clear($('mapLegend')), groups = new Map(), Lens = root.LRFMapLens;
     // a lens: its own key, its scale and what the figure is, in the bar's place (js/maplens.js). The key's heading names the choice in hand
     if (Lens && Lens.lens() !== 'crop') { $('mapBar').querySelector('.bar-title').textContent = Lens.legend(host); $('mapBar').classList.remove('empty'); fitLegend(); return; }
-    $('mapBar').querySelector('.bar-title').textContent = seasonOn() ? 'Through the season' : 'In the ground';
+    $('mapBar').querySelector('.bar-title').textContent = seasonOn() ? 'Whole season' : 'On this date';
     const rowOf = g => { let row = groups.get(g.id); if (!row) groups.set(g.id, row = { g, beds: new Set(), crops: [] }); return row; };
     for (const [id, beds] of counts) {
       const c = eng.crop(id);
@@ -2118,7 +2118,7 @@
       ['Zoom and pan', 'Wheel · drag · Space and drag · click a garden’s name.'],
       ['Colours', 'Pale: growing · Full: being picked · Hatched: turnover. Click a group in the bar under the map to show only that group.'],
       ['Labels ▾', 'Off, Names, or Names and call-outs. Call-outs naming crop and variety appear once you zoom in to work on a few beds. Kept in this browser.'],
-      ['In the ground ▾', 'Chooses what the colours show: In the ground on the map’s date, Through the season, Projected revenue or In use. Kept in this browser; the key’s heading names it.'],
+      ['Whole season ▾', 'Chooses what the map shows: the Whole season (the default), On this date, Projected revenue or In use. Moving the date shows that day. Kept in this browser.'],
       ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : [])
     ], { id: 'mapHelp', label: 'What can be done on the map', cols: true }));
     // A window that changes size (dragged to the other monitor, made full screen) is fitted again, unless the grower has moved the view since.
@@ -2138,7 +2138,11 @@
     // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline
     App.on('plan', drawMixing); App.on('mixing', drawMixing); App.on('date', drawMixing); App.on('view', drawMixing);
     // drawn at once, not on the next frame: what reads the map straight after a change of day (the checks, revealBed) sees that day
-    App.on('date', () => { if (!seasonOn()) { lastTipKey = ''; paint(); } });   // the whole season does not depend on the day
+    // the whole season does not depend on the day: a date moved shows that day, for this visit (the choice kept is not changed)
+    App.on('date', detail => {
+      if (seasonOn() && detail && detail.moved && root.LRFMapLens) root.LRFMapLens.toDate();   // from any page: "Show on the map" sets the day, then opens the map
+      else if (!seasonOn()) { lastTipKey = ''; paint(); }
+    });
     // what the series tool would plant is marked while it is open; drawn when the map is next looked at, if it is not on the page now
     let ghostsStale = false;
     App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!seasonOn()) paint(); });
