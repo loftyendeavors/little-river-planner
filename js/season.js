@@ -13,6 +13,8 @@
   const { s, h, clear } = UI;
   const $ = id => document.getElementById(id);
   let playing = null;
+  const reduced = root.matchMedia('(prefers-reduced-motion: reduce)');
+  const DAY_MS = 100;
 
   const yearStart = () => new Date(App.planYear(), 0, 1);
   const yearDays = () => E.dayDiff(new Date(App.planYear(), 11, 31), yearStart()) + 1;
@@ -73,6 +75,7 @@
     // where a month has under 30 px its name is its first letter, so twelve names never run into each other
     for (const el of document.querySelectorAll('.season-month')) el.textContent = track / 12 < 30 ? el.dataset.full.charAt(0) : el.dataset.full;
     for (const el of document.querySelectorAll('.season-frost')) el.classList.toggle('before', el.dataset.side === 'before' || track * (1 - parseFloat(el.style.left) / 100) < el.offsetWidth + 6);
+    if (playing && playing.width !== track) glide(playing, track);
   }
 
   function drawDate() {
@@ -83,19 +86,82 @@
     const range = $('dateRange');
     range.max = yearDays() - 1; range.value = E.dayDiff(d, yearStart());
     range.setAttribute('aria-valuetext', UI.dayLong(d));
-    $('seasonCursor').style.left = pct(d) + '%';
+    if (!playing || !playing.motion) $('seasonCursor').style.left = pct(d) + '%';
   }
 
-  function stop() { clearInterval(playing); playing = null; $('datePlay').setAttribute('aria-pressed', 'false'); $('datePlay').textContent = 'Play season'; }
+  // One continuous transform on the compositor. Only a genuine calendar day redraws the beds.
+  function glide(run, width) {
+    run.motion?.cancel();
+    run.motion = null;
+    run.width = width;
+    const cursor = $('seasonCursor');
+    if (reduced.matches || !width || !cursor.animate) {
+      cursor.style.left = pct(App.state.date) + '%';
+      return;
+    }
+    const scale = width / run.days;
+    const start = run.day + run.fraction;
+    const remaining = run.days - 1 - start;
+    if (remaining <= 0) return;
+    cursor.style.left = '0';
+    run.motion = cursor.animate([
+      { transform: `translate3d(${(start + 0.5) * scale}px,0,0)` },
+      { transform: `translate3d(${(run.days - 0.5) * scale}px,0,0)` }
+    ], { duration: remaining * DAY_MS, easing: 'linear', fill: 'both' });
+    run.origin = start;
+  }
+
+  function stop() {
+    if (!playing) return;
+    cancelAnimationFrame(playing.frame);
+    playing.motion?.cancel();
+    playing = null;
+    $('seasonCursor').style.left = pct(App.state.date) + '%';
+    $('datePlay').setAttribute('aria-pressed', 'false');
+    $('datePlay').textContent = 'Play season';
+    document.body.classList.remove('season-playing');
+  }
+
+  function advance(run, timestamp) {
+    if (playing !== run) return;
+    if (document.hidden || App.state.view !== run.view || App.planYear() !== run.year) return stop();
+    const elapsed = Math.max(0, timestamp - (run.last ?? timestamp));
+    run.last = timestamp;
+    const progress = run.motion ? run.origin + (run.motion.currentTime || 0) / DAY_MS
+      : run.day + run.fraction + elapsed / (reduced.matches ? 280 : DAY_MS);
+    // Never skip a short planting to catch up after an expensive frame.
+    const step = Math.min(progress, run.day + 1.49, run.days - 1);
+    if (run.motion && step < progress && step < run.days - 1) run.motion.currentTime = (step - run.origin) * DAY_MS;
+    const next = Math.round(step);
+    run.fraction = step - next;
+    if (next !== run.day) {
+      run.day = next;
+      run.moving = true;
+      try {
+        App.setDate(E.addDays(run.start, next));
+      } finally {
+        run.moving = false;
+      }
+    }
+    if (playing !== run) return;
+    if (step === run.days - 1) return stop();
+    run.frame = requestAnimationFrame(time => advance(run, time));
+  }
+
   function play() {
     if (playing) { stop(); return; }
-    if (E.dayDiff(new Date(App.planYear(), 11, 31), App.state.date) < 7) App.setDate(new Date(App.planYear(), 2, 1));
-    $('datePlay').setAttribute('aria-pressed', 'true'); $('datePlay').textContent = 'Pause';
-    playing = setInterval(() => {
-      const next = E.addDays(App.state.date, 7);
-      if (next.getFullYear() !== App.planYear()) { stop(); return; }
-      App.setDate(next);
-    }, 380);
+    if (!App.state.ready || document.hidden) return;
+    const start = yearStart(), days = yearDays();
+    if (E.dayDiff(App.state.date, start) === days - 1) App.setDate(start);
+    // Move from the whole-season overview to the chosen day before the first tick.
+    else if (App.state.view === 'map' && root.LRFMap.wholeSeason()) App.setDate(App.state.date);
+    const run = { start, days, year: App.planYear(), view: App.state.view, day: E.dayDiff(App.state.date, start), fraction: 0 };
+    playing = run;
+    $('datePlay').setAttribute('aria-pressed', 'true');
+    $('datePlay').textContent = 'Pause';
+    document.body.classList.add('season-playing');
+    glide(run, $('seasonMarks').clientWidth);
+    run.frame = requestAnimationFrame(time => advance(run, time));
   }
 
   // ── "Season…": the farm's dates, changed with what the change does shown first (js/farmdates.js) ──
@@ -207,10 +273,29 @@
     $('datePrev').addEventListener('click', () => App.setDate(E.addDays(App.state.date, -7)));
     $('dateNext').addEventListener('click', () => App.setDate(E.addDays(App.state.date, 7)));
     $('datePlay').addEventListener('click', play);
+    $('dateRange').addEventListener('pointerdown', stop);
+    $('seasonEdit').addEventListener('click', stop);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+    root.addEventListener('pagehide', stop);
+    document.addEventListener('pointerdown', e => {
+      if (playing && !e.target.closest('#datePlay')) stop();
+    }, true);
+    document.addEventListener('keydown', e => {
+      if (playing && e.key === 'Escape') {
+        stop();
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+    reduced.addEventListener('change', stop);
+    App.on('view', stop);
+    App.on('plan', stop);
+    App.on('sel', stop);
     $('seasonEdit').addEventListener('click', openDates);
     let pending = 0;
     App.on('plan', () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { drawChart(); drawDate(); }); });
     App.on('date', () => {
+      if (playing && !playing.moving) stop();
       drawDate();
       const typed = $('datePick');   // the map's calendar, if open: its box says the day the map is on, a year out of range clamped included
       if (typed && typed.value !== E.d2s(App.state.date)) typed.value = E.d2s(App.state.date);

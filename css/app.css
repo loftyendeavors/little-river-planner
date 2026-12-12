@@ -4885,3 +4885,13 @@ body:has(.window-strip.view-only:not([hidden])) .save-state[data-state="error"]:
 .nu-stats:has(#nuWeek) > #nuWeek { order: -1; }
 .nu-stats:has(#nuWeek) > .tr-stat:first-child strong { font-size: var(--type-13); }
 .nu-stats:has(#nuWeek) > .tr-stat:first-child small { display: inline; }
+
+/* Keep the date controls and track in place as the Play button becomes Pause. */
+#datePlay { min-width: 11ch; }
+#datePlay[aria-pressed="true"] { background: #124f3e; color: var(--raised); }
+.season-playing .season-cursor { will-change: transform; }
+@media (prefers-reduced-motion: no-preference) {
+  .season-playing #map .bed.is-empty .bed-fills,
+  .season-playing #map .bed.is-resting .bed-fills { opacity: 0; }
+  .season-playing #map .bed.is-planted .bed-fills { opacity: 1; transition: opacity var(--speed-press) var(--ease); }
+}

@@ -110,6 +110,26 @@ with sync_playwright() as pw:
     year = start["dates"]["year"]; D = start["dates"]["dates"]
     check("a plan is open, there is nothing to undo, and the build says its own label", start["n"] > 300 and start["undo"] == 0 and (os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)") in start["label"] and not start["sample"], start)
     snap0 = js("return snap()"); frost0 = js("return frost()")
+    # Even a short planting has its day on the map. Playback is not a plan edit.
+    original_day = js("return E.d2s(S.date)")
+    page.evaluate("""() => {
+        const A = LRFApp;
+        A.setDate(new Date(A.planYear(), 11, 27));
+        window.playedDays = [];
+        A.on('date', () => { if (window.playedDays) window.playedDays.push(A.state.date.getDate()); });
+    }""")
+    page.locator('#datePlay').click()
+    page.wait_for_function("document.getElementById('datePlay').getAttribute('aria-pressed') === 'false'", timeout=10000)
+    played = page.evaluate("window.playedDays")
+    check("the last four days appear in order and playback stops on December 31", played == [28, 29, 30, 31], played)
+    page.evaluate("window.playedDays = null")
+    page.locator('#datePlay').click()
+    page.keyboard.press('Escape')
+    paused = js("return E.d2s(S.date)")
+    wait(400)
+    check("replay starts in January and Escape holds the chosen day", str(paused).startswith(str(year) + '-01-') and paused == js("return E.d2s(S.date)"), paused)
+    check("playing the season leaves the plan and undo history alone", js("return snap()") == snap0)
+    page.evaluate("(d) => LRFApp.setDate(LRFEngine.s2d(d))", original_day)
     def md(key, n): return page.evaluate("([y, md, n]) => LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(y + '-' + md), n)).slice(5)", [year, D[key], n])
     def word(m): return page.evaluate("m => LRFFarmDates.word(m)", m)
 
