@@ -3853,6 +3853,10 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .view-assume .as.ah { min-width: 980px; width: 100%; }
   .view-assume .as.ah th:first-child { width: 176px; }
 }
+/* the 1200px rule above would keep the 320px panel beside the list on a phone; the 900px stacking wins again */
+@media (max-width: 900px) {
+  .sd-shell { grid-template-columns: minmax(0, 1fr); }
+}
 .save-open[data-newer]::after, #changesMenuBtn[data-newer] b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: var(--corner-pill); background: var(--flag); vertical-align: middle; }
 @media (hover: none) {
   .sd-name { flex: 1; }
