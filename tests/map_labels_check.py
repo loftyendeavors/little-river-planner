@@ -92,6 +92,14 @@ with sync_playwright() as pw:
         settle(page)
         pots = page.evaluate(CALLOUTS)
         check("zoomed in on a garden of pots: its crops are named by call-outs", bool(potted) and pots > 0, [potted, pots])
+        # where call-outs cannot stand (a card open over the map), the pots keep their own names
+        POT_NAMES = "gid => [...document.querySelectorAll('#mapBeds [data-hook=\"bed-label\"]')].filter(e => { const g = e.closest('[data-bed]'); const b = g && LRFApp.state.plan.beds.find(b => b.id === g.dataset.bed); return b && b.gardenId === gid && getComputedStyle(e).display !== 'none' && e.textContent.trim(); }).length"
+        page.evaluate(f"(() => {{ const b = LRFApp.state.plan.beds.find(b => b.gardenId === {json.dumps(potted)}); LRFApp.select({{ type: 'bed', id: b.id }}); }})()")
+        settle(page)
+        held = [page.evaluate(CALLOUTS), page.evaluate(POT_NAMES, potted)]
+        check("with a card open over the map: no call-out, and the pots keep their names", held[0] == 0 and held[1] > 0, held)
+        page.evaluate("LRFApp.select(null)")
+        settle(page)
         page.click("#mapFit")
         settle(page)
 
