@@ -990,19 +990,20 @@
       for (const el of names) {
         const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
         const cx = gx * z + view.x, cy = gy * z - 12 + view.y, sw = el._sw || 80, sh = el._sh || 18;
-        const box = { l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 };
-        const blocked = rect => areas.some(a=>a.id!==el.dataset.garden && rect.l<a.r+2 && rect.r>a.l-2 && rect.t<a.b+2 && rect.b>a.t-2);
-        const own = gardenBoxes.get(el.dataset.garden)?.box;
-        const below = own && blocked(box);
-        if (below) {
-          box.t=own.y1*z+view.y+7;
-          box.b=box.t+sh;
-        }
-        if (below || el._below) el.setAttribute('transform', 'translate('+gx+' '+(below ? own.y1+(7+sh/2)/z : gy-12/z)+')');
-        el._below=below;
+        const rect = (x,y) => ({l:x-sw/2,r:x+sw/2,t:y-sh/2,b:y+sh/2});
+        const box = rect(cx,cy);
+        const conflict = b => [...areas,...kept,...obs].some(a=>a.id!==el.dataset.garden && b.l<a.r+4 && b.r>a.l-4 && b.t<a.b+4 && b.b>a.t-4);
+        const own = areas.find(a=>a.id===el.dataset.garden);
         const off = box.r < 0 || box.l > m.width || box.b < 0 || box.t > m.height;
-        const hit = !off && ((below && blocked(box)) || kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
-          obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4));
+        let hit = !off && conflict(box);
+        if (own && hit) {
+          const mid=(own.t+own.b)/2;
+          const alt=[rect(cx,own.b+7+sh/2),rect(own.l-6-sw/2,mid),rect(own.r+6+sw/2,mid)]
+            .find(b=>b.l>=0 && b.t>=0 && b.r<=m.width && b.b<=m.height && !conflict(b));
+          if (alt) { Object.assign(box,alt); hit=false; }
+        }
+        const transform='translate('+((box.l+sw/2-view.x)/z)+' '+((box.t+sh/2-view.y)/z)+')';
+        if (el.getAttribute('transform')!==transform) el.setAttribute('transform',transform);
         const vis = hit ? 'hidden' : '';
         if (el.style.visibility !== vis) el.style.visibility = vis;
         if (!hit && !off) kept.push(box);
