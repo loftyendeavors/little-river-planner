@@ -583,7 +583,7 @@ table.as { width: 100%; border-collapse: collapse; }
 .as th:first-child { text-align: left; }
 .as td { padding: 2px var(--space-8); border-bottom: 1px solid var(--line-soft); height: 36px; }
 .as-crop.open td { border-bottom-color: transparent; }
-.as-name { display: flex; align-items: center; gap: var(--space-8); min-width: 0; padding-right: var(--space-8); }
+.as-name { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .as-name b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .as-name small { font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .as-more { border: 0; background: none; width: 20px; height: 22px; padding: 0; flex: none; color: var(--muted); font-size: var(--type-13); border-radius: var(--corner-4); }
@@ -2189,8 +2189,7 @@ table.au { width: 100%; border-collapse: collapse; font-size: var(--type-13); }
 .au-sumhead { font-weight: 700; font-size: var(--type-15); color: var(--ink); }
 .au-new { list-style: none; display: grid; gap: 1px; font-size: var(--type-13); color: var(--bad); }
 .as-nc { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-8); min-width: 0; padding: var(--space-4) 0; }
-.as-nc b { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* a long name ends in an ellipsis inside its column, never runs into the next */
-.as-nc { flex: 0 1 auto; }
+.as-nc b { flex: none; overflow: visible; }
 .as-nc .as-vname { min-width: 0; }
 .as-var .as-nc { flex: 1; padding: 2px 0; }
 .view-assume table.as { table-layout: fixed; }
