@@ -4689,6 +4689,4 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
   table.sd th[data-col="sup"] { width: 184px !important; }   /* over the width the list writes on each head */
   table.sd th[data-col="size"] { width: 168px !important; }
 }
-/* the Forecast's table frame ends where its weeks end */
-.hv-scroll { width: fit-content; }
 }
