@@ -22,6 +22,7 @@ print(json.dumps({'passed': len(names) + 1 - len(bad), 'of': len(names) + 1, 'fa
 PY
 # "backup" is the farm as a full backup's plan, "compact" the plan the app folder ships
 node $REPO/tools/scale.mjs check $REPO | named "scale"   # every size, corner and speed of the style sheet is a step of the one scale (DESIGN.md)
+node $T/traymap_test.cjs $REPO | named "tray map"   # which rows of which tray, what the day takes, where a label stands (js/traymap.js)
 node $T/rockwool_test.cjs $APP $PLAN | named "rockwool"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"
 node $T/step1_test.cjs $APP $SHIP | named "step1, compact"

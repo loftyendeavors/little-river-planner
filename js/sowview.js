@@ -454,7 +454,9 @@
     return h('div.tk-fill', { dataset: { hook: 'tasks-trays-to-fill' } },
       // each figure is kept whole (a span that does not break), and the sizes stand after a break of their own
       h('div.tk-fill-head', h('span.tk-sec-name', 'Trays to fill'), h('span.tk-sec-n', wholeFigures([f.trays ? plural(f.trays, 'tray') : '', f.sheets ? plural(f.sheets, 'rockwool sheet') : '', f.mix > 0 ? `${num(f.mix, f.mix < 10 ? 1 : 0)} cu ft mix` : '', plural(f.kinds, 'variety', 'varieties')]))),
-      h('div.tk-fill-sizes', f.sizes.map(([label, n]) => h('span.tk-fig', h('b', num(n)), ` × ${label}`))));
+      h('div.tk-fill-sizes', f.sizes.map(([label, n]) => h('span.tk-fig', h('b', num(n)), ` × ${label}`)),
+        // the same day as the trays themselves, on the Nursery's Sowing tab (js/traymapview.js)
+        root.LRFTrayMapView && !isPhone() ? h('button.tk-link.tk-traymap', { type: 'button', dataset: { hook: 'tasks-tray-map' }, title: 'The trays themselves: the rows each variety takes, and a sheet to print', onclick: () => root.LRFTrayMapView.open(ui.day || null) }, 'Tray map') : null));
   }
 
   // ── Upcoming weeks: one card under both lists, a line for each of the next four weeks ──
@@ -1266,7 +1268,11 @@
       onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); },
       onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop) hint(restHint()); } }));
   }
-  root.LRFSowView = { init, render, figures, jobs, tasks, weekCounts, setScope, open, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
+  /** A tick from another page (the Nursery's Sowing tab): an open sowing recorded on the day given, a recorded one taken back; said as a tick here is. */
+  function tickKey(key, date) { const t = byKey(key); if (!t || !t.sow) return false; if (!isOpen(t)) { takeBack(t); return true; } return finishTick(t, date); }
+  /** Several open sowings recorded on one day as one step, as "Mark all done" does. */
+  function tickKeys(keys, date) { finishAll(keys.filter(k => { const t = byKey(k); return t && t.sow; }), date); }
+  root.LRFSowView = { init, render, figures, jobs, tasks, weekCounts, setScope, open, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
     fitPhone, leavePhone, openWater, get dirty() { return dirty; } };
 })(window);
