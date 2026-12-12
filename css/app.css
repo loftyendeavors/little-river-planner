@@ -842,11 +842,6 @@ table.sd td { height: 42px; padding: 2px var(--space-8); }
 .sd-crop.closed td { border-bottom-color: var(--line); }
 .sd-var td:first-child, .sd-need td:first-child { padding-left: var(--space-8); }
 table.sd { table-layout: fixed; }
-table.sd th.sd-sup { width: 104px; }
-table.sd th.w-s { width: 64px; }
-table.sd th.w-m { width: 88px; }
-table.sd th.w-l { width: 124px; }
-table.sd th.w-xl { width: 138px; }
 table.sd td { overflow: hidden; text-overflow: ellipsis; }
 .sd-sup { white-space: nowrap; }
 .sd-cell { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
@@ -2496,9 +2491,7 @@ body.phone .tr-stepper { flex: 1 0 100%; }
 .tr-seed { white-space: nowrap; }
 @media (max-width: 1100px) { .bn-pools li { grid-template-columns: 150px minmax(0, 1fr); } .bn-pool-reading { grid-column: 1 / -1; } }
 .bn-tools .icon-btn, .bn-tools .tr-x { display: inline-grid; place-items: center; vertical-align: middle; margin-left: 2px; }
-.bn-benches { width: auto; min-width: 100%; }
-.bn-benches th, .bn-benches td { width: 1%; }
-.bn-benches th:nth-child(2), .bn-benches td:nth-child(2) { width: auto; }
+.bn-benches { width: auto; }
 .bn-benches th:nth-child(-n+3), .bn-benches td:nth-child(-n+3) { text-align: left; }
 .bn-edit-head .icon-btn { width: 28px; height: 28px; align-self: center; }
 .bn-supplies th:nth-child(3) { text-align: left; }
@@ -3602,7 +3595,7 @@ table.hv.fit { width: 100%; table-layout: fixed; }
 .dialog ul.hv-from .fc-tag { padding: 1px var(--space-4); border: 1px solid var(--line); border-radius: var(--corner-4); font: 600 var(--type-11) var(--body); color: var(--ink-2); white-space: nowrap; }
 
 /* Fertility and irrigation share the garden list and the physical history. */
-body[data-view="water"] .view-water { display: block; background: var(--surface); overflow: auto; }
+body[data-view="water"] .view-water { display: block; overflow: auto; }
 body[data-view="water"] .library, body[data-view="water"] .inspector, body[data-view="water"] .season { display: none; }
 body[data-view="water"] .work { grid-template-columns: minmax(0, 1fr); }
 body[data-view="water"] .stage { grid-template-rows: minmax(0, 1fr); }
@@ -4677,5 +4670,23 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
   .top { margin-top: var(--space-4); }
   .view-assume, .view-seeds, .view-trays, .view-harvest, .view-succession { margin-top: var(--space-4); }
   .view-assume[data-way="card"] .as-wrap { padding-top: var(--space-4); }
+}
+/* ══ 13. The sweep after the look (Dec 12): what the look left awkward on the made-up farm ══ */
+/* a short piece of a task's line (a place, a count) stays whole */
+.tk-bit { white-space: nowrap; }
+/* Upcoming weeks beside the day's lists: each half's figures over its pictures, so neither wraps a word at a time */
+@container page (min-width: 1400px) {
+  .tk-upcoming > .tk-up-row > .tk-up-cell { grid-template-columns: minmax(0, 1fr); align-self: start; }
+  .tk-upcoming .tk-up-stack { grid-column: 1; grid-row: 3; margin-top: var(--space-4); }
+  .tk-upcoming .tk-up-stack .tk-up-thumb { width: 28px; height: 28px; }
+}
+/* the Nursery's four tabs keep their width when the page beneath them stands in two columns */
+.tr-wrap > .nu-tabs { justify-self: start; }
+/* beside the season's supplies the fertilizer list starts level with them, with no rule of its own over it */
+.tr-wrap[data-tab="supplies"] > .wf-block { border-top: 0; padding-top: 0; }
+/* on a wide screen the seed list gives its room to the supplier and the vendor's size, not to empty space after the name */
+@container page (min-width: 1900px) {
+  table.sd th[data-col="sup"] { width: 184px !important; }   /* over the width the list writes on each head */
+  table.sd th[data-col="size"] { width: 168px !important; }
 }
 }

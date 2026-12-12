@@ -780,7 +780,7 @@
     $('sdTable').style.minWidth = `${plan.fixed + NAME_MIN}px`;
     const folds = grouped ? groupsOf(m, list).map(g => g.id) : [], allShut = folds.length > 0 && folds.every(id => ui.closed.has(id));
     const fold = folds.length > 1 ? h('button.btn.quiet.small.sd-fold', { type: 'button', id: 'sdFold', dataset: { hook: 'seeds-fold' }, onclick: () => { if (allShut) ui.closed.clear(); else folds.forEach(id => ui.closed.add(id)); schedule(); } }, allShut ? 'Expand all' : 'Collapse all') : null;
-    clear($('sdHead')).append(h('tr', plan.cols.map(([id, t, n, w]) => h('th' + (n ? '.sd-num' : ''), w ? { style: { width: w + 'px' } } : {}, t, id === 'name' ? fold : null))));
+    clear($('sdHead')).append(h('tr', plan.cols.map(([id, t, n, w]) => h('th' + (n ? '.sd-num' : ''), w ? { dataset: { col: id }, style: { width: w + 'px' } } : {}, t, id === 'name' ? fold : null))));
     // a redraw while a lot is being typed (a photo arriving, say) must not take the cursor out of it
     const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('.sd-lotrow') ? document.activeElement.id : '';
     if (typing && !lotRow.focus) lotRow.focus = typing;

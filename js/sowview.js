@@ -240,7 +240,8 @@
     if (isOpen(t) && !t.sow && l.pushed.length) bits.push(`${days(Math.max(...l.pushed.map(f => f.days)))} later than first planned`);
     const note = noteOf(t);
     if (note) bits.push(`“${note}”`);
-    return bits.filter(Boolean).join(' · ');
+    // a short piece (a place, a count) is kept on one line, so "Tower Line B 16" never breaks between its name and its number
+    return bits.filter(Boolean).flatMap((bit, i) => [i ? ' · ' : null, bit.length <= 32 ? h('span.tk-bit', bit) : bit]);
   }
   /**
    * What stands in a task's way, said only when it is so, in one line that never wraps: seed (or bulbs) on hand but short of
