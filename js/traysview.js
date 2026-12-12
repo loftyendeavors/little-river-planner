@@ -27,8 +27,21 @@
   ];
   let tab = 'room', drawn = null;
   function setTab(next) { if (!TABS.some(t => t[0] === next)) return false; tab = next; render(); return true; }
+  // Only a visit to Bench room from Tasks borrows the work week. The planning cursor stays put.
+  let linkedWeek = null;
   /** Go to the Nursery, on one of its tabs: the way in from the other views. */
-  function open(next) { if (next && TABS.some(t => t[0] === next)) tab = next; if (App.state.view !== 'trays') App.setView('trays'); else render(); }
+  function open(next, week = null) {
+    if (next && TABS.some(t => t[0] === next)) tab = next;
+    linkedWeek = next === 'room' ? week : null;
+    if (App.state.view !== 'trays') App.setView('trays');
+    else render();
+  }
+  function chooseLinkedWeek(week) {
+    const year = App.planYear();
+    if (week < T.monday(`${year}-01-01`) || week > T.monday(`${year}-12-31`)) return;
+    linkedWeek = week;
+    render();
+  }
 
   // ── figures the page is drawn from, worked out once per plan state ──
   const cache = new WeakMap();
@@ -220,16 +233,19 @@
    */
   function weekStep() {
     // "This week" is offered only while today is in the plan's year: the planning date does not leave that year
-    const now = T.monday(E.d2s(App.state.date)), today = T.monday(App.today()), here = now === today || d(today).getFullYear() !== App.planYear(), step = n => () => App.setDate(E.addDays(d(now), n));
+    const now = linkedWeek || T.monday(E.d2s(App.state.date)), today = T.monday(App.today());
+    const choose = date => linkedWeek ? chooseLinkedWeek(T.monday(E.d2s(date))) : App.setDate(date);
+    const here = now === today || d(App.today()).getFullYear() !== App.planYear();
+    const step = n => () => choose(E.addDays(d(now), n));
     return h('span.tr-stepper.nu-step', { id: 'nuWeekStep', role: 'group', 'aria-label': 'The week in hand', dataset: { hook: 'nursery-week-step' } },
-      here ? null : h('button.btn.small', { type: 'button', dataset: { hook: 'nursery-week-today' }, onclick: () => App.setDate(d(today)) }, 'This week'),
+      here ? null : h('button.btn.small', { type: 'button', dataset: { hook: 'nursery-week-today' }, onclick: () => choose(d(today)) }, 'This week'),
       h('button.icon-btn', { type: 'button', 'aria-label': 'Back one week', onclick: step(-7) }, '‹'), h('b', `Week of ${day(d(now))}`), h('button.icon-btn', { type: 'button', 'aria-label': 'Forward one week', onclick: step(7) }, '›'));
   }
 
   // ── the tabs ──
   /** Bench room: the season at a glance, this week on the benches and in the nursery's list, then the lines and charts. */
   function roomTab() {
-    const bench = Bench.figures(), t = bench.tightest, now = T.monday(E.d2s(App.state.date)), wk = bench.weeks.find(w => w.week === now), here = wk && wk.pools ? wk.pools : {};
+    const bench = Bench.figures(), t = bench.tightest, now = linkedWeek || T.monday(E.d2s(App.state.date)), wk = bench.weeks.find(w => w.week === now), here = wk && wk.pools ? wk.pools : {};
     const heat = here.heated, others = bench.shown.filter(k => k !== 'heated' && here[k] && (here[k].used > 1e-9 || here[k].cap)).map(k => `${root.LRFNursery.kindName(k).toLowerCase()} ${here[k].cap ? `${num(here[k].used, 0)} of ${num(here[k].cap)}` : num(here[k].used, 0)}`);
     const hd = bench.hardening, days = bench.hardenDays, name = Bench.weekName(now), here0 = name === 'this week';
     const todo = root.LRFSowView && root.LRFSowView.weekCounts ? root.LRFSowView.weekCounts(now) : null, parts = todo ? [['sow', 'to sow'], ['potup', 'to pot up'], ['harden', 'to harden off']].filter(([k]) => todo[k]).map(([k, w]) => `${num(todo[k])} ${w}`) : [];
@@ -238,9 +254,11 @@
       stat(`On the benches${here0 ? ' ' : ', '}${name}`, heat && heat.used > 1e-9 ? (heat.cap ? `${num(heat.used, 0)} of ${num(heat.cap)}` : `${num(heat.used, 0)} spaces`) : 'Nothing', [bench.shown.length > 1 && heat && heat.used > 1e-9 ? 'under heat' : '', ...others].filter(Boolean).join(' · ') || (heat && heat.used > 1e-9 ? `fullest on ${dayName(heat.date)}` : 'stands under heat'), heat && heat.cap && heat.over > 0.05 ? 'over' : ''),
       stat('Hardening off, most at once', !days ? 'Not planned' : hd && hd.most > 1e-9 ? `${num(hd.most, 0)} spaces` : 'Nothing', !days ? 'seedlings stay under cover until planted' : hd && hd.most > 1e-9 ? `${day(hd.on)} · ${num(days)} day${days === 1 ? '' : 's'} before planting out` : `${num(days)} day${days === 1 ? '' : 's'} before planting out`),
       h('div.tr-stat.nu-week', { id: 'nuWeek' }, h('span', here0 ? 'This week in the nursery' : `In the nursery, ${name}`), h('strong', todo && todo.nursery ? `${num(todo.nursery)} to do` : 'Nothing'), h('small', parts.join(' · ') || 'to sow, pot up or harden off'),
-        h('button.link', { type: 'button', id: 'nuToTasks', dataset: { hook: 'nursery-week-tasks' }, title: 'The week’s list, with only the nursery’s tasks', onclick: () => { if (root.LRFSowView && root.LRFSowView.open) root.LRFSowView.open('nursery'); } }, 'Open the nursery’s list, in Tasks')),
+        h('button.link', { type: 'button', id: 'nuToTasks', dataset: { hook: 'nursery-week-tasks' }, title: 'The week’s list, with only the nursery’s tasks', onclick: () => {
+          if (root.LRFSowView && root.LRFSowView.open) root.LRFSowView.open('nursery', now);
+        } }, 'Open the nursery’s list, in Tasks')),
       weekStep()),
-    Bench.room()];
+    Bench.room(linkedWeek ? { week: linkedWeek, choose: chooseLinkedWeek } : null)];
   }
   /** Live trays: the season's figures, each demand plan, and under them the same batches week by week. */
   function liveTab() {
@@ -262,7 +280,12 @@
   const suppliesTab = () => Bench.supplies() || h('p.tr-note.nu-none', 'Nothing in this plan is raised in a tray, a sheet or a pot, so there is nothing to count.');
 
   function render() {
-    if (!App.state.ready || App.state.view !== 'trays') { dirty = true; return; }
+    if (!App.state.ready || App.state.view !== 'trays') {
+      linkedWeek = null;
+      dirty = true;
+      return;
+    }
+    if (tab !== 'room' || (linkedWeek && (linkedWeek < T.monday(`${App.planYear()}-01-01`) || linkedWeek > T.monday(`${App.planYear()}-12-31`)))) linkedWeek = null;
     dirty = false;
     const host = $('trWrap'), scroller = host.parentElement, keep = drawn === tab ? scroller.scrollTop : 0, focus = document.activeElement && host.contains(document.activeElement) ? [document.activeElement.getAttribute('aria-label'), document.activeElement.closest('[data-plan]') && document.activeElement.closest('[data-plan]').dataset.plan] : null;
     const [, title, lead] = TABS.find(x => x[0] === tab);
@@ -270,7 +293,7 @@
     host.dataset.tab = tab;
     add(host,
       h('header.as-head.nu-head', h('p.eyebrow', `Nursery · ${App.planYear()}`), h('h2', { id: 'nuTitle' }, title),
-        root.LRFCrewSheet ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'A sheet for the crew: the week on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench() }, 'Print for the crew') : null,
+        root.LRFCrewSheet ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'A sheet for the crew: the week on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench(linkedWeek ? d(linkedWeek) : App.state.date) }, 'Print for the crew') : null,
         UI.help(lead, () => host, () => [...host.querySelectorAll('.nu-stats .tr-stat')].map(t => [(t.querySelector('span') || {}).textContent || '', [(t.querySelector('strong') || {}).textContent, (t.querySelector('small') || {}).textContent].filter(Boolean).join(', ')]))),
       h('div.seg.nu-tabs', { id: 'nuTabs', role: 'group', 'aria-label': 'Which part of the nursery' }, TABS.map(([id, label]) => h('button', { type: 'button', dataset: { tab: id }, 'aria-pressed': String(id === tab), onclick: () => setTab(id) }, label))),
       h('p.nu-lead', { id: 'nuLead' }, lead),

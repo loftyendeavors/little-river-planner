@@ -149,14 +149,15 @@
     }
     const first = work.beds.slice(0, cut), rest = work.beds.slice(cut);
     const pickN = work.picking.reduce((n, x) => n + x.n, 0);
-    const also = work.also.length || pickN ? h('div.crew-also', h('h3', 'Also today'), h('ul',
+    const when = E.d2s(date) === App.today() ? 'Today' : day(date);
+    const also = work.also.length || pickN ? h('div.crew-also', h('h3', `Also on ${day(date)}`), h('ul',
       pickN ? h('li', { dataset: { hook: 'crew-picking' } }, `Picking as usual: ${pickN} bed${pickN === 1 ? '' : 's'} (${work.picking.map(x => `${x.garden} ${x.n}`).join(', ')})`) : null,
       work.also.map(a => h('li', `${bedName(e, a.bed)}: ${a.what}`)))) : null;
     return h('div.crew-sheet.crew-map-sheet', { dataset: { hook: 'crew-map-sheet', jobs: String(work.beds.length) } },
       h('section.crew-page',
         h('header.crew-top', h('h1', `${farm} · ${UI.dayLong(date)}`), h('p', `${work.beds.length ? `${work.beds.length} bed${work.beds.length === 1 ? '' : 's'} with work` : 'No field work on this day'}${rest.length ? ' · the list goes on overleaf' : ''}`)),
         h('div.crew-body', h('div.crew-mapbox', inkMap(date, work)),
-          h('div.crew-side', h('h2', 'Today'), work.beds.length ? jobTable(first, 0) : h('p', 'Nothing to sow, transplant or harvest.'), rest.length ? null : also,
+          h('div.crew-side', h('h2', when), work.beds.length ? jobTable(first, 0) : h('p', 'Nothing to sow, transplant or harvest.'), rest.length ? null : also,
             h('p.crew-notes', 'Notes: ________________________________')))),
       rest.length ? h('section.crew-page.crew-page2', h('header.crew-top', h('h1', `${farm} · ${UI.dayLong(date)}`), h('p', 'the list, continued')), jobTable(rest, cut), also) : null);
   }
@@ -173,17 +174,30 @@
       return h('div.crew-stand', h('h3', title), h('ul', [...byCrop].sort((a, b) => b[1] - a[1]).map(([k, n]) => h('li', h('span', k), h('b', `${num(n, 1)} tray${n === 1 ? '' : 's'}`)))));
     };
     const Tasks = root.LRFSowView, sow = [], out = [];
+    const farm = App.state.plan.settings?.farm || 'The farm';
+    const count = (value, word, digits = 0) => {
+      const shown = num(value, digits);
+      return `${shown} ${word}${shown === '1' ? '' : 's'}`;
+    };
     if (Tasks) {
-      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped) sow.push({ date: l.date, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: l.trays ? `${num(l.trays, 2)} tray${l.trays === 1 ? '' : 's'}` : l.amount ? `${num(l.amount)} ${l.unit || ''}` : '' });
+      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped) sow.push({ date: l.date, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: l.trays ? count(l.trays, 'tray', 2) : l.amount ? `${num(l.amount)} ${l.unit || ''}` : '' });
       for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
         const where = j.section === 'plant' && j.garden ? `to ${j.garden.name}` : j.section === 'harden' ? 'harden off' : 'pot up';
-        out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [j.trays ? `${num(j.trays, 2)} trays` : '', j.plants ? `${num(j.plants)} plants` : '', where].filter(Boolean).join(' · ') });
+        out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [j.trays ? count(j.trays, 'tray', 2) : '', j.plants ? count(j.plants, 'plant') : '', where].filter(Boolean).join(' · ') });
       }
     }
-    const list = (rows, title) => h('div.crew-week', h('h2', title), rows.length ? h('table.crew-list', h('tbody', rows.sort((a, b) => a.date.localeCompare(b.date)).map(r => h('tr' + (r.date === today ? '.crew-today' : ''), { dataset: r.date === today ? { today: '1' } : {} },
-      h('td.crew-day', `${UI.DAYS[E.s2d(r.date).getDay()]}${r.date === today ? ' ▶' : ''}`), h('td', h('b', r.what), r.amount ? ` · ${r.amount}` : ''), h('td.crew-box', '☐'))))) : h('p', 'None this week.'));
+    function list(rows, title) {
+      if (!rows.length) return h('div.crew-week', h('h2', title), h('p', 'None this week.'));
+      const jobs = rows.sort((a, b) => a.date.localeCompare(b.date)).map(r =>
+        h('tr' + (r.date === today ? '.crew-today' : ''), { dataset: r.date === today ? { today: '1' } : {} },
+          h('td.crew-day', `${UI.DAYS[E.s2d(r.date).getDay()]}${r.date === today ? ' ▶' : ''}`),
+          h('td', h('b', r.what), r.amount ? ` · ${r.amount}` : ''), h('td.crew-box', '☐')));
+      return h('div.crew-week', h('table.crew-list',
+        h('thead', h('tr', h('th', { colspan: 3 }, h('h2', title)))),
+        h('tbody', jobs)));
+    }
     return h('div.crew-sheet.crew-bench-sheet', { dataset: { hook: 'crew-bench-sheet' } },
-      h('header.crew-top', h('h1', `Nursery · week of ${day(E.s2d(monday))}`), h('p', `${num(row.total, 1)} of ${num(row.cap, 1)} heated tray spaces in use on Monday${row.harden ? ` · ${num(row.harden, 1)} hardening off` : ''}`)),
+      h('header.crew-top', h('h1', h('span', farm), h('span', `Nursery · week of ${day(E.s2d(monday))}, ${monday.slice(0, 4)}`)), h('p', `${num(row.total, 1)} of ${num(row.cap, 1)} heated tray spaces in use on Monday${row.harden ? ` · ${num(row.harden, 1)} hardening off` : ''}`)),
       h('div.crew-stands', stand(it => !it.harden && !it.cool, 'Heated benches'), stand(it => it.cool && !it.harden, 'Unheated benches'), stand(it => it.harden, 'Hardening off')),
       list(sow, 'Sow this week'), list(out, 'Off the benches this week'),
       h('p.crew-notes', 'Tick what was done. Enter it in the planner afterwards.'));
@@ -201,7 +215,7 @@
     setTimeout(done, 1500);
   }
   const printMap = () => print(mapSheet(App.state.date), true);
-  const printBench = () => print(benchSheet(App.state.date), false);
+  const printBench = (date = App.state.date) => print(benchSheet(date), false);
 
   function init() {
     // beside Year, with the map's date: the sheet is for the day the map shows (shown with the Map only, as Year is)

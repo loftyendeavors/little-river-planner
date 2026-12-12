@@ -39,9 +39,9 @@
       const cropArmed = armed && armed.cropId === c.id && !armed.varietyId;
       // One line per crop. How it is grown shows on hover and when the crop is opened.
       const row = h('div.lib-crop' + (open ? '.open' : ''),
-        h('div.lib-row' + (cropArmed ? '.armed' : ''), { dataset: { crop: c.id }, role: 'button', tabindex: 0, title: `${c.name} · ${cropMeta(c)}${c.inRow && c.rowSp ? ` · ${num(c.inRow, 1)} in apart in rows ${num(c.rowSp, 1)} in apart` : ''}\nDrag onto a bed, or click it and then a bed.` },
+        h('div.lib-row' + (cropArmed ? '.armed' : ''), { dataset: { crop: c.id }, title: `${c.name} · ${cropMeta(c)}${c.inRow && c.rowSp ? ` · ${num(c.inRow, 1)} in apart in rows ${num(c.rowSp, 1)} in apart` : ''}\nDrag onto a bed, or click it and then a bed.` },
           root.LRFThumbs.el({ cropId: c.id, color, label: c.name, size: 24, cls: 'key' }),
-          h('b.lib-name', c.name),
+          h('button.lib-name.lib-carry', { type: 'button', 'aria-label': `Carry ${c.name}`, 'aria-pressed': String(!!cropArmed) }, c.name),
           n ? h('span.lib-count', { title: `${n} planting${n === 1 ? '' : 's'} in this plan` }, n) : null,
           canSeries(eng, c) ? h('button.lib-series', { type: 'button', title: `Plan a succession of ${String(c.name).toLowerCase()}: every so many days, or to an amount a week`, 'aria-label': `Plan a succession of ${c.name}`, dataset: { succession: c.id, hook: 'lib-succession' } }, 'succession') : null,
           varieties.length ? h('button.lib-more', { type: 'button', 'aria-expanded': String(!!open), title: `${varieties.length} variet${varieties.length === 1 ? 'y' : 'ies'}`, 'aria-label': `${open ? 'Hide' : 'Show'} ${varieties.length} varieties of ${c.name}`, dataset: { toggle: c.id } }, open ? '▾' : '▸') : h('span.lib-more')));
@@ -211,7 +211,14 @@
       const series = e.target.closest('[data-succession]');
       if (series) { App.openAhead({ mode: 'succession', cropId: series.dataset.succession }); return; }
       const toggle = e.target.closest('[data-toggle]');
-      if (toggle) { const id = toggle.dataset.toggle; lib.open.has(id) ? lib.open.delete(id) : lib.open.add(id); renderLibrary(); return; }
+      if (toggle) {
+        const id = toggle.dataset.toggle;
+        lib.open.has(id) ? lib.open.delete(id) : lib.open.add(id);
+        renderLibrary();
+        const button = host.querySelector(`[data-toggle="${CSS.escape(id)}"]`);
+        if (button) button.focus({ preventScroll: true });
+        return;
+      }
       const row = e.target.closest('.lib-row');
       if (!row) return;
       // a planting that waits: shown in the details panel, with the map or the Timeline turned to its day, so what is free then can be seen
@@ -221,18 +228,28 @@
       const same = armed && armed.cropId === spec.payload.cropId && (armed.varietyId || '') === (spec.payload.varietyId || '');
       App.arm(same ? null : spec.payload);
     };
-    host.addEventListener('click', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return; activate(e); });
+    host.addEventListener('click', e => {
+      if (e.detail && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return;
+      activate(e);
+    });
     host.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.lib-row') && !e.target.closest('.lib-more, .lib-series')) { e.preventDefault(); activate(e); focusHandList(); } });
     $('libSearch').addEventListener('input', e => { lib.query = e.target.value; renderLibrary(); });
     $('libDone').addEventListener('click', () => App.arm(null));
     // the library can be put away for more room on the map; the choice is kept in this browser only
     const SHUT_KEY = 'lrf-next:lib-shut';
-    const shut = on => {
+    const compact = root.matchMedia('(min-width: 701px) and (max-width: 940px)');
+    let deskShut = false;
+    try { deskShut = root.localStorage.getItem(SHUT_KEY) === '1'; } catch (_) { /* optional */ }
+    const shut = (on, remember = true) => {
       document.body.toggleAttribute('data-lib-shut', on);
       $('libShut').setAttribute('aria-expanded', String(!on)); $('libOpen').setAttribute('aria-expanded', String(!on));
+      if (!remember || compact.matches) return;
+      deskShut = on;
       try { root.localStorage.setItem(SHUT_KEY, on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
     };
-    try { if (root.localStorage.getItem(SHUT_KEY) === '1') shut(true); } catch (_) { /* open, the default */ }
+    const fitLibrary = () => shut(compact.matches || deskShut, false);
+    compact.addEventListener('change', fitLibrary);
+    fitLibrary();
     // where the fold is off (the layout edited, a phone) a press would only keep a choice for later: it does nothing (review of #257)
     const foldOff = () => !!document.body.dataset.layout || document.body.classList.contains('phone');
     $('libShut').addEventListener('click', () => {

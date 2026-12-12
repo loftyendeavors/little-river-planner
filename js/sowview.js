@@ -473,16 +473,19 @@
   }
   /**
    * The four weeks after the week on screen, once that is a later week than this one; otherwise the four after this week (a week
-   * gone by has nothing still planned: its open work is late, on today's list). Each says how far it is from this week.
+   * gone by has nothing still planned: its open work is late, on today's list). Looking back, use dates rather than "next".
    */
   function upcoming(now) {
     const cur = T.monday(now), from = ui.week && ui.week > cur ? ui.week : cur, all = tasks().filter(isOpen);
-    return h('section.tk-upcoming', { 'aria-label': 'Upcoming weeks', dataset: { hook: 'tasks-upcoming', from } },
-      h('header', h('h3', 'Upcoming weeks'), GROUPS.map(([, name]) => h('span', name)), h('i')),
+    const past = ui.week && ui.week < cur;
+    const heading = past ? `Upcoming from today, ${day(d(now))}` : from === cur ? 'Upcoming weeks' : 'Weeks from today';
+    return h('section.tk-upcoming', { 'aria-label': heading, dataset: { hook: 'tasks-upcoming', from } },
+      h('header', h('h3', heading), GROUPS.map(([, name]) => h('span', name)), h('i')),
       [1, 2, 3, 4].map(i => {
         const a = plus(from, 7 * i), z = plus(a, 6), w = diff(a, cur) / 7, inWeek = all.filter(t => t.due >= a && t.due <= z);
         return h('button.tk-up-row', { type: 'button', dataset: { act: 'upweek', week: a, hook: 'tasks-upcoming-week' } },
-          h('span.tk-up-wk', h('b', w === 1 ? 'Next week' : span(a, UI.MONTHS)), h('small', w === 1 ? span(a, UI.MONTHS) : `in ${w} weeks`)),
+          h('span.tk-up-wk', h('b', !past && w === 1 ? 'Next week' : span(a, UI.MONTHS)),
+            past ? null : h('small', w === 1 ? span(a, UI.MONTHS) : `in ${w} weeks`)),
           GROUPS.map(([id, name]) => upCell(name, inWeek.filter(t => t.half === id))), CHEV());
       }));
   }
@@ -761,17 +764,41 @@
     ui.pop = { mode, key: t ? t.key : null, keys: keys || null, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
-    const go = $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
+    const go = $('tkPop').querySelector('.tk-quick button:enabled, .tk-menu button:enabled, .tk-cell:enabled') || $('tkPop').querySelector('button:enabled');
     if (go) go.focus({ preventScroll: true });
   }
-  function closePop() { if (!ui.pop) return; ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; render(); }
+  function popAnchor(p) {
+    const row = p.key ? rowOf(p.key) : p.keys ? rowOf(p.keys[0]) : null;
+    return (p.key && row && row.querySelector(p.mode === 'delay' ? '[data-act="delay"]' : '.tk-tick')) ||
+      (p.anchor && $(p.anchor)) || (row && row.querySelector('.tk-tick')) || $('tkDate') || $('tkWeek');
+  }
+  function hidePop(recorded = false) {
+    const p = ui.pop;
+    ui.pop = null;
+    $('tkPop').hidden = true;
+    $('tkScrim').hidden = true;
+    // A task render replaces its buttons. Resolve the opener after that render, never into a new sheet.
+    queueMicrotask(() => {
+      if (ui.pop || App.state.view !== 'sow' || document.querySelector('dialog[open]')) return;
+      const keep = p.mode === 'go' || p.mode === 'more' || p.mode === 'delay' || !recorded;
+      const el = keep && popAnchor(p);
+      const target = el && !el.disabled && el.getClientRects().length ? el : $('tkDate') || $('tkWeek');
+      if (target) target.focus({ preventScroll: true });
+    });
+  }
+  function closePop() {
+    if (!ui.pop) return;
+    hidePop();
+    render();
+  }
   /** Beside the list, so the row being answered for stays in view; a day to look at opens under the date that was pressed. */
   function placePop() {
     const p = ui.pop, pop = $('tkPop');
     $('tkScrim').hidden = false; pop.hidden = false; pop.style.left = ''; pop.style.top = '';
     if (isPhone()) return;
-    const row = p.key ? rowOf(p.key) : p.keys ? rowOf(p.keys[0]) : null, anchor = (p.key && row && row.querySelector(p.mode === 'delay' ? '.tk-put, .tk-soft' : '.tk-tick')) || (p.anchor && $(p.anchor)) || (row && row.querySelector('.tk-tick')) || $('tkDate') || $('tkWeek');
+    const anchor = popAnchor(p);
     if (!anchor) return;
+    const row = p.key ? rowOf(p.key) : p.keys ? rowOf(p.keys[0]) : null;
     const r = anchor.getBoundingClientRect(), card = ((row && row.closest('.tk-list')) || anchor).getBoundingClientRect(), w = pop.offsetWidth, ht = pop.offsetHeight, W = root.innerWidth, H = root.innerHeight;
     let left = null, top;
     if (row) { if (card.right + 12 + w <= W - 12) left = card.right + 12; else if (card.left - 12 - w >= 12) left = card.left - 12 - w; }
@@ -869,7 +896,7 @@
   }
   function pick(k) {
     const p = ui.pop, t = p.key ? byKey(p.key) : null, row = p.key ? rowOf(p.key) : null, weekly = !ui.day;
-    ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
+    hidePop(true);
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
     if (p.mode === 'all') { ui.open = null; finishAll(p.keys, k); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }
@@ -892,9 +919,8 @@
   function setScope(scope) { if (!SCOPES.some(x => x[0] === scope)) return false; ui.scope = scope; if (scope !== 'all') ui.tab = scope; keepPrefs(); render(); return true; }
   let arrive = null;
   /** Go to the list on one of its halves, on the week the planner's date is in: the way in from the Nursery. */
-  function open(scope) {
+  function open(scope, week = T.monday(E.d2s(App.state.date))) {
     if (scope && SCOPES.some(x => x[0] === scope)) { ui.scope = scope; if (scope !== 'all') ui.tab = scope; keepPrefs(); }
-    const week = T.monday(E.d2s(App.state.date));
     if (App.state.view !== 'sow') { arrive = week; App.setView('sow'); } else viewWeek(week);
   }
   /** What is still to do in one week, by kind and by half: for a view that points here. */
@@ -1015,7 +1041,7 @@
     add(host,
       h('div.tk-top',
         h('h2', { id: 'wkTitle' }, title), tasksHelp,
-        h('span.tk-range', { id: 'tkRange' }, k ? [h('button.tk-date', { type: 'button', id: 'tkDate', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal', hook: 'tasks-date' } }, `${near ? FULL[dated.getDay()] + ', ' : ''}${MONTH[dated.getMonth()]} ${dated.getDate()}${dated.getFullYear() === d(now).getFullYear() ? '' : ', ' + dated.getFullYear()}`, CARET()), ' · '] : null, count),
+        h('span.tk-range', { id: 'tkRange' }, k ? [h('button.tk-date', { type: 'button', id: 'tkDate', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal', hook: 'tasks-date' } }, `${near ? FULL[dated.getDay()] + ', ' : ''}${MONTH[dated.getMonth()]} ${dated.getDate()}${dated.getFullYear() === d(now).getFullYear() ? '' : ', ' + dated.getFullYear()}`, CARET()), ' ·\u00a0'] : null, count),
         h('button.btn.tk-pick', {type:'button',dataset:{hook:'task-pick'},onclick:harvestSheet}, 'Record harvest…'),
         framed || phone ? null : h('button.tk-quiet', { type: 'button', id: 'wkPrint', title: 'The week as a sheet to carry: a box for each task and a place for the day it was done', dataset: { act: 'print' } }, 'Print the week'),
         h('button.tk-dots', { type: 'button', id: 'tkMore', 'aria-label': 'More', 'aria-haspopup': 'dialog', title: 'This season’s records', dataset: { act: 'more', hook: 'tasks-more' } }, '⋯')),
@@ -1037,7 +1063,7 @@
       h('div.tk-lists', { id: 'tkLists' }, lists),
       isNow ? root.LRFWaterView.tasks() : null,   // after the day's own rows: with Water on for everyone, Today stays on a phone's first screen
       upcoming(now),
-      phone ? null : Bench.line());
+      phone ? null : Bench.line(a));
     swapped = false;
     host.parentElement.scrollTop = keep;
     if (ui.pop && !$('tkPop').hidden) placePop();
@@ -1137,6 +1163,15 @@
   }
   function onKey(e) {
     if (App.state.view !== 'sow') return;
+    if (ui.pop && e.key === 'Tab') {
+      const buttons = [...$('tkPop').querySelectorAll('button:enabled')].filter(b => b.getClientRects().length);
+      const i = buttons.indexOf(document.activeElement);
+      if (buttons.length && (i < 0 || i === (e.shiftKey ? 0 : buttons.length - 1))) {
+        e.preventDefault();
+        buttons[e.shiftKey ? buttons.length - 1 : 0].focus();
+      }
+      return;
+    }
     if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.note) { e.target.blur(); ui.open = null; render(); return; }
     if (e.key === 'Escape') { if (ui.pop) closePop(); else if (ui.open) { ui.open = null; render(); } return; }
     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || ui.pop || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
@@ -1148,10 +1183,24 @@
     if (!p) return;
     if (e.target.closest('[data-close]')) { closePop(); return; }
     const m = e.target.closest('[data-month]');
-    if (m) { const to = new Date(p.y, p.m + (+m.dataset.month), 1); p.y = to.getFullYear(); p.m = to.getMonth(); drawPop(); return; }
+    if (m) {
+      const to = new Date(p.y, p.m + (+m.dataset.month), 1);
+      p.y = to.getFullYear();
+      p.m = to.getMonth();
+      drawPop();
+      const back = $('tkPop').querySelector(`[data-month="${m.dataset.month}"]:enabled`) || $('tkPop').querySelector('button:enabled');
+      if (back) back.focus({ preventScroll: true });
+      return;
+    }
     const cell = e.target.closest('[data-pick]');
     if (cell) { pick(cell.dataset.pick); return; }
-    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today()); else render(); return; }
+    if (e.target.closest('[data-ahead]')) {
+      const t = byKey(p.key), row = rowOf(p.key);
+      hidePop(true);
+      if (t && isOpen(t)) strike(t, row, App.today());
+      else render();
+      return;
+    }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
   }
 
@@ -1227,7 +1276,7 @@
   // Narrower than a small tablet, the planner is this view and nothing else: no map, no library, no other views to stray into.
   // "Full planner" leaves that for the visit, for a narrow window on a computer.
   const narrow = root.matchMedia ? root.matchMedia('(max-width: 700px)') : null;
-  let fullHere = false, phoneWater = false;
+  let fullHere = false, phoneWater = false, fieldVisit = null;
   function fitPhone() {
     const phone = !!(narrow && narrow.matches) && !fullHere, was = isPhone();
     document.body.classList.toggle('phone', phone);
@@ -1236,7 +1285,27 @@
     if (phone !== was && App.state.ready) render();
   }
   function openWater() { phoneWater = true; App.setView('water'); }
-  function leavePhone() { fullHere = true; fitPhone(); }
+  function leavePhone() {
+    if (isPhone()) fieldVisit = { day: ui.day, week: ui.week, tab: ui.tab, top: $('swWrap').parentElement.scrollTop };
+    fullHere = true;
+    $('wkFull').textContent = 'Field view';
+    $('wkFull').title = 'Back to field view and the Tasks list';
+    fitPhone();
+  }
+  function returnToPhone() {
+    fullHere = false;
+    phoneWater = false;
+    $('wkFull').textContent = 'Full planner';
+    $('wkFull').title = 'Open the full planner, designed for a larger screen';
+    fitPhone();
+    if (fieldVisit && fieldVisit.week && isPhone()) {
+      ui.tab = fieldVisit.tab;
+      show(fieldVisit.day, fieldVisit.week);
+      $('swWrap').parentElement.scrollTop = fieldVisit.top;
+    }
+    fieldVisit = null;
+    $('wkFull').focus({ preventScroll: true });
+  }
 
   let lastView = null, swipe = null;
   /** Coming to the page from elsewhere: it opens on today, or on the week a link asked for. */
@@ -1256,7 +1325,10 @@
     Thumbs.on(() => { if (App.state.view === 'sow') refresh(); });
     if (narrow) { narrow.addEventListener('change', fitPhone); App.on('plan', fitPhone); App.on('view', fitPhone); fitPhone(); }
     const full = $('wkFull'), host = $('swWrap');
-    if (full) full.addEventListener('click', leavePhone);
+    if (full) full.addEventListener('click', () => {
+      if (fullHere) returnToPhone();
+      else leavePhone();
+    });
     host.addEventListener('click', onClick); host.addEventListener('change', onChange);
     document.addEventListener('keydown', onKey);
     // a sideways swipe on the week moves a week

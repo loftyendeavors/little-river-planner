@@ -73,7 +73,7 @@
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     document.body.append(dialog); dialog.showModal();
   }
-  function chart(fig, kind, tip, low) {
+  function chart(fig, kind, tip, low, visit) {
     // low: the same chart as a strip (on Live trays): the same columns, colours, pointer and keys, with only the baseline and the top ruled
     const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, W = 980, H = low ? 112 : main ? 240 : 150, M = low ? { l: 40, r: 96, t: 12, b: 22 } : { l: 40, r: 96, t: 16, b: 26 }, plotW = W - M.l - M.r, plotH = H - M.t - M.b;
     const at = w => (w.pools ? w.pools[kind] : null), filled = p => !!p && p.used > 1e-9;
@@ -84,7 +84,7 @@
     for (let v = 0; v <= yMax; v += step) svg.append(s('line.bn-grid', { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v) }), s('text.bn-tick', { x: M.l - 7, y: y(v) + 3.5, 'text-anchor': 'end' }, num(v)));
     let month = -1;
     weeks.forEach((w, i) => { const m = d(w.week).getMonth(); if (m !== month && (i === 0 || d(w.week).getDate() <= 7)) { month = m; svg.append(s('text.bn-tick', { x: M.l + i * band, y: H - 8 }, UI.MONTHS[m])); } });
-    const now = T.monday(E.d2s(App.state.date)), cols = [], start = Math.max(0, weeks.findIndex(w => w.week === now));
+    const now = visit ? visit.week : T.monday(E.d2s(App.state.date)), cols = [], start = Math.max(0, weeks.findIndex(w => w.week === now));
     weeks.forEach((w, i) => {
       const p = at(w), on = filled(p), ofCap = on && p.cap ? ` of ${num(p.cap)}` : '';
       // One stop for the keyboard: the planning week's column takes focus and the arrow keys walk the rest.
@@ -115,7 +115,11 @@
       };
       const hide = () => { tipTimer = setTimeout(() => { tip.hidden = true; }, 80); };
       g.addEventListener('pointerenter', show); g.addEventListener('pointerleave', hide); g.addEventListener('focus', show); g.addEventListener('blur', hide);
-      const openWeek = () => { App.setDate(d(w.week)); weekDetail(w, kind); };
+      const openWeek = () => {
+        if (visit) visit.choose(w.week);
+        else App.setDate(d(w.week));
+        weekDetail(w, kind);
+      };
       g.addEventListener('click', openWeek);
       g.addEventListener('keydown', e => {
         const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? weeks.length - 1 : -1;
@@ -297,9 +301,12 @@
   }
   const toSetup = () => { if (root.LRFTraysView) root.LRFTraysView.open('setup'); };
   /** Bench room: a line for each kind of bench, a chart for each, and where the room is. The benches are changed on Set-up. */
-  function room() {
+  function room(visit) {
     const fig = figures(), used = fig.benches.filter(b => b.active);
-    const charts = fig.weeks.length ? fig.shown.map(kind => { const tip = h('div.bn-tip', { hidden: true, role: 'status' }); return h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip), tip)); }) : [];
+    const charts = fig.weeks.length ? fig.shown.map(kind => {
+      const tip = h('div.bn-tip', { hidden: true, role: 'status' });
+      return h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip, false, visit), tip));
+    }) : [];
     const areas = new Map();
     for (const b of used) { const key = b.area || 'In no house', row = areas.get(key) || { benches: 0, cap: 0 }; row.benches++; row.cap += b.cap; areas.set(key, row); }
     return h('section.bn', { id: 'bnRoom' },
@@ -318,13 +325,22 @@
       h('div.bn-head', h('h3', 'The room these give')),
       poolLines(fig), benchesBox(fig), rulesBox(fig), countBox(fig)));
   }
-  /** One line for a view that is about something else: what stands on the benches in the planning week, and the way to the Nursery. */
-  function line() {
-    const fig = figures(), now = T.monday(E.d2s(App.state.date)), wk = fig.weeks.find(w => w.week === now);
+  /** Tasks has its own work week. A quiet week in the plan is not the same as a week outside it. */
+  function line(now = T.monday(E.d2s(App.state.date))) {
+    const year = App.planYear();
+    const first = T.monday(`${year}-01-01`);
+    const last = T.monday(`${year}-12-31`);
+    if (now < first || now > last) {
+      return h('p.bn-line', { id: 'bnLine' }, h('b', `Benches · week of ${day(d(now))}, ${d(now).getFullYear()}`),
+        h('span', `Outside the ${year} plan`));
+    }
+    const fig = figures(), wk = fig.weeks.find(w => w.week === now);
     const parts = fig.shown.map(kind => { const p = wk && wk.pools ? wk.pools[kind] : null; return p && (p.used > 1e-9 || p.cap) ? { kind, used: p.used, cap: p.cap, over: p.cap > 0 && p.over > 0.05 } : null; }).filter(Boolean);
     return h('p.bn-line', { id: 'bnLine', dataset: { state: parts.some(x => x.over) ? 'over' : '' } }, h('b', `On the benches${now === T.monday(App.today()) ? ' ' : ', '}${weekName(now)}`),
       parts.length ? parts.map(x => h('span', { dataset: { pool: x.kind } }, `${N.kindName(x.kind)} ${x.cap ? `${num(x.used, 0)} of ${num(x.cap)}` : `${num(x.used, 0)} tray spaces`}${x.over ? ' ▲' : ''}`)) : h('span', 'nothing'),
-      h('button.link', { type: 'button', id: 'bnLineGo', dataset: { hook: 'bench-line-go' }, onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('room'); } }, 'Bench room, in Nursery'));
+      h('button.link', { type: 'button', id: 'bnLineGo', dataset: { hook: 'bench-line-go' }, onclick: () => {
+        if (root.LRFTraysView) root.LRFTraysView.open('room', now);
+      } }, 'Bench room, in Nursery'));
   }
 
   /**

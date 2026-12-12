@@ -2369,6 +2369,8 @@
     const target = res.target;
     const checks = res.checks || [];
     const series = (res.probe && res.probe.series) || [];
+    // Without a reading or a target there is no trend or band to plot.
+    if (!target && !checks.length && !series.length) return h('span.wf-note', 'No grower checks yet');
     const ecVals = [];
     if (target) {
       ecVals.push(target.rootMin, target.rootMax);
@@ -2694,12 +2696,53 @@
         actionCell);
     });
     const dueCount = results.filter(x => x.res.status === 'Check due').length;
-    const summaryText = countOf(results.length, 'planting') + (dueCount ? ' · ' + countOf(dueCount, 'check') + ' due' : '');
-    return h('section.wf-board', { dataset: { hook: 'wf-planting-fertility' } },
-      h('header.wf-board-head', h('h3', 'Planting fertility'), h('span', summaryText)),
-      h('div.wf-table-scroll', h('table.wf-grid-table',
-        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
-        h('tbody', bodyRows))));
+    const noTarget = results.filter(x => x.res.status === 'No target').length;
+    const scope = garden ? garden.id : '';
+    const previous = document.querySelector('#wfWrap .wf-register');
+    const keep = previous && previous.dataset.garden === scope ? previous : null;
+    const search = h('input', { type: 'search', placeholder: 'Find garden, bed or crop', 'aria-label': 'Search plantings',
+      value: keep?.querySelector('input').value || '' });
+    const filter = h('select', { 'aria-label': 'Check status' },
+      h('option', { value: 'all' }, 'All plantings · ' + num(results.length)),
+      h('option', { value: 'flagged' }, 'Flagged for checks · ' + num(dueCount)),
+      h('option', { value: 'missing' }, 'No target · ' + num(noTarget)));
+    if (keep) filter.value = keep.querySelector('select').value;
+    const names = results.map(({ p, bed }) => [gardenName(bed.gardenId), bed.bed, App.cropLabel(p), p.date].join(' ').toLowerCase());
+    const total = h('span', { role: 'status' });
+    const blank = h('p.wf-note', 'No plantings match. Clear the search or change the check status.');
+    const list = h('div.wf-table-scroll', { tabIndex: 0, role: 'region', 'aria-label': 'Planting records' },
+      h('table.wf-grid-table', h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))), h('tbody', bodyRows)));
+    function apply() {
+      const term = search.value.trim().toLowerCase();
+      let shown = 0;
+      results.forEach(({ res }, i) => {
+        const matches = filter.value === 'all' || res.status === (filter.value === 'flagged' ? 'Check due' : 'No target');
+        const visible = matches && (!term || names[i].includes(term));
+        if (bodyRows[i].hidden === visible) bodyRows[i].hidden = !visible;
+        if (visible) shown++;
+      });
+      total.textContent = num(shown) + ' of ' + countOf(results.length, 'planting');
+      list.hidden = !shown;
+      blank.hidden = !!shown;
+      list.scrollTop = 0;
+    }
+    filter.addEventListener('change', apply);
+    search.addEventListener('input', apply);
+    apply();
+    const section = h('section.wf-board.wf-register', { dataset: { hook: 'wf-planting-fertility', garden: scope, flagged: String(dueCount) } },
+      h('header.wf-board-head', h('h3', 'Planting fertility'), total),
+      h('div.wf-record-filters', filter, search),
+      blank, list);
+    if (keep) {
+      const prior = keep.querySelector('.wf-table-scroll');
+      const top = prior.scrollTop, left = prior.scrollLeft;
+      requestAnimationFrame(() => {
+        if (!list.isConnected) return;
+        list.scrollTop = top;
+        list.scrollLeft = left;
+      });
+    }
+    return section;
   }
   function cropTargetsBoard() {
     const b = book();
@@ -2803,9 +2846,25 @@
       }
       if(period==='Today') content.push(summaryBoard);
     } else if(fertilityView==='Now') {
-      if(garden) content.push(fertilityGarden(garden,tanks,records,dueByTank,true));
-      else content.push(...fertilityOverview(all,tanks.filter(t=>dueByTank.has(t.id)),configured));
-      content.push(plantingFertilityBoard(garden), cropTargetsBoard(), feedInjectorsBoard(garden));
+      const register = plantingFertilityBoard(garden);
+      if (garden) content.push(fertilityGarden(garden, tanks, records, dueByTank, true));
+      else {
+        const overview = fertilityOverview(all, tanks.filter(t => dueByTank.has(t.id)), configured);
+        const flagged = Number(register.dataset.flagged);
+        if (flagged) {
+          const jump = h('button.link', { type: 'button', dataset: { hook: 'wf-flagged' }, onclick: () => {
+            const filter = register.querySelector('select');
+            register.querySelector('input').value = '';
+            filter.value = 'flagged';
+            filter.dispatchEvent(new Event('change'));
+            register.scrollIntoView({ block: 'start' });
+            filter.focus({ preventScroll: true });
+          } }, countOf(flagged, 'planting') + ' flagged for checks');
+          overview[0].querySelector('.wf-board-head').append(jump);
+        }
+        content.push(...overview);
+      }
+      content.push(register, cropTargetsBoard(), feedInjectorsBoard(garden));
     } else if(fertilityView==='Season') {
       content.push(...selected.map(seasonBoard));
       if(!garden) {

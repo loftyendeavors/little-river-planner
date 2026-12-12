@@ -102,6 +102,21 @@ with sync_playwright() as pw:
           return { rows: s.querySelectorAll('.crew-week tbody tr').length, marked: s.querySelectorAll('tr.crew-today').length, sowToday, title: s.querySelector('h1').textContent }; })()""")
         check("the bench sheet is the week of the day", bench and "May 10" in bench["title"], bench)
         check("today's rows are marked, and only today's", bench and bench["marked"] >= bench["sowToday"] and bench["marked"] < bench["rows"], bench)
+        # Come from a different work week, then return to the unaltered planning date.
+        page.evaluate("""() => {
+          window.dispatchEvent(new Event('afterprint'));
+          LRFApp.setDate(new Date(LRFApp.planYear(), 6, 2));
+          LRFApp.setView('sow');
+          LRFSowView.show(LRFApp.planYear() + '-05-12');
+        }""")
+        page.click('#bnLineGo')
+        page.click('[data-hook=crew-print-bench]')
+        linked = page.locator('#printSheet h1').inner_text()
+        page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+        page.click('[data-view-btn="map"]')
+        on_map = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")
+        check("a May task prints the May week even when planning in July, and Map stays in July",
+              "May 10" in linked and on_map.endswith("-07-02"), [linked, on_map])
     except Exception as error:
         failed.append(f"stopped: {error}")
         print(error, file=sys.stderr)

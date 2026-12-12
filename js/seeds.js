@@ -471,7 +471,7 @@
   // A variety whose printed days have no starting point of their own, in a crop that has none set either.
   const noStart = v => !!v.catalogDtm && (v.catalogMaturityBasis || 'unspecified') === 'unspecified' && !App.state.engine.startRule(v.cropId).set;
   // Seed on order is a state of things, not a notice: it is a filter here, beside "Short of seed" (DESIGN.md, rule 4).
-  const FILTERS = [['all', 'All'], ['planted', 'Planted'], ['tosow', 'To sow'], ['short', 'Short of seed'], ['ordered', 'On order'], ['open', 'Days counted from: not said']];
+  const FILTERS = [['all', 'All'], ['planted', 'Planted'], ['tosow', 'To sow'], ['short', 'Any shortage'], ['seedShort', 'Short of seed'], ['ordered', 'On order'], ['open', 'Days counted from: not said']];
   const SORTS = [['crop', 'By crop'], ['name', 'Name'], ['days', 'Days'], ['tosow', 'Most to sow'], ['first', 'First sowing'], ['supplier', 'Supplier']];
   const amount = r => [h('b', num(r.toSow, r.unit === 'g' ? 1 : 0)), r.unit === 'seeds' ? null : h('small.sd-unitword', SL.UNIT_WORD[r.unit])];
 
@@ -565,7 +565,13 @@
         if (raw === '' && !held.length) return;
         if (!App.editStock(`${name}: ${raw === '' ? 0 : raw} on hand`, (lib, ctx) => SL.setOnHand(lib, r.stockKey, r.stockUnit, raw === '' ? 0 : raw, ctx), name)) { ui.panelKey = ''; schedule(); }
       } });
-    return h('td.sd-num.sd-stockcell', input, ordered ? h('button.sd-recv', { type: 'button', title: 'The order has arrived: count it as on hand', 'aria-label': `${name}: ${num(r.onOrder)} ordered. Mark as arrived.`, onclick: () => receive(r.stockKey, r.stockUnit, name) }, `${num(r.onOrder)} ordered ✓`) : null,
+    // The input retains the exact value; the non-interactive reading never goes through the edit path.
+    const grams = r.stockUnit === 'g';
+    const reading = grams && r.onHand > 0 && r.onHand < 0.1 ? '<0.1' : num(r.onHand, grams ? 1 : 0);
+    const figure = h('span.sd-reading',
+      h('span.sd-value', input, held.length ? h('span.sd-display', { 'aria-hidden': 'true' }, reading) : null),
+      held.length ? h('small', { 'aria-hidden': 'true' }, grams ? 'g' : word) : null);
+    return h('td.sd-num.sd-stockcell', figure, ordered ? h('button.sd-recv', { type: 'button', title: 'The order has arrived: count it as on hand', 'aria-label': `${name}: ${num(r.onOrder)} ordered. Mark as arrived.`, onclick: () => receive(r.stockKey, r.stockUnit, name) }, `${num(r.onOrder)} ordered ✓`) : null,
       r.odd ? h('button.sd-oddlot', { type: 'button', title: `${r.odd.map(lotText).join(', ')}, which this row cannot count: the plan counts ${name} in ${word}. Click to see the lot and put it right.`, 'aria-label': `${name}: ${r.odd.map(lotText).join(', ')}, not counted here`, onclick: () => select({ type: 'variety', id: r.variety.id }) }, `${r.odd.map(u => `${num(u.lot.quantity)} ${u.lot.unit}`).join(', ')} ?`) : null);
   }
   /** Every lot of one variety, in the panel: count, where it is, packed-for year. */
@@ -615,7 +621,13 @@
       odd ? h('div.sd-oddbox', unitChoice(odd, name)) : null);
   }
   const rowsOf = r => (r ? [r, ...(r.alt || [])] : []);
-  const passes = (m, v, id) => { const rs = rowsOf(m.byV.get(v.id)); return id === 'all' || (id === 'planted' && m.used.has(v.id)) || (id === 'tosow' && rs.some(r => r.toSow > 0)) || (id === 'short' && rs.some(r => r.short > 0)) || (id === 'ordered' && rs.some(r => r.onOrder > 0)) || (id === 'open' && noStart(v)); };
+  const passes = (m, v, id) => {
+    const rows = rowsOf(m.byV.get(v.id));
+    if (id === 'short') return rows.some(r => r.short > 0);
+    if (id === 'seedShort') return rows.some(r => (r.unit === 'seeds' || r.unit === 'g') && r.short > 0);
+    return id === 'all' || (id === 'planted' && m.used.has(v.id)) || (id === 'tosow' && rows.some(r => r.toSow > 0)) ||
+      (id === 'ordered' && rows.some(r => r.onOrder > 0)) || (id === 'open' && noStart(v));
+  };
   function groupsOf(m, list) {
     const by = new Map();
     for (const v of list) { if (!by.has(v.cropId)) by.set(v.cropId, []); by.get(v.cropId).push(v); }
@@ -849,7 +861,7 @@
       if (['all', 'planted', 'tosow'].includes(ui.filter)) for (const [id, rows] of m.byCrop) if (!groups.some(g => g.id === id) && rows.some(r => r.toSow > 0) && (!q || cropName(eng.crop(id)).toLowerCase().includes(q))) groups.push({ id, crop: eng.crop(id), list: [] });
       groups.sort((a, b) => cropName(a.crop).localeCompare(cropName(b.crop)));
       for (const g of groups) {
-        const closed = ui.closed.has(g.id), color = g.crop ? eng.cropColor(g.crop) : 'var(--line)', plain = (m.byCrop.get(g.id) || []).filter(r => r.toSow > 0 && ui.filter !== 'short' && ui.filter !== 'open');
+        const closed = ui.closed.has(g.id), color = g.crop ? eng.cropColor(g.crop) : 'var(--line)', plain = (m.byCrop.get(g.id) || []).filter(r => r.toSow > 0 && !['short', 'seedShort', 'open'].includes(ui.filter));
         const seeds = g.list.reduce((n, v) => { const r = m.byV.get(v.id); return n + (r && r.unit === 'seeds' ? r.toSow : 0); }, 0) + plain.reduce((n, r) => n + (r.unit === 'seeds' ? r.toSow : 0), 0);
         wanted.push(...kept('c:' + g.id, JSON.stringify([cols, closed, color, cropName(g.crop), g.list.length, g.crop ? howPlanted(g.crop) : '', seeds, thumbSig((g.list.find(v => T.has(v.id)) || {}).id), T.forCrop(g.id).length]), () => true, () => [h('tr.sd-crop' + (closed ? '.closed' : ''), { dataset: { crop: g.id, hook: 'seeds-crop-head' }, onclick: e => { if (e.target.closest('.sd-crop-act')) return; closed ? ui.closed.delete(g.id) : ui.closed.add(g.id); schedule(); } }, h('td', { colSpan: cols }, h('div.as-name',
           h('button.as-more', { type: 'button', 'aria-expanded': String(!closed), 'aria-label': `${closed ? 'Show' : 'Hide'} ${cropName(g.crop)}`, dataset: { hook: 'seeds-crop-fold' } }, closed ? '▸' : '▾'),
@@ -962,9 +974,11 @@
     if (!ui.sel) {
       // with nothing picked the panel holds the page's one line of figures, and one action for the day the box comes. What stood
       // here as notices is in Loose ends in the header; seed on order is a filter of the list (DESIGN.md, rules 1 and 4)
-      const rows = m.need.rows.filter(r => r.toSow > 0), seeds = rows.reduce((n, r) => n + (r.unit === 'seeds' ? r.toSow : 0), 0), plants = m.need.rows.reduce((n, r) => n + (r.unit === 'plants' ? r.short || 0 : 0), 0), short = [...m.byV.values()].filter(r => rowsOf(r).some(x => (x.unit === 'seeds' || x.unit === 'g') && x.short > 0)).length, onOrder = m.live.filter(v => passes(m, v, 'ordered')).length;
+      const rows = m.need.rows.filter(r => r.toSow > 0), seeds = rows.reduce((n, r) => n + (r.unit === 'seeds' ? r.toSow : 0), 0), plants = m.need.rows.reduce((n, r) => n + (r.unit === 'plants' ? r.short || 0 : 0), 0);
+      const short = m.live.filter(v => passes(m, v, 'seedShort')).length;
+      const onOrder = m.live.filter(v => passes(m, v, 'ordered')).length;
       add(el, h('header.sd-ph.plain', h('div', h('p.eyebrow', `${App.planYear()} season`), h('h2', 'Seed library'))),
-        h('p.frame-figs', { id: 'sdFigs' }, h('span', h('b', num(m.live.length)), ' varieties, ', h('b', num(m.live.filter(v => m.used.has(v.id)).length)), ' planted'), h('span', h('b', num(seeds)), ' seeds to sow'), plants ? h('span', { dataset: { hook: 'seeds-plants-figure' } }, h('b', num(plants)), ' plants to buy') : null, h('span', h('b', num(short)), ' short of seed'), onOrder ? h('span', h('b', num(onOrder)), ' on order') : null),
+        h('p.frame-figs', { id: 'sdFigs' }, h('span', h('b', num(m.live.length)), ' varieties, ', h('b', num(m.live.filter(v => m.used.has(v.id)).length)), ' planted'), h('span', h('b', num(seeds)), ' seeds to sow'), plants ? h('span', { dataset: { hook: 'seeds-plants-figure' } }, h('b', num(plants)), ' plants to buy') : null, h('span', h('b', num(short)), short === 1 ? ' variety short of seed' : ' varieties short of seed'), onOrder ? h('span', h('b', num(onOrder)), ' on order') : null),
         Object.values(m.stock).some(x => x.onOrder > 0) ? h('p.sd-arrived', h('button.btn.small', { type: 'button', id: 'sdReceiveAll', title: 'When the box comes: every order becomes seed on hand, as ordered. One Undo puts them back. To count one order, click it.', onclick: receiveAll }, 'All orders arrived…')) : null);
       return;
     }
