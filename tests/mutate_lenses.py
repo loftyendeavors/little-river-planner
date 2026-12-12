@@ -99,7 +99,7 @@ faults = {
          "try { root.localStorage.setItem(KEY, key); }", "try { root.localStorage.setItem(KEY, lensOf(key)); }",
          "Whole season is kept across a reload"),
         ("moving the date leaves the map on the whole season", "map.js",
-         "if (seasonOn() && detail && detail.moved && App.state.view === 'map' && root.LRFMapLens) root.LRFMapLens.toDate();", "if (seasonOn()) { /* nothing */ }",
+         "if (seasonOn() && detail && detail.moved && root.LRFMapLens) root.LRFMapLens.toDate();", "if (seasonOn()) { /* nothing */ }",
          "moving the map's date shows that day"),
         ("moving the date keeps On this date in the browser", "maplens.js",
          "if (!passing) try {", "try {",

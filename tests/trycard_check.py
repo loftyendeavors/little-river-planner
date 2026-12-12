@@ -430,6 +430,8 @@ def run(pw):
           sheet["fits"] and moved_sheet["fits"] and sheet["shown"] and sheet["blur"] >= 24 and sheet["dots"] == "none" and sheet["under"], [sheet, moved_sheet])
     js("LRFMap.fit(); return null;"); wait(500)
     # Put a bed under the map's tools but wholly above the card. Moving down alone would put it behind the card.
+    # Measured on a day's map, as these were written (the map opens on the whole season since Dec 12, 2026; the tools' row is then a little wider)
+    js("LRFMap.wholeSeason(false); LRFMap.fit(); return null;"); wait(400)
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(700)
     col = js("const r = card() ? card().getBoundingClientRect() : null; return r ? { l: r.left, t: r.top } : null;")
     js("A.select(null); return null;"); wait(800); js("LRFMap.fit(); return null;"); wait(500)
@@ -1098,7 +1100,7 @@ def run(pw):
     kf = js("""const f = hook('map-key-figure'), sp = S.plan.beds.filter(b => b.active !== false && !eng.isPool(b)), day = { text: drawn(f) ? f.textContent : '', want: sp.filter(b => eng.cropsAt(b.id, S.date).length).length + ' of ' + sp.length + ' spaces' };
       LRFMap.wholeSeason(true); const season = { text: drawn(f) ? f.textContent : '', want: S.plan.plantings.length + ' plantings' }; LRFMap.wholeSeason(false); return { day, season, title: document.querySelector('#mapBar .bar-title').textContent };""")
     check("the map's key carries the plan's figure: the spaces planted of all spaces on the planning date, and with Whole season the season's plantings",
-          kf["day"]["text"] == kf["day"]["want"].replace(",", "") and kf["season"]["text"].replace(",", "") == kf["season"]["want"] and kf["title"] == "In the ground", kf)
+          kf["day"]["text"] == kf["day"]["want"].replace(",", "") and kf["season"]["text"].replace(",", "") == kf["season"]["want"] and kf["title"] == "On this date", kf)
 
     # ══ a newer plan that came with this copy: a row of Loose ends, not a notice in a panel ══
     js("S.newer = { backup: '2027-01-12T09:00:00Z', held: '2026-12-01T09:00:00Z', counts: { plantings: 600 } }; LRFPanels.drawLoose(); return null;"); wait(400)

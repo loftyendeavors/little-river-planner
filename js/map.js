@@ -2138,9 +2138,9 @@
     // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline
     App.on('plan', drawMixing); App.on('mixing', drawMixing); App.on('date', drawMixing); App.on('view', drawMixing);
     // drawn at once, not on the next frame: what reads the map straight after a change of day (the checks, revealBed) sees that day
-    // the whole season does not depend on the day: a date moved on the map shows that day, for this visit (the choice kept is not changed)
+    // the whole season does not depend on the day: a date moved shows that day, for this visit (the choice kept is not changed)
     App.on('date', detail => {
-      if (seasonOn() && detail && detail.moved && App.state.view === 'map' && root.LRFMapLens) root.LRFMapLens.toDate();
+      if (seasonOn() && detail && detail.moved && root.LRFMapLens) root.LRFMapLens.toDate();   // from any page: "Show on the map" sets the day, then opens the map
       else if (!seasonOn()) { lastTipKey = ''; paint(); }
     });
     // what the series tool would plant is marked while it is open; drawn when the map is next looked at, if it is not on the page now
