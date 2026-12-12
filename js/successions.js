@@ -276,6 +276,7 @@
       h('div.fld', h('span', 'Plan by', planBy),
         seg('Plan by', { hook: 'succ-plan-by' }, D.by, [['beds', 'Days apart', `One ${blockName()} every so many days`], ...(D.kind === 'bench' ? [] : [['amount', 'Weekly amount', 'So much a week: the spacing is found']]),
           ...(D.kind === 'bed' ? [['refill', 'Back to back', 'A set of beds, each planted again the day it clears']] : [])], by => { if (by === 'amount' && !(+D.want > 0)) D.want = String(round(wantedFor(eng, crop))); set({ by, drop: [] }); })),
+      h('p.su-note', refill ? 'Refill each chosen bed as it clears.' : amount ? 'Set weekly demand. The planner finds the interval.' : 'Set the interval in days. Each planting needs a free space.'),
       refill ? refillFields(eng, result) : amount ? h('div.su-pair',
         fld('Wanted a week', h('input', { type: 'number', id: 'suWant', min: 0, step: 'any', value: D.want, dataset: { hook: 'succ-want' }, onchange: e => set({ want: e.target.value, drop: [] }) })),
         sold.length ? fld('Sold by', h('select', { id: 'suThing', dataset: { hook: 'succ-thing' }, onchange: e => set({ thing: e.target.value, drop: [] }) },
@@ -418,6 +419,9 @@
     for (const u of list) for (const g of u.room || []) { const was = room.get(g.garden.id); if (!was || g.beds > was.beds) room.set(g.garden.id, g); }
     const spaced = D.by === 'beds' ? spacedOut() : null, b2b = D.by === 'beds' && D.kind === 'bed';
     return h('div.su-notice', { dataset: { hook: 'succ-unplaced', count: String(list.length), ns: list.map(u => u.n).join(','), own: String(causes.find(w => w.own)?.spaces || 0) } },
+      h('details.review-note', h('summary', 'Not placed · ' + list.length + ' dates excluded from this draft’s totals'),
+        list.map(u => h('p', h('b', day(u.target)), ' · ', (u.held || []).map(w => w.own ? 'Held by this draft' : w.why || w.by).filter(Boolean).join('; ') || 'No free space in ' + named)),
+        h('button.btn.small', { type:'button', onclick:()=>document.getElementById('suGarden')?.focus() }, 'Review beds and gardens')),
       h('p', h('i.dot.amber'), said),   // short of a bed, not impossible: amber (DESIGN.md), never the error's red
       room.size || spaced || b2b ? h('div.su-notice-acts', { dataset: { helpGroup: 'Add room on those dates', helpText: 'A garden pressed is added under “If it runs out of room”. Nothing is added to the plan.' } },
         room.size ? h('span', 'Add room on those dates:') : null,
@@ -560,7 +564,7 @@
     const out = h('section.card.su-out', { dataset: { hook: 'succ-plant-out' }, 'aria-label': 'What it would plant' });
     add(host, out);
     if (!ok) {
-      add(out, h('h3', 'What it would plant'), h('p.su-error', { dataset: { hook: 'succ-error', unchecked: result && result.unchecked ? '1' : '' } }, h('i.dot.red'), (result && result.error) || 'Choose a crop.'),
+      add(out, h('h3', 'What it would plant'), h('p.su-error', { role:'alert', dataset: { hook: 'succ-error', unchecked: result && result.unchecked ? '1' : '' } }, h('i.dot.red'), (result && result.error) || 'Choose a crop.'),
         result && result.unchecked && root.LRFAssume ? h('button.btn', { type: 'button', dataset: { hook: 'succ-to-yield' }, onclick: () => { App.setView('assume'); root.LRFAssume.setMode('harvest'); } }, 'Open Yield and price') : null);
       return;
     }

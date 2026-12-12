@@ -522,7 +522,7 @@
   }
   async function receiveAll() {
     const lots = (App.inventoryNow().lots || []).filter(l => l && l.deleted !== true && SL.lifeOf(l) === 'ordered');
-    if (!lots.length || !(await UI.confirm({ title: 'Mark every order as arrived?', confirmLabel: 'All arrived', body: `${lots.length} lot${lots.length === 1 ? '' : 's'} on order become seed on hand, each at the quantity ordered. One Undo puts them back. If part of the order has not come, mark those varieties one at a time instead.` }))) return;
+    if (!lots.length || !(await UI.confirm({ title: 'Mark every order as arrived?', confirmLabel: 'Receive all lots', detail: h('ul.receipt-preview',lots.map(lot=>h('li', [lot.name || lot.key, lot.supplier || 'Supplier not listed', lot.year || 'Year not listed', lot.lotNumber, lot.quantity + ' ' + lot.unit].filter(Boolean).join(' · ')))), body: `${lots.length} lot${lots.length === 1 ? '' : 's'} on order become seed on hand, each at the quantity ordered. One Undo puts them back. If part of the order has not come, mark those varieties one at a time instead.` }))) return;
     if (App.editStock(`${lots.length} orders arrived`, (lib, ctx) => { let next = lib; for (const lot of lots) next = SL.receiveLot(next, lot.id, ctx) || next; return next; })) toast(`${lots.length} orders are now on hand`, { label: 'Undo', run: App.undo });
   }
   const lotText = u => `${num(u.lot.quantity)} ${u.lot.unit} ${u.life === 'ordered' ? 'ordered' : 'on hand'}`;

@@ -44,7 +44,7 @@
           h('button.lib-name.lib-carry', { type: 'button', 'aria-label': `Carry ${c.name}`, 'aria-pressed': String(!!cropArmed) }, c.name),
           n ? h('span.lib-count', { title: `${n} planting${n === 1 ? '' : 's'} in this plan` }, n) : null,
           canSeries(eng, c) ? h('button.lib-series', { type: 'button', title: `Plan a succession of ${String(c.name).toLowerCase()}: every so many days, or to an amount a week`, 'aria-label': `Plan a succession of ${c.name}`, dataset: { succession: c.id, hook: 'lib-succession' } }, 'succession') : null,
-          varieties.length ? h('button.lib-more', { type: 'button', 'aria-expanded': String(!!open), title: `${varieties.length} variet${varieties.length === 1 ? 'y' : 'ies'}`, 'aria-label': `${open ? 'Hide' : 'Show'} ${varieties.length} varieties of ${c.name}`, dataset: { toggle: c.id } }, open ? '▾' : '▸') : h('span.lib-more')));
+          varieties.length ? h('button.lib-more', { type: 'button', 'aria-expanded': String(!!open), title: `${varieties.length} variet${varieties.length === 1 ? 'y' : 'ies'}`, 'aria-label': `${open ? 'Hide' : 'Show'} ${varieties.length} varieties of ${c.name}`, dataset: { toggle: c.id } }, `${varieties.length} ${open ? '▾' : '▸'}`) : h('span.lib-more')));
       if (open) {
         const box = h('div.lib-vars', h('p.lib-meta', cropMeta(c)));
         for (const v of (nameHit ? varieties : varietyHits)) {
@@ -1085,6 +1085,7 @@
       else { renderOverview(host); overview = true; }
       const headEl = own && host.querySelector('header.insp-head');
       if (headEl) headEl.after(savedLine(!!season));
+      if (headEl && p && eng.calc(p)?.b) headEl.after(h('p.review-note', App.bedLabel(eng.bedOf(p.bedId)) + ' · ' + App.cropLabel(p) + ' · ' + day(eng.calc(p).field) + ' · Editing one planting. Series actions are separate.'));
       sayIfGone();
       host.scrollTop = keep;
       if (restore) restore(host);

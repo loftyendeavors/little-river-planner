@@ -23,7 +23,7 @@
   function open() {
     if (dlg) { dlg.close(); dlg.remove(); }
     dlg = h('dialog.dialog.ft', { id: 'featuresDlg', 'aria-label': 'Features', dataset: { hook: 'features-sheet' }, onclose: () => { dlg.remove(); dlg = null; } },
-      h('h2', 'Features'),
+      h('h2', 'Features · This farm'), h('p.dlg-lead', 'This device: panel layout and display preferences stay here.'),
       h('p.dlg-lead', 'Parts of the planner, switched on or off for this farm on every device. Off hides a part; nothing it recorded is deleted.'),
       h('div.ft-list'),
       h('div.sheet-foot', h('button.btn.primary', { type: 'button', dataset: { hook: 'features-done' }, onclick: () => dlg.close() }, 'Done')));

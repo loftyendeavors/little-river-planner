@@ -153,7 +153,7 @@
     const foot = h('tfoot', h('tr', h('td', 'All crops'), h('td'), h('td'), h('td.tr-fig', num(sumOf('spring'))), h('td.tr-fig', num(sumOf('summer'))), h('td.tr-fig', num(sumOf('fall'))), h('td.tr-fig', num(total)), h('td.tr-fig', money(totalRevenue)), h('td'), h('td.tr-fig.tr-seed', totalSeed || totalSeeds ? seedText(totalSeeds, totalSeed) : h('span.tr-unset', '—')), h('td')));
     // the three seasons, as the dates below cut them
     const spans = (() => { try { return { spring: `${day(d(plan.from))} – ${day(E.addDays(d(plan.summer), -1))}`, summer: `${day(d(plan.summer))} – ${day(E.addDays(d(plan.fall), -1))}`, fall: `${day(d(plan.fall))} – ${day(d(plan.through))}` }; } catch (_) { return {}; } })();
-    const season = (text, key) => h('th', { title: `Trays wanted each week, ${spans[key] || ''}` }, text, h('small', spans[key] || ''));
+    const season = (text, key) => h('th', { title: `Trays wanted each week, ${spans[key] || ''}` }, text.replace('/ wk','trays/wk'), h('small', spans[key] || ''));
 
     // add a crop: one already kept as a tray crop, or a new name
     const known = eng.crops().filter(c => c.micro && !plan.rows.some(r => r.cropId === c.id || T.norm(r.name) === T.norm(c.name)));
@@ -180,8 +180,9 @@
           const ok = await UI.confirm({ title: `Delete ${plan.name}?`, body: `Its ${num(mine.length - sown)} unsown batch${mine.length - sown === 1 ? '' : 'es'} go with it${sown ? `; the ${num(sown)} already sown stay on the benches as plain plantings` : ''}. Other plantings stay as they are. You can undo this.`, confirmLabel: 'Delete plan', danger: true });
           if (ok && await App.removeTrays(plan.id)) UI.toast(`${plan.name} deleted`, { label: 'Undo', run: App.undo });
         } }, 'Delete plan')),
+      h('p.review-note', 'Buyer demand · trays per week. Season trays and expected revenue are calculated, not orders.'),
       h('div.tr-scroll', h('table.as.tr-demand',
-        h('thead', h('tr', h('th', 'Crop'), h('th', { title: 'Days from sowing until the tray is ready to sell' }, 'Days'), h('th', '$ / tray'), season('Spring / wk', 'spring'), season('Summer / wk', 'summer'), season('Fall / wk', 'fall'), h('th', 'Trays'), h('th', 'Expected'), h('th', { title: 'How one tray is sown: in cells, so many seeds a cell, or broadcast in an open 10 × 20 tray, by weight' }, 'Sown'), h('th', 'Seed'), h('th', ''))),
+        h('thead', h('tr', h('th', 'Crop'), h('th', { title: 'Days from sowing until the tray is ready to sell' }, 'Days'), h('th', '$ / tray'), season('Spring / wk', 'spring'), season('Summer / wk', 'summer'), season('Fall / wk', 'fall'), h('th', 'Season trays'), h('th', 'Expected'), h('th', { title: 'How one tray is sown: in cells, so many seeds a cell, or broadcast in an open 10 × 20 tray, by weight' }, 'Sown'), h('th', 'Seed'), h('th', ''))),
         body, foot)),
       h('div.tr-window',
         dateCell(plan.from, 'First ready date', v => setFrom(plan, v)),
@@ -224,7 +225,7 @@
     }
     return h('section.tr-weeks', h('div.tr-weeks-head', h('h3', 'Week by week'),
       h('button.link.tr-tosow', { type: 'button', id: 'trToTasks', dataset: { hook: 'nursery-to-tasks' }, onclick: () => { if (root.LRFSowView && root.LRFSowView.open) root.LRFSowView.open('nursery'); else App.setView('sow'); } }, 'Record what was sown, in Tasks')),
-      body.children.length ? h('div.tr-scroll', h('table.as.tr-week', h('thead', h('tr', h('th', 'Week of'), h('th', 'Sow'), h('th', { title: 'Sown on the Monday unless a day is shown' }, 'What to sow'), h('th', 'Ready'), h('th', 'Expected'), h('th', { title: 'Most live trays standing on the benches on any day of the week' }, 'On the benches'))), body)) : h('p.tr-note', 'No trays are planned this season.'));
+      body.children.length ? h('div.tr-scroll', h('table.as.tr-week', h('thead', h('tr', h('th', 'Week of'), h('th', 'Trays to sow'), h('th', { title: 'Sown on the Monday unless a day is shown' }, 'What to sow'), h('th', 'Ready'), h('th', 'Expected'), h('th', { title: 'Most live trays standing on the benches on any day of the week' }, 'On the benches'))), body)) : h('p.tr-note', 'No trays are planned this season.'));
   }
 
   /**
@@ -293,7 +294,7 @@
     host.dataset.tab = tab;
     add(host,
       h('header.as-head.nu-head', h('p.eyebrow', `Nursery · ${App.planYear()}`), h('h2', { id: 'nuTitle' }, title),
-        root.LRFCrewSheet ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'A sheet for the crew: the week on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench(linkedWeek ? d(linkedWeek) : App.state.date) }, 'Print for the crew') : null,
+        root.LRFCrewSheet ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'A sheet for the crew: the week on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench(linkedWeek ? d(linkedWeek) : App.state.date) }, `Print week of ${day(linkedWeek ? d(linkedWeek) : E.s2d(T.monday(E.d2s(App.state.date))))}`) : null,
         UI.help(lead, () => host, () => [...host.querySelectorAll('.nu-stats .tr-stat')].map(t => [(t.querySelector('span') || {}).textContent || '', [(t.querySelector('strong') || {}).textContent, (t.querySelector('small') || {}).textContent].filter(Boolean).join(', ')]))),
       h('div.seg.nu-tabs', { id: 'nuTabs', role: 'group', 'aria-label': 'Which part of the nursery' }, TABS.map(([id, label]) => h('button', { type: 'button', dataset: { tab: id }, 'aria-pressed': String(id === tab), onclick: () => setTab(id) }, label))),
       h('p.nu-lead', { id: 'nuLead' }, lead),

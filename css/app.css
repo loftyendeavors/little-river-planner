@@ -4895,3 +4895,44 @@ body:has(.window-strip.view-only:not([hidden])) .save-state[data-state="error"]:
   .season-playing #map .bed.is-resting .bed-fills { opacity: 0; }
   .season-playing #map .bed.is-planted .bed-fills { opacity: 1; transition: opacity var(--speed-press) var(--ease); }
 }
+@media screen {
+  .review-note,.packet-rows,.review-menu,.review-group,.near-bed,.field-context {font-size:14px;line-height:1.42;color:#164637}
+  .review-note,.packet-rows {background:#eef5ee;padding:9px 13px;border-radius:7px;margin:6px 0}
+  .review-note summary {cursor:pointer;font-weight:650}
+  .near-bed,.field-context {position:absolute;background:#fffefa;box-shadow:0 6px 25px #102f2426;border:1px solid #a5b9a9;border-radius:12px;z-index:6;padding:13px 15px}
+  .near-bed {width:264px;max-height:60%;overflow:auto}
+  .near-bed p {margin:6px 0;font-weight:650}
+  .near-top,.review-menu,.packet-rows {display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .near-row {background:transparent;border:0;border-top:1px solid #dce5db;padding:7px 0;text-align:left;color:inherit;width:100%;display:block}
+  .near-bed .link {white-space:nowrap}
+  .field-context {position:fixed;bottom:14px;left:50%;transform:translateX(-50%);width:min(600px,95vw);z-index:500;pointer-events:none}
+  .field-context.above {top:12px;bottom:auto}
+  .packet-rows {flex-wrap:wrap;margin:8px 0 0;border-radius:6px 6px 0 0}
+  .packet-rows span {display:flex;gap:2px;flex:1 0 95px;max-width:270px}
+  .packet-rows i {height:15px;flex:1;background:#fff;border:1px solid #9ab5a9;border-radius:2px}
+  .packet-rows i.fill {background:#28644d;border-color:#28644d}
+  .review-group,.review-menu {padding:9px 12px;background:#ecf3ed}
+  .review-group {display:block}
+  .review-menu {position:sticky;top:0;z-index:3}
+  #dataMenu .review-menu button {width:auto;padding:4px}
+  #dataMenu {max-height:calc(100dvh - var(--menu-from,115px) - 10px);overflow:auto}
+  .receipt-preview {max-height:38vh;overflow:auto;padding:0 18px;line-height:1.6}
+  .lib-crop .lib-row > button.lib-more {width:auto;min-width:40px;font-size:13px;white-space:nowrap}
+  .tr-plan-head {position:sticky;top:0;z-index:5;background:var(--surface,#fff)}
+  .tr-plan .tr-scroll:has(.tr-demand) {max-height:54vh;overflow:auto}
+  .tr-demand thead th {position:sticky;top:0;z-index:2;background:#edf3ec}
+  .tr-demand tr>:first-child {position:sticky;left:0;background:#fafbf7;z-index:1;max-width:32vw}
+  .tr-demand thead tr>:first-child {z-index:3;background:#edf3ec}
+  .tr-demand .tr-fig,.bn-buy {background:#f2f6ef;font-variant-numeric:tabular-nums}
+  .bn-how,.bn-buy {vertical-align:middle}
+  .bn-setup>h3 {margin:18px 0 6px}
+  .nu-stats:has(#nuWeek)>.tr-stat:is(:first-child,:nth-child(3)) {display:none}
+  .nu-stats:has(#nuWeek)>.tr-stat:nth-child(2) strong {font-size:21px}
+  .find-row[aria-selected=true] :is(.row-detail,.find-text,.row-name,small) {white-space:normal;overflow:visible;line-height:1.4}
+  .find-row[aria-selected=true] {height:auto;min-height:46px}
+  .tl-bar:focus-visible, :is(button,input,select,textarea,a,[tabindex]):focus-visible {outline:3px solid #126850;outline-offset:2px;box-shadow:0 0 0 2px white}
+  .sd-actions:before {content:'Add variety';font-size:13px;font-weight:600}
+  .sd-arrived .btn:before {content:'Receive · '}
+  @media(max-width:1050px){.sd-actions:before{display:none}}
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+}

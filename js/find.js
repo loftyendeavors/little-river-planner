@@ -330,7 +330,7 @@
     list.hidden = !rows.length;
     box.setAttribute('aria-expanded', String(!!rows.length));
     none.hidden = !!rows.length;
-    none.textContent = rows.length ? '' : `Nothing in the plan matches “${q.trim()}”.`;
+    none.textContent = rows.length ? '' : `Nothing in the plan matches “${q.trim()}”. Try a shorter name or press Escape to return.`;
     status.textContent = q.trim() ? (rows.length ? `${rows.length} found` : none.textContent) : '';
     at = -1;
     hand(rows.length ? 0 : -1, true);

@@ -122,6 +122,7 @@
     const bad = App.state.unreadable || null, show = App.state.ready && (App.isSample() || !!bad);
     $('firstRun').hidden = !show; $('firstRun').classList.toggle('bad', !!bad); $('firstRun').setAttribute('aria-label', bad ? 'The stored plan could not be opened' : 'No plan in this browser');
     $('firstNone').hidden = !!bad; $('firstBad').hidden = !bad;
+    if (show && !bad) $('firstNone').querySelector('b').textContent = 'Sample · ' + (App.state.plan.settings?.farm || 'Example farm') + ' · ' + App.planYear() + '. No personal plan loaded.';
     $('firstFolder').hidden = !App.folder().supported; $('firstStored').hidden = !(bad && bad.stored); $('firstUse').hidden = !bad;
     const phone = document.body.classList.contains('phone');
     $('firstNew').textContent = phone ? 'Start your plan at a computer; the phone follows it once it syncs.' : 'New here? Start a plan for your farm.';
@@ -235,6 +236,60 @@
   // Backup menu
   const menu = $('dataMenu'), menuButton = $('dataBtn');
   const closeMenu = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
+  const { h: element } = root.LRFUI;
+  menu.prepend(element('div.review-menu', element('b','Saving destinations'), element('button.link',{type:'button',onclick:()=>{closeMenu();menuButton.focus();}},'Close')));
+  $('exportBtn').before(element('b.review-group','Keep a copy'));
+  $('exportBtn').after($('photosBtn'));
+  $('importBtn').before(element('b.review-group','Replace from a backup'));
+  $('changesMenuBtn').before(element('b.review-group','Settings and changes'), $('featuresBtn'));
+
+  const readout = element('aside.near-bed',{hidden:true, 'aria-label':'Selected space'});
+  $('mapView').append(readout);
+  let dock = false, scheduled = 0;
+  function nearby() {
+    scheduled = 0;
+    const {sel,view,engine,date,armed} = App.state;
+    readout.hidden = true;
+    if (view !== 'map' || !engine || sel?.type !== 'bed' || armed || root.LRFMapEdit.on()) return;
+    const bed = engine.bedOf(sel.id);
+    const anchor = $('mapBeds').querySelector('[data-bed="'+CSS.escape(sel.id)+'"]');
+    if (!bed || !anchor) return;
+    const r = anchor.getBoundingClientRect(), m = $('mapView').getBoundingClientRect();
+    const status = engine.bedStatus(bed,date);
+    const next = engine.plantingsIn(bed.id).map(p=>({p,r:engine.calc(p)})).filter(x=>x.r && x.r.field > date).sort((a,b)=>a.r.field-b.r.field);
+    const {day} = root.LRFUI;
+    const opening = engine.isSoilBed(bed) ? root.LRFSuccession.openings(engine,{bedId:bed.id}).find(o=>o.from>date) : null;
+    readout.replaceChildren(element('div.near-top',element('b', App.bedLabel(bed)),
+      element('button.link',{type:'button', onclick:()=>{dock=!dock; nearby(); readout.querySelector('button')?.focus();}},dock?'Beside bed':'Pin to edge')),
+      element('p',day(date)+' · '+(status.crops.length ? status.crops.map(c=>c.name || c.c?.name).filter(Boolean).join(', ') || 'Occupied' : status.resting ? 'Turning over' : 'Free')),
+      element('small',next.length ? 'Next · '+next.length+' planned' : 'No later planting'),
+      ...next.slice(0,3).map(x=>element('button.near-row',{type:'button',onclick:()=>App.select({type:'planting',id:x.p.id})},day(x.r.field)+' · '+App.cropLabel(x.p))),
+      opening ? element('button.near-row',{type:'button',onclick:()=>App.select({type:'opening',id:opening.id,bedId:bed.id})}, 'Opening · '+day(opening.from)+' to '+day(opening.to)) : '',
+      element('button.link',{type:'button',onclick:()=>{readout.hidden=true;}}, 'Hide summary'));
+    if (m.width < 610 || m.height < 340) return;
+    readout.hidden = false;
+    const w=readout.offsetWidth, h=readout.offsetHeight;
+    let left = dock ? m.width-w-12 : r.right-m.left+12;
+    if (!dock && left+w>m.width-8) left=r.left-m.left-w-12;
+    if (left < 6 || left+w>m.width || r.right<m.left || r.left>m.right) { readout.hidden=true; return; }
+    readout.style.left=left+'px';
+    readout.style.top=Math.max(56,Math.min(dock?60:r.top-m.top,m.height-h-46))+'px';
+  }
+  function refreshBed(){ if (!scheduled) scheduled=requestAnimationFrame(nearby); }
+  for (const name of ['sel','plan','date','view','armed']) App.on(name,refreshBed);
+  root.addEventListener('resize',refreshBed);
+  new MutationObserver(refreshBed).observe($('mapWorld'),{attributes:true,attributeFilter:['transform']});
+  const context = element('div.field-context',{hidden:true,role:'status'});
+  document.body.append(context);
+  document.addEventListener('focusin',e=>{
+    const input=e.target;
+    const text=input.dataset.explain || (input.matches('.as-cell input, #ycCard input') ? input.title : '');
+    if (!text) return;
+    context.textContent=text;
+    context.hidden=false;
+    context.classList.toggle('above',input.getBoundingClientRect().bottom>innerHeight-100);
+  });
+  document.addEventListener('focusout',()=>{context.hidden=true;});
   function fitSaveMenu() {
     if (menu.hidden) return;
     const anchor = menu.parentElement.getBoundingClientRect();

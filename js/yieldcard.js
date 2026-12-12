@@ -413,6 +413,8 @@
       T.add(),
       h('p.yc-state' + (looked ? '.done' : ''), { id: 'ycState' }, looked ? `Looked at for ${year}` : hc.looked ? `Last looked at for ${hc.looked}` : `Not looked at for ${year}`));
     const out = h('section.yc-card', { id: 'ycCard', dataset: { crop: c.id }, 'aria-label': `${c.name}: yield and price` }, head);
+    if (!cover) out.append(h('p.review-note', 'Sold by ' + unit + ' · Yield per ' + per + ' · Price per ' + unit,
+      Object.keys(plan.assumptions?.sell?.[c.id]?.things || {}).length ? h('button.link',{type:'button',onclick:()=>out.querySelector('[data-hook="thing-rename"]')?.focus()}, ' View related product') : null));
     const finish = (...rest) => { UI.add(out, rest, actions()); return out; };
     // The button ticks when it is pressed with the mouse, whatever is still empty, and says what is. From the keyboard it is
     // Enter: it goes to the first empty box, and ticks only when there is none.

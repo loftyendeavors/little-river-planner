@@ -63,6 +63,8 @@
         if (days === (t.mine || 0)) { e.target.value = t.mine || ''; return; }
         if (!await App.setAssumption(kind, id, env, days, days ? `${where}: ${days} days` : `${where}: back to ${t.fallback} days`)) schedule();
       } });
+    input.dataset.explain = [where, kind === 'crops' ? 'Crop default' : 'Variety override field', t.mine ? 'Farm entry' : t.source === 'guide' ? 'Guide checked' : why, (t.mine || t.fallback) + ' days from ' + (FROM[t.start] || t.start || 'unspecified start'), t.nursery != null ? t.nursery + ' nursery days' : '', t.bed != null ? t.bed + ' days in bed' : ''].filter(Boolean).join(' · ');
+    input.setAttribute('aria-description',input.dataset.explain);
     return h('td.as-cell' + (t.mine ? '.mine' : t.source === 'supplier' || t.source === 'variety' ? '.own' : t.source === 'guide' ? '.guide' : ''), input);
   }
 

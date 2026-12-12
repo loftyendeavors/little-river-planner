@@ -557,9 +557,16 @@
   function filteredRevenue(m, rows, wk) {
     const label = rows.length === 1 ? rows[0].name : `${F.cropCount(rows)} matching crops`;
     const total = rows.reduce((n, r) => n + r.worth, 0);
+    const amounts = new Map();
+    for (const r of rows) {
+      const key = r.unit || r.group;
+      const a = amounts.get(key) || { n:0, row:r };
+      a.n += !dollars() && series === 'picked' && m.keeps ? r.pickedTotal : r.total;
+      amounts.set(key,a);
+    }
     const week = rows.reduce((n, r) => n + F.sum(r.value, wk.i0, wk.i1), 0);
     return h('p.hv-note.fc-results', { dataset: { hook: 'fc-results' }, role: 'status' },
-      h('b', label), m.use === 'personal' ? ' · Personal use is not counted as revenue.' : [
+      h('b', label), ' · Season: ', [...amounts.values()].map(a=>F.amount(a.n,a.row.unit,a.row.group)).join(' · '), m.use === 'personal' ? ' · Personal use is not counted as revenue.' : [
         ' · Filtered revenue ', h('b', money(total)), ' for the season · ', h('b', money(week)), ` for the week of ${day(wk.start)}`]);
   }
   function table(m, cols, rows, filtered) {
@@ -681,11 +688,11 @@
     helpBtn.dataset.hook = 'fc-help';
     UI.add(clear(host),
       // the title and "?", and beside them the two things done from the page: plan more of a crop, send what is there
-      h('header.as-head.hv-head', h('div.hv-head-text', h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), helpBtn, lead(m, marked)),
+      h('header.as-head.hv-head', h('div.hv-head-text', h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast · planned'), helpBtn, lead(m, marked)),
         h('div.hv-head-acts',
           h('button.btn', {type:'button', dataset:{hook:'fc-recorded'},onclick:recordedHarvest},'Recorded harvest…'),
           h('button.btn', { type:'button', dataset:{hook:'fc-buyers'}, onclick:()=>openBuyerDemand() }, 'Buyer demand…'),
-          h('button.btn.primary', { type: 'button', id: 'hvShareBtn', onclick: share }, 'A list to send…'))),
+          h('button.btn.primary', { type: 'button', id: 'hvShareBtn', onclick: share }, 'Preview buyer list…'))),
       figures(m, noYield, filtered),
       unconfirmedNote(m),
       h('div.hv-bar',
@@ -703,7 +710,7 @@
         h('div.sd-filters', { role: 'group', 'aria-label': 'Which kinds' }, chip('all', 'All', F.cropCount(m.rows.filter(r => r.total > 0))), F.GROUPS.map(([g, short]) => chip(g, short, F.cropCount(m.rows.filter(r => r.total > 0 && r.group === g))))),
         h('span.grow'), search),
       filtered && rows.length ? filteredRevenue(m, rows, wk) : null,
-      !m.rows.some(r => r.total > 0) ? h('p.hv-empty', 'Nothing in this plan has a harvest to forecast yet.') : !rows.length ? h('p.hv-empty', 'No crop matches.') : table(m, cols, rows, filtered));
+      !m.rows.some(r => r.total > 0) ? h('p.hv-empty', 'Nothing in this plan has a harvest to forecast yet.') : !rows.length ? h('p.hv-empty', { role:'status' }, 'No crop matches these filters. ', h('button.link', { type:'button', onclick:()=>{ query=''; group='all'; render(); $('hvSearch').focus(); } }, 'Show all crops')) : table(m, cols, rows, filtered));
     host.parentElement.scrollTop = keepTop;
     const scroller = $('hvScroll'), at = fit ? 'season' : grain;
     if (scroller) periodKeys(scroller);

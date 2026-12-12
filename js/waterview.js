@@ -1841,7 +1841,7 @@
     for (const key of Object.keys(found)) found[key] = found[key].filter(x => !garden || x.zone?.gardenId === garden.id);
     if (garden && !all.length) return null;
     const waiting = found.ready.length + found.unlinked.length;
-    return h('section.wf-board', { dataset: { hook: 'wf-hw' } }, h('header.wf-board-head', h('h3', 'Controllers'), h('span', 'Hydrawise · read ' + timeLabel(new Date(hw.at)))),
+    return h('section.wf-board', { dataset: { hook: 'wf-hw' } }, h('header.wf-board-head', h('h3', 'Controllers'), h('span', (hw.error ? 'Hydrawise · last attempt ' : 'Hydrawise · read ') + timeLabel(new Date(hw.at)))),
       hw.error || hw.status.note ? note(hw.error || hw.status.note) : null,
       waiting ? line(h('strong', { dataset: { hook: 'wf-hw-waiting' } }, countOf(waiting, 'controller run') + ' not in your records'), hwButton('Review and add', () => hwRuns(found), { hook: 'wf-hw-runs' }, true)) : null,
       hw.status.controllers.filter(c => all.some(x => x.controller.id === c.id)).map(c => {
@@ -2808,7 +2808,7 @@
     const actions=all.length?h('div.wf-work-actions',
       button('Record watering',()=>runForm(null,gardenId),'wf-log-watering',zones.length>0 || tanks.length>0),
       button('Add Dosatron',()=>addInjector(gardenId),'wf-add-injector',!zones.length && !tanks.length)):null;
-    const content=[title,actions,tools];
+    const content=[title, h('p.review-note', {role:'status'}, isWater ? (hw.error ? 'Reading unavailable · last attempt ' + timeLabel(new Date(hw.at)) + '. ' : '') + 'Recorded history only. Missing reports do not mean zero watering. An attempted check is not a confirmed run.' : 'Observations include soil tests and recorded checks. Feed targets and recipes are recommendations, not measurements.'),actions,tools];
     if(!all.length) content.push(board('Growing areas',null,note('Add a garden on the Map to get started.'),button('Open Map',()=>{
       if(document.body.classList.contains('phone')) root.LRFSowView.leavePhone();
       App.setView('map');

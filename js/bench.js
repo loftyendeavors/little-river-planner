@@ -305,7 +305,8 @@
     const fig = figures(), used = fig.benches.filter(b => b.active);
     const charts = fig.weeks.length ? fig.shown.map(kind => {
       const tip = h('div.bn-tip', { hidden: true, role: 'status' });
-      return h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip, false, visit), tip));
+      const high = fig.pools[kind].tightest;
+      return h('div.bn-pool', { dataset: { pool: kind } }, h('ul.bn-pools', poolLine(fig,kind)), high?.used > 0 ? h('button.link', { type:'button', onclick:()=>root.LRFTraysView.open('room', T.monday(E.d2s(high.date))) }, 'Inspect peak week · ' + day(high.date)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip, false, visit), tip));
     }) : [];
     const areas = new Map();
     for (const b of used) { const key = b.area || 'In no house', row = areas.get(key) || { benches: 0, cap: 0 }; row.benches++; row.cap += b.cap; areas.set(key, row); }
@@ -313,7 +314,7 @@
       h('div.bn-head', h('h3', 'Through the season'),
         h('span.bn-count', used.length ? `${plural(used.length, 'bench', 'benches')} · ${num(used.reduce((n, b) => n + b.cap, 0))} tray spaces` : 'no bench listed'),
         h('button.btn.small', { type: 'button', id: 'bnEdit', title: 'The benches, hardening off and what stands on the unheated benches are on the Set-up tab', onclick: toSetup }, fig.benches.length ? 'Edit benches and rules' : 'Add benches')),
-      poolLines(fig),
+      fig.weeks.length ? h('ul.bn-pools', hardenLine(fig)) : poolLines(fig),
       fig.weeks.length ? h('div.bn-legend', { 'aria-label': 'What the colours stand for' }, fig.kinds.map(([k, label]) => h('span', h('i', { 'data-kind': k }), label))) : null,
       charts,
       areas.size ? h('dl.bn-facts', h('dt', 'Where the room is'), h('dd.bn-where', [...areas].map(([name, a]) => h('span', h('b', name), ` ${plural(a.benches, 'bench', 'benches')}, ${num(a.cap)} tray spaces`)))) : null);
@@ -323,7 +324,8 @@
     const fig = figures();
     return comeBack(h('section.bn.bn-setup', { id: 'bnSetup' },
       h('div.bn-head', h('h3', 'The room these give')),
-      poolLines(fig), benchesBox(fig), rulesBox(fig), countBox(fig)));
+      h('div.house-groups', [...new Set(fig.benches.map(b=>b.area || 'No house'))].map(name=>h('details.review-note', h('summary', name), fig.benches.filter(b=>(b.area || 'No house') === name).map(b=>h('p', b.name + ' · ' + b.w + ' × ' + b.l + ' ft · ' + (b.active ? num(b.cap) + ' tray spaces' : 'Inactive')))))),
+      benchesBox(fig), h('h3','Hardening and placement'), rulesBox(fig), h('h3','Counting rules'), countBox(fig)));
   }
   /** Tasks has its own work week. A quiet week in the plan is not the same as a week outside it. */
   function line(now = T.monday(E.d2s(App.state.date))) {
@@ -396,7 +398,7 @@
     };
     const body = h('tbody');
     for (const r of sup.rows) body.append(h('tr', { dataset: { supply: r.id } },
-      h('td', h('b', r.name)), h('td.tr-fig', num(r.need)), h('td.bn-how', how(r)),
+      h('td', h('b', r.name), h('small', r.how.map(x=>x.text).join(' · '))), h('td.tr-fig', num(r.need)), h('td.bn-how', how(r)),
       h('td', onHand(r)), h('td.tr-fig.bn-buy', r.buy ? [num(r.buy), r.pack ? h('small.bn-pack', `${plural(r.pack.n, 'case')} of ${r.pack.size}`) : null] : h('span.tr-unset', '—')),
       h('td.bn-each', r.fills > 0 ? [mixEach(r), r.perBag ? h('small.bn-bag', { title: `One ${num(sup.mix.bag, 1)} cu ft bag fills about this many` }, `about ${num(r.perBag)} a bag`) : null] : null),
       h('td.tr-fig', r.fills > 0 ? (r.mixCuFt != null ? num(r.mixCuFt, 1) : h('span.tr-unset', '—')) : null)));

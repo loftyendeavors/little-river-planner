@@ -290,7 +290,7 @@
       h('div.tk-main',
         h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!open), 'aria-label': `${t.title}, ${l.name}`, dataset: { act: 'tick', hook: 'tasks-tick' } }, h('i', TICK())),
         Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' }),
-        h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open', hook: 'tasks-open' } }, h('span.tk-title', t.title), h('span.tk-sub', detail(t))),
+        h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open', hook: 'tasks-open' } }, h('span.tk-title', t.sow && l.kind === 'plugs' && l.group && l.variety ? l.name + ' · ' + t.title : t.title), h('span.tk-sub', detail(t))),
         right,
         flag ? h('span.tk-flag', WARN(), flag) : null,
         ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),
@@ -320,7 +320,22 @@
       h('span.tk-share-more', ` · ${num(g.cells / g.tray.columns)} rows of ${num(g.tray.columns)} in ${num(g.tray.cells)}-cell ${wool ? 'sheets' : 'trays'}, filled in the order listed`));   // on a phone each row's own tray and rows say it
   }
   const shares = t => t.sow && isOpen(t) && t.line.group && t.line.groupLines.length > 1 ? t.line.group : null;
-  const withShares = (rows, stock, now) => rows.flatMap((t, i) => (shares(t) && (!i || shares(rows[i - 1]) !== shares(t)) ? [shareLine(t.line), rowEl(t, stock, now)] : [rowEl(t, stock, now)]));
+  const withShares = (rows, stock, now) => rows.flatMap((t, i) => {
+    const g = shares(t), l = t.line, first = g && (!i || shares(rows[i - 1]) !== g);
+    const result = first ? [shareLine(l)] : [];
+    if (g && l.kind === 'plugs' && g.medium !== 'rockwool') {
+      const per = g.tray.rows;
+      for (let at = l.rowsFrom; at < l.rowsTo;) {
+        const tray = Math.floor(at / per), start = tray * per, end = Math.min(start + per, l.rowsTo);
+        const strip = Array.from({length:per}, (_,j) => h('i' + (start+j >= at && start+j < end ? '.fill' : '')));
+        result.push(h('div.packet-rows', h('b', 'Tray ' + (tray+1) + ' of ' + g.trays),
+          h('span', {'aria-hidden':'true'}, strip), h('b', l.name + ' · rows ' + (at-start+1) + '–' + (end-start))));
+        at = end;
+      }
+    }
+    result.push(rowEl(t,stock,now));
+    return result;
+  });
   /**
    * What is late stands under today's work as one line that opens: the word Late, how much it holds (as a group's line says it)
    * and how far back it goes. A press opens its rows in place, oldest first, with "Mark all done"; another folds them. Each half
@@ -619,7 +634,7 @@
     const done = App.recordWork(items, { date, follow: true });
     if (!done) return false;
     const moved = movedText(before, t.id === 'plant' || t.id === 'direct'), said = closes.after(), sown = said.n;
-    UI.toast([`${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
+    UI.toast([`${t.line.variety ? t.line.name + ' · ' : ''}${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
       groundText(was, ids, done.overlaps),
       unit ? (done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock') + (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : '',
       said.text, ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',
@@ -1064,6 +1079,9 @@
       isNow ? root.LRFWaterView.tasks() : null,   // after the day's own rows: with Water on for everyone, Today stays on a phone's first screen
       upcoming(now),
       phone ? null : Bench.line(a));
+    for (const empty of host.querySelectorAll('.tk-empty')) {
+      if (!empty.querySelector('button')) empty.append(h('button.link',{type:'button',onclick:()=>{ const go=$('tkDate') || $('tkWeek'); if(go)go.click(); }},'Choose another date'));
+    }
     swapped = false;
     host.parentElement.scrollTop = keep;
     if (ui.pop && !$('tkPop').hidden) placePop();
