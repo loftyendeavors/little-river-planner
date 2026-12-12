@@ -379,26 +379,43 @@
   const FLOOR_PAD = 48;   // a floor's padding, both sides: twice .bnf-house's padding in css/app.css
   const BENCH_GAP = 24;   // the gap between benches: .bnf-benches' gap in css/app.css
   const BENCH_PAD = 24;   // a bench top's margin, both sides: twice .bnf-board's padding in css/app.css
+  /** How wide a row of benches stands at `scale` pixels a foot: their lengths, a bench top's margin each, and the gaps between. */
+  const rowWidth = (feet, scale) => feet.reduce((n, x) => n + x, 0) * scale + feet.length * BENCH_PAD + (feet.length - 1) * BENCH_GAP;
+  /** The scale at which a row of benches fills `width`. */
+  const rowScale = (feet, width) => (width - feet.length * BENCH_PAD - (feet.length - 1) * BENCH_GAP) / feet.reduce((n, x) => n + x, 0);
   /**
    * One scale for every bench, in pixels a foot, chosen so the benches of the fullest floor stand in one row across the
-   * section, or in two where one row would draw a tray too small to read. Set again when the section's width changes;
-   * the section's width does not follow the scale (a bench is never wider than its floor), so setting it fires nothing more.
+   * section, or in two rows of even count (the first half, then the rest) where one row would draw a foot under 12 px.
+   * Set again when the section's size changes; the section's width does not follow the scale (a bench is never wider than
+   * its floor), and nothing is written when the scale and the breaks are already right, so the observer settles.
    */
   function fitFloors(section) {
     const fit = () => {
       const width = section.clientWidth - FLOOR_PAD;
       if (width <= 0) return;
+      const floors = [];
       let scale = 28;
       for (const floorEl of section.querySelectorAll('.bnf-house')) {
         const feet = floorEl.dataset.feet ? floorEl.dataset.feet.split(' ').map(Number) : [];
         if (!feet.length) continue;
-        const sum = feet.reduce((n, x) => n + x, 0);
-        const longest = Math.max(...feet);
-        const oneRow = (width - (feet.length - 1) * BENCH_GAP - feet.length * BENCH_PAD) / sum;
-        const twoRows = (width - Math.ceil(feet.length / 2) * (BENCH_GAP + BENCH_PAD) - BENCH_PAD) / (sum / 2 + longest);
-        scale = Math.min(scale, oneRow >= 14 || feet.length < 2 ? oneRow : Math.max(oneRow, twoRows));
+        const half = Math.ceil(feet.length / 2);
+        const oneRow = rowScale(feet, width);
+        const twoRows = Math.min(rowScale(feet.slice(0, half), width), feet.length > 1 ? rowScale(feet.slice(half), width) : Infinity);
+        scale = Math.min(scale, oneRow >= 12 || feet.length < 2 ? oneRow : Math.max(oneRow, twoRows));
+        floors.push([floorEl, feet, half]);
       }
-      section.style.setProperty('--bnf-ft', `${Math.max(6, Math.floor(scale * 2) / 2)}px`);
+      const foot = `${Math.max(6, Math.floor(scale * 2) / 2)}px`;
+      if (section.style.getPropertyValue('--bnf-ft') !== foot) section.style.setProperty('--bnf-ft', foot);
+      // a floor that cannot stand in one row breaks after its first half, so its two rows are even
+      for (const [floorEl, feet, half] of floors) {
+        const row = floorEl.querySelector('.bnf-benches');
+        const at = rowWidth(feet, parseFloat(foot)) > width ? half : 0;
+        const was = row.querySelector('.bnf-break');
+        const wasAt = was ? [...row.children].indexOf(was) : 0;
+        if (wasAt === at) continue;
+        if (was) was.remove();
+        if (at) row.children[at - 1].after(h('i.bnf-break', { 'aria-hidden': 'true' }));
+      }
     };
     section.style.setProperty('--bnf-ft', '14px');
     if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(section);
