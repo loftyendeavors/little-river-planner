@@ -1614,8 +1614,25 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 .crew-notes { margin-top: 12pt; font-size: 10pt; }
 .crew-page2 { break-before: page; }
 @page crewland { size: letter landscape; }
+@page crewbench {
+  size: letter portrait;
+  margin: 0.4in 0.4in 0.55in;
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 10pt Georgia, serif; }
+}
 body.print-landscape #printSheet { page: crewland; }
 @media print {
+  body.printing #printSheet:has(.crew-bench-sheet) { page: crewbench; }
+  .crew-bench-sheet { padding-top: 0.44in; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .crew-bench-sheet .crew-top h1 {
+    position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between;
+    gap: 12pt; font-size: 13pt; border-bottom: 1pt solid; padding-bottom: 4pt;
+  }
+  .crew-bench-sheet .crew-top h1 span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .crew-bench-sheet .crew-top h1 span:last-child { white-space: nowrap; }
+  .crew-bench-sheet .crew-top { border: 0; }
+  .crew-list thead { display: table-header-group; break-inside: avoid; break-after: avoid; }
+  .crew-week h2, .crew-stand h3 { break-after: avoid; }
+  .crew-list tr, .crew-stand li { break-inside: avoid; }
   body.printing { display: block; overflow: visible; background: #fff; }
   body.printing #printSheet .crew-sheet { white-space: normal; font: 11pt/1.35 Georgia, "Times New Roman", serif; }
   @page { margin: 0.4in; }

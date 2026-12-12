@@ -473,16 +473,19 @@
   }
   /**
    * The four weeks after the week on screen, once that is a later week than this one; otherwise the four after this week (a week
-   * gone by has nothing still planned: its open work is late, on today's list). Each says how far it is from this week.
+   * gone by has nothing still planned: its open work is late, on today's list). Looking back, use dates rather than "next".
    */
   function upcoming(now) {
     const cur = T.monday(now), from = ui.week && ui.week > cur ? ui.week : cur, all = tasks().filter(isOpen);
-    return h('section.tk-upcoming', { 'aria-label': 'Upcoming weeks', dataset: { hook: 'tasks-upcoming', from } },
-      h('header', h('h3', 'Upcoming weeks'), GROUPS.map(([, name]) => h('span', name)), h('i')),
+    const past = ui.week && ui.week < cur;
+    const heading = past ? `Upcoming from today, ${day(d(now))}` : from === cur ? 'Upcoming weeks' : 'Weeks from today';
+    return h('section.tk-upcoming', { 'aria-label': heading, dataset: { hook: 'tasks-upcoming', from } },
+      h('header', h('h3', heading), GROUPS.map(([, name]) => h('span', name)), h('i')),
       [1, 2, 3, 4].map(i => {
         const a = plus(from, 7 * i), z = plus(a, 6), w = diff(a, cur) / 7, inWeek = all.filter(t => t.due >= a && t.due <= z);
         return h('button.tk-up-row', { type: 'button', dataset: { act: 'upweek', week: a, hook: 'tasks-upcoming-week' } },
-          h('span.tk-up-wk', h('b', w === 1 ? 'Next week' : span(a, UI.MONTHS)), h('small', w === 1 ? span(a, UI.MONTHS) : `in ${w} weeks`)),
+          h('span.tk-up-wk', h('b', !past && w === 1 ? 'Next week' : span(a, UI.MONTHS)),
+            past ? null : h('small', w === 1 ? span(a, UI.MONTHS) : `in ${w} weeks`)),
           GROUPS.map(([id, name]) => upCell(name, inWeek.filter(t => t.half === id))), CHEV());
       }));
   }
@@ -892,9 +895,8 @@
   function setScope(scope) { if (!SCOPES.some(x => x[0] === scope)) return false; ui.scope = scope; if (scope !== 'all') ui.tab = scope; keepPrefs(); render(); return true; }
   let arrive = null;
   /** Go to the list on one of its halves, on the week the planner's date is in: the way in from the Nursery. */
-  function open(scope) {
+  function open(scope, week = T.monday(E.d2s(App.state.date))) {
     if (scope && SCOPES.some(x => x[0] === scope)) { ui.scope = scope; if (scope !== 'all') ui.tab = scope; keepPrefs(); }
-    const week = T.monday(E.d2s(App.state.date));
     if (App.state.view !== 'sow') { arrive = week; App.setView('sow'); } else viewWeek(week);
   }
   /** What is still to do in one week, by kind and by half: for a view that points here. */
@@ -1015,7 +1017,7 @@
     add(host,
       h('div.tk-top',
         h('h2', { id: 'wkTitle' }, title), tasksHelp,
-        h('span.tk-range', { id: 'tkRange' }, k ? [h('button.tk-date', { type: 'button', id: 'tkDate', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal', hook: 'tasks-date' } }, `${near ? FULL[dated.getDay()] + ', ' : ''}${MONTH[dated.getMonth()]} ${dated.getDate()}${dated.getFullYear() === d(now).getFullYear() ? '' : ', ' + dated.getFullYear()}`, CARET()), ' · '] : null, count),
+        h('span.tk-range', { id: 'tkRange' }, k ? [h('button.tk-date', { type: 'button', id: 'tkDate', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal', hook: 'tasks-date' } }, `${near ? FULL[dated.getDay()] + ', ' : ''}${MONTH[dated.getMonth()]} ${dated.getDate()}${dated.getFullYear() === d(now).getFullYear() ? '' : ', ' + dated.getFullYear()}`, CARET()), ' ·\u00a0'] : null, count),
         h('button.btn.tk-pick', {type:'button',dataset:{hook:'task-pick'},onclick:harvestSheet}, 'Record harvest…'),
         framed || phone ? null : h('button.tk-quiet', { type: 'button', id: 'wkPrint', title: 'The week as a sheet to carry: a box for each task and a place for the day it was done', dataset: { act: 'print' } }, 'Print the week'),
         h('button.tk-dots', { type: 'button', id: 'tkMore', 'aria-label': 'More', 'aria-haspopup': 'dialog', title: 'This season’s records', dataset: { act: 'more', hook: 'tasks-more' } }, '⋯')),
@@ -1037,7 +1039,7 @@
       h('div.tk-lists', { id: 'tkLists' }, lists),
       isNow ? root.LRFWaterView.tasks() : null,   // after the day's own rows: with Water on for everyone, Today stays on a phone's first screen
       upcoming(now),
-      phone ? null : Bench.line());
+      phone ? null : Bench.line(a));
     swapped = false;
     host.parentElement.scrollTop = keep;
     if (ui.pop && !$('tkPop').hidden) placePop();

@@ -184,15 +184,31 @@ with sync_playwright() as pw:
 
     # ── Tasks shows one line of the benches, and edits nothing (0.31: the section itself is in the Nursery) ──
     page.click('[data-view-btn="sow"]'); wait(700)
+    # Pick a busy working week different from both Today and the date left on Map.
+    target = js("""const map = E.d2s(S.date), cur = T.monday(A.today());
+      const w = B.figures().weeks.find(x => x.pools && x.pools.heated.used > 0 && x.week !== T.monday(map) &&
+        ![cur, T.add(cur, -7), T.add(cur, 7)].includes(x.week));
+      LRFSowView.show(w.week);
+      return { week: w.week, day: LRFUI.day(E.s2d(w.week)), map, used: LRFUI.num(w.pools.heated.used, 0) };""")
     wk = js("const l = document.querySelector('.view-sow #bnLine'); return { bench: !!document.querySelector('.view-sow .bn'), button: !!document.querySelector('.view-sow #bnEdit'), editor: !!document.querySelector('.view-sow #bnEditor'), supplies: !!document.querySelector('.view-sow #bnSupplies'), line: l ? l.textContent : null, pools: l ? [...l.querySelectorAll('span[data-pool]')].map(x => x.dataset.pool) : [] };")
-    named = js("const cur = T.monday(A.today()), m = T.monday(E.d2s(S.date)), b = document.querySelector('.view-sow #bnLine b'); return { here: B.weekName(cur), next: B.weekName(T.add(cur, 7)), last: B.weekName(T.add(cur, -7)), far: B.weekName(T.add(cur, 21)), moved: m !== cur, head: b ? b.textContent : null, want: 'On the benches' + (m === cur ? ' ' : ', ') + B.weekName(m) };")
+    named = js("""const cur = T.monday(A.today()), work = LRFSowView.where().week;
+      return { here: B.weekName(cur), next: B.weekName(T.add(cur, 7)), last: B.weekName(T.add(cur, -7)),
+        far: B.weekName(T.add(cur, 21)), moved: work !== T.monday(E.d2s(S.date)), head: $('bnLine').querySelector('b').textContent };""")
     js("const last = eng.benchList().pop(); A.editNursery('a bench outside, for the check', n => N.setBench(n, last.id, { kind: 'outside' }));"); wait(500)
     wk2 = js("const l = document.querySelector('.view-sow #bnLine'); return { pools: l ? [...l.querySelectorAll('span[data-pool]')].map(x => x.dataset.pool) : [], text: l ? l.textContent : null, kind: eng.benchList().pop().kind };")
-    check("Tasks has one line of what stands on the benches this week, no chart, no benches to edit and no supplies; and the line follows a change to the benches", not wk["bench"] and not wk["button"] and not wk["editor"] and not wk["supplies"] and wk["line"] and named["moved"] and named["head"] == named["want"] and named["head"].startswith("On the benches, week of ") and (named["here"], named["next"], named["last"]) == ("this week", "next week", "last week") and named["far"].startswith("week of ") and wk["pools"] == ["heated"] and wk2["kind"] == "outside" and wk2["pools"] == ["heated", "outside"], [wk, wk2, named])
+    check("Tasks has one line for the work week, not the Map week, and the line follows a change to the benches",
+          not wk["bench"] and not wk["button"] and not wk["editor"] and not wk["supplies"] and wk["line"]
+          and named["moved"] and target["day"] in named["head"] and target["used"] in wk["line"]
+          and (named["here"], named["next"], named["last"]) == ("this week", "next week", "last week")
+          and named["far"].startswith("week of ") and wk["pools"] == ["heated"] and wk2["kind"] == "outside"
+          and wk2["pools"] == ["heated", "outside"], [wk, wk2, named, target])
     js("if (S.undo.length) A.undo();"); wait(300)
     page.click("#bnLineGo"); wait(500)
-    went = js("return { view: S.view, tab: LRFTraysView.tab(), undo: S.undo.length };")
-    check("the line leads to Bench room, in the Nursery", went["view"] == "trays" and went["tab"] == "room" and went["undo"] == 0, went)
+    went = js("""return { view: S.view, tab: LRFTraysView.tab(), undo: S.undo.length, map: E.d2s(S.date),
+      week: $('nuWeekStep').textContent, chart: document.querySelector('#bnRoom [data-week].now')?.dataset.week };""")
+    check("the nursery stepper and chart follow Tasks and the Map date stays put",
+          went["view"] == "trays" and went["tab"] == "room" and went["undo"] == 0 and went["map"] == target["map"]
+          and target["day"] in went["week"] and went["chart"] == target["week"], [went, target])
 
     # ── how a live tray is sown ──
     page.click('[data-view-btn="trays"]'); wait(600); tab("live")
