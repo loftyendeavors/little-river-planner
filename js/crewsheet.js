@@ -173,15 +173,17 @@
       return h('div.crew-stand', h('h3', title), h('ul', [...byCrop].sort((a, b) => b[1] - a[1]).map(([k, n]) => h('li', h('span', k), h('b', `${num(n, 1)} tray${n === 1 ? '' : 's'}`)))));
     };
     const Tasks = root.LRFSowView, sow = [], out = [];
+    // a sowing's trays in ink, its own rows black, as on the week's sheet and the sowing report (js/traymapview.js)
+    const trayInk = r => (r.key && root.LRFTrayMapView ? root.LRFTrayMapView.lineTrays(r.key, { print: true }) : null);
     if (Tasks) {
-      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped) sow.push({ date: l.date, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: l.trays ? `${num(l.trays, 2)} tray${l.trays === 1 ? '' : 's'}` : l.amount ? `${num(l.amount)} ${l.unit || ''}` : '' });
+      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped) sow.push({ date: l.date, key: l.key, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: l.trays ? `${num(l.trays, 2)} tray${l.trays === 1 ? '' : 's'}` : l.amount ? `${num(l.amount)} ${l.unit || ''}` : '' });
       for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
         const where = j.section === 'plant' && j.garden ? `to ${j.garden.name}` : j.section === 'harden' ? 'harden off' : 'pot up';
         out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [j.trays ? `${num(j.trays, 2)} trays` : '', j.plants ? `${num(j.plants)} plants` : '', where].filter(Boolean).join(' · ') });
       }
     }
     const list = (rows, title) => h('div.crew-week', h('h2', title), rows.length ? h('table.crew-list', h('tbody', rows.sort((a, b) => a.date.localeCompare(b.date)).map(r => h('tr' + (r.date === today ? '.crew-today' : ''), { dataset: r.date === today ? { today: '1' } : {} },
-      h('td.crew-day', `${UI.DAYS[E.s2d(r.date).getDay()]}${r.date === today ? ' ▶' : ''}`), h('td', h('b', r.what), r.amount ? ` · ${r.amount}` : ''), h('td.crew-box', '☐'))))) : h('p', 'None this week.'));
+      h('td.crew-day', `${UI.DAYS[E.s2d(r.date).getDay()]}${r.date === today ? ' ▶' : ''}`), h('td', trayInk(r), h('b', r.what), r.amount ? ` · ${r.amount}` : ''), h('td.crew-box', '☐'))))) : h('p', 'None this week.'));
     return h('div.crew-sheet.crew-bench-sheet', { dataset: { hook: 'crew-bench-sheet' } },
       h('header.crew-top', h('h1', `Nursery · week of ${day(E.s2d(monday))}`), h('p', `${num(row.total, 1)} of ${num(row.cap, 1)} heated tray spaces in use on Monday${row.harden ? ` · ${num(row.harden, 1)} hardening off` : ''}`)),
       h('div.crew-stands', stand(it => !it.harden && !it.cool, 'Heated benches'), stand(it => it.cool && !it.harden, 'Unheated benches'), stand(it => it.harden, 'Hardening off')),

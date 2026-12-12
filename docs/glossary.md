@@ -23,6 +23,7 @@ retired word.
 | Sowing report | That day printed for the crew: what to get ready, then every tray with its rows | Nursery › Sowing, printed | |
 | Get ready | The day's pull list: trays by size, bags of potting mix, seed by variety | Nursery › Sowing, sowing report | |
 | Tray map | The way from Tasks' "Trays to fill" to the Sowing tab | Tasks | |
+| Sown next | The sowing days after the one shown, each with its trays drawn small | Nursery › Sowing | |
 
 Terms fixed one at a time since November stand too: "starting point" (what days to harvest are counted from), "over the
 days", "Grown on without heat", "Keep the spacing".

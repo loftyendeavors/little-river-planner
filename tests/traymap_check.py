@@ -87,6 +87,13 @@ with sync_playwright() as p:
     check("a row for each variety, none over another", len([r for r in rows if r["key"]]) == len(d["parts"]) and all(rows[i]["top"] >= rows[i - 1]["bottom"] - 0.5 for i in range(1, len(rows))), rows)
     check("what to get ready says trays, mix and seed", all(w in d["ready"] for w in ("Get ready", "Trays", "Potting mix", "Seed")), d["ready"][:200])
     check("the page does not scroll sideways", not d["sideways"])
+    nxt = page.evaluate("(() => { const b = document.querySelector('[data-hook=\"tray-map-next-day\"]'); return b ? b.dataset.day : null; })()")
+    want_next = page.evaluate("d => { const days = LRFTrayMap.days(LRFSowView.figures().list); return days[days.indexOf(d) + 1] || null; }", pick["shared"])
+    if nxt:
+        page.click('[data-hook="tray-map-next-day"]')
+        page.wait_for_timeout(200)
+    check("Sown next starts with the next sowing day, and a press shows it", nxt is not None and nxt == want_next and page.evaluate("LRFTrayMapView.day()") == nxt, [nxt, want_next])
+    open_day(page, pick["shared"])
 
     # a day a week or more off: a tick records nothing and says why
     before = page.evaluate("JSON.stringify(LRFApp.state.plan.plantings.map(p => p.done || null))")
@@ -132,6 +139,33 @@ with sync_playwright() as p:
     page.click(".tm-row.done")
     page.wait_for_timeout(350)
     check("a tick on a recorded sowing takes it back", page.evaluate("document.querySelectorAll('.tm-row.done').length") == parts - 1)
+    page.evaluate("LRFApp.setView('sow')")
+    page.wait_for_timeout(300)
+    # the same trays on Tasks: under each tray sowing's picture, and under Trays to fill; each opens its own tray
+    seen = page.evaluate("""(() => { const day = LRFTrayMapView.day(), all = LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === day), model = LRFTrayMap.dayTrays(all);
+      const drawn = new Set(model.trays.flatMap(t => t.parts.map(p => p.key)));
+      const rows = [...document.querySelectorAll('.tk-row')].filter(r => drawn.has(r.dataset.line) && r.offsetParent !== null);
+      return { want: rows.length, got: rows.filter(r => r.querySelector('.tk-pic .tm-mini')).length,
+        open: model.trays.filter(t => t.parts.some(p => p.state === 'open')).length, rail: document.querySelectorAll('[data-hook="tasks-trays-to-fill"] .tm-mini').length,
+        last: rows.length ? [rows[rows.length - 1].dataset.line, model.trays.findIndex(t => t.parts.some(p => p.key === rows[rows.length - 1].dataset.line))] : null }; })()""")
+    check("every tray sowing on Tasks shows its tray, and Trays to fill shows the trays still to sow", seen["want"] > 0 and seen["got"] == seen["want"] and seen["rail"] == seen["open"], seen)
+    page.locator(f'.tk-row[data-line="{seen["last"][0]}"] .tk-pic .tm-mini').dispatch_event("click")
+    page.wait_for_timeout(400)
+    check("a row's tray opens that tray on the Sowing tab", page.evaluate("[LRFApp.state.view, LRFTraysView.tab(), LRFTrayMapView.tray()]") == ["trays", "sow", seen["last"][1]])
+    ink = page.evaluate("""(() => { const pid = LRFSowView.figures().list.find(l => LRFTrayMap.inTrays(l) && l.date === LRFTrayMapView.day() && l.group).members[0].p.id;
+      const sheet = document.createElement('div'); sheet.append(LRFSowView.sheet());
+      return { sheet: sheet.querySelectorAll('.tm-mini.print').length, pid }; })()""")
+    check("the week's printed sheet draws each tray sowing's trays in ink", ink["sheet"] > 0, ink)
+    page.evaluate("LRFApp.setView('map')")
+    page.wait_for_timeout(300)
+    page.evaluate("pid => LRFApp.select({ type: 'planting', id: pid })", ink["pid"])
+    page.wait_for_timeout(500)
+    head = page.query_selector('[data-row="nursery"] .card-row-head')
+    if head and head.get_attribute("aria-expanded") != "true":
+        head.click()
+        page.wait_for_timeout(300)
+    check("the planting card shows the rows it takes in its tray", page.query_selector('[data-hook="card-trays"] .tm-mini') is not None)
+    page.evaluate("LRFApp.select(null)")
     page.evaluate("LRFApp.setView('sow')")
     page.wait_for_timeout(300)
     link = page.query_selector('[data-hook="tasks-tray-map"]')

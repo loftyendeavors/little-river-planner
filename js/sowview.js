@@ -289,7 +289,7 @@
     return h('div.tk-row' + (open ? '' : '.done') + (shown ? '.open' : '') + (ui.pop && ui.pop.key === t.key ? '.pending' : ''), { dataset: { line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' } },
       h('div.tk-main',
         h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!open), 'aria-label': `${t.title}, ${l.name}`, dataset: { act: 'tick', hook: 'tasks-tick' } }, h('i', TICK())),
-        Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' }),
+        h('span.tk-pic', Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' }), trayPics(t)),
         h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open', hook: 'tasks-open' } }, h('span.tk-title', t.title), h('span.tk-sub', detail(t))),
         right,
         flag ? h('span.tk-flag', WARN(), flag) : null,
@@ -299,6 +299,11 @@
         h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, 'Delay…'), h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
           isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))) : null)));
   }
+  /**
+   * The trays a sowing fills, drawn small under its picture as the Nursery's Sowing tab draws them; a button to its tray there.
+   * Not on a phone, where the Sowing tab is not shown and today's first rows stay on the first screen.
+   */
+  const trayPics = t => (t.sow && root.LRFTrayMapView && !isPhone() ? root.LRFTrayMapView.lineTrays(t.key) : null);
   /** How much a group holds: its tasks, and the trays its sowings fill. */
   /** Figures said in a row, each kept whole: "5 rockwool sheets" never breaks inside itself. */
   const wholeFigures = list => list.filter(Boolean).flatMap((x, i) => (i ? [' · ', h('span.tk-fig', x)] : [h('span.tk-fig', x)]));
@@ -456,7 +461,9 @@
       h('div.tk-fill-head', h('span.tk-sec-name', 'Trays to fill'), h('span.tk-sec-n', wholeFigures([f.trays ? plural(f.trays, 'tray') : '', f.sheets ? plural(f.sheets, 'rockwool sheet') : '', f.mix > 0 ? `${num(f.mix, f.mix < 10 ? 1 : 0)} cu ft mix` : '', plural(f.kinds, 'variety', 'varieties')]))),
       h('div.tk-fill-sizes', f.sizes.map(([label, n]) => h('span.tk-fig', h('b', num(n)), ` × ${label}`)),
         // the same day as the trays themselves, on the Nursery's Sowing tab (js/traymapview.js)
-        root.LRFTrayMapView && !isPhone() ? h('button.tk-link.tk-traymap', { type: 'button', dataset: { hook: 'tasks-tray-map' }, title: 'The trays themselves: the rows each variety takes, and a sheet to print', onclick: () => root.LRFTrayMapView.open(ui.day || null) }, 'Tray map') : null));
+        root.LRFTrayMapView && !isPhone() ? h('button.tk-link.tk-traymap', { type: 'button', dataset: { hook: 'tasks-tray-map' }, title: 'The trays themselves: the rows each variety takes, and a sheet to print', onclick: () => root.LRFTrayMapView.open(ui.day || null) }, 'Tray map') : null),
+      // the trays these sowings fill, drawn small; each opens its tray on the Sowing tab. Not on a phone: today's first rows stay on the first screen
+      root.LRFTrayMapView && !isPhone() ? h('div.tk-fill-trays', root.LRFTrayMapView.rail(rows.filter(t => t.sow && isOpen(t)).map(t => t.key))) : null);
   }
 
   // ── Upcoming weeks: one card under both lists, a line for each of the next four weeks ──
@@ -1185,9 +1192,11 @@
 
   // ── the printed sheet: the week as a list to carry and tick by hand ──
   const framed = (() => { try { return root.self !== root.top; } catch (_) { return true; } })();
+  /** A sowing's trays in ink on the printed sheet, its own rows black: the same picture as on the page. */
+  const trayInk = l => (!l.section && root.LRFTrayMapView ? root.LRFTrayMapView.lineTrays(l.key, { print: true }) : null);
   function sheetRows(title, lines, cells) {
     if (!lines.length) return null;
-    return [h('tr.wkp-head', h('th', { colSpan: 6 }, title)), lines.map(l => { const c = cells(l), over = l.state === 'done'; return h('tr', h('td.wkp-box', over ? '☑' : '☐'), h('td.wkp-day', c[0]), h('td', h('b', l.name), l.sub ? h('span', ` ${l.sub}`) : null), h('td', c[1]), h('td', c[2]), h('td.wkp-done', over && l.doneOn ? day(d(l.doneOn)) : '')); })];
+    return [h('tr.wkp-head', h('th', { colSpan: 6 }, title)), lines.map(l => { const c = cells(l), over = l.state === 'done'; return h('tr', h('td.wkp-box', over ? '☑' : '☐'), h('td.wkp-day', c[0]), h('td', h('b', l.name), l.sub ? h('span', ` ${l.sub}`) : null), h('td', trayInk(l), c[1]), h('td', c[2]), h('td.wkp-done', over && l.doneOn ? day(d(l.doneOn)) : '')); })];
   }
   function sheetTable(sow, other, withWeek) {
     const when = l => { const x = d(l.date); return withWeek ? `${day(x)}` : `${UI.DAYS[x.getDay()]} ${x.getDate()}`; };
