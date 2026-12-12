@@ -352,26 +352,33 @@
     return tray;
   }
   /**
-   * One bench from above, its length across the page: a white top with the same margin all round, and inside it, to scale, a place
-   * for every tray the bench holds with a tray on each place taken, from the left. The places stand in the middle of the top.
+   * What is drawn of a bench: the trays it holds, laid as LRFNursery.benchGrid says, `long` by `wide` feet from the first tray's
+   * edge to the last's. A bench out of use, or one that holds nothing, is drawn at its own size.
+   */
+  function benchSize(b) {
+    const grid = N.benchGrid(b.w, b.l, b.cap);
+    if (!b.active || !grid.across) return { grid: null, gap: 0, long: b.l, wide: b.w };
+    const gap = Math.min(grid.sw, grid.sl) * 0.08;
+    return { grid, gap, long: grid.along * grid.sl - gap * 2, wide: grid.across * grid.sw - gap * 2 };
+  }
+  /**
+   * One bench from above, its length across the page: a white top with the same margin all round its trays, and inside it, to
+   * scale, a place for every tray the bench holds with a tray on each place taken, from the left.
    */
   function benchDrawing(b) {
-    const grid = N.benchGrid(b.w, b.l, b.cap);
-    const svg = s('svg.bnf-top', { viewBox: `0 0 ${b.l} ${b.w}`, style: { width: `calc(${b.l} * var(--bnf-ft))` }, 'aria-hidden': 'true' });
+    const { grid, gap, long, wide } = benchSize(b);
+    const svg = s('svg.bnf-top', { viewBox: `0 0 ${long} ${wide}`, style: { width: `calc(${long} * var(--bnf-ft))` }, 'aria-hidden': 'true' });
     const board = h('div.bnf-board', svg);
-    if (!b.active || !grid.across) return board;
+    if (!grid) return board;
     const lots = [];
     for (const [stand, n, key] of b.parts) {
       for (let i = 0; i < n; i++) lots.push([stand, key]);
     }
-    const gap = Math.min(grid.sw, grid.sl) * 0.08;
-    const top = (b.w - grid.across * grid.sw) / 2;
-    const left = (b.l - grid.along * grid.sl) / 2;
     for (let i = 0; i < b.cap; i++) {
       const col = Math.floor(i / grid.across);
       const line = i % grid.across;
       const lot = lots[i];
-      const box = { x: left + col * grid.sl + gap, y: top + line * grid.sw + gap, width: grid.sl - gap * 2, height: grid.sw - gap * 2 };
+      const box = { x: col * grid.sl, y: line * grid.sw, width: grid.sl - gap * 2, height: grid.sw - gap * 2 };
       svg.append(lot ? trayDrawing(box, lot[0], lot[1], grid.sl > grid.sw) : s('rect.bnf-place', { ...box, rx: gap * 1.6 }));
     }
     return board;
@@ -379,47 +386,28 @@
   const FLOOR_PAD = 48;   // a floor's padding, both sides: twice .bnf-house's padding in css/app.css
   const BENCH_GAP = 24;   // the gap between benches: .bnf-benches' gap in css/app.css
   const BENCH_PAD = 24;   // a bench top's margin, both sides: twice .bnf-board's padding in css/app.css
-  /** How wide a row of benches stands at `scale` pixels a foot: their lengths, a bench top's margin each, and the gaps between. */
-  const rowWidth = (feet, scale) => feet.reduce((n, x) => n + x, 0) * scale + feet.length * BENCH_PAD + (feet.length - 1) * BENCH_GAP;
-  /** The scale at which a row of benches fills `width`. */
-  const rowScale = (feet, width) => (width - feet.length * BENCH_PAD - (feet.length - 1) * BENCH_GAP) / feet.reduce((n, x) => n + x, 0);
   /**
-   * One scale for every bench, in pixels a foot, chosen so the benches of the fullest floor stand in one row across the
-   * section, or in two rows of even count (the first half, then the rest) where one row would draw a foot under 12 px.
-   * Set again when the section's size changes; the section's width does not follow the scale (a bench is never wider than
-   * its floor), and nothing is written when the scale and the breaks are already right, so the observer settles.
+   * One scale for every bench, in pixels a foot (LRFNursery.benchScale): a floor's benches in one row where that leaves them
+   * large enough to read, else in two or three. The rows are the page's own wrapping. A bench is never narrower than the name
+   * over it, so that is measured. Set once the section is on the page and again when its size changes; the section's width does
+   * not follow the scale, and nothing is written when the scale is already right, so the observer settles.
    */
   function fitFloors(section) {
     const fit = () => {
       const width = section.clientWidth - FLOOR_PAD;
       if (width <= 0) return;
       const floors = [];
-      let scale = 28;
       for (const floorEl of section.querySelectorAll('.bnf-house')) {
         const feet = floorEl.dataset.feet ? floorEl.dataset.feet.split(' ').map(Number) : [];
-        if (!feet.length) continue;
-        const half = Math.ceil(feet.length / 2);
-        const oneRow = rowScale(feet, width);
-        const twoRows = Math.min(rowScale(feet.slice(0, half), width), feet.length > 1 ? rowScale(feet.slice(half), width) : Infinity);
-        scale = Math.min(scale, oneRow >= 12 || feet.length < 2 ? oneRow : Math.max(oneRow, twoRows));
-        floors.push([floorEl, feet, half]);
+        const captions = [...floorEl.querySelectorAll('.bnf-bench figcaption')];
+        floors.push(feet.map((x, i) => ({ feet: x, min: captions[i] ? captions[i].scrollWidth : 0 })));
       }
-      const foot = `${Math.max(6, Math.floor(scale * 2) / 2)}px`;
+      const foot = `${N.benchScale(floors, width - 1, BENCH_PAD, BENCH_GAP)}px`;
       if (section.style.getPropertyValue('--bnf-ft') !== foot) section.style.setProperty('--bnf-ft', foot);
-      // a floor that cannot stand in one row breaks after its first half, so its two rows are even
-      for (const [floorEl, feet, half] of floors) {
-        const row = floorEl.querySelector('.bnf-benches');
-        const at = rowWidth(feet, parseFloat(foot)) > width ? half : 0;
-        const was = row.querySelector('.bnf-break');
-        const wasAt = was ? [...row.children].indexOf(was) : 0;
-        if (wasAt === at) continue;
-        if (was) was.remove();
-        if (at) row.children[at - 1].after(h('i.bnf-break', { 'aria-hidden': 'true' }));
-      }
     };
-    section.style.setProperty('--bnf-ft', '14px');
+    section.style.setProperty('--bnf-ft', '20px');
+    queueMicrotask(fit);
     if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(section);
-    else requestAnimationFrame(fit);
   }
   /** What the day's count is made of, by kind of bench and by crop and stand: { heated: [{ stand, key, n }] … }, with the crops' names by key. */
   function floorLoads(eng, row) {
@@ -463,12 +451,13 @@
   function houseFloor(kind, name, list, many, nameOf) {
     const used = list.reduce((n, b) => n + b.used, 0);
     const cap = list.reduce((n, b) => n + (b.active ? b.cap : 0), 0);
-    const title = name || (list.length ? 'In no house' : N.kindName(kind));
-    const kindWord = name || !list.length ? h('span.bnf-kind', many || !name ? N.kindName(kind) : '') : null;
+    // benches in no house are headed by their kind
+    const title = name || N.kindName(kind);
+    const kindWord = name && many ? h('span.bnf-kind', N.kindName(kind)) : null;
     const meter = () => h('span.bnf-meter', { 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.min(100, used / cap * 100)}%` } }));
     const room = cap ? h('span.bnf-room', h('b', num(used)), ` of ${num(cap)}`, meter()) : null;
     const benches = list.length ? h('div.bnf-benches', list.map(b => benchFigure(b, nameOf))) : null;
-    return h('div.bnf-house', { dataset: { pool: kind, feet: list.map(b => b.l).join(' ') } }, h('div.bnf-house-head', h('h4', title), kindWord, room), benches);
+    return h('div.bnf-house', { dataset: { pool: kind, feet: list.map(b => benchSize(b).long).join(' ') } }, h('div.bnf-house-head', h('h4', title), kindWord, room), benches);
   }
   /**
    * On the benches: the day in hand, bench by bench. The count is the engine's, by kind of bench and by crop; which bench a tray stands
