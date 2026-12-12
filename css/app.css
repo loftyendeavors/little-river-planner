@@ -2189,7 +2189,8 @@ table.au { width: 100%; border-collapse: collapse; font-size: var(--type-13); }
 .au-sumhead { font-weight: 700; font-size: var(--type-15); color: var(--ink); }
 .au-new { list-style: none; display: grid; gap: 1px; font-size: var(--type-13); color: var(--bad); }
 .as-nc { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-8); min-width: 0; padding: var(--space-4) 0; }
-.as-nc b { flex: 0 1 auto; overflow: visible; white-space: normal; line-height: 1.2; }   /* a long name takes a second line, never the next column */
+.as-nc b { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* a long name ends in an ellipsis inside its column, never runs into the next */
+.as-nc { flex: 0 1 auto; }
 .as-nc .as-vname { min-width: 0; }
 .as-var .as-nc { flex: 1; padding: 2px 0; }
 .view-assume table.as { table-layout: fixed; }
