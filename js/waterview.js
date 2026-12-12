@@ -1837,11 +1837,11 @@
     }
   }
   /** Send a command from a sheet: its answer is said in the sheet, and the sheet closes only when the controller took it. */
-  function hwSend(body, said, status) {
+  function hwSend(body, said, status, extraBtns = []) {
     if (hw.sending) return false;
     hw.sending = true;
     const myDlg = activeDialog;
-    const btns = myDlg ? [...myDlg.querySelectorAll('button[type="submit"], [data-hook="wf-hw-suspend"], [data-hook="wf-hw-resume"]')] : [];
+    const btns = [...(myDlg ? myDlg.querySelectorAll('button[type="submit"]') : []), ...extraBtns];
     for (const b of btns) b.disabled = true;
     status.textContent = 'Sending…';
     status.hidden = false;
@@ -1881,10 +1881,21 @@
   function hwStation(row) {
     const zones = rows('zones'), pick = field('Planner zone', row.zone?.id || '', null, [['', 'Not a planner zone'], ...zones.map(z => [z.id, gardenName(z.gardenId) + ' · ' + z.name])]);
     const days = field('Days to suspend', '', 'number'), status = h('p.wf-error', { role: 'alert', hidden: true });
-    const act = (action, said) => { try { hwSend(H.command(action, row.controller, row.station, days.get()), said, status); } catch (ex) { status.textContent = ex.message; status.hidden = false; } };
+    let suspendBtn;
+    let resumeBtn;
+    const act = (action, said) => {
+      try {
+        hwSend(H.command(action, row.controller, row.station, days.get()), said, status, [suspendBtn, resumeBtn]);
+      } catch (ex) {
+        status.textContent = ex.message;
+        status.hidden = false;
+      }
+    };
+    suspendBtn = button('Suspend', () => act('suspend', 'Schedule suspended · ' + hwName(row)), 'wf-hw-suspend');
+    resumeBtn = button('Resume schedule', () => act('resume', 'Schedule resumed · ' + hwName(row)), 'wf-hw-resume');
     sheet(row.controller.name + ' · ' + hwName(row), [row.clash ? h('p.wf-error', { dataset: { hook: 'wf-hw-clash-note' } }, 'Two zones name this station: ' + row.clash.map(z => z.name).join(' and ') + '. Choose the one it waters and save.') : null, note('Linked to a zone, this station’s runs are offered for that zone’s records, and the zone can be started from its garden.'), pick.el,
       h('details.wf-section', h('summary', 'Suspend its schedule'), note('The controller skips this station’s scheduled runs until the days are up. Resume lets them go again now.'), days.el,
-        line(button('Suspend', () => act('suspend', 'Schedule suspended · ' + hwName(row)), 'wf-hw-suspend'), button('Resume schedule', () => act('resume', 'Schedule resumed · ' + hwName(row)), 'wf-hw-resume'))), status],
+        line(suspendBtn, resumeBtn)), status],
       'Save', () => {
         const b = book(), chosen = b.zones?.[pick.get()] || null, was = row.zone && b.zones?.[row.zone.id];
         if (!row.clash && (chosen?.id || '') === (was?.id || '')) return true;
