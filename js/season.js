@@ -60,7 +60,8 @@
    * width, where its months stay readable; a frost label that would run off the end reads from the other side.
    */
   function fit() {
-    const foot = document.querySelector('.season'), w = foot ? foot.clientWidth : 0;
+    // Whole-season beds also have the season class. Only the footer owns the ruler.
+    const foot = $('dateRange').closest('footer'), w = foot ? foot.clientWidth : 0;
     if (!w) return;
     foot.classList.toggle('stacked', w < 900 && w >= 600);
     foot.classList.toggle('slim', w < 600);
@@ -214,7 +215,7 @@
       const typed = $('datePick');   // the map's calendar, if open: its box says the day the map is on, a year out of range clamped included
       if (typed && typed.value !== E.d2s(App.state.date)) typed.value = E.d2s(App.state.date);
     });
-    if (root.ResizeObserver) new ResizeObserver(fit).observe(document.querySelector('.season'));
+    if (root.ResizeObserver) new ResizeObserver(fit).observe($('dateRange').closest('footer'));
   }
 
   root.LRFSeason = { init, openDates, openCalendar, closeDates: () => { if (win) win.close(); } };

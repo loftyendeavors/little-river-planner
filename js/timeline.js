@@ -316,11 +316,13 @@
         if (f0 > a && s0 < a + n) clear = Math.min(clear, Math.max(0, s0 - a));
       }
       const full = `${num(o.days)} days open`, short = `${num(o.days)} d`, text = document.createTextNode('');
+      const dated = `${span(o.from, o.to)} · ${full}`;
       const box = h('div.tl-open' + (sel && sel.type === 'opening' && sel.id === o.id ? '.sel' : '') + (fit ? '.fit' : ''), { style: at(a, n), dataset: fit ? { opening: o.id, room: o.id, hook: 'room-opening' } : { opening: o.id },
         title: fit ? '' : `Open ${span(o.from, o.to)}: ${num(o.days)} days ${next}. Click to see what fits.`, 'aria-label': `${num(o.days)} days open, ${span(o.from, o.to)}` }, h('span.tl-ow', { style: { '--c': clear } }, h('span', text)));
-      // never cut off: the words in full where the clear part is wide enough, "26 d" where it is not, nothing where even that will not fit
+      // Label only the clear part of the gap. Narrow gaps still keep the dates on their tooltip.
       fitList.push(() => {
-        const w = Math.max(0, clear * ppd - 1), label = fit ? '' : measure('open', full) + OPEN_PAD <= w ? full : measure('open', short) + OPEN_PAD <= w ? short : '';
+        const w = Math.max(0, clear * ppd - 1);
+        const label = fit ? '' : [dated, full, short].find(word => measure('open', word) + OPEN_PAD <= w) || '';
         if (text.data !== label) { text.data = label; box.classList.toggle('bare', !label); }
       });
       lane.append(box);

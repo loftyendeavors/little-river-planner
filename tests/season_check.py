@@ -47,6 +47,17 @@ with sync_playwright() as pw:
         if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
         page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1200)
     page.evaluate("LRFApp.state.undo.length = 0")   # loading a backup is a step of its own: the checks below count from here
+    # Resizing the whole-season map used to measure the first coloured bed instead of the footer.
+    page.evaluate("LRFApp.setView('map')")
+    for narrow in (768, 820, 1024):
+        page.set_viewport_size({"width": narrow, "height": 900})
+        ruler = page.evaluate("""async () => {
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            const slider = document.getElementById('dateRange').getBoundingClientRect();
+            return {width: slider.width, right: slider.right, months: document.querySelectorAll('#seasonMarks .season-month').length};
+        }""")
+        check(f"the full year can still be scrubbed on a {narrow}px tablet", ruler['width'] >= 360 and ruler['right'] <= narrow + 1 and ruler['months'] == 12, ruler)
+    page.set_viewport_size({"width": WIDTH, "height": 900})
     class Missing(dict):
         """What a reading gives when the thing read is not on the page (a fault took it away): it is false, equals nothing, holds
         nothing and can be asked for anything, so the named line that reads it fails and the check goes on to its end."""
