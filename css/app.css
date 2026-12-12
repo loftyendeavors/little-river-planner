@@ -2927,6 +2927,12 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-bars.no-line::before { display: none; }
 .su-note, .su-foot-note, .su-line { font-size: var(--type-13); color: var(--muted); margin: 0; }
 .su-ask .fld { max-width: 360px; }
+.su-tiles-label { margin: 0; font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
+.su-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-8); }
+.su-tile { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-8); align-items: center; min-width: 0; text-align: left; font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: var(--corner-12); padding: var(--space-8); cursor: pointer; }
+.su-tile:hover { border-color: var(--ink-2); }
+.su-tile-name { display: block; font-size: var(--type-13); overflow-wrap: anywhere; }
+.su-tile-count { display: block; font-size: var(--type-11); color: var(--muted); }
 .su-setup { display: grid; gap: var(--space-16); padding: var(--space-16); }
 .su-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-32); }
 .su-card { position: relative; display: grid; gap: var(--space-12); align-content: start; min-width: 0; }

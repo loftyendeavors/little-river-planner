@@ -77,6 +77,12 @@ with sync_playwright() as pw:
     # from its tab the page asks for the crop first (0.99); with one chosen, the three numbered cards
     asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length, head: txt('succ-title'), inside: !!document.querySelector('[data-hook=\"succ-ask\"] [data-hook=\"succ-title\"]') };") or {}
     check("opened from its tab, the page asks for the crop in one card headed “New succession” and drafts nothing", asked.get("ask") and asked.get("cards") == 0 and asked.get("inside") and asked.get("head") == "New succession", asked)
+    # a crop he grows is a tile: one press starts the setup of that crop, as the menu does; the page is then put back to the blank asking state
+    tile = js("const t = q('succ-crop-tile'); return t ? t.dataset.crop : null;")
+    page.locator('[data-hook="succ-crop-tile"]').first.click(); wait(1200)
+    opened = js("return { crop: D.cropId, cards: qa('succ-card').length };") or {}
+    check("pressing a crop's tile opens the setup of that crop: its three steps are drawn", bool(tile) and opened.get("crop") == tile and opened.get("cards") == 3, [tile, opened])
+    press("succ-cancel", 900); press("succ-new-main", 1200)
     page.locator('[data-hook="succ-crop"]').select_option(index=1); wait(1200)
     frame = js("return { view: St.view, title: txt('succ-page-title'), help: !!q('succ-help'), figs: txt('succ-figs'), runs: !!q('succ-runs'), cards: qa('succ-card').map(c => c.getAttribute('aria-label')) };") or {}
     check("the page stands in the frame: its title, “?”, one line of figures, the successions at the left and the three numbered cards", frame.get("view") == "succession" and frame.get("title") == "Successions" and frame.get("help") and "successions in the plan" in frame.get("figs", "") and frame.get("runs") and frame.get("cards") == ["What and how much", "When", "Where"], frame)
