@@ -80,6 +80,14 @@
     ['lrfNext.waterFeed.labSamples', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.labSamples : undefined)],
     ['lrfNextKeep.keep.waterFeed.labSamples', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.labSamples : undefined)],
   ];
+  const CROP_TARGETS = [
+    ['lrfNext.waterFeed.cropTargets', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.cropTargets : undefined)],
+    ['lrfNextKeep.keep.waterFeed.cropTargets', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.cropTargets : undefined)],
+  ];
+  const FERTILITY_CHECKS = [
+    ['lrfNext.waterFeed.fertilityChecks', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.fertilityChecks : undefined)],
+    ['lrfNextKeep.keep.waterFeed.fertilityChecks', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.fertilityChecks : undefined)],
+  ];
 
   /**
    * The hold rules: the plan's three lists, then its lists of records, in the order js/merge.js has always tested them. The
@@ -145,6 +153,38 @@
           out.push({ level: 'hold', where: `${where}.${key}.sampleName`, what: 'has lab sample links with a name that is not text' });
           break;
         }
+      }
+    }
+    for (const [where, of] of CROP_TARGETS) {
+      const map = of(plan);
+      if (map == null) {
+        continue;
+      }
+      if (!isObj(map)) {
+        out.push({ level: 'hold', where, what: 'has crop targets that are not a map' });
+        continue;
+      }
+      const badTargetKey = t => ['id', 'label', 'cropId', 'method', 'judgedBy', 'source'].find(k => t[k] !== null && typeof t[k] === 'object');
+      for (const [key, entry] of Object.entries(map)) {
+        if (isObj(entry) && badTargetKey(entry)) {
+          out.push({ level: 'hold', where: `${where}.${key}.${badTargetKey(entry)}`, what: 'has crop targets with a field that is not text' });
+          break;
+        }
+      }
+    }
+    for (const [where, of] of FERTILITY_CHECKS) {
+      const list = of(plan);
+      if (list == null) {
+        continue;
+      }
+      if (!idsOf(list)) {
+        out.push({ level: 'hold', where, what: 'has fertility checks that are not records with ids, each id once' });
+        continue;
+      }
+      const badCheckKey = c => ['plantingId', 'cropId', 'bedId', 'gardenId', 'date', 'method', 'note'].find(k => c[k] !== null && typeof c[k] === 'object');
+      const badCheck = list.find(x => isObj(x) && badCheckKey(x));
+      if (badCheck) {
+        out.push({ level: 'hold', where: `${where}.${usable(badCheck.id) ? badCheck.id : list.indexOf(badCheck)}.${badCheckKey(badCheck)}`, what: 'has fertility checks with a field that is not text' });
       }
     }
     return out;
@@ -317,6 +357,76 @@
               note(`${at}.bedIds`, `a lab sample link names a bed that is not there (${bid})`);
             }
           }
+        }
+      }
+    }
+    for (const [where, of] of CROP_TARGETS) {
+      const map = of(plan);
+      if (!isObj(map)) {
+        continue;
+      }
+      for (const [key, entry] of Object.entries(map)) {
+        if (!isObj(entry)) {
+          continue;
+        }
+        const at = `${where}.${key}`;
+        if (given(entry.cropId) && !crops.has(entry.cropId)) {
+          note(`${at}.cropId`, `a crop target names a crop that is not there (${entry.cropId})`);
+        }
+        if (Array.isArray(entry.cropIds)) {
+          for (const cid of entry.cropIds) {
+            if (given(cid) && !crops.has(cid)) {
+              note(`${at}.cropIds`, `a crop target names a crop that is not there (${cid})`);
+            }
+          }
+        }
+        if (given(entry.judgedBy) && !['lab', 'drain', 'pour'].includes(entry.judgedBy)) {
+          note(`${at}.judgedBy`, `a crop target names an unknown check kind (${entry.judgedBy})`);
+        }
+        for (const [k, label] of [['feedMin', 'feed EC floor'], ['feedMax', 'feed EC ceiling'], ['rootMin', 'root zone EC floor'], ['rootMax', 'root zone EC ceiling']]) {
+          const val = entry[k];
+          if (val !== undefined && val !== null && (typeof val !== 'number' || (Number.isFinite(val) && (val < 0 || val > 20)))) {
+            note(`${at}.${k}`, `a crop target ${label} outside 0 to 20 mS/cm (${val})`);
+          }
+        }
+        if (typeof entry.feedMin === 'number' && typeof entry.feedMax === 'number' && Number.isFinite(entry.feedMin) && Number.isFinite(entry.feedMax) && entry.feedMin > entry.feedMax) {
+          note(`${at}.feedMin`, `a crop target feed EC minimum is above its maximum (${entry.feedMin} > ${entry.feedMax})`);
+        }
+        if (typeof entry.rootMin === 'number' && typeof entry.rootMax === 'number' && Number.isFinite(entry.rootMin) && Number.isFinite(entry.rootMax) && entry.rootMin > entry.rootMax) {
+          note(`${at}.rootMin`, `a crop target root zone EC minimum is above its maximum (${entry.rootMin} > ${entry.rootMax})`);
+        }
+      }
+    }
+    for (const [where, of] of FERTILITY_CHECKS) {
+      const list = of(plan);
+      if (!Array.isArray(list)) {
+        continue;
+      }
+      for (const c of list) {
+        if (!isObj(c)) {
+          continue;
+        }
+        const at = `${where}.${c.id}`;
+        if (given(c.date) && !(typeof c.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.date) && isDay(c.date))) {
+          note(`${at}.date`, `a day that does not read as one (${c.date})`);
+        }
+        if (given(c.method) && !['lab', 'drain', 'pour'].includes(c.method)) {
+          note(`${at}.method`, `a fertility check names an unknown check kind (${c.method})`);
+        }
+        if (given(c.gardenId) && !gardens.has(c.gardenId)) {
+          note(`${at}.gardenId`, `a fertility check names a garden that is not there (${c.gardenId})`);
+        }
+        if (given(c.bedId) && !beds.has(c.bedId)) {
+          note(`${at}.bedId`, `a fertility check names a bed that is not there (${c.bedId})`);
+        }
+        if (given(c.cropId) && !crops.has(c.cropId)) {
+          note(`${at}.cropId`, `a fertility check names a crop that is not there (${c.cropId})`);
+        }
+        if (given(c.plantingId) && !plantingIds.has(c.plantingId)) {
+          note(`${at}.plantingId`, `a fertility check names a planting that is not there (${c.plantingId})`);
+        }
+        if (c.ec !== undefined && c.ec !== null && (typeof c.ec !== 'number' || (Number.isFinite(c.ec) && (c.ec < 0 || c.ec > 20)))) {
+          note(`${at}.ec`, `a fertility check EC reading outside 0 to 20 mS/cm (${c.ec})`);
         }
       }
     }

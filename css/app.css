@@ -3939,3 +3939,23 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 .ft-text { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; min-width: 0; }
 .ft-text b { font-size: var(--type-15); }
 .ft-text small { font-size: var(--type-13); color: var(--muted); }
+
+/* Fertility view target band, grower check dots, and calibrated/faint probe line (#314) */
+.wf-fertility-fig { margin: 0; display: grid; gap: var(--space-4); max-width: 240px; }
+.wf-fertility-svg { display: block; width: 100%; height: auto; background: var(--surface); border-radius: var(--corner-8); border: 1px solid var(--line-soft); }
+.wf-chart-axis { stroke: var(--line); stroke-width: 1; }
+.wf-target-band { fill: var(--good); fill-opacity: 0.16; }
+.wf-probe-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.wf-probe-line.faint { stroke: var(--muted); stroke-opacity: 0.35; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.wf-probe-line.solid { stroke: var(--ink); stroke-opacity: 0.9; stroke-width: 2.2; }
+.wf-check-dot.judge { fill: var(--ink); stroke: var(--raised); stroke-width: 1.2; }
+.wf-check-dot.other { fill: var(--raised); stroke: var(--ink-2); stroke-width: 1.5; }
+.wf-fertility-status { display: inline-flex; align-items: center; white-space: nowrap; padding: var(--space-4) var(--space-8); border-radius: var(--corner-pill); font: 600 var(--type-13)/1.2 var(--body); border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.wf-fertility-status.good { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, var(--raised)); }
+.wf-fertility-status.bad { color: var(--bad); border-color: var(--bad); background: var(--bad-soft); }
+.wf-fertility-status.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.wf-fertility-status.due { color: var(--flag-deep); border-color: var(--flag); background: var(--flag-soft); }
+.wf-fertility-status.base { color: var(--frost); border-color: var(--frost); background: color-mix(in srgb, var(--frost) 14%, var(--raised)); }
+.wf-fertility-status.none { color: var(--muted); }
+.wf-fertility-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+

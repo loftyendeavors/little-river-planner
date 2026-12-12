@@ -755,6 +755,40 @@ tryCase('one lab report typed offline on both devices is kept once (cloud stands
     [dedup.why, dedup.report, distinct.why, kj.why]];
 });
 
+tryCase('one fertility check entered offline on both devices is kept once (cloud wins) while distinct checks both stand, and crop targets are taken whole', () => {
+  const g0 = FARM.gardens[0].id;
+  const b0 = FARM.beds.find(b => b.gardenId === g0).id;
+  const p0 = FARM.plantings.find(p => p.bedId === b0) || FARM.plantings[0];
+  const withFert = (plan, checks, targets) => ({
+    ...plan,
+    lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), fertilityChecks: checks, ...(targets ? { cropTargets: targets } : {}) } },
+  });
+  const baseTarget = { id: 'pepper_grow_bags', label: 'Peppers, grow bags', cropId: '', cropIds: ['pepper'], method: 'grow_bags', judgedBy: 'drain', feedMin: 2.5, feedMax: 3.0, rootMin: 3.5, rootMax: 4.0, source: 'Alberta Agriculture', none: false };
+  const base = withFert(FARM, [], { pepper_grow_bags: baseTarget });
+  const cMine = { id: 'fc-m', plantingId: p0.id, cropId: p0.cropId, bedId: p0.bedId, gardenId: g0, date: '2027-05-12', method: 'drain', ec: 3.7, baseline: false, note: 'Midday' };
+  const cTheirs = { id: 'fc-t', plantingId: p0.id, cropId: p0.cropId, bedId: p0.bedId, gardenId: g0, date: '2027-05-12', method: 'drain', ec: 3.7, baseline: false, note: 'Midday' };
+  const cDiff = { id: 'fc-diff', plantingId: p0.id, cropId: p0.cropId, bedId: p0.bedId, gardenId: g0, date: '2027-05-19', method: 'drain', ec: 3.9, baseline: false, note: 'Evening' };
+  const mDup = withFert(base, [cMine], { pepper_grow_bags: baseTarget });
+  const tDup = withFert(base, [cTheirs], { pepper_grow_bags: { ...baseTarget, rootMax: 4.2 } });
+  const mWholeDiff = withFert(base, [cMine], { pepper_grow_bags: { ...baseTarget, rootMax: 3.9 } });
+  const tDistinct = withFert(base, [cDiff], { pepper_grow_bags: baseTarget });
+  const keepFile = (list, at, dev) => JSON.stringify({ ...FARM, lrfNextKeep: { v: 1, savedAt: at, device: dev, keep: { waterFeed: { fertilityChecks: list } } } });
+  const dedup = M.merge(base, mDup, tDup);
+  const distinct = M.merge(base, mWholeDiff, tDup);
+  const keepMerge = M.joinTexts(
+    keepFile([], '2027-05-01T08:00:00.000Z', 'd-start'),
+    keepFile([cMine], '2027-05-02T08:00:00.000Z', 'd-mine'),
+    keepFile([cTheirs], '2027-05-03T08:00:00.000Z', 'd-theirs')
+  );
+  const distinctOnly = M.merge(base, mDup, tDistinct);
+  return [ok(dedup) && dedup.plan.lrfNext.waterFeed.fertilityChecks.length === 1 && dedup.plan.lrfNext.waterFeed.fertilityChecks[0].id === 'fc-t'
+    && items(dedup, 'fertility-check-twice').length === 1
+    && ok(distinct) && distinct.plan.lrfNext.waterFeed.cropTargets.pepper_grow_bags.rootMax === 4.2
+    && ok(distinctOnly) && distinctOnly.plan.lrfNext.waterFeed.fertilityChecks.length === 2
+    && ok(keepMerge) && keepMerge.plan.lrfNextKeep.keep.waterFeed.fertilityChecks.length === 1 && keepMerge.plan.lrfNextKeep.keep.waterFeed.fertilityChecks[0].id === 'fc-t',
+    [dedup.why, dedup.report, distinct.why, distinctOnly.why, keepMerge.why]];
+});
+
 // a recording is one unit
 tryCase('what the merge reads in the seed log is what the planner writes there: a sowing\'s draw, and its return', () => {
   const d = mine(), sown = record(FARM, A1.id, 'sow', DAY, d), back = takeBack(sown, A1.id, 'sow', d), log = back.seedInventory.adjustments.slice(-2);

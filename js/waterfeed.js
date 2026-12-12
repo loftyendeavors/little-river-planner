@@ -1012,10 +1012,366 @@
     return { reports: matching, latest, baseline, inSeason, status, checkDue, dueOn };
   }
 
+  const FERTILITY_METHODS = ['lab', 'drain', 'pour'];
+  const FERTILITY_METHOD_LABELS = { lab: 'Lab test', drain: 'Drain check', pour: 'Pour-through' };
+  const DEFAULT_CROP_TARGETS = [
+    {
+      id: 'tomato_in_ground',
+      label: 'Tomatoes, in ground',
+      cropId: '',
+      cropIds: ['tomato', 'tomato_cherry'],
+      method: 'in_ground',
+      judgedBy: 'lab',
+      feedMin: null,
+      feedMax: null,
+      rootMin: 2.0,
+      rootMax: 4.0,
+      source: 'UMass Extension',
+      none: false
+    },
+    {
+      id: 'pepper_grow_bags',
+      label: 'Peppers, grow bags',
+      cropId: '',
+      cropIds: ['pepper'],
+      method: 'grow_bags',
+      judgedBy: 'drain',
+      feedMin: 2.5,
+      feedMax: 3.0,
+      rootMin: 3.5,
+      rootMax: 4.0,
+      source: 'Alberta Agriculture',
+      none: false
+    },
+    {
+      id: 'cucumber_grow_bags',
+      label: 'Cucumbers, grow bags',
+      cropId: '',
+      cropIds: ['cucumber', 'cucumber_pickling'],
+      method: 'grow_bags',
+      judgedBy: 'drain',
+      feedMin: 2.0,
+      feedMax: 2.5,
+      rootMin: 2.0,
+      rootMax: 2.8,
+      source: 'Alabama Extension, UF/IFAS',
+      none: false
+    },
+    {
+      id: 'flowers_medium_containers',
+      label: 'Medium-feeding flowers, containers',
+      cropId: '',
+      cropIds: ['dahlia', 'zinnia', 'sunflower', 'snapdragon', 'stock', 'celosia'],
+      method: 'containers',
+      judgedBy: 'pour',
+      feedMin: null,
+      feedMax: null,
+      rootMin: 2.0,
+      rootMax: 3.5,
+      source: 'Purdue Extension',
+      none: false
+    },
+    {
+      id: 'flowers_light_containers',
+      label: 'Light-feeding flowers, containers',
+      cropId: '',
+      cropIds: ['cosmos', 'statice'],
+      method: 'containers',
+      judgedBy: 'pour',
+      feedMin: null,
+      feedMax: null,
+      rootMin: 1.0,
+      rootMax: 2.6,
+      source: 'Purdue Extension',
+      none: false
+    }
+  ];
+  const equipmentApi = () => root.LRFEquipment || (typeof module === 'object' && module.exports ? require('./equipment.js') : null);
+  const libraryCrops = () => (root.LRFLibrary && root.LRFLibrary.crops) || [];
+  function cropTargetsMap(book) {
+    const out = {};
+    for (const def of DEFAULT_CROP_TARGETS) {
+      out[def.id] = { ...def, cropIds: [...def.cropIds], isDefault: true };
+    }
+    const saved = book && book.cropTargets && typeof book.cropTargets === 'object' ? book.cropTargets : {};
+    for (const [key, raw] of Object.entries(saved)) {
+      if (!raw || typeof raw !== 'object') {
+        continue;
+      }
+      const base = out[key] || { id: key, label: '', cropId: '', cropIds: [], method: '', judgedBy: 'drain', feedMin: null, feedMax: null, rootMin: null, rootMax: null, source: '', none: false };
+      out[key] = {
+        ...base,
+        ...raw,
+        id: String(raw.id || key),
+        cropIds: Array.isArray(raw.cropIds) ? [...raw.cropIds] : [...(base.cropIds || [])],
+        isDefault: Boolean(base.isDefault),
+        customized: true
+      };
+    }
+    return out;
+  }
+  function cropTargetsList(book) {
+    const map = cropTargetsMap(book);
+    const defaultIds = DEFAULT_CROP_TARGETS.map(d => d.id);
+    const extras = Object.keys(map).filter(k => !defaultIds.includes(k)).sort((a, b) => String(map[a].label || a).localeCompare(String(map[b].label || b)));
+    return [...defaultIds, ...extras].map(k => map[k]).filter(Boolean);
+  }
+  function resolvedCropInfo(cropId, plan) {
+    const fromPlan = Array.isArray(plan?.crops) ? plan.crops.find(c => c && c.id === cropId) : null;
+    if (fromPlan) {
+      return fromPlan;
+    }
+    const fromLib = libraryCrops().find(c => c && c.id === cropId);
+    if (fromLib) {
+      return fromLib;
+    }
+    return null;
+  }
+  function cropTargetKey(book, planting, plan) {
+    if (!planting || !planting.cropId) {
+      return '';
+    }
+    const map = cropTargetsMap(book);
+    const cropId = String(planting.cropId).trim();
+    for (const [key, entry] of Object.entries(map)) {
+      if (entry && entry.cropId && entry.cropId === cropId) {
+        return key;
+      }
+    }
+    const bed = (Array.isArray(plan?.beds) ? plan.beds : []).find(b => b && b.id === planting.bedId);
+    const isContainer = Boolean(bed && bed.type === 'CT');
+    for (const [key, entry] of Object.entries(map)) {
+      if (!entry || !Array.isArray(entry.cropIds) || !entry.cropIds.includes(cropId)) {
+        continue;
+      }
+      if (entry.method === 'containers' && !isContainer) {
+        continue;
+      }
+      return key;
+    }
+    const crop = resolvedCropInfo(cropId, plan);
+    const label = String(crop?.name || cropId || '').trim();
+    const fam = String(crop?.family || '').toLowerCase();
+    if (/\btomato(es)?\b/i.test(label) && !isContainer && (!fam || fam.includes('solan'))) {
+      return 'tomato_in_ground';
+    }
+    if (/\bpeppers?\b/i.test(label) && (!fam || fam.includes('solan'))) {
+      return 'pepper_grow_bags';
+    }
+    if (/\bcucumbers?\b/i.test(label) && (!fam || fam.includes('cucurb'))) {
+      return 'cucumber_grow_bags';
+    }
+    return '';
+  }
+  function cropTargetFor(book, planting, plan) {
+    const key = cropTargetKey(book, planting, plan);
+    if (!key) {
+      return null;
+    }
+    const target = cropTargetsMap(book)[key];
+    if (!target || target.none || typeof target.rootMin !== 'number' || !Number.isFinite(target.rootMin) || typeof target.rootMax !== 'number' || !Number.isFinite(target.rootMax) || target.rootMin > target.rootMax) {
+      return null;
+    }
+    return target;
+  }
+  function optTargetEc(raw, label) {
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+      return null;
+    }
+    return number(raw, label, 0, 20);
+  }
+  function cropTarget(key, fields) {
+    const targetKey = name(key, 'a target key');
+    const none = Boolean(fields?.none);
+    const label = none ? String(fields?.label || targetKey).trim() : name(fields?.label, 'a crop or group label');
+    const judgedBy = String(fields?.judgedBy || 'drain').trim();
+    if (!none && !FERTILITY_METHODS.includes(judgedBy)) {
+      throw Error('Choose how this target is judged (Lab test, Drain check or Pour-through).');
+    }
+    const feedMin = optTargetEc(fields?.feedMin, 'feed EC minimum (mS/cm)');
+    const feedMax = optTargetEc(fields?.feedMax, 'feed EC maximum (mS/cm)');
+    if ((feedMin === null) !== (feedMax === null)) {
+      throw Error('Enter both feed EC bounds or leave both blank for none.');
+    }
+    if (feedMin !== null && feedMax !== null && feedMin > feedMax) {
+      throw Error('Feed EC minimum cannot exceed its maximum.');
+    }
+    const rootMin = none ? null : number(fields?.rootMin, 'root zone EC minimum (mS/cm)', 0, 20);
+    const rootMax = none ? null : number(fields?.rootMax, 'root zone EC maximum (mS/cm)', 0, 20);
+    if (rootMin !== null && rootMax !== null && rootMin > rootMax) {
+      throw Error('Root zone EC minimum cannot exceed its maximum.');
+    }
+    const cropId = String(fields?.cropId || '').trim();
+    const cropIds = cleanIds(fields?.cropIds);
+    const method = String(fields?.method || '').trim();
+    const source = String(fields?.source || '').trim();
+    return { id: targetKey, label, cropId, cropIds, method, judgedBy, feedMin, feedMax, rootMin, rootMax, source, none };
+  }
+  function saveCropTarget(book, key, fields) {
+    const def = DEFAULT_CROP_TARGETS.find(d => d.id === key);
+    const mergedFields = def ? { label: def.label, cropId: def.cropId, cropIds: def.cropIds, method: def.method, judgedBy: def.judgedBy, source: def.source, ...(fields || {}) } : (fields || {});
+    const row = cropTarget(key, mergedFields);
+    const nextTargets = { ...(book && book.cropTargets ? book.cropTargets : {}), [row.id]: row };
+    return { ...(book || {}), cropTargets: nextTargets };
+  }
+  function resetCropTarget(book, key) {
+    const nextTargets = { ...(book && book.cropTargets ? book.cropTargets : {}) };
+    delete nextTargets[key];
+    const nextBook = { ...(book || {}), cropTargets: nextTargets };
+    if (!Object.keys(nextTargets).length) {
+      delete nextBook.cropTargets;
+    }
+    return nextBook;
+  }
+  function fertilityChecks(book) {
+    const list = Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : [];
+    const voids = book?.voids || {};
+    return list.filter(c => c && c.id && !voids[c.id]);
+  }
+  function fertilityCheck(id, fields, plan) {
+    const rowId = name(id || fields?.id, 'a fertility check id');
+    const plantingId = String(fields?.plantingId || '').trim();
+    const cropIdInput = String(fields?.cropId || '').trim();
+    const bedIdInput = String(fields?.bedId || '').trim();
+    const gardenIdInput = String(fields?.gardenId || '').trim();
+    const planting = plantingId && Array.isArray(plan?.plantings) ? plan.plantings.find(p => p && p.id === plantingId) : null;
+    if (plantingId && Array.isArray(plan?.plantings) && !planting) {
+      throw Error('Choose an existing planting for this check.');
+    }
+    const cropId = cropIdInput || String(planting?.cropId || '').trim();
+    const bedId = bedIdInput || String(planting?.bedId || '').trim();
+    const bed = bedId && Array.isArray(plan?.beds) ? plan.beds.find(b => b && b.id === bedId) : null;
+    const gardenId = gardenIdInput || String(bed?.gardenId || '').trim();
+    if (!plantingId && !bedId && !gardenId) {
+      throw Error('Choose which planting this check is for.');
+    }
+    const date = labDate(fields?.date);
+    const method = String(fields?.method || '').trim();
+    if (!FERTILITY_METHODS.includes(method)) {
+      throw Error('Choose whether this check was a Lab test, Drain check or Pour-through.');
+    }
+    const ec = number(fields?.ec, 'root zone EC reading (mS/cm)', 0, 20);
+    const baseline = Boolean(fields?.baseline);
+    const note = String(fields?.note || '').trim();
+    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note };
+  }
+  function saveFertilityCheck(book, fields, plan) {
+    const row = fertilityCheck(fields?.id, fields, plan);
+    const list = Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : [];
+    const exists = list.some(x => x && x.id === row.id);
+    const nextList = exists ? list.map(x => (x && x.id === row.id ? row : x)) : [...list, row];
+    return { ...(book || {}), fertilityChecks: nextList };
+  }
+  function removeFertilityCheck(book, id) {
+    const list = Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : [];
+    return { ...(book || {}), fertilityChecks: list.filter(x => x && x.id !== id) };
+  }
+  function isoDayDiff(laterIso, earlierIso) {
+    const a = Date.parse(laterIso + 'T12:00:00Z');
+    const b = Date.parse(earlierIso + 'T12:00:00Z');
+    if (!Number.isFinite(a) || !Number.isFinite(b)) {
+      return null;
+    }
+    return Math.round((a - b) / 86400000);
+  }
+  function plantingChecks(book, planting, plan, opts = {}) {
+    if (!planting) {
+      return [];
+    }
+    const bed = (Array.isArray(plan?.beds) ? plan.beds : []).find(b => b && b.id === planting.bedId);
+    const gardenId = bed?.gardenId || '';
+    const hand = [];
+    const list = fertilityChecks(book);
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      const matchesPlanting = c.plantingId && c.plantingId === planting.id;
+      const matchesBed = !c.plantingId && c.bedId && c.bedId === planting.bedId && (!c.cropId || c.cropId === planting.cropId);
+      if (!matchesPlanting && !matchesBed) {
+        continue;
+      }
+      hand.push({ ...c, fromLab: false, order: i });
+    }
+    const labs = [];
+    if (gardenId) {
+      const reports = labReports(book);
+      for (let i = 0; i < reports.length; i++) {
+        const r = reports[i];
+        if (!r || r.gardenId !== gardenId || typeof r.solubleSalts !== 'number' || !Number.isFinite(r.solubleSalts)) {
+          continue;
+        }
+        const beds = Array.isArray(r.bedIds) ? r.bedIds : [];
+        if (beds.length && planting.bedId && !beds.includes(planting.bedId)) {
+          continue;
+        }
+        const cleanDate = validLabDate(r.date);
+        if (!cleanDate) {
+          continue;
+        }
+        const st = labReportStatus(r, plan, opts);
+        labs.push({
+          id: 'lab:' + r.id,
+          labId: r.id,
+          plantingId: planting.id,
+          cropId: planting.cropId || '',
+          bedId: planting.bedId || '',
+          gardenId,
+          date: cleanDate,
+          method: 'lab',
+          ec: r.solubleSalts,
+          baseline: st.preSeason,
+          overdue: st.overdue,
+          note: String(r.sampleName || r.labNumber || '').trim(),
+          fromLab: true,
+          order: list.length + i
+        });
+      }
+    }
+    const combined = [...hand, ...labs];
+    combined.sort((a, b) => {
+      const aDate = validLabDate(a.date) || '';
+      const bDate = validLabDate(b.date) || '';
+      return aDate.localeCompare(bDate) || a.order - b.order;
+    });
+    return combined;
+  }
+  function plantingFertility(book, planting, plan, opts = {}) {
+    const target = cropTargetFor(book, planting, plan);
+    const feedSource = feedSourceOf(book, planting, plan);
+    const checks = plantingChecks(book, planting, plan, opts);
+    const handChecks = checks.filter(c => !c.fromLab);
+    const equip = equipmentApi();
+    const probe = equip && typeof equip.matchProbeToChecks === 'function'
+      ? equip.matchProbeToChecks(book, planting, checks, plan, opts)
+      : { series: [], latest: null, matched: [], matchedCount: 0, needed: 3, calibrated: false, faint: true, meanDelta: null, verdict: null };
+    const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
+    const judgingChecks = target ? checks.filter(c => c.method === target.judgedBy && validLabDate(c.date) && Number.isFinite(c.ec)) : [];
+    const latestCheck = judgingChecks.length ? judgingChecks[judgingChecks.length - 1] : null;
+    let status = 'No target';
+    if (target) {
+      if (!latestCheck) {
+        status = 'Check due';
+      } else if (target.judgedBy === 'lab' && (latestCheck.overdue || isLabOverdue(latestCheck.date, asOf))) {
+        status = 'Check due';
+      } else if (latestCheck.baseline) {
+        status = 'Baseline';
+      } else if (Number.isFinite(opts.staleDays) && opts.staleDays > 0 && isoDayDiff(asOf, latestCheck.date) > opts.staleDays) {
+        status = 'Check due';
+      } else if (latestCheck.ec < target.rootMin) {
+        status = 'Below target';
+      } else if (latestCheck.ec > target.rootMax) {
+        status = 'Above target';
+      } else {
+        status = 'In range';
+      }
+    }
+    return { target, feedSource, checks, handChecks, judgingChecks, latestCheck, probe, status };
+  }
+
   const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING,
     MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings,
-    LAB_TUNNEL_TARGET, labReports, labSamples, labSampleKey, rememberedLabArea, labDate, labFigure, labReport, saveLabReport, removeLabReport, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary };
+    LAB_TUNNEL_TARGET, labReports, labSamples, labSampleKey, rememberedLabArea, labDate, labFigure, labReport, saveLabReport, removeLabReport, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,
+    FERTILITY_METHODS, FERTILITY_METHOD_LABELS, DEFAULT_CROP_TARGETS, cropTargetsMap, cropTargetsList, cropTargetKey, cropTargetFor, cropTarget, saveCropTarget, resetCropTarget, fertilityChecks, fertilityCheck, saveFertilityCheck, removeFertilityCheck, plantingChecks, plantingFertility };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;
 })(typeof self !== 'undefined' ? self : this);

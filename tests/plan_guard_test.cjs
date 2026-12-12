@@ -296,4 +296,63 @@ tryCase('labReports out-of-range figures, bad date, or dangling area are noted a
   return [holdsOf(bad).length === 0 && probs.some(x => x.where.endsWith('.ph')) && probs.some(x => x.where.endsWith('.solubleSalts'))
     && probs.some(x => x.where.endsWith('.date')) && probs.some(x => x.where.endsWith('.gardenId')) && probs.some(x => x.where.endsWith('.bedIds')), probs];
 });
+
+// ── 8. #314: crop EC targets and fertility checks in the plan guard ──
+tryCase('an old plan with no cropTargets or fertilityChecks round-trips untouched without gaining keys', () => {
+  const parts = Store.toParts(FARM, {});
+  const fromStore = Store.fromParts(parts.parts, parts.buckets);
+  return [!('cropTargets' in (fromStore.lrfNext?.waterFeed || {})) && !('fertilityChecks' in (fromStore.lrfNext?.waterFeed || {})), fromStore.lrfNext?.waterFeed];
+});
+tryCase('valid cropTargets and fertilityChecks pass with nothing held and nothing noted', () => {
+  const g0 = FARM.gardens[0].id;
+  const b0 = FARM.beds.find(b => b.gardenId === g0).id;
+  const p0 = FARM.plantings.find(p => p.bedId === b0) || FARM.plantings[0];
+  const wf = {
+    cropTargets: {
+      pepper_grow_bags: { id: 'pepper_grow_bags', label: 'Peppers, grow bags', cropId: '', cropIds: ['pepper'], method: 'grow_bags', judgedBy: 'drain', feedMin: 2.5, feedMax: 3.0, rootMin: 3.5, rootMax: 4.0, source: 'Alberta Agriculture', none: false }
+    },
+    fertilityChecks: [
+      { id: 'fc-1', plantingId: p0.id, cropId: p0.cropId, bedId: p0.bedId, gardenId: g0, date: '2027-05-10', method: 'drain', ec: 3.7, baseline: false, note: 'Mid-morning drain check' }
+    ]
+  };
+  const inPlan = edited(FARM, q => { q.lrfNext = { ...(q.lrfNext || {}), waterFeed: wf }; });
+  const inFile = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { waterFeed: wf } }; });
+  return [Shape.check(inPlan, opt).length === 0 && Shape.check(inFile, opt).length === 0, [Shape.check(inPlan, opt), Shape.check(inFile, opt)]];
+});
+tryCase('fertilityChecks with duplicate or missing ids or non-text fields and non-map cropTargets are held, and refused by the join', () => {
+  const dup = edited(FARM, q => { q.lrfNext = { waterFeed: { fertilityChecks: [{ id: 'fc1', date: '2027-05-10', method: 'drain', ec: 3.7 }, { id: 'fc1', date: '2027-05-11', method: 'drain', ec: 3.8 }] } }; });
+  const noId = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { waterFeed: { fertilityChecks: [{ date: '2027-05-10', method: 'drain', ec: 3.7 }] } } }; });
+  const badMap = edited(FARM, q => { q.lrfNext = { waterFeed: { cropTargets: [] } }; });
+  const objTargetLabel = edited(FARM, q => { q.lrfNext = { waterFeed: { cropTargets: { pepper_grow_bags: { id: 'pepper_grow_bags', label: { innerHTML: 'x' }, judgedBy: 'drain', rootMin: 3.5, rootMax: 4.0 } } } }; });
+  const objCheckDate = edited(FARM, q => { q.lrfNext = { waterFeed: { fertilityChecks: [{ id: 'fc1', date: { bad: 1 }, method: 'drain', ec: 3.7 }] } }; });
+  const j1 = M.joinTexts(text(FARM), text(mine), text(dup));
+  const j2 = M.joinTexts(text(FARM), text(mine), text(badMap));
+  const j3 = M.joinTexts(text(FARM), text(mine), text(objCheckDate));
+  return [holdsOf(dup).length === 1 && holdsOf(dup)[0].where === 'lrfNext.waterFeed.fertilityChecks'
+    && holdsOf(noId).length === 1 && holdsOf(noId)[0].where === 'lrfNextKeep.keep.waterFeed.fertilityChecks'
+    && holdsOf(badMap).length === 1 && holdsOf(badMap)[0].where === 'lrfNext.waterFeed.cropTargets'
+    && holdsOf(objTargetLabel).length === 1 && holdsOf(objTargetLabel)[0].where === 'lrfNext.waterFeed.cropTargets.pepper_grow_bags.label'
+    && holdsOf(objCheckDate).length === 1 && holdsOf(objCheckDate)[0].where === 'lrfNext.waterFeed.fertilityChecks.fc1.date'
+    && !j1.ok && !j2.ok && !j3.ok, [holdsOf(dup), holdsOf(noId), holdsOf(badMap), holdsOf(objTargetLabel), holdsOf(objCheckDate), j1.why, j2.why, j3.why]];
+});
+tryCase('cropTargets and fertilityChecks out-of-range figures, reversed bounds, bad date, bad method, or dangling references are noted and not held', () => {
+  const bad = edited(FARM, q => {
+    q.lrfNext = { waterFeed: {
+      cropTargets: {
+        bad_t: { id: 'bad_t', label: 'Bad', cropId: 'no-crop', cropIds: ['no-crop-2'], judgedBy: 'magic', feedMin: 4.0, feedMax: 2.0, rootMin: 25, rootMax: 30 },
+        bad_rev: { id: 'bad_rev', label: 'Rev', judgedBy: 'drain', rootMin: 4.0, rootMax: 2.0 }
+      },
+      fertilityChecks: [{
+        id: 'fc-bad', gardenId: 'no-garden', bedId: 'no-bed', cropId: 'no-crop', plantingId: 'no-planting',
+        date: '2027-02-30', method: 'magic', ec: 25
+      }]
+    } };
+  });
+  const probs = Shape.check(bad, opt);
+  return [holdsOf(bad).length === 0
+    && probs.some(x => x.where.endsWith('bad_t.judgedBy')) && probs.some(x => x.where.endsWith('bad_t.feedMin'))
+    && probs.some(x => x.where.endsWith('bad_t.rootMin')) && probs.some(x => x.where.endsWith('bad_rev.rootMin'))
+    && probs.some(x => x.where.endsWith('.ec')) && probs.some(x => x.where.endsWith('.date')) && probs.some(x => x.where.endsWith('.method'))
+    && probs.some(x => x.where.endsWith('.plantingId')) && probs.some(x => x.where.endsWith('.gardenId')) && probs.some(x => x.where.endsWith('.bedId')), probs];
+});
 finished = true;

@@ -85,7 +85,7 @@
   const WHOLE = new Set(['beds[].px', 'beds[].potLayout', 'gardens[].bedOrder', 'gardens[].measuredSize', 'gardens[].liquidFeedProfile',
     'lrfNext.waterFeed.constantFeed.*', 'lrfNext.waterFeed.targets.*', 'lrfNext.waterFeed.products.*', 'lrfNext.waterFeed.recipes.*', 'lrfNext.waterFeed.tanks.*', 'lrfNext.waterFeed.zones.*',
     'lrfNext.waterFeed.tapes.*', 'lrfNext.waterFeed.regulators.*', 'lrfNext.waterFeed.injectors.*', 'lrfNext.waterFeed.setups.*', 'lrfNext.waterFeed.reports.*.flow',   // H0: an item of equipment, a garden's setup, a run's stored flow
-    'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.probePlacements.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labSamples.*', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
+    'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.probePlacements.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
     // #317: the season's record of advice, one week of one house joined key by key; each day's advice, run, verdict and link taken whole (js/advicelog.js)
     'lrfNext.waterFeed.weeks.*.days.*.advised', 'lrfNext.waterFeed.weeks.*.days.*.ran', 'lrfNext.waterFeed.weeks.*.days.*.after', 'lrfNext.waterFeed.weeks.*.days.*.links.*',
     'plantings[].bedLayout', 'plantings[].growingDefaults', 'plantings[].liveTray', 'varieties[].supplierPacks', 'varieties[].prices', 'varieties[].webImport',
@@ -907,6 +907,73 @@
     }
     return out.lrfNext !== plan.lrfNext || out.lrfNextKeep !== plan.lrfNextKeep ? out : plan;
   }
+  function sameFertilityCheck(a, b) {
+    if (!isObj(a) || !isObj(b)) {
+      return false;
+    }
+    const clean = x => String(x || '').trim();
+    if (clean(a.plantingId) !== clean(b.plantingId) || clean(a.cropId) !== clean(b.cropId) || clean(a.bedId) !== clean(b.bedId) || clean(a.gardenId) !== clean(b.gardenId)) {
+      return false;
+    }
+    if (clean(a.date) !== clean(b.date) || normLabText(a.method) !== normLabText(b.method) || Boolean(a.baseline) !== Boolean(b.baseline) || normLabText(a.note) !== normLabText(b.note)) {
+      return false;
+    }
+    return sameOptNum(a.ec, b.ec);
+  }
+  function settleFertilityChecks(ctx, start, mine, theirs, plan) {
+    const wfOf = p => (isObj(p) && isObj(p.lrfNext) && isObj(p.lrfNext.waterFeed) ? p.lrfNext.waterFeed : null);
+    const keepWfOf = p => (isObj(p) && isObj(p.lrfNextKeep) && isObj(p.lrfNextKeep.keep) && isObj(p.lrfNextKeep.keep.waterFeed) ? p.lrfNextKeep.keep.waterFeed : null);
+    const hasChecks = wf => isObj(wf) && Array.isArray(wf.fertilityChecks) && wf.fertilityChecks.length > 0;
+    if (!hasChecks(wfOf(plan)) && !hasChecks(keepWfOf(plan))) {
+      return plan;
+    }
+    const idSetOf = list => new Set(list.filter(isObj).map(x => x.id));
+    const addedOnly = (list, a, b) => list.filter(x => isObj(x) && !a.has(x.id) && !b.has(x.id));
+    const clean = (wf, sWf, mWf, tWf, path) => {
+      if (!isObj(wf) || !Array.isArray(wf.fertilityChecks)) {
+        return wf;
+      }
+      if (!recordLists(sWf?.fertilityChecks, mWf?.fertilityChecks, tWf?.fertilityChecks, wf.fertilityChecks)) {
+        return wf;
+      }
+      const startIds = idSetOf(listOf(sWf, 'fertilityChecks'));
+      const mineIds = idSetOf(listOf(mWf, 'fertilityChecks'));
+      const theirIds = idSetOf(listOf(tWf, 'fertilityChecks'));
+      const newMine = addedOnly(listOf(mWf, 'fertilityChecks'), startIds, theirIds);
+      const leftTheirs = addedOnly(listOf(tWf, 'fertilityChecks'), startIds, mineIds);
+      if (!newMine.length || !leftTheirs.length) {
+        return wf;
+      }
+      const gone = new Set();
+      for (const x of newMine) {
+        const idx = leftTheirs.findIndex(y => sameFertilityCheck(x, y));
+        if (idx < 0) {
+          continue;
+        }
+        const [y] = leftTheirs.splice(idx, 1);
+        gone.add(x.id);
+        said(ctx, { kind: 'fertility-check-twice', path: path.concat('#' + y.id), id: y.id, kept: [y.id], dropped: [x.id] });
+      }
+      if (!gone.size) {
+        return wf;
+      }
+      return { ...wf, fertilityChecks: wf.fertilityChecks.filter(x => !(isObj(x) && gone.has(x.id))) };
+    };
+    const out = { ...plan };
+    if (isObj(wfOf(plan))) {
+      const nextWf = clean(wfOf(plan), wfOf(start), wfOf(mine), wfOf(theirs), ['lrfNext', 'waterFeed', 'fertilityChecks']);
+      if (nextWf !== wfOf(plan)) {
+        out.lrfNext = { ...plan.lrfNext, waterFeed: nextWf };
+      }
+    }
+    if (isObj(keepWfOf(plan))) {
+      const nextKeepWf = clean(keepWfOf(plan), keepWfOf(start), keepWfOf(mine), keepWfOf(theirs), ['lrfNextKeep', 'keep', 'waterFeed', 'fertilityChecks']);
+      if (nextKeepWf !== keepWfOf(plan)) {
+        out.lrfNextKeep = { ...plan.lrfNextKeep, keep: { ...plan.lrfNextKeep.keep, waterFeed: nextKeepWf } };
+      }
+    }
+    return out.lrfNext !== plan.lrfNext || out.lrfNextKeep !== plan.lrfNextKeep ? out : plan;
+  }
 
   /**
    * The weekly batches of a live-tray demand plan follow the demand plan that stands. A demand plan is taken whole (WHOLE):
@@ -1068,6 +1135,31 @@
         }
       }
     }
+    const checkOf = new Map();
+    const checkAns = new Map();
+    for (const x of items) {
+      if (x.kind === 'fertility-check-twice' && Array.isArray(x.path)) {
+        const at = x.path.slice(0, -1).join('.');
+        const keptCheck = (x.kept || [])[0];
+        for (const dropId of x.dropped || []) {
+          checkOf.set(at + '|' + dropId, keptCheck);
+          checkAns.set(at + '|' + keptCheck, (checkAns.get(at + '|' + keptCheck) || 0) + 1);
+        }
+      }
+    }
+    const checkOnce = (path, rec, after) => {
+      const at = path.join('.');
+      const keptCheck = checkOf.get(at + '|' + rec.id);
+      if (!checkOf.has(at + '|' + rec.id) || checkAns.get(at + '|' + keptCheck) !== 1) {
+        return false;
+      }
+      const startIds = listAt(start, path);
+      const mineIds = listAt(mine, path);
+      const theirIds = listAt(theirs, path);
+      const isFresh = mineIds.has(rec.id) && !startIds.has(rec.id) && !theirIds.has(rec.id);
+      const keptFresh = theirIds.has(keptCheck) && !startIds.has(keptCheck) && !mineIds.has(keptCheck);
+      return isFresh && keptFresh && Boolean(after) && after.some(y => y.id === keptCheck && sameFertilityCheck(y, rec));
+    };
     const labOnce = (path, rec, after) => {
       const at = path.join('.');
       const keptLab = labOf.get(at + '|' + rec.id);
@@ -1085,7 +1177,7 @@
       eachList('', [], side, [start, plan], (pat, path, list, [before, after]) => {
         if (why) return;
         const was = before ? new Map(before.map(x => [x.id, x])) : new Map(), now = after ? new Set(after.map(x => x.id)) : null;
-        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
+        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
       });
       if (why) return why;
     }
@@ -1190,6 +1282,7 @@
       plan = settleWaiting(ctx, start, mine, theirs, settleHarvests(ctx, start, mine, theirs, settlePickings(ctx, start, mine, theirs, plan)));
       plan = settleInjectors(ctx, start, mine, theirs, plan);
       plan = settleLabReports(ctx, start, mine, theirs, plan);
+      plan = settleFertilityChecks(ctx, start, mine, theirs, plan);
       const why = verify(start, mine, theirs, plan, report);
       return why ? { ok: false, why, report } : { ok: true, plan, report };
     } catch (error) {

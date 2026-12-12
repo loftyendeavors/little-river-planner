@@ -1504,6 +1504,195 @@
   function labProbePairs(book, reports, opts = {}) {
     return (Array.isArray(reports) ? reports : []).map(r => ({ report: r, probe: pairLabWithProbe(book, r, opts) }));
   }
+  const MIN_PROBE_MATCH_CHECKS = 3;
+  function probeSeriesForPlanting(book, planting, plan, opts = {}) {
+    if (!book || !planting || !planting.bedId) {
+      return [];
+    }
+    const beds = Array.isArray(plan?.beds) ? plan.beds : [];
+    const bed = beds.find(b => b.id === planting.bedId);
+    const gardenId = bed?.gardenId || '';
+    const voids = book.voids || {};
+    const placements = activePlacements(book);
+    const hasPlacementFor = row => placements.some(p => sameProbeSource(row, p));
+    const acceptable = (resolved, rowGardenId, row) => {
+      if (resolved.status === 'conflict') {
+        return false;
+      }
+      if (resolved.status === 'matched') {
+        if (resolved.placement.bedId !== planting.bedId) {
+          return false;
+        }
+        return !gardenId || resolved.placement.gardenId === gardenId;
+      }
+      if (opts.requireBedPlacement || hasPlacementFor(row)) {
+        return false;
+      }
+      return Boolean(gardenId) && rowGardenId === gardenId;
+    };
+    const tz = opts.timeZone || (plan && plan.settings && plan.settings.timeZone) || DEFAULT_TIME_ZONE;
+    const direct = [];
+    const directDays = new Set();
+    for (const r of Object.values(book.soil || {})) {
+      if (!r || voids[r.id] || r.kind !== 'ec' || !Number.isFinite(r.value)) {
+        continue;
+      }
+      const atText = String(r.observedAt !== undefined ? r.observedAt : r.at || '');
+      const obsMs = Date.parse(atText);
+      if (!Number.isFinite(obsMs)) {
+        continue;
+      }
+      const resolved = resolveReadingPlacement(book, r, obsMs);
+      if (!acceptable(resolved, r.gardenId, r)) {
+        continue;
+      }
+      let day = r.date || atText.slice(0, 10);
+      try {
+        day = r.date || farmDayOf(obsMs, tz);
+      } catch {
+        day = r.date || atText.slice(0, 10);
+      }
+      const srcKey = `${gwToken(r.gatewayId || r.gateway)}|${chToken(r.channel)}|${day}`;
+      directDays.add(srcKey);
+      direct.push({
+        source: 'soil',
+        readingId: r.id,
+        gateway: r.gateway,
+        gatewayId: r.gatewayId || gatewaySlug(r.gateway || ''),
+        channel: chToken(r.channel) || r.channel,
+        day,
+        at: new Date(obsMs).toISOString(),
+        ms: obsMs,
+        ec: Number(r.value.toFixed(4)),
+        unit: r.unit || 'mS/cm',
+        scope: resolved.placement ? 'bed' : 'garden',
+        placementId: resolved.placement?.id || null,
+        bedId: resolved.placement?.bedId || null
+      });
+    }
+    const daily = [];
+    for (const d of Object.values(book.soilDays || {})) {
+      if (!d || voids[d.id] || !d.summary || !Array.isArray(d.summary.ec) || !d.date) {
+        continue;
+      }
+      const srcKey = `${gwToken(d.gatewayId || d.gateway)}|${chToken(d.channel)}|${d.date}`;
+      if (directDays.has(srcKey)) {
+        continue;
+      }
+      const ecArr = d.summary.ec;
+      const latestEc = Number(ecArr[2]);
+      const epochSec = Number(ecArr[3]);
+      if (!Number.isFinite(latestEc)) {
+        continue;
+      }
+      const obsMs = Number.isFinite(epochSec) && epochSec > 0 ? epochSec * 1000 : Date.parse(d.date + 'T12:00:00Z');
+      if (!Number.isFinite(obsMs)) {
+        continue;
+      }
+      const resolved = resolveReadingPlacement(book, d, obsMs);
+      if (!acceptable(resolved, d.gardenId, d)) {
+        continue;
+      }
+      daily.push({
+        source: 'soilDays',
+        readingId: d.id,
+        gateway: d.gateway,
+        gatewayId: d.gatewayId || gatewaySlug(d.gateway || ''),
+        channel: chToken(d.channel) || d.channel,
+        day: d.date,
+        at: new Date(obsMs).toISOString(),
+        ms: obsMs,
+        ec: Number(latestEc.toFixed(4)),
+        unit: 'mS/cm',
+        scope: resolved.placement ? 'bed' : 'garden',
+        placementId: resolved.placement?.id || null,
+        bedId: resolved.placement?.bedId || null
+      });
+    }
+    const all = [...direct, ...daily];
+    const filtered = all.filter(pt => (!opts.fromDay || pt.day >= opts.fromDay) && (!opts.toDay || pt.day <= opts.toDay));
+    return filtered.sort((a, b) => a.ms - b.ms || a.at.localeCompare(b.at));
+  }
+  function matchProbeToChecks(book, planting, checks, plan, opts = {}) {
+    const series = Array.isArray(opts.series) ? opts.series : probeSeriesForPlanting(book, planting, plan, opts);
+    const list = Array.isArray(checks) ? checks : (Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : []);
+    const voids = book?.voids || {};
+    const maxHours = opts.maxHours ?? 48;
+    const maxMs = maxHours * 3600000;
+    const seenIds = new Set();
+    const matched = [];
+    for (const chk of list) {
+      if (!chk || voids[chk.id] || !Number.isFinite(chk.ec) || !chk.date) {
+        continue;
+      }
+      if (chk.id && seenIds.has(chk.id)) {
+        continue;
+      }
+      if (chk.plantingId && planting?.id && chk.plantingId !== planting.id) {
+        continue;
+      }
+      if (!chk.plantingId && chk.bedId && planting?.bedId && chk.bedId !== planting.bedId) {
+        continue;
+      }
+      const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(chk.date).trim());
+      if (!dm) {
+        continue;
+      }
+      const dy = Number(dm[1]);
+      const dmo = Number(dm[2]);
+      const dd = Number(dm[3]);
+      const dt = new Date(Date.UTC(dy, dmo - 1, dd, 12));
+      if (dt.getUTCFullYear() !== dy || dt.getUTCMonth() !== dmo - 1 || dt.getUTCDate() !== dd) {
+        continue;
+      }
+      const midMs = dt.getTime();
+      const candidates = [];
+      for (const r of series) {
+        const sameDay = r.day === chk.date;
+        const dist = Math.abs(r.ms - midMs);
+        if (!sameDay && dist > maxMs) {
+          continue;
+        }
+        candidates.push({ reading: r, sameDay, dist });
+      }
+      candidates.sort((a, b) => (a.sameDay === b.sameDay ? a.dist - b.dist || a.reading.at.localeCompare(b.reading.at) : a.sameDay ? -1 : 1));
+      const best = candidates[0]?.reading;
+      if (!best) {
+        continue;
+      }
+      if (chk.id) {
+        seenIds.add(chk.id);
+      }
+      matched.push({
+        checkId: chk.id || null,
+        date: chk.date,
+        method: chk.method || null,
+        checkEc: chk.ec,
+        probeEc: best.ec,
+        readingId: best.readingId,
+        at: best.at,
+        sameDay: best.day === chk.date,
+        delta: Number((best.ec - chk.ec).toFixed(4))
+      });
+    }
+    const matchedCount = matched.length;
+    const calibrated = matchedCount >= MIN_PROBE_MATCH_CHECKS;
+    const faint = !calibrated;
+    const needed = Math.max(0, MIN_PROBE_MATCH_CHECKS - matchedCount);
+    const latest = series.length ? series[series.length - 1] : null;
+    const meanDelta = matchedCount ? Number((matched.reduce((sum, m) => sum + m.delta, 0) / matchedCount).toFixed(4)) : null;
+    return {
+      series,
+      latest,
+      matched,
+      matchedCount,
+      needed,
+      calibrated,
+      faint,
+      meanDelta,
+      verdict: null
+    };
+  }
   const api = {
     unpack,
     readFile,
@@ -1545,7 +1734,10 @@
     placementBoundaries,
     describePlacement,
     pairLabWithProbe,
-    labProbePairs
+    labProbePairs,
+    MIN_PROBE_MATCH_CHECKS,
+    probeSeriesForPlanting,
+    matchProbeToChecks
   };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFEquipment = api;
 })(typeof window === 'object' ? window : globalThis);
