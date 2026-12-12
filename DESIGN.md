@@ -33,7 +33,8 @@ and what it leaves alone.
 - **Type**: 11, 13, 15, 18, 24, 32. Two weights. One typeface on the screen, Instrument Sans, in sentence case (no capitals for
   a label, no condensed title, no second face for figures), with tabular figures down a column. A figure the grower typed is
   ink and bold; a default is grey. Printed sheets keep their three typefaces (Bricolage Grotesque, Instrument Sans, JetBrains
-  Mono) until they are redrawn.
+  Mono) until they are redrawn. The sowing report (the tray map, `js/traymapview.js`) is redrawn: Instrument Sans alone, in ink,
+  sizes in points.
 - **Two densities on those steps.**
 
 | | Roomy: a list that is ticked (Tasks, Loose ends, a card's rows) | Dense: a table or a chart (Timeline, Forecast, Seeds, Successions, Assumptions) |

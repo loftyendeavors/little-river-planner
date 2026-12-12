@@ -4692,3 +4692,141 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
   table.sd th[data-col="size"] { width: 168px !important; }
 }
 }
+
+
+/* ── The tray map (js/traymapview.js): the Nursery's Sowing tab, and the sowing report it prints ──
+   One day's tray sowings as the trays themselves. On the page: what to get ready, the day's trays as small pictures, then one
+   tray drawn to its grid with a row for each variety level with its rows. The trays' own colours are drawn by the script
+   (a tray is dark plastic whatever the page's ground). */
+.tm { max-width: 960px; margin-top: var(--space-16); }
+.tm h3 { margin: 0; font-size: var(--type-18); font-weight: 600; line-height: 1.3; }
+.tm-detail { font-size: var(--type-13); color: var(--muted); line-height: 1.4; font-variant-numeric: tabular-nums; }
+.tm-none { color: var(--ink-2); font-size: var(--type-15); }
+.tm-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-24); margin-bottom: var(--space-16); }
+.tm-step { display: flex; align-items: center; gap: var(--space-8); }
+.tm-step .btn.small { margin: 0; min-width: var(--control-in); }
+.tm-day { font-size: var(--type-18); font-weight: 600; min-width: 11em; text-align: center; }
+.tm-tools .tm-print { margin-left: auto; }
+.tm-prep { background: var(--surface); border-radius: var(--corner-12); padding: var(--space-16) var(--space-24) var(--space-24); margin-bottom: var(--space-16); }
+.tm-prep-head { display: flex; align-items: baseline; gap: var(--space-12); margin-bottom: var(--space-12); }
+.tm-prep-grid { display: grid; grid-template-columns: max-content minmax(160px, 220px) minmax(0, 1fr); gap: var(--space-24) 48px; }
+.tm-lab { font-size: var(--type-13); color: var(--muted); margin-bottom: var(--space-8); }
+.tm-qty { display: flex; align-items: baseline; gap: var(--space-8); line-height: 1.25; font-variant-numeric: tabular-nums; }
+.tm-qty b { font-size: var(--type-24); font-weight: 600; min-width: 1.2ch; text-align: right; }
+.tm-qty span { font-size: var(--type-15); font-weight: 600; }
+.tm-prep-col > .tm-detail { margin-top: var(--space-8); }
+.tm-seeds { columns: 2; column-gap: var(--space-24); font-variant-numeric: tabular-nums; }
+.tm-seeds.one { columns: 1; max-width: 340px; }
+.tm-seed { display: flex; align-items: center; gap: var(--space-8); font-size: var(--type-13); line-height: 24px; break-inside: avoid; }
+.tm-seed i { width: 10px; height: 10px; border-radius: var(--corner-4); flex: none; }
+.tm-seed span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-seed b { margin-left: auto; font-weight: 600; padding-left: var(--space-8); white-space: nowrap; }
+.tm-rail { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-bottom: var(--space-16); }
+.tm-thumb { position: relative; display: grid; justify-items: center; gap: var(--space-4); width: 64px; padding: var(--space-8) var(--space-8) var(--space-4); border: 0; border-radius: var(--corner-12); background: var(--raised); box-shadow: 0 0 0 1px var(--line-soft); transition: box-shadow var(--speed-press) var(--ease); }
+.tm-thumb:hover { box-shadow: 0 0 0 1px var(--muted); }
+.tm-thumb[aria-pressed="true"], .tm-thumb[aria-pressed="true"]:hover { box-shadow: 0 0 0 2px var(--flag); }
+.tm-thumb b { font-size: var(--type-13); font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.tm-thumb small { font-size: var(--type-11); color: var(--muted); line-height: 1.3; margin-top: -4px; }
+.tm-ok { position: absolute; top: 4px; right: 4px; width: 16px; height: 16px; border-radius: var(--corner-pill); background: var(--good); display: grid; place-items: center; }
+.tm-ok svg { width: 10px; height: 10px; }
+.tm-ok path, .tm-row .tick path { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tm-tray-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
+.tm h3.tm-size { font-size: var(--type-24); line-height: 1.2; }
+.tm-which { margin-left: auto; }
+.tm-crop { margin-top: var(--space-4); }
+.tm-body { display: flex; align-items: flex-start; margin-top: var(--space-16); }
+.tm-svg { flex: none; display: block; font-family: var(--body); }
+.tm-labels { flex: 1; min-width: 0; position: relative; }
+.tm-band { cursor: pointer; transition: opacity var(--speed-press) var(--ease); }
+.tm-row { position: absolute; left: 0; width: max-content; max-width: 100%; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-16) var(--space-8) var(--space-8); border: 0; border-radius: var(--corner-12); background: none; text-align: left; transition: background var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
+.tm-row.hot, button.tm-row:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.tm-row.hot .tick, button.tm-row:hover .tick { border-color: var(--ink); }
+.tm-row .tick { flex: none; }
+.tm-row .tick svg { width: 12px; height: 12px; opacity: 0; }
+.tm-row.done .tick, .tm-row.done.hot .tick, button.tm-row.done:hover .tick { background: var(--good); border-color: var(--good); }
+.tm-row.done .tick svg { opacity: 1; }
+.tm-row.skipped .tick { background: var(--line); border-color: var(--line); }
+.tm-row.none { padding-left: 44px; }
+.tm-sw { display: none; width: 4px; align-self: stretch; border-radius: var(--corner-pill); flex: none; }
+.tm-text { display: grid; min-width: 0; flex: 1; }
+.tm-name { font-size: var(--type-15); font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-row .tm-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-word { flex: none; align-self: stretch; display: flex; align-items: center; gap: var(--space-8); min-width: 78px; margin-left: var(--space-12); padding-left: var(--space-16); border-left: 1px solid var(--line-soft); font-size: var(--type-13); color: var(--muted); }
+.tm-word i { width: 8px; height: 8px; border-radius: var(--corner-pill); background: var(--line); }
+.tm-row.done .tm-word { color: var(--ink); }
+.tm-row.done .tm-word i { background: var(--good); }
+.tm-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-12); min-height: var(--control); margin-top: var(--space-16); }
+.tm-foot .tm-detail { margin-right: auto; }
+.tm-rest { margin-top: var(--space-24); padding-top: var(--space-16); border-top: 1px solid var(--line-soft); }
+.tm-rest ul { margin: var(--space-8) 0 0; padding: 0; list-style: none; font-size: var(--type-15); line-height: 1.7; }
+.tk-traymap { margin-left: auto; padding-block: 0; }
+/* narrow: the tray above, its varieties as a plain list under it */
+.tm-tray.stack .tm-body { display: block; }
+.tm-tray.stack .tm-svg { margin: 0 auto; }
+.tm-tray.stack .tm-labels { height: auto !important; margin-top: var(--space-12); }
+.tm-tray.stack .tm-row { position: static; width: 100%; max-width: none; }
+.tm-tray.stack .tm-sw { display: block; }
+.tm-tray.stack .tm-word { margin-left: auto; }
+.tm-tray.stack .tm-name, .tm-tray.stack .tm-row .tm-detail { white-space: normal; }
+@media (max-width: 700px) {
+  .tm-prep-grid { grid-template-columns: 1fr 1fr; gap: var(--space-16); }
+  .tm-prep-col:last-child { grid-column: 1 / -1; }
+  .tm-day { min-width: 0; }
+}
+
+/* The sowing report: letter, portrait, half-inch margins. Every sheet is 7.5 × 10 in and is filled by the script until the next
+   row of trays would not fit, so nothing is cut across sheets. Ink only; sizes in points, as the printed sheets' are. */
+.tm-measure { position: absolute; left: -20000px; top: 0; }
+.tm-report { font-family: var(--body); color: #111; white-space: normal; }
+.tm-sheet { width: 720px; height: 960px; display: flex; flex-direction: column; overflow: hidden; font-size: 9.5pt; line-height: 1.35; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.tm-p-head { flex: none; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5pt solid #111; padding-bottom: 6pt; margin-bottom: 10pt; }
+.tm-p-title { font-size: 16pt; font-weight: 600; line-height: 1.15; }
+.tm-p-sub { font-size: 9.5pt; color: #333; margin-top: 2pt; }
+.tm-p-right { font-size: 8.5pt; color: #333; text-align: right; line-height: 1.4; }
+.tm-p-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.tm-p-body > * { flex: none; }
+.tm-p-prep { border-bottom: 1.5pt solid #111; padding-bottom: 8pt; margin-bottom: 10pt; }
+.tm-p-h { font-size: 11pt; font-weight: 600; margin-bottom: 6pt; }
+.tm-p-grid { display: grid; grid-template-columns: max-content minmax(88pt, max-content) minmax(0, 1fr); gap: 16pt; }
+.tm-p-grid > * { min-width: 0; }
+.tm-p-lab { font-size: 8pt; color: #444; margin-bottom: 3pt; }
+.tm-p-line { display: flex; align-items: center; gap: 5pt; line-height: 15pt; white-space: nowrap; }
+.tm-p-line b { font-weight: 600; font-size: 11pt; min-width: 1.2ch; text-align: right; }
+.tm-box { width: 8.5pt; height: 8.5pt; border: 1pt solid #111; flex: none; background: #fff; }
+.tm-p-note { font-size: 8pt; color: #444; margin-top: 3pt; line-height: 1.35; max-width: 92pt; }
+.tm-p-seeds { columns: 2; column-gap: 18pt; }
+.tm-p-seeds.three { columns: 3; column-gap: 10pt; }
+.tm-p-seed { display: flex; align-items: flex-start; gap: 5pt; font-size: 8.5pt; line-height: 13pt; break-inside: avoid; }
+.tm-p-seed .tm-box { margin-top: 2.25pt; }
+.tm-p-seed span { min-width: 0; }
+.tm-p-seed b { margin-left: auto; font-weight: 600; padding-left: 4pt; white-space: nowrap; }
+.tm-p-row { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18pt; margin-bottom: 9pt; }
+.tm-p-tray { min-width: 0; }
+.tm-p-thead { display: flex; align-items: baseline; gap: 6pt; }
+.tm-p-size { font-size: 14pt; font-weight: 600; line-height: 1.2; }
+.tm-p-small { font-size: 8.5pt; color: #333; white-space: nowrap; }
+.tm-p-size { white-space: nowrap; }
+.tm-p-thead .tm-p-small:last-child { margin-left: auto; }
+.tm-p-tsub { font-size: 8.5pt; color: #333; margin: 1pt 0 6pt; }
+.tm-p-tbody { display: flex; align-items: flex-start; }
+.tm-p-labels { flex: 1; min-width: 0; position: relative; }
+.tm-p-v { position: absolute; left: 0; right: 0; display: flex; align-items: flex-start; gap: 6pt; padding-left: 2pt; }
+.tm-p-v .tm-box { width: 9pt; height: 9pt; margin-top: 1.75pt; }
+.tm-p-v.none { padding-left: 17pt; }
+.tm-p-vn { font-size: 10pt; font-weight: 600; line-height: 1.25; margin-bottom: 1.5pt; }
+.tm-p-vd { font-size: 8pt; color: #333; line-height: 1.4; }
+.tm-p-vd.note { font-style: italic; }
+.tm-p-also { border-top: 0.75pt solid #666; padding-top: 8pt; margin-bottom: 9pt; }
+.tm-p-sign { margin-top: auto; display: flex; gap: 18pt; border-top: 0.75pt solid #666; padding-top: 8pt; font-size: 8.5pt; color: #333; }
+.tm-p-sign span { white-space: nowrap; }
+.tm-p-sign i { flex: 1; border-bottom: 0.75pt solid #666; height: 11pt; }
+.tm-p-sign i.wide { flex: 3; }
+@page traymap { size: letter portrait; margin: 0.5in; }
+body.print-traymap #printSheet { page: traymap; }
+@media print {
+  body.printing #printSheet .tm-report { font: 9.5pt/1.35 var(--body); white-space: normal; }
+  .tm-paper { break-after: page; break-inside: avoid; }
+  .tm-paper:last-child { break-after: auto; }
+  .tm-sheet { height: 9.9in; }
+  .tm-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
