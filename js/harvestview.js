@@ -450,7 +450,7 @@
       `${money(worth)} of this is at ${num(ids.length)} unconfirmed price${ids.length === 1 ? '' : 's'}. `,
       h('button.link', { type: 'button', dataset: { hook: 'fc-to-prices' }, onclick: () => { App.setView('assume'); root.LRFAssume.setMode('harvest', 'list', ids[0]); } }, 'Check them under Assumptions'));
   }
-  function figures(m, noYield) {
+  function figures(m, noYield, filtered) {
     // the harvest season starts with the year's own harvest: stock carried in from the year before is sold in the year, not picked in it
     const wk = thisWeek(m), now = F.glance(m, wk.i0, wk.i1), all = F.glance(m, 0, m.days - 1), s = F.season(m, m.rows.map(r => (r.carriedTotal > 1e-9 ? { days: r.days.map((v, i) => v - r.carried[i]) } : r)));
     const weeks = F.periods(m, 'week').map(c => ({ c, worth: m.rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0) }));
@@ -477,10 +477,10 @@
     const byKind = F.GROUPS.map(([g, short]) => ({ g, short, worth: m.rows.filter(r => r.group === g).reduce((n, r) => n + r.worth, 0) })).filter(k => k.worth >= 1);
     const trays = F.shown(all.trays), stems = F.shown(all.stems);
     return h('p.frame-figs.fc-figs', { id: 'hvFigs', dataset: { hook: 'fc-figs', use: marked ? m.use : '' } },
-      fig('season', '', money(season), `projected revenue${worthSays ? ' · ' + worthSays : ''}`, { cls: 'lead', title: GROSS }),
+      fig('season', filtered ? 'All crops' : '', money(season), `projected revenue${worthSays ? ' · ' + worthSays : ''}`, { cls: 'lead', title: GROSS }),
       // the season's revenue week by week, and the week in hand, which the stepper under it moves: its revenue and the crops in harvest
       spark(weeks, wk, best),
-      fig('week', `Week of ${day(wk.start)}`, money(weekWorth), m.use === 'all' ? worthSays : which, { cls: weekWorth >= 1 ? 'now.keyed' : 'now', title: `Revenue the week of ${day(wk.start)}, at each crop’s price` }),
+      fig('week', `${filtered ? 'All crops · ' : ''}Week of ${day(wk.start)}`, money(weekWorth), m.use === 'all' ? worthSays : which, { cls: weekWorth >= 1 ? 'now.keyed' : 'now', title: `Revenue the week of ${day(wk.start)}, at each crop’s price` }),
       fig('ready', '', `${num(now.crops)} crop${now.crops === 1 ? '' : 's'}`, `in harvest${m.use === 'all' && which ? ' · ' + which : ''}`),
       h('span.fc-break', { 'aria-hidden': 'true' }),
       byKind.length > 1 ? byKind.map(k => fig('kind', k.short, money(k.worth), '', { title: `${k.short}: projected revenue for the season` })) : null,
@@ -502,7 +502,67 @@
     const lo = Math.min(s.i0, i), hi = Math.max(s.i1, i);
     return F.periods(m, grain, lo, hi);
   }
-  function table(m, cols, rows) {
+  // One tab stop, with the same detail sheet as a pointer click. Skip empty periods.
+  function periodKeys(box) {
+    const selector = '[data-hook="fc-period"]:not(.zero)';
+    let current = box.querySelector(selector + '.now') || box.querySelector(selector);
+    if (!current) return;
+    current.tabIndex = 0;
+    box.addEventListener('focusin', e => {
+      const cell = e.target.closest(selector);
+      if (!cell) return;
+      current.tabIndex = -1;
+      current = cell;
+      current.tabIndex = 0;
+      const rect = cell.getBoundingClientRect();
+      const bounds = box.getBoundingClientRect();
+      // The crop stays pinned on a phone but the season total can scroll out of the way.
+      const left = Math.max(box.querySelector('thead .hv-name').getBoundingClientRect().right,
+        box.querySelector('thead .hv-total').getBoundingClientRect().right);
+      const top = box.querySelector('thead').getBoundingClientRect().bottom;
+      const bottom = box.querySelector('tfoot').getBoundingClientRect().top;
+      if (rect.left < left) box.scrollLeft += rect.left - left - 2;
+      else if (rect.right > bounds.left + box.clientWidth) box.scrollLeft += rect.right - bounds.left - box.clientWidth + 2;
+      if (rect.top < top) box.scrollTop += rect.top - top - 2;
+      else if (rect.bottom > bottom) box.scrollTop += rect.bottom - bottom + 2;
+    });
+    box.addEventListener('keydown', e => {
+      if (e.target !== current || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (!e.repeat) current.click();
+        return;
+      }
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const row = current.parentElement;
+      let target;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        const direction = e.key === 'ArrowUp' ? 'previousElementSibling' : 'nextElementSibling';
+        for (let r = row[direction]; r && !target; r = r[direction]) {
+          const candidates = [...r.querySelectorAll(selector)];
+          const distance = c => Math.abs(c.cellIndex - current.cellIndex);
+          target = candidates.sort((a, b) => distance(a) - distance(b))[0];
+        }
+      } else {
+        const cells = [...row.querySelectorAll(selector)];
+        if (e.key === 'Home') target = cells[0];
+        else if (e.key === 'End') target = cells[cells.length - 1];
+        else target = cells[cells.indexOf(current) + (e.key === 'ArrowLeft' ? -1 : 1)];
+      }
+      if (target) target.focus();
+    });
+  }
+
+  function filteredRevenue(m, rows, wk) {
+    const label = rows.length === 1 ? rows[0].name : `${F.cropCount(rows)} matching crops`;
+    const total = rows.reduce((n, r) => n + r.worth, 0);
+    const week = rows.reduce((n, r) => n + F.sum(r.value, wk.i0, wk.i1), 0);
+    return h('p.hv-note.fc-results', { dataset: { hook: 'fc-results' }, role: 'status' },
+      h('b', label), m.use === 'personal' ? ' · Personal use is not counted as revenue.' : [
+        ' · Filtered revenue ', h('b', money(total)), ' for the season · ', h('b', money(week)), ` for the week of ${day(wk.start)}`]);
+  }
+  function table(m, cols, rows, filtered) {
     const i = todayIndex(m), isNow = c => c.i0 <= i && c.i1 >= i, cash$ = dollars();
     const say = (text, n) => (fit ? tight(text, n) : text);
     const next = ORDERS[(ORDERS.indexOf(order) + 1) % ORDERS.length];
@@ -519,7 +579,13 @@
         const v = F.sum(series, c.i0, c.i1), text = cash$ ? cash(v) : qty(v, unit && unit.unit), full = cash$ ? money(v) : unit ? F.amount(v, unit.unit, unit.group) : text;
         if (!text && !row) return h('td.hv-c.zero' + (isNow(c) ? '.now' : ''));
         const p = peak > 0 ? Math.round(10 + 52 * Math.min(1, v / peak)) : 10;
-        return h('td.hv-c' + (!text ? '.zero' : '') + (isNow(c) ? '.now' : ''), { style: text ? { '--p': p + '%' } : null, dataset: row ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end) } : null, title: row ? `${row.name}, ${colTitle(c)}: ${full}` : `${colTitle(c)}: ${full}`, onclick: row ? () => sources(row, c, part) : null }, say(text, cash$ ? v : F.shown(v)));
+        const detail = row ? `${row.name}, ${colTitle(c)}: ${full}` : `${colTitle(c)}: ${full}`;
+        return h('td.hv-c' + (!text ? '.zero' : '') + (isNow(c) ? '.now' : ''), {
+          style: text ? { '--p': p + '%' } : null,
+          dataset: row ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end) } : null,
+          title: detail, tabIndex: row && text ? -1 : null, 'aria-label': row && text ? detail : null,
+          'aria-haspopup': row && text ? 'dialog' : null, onclick: row ? () => sources(row, c, part) : null
+        }, say(text, cash$ ? v : F.shown(v)));
       }));
     };
     const plain = (cls, label, total, value) => h('tr' + cls, label, total, cols.map(c => { const n = value(c), v = cash(n); return h('td' + (isNow(c) ? '.now' : ''), { title: v ? `${colTitle(c)}: ${v}` : null }, say(v, n) || ''); }));
@@ -566,7 +632,8 @@
       }
     }
     // each week's revenue, and the season's: in amounts and in dollars alike, the foot is in dollars
-    const foot = plain('', h('td.hv-name', { title: GROSS, dataset: { hook: 'fc-revenue-label' } }, model().personal > 0 ? 'Revenue, commercial only' : 'Revenue'), h('td.hv-total', { dataset: { hook: 'fc-season-total' } }, money(rows.reduce((n, r) => n + r.worth, 0))), c => rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0));
+    const scope = filtered ? 'Filtered revenue' : 'Revenue';
+    const foot = plain('', h('td.hv-name', { title: GROSS, dataset: { hook: 'fc-revenue-label' } }, model().personal > 0 ? scope + ', commercial only' : scope), h('td.hv-total', { dataset: { hook: 'fc-season-total' } }, money(rows.reduce((n, r) => n + r.worth, 0))), c => rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0));
     foot.dataset.hook = 'fc-week-totals';
     return h('div.hv-scroll' + (fit ? '.fit' : ''), { id: 'hvScroll', dataset: { hook: 'fc-scroll' } }, h('table.hv' + (fit ? '.fit' : ''), { id: 'hvTable', dataset: { hook: 'fc-table', measure, fit: fit ? 'season' : '' } }, h('thead', head), h('tbody', body), h('tfoot', foot)));
   }
@@ -602,6 +669,7 @@
     dirty = false; drawnFor = dayKey();
     const everything = model(), marked = everything.personal, m = shownModel(), host = $('hvWrap'), keepTop = host.parentElement.scrollTop, keepLeft = $('hvScroll') ? $('hvScroll').scrollLeft : null, wk = thisWeek(m);
     const needle = query.trim().toLowerCase();
+    const filtered = !!needle || group !== 'all';
     const rows = m.rows.filter(r => r.total > 0 && (group === 'all' || r.group === group) && (!needle || r.name.toLowerCase().includes(needle) || r.varieties.some(v => v.name.toLowerCase().includes(needle))));
     const cols = columns(m);
     const seg = (value, label) => h('button', { type: 'button', 'aria-pressed': String(!fit && grain === value), dataset: { hvGrain: value, hook: 'fc-by-choice' }, onclick: () => { grain = value; fit = false; render(); } }, label);
@@ -618,7 +686,7 @@
           h('button.btn', {type:'button', dataset:{hook:'fc-recorded'},onclick:recordedHarvest},'Recorded harvest…'),
           h('button.btn', { type:'button', dataset:{hook:'fc-buyers'}, onclick:()=>openBuyerDemand() }, 'Buyer demand…'),
           h('button.btn.primary', { type: 'button', id: 'hvShareBtn', onclick: share }, 'A list to send…'))),
-      figures(m, noYield),
+      figures(m, noYield, filtered),
       unconfirmedNote(m),
       h('div.hv-bar',
         h('span.tr-stepper', h('button.icon-btn', { type: 'button', 'aria-label': 'Back one week', id: 'hvPrev', onclick: () => App.setDate(E.addDays(App.state.date, -7)) }, '‹'),
@@ -634,9 +702,11 @@
           USES.map(([value, label]) => h('button', { type: 'button', 'aria-pressed': String(m.use === value), dataset: { hvUse: value }, onclick: () => { use = value; render(); } }, label))) : null,
         h('div.sd-filters', { role: 'group', 'aria-label': 'Which kinds' }, chip('all', 'All', F.cropCount(m.rows.filter(r => r.total > 0))), F.GROUPS.map(([g, short]) => chip(g, short, F.cropCount(m.rows.filter(r => r.total > 0 && r.group === g))))),
         h('span.grow'), search),
-      !m.rows.some(r => r.total > 0) ? h('p.hv-empty', 'Nothing in this plan has a harvest to forecast yet.') : !rows.length ? h('p.hv-empty', 'No crop matches.') : table(m, cols, rows));
+      filtered && rows.length ? filteredRevenue(m, rows, wk) : null,
+      !m.rows.some(r => r.total > 0) ? h('p.hv-empty', 'Nothing in this plan has a harvest to forecast yet.') : !rows.length ? h('p.hv-empty', 'No crop matches.') : table(m, cols, rows, filtered));
     host.parentElement.scrollTop = keepTop;
     const scroller = $('hvScroll'), at = fit ? 'season' : grain;
+    if (scroller) periodKeys(scroller);
     fitHeight(scroller);
     if (scroller && fit) {
       scroller.scrollLeft = 0;
@@ -648,7 +718,20 @@
       if (keepLeft != null && render.lastGrain === at) scroller.scrollLeft = keepLeft;
       else {   // the week in hand, three columns in, with a whole column against the crop names: never half of one
         const now = scroller.querySelector('thead th.now');
-        if (now) { let first = now; for (let i = 0; i < 3 && first.previousElementSibling && first.previousElementSibling.dataset.col; i++) first = first.previousElementSibling; const edge = scroller.querySelector('thead .hv-total').getBoundingClientRect().right; scroller.scrollLeft = Math.max(0, scroller.scrollLeft + first.getBoundingClientRect().left - edge); }
+        if (now) {
+          let first = now;
+          const name = scroller.querySelector('thead .hv-name').getBoundingClientRect();
+          const total = scroller.querySelector('thead .hv-total');
+          const pinned = getComputedStyle(total).left !== 'auto';
+          const edge = pinned ? total.getBoundingClientRect().right : name.right;
+          const limit = scroller.getBoundingClientRect().left + scroller.clientWidth - edge;
+          const right = now.getBoundingClientRect().right;
+          for (let i = 0; i < 3 && first.previousElementSibling?.dataset.col; i++) {
+            if (right - first.previousElementSibling.getBoundingClientRect().left > limit) break;
+            first = first.previousElementSibling;
+          }
+          scroller.scrollLeft = Math.max(0, scroller.scrollLeft + first.getBoundingClientRect().left - edge);
+        }
       }
     }
     render.lastGrain = at;
