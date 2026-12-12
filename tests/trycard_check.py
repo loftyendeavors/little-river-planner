@@ -63,6 +63,10 @@ def run(pw):
         if ms >= 300:
             try: page.evaluate(SETTLE)
             except Exception: pass   # a page going away (a reload, a navigation) has nothing to settle
+    def settled():
+        # no fixed time: until the map, the card and the tools have held still (SETTLE), then the read follows
+        try: page.evaluate(SETTLE)
+        except Exception: pass   # a page going away has nothing to settle
     def open_page():
         page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
         if backup and page.evaluate("LRFApp.isSample()"):
@@ -172,14 +176,14 @@ def run(pw):
     # a space at the map's right, where the card stands: the map slides it clear, the least distance, eased, the zoom as it was.
     # On a wide screen the fitted farm may stand clear of where the card comes: zoomed in about the map's left edge until a space is there
     def under_card():
-        js("A.select(null); LRFMap.fit(); return null;"); wait(500)
+        js("A.select(null); LRFMap.fit(); return null;"); settled()
         # each wheel step's zoom is eased: the spaces are read only once the map has stopped (wait() settles from 300 ms). Read
         # while it still moved, a slow runner wheeled on past the space, or clicked where the space had been (#286)
         for _ in range(14):
             got = js(SPACES)["right"]
             if got: return got
             m0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + 30), y: Math.round(m.top + m.height / 2) };")
-            page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); wait(300)
+            page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); settled()
         return None
     subj["right"] = under_card()
     check("the map has a space in plain view in its left half and one at its right, where the card stands, for the check to click", bool(subj["plain"]) and bool(subj["right"]), subj)
@@ -465,7 +469,7 @@ def run(pw):
         scene = js(TOP, [col, None])
         for _ in range(12):
             if scene["candidate"]: break
-            page.mouse.move(scene["x"], scene["y"]); page.mouse.wheel(0, -160); wait(290); scene = js(TOP, [col, None])
+            page.mouse.move(scene["x"], scene["y"]); page.mouse.wheel(0, -160); settled(); scene = js(TOP, [col, None])
         topped = scene["candidate"]
         if topped:
             for _ in range(12):
@@ -474,18 +478,18 @@ def run(pw):
                 start = bare_map_point(dx, dy)
                 if not start: break
                 x, y = start["x"], start["y"]
-                page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + dx, y + dy, steps=12); page.mouse.up(); wait(350)
+                page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + dx, y + dy, steps=12); page.mouse.up(); settled()
                 topped = js(TOP, [col, topped["id"]])["candidate"]
         cleared = None; zoom_before = None
         in_place = topped and topped["under"] and topped["above"] and topped["inColumn"]
         if in_place:
             zoom_before = js("return LRFMap.zoom();")
-            js("A.select({type: 'bed', id: arg});", topped["id"]); wait(800)
+            js("A.select({type: 'bed', id: arg});", topped["id"]); settled()
             cleared = js("""const b = LRFMap.element(arg).querySelector('.bed-base').getBoundingClientRect(), c = card();
               const overlaps = r => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
               return { under: [document.querySelector('.map-tools')].some(el => el && overlaps(el.getBoundingClientRect())),
                 behind: c && overlaps(c.getBoundingClientRect()), card: !!c, zoom: LRFMap.zoom() };""", topped["id"])
-            js("A.select(null); return null;"); wait(800)
+            js("A.select(null); return null;"); settled()
         return topped, cleared, in_place, zoom_before
     topped, cleared, in_place, zoom_before = lens_pick()
     check("a space under the map's tools, picked: the map brings it below them, though the farm already fills the map, and not behind the card (Codex on #146)",
