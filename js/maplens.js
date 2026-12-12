@@ -259,9 +259,11 @@
   }
   /** One of the four chosen: kept in this browser, the map drawn in it, the key's heading and every figure line said again. */
   function setChoice(key, opts) {
-    if (!known(key) || key === choice) return;
+    if (!known(key)) return;
+    const passing = !!(opts && opts.passing);
+    if (!passing) try { root.localStorage.setItem(KEY, key); } catch (_) { /* as above */ }   // a pick of the one in hand after a date move is kept too
+    if (key === choice) return;
     choice = key; lens = lensOf(key);
-    if (!(opts && opts.passing)) try { root.localStorage.setItem(KEY, choice); } catch (_) { /* as above */ }
     for (const el of document.querySelectorAll('.lens-seg button')) el.setAttribute('aria-pressed', String(el.dataset.lens === lens));
     for (const el of document.querySelectorAll('.lens-line')) fillLine(el);
     const btn = $('mapLensBtn');
