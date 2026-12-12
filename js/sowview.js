@@ -1276,7 +1276,7 @@
   // Narrower than a small tablet, the planner is this view and nothing else: no map, no library, no other views to stray into.
   // "Full planner" leaves that for the visit, for a narrow window on a computer.
   const narrow = root.matchMedia ? root.matchMedia('(max-width: 700px)') : null;
-  let fullHere = false, phoneWater = false;
+  let fullHere = false, phoneWater = false, fieldVisit = null;
   function fitPhone() {
     const phone = !!(narrow && narrow.matches) && !fullHere, was = isPhone();
     document.body.classList.toggle('phone', phone);
@@ -1285,7 +1285,27 @@
     if (phone !== was && App.state.ready) render();
   }
   function openWater() { phoneWater = true; App.setView('water'); }
-  function leavePhone() { fullHere = true; fitPhone(); }
+  function leavePhone() {
+    if (isPhone()) fieldVisit = { day: ui.day, week: ui.week, tab: ui.tab, top: $('swWrap').parentElement.scrollTop };
+    fullHere = true;
+    $('wkFull').textContent = 'Field view';
+    $('wkFull').title = 'Back to field view and the Tasks list';
+    fitPhone();
+  }
+  function returnToPhone() {
+    fullHere = false;
+    phoneWater = false;
+    $('wkFull').textContent = 'Full planner';
+    $('wkFull').title = 'Open the full planner, designed for a larger screen';
+    fitPhone();
+    if (fieldVisit && fieldVisit.week && isPhone()) {
+      ui.tab = fieldVisit.tab;
+      show(fieldVisit.day, fieldVisit.week);
+      $('swWrap').parentElement.scrollTop = fieldVisit.top;
+    }
+    fieldVisit = null;
+    $('wkFull').focus({ preventScroll: true });
+  }
 
   let lastView = null, swipe = null;
   /** Coming to the page from elsewhere: it opens on today, or on the week a link asked for. */
@@ -1305,7 +1325,10 @@
     Thumbs.on(() => { if (App.state.view === 'sow') refresh(); });
     if (narrow) { narrow.addEventListener('change', fitPhone); App.on('plan', fitPhone); App.on('view', fitPhone); fitPhone(); }
     const full = $('wkFull'), host = $('swWrap');
-    if (full) full.addEventListener('click', leavePhone);
+    if (full) full.addEventListener('click', () => {
+      if (fullHere) returnToPhone();
+      else leavePhone();
+    });
     host.addEventListener('click', onClick); host.addEventListener('change', onChange);
     document.addEventListener('keydown', onKey);
     // a sideways swipe on the week moves a week

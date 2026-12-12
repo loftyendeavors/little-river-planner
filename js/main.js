@@ -31,6 +31,28 @@
 
   for (const button of document.querySelectorAll('[data-view-btn]')) button.addEventListener('click', () => App.setView(button.dataset.viewBtn));
   App.on('view', () => { for (const button of document.querySelectorAll('[data-view-btn]')) button.setAttribute('aria-pressed', String(button.dataset.viewBtn === App.state.view)); });
+  // Full planner in a phone-sized window uses the same enabled destinations as the desktop tabs.
+  const views = document.querySelector('nav.views');
+  const viewPicker = root.LRFUI.h('select.compact-views', { 'aria-label': 'Planner view' });
+  const compactHeader = root.matchMedia('(max-width: 700px)');
+  function placeViewPicker() {
+    if (compactHeader.matches) views.append(viewPicker);
+    else viewPicker.remove();
+  }
+  compactHeader.addEventListener('change', placeViewPicker);
+  placeViewPicker();
+  function syncViews() {
+    const tabs = [...views.querySelectorAll('[data-view-btn]')].filter(t => !t.hidden && !t.disabled);
+    viewPicker.replaceChildren(...tabs.map(t => new Option(t.textContent, t.dataset.viewBtn)));
+    viewPicker.value = App.state.view;
+  }
+  viewPicker.addEventListener('change', () => {
+    const tab = [...views.querySelectorAll('[data-view-btn]')].find(t => t.dataset.viewBtn === viewPicker.value);
+    if (tab && !tab.hidden && !tab.disabled) tab.click();
+  });
+  new MutationObserver(syncViews).observe(views, { subtree: true, attributes: true, attributeFilter: ['hidden', 'disabled'] });
+  App.on('view', () => { viewPicker.value = App.state.view; });
+  syncViews();
   App.on('plan', () => {
     $('undoBtn').disabled = !App.state.undo.length; $('redoBtn').disabled = !App.state.redo.length;
     $('undoBtn').title = App.state.undo.length ? `Undo: ${App.state.undo[App.state.undo.length - 1].label} (Ctrl+Z)` : 'Nothing to undo';
@@ -130,6 +152,10 @@
     if (!nav || !name) return;
     delete top.dataset.brand; name.style.removeProperty('--brand-cut');
     if (document.body.classList.contains('phone')) return;
+    if (root.innerWidth <= 1150) {
+      top.dataset.brand = 'short';
+      return;
+    }
     const whole = () => {
       const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), r = nav.getBoundingClientRect(), last = tabs.length ? tabs[tabs.length - 1].getBoundingClientRect() : r;
       const brand = top.querySelector('.brand').getBoundingClientRect(), acts = top.querySelector('.top-actions').getBoundingClientRect();

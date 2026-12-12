@@ -4679,11 +4679,120 @@ td, th, .tr-stat b, .frame-figs b, .fc-fig b, .tk-up-fig b, .lib-count { font-va
 @media (max-width: 1400px) { .map-tools .tool-btn { padding-inline: var(--space-8); } }
 /* the library folded is still a strip of 36 px: its column gives the plate's margin besides */
 body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(36px + var(--gap-plate)); }
+/* On a portrait tablet the library opens over the left of the farm instead of clipping its right edge. */
+@media (min-width: 701px) and (max-width: 940px) {
+  body:not([data-layout]):is([data-view="map"], [data-view="timeline"]) { --lib-w: calc(36px + var(--gap-plate)); }
+  body:not([data-layout]):is(:not([data-lib-shut]), .armed) .library {
+    position: relative; width: 254px; z-index: 12;
+  }
+}
+/* Touch controls are wider. Neither the date row nor the scale may push the map off-screen. */
+@media (min-width: 701px) and (max-width: 1080px) {
+  body:is([data-view="map"], [data-view="timeline"]) .stage { grid-template-columns: minmax(0, 1fr); }
+  .season.stacked.bare { grid-template-columns: minmax(0, 1fr); }
+  .season.stacked.bare .season-peak { display: none; }
+  .season.stacked .season-date { min-width: 0; flex-wrap: wrap; }
+}
+@media (min-width: 701px) and (max-width: 767px) {
+  .map-scale { top: 70px; }
+}
 /* where the header is short of room (the brand has stepped down, js/main.js fitHeader) the tabs stand in the row, not centred
    over the page, and draw closer, so that every tab stays whole beside a long status line */
 .top:is([data-brand="short"], [data-brand="cut"]) .views { position: static; translate: none; gap: 0; }
 .top:is([data-brand="short"], [data-brand="cut"]) .views button { padding-inline: var(--space-8); }
 .top[data-brand="cut"] { gap: var(--space-8); }
+.compact-views { display: none; }
+/* Stacking the details underneath should never leave the variety list at zero height. */
+@media (max-width: 1200px) {
+  .sd-main { overflow: auto; grid-template-rows: auto auto auto minmax(16rem, 1fr); }
+  .sd-row2 .sd-filters { order: 3; flex: 0 0 100%; }
+  .sd-row2 .sd-filters .chip { white-space: nowrap; }
+  .sd-row2 #sdOrder { margin-left: auto; }
+}
+@media (max-width: 900px) {
+  .sd-panel:has(#sdFigs) { padding-block: var(--space-8); max-height: 23dvh; }
+  .sd-panel:has(#sdFigs) .sd-ph { padding: 0; margin: 0; }
+  .sd-panel #sdFigs { display: flex; gap: var(--space-4) var(--space-12); flex-wrap: wrap; margin-top: var(--space-8); }
+}
+@media (max-width: 440px) {
+  .sd-row2 .seg { flex: 1 1 140px; min-width: 0; }
+  .sd-row2 .seg button { padding-inline: var(--space-4); }
+  .sd-panel:has(#sdFigs) .eyebrow { display: none; }
+  .sd-panel:has(#sdFigs) h2 { font-size: var(--type-15); }
+}
+@media (max-width: 700px) {
+  /* On short phones the chart is the work area. Scroll to the library, not past an empty chart. */
+  body:not(.phone):is([data-view="map"], [data-view="timeline"]) .work {
+    grid-template-rows: minmax(640px, 1fr) 212px; overflow-y: auto; overflow-x: hidden;
+  }
+  body:not(.phone):is([data-view="map"], [data-view="timeline"]) .stage { grid-template-columns: minmax(0, 1fr); }
+  .view-map { overflow: clip; }
+  .map-bar .bar-head { min-width: 0; }
+  .map-bar .map-key { white-space: normal; flex-wrap: wrap; }
+  .view-timeline, .tl-tools { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .tl-tools .tl-filters { max-width: 100%; flex-wrap: wrap; }
+  .tl-tools .tl-end { max-width: 100%; margin-left: 0; }
+  .tl-tools .tl-key { flex-wrap: wrap; }
+  .tl-tools .tl-key i { margin-left: var(--space-4); }
+  .tl-tools .tl-room-line { white-space: normal; flex-wrap: wrap; }
+  .library header { grid-template-columns: minmax(0, 1fr); }
+  .library .lib-head { display: none; }
+  #libSearch { width: 100%; min-width: 0; }
+}
+@media (max-width: 630px) {
+  .tl-inner[data-tier="months"] .tl-month:not(:nth-child(3n + 1)) .short { display: none; }
+  .tl-inner[data-tier="months"] .tl-month span { padding-inline: var(--space-4); }
+}
+@media (max-width: 460px) {
+  .map-bar { flex-wrap: wrap; }
+  .map-bar .bar-head { flex: 1 1 100%; }
+  .map-bar .map-legend { flex: 1 1 0; }
+  .tl-zoom .seg button { padding-inline: var(--space-8); }
+  .tl-tools .tl-key { display: grid; grid-template-columns: repeat(3, auto auto); gap: var(--space-4); }
+}
+@media (max-width: 550px) {
+  .view-assume:not([data-way="card"]) .as-key {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+    width: 100%; margin-left: 0; gap: var(--space-8); white-space: normal;
+  }
+  .view-assume .as-key i { margin-left: 0; }
+  .hv-head-acts { flex-wrap: wrap; max-width: 100%; margin-left: 0; }
+  .hv-bar .seg { flex-wrap: wrap; max-width: 100%; }
+  .hv-bar .seg button { padding-inline: var(--space-4); }
+  .hv-bar input[type="search"] { flex: 1 1 180px; max-width: 100%; }
+  /* Only the crop stays pinned. Let the season column slide away with the weeks. */
+  table.hv .hv-name, table.hv.fit .hv-name { min-width: 142px; width: 142px; max-width: 142px; }
+  table.hv .hv-total, table.hv.fit .hv-total { left: auto; min-width: 88px; }
+  table.hv .hv-crop { gap: var(--space-4); white-space: normal; }
+  table.hv .hv-plan { position: static; transform: none; margin: var(--space-4) 0; opacity: 1; pointer-events: auto; }
+}
+@media (max-width: 1150px) {
+  body:not(.phone) .top { flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
+  body:not(.phone) .top .views { order: 3; flex: 1 0 100%; justify-content: space-evenly; }
+}
+@media (max-width: 700px) {
+  body:not(.phone) .top { padding: var(--space-4) var(--space-8); }
+  body:not(.phone) .top .brand, body:not(.phone) .top .views > :not(.compact-views) { display: none; }
+  body:not(.phone) .top .top-actions { display: contents; }
+  body:not(.phone) .top .top-actions > * { order: 3; }
+  body:not(.phone) .top #undoBtn { margin-left: auto; }
+  body:not(.phone) .top .wk-full { order: 2; display: inline-block; min-height: var(--control-phone); font-size: var(--type-13); }
+  body:not(.phone) .top .views { order: 1; flex: 1 1 calc(100% - 116px); padding: 0; background: none; border-radius: 0; overflow: visible; }
+  body:not(.phone):not([data-view="map"]):not([data-view="timeline"]) .work { grid-template-rows: minmax(0, 1fr); }
+  body:not(.phone) .tk-wk-head { flex-wrap: wrap; row-gap: var(--space-4); }
+  body:not(.phone) .tk-mode { flex: none; }
+  body:not(.phone) .tk-mode button { padding-inline: var(--space-8); }
+  #trWrap > .nu-tabs { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #trWrap > .nu-tabs button { min-width: 0; min-height: var(--control-phone); }
+  body:not(.phone) .compact-views {
+    display: block; width: 100%; min-height: var(--control-phone); font: 600 var(--type-15) var(--body);
+    border: 1px solid var(--line); background: var(--raised); color: var(--ink); border-radius: var(--corner-8);
+    padding-inline: var(--space-12);
+  }
+}
+@media (max-width: 360px) {
+  body:not(.phone) .top { padding-inline: var(--space-4); column-gap: var(--space-4); }
+}
 /* Water's page stands in the same frame as Tasks: its own padding is the page's */
 @media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
 /* figures stand in columns in a table's head too: a head's own font does not undo them */
