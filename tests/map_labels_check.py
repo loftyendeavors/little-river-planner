@@ -103,6 +103,30 @@ with sync_playwright() as pw:
         page.click("#mapFit")
         settle(page)
 
+        # a row of pots holding several crops: each crop gets a call-out of its own (the owner's report, Dec 12)
+        each = page.evaluate(f"""(() => {{ const P = LRFApp.state.plan, e = LRFApp.state.engine; const g = {json.dumps(potted)};
+          const crops = new Set(P.plantings.filter(p => {{ const b = P.beds.find(b => b.id === p.bedId); return b && b.gardenId === g && e.isCt(b); }}).map(p => p.cropId));
+          return crops.size; }})()""")
+        page.evaluate(f"LRFMap.fitGarden({json.dumps(potted)})")
+        settle(page)
+        named = page.evaluate(CALLOUTS)
+        check("zoomed in on pots of several crops: a call-out for each crop, not one for the row", each < 2 or named >= min(each, 8), [each, named])
+        page.click("#mapFit")
+        settle(page)
+
+        # no garden's name stands on another garden: it steps under its own garden, or is left out (the owner's report, Dec 12)
+        ON_OTHER = """(() => { const m = document.getElementById('map').getBoundingClientRect(); const plates = [...document.querySelectorAll('#mapPlates .plate[data-garden]')].map(p => ({ id: p.dataset.garden, r: p.getBoundingClientRect() }));
+          const out = []; for (const el of document.querySelectorAll('#mapGardens .garden-label')) { if (getComputedStyle(el).visibility === 'hidden') continue; const r = el.querySelector('.garden-pill').getBoundingClientRect(); if (!r.width) continue;
+          for (const p of plates) if (p.id !== el.dataset.garden && r.left < p.r.right - 1 && p.r.left < r.right - 1 && r.top < p.r.bottom - 1 && p.r.top < r.bottom - 1) out.push([el.dataset.garden, p.id]); } return out; })()"""
+        crossed = [page.evaluate(ON_OTHER)]
+        for _ in range(3):
+            page.click("#mapZoomIn")
+            settle(page)
+            crossed.append(page.evaluate(ON_OTHER))
+        page.click("#mapFit")
+        settle(page)
+        check("no garden's name stands on another garden, at Fit farm or zoomed in", all(not c for c in crossed), crossed)
+
         choose(page, "names")
         seen = most_callouts(page)
         check("Names: names show and no call-out at any zoom", seen == 0 and page.evaluate(NAMES) > 0 and page.evaluate(GARDENS), [seen, page.evaluate(NAMES)])
