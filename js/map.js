@@ -986,12 +986,22 @@
     const { m, top, foot } = overlays(), obs = document.body.dataset.layout ? [] : [...top, ...foot];
     const kept = [];
     if (layers.labels) {
+      const areas = [...gardenBoxes.values()].map(({id,box:b})=>({id,l:b.x0*z+view.x,r:b.x1*z+view.x,t:b.y0*z+view.y,b:b.y1*z+view.y}));
       for (const el of names) {
         const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
         const cx = gx * z + view.x, cy = gy * z - 12 + view.y, sw = el._sw || 80, sh = el._sh || 18;
         const box = { l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 };
+        const blocked = rect => areas.some(a=>a.id!==el.dataset.garden && rect.l<a.r+2 && rect.r>a.l-2 && rect.t<a.b+2 && rect.b>a.t-2);
+        const own = gardenBoxes.get(el.dataset.garden)?.box;
+        const below = own && blocked(box);
+        if (below) {
+          box.t=own.y1*z+view.y+7;
+          box.b=box.t+sh;
+        }
+        if (below || el._below) el.setAttribute('transform', 'translate('+gx+' '+(below ? own.y1+(7+sh/2)/z : gy-12/z)+')');
+        el._below=below;
         const off = box.r < 0 || box.l > m.width || box.b < 0 || box.t > m.height;
-        const hit = !off && (kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
+        const hit = !off && ((below && blocked(box)) || kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
           obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4));
         const vis = hit ? 'hidden' : '';
         if (el.style.visibility !== vis) el.style.visibility = vis;
