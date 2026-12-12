@@ -555,10 +555,10 @@
         h('span', h('b.su-tile-name', c.name), h('span.su-tile-count', plural(count.get(c.id) || 0, 'planting'))));
       add(host, h('section.card.su-out.su-ask', { dataset: { hook: 'succ-ask' }, 'aria-labelledby': 'suTitle' },
         h('h3', { id: 'suTitle', dataset: { hook: 'succ-title' } }, 'New succession'),
-        grown.length ? h('p.su-tiles-label', 'Crops you grow') : null,
-        grown.length ? h('div.su-tiles', { dataset: { hook: 'succ-tiles' } }, grown.map(tile)) : null,
-        fld(grown.length ? 'Any other crop' : 'Crop', pick),
-        h('p.su-note', 'The crop first: its garden, its dates and its amount a week are then filled in from the plan, to be changed.')));
+        fld('Crop', pick),
+        h('p.su-note', 'The crop first: its garden, its dates and its amount a week are then filled in from the plan, to be changed.'),
+        grown.length ? h('p.su-tiles-label', 'Or one you grow') : null,
+        grown.length ? h('div.su-tiles', { dataset: { hook: 'succ-tiles' } }, grown.map(tile)) : null));
       return;
     }
     const result = current(), ok = result && !result.error, amount = D.by === 'amount';
