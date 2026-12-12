@@ -1687,7 +1687,7 @@ body.print-landscape #printSheet { page: crewland; }
 @media (max-width: 1400px) {
   /* and the map's tools, which gained "?", keep clear of the scale at the map's other corner */
   .map-tools .tool-btn { padding-inline: var(--space-8); }
-  .map-tools .tool-btn.lens-btn { gap: var(--space-4); }   /* Labels ▾ and In the ground ▾ keep their arrows and the tools stay clear of the scale marker (#294) */
+  .map-tools .tool-btn.lens-btn { gap: var(--space-4); }   /* Labels ▾ and Whole season ▾ keep their arrows and the tools stay clear of the scale marker (#294) */
 }
 
 /* a seed lot in one line, at the top of the seed library */
