@@ -4657,8 +4657,6 @@ body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(3
    on its first screen */
 body.phone { --gap-plate: var(--space-4); }
 body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
-/* the week card's Day/Week switch on a phone: a light pair, not two full-height blocks */
-body.phone .tk-week .tk-mode button { min-height: 32px; min-width: 0; padding: 0 var(--space-12); font-size: var(--type-13); }
 .tk-mode button + button { border-left: 0; }
 /* where the brand has stepped down the build's number stands alone under the year, with no ground of its own */
 .top:is([data-brand="short"], [data-brand="cut"]) .build-chip { background: none; }
