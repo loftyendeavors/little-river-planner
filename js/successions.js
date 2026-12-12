@@ -751,7 +751,7 @@
         'Being planned', { hook: 'succ-run', run: 'draft' }, () => { UI_STATE.pick = 'draft'; render(); }) : null,
       kept.map(run => { const c = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId }, n = S.runPlantings(App.state.plan, run.id).length + App.waiting().filter(w => w.run && w.run.id === run.id).length;   // placed and under To place
         return row(UI_STATE.pick === run.id, T.el({ varietyId: run.varietyId, cropId: c.id, color: eng.cropColor(c), label: c.name, size: 40 }), c.name, 'Requested: ' + runLine(eng, run, c), plural(n, 'planting'), { hook: 'succ-run', run: run.id }, () => { if (UI_STATE.pick !== run.id) UI_STATE.removeAll = false; UI_STATE.pick = run.id; render(); }); }),
-      kept.length ? null : h('p.su-note', { dataset: { hook: 'succ-runs-none' } }, 'No succession is in the plan yet.'));
+      kept.length || (crop && UI_STATE.planning) ? null : h('p.su-note', { dataset: { hook: 'succ-runs-none' } }, 'No succession is in the plan yet.'));
   }
   /** The one answer to the last action taken here, with its Undo while it is still the last step. */
   function answerLine() {
