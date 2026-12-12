@@ -48,6 +48,10 @@ NODE = [
   ('the check passes over the attic in a plan as the planner holds it', SHAPE, "const unknown = [], wrong = [], limit = options.limit || 50, core = options.attic ?", "const unknown = [], wrong = [], limit = options.limit || 50, core = true ?", 'passed over in a file and nowhere else'),
   ('the shape loses a fertilizer injector\'s feed strength', SHAPE, "    'lrfNext.waterFeed.feedInjectors[].strength': 'number',\n", "", 'a fertilizer injector saved by the planner'),
   ('saving a fertilizer injector writes a field named nowhere', 'js/waterfeed.js', "      gardenIds: cleanIds(fields?.gardenIds),\n    };", "      gardenIds: cleanIds(fields?.gardenIds),\n      madeOn: 'device',\n    };", 'a fertilizer injector saved by the planner'),
+  ('the shape loses a soil lab report\'s soluble salts field', SHAPE, "    'lrfNext.waterFeed.labReports[].solubleSalts': 'null|number',\n", "", 'a soil lab report saved by the planner'),
+  ('saving a soil lab report writes a field named nowhere', 'js/waterfeed.js', "    return { id: rowId, gardenId, bedIds, sampleName, labNumber, date, solubleSalts, nitrate, ammonium, ph, organicMatter };", "    return { id: rowId, gardenId, bedIds, sampleName, labNumber, date, solubleSalts, nitrate, ammonium, ph, organicMatter, madeOn: 'device' };", 'a soil lab report saved by the planner'),
+  ('the shape loses a fertility check ec field', SHAPE, "    'lrfNext.waterFeed.fertilityChecks[].ec': 'number',\n", "", 'crop EC targets and fertility checks saved by the planner'),
+  ('saving a fertility check writes a field named nowhere', 'js/waterfeed.js', "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note };", "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note, madeOn: 'device' };", 'crop EC targets and fertility checks saved by the planner'),
 ]
 PAGE = [
   ('a planting edited by the page takes a field named nowhere', 'js/app.js', "  const changed = (record, change) => { const after = { ...record };", "  const changed = (record, change) => { const after = { ...record, touched: true };", 'every record each step of the tour wrote'),

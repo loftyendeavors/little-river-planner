@@ -99,7 +99,8 @@ with sync_playwright() as pw:
         bg: cs.backgroundColor, soft: colour('var(--flag-soft)'), nBg: n ? getComputedStyle(n).backgroundColor : '', orange: colour('var(--flag-deep)'), raised: colour('var(--raised)'), popup: b.getAttribute('aria-haspopup'), open: b.getAttribute('aria-expanded') };""")
     check("this plan has something of each kind to list: ground to settle, and things that can wait", st["raw"] > 0 and st["wait"] >= 4 and {"ground", "differ", "guide", "yields", "starts"} <= set(st["keys"]), st)
     check("the header says Loose ends, and its count is what needs the grower and nothing that can wait", not st["hidden"] and st["drawn"] and st["text"] == f"Loose ends{st['needs']:,}" and st["n"] == f"{st['needs']:,}" and st["said"] == st["needs"] and st["settle"] == st["raw"] and st["needs"] == st["raw"], st)
-    check("the button is the page's own surface, never a coloured panel; its count alone is orange; its tooltip says what is counted", st["bg"] == st["raised"] and st["bg"] != st["soft"] and st["nBg"] == st["orange"] and "booked twice" in st["title"] and "can wait" in st["title"], st)
+    # the page's own surface, or in the look of Dec 11 its neutral track (the ink at a few per cent), never a coloured panel
+    check("the button is the page's own surface or its neutral track, never a coloured panel; its count alone is orange; its tooltip says what is counted", (st["bg"] == st["raised"] or st["bg"].startswith("rgba(19, 36, 28, 0.0")) and st["bg"] != st["soft"] and st["nBg"] == st["orange"] and "booked twice" in st["title"] and "can wait" in st["title"], st)
 
     head = js("const y = $('seasonYear').getBoundingClientRect(), n = document.querySelector('nav.views').getBoundingClientRect(), t = document.querySelector('header.top'); return { year: Math.round(y.right), tabs: Math.round(n.left), side: t.scrollWidth > t.clientWidth + 1, high: Math.round(t.getBoundingClientRect().height) }")
     # how wide the button is just over and just under 1340: read at both, whatever typeface the page was given, so that the rule is
@@ -146,7 +147,8 @@ with sync_playwright() as pw:
     frame = js("""const head = document.querySelector('#assumeView .as-head'), t = $('asTitle').getBoundingClientRect(), c = $('asCount'), cr = c.getBoundingClientRect(), mode = document.querySelector('#assumeView .as-mode').getBoundingClientRect(), first = [...document.querySelectorAll('#asBody tr')].find(drawn);
       return { sheet: !!$('asDifferDlg'), kept: !!document.querySelector('#asKept[hidden] #asAudit'), notices: [...document.querySelectorAll('#assumeView .as-audit, #assumeView #asAudit, #assumeView #asHints')].filter(drawn).length, count: c.textContent.trim().length > 0 && drawn(c), under: cr.top >= t.bottom - 2 && cr.bottom <= mode.top + 1, inHead: head.contains(c), one: Math.round(cr.height / parseFloat(getComputedStyle(c).lineHeight)), first: first ? Math.round(first.getBoundingClientRect().top) : null, ...saved() };""")
     check("Done closes it; on the Assumptions list no notice stands, and one line of figures is under the title, over the page's controls", not frame["sheet"] and frame["kept"] and frame["notices"] == 0 and frame["count"] and frame["under"] and frame["inHead"] and frame["one"] == 1 and frame["key"] == key0 and frame["undo"] == 0, frame)
-    check("the list of crops starts within 340 px of the top of a window 900 high", frame["first"] is not None and frame["first"] <= 340, frame)
+    # 340 before the look of Dec 11, whose header and library stand as plates 12 px in from the window's edge: 24 px more
+    check("the list of crops starts within 364 px of the top of a window 900 high", frame["first"] is not None and frame["first"] <= 364, frame)
     shot("loose-assumptions")
 
     # ══ yields nobody has checked, and crops with no price: the notice that stood above "All on one page" is a row here ══

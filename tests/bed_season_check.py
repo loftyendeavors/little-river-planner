@@ -329,11 +329,15 @@ def run_surface(context, floating):
     verify("Escape returns to the same bed's season", selection() == {"type": "bed", "id": layout_bed} and season.is_visible())
     loc("card-layout").click()
     page.evaluate("id => LRFMap.fitSpaces([id], false, .65)", split_bed)
-    page.locator(f'#mapBeds [data-bed={json.dumps(split_bed)}] .bed-base').click(force=True)
+    # the bed is pressed where it can be seen: the look of Dec 11 lays plates over the map's edges, so its middle may lie under one
+    spot = page.evaluate("""id => { const b = document.querySelector('#mapBeds [data-bed="' + id + '"] .bed-base').getBoundingClientRect();
+      for (const f of [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9]) { const x = b.left + b.width / 2, y = b.top + b.height * f, e = document.elementFromPoint(x, y); if (e && e.closest('[data-bed="' + id + '"]')) return { x, y, seen: true }; }
+      const x = b.left + b.width / 2, y = b.top + b.height / 2, e = document.elementFromPoint(x, y); return { x, y, seen: false, over: e && (e.tagName + '.' + (e.getAttribute('class') || '')) }; }""", split_bed)
+    page.mouse.click(spot["x"], spot["y"])
     other_picked = page.evaluate("LRFMapEdit.picked()") == [split_bed]
     page.keyboard.press("Escape")
     verify("Escape clears a different layout pick without closing Edit layout",
-           other_picked and page.evaluate("LRFMapEdit.on() && LRFMapEdit.picked().length === 0"))
+           other_picked and page.evaluate("LRFMapEdit.on() && LRFMapEdit.picked().length === 0"), {"spot": spot, "picked": other_picked})
     page.keyboard.press("Escape")
     verify("Escape after clearing layout picks returns to the original bed", selection() == {"type": "bed", "id": layout_bed} and season.is_visible())
     loc("card-layout").click()
@@ -374,9 +378,9 @@ def run_surface(context, floating):
     remove = mine.locator(hook("bed-planting-remove"))
     spot = page.evaluate("""() => { const q = n => document.querySelector('[data-hook="' + n + '"]'), f = q('bed-planting-full'), x = q('bed-planting-remove');
       if (!f || !x || f.parentElement !== x.parentElement) return null; const a = f.getBoundingClientRect(), b = x.getBoundingClientRect(), o = x.parentElement.getBoundingClientRect(), cs = getComputedStyle(f);
-      return { line: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2), gap: b.left - a.right, ends: Math.abs(a.left - o.left) < 2 && Math.abs(b.right - o.right) < 2, under: cs.textDecorationLine.includes('underline'), edge: parseFloat(cs.borderTopWidth) > 0, tag: f.tagName }; }""")
+      return { line: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2), gap: b.left - a.right, ends: Math.abs(a.left - o.left) < 2 && Math.abs(b.right - o.right) < 2, under: cs.textDecorationLine.includes('underline'), edge: parseFloat(cs.borderTopWidth) > 0 || cs.boxShadow !== 'none', tag: f.tagName }; }""")
     plain = page.evaluate("id => LRFRails.fixed(LRFApp.state.engine, { p: LRFApp.state.engine.planting(id) }) !== 'recorded'", sample["id"])
-    verify("Planting details is a bordered button and Remove stands on its line at the far end, said plainly for a planting with no recorded work",
+    verify("Planting details is an edged button (a border, or the ring the look draws) and Remove stands on its line at the far end, said plainly for a planting with no recorded work",
            bool(spot) and spot["line"] < 2 and spot["ends"] and spot["gap"] > 24 and not spot["under"] and spot["edge"] and spot["tag"] == "BUTTON" and plain and remove.inner_text().strip() == "Remove", spot)
     answer = (lambda: loc("card-said").inner_text()) if floating else (lambda: page.locator("#toast").inner_text())
     before, rows_before = key(), loc("card-planting").count()

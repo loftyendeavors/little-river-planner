@@ -368,9 +368,10 @@ try:
         own = page.evaluate("""() => { const tab = document.querySelector('.views [data-view-btn]'), name = document.querySelector('.brand-name');
             return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(),
                      tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
-                     brand: /^"?Bricolage Grotesque/.test(getComputedStyle(name).fontFamily) }; }""")
-        check('The header is measured in the planner’s own typefaces, not in whatever stands in for them',
-              own['tab'] and own['brand'] and len(own['faces']) == 3 and all(face.endswith(' loaded') for face in own['faces']), own)
+                     brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
+        # one typeface on screen (DESIGN.md, the look of Dec 11): the other two are declared for the printed sheets and load only there
+        check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
+              own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
         check('With Water on the row of nine views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
         # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.99): asserted outright at both
         # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)
@@ -576,6 +577,200 @@ try:
               and page.locator('[data-hook=wf-feed-injector-add]').count() == 0
               and 'Up to three fertilizer injectors' in page.locator('[data-hook=wf-feed-injectors]').inner_text()
               and not errors)
+        page.clock.set_fixed_time(f'{year}-07-20T14:00:00Z')
+        press('Soil tests')
+        houses = page.evaluate("""() => {
+            const gs = LRFApp.state.plan.gardens || [];
+            const ha = gs.find(g => g.name === 'House A') || gs[0];
+            const hb = gs.find(g => g.name === 'House B') || gs[1];
+            return { a: ha.id, aName: ha.name, b: hb.id, bName: hb.name };
+        }""")
+        page.get_by_label('Garden', exact=True).select_option(houses['a'])
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'Tunnel A spring')
+        fill('Lab number', 'L-101')
+        fill('Sample date', f'{year}-03-10')
+        fill('Soluble salts (mmhos/cm)', '1.1')
+        fill('Nitrate-N (ppm)', '8')
+        fill('pH', '6.4')
+        press('Save lab report')
+        mar_status = page.locator('[data-hook=wf-lab-report-status]').first.inner_text()
+        check('March lab result of 1.1 mmhos/cm reads Baseline, not Below target',
+              mar_status == 'Baseline' and '1.1' in page.locator('[data-hook=wf-lab-baseline-line]').inner_text(), mar_status)
+        page.get_by_label('Garden', exact=True).select_option('')
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'Tunnel A spring')
+        matched_garden = page.locator('[data-hook=wf-lab-garden]').input_value()
+        matched_note = page.locator('[data-hook=wf-lab-matched-area]').inner_text()
+        fill('Lab number', 'L-204')
+        fill('Sample date', f'{year}-07-10')
+        fill('Soluble salts (mmhos/cm)', '2.6')
+        fill('Nitrate-N (ppm)', '140')
+        press('Save lab report')
+        page.get_by_label('Garden', exact=True).select_option(houses['a'])
+        statuses_a = page.locator('[data-hook=wf-lab-report-status]').all_inner_texts()
+        check('Second report with the same sample name lands on House A automatically and July 2.6 reads In range',
+              matched_garden == houses['a'] and houses['aName'] in matched_note and 'In range' in statuses_a and 'Baseline' in statuses_a,
+              {'matched': matched_garden, 'statuses': statuses_a})
+        page.get_by_label('Garden', exact=True).select_option(houses['b'])
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'House B soil')
+        fill('Sample date', f'{year - 1}-03-10')
+        fill('Soluble salts (mmhos/cm)', '2.6')
+        press('Save lab report')
+        status_b = page.locator('[data-hook=wf-lab-report-status]').first.inner_text()
+        check('A lab result older than twelve months reads Check due', status_b == 'Check due', status_b)
+        page.evaluate('LRFApp.undo()')
+        check('Undo removes the last added lab report cleanly',
+              page.locator('[data-hook=wf-lab-report-row]').count() == 0 and not errors)
+        # An imported unreadable date renders safely as Check date across Now and Soil tests
+        page.evaluate("""([gid, y]) => {
+            const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+            const list = [...(b.labReports || []), { id: 'bad-d-ui', gardenId: gid, bedIds: [], sampleName: 'Imported Bad Date', labNumber: '', date: y + '-02-30', solubleSalts: 1.5, nitrate: null, ammonium: null, ph: null, organicMatter: null }];
+            LRFApp.saveWaterFeed({ ...b, labReports: list }, 'Imported bad date test');
+        }""", [houses['b'], year])
+        bad_status = page.locator('[data-hook=wf-lab-report-row][data-report-id=bad-d-ui] [data-hook=wf-lab-report-status]').inner_text()
+        press('Now')
+        now_bad_text = page.locator(f'[data-hook=wf-house-baseline][data-garden-id="{houses["b"]}"]').inner_text()
+        press('Soil tests')
+        check('Imported lab report with unreadable date renders Check date across Now and Soil tests without crashing',
+              bad_status == 'Check date' and 'Check date' in now_bad_text and not errors,
+              {'soil': bad_status, 'now': now_bad_text, 'errors': errors})
+        page.evaluate('LRFApp.undo()')
+        # Editing a bed-scoped report preserves inactive beds even when only other fields change
+        beds_a = page.evaluate("""gid => (LRFApp.state.plan.beds || []).filter(b => b.gardenId === gid && b.active !== false).slice(0, 2).map(b => b.id)""", houses['a'])
+        page.get_by_label('Garden', exact=True).select_option(houses['a'])
+        page.locator('[data-hook=wf-lab-report-add]').click()
+        fill('Sample name', 'Tunnel A two-bed')
+        fill('Sample date', f'{year}-07-12')
+        fill('Soluble salts (mmhos/cm)', '2.4')
+        page.locator('details.wf-section summary').click()
+        for bid in beds_a:
+            page.locator(f'[data-hook=wf-lab-bed][data-bed-id="{bid}"]').check()
+        press('Save lab report')
+        page.evaluate("""([gid, b2]) => {
+            const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === b2);
+            if (bed) bed.active = false;
+        }""", [houses['a'], beds_a[1]])
+        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).click()
+        fill('pH', '6.3')
+        press('Save lab report')
+        after_one_inactive = page.evaluate("""() => (LRFApp.state.plan.lrfNext.waterFeed.labReports || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || []""")
+        page.evaluate("""([gid, b1]) => {
+            const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === b1);
+            if (bed) bed.active = false;
+        }""", [houses['a'], beds_a[0]])
+        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).click()
+        fill('pH', '6.5')
+        press('Save lab report')
+        after_all_inactive = page.evaluate("""() => (LRFApp.state.plan.lrfNext.waterFeed.labReports || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || []""")
+        page.evaluate("""([gid, bids]) => {
+            for (const bid of bids) {
+                const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === bid);
+                if (bed) bed.active = true;
+            }
+        }""", [houses['a'], beds_a])
+        check('Editing a bed-scoped lab report preserves untouched inactive beds instead of dropping them or turning into whole house',
+              after_one_inactive == beds_a and after_all_inactive == beds_a and not errors,
+              {'expected': beds_a, 'oneInactive': after_one_inactive, 'allInactive': after_all_inactive, 'errors': errors})
+        # Clearing House or area on a remembered/edited sample refuses to save instead of resetting bedIds to Whole house
+        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).click()
+        page.locator('[data-hook=wf-lab-garden]').select_option('')
+        press('Save lab report')
+        area_err = page.get_by_role('dialog').get_by_role('alert').inner_text()
+        after_clear = page.evaluate("""() => {
+            const wf = LRFApp.state.plan.lrfNext.waterFeed;
+            return {
+                reportBeds: (wf.labReports || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || [],
+                sampleBeds: wf.labSamples?.['tunnel a two-bed']?.bedIds || [],
+            };
+        }""")
+        press('Cancel')
+        check('Clearing House or area refuses to save and keeps sampled beds and remembered area intact',
+              'house or growing area' in area_err.lower() and after_clear['reportBeds'] == beds_a and after_clear['sampleBeds'] == beds_a and not errors,
+              {'err': area_err, 'after': after_clear, 'expected': beds_a, 'errors': errors})
+        # #314: Fertility view targets, hand checks, faint-until-3-matched probe line, Undo, and target edits re-judging crops
+        press('Now')
+        page.get_by_label('Garden', exact=True).select_option('')
+        page.wait_for_selector('[data-hook=wf-planting-fertility]')
+        fert_ids = page.evaluate("""() => {
+            const pl = LRFApp.state.plan.plantings || [];
+            const crops = Object.fromEntries((LRFApp.state.plan.crops || []).map(c => [c.id, c.name]));
+            const pep = pl.find(p => p.cropId === 'pepper' && p.bedId === 'house-b-2') || pl.find(p => p.cropId === 'pepper');
+            const cuc = pl.find(p => p.cropId === 'cucumber' && p.bedId === 'house-b-1') || pl.find(p => p.cropId === 'cucumber');
+            const cucSnack = pl.find(p => /cucumber \\(snack\\)/i.test(crops[p.cropId] || ''));
+            const basil = pl.find(p => p.cropId === 'basil' && p.bedId === 'house-b-3') || pl.find(p => p.cropId === 'basil');
+            return { pep: pep?.id || '', cuc: cuc?.id || '', cucSnack: cucSnack?.id || '', cucSnackBed: cucSnack?.bedId || '', basil: basil?.id || '' };
+        }""")
+        status_of = lambda pid: page.locator(f'[data-hook=wf-planting-status][data-planting-id="{pid}"]').inner_text()
+        basil_init = status_of(fert_ids['basil'])
+        check('Crop with no fertility target reads No target', basil_init == 'No target', basil_init)
+        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["pep"]}"]').click()
+        fill('Date', f'{year}-05-10')
+        fill('Root zone EC (mS/cm)', '3.7')
+        press('Save check')
+        pep_status = status_of(fert_ids['pep'])
+        pep_dots = page.locator(f'[data-hook=wf-check-dot][data-planting-id="{fert_ids["pep"]}"]').count()
+        check('Pepper row with drain check 3.7 reads In range',
+              pep_status == 'In range' and pep_dots == 1 and not errors,
+              {'status': pep_status, 'dots': pep_dots, 'errors': errors})
+        page.evaluate('LRFApp.undo()')
+        pep_undone = status_of(fert_ids['pep'])
+        check('Adding a check and pressing Undo restores the planting status',
+              pep_undone == 'Check due' and not errors, pep_undone)
+        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["cuc"]}"]').click()
+        fill('Date', f'{year}-05-10')
+        fill('Root zone EC (mS/cm)', '3.3')
+        press('Save check')
+        cuc_status = status_of(fert_ids['cuc'])
+        check('Cucumber row with drain check 3.3 reads Above target',
+              cuc_status == 'Above target' and not errors, cuc_status)
+        # Stage probe readings on Cucumber (Snack) with 2 matched pour-through checks (no drain check) -> faint line & no probe verdict
+        page.evaluate("""([y, pid, bid]) => {
+            let b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+            const placed = LRFEquipment.placeProbe(b, { gateway: 'Probe GW', channel: 'soil_moisture_ec_ch5', gardenId: 'g-tunnel', bedId: bid, startAt: y + '-04-01T00:00:00Z' }, { plan: LRFApp.state.plan, book: b, uid: () => 'pl-snack-ec' });
+            b = placed.book;
+            const soil = { ...(b.soil || {}),
+                s1: { id: 's-ec-1', gardenId: 'g-tunnel', gateway: 'Probe GW', channel: 'soil_moisture_ec_ch5', kind: 'ec', value: 4.5, unit: 'mS/cm', at: y + '-05-01T15:00:00Z' },
+                s2: { id: 's-ec-2', gardenId: 'g-tunnel', gateway: 'Probe GW', channel: 'soil_moisture_ec_ch5', kind: 'ec', value: 4.6, unit: 'mS/cm', at: y + '-05-05T15:00:00Z' },
+                s3: { id: 's-ec-3', gardenId: 'g-tunnel', gateway: 'Probe GW', channel: 'soil_moisture_ec_ch5', kind: 'ec', value: 4.7, unit: 'mS/cm', at: y + '-05-08T15:00:00Z' },
+            };
+            b = { ...b, soil };
+            b = LRFWaterFeed.saveFertilityCheck(b, { id: 'mc-1', plantingId: pid, date: y + '-05-01', method: 'pour', ec: 2.3 }, LRFApp.state.plan);
+            b = LRFWaterFeed.saveFertilityCheck(b, { id: 'mc-2', plantingId: pid, date: y + '-05-05', method: 'pour', ec: 2.4 }, LRFApp.state.plan);
+            LRFApp.saveWaterFeed(b, 'Stage probe calibration checks');
+        }""", [year, fert_ids['cucSnack'], fert_ids['cucSnackBed']])
+        probe_loc = page.locator(f'[data-hook=wf-probe-line][data-planting-id="{fert_ids["cucSnack"]}"]')
+        faint_state = probe_loc.get_attribute('data-state')
+        faint_matched = probe_loc.get_attribute('data-matched')
+        snack_no_judge = status_of(fert_ids['cucSnack'])
+        check('Probe with two matched checks is drawn faint and gives no verdict',
+              faint_state == 'faint' and faint_matched == '2' and snack_no_judge == 'Check due' and not errors,
+              {'state': faint_state, 'matched': faint_matched, 'status': snack_no_judge, 'errors': errors})
+        # Adding a 3rd matched check turns the probe line solid while still never judging by probe alone
+        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["cucSnack"]}"]').click()
+        fill('Date', f'{year}-05-08')
+        page.locator('[data-hook=wf-check-method]').select_option('pour')
+        fill('Root zone EC (mS/cm)', '2.5')
+        press('Save check')
+        solid_state = probe_loc.get_attribute('data-state')
+        solid_matched = probe_loc.get_attribute('data-matched')
+        snack_still_due = status_of(fert_ids['cucSnack'])
+        # Add a 3.3 drain check to Cucumber (Snack) then widen the cucumber crop target -> re-judges every cucumber planting
+        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["cucSnack"]}"]').click()
+        fill('Date', f'{year}-05-12')
+        fill('Root zone EC (mS/cm)', '3.3')
+        press('Save check')
+        snack_above = status_of(fert_ids['cucSnack'])
+        page.locator('[data-hook=wf-edit-target][data-target-id=cucumber_grow_bags]').click()
+        fill('Root zone max (mS/cm)', '3.6')
+        press('Save target')
+        cuc_after_edit = status_of(fert_ids['cuc'])
+        snack_after_edit = status_of(fert_ids['cucSnack'])
+        check('Three matched checks draw probe solid without probe-only verdict, and changing a crop target re-judges every planting of that crop',
+              solid_state == 'solid' and solid_matched == '3' and snack_still_due == 'Check due'
+              and snack_above == 'Above target' and cuc_after_edit == 'In range' and snack_after_edit == 'In range' and not errors,
+              {'solid': solid_state, 'matched': solid_matched, 'due': snack_still_due, 'above': snack_above, 'after': [cuc_after_edit, snack_after_edit], 'errors': errors})
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

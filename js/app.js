@@ -50,7 +50,7 @@
     if (!E.validDate(d)) return;
     const year = planYear(), lo = new Date(year, 0, 1), hi = new Date(year, 11, 31);
     state.date = d < lo ? lo : d > hi ? hi : new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    emit('date');
+    emit('date', { moved: true });   // moved by the grower or a control, not drawn afresh with a plan
   }
   const isSample = () => !!(state.plan && state.plan.lrfNext && state.plan.lrfNext.sample);
   const planYear = () => +(state.plan && state.plan.settings && state.plan.settings.year) || new Date().getFullYear();

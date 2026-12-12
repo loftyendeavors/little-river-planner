@@ -88,7 +88,7 @@ with sync_playwright() as pw:
     page.click('[data-view-btn="trays"]')
     page.wait_for_timeout(600)
     opened_on = js("({tab: LRFTraysView.tab(), title: document.getElementById('nuTitle').textContent, tabs: [...document.querySelectorAll('#nuTabs button')].map(b => b.textContent), nav: document.querySelector('[data-view-btn=\"trays\"]').textContent})")
-    check("the view is the Nursery, and opens on Bench room with Live trays, Supplies and Set-up beside it (0.31)", opened_on["tab"] == "room" and opened_on["title"] == "Bench room" and opened_on["tabs"] == ["Bench room", "Live trays", "Supplies", "Set-up"] and opened_on["nav"] == "Nursery", opened_on)
+    check("the view is the Nursery, and opens on Bench room with Sowing, Live trays, Supplies and Set-up beside it (0.31; Sowing, the tray map)", opened_on["tab"] == "room" and opened_on["title"] == "Bench room" and opened_on["tabs"] == ["Bench room", "Sowing", "Live trays", "Supplies", "Set-up"] and opened_on["nav"] == "Nursery", opened_on)
     st = stats()
     shown = js("({cols: document.querySelectorAll('.bn-chart .bn-col').length, segs: document.querySelectorAll('.bn-chart .bn-seg').length, legend: [...document.querySelectorAll('.bn-legend span')].map(e => e.textContent), cap: (document.querySelector('.bn-cap-label') || {}).textContent, library: getComputedStyle(document.querySelector('.library')).display})")
     tab("live")

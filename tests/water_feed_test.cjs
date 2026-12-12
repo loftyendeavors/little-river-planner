@@ -312,4 +312,165 @@ check('Feed injectors enforce strength 0-10, max 3, exclusive planting assignmen
   assert.deepEqual(SH.check({...pa,lrfNext:{waterFeed:b3}}),{unknown:[],wrong:[]});
   assert.deepEqual(SH.check(JSON.parse(file(b3))),{unknown:[],wrong:[]});
 });
+check('Lab baselines mark pre-season Baseline, July 2.6 In range, >12 months Check due, remember sample areas, and fit shape',()=>{
+  const plan={
+    settings:{year:2027,frostLast:'05-08',frostFirst:'10-18'},
+    gardens:[{id:'g-house-a',name:'House A'},{id:'g-house-b',name:'House B'}],
+    beds:[{id:'b-a1',gardenId:'g-house-a'},{id:'b-a2',gardenId:'g-house-a'},{id:'b-b1',gardenId:'g-house-b'}],
+    plantings:[{id:'p-a1',bedId:'b-a1',date:'2027-04-03'},{id:'p-b1',bedId:'b-b1',date:'2027-04-03'}],
+  };
+  assert.equal(W.addLabMonths('2024-02-29',12),'2025-02-28');
+  assert.equal(W.isLabOverdue('2026-03-15','2027-03-15'),false);
+  assert.equal(W.isLabOverdue('2026-03-15','2027-03-16'),true);
+  assert.throws(()=>W.saveLabReport({}, {id:'bad-date',sampleName:'House A',date:'2027-02-30',gardenId:'g-house-a',solubleSalts:1.1}, plan));
+  assert.throws(()=>W.saveLabReport({}, {id:'bad-empty',sampleName:'House A',date:'2027-03-10',gardenId:'g-house-a'}, plan));
+  assert.throws(()=>W.saveLabReport({}, {id:'bad-ph',sampleName:'House A',date:'2027-03-10',gardenId:'g-house-a',ph:15}, plan));
+  let b1=W.saveLabReport({}, {id:'lab-mar',gardenId:'g-house-a',bedIds:['b-a1'],sampleName:'Tunnel A East',labNumber:'L-101',date:'2027-03-10',solubleSalts:'1.1',nitrate:'8',ammonium:'2',ph:'6.4',organicMatter:'5.2'}, plan);
+  const marStatus=W.labReportStatus(W.labReports(b1)[0],plan,{asOf:'2027-07-20'});
+  assert.equal(marStatus.status,'Baseline');
+  assert.equal(marStatus.preSeason,true);
+  const rem=W.rememberedLabArea(b1,'  tunnel a   east ');
+  assert.equal(rem.gardenId,'g-house-a');
+  assert.deepEqual(rem.bedIds,['b-a1']);
+  // Second report omitting gardenId automatically uses the remembered house and beds for the same sample name
+  let b2;
+  assert.doesNotThrow(()=>{b2=W.saveLabReport(b1,{id:'lab-jul',sampleName:'tunnel a east',labNumber:'L-204',date:'2027-07-10',solubleSalts:2.6,nitrate:140},plan);},'Second report must recall remembered area');
+  const julRow=W.labReports(b2).find(r=>r.id==='lab-jul');
+  assert.equal(julRow.gardenId,'g-house-a');
+  assert.deepEqual(julRow.bedIds,['b-a1']);
+  const julStatus=W.labReportStatus(julRow,plan,{asOf:'2027-07-20'});
+  assert.equal(julStatus.status,'In range');
+  assert.equal(W.labReportStatus({...julRow,solubleSalts:1.8},plan,{asOf:'2027-07-20'}).status,'Below target');
+  assert.equal(W.labReportStatus({...julRow,solubleSalts:4.3},plan,{asOf:'2027-07-20'}).status,'Above target');
+  let b3=W.saveLabReport(b2, {id:'lab-old',gardenId:'g-house-b',sampleName:'House B soil',labNumber:'L-010',date:'2026-03-10',solubleSalts:2.6,nitrate:130}, plan);
+  const oldRow=W.labReports(b3).find(r=>r.id==='lab-old');
+  assert.equal(W.labReportStatus(oldRow,plan,{asOf:'2027-07-20'}).status,'Check due');
+  const sumA=W.houseLabSummary(b3,'g-house-a',plan,{asOf:'2027-07-20'});
+  assert.equal(sumA.baseline.id,'lab-mar');
+  assert.equal(sumA.inSeason.id,'lab-jul');
+  assert.equal(sumA.status,'In range');
+  assert.equal(sumA.checkDue,false);
+  const bRemoved=W.removeLabReport(b3,'lab-jul');
+  assert.equal(Array.isArray(W.labReports(bRemoved)),true);
+  assert.equal(W.labReports(bRemoved).length,2);
+  assert.equal(W.rememberedLabArea(bRemoved,'Tunnel A East').gardenId,'g-house-a');
+  // Unreadable dates imported by join or file never crash status or house summaries
+  assert.equal(W.isLabOverdue('2027-02-30','2028-07-20'),false);
+  let badDateStatus;
+  assert.doesNotThrow(()=>{badDateStatus=W.labReportStatus({id:'bad-d',gardenId:'g-house-a',bedIds:[],date:'2027-02-30',solubleSalts:1.1},plan,{asOf:'2027-07-20'});},'Unreadable lab date must not throw');
+  assert.equal(badDateStatus.status,'Check date');
+  assert.equal(badDateStatus.dueOn,null);
+  assert.equal(badDateStatus.overdue,false);
+  const badOnlySum=W.houseLabSummary({labReports:[{id:'bad-d',gardenId:'g-house-b',bedIds:[],date:'2027-02-30',solubleSalts:2.5}]},'g-house-b',plan,{asOf:'2027-07-20'});
+  assert.equal(badOnlySum.status,'Check date');
+  assert.equal(badOnlySum.dueOn,null);
+  assert.equal(badOnlySum.checkDue,false);
+  assert.equal(badOnlySum.inSeason,null);
+  const mixedBadSum=W.houseLabSummary({labReports:[julRow,{id:'bad-d2',gardenId:'g-house-a',bedIds:[],date:'2027-02-30',solubleSalts:2.5}]},'g-house-a',plan,{asOf:'2027-07-20'});
+  assert.equal(mixedBadSum.latest.id,'lab-jul');
+  assert.equal(mixedBadSum.status,'In range');
+  assert.equal(mixedBadSum.reports[1].status,'Check date');
+  assert.deepEqual(SH.check({...pa,lrfNext:{waterFeed:b3}}),{unknown:[],wrong:[]});
+  assert.deepEqual(SH.check(JSON.parse(file(b3))),{unknown:[],wrong:[]});
+});
+check('Fertility targets default cleanly, judge checks in mS/cm, never judge from probe alone, integrate #313 lab baselines, re-judge on target edits, and fit shape',()=>{
+  const plan={
+    settings:{year:2027,frostLast:'05-08',frostFirst:'10-18',timeZone:'America/New_York'},
+    gardens:[
+      {id:'g-house-a',name:'House A',type:'greenhouse'},
+      {id:'g-house-b',name:'House B',type:'greenhouse'},
+      {id:'g-crate',name:'Crate Yard',type:'field'},
+    ],
+    beds:[
+      {id:'ha-1',gardenId:'g-house-a',bed:'1',type:'IG'},
+      {id:'hb-1',gardenId:'g-house-b',bed:'1',type:'IG'},
+      {id:'hb-2',gardenId:'g-house-b',bed:'2',type:'IG'},
+      {id:'hb-3',gardenId:'g-house-b',bed:'3',type:'IG'},
+      {id:'cr-1',gardenId:'g-crate',bed:'Flower Crates',type:'CT'},
+    ],
+    crops:[
+      {id:'c_snack_cuc',name:'Cucumber (Snack)',family:'Cucurbit'},
+      {id:'c_bush_tom',name:'Tomato (Bush)',family:'Solanaceae'},
+      {id:'c_peppermint',name:'Peppermint',family:'Lamiaceae'},
+      {id:'c_pepper_cress',name:'Pepper cress',family:'Brassica'},
+      {id:'c_tomatillo',name:'Tomatillo',family:'Solanaceae'},
+    ],
+    plantings:[
+      {id:'p-tom',bedId:'ha-1',cropId:'tomato',date:'2027-04-10'},
+      {id:'p-pep',bedId:'hb-2',cropId:'pepper',date:'2027-04-03'},
+      {id:'p-cuc',bedId:'hb-1',cropId:'cucumber',date:'2027-04-03'},
+      {id:'p-cuc-snack',bedId:'hb-1',cropId:'c_snack_cuc',date:'2027-05-01'},
+      {id:'p-basil',bedId:'hb-3',cropId:'basil',date:'2027-04-10'},
+      {id:'p-snap',bedId:'cr-1',cropId:'snapdragon',date:'2027-04-12'},
+      {id:'p-statice',bedId:'cr-1',cropId:'statice',date:'2027-04-12'},
+      {id:'p-mint',bedId:'hb-3',cropId:'c_peppermint',date:'2027-04-15'},
+      {id:'p-cress',bedId:'hb-3',cropId:'c_pepper_cress',date:'2027-04-15'},
+      {id:'p-tomatillo',bedId:'ha-1',cropId:'c_tomatillo',date:'2027-04-15'},
+    ],
+  };
+  const defaults=W.cropTargetsList({});
+  assert.equal(defaults.length,5);
+  assert.equal(W.cropTargetFor({},plan.plantings[0],plan).id,'tomato_in_ground');
+  assert.equal(W.cropTargetFor({},plan.plantings[1],plan).judgedBy,'drain');
+  assert.equal(W.cropTargetFor({},plan.plantings[3],plan).id,'cucumber_grow_bags');
+  assert.equal(W.cropTargetFor({},plan.plantings[5],plan).id,'flowers_medium_containers');
+  assert.equal(W.cropTargetFor({},plan.plantings[6],plan).id,'flowers_light_containers');
+  assert.equal(W.cropTargetFor({},plan.plantings[4],plan),null);
+  assert.equal(W.plantingFertility({},plan.plantings[4],plan,{asOf:'2027-06-01'}).status,'No target');
+  assert.equal(W.plantingFertility({},plan.plantings[7],plan,{asOf:'2027-06-01'}).status,'No target');
+  assert.equal(W.plantingFertility({},plan.plantings[8],plan,{asOf:'2027-06-01'}).status,'No target');
+  assert.equal(W.plantingFertility({},plan.plantings[9],plan,{asOf:'2027-06-01'}).status,'No target');
+  assert.equal(W.plantingFertility({},plan.plantings[1],plan,{asOf:'2027-06-01'}).status,'Check due');
+  // Probe readings with 0, 1, or 2 matched checks never produce a verdict or judge the crop
+  let probeBook={
+    soil:{
+      r1:{id:'ec-1',gardenId:'g-house-b',gateway:'Main GW',channel:'soil_moisture_ec_ch2',kind:'ec',value:4.9,unit:'mS/cm',at:'2027-05-01T14:00:00Z'},
+      r2:{id:'ec-2',gardenId:'g-house-b',gateway:'Main GW',channel:'soil_moisture_ec_ch2',kind:'ec',value:4.8,unit:'mS/cm',at:'2027-05-05T14:00:00Z'},
+      r3:{id:'ec-3',gardenId:'g-house-b',gateway:'Main GW',channel:'soil_moisture_ec_ch2',kind:'ec',value:4.7,unit:'mS/cm',at:'2027-05-08T14:00:00Z'},
+    },
+    probePlacements:{
+      plb1:{id:'plb1',gateway:'Main GW',channel:'soil_moisture_ec_ch2',gardenId:'g-house-b',bedId:'hb-1',startAt:'2027-04-20T00:00:00Z',endAt:null},
+    },
+  };
+  probeBook=W.saveFertilityCheck(probeBook,{id:'chk-pour-1',plantingId:'p-cuc',date:'2027-05-01',method:'pour',ec:2.4},plan);
+  probeBook=W.saveFertilityCheck(probeBook,{id:'chk-pour-2',plantingId:'p-cuc',date:'2027-05-05',method:'pour',ec:2.5},plan);
+  const twoMatched=W.plantingFertility(probeBook,plan.plantings[2],plan,{asOf:'2027-06-01'});
+  assert.equal(twoMatched.probe.matchedCount,2);
+  assert.equal(twoMatched.probe.faint,true);
+  assert.equal(twoMatched.probe.verdict,null);
+  assert.equal(twoMatched.status,'Check due');
+  const b3Cal=W.saveFertilityCheck(probeBook,{id:'chk-pour-3',plantingId:'p-cuc',date:'2027-05-08',method:'pour',ec:2.3},plan);
+  const threeMatched=W.plantingFertility(b3Cal,plan.plantings[2],plan,{asOf:'2027-06-01'});
+  assert.equal(threeMatched.probe.matchedCount,3);
+  assert.equal(threeMatched.probe.faint,false);
+  assert.equal(threeMatched.probe.verdict,null);
+  assert.equal(threeMatched.status,'Check due');
+  // Grower checks in mS/cm judge crops directly
+  let bCheck=W.saveFertilityCheck(b3Cal,{id:'fc-pep',plantingId:'p-pep',date:'2027-05-12',method:'drain',ec:3.7,note:'Afternoon drain'},plan);
+  bCheck=W.saveFertilityCheck(bCheck,{id:'fc-cuc',plantingId:'p-cuc',date:'2027-05-12',method:'drain',ec:3.3},plan);
+  bCheck=W.saveFertilityCheck(bCheck,{id:'fc-cuc-snack',plantingId:'p-cuc-snack',date:'2027-05-12',method:'drain',ec:3.3},plan);
+  bCheck=W.saveFertilityCheck(bCheck,{id:'fc-snap',plantingId:'p-snap',date:'2027-05-12',method:'pour',ec:1.6},plan);
+  assert.equal(W.plantingFertility(bCheck,plan.plantings[1],plan,{asOf:'2027-06-01'}).status,'In range');
+  assert.equal(W.plantingFertility(bCheck,plan.plantings[2],plan,{asOf:'2027-06-01'}).status,'Above target');
+  assert.equal(W.plantingFertility(bCheck,plan.plantings[5],plan,{asOf:'2027-06-01'}).status,'Below target');
+  // #313 pre-season lab baseline reads Baseline on House A tomatoes, then in-season lab reads In range
+  bCheck=W.saveLabReport(bCheck,{id:'lab-tom-spring',gardenId:'g-house-a',sampleName:'House A soil',date:'2027-03-15',solubleSalts:1.8},plan);
+  assert.equal(W.plantingFertility(bCheck,plan.plantings[0],plan,{asOf:'2027-06-01'}).status,'Baseline');
+  const bTomInSeason=W.saveLabReport(bCheck,{id:'lab-tom-jul',gardenId:'g-house-a',sampleName:'House A soil',date:'2027-07-05',solubleSalts:2.8},plan);
+  assert.equal(W.plantingFertility(bTomInSeason,plan.plantings[0],plan,{asOf:'2027-07-20'}).status,'In range');
+  assert.equal(W.plantingFertility(bTomInSeason,plan.plantings[0],plan,{asOf:'2028-07-20'}).status,'Check due');
+  // Changing cucumber target re-judges every planting of that crop
+  const bWidened=W.saveCropTarget(bTomInSeason,'cucumber_grow_bags',{feedMin:2.0,feedMax:2.5,rootMin:2.0,rootMax:3.6,judgedBy:'drain'});
+  assert.equal(W.plantingFertility(bWidened,plan.plantings[2],plan,{asOf:'2027-06-01'}).status,'In range');
+  assert.equal(W.plantingFertility(bWidened,plan.plantings[3],plan,{asOf:'2027-06-01'}).status,'In range');
+  const bReset=W.resetCropTarget(bWidened,'cucumber_grow_bags');
+  assert.equal(W.plantingFertility(bReset,plan.plantings[2],plan,{asOf:'2027-06-01'}).status,'Above target');
+  assert.throws(()=>W.saveCropTarget({},'bad_rev',{label:'Bad',judgedBy:'drain',rootMin:4.0,rootMax:2.0}));
+  assert.throws(()=>W.saveFertilityCheck({}, {id:'bad-c',plantingId:'p-pep',date:'2027-02-30',method:'drain',ec:3.5}, plan));
+  const fullShapePlan={...plan,seedInventory:{lots:[],adjustments:[]},cropTargets:undefined};
+  delete fullShapePlan.cropTargets;
+  const fullWf={...bWidened};
+  assert.deepEqual(SH.check({gardens:plan.gardens,beds:plan.beds,plantings:plan.plantings,crops:plan.crops,lrfNext:{waterFeed:fullWf}}),{unknown:[],wrong:[]});
+  assert.deepEqual(SH.check(JSON.parse(JSON.stringify({gardens:plan.gardens,beds:plan.beds,plantings:plan.plantings,crops:plan.crops,lrfNextKeep:{v:1,keep:{waterFeed:fullWf}}}))),{unknown:[],wrong:[]});
+});
 console.log(JSON.stringify({passed,of:passed,failed:[]}));

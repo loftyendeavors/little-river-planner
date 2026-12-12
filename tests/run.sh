@@ -19,6 +19,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
       core \
       sowing \
       trays \
+      traymap \
       step1 \
       backup-save \
       snapshot-first \
@@ -75,6 +76,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
     app5) sh $T/b.sh \
       trycard \
       swap \
+      shelf \
       tasks2 \
       tick \
       rapid-tick \
@@ -88,6 +90,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
       year-edge \
       bought \
       seedcard \
+      seedlotrow \
       early-young \
       tlpick \
       openings \

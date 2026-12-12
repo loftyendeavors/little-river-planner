@@ -810,9 +810,568 @@
   const feedLabel = injector => (injector ? `${injector.name} · ${injector.strength} mS/cm` : 'Plain water');
   const injectorPlantings = (book, injector, plan) => (!injector ? [] : (plan?.plantings || []).filter(p => feedSourceOf(book, p, plan)?.id === injector.id));
 
+  const LAB_TUNNEL_TARGET = { solubleSalts: [2.0, 4.0], nitrate: [100, 200] };
+  const labReports = book => (Array.isArray(book?.labReports) ? book.labReports : []);
+  const labSamples = book => (book?.labSamples && typeof book.labSamples === 'object' && !Array.isArray(book.labSamples) ? book.labSamples : {});
+  const labSampleKey = raw => String(raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  function rememberedLabArea(book, sampleName) {
+    const key = labSampleKey(sampleName);
+    if (!key) {
+      return null;
+    }
+    const saved = labSamples(book)[key];
+    if (saved && saved.gardenId) {
+      return { sampleName: saved.sampleName || String(sampleName || '').trim(), gardenId: saved.gardenId, bedIds: cleanIds(saved.bedIds) };
+    }
+    const prior = labReports(book).filter(r => labSampleKey(r?.sampleName) === key && r?.gardenId).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).at(-1);
+    if (!prior) {
+      return null;
+    }
+    return { sampleName: prior.sampleName, gardenId: prior.gardenId, bedIds: cleanIds(prior.bedIds) };
+  }
+  function validLabDate(raw) {
+    const text = String(raw || '').trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!m) {
+      return null;
+    }
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (y < 2000 || y > 2099 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+      return null;
+    }
+    return text;
+  }
+  function labDate(raw) {
+    const text = String(raw || '').trim();
+    if (!/^(\d{4})-(\d{2})-(\d{2})$/.test(text)) {
+      throw Error('Enter the sample date (YYYY-MM-DD).');
+    }
+    const clean = validLabDate(text);
+    if (!clean) {
+      throw Error('Enter a valid calendar date for the sample.');
+    }
+    return clean;
+  }
+  function labFigure(raw, label, min, max) {
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+      return null;
+    }
+    const value = Number(String(raw).trim());
+    if (!Number.isFinite(value) || value < min || value > max) {
+      throw Error(`Enter ${label} between ${min} and ${max}.`);
+    }
+    return value;
+  }
+  function labReport(id, fields, plan) {
+    const rowId = String(id || '').trim();
+    if (!rowId) {
+      throw Error('Each lab report needs an identity.');
+    }
+    const sampleName = name(fields?.sampleName, 'a sample name');
+    const labNumber = String(fields?.labNumber || '').trim();
+    const date = labDate(fields?.date);
+    const gardenId = String(fields?.gardenId || '').trim();
+    if (!gardenId) {
+      throw Error('Choose the house or growing area for this sample.');
+    }
+    if (Array.isArray(plan?.gardens) && !plan.gardens.some(g => g.id === gardenId)) {
+      throw Error('Choose a valid house or growing area.');
+    }
+    const bedIds = cleanIds(fields?.bedIds);
+    if (Array.isArray(plan?.beds) && bedIds.length) {
+      for (const bid of bedIds) {
+        const bed = plan.beds.find(b => b.id === bid);
+        if (!bed || bed.gardenId !== gardenId) {
+          throw Error('Choose beds belonging to that house or area.');
+        }
+      }
+    }
+    const solubleSalts = labFigure(fields?.solubleSalts, 'soluble salts (mmhos/cm)', 0, 20);
+    const nitrate = labFigure(fields?.nitrate, 'nitrate-N (ppm)', 0, 5000);
+    const ammonium = labFigure(fields?.ammonium, 'ammonium-N (ppm)', 0, 5000);
+    const ph = labFigure(fields?.ph, 'pH', 0, 14);
+    const organicMatter = labFigure(fields?.organicMatter, 'organic matter (%)', 0, 100);
+    if ([solubleSalts, nitrate, ammonium, ph, organicMatter].every(v => v === null)) {
+      throw Error('Enter at least one soil lab figure.');
+    }
+    return { id: rowId, gardenId, bedIds, sampleName, labNumber, date, solubleSalts, nitrate, ammonium, ph, organicMatter };
+  }
+  function saveLabReport(book, fields, plan) {
+    const rawGarden = String(fields?.gardenId || '').trim();
+    const remembered = !rawGarden ? rememberedLabArea(book, fields?.sampleName) : null;
+    const keepBeds = remembered && fields?.bedIds == null
+      ? (Array.isArray(plan?.beds)
+        ? remembered.bedIds.filter(bid => plan.beds.some(bed => bed.id === bid && bed.gardenId === remembered.gardenId))
+        : remembered.bedIds)
+      : fields?.bedIds;
+    const resolvedFields = remembered ? { ...fields, gardenId: remembered.gardenId, bedIds: keepBeds } : (fields || {});
+    const row = labReport(resolvedFields.id, resolvedFields, plan);
+    const list = labReports(book);
+    const exists = list.some(x => x.id === row.id);
+    const nextList = exists ? list.map(x => (x.id === row.id ? row : x)) : [...list, row];
+    const key = labSampleKey(row.sampleName);
+    const nextSamples = { ...labSamples(book), [key]: { sampleName: row.sampleName, gardenId: row.gardenId, bedIds: row.bedIds } };
+    return { ...(book || {}), labReports: nextList, labSamples: nextSamples };
+  }
+  function removeLabReport(book, id) {
+    return { ...(book || {}), labReports: labReports(book).filter(x => x.id !== id) };
+  }
+  function addLabMonths(isoDate, months) {
+    const clean = labDate(isoDate);
+    const y = Number(clean.slice(0, 4));
+    const m = Number(clean.slice(5, 7));
+    const d = Number(clean.slice(8, 10));
+    const total = y * 12 + (m - 1) + months;
+    const ny = Math.floor(total / 12);
+    const nm = (total % 12) + 1;
+    const maxDay = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+    const nd = Math.min(d, maxDay);
+    return `${String(ny).padStart(4, '0')}-${String(nm).padStart(2, '0')}-${String(nd).padStart(2, '0')}`;
+  }
+  function isLabOverdue(isoDate, asOf) {
+    if (!validLabDate(isoDate)) {
+      return false;
+    }
+    const asOfText = String(asOf || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfText)) {
+      return false;
+    }
+    return asOfText > addLabMonths(isoDate, 12);
+  }
+  function areaSeasonStart(plan, gardenId, bedIds, year) {
+    const areaBeds = new Set(Array.isArray(bedIds) && bedIds.length ? bedIds : (plan?.beds || []).filter(b => b.gardenId === gardenId).map(b => b.id));
+    const dates = (plan?.plantings || []).filter(p => areaBeds.has(p.bedId) && /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || ''))).map(p => p.date).sort();
+    const prefix = String(year) + '-';
+    const sameYear = dates.filter(d => d.startsWith(prefix));
+    if (sameYear.length) {
+      return sameYear[0];
+    }
+    if (dates.length) {
+      const mmdd = dates.map(d => d.slice(5)).sort()[0];
+      const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+      const clamped = mmdd === '02-29' && !isLeap ? '02-28' : mmdd;
+      return `${year}-${clamped}`;
+    }
+    const frost = String(plan?.settings?.frostLast || '').trim();
+    if (/^\d{2}-\d{2}$/.test(frost)) {
+      return `${year}-${frost}`;
+    }
+    return `${year}-04-01`;
+  }
+  function labReportStatus(report, plan, opts = {}) {
+    const cleanDate = validLabDate(report?.date);
+    if (!cleanDate) {
+      return { status: 'Check date', preSeason: false, overdue: false, dueOn: null, seasonStart: null };
+    }
+    const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
+    const year = Number(cleanDate.slice(0, 4));
+    const seasonStart = areaSeasonStart(plan, report.gardenId, report.bedIds, year);
+    const preSeason = cleanDate < seasonStart;
+    const dueOn = addLabMonths(cleanDate, 12);
+    const overdue = isLabOverdue(cleanDate, asOf);
+    const target = opts.target !== undefined ? opts.target : LAB_TUNNEL_TARGET;
+    let status = 'No target';
+    if (overdue) {
+      status = 'Check due';
+    } else if (preSeason) {
+      status = 'Baseline';
+    } else if (target) {
+      if (report.solubleSalts != null && Array.isArray(target.solubleSalts)) {
+        const [lo, hi] = target.solubleSalts;
+        status = report.solubleSalts < lo ? 'Below target' : report.solubleSalts > hi ? 'Above target' : 'In range';
+      } else if (report.nitrate != null && Array.isArray(target.nitrate)) {
+        const [lo, hi] = target.nitrate;
+        status = report.nitrate < lo ? 'Below target' : report.nitrate > hi ? 'Above target' : 'In range';
+      }
+    }
+    return { status, preSeason, overdue, dueOn, seasonStart };
+  }
+  function houseLabSummary(book, gardenId, plan, opts = {}) {
+    const bedId = opts.bedId || '';
+    const matching = labReports(book)
+      .map((r, idx) => ({ r, idx }))
+      .filter(({ r }) => r && r.gardenId === gardenId && (!bedId || !Array.isArray(r.bedIds) || !r.bedIds.length || r.bedIds.includes(bedId)))
+      .sort((a, b) => {
+        const aValid = Boolean(validLabDate(a.r.date));
+        const bValid = Boolean(validLabDate(b.r.date));
+        if (aValid !== bValid) {
+          return bValid ? 1 : -1;
+        }
+        return String(b.r.date || '').localeCompare(String(a.r.date || '')) || b.idx - a.idx;
+      })
+      .map(({ r }) => ({ ...r, ...labReportStatus(r, plan, opts) }));
+    const latest = matching[0] || null;
+    const baseline = matching.find(x => x.preSeason && !x.overdue) || matching.find(x => x.preSeason) || null;
+    const inSeason = matching.find(x => !x.preSeason && x.dueOn != null) || null;
+    const dueOn = latest ? latest.dueOn : null;
+    const checkDue = Boolean(latest && latest.overdue);
+    const status = latest ? latest.status : null;
+    return { reports: matching, latest, baseline, inSeason, status, checkDue, dueOn };
+  }
+
+  const FERTILITY_METHODS = ['lab', 'drain', 'pour'];
+  const FERTILITY_METHOD_LABELS = { lab: 'Lab test', drain: 'Drain check', pour: 'Pour-through' };
+  const DEFAULT_CROP_TARGETS = [
+    {
+      id: 'tomato_in_ground',
+      label: 'Tomatoes, in ground',
+      cropId: '',
+      cropIds: ['tomato', 'tomato_cherry'],
+      method: 'in_ground',
+      judgedBy: 'lab',
+      feedMin: null,
+      feedMax: null,
+      rootMin: 2.0,
+      rootMax: 4.0,
+      source: 'UMass Extension',
+      none: false
+    },
+    {
+      id: 'pepper_grow_bags',
+      label: 'Peppers, grow bags',
+      cropId: '',
+      cropIds: ['pepper'],
+      method: 'grow_bags',
+      judgedBy: 'drain',
+      feedMin: 2.5,
+      feedMax: 3.0,
+      rootMin: 3.5,
+      rootMax: 4.0,
+      source: 'Alberta Agriculture',
+      none: false
+    },
+    {
+      id: 'cucumber_grow_bags',
+      label: 'Cucumbers, grow bags',
+      cropId: '',
+      cropIds: ['cucumber', 'cucumber_pickling'],
+      method: 'grow_bags',
+      judgedBy: 'drain',
+      feedMin: 2.0,
+      feedMax: 2.5,
+      rootMin: 2.0,
+      rootMax: 2.8,
+      source: 'Alabama Extension, UF/IFAS',
+      none: false
+    },
+    {
+      id: 'flowers_medium_containers',
+      label: 'Medium-feeding flowers, containers',
+      cropId: '',
+      cropIds: ['dahlia', 'zinnia', 'sunflower', 'snapdragon', 'stock', 'celosia'],
+      method: 'containers',
+      judgedBy: 'pour',
+      feedMin: null,
+      feedMax: null,
+      rootMin: 2.0,
+      rootMax: 3.5,
+      source: 'Purdue Extension',
+      none: false
+    },
+    {
+      id: 'flowers_light_containers',
+      label: 'Light-feeding flowers, containers',
+      cropId: '',
+      cropIds: ['cosmos', 'statice'],
+      method: 'containers',
+      judgedBy: 'pour',
+      feedMin: null,
+      feedMax: null,
+      rootMin: 1.0,
+      rootMax: 2.6,
+      source: 'Purdue Extension',
+      none: false
+    }
+  ];
+  const equipmentApi = () => root.LRFEquipment || (typeof module === 'object' && module.exports ? require('./equipment.js') : null);
+  const libraryCrops = () => (root.LRFLibrary && root.LRFLibrary.crops) || [];
+  function cropTargetsMap(book) {
+    const out = {};
+    for (const def of DEFAULT_CROP_TARGETS) {
+      out[def.id] = { ...def, cropIds: [...def.cropIds], isDefault: true };
+    }
+    const saved = book && book.cropTargets && typeof book.cropTargets === 'object' ? book.cropTargets : {};
+    for (const [key, raw] of Object.entries(saved)) {
+      if (!raw || typeof raw !== 'object') {
+        continue;
+      }
+      const base = out[key] || { id: key, label: '', cropId: '', cropIds: [], method: '', judgedBy: 'drain', feedMin: null, feedMax: null, rootMin: null, rootMax: null, source: '', none: false };
+      out[key] = {
+        ...base,
+        ...raw,
+        id: String(raw.id || key),
+        cropIds: Array.isArray(raw.cropIds) ? [...raw.cropIds] : [...(base.cropIds || [])],
+        isDefault: Boolean(base.isDefault),
+        customized: true
+      };
+    }
+    return out;
+  }
+  function cropTargetsList(book) {
+    const map = cropTargetsMap(book);
+    const defaultIds = DEFAULT_CROP_TARGETS.map(d => d.id);
+    const extras = Object.keys(map).filter(k => !defaultIds.includes(k)).sort((a, b) => String(map[a].label || a).localeCompare(String(map[b].label || b)));
+    return [...defaultIds, ...extras].map(k => map[k]).filter(Boolean);
+  }
+  function resolvedCropInfo(cropId, plan) {
+    const fromPlan = Array.isArray(plan?.crops) ? plan.crops.find(c => c && c.id === cropId) : null;
+    if (fromPlan) {
+      return fromPlan;
+    }
+    const fromLib = libraryCrops().find(c => c && c.id === cropId);
+    if (fromLib) {
+      return fromLib;
+    }
+    return null;
+  }
+  function cropTargetKey(book, planting, plan) {
+    if (!planting || !planting.cropId) {
+      return '';
+    }
+    const map = cropTargetsMap(book);
+    const cropId = String(planting.cropId).trim();
+    for (const [key, entry] of Object.entries(map)) {
+      if (entry && entry.cropId && entry.cropId === cropId) {
+        return key;
+      }
+    }
+    const bed = (Array.isArray(plan?.beds) ? plan.beds : []).find(b => b && b.id === planting.bedId);
+    const isContainer = Boolean(bed && bed.type === 'CT');
+    for (const [key, entry] of Object.entries(map)) {
+      if (!entry || !Array.isArray(entry.cropIds) || !entry.cropIds.includes(cropId)) {
+        continue;
+      }
+      if (entry.method === 'containers' && !isContainer) {
+        continue;
+      }
+      return key;
+    }
+    const crop = resolvedCropInfo(cropId, plan);
+    const label = String(crop?.name || cropId || '').trim();
+    const fam = String(crop?.family || '').toLowerCase();
+    if (/\btomato(es)?\b/i.test(label) && !isContainer && (!fam || fam.includes('solan'))) {
+      return 'tomato_in_ground';
+    }
+    if (/\bpeppers?\b/i.test(label) && (!fam || fam.includes('solan'))) {
+      return 'pepper_grow_bags';
+    }
+    if (/\bcucumbers?\b/i.test(label) && (!fam || fam.includes('cucurb'))) {
+      return 'cucumber_grow_bags';
+    }
+    return '';
+  }
+  function cropTargetFor(book, planting, plan) {
+    const key = cropTargetKey(book, planting, plan);
+    if (!key) {
+      return null;
+    }
+    const target = cropTargetsMap(book)[key];
+    if (!target || target.none || typeof target.rootMin !== 'number' || !Number.isFinite(target.rootMin) || typeof target.rootMax !== 'number' || !Number.isFinite(target.rootMax) || target.rootMin > target.rootMax) {
+      return null;
+    }
+    return target;
+  }
+  function optTargetEc(raw, label) {
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+      return null;
+    }
+    return number(raw, label, 0, 20);
+  }
+  function cropTarget(key, fields) {
+    const targetKey = name(key, 'a target key');
+    const none = Boolean(fields?.none);
+    const label = none ? String(fields?.label || targetKey).trim() : name(fields?.label, 'a crop or group label');
+    const judgedBy = String(fields?.judgedBy || 'drain').trim();
+    if (!none && !FERTILITY_METHODS.includes(judgedBy)) {
+      throw Error('Choose how this target is judged (Lab test, Drain check or Pour-through).');
+    }
+    const feedMin = optTargetEc(fields?.feedMin, 'feed EC minimum (mS/cm)');
+    const feedMax = optTargetEc(fields?.feedMax, 'feed EC maximum (mS/cm)');
+    if ((feedMin === null) !== (feedMax === null)) {
+      throw Error('Enter both feed EC bounds or leave both blank for none.');
+    }
+    if (feedMin !== null && feedMax !== null && feedMin > feedMax) {
+      throw Error('Feed EC minimum cannot exceed its maximum.');
+    }
+    const rootMin = none ? null : number(fields?.rootMin, 'root zone EC minimum (mS/cm)', 0, 20);
+    const rootMax = none ? null : number(fields?.rootMax, 'root zone EC maximum (mS/cm)', 0, 20);
+    if (rootMin !== null && rootMax !== null && rootMin > rootMax) {
+      throw Error('Root zone EC minimum cannot exceed its maximum.');
+    }
+    const cropId = String(fields?.cropId || '').trim();
+    const cropIds = cleanIds(fields?.cropIds);
+    const method = String(fields?.method || '').trim();
+    const source = String(fields?.source || '').trim();
+    return { id: targetKey, label, cropId, cropIds, method, judgedBy, feedMin, feedMax, rootMin, rootMax, source, none };
+  }
+  function saveCropTarget(book, key, fields) {
+    const def = DEFAULT_CROP_TARGETS.find(d => d.id === key);
+    const mergedFields = def ? { label: def.label, cropId: def.cropId, cropIds: def.cropIds, method: def.method, judgedBy: def.judgedBy, source: def.source, ...(fields || {}) } : (fields || {});
+    const row = cropTarget(key, mergedFields);
+    const nextTargets = { ...(book && book.cropTargets ? book.cropTargets : {}), [row.id]: row };
+    return { ...(book || {}), cropTargets: nextTargets };
+  }
+  function resetCropTarget(book, key) {
+    const nextTargets = { ...(book && book.cropTargets ? book.cropTargets : {}) };
+    delete nextTargets[key];
+    const nextBook = { ...(book || {}), cropTargets: nextTargets };
+    if (!Object.keys(nextTargets).length) {
+      delete nextBook.cropTargets;
+    }
+    return nextBook;
+  }
+  function fertilityChecks(book) {
+    const list = Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : [];
+    const voids = book?.voids || {};
+    return list.filter(c => c && c.id && !voids[c.id]);
+  }
+  function fertilityCheck(id, fields, plan) {
+    const rowId = name(id || fields?.id, 'a fertility check id');
+    const plantingId = String(fields?.plantingId || '').trim();
+    const cropIdInput = String(fields?.cropId || '').trim();
+    const bedIdInput = String(fields?.bedId || '').trim();
+    const gardenIdInput = String(fields?.gardenId || '').trim();
+    const planting = plantingId && Array.isArray(plan?.plantings) ? plan.plantings.find(p => p && p.id === plantingId) : null;
+    if (plantingId && Array.isArray(plan?.plantings) && !planting) {
+      throw Error('Choose an existing planting for this check.');
+    }
+    const cropId = cropIdInput || String(planting?.cropId || '').trim();
+    const bedId = bedIdInput || String(planting?.bedId || '').trim();
+    const bed = bedId && Array.isArray(plan?.beds) ? plan.beds.find(b => b && b.id === bedId) : null;
+    const gardenId = gardenIdInput || String(bed?.gardenId || '').trim();
+    if (!plantingId && !bedId && !gardenId) {
+      throw Error('Choose which planting this check is for.');
+    }
+    const date = labDate(fields?.date);
+    const method = String(fields?.method || '').trim();
+    if (!FERTILITY_METHODS.includes(method)) {
+      throw Error('Choose whether this check was a Lab test, Drain check or Pour-through.');
+    }
+    const ec = number(fields?.ec, 'root zone EC reading (mS/cm)', 0, 20);
+    const baseline = Boolean(fields?.baseline);
+    const note = String(fields?.note || '').trim();
+    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note };
+  }
+  function saveFertilityCheck(book, fields, plan) {
+    const row = fertilityCheck(fields?.id, fields, plan);
+    const list = Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : [];
+    const exists = list.some(x => x && x.id === row.id);
+    const nextList = exists ? list.map(x => (x && x.id === row.id ? row : x)) : [...list, row];
+    return { ...(book || {}), fertilityChecks: nextList };
+  }
+  function removeFertilityCheck(book, id) {
+    const list = Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : [];
+    return { ...(book || {}), fertilityChecks: list.filter(x => x && x.id !== id) };
+  }
+  function isoDayDiff(laterIso, earlierIso) {
+    const a = Date.parse(laterIso + 'T12:00:00Z');
+    const b = Date.parse(earlierIso + 'T12:00:00Z');
+    if (!Number.isFinite(a) || !Number.isFinite(b)) {
+      return null;
+    }
+    return Math.round((a - b) / 86400000);
+  }
+  function plantingChecks(book, planting, plan, opts = {}) {
+    if (!planting) {
+      return [];
+    }
+    const bed = (Array.isArray(plan?.beds) ? plan.beds : []).find(b => b && b.id === planting.bedId);
+    const gardenId = bed?.gardenId || '';
+    const hand = [];
+    const list = fertilityChecks(book);
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      const matchesPlanting = c.plantingId && c.plantingId === planting.id;
+      const matchesBed = !c.plantingId && c.bedId && c.bedId === planting.bedId && (!c.cropId || c.cropId === planting.cropId);
+      if (!matchesPlanting && !matchesBed) {
+        continue;
+      }
+      hand.push({ ...c, fromLab: false, order: i });
+    }
+    const labs = [];
+    if (gardenId) {
+      const reports = labReports(book);
+      for (let i = 0; i < reports.length; i++) {
+        const r = reports[i];
+        if (!r || r.gardenId !== gardenId || typeof r.solubleSalts !== 'number' || !Number.isFinite(r.solubleSalts)) {
+          continue;
+        }
+        const beds = Array.isArray(r.bedIds) ? r.bedIds : [];
+        if (beds.length && planting.bedId && !beds.includes(planting.bedId)) {
+          continue;
+        }
+        const cleanDate = validLabDate(r.date);
+        if (!cleanDate) {
+          continue;
+        }
+        const st = labReportStatus(r, plan, opts);
+        labs.push({
+          id: 'lab:' + r.id,
+          labId: r.id,
+          plantingId: planting.id,
+          cropId: planting.cropId || '',
+          bedId: planting.bedId || '',
+          gardenId,
+          date: cleanDate,
+          method: 'lab',
+          ec: r.solubleSalts,
+          baseline: st.preSeason,
+          overdue: st.overdue,
+          note: String(r.sampleName || r.labNumber || '').trim(),
+          fromLab: true,
+          order: list.length + i
+        });
+      }
+    }
+    const combined = [...hand, ...labs];
+    combined.sort((a, b) => {
+      const aDate = validLabDate(a.date) || '';
+      const bDate = validLabDate(b.date) || '';
+      return aDate.localeCompare(bDate) || a.order - b.order;
+    });
+    return combined;
+  }
+  function plantingFertility(book, planting, plan, opts = {}) {
+    const target = cropTargetFor(book, planting, plan);
+    const feedSource = feedSourceOf(book, planting, plan);
+    const checks = plantingChecks(book, planting, plan, opts);
+    const handChecks = checks.filter(c => !c.fromLab);
+    const equip = equipmentApi();
+    const probe = equip && typeof equip.matchProbeToChecks === 'function'
+      ? equip.matchProbeToChecks(book, planting, checks, plan, opts)
+      : { series: [], latest: null, matched: [], matchedCount: 0, needed: 3, calibrated: false, faint: true, meanDelta: null, verdict: null };
+    const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
+    const judgingChecks = target ? checks.filter(c => c.method === target.judgedBy && validLabDate(c.date) && Number.isFinite(c.ec)) : [];
+    const latestCheck = judgingChecks.length ? judgingChecks[judgingChecks.length - 1] : null;
+    let status = 'No target';
+    if (target) {
+      if (!latestCheck) {
+        status = 'Check due';
+      } else if (target.judgedBy === 'lab' && (latestCheck.overdue || isLabOverdue(latestCheck.date, asOf))) {
+        status = 'Check due';
+      } else if (latestCheck.baseline) {
+        status = 'Baseline';
+      } else if (Number.isFinite(opts.staleDays) && opts.staleDays > 0 && isoDayDiff(asOf, latestCheck.date) > opts.staleDays) {
+        status = 'Check due';
+      } else if (latestCheck.ec < target.rootMin) {
+        status = 'Below target';
+      } else if (latestCheck.ec > target.rootMax) {
+        status = 'Above target';
+      } else {
+        status = 'In range';
+      }
+    }
+    return { target, feedSource, checks, handChecks, judgingChecks, latestCheck, probe, status };
+  }
+
   const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING,
-    MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings };
+    MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings,
+    LAB_TUNNEL_TARGET, labReports, labSamples, labSampleKey, rememberedLabArea, labDate, labFigure, labReport, saveLabReport, removeLabReport, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,
+    FERTILITY_METHODS, FERTILITY_METHOD_LABELS, DEFAULT_CROP_TARGETS, cropTargetsMap, cropTargetsList, cropTargetKey, cropTargetFor, cropTarget, saveCropTarget, resetCropTarget, fertilityChecks, fertilityCheck, saveFertilityCheck, removeFertilityCheck, plantingChecks, plantingFertility };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;
 })(typeof self !== 'undefined' ? self : this);

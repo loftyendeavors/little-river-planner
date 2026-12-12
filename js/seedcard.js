@@ -74,6 +74,13 @@
     return h('div.sc-meter', { role: 'img', dataset: { hook: 'seed-card-meter', hand: pct(hand), order: pct(order) }, 'aria-label': `${u.txt(r.onHand)} on hand and ${u.txt(r.onOrder)} on order, of ${u.txt(r.toSow)} ${u.word} needed` },
       h('i.sc-hand', { style: { width: pct(hand) } }), h('i.sc-order', { style: { width: pct(order) } }));
   }
+  /** A lot no planting uses: the short varieties of its crop it could stand in for, each opening the swap sheet with this one chosen. */
+  function standIn(kit) {
+    const list = kit.standIn();
+    if (!list.length) return null;
+    return h('p.sc-standin', { dataset: { hook: 'shelf-standin' } }, 'Could stand in for ',
+      list.map((x, i) => [i ? ', ' : '', h('button.sd-shelf', { type: 'button', dataset: { hook: 'shelf-standin-item', variety: x.from.id }, onclick: () => x.open() }, `${x.from.name} · ${x.offer.text}`)]));
+  }
   function figures(kit) {
     const { rows, n, v } = kit, box = h('div.sc-figs', { dataset: { hook: 'seed-card-figs' } });
     if (!n || !rows.some(r => r.plantings > 0)) {
@@ -389,6 +396,7 @@
       v.url ? { act: 'read', label: 'Read its page again', run: () => kit.openImporter(), hook: 'seeds-read-again' } : null,
       { act: 'photo', label: T.get(v.id) ? 'Change photo' : 'Add a photo', run: () => kit.pickPhoto(), hook: 'seeds-photo' },
       kit.swapCan ? { act: 'swap', label: 'Put another in its place…', run: () => kit.swapOpen(), hook: 'swap-open' } : null,
+      kit.swapCan && kit.shelfOffer ? { act: 'shelf', label: `${kit.shelfOffer.name} · ${kit.shelfOffer.text}`, run: () => kit.shelfOffer.open(), hook: 'shelf-offer-menu' } : null,
       { act: 'edit', label: 'Edit details', run: () => { state.open.add('details'); keepOpen(); state.editing = true; kit.redraw(); }, hook: 'seed-card-edit-menu' },
       !kit.n ? { act: 'remove', label: 'Remove from the library', run: () => kit.remove(), hook: 'seeds-remove', bad: true } : null].filter(Boolean);
     const el = h('div.card-menu.sc-menu', { role: 'menu', dataset: { hook: 'seed-card-menu' } },
@@ -418,7 +426,7 @@
     closeMenu();
     const scroll = el.scrollTop;
     const card = h('article.card.sc', { dataset: { hook: 'seed-card', variety: kit.v.id } },
-      head(kit), kit.swapSaid(), figures(kit), answer(kit), h('div.sc-rows', lotsRow(kit), kit.n ? daysRow(kit) : null, detailsRow(kit)));
+      head(kit), kit.swapSaid(), standIn(kit), figures(kit), answer(kit), h('div.sc-rows', lotsRow(kit), kit.n ? daysRow(kit) : null, detailsRow(kit)));
     add(clear(el), card);
     el.scrollTop = scroll;
     if (state.focus) { const f = document.getElementById(state.focus); state.focus = ''; if (f) { f.focus({ preventScroll: true }); f.closest('form').scrollIntoView({ block: 'nearest' }); } }

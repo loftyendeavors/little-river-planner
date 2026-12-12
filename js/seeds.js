@@ -485,6 +485,7 @@
       const s = stock[r.stockKey + '|' + r.stockUnit] || { onHand: 0, onOrder: 0 };
       r.onHand = s.onHand; r.onOrder = s.onOrder; r.short = Math.max(0, r.unit === 'g' ? Math.round((r.toSow - s.onHand - s.onOrder) * 10) / 10 : Math.ceil(r.toSow - s.onHand - s.onOrder));
       r.cover = r.variety && r.short > 0 ? App.coverFor(r.short, r.unit, r.variety) : null;   // what covers the shortfall, in the vendor's own sizes
+      r.shelf = r.variety && r.short > 0 && root.LRFSwap ? root.LRFSwap.shelf(eng, r.variety.id, r, stock) : [];   // seed of the crop already on the shelf
       if (r.variety) {
         // a variety counted two ways (sown for one planting, bought in as plants for another) keeps its seed row first, the other under it
         const was = byV.get(r.variety.id);
@@ -765,7 +766,13 @@
     while (at) { const next = at.nextSibling; at.remove(); at = next; }
   }
   const lotsSig = r => SL.lotsFor(App.inventoryNow(), r.stockKey).map(l => [l.id, l.quantity, l.unit, l.life, l.usable === true]);
-  const needSig = r => !r ? 0 : [r.key, r.unit, r.stockUnit, r.toSow, r.onHand, r.onOrder, r.short, r.first ? +r.first : 0, r.waiting, r.plantings, r.cover ? [r.cover.how, r.cover.text, r.cover.cost, r.cover.total] : 0, r.odd ? r.odd.map(u => [u.lot.id, u.lot.quantity, u.lot.unit, u.unit]) : 0, lotsSig(r), r.alt ? r.alt.map(needSig) : 0];
+  /** One quiet line under a short variety: the best seed of its crop already on the shelf. It opens the swap sheet with that variety chosen. */
+  function shelfLine(r, v) {
+    const best = r && r.shelf && r.shelf[0];
+    if (!best) return null;
+    return h('button.sd-shelf', { type: 'button', dataset: { hook: 'shelf-offer', offer: best.id }, title: `${best.name} is on the shelf. Opens the swap sheet with it chosen; nothing changes until you confirm there.`, onclick: () => root.LRFSwap.open(v.id, () => schedule(), best.id) }, `${best.name} · ${best.text}`);
+  }
+  const needSig = r => !r ? 0 : [r.key, r.unit, r.stockUnit, r.toSow, r.onHand, r.onOrder, r.short, r.first ? +r.first : 0, r.waiting, r.plantings, r.cover ? [r.cover.how, r.cover.text, r.cover.cost, r.cover.total] : 0, r.shelf && r.shelf.length ? [r.shelf[0].id, r.shelf[0].text] : 0, r.odd ? r.odd.map(u => [u.lot.id, u.lot.quantity, u.lot.unit, u.unit]) : 0, lotsSig(r), r.alt ? r.alt.map(needSig) : 0];
   const thumbSig = id => { const uri = T.get(id); return uri ? uri.length + uri.slice(-12) : T.remoteOf(id); };
   function listTable(m, list, q) {
     const { eng } = m, grouped = ui.sort === 'crop', plan = listCols(), ids = plan.cols.map(c => c[0]);
@@ -773,7 +780,7 @@
     $('sdTable').style.minWidth = `${plan.fixed + NAME_MIN}px`;
     const folds = grouped ? groupsOf(m, list).map(g => g.id) : [], allShut = folds.length > 0 && folds.every(id => ui.closed.has(id));
     const fold = folds.length > 1 ? h('button.btn.quiet.small.sd-fold', { type: 'button', id: 'sdFold', dataset: { hook: 'seeds-fold' }, onclick: () => { if (allShut) ui.closed.clear(); else folds.forEach(id => ui.closed.add(id)); schedule(); } }, allShut ? 'Expand all' : 'Collapse all') : null;
-    clear($('sdHead')).append(h('tr', plan.cols.map(([id, t, n, w]) => h('th' + (n ? '.sd-num' : ''), w ? { style: { width: w + 'px' } } : {}, t, id === 'name' ? fold : null))));
+    clear($('sdHead')).append(h('tr', plan.cols.map(([id, t, n, w]) => h('th' + (n ? '.sd-num' : ''), w ? { dataset: { col: id }, style: { width: w + 'px' } } : {}, t, id === 'name' ? fold : null))));
     // a redraw while a lot is being typed (a photo arriving, say) must not take the cursor out of it
     const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('.sd-lotrow') ? document.activeElement.id : '';
     if (typing && !lotRow.focus) lotRow.focus = typing;
@@ -797,7 +804,7 @@
       const r = m.byV.get(v.id), basis = v.catalogMaturityBasis || 'unspecified', crop = eng.crop(v.cropId), site = SL.hostOf(v.url);
       const stage = v.catalogHarvestStage && v.catalogHarvestStage !== 'unspecified' ? v.catalogHarvestStage : '';
       const cell = {
-        name: () => h('td', h('div.sd-cell', T.el({ varietyId: v.id, color: crop && eng.cropColor(crop), label: v.name, size: 34 }), h('span.sd-name', h('span.as-vname', v.name), flat ? h('small', cropName(crop)) : null),
+        name: () => h('td', h('div.sd-cell', T.el({ varietyId: v.id, color: crop && eng.cropColor(crop), label: v.name, size: 34 }), h('span.sd-name', h('span.as-vname', v.name), flat ? h('small', cropName(crop)) : null, shelfLine(r, v)),
           h('button.sd-addlot', { type: 'button', title: lotRow.varietyId === v.id ? 'Close without adding a lot' : `Add a seed lot of ${v.name}: a line opens under this row`, 'aria-label': `Add a seed lot of ${v.name}`, 'aria-expanded': String(lotRow.varietyId === v.id), onclick: () => openLotRow(v) }, '+ lot'))),
         sup: () => h('td.sd-sup', supplierShort(v) || (v.source === 'Farm entry' ? 'By hand' : ''), site ? h('a', { href: v.url, target: '_blank', rel: 'noopener noreferrer', dataset: { hook: 'seeds-supplier-page' }, title: `${v.sku ? v.sku + ' · ' : ''}open the page on ${site}` }, ' ↗') : null),
         days: () => h('td.sd-num.sd-days', daysText(v) || '—', stage ? h('small', stage) : null),
@@ -994,6 +1001,8 @@
       },
       swapCan: !!W && n > 0 && W.choices(App.state.engine, v.id).length > 0,
       swapOpen: () => W.open(v.id, redraw),
+      shelfOffer: r && r.shelf && r.shelf[0] ? { ...r.shelf[0], open: () => W.open(v.id, redraw, r.shelf[0].id) } : null,
+      standIn: () => (W && n === 0 ? W.standsIn(App.state.engine, v.id, [...m.byV.values()], m.stock).map(x => ({ ...x, open: () => W.open(x.from.id, redraw, v.id) })) : []),
       swapSaid: () => (said ? h('p.card-said.sd-swapsay', { role: 'status', dataset: { hook: 'swap-said' } }, h('span', said.text), said.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'swap-undo' }, onclick: () => App.undo() }, 'Undo') : null) : null),
       pickPhoto: () => {
         const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
@@ -1287,7 +1296,7 @@
         sync(); say.textContent = ''; (year.value ? amount : year).focus();
       } else { quick.varietyId = ''; sync(); cropPick.focus(); }   // a new variety: its crop is asked for next
     }
-    name.addEventListener('input', () => { quick.varietyId = ''; quick.at = 0; say.textContent = ''; show(); sync(); });
+    name.addEventListener('input', () => { quick.varietyId = ''; quick.at = 0; say.textContent = ''; say.classList.remove('is-done'); show(); sync(); });
     name.addEventListener('focus', () => { if (!quick.varietyId && name.value.trim()) { show(); sync(); } });
     name.addEventListener('keydown', e => {
       const n = listbox.children.length;
@@ -1306,6 +1315,7 @@
     });
 
     function save() {
+      say.classList.remove('is-done');
       if (App.isSample()) { say.textContent = 'This is the sample plan. Load your own first.'; return; }
       if (quick.open && quick.hits.length && !quick.varietyId) { choose(quick.at); return; }
       if (!quick.varietyId) { const same = typedMatch(); if (same.length === 1) quick.varietyId = same[0].id; else if (same.length > 1) { say.textContent = `${same.length} varieties are called ${name.value.trim()}. Choose one from the list.`; name.focus(); show(); return; } }
@@ -1324,7 +1334,8 @@
       if (!App.commit(`${what} ${state}`, ops, { unchecked: true })) { say.textContent = 'That lot could not be added.'; return; }
       toast(`${what} ${state}${done.added ? `. ${v.name} was added to the library under ${cropName(eng().crop(v.cropId))}` : ''}`, { label: 'Undo', run: App.undo });
       // ready for the next packet: vendor, year and where it is stay; the list shows the variety just added to
-      quick.varietyId = ''; name.value = ''; amount.value = ''; cropPick.value = ''; say.textContent = ''; shut(); sync();
+      quick.varietyId = ''; name.value = ''; amount.value = ''; cropPick.value = ''; shut(); sync();
+      say.classList.add('is-done'); say.textContent = `Added: ${what} ${state}.`;   // the same word for the button and for Enter
       ui.query = ''; $('sdSearch').value = ''; ui.filter = 'all'; if (ui.tab === 'crops') ui.tab = 'list'; ui.closed.delete(v.cropId); ui.sel = { type: 'variety', id: v.id }; ui.panelKey = ''; schedule();
       name.focus();
     }

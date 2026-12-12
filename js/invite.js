@@ -81,18 +81,46 @@
   function init() {
     // the link is taken out of the address as the page opens, whatever happens next; it is used once the plan is open
     const arrive = () => {
+      const hadJoin = String(root.location.hash || '').startsWith(`#${KEY}=`);
       const invite = take();
-      if (!invite) return;
+      if (!invite) {
+        if (hadJoin) UI.toast('The invite could not be read. Ask for a new link.');
+        return;
+      }
       const go = () => { if (!App.state.ready) return false; use(invite); return true; };
-      if (!go()) { const timer = setInterval(() => { if (go()) clearInterval(timer); }, 250); }
+      if (!go()) {
+        let tries = 0;
+        const timer = setInterval(() => { if (go() || ++tries > 120) clearInterval(timer); }, 250);
+      }
     };
     arrive();
     root.addEventListener('hashchange', arrive);   // a link opened in a tab that already shows the planner
     if (!trial()) return;
     const menu = document.getElementById('dataMenu'), after = document.getElementById('snapBtn');
     if (!menu || !after) return;
-    const invite_ = h('button', { type: 'button', id: 'inviteBtn', dataset: { hook: 'invite-open' }, onclick: inviteDialog }, h('b', 'Invite someone…'), h('small', 'A link that connects another browser to a farm’s plan (trial)'));
-    const over = h('button', { type: 'button', id: 'startOverBtn', dataset: { hook: 'start-over' }, onclick: () => root.LRFStart && root.LRFStart.open(true) }, h('b', 'Start over…'), h('small', 'An empty plan in place of this one, the plan kept as a snapshot first (trial)'));
+    const closeMenu = () => {
+      menu.hidden = true;
+      const btn = document.getElementById('dataBtn');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    };
+    const invite_ = h('button', {
+      type: 'button',
+      id: 'inviteBtn',
+      dataset: { hook: 'invite-open' },
+      onclick: () => {
+        closeMenu();
+        inviteDialog();
+      }
+    }, h('b', 'Invite someone…'), h('small', 'A link that connects another browser to a farm’s plan (trial)'));
+    const over = h('button', {
+      type: 'button',
+      id: 'startOverBtn',
+      dataset: { hook: 'start-over' },
+      onclick: () => {
+        closeMenu();
+        if (root.LRFStart) root.LRFStart.open(true);
+      }
+    }, h('b', 'Start over…'), h('small', 'An empty plan in place of this one, the plan kept as a snapshot first (trial)'));
     after.after(invite_, over);
   }
 

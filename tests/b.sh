@@ -26,6 +26,7 @@ for n in "$@"; do
     core) python3 -I $T/browser_core.py $APP $S/core 2>&1 | tally core ;;
     sowing) python3 -I $T/sowing_view_check.py $APP $S/sow 2>&1 | tally sowing ;;
     trays) python3 -I $T/trays_check.py $APP $S/trays 2>&1 | tally trays ;;
+    traymap) python3 -I $T/traymap_check.py $APP 2>&1 | tally traymap ;;   # the Nursery's Sowing tab and the sowing report: trays drawn to their rows, a tick that records, sheets that fit
     step1) python3 -I $T/step1_check.py $APP $W/backup $ZIP $S/step1 2>&1 | tally step1 ;;
     backup-save) python3 -I $T/backup_save_check.py $APP $ZIP 2>&1 | tally backup-save ;;
     snapshot-first) python3 -I $T/snapshot_first_check.py $APP 2>&1 | tally snapshot-first ;;   # #221: nothing replaced unless the plan was kept first
@@ -97,6 +98,8 @@ for n in "$@"; do
     bought-site) python3 -I $T/bought_check.py $SITE $S/bought-site $ZIP 2>&1 | tally bought-in-built-site ;;
     seedcard) python3 -I $T/seedcard_check.py $APP $S/seedcard 2>&1 | tally seed-card ;;   # a variety's card on Seeds: its figures held to the Seeds row, the answer, a day's Seed | Plugs, lots, Details
     seedcard-site) python3 -I $T/seedcard_check.py $SITE $S/seedcard-site $ZIP 2>&1 | tally seed-card-built-site ;;
+    seedlotrow) python3 -I $T/seed_lot_row_check.py $APP $S/seedlotrow 2>&1 | tally seed-lot-row ;;   # Seeds, Add a seed lot: Add stays on the page and clickable from phone to ultrawide, a new variety typed, and Enter says what the button says
+    seedlotrow-site) python3 -I $T/seed_lot_row_check.py $SITE $S/seedlotrow-site $ZIP 2>&1 | tally seed-lot-row-built-site ;;
     early-young) python3 -I $T/early_young_check.py $APP $S/early-young 2>&1 | tally early-and-young ;;   # E2c part 2: days before on a crop's card, a stand's year planted, the Forecast's tags
     early-young-site) python3 -I $T/early_young_check.py $SITE $S/early-young-site $ZIP 2>&1 | tally early-and-young-built-site ;;
     e2d) python3 -I $T/e2d_check.py $APP $S/e2d 2>&1 | tally rows-in-the-figure ;;   # E2d: a sown crop's yield typed for a bed with its rows on the crop's card, what it moves shown first, the row-foot said
@@ -116,6 +119,7 @@ for n in "$@"; do
     bed-add) python3 -I $T/bed_add_check.py $APP $S/bed-add 2>&1 | tally bed-add ;;
     bed-add-site) python3 -I $T/bed_add_check.py $SITE $S/bed-add-site $ZIP 2>&1 | tally bed-add-site ;;
     swap) python3 -I $T/swap_check.py $APP $S/swap 2>&1 | tally variety-swap ;;   # the variety swap: one variety put in the place of another, the sowing days kept
+    shelf) python3 -I $T/shelf_check.py $APP $S/shelf 2>&1 | tally shelf-offer ;;   # a short variety offers seed of its crop already on the shelf; one click opens the swap sheet with it chosen; a lot no planting uses says what it could stand in for
     swap-site) python3 -I $T/swap_check.py $SITE $S/swap-site $ZIP 2>&1 | tally variety-swap-built-site ;;
     tasks2) python3 -I $T/tasks2_check.py $APP $S/tasks2 2>&1 | tally tasks-part-2 ;;   # Tasks part 2: Upcoming weeks, Trays to fill, Mark all done, the bed flag, a tick ahead asked first, everything recorded taken back, a planting marked failed
     tick) python3 -I $T/tick_check.py $APP $S/tick 2>&1 | tally tick ;;

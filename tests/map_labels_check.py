@@ -86,6 +86,47 @@ with sync_playwright() as pw:
         settle(page)
         check("back at Fit farm: the call-outs are gone", page.evaluate(CALLOUTS) == 0, page.evaluate(CALLOUTS))
 
+        # zoomed in on a garden of pots or crates alone, with no soil bed in view: the place call-outs are for (#294, the owner's Dec 8)
+        potted = page.evaluate("(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine; const g = P.gardens.find(g => { const bs = P.beds.filter(b => b.gardenId === g.id); return bs.length && bs.every(b => e.isCt(b)) && bs.some(b => LRFMap.cellsOf(b.id)) && P.plantings.some(p => bs.some(b => b.id === p.bedId)); }); return g ? g.id : null; })()")
+        page.evaluate(f"LRFMap.fitGarden({json.dumps(potted)})")
+        settle(page)
+        pots = page.evaluate(CALLOUTS)
+        check("zoomed in on a garden of pots: its crops are named by call-outs", bool(potted) and pots > 0, [potted, pots])
+        # where call-outs cannot stand (a card open over the map), the pots keep their own names
+        POT_NAMES = "gid => [...document.querySelectorAll('#mapBeds [data-hook=\"bed-label\"]')].filter(e => { const g = e.closest('[data-bed]'); const b = g && LRFApp.state.plan.beds.find(b => b.id === g.dataset.bed); return b && b.gardenId === gid && getComputedStyle(e).display !== 'none' && e.textContent.trim(); }).length"
+        page.evaluate(f"(() => {{ const b = LRFApp.state.plan.beds.find(b => b.gardenId === {json.dumps(potted)}); LRFApp.select({{ type: 'bed', id: b.id }}); }})()")
+        settle(page)
+        held = [page.evaluate(CALLOUTS), page.evaluate(POT_NAMES, potted)]
+        check("with a card open over the map: no call-out, and the pots keep their names", held[0] == 0 and held[1] > 0, held)
+        page.evaluate("LRFApp.select(null)")
+        settle(page)
+        page.click("#mapFit")
+        settle(page)
+
+        # a row of pots holding several crops: each crop gets a call-out of its own (the owner's report, Dec 12)
+        each = page.evaluate(f"""(() => {{ const P = LRFApp.state.plan, e = LRFApp.state.engine; const g = {json.dumps(potted)};
+          const crops = new Set(P.plantings.filter(p => {{ const b = P.beds.find(b => b.id === p.bedId); return b && b.gardenId === g && e.isCt(b); }}).map(p => p.cropId));
+          return crops.size; }})()""")
+        page.evaluate(f"LRFMap.fitGarden({json.dumps(potted)})")
+        settle(page)
+        named = page.evaluate(CALLOUTS)
+        check("zoomed in on pots of several crops: a call-out for each crop, not one for the row", each < 2 or named >= min(each, 8), [each, named])
+        page.click("#mapFit")
+        settle(page)
+
+        # no garden's name stands on another garden: it steps under its own garden, or is left out (the owner's report, Dec 12)
+        ON_OTHER = """(() => { const m = document.getElementById('map').getBoundingClientRect(); const plates = [...document.querySelectorAll('#mapPlates .plate[data-garden]')].map(p => ({ id: p.dataset.garden, r: p.getBoundingClientRect() }));
+          const out = []; for (const el of document.querySelectorAll('#mapGardens .garden-label')) { if (getComputedStyle(el).visibility === 'hidden') continue; const r = el.querySelector('.garden-pill').getBoundingClientRect(); if (!r.width) continue;
+          for (const p of plates) if (p.id !== el.dataset.garden && r.left < p.r.right - 1 && p.r.left < r.right - 1 && r.top < p.r.bottom - 1 && p.r.top < r.bottom - 1) out.push([el.dataset.garden, p.id]); } return out; })()"""
+        crossed = [page.evaluate(ON_OTHER)]
+        for _ in range(3):
+            page.click("#mapZoomIn")
+            settle(page)
+            crossed.append(page.evaluate(ON_OTHER))
+        page.click("#mapFit")
+        settle(page)
+        check("no garden's name stands on another garden, at Fit farm or zoomed in", all(not c for c in crossed), crossed)
+
         choose(page, "names")
         seen = most_callouts(page)
         check("Names: names show and no call-out at any zoom", seen == 0 and page.evaluate(NAMES) > 0 and page.evaluate(GARDENS), [seen, page.evaluate(NAMES)])

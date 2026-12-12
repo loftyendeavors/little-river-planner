@@ -79,7 +79,7 @@ def open_page(pw, width, height, phone=False, when=(4, 5)):
     page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
     return browser, page
 OWN = """const t = document.getElementById('wkTitle'), row = document.querySelector('[data-hook="tasks-row"]');
-  return { faces: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/"/g, '')), body: !!row && document.fonts.check(getComputedStyle(row).font) && /^"?Instrument Sans/.test(getComputedStyle(row).fontFamily), title: !!t && /^"?Bricolage Grotesque/.test(getComputedStyle(t).fontFamily) };"""
+  return { faces: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/"/g, '')), body: !!row && document.fonts.check(getComputedStyle(row).font) && /^"?Instrument Sans/.test(getComputedStyle(row).fontFamily), title: !!t && /^"?Instrument Sans/.test(getComputedStyle(t).fontFamily) };"""
 
 def amount(n, unit):   # seed as the answers say it (js/sowview.js amountText), for seeds
     return "%s seed%s" % (f"{n:,}", "" if n == 1 else "s") if unit == "seeds" else None
@@ -360,7 +360,7 @@ def run(pw):
     fold = js(page, """const box = $('swWrap').parentElement; box.scrollTop = 0; return ['nursery', 'field'].map(h => { const l = list(h), sec = [...l.querySelectorAll('.tk-sec')].find(s => s.querySelector('.tk-sec-name').textContent === 'Today'), row = l.querySelector('[data-hook="tasks-row"]');
       return { half: h, sec: sec ? Math.round(sec.getBoundingClientRect().top) : null, row: row ? Math.round(row.getBoundingClientRect().bottom) : null, H: innerHeight }; });""")
     own = page.evaluate("() => { " + OWN + " }")
-    check("the page is measured in the planner's own typefaces, not in whatever stands in for them", own["body"] and own["title"] and "Instrument Sans" in own["faces"] and "Bricolage Grotesque" in own["faces"], own)
+    check("the page is measured in the planner's own typeface, not in whatever stands in for it", own["body"] and own["title"] and "Instrument Sans" in own["faces"], own)
     if WIDTH >= 1280:
         check(f"at {WIDTH} wide both halves show Today and its first row above the fold", all(f["sec"] is not None and f["row"] is not None and f["row"] <= f["H"] for f in fold), fold)
     page.screenshot(path=str(shots / f"today-first-{WIDTH}.png"))
@@ -735,7 +735,7 @@ def run(pw):
         browser, pp = open_page(pw, pw_w, pw_h, phone=True)
         tag = f"{pw_w} × {pw_h}"
         pown = pp.evaluate("() => { " + OWN + " }")
-        check(f"on a {tag} phone too, the page is measured in the planner's own typefaces", pown["body"] and pown["title"], pown)
+        check(f"on a {tag} phone too, the page is measured in the planner's own typeface", pown["body"] and pown["title"], pown)
         if pw_w == 390:
             sizes = js(pp, """const f = [...hooks('tasks-trays-to-fill')].find(x => x.getClientRects().length), s = f ? [...f.querySelectorAll('span')].filter(x => /\\d/.test(x.textContent) && x.querySelector('b')) : [];
               return { n: s.length, tags: s.filter(x => { const c = getComputedStyle(x); return c.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(c.paddingLeft) > 0; }).length };""")

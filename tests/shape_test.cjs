@@ -249,6 +249,18 @@ tryCase('a fertilizer injector saved by the planner\'s own function fits, as the
   const a = fitsPlan(plan), b = fitsFile(plan);
   return [a[0] && b[0], { plan: a[1], file: b[1] }];
 });
+tryCase('a soil lab report saved by the planner\'s own function fits, as the planner holds it and as a file holds it', () => {
+  const WF = require(path.join(APP, 'js/waterfeed.js'));
+  const g0 = FARM.gardens[0].id;
+  const b0 = FARM.beds.find(b => b.gardenId === g0).id;
+  const nextBook = WF.saveLabReport((FARM.lrfNext || {}).waterFeed, {
+    id: 'lab-shape', gardenId: g0, bedIds: [b0], sampleName: 'Tunnel Shape', labNumber: 'L-9',
+    date: '2027-03-12', solubleSalts: 1.1, nitrate: 8, ammonium: 2, ph: 6.4, organicMatter: 5.1,
+  }, FARM);
+  const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: nextBook } };
+  const a = fitsPlan(plan), b = fitsFile(plan);
+  return [a[0] && b[0], { plan: a[1], file: b[1] }];
+});
 
 tryCase('soil probe placements (placed, moved and undoBook), by the planner\'s own functions, fit, as the planner holds them and as a file holds them', () => {
   const EQ = require(path.join(APP, 'js/equipment.js'));
@@ -317,6 +329,20 @@ tryCase('farm timezone setting and both farm-day and legacy UTC soil day summari
       }
     }
   };
+  const a = fitsPlan(plan);
+  const b = fitsFile(plan);
+  return [a[0] && b[0], { plan: a[1], file: b[1] }];
+});
+
+tryCase('crop EC targets and fertility checks saved by the planner fit the plan shape, in memory and in a file', () => {
+  const W = require(path.join(APP, 'js/waterfeed.js'));
+  const g0 = FARM.gardens[0];
+  const b0 = FARM.beds.find(b => b.gardenId === g0.id);
+  const p0 = FARM.plantings.find(p => p.bedId === b0.id) || FARM.plantings[0];
+  const startWf = FARM.lrfNext?.waterFeed || {};
+  let nextWf = W.saveCropTarget(startWf, 'cucumber_grow_bags', { feedMin: 2.0, feedMax: 2.5, rootMin: 2.0, rootMax: 3.4, judgedBy: 'drain' });
+  nextWf = W.saveFertilityCheck(nextWf, { id: 'fc-shape-1', plantingId: p0.id, cropId: p0.cropId, bedId: p0.bedId, gardenId: g0.id, date: '2027-05-12', method: 'drain', ec: 3.3, baseline: false, note: 'Shape check' }, FARM);
+  const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: nextWf } };
   const a = fitsPlan(plan);
   const b = fitsFile(plan);
   return [a[0] && b[0], { plan: a[1], file: b[1] }];

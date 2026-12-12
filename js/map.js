@@ -125,26 +125,27 @@
         x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
       }
       const pad = 1.6 / feetPerPx, ground = groundOf(garden);
-      let plateTopY;
+      let plateTopY, plateBotY;
       // a garden with a ground of its own is drawn to it; any other round its spaces, a margin out
       const traced = ground && outlineOf(garden);
       if (traced) {
         plates.append(s('polygon.plate', { points: traced.map(p => p.map(n => n.toFixed(2)).join(',')).join(' '), 'data-garden': garden.id, 'data-outline': traced.length }));
         plateTopY = Math.min(...traced.map(p => p[1]));
+        plateBotY = Math.max(...traced.map(p => p[1]));
       } else if (ground) {
         plates.append(s('rect.plate', { transform: `translate(${ground.x} ${ground.y}) rotate(${ground.rot})`, x: -ground.W / 2, y: -ground.L / 2, width: ground.W, height: ground.L, rx: Math.min(pad * 0.9, ground.W / 4, ground.L / 4), 'data-garden': garden.id }));
         plateTopY = Math.min(...corners(ground).map(p => p[1]));
+        plateBotY = Math.max(...corners(ground).map(p => p[1]));
       } else {
         plates.append(s('rect.plate', { transform: `rotate(${theta})`, x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: pad * 0.9, 'data-garden': garden.id }));
         const c = Math.cos(theta * Math.PI / 180), sn = Math.sin(theta * Math.PI / 180);
-        plateTopY = Math.min(
-          (x0 - pad) * sn + (y0 - pad) * c, (x1 + pad) * sn + (y0 - pad) * c,
-          (x0 - pad) * sn + (y1 + pad) * c, (x1 + pad) * sn + (y1 + pad) * c
-        );
+        const plateYs = [[x0 - pad, y0 - pad], [x1 + pad, y0 - pad], [x0 - pad, y1 + pad], [x1 + pad, y1 + pad]].map(([u, v]) => u * sn + v * c);
+        plateTopY = Math.min(...plateYs);
+        plateBotY = Math.max(...plateYs);
       }
       const box = bounds(own);
       gardenBoxes.set(garden.id, { id: garden.id, name: garden.name, count: own.length, box, items: own });
-      const gl = s('g.garden-label', { 'data-garden': garden.id, 'data-gx': ((box.x0 + box.x1) / 2).toFixed(2), 'data-gy': plateTopY.toFixed(2) },
+      const gl = s('g.garden-label', { 'data-garden': garden.id, 'data-gx': ((box.x0 + box.x1) / 2).toFixed(2), 'data-gy': plateTopY.toFixed(2), 'data-gb': plateBotY.toFixed(2) },
         s('title', `Zoom to ${garden.name}`),
         s('rect.garden-pill'),
         s('text', { 'text-anchor': 'middle' }, garden.name));
@@ -299,7 +300,7 @@
       : { w: c.w, l: run.px, cx: -geo.W / 2 + x0 + c.w / 2, cy: -geo.L / 2 + (y0 + y1 + c.l) / 2, along: true }; };
 
   // ── the whole season at once ──
-  // "Through the season" (once "Whole season") shows, in every space, everything it grows this year: one band per crop, first crop
+  // "Whole season" shows, in every space, everything it grows this year: one band per crop, first crop
   // first, each band as large as its share of the ground and the days it holds it. A tower is a pie; pots and crates are counted out.
   // It is one of the four choices of the key's heading (js/maplens.js), so it and a lens can never both be on.
   // While the layout is edited the map draws the ground as always, and the bands come back after it.
@@ -385,7 +386,7 @@
     paintGen++;
     scheduleLabels();
   }
-  /** Once the "Whole season" button; kept for its callers: on chooses Through the season, off goes back to In the ground. */
+  /** Once the "Whole season" button; kept for its callers: on chooses Whole season, off goes to On this date. */
   function setWholeSeason(on) {
     const L = root.LRFMapLens;
     if (!L) return;
@@ -508,7 +509,7 @@
     const eng = App.state.engine, host = clear($('mapLegend')), groups = new Map(), Lens = root.LRFMapLens;
     // a lens: its own key, its scale and what the figure is, in the bar's place (js/maplens.js). The key's heading names the choice in hand
     if (Lens && Lens.lens() !== 'crop') { $('mapBar').querySelector('.bar-title').textContent = Lens.legend(host); $('mapBar').classList.remove('empty'); fitLegend(); return; }
-    $('mapBar').querySelector('.bar-title').textContent = seasonOn() ? 'Through the season' : 'In the ground';
+    $('mapBar').querySelector('.bar-title').textContent = seasonOn() ? 'Whole season' : 'On this date';
     const rowOf = g => { let row = groups.get(g.id); if (!row) groups.set(g.id, row = { g, beds: new Set(), crops: [] }); return row; };
     for (const [id, beds] of counts) {
       const c = eng.crop(id);
@@ -868,13 +869,17 @@
   }
   function updateLabels() {
     const z = view.z, tagsOn = $('map').classList.contains('z-tags');
-    const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}`;
+    // pots give their names to call-outs only while call-outs can stand; otherwise they keep them, as with Names
+    const potting = notesCanShow();
+    const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}|${potting ? 1 : 0}`;
     if (labelState !== lastLabelState) {
       lastLabelState = labelState;
       for (const { geo, parts, lensEl, lensText } of beds.values()) {
+        // a row of pots drawn one by one: a name written across the pots cannot be read, so with call-outs chosen it is a call-out
+        const potted = potting && !!geo.cells;
         for (const part of parts) {
           const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z;
-          const show = layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
+          const show = !potted && layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
           if (!show) {
             part._shown = false; part._varShown = false; part._canClip = false; part._fallback = false;
             if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
@@ -966,7 +971,7 @@
       lastPillZ = z;
       for (const el of names) {
         const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
-        if (rePill || !el.getAttribute('transform')) el.setAttribute('transform', `translate(${gx} ${gy - 12 / z})`);
+        if (rePill || !el.getAttribute('transform')) { el.setAttribute('transform', `translate(${gx} ${gy - 12 / z})`); el._ty = gy - 12 / z; }
         const pill = el.querySelector('.garden-pill'), txt = el.querySelector('text');
         if (pill && txt && (rePill || !el._sw)) {
           const bb = txt.getBBox(), px = 6 / z, py = 2.5 / z, pw = bb.width + 2 * px, ph = bb.height + 2 * py;
@@ -982,17 +987,24 @@
     }
     const { m, top, foot } = overlays(), obs = document.body.dataset.layout ? [] : [...top, ...foot];
     const kept = [];
+    const plateBoxes = [...document.querySelectorAll('#mapPlates .plate[data-garden]')].map(p => { const r = p.getBoundingClientRect(); return { id: p.dataset.garden, l: r.left - m.left, r: r.right - m.left, t: r.top - m.top, b: r.bottom - m.top }; });
     if (layers.labels) {
       for (const el of names) {
-        const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
-        const cx = gx * z + view.x, cy = gy * z - 12 + view.y, sw = el._sw || 80, sh = el._sh || 18;
-        const box = { l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 };
-        const off = box.r < 0 || box.l > m.width || box.b < 0 || box.t > m.height;
-        const hit = !off && (kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
-          obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4));
-        const vis = hit ? 'hidden' : '';
+        const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0, gb = el.dataset.gb ? +el.dataset.gb : gy;
+        const sw = el._sw || 80, sh = el._sh || 18, cx = gx * z + view.x;
+        const at = cy => ({ cy, l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 });
+        const crosses = box => kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
+          obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4) ||
+          plateBoxes.some(p => p.id !== el.dataset.garden && box.l < p.r && p.l < box.r && box.t < p.b && p.t < box.b);
+        // a name sits over its garden; where that would cross another garden or name it steps under its own garden, and where both would it is left out
+        const above = at(gy * z - 12 + view.y), below = at(gb * z + 12 + view.y);
+        const box = !crosses(above) ? above : !crosses(below) ? below : null, shown = box || above;
+        const off = shown.r < 0 || shown.l > m.width || shown.b < 0 || shown.t > m.height;
+        const ty = shown === below ? gb + 12 / z : gy - 12 / z;
+        if (el._ty !== ty) { el.setAttribute('transform', `translate(${gx} ${ty})`); el._ty = ty; }
+        const vis = box || off ? '' : 'hidden';
         if (el.style.visibility !== vis) el.style.visibility = vis;
-        if (!hit && !off) kept.push(box);
+        if (box && !off) kept.push(box);
       }
     }
     const tagBoxes = updateBedTags(kept, obs);
@@ -1018,12 +1030,20 @@
     }
     updateNotes(kept, tagBoxes, bedLabelBoxes);
   }
-  /** Zoomed in to work: past Fit farm, and the middle soil bed in view at least CALLOUT_PX long on screen. */
+  /**
+   * Zoomed in to work: past Fit farm, and the middle soil bed in view at least CALLOUT_PX long on screen. Where no soil bed is in
+   * view (zoomed in on pots or crates, the places call-outs are most wanted) the containers in view are measured instead.
+   */
   function workingZoom() {
     if (!(view.home > 0) || view.z <= view.home * 1.001) return false;
-    const m = $('map').getBoundingClientRect(), eng = App.state.engine, sides = [];
+    const m = $('map').getBoundingClientRect(), eng = App.state.engine;
+    return workingSides(m, bed => eng.isSoilBed(bed)) ?? workingSides(m, bed => eng.isCt(bed)) ?? false;
+  }
+  /** Whether the middle of the beds in view that pass `kind` is CALLOUT_PX long or more; null when none of them is in view. */
+  function workingSides(m, kind) {
+    const sides = [];
     for (const { bed, geo } of beds.values()) {
-      if (!eng.isSoilBed(bed)) continue;
+      if (!kind(bed)) continue;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const [wx, wy] of corners(geo)) {
         const sx = wx * view.z + view.x, sy = wy * view.z + view.y;
@@ -1032,7 +1052,7 @@
       if (x1 < 0 || x0 > m.width || y1 < 0 || y0 > m.height) continue;
       sides.push(Math.max(geo.W, geo.L) * view.z);
     }
-    if (!sides.length) return false;
+    if (!sides.length) return null;
     sides.sort((a, b) => a - b);
     return sides[Math.floor(sides.length / 2)] >= CALLOUT_PX;
   }
@@ -1196,6 +1216,13 @@
    * could not fit natively—strictly avoiding every bed. Only with "Names and call-outs" chosen under Labels, and only zoomed in to
    * work (workingZoom): never at Fit farm or wider, and gone again on zooming back out.
    */
+  /** Whether call-outs may stand on the map now: chosen, names on, nothing over the map, the crop colours, zoomed in to work, room. */
+  function notesCanShow() {
+    const lensActive = root.LRFMapLens && root.LRFMapLens.lens() !== 'crop';
+    if (labelMode !== 'callouts' || !layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive) return false;
+    const m = $('map').getBoundingClientRect();
+    return m.width >= 520 && m.height >= 260 && workingZoom();
+  }
   function updateNotes(gardenPills = [], tagBoxes = [], bedLabelBoxes = []) {
     const host = ensureNotes();
     if (!host) return;
@@ -1203,13 +1230,10 @@
       if (clearFallback) syncClipFallback(null, new Set());
       host.hidden = true; lastNoteKey = '';
     };
-    const lensActive = root.LRFMapLens && root.LRFMapLens.lens() !== 'crop';
-    if (labelMode !== 'callouts' || !layers.labels || locked || document.body.dataset.layout || cardOnMap() || lensActive) { hide(); return; }
-    if (!workingZoom()) { hide(); return; }
+    if (!notesCanShow()) { hide(); return; }
     // zoomed out, only the crowded places and beds short in fact (not merely small at this zoom) get call-outs (owner's word, Dec 8)
     const far = view.z < (view.home || 0) * 1.25 || (view.z / feetPerPx) < 2.6;
     const { m, top, foot } = overlays();
-    if (m.width < 520 || m.height < 260) { hide(); return; }
     const area = clearArea();
     const L = 12, R = m.width - 12, T = Math.max(area.t + 2, 12), B = Math.min(area.b - 2, m.height - 12);
     const eng = App.state.engine, z = view.z;
@@ -1253,7 +1277,7 @@
       const shortBed = Math.max(geo.W, geo.L) * z < 72;
       let target = null, priority = 1, crops = [], vars = [], full = '', named = false;
       if (hiddenNovel.length) {
-        unlabeledCount++;
+        if (!geo.cells) unlabeledCount++;   // a row of pots hands its names over on purpose: it does not make a block crowded
         target = hiddenNovel; priority = 0;
         const uniqCrops = [], uniqFull = [];
         for (const p of hiddenNovel) {
@@ -1276,14 +1300,28 @@
       }
       if (!target || !crops.length) continue;
       const rad = geo.rot * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
-      let ax = 0, ay = 0;
-      for (const p of target) {
-        const wx = geo.x + p.cx * cos - p.cy * sin, wy = geo.y + p.cx * sin + p.cy * cos;
-        ax += wx * z + view.x; ay += wy * z + view.y;
+      const add = (list, cs, vs, isNamed, fullText) => {
+        let ax = 0, ay = 0;
+        for (const p of list) {
+          const wx = geo.x + p.cx * cos - p.cy * sin, wy = geo.y + p.cx * sin + p.cy * cos;
+          ax += wx * z + view.x;
+          ay += wy * z + view.y;
+        }
+        ax /= list.length;
+        ay /= list.length;
+        const pid = list.length === 1 && !String(list[0].id || '').startsWith('season-') ? list[0].id : '';
+        candidates.push({ bedId: bed.id, gardenId: bed.gardenId || '', geo, pid, priority, crops: cs, vars: vs, named: isNamed, full: fullText, color: list[0].color || 'var(--ink)', ax, ay, bx0, bx1, by0, by1 });
+      };
+      // a row of pots or crates holding several crops: one call-out for each crop, pointing at its own pots, so each crop is named
+      if (geo.cells && !named && crops.length > 1) {
+        for (const nm of crops) {
+          const own = target.filter(p => (p.shortCrop || p.crop) === nm);
+          const ownVars = [...new Set(own.map(p => p.variety).filter(Boolean))];
+          add(own, [nm], ownVars, false, ownVars.length ? `${nm} · ${ownVars.join(', ')}` : nm);
+        }
+        continue;
       }
-      ax /= target.length; ay /= target.length;
-      const pid = target.length === 1 && !String(target[0].id || '').startsWith('season-') ? target[0].id : '';
-      candidates.push({ bedId: bed.id, gardenId: bed.gardenId || '', geo, pid, priority, crops, vars, named, full, color: target[0].color || 'var(--ink)', ax, ay, bx0, bx1, by0, by1 });
+      add(target, crops, vars, named, full);
     }
     // what a call-out says: the name that tells it apart from its neighbours (the owner's word, Dec 8). One crop with a call-out of the
     // same crop close by: its variety; otherwise the crop. No variety set: the crop. Three crops or more (a mixed crate): the crops.
@@ -2103,7 +2141,7 @@
       ['Zoom and pan', 'Wheel · drag · Space and drag · click a garden’s name.'],
       ['Colours', 'Pale: growing · Full: being picked · Hatched: turnover. Click a group in the bar under the map to show only that group.'],
       ['Labels ▾', 'Off, Names, or Names and call-outs. Call-outs naming crop and variety appear once you zoom in to work on a few beds. Kept in this browser.'],
-      ['In the ground ▾', 'Chooses what the colours show: In the ground on the map’s date, Through the season, Projected revenue or In use. Kept in this browser; the key’s heading names it.'],
+      ['Whole season ▾', 'Chooses what the map shows: the Whole season (the default), On this date, Projected revenue or In use. Moving the date shows that day. Kept in this browser.'],
       ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : [])
     ], { id: 'mapHelp', label: 'What can be done on the map', cols: true }));
     // A window that changes size (dragged to the other monitor, made full screen) is fitted again, unless the grower has moved the view since.
@@ -2123,7 +2161,11 @@
     // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline
     App.on('plan', drawMixing); App.on('mixing', drawMixing); App.on('date', drawMixing); App.on('view', drawMixing);
     // drawn at once, not on the next frame: what reads the map straight after a change of day (the checks, revealBed) sees that day
-    App.on('date', () => { if (!seasonOn()) { lastTipKey = ''; paint(); } });   // the whole season does not depend on the day
+    // the whole season does not depend on the day: a date moved shows that day, for this visit (the choice kept is not changed)
+    App.on('date', detail => {
+      if (seasonOn() && detail && detail.moved && root.LRFMapLens) root.LRFMapLens.toDate();   // from any page: "Show on the map" sets the day, then opens the map
+      else if (!seasonOn()) { lastTipKey = ''; paint(); }
+    });
     // what the series tool would plant is marked while it is open; drawn when the map is next looked at, if it is not on the page now
     let ghostsStale = false;
     App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!seasonOn()) paint(); });
