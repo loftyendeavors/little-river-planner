@@ -297,6 +297,8 @@
     }
     return svg;
   }
+  // the Sowing tab is not shown on a phone: there a small tray is a picture, never a way to it
+  const onPhone = () => document.body.classList.contains('phone');
   const whereText = (key, trays) => trays.map(t => { const p = t.parts.find(x => x.key === key); return `${t.wool ? 'Sheet' : 'Tray'} ${t.n}, ${rowsText(p).toLowerCase()}`; }).join('; ');
   /**
    * The trays one sowing fills, as small pictures: a button to its tray on the Sowing tab. `still` draws them with no button (a
@@ -308,7 +310,7 @@
     const { dm, trays } = f, said = whereText(key, trays), pics = trays.map(t => miniTray(t, dm, key, o));
     const words = o.words ? h('span.tm-mini-words', said) : null;
     if (o.print) return h('span.tm-mini.print', pics);
-    if (o.still) return h('span.tm-mini', { role: 'img', 'aria-label': said, title: said }, pics, words);
+    if (o.still || onPhone()) return h('span.tm-mini', { role: 'img', 'aria-label': said, title: said }, pics, words);
     return h('button.tm-mini', { type: 'button', dataset: { hook: 'tray-mini' }, title: `${said}: open on the Sowing tab`, 'aria-label': `${said}. Open on the Sowing tab`,
       onclick: e => { e.stopPropagation(); open(dm.day, dm.trays.indexOf(trays[0])); } }, pics, words);
   }
@@ -328,7 +330,7 @@
     return h('span.tm-minis', { role: 'group', 'aria-label': 'Trays to sow', dataset: { hook: 'tray-rail' } }, seen.map(({ dm, t, i }) => {
       const said = `${many ? UI.dayLong(E.s2d(dm.day)).replace(/, \d{4}$/, '') + ': ' : ''}${sizeName(t)}, tray ${t.n} of ${dm.trays.length}`;
       const kids = [miniTray(t, dm, null, o), h('small', num(t.cells))];
-      return o.still ? h('span.tm-mini.col', { role: 'img', 'aria-label': said, title: said }, kids)
+      return o.still || onPhone() ? h('span.tm-mini.col', { role: 'img', 'aria-label': said, title: said }, kids)
         : h('button.tm-mini.col', { type: 'button', title: `${said}: open on the Sowing tab`, 'aria-label': `${said}. Open on the Sowing tab`, onclick: e => { e.stopPropagation(); open(dm.day, i); } }, kids);
     }));
   }
