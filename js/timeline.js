@@ -565,6 +565,17 @@
     if (!body.querySelector('.tl-group, .tl-row[data-bed]')) body.append(h('p.tl-none', all ? 'No growing space is set up yet.' : `This plan has no ${SECTION_NAME[prefs.filter].toLowerCase()}.`));
     roomLine(eng);
     refit(); cursor();
+    if (!App.state.armed) {
+      const bars = body.querySelectorAll(BAR_KEY);
+      let stop = bars[0];
+      for (const bar of bars) {
+        bar.setAttribute('role', 'button');
+        bar.tabIndex = -1;
+        if (bar.title) bar.setAttribute('aria-label', bar.title);
+        if (bar.dataset.planting === pick.bar) stop = bar;
+      }
+      if (stop) stop.tabIndex = 0;
+    }
   }
   /** One line beside Openings while a crop is carried: its picture, where it fits, and × to put it down. */
   function roomLine(eng) {
@@ -631,6 +642,59 @@
     const el = $('tlCursor');
     el.style.setProperty('--a', idx(App.state.date));
     el.dataset.label = UI.day(App.state.date);
+    el.classList.toggle('last-days', (yearDays() - idx(App.state.date) - 0.5) * ppd < 64);
+  }
+
+  // Follow a chosen day, never an ordinary redraw, pan or zoom. Do not disturb the bed row.
+  function chosenDate() {
+    cursor();
+    const scroll = $('tlScroll');
+    if (!App.state.ready || App.state.view !== 'timeline' || !scroll.clientWidth) return;
+    const x = xOf(App.state.date) + ppd / 2;
+    const room = laneRoom();
+    if (x < scroll.scrollLeft || x > scroll.scrollLeft + room - 1) scroll.scrollLeft = Math.max(0, x - room / 2);
+  }
+
+  const BAR_KEY = '.tl-bar[data-planting], .tl-bar[data-waiting], .tl-bar[data-first]';
+  function navigateBars(e) {
+    const bar = e.target.closest(BAR_KEY);
+    if (!bar || App.state.armed || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) selectBar(bar);
+      return;
+    }
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const bars = [...$('tlBody').querySelectorAll(BAR_KEY)];
+    const i = bars.indexOf(bar);
+    let target;
+    if (e.key === 'Home') target = bars[0];
+    else if (e.key === 'End') target = bars[bars.length - 1];
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') target = bars[i + (e.key === 'ArrowLeft' ? -1 : 1)];
+    else {
+      const by = e.key === 'ArrowUp' ? -1 : 1;
+      const row = bar.closest('.tl-row');
+      for (let n = i + by; n >= 0 && n < bars.length; n += by) {
+        if (bars[n].closest('.tl-row') !== row) {
+          target = bars[n];
+          break;
+        }
+      }
+    }
+    if (target) target.focus();
+  }
+  function selectBar(bar) {
+    const { planting, waiting, first } = bar.dataset;
+    if (planting) App.select({ type: 'planting', id: planting });
+    else if (waiting) App.select({ type: 'waiting', id: waiting });
+    else if (first) {
+      reveal(first);
+      App.select({ type: 'planting', id: first });
+      requestAnimationFrame(() => bringIntoView(first));
+    }
   }
 
   // ── scale and filter ──
@@ -643,6 +707,7 @@
     for (const button of document.querySelectorAll('[data-tl-zoom]')) button.setAttribute('aria-pressed', String(button.dataset.tlZoom === tier));
     $('tlZoomOut').disabled = atFit; $('tlZoomIn').disabled = ppd >= MAX_PPD - 1e-6;
     refit();
+    cursor();
   }
   /** Change the scale, keeping the day under `anchorX` (a screen x; the middle of the lanes if none) where it is. */
   function setScale(next, anchorX, remember = true) {
@@ -776,6 +841,15 @@
   function init() {
     loadPrefs();
     const scroll = $('tlScroll');
+    scroll.addEventListener('keydown', navigateBars);
+    scroll.addEventListener('focusin', e => {
+      const bar = e.target.closest(BAR_KEY);
+      if (!bar || App.state.armed) return;
+      const prev = $('tlBody').querySelector('.tl-bar[tabindex="0"]');
+      if (prev) prev.tabIndex = -1;
+      bar.tabIndex = 0;
+      if (bar.matches(':focus-visible')) bringIntoView(null, bar);
+    });
     let press = null, pan = null;
     const wheel = { factor: 1, x: 0, frame: 0 };
     const inLanes = e => e.clientX > scroll.getBoundingClientRect().left + LABEL_W;
@@ -823,11 +897,10 @@
       const roomEl = App.state.armed && e.target.closest('[data-room]');
       if (roomEl) { plantRoom(roomEl.dataset.room); return; }
       const barEl = e.target.closest('.tl-bar'), row = e.target.closest('.tl-row');
-      if (barEl && barEl.dataset.planting) { App.select({ type: 'planting', id: barEl.dataset.planting }); return; }
-      if (barEl && barEl.dataset.waiting) { App.select({ type: 'waiting', id: barEl.dataset.waiting }); return; }
+      if (barEl && (barEl.dataset.planting || barEl.dataset.waiting)) { selectBar(barEl); return; }
       if (barEl && barEl.dataset.ghost !== undefined) return;
       if (row && row.dataset.wait !== undefined) return;
-      if (barEl && barEl.dataset.first) { const id = barEl.dataset.first; reveal(id); App.select({ type: 'planting', id }); requestAnimationFrame(() => bringIntoView(id)); return; }
+      if (barEl && barEl.dataset.first) { selectBar(barEl); return; }
       if (!row) return;
       if (row.dataset.pool !== undefined) { if (root.LRFTraysView && root.LRFTraysView.open) root.LRFTraysView.open('live'); else App.setView('trays'); return; }
       if (!row.dataset.bed) { const fold = row.dataset.fold; if (fold && e.target.closest('.tl-label')) flip(prefs.open, fold)(); return; }
@@ -874,7 +947,7 @@
       // picked somewhere else (the card, a list): its row is brought into view if it was hidden; a click here is on a row in view (#88)
       showRow();
     });
-    App.on('date', cursor);
+    App.on('date', chosenDate);
     // the typefaces arrive after the first draw: measure again in the real one
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { forgetFonts(); if (App.state.view === 'timeline') render(); else dirty = true; }).catch(() => {});
     if (root.ResizeObserver) new ResizeObserver(() => { if (sized) settle(); }).observe(scroll);

@@ -1865,6 +1865,8 @@ body.print-landscape #printSheet { page: crewland; }
 .tl-group-name .tl-fits { color: var(--ink); font-weight: 700; }
 .tl-cursor { left: calc(148px + (var(--a) + 0.5) * var(--ppd) * 1px); }
 .tl-cursor::before { top: 42px; }
+.tl-cursor.last-days::before { transform: translateX(calc(-100% - 4px)); }
+.tl-bar:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; z-index: 5; }
 .tl-scroll.panning, .tl-scroll.panning .tl-open, .tl-scroll.panning .tl-label { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .tl-none { padding: 28px 16px; color: var(--muted); }
 /* a summary: several plantings as one bar, a click opens it */
