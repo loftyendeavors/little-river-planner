@@ -947,6 +947,15 @@ td.sd-size.soft { color: var(--muted); }
 .sd-stock:hover, .sd-stock:focus { border-color: var(--line); background: var(--raised); outline: none; }
 .sd-stock:focus { border-color: var(--ink-2); }
 .sd-stock[readonly] { cursor: default; }
+table.sd td.sd-stockcell:focus-within { overflow: visible; }
+.sd-reading { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-4); width: 100%; }
+.sd-reading small { font-size: var(--type-13); color: var(--ink-2); }
+.sd-value { flex: 1; min-width: 0; min-height: var(--control-in); display: grid; position: relative; align-items: center; }
+.sd-value .sd-stock, .sd-display { grid-area: 1 / 1; width: 100%; min-width: 0; }
+.sd-value:has(.sd-display) input:not(:focus) { color: transparent; }
+.sd-display { pointer-events: none; position: relative; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.sd-value:focus-within .sd-display { visibility: hidden; }
+.sd-value .sd-stock:focus { position: absolute; right: 0; z-index: 2; width: max(100%, 17ch); height: var(--control-in); }
 .sd-recv, .sd-oddlot { display: block; margin-left: auto; border: 0; background: none; padding: 0 var(--space-4); font: 500 var(--type-11) var(--mono); color: var(--muted); white-space: nowrap; }
 .sd-recv:hover { color: var(--good); text-decoration: underline; }
 .sd-lots { margin-bottom: 6px; }
