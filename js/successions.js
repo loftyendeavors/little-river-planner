@@ -248,7 +248,7 @@
     options.map(([v, text, title]) => h('button', { type: 'button', 'aria-pressed': String(value === v), title: title || null, dataset: { hook: 'succ-choice', value: v }, onclick: () => { if (value !== v) onpick(v); } }, text)));
   // typed, a date is taken on Enter or on leaving the field (UI.dateTyped): drawing the page again at each key took the field away mid-date
   const dateBox = (id, data, value, onset) => UI.dateTyped(h('input', { type: 'date', id, value, dataset: data }), v => { if (E.validDate(E.s2d(v))) onset(v); else render(); });
-  const cardOf = (n, title, ...body) => h('section.card.su-card', { dataset: { hook: 'succ-card' }, 'aria-label': title }, h('header.su-card-head', h('span.su-num', n), h('h3', title)), ...body);
+  const cardOf = (n, title, ...body) => h('section.su-card', { dataset: { hook: 'succ-card' }, 'aria-label': title }, h('header.su-card-head', h('span.su-num', n), h('h3', title)), ...body);
 
   /** How long one planting holds its space, as the solver works it out: said under Plan by in every way of planning. */
   const holdLine = result => result && !result.error && result.hold ? h('p.su-line', { dataset: { hook: 'succ-hold' } },
@@ -547,16 +547,18 @@
         h('option', { value: '', selected: true }, 'Choose a crop'),
         h('optgroup', { label: 'Crops you grow' }, list.filter(c => mine.has(c.id)).map(c => h('option', { value: c.id }, c.name))),
         h('optgroup', { label: 'Every other crop' }, list.filter(c => !mine.has(c.id)).map(c => h('option', { value: c.id }, c.name))));
-      add(host, h('div.su-title', h('h2', { id: 'suTitle', dataset: { hook: 'succ-title' } }, 'A new succession'), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add.')),
-        h('section.card.su-out.su-ask', { dataset: { hook: 'succ-ask' }, 'aria-label': 'The crop' }, fld('Crop', pick),
-          h('p.su-note', 'The crop first: its garden, its dates and its amount a week are then filled in from the plan, to be changed.')));
+      add(host, h('section.card.su-out.su-ask', { dataset: { hook: 'succ-ask' }, 'aria-labelledby': 'suTitle' },
+        h('h3', { id: 'suTitle', dataset: { hook: 'succ-title' } }, 'New succession'),
+        fld('Crop', pick),
+        h('p.su-note', 'The crop first: its garden, its dates and its amount a week are then filled in from the plan, to be changed.')));
       return;
     }
     const result = current(), ok = result && !result.error, amount = D.by === 'amount';
     const unit = ok ? result.totals.unit : unitFor(eng, crop, D.thing, D.varietyId);
     const title = D.by === 'refill' ? `${crop.name}: ${backToBack(+D.beds || 0, D.kind)}` : amount ? `${crop.name}: ${num(+D.want || 0, 1)} ${word(+D.want || 0, crop, unit)} a week` : `${crop.name}: one ${D.kind === 'bed' ? 'bed' : blockName()} every ${plural(+D.every || 0, 'day')}`;
-    add(host, h('div.su-title', h('h2', { id: 'suTitle', dataset: { hook: 'succ-title' } }, title), h('span.su-nothing', { dataset: { hook: 'succ-nothing-yet' } }, 'Nothing is added to the plan until you press Add.')),
-      h('div.su-cards', whatCard(eng, crop, result), whenCard(eng, crop, result), whereCard(eng, crop, result)));
+    add(host, h('section.card.su-setup', { dataset: { hook: 'succ-setup' }, 'aria-labelledby': 'suTitle' },
+      h('h3', { id: 'suTitle', dataset: { hook: 'succ-title' } }, title),
+      h('div.su-cards', whatCard(eng, crop, result), whenCard(eng, crop, result), whereCard(eng, crop, result))));
     const out = h('section.card.su-out', { dataset: { hook: 'succ-plant-out' }, 'aria-label': 'What it would plant' });
     add(host, out);
     if (!ok) {
@@ -634,13 +636,14 @@
   /** The main part for a succession the plan keeps: one row a bed, its plantings solid, each opening the planting; and Remove succession. */
   function keptView(host, eng, run) {
     const crop = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId }, list = S.runPlantings(App.state.plan, run.id).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r);
-    add(host, h('div.su-title', h('h2', { id: 'suTitle', dataset: { hook: 'succ-title' } }, `${crop.name}: original request · ${runLine(eng, run, crop).split(' · ')[0]}`)),
-      h('p.frame-figs', { dataset: { hook: 'succ-kept-figs' } }, h('span', h('b', num(list.length)), list.length === 1 ? ' planting in the plan' : ' plantings in the plan'),
-        h('span', 'original request from ', h('b', day(E.s2d(run.from))), ' to ', h('b', day(E.s2d(run.to)))), run.datesFor === 'picking' ? h('span', 'dates for picking') : h('span', 'dates for planting')),
-      run.by === 'amount' ? weeklyOverplantingLine(crop, unitFor(eng, crop, run.thing, run.varietyId), run.want, run.margin ?? 0) : null);
     const out = h('section.card.su-out', { dataset: { hook: 'succ-kept' }, 'aria-label': 'Its plantings' });
     add(host, out);
-    add(out, h('div.su-out-head', h('h3', 'Its plantings'), h('button.btn', { type: 'button', dataset: { hook: 'succ-edit' }, onclick: () => editRun(run) }, 'Edit remaining plantings…')));
+    add(out, h('div.su-out-head',
+      h('h3', { id: 'suTitle', dataset: { hook: 'succ-title' } }, `${crop.name}: original request · ${runLine(eng, run, crop).split(' · ')[0]}`),
+      h('button.btn', { type: 'button', dataset: { hook: 'succ-edit' }, onclick: () => editRun(run) }, 'Edit remaining plantings…')));
+    add(out, h('p.frame-figs', { dataset: { hook: 'succ-kept-figs' } }, h('span', h('b', num(list.length)), list.length === 1 ? ' planting in the plan' : ' plantings in the plan'),
+      h('span', 'original request from ', h('b', day(E.s2d(run.from))), ' to ', h('b', day(E.s2d(run.to)))), run.datesFor === 'picking' ? h('span', 'dates for picking') : h('span', 'dates for planting')));
+    add(out, run.by === 'amount' ? weeklyOverplantingLine(crop, unitFor(eng, crop, run.thing, run.varietyId), run.want, run.margin ?? 0) : null);
     // a number missing from the succession (1, 2, 3, 5) is said once, above the rows: the plan does not keep whether a planting found no
     // bed, was left out or was taken out later, so the line names the three (back to back, the two: every number it laid had its bed)
     const held0 = App.waiting().filter(w => w.run && w.run.id === run.id), have = new Set([...list.map(x => x.p.run.n), ...held0.map(w => w.run.n)]);
@@ -776,7 +779,7 @@
     const main = h('div.su-main');
     const run = UI_STATE.pick !== 'draft' ? kept.find(r => r.id === UI_STATE.pick) : null;
     add(clear(host),
-      h('header.su-head', h('div.su-head-text', h('h2', { dataset: { hook: 'succ-page-title' } }, 'Successions'), helpBtn),
+      h('header.su-head', h('h2', { dataset: { hook: 'succ-page-title' } }, 'Successions'), helpBtn,
         h('p.frame-figs', { dataset: { hook: 'succ-figs' } }, h('span', h('b', num(kept.length)), kept.length === 1 ? ' succession in the plan' : ' successions in the plan'), h('span', h('b', num(inRuns)), inRuns === 1 ? ' planting in them' : ' plantings in them'))),
       answerLine(),
       h('div.su-body', runsList(eng), main));
