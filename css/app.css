@@ -4747,7 +4747,20 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
    One day's tray sowings as the trays themselves. On the page: what to get ready, the day's trays as small pictures, then one
    tray drawn to its grid with a row for each variety level with its rows. The trays' own colours are drawn by the script
    (a tray is dark plastic whatever the page's ground). */
-.tm { max-width: 960px; margin-top: var(--space-16); }
+.tm { margin-top: var(--space-16); }
+/* the day on the left, the sowing days after it on the right; one column where the page is narrow */
+.tm-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--space-32); align-items: start; }
+.tm-main { min-width: 0; }
+@media (max-width: 1100px) { .tm-cols { grid-template-columns: minmax(0, 1fr); } }
+.tm-next { display: grid; gap: var(--space-8); background: var(--look-ground, #eff1ee); border-radius: var(--corner-12); padding: var(--space-16); }
+.tm-next h3 { margin-bottom: var(--space-4); }
+.tm-next-day { display: grid; gap: var(--space-4); width: 100%; padding: var(--space-12); border: 0; border-radius: var(--corner-12); background: var(--raised); box-shadow: 0 0 0 1px var(--line-soft); text-align: left; cursor: pointer; transition: box-shadow var(--speed-press) var(--ease); }
+.tm-next-day:hover, .tm-next-day:focus-visible { box-shadow: 0 0 0 1px var(--muted); }
+.tm-next-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
+.tm-next-head b { font-size: var(--type-15); font-weight: 600; }
+.tm-next-trays { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); margin-top: var(--space-4); }
+.tm-next-trays small { font-size: var(--type-11); color: var(--muted); }
+.tm-next-more { margin: var(--space-4) 0 0; }
 .tm h3 { margin: 0; font-size: var(--type-18); font-weight: 600; line-height: 1.3; }
 .tm-detail { font-size: var(--type-13); color: var(--muted); line-height: 1.4; font-variant-numeric: tabular-nums; }
 .tm-none { color: var(--ink-2); font-size: var(--type-15); }
@@ -4756,7 +4769,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .tm-step .btn.small { margin: 0; min-width: var(--control-in); }
 .tm-day { font-size: var(--type-18); font-weight: 600; min-width: 11em; text-align: center; }
 .tm-tools .tm-print { margin-left: auto; }
-.tm-prep { background: var(--surface); border-radius: var(--corner-12); padding: var(--space-16) var(--space-24) var(--space-24); margin-bottom: var(--space-16); }
+.tm-prep { background: var(--look-ground, #eff1ee); border-radius: var(--corner-12); padding: var(--space-16) var(--space-24) var(--space-24); margin-bottom: var(--space-16); }
 .tm-prep-head { display: flex; align-items: baseline; gap: var(--space-12); margin-bottom: var(--space-12); }
 .tm-prep-grid { display: grid; grid-template-columns: max-content minmax(160px, 220px) minmax(0, 1fr); gap: var(--space-24) 48px; }
 .tm-lab { font-size: var(--type-13); color: var(--muted); margin-bottom: var(--space-8); }
@@ -4788,7 +4801,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .tm-labels { flex: 1; min-width: 0; position: relative; }
 .tm-band { cursor: pointer; transition: opacity var(--speed-press) var(--ease); }
 .tm-row { position: absolute; left: 0; width: max-content; max-width: 100%; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-16) var(--space-8) var(--space-8); border: 0; border-radius: var(--corner-12); background: none; text-align: left; transition: background var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
-.tm-row.hot, button.tm-row:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.tm-row.hot, button.tm-row:hover { background: var(--look-ground, #eff1ee); box-shadow: inset 0 0 0 1px var(--line-soft); }
 .tm-row.hot .tick, button.tm-row:hover .tick { border-color: var(--ink); }
 .tm-row .tick { flex: none; }
 .tm-row .tick svg { width: 12px; height: 12px; opacity: 0; }
@@ -4878,3 +4891,20 @@ body.print-traymap #printSheet { page: traymap; }
   .tm-paper:last-child { break-after: auto; }
   .tm-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ── The tray map's small trays (js/traymapview.js), wherever a sowing in trays is shown: under each Tasks row's picture, under
+   Trays to fill, in the planting card, on the week's printed sheet and the crew's bench sheet. The same picture as the Sowing tab, small: each sowing's rows
+   in its colour, sown rows solid; a button opens that tray on the Sowing tab. */
+.tm-mini { display: inline-flex; align-items: center; gap: var(--space-4); flex: none; padding: var(--space-4); border: 0; border-radius: var(--corner-8); background: none; color: var(--muted); font-size: var(--type-13); line-height: 1.3; text-align: left; transition: background var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
+button.tm-mini { cursor: pointer; }
+button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.tm-mini-svg { display: block; flex: none; }
+.tm-mini-words { margin-left: var(--space-4); font-variant-numeric: tabular-nums; }
+.tm-mini.col { flex-direction: column; gap: 0; padding: var(--space-4) var(--space-4) 0; }
+.tm-mini.col small { font-size: var(--type-11); line-height: 1.3; font-variant-numeric: tabular-nums; }
+.tm-minis { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.tk-pic { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
+.tk-pic .tm-mini { flex-direction: column; }
+.tk-fill-trays .tm-minis { padding: var(--space-8) var(--space-12) 0; }
+.sow-trays { padding: var(--space-4) var(--space-8); border-top: 1px solid var(--line-soft); }
+.tm-mini.print { display: inline-flex; gap: 1pt; padding: 0; margin-right: 4pt; vertical-align: middle; }
