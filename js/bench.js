@@ -1,6 +1,6 @@
 /* Little River Farm Planner — the benches: their room week by week, the benches themselves, and what a season uses.
  *
- * Drawn in the Nursery view, each in its own place: room() on Bench room, setup() on Set-up, supplies() on Supplies.
+ * Drawn in the Nursery view, each in its own place: floor() and room() on Bench room, setup() on Set-up, supplies() on Supplies.
  * line() is the one line another view shows of it, with the way to the Nursery.
  *
  * Seedling trays, tower seedlings, potted seedlings and live trays stand under heat; from the day they start
@@ -311,6 +311,230 @@
       charts,
       areas.size ? h('dl.bn-facts', h('dt', 'Where the room is'), h('dd.bn-where', [...areas].map(([name, a]) => h('span', h('b', name), ` ${plural(a.benches, 'bench', 'benches')}, ${num(a.cap)} tray spaces`)))) : null);
   }
+  // ── the benches on the day in hand: each house a floor seen from above, each bench to scale, with the trays the day's count puts on it ──
+  const STAND_ONE = { live: 'live tray', tray: 'seedling tray', rockwool: 'rockwool tray', pot: 'pot carrier', crate: 'crate' };
+  const STAND_TAG = { rockwool: ' · tower', pot: ' · potted' };
+  // What lies over a tray's colour, as cells across and down a tray that stands upright: the plastic between a plug tray's cells,
+  // a rockwool sheet round its seedlings, a carrier round its pots. A live tray is its colour alone.
+  const MARKS = { tray: [3, 6, 0.1], rockwool: [3, 6, 0.27], pot: [2, 4, 0.4] };
+  const FLOOR_HELP = 'Each bench is drawn to scale, with a place for every tray it holds and a tray on each place taken, coloured by its kind as on the chart below. '
+    + 'Point at a crop, or press it, to see its trays. The day’s count fills the benches of each kind in the order of the list on Set-up, live trays first. '
+    + 'The planner counts room by kind of bench: it does not record which tray stands on which bench.';
+  let floorPick = null;   // the crop whose trays are kept lit, while the page is open
+  /** One mark: a cell of `w` by `hgt`, with the plastic round a plug cell or round a seedling or pot cut out of it. */
+  function markPath(kind, w, hgt, part) {
+    const cell = `M0 0H${w}V${hgt}H0Z`;
+    if (kind === 'tray') return `${cell}M${w * part} ${hgt * part}H${w * (1 - part)}V${hgt * (1 - part)}H${w * part}Z`;
+    const rx = w * part;
+    const ry = hgt * part;
+    return `${cell}M${w / 2 - rx} ${hgt / 2}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0Z`;
+  }
+  /** The marks, made once for the section: each in two turns, for a tray that lies along the bench and one that lies across it. */
+  function floorMarks() {
+    const defs = s('defs');
+    for (const [kind, [nx, ny, part]] of Object.entries(MARKS)) {
+      for (const turned of [false, true]) {
+        const w = 1 / (turned ? ny : nx);
+        const hgt = 1 / (turned ? nx : ny);
+        const mark = s('path', { 'fill-rule': 'evenodd', d: markPath(kind, w, hgt, part) });
+        const units = { patternUnits: 'objectBoundingBox', patternContentUnits: 'objectBoundingBox' };
+        defs.append(s('pattern.bnf-mark', { id: `bnf-${kind}-${turned ? 'w' : 't'}`, 'data-kind': kind, width: w, height: hgt, ...units }, mark));
+      }
+    }
+    return s('svg.bnf-defs', { width: 0, height: 0, 'aria-hidden': 'true' }, defs);
+  }
+  /** One tray from above: its plastic, what grows in it, and the mark of its kind. Its colour is its kind's, as on the chart below. */
+  function trayDrawing(box, stand, key, turned) {
+    const rim = Math.min(box.width, box.height) * 0.1;
+    const inner = { x: box.x + rim, y: box.y + rim, width: box.width - rim * 2, height: box.height - rim * 2, rx: rim * 0.5 };
+    const tray = s('g.bnf-tray', { 'data-kind': stand, 'data-key': key }, s('rect.bnf-body', { ...box, rx: rim * 1.6 }), s('rect.bnf-in', inner));
+    if (MARKS[stand]) tray.append(s('rect', { ...inner, fill: `url(#bnf-${stand}-${turned ? 'w' : 't'})` }));
+    return tray;
+  }
+  /**
+   * One bench from above, its length across the page: a white top with the same margin all round, and inside it, to scale, a place
+   * for every tray the bench holds with a tray on each place taken, from the left. The places stand in the middle of the top.
+   */
+  function benchDrawing(b) {
+    const grid = N.benchGrid(b.w, b.l, b.cap);
+    const svg = s('svg.bnf-top', { viewBox: `0 0 ${b.l} ${b.w}`, style: { width: `calc(${b.l} * var(--bnf-ft))` }, 'aria-hidden': 'true' });
+    const board = h('div.bnf-board', svg);
+    if (!b.active || !grid.across) return board;
+    const lots = [];
+    for (const [stand, n, key] of b.parts) {
+      for (let i = 0; i < n; i++) lots.push([stand, key]);
+    }
+    const gap = Math.min(grid.sw, grid.sl) * 0.08;
+    const top = (b.w - grid.across * grid.sw) / 2;
+    const left = (b.l - grid.along * grid.sl) / 2;
+    for (let i = 0; i < b.cap; i++) {
+      const col = Math.floor(i / grid.across);
+      const line = i % grid.across;
+      const lot = lots[i];
+      const box = { x: left + col * grid.sl + gap, y: top + line * grid.sw + gap, width: grid.sl - gap * 2, height: grid.sw - gap * 2 };
+      svg.append(lot ? trayDrawing(box, lot[0], lot[1], grid.sl > grid.sw) : s('rect.bnf-place', { ...box, rx: gap * 1.6 }));
+    }
+    return board;
+  }
+  const FLOOR_PAD = 48;   // a floor's padding, both sides: twice .bnf-house's padding in css/app.css
+  const BENCH_GAP = 24;   // the gap between benches: .bnf-benches' gap in css/app.css
+  const BENCH_PAD = 24;   // a bench top's margin, both sides: twice .bnf-board's padding in css/app.css
+  /**
+   * One scale for every bench, in pixels a foot, chosen so the benches of the fullest floor stand in one row across the
+   * section, or in two where one row would draw a tray too small to read. Set again when the section's width changes;
+   * the section's width does not follow the scale (a bench is never wider than its floor), so setting it fires nothing more.
+   */
+  function fitFloors(section) {
+    const fit = () => {
+      const width = section.clientWidth - FLOOR_PAD;
+      if (width <= 0) return;
+      let scale = 28;
+      for (const floorEl of section.querySelectorAll('.bnf-house')) {
+        const feet = floorEl.dataset.feet ? floorEl.dataset.feet.split(' ').map(Number) : [];
+        if (!feet.length) continue;
+        const sum = feet.reduce((n, x) => n + x, 0);
+        const longest = Math.max(...feet);
+        const oneRow = (width - (feet.length - 1) * BENCH_GAP - feet.length * BENCH_PAD) / sum;
+        const twoRows = (width - Math.ceil(feet.length / 2) * (BENCH_GAP + BENCH_PAD) - BENCH_PAD) / (sum / 2 + longest);
+        scale = Math.min(scale, oneRow >= 14 || feet.length < 2 ? oneRow : Math.max(oneRow, twoRows));
+      }
+      section.style.setProperty('--bnf-ft', `${Math.max(6, Math.floor(scale * 2) / 2)}px`);
+    };
+    section.style.setProperty('--bnf-ft', '14px');
+    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(section);
+    else requestAnimationFrame(fit);
+  }
+  /** What the day's count is made of, by kind of bench and by crop and stand: { heated: [{ stand, key, n }] … }, with the crops' names by key. */
+  function floorLoads(eng, row) {
+    const loads = { heated: new Map(), unheated: new Map(), outside: new Map() };
+    const crops = new Map();
+    for (const item of row.items) {
+      const crop = eng.crop(item.p.cropId);
+      const key = `${item.kind}|${item.p.cropId}`;
+      crops.set(key, crop ? crop.name : 'A crop no longer in the library');
+      for (const kind of N.KIND_IDS) {
+        const n = item.space[kind];
+        if (!(n > 1e-9)) continue;
+        const lot = loads[kind].get(key) || { stand: item.kind, key, n: 0 };
+        lot.n += n;
+        loads[kind].set(key, lot);
+      }
+    }
+    const out = {};
+    for (const kind of N.KIND_IDS) out[kind] = [...loads[kind].values()];
+    return { loads: out, crops };
+  }
+  /** One kind of bench on the line of figures: a dot for how it stands, what it holds, and the room left or the room short. */
+  function floorFigure(kind, k) {
+    const state = k.over > 0 ? 'over' : k.cap && k.used >= k.cap ? 'full' : k.cap ? 'ok' : '';
+    let word = k.cap ? `${num(k.free)} free` : '';
+    if (state === 'full') word = 'full';
+    if (state === 'over') word = k.cap ? `over by ${num(k.over)}` : 'no bench listed';
+    const held = k.cap ? `${num(k.used)} of ${num(k.cap)}` : num(k.used);
+    return h('span', { dataset: { state } }, h('i', { 'aria-hidden': 'true' }), `${N.kindName(kind)} `, h('b', held), word ? ` · ${word}` : '');
+  }
+  /** One bench: its name and what it holds over its drawing. Its name for a screen reader says what its hover text says. */
+  function benchFigure(b, nameOf) {
+    const what = b.parts.map(([stand, n, key]) => `${nameOf(key) ? nameOf(key) + ', ' : ''}${plural(n, STAND_ONE[stand])}`).join(' · ');
+    const holds = b.active ? `holds ${num(b.cap)}` : 'out of use';
+    const say = `${b.name} · ${b.w} × ${b.l} ft · ${holds}`;
+    const attrs = { title: what ? `${say}\n${what}` : say, 'aria-label': what ? `${say}: ${what}` : say, dataset: b.active ? { bench: b.id } : { bench: b.id, state: 'off' } };
+    const caption = h('figcaption', h('b', b.name), h('span', b.active ? `${num(b.used)} / ${num(b.cap)}` : 'out of use'));
+    return h('figure.bnf-bench', attrs, caption, benchDrawing(b));
+  }
+  /** One house's floor for one kind of bench: its name, what it holds of its room, and its benches. */
+  function houseFloor(kind, name, list, many, nameOf) {
+    const used = list.reduce((n, b) => n + b.used, 0);
+    const cap = list.reduce((n, b) => n + (b.active ? b.cap : 0), 0);
+    const title = name || (list.length ? 'In no house' : N.kindName(kind));
+    const kindWord = name || !list.length ? h('span.bnf-kind', many || !name ? N.kindName(kind) : '') : null;
+    const meter = () => h('span.bnf-meter', { 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.min(100, used / cap * 100)}%` } }));
+    const room = cap ? h('span.bnf-room', h('b', num(used)), ` of ${num(cap)}`, meter()) : null;
+    const benches = list.length ? h('div.bnf-benches', list.map(b => benchFigure(b, nameOf))) : null;
+    return h('div.bnf-house', { dataset: { pool: kind, feet: list.map(b => b.l).join(' ') } }, h('div.bnf-house-head', h('h4', title), kindWord, room), benches);
+  }
+  /**
+   * On the benches: the day in hand, bench by bench. The count is the engine's, by kind of bench and by crop; which bench a tray stands
+   * on is not recorded, so the benches of a kind are filled in the order of the list (LRFNursery.floor) and the "?" says so.
+   * With no bench listed there is nothing to draw: Bench room below says to add them.
+   */
+  function floor() {
+    const eng = App.state.engine;
+    const date = App.state.date;
+    const row = eng.benchDay(date, true);
+    const { loads, crops } = floorLoads(eng, row);
+    const set = N.floor(eng.benchList(), row.pools, loads);
+    if (!set.benches.length) return null;
+    const shown = N.KIND_IDS.filter(k => set.benches.some(b => b.kind === k) || set.kinds[k].used > 0);
+    const nameOf = key => crops.get(key) || '';
+    const label = lot => (nameOf(lot.key) ? nameOf(lot.key) + (STAND_TAG[lot.stand] || '') : KINDS.find(x => x[0] === lot.stand)[1]);
+    const section = h('section.bnf', { id: 'bnFloor' });
+    /** Point at a crop and its trays stand out on every bench. */
+    const light = key => {
+      section.classList.toggle('lit', !!key);
+      for (const el of section.querySelectorAll('.bnf-top .bnf-tray')) el.classList.toggle('hot', !!key && el.dataset.key === key);
+    };
+    // one line of figures: each kind of bench, how it stands and what it holds
+    const figures = h('p.frame-figs.bnf-figs', shown.map(kind => floorFigure(kind, set.kinds[kind])));
+    // what stands there, the largest lots first
+    const lots = new Map();
+    for (const b of set.benches) {
+      for (const [stand, n, key] of b.parts) lots.set(key, { stand, key, n: ((lots.get(key) || {}).n || 0) + n });
+    }
+    const all = [...lots.values()].sort((x, y) => y.n - x.n);
+    const rest = all.slice(10);
+    if (floorPick && !lots.has(floorPick)) floorPick = null;
+    // a crop is a filter pill: pointed at, its trays stand out; pressed, they stay so until it is pressed again
+    const press = key => {
+      floorPick = floorPick === key ? null : key;
+      for (const el of section.querySelectorAll('.bnf-lot')) el.setAttribute('aria-pressed', String(el.dataset.key === floorPick));
+      light(floorPick);
+    };
+    const pill = lot => h('button.chip.bnf-lot', {
+      type: 'button', 'aria-pressed': String(floorPick === lot.key), dataset: { key: lot.key, hook: 'bench-floor-crop' }, title: plural(lot.n, STAND_ONE[lot.stand]),
+      onpointerenter: () => light(lot.key), onpointerleave: () => light(floorPick), onfocus: () => light(lot.key), onblur: () => light(floorPick), onclick: () => press(lot.key),
+    }, label(lot), h('small', num(lot.n)));
+    const more = rest.length ? h('span.bnf-more', { title: rest.map(lot => `${label(lot)} ${num(lot.n)}`).join(' · ') }, `+ ${plural(rest.length, 'more crop')}`) : null;
+    const lotLine = all.length ? h('div.bnf-lots', { role: 'group', 'aria-label': 'Show one crop’s trays' }, all.slice(0, 10).map(pill), more) : '';
+    // a floor for each house, by kind of bench
+    const floors = [];
+    for (const kind of shown) {
+      const houses = new Map();
+      for (const b of set.benches.filter(x => x.kind === kind)) houses.set(b.area || '', [...(houses.get(b.area || '') || []), b]);
+      if (!houses.size) houses.set('', []);
+      for (const [name, list] of houses) floors.push(houseFloor(kind, name, list, shown.length > 1, nameOf));
+    }
+    // what the picture cannot show: a count with no bench, and what hardens off but stays in
+    const notes = [];
+    for (const kind of shown.filter(k => set.kinds[k].over > 0)) {
+      const over = set.kinds[kind].over;
+      notes.push(h('p.bnf-over', h('i', { 'aria-hidden': 'true' }), `${N.kindName(kind)}: ${plural(over, 'tray space')} ${over === 1 ? 'has' : 'have'} no bench.`));
+    }
+    if (row.hardenIn > 0.05) notes.push(h('p.bnf-note', `${num(row.hardenIn, 0)} tray spaces under heat are hardening off, and stay in for want of room outside.`));
+    // a key of the tray kinds drawn
+    const forms = KINDS.filter(([stand]) => set.benches.some(b => b.parts.some(x => x[0] === stand)));
+    const sample = stand => s('svg.bnf-sample', { viewBox: '0 0 1 2', 'aria-hidden': 'true' }, trayDrawing({ x: 0, y: 0, width: 1, height: 2 }, stand, '', false));
+    const legend = forms.length ? h('div.bnf-legend', { role: 'group', 'aria-label': 'What each kind of tray looks like' }, forms.map(([stand, name]) => h('span', sample(stand), name))) : null;
+    // a tray pointed at lights every tray of its crop
+    const trayAt = e => e.target.closest && e.target.closest('.bnf-top .bnf-tray');
+    section.addEventListener('pointerover', e => {
+      const tray = trayAt(e);
+      if (tray) light(tray.dataset.key);
+    });
+    section.addEventListener('pointerout', e => {
+      if (trayAt(e)) light(floorPick);
+    });
+    const step = n => () => App.setDate(E.addDays(date, n));
+    const stepper = h('span.tr-stepper', { role: 'group', 'aria-label': 'The day shown', dataset: { hook: 'bench-floor-day' } },
+      h('button.icon-btn', { type: 'button', 'aria-label': 'Back one day', onclick: step(-1) }, '‹'),
+      h('b', dayName(date)),
+      h('button.icon-btn', { type: 'button', 'aria-label': 'Forward one day', onclick: step(1) }, '›'));
+    const help = UI.help(null, null, [['On the benches', FLOOR_HELP]], { label: 'How the benches are filled', hook: 'bench-floor-help', card: { hook: 'bench-floor-help-card' } });
+    section.append(h('div.bnf-head', h('h3', 'On the benches'), stepper, figures, help), floorMarks(), lotLine, h('div.bnf-floors', floors), h('div.bnf-foot', h('div.bnf-notes', notes), legend));
+    light(floorPick);
+    fitFloors(section);
+    return section;
+  }
   /** Set-up: the room these benches give, then the benches, then the rules for what stands where, each always open. */
   function setup() {
     const fig = figures();
@@ -434,5 +658,5 @@
   }
 
   // openEditor is kept for what was written against the old toggle: the benches are the Set-up tab now, and shutting them is going back to Bench room.
-  root.LRFBench = { figures, room, setup, line, strip, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'room'); } };
+  root.LRFBench = { figures, room, floor, setup, line, strip, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'room'); } };
 })(window);

@@ -26,6 +26,7 @@ for n in "$@"; do
     sowing) python3 -I $T/sowing_view_check.py $APP $S/sow 2>&1 | tally sowing ;;
     trays) python3 -I $T/trays_check.py $APP $S/trays 2>&1 | tally trays ;;
     traymap) python3 -I $T/traymap_check.py $APP 2>&1 | tally traymap ;;   # the Nursery's Sowing tab and the sowing report: trays drawn to their rows, a tick that records, sheets that fit
+    benchfloor) python3 -I $T/benchfloor_check.py $APP 2>&1 | tally benchfloor ;;   # Bench room's benches: the trays drawn are the day's count, bench by bench, none over what a bench holds
     step1) python3 -I $T/step1_check.py $APP $W/backup $ZIP $S/step1 2>&1 | tally step1 ;;
     backup-save) python3 -I $T/backup_save_check.py $APP $ZIP 2>&1 | tally backup-save ;;
     snapshot-first) python3 -I $T/snapshot_first_check.py $APP 2>&1 | tally snapshot-first ;;   # #221: nothing replaced unless the plan was kept first

@@ -4908,3 +4908,57 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .tk-fill-trays .tm-minis { padding: var(--space-8) var(--space-12) 0; }
 .sow-trays { padding: var(--space-4) var(--space-8); border-top: 1px solid var(--line-soft); }
 .tm-mini.print { display: inline-flex; gap: 1pt; padding: 0; margin-right: 4pt; vertical-align: middle; }
+
+/* ── On the benches (Bench room): each house a floor seen from above, each bench to scale, with the trays the day's count puts on it ── */
+@media screen {
+  .bnf { margin-top: var(--space-32); padding-bottom: var(--space-32); border-bottom: 1px solid var(--line-soft); }
+  .bnf-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-24); min-height: var(--control); }
+  .bnf-head h3 { margin: 0; font: 600 var(--type-18) var(--body); color: var(--ink); }
+  .bnf-head .help-btn { margin-left: auto; }
+  .bnf-figs span { display: inline-flex; align-items: baseline; gap: var(--space-4); white-space: pre; }
+  .bnf-figs i, .bnf-over i { align-self: center; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--line); flex: none; }
+  .bnf-figs [data-state="ok"] i { background: var(--good); }
+  .bnf-figs [data-state="full"] i { background: var(--warn); }
+  .bnf-figs [data-state="over"] i, .bnf-over i { background: var(--bad); }
+  .bnf-defs { position: absolute; }
+  .bnf-lots { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-16); }
+  .bnf-more { padding: 0 var(--space-4); font-size: var(--type-13); color: var(--muted); }
+  .bnf-floors { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-16); margin-top: var(--space-16); }
+  /* a floor's padding is FLOOR_PAD / 2, the gap between benches BENCH_GAP and a bench top's padding BENCH_PAD / 2 in js/bench.js (fitFloors): change them together */
+  .bnf-house { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: var(--space-24); border-radius: var(--corner-12); background: var(--look-ground); }
+  .bnf-house-head { display: flex; align-items: baseline; gap: var(--space-12); margin-bottom: var(--space-24); }
+  .bnf-house-head h4 { margin: 0; font: 600 var(--type-15) var(--body); color: var(--ink); white-space: nowrap; }
+  .bnf-kind { font-size: var(--type-13); color: var(--muted); white-space: nowrap; }
+  .bnf-room { display: inline-flex; align-items: center; gap: var(--space-8); margin-left: auto; padding-left: var(--space-24); font-size: var(--type-13); color: var(--muted); font-variant-numeric: tabular-nums; white-space: pre; }
+  .bnf-room b { font-weight: 600; color: var(--ink); margin-right: calc(-1 * var(--space-8)); }
+  .bnf-meter { display: block; width: 64px; height: 6px; border-radius: var(--corner-pill); background: rgb(var(--ink-a) / 0.1); overflow: hidden; }
+  .bnf-meter i { display: block; height: 100%; border-radius: var(--corner-pill); background: var(--ink); transition: width var(--speed-move) var(--ease); }
+  .bnf-benches { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-24); }
+  .bnf-bench { margin: 0; max-width: 100%; }
+  .bnf-bench figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); margin-bottom: var(--space-8); font-size: var(--type-13); line-height: 1.2; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bnf-bench figcaption b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--ink); }
+  .bnf-bench figcaption span { font-size: var(--type-11); }
+  .bnf-board { box-sizing: border-box; max-width: 100%; padding: var(--space-12); border-radius: var(--corner-8); background: var(--raised); box-shadow: 0 1px 1px rgb(var(--ink-a) / 0.05), 0 3px 8px rgb(var(--ink-a) / 0.06); }
+  .bnf-top { display: block; max-width: 100%; height: auto; overflow: visible; }
+  .bnf-place { fill: rgb(var(--ink-a) / 0.045); }
+  .bnf-tray { transition: opacity var(--speed-press) var(--ease); }
+  .bnf.lit .bnf-top .bnf-tray:not(.hot) { opacity: 0.2; }
+  /* a tray is its kind's colour from the chart below, and its plastic a deeper tone of the same */
+  .bnf-tray, .bnf-mark { --tone: var(--tr-tray); }
+  .bnf-tray[data-kind="live"], .bnf-mark[data-kind="live"] { --tone: var(--tr-live); }
+  .bnf-tray[data-kind="rockwool"], .bnf-mark[data-kind="rockwool"] { --tone: var(--tr-rockwool); }
+  .bnf-tray[data-kind="pot"], .bnf-mark[data-kind="pot"] { --tone: var(--tr-pot); }
+  .bnf-tray[data-kind="crate"] { --tone: #9a8a72; }
+  .bnf-body, .bnf-mark[data-kind="tray"] path { fill: color-mix(in srgb, var(--tone) 74%, #13241c); }
+  .bnf-in { fill: var(--tone); }
+  .bnf-mark[data-kind="rockwool"] path { fill: #f3eedf; }
+  .bnf-tray[data-kind="pot"] .bnf-body, .bnf-mark[data-kind="pot"] path { fill: color-mix(in srgb, var(--tone) 26%, var(--raised)); }
+  .bnf-bench[data-state="off"] .bnf-board { background: none; box-shadow: none; outline: 1px dashed rgb(var(--ink-a) / 0.28); outline-offset: -1px; }
+  .bnf-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-8) var(--space-32); margin-top: var(--space-16); }
+  .bnf-notes { display: grid; gap: var(--space-4); }
+  .bnf-over, .bnf-note { display: flex; align-items: center; gap: var(--space-4); margin: 0; font-size: var(--type-13); line-height: 1.4; color: var(--ink-2); }
+  .bnf-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-24); margin-left: auto; font-size: var(--type-13); color: var(--muted); }
+  .bnf-legend span { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .bnf-sample { width: 12px; height: 24px; flex: none; }
+  body.phone .bnf { display: none; }
+}
