@@ -41,7 +41,7 @@
     }
     for (let m = 0; m < 12; m++) {
       const first = new Date(year, m, 1);
-      marks.append(h('span.season-month', { style: { left: (E.dayDiff(first, yearStart()) / yearDays() * 100) + '%' } }, UI.MONTHS[m]));
+      marks.append(h('span.season-month', { title: UI.MONTHS[m], dataset: { full: UI.MONTHS[m] }, style: { left: (E.dayDiff(first, yearStart()) / yearDays() * 100) + '%' } }, UI.MONTHS[m]));
     }
     const frost = App.state.engine.frostDates(year);
     for (const [d, label] of [[frost.last, 'last frost'], [frost.first, 'first frost']]) {
@@ -69,6 +69,8 @@
     foot.classList.remove('tight', 'bare');
     if (foot.classList.contains('stacked') && peak.scrollWidth > peak.clientWidth + 1) { foot.classList.add('tight'); if (peak.scrollWidth > peak.clientWidth + 1) foot.classList.add('bare'); }
     const track = $('seasonMarks').clientWidth;
+    // where a month has under 30 px its name is its first letter, so twelve names never run into each other
+    for (const el of document.querySelectorAll('.season-month')) el.textContent = track / 12 < 30 ? el.dataset.full.charAt(0) : el.dataset.full;
     for (const el of document.querySelectorAll('.season-frost')) el.classList.toggle('before', el.dataset.side === 'before' || track * (1 - parseFloat(el.style.left) / 100) < el.offsetWidth + 6);
   }
 

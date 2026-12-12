@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const sync = () => App.sync();
   const closeBtn = (id, run, title) => h('button.icon-btn.close', { type: 'button', id, 'aria-label': 'Close', title: title || 'Close', onclick: run }, '×');
-  const when = iso => { const d = new Date(iso); if (!Number.isFinite(+d)) return 'at an unknown time'; const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? `today at ${t}` : `${UI.MONTHS[d.getMonth()]} ${d.getDate()} at ${t}`; };
+  const when = iso => { if (iso == null || iso === '') return 'at an unknown time'; const d = new Date(iso); if (!Number.isFinite(+d)) return 'at an unknown time'; const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? `today at ${t}` : `${UI.MONTHS[d.getMonth()]} ${d.getDate()} at ${t}`; };
   const plural = (n, word) => `${UI.num(n)} ${word}${n === 1 ? '' : 's'}`;
   const hereCount = () => App.state.plan.plantings.length;
   /** What the cloud's plan says of itself, as a row of labelled figures. */
@@ -126,7 +126,16 @@
       host.setAttribute('aria-label', 'The planner is open in another window');
       host.replaceChildren(
         h('p', { id: 'windowStripText' }, h('b', 'The planner is open in another window of this browser.'), ' Changes are made there.'),
-        h('div.first-run-actions', btn('windowUse', taking ? 'Asking the other window…' : 'Use this window instead', async () => { taking = true; windowStrip(); await App.useThisWindow(); }, 'The other window saves what it has and stops taking changes. This one opens the plan again and carries on.')));
+        h('div.first-run-actions', btn('windowUse', taking ? 'Asking the other window…' : 'Use this window instead', async () => {
+          taking = true;
+          windowStrip();
+          try {
+            await App.useThisWindow();
+          } finally {
+            taking = false;
+            windowStrip();
+          }
+        }, 'The other window saves what it has and stops taking changes. This one opens the plan again and carries on.')));
     } else {
       host.setAttribute('aria-label', why === 'moved' ? 'The plan is being worked on in another window' : 'The plan was changed in another window');
       host.replaceChildren(
@@ -205,7 +214,27 @@
       act.push(h('button.btn.primary', { type: 'button', id: 'syncOpen', disabled: busy, onclick: openCloud }, 'Open the plan from the cloud'));
     } else if (c.status === 'waiting') note = h('p.bk-note', { id: 'syncNote2' }, h('b', 'The cloud could not be reached.'), ' The plan is saved in this browser and is sent when there is a connection.');
     else if (c.status === 'error') note = h('p.bk-note.bad', { id: 'syncNote2' }, h('b', 'Cloud sync failed.'), ' ', c.error);
-    const label = h('input', { id: 'syncLabel', type: 'text', maxLength: 40, autocomplete: 'off', value: c.label, placeholder: deviceGuess() || 'Work laptop', onchange: e => s.rename(e.target.value) });
+    const labelActive = active === 'syncLabel';
+    const labelEl = labelActive ? $('syncLabel') : null;
+    const labelSel = labelEl ? [labelEl.selectionStart, labelEl.selectionEnd] : null;
+    const label = h('input', {
+      id: 'syncLabel',
+      type: 'text',
+      maxLength: 40,
+      autocomplete: 'off',
+      value: d.editLabel != null ? d.editLabel : c.label,
+      placeholder: deviceGuess() || 'Work laptop',
+      oninput: e => {
+        d.editLabel = e.target.value;
+      },
+      onchange: e => {
+        d.editLabel = null;
+        s.rename(e.target.value);
+      },
+      onblur: e => {
+        if (e.target.isConnected) d.editLabel = null;
+      }
+    });
     // one of two ways, so one switch: bordered, the chosen side in ink (L3). What each does is unchanged.
     const way = (id, on, text) => h('button', { type: 'button', id, disabled: busy || switching, 'aria-pressed': String(c.join === on), dataset: { hook: 'sync-join-way' }, onclick: () => setJoin(on) }, text);
     const j = App.joined();
@@ -226,13 +255,21 @@
         h('button.btn', { type: 'button', id: 'syncLeave', disabled: busy, onclick: leave }, 'Disconnect…'), h('span.grow'),
         h('button.btn', { type: 'button', id: 'syncNow', disabled: busy || c.status === 'conflict', onclick: async () => { d.say('Looking at the cloud…'); const now = await s.run('save'); if (syncDlg) d.say(now.status === 'in-step' ? `In step. The cloud’s plan was saved ${when(now.savedAt)}.` : now.status === 'waiting' ? 'The cloud could not be reached.' : now.error || '', now.status === 'in-step' ? 'good' : now.status === 'waiting' || now.status === 'error' ? 'bad' : ''); } }, 'Sync now'),
         h('button.btn.primary', { type: 'button', id: 'syncDone', onclick: d.close }, 'Done')));
-    if (active && $(active) && active !== 'syncLabel') $(active).focus();
+    if (active && $(active)) {
+      $(active).focus();
+      if (labelActive && labelSel && labelSel[0] != null) label.setSelectionRange(labelSel[0], labelSel[1]);
+    }
   }
   async function leave() {
     const ok = await UI.confirm({ title: 'Stop syncing in this browser?', body: 'This browser forgets the service’s address and its sign-in. The plan here and the plan in the cloud are both left exactly as they are, and other devices carry on.', confirmLabel: 'Disconnect' });
     if (!ok) return;
     sync().disconnect();
-    if (syncDlg) { syncDlg.typed = { url: null, label: null }; syncDlg.say('Disconnected. Nothing was removed.'); drawSync(); }
+    if (syncDlg) {
+      syncDlg.typed = { url: null, label: null };
+      syncDlg.editLabel = null;
+      syncDlg.say('Disconnected. Nothing was removed.');
+      drawSync();
+    }
   }
 
   // ───────────────────────── Snapshots ─────────────────────────
@@ -250,9 +287,15 @@
         e.preventDefault();
         if (take.disabled) return;
         take.disabled = true;
-        const made = await App.snapshot(name.value.trim() || `Snapshot of ${UI.day(new Date())}`);
-        take.disabled = App.isSample();
-        if (made && snapDlg) { name.value = ''; snapDlg.say(`Kept: “${made.name}”.`, 'good'); }
+        try {
+          const made = await App.snapshot(name.value.trim() || `Snapshot of ${UI.day(new Date())}`);
+          if (made && snapDlg) {
+            name.value = '';
+            snapDlg.say(`Kept: “${made.name}”.`, 'good');
+          }
+        } finally {
+          if (snapDlg) drawSnaps();
+        }
       } }, h('label.fld', h('span', 'New snapshot'), name), take),
       list, note, say,
       h('p.dlg-hint', { id: 'snapRules' }, ''),
@@ -275,7 +318,7 @@
     d.list.replaceChildren(...got.rows.map(r => h('li.snap-row', { dataset: { snap: r.id, kind: r.kind, auto: r.auto ? '1' : '', where: where(r) } },
       h('div.snap-what',
         h('b.snap-name', r.name),
-        h('span.bk-facts', h('span', when(r.at)), Number.isFinite(+r.plantings) ? h('span', h('b', UI.num(r.plantings)), ' plantings') : null, r.waiting ? h('span', h('b', UI.num(r.waiting)), ' to place') : null),
+        h('span.bk-facts', h('span', when(r.at)), r.plantings != null && r.plantings !== '' && Number.isFinite(+r.plantings) ? h('span', h('b', UI.num(r.plantings)), ' plantings') : null, r.waiting ? h('span', h('b', UI.num(r.waiting)), ' to place') : null),
         h('small.snap-fine', `${r.auto ? 'automatic · ' : ''}${where(r)}${!r.here && r.label ? ` · from ${r.label}` : ''}`)),
       h('div.snap-acts',
         h('button.btn.small', { type: 'button', dataset: { act: 'restore' }, onclick: async () => { const ok = await App.restoreSnapshot(r); if (ok && snapDlg) snapDlg.close(); } }, 'Go back to it'),

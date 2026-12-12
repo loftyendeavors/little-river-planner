@@ -167,3 +167,57 @@ test('pairLabWithProbe matches probe EC readings across #306 placements, moves, 
   // Unreadable calendar date (Feb 30) must never roll into March and match a probe reading
   assert.equal(E.pairLabWithProbe(book,{id:'lab-bad-date',gardenId:'g1',bedIds:[],date:'2027-02-30'}),null);
 });
+
+test('probeSeriesForPlanting respects #306 placements and matchProbeToChecks keeps probe faint before 3 checks with no verdict',()=>{
+  const plan={
+    settings:{timeZone:'America/New_York'},
+    gardens:[{id:'gh-b',name:'House B',type:'greenhouse'}],
+    beds:[{id:'bed-1',gardenId:'gh-b'},{id:'bed-2',gardenId:'gh-b'}],
+    plantings:[{id:'p-1',bedId:'bed-1',cropId:'cucumber'},{id:'p-2',bedId:'bed-2',cropId:'pepper'}],
+  };
+  const book={
+    soil:{
+      s1:{id:'s1',gardenId:'gh-b',gateway:'House GW',channel:'soil_moisture_ec_ch1',kind:'ec',value:2.6,unit:'mS/cm',at:'2027-05-01T14:00:00Z'},
+      s2:{id:'s2',gardenId:'gh-b',gateway:'House GW',channel:'soil_moisture_ec_ch1',kind:'ec',value:2.7,unit:'mS/cm',at:'2027-05-05T14:00:00Z'},
+      sOtherBed:{id:'s-other',gardenId:'gh-b',gateway:'House GW',channel:'soil_moisture_ec_ch1',kind:'ec',value:3.8,unit:'mS/cm',at:'2027-05-12T14:00:00Z'},
+      sConflict:{id:'s-conf',gardenId:'gh-b',gateway:'House GW',channel:'soil_moisture_ec_ch2',kind:'ec',value:4.1,unit:'mS/cm',at:'2027-05-05T14:00:00Z'},
+      sUnplacedBefore:{id:'s-early',gardenId:'gh-b',gateway:'House GW',channel:'soil_moisture_ec_ch1',kind:'ec',value:1.9,unit:'mS/cm',at:'2027-04-20T14:00:00Z'},
+    },
+    soilDays:{
+      d3:{id:'d3',gardenId:'gh-b',gateway:'House GW',channel:'soil_moisture_ec_ch1',date:'2027-05-08',timeZone:'America/New_York',summary:{ec:[2.5,2.9,2.8,Date.parse('2027-05-08T18:00:00Z')/1000,4]}},
+    },
+    probePlacements:{
+      pl1:{id:'pl1',gateway:'House GW',channel:'soil_moisture_ec_ch1',gardenId:'gh-b',bedId:'bed-1',startAt:'2027-05-01T00:00:00Z',endAt:'2027-05-10T00:00:00Z'},
+      pl2:{id:'pl2',gateway:'House GW',channel:'soil_moisture_ec_ch1',gardenId:'gh-b',bedId:'bed-2',startAt:'2027-05-10T00:00:00Z',endAt:null},
+      ovA:{id:'ova',gateway:'House GW',channel:'soil_moisture_ec_ch2',gardenId:'gh-b',bedId:'bed-1',startAt:'2027-05-01T00:00:00Z',endAt:null},
+      ovB:{id:'ovb',gateway:'House GW',channel:'soil_moisture_ec_ch2',gardenId:'gh-b',bedId:'bed-2',startAt:'2027-05-03T00:00:00Z',endAt:null},
+    },
+  };
+  const seriesBed1=E.probeSeriesForPlanting(book,plan.plantings[0],plan);
+  assert.deepEqual(seriesBed1.map(x=>x.readingId),['s1','s2','d3']);
+  assert.equal(seriesBed1[0].day,'2027-05-01');
+  const checksZero=[];
+  const m0=E.matchProbeToChecks(book,plan.plantings[0],checksZero,plan);
+  assert.equal(m0.matchedCount,0);
+  assert.equal(m0.calibrated,false);
+  assert.equal(m0.faint,true);
+  assert.equal(m0.verdict,null);
+  const checksTwo=[
+    {id:'c1',plantingId:'p-1',date:'2027-05-01',method:'drain',ec:2.5},
+    {id:'c2',plantingId:'p-1',date:'2027-05-05',method:'drain',ec:2.7},
+  ];
+  const m2=E.matchProbeToChecks(book,plan.plantings[0],checksTwo,plan);
+  assert.equal(m2.matchedCount,2);
+  assert.equal(m2.needed,1);
+  assert.equal(m2.calibrated,false);
+  assert.equal(m2.faint,true);
+  assert.equal(m2.verdict,null);
+  const checksThree=[...checksTwo,{id:'c3',plantingId:'p-1',date:'2027-05-08',method:'drain',ec:2.9}];
+  const m3=E.matchProbeToChecks(book,plan.plantings[0],checksThree,plan);
+  assert.equal(m3.matchedCount,3);
+  assert.equal(m3.needed,0);
+  assert.equal(m3.calibrated,true);
+  assert.equal(m3.faint,false);
+  assert.equal(m3.verdict,null);
+});
+

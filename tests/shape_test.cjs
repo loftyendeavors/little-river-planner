@@ -334,6 +334,20 @@ tryCase('farm timezone setting and both farm-day and legacy UTC soil day summari
   return [a[0] && b[0], { plan: a[1], file: b[1] }];
 });
 
+tryCase('crop EC targets and fertility checks saved by the planner fit the plan shape, in memory and in a file', () => {
+  const W = require(path.join(APP, 'js/waterfeed.js'));
+  const g0 = FARM.gardens[0];
+  const b0 = FARM.beds.find(b => b.gardenId === g0.id);
+  const p0 = FARM.plantings.find(p => p.bedId === b0.id) || FARM.plantings[0];
+  const startWf = FARM.lrfNext?.waterFeed || {};
+  let nextWf = W.saveCropTarget(startWf, 'cucumber_grow_bags', { feedMin: 2.0, feedMax: 2.5, rootMin: 2.0, rootMax: 3.4, judgedBy: 'drain' });
+  nextWf = W.saveFertilityCheck(nextWf, { id: 'fc-shape-1', plantingId: p0.id, cropId: p0.cropId, bedId: p0.bedId, gardenId: g0.id, date: '2027-05-12', method: 'drain', ec: 3.3, baseline: false, note: 'Shape check' }, FARM);
+  const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: nextWf } };
+  const a = fitsPlan(plan);
+  const b = fitsFile(plan);
+  return [a[0] && b[0], { plan: a[1], file: b[1] }];
+});
+
 // ── the check itself finds what it is there for ──
 const P0 = FARM.plantings[0];
 const withPlanting = change => ({ ...FARM, plantings: [{ ...P0, ...change }, ...FARM.plantings.slice(1)] });

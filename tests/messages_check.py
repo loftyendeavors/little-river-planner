@@ -23,6 +23,11 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Qui
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
 results, failed, errors = [], [], []
+
+# The map has stopped: its frame unchanged for 1.5 s. A headless browser can give the wheel's chase a frame only every half second or
+# so, and the chase moves at most 50 ms of its way in a frame, so a zoom a person sees end at once can still be easing seconds later.
+STEADY = "let last = '', same = 0; for (let i = 0; i < 200 && same < 15; i++) { await sleep(100); const t = document.getElementById('mapWorld').getAttribute('transform'); same = t === last ? same + 1 : 0; last = t; } return last;"
+
 def check(name, ok, detail=None):
     results.append({"name": name, "ok": bool(ok), **({"detail": detail} if detail is not None and not ok else {})})
     if not ok:
@@ -150,8 +155,17 @@ def run(pw):
         if not rs: return
         page.mouse.move(rs["x"], rs["y"])
         # close enough to drag an end, not so close that both ends run off the map: a pick moves no planting that fills the map (Dec 3)
-        for _ in range(4): page.mouse.wheel(0, -300); wait(70)
-        wait(400)
+        # notch by notch, each let to finish (a slow runner can still be easing seconds later), until the planting is drawn large
+        FILL = "const m = document.getElementById('map').getBoundingClientRect(), b = document.querySelector('#mapBeds [data-planting=\"' + CSS.escape(arg) + '\"]').getBoundingClientRect(); return { long: Math.max(b.width, b.height), inside: b.top > m.top + 40 && b.bottom < m.bottom - 80 && b.left > m.left && b.right < m.right };"
+        for _ in range(4):
+            if js(FILL, rs["id"])["long"] >= 160: break
+            page.mouse.wheel(0, -300); wait(70); js(STEADY)
+        if not js(FILL, rs["id"])["inside"]:   # one notch too far: both ends off the map
+            page.mouse.wheel(0, 300); wait(70); js(STEADY)
+        # a press ends the wheel's glide and holds the view to its bounds (map.js, settle): made here with the middle button, which picks
+        # nothing, so that the view the grip is found in is the one the drag starts from
+        page.mouse.down(button="middle"); page.mouse.up(button="middle"); wait(300)
+        js(STEADY)
         grip = js("""A.select({ type: 'planting', id: arg.id }); await sleep(600); const mr = document.getElementById('map').getBoundingClientRect(), inView = x => { const r = x.getBoundingClientRect(); return r.top > mr.top + 40 && r.bottom < mr.bottom - 80 && r.left > mr.left && r.right < mr.right; };
           const g = hooks('planting-end').filter(inView).find(x => x.getAttribute('data-handle') === 'end') || hooks('planting-end').filter(inView)[0];
           const fill = document.querySelector('#mapBeds [data-planting="' + CSS.escape(arg.id) + '"]');
@@ -160,6 +174,12 @@ def run(pw):
         if not grip: return
         js("hush(); return 1;")
         dy = max(12, round(grip["h"] * 0.3)) * (1 if grip["edge"] == "end" else -1)
+        # the pointer brought over the map lets the view settle where the wheel left it (it is held to the farm photo, whose bounds the look's
+        # frame moved by a plate's gap): the grip is found again where it then stands, and pressed there
+        page.mouse.move(grip["x"], grip["y"])
+        js("const at = () => JSON.stringify(LRFMap.view()); for (let i = 0, was = ''; i < 30; i++) { const now = at(); if (now === was) break; was = now; await sleep(150); } return 1;")
+        again = js("""const g = hooks('planting-end').find(x => x.getAttribute('data-handle') === arg); if (!g) return null; const b = g.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) };""", grip["edge"])
+        if again: grip.update(again)
         page.mouse.move(grip["x"], grip["y"]); page.mouse.down(); page.mouse.move(grip["x"], grip["y"] + dy / 2, steps=3); page.mouse.move(grip["x"], grip["y"] + dy, steps=5)
         tip = js("const t = hook('map-tip'); return t ? { shown: drawn(t), text: t.textContent } : null;")
         page.mouse.up(); wait(500)
@@ -328,6 +348,7 @@ def run(pw):
     page.mouse.move(box["x"], box["y"])
     for _ in range(2): page.mouse.wheel(0, -200); wait(80)
     wait(400)
+    js(STEADY)   # read the frame once the wheel's glide has stopped, not while it still eases (slow runners)
     LINES = "const t = [...new Set(hooks('legend-chip').filter(x => !x.hidden).map(x => x.offsetTop))]; return { lines: t.length, frame: document.getElementById('mapWorld').getAttribute('transform') };"
     held1 = js(LINES)
     lines2 = None

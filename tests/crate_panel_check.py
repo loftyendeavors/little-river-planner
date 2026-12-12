@@ -64,6 +64,7 @@ def run(page, width):
     twice = js("""(() => { const e = LRFApp.state.engine; let worst = 0, seen_any = 0;
       for (const b of LRFApp.state.plan.beds.filter(b => e.isCt(b))) { const g = document.querySelector('#mapBeds [data-bed="' + b.id + '"]'); if (!g) continue;
         const seen = {}; for (const t of g.querySelectorAll('text.bed-label')) { if (t.style.display === 'none') continue; const k = (t.firstChild && t.firstChild.textContent) || t.textContent; if (!k) continue; seen_any++; seen[k] = (seen[k] || 0) + 1; worst = Math.max(worst, seen[k]); } }
+      seen_any += document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"]').length;   // with call-outs chosen, pots name their crops there (#373)
       return { worst, seen_any }; })()""")
     check(tag + 'on the map, a crop in a group of containers is named once (and names are drawn)', twice['seen_any'] > 0 and twice['worst'] <= 1, twice)
 

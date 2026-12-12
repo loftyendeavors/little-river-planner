@@ -107,6 +107,8 @@ try:
         btn('Save move').click()
         assert page.get_by_text('Probe placements · 2', exact=True).is_visible()
         page.get_by_text('Soil readings · 3', exact=True).click()
+        health_line = page.locator('[data-hook="wf-probe-health"]').first.inner_text()
+        assert 'Stale' in health_line and 'Battery Unknown' in health_line and 'Not used for suggestions' in health_line, health_line
         btn('Reading history').click()
         hist_rows = [row.inner_text() for row in dialog.locator('section.wf-task').all()]
         ec_rows = [t for t in hist_rows if '1.45 mS/cm' in t]
@@ -200,6 +202,112 @@ try:
         assert 'Daily range · 2025-12-31 UTC (legacy)' in legacy_dialog_text, legacy_dialog_text
         west_btn('Cancel').click()
         west_page.close()
+        # #308: live battery, freshness, Unknown vs Suspect, post-watering jump, and flatline checks in covered house
+        health_page = browser.new_page(viewport={'width': 390, 'height': 844}, timezone_id='America/New_York')
+        health_page.on('pageerror', lambda e: errors.append(str(e)))
+        health_page.goto(f'http://127.0.0.1:{server.server_port}/')
+        health_page.wait_for_function('window.LRFApp?.state.ready')
+        health_page.get_by_role('button', name='Irrigation and soil readings', exact=True).click()
+        covered = health_page.evaluate("""() => {
+            const g = LRFApp.state.plan.gardens.find(x => /tunnel|greenhouse|house|hoop/i.test(String(x.type || '')));
+            const target = g || LRFApp.state.plan.gardens[0];
+            const beds = LRFApp.state.plan.beds.filter(b => b.gardenId === target.id && b.active !== false);
+            return { gid: target.id, beds: beds.slice(0, 2).map(b => b.id) };
+        }""")
+        assert covered['gid'] and len(covered['beds']) >= 2, covered
+        health_page.get_by_label('Garden', exact=True).select_option(covered['gid'])
+        health_page.evaluate("""({ gid, beds }) => {
+            const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+            const now = Date.now();
+            const iso = min => new Date(now - min * 60000).toISOString();
+            const z1 = { id: 'h-z1', gardenId: gid, name: 'Health zone 1', beds: [beds[0]] };
+            const z2 = { id: 'h-z2', gardenId: gid, name: 'Health zone 2', beds: [beds[1]] };
+            const pl = (id, ch, bid, zid) => ({
+                id,
+                gateway: 'Health hub',
+                gatewayId: 'health-hub',
+                channel: ch,
+                probeId: null,
+                gardenId: gid,
+                bedId: bid,
+                bedLabel: bid,
+                zoneId: zid,
+                zoneName: zid,
+                depthIn: 4,
+                distanceTapeIn: 6,
+                startAt: iso(1440),
+                endAt: null,
+                reason: 'placed',
+                priorPlacementId: null,
+                note: null
+            });
+            const obs = (id, ch, min, val) => ({
+                id,
+                gardenId: gid,
+                gateway: 'Health hub',
+                channel: ch,
+                kind: 'soilmoisture',
+                value: val,
+                unit: '%',
+                at: iso(min)
+            });
+            const soil = {
+                ...(b.soil || {}),
+                s1a: obs('s1a', 'soil_ch1', 45, 28),
+                s1b: obs('s1b', 'soil_ch1', 30, 29),
+                s1c: obs('s1c', 'soil_ch1', 5, 52),
+                s2a: obs('s2a', 'soil_ch2', 45, 26),
+                s2b: obs('s2b', 'soil_ch2', 30, 27),
+                s2c: obs('s2c', 'soil_ch2', 5, 50)
+            };
+            for (let i = 0; i < 10; i++) {
+                const oid = 's3_' + i;
+                soil[oid] = obs(oid, 'soil_ch3', 900 - i * 95, 34);
+            }
+            const reports = {
+                ...(b.reports || {}),
+                'h-run-rep': {
+                    id: 'h-run-rep',
+                    job: 'h-run-job',
+                    kind: 'run',
+                    gardenId: gid,
+                    zoneId: z2.id,
+                    beds: [beds[1]],
+                    at: iso(25),
+                    entered: iso(24),
+                    elapsed: 15,
+                    status: 'Completed'
+                }
+            };
+            LRFApp.saveWaterFeed({
+                ...b,
+                zones: { ...(b.zones || {}), [z1.id]: z1, [z2.id]: z2 },
+                probePlacements: {
+                    ...(b.probePlacements || {}),
+                    'h-pl1': pl('h-pl1', 'soil_ch1', beds[0], z1.id),
+                    'h-pl2': pl('h-pl2', 'soil_ch2', beds[1], z2.id),
+                    'h-pl3': pl('h-pl3', 'soil_ch3', beds[0], z1.id),
+                    'h-pl4': pl('h-pl4', 'soil_ch4', beds[0], z1.id)
+                },
+                soil,
+                reports
+            }, 'Seed probe health browser scenarios');
+        }""", covered)
+        before_wf = health_page.evaluate('JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)')
+        soil_summary = health_page.locator('details.wf-section > summary').filter(has_text='Soil readings · 16')
+        soil_summary.click()
+        health_texts = [el.inner_text() for el in health_page.locator('[data-hook="wf-probe-health"]').all()]
+        ch1 = [t for t in health_texts if 'channel 1' in t]
+        ch2 = [t for t in health_texts if 'channel 2' in t]
+        ch3 = [t for t in health_texts if 'channel 3' in t]
+        ch4_unknown = [t for t in health_texts if 'Health: Unknown' in t]
+        assert ch1 and 'Suspect' in ch1[0] and 'Unexplained jump' in ch1[0] and 'Not used for suggestions' in ch1[0], ch1
+        assert ch2 and 'Healthy' in ch2[0] and 'Jump after recorded watering' in ch2[0] and 'Suspect' not in ch2[0] and 'Not used for suggestions' not in ch2[0], ch2
+        assert ch3 and 'Suspect' in ch3[0] and 'Possible flatline' in ch3[0] and 'Not used for suggestions' in ch3[0], ch3
+        assert ch4_unknown and 'Last observed Unknown' in ch4_unknown[0] and 'Battery Unknown' in ch4_unknown[0], ch4_unknown
+        after_wf = health_page.evaluate('JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)')
+        assert after_wf == before_wf, 'Rendering health rows must not mutate waterFeed records'
+        health_page.close()
         assert not errors, errors
         browser.close()
     print(json.dumps({'passed':1,'of':1,'failed':[]}))

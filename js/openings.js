@@ -75,6 +75,7 @@
    * nothing that fits are left out unless he asked to see them (view.all).
    */
   function rows() {
+    if (view.cropId && !App.state.engine.crop(view.cropId)) view.cropId = '';
     const k = source(), counts = { all: 0, field: 0, cover: 0 }, out = [];
     let total = 0, fitting = 0;
     for (const o of k.all) {

@@ -22,6 +22,7 @@ print(json.dumps({'passed': len(names) + 1 - len(bad), 'of': len(names) + 1, 'fa
 PY
 # "backup" is the farm as a full backup's plan, "compact" the plan the app folder ships
 node $REPO/tools/scale.mjs check $REPO | named "scale"   # every size, corner and speed of the style sheet is a step of the one scale (DESIGN.md)
+node $T/traymap_test.cjs $REPO | named "tray map"   # which rows of which tray, what the day takes, where a label stands (js/traymap.js)
 node $T/rockwool_test.cjs $APP $PLAN | named "rockwool"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"
 node $T/step1_test.cjs $APP $SHIP | named "step1, compact"
@@ -73,6 +74,7 @@ node --test --test-reporter=tap "$T/equipment_test.mjs" > "$W/equipment.tap" 2>&
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "equipment tests returned no TAP summary"}' "$W/equipment.tap" | named "equipment adapters"
 node $T/probe_placements_test.cjs $APP $PLAN | named "probe placements"
 node $T/soil_farm_day_test.cjs $APP $PLAN | named "soil farm day"
+node $T/probe_health_test.cjs $APP $PLAN | named "probe health"
 node --test --test-reporter=tap "$T/climate_test.mjs" > "$W/climate.tap" 2>&1
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "climate tests returned no TAP summary"}' "$W/climate.tap" | named "greenhouse climate"   # a controller's log, a house's day, the light, and what to set next (js/climate.js)
 node $T/water_feed_test.cjs | named "water and feed"

@@ -368,9 +368,10 @@ try:
         own = page.evaluate("""() => { const tab = document.querySelector('.views [data-view-btn]'), name = document.querySelector('.brand-name');
             return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(),
                      tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
-                     brand: /^"?Bricolage Grotesque/.test(getComputedStyle(name).fontFamily) }; }""")
-        check('The header is measured in the planner’s own typefaces, not in whatever stands in for them',
-              own['tab'] and own['brand'] and len(own['faces']) == 3 and all(face.endswith(' loaded') for face in own['faces']), own)
+                     brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
+        # one typeface on screen (DESIGN.md, the look of Dec 11): the other two are declared for the printed sheets and load only there
+        check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
+              own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
         check('With Water on the row of nine views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
         # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.99): asserted outright at both
         # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)
@@ -688,6 +689,88 @@ try:
         check('Clearing House or area refuses to save and keeps sampled beds and remembered area intact',
               'house or growing area' in area_err.lower() and after_clear['reportBeds'] == beds_a and after_clear['sampleBeds'] == beds_a and not errors,
               {'err': area_err, 'after': after_clear, 'expected': beds_a, 'errors': errors})
+        # #314: Fertility view targets, hand checks, faint-until-3-matched probe line, Undo, and target edits re-judging crops
+        press('Now')
+        page.get_by_label('Garden', exact=True).select_option('')
+        page.wait_for_selector('[data-hook=wf-planting-fertility]')
+        fert_ids = page.evaluate("""() => {
+            const pl = LRFApp.state.plan.plantings || [];
+            const crops = Object.fromEntries((LRFApp.state.plan.crops || []).map(c => [c.id, c.name]));
+            const pep = pl.find(p => p.cropId === 'pepper' && p.bedId === 'house-b-2') || pl.find(p => p.cropId === 'pepper');
+            const cuc = pl.find(p => p.cropId === 'cucumber' && p.bedId === 'house-b-1') || pl.find(p => p.cropId === 'cucumber');
+            const cucSnack = pl.find(p => /cucumber \\(snack\\)/i.test(crops[p.cropId] || ''));
+            const basil = pl.find(p => p.cropId === 'basil' && p.bedId === 'house-b-3') || pl.find(p => p.cropId === 'basil');
+            return { pep: pep?.id || '', cuc: cuc?.id || '', cucSnack: cucSnack?.id || '', cucSnackBed: cucSnack?.bedId || '', basil: basil?.id || '' };
+        }""")
+        status_of = lambda pid: page.locator(f'[data-hook=wf-planting-status][data-planting-id="{pid}"]').inner_text()
+        basil_init = status_of(fert_ids['basil'])
+        check('Crop with no fertility target reads No target', basil_init == 'No target', basil_init)
+        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["pep"]}"]').click()
+        fill('Date', f'{year}-05-10')
+        fill('Root zone EC (mS/cm)', '3.7')
+        press('Save check')
+        pep_status = status_of(fert_ids['pep'])
+        pep_dots = page.locator(f'[data-hook=wf-check-dot][data-planting-id="{fert_ids["pep"]}"]').count()
+        check('Pepper row with drain check 3.7 reads In range',
+              pep_status == 'In range' and pep_dots == 1 and not errors,
+              {'status': pep_status, 'dots': pep_dots, 'errors': errors})
+        page.evaluate('LRFApp.undo()')
+        pep_undone = status_of(fert_ids['pep'])
+        check('Adding a check and pressing Undo restores the planting status',
+              pep_undone == 'Check due' and not errors, pep_undone)
+        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["cuc"]}"]').click()
+        fill('Date', f'{year}-05-10')
+        fill('Root zone EC (mS/cm)', '3.3')
+        press('Save check')
+        cuc_status = status_of(fert_ids['cuc'])
+        check('Cucumber row with drain check 3.3 reads Above target',
+              cuc_status == 'Above target' and not errors, cuc_status)
+        # Stage probe readings on Cucumber (Snack) with 2 matched pour-through checks (no drain check) -> faint line & no probe verdict
+        page.evaluate("""([y, pid, bid]) => {
+            let b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+            const placed = LRFEquipment.placeProbe(b, { gateway: 'Probe GW', channel: 'soil_moisture_ec_ch5', gardenId: 'g-tunnel', bedId: bid, startAt: y + '-04-01T00:00:00Z' }, { plan: LRFApp.state.plan, book: b, uid: () => 'pl-snack-ec' });
+            b = placed.book;
+            const soil = { ...(b.soil || {}),
+                s1: { id: 's-ec-1', gardenId: 'g-tunnel', gateway: 'Probe GW', channel: 'soil_moisture_ec_ch5', kind: 'ec', value: 4.5, unit: 'mS/cm', at: y + '-05-01T15:00:00Z' },
+                s2: { id: 's-ec-2', gardenId: 'g-tunnel', gateway: 'Probe GW', channel: 'soil_moisture_ec_ch5', kind: 'ec', value: 4.6, unit: 'mS/cm', at: y + '-05-05T15:00:00Z' },
+                s3: { id: 's-ec-3', gardenId: 'g-tunnel', gateway: 'Probe GW', channel: 'soil_moisture_ec_ch5', kind: 'ec', value: 4.7, unit: 'mS/cm', at: y + '-05-08T15:00:00Z' },
+            };
+            b = { ...b, soil };
+            b = LRFWaterFeed.saveFertilityCheck(b, { id: 'mc-1', plantingId: pid, date: y + '-05-01', method: 'pour', ec: 2.3 }, LRFApp.state.plan);
+            b = LRFWaterFeed.saveFertilityCheck(b, { id: 'mc-2', plantingId: pid, date: y + '-05-05', method: 'pour', ec: 2.4 }, LRFApp.state.plan);
+            LRFApp.saveWaterFeed(b, 'Stage probe calibration checks');
+        }""", [year, fert_ids['cucSnack'], fert_ids['cucSnackBed']])
+        probe_loc = page.locator(f'[data-hook=wf-probe-line][data-planting-id="{fert_ids["cucSnack"]}"]')
+        faint_state = probe_loc.get_attribute('data-state')
+        faint_matched = probe_loc.get_attribute('data-matched')
+        snack_no_judge = status_of(fert_ids['cucSnack'])
+        check('Probe with two matched checks is drawn faint and gives no verdict',
+              faint_state == 'faint' and faint_matched == '2' and snack_no_judge == 'Check due' and not errors,
+              {'state': faint_state, 'matched': faint_matched, 'status': snack_no_judge, 'errors': errors})
+        # Adding a 3rd matched check turns the probe line solid while still never judging by probe alone
+        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["cucSnack"]}"]').click()
+        fill('Date', f'{year}-05-08')
+        page.locator('[data-hook=wf-check-method]').select_option('pour')
+        fill('Root zone EC (mS/cm)', '2.5')
+        press('Save check')
+        solid_state = probe_loc.get_attribute('data-state')
+        solid_matched = probe_loc.get_attribute('data-matched')
+        snack_still_due = status_of(fert_ids['cucSnack'])
+        # Add a 3.3 drain check to Cucumber (Snack) then widen the cucumber crop target -> re-judges every cucumber planting
+        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["cucSnack"]}"]').click()
+        fill('Date', f'{year}-05-12')
+        fill('Root zone EC (mS/cm)', '3.3')
+        press('Save check')
+        snack_above = status_of(fert_ids['cucSnack'])
+        page.locator('[data-hook=wf-edit-target][data-target-id=cucumber_grow_bags]').click()
+        fill('Root zone max (mS/cm)', '3.6')
+        press('Save target')
+        cuc_after_edit = status_of(fert_ids['cuc'])
+        snack_after_edit = status_of(fert_ids['cucSnack'])
+        check('Three matched checks draw probe solid without probe-only verdict, and changing a crop target re-judges every planting of that crop',
+              solid_state == 'solid' and solid_matched == '3' and snack_still_due == 'Check due'
+              and snack_above == 'Above target' and cuc_after_edit == 'In range' and snack_after_edit == 'In range' and not errors,
+              {'solid': solid_state, 'matched': solid_matched, 'due': snack_still_due, 'above': snack_above, 'after': [cuc_after_edit, snack_after_edit], 'errors': errors})
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

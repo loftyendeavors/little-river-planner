@@ -710,7 +710,7 @@
    * How a transplanted planting is sown: whole rows of its tray, alone or as its share of a batch sown with others.
    * Set out to be read at a glance: what it is sown in, the batch's figures, this planting's share, then the allowances.
    */
-  function sowingNote(r) {
+  function sowingNote(r, p) {
     const w = r && r.sowing, Sow = root.LRFSowing;
     if (!w || !Sow || w.error) return null;
     const batch = w.batch || w, members = (w.memberIds || []).length, g = batch.trayGroup, pots = batch.medium === 'pots', wool = batch.medium === 'rockwool';
@@ -723,10 +723,13 @@
       figs.push(fig(`${wool ? 'Sheets' : 'Trays'}${g ? ' (shared)' : ''}`, num(g ? g.trays : batch.trays)));
     }
     const others = g ? g.parts.length - 1 : 0;
+    const trays = p && root.LRFTrayMapView ? root.LRFTrayMapView.plantingTrays(p.id) : null;
     const rounding = batch.mode === 'row' ? 'whole rows' : batch.mode === 'half' ? 'half trays' : batch.mode === 'tray' ? 'whole trays' : '';
     return h('div.sow-how', { id: 'sowHow' },
       h('p.sow-head', h('b', pots ? 'Sown in pots' : batch.tray.name), w.shared ? h('span.sow-tag', `one batch · ${num(members)} plantings of this variety`) : null),
       h('div.sow-figs', figs),
+      // where its rows stand in the day's trays, as the Nursery's Sowing tab draws them; a button to that tray
+      trays ? h('div.sow-trays', { dataset: { hook: 'card-trays' } }, trays) : null,
       w.shared ? h('p.sow-share', h('span', 'This planting’s share'), h('b', `${num(w.cells)} ${pots ? 'pots' : 'cells'}`), h('b', `${num(w.seeds)} seeds`)) : null,
       g ? h('p.sow-with', wool ? `The ${g.trays === 1 ? 'sheet is' : 'sheets are'} shared with ${num(others)} other tower sowing${others === 1 ? '' : 's'} made that day.`
         : `The ${g.trays === 1 ? 'tray is' : 'trays are'} shared with ${num(others)} other ${others === 1 ? 'variety' : 'varieties'} of this crop sown that day.`) : null,
@@ -1023,7 +1026,7 @@
           r.tw || r.rack || r.ct ? null : stat('Rows', num(r.rows)),
           r.tw || r.rack || r.ct ? null : stat('In-row spacing', `${num(r.inRow, 1)} in`),
           r.cells ? stat(r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)) : r.seeds ? stat('Seeds', num(r.seeds)) : null),
-        sowingNote(r)),
+        sowingNote(r, p)),
       root.LRFSuccessions?.plans(eng, eng.crop(p.cropId), p) ? h('section.insp-section',
         h('h3', 'Successions'),
         h('button.btn.quiet.small', { type: 'button', id: 'fSeriesLink', dataset: { hook: 'panel-succession' }, title: 'Plan a succession of this crop and variety after this planting', onclick: () => App.openAhead({ mode: 'succession', sourceId: p.id }) }, 'Plan a succession of this…')) : null);

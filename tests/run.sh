@@ -19,6 +19,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
       core \
       sowing \
       trays \
+      traymap \
       step1 \
       backup-save \
       snapshot-first \
@@ -88,6 +89,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
       year-edge \
       bought \
       seedcard \
+      seedlotrow \
       early-young \
       tlpick \
       openings \

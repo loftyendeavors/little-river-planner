@@ -62,6 +62,7 @@
       if (dateWaiting && dateWaiting.input === input) dateWaiting = null;
       if (!waiting) return;
       waiting = false;
+      if (!input.isConnected) return;
       const here = document.activeElement === input;
       take(input.value);
       const next = twin(to) || (here ? twin(input) : null);
@@ -156,12 +157,36 @@
   function help(lead, from, more, opts = {}) {
     const btn = h('button.help-btn', { type: 'button', id: opts.id || null, 'aria-label': opts.label || 'What this page is for', 'aria-expanded': 'false', dataset: opts.hook ? { hook: opts.hook } : {} }, '?');
     let box = null;
-    const away = e => { if (box && !box.contains(e.target) && !btn.contains(e.target)) close(); };
-    const key = e => { if (e.key === 'Escape' && box) { close(); btn.focus(); } };
+    let mountDlg = null;
+    const away = e => {
+      if (!box) return;
+      if (!btn.isConnected || !box.isConnected || (!box.contains(e.target) && !btn.contains(e.target))) close();
+    };
+    const key = e => {
+      if (!box) return;
+      if (!btn.isConnected || !box.isConnected) {
+        close();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        btn.focus();
+      }
+    };
     function close() {
       if (!box) return;
-      box.remove(); box = null; hintOpen = null; btn.setAttribute('aria-expanded', 'false');
-      document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key, true);
+      box.remove();
+      box = null;
+      hintOpen = null;
+      btn.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', key, true);
+      if (mountDlg) {
+        mountDlg.removeEventListener('close', close);
+        mountDlg = null;
+      }
     }
     btn.addEventListener('click', () => {
       if (box) { close(); return; }
@@ -177,12 +202,28 @@
       box.addEventListener('click', e => { if (e.target.closest('button')) close(); });
       const mount = btn.closest('dialog[open]') || document.body;
       mount.append(box);
-      const r = btn.getBoundingClientRect(), w = box.offsetWidth;
+      const r = btn.getBoundingClientRect();
+      const w = box.offsetWidth;
+      const bh = box.offsetHeight;
+      const below = root.innerHeight - r.bottom - 18;
+      const above = r.top - 18;
       box.style.left = Math.round(Math.max(12, Math.min(r.left, root.innerWidth - w - 12))) + 'px';
-      box.style.top = Math.round(r.bottom + 6) + 'px';
-      box.style.maxHeight = Math.round(Math.max(120, root.innerHeight - r.bottom - 24)) + 'px';
-      btn.setAttribute('aria-expanded', 'true'); hintOpen = close;
-      document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', key, true);
+      if (below < Math.min(bh, 180) && above > below) {
+        const maxH = Math.max(120, above - 6);
+        box.style.maxHeight = Math.round(maxH) + 'px';
+        box.style.top = Math.round(Math.max(12, r.top - Math.min(bh, maxH) - 6)) + 'px';
+      } else {
+        box.style.top = Math.round(r.bottom + 6) + 'px';
+        box.style.maxHeight = Math.round(Math.max(120, root.innerHeight - r.bottom - 24)) + 'px';
+      }
+      btn.setAttribute('aria-expanded', 'true');
+      hintOpen = close;
+      if (mount !== document.body) {
+        mountDlg = mount;
+        mountDlg.addEventListener('close', close);
+      }
+      document.addEventListener('pointerdown', away, true);
+      document.addEventListener('keydown', key, true);
     });
     return btn;
   }

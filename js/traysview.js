@@ -21,6 +21,7 @@
   // ── the four parts of the nursery. A visit starts on Bench room; the tab is kept while the page is open ──
   const TABS = [
     ['room', 'Bench room', 'Everything raised on a bench: seedling trays, tower seedlings, pots and live trays, week by week against what the benches hold. It is shown, never enforced.'],
+    ['sow', 'Sowing', 'One day’s sowing in trays, as the trays themselves: what to get ready, then each tray with the rows every variety takes. A tick records the sowing as it does on Tasks; the sowing report prints the day.'],
     ['live', 'Live trays', 'Whole 10 × 20 trays sold live. Say how many are wanted each week and how long each crop takes: every batch is sown that many days before the Monday it is due, and stands on the heated benches until then.'],
     ['supplies', 'Supplies', 'What the season uses of trays, rockwool, pots and mix, less what is on the shelf.'],
     ['setup', 'Set-up', 'The benches themselves, and the rules for what stands where. Changing any of it moves no sowing, planting or harvest day.']
@@ -270,11 +271,11 @@
     host.dataset.tab = tab;
     add(host,
       h('header.as-head.nu-head', h('p.eyebrow', `Nursery · ${App.planYear()}`), h('h2', { id: 'nuTitle' }, title),
-        root.LRFCrewSheet ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'A sheet for the crew: the week on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench() }, 'Print for the crew') : null,
+        root.LRFCrewSheet && tab !== 'sow' ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'A sheet for the crew: the week on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench() }, 'Print for the crew') : null,
         UI.help(lead, () => host, () => [...host.querySelectorAll('.nu-stats .tr-stat')].map(t => [(t.querySelector('span') || {}).textContent || '', [(t.querySelector('strong') || {}).textContent, (t.querySelector('small') || {}).textContent].filter(Boolean).join(', ')]))),
       h('div.seg.nu-tabs', { id: 'nuTabs', role: 'group', 'aria-label': 'Which part of the nursery' }, TABS.map(([id, label]) => h('button', { type: 'button', dataset: { tab: id }, 'aria-pressed': String(id === tab), onclick: () => setTab(id) }, label))),
       h('p.nu-lead', { id: 'nuLead' }, lead),
-      tab === 'room' ? roomTab() : tab === 'live' ? liveTab() : tab === 'supplies' ? [suppliesTab(), root.LRFWaterView.supplies()] : Bench.setup());
+      tab === 'room' ? roomTab() : tab === 'sow' ? root.LRFTrayMapView.tab() : tab === 'live' ? liveTab() : tab === 'supplies' ? [suppliesTab(), root.LRFWaterView.supplies()] : Bench.setup());
     drawn = tab;
     scroller.scrollTop = keep;
     if (focus && focus[0]) { const again = [...host.querySelectorAll('input, select, button')].find(el => el.getAttribute('aria-label') === focus[0] && (!focus[1] || (el.closest('[data-plan]') && el.closest('[data-plan]').dataset.plan === focus[1]))); if (again) again.focus({ preventScroll: true }); }

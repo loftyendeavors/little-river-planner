@@ -59,18 +59,18 @@ with sync_playwright() as pw:
     page.wait_for_timeout(200)
 
     # ═══ A. the map: the whole season at once ═══
-    # "Whole season" is one of the four of the key's heading, "Through the season" (#139, build 1)
+    # "Whole season" is one of the four of the map's menu (#139, build 1); the date moved above shows that day
     page.click('[data-hook=lens-menu]')
     page.wait_for_timeout(150)
     before = js("({ label: (document.querySelector('[data-hook=lens-menu-list] [data-hook=lens-choice][data-lens=season]') || {}).textContent || null, title: document.querySelector('[data-hook=lens-menu]').textContent, dated: document.querySelectorAll('#mapBeds .bed-fill[data-planting]').length, season: document.querySelectorAll('#mapBeds .bed-fill.season').length })")
-    check('the map opens on the planning date, with “Through the season” among the choices of the key’s heading', bool(before['label']) and before['label'].startswith('Through the season') and before['title'].lower() == 'in the ground' and before['dated'] > 20 and before['season'] == 0, before)
+    check('the date moved, the map shows that day, with “Whole season” among the choices of its menu', bool(before['label']) and before['label'].startswith('Whole season') and before['title'].lower() == 'on this date' and before['dated'] > 20 and before['season'] == 0, before)
     page.click('[data-hook=lens-menu-list] [data-hook=lens-choice][data-lens=season]')
     page.wait_for_timeout(300)
     want, got = js(EXPECT), js(DRAWN)
     wrong = [[k, want[k], got.get(k)] for k in want if want[k] != got.get(k)]
     on = js("({ pressed: String(LRFMap.wholeSeason()), title: document.querySelector('[data-hook=lens-menu]').textContent, dated: document.querySelectorAll('#mapBeds .bed-fill[data-planting]').length, planted: document.querySelectorAll('#mapBeds .bed.is-planted').length })")
     planted = len([k for k in want if want[k]])
-    check('pressed, every space shows each crop it grows this year, in the order they go in', not wrong and planted > 60 and on['planted'] == planted and on['pressed'] == 'true' and on['dated'] == 0 and on['title'].lower() == 'through the season', {'wrong': wrong[:3], 'planted': [planted, on['planted']], 'on': on})
+    check('pressed, every space shows each crop it grows this year, in the order they go in', not wrong and planted > 60 and on['planted'] == planted and on['pressed'] == 'true' and on['dated'] == 0 and on['title'].lower() == 'whole season', {'wrong': wrong[:3], 'planted': [planted, on['planted']], 'on': on})
     page.screenshot(path=os.path.join(shots, 'map-season.png'))
     # the bands tile the bed, and the first crop is at the end nearer the top or left of the page
     bands = js("""(() => { const out = { beds: 0, gaps: [], order: [], share: [] }, eng = LRFApp.state.engine;
@@ -119,11 +119,13 @@ with sync_playwright() as pw:
     held = js("({ grips: document.querySelectorAll('.sel-grip, .sel-box').length, marked: !!document.querySelector('#mapBeds [data-bed=\"%s\"].has-sel') })" % spot['bed'])
     check('with one of its plantings selected the bed is marked, and nothing can be stretched in this view', held['grips'] == 0 and held['marked'], held)
     page.keyboard.press('Escape')
-    # the day does not matter here
-    js("window.__band = document.querySelector('#mapBeds .bed-fill.season')")
+    # moving the date shows that day; the whole season comes back from the menu, drawn as before (the day does not matter to it)
     js("LRFApp.setDate(new Date(LRFApp.planYear(), 9, 1))")
     page.wait_for_timeout(150)
-    check('moving the planning date changes nothing in this view', js("window.__band.isConnected") and js(DRAWN) == got)
+    day = js("({ season: LRFMap.wholeSeason(), bands: document.querySelectorAll('#mapBeds .bed-fill.season').length, title: document.querySelector('[data-hook=lens-menu]').textContent })")
+    js("LRFMap.wholeSeason(true)")
+    page.wait_for_timeout(200)
+    check('moving the planning date shows that day; Whole season chosen again draws the same bands', day['season'] is False and day['bands'] == 0 and day['title'] == 'On this date' and js(DRAWN) == got, day)
     # one group on its own, then one crop of it
     one = js("""(() => { const eng = LRFApp.state.engine, q = s => document.querySelectorAll(s).length; document.getElementById('legendMore').click();
       const chip = [...document.querySelectorAll('#mapLegend .legend-chip.group')].find(c => +c.querySelector('b').textContent >= 3 && +c.querySelector('b').textContent <= 40), name = chip.querySelector('span').textContent, n = +chip.querySelector('b').textContent, group = chip.dataset.group; chip.click();
@@ -139,7 +141,7 @@ with sync_playwright() as pw:
     check('clicking a group in that line shows only the spaces that grow it at some time this season, and lists its crops beside it', one['clear'] == one['n'] and one['dim'] > 20 and one['first'] and one['belong'], one)
     check('clicking one of those crops shows only the spaces that grow that crop; clicking it again shows the group, and the group again shows everything', one.get('m') is not None and one.get('clearCrop') == one['m'] and one['m'] <= one['n'] and one.get('grows') and one.get('back') == one['n'] and one.get('after') == {'dim': 0, 'crops': 0, 'on': 0}, one)
     # a crop can still be dragged onto a bed from here: it goes in on the planning date
-    js("LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); LRFMap.fit()")
+    js("LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); LRFMap.wholeSeason(true); LRFMap.fit()")
     page.wait_for_timeout(300)
     free = js("""(() => { const eng = LRFApp.state.engine, m = document.getElementById('map').getBoundingClientRect(); let best = null;
       for (const g of document.querySelectorAll('#mapBeds [data-bed]')) { const bed = eng.bedOf(g.dataset.bed); if (!eng.isSoilBed(bed) || eng.plantingsIn(bed.id).length || eng.gardenOf(bed).type !== 'field') continue; LRFMap.fitGarden(bed.gardenId); best = bed.id; break; }
@@ -160,7 +162,7 @@ with sync_playwright() as pw:
     page.click('[data-hook=lens-menu-list] [data-hook=lens-choice][data-lens=crop]')
     page.wait_for_timeout(250)
     off = js("({ pressed: String(LRFMap.wholeSeason()), title: document.querySelector('[data-hook=lens-menu]').textContent, dated: document.querySelectorAll('#mapBeds .bed-fill[data-planting]').length, season: document.querySelectorAll('#mapBeds .bed-fill.season').length })")
-    check('In the ground chosen again, the map is back on the planning date as it was', off['pressed'] == 'false' and off['title'].lower() == 'in the ground' and off['dated'] == before['dated'] and off['season'] == 0, [off, before['dated']])
+    check('On this date chosen again, the map is back on the planning date as it was', off['pressed'] == 'false' and off['title'].lower() == 'on this date' and off['dated'] == before['dated'] and off['season'] == 0, [off, before['dated']])
     for (w, hgt) in ((1280, 720), (1480, 900)):
         page.set_viewport_size({'width': w, 'height': hgt})
         js("LRFMap.wholeSeason(true); LRFMap.fit()")

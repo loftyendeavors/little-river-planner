@@ -38,7 +38,7 @@ PRE = ("const A = LRFApp, S = A.state, $ = id => document.getElementById(id), en
        "const saved = () => ({ key: A.contentKey(), undo: S.undo.length });"
        # the header as it stands: the chip, the year it stands by, the tabs, and whether the header is still one line with nothing pushed out of it
        "const head = () => { const t = document.querySelector('header.top'), c = $('buildChip'), cs = c ? getComputedStyle(c) : null; return { chip: box(c), words: c ? [...c.children].filter(drawn).map(x => x.textContent).join('') : '', year: box($('seasonYear')), name: box(document.querySelector('.brand-name')), tabs: box(document.querySelector('nav.views')),"
-       " high: Math.round(t.getBoundingClientRect().height), side: t.scrollWidth > t.clientWidth + 1, edge: cs ? parseFloat(cs.borderTopWidth) : -1, inBrand: !!c && !!c.closest('.brand'), button: !!c && c.tagName === 'BUTTON', said: c ? c.getAttribute('aria-label') : '' }; };"
+       " high: Math.round(t.getBoundingClientRect().height), headTop: Math.round(t.getBoundingClientRect().top), side: t.scrollWidth > t.clientWidth + 1, edge: cs ? parseFloat(cs.borderTopWidth) : -1, ground: !!cs && cs.backgroundColor !== 'transparent' && !/^rgba\\(.*, 0\\)$/.test(cs.backgroundColor), inBrand: !!c && !!c.closest('.brand'), button: !!c && c.tagName === 'BUTTON', said: c ? c.getAttribute('aria-label') : '' }; };"
        # the sheet "What changed", as it is read: its parts found by their hooks (tests/README.md, "Hooks"), so that a change of look leaves this alone
        "const hook = (name, within) => (within || document).querySelector(`[data-hook=\"${name}\"]`), hooks = (name, within) => [...(within || document).querySelectorAll(`[data-hook=\"${name}\"]`)];"
        "const sheet = () => { const d = $('changesDlg'); if (!d || !d.open) return null; const r = d.getBoundingClientRect(), l = $('changesList'), done = $('changesDone');"
@@ -86,7 +86,8 @@ with sync_playwright() as pw:
     note = js("return txt('buildNote')")
     check("the header says the build that is running, by the label the page's own script carries: a button in the brand, named for what it opens; the Backup menu's last line still says it with the plan's facts",
           bool(wide["chip"]) and wide["words"] == f"Preview {LABEL}" and wide["inBrand"] and wide["button"] and wide["said"] == f"Preview {LABEL}: what changed" and note.startswith(f"Preview {LABEL} · "), [wide, note])
-    check("where the brand is in full it is a bounded pill beside the year, on the header's one line", bool(wide["chip"]) and wide["edge"] >= 1 and wide["chip"]["left"] >= wide["year"]["right"] and wide["chip"]["top"] < wide["year"]["bottom"] and wide["chip"]["bottom"] > wide["year"]["top"]
+    # a pill is bounded by a border or, in the look of Dec 11, by a ground of its own (a track)
+    check("where the brand is in full it is a bounded pill beside the year, on the header's one line", bool(wide["chip"]) and (wide["edge"] >= 1 or wide["ground"]) and wide["chip"]["left"] >= wide["year"]["right"] and wide["chip"]["top"] < wide["year"]["bottom"] and wide["chip"]["bottom"] > wide["year"]["top"]
           and wide["chip"]["right"] + 4 <= wide["tabs"]["left"] and wide["high"] <= 60 and not wide["side"], wide)
     shot("build-chip-wide")
     narrow = []
@@ -96,8 +97,8 @@ with sync_playwright() as pw:
         if js("return !!document.querySelector('header.top').dataset.brand"): narrow.append(js("return head()"))
     size(WIDTH)
     check("where the header has no room for it (a small laptop's width at least) it is the number alone, under the year, and takes no width from the header: nothing in the brand reaches further right than before, the year keeps clear of the tabs, the header is one line",
-          len(narrow) >= 1 and all(bool(n["chip"]) and n["words"] == LABEL and n["edge"] == 0 and n["chip"]["top"] >= n["year"]["bottom"] - 2 and n["chip"]["left"] == n["year"]["left"] and n["chip"]["w"] <= n["year"]["w"] + 4 and max(n["year"]["right"], n["chip"]["right"]) + 4 <= n["tabs"]["left"]
-              and n["chip"]["bottom"] <= n["high"] and n["high"] <= 60 and not n["side"] for n in narrow), narrow)
+          len(narrow) >= 1 and all(bool(n["chip"]) and n["words"] == LABEL and n["edge"] == 0 and not n["ground"] and n["chip"]["top"] >= n["year"]["bottom"] - 2 and n["chip"]["left"] == n["year"]["left"] and n["chip"]["w"] <= n["year"]["w"] + 4 and max(n["year"]["right"], n["chip"]["right"]) + 4 <= n["tabs"]["left"]
+              and n["chip"]["bottom"] <= n["headTop"] + n["high"] and n["high"] <= 60 and not n["side"] for n in narrow), narrow)
 
     # ══ what changed ══
     js("try { localStorage.removeItem('lrf.changes.seen'); } catch (e) {}")

@@ -780,7 +780,7 @@
     $('sdTable').style.minWidth = `${plan.fixed + NAME_MIN}px`;
     const folds = grouped ? groupsOf(m, list).map(g => g.id) : [], allShut = folds.length > 0 && folds.every(id => ui.closed.has(id));
     const fold = folds.length > 1 ? h('button.btn.quiet.small.sd-fold', { type: 'button', id: 'sdFold', dataset: { hook: 'seeds-fold' }, onclick: () => { if (allShut) ui.closed.clear(); else folds.forEach(id => ui.closed.add(id)); schedule(); } }, allShut ? 'Expand all' : 'Collapse all') : null;
-    clear($('sdHead')).append(h('tr', plan.cols.map(([id, t, n, w]) => h('th' + (n ? '.sd-num' : ''), w ? { style: { width: w + 'px' } } : {}, t, id === 'name' ? fold : null))));
+    clear($('sdHead')).append(h('tr', plan.cols.map(([id, t, n, w]) => h('th' + (n ? '.sd-num' : ''), w ? { dataset: { col: id }, style: { width: w + 'px' } } : {}, t, id === 'name' ? fold : null))));
     // a redraw while a lot is being typed (a photo arriving, say) must not take the cursor out of it
     const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('.sd-lotrow') ? document.activeElement.id : '';
     if (typing && !lotRow.focus) lotRow.focus = typing;
@@ -1296,7 +1296,7 @@
         sync(); say.textContent = ''; (year.value ? amount : year).focus();
       } else { quick.varietyId = ''; sync(); cropPick.focus(); }   // a new variety: its crop is asked for next
     }
-    name.addEventListener('input', () => { quick.varietyId = ''; quick.at = 0; say.textContent = ''; show(); sync(); });
+    name.addEventListener('input', () => { quick.varietyId = ''; quick.at = 0; say.textContent = ''; say.classList.remove('is-done'); show(); sync(); });
     name.addEventListener('focus', () => { if (!quick.varietyId && name.value.trim()) { show(); sync(); } });
     name.addEventListener('keydown', e => {
       const n = listbox.children.length;
@@ -1315,6 +1315,7 @@
     });
 
     function save() {
+      say.classList.remove('is-done');
       if (App.isSample()) { say.textContent = 'This is the sample plan. Load your own first.'; return; }
       if (quick.open && quick.hits.length && !quick.varietyId) { choose(quick.at); return; }
       if (!quick.varietyId) { const same = typedMatch(); if (same.length === 1) quick.varietyId = same[0].id; else if (same.length > 1) { say.textContent = `${same.length} varieties are called ${name.value.trim()}. Choose one from the list.`; name.focus(); show(); return; } }
@@ -1333,7 +1334,8 @@
       if (!App.commit(`${what} ${state}`, ops, { unchecked: true })) { say.textContent = 'That lot could not be added.'; return; }
       toast(`${what} ${state}${done.added ? `. ${v.name} was added to the library under ${cropName(eng().crop(v.cropId))}` : ''}`, { label: 'Undo', run: App.undo });
       // ready for the next packet: vendor, year and where it is stay; the list shows the variety just added to
-      quick.varietyId = ''; name.value = ''; amount.value = ''; cropPick.value = ''; say.textContent = ''; shut(); sync();
+      quick.varietyId = ''; name.value = ''; amount.value = ''; cropPick.value = ''; shut(); sync();
+      say.classList.add('is-done'); say.textContent = `Added: ${what} ${state}.`;   // the same word for the button and for Enter
       ui.query = ''; $('sdSearch').value = ''; ui.filter = 'all'; if (ui.tab === 'crops') ui.tab = 'list'; ui.closed.delete(v.cropId); ui.sel = { type: 'variety', id: v.id }; ui.panelKey = ''; schedule();
       name.focus();
     }

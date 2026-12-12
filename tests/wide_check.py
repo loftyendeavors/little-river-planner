@@ -5,7 +5,7 @@ The rules under test:
   - the page is light whatever the computer's own setting says;
   - on a wide screen the farm photo leaves no empty strip on one side while its other side runs off the screen; on a screen
     wider than the photo it sits in the middle; every bed stays in view;
-  - the Harvest table sits in the middle of the page when it is narrower than the page, and still scrolls when it is wider;
+  - the Harvest table's box fills the page's wide frame (the look of Dec 11), and scrolls when the table is wider;
   - the map's scale marker is a plate with an edge on all four sides, its label over a ruler, inside the map and not clipped.
 """
 import functools, http.server, json, os, socketserver, sys, threading
@@ -39,13 +39,13 @@ SCALE = """(() => { const el = document.getElementById('mapScale'), r = el.getBo
   const c = document.createElement('canvas').getContext('2d'); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   const edges = ['Top', 'Right', 'Bottom', 'Left'].map(k => b['border' + k + 'Style'] !== 'none' ? parseFloat(b['border' + k + 'Width']) : 0), out = ['top', 'right', 'bottom', 'left'].map(k => -parseFloat(b[k]) || 0);
   const tools = document.querySelector('.map-tools').getBoundingClientRect();
-  return { text: el.textContent, edges, ruler: a.borderBottomStyle !== 'none' ? parseFloat(a.borderBottomWidth) : 0, ticks: [parseFloat(a.borderLeftWidth), parseFloat(a.borderRightWidth), parseFloat(a.borderTopWidth)], fits: c.measureText(el.textContent).width <= r.width + 0.5,
+  return { text: el.textContent, edges, ring: /0px 0px 0px 1px/.test(b.boxShadow), ruler: a.borderBottomStyle !== 'none' ? parseFloat(a.borderBottomWidth) : 0, ticks: [parseFloat(a.borderLeftWidth), parseFloat(a.borderRightWidth), parseFloat(a.borderTopWidth)], fits: c.measureText(el.textContent).width <= r.width + 0.5,
     inMap: r.left - out[3] >= stage.left && r.top - out[0] >= stage.top && r.right + out[1] <= stage.right, clear: r.right + out[1] < tools.left, width: Math.round(r.width) }; })()"""
 HARVEST = """(() => { const wrap = document.getElementById('hvWrap').getBoundingClientRect(), s = document.getElementById('hvScroll'), r = s.getBoundingClientRect(), cs = getComputedStyle(document.getElementById('hvWrap'));
   const inner = [wrap.left + parseFloat(cs.paddingLeft), wrap.right - parseFloat(cs.paddingRight)], table = document.getElementById('hvTable').getBoundingClientRect();
   return { left: Math.round(r.left - inner[0]), right: Math.round(inner[1] - r.right), fits: s.scrollWidth <= s.clientWidth + 1, hug: Math.abs(r.width - table.width) <= 4, tableWider: table.width > inner[1] - inner[0], inside: r.left >= inner[0] - 1 && r.right <= inner[1] + 1 }; })()"""
 
-LIGHT = {'ink': '#13241c', 'paper': '#e6ece8'}   # the page's own two colours (css/app.css, :root): what a computer set to dark must still be given
+LIGHT = {'ink': '#13241c', 'paper': '#eff1ee'}   # the page's own two colours (css/app.css, :root, the look of Dec 11): what a computer set to dark must still be given
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     # The planner has one look. Two of the four windows are opened on a computer set to dark, and must be the light page all the same:
@@ -74,14 +74,15 @@ with sync_playwright() as pw:
                   (gapL <= 1 and gapR <= 1) or (gapL > 1 and gapR > 1 and abs(gapL - gapR) <= 2) or not m['bedsIn'], m)
         sc = page.evaluate(SCALE)
         check('%s: the scale marker has an edge on all four sides, a ruler with end ticks under its label, and sits inside the map clear of the tools' % tag,
-              all(e > 0 for e in sc['edges']) and sc['ruler'] > 0 and sc['ticks'][0] > 0 and sc['ticks'][1] > 0 and sc['ticks'][2] == 0 and sc['fits'] and sc['inMap'] and sc['clear'] and sc['text'].endswith(' ft'), sc)
+              (all(e > 0 for e in sc['edges']) or sc['ring']) and sc['ruler'] > 0 and sc['ticks'][0] > 0 and sc['ticks'][1] > 0 and sc['ticks'][2] == 0 and sc['fits'] and sc['inMap'] and sc['clear'] and sc['text'].endswith(' ft'), sc)
         page.screenshot(path=os.path.join(shots, 'map-%d.png' % width))
         page.evaluate("LRFApp.setView('harvest')"); page.wait_for_timeout(1300)
         hv = page.evaluate(HARVEST)
-        check('%s: the Harvest table is in the middle of the page, or fills it and scrolls' % tag, hv['inside'] and (abs(hv['left'] - hv['right']) <= 2 and hv['hug'] if hv['fits'] else hv['left'] <= 2 and hv['right'] <= 2), hv)
+        # the look of Dec 11: the Forecast's box fills the page's wide frame, and scrolls where the table is wider
+        check('%s: the Harvest table\'s box fills the page, and scrolls where the table is wider' % tag, hv['inside'] and hv['left'] <= 2 and hv['right'] <= 2, hv)
         page.evaluate("document.querySelector('[data-hv-grain=\"day\"]').click()"); page.wait_for_timeout(900)
         hv2 = page.evaluate(HARVEST)
-        check('%s: by days too' % tag, hv2['inside'] and (abs(hv2['left'] - hv2['right']) <= 2 and hv2['hug'] if hv2['fits'] else hv2['left'] <= 2 and hv2['right'] <= 2), hv2)
+        check('%s: by days too' % tag, hv2['inside'] and hv2['left'] <= 2 and hv2['right'] <= 2, hv2)
         page.screenshot(path=os.path.join(shots, 'harvest-%d.png' % width))
         check('%s: no error on the page' % tag, not errors, errors[:3])
         ctx.close()

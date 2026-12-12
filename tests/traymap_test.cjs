@@ -1,0 +1,45 @@
+// The tray map's arithmetic (js/traymap.js), on made-up lines shaped as js/sowview.js makes them: which rows of which tray a
+// variety takes, a sowing that runs over two trays, what is listed and not drawn, what the day takes, and where labels stand.
+// usage: node tests/traymap_test.cjs [repo]
+const path = require('node:path');
+const TM = require(path.join(process.argv[2] || path.join(__dirname, '..'), 'js', 'traymap.js'));
+const failed = []; let count = 0;
+const check = (name, ok, detail) => { count++; if (!ok) { failed.push(name); console.error('FAIL ' + name, detail === undefined ? '' : JSON.stringify(detail)); } };
+const T128 = { id: 'tray-128', cells: 128, rows: 16, columns: 8 }, T72 = { id: 'tray-72', cells: 72, rows: 12, columns: 6 }, W98 = { id: 'rockwool-98', cells: 98, rows: 14, columns: 7 };
+const line = (key, name, crop, tray, rows, more = {}) => ({ key, kind: 'plugs', date: '2027-03-15', name, crop: { id: crop, name: crop }, variety: { id: 'v-' + key, name }, unit: 'seeds', state: 'open',
+  amount: rows * tray.columns, batch: { tray, cells: rows * tray.columns, rowsSown: rows, trays: Math.ceil(rows / tray.rows), medium: 'plugs' }, ...more });
+// two varieties sharing two 128s: 10 rows, then 17 (so the second runs from tray 1 onto tray 2)
+const g = { id: 'g1', tray: T128, trays: 2, medium: 'plugs' };
+const a = line('a', 'Alpha', 'Lettuce', T128, 10, { group: g, rowsFrom: 0, rowsTo: 10 }), b = line('b', 'Beta', 'Lettuce', T128, 17, { group: g, rowsFrom: 10, rowsTo: 27, amount: 17 * 8 * 2 });
+const c = line('c', 'Gamma', 'Chard', T72, 2), done = line('d', 'Delta', 'Basil', T72, 12, { state: 'done' });
+const pots = line('p', 'Pot crop', 'Rosemary', T72, 1, { batch: { tray: T72, cells: 12, rowsSown: null, trays: 0, medium: 'pots' } });
+const part = line('x', 'Exact', 'Leek', T128, 3, { batch: { tray: T128, cells: 20, rowsSown: 2.5, trays: 1, medium: 'plugs' } });
+const wg = { id: 'w1', tray: W98, trays: 1, medium: 'rockwool' };
+const w1 = line('w1', 'Tower one', 'Lettuce', W98, 7, { kind: 'rockwool', group: wg, rowsFrom: 0, rowsTo: 7 }), w2 = line('w2', 'Tower two', 'Basil', W98, 7, { kind: 'rockwool', group: wg, rowsFrom: 7, rowsTo: 14 });
+const direct = { key: 'z', kind: 'direct', date: '2027-03-15', name: 'Carrot', crop: { id: 'carrot', name: 'Carrot' }, amount: 500, unit: 'seeds', state: 'open' };
+const lines = [a, b, c, done, pots, part, w1, w2, direct];
+
+const { trays, rest } = TM.dayTrays(lines);
+check('a tray for each physical tray, numbered through the day', trays.length === 5 && trays.every((t, i) => t.n === i + 1), trays.map(t => [t.n, t.cells]));
+check('rows are counted from 1 on each tray', JSON.stringify(trays[0].parts.map(p => [p.name, p.from, p.to])) === '[["Alpha",1,10],["Beta",11,16]]' && JSON.stringify(trays[1].parts.map(p => [p.name, p.from, p.to])) === '[["Beta",1,11]]', trays.slice(0, 2).map(t => t.parts.map(p => [p.name, p.from, p.to])));
+check('a sowing that runs over says so on both trays', trays[0].parts[1].after && !trays[0].parts[1].before && trays[1].parts[0].before && !trays[1].parts[0].after);
+check('its seed is shared out by cells and adds up', Math.round(trays[0].parts[1].amount + trays[1].parts[0].amount) === 17 * 8 * 2 && trays[0].parts[1].amount === 6 * 8 * 2, [trays[0].parts[1].amount, trays[1].parts[0].amount]);
+check('cells are rows times the tray’s columns', trays[0].parts[0].cells === 80 && trays[2].parts[0].cells === 12);
+check('the rows left over are said, and a full tray has none', trays[1].emptyFrom === 12 && trays[2].emptyFrom === 3 && trays[3].emptyFrom === null && trays[0].emptyFrom === null, trays.map(t => t.emptyFrom));
+check('a rockwool sheet is drawn to its own grid, with every crop on it', trays[4].wool && trays[4].rows === 14 && trays[4].cols === 7 && trays[4].crops.join() === 'Lettuce,Basil');
+check('a recorded sowing keeps its state', trays[3].parts[0].state === 'done' && trays[0].parts[0].state === 'open');
+check('pots and a part row are listed, not drawn; a sowing in the ground is neither', rest.map(l => l.key).join() === 'p,x');
+check('the days with a tray sowing', TM.days([...lines, { ...c, key: 'c2', date: '2027-02-01' }]).join() === '2027-02-01,2027-03-15');
+
+const m = TM.materials(lines, id => ({ 'tray-128': 0.11, 'tray-72': 0.15 }[id] ?? null), 2.8);
+check('shared trays are counted once, by size; sheets apart', JSON.stringify(m.sizes) === JSON.stringify([{ cells: 128, wool: false, n: 3 }, { cells: 72, wool: false, n: 2 }, { cells: 98, wool: true, n: 1 }]) && m.trays === 5 && m.sheets === 1 && m.pots === 12, m);
+check('mix is the trays’ own figures, in bags rounded up', Math.abs(m.mix - (3 * 0.11 + 2 * 0.15)) < 1e-9 && m.bags === 1 && m.mixUnsaid === 0, [m.mix, m.bags]);
+check('a tray with no figure for mix is said, not guessed', TM.materials([c], () => null, 2.8).mixUnsaid === 1 && TM.materials([c], () => null, 2.8).bags === 0);
+check('seed is by variety, every tray sowing of the day, none in the ground', m.seeds.length === 8 && m.seeds.find(x => x.name === 'Beta').amount === 272 && !m.seeds.some(x => x.name === 'Carrot'), m.seeds.map(x => [x.name, x.amount]));
+
+const roomy = TM.place([{ mid: 50, h: 20 }, { mid: 150, h: 20 }], 200, 4);
+check('with room, a label stands level with its rows', roomy[0].top === 40 && roomy[1].top === 140, roomy.map(x => x.top));
+const tight = TM.place([{ mid: 180, h: 30 }, { mid: 188, h: 30 }, { mid: 196, h: 30 }], 200, 4);
+check('where rows are few the labels are pushed apart, inside the tray’s height, in order', tight.every((x, i) => x.top + x.h <= 200 && (i === 0 || x.top >= tight[i - 1].top + tight[i - 1].h + 4)), tight.map(x => x.top));
+check('a label may be met at a point of its own', TM.place([{ mid: 50, h: 40, a: 8 }], 200, 4)[0].top === 42);
+console.log(JSON.stringify({ passed: count - failed.length, of: count, failed }));

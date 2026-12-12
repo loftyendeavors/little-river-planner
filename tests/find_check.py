@@ -181,7 +181,7 @@ def run_page(page):
         role: box.getAttribute('role'), named: box.getAttribute('aria-label'), auto: box.getAttribute('aria-autocomplete'), expanded: box.getAttribute('aria-expanded'), list: list && list.getAttribute('role'), listHook: list && list.dataset.hook,
         active: box.getAttribute('aria-activedescendant'), groups: [...list.querySelectorAll('[role="group"]')].every(g => (document.getElementById(g.getAttribute('aria-labelledby')) || {}).textContent),
         options: [...list.querySelectorAll('[role="option"]')].length, picked: [...list.querySelectorAll('[role="option"][aria-selected="true"]')].map(o => o.id), place: box.placeholder }; })()""")
-    shadow_ok = look["shadow"].replace(" ", "") != "none" and "0.28" in look["shadow"]
+    shadow_ok = look["shadow"].replace(" ", "") != "none" and ("0.28" in look["shadow"] or "0.34" in look["shadow"])   # the strong shadow, before and in the look of Dec 11
     check("Find is the floating card: a modal dialog named Find, corner 20, the strong shadow, no blur and a clear backdrop",
           look["tag"] == "DIALOG" and look["modal"] and look["label"] == "Find" and look["corner"] == "20px" and shadow_ok and "blur" not in look["blur"] and look["backdrop"] in ("rgba(0, 0, 0, 0)", "transparent"), look)
     check("its box is a labelled combobox that owns a listbox; the row in hand is the one active descendant, the only option selected; each group is labelled",
@@ -750,8 +750,8 @@ def run_header(context):
     page.screenshot(path=str(shots / "find-header-1281-water.png"), clip={"x": 0, "y": 0, "width": 1281, "height": 64})
     own = page.evaluate("""() => { const tab = document.querySelector('[data-hook="view-tab"]'), name = document.querySelector('.brand-name');
         return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(), tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
-                 brand: /^"?Bricolage Grotesque/.test(getComputedStyle(name).fontFamily) }; }""")
-    check("the header is measured in the planner's own typefaces", own["tab"] and own["brand"] and len(own["faces"]) == 3 and all(f.endswith(" loaded") for f in own["faces"]), own)
+                 brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
+    check("the header is measured in the planner's own typeface", own["tab"] and own["brand"] and "Instrument Sans loaded" in own["faces"], own)
     check("with Water on and the find button in, the row of nine views fits at 1281, 1340, 1341, 1401, 1681, 1761 and 1920: its last tab in sight, the build's number not covered, the button whole beside it",
           all(widths.values()), widths)
     # Water turned off (on by default on a plan that holds no switch, #342): eight views, their names at the size the header gives them without the button
@@ -766,8 +766,8 @@ def run_header(context):
           return { tabs: tabs.length, fits: nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left && f.width === 32 && f.left >= box.right && f.right <= innerWidth,
                    size: getComputedStyle(tabs[0]).fontSize, gap: acts.length > 1 ? Math.round(acts[1].left - acts[0].right) : -1 }; }""")
     off = {w: room(w) for w in (1281, 1300, 1340, 1341)}
-    check("with Water off and the find button in, the row of eight views fits at 1281, 1300, 1340 and 1341 with its names at 15 and the header's buttons 8 apart, as without the button: the button costs the header nothing but its own room",
-          all(o["tabs"] == 8 and o["fits"] and o["size"] == "15px" and o["gap"] == 8 for o in off.values()), off)
+    check("with Water off and the find button in, the row of eight views fits at 1281, 1300, 1340 and 1341 with its names at 13 and the header's buttons 8 apart, as without the button: the button costs the header nothing but its own room",
+          all(o["tabs"] == 8 and o["fits"] and o["size"] == "13px" and o["gap"] == 8 for o in off.values()), off)
     # a phone: no button, and no Find
     page.set_viewport_size({"width": 390, "height": 800})
     page.wait_for_timeout(400)

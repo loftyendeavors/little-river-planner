@@ -1,4 +1,4 @@
-"""Screens of the built site with the real typefaces, and the timeline's fit checked in them: python3 -I tour19.py <site-dir> <backup.zip> <shots-dir> <step2a_check.py>"""
+"""Screens of the built site with the real typeface, and the timeline's fit checked in them: python3 -I tour19.py <site-dir> <backup.zip> <shots-dir> <step2a_check.py>"""
 import functools, http.server, json, os, re, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
 site, backup_zip, shots, check_file = sys.argv[1:5]
@@ -76,6 +76,6 @@ with sync_playwright() as pw:
         ctx.close()
     b.close()
 srv.shutdown()
-bad = {k: v for k, v in out.items() if v['errors'] or v['panel']['wide'] or v['panel']['clipped'] or any(f[2] for f in v['fits'].values()) or len(v['fonts']) < 3}
+bad = {k: v for k, v in out.items() if v['errors'] or v['panel']['wide'] or v['panel']['clipped'] or any(f[2] for f in v['fits'].values()) or 'Instrument Sans' not in v['fonts']}   # one typeface on screen (the look of Dec 11); the other two load for print
 print(json.dumps(out, indent=1)[:6000])
 print(json.dumps({'passed': len(out) - len(bad), 'of': len(out), 'failed': sorted(bad)}))
