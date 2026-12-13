@@ -86,11 +86,18 @@ FAULTS = [
   ('the first lock is made without a condition', "const made = await putIfAbsent(env, LOCK, JSON.stringify({ until: now() + LOCK_MS }), {});", "const made = await env.PLAN.put(LOCK, JSON.stringify({ until: now() + LOCK_MS }));"),
   ('any failure of a conditional first write falls back to a plain write', "if (e instanceof TypeError) return", "if (true) return"),
   ('a retry indexes only its own record, not the ones flagged with it', "for (const k of was.may_match || []) { const o = await getJson(env.PLAN, k); if (o) paired.push(o); }", ""),
-  ('a last four after asterisks is sent', "|\\*{2,}[ -]?)\\d{4}\\b/gi;   // a run of *", "|\\b\\*{2,}[ -]?)\\d{4}\\b/gi;   // a run of *"),
+  ('a last four after asterisks is sent', "|\\*{2,}[ \\u00a0./-]?)\\d{4}\\b/gi;   // a run of *", "|\\b\\*{2,}[ \\u00a0./-]?)\\d{4}\\b/gi;   // a run of *"),
   ('an unchanged queue is written again', "if (text === storedQueue) return;", ""),
   ('a queue write refused with a 429 is not made again', "await sleep(1000);\n        await env.ORDERS.put('queue:' + mailbox, text);", "throw e;"),
-  ('a card followed by its expiry is sent', "const seps = [...run.matchAll(/[ -]/g)].map(m => m.index);", "const seps = [];"),
+  ('a card followed by its expiry is sent', "const seps = [...run.matchAll(/[ \\u00a0./-]/g)].map(m => m.index);", "const seps = [];"),
   ('a backorder update does not move its line\'s date', "for (const l of x.lines) for (const mine of rec.lines) if (l.backorder_until && l.item_code && l.item_code === mine.item_code) mine.backorder_until = l.backorder_until;", ""),
+  # #405: OAuth hardening, untrusted-sender isolation, and extended card scrubbing
+  ('ADMIN_KEY is ignored on /oauth/start', "if (!given || !(await sameSecret(given, adminKey))) return page(401, 'Sign-in requires the admin key.');", ""),
+  ('OAuth callback accepts a missing browser cookie', "if (!cookieNonce || !(await sameSecret(cookieNonce, nonce))) return page(400, 'This sign-in did not start in this browser. Start again from /oauth/start.');", ""),
+  ('OAuth callback state can be replayed', "await env.ORDERS.delete('oauth:' + nonce);", ""),
+  ('untrusted sender can cancel or poison a known vendor order', "const isolate = untrustedKnown && !(x.kind === 'order' && baseFound && !baseFound.stub && !baseFound.awaiting_confirmation && baseFound.lines.length > 0);", "const isolate = false;"),
+  ('untrusted sender duplicate order can still alter status', "const canChangeStatus = !(untrustedKnown && !isolate);", "const canChangeStatus = true;"),
+  ('card text in order_number is kept by codeField', "if (t.includes('[removed]') || CARD_WORDS.test(t) || CARD_CODE.test(t)) return null;", "if (t.includes('[removed]')) return null;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)
