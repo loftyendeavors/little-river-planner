@@ -367,4 +367,15 @@ check('joined: a planting\'s count and when it was set are one value, never the 
   const pairs = [join(plan, a, b), join(plan, b, a)].map(j => j.plantings.find(p => p.id === 'h0-a')).map(p => p.tapeLines + '@' + p.tapeLinesAt);
   return pairs.every(x => [`4@${T2}`, `5@${year}-03-03T10:00:00.000Z`].includes(x)) && M.TOGETHER['plantings[]'].some(g => g.includes('tapeLines') && g.includes('tapeLinesAt'));
 });
+check('a planting that failed before reaching the field never sets bed lines or joins lineMates', () => {
+  const lost = P('h0-nursery-loss', 'h0-bed-4', 'tomato', '05-15', { tapeLines: 5, tapeLinesAt: T2, failed: { on: `${year}-04-15`, at: T2 } });
+  const live = P('h0-live', 'h0-bed-4', 'lettuce_head', '04-01', { tapeLines: 2, tapeLinesAt: T1 });
+  const e2 = E.create({ ...plan, plantings: [...plan.plantings, lost, live] }, Lib);
+  const rLost = e2.calc(e2.planting('h0-nursery-loss'));
+  const sp = W.spanOf(e2, e2.planting('h0-nursery-loss'), rLost);
+  return !W.inGround(e2, e2.planting('h0-nursery-loss'), rLost, D('05-20'))
+    && Number.isNaN(sp[0]) && Number.isNaN(sp[1])
+    && W.bedLinesOn(e2, e2.bedOf('h0-bed-4'), D('05-20')).lines === 2
+    && !W.lineMates(e2, e2.planting('h0-live')).some(q => q.id === 'h0-nursery-loss');
+});
 finished = true;

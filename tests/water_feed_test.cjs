@@ -473,4 +473,47 @@ check('Fertility targets default cleanly, judge checks in mS/cm, never judge fro
   assert.deepEqual(SH.check({gardens:plan.gardens,beds:plan.beds,plantings:plan.plantings,crops:plan.crops,lrfNext:{waterFeed:fullWf}}),{unknown:[],wrong:[]});
   assert.deepEqual(SH.check(JSON.parse(JSON.stringify({gardens:plan.gardens,beds:plan.beds,plantings:plan.plantings,crops:plan.crops,lrfNextKeep:{v:1,keep:{waterFeed:fullWf}}}))),{unknown:[],wrong:[]});
 });
+check('#406: unplanted and failed plantings do not trigger Check due, lab nitrate is checked alongside soluble salts, and grow-bag vs in-ground targets respect bed and garden type',()=>{
+  const plan={
+    settings:{year:2027,frostLast:'05-08',frostFirst:'10-18',timeZone:'America/New_York'},
+    gardens:[
+      {id:'g-house',name:'House A',type:'greenhouse'},
+      {id:'g-field',name:'North Field',type:'field'},
+    ],
+    beds:[
+      {id:'h-1',gardenId:'g-house',bed:'1',type:'IG'},
+      {id:'f-1',gardenId:'g-field',bed:'1',type:'IG'},
+      {id:'c-1',gardenId:'g-field',bed:'Crates',type:'CT'},
+    ],
+    crops:[
+      {id:'c_snack_cuc',name:'Cucumber (Snack)',family:'Cucurbit'},
+    ],
+    plantings:[
+      {id:'p-tom-house',bedId:'h-1',cropId:'tomato',date:'2027-04-10'},
+      {id:'p-tom-failed',bedId:'h-1',cropId:'tomato',date:'2027-04-10',failed:{on:'2027-05-01'}},
+      {id:'p-tom-ct',bedId:'c-1',cropId:'tomato',date:'2027-04-10'},
+      {id:'p-pep-field',bedId:'f-1',cropId:'pepper',date:'2027-05-15'},
+      {id:'p-cuc-field',bedId:'f-1',cropId:'c_snack_cuc',date:'2027-05-15'},
+      {id:'p-pep-ct',bedId:'c-1',cropId:'pepper',date:'2027-05-15'},
+    ],
+  };
+  // Before planting date: Not planted (unless a pre-season lab baseline exists)
+  assert.equal(W.plantingFertility({},plan.plantings[0],plan,{asOf:'2026-12-13'}).status,'Not planted');
+  const withBase=W.saveLabReport({},{id:'lab-pre',gardenId:'g-house',sampleName:'House A',date:'2027-03-10',solubleSalts:1.2},plan);
+  assert.equal(W.plantingFertility(withBase,plan.plantings[0],plan,{asOf:'2027-03-20'}).status,'Baseline');
+  // Once planted with no checks: Check due
+  assert.equal(W.plantingFertility({},plan.plantings[0],plan,{asOf:'2027-06-01'}).status,'Check due');
+  // Failed planting: Ended (never Check due)
+  assert.equal(W.plantingFertility({},plan.plantings[1],plan,{asOf:'2027-06-01'}).status,'Ended');
+  // Grow-bag vs in-ground bed/garden matching
+  assert.equal(W.cropTargetFor({},plan.plantings[2],plan),null);
+  assert.equal(W.cropTargetFor({},plan.plantings[3],plan),null);
+  assert.equal(W.cropTargetFor({},plan.plantings[4],plan),null);
+  assert.equal(W.cropTargetFor({},plan.plantings[5],plan).id,'pepper_grow_bags');
+  // Lab report evaluates nitrate even when soluble salts are in range
+  const midLab={id:'lab-mid',gardenId:'g-house',bedIds:['h-1'],date:'2027-07-10',solubleSalts:2.6,nitrate:45};
+  assert.equal(W.labReportStatus(midLab,plan,{asOf:'2027-07-20'}).status,'Below target');
+  assert.equal(W.labReportStatus({...midLab,nitrate:260},plan,{asOf:'2027-07-20'}).status,'Above target');
+  assert.equal(W.labReportStatus({...midLab,nitrate:150},plan,{asOf:'2027-07-20'}).status,'In range');
+});
 console.log(JSON.stringify({passed,of:passed,failed:[]}));
