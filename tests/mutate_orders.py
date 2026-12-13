@@ -97,6 +97,8 @@ FAULTS = [
   ('OAuth callback state can be replayed', "await env.ORDERS.delete('oauth:' + nonce);", ""),
   ('untrusted sender can cancel or poison a known vendor order', "const isolate = untrustedKnown && !(x.kind === 'order' && baseFound && !baseFound.stub && !baseFound.awaiting_confirmation && baseFound.lines.length > 0);", "const isolate = false;"),
   ('untrusted sender duplicate order can still alter status', "const canChangeStatus = !(untrustedKnown && !isolate);", "const canChangeStatus = true;"),
+  ('isolated unverified order with no base record is left unflagged', "if (isolate) note(rec, 'This mail named a known supplier from an outside address. Open the mail before accepting it.');", "if (isolate && (x.kind === 'status' || baseFound)) note(rec, 'This mail named a known supplier from an outside address. Open the mail before accepting it.');"),
+  ('index entry drops unverified flag for isolated orders', "unverified: !!r.unverified_sender,", "unverified: false,"),
   ('card text in order_number is kept by codeField', "if (t.includes('[removed]') || CARD_WORDS.test(t) || CARD_CODE.test(t)) return null;", "if (t.includes('[removed]')) return null;"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]

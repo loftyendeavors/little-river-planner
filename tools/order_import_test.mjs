@@ -618,7 +618,7 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const s = setup();
   s.kv.m.set('token:' + OWNER, REFRESH);
   s.w.add('k3', { from: 'Sales <sales@bakercreek.example>', subject: 'Order #5150', text: 'order ' + named('Baker Creek Heirloom Seeds', '5150') });
-  s.w.add('k4', { from: 'Orders <orders@fedco.example>', subject: 'Order #5150', text: 'order ' + readAs({ kind: 'order', vendor: 'Fedco Seeds', order_number: '5150', order_date: '2026-11-30', status: null, carrier: null, lines: [{ description: 'Kale', item_code: 'K1', category: 'crop', quantity: 2 }] }) });
+  s.w.add('k4', { from: 'Orders <orders@fedcoseeds.com>', subject: 'Order #5150', text: 'order ' + readAs({ kind: 'order', vendor: 'Fedco Seeds', order_number: '5150', order_date: '2026-11-30', status: null, carrier: null, lines: [{ description: 'Kale', item_code: 'K1', category: 'crop', quantity: 2 }] }) });
   await s.worker.scheduled({}, s.env, null);
   const recs = await records(s);
   check('c58156a 1: two vendors whose names are not one another\'s, one number, other lines: two records, neither flagged', recs.length === 2 && recs.every(r => !r.needs_look), recs.map(r => [r.key, r.needs_look]));
@@ -1106,7 +1106,11 @@ check('#405: codeField drops card wording, last-four tails, and CVV in order_num
   check('#405: an untrusted sender cannot cancel or change status on a verified vendor order',
     j900001 && j900001.status === 'backordered' && j900001.carrier === undefined && j900001.lines.length === 8 && u900001 && u900001.unverified_sender === true,
     { j: j900001 && [j900001.status, j900001.carrier], u: u900001 && u900001.key });
+  const idxEntries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  const idxU999 = idxEntries.find(e => e.key === 'incoming/orders/unverified--johnnysselectedseeds--900999.json');
+  const idxJ999 = idxEntries.find(e => e.key === 'incoming/orders/johnnysselectedseeds--900999.json');
   check('#405: an untrusted sender cannot pre-emptively poison a known vendor order before the real mail arrives',
-    j900999 && j900999.lines.length === 8 && !j900999.lines.some(l => l.description === 'Poisoned seed') && u900999 && u900999.unverified_sender === true,
-    { j: j900999 && j900999.lines.length, u: u900999 && u900999.key });
+    j900999 && j900999.lines.length === 8 && !j900999.lines.some(l => l.description === 'Poisoned seed') && u900999 && u900999.unverified_sender === true
+    && !!u900999.needs_look && idxU999 && idxU999.needs_look === true && idxU999.unverified === true && idxJ999 && idxJ999.unverified === false,
+    { j: j900999 && j900999.lines.length, u: u900999 && [u900999.key, u900999.needs_look], idxU999, idxJ999 });
 }

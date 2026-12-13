@@ -435,7 +435,7 @@ export function makeWorker(deps = {}) {
       if (!was) rec.awaiting_confirmation = true;
       for (const l of x.lines) for (const mine of rec.lines) if (l.backorder_until && l.item_code && l.item_code === mine.item_code) mine.backorder_until = l.backorder_until;
     }
-    if (isolate && (x.kind === 'status' || baseFound)) note(rec, 'This mail named a known supplier from an outside address. Open the mail before accepting it.');
+    if (isolate) note(rec, 'This mail named a known supplier from an outside address. Open the mail before accepting it.');
     const canChangeStatus = !(untrustedKnown && !isolate);
     if (x.carrier && canChangeStatus) rec.carrier = x.carrier;
     if (status && canChangeStatus) {
@@ -518,7 +518,7 @@ export function makeWorker(deps = {}) {
     for (const r of records) {
       // what matching needs, so a new record is matched on the index alone and only its matches are opened (reading of 163c056):
       // the lines' fingerprint, the Message-IDs' fingerprints, whether it is a stub and whether it waits for its confirmation
-      const entry = { key: r.key, vendor: r.vendor, order_number: r.order_number, status: r.status, lines: r.lines.length, review: r.review, needs_look: !!r.needs_look, updated_at: r.updated_at,
+      const entry = { key: r.key, vendor: r.vendor, order_number: r.order_number, status: r.status, lines: r.lines.length, review: r.review, needs_look: !!r.needs_look, unverified: !!r.unverified_sender, updated_at: r.updated_at,
         ls: r.lines.length ? fnv(lineSet(r.lines)) : '', rf: [...new Set((r.sources || []).filter(x => x.rfc).map(x => fnv(x.rfc)))], stub: !!r.stub, awaiting: !!r.awaiting_confirmation, fs: !!r.vendor_from_sender };
       const i = index.orders.findIndex(o => o.key === r.key);
       if (i >= 0) index.orders[i] = entry; else index.orders.push(entry);
