@@ -75,9 +75,9 @@
   }
   function chart(fig, kind, tip, low) {
     // low: the same chart as a strip (on Live trays): the same columns, colours, pointer and keys, with only the baseline and the top ruled
-    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, W = 980, H = low ? 112 : main ? 240 : 150, M = low ? { l: 40, r: 96, t: 12, b: 22 } : { l: 40, r: 96, t: 16, b: 26 }, plotW = W - M.l - M.r, plotH = H - M.t - M.b;
+    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, W = 980, H = low === 'glance' ? (main ? 180 : 140) : low ? 112 : main ? 240 : 150, M = low ? { l: 40, r: 96, t: 12, b: 22 } : { l: 40, r: 96, t: 16, b: 26 }, plotW = W - M.l - M.r, plotH = H - M.t - M.b;
     const at = w => (w.pools ? w.pools[kind] : null), filled = p => !!p && p.used > 1e-9;
-    const top = Math.max(pool.cap, ...weeks.map(w => (at(w) ? Math.max(at(w).used, at(w).cap) : 0))), unit = top > 400 ? 200 : top > 160 ? 100 : top > 60 ? 50 : top > 20 ? 10 : 5, yMax = Math.max(unit, Math.ceil(top * 1.06 / unit) * unit), step = low ? yMax : unit;
+    const top = Math.max(pool.cap, ...weeks.map(w => (at(w) ? Math.max(at(w).used, at(w).cap) : 0))), unit = top > 400 ? 200 : top > 160 ? 100 : top > 60 ? 50 : top > 20 ? 10 : 5, yMax = Math.max(unit, Math.ceil(top * 1.06 / unit) * unit), step = low === 'glance' ? Math.max(unit, Math.ceil(yMax / 3 / unit) * unit) : low ? yMax : unit;
     const band = plotW / weeks.length, barW = Math.max(3, Math.min(24, band - 3)), y = v => M.t + plotH - v / yMax * plotH, x = i => M.l + i * band + (band - barW) / 2;
     const isOver = p => p.cap > 0 && p.over > 0.05;
     const svg = s('svg.bn-chart', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'data-pool': kind, 'aria-label': `Tray spaces wanted ${POOL_WORD[kind]} each week${pool.cap ? `, against the ${num(pool.cap)} those benches hold` : ''}. Arrow keys move between weeks.` });
@@ -299,7 +299,7 @@
   /** Bench room: a line for each kind of bench, a low chart for each (an at-a-glance strip; the benches drawn below carry the detail), and where the room is. The benches are changed on Set-up. */
   function room() {
     const fig = figures(), used = fig.benches.filter(b => b.active);
-    const charts = fig.weeks.length ? fig.shown.map(kind => { const tip = h('div.bn-tip', { hidden: true, role: 'status' }); return h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip, true), tip)); }) : [];
+    const charts = fig.weeks.length ? fig.shown.map(kind => { const tip = h('div.bn-tip', { hidden: true, role: 'status' }); return h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip, 'glance'), tip)); }) : [];
     const areas = new Map();
     for (const b of used) { const key = b.area || 'In no house', row = areas.get(key) || { benches: 0, cap: 0 }; row.benches++; row.cap += b.cap; areas.set(key, row); }
     return h('section.bn', { id: 'bnRoom' },
