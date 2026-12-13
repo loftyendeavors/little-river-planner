@@ -38,6 +38,18 @@
     if (done) UI.toast('The cloud now holds this plan. The one it held is kept there as a snapshot.');
     return done;
   }
+  async function sendHeldPlan() {
+    const ok = await UI.confirm({
+      title: 'Send this browser’s plan to the invited farm?',
+      body: `The invited farm holds no plan yet. Sending copies the plan open in this browser (${plural(hereCount(), 'planting')}) into that farm’s cloud storage so anyone with its invite can open it.`,
+      confirmLabel: 'Send this plan',
+      danger: true,
+    });
+    if (!ok) return false;
+    const done = await sync().keepMine();
+    if (done) UI.toast('The cloud now holds this plan.');
+    return done;
+  }
   /** The switch: "Keep both, record by record" on this device, or "Ask me which plan to keep". Turned on, the plan is kept first: a named snapshot (it goes to the cloud) and a backup file. */
   let switching = false;
   async function setJoin(on) {
@@ -214,6 +226,10 @@
       act.push(h('button.btn.primary', { type: 'button', id: 'syncOpen', disabled: busy, onclick: openCloud }, 'Open the plan from the cloud'));
     } else if (c.status === 'waiting') note = h('p.bk-note', { id: 'syncNote2' }, h('b', 'The cloud could not be reached.'), ' The plan is saved in this browser and is sent when there is a connection.');
     else if (c.status === 'error') note = h('p.bk-note.bad', { id: 'syncNote2' }, h('b', 'Cloud sync failed.'), ' ', c.error);
+    else if (c.status === 'empty' && c.holdFirst) {
+      note = h('p.bk-note', { id: 'syncNote2' }, h('b', 'Nothing was sent yet.'), ' This browser joined an empty farm while holding a plan of its own. Disconnect to leave it alone, or send this plan if it belongs to this farm.');
+      act.push(h('button.btn', { type: 'button', id: 'syncKeep', disabled: busy, onclick: sendHeldPlan }, 'Send this plan to the cloud'));
+    }
     const labelActive = active === 'syncLabel';
     const labelEl = labelActive ? $('syncLabel') : null;
     const labelSel = labelEl ? [labelEl.selectionStart, labelEl.selectionEnd] : null;

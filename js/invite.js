@@ -17,12 +17,27 @@
   const b64 = text => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64 = text => new TextDecoder().decode(Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
 
+  function cleanName(value) {
+    let out = '';
+    for (const ch of String(value || '')) {
+      const code = ch.charCodeAt(0);
+      const bidi = (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069) || code === 0x200e || code === 0x200f;
+      if (code > 31 && code !== 127 && !bidi) {
+        out += ch;
+      }
+    }
+    return out.trim().slice(0, 40);
+  }
+  const validAddress = url => (root.LRFSync && typeof root.LRFSync.address === 'function'
+    ? root.LRFSync.address(url)
+    : /^(https:\/\/[^\s#]+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s#]*)?)$/i.test(String(url || '').trim()) ? String(url || '').trim().replace(/\/+$/, '') : '');
+
   /** The link for a farm's slot: the address of its sync service (with /f/<farm> for a friend's), its passphrase and a name to show. */
   function make(url, passphrase, name) {
-    const at = String(url || '').trim(), key = String(passphrase || '');
-    if (!/^(https:\/\/[^\s#]+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s#]*)?)$/i.test(at)) throw new Error('The service’s address begins https://');
+    const at = validAddress(url), key = String(passphrase || '');
+    if (!at) throw new Error('The service’s address begins https://');
     if (!key) throw new Error('Type the farm’s passphrase.');
-    const body = b64(JSON.stringify({ v: 1, u: at, k: key, n: String(name || '').trim().slice(0, 40) }));
+    const body = b64(JSON.stringify({ v: 1, u: at, k: key, n: cleanName(name) }));
     return `${root.location.origin}${root.location.pathname}#${KEY}=${body}`;
   }
   /** The invite in the page's address, taken out of it at once; null where there is none or it cannot be read. */
@@ -32,29 +47,49 @@
     try { root.history.replaceState(null, '', root.location.pathname + root.location.search); } catch (_) { root.location.hash = ''; }
     try {
       const got = JSON.parse(unb64(hash.slice(KEY.length + 2)));
-      return got && got.v === 1 && typeof got.u === 'string' && typeof got.k === 'string' ? { url: got.u, key: got.k, name: typeof got.n === 'string' ? got.n : '' } : null;
+      if (!got || got.v !== 1 || typeof got.u !== 'string' || typeof got.k !== 'string' || !got.k) return null;
+      const at = validAddress(got.u);
+      if (!at) return null;
+      return { url: at, key: got.k, name: typeof got.n === 'string' ? cleanName(got.n) : '' };
     } catch (_) { return null; }
   }
 
+  let asking = false;
   /** Asked, then connected; where the cloud holds no plan yet and none is here, "Start a new plan…" opens. */
   async function use(invite) {
+    if (asking) return false;
     const s = App.sync();
     if (!s) { UI.toast('This copy of the planner cannot use Cloud sync, so the invite was not used.'); return false; }
     if (App.syncInfo().configured) { UI.toast('This browser is already connected to Cloud sync. The invite was not used: disconnect under Backup first to use it.'); return false; }
+    const at = validAddress(invite && invite.url);
+    if (!at) { UI.toast('The invite could not be read. Ask for a new link.'); return false; }
+    const name = cleanName(invite && invite.name);
     let host = '';
-    try { host = new URL(invite.url).host; } catch (_) { UI.toast('The invite could not be read. Ask for a new link.'); return false; }
-    const ok = await UI.confirm({ title: invite.name ? `Join ${invite.name}?` : 'Join a farm’s plan?',
-      body: `This browser connects to the plan kept at ${host}${invite.name ? ` for ${invite.name}` : ''}, so what you plan here is kept there too and reaches your other devices. Only join a farm whose link you were sent.`,
-      confirmLabel: 'Join' });
-    if (!ok) return false;
+    try { host = new URL(at).host; } catch (_) { UI.toast('The invite could not be read. Ask for a new link.'); return false; }
+    asking = true;
     try {
-      const now = await s.connect(invite.url, invite.key, '');
-      if (now && now.status === 'empty' && App.canStartPlan() && root.LRFStart) { UI.toast('Joined. The farm holds no plan yet: start yours.'); root.LRFStart.open(false); }
-      else UI.toast('Joined. This browser now keeps its plan in step with the farm’s.');
+      const hasOwnPlan = !App.isSample() && !App.state.unreadable;
+      const ok = await UI.confirm({
+        title: name ? `Join ${name}?` : 'Join a farm’s plan?',
+        body: `This browser connects to the plan kept at ${host}${name ? ` for ${name}` : ''}, so what you plan here is kept there too and reaches your other devices.${hasOwnPlan ? ' This browser already holds a plan of its own, so nothing here will be sent automatically.' : ''} Only join a farm whose link you were sent.`,
+        confirmLabel: 'Join',
+      });
+      if (!ok) return false;
+      const now = await s.connect(at, invite.key, '', { invite: true });
+      if (now && now.status === 'empty' && App.canStartPlan() && root.LRFStart) {
+        UI.toast('Joined. The farm holds no plan yet: start yours.');
+        root.LRFStart.open(false);
+      } else if (now && now.status === 'empty' && now.holdFirst) {
+        UI.toast('Joined, and nothing was sent: the invited farm holds no plan yet, and this browser already holds a plan of its own.');
+      } else {
+        UI.toast('Joined. This browser now keeps its plan in step with the farm’s.');
+      }
       return true;
     } catch (error) {
       UI.toast(error && error.kind === 'offline' ? 'The farm’s service could not be reached. Check this device is online, then open the link again.' : `The invite did not work: ${(error && error.message) || 'the service refused it'}. Ask for a new link.`);
       return false;
+    } finally {
+      asking = false;
     }
   }
 

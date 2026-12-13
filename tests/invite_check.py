@@ -91,6 +91,36 @@ with sync_playwright() as pw:
         page.wait_for_function(READY)
         page.wait_for_timeout(600)
         check('a link that cannot be read connects nothing and leaves the address clean', not page.evaluate('LRFApp.syncInfo().configured') and '#join' not in page.url)
+        # a crafted link with an http non-local URL or embedded credentials is refused
+        bad_url = page.evaluate("""() => {
+          const b64 = t => btoa(t).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+          return '#join=' + b64(JSON.stringify({ v: 1, u: 'http://evil.example/sync', k: 'pass', n: 'Bad' }));
+        }""")
+        page.goto(ORIGIN + '/index.html' + bad_url)
+        page.wait_for_function(READY)
+        page.wait_for_timeout(400)
+        check('an invite with a non-https non-local address is refused', dialog(page, 'Join').count() == 0 and not page.evaluate('LRFApp.syncInfo().configured'))
+        ctx.close()
+
+        # a browser that already holds a real local plan joins an empty invited slot: nothing is sent automatically
+        ctx, page = fresh(browser)
+        page.evaluate("(async () => LRFApp.startPlan({ farm: 'Private Farm', year: LRFApp.planYear(), frostLast: '05-01', frostFirst: '10-01' }))()")
+        page.wait_for_function('!LRFApp.isSample()')
+        clean_link = page.evaluate("([u, k]) => LRFInvite.make(u, k, 'Friend\\u202e\\nFarm')", [SYNC, KEY])
+        page.goto(clean_link)
+        page.wait_for_function(READY)
+        ask2 = dialog(page, 'Join FriendFarm?')
+        ask2.wait_for()
+        # firing another hashchange while the confirm dialog is open must not stack a second dialog
+        page.evaluate("l => { location.hash = l.slice(l.indexOf('#')); }", clean_link)
+        page.wait_for_timeout(300)
+        check('repeated invite hashchange does not stack confirm dialogs and strips bidi/control chars', page.locator('dialog.dialog').count() == 1)
+        ask2.locator('button', has_text='Join').click()
+        page.wait_for_function('LRFApp.syncInfo().configured')
+        page.wait_for_timeout(600)
+        info_after = page.evaluate('LRFApp.syncInfo()')
+        check('joining an empty invited slot with an existing local plan sends nothing automatically',
+              info_after['status'] == 'empty' and info_after.get('holdFirst') is True and info_after.get('cloud') is None, info_after)
         ctx.close()
 
         # Start over, with ?invites, in a browser with a plan and no Cloud sync

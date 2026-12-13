@@ -107,6 +107,8 @@ NODE = [
   ('client: a database that never answers leaves the send waiting', 'js/sync.js', "try { await answered(kept.put({ etag, text, key, at: new Date().toISOString() }));", "try { await kept.put({ etag, text, key, at: new Date().toISOString() });", 'client'),
   ('client: a database that did not answer is asked again at every send', 'js/sync.js', "t = later(() => { st.keptOff = true; reject(", "t = later(() => { reject(", 'client'),
   ('client: the plan is kept before the stamp it is kept under is noted', 'js/sync.js', "      keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });\n", "      await keepPlan(done.plan.etag, p.text, p.key); keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });\n", 'client'),
+  ('client: an invite sends a local plan to an empty slot', 'js/sync.js', "    if (!cloud && invite) return 'nothing';\n", "", 'client'),
+  ('client: connecting via invite does not remember holdFirst', 'js/sync.js', "      keep({ holdFirst: options && options.invite && host.mode() === 'plan' ? true : null });\n", "", 'client'),
 ]
 PAGE = [
   ('app: a stored plan held at start-up is not held from sync', 'js/app.js', "mode: () => (state.unreadable || elsewhere() ? 'held'", "mode: () => (elsewhere() ? 'held'"),
