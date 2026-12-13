@@ -4,6 +4,27 @@
   const E = root.LRFEngine;
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
+  const BAD_PROP = new Set(['innerhtml', 'outerhtml', 'srcdoc', 'insertadjacenthtml']);
+  const URL_ATTR = new Set(['href', 'src', 'xlink:href', 'formaction', 'action']);
+  /** Allow relative URLs, http(s), blob downloads/photos, and raster data URIs; block javascript:, data:text/html, data:image/svg+xml, etc. */
+  function safeUrl(value) {
+    let text = '';
+    for (const ch of String(value)) {
+      const code = ch.charCodeAt(0);
+      if (code > 31 && code !== 127) {
+        text += ch;
+      }
+    }
+    text = text.trim();
+    if (!text) return true;
+    if (/^data:/i.test(text)) return /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(text);
+    if (/^(https?|blob):/i.test(text)) return true;
+    const colon = text.indexOf(':');
+    if (colon < 0) return true;
+    const cut = text.search(/[/?#]/);
+    return cut >= 0 && cut < colon;
+  }
+
   /** h('div.card', {onclick}, child, ...) — a tiny element builder. Text is always set as text. */
   function build(ns, spec, attrs, children) {
     const [tag, ...classes] = spec.split('.');
@@ -11,9 +32,15 @@
     if (classes.length) el.setAttribute('class', classes.join(' '));
     for (const [key, value] of Object.entries(attrs || {})) {
       if (value == null || value === false) continue;
-      if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2), value);
-      else if (key === 'style' && typeof value === 'object') { for (const [prop, v] of Object.entries(value)) { if (prop.startsWith('--')) el.style.setProperty(prop, v); else el.style[prop] = v; } }
-      else if (key === 'dataset') Object.assign(el.dataset, value);
+      const low = key.toLowerCase();
+      if (BAD_PROP.has(low)) continue;
+      if (low.startsWith('on')) {
+        if (typeof value === 'function') el.addEventListener(low.slice(2), value);
+        continue;
+      }
+      if (URL_ATTR.has(low) && !safeUrl(value)) continue;
+      if (key === 'style' && typeof value === 'object') { for (const [prop, v] of Object.entries(value)) { if (prop.startsWith('--')) el.style.setProperty(prop, v); else el.style[prop] = v; } }
+      else if (key === 'dataset' && typeof value === 'object') Object.assign(el.dataset, value);
       else if (key in el && !ns && key !== 'list' && key !== 'form') { try { el[key] = value; } catch (_) { el.setAttribute(key, value); } }
       else el.setAttribute(key, value === true ? '' : value);
     }
