@@ -58,11 +58,12 @@
     const all = await tx('readonly', meta => meta.getAll());
     return (all || []).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   }
-  /** Keep a snapshot. @param info { name, auto?, why?, plantings, waiting, year, key?, device?, at?, id?, cloud? } */
+  /** Keep a snapshot. @param info { name, auto?, why?, plantings, waiting, year, key?, device?, at?, id?, cloud?, space? } */
   async function add(info, text) {
     if (typeof text !== 'string' || !text.length) throw new Error('There is no plan to keep.');
+    const space = typeof info.space === 'string' && info.space ? info.space : '';
     const record = { id: info.id || newId(), name: String(info.name || '').trim().slice(0, 80) || 'Snapshot', at: info.at || new Date().toISOString(), auto: !!info.auto, why: info.why || '', ...(info.join ? { join: true } : {}),
-      plantings: +info.plantings || 0, waiting: +info.waiting || 0, year: info.year || null, bytes: text.length, key: info.key || '', device: info.device || '', cloud: !!info.cloud };
+      plantings: +info.plantings || 0, waiting: +info.waiting || 0, year: info.year || null, bytes: text.length, key: info.key || '', device: info.device || '', cloud: !!info.cloud, ...(space ? { space } : {}) };
     const kept = record.join ? await packed(text) : text;
     await tx('readwrite', (meta, body) => { meta.put(record); body.put(kept, record.id); });
     if (record.auto) await prune();
@@ -77,6 +78,13 @@
     const next = { ...was, ...change, id: was.id, at: was.at, bytes: was.bytes };
     await tx('readwrite', meta => { meta.put(next); });
     return next;
+  }
+  /** Whether a local snapshot may upload to the sync slot at `space`: named, not yet in the cloud, whole (never partial), and belonging to this same sync slot. */
+  function canUpload(record, space) {
+    if (!record || record.auto || record.cloud) return false;
+    if (String(record.key || '').startsWith('partial:')) return false;
+    if (typeof space !== 'string' || !space) return false;
+    return record.space === space;
   }
   /** Of the plans kept before changes were taken in (newest first), the ones to keep: the newest 5, and the first of each hour of the last day. */
   function joinsKept(joins, now = Date.now()) {
@@ -95,6 +103,6 @@
     if (old.length) await tx('readwrite', (meta, body) => { for (const s of old) { meta.delete(s.id); body.delete(s.id); } });
     return old.length;
   }
-  root.LRFSnaps = { available, list, add, text, remove, note, prune, newId, joinsKept, outgrown, KEEP_AUTO, KEEP_JOIN };
+  root.LRFSnaps = { available, list, add, text, remove, note, canUpload, prune, newId, joinsKept, outgrown, KEEP_AUTO, KEEP_JOIN };
   if (typeof module === 'object' && module.exports) module.exports = root.LRFSnaps;
 })(typeof self !== 'undefined' ? self : globalThis);

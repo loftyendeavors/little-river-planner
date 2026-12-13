@@ -57,6 +57,8 @@ NODE = [
   ('the plans kept before a taking-in push the start-of-day snapshots out', 'js/snapshots.js', "all.filter(s => s.auto && !s.join).slice(KEEP_AUTO)", "all.filter(s => s.auto).slice(KEEP_AUTO)", 'kept apart from the 20'),
   ('of the plans kept before a taking-in only the newest five stay', 'js/snapshots.js', "if (s.at >= since && !hours.has(hour)) { hours.add(hour); keep.add(s.id); }", "", 'the first of each hour'),
   ('the plans kept before a taking-in are never thinned', 'js/snapshots.js', "...joins.filter(s => !keep.has(s.id))];", "];", 'the newest 5 stay'),
+  ('a snapshot from another farm uploads into this farm', 'js/snapshots.js', "    return record.space === space;", "    return true;", 'uploads to this farm only'),
+  ('a partial snapshot is uploaded to the cloud', 'js/snapshots.js', "    if (String(record.key || '').startsWith('partial:')) return false;\n", "", 'partial snapshot never uploads'),
 ]
 PAGE = [
   ('page: a device on "Ask me" takes in a run planned on the other', 'js/sync.js', "mode === 'plan' && cfg.join && await takeIn()", "mode === 'plan' && await takeIn()", 'the phone set to "Ask me"'),

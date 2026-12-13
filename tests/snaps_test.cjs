@@ -22,4 +22,17 @@ check('of the plans kept before a taking-in, the newest 5 stay, and the first of
 check('after 40 take-ins the plan before the first is still listed', keptJoins.includes('j0'), keptJoins);
 const old = newestFirst([...joins.map(s => ({ ...s, at: new Date(Date.parse(s.at) - 3 * 86400000).toISOString() }))]), stay = old.filter(s => !new Set(S.outgrown(old, NOW).map(x => x.id)).has(s.id));
 check('three days on, only the newest 5 of them are left', stay.length === S.KEEP_JOIN && stay.every((s, i) => s.id === old[i].id), stay.map(s => s.id));
+// #404: snapshots stay scoped to the sync slot that took them, and partial snapshots never upload
+const farmA = 'https://sync.example', friendB = 'https://sync.example/f/friend-b';
+check('a named whole snapshot taken for this farm uploads to this farm only',
+  S.canUpload({ id: 'n1', auto: false, cloud: false, key: 'abc123', space: farmA }, farmA) === true &&
+  S.canUpload({ id: 'n1', auto: false, cloud: false, key: 'abc123', space: farmA }, friendB) === false);
+check('a snapshot taken offline with no sync space or legacy untagged never uploads into another farm',
+  S.canUpload({ id: 'n2', auto: false, cloud: false, key: 'abc123', space: '' }, friendB) === false &&
+  S.canUpload({ id: 'n3', auto: false, cloud: false, key: 'abc123' }, friendB) === false &&
+  S.canUpload({ id: 'n4', auto: false, cloud: false, key: 'abc123', space: farmA }, '') === false);
+check('a partial snapshot never uploads even to the same farm, and auto or already-uploaded ones do not either',
+  S.canUpload({ id: 'p1', auto: false, cloud: false, key: 'partial:abc123', space: farmA }, farmA) === false &&
+  S.canUpload({ id: 'a1', auto: true, cloud: false, key: 'abc123', space: farmA }, farmA) === false &&
+  S.canUpload({ id: 'c1', auto: false, cloud: true, key: 'abc123', space: farmA }, farmA) === false);
 finished = true;
