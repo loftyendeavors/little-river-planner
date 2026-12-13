@@ -367,7 +367,8 @@
    */
   function sources(row, col, part) {
     const eng = App.state.engine, picked = !dollars() && series === 'picked' && shownModel().keeps;
-    const list = row.plantings.map(x => ({ ...x, here: F.share(x, col.i0, col.i1, picked, part) })).filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9)).sort((a, b) => b.here - a.here), total = list.reduce((n, x) => n + x.here, 0);
+    const shows = App.shows(eng);   // a planting a part switched off in Features hides is not listed (#355); the row's figure still counts it
+    const list = row.plantings.map(x => ({ ...x, here: F.share(x, col.i0, col.i1, picked, part) })).filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9) && shows.planting(x.p)).sort((a, b) => b.here - a.here), total = list.reduce((n, x) => n + x.here, 0);
     const worth = list.reduce((n, x) => n + x.here * (x.price || 0), 0);
     const close = () => { dialog.close(); dialog.remove(); };
     // to the day it is first picked: a thing's own first picking, where it has one (E2c part 2: it may be days before its crop's)

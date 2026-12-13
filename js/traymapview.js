@@ -15,15 +15,19 @@
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const AHEAD_ASK = 7;   // as on Tasks: a tick a week or more before its day is asked first, so it is left to Tasks
 
-  // ── the day's figures, worked out once per plan state ──
+  // ── the day's figures, worked out once per plan state and per Features view ──
+  // With Towers or Crates and containers off (#355) a line Tasks does not draw is not drawn here, counted or printed either.
   const cache = new WeakMap();
   function model() {
     const eng = App.state.engine;
-    if (!cache.has(eng)) {
-      const all = root.LRFSowView.figures().list.filter(TM.inTrays);
-      cache.set(eng, { all, days: TM.days(all), byDay: new Map(), byKey: new Map(all.map(l => [l.key, l])) });
-    }
-    return cache.get(eng);
+    const view = App.shows();
+    const kept = cache.get(eng);
+    if (kept && kept.view === view) return kept;
+    const Sow = root.LRFSowView;
+    const all = Sow.figures().list.filter(l => TM.inTrays(l) && Sow.seen(l));
+    const out = { view, all, days: TM.days(all), byDay: new Map(), byKey: new Map(all.map(l => [l.key, l])) };
+    cache.set(eng, out);
+    return out;
   }
   /** The day shown: the one asked for while it still has a sowing, else the next day with one, else the last. */
   function dayOf(m) {
@@ -211,7 +215,11 @@
     if (!host.isConnected) return;
     clear(host);
     const m = model(), day = dayOf(m), redraw = () => paint(host);
-    if (!day) { host.append(h('p.tm-none', 'No sowing in trays in this plan yet. A crop raised in plug trays or rockwool shows here on the day it is sown.')); return; }
+    if (!day) {
+      const raised = App.shows().towers ? 'plug trays or rockwool' : 'plug trays';
+      host.append(h('p.tm-none', `No sowing in trays in this plan yet. A crop raised in ${raised} shows here on the day it is sown.`));
+      return;
+    }
     ui.day = day;
     const dm = dayModel(m, day), at = m.days.indexOf(day), go = by => { ui.day = m.days[at + by]; ui.cur = 0; redraw(); };
     ui.cur = Math.min(Math.max(0, ui.cur), Math.max(0, dm.trays.length - 1));

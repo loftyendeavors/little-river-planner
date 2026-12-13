@@ -956,7 +956,7 @@
     if (!on) { if (head) { head.before(title); head.remove(); } fig.remove(); return; }
     if (!head) { head = h('span.bar-head'); title.before(head); }
     if (title.parentElement !== head || fig.parentElement !== head) head.append(title, fig);
-    const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false && !e.isPool(b));
+    const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false && !e.isPool(b) && App.shows(e).bed(b));
     fig.textContent = season ? plural(App.state.plan.plantings.length, 'planting')
       : `${num(spaces.filter(b => e.cropsAt(b.id, App.state.date).length).length)} of ${plural(spaces.length, 'space')}`;
     fig.title = season ? 'The plantings of the season' : `Growing spaces with something in the ground on ${day(App.state.date)}, of all of them`;

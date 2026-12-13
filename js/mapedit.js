@@ -1377,8 +1377,10 @@
     return sec;
   }
   function panelDraft() {
+    if (S.draft.what === 'pots' && !App.shows().crates) S.draft.what = 'beds';
     const D = S.draft, made = drafted(), set = patch => { Object.assign(D, patch); paint(); renderPanel(); };
-    const kinds = { field: 'Field', tunnel: 'Unheated tunnel', greenhouse: 'Heated greenhouse' }, pots = (plan().containers || []);
+    // with Crates and containers off (#355) a new garden is of beds only; the container types are kept, not offered
+    const kinds = { field: 'Field', tunnel: 'Unheated tunnel', greenhouse: 'Heated greenhouse' }, pots = App.shows().crates ? (plan().containers || []) : [];
     panel.append(head('New ground', 'New garden', () => { S.draft = null; refresh(); }, 'Leave without making it'),
       h('section.insp-section.form', { id: 'leDraft' },
         field('Name', h('input', { type: 'text', id: 'leName', value: D.name, maxLength: 60, oninput: e => { D.name = e.target.value; } })),

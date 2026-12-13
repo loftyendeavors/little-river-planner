@@ -43,7 +43,7 @@
     const set = (change, label) => { if (!App.updateWaiting(w.id, change, label)) redraw(); };
     const variety = h('select', { id: 'wtVariety', onchange: e => set({ varietyId: e.target.value || null }, 'Change variety') }, h('option', { value: '' }, 'No variety chosen'), eng.varietiesOf(w.cropId).map(q => h('option', { value: q.id, selected: q.id === w.varietyId }, q.name)));
     if (v && !eng.varietiesOf(w.cropId).includes(v)) variety.append(h('option', { value: v.id, selected: true }, `${v.name} (retired)`));
-    const homes = S.homes(eng, w), shown = W.all ? homes : homes.slice(0, 8), r = a && a.r;
+    const homes = S.homes(eng, w).filter(x => App.shows(eng).bed(x.bed) && App.shows(eng).garden(x.garden)), shown = W.all ? homes : homes.slice(0, 8), r = a && a.r;
     add(host,
       h('header.insp-head.planting', { style: { '--crop': color } }, T.el({ varietyId: w.varietyId, cropId: w.cropId, color, label: (v && v.name) || crop.name, size: 64, cls: 'head' }),
         h('p.eyebrow', { title: wait.of > 1 ? `Number ${num(wait.k)} of a succession of ${num(wait.of)}, ${num(wait.every)} days apart` : '' }, `No bed yet${wait.of > 1 ? ` · ${num(wait.k)} of ${num(wait.of)}` : ''}`), h('h2', { id: 'wtTitle' }, v && v.name ? `${crop.name} · ${v.name}` : crop.name),

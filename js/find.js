@@ -62,7 +62,8 @@
   const spanOf = (eng, p, r) => ({ from: eng.occupancyFrom(p, r), through: eng.shownThrough(p, r) });
   const benchOf = (eng, b) => eng.spaceKind(b) === 'bench';   // a bench is seen in the Nursery: the Map does not draw it
   function build() {
-    const t0 = performance.now(), eng = App.state.engine, plan = App.state.plan, year = App.planYear(), out = [];
+    // the plan as drawn (#355): what a part switched off in Features hides is not found either; nothing is opened or changed from here
+    const t0 = performance.now(), eng = App.seenEngine(), plan = eng.plan, year = App.planYear(), out = [];
     const lo = new Date(year, 0, 1), hi = new Date(year, 11, 31);
     const used = new Map(), inBeds = new Map(), byVariety = new Map(), bedCount = new Map(), gardenBeds = new Map();
     for (const p of plan.plantings) {
