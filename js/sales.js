@@ -20,7 +20,9 @@
  *
  * Rules:
  *   1. A sale is known by its invoice's id and its line's id. Read again, the same line is the same record: never two.
- *   2. An invoice read again replaces its records: a line changed is corrected, a line taken off it is removed.
+ *   2. An invoice read again replaces its records: a line changed is corrected, a line taken off it is removed. A copy older
+ *      than the record kept (by its SyncToken, then its LastUpdatedTime, as the join compares them) is skipped: a read that
+ *      began before an edit or a void and lands after it never undoes them.
  *   3. A deleted or voided invoice removes its records. An invoice not in this read is left as it was (a read of some
  *      invoices is not a read of all of them). A record removed (by a void, a delete or a line taken off) is kept as a mark,
  *      `{ id, source, invoiceId, lineId, gone, syncToken, lastUpdated }`, so that an older copy on another device cannot
@@ -121,6 +123,20 @@
   }
 
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const merge = () => root.LRFMerge || (typeof module === 'object' && module.exports ? require('./merge.js') : null);
+  const versioned = rec => rec.syncToken != null || rec.lastUpdated != null;
+  /**
+   * Whether this read's copy of a sale is older than the one kept, by the join's own comparison (js/merge.js laterRead): a read
+   * that began before an edit or a void and lands after it is skipped, so it never undoes them. Where neither copy carries a
+   * read of its invoice, this read's copy stands, as before. Two reads that cannot be told apart: this read's copy stands,
+   * unless the kept one is a mark of a sale gone and this one is not (the join counts the mark the later).
+   */
+  function older(now, kept) {
+    if (!versioned(now) && !versioned(kept)) return false;
+    const Merge = merge();
+    if (!Merge) return false;
+    return Merge.laterRead(now, kept) < 0;
+  }
 
   /**
    * The records after a read of some invoices. `records` is what is kept (left as it is), `invoices` this read, `items` the
@@ -153,6 +169,10 @@
       fresh.delete(r.id);
       if (!now) now = markOf(r.id, text(r.invoiceId), text(r.lineId), gone(inv) ? goneWord(inv) : 'taken off', inv);
       if (same(now, r)) {
+        out.push(r);
+        continue;
+      }
+      if (older(now, r)) {
         out.push(r);
         continue;
       }

@@ -1394,7 +1394,7 @@
     return { value: join(ctx, place, [place], start, mine, theirs), items: report.items };
   }
 
-  const api = { merge, verify, unkeyed, same, tally, bare, joinTexts, joinOne, WHOLE, NO_IDS, TOGETHER, PLACE, TIME };
+  const api = { merge, verify, unkeyed, same, tally, bare, joinTexts, joinOne, laterRead, WHOLE, NO_IDS, TOGETHER, PLACE, TIME };
   root.LRFMerge = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);
