@@ -317,7 +317,7 @@
   // What lies over a tray's colour, as cells across and down a tray that stands upright: the plastic between a plug tray's cells,
   // a rockwool sheet round its seedlings, a carrier round its pots. A live tray is its colour alone.
   const MARKS = { tray: [3, 6, 0.1], rockwool: [3, 6, 0.27], pot: [2, 4, 0.4] };
-  const FLOOR_HELP = 'Each bench is drawn to scale, with a place for every tray it holds and a tray on each place taken, coloured by its kind as on the chart below. '
+  const FLOOR_HELP = 'Each bench is drawn to scale, with a place for every tray it holds and a tray on each place taken, coloured by its kind as on the chart above. '
     + 'Point at a crop, or press it, to see its trays. The day’s count fills the benches of each kind in the order of the list on Set-up, live trays first. '
     + 'The planner counts room by kind of bench: it does not record which tray stands on which bench.';
   let floorPick = null;   // the crop whose trays are kept lit, while the page is open
@@ -343,7 +343,7 @@
     }
     return s('svg.bnf-defs', { width: 0, height: 0, 'aria-hidden': 'true' }, defs);
   }
-  /** One tray from above: its plastic, what grows in it, and the mark of its kind. Its colour is its kind's, as on the chart below. */
+  /** One tray from above: its plastic, what grows in it, and the mark of its kind. Its colour is its kind's, as on the chart above. */
   function trayDrawing(box, stand, key, turned) {
     const rim = Math.min(box.width, box.height) * 0.1;
     const inner = { x: box.x + rim, y: box.y + rim, width: box.width - rim * 2, height: box.height - rim * 2, rx: rim * 0.5 };
@@ -462,7 +462,7 @@
   /**
    * On the benches: the day in hand, bench by bench. The count is the engine's, by kind of bench and by crop; which bench a tray stands
    * on is not recorded, so the benches of a kind are filled in the order of the list (LRFNursery.floor) and the "?" says so.
-   * With no bench listed there is nothing to draw: Bench room below says to add them.
+   * With no bench listed there is nothing to draw: Bench room above says to add them.
    */
   function floor() {
     const eng = App.state.engine;

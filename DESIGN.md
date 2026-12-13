@@ -109,7 +109,7 @@ cut: once the brand steps down (`js/main.js`, `fitHeader`) the tabs stand in the
 
 Tasks was built to it. Nursery, Seeds and Assumptions stand in it: no eyebrow, no standing paragraph, no standing notice, the
 title at 24 with "?" beside it, and one line of figures. On the Nursery the four tabs stand over the figures, not under them:
-the figures differ from tab to tab, and over the tabs they made the tabs jump. On Bench room the day's benches stand above the
+the figures differ from tab to tab, and over the tabs they made the tabs jump. On Bench room the day's benches stand below the
 chart: a ground-grey floor (corner 12) inside the white sheet for each house and kind of bench, each bench a white top drawn to
 scale, and the trays on it in the chart's four colours for their kinds (`--tr-live`, `--tr-tray`, `--tr-rockwool`, `--tr-pot`),
 never a crop's hue. A row of filter pills, the ten largest crops, lights a crop's trays. On Seeds the figures are in the side panel
