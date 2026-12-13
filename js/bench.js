@@ -296,10 +296,10 @@
     return node;
   }
   const toSetup = () => { if (root.LRFTraysView) root.LRFTraysView.open('setup'); };
-  /** Bench room: a line for each kind of bench, a chart for each, and where the room is. The benches are changed on Set-up. */
+  /** Bench room: a line for each kind of bench, a low chart for each (an at-a-glance strip; the benches drawn below carry the detail), and where the room is. The benches are changed on Set-up. */
   function room() {
     const fig = figures(), used = fig.benches.filter(b => b.active);
-    const charts = fig.weeks.length ? fig.shown.map(kind => { const tip = h('div.bn-tip', { hidden: true, role: 'status' }); return h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip), tip)); }) : [];
+    const charts = fig.weeks.length ? fig.shown.map(kind => { const tip = h('div.bn-tip', { hidden: true, role: 'status' }); return h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip, true), tip)); }) : [];
     const areas = new Map();
     for (const b of used) { const key = b.area || 'In no house', row = areas.get(key) || { benches: 0, cap: 0 }; row.benches++; row.cap += b.cap; areas.set(key, row); }
     return h('section.bn', { id: 'bnRoom' },
@@ -308,7 +308,7 @@
         h('button.btn.small', { type: 'button', id: 'bnEdit', title: 'The benches, hardening off and what stands on the unheated benches are on the Set-up tab', onclick: toSetup }, fig.benches.length ? 'Edit benches and rules' : 'Add benches')),
       poolLines(fig),
       fig.weeks.length ? h('div.bn-legend', { 'aria-label': 'What the colours stand for' }, fig.kinds.map(([k, label]) => h('span', h('i', { 'data-kind': k }), label))) : null,
-      charts,
+      charts.length ? h('div.bn-glance', charts) : null,
       areas.size ? h('dl.bn-facts', h('dt', 'Where the room is'), h('dd.bn-where', [...areas].map(([name, a]) => h('span', h('b', name), ` ${plural(a.benches, 'bench', 'benches')}, ${num(a.cap)} tray spaces`)))) : null);
   }
   // ── the benches on the day in hand: each house a floor seen from above, each bench to scale, with the trays the day's count puts on it ──
