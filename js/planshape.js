@@ -88,6 +88,28 @@
     ['lrfNext.waterFeed.fertilityChecks', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.fertilityChecks : undefined)],
     ['lrfNextKeep.keep.waterFeed.fertilityChecks', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.fertilityChecks : undefined)],
   ];
+  const SALES = [
+    ['lrfNext.sales', plan => (isObj(plan.lrfNext) ? plan.lrfNext.sales : undefined)],
+    ['lrfNextKeep.keep.sales', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.sales : undefined)],
+  ];
+  const SALE_ITEMS = [
+    ['lrfNext.saleItems', plan => (isObj(plan.lrfNext) ? plan.lrfNext.saleItems : undefined)],
+    ['lrfNextKeep.keep.saleItems', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.saleItems : undefined)],
+  ];
+  const BUYER_DEMAND = [
+    ['lrfNext.buyerDemand', plan => (isObj(plan.lrfNext) ? plan.lrfNext.buyerDemand : undefined)],
+    ['lrfNextKeep.keep.buyerDemand', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.buyerDemand : undefined)],
+  ];
+  const HARVEST_ENTRIES = [
+    ['lrfNext.harvestEntries', plan => (isObj(plan.lrfNext) ? plan.lrfNext.harvestEntries : undefined)],
+    ['lrfNextKeep.keep.harvestEntries', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.harvestEntries : undefined)],
+  ];
+  const WATER_FEED = [
+    ['lrfNext.waterFeed', plan => (isObj(plan.lrfNext) ? plan.lrfNext.waterFeed : undefined)],
+    ['lrfNextKeep.keep.waterFeed', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.waterFeed : undefined)],
+  ];
+  const isNonTextObj = v => v !== null && typeof v === 'object';
+  const badKeyIn = (rec, keys) => keys.find(k => isNonTextObj(rec[k]));
 
   /**
    * The hold rules: the plan's three lists, then its lists of records, in the order js/merge.js has always tested them. The
@@ -185,6 +207,135 @@
       const badCheck = list.find(x => isObj(x) && badCheckKey(x));
       if (badCheck) {
         out.push({ level: 'hold', where: `${where}.${usable(badCheck.id) ? badCheck.id : list.indexOf(badCheck)}.${badCheckKey(badCheck)}`, what: 'has fertility checks with a field that is not text' });
+      }
+    }
+    const saleTextKeys = ['source', 'invoiceId', 'lineId', 'invoice', 'date', 'customerId', 'item', 'sku', 'product', 'cropId', 'unit', 'thing', 'held', 'syncToken', 'lastUpdated', 'gone'];
+    for (const [where, of] of SALES) {
+      const list = of(plan);
+      if (list == null) {
+        continue;
+      }
+      if (!idsOf(list)) {
+        out.push({ level: 'hold', where, what: 'has sales that are not records with ids, each id once' });
+        continue;
+      }
+      const badSale = list.find(x => isObj(x) && badKeyIn(x, saleTextKeys));
+      if (badSale) {
+        out.push({ level: 'hold', where: `${where}.${usable(badSale.id) ? badSale.id : list.indexOf(badSale)}.${badKeyIn(badSale, saleTextKeys)}`, what: 'has sales with a field that is not text' });
+      }
+    }
+    const saleItemKeys = ['sku', 'name', 'product'];
+    for (const [where, of] of SALE_ITEMS) {
+      const list = of(plan);
+      if (list == null) {
+        continue;
+      }
+      if (!idsOf(list)) {
+        out.push({ level: 'hold', where, what: 'has sale items that are not records with ids, each id once' });
+        continue;
+      }
+      const badItem = list.find(x => isObj(x) && badKeyIn(x, saleItemKeys));
+      if (badItem) {
+        out.push({ level: 'hold', where: `${where}.${usable(badItem.id) ? badItem.id : list.indexOf(badItem)}.${badKeyIn(badItem, saleItemKeys)}`, what: 'has sale items with a field that is not text' });
+      }
+    }
+    if (isObj(plan.settings) && isNonTextObj(plan.settings.farm)) {
+      out.push({ level: 'hold', where: 'settings.farm', what: 'has a farm name that is not text' });
+    }
+    if (Array.isArray(plan.varieties)) {
+      const badBuy = plan.varieties.find(x => isObj(x) && isNonTextObj(x.buyFrom));
+      if (badBuy) {
+        out.push({ level: 'hold', where: `varieties.${usable(badBuy.id) ? badBuy.id : plan.varieties.indexOf(badBuy)}.buyFrom`, what: 'has varieties with a name or a note that is not text' });
+      }
+    }
+    for (const [where, name, list, keys] of [
+      ['customers', 'customers', plan.customers, ['name']],
+      ['containers', 'containers', plan.containers, ['name']],
+      ['nursery.spaces', 'nursery benches', isObj(plan.nursery) ? plan.nursery.spaces : undefined, ['name']],
+      ['nursery.benchAreas', 'nursery houses', isObj(plan.nursery) ? plan.nursery.benchAreas : undefined, ['name']],
+    ]) {
+      if (!Array.isArray(list)) {
+        continue;
+      }
+      const bad = list.find(x => isObj(x) && badKeyIn(x, keys));
+      if (bad) {
+        out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${badKeyIn(bad, keys)}`, what: `has ${name} with a name or a note that is not text` });
+      }
+    }
+    if (Array.isArray(plan.liveTrayPlans)) {
+      for (let i = 0; i < plan.liveTrayPlans.length; i++) {
+        const tp = plan.liveTrayPlans[i];
+        if (!isObj(tp)) {
+          continue;
+        }
+        const at = `liveTrayPlans.${usable(tp.id) ? tp.id : i}`;
+        if (isNonTextObj(tp.name)) {
+          out.push({ level: 'hold', where: `${at}.name`, what: 'has live tray plans with a name that is not text' });
+          break;
+        }
+        if (Array.isArray(tp.rows)) {
+          const badRow = tp.rows.find(r => isObj(r) && isNonTextObj(r.name));
+          if (badRow) {
+            out.push({ level: 'hold', where: `${at}.rows.${usable(badRow.id) ? badRow.id : tp.rows.indexOf(badRow)}.name`, what: 'has live tray plans with a name that is not text' });
+            break;
+          }
+        }
+      }
+    }
+    if (isObj(plan.assumptions) && isObj(plan.assumptions.sell)) {
+      for (const [cropKey, sell] of Object.entries(plan.assumptions.sell)) {
+        if (!isObj(sell) || !isObj(sell.things)) {
+          continue;
+        }
+        const badEntry = Object.entries(sell.things).find(([, t]) => isObj(t) && isNonTextObj(t.name));
+        if (badEntry) {
+          out.push({ level: 'hold', where: `assumptions.sell.${cropKey}.things.${badEntry[0]}.name`, what: 'has crop things with a name that is not text' });
+          break;
+        }
+      }
+    }
+    for (const [where, of] of WATER_FEED) {
+      const wf = of(plan);
+      if (!isObj(wf)) {
+        continue;
+      }
+      for (const mapKey of ['products', 'recipes', 'tanks', 'zones', 'tapes', 'regulators', 'injectors']) {
+        const map = wf[mapKey];
+        if (!isObj(map)) {
+          continue;
+        }
+        const badEntry = Object.entries(map).find(([, v]) => isObj(v) && isNonTextObj(v.name));
+        if (badEntry) {
+          out.push({ level: 'hold', where: `${where}.${mapKey}.${badEntry[0]}.name`, what: `has water ${mapKey} with a name that is not text` });
+        }
+      }
+      if (isObj(wf.reports)) {
+        const badRep = Object.entries(wf.reports).find(([, r]) => isObj(r) && badKeyIn(r, ['label', 'recipe', 'reference']));
+        if (badRep) {
+          out.push({ level: 'hold', where: `${where}.reports.${badRep[0]}.${badKeyIn(badRep[1], ['label', 'recipe', 'reference'])}`, what: 'has water reports with a field that is not text' });
+        }
+      }
+    }
+    const demandKeys = ['buyer', 'product', 'cropId', 'name', 'unit', 'thing', 'week'];
+    for (const [where, of] of BUYER_DEMAND) {
+      const list = of(plan);
+      if (!Array.isArray(list)) {
+        continue;
+      }
+      const bad = list.find(x => isObj(x) && badKeyIn(x, demandKeys));
+      if (bad) {
+        out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${badKeyIn(bad, demandKeys)}`, what: 'has buyer demand with a field that is not text' });
+      }
+    }
+    const harvestKeys = ['plantingId', 'cropId', 'date', 'name', 'unit', 'thing', 'space'];
+    for (const [where, of] of HARVEST_ENTRIES) {
+      const list = of(plan);
+      if (!Array.isArray(list)) {
+        continue;
+      }
+      const bad = list.find(x => isObj(x) && badKeyIn(x, harvestKeys));
+      if (bad) {
+        out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${badKeyIn(bad, harvestKeys)}`, what: 'has harvest records with a field that is not text' });
       }
     }
     return out;
@@ -443,6 +594,30 @@
             const m = isObj(x) && isObj(x[part]) ? x[part].minutes : undefined;
             if (m !== undefined && !(typeof m === 'number' && m >= 0 && m <= 1440)) note(`${at}.${part}.minutes`, `minutes of watering outside 0 to 1440 (${m})`);
           }
+        }
+      }
+    }
+    for (const [where, of] of SALES) {
+      const list = of(plan);
+      if (!Array.isArray(list)) {
+        continue;
+      }
+      for (const r of list) {
+        if (!isObj(r)) {
+          continue;
+        }
+        const at = `${where}.${r.id}`;
+        if (given(r.date) && !(typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && isDay(r.date))) {
+          note(`${at}.date`, `a day that does not read as one (${r.date})`);
+        }
+        if (!r.gone && given(r.cropId) && !crops.has(r.cropId)) {
+          note(`${at}.cropId`, `a sale names a crop that is not there (${r.cropId})`);
+        }
+        if (!r.gone && r.amount !== undefined && r.amount !== null && (typeof r.amount !== 'number' || (Number.isFinite(r.amount) && r.amount < 0))) {
+          note(`${at}.amount`, `a sale amount that is negative or not a number (${r.amount})`);
+        }
+        if (!r.gone && r.price !== undefined && r.price !== null && (typeof r.price !== 'number' || (Number.isFinite(r.price) && r.price < 0))) {
+          note(`${at}.price`, `a sale price that is negative or not a number (${r.price})`);
         }
       }
     }

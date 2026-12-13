@@ -355,4 +355,114 @@ tryCase('cropTargets and fertilityChecks out-of-range figures, reversed bounds, 
     && probs.some(x => x.where.endsWith('.ec')) && probs.some(x => x.where.endsWith('.date')) && probs.some(x => x.where.endsWith('.method'))
     && probs.some(x => x.where.endsWith('.plantingId')) && probs.some(x => x.where.endsWith('.gardenId')) && probs.some(x => x.where.endsWith('.bedId')), probs];
 });
+// ── 9. #402: DOM element builder safety, sales/saleItems guard, and extended text guards ──
+tryCase('LRFUI.h and LRFUI.s block HTML sink props, string event handlers, and unsafe URLs while allowing safe ones', () => {
+  const vm = require('vm');
+  function makeEl(tag, ns) {
+    const attrs = {}, listeners = [], style = { setProperty(k, v) { this[k] = v; } };
+    const el = {
+      nodeType: 1, tagName: tag, ns, attrs, listeners, style, dataset: {}, children: [],
+      innerHTML: '', outerHTML: '', srcdoc: '',
+      setAttribute(k, v) { attrs[k] = String(v); },
+      addEventListener(ev, fn) { listeners.push([ev, fn]); },
+      append(...nodes) { el.children.push(...nodes); },
+    };
+    return el;
+  }
+  const doc = {
+    createElement: tag => makeEl(tag, null),
+    createElementNS: (ns, tag) => makeEl(tag, ns),
+    createTextNode: text => ({ nodeType: 3, textContent: String(text) }),
+    addEventListener() {},
+  };
+  const box = { LRFEngine: global.LRFEngine, document: doc };
+  box.self = box;
+  box.window = box;
+  vm.runInNewContext(fs.readFileSync(path.join(APP, 'js/ui.js'), 'utf8'), box);
+  const { h, s } = box.LRFUI;
+  const badProps = h('div', { innerHTML: '<img src=x onerror=1>', INNERHTML: '<b>2</b>', outerHTML: '<i>3</i>', srcdoc: '<script>1</script>', insertAdjacentHTML: 'x', onclick: 'alert(1)', ONERROR: 'alert(2)' });
+  const badUrls = [
+    h('a', { href: 'javascript:alert(1)' }),
+    h('a', { href: '  \tjava\nscript:alert(1)' }),
+    h('a', { href: 'vbscript:msgbox(1)' }),
+    h('img', { src: 'data:text/html,<script>alert(1)</script>' }),
+    h('img', { src: 'data:image/svg+xml;base64,PHN2Zz4=' }),
+    s('image', { 'xlink:href': 'javascript:alert(1)' }),
+    h('form', { action: 'javascript:alert(1)' }),
+    h('button', { formaction: 'javascript:alert(1)' }),
+  ];
+  let clicked = false;
+  const okBtn = h('button', { onClick: () => { clicked = true; } }, 'Go');
+  const okHttps = h('a', { href: 'https://seeds.example/a' }, 'Link');
+  const okBlob = h('a', { href: 'blob:https://app.example/1234' }, 'Save');
+  const okRaster = h('img', { src: 'data:image/png;base64,iVBORw0KGgo=' });
+  const okRel = h('a', { href: 'icons/icon-192.png' });
+  const okHash = h('a', { href: '#top' });
+  if (okBtn.listeners.length === 1 && okBtn.listeners[0][0] === 'click') okBtn.listeners[0][1]();
+  const blockedProps = badProps.innerHTML === '' && badProps.outerHTML === '' && badProps.srcdoc === '' && !Object.keys(badProps.attrs).length && !badProps.listeners.length;
+  const blockedUrls = badUrls.every(el => !el.attrs.href && !el.attrs.src && !el.attrs['xlink:href'] && !el.attrs.action && !el.attrs.formaction);
+  const allowedSafe = clicked && okHttps.attrs.href === 'https://seeds.example/a' && okBlob.attrs.href === 'blob:https://app.example/1234'
+    && okRaster.attrs.src === 'data:image/png;base64,iVBORw0KGgo=' && okRel.attrs.href === 'icons/icon-192.png' && okHash.attrs.href === '#top';
+  return [blockedProps && blockedUrls && allowedSafe, { blockedProps, blockedUrls, allowedSafe, badProps: badProps.attrs, badUrls: badUrls.map(e => e.attrs) }];
+});
+tryCase('valid sales and saleItems pass with nothing held and nothing noted', () => {
+  const crop0 = FARM.plantings[0].cropId;
+  const sales = [
+    { id: 'quickbooks:101:1', source: 'quickbooks', invoiceId: '101', lineId: '1', date: '2027-06-03', invoice: '1001', line: 1, customerId: 'c1', item: 'Greens', sku: `${crop0}|lb`, product: `${crop0}|lb`, cropId: crop0, unit: 'lb', amount: 12, price: 3, syncToken: '0', lastUpdated: '2027-06-03T08:00:00-05:00' },
+    { id: 'quickbooks:101:2', source: 'quickbooks', invoiceId: '101', lineId: '2', gone: 'voided', syncToken: '1' },
+  ];
+  const saleItems = [{ id: 'row-1', sku: 'SKU-1', name: 'Greens', product: `${crop0}|lb` }];
+  const inPlan = edited(FARM, q => { q.lrfNext = { ...(q.lrfNext || {}), sales, saleItems }; });
+  const inFile = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { sales, saleItems } }; });
+  return [Shape.check(inPlan, opt).length === 0 && Shape.check(inFile, opt).length === 0, [Shape.check(inPlan, opt), Shape.check(inFile, opt)]];
+});
+tryCase('sales and saleItems with duplicate or missing ids or non-text fields are held, and refused by the join', () => {
+  const dupSale = edited(FARM, q => { q.lrfNext = { sales: [{ id: 's1', date: '2027-06-03' }, { id: 's1', date: '2027-06-04' }] }; });
+  const noIdSale = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { sales: [{ date: '2027-06-03' }] } }; });
+  const objSaleItem = edited(FARM, q => { q.lrfNext = { sales: [{ id: 's1', date: '2027-06-03', item: { innerHTML: 'x' } }] }; });
+  const dupItem = edited(FARM, q => { q.lrfNext = { saleItems: [{ id: 'si1', name: 'A', product: 'a|lb' }, { id: 'si1', name: 'B', product: 'b|lb' }] }; });
+  const objItemName = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { saleItems: [{ id: 'si1', name: { onclick: 'x' }, product: 'a|lb' }] } }; });
+  const j1 = M.joinTexts(text(FARM), text(mine), text(dupSale));
+  const j2 = M.joinTexts(text(FARM), text(mine), text(dupItem));
+  const j3 = M.joinTexts(text(FARM), text(mine), text(objSaleItem));
+  return [holdsOf(dupSale).length === 1 && holdsOf(dupSale)[0].where === 'lrfNext.sales'
+    && holdsOf(noIdSale).length === 1 && holdsOf(noIdSale)[0].where === 'lrfNextKeep.keep.sales'
+    && holdsOf(objSaleItem).length === 1 && holdsOf(objSaleItem)[0].where === 'lrfNext.sales.s1.item'
+    && holdsOf(dupItem).length === 1 && holdsOf(dupItem)[0].where === 'lrfNext.saleItems'
+    && holdsOf(objItemName).length === 1 && holdsOf(objItemName)[0].where === 'lrfNextKeep.keep.saleItems.si1.name'
+    && !j1.ok && !j2.ok && !j3.ok, [holdsOf(dupSale), holdsOf(noIdSale), holdsOf(objSaleItem), holdsOf(dupItem), holdsOf(objItemName), j1.why, j2.why, j3.why]];
+});
+tryCase('sales with bad date, negative amount or price, or unknown crop are noted and not held', () => {
+  const bad = edited(FARM, q => {
+    q.lrfNext = { sales: [{ id: 's-bad', date: '2027-02-30', cropId: 'no-such-crop', amount: -4, price: -1 }] };
+  });
+  const probs = Shape.check(bad, opt);
+  return [holdsOf(bad).length === 0
+    && probs.some(x => x.where === 'lrfNext.sales.s-bad.date')
+    && probs.some(x => x.where === 'lrfNext.sales.s-bad.cropId')
+    && probs.some(x => x.where === 'lrfNext.sales.s-bad.amount')
+    && probs.some(x => x.where === 'lrfNext.sales.s-bad.price'), probs];
+});
+tryCase('non-text objects in settings.farm, buyFrom, nursery, liveTrayPlans, crop things, waterFeed, buyerDemand, and harvestEntries are held and refused by join', () => {
+  const cases = [
+    ['settings.farm', q => { q.settings = { ...(q.settings || {}), farm: { innerHTML: 'x' } }; }],
+    ['varieties.v1.buyFrom', q => { q.varieties[0] = { ...q.varieties[0], id: 'v1', buyFrom: { innerHTML: 'x' } }; }],
+    ['nursery.spaces.sp1.name', q => { q.nursery = { ...(q.nursery || {}), spaces: [{ id: 'sp1', name: { innerHTML: 'x' } }] }; }],
+    ['liveTrayPlans.tp1.rows.r1.name', q => { q.liveTrayPlans = [{ id: 'tp1', name: 'Ok', rows: [{ id: 'r1', name: { innerHTML: 'x' } }] }]; }],
+    ['assumptions.sell.basil.things.t1.name', q => { q.assumptions = { ...(q.assumptions || {}), sell: { basil: { things: { t1: { id: 't1', name: { innerHTML: 'x' } } } } } }; }],
+    ['lrfNext.waterFeed.products.p1.name', q => { q.lrfNext = { waterFeed: { products: { p1: { name: { innerHTML: 'x' } } } } }; }],
+    ['lrfNext.waterFeed.reports.r1.label', q => { q.lrfNext = { waterFeed: { reports: { r1: { label: { innerHTML: 'x' } } } } }; }],
+    ['lrfNext.buyerDemand.d1.buyer', q => { q.lrfNext = { buyerDemand: [{ id: 'd1', buyer: { innerHTML: 'x' } }] }; }],
+    ['lrfNext.harvestEntries.h1.name', q => { q.lrfNext = { harvestEntries: [{ id: 'h1', name: { innerHTML: 'x' } }] }; }],
+  ];
+  const wrong = [];
+  for (const [where, edit] of cases) {
+    const p = edited(FARM, edit);
+    const held = holdsOf(p);
+    if (!held.some(x => x.where === where)) wrong.push(`${where}: not held (${JSON.stringify(held)})`);
+    const j = M.joinTexts(text(FARM), text(mine), text(p));
+    if (j.ok) wrong.push(`${where}: join accepted`);
+  }
+  return [wrong.length === 0, wrong];
+});
 finished = true;
