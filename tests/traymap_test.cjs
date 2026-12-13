@@ -42,4 +42,7 @@ check('with room, a label stands level with its rows', roomy[0].top === 40 && ro
 const tight = TM.place([{ mid: 180, h: 30 }, { mid: 188, h: 30 }, { mid: 196, h: 30 }], 200, 4);
 check('where rows are few the labels are pushed apart, inside the tray’s height, in order', tight.every((x, i) => x.top + x.h <= 200 && (i === 0 || x.top >= tight[i - 1].top + tight[i - 1].h + 4)), tight.map(x => x.top));
 check('a label may be met at a point of its own', TM.place([{ mid: 50, h: 40, a: 8 }], 200, 4)[0].top === 42);
+const skippedLine = line('sk', 'Skipped', 'Kale', T72, 12, { skipped: true });
+const mSkip = TM.materials([c, skippedLine], () => 0.15, 2.8);
+check('skipped sowings are left out of day materials', mSkip.trays === 1 && !mSkip.seeds.some(x => x.name === 'Skipped'), mSkip);
 console.log(JSON.stringify({ passed: count - failed.length, of: count, failed }));
