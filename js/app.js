@@ -2606,7 +2606,8 @@
         if (options.skipSame && kept[0] && kept[0].key === key) return kept[0];
       }
       const made = await planText(plan, { partial: true, attic });
-      const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: made.partial && !key.startsWith('partial:') ? 'partial:' + key : key, device: Folder ? Folder.device() : '', at: made.savedAt }, made.text);
+      const space = sync ? sync.info().url : '';
+      const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: made.partial && !key.startsWith('partial:') ? 'partial:' + key : key, device: Folder ? Folder.device() : '', at: made.savedAt, space }, made.text);
       emit('snaps');
       if (!record.auto && !made.partial) sendSnapshot(record, made.text);   // kept here only: a device on an older build would take its empty records in
       return record;
@@ -2617,7 +2618,8 @@
   }
   /** A named snapshot goes to the cloud too, when there is one. One taken with no connection follows at the next sync. */
   async function sendSnapshot(record, text) {
-    if (!sync || !sync.info().configured || record.auto || record.cloud) return false;
+    const space = sync && sync.info().configured ? sync.info().url : '';
+    if (!space || !Snaps || !Snaps.canUpload(record, space)) return false;
     try {
       const body = text || await Snaps.text(record.id);
       if (!body) return false;
@@ -2627,9 +2629,14 @@
     } catch (_) { return false; }
   }
   async function flushSnapshots() {
-    if (flushing || !Snaps || !sync || !sync.info().configured) return;
+    const space = sync && sync.info().configured ? sync.info().url : '';
+    if (flushing || !Snaps || !space) return;
     flushing = true;
-    try { for (const s of await Snaps.list()) if (!s.auto && !s.cloud && !(await sendSnapshot(s))) break; } catch (_) { /* tried again at the next sync */ } finally { flushing = false; }
+    try {
+      for (const s of await Snaps.list()) {
+        if (Snaps.canUpload(s, space) && !(await sendSnapshot(s))) break;
+      }
+    } catch (_) { /* tried again at the next sync */ } finally { flushing = false; }
   }
   function startOfDay() {
     const today = E.d2s(new Date());
