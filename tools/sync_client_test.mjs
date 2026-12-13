@@ -640,6 +640,36 @@ if (Before) { // once a device joins, a page of the build before is told to relo
   check('and it hands the reader that address and the farm\'s own token', !!ls && ls.base === URL_ + '/f/friend-farm' && /^v2\.friend-farm\./.test(ls.key), ls && { base: ls.base });
 }
 
+// ── invite links (#403): an existing local plan is never sent silently to an empty invited slot ──
+{
+  check('nothing in the cloud and an invite from a browser with a plan: do nothing', Sync.decide({ base: null, cloud: null, dirty: true, sample: false, invite: true }) === 'nothing');
+  const wi = world(), local = browser(wi, 'owner', planOf(5, 'private'));
+  local.map = { bytes: new Uint8Array([1, 2, 3, 4]), mime: 'image/jpeg' };
+  const i1 = await local.sync.connect(URL_, KEY, '', { invite: true });
+  check('connecting via invite with a local plan to an empty slot stays empty and sends nothing', i1.status === 'empty' && i1.holdFirst === true && !wi.store.has('plan') && !wi.store.has('file/map'), i1);
+  const i2 = await local.change('private-edit');
+  await local.sync.run('poll');
+  check('subsequent local edits and polls still send nothing to that empty invited slot', i2.status === 'empty' && !wi.store.has('plan') && !wi.store.has('file/map'), i2.status);
+  // survives a reload (localStorage persists holdFirst)
+  const reloaded = browser(wi, 'owner', local.plan);
+  reloaded.saved = local.saved;
+  reloaded.make();
+  const i3 = await reloaded.sync.start();
+  check('after a page reload, the local plan is still held from the empty invited slot', i3.status === 'empty' && i3.holdFirst === true && !wi.store.has('plan'), i3);
+  // explicit keepMine sends the plan and clears holdFirst
+  const sent = await reloaded.sync.keepMine();
+  check('explicit keepMine sends the plan to the empty invited slot and clears holdFirst', sent === true && reloaded.sync.info().status === 'in-step' && reloaded.sync.info().holdFirst === false && wi.store.has('plan'), reloaded.sync.info());
+  // fresh browser (sample mode) joining an empty slot via invite still syncs once it creates a new plan
+  const ws = world(), fresh = browser(ws, 'fresh');
+  const f1 = await fresh.sync.connect(URL_, KEY, '', { invite: true });
+  check('a fresh sample browser joining an empty slot via invite does not set holdFirst', f1.status === 'empty' && f1.holdFirst === false && !ws.store.has('plan'), f1);
+  fresh.plan = planOf(2, 'started');
+  fresh.loads++;
+  fresh.sync.touch();
+  const f2 = await fresh.tick();
+  check('and a new plan started there syncs normally', f2.status === 'in-step' && ws.store.has('plan'), f2.status);
+}
+
 // ── leaving ──
 a.sync.disconnect();
 check('and after disconnecting the reader gets nothing', a.sync.linkService() === null);

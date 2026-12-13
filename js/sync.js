@@ -67,7 +67,8 @@
   const KNOWS = 1;
 
   /** What to do, from what each side holds. base: the cloud stamp this browser is in step with; cloud: the stamp there now. */
-  function decide({ base, cloud, dirty, sample, behind }) {
+  function decide({ base, cloud, dirty, sample, behind, invite }) {
+    if (!cloud && invite) return 'nothing';
     if (!cloud) return sample ? 'nothing' : 'push-first';
     if (sample) return 'pull';
     if (!base) return 'ask-first';
@@ -130,7 +131,7 @@
     function info() {
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
         savedAt: cfg.savedAt || null, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
-        kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote,
+        kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
         join: !!cfg.join, canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
     }
     /** What the browser's database answers, or a refusal if it has not answered in time: some browsers have left a page waiting for good. */
@@ -216,6 +217,7 @@
       keep({ sent: { savedAt: p.savedAt, key: p.key, bytes: p.text.length, line } });   // before the request: should its answer be lost, the next look knows this send again
       const done = await call('PUT', '/plan', { body: packed.bytes, headers: { 'x-lrf-base': base || 'none', 'x-lrf-meta': metaHeader(meta), ...(whole ? { 'x-lrf-replace': '1' } : {}) } });
       keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });
+      if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();   // in storage then, or now (the plan open now is that one or one made from it)
       keep(words(now, (was && was.ok) || (now && now.ok))); noted = true; behind = false;
       st.cloud = done.plan; st.first = false; st.snoozed = null; st.loads = loads;
@@ -269,6 +271,7 @@
       if (!opened) return false;
       // The cloud has the plan that opened, even if an edit was made in this browser while its photos were being stored.
       keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, extrasKey: await host.extrasKey() });
+      if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();
       keep(words(now, now && now.ok)); noted = true; behind = false;
       st.cloud = { ...(st.cloud || {}), etag, meta }; st.first = false; st.snoozed = null; st.loads = opened.loads; st.joinNote = '';
@@ -372,7 +375,7 @@
           }
           const dirty = mode === 'plan' && host.key() !== cfg.key;
           if (!dirty) behind = false;   // the plan here is the very one that was noted
-          const act = decide({ base: cfg.base || null, cloud: st.cloud && st.cloud.etag, dirty, sample: mode === 'sample', behind });
+          const act = decide({ base: cfg.base || null, cloud: st.cloud && st.cloud.etag, dirty, sample: mode === 'sample', behind, invite: !!cfg.holdFirst });
           if (act === 'nothing') set('empty');
           else if (act === 'push-first') await push('none');
           else if (act === 'push') await push(cfg.base);
@@ -398,7 +401,7 @@
       schedule('change', timing.push);
     }
     /** Set the service up in this browser. The passphrase is sent once, for a token, and is not kept. */
-    async function connect(url, passphrase, label) {
+    async function connect(url, passphrase, label, options) {
       const at = address(url);
       if (!at) throw problem('address', 'That is not an address the planner can use. It looks like https://lrf-plan-sync.your-name.workers.dev');
       if (!String(passphrase || '').length) throw problem('wrong', 'Type the passphrase.');
@@ -409,6 +412,7 @@
       const sameHome = cfg.url === at;
       if (!sameHome) { cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
       keep({ url: at, token: got.token, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
+      keep({ holdFirst: options && options.invite && host.mode() === 'plan' ? true : null });
       st.until = null; st.status = 'checking'; st.loads = host.loads();
       return run('connect');
     }
@@ -428,7 +432,8 @@
     }
     /** The user's answer to "which plan": this one. The cloud's is kept there as a snapshot first. */
     function keepMine() {
-      if (!configured() || !st.cloud || host.mode() !== 'plan') return Promise.resolve(false);
+      if (!configured() || host.mode() !== 'plan') return Promise.resolve(false);
+      if (!st.cloud) return cfg.holdFirst ? solo(() => push('none', true)) : Promise.resolve(false);
       return solo(() => push(st.cloud.etag, true));
     }
     const snooze = () => { if (st.cloud) st.snoozed = st.cloud.etag; emit(); };
