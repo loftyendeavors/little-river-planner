@@ -265,25 +265,33 @@
       h('small', 'One plan holds one set of weekly numbers. A second customer is a second plan.')) : null,
     weekSection(fig)];
   }
-  const suppliesTab = () => Bench.supplies() || h('p.tr-note.nu-none', 'Nothing in this plan is raised in a tray, a sheet or a pot, so there is nothing to count.');
+  const suppliesTab = () => Bench.supplies() || h('p.tr-note.nu-none', App.shows().towers ? 'Nothing in this plan is raised in a tray, a sheet or a pot, so there is nothing to count.' : 'Nothing in this plan is raised in a tray or a pot, so there is nothing to count.');
 
   function render() {
     if (!App.state.ready || App.state.view !== 'trays') { dirty = true; return; }
     dirty = false;
-    const host = $('trWrap'), scroller = host.parentElement, keep = drawn === tab ? scroller.scrollTop : 0, focus = document.activeElement && host.contains(document.activeElement) ? [document.activeElement.getAttribute('aria-label'), document.activeElement.closest('[data-plan]') && document.activeElement.closest('[data-plan]').dataset.plan] : null;
+    const host = $('trWrap'), scroller = host.parentElement, keep = drawn === tab ? scroller.scrollTop : 0;
+    const active = document.activeElement && host.contains(document.activeElement) ? document.activeElement : null;
+    const focus = active ? [active.getAttribute('aria-label'), active.closest('[data-plan]') && active.closest('[data-plan]').dataset.plan, active.dataset && active.dataset.key] : null;
     const [, title, said] = TABS.find(x => x[0] === tab), lead = leadOf(said);
     clear(host);
     host.dataset.tab = tab;
+    const sowHost = tab === 'sow' ? root.LRFTrayMapView.tab(true) : null;
     add(host,
       h('header.as-head.nu-head', h('p.eyebrow', `Nursery · ${App.planYear()}`), h('h2', { id: 'nuTitle' }, title),
         root.LRFCrewSheet && tab !== 'sow' ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'A sheet for the crew: the week on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench() }, 'Print for the crew') : null,
         UI.help(lead, () => host, () => [...host.querySelectorAll('.nu-stats .tr-stat')].map(t => [(t.querySelector('span') || {}).textContent || '', [(t.querySelector('strong') || {}).textContent, (t.querySelector('small') || {}).textContent].filter(Boolean).join(', ')]))),
       h('div.seg.nu-tabs', { id: 'nuTabs', role: 'group', 'aria-label': 'Which part of the nursery' }, TABS.map(([id, label]) => h('button', { type: 'button', dataset: { tab: id }, 'aria-pressed': String(id === tab), onclick: () => setTab(id) }, label))),
       h('p.nu-lead', { id: 'nuLead' }, lead),
-      tab === 'room' ? roomTab() : tab === 'sow' ? root.LRFTrayMapView.tab() : tab === 'live' ? liveTab() : tab === 'supplies' ? [suppliesTab(), root.LRFWaterView.supplies()] : Bench.setup());
+      tab === 'room' ? roomTab() : tab === 'sow' ? sowHost : tab === 'live' ? liveTab() : tab === 'supplies' ? [suppliesTab(), root.LRFWaterView.supplies()] : Bench.setup());
+    if (sowHost && root.LRFTrayMapView.paint) root.LRFTrayMapView.paint(sowHost);
     drawn = tab;
     scroller.scrollTop = keep;
-    if (focus && focus[0]) { const again = [...host.querySelectorAll('input, select, button')].find(el => el.getAttribute('aria-label') === focus[0] && (!focus[1] || (el.closest('[data-plan]') && el.closest('[data-plan]').dataset.plan === focus[1]))); if (again) again.focus({ preventScroll: true }); }
+    if (focus && (focus[0] || focus[2])) {
+      const again = [...host.querySelectorAll('input, select, button')].find(el => (focus[2] && el.dataset && el.dataset.key === focus[2])
+        || (focus[0] && el.getAttribute('aria-label') === focus[0] && (!focus[1] || (el.closest('[data-plan]') && el.closest('[data-plan]').dataset.plan === focus[1]))));
+      if (again) again.focus({ preventScroll: true });
+    }
   }
 
   function init() {

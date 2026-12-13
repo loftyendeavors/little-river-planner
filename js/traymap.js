@@ -65,7 +65,7 @@
   function materials(lines, mixEach, bagCuFt) {
     const sizes = new Map(), seen = new Set(), seeds = new Map();
     let mix = 0, unsaid = 0, trays = 0, sheets = 0, pots = 0;
-    for (const l of lines.filter(inTrays)) {
+    for (const l of lines.filter(x => inTrays(x) && !x.skipped)) {
       if (l.amount > 0) {
         const id = (l.variety ? 'v:' + l.variety.id : 'c:' + (l.crop && l.crop.id)) + '|' + (l.unit || 'seeds');
         const row = seeds.get(id) || { name: nameOf(l), crop: l.crop ? l.crop.name : '', amount: 0, unit: l.unit || 'seeds', key: l.key };

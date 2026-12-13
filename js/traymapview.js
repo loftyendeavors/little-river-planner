@@ -108,7 +108,7 @@
       if (!every && !(row === 1 || row % 5 === 0 || (row === t.rows && t.rows % 5 > 1))) continue;
       svg.append(s('text', { x: numW - 6, y: y0 + (row - 1) * P + bandOf(row) * G + P / 2 + fs * 0.35, 'text-anchor': 'end', 'font-size': fs, fill: ink }, String(row)));
     }
-    return { svg, bands, height, edge: numW + o.inner + rim * 2, gutter: o.gutter };
+    return { svg, bands, width: w, height, edge: numW + o.inner + rim * 2, gutter: o.gutter };
   }
   /** A bracket down each variety's rows and a line to its label, in the gutter between the tray and the labels. */
   function leaders(d, items, o) {
@@ -198,6 +198,12 @@
       const ticked = items.filter(it => !it.el.classList.contains('none')), wide = Math.ceil(Math.max(0, ...ticked.map(it => it.el.getBoundingClientRect().width))) + 1;
       for (const it of ticked) it.el.style.width = Math.min(wide, labels.clientWidth) + 'px';   // one width, so the words at the right line up
       TM.place(items, dr.height, 4);
+      const needH = Math.max(dr.height, ...items.map(it => Math.ceil(it.top + it.h)));
+      if (needH > dr.height) {
+        labels.style.height = needH + 'px';
+        dr.svg.setAttribute('height', String(needH));
+        dr.svg.setAttribute('viewBox', `0 0 ${dr.width} ${needH}`);
+      }
       for (const it of items) it.el.style.top = it.top + 'px';
       leaders(dr, items, { colour: dm.colour, off: 6, end: 4, inset: 3 });
     }
@@ -209,7 +215,7 @@
   function restList(dm) {
     if (!dm.rest.length) return null;
     return h('section.tm-rest', h('h3', 'Also sown this day'), h('p.tm-detail', 'In pots, or in a tray that is not sown in whole rows: listed, not drawn. Tick these on Tasks.'),
-      h('ul', dm.rest.map(l => h('li', h('b', l.name), h('span.tm-detail', ` · ${l.batch && l.batch.medium === 'pots' ? plural(l.batch.cells, 'pot') : l.batch ? `${plural(l.batch.cells, 'cell')} of a ${num(l.batch.tray.cells)}-cell tray` : ''}${l.amount > 0 ? ' · ' + amountText(l.amount, l.unit) : ''}${l.state === 'done' ? ' · sown' : ''}`)))));
+      h('ul', dm.rest.map(l => h('li', h('b', l.name), h('span.tm-detail', ` · ${l.batch && l.batch.medium === 'pots' ? plural(l.batch.cells, 'pot') : l.batch ? `${plural(l.batch.cells, 'cell')} of a ${num(l.batch.tray.cells)}-cell tray` : ''}${l.amount > 0 ? ' · ' + amountText(l.amount, l.unit) : ''}${l.skipped ? ' · skipped' : l.state === 'done' ? ' · sown' : ''}`)))));
   }
   function paint(host) {
     if (!host.isConnected) return;
@@ -263,9 +269,9 @@
       left > 0 ? h('p.tm-detail.tm-next-more', `${plural(left, 'more sowing day')} in the plan`) : null);
   }
   /** The Nursery's Sowing tab (js/traysview.js): drawn once it is on the page, because the labels are measured. */
-  function tab() {
+  function tab(manual) {
     const host = h('div.tm', { dataset: { hook: 'tray-map' } });
-    Promise.resolve().then(() => paint(host));
+    if (!manual) Promise.resolve().then(() => paint(host));
     return host;
   }
   /** The way in from Tasks: the Nursery, on Sowing, at a day; `at` picks a tray of that day. */
@@ -350,7 +356,12 @@
   }
 
   // ── the report: sheets of 7.5 × 10 in, each filled until the next row of trays would not fit ──
-  const box = () => h('span.tm-box');
+  const box = (done) => {
+    if (!done) return h('span.tm-box');
+    const mark = s('svg', { viewBox: '0 0 12 12', width: '100%', height: '100%', 'aria-hidden': 'true' },
+      s('path', { d: 'M2.2 6.4l2.6 2.6 5-5.8', fill: 'none', stroke: '#111111', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    return h('span.tm-box.done', { style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center' } }, mark);
+  };
   function report(into, dm) {
     const date = E.s2d(dm.day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), farm = String(((App.state.plan.settings || {}).farm) || '').trim(), sheets = [], m = dm.mat;
     const newSheet = () => {
@@ -361,9 +372,13 @@
     const fits = sh => sh.body.scrollHeight <= sh.body.clientHeight + 0.5;
     let sh = newSheet();
     const line = (n, word) => h('div.tm-p-line', box(), h('b', num(n)), word);
+    const mixNote = [
+      m.mix > 0 ? `${num(m.mix, 1)} cu ft for ${plural(m.trays, 'tray')}, from ${num(m.bag, 1)} cu ft bags` : '',
+      m.mixUnsaid ? `no figure for ${plural(m.mixUnsaid, 'tray')}: say it under Supplies` : ''
+    ].filter(Boolean).join(' · ');
     sh.body.append(h('div.tm-p-prep', h('div.tm-p-h', 'Get ready'), h('div.tm-p-grid',
       h('div', h('div.tm-p-lab', 'Trays'), m.sizes.length ? m.sizes.map(z => line(z.n, `× ${num(z.cells)}-cell${z.wool ? ' sheet' : ''}`)) : h('div.tm-p-note', 'None')),
-      h('div', h('div.tm-p-lab', 'Potting mix'), m.bags ? line(m.bags, m.bags === 1 ? 'bag' : 'bags') : null, h('div.tm-p-note', m.mix > 0 ? `${num(m.mix, 1)} cu ft for ${plural(m.trays, 'tray')}, from ${num(m.bag, 1)} cu ft bags` : 'None')),
+      h('div', h('div.tm-p-lab', 'Potting mix'), m.bags ? line(m.bags, m.bags === 1 ? 'bag' : 'bags') : null, h('div.tm-p-note', mixNote || 'None')),
       h('div', h('div.tm-p-lab', `Seed · ${plural(m.seeds.length, 'variety', 'varieties')}`), h('div.tm-p-seeds' + (m.seeds.length > 12 ? '.three' : ''), m.seeds.map(x => h('div.tm-p-seed', box(), h('span', x.name), h('b', amountText(x.amount, x.unit)))))))));
     const block = t => {
       const body = h('div.tm-p-tbody');
@@ -373,14 +388,28 @@
       const t = b.t, dr = drawTray(t, { print: true, inner: 120, rim: 8, numW: 18, capH: 13, gap: 8, gutter: 26, numFont: 9 }), labels = h('div.tm-p-labels');
       labels.style.height = dr.height + 'px'; b.body.append(dr.svg, labels);
       const items = dr.bands.map(band => {
-        const p = band.part, note = p ? runsOn(t, p) : '';
-        const row = p ? h('div.tm-p-v', box(), h('div', h('div.tm-p-vn', p.name), h('div.tm-p-vd', `${rowsText(p)} · ${plural(p.cells, 'cell')}`), p.amount > 0 ? h('div.tm-p-vd', amountText(p.amount, p.unit)) : null, note ? h('div.tm-p-vd.note', cap(note)) : null))
+        const p = band.part;
+        const note = p ? runsOn(t, p) : '';
+        const skipped = p && p.state === 'skipped';
+        const done = p && p.state === 'done';
+        const stateNote = skipped ? 'Skipped' : done ? 'Sown' : '';
+        const row = p ? h('div.tm-p-v' + (skipped ? '.none' : ''), skipped ? null : box(done), h('div',
+          h('div.tm-p-vn', p.name),
+          h('div.tm-p-vd', `${rowsText(p)} · ${plural(p.cells, 'cell')}${stateNote ? ' · ' + stateNote : ''}`),
+          p.amount > 0 ? h('div.tm-p-vd', amountText(p.amount, p.unit)) : null,
+          note ? h('div.tm-p-vd.note', cap(note)) : null))
           : h('div.tm-p-v.none', h('div.tm-p-vd', `${t.emptyFrom === t.rows ? 'Row ' + t.rows : `Rows ${t.emptyFrom}–${t.rows}`} empty`));
         labels.append(row);
         const bx = row.querySelector('.tm-box');
         return { el: row, mid: (band.top + band.bottom) / 2, h: row.offsetHeight, a: bx ? bx.offsetTop + bx.offsetHeight / 2 : row.offsetHeight / 2 };
       });
       TM.place(items, dr.height, 5);
+      const needH = Math.max(dr.height, ...items.map(it => Math.ceil(it.top + it.h)));
+      if (needH > dr.height) {
+        labels.style.height = needH + 'px';
+        dr.svg.setAttribute('height', String(needH));
+        dr.svg.setAttribute('viewBox', `0 0 ${dr.width} ${needH}`);
+      }
       for (const it of items) it.el.style.top = it.top + 'px';
       leaders(dr, items, { colour: null, off: 6, end: 3, inset: 1 });
     };
@@ -391,15 +420,22 @@
       if (!fits(sh) && sh.body.children.length > 1) { row.remove(); sh = newSheet(); sh.body.append(row); }
     }
     if (dm.rest.length) {
-      const also = h('div.tm-p-also', h('div.tm-p-h', 'Also sown this day'), dm.rest.map(l => h('div.tm-p-seed', box(), h('span', `${l.name}${l.batch && l.batch.medium === 'pots' ? ' · ' + plural(l.batch.cells, 'pot') : l.batch ? ' · ' + plural(l.batch.cells, 'cell') : ''}`), l.amount > 0 ? h('b', amountText(l.amount, l.unit)) : null)));
+      const also = h('div.tm-p-also', h('div.tm-p-h', 'Also sown this day'), dm.rest.map(l => h('div.tm-p-seed',
+        l.skipped ? null : box(l.state === 'done'),
+        h('span', `${l.name}${l.batch && l.batch.medium === 'pots' ? ' · ' + plural(l.batch.cells, 'pot') : l.batch ? ' · ' + plural(l.batch.cells, 'cell') : ''}${l.skipped ? ' · skipped' : l.state === 'done' ? ' · sown' : ''}`),
+        l.amount > 0 ? h('b', amountText(l.amount, l.unit)) : null)));
       sh.body.append(also); if (!fits(sh)) { also.remove(); sh = newSheet(); sh.body.append(also); }
     }
     const blank = () => h('i');
     const sign = h('div.tm-p-sign', h('span', 'Sown by'), blank(), h('span', 'Date'), blank(), h('span', 'Notes'), h('i.wide'));
     sign.style.marginTop = '12px'; sh.body.append(sign);
-    if (!fits(sh)) {   // never a sheet with the sign-off alone: the last row of trays goes over with it
-      sign.remove(); const rows = sh.body.querySelectorAll('.tm-p-row'), lastRow = rows[rows.length - 1], many = sh.body.children.length > 1; sh = newSheet();
-      if (lastRow && many) sh.body.append(lastRow); sh.body.append(sign);
+    if (!fits(sh)) {   // never a sheet with the sign-off alone: the last block goes over with it
+      sign.remove();
+      const last = sh.body.lastElementChild;
+      const many = sh.body.children.length > 1;
+      sh = newSheet();
+      if (last && many) sh.body.append(last);
+      sh.body.append(sign);
     }
     sign.style.marginTop = '';
     sheets.forEach((x, i) => x.right.append(farm, farm ? h('br') : null, `Page ${i + 1} of ${sheets.length}`));
@@ -425,5 +461,5 @@
     setTimeout(done, 1500);
   }
 
-  root.LRFTrayMapView = { tab, open, prepare, printDay, lineTrays, rail: trayRail, plantingTrays, LEAD, day: () => ui.day, tray: () => ui.cur };
+  root.LRFTrayMapView = { tab, paint, open, prepare, printDay, lineTrays, rail: trayRail, plantingTrays, LEAD, day: () => ui.day, tray: () => ui.cur };
 })(window);

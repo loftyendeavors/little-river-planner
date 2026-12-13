@@ -78,7 +78,7 @@
   }
   function chart(fig, kind, tip, low) {
     // low: the same chart as a strip (on Live trays): the same columns, colours, pointer and keys, with only the baseline and the top ruled
-    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, W = 980, H = low === 'glance' ? (main ? 180 : 140) : low ? 112 : main ? 240 : 150, M = low ? { l: 40, r: 96, t: 12, b: 22 } : { l: 40, r: 96, t: 16, b: 26 }, plotW = W - M.l - M.r, plotH = H - M.t - M.b;
+    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, W = 980, H = low === 'glance' ? (main ? 180 : 140) : low ? 112 : main ? 240 : 150, M = low ? { l: 40, r: 124, t: 12, b: 22 } : { l: 40, r: 124, t: 16, b: 26 }, plotW = W - M.l - M.r, plotH = H - M.t - M.b;
     const at = w => (w.pools ? w.pools[kind] : null), filled = p => !!p && p.used > 1e-9;
     const top = Math.max(pool.cap, ...weeks.map(w => (at(w) ? Math.max(at(w).used, at(w).cap) : 0))), unit = top > 400 ? 200 : top > 160 ? 100 : top > 60 ? 50 : top > 20 ? 10 : 5, yMax = Math.max(unit, Math.ceil(top * 1.06 / unit) * unit), step = low === 'glance' ? Math.max(unit, Math.ceil(yMax / 3 / unit) * unit) : low ? yMax : unit;
     const band = plotW / weeks.length, barW = Math.max(3, Math.min(24, band - 3)), y = v => M.t + plotH - v / yMax * plotH, x = i => M.l + i * band + (band - barW) / 2;
@@ -240,7 +240,7 @@
   }
   /** How long seedlings harden off, and the crops on the unheated benches: a line a crop, with its season and the days it has under heat first. */
   function rulesBox(fig) {
-    const eng = App.state.engine, year = App.planYear(), rules = eng.coolRules(), cropName = id => { const c = eng.crop(id); return c ? c.name : 'A crop no longer in the library'; };
+    const eng = App.seenEngine(), year = App.planYear(), rules = eng.coolRules(), cropName = id => { const c = eng.crop(id); return c ? c.name : 'A crop no longer in the library'; };
     const said = () => { const c = figures().cool; return c.most > 0.05 ? `up to ${num(c.most, 1)} tray spaces on the unheated benches (${dayName(c.on)})` : 'nothing of it is in the nursery on those days'; };
     const raised = new Map();
     for (const it of eng.benchItems()) if (it.kind === 'prop' && !it.r.tw) raised.set(it.p.cropId, cropName(it.p.cropId));
@@ -258,7 +258,8 @@
     }
     const pick = h('select.bn-house', { id: 'bnCoolCrop', 'aria-label': 'Crop to put on the unheated benches', dataset: { f: 'bnCoolCrop' } }, h('option', { value: '' }, 'Choose a crop…'), free.map(([id, name]) => h('option', { value: id }, name)));
     const addCool = () => { if (!pick.value) { pick.focus(); return; } const id = pick.value; change(`${cropName(id)} is on the unheated benches, all year until its days are set`, n => N.setCool(n, id, {}), ['cool:' + id, 'from'], said); };
-    const coolBox = h('div.bn-cool', { id: 'bnCool' }, h('div.bn-edit-head', h('h4', 'On the unheated benches'), UI.help(null, null, [['On the unheated benches', 'From its first day through its last, a crop’s plug trays and pots stand on the unheated benches once they have had their days under heat to come up. Tower seedlings stay under heat.']], { label: 'What the unheated benches take', hook: 'bench-help', card: { hook: 'bench-help-card' } })),
+    const coolHelp = `From its first day through its last, a crop’s plug trays and pots stand on the unheated benches once they have had their days under heat to come up.${App.shows().towers ? ' Tower seedlings stay under heat.' : ''}`;
+    const coolBox = h('div.bn-cool', { id: 'bnCool' }, h('div.bn-edit-head', h('h4', 'On the unheated benches'), UI.help(null, null, [['On the unheated benches', coolHelp]], { label: 'What the unheated benches take', hook: 'bench-help', card: { hook: 'bench-help-card' } })),
       rules.length ? h('table.as.bn-benches.bn-cool-table', h('thead', h('tr', h('th', 'Crop'), h('th', 'From'), h('th', 'Through'), h('th', { title: 'Days from sowing that the trays stay under heat, to germinate' }, 'Days under heat first'), h('th', ''))), coolBody) : null,
       h('div.bn-edit-foot', pick, h('button.btn', { type: 'button', id: 'bnCoolAdd', onclick: addCool }, '+ Add a crop')));
     return h('div.bn-edit.bn-rules', { id: 'bnRules', role: 'group', 'aria-label': 'Hardening off and growing on' },
@@ -269,7 +270,7 @@
   /** How trays and crates are counted: two choices that change what the room and the sowing lists add up to. Each is a square tick
    *  that says what it sets, with what that comes to under it (L3: a setting is never a sentence with a link). */
   function countBox(fig) {
-    const eng = App.state.engine, apart = eng.shareTrays === false, SHEET = root.LRFSowing.ROCKWOOL_SHEET;
+    const eng = App.seenEngine(), apart = eng.shareTrays === false, SHEET = root.LRFSowing.ROCKWOOL_SHEET;
     const tick = (dataset, on, label, does, set) => h('label.bn-check', h('input', { type: 'checkbox', checked: on, dataset, onchange: e => { if (!set(e.target.checked)) e.target.checked = on; } }),
       h('span', h('b', label), h('small', does)));
     const shows = App.shows();   // Towers or Crates and containers off (#355): their words go with them
@@ -397,22 +398,43 @@
    * over it, so that is measured. Set once the section is on the page and again when its size changes; the section's width does
    * not follow the scale, and nothing is written when the scale is already right, so the observer settles.
    */
+  let floorObs = null;
   function fitFloors(section) {
+    if (floorObs) {
+      floorObs.disconnect();
+      floorObs = null;
+    }
+    const captionMin = cap => {
+      if (!cap) return 0;
+      const kids = [...cap.children];
+      if (!kids.length) return cap.scrollWidth;
+      return Math.ceil(kids.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0)) + 16;
+    };
     const fit = () => {
+      if (!section.isConnected) {
+        if (floorObs) {
+          floorObs.disconnect();
+          floorObs = null;
+        }
+        return;
+      }
       const width = section.clientWidth - FLOOR_PAD;
       if (width <= 0) return;
       const floors = [];
       for (const floorEl of section.querySelectorAll('.bnf-house')) {
         const feet = floorEl.dataset.feet ? floorEl.dataset.feet.split(' ').map(Number) : [];
         const captions = [...floorEl.querySelectorAll('.bnf-bench figcaption')];
-        floors.push(feet.map((x, i) => ({ feet: x, min: captions[i] ? captions[i].scrollWidth : 0 })));
+        floors.push(feet.map((x, i) => ({ feet: x, min: captionMin(captions[i]) })));
       }
       const foot = `${N.benchScale(floors, width - 1, BENCH_PAD, BENCH_GAP)}px`;
       if (section.style.getPropertyValue('--bnf-ft') !== foot) section.style.setProperty('--bnf-ft', foot);
     };
     section.style.setProperty('--bnf-ft', '20px');
     queueMicrotask(fit);
-    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(section);
+    if (typeof ResizeObserver === 'function') {
+      floorObs = new ResizeObserver(fit);
+      floorObs.observe(section);
+    }
   }
   /** What the day's count is made of, by kind of bench and by crop and stand: { heated: [{ stand, key, n }] … }, with the crops' names by key. */
   function floorLoads(eng, row) {
@@ -446,10 +468,10 @@
   /** One bench: its name and what it holds over its drawing. Its name for a screen reader says what its hover text says. */
   function benchFigure(b, nameOf) {
     const what = b.parts.map(([stand, n, key]) => `${nameOf(key) ? nameOf(key) + ', ' : ''}${plural(n, STAND_ONE[stand])}`).join(' · ');
-    const holds = b.active ? `holds ${num(b.cap)}` : 'out of use';
+    const holds = b.active ? `holds ${num(b.cap)}` : b.closed ? 'closed on this day' : 'out of use';
     const say = `${b.name} · ${b.w} × ${b.l} ft · ${holds}`;
     const attrs = { title: what ? `${say}\n${what}` : say, 'aria-label': what ? `${say}: ${what}` : say, dataset: b.active ? { bench: b.id } : { bench: b.id, state: 'off' } };
-    const caption = h('figcaption', h('b', b.name), h('span', b.active ? `${num(b.used)} / ${num(b.cap)}` : 'out of use'));
+    const caption = h('figcaption', h('b', b.name), h('span', b.active ? `${num(b.used)} / ${num(b.cap)}` : b.closed ? 'closed' : 'out of use'));
     return h('figure.bnf-bench', attrs, caption, benchDrawing(b));
   }
   /** One house's floor for one kind of bench: its name, what it holds of its room, and its benches. */
@@ -464,6 +486,13 @@
     const benches = list.length ? h('div.bnf-benches', list.map(b => benchFigure(b, nameOf))) : null;
     return h('div.bnf-house', { dataset: { pool: kind, feet: list.map(b => benchSize(b).long).join(' ') } }, h('div.bnf-house-head', h('h4', title), kindWord, room), benches);
   }
+  /** Whether an outside bench with seasonal from/to dates is open on `date` (matches engine benchOpen). */
+  function isBenchOpenOn(sp, date) {
+    if (!sp || sp.active === false) return false;
+    const part = v => (/^\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : v && E.validDate(E.s2d(v)) ? String(v).slice(5) : '');
+    const md = E.d2s(date).slice(5), from = part(sp.from), to = part(sp.to);
+    return from && to && from > to ? (md >= from || md <= to) : (!from || md >= from) && (!to || md <= to);
+  }
   /**
    * On the benches: the day in hand, bench by bench. The count is the engine's, by kind of bench and by crop; which bench a tray stands
    * on is not recorded, so the benches of a kind are filled in the order of the list (LRFNursery.floor) and the "?" says so.
@@ -474,7 +503,13 @@
     const date = App.state.date;
     const row = eng.benchDay(date, true);
     const { loads, crops } = floorLoads(eng, row);
-    const set = N.floor(eng.benchList(), row.pools, loads);
+    const rawSpaces = new Map((((App.state.plan.nursery && App.state.plan.nursery.spaces) || [])).filter(Boolean).map(sp => [sp.id, sp]));
+    const datedList = eng.benchList().map(b => {
+      if (!b.active || b.kind !== 'outside') return b;
+      const sp = rawSpaces.get(b.id);
+      return sp && !isBenchOpenOn(sp, date) ? { ...b, active: false, closed: true } : b;
+    });
+    const set = N.floor(datedList, row.pools, loads);
     if (!set.benches.length) return null;
     const shown = N.KIND_IDS.filter(k => set.benches.some(b => b.kind === k) || set.kinds[k].used > 0);
     const nameOf = key => crops.get(key) || '';
@@ -512,7 +547,6 @@
     for (const kind of shown) {
       const houses = new Map();
       for (const b of set.benches.filter(x => x.kind === kind)) houses.set(b.area || '', [...(houses.get(b.area || '') || []), b]);
-      if (!houses.size) houses.set('', []);
       for (const [name, list] of houses) floors.push(houseFloor(kind, name, list, shown.length > 1, nameOf));
     }
     // what the picture cannot show: a count with no bench, and what hardens off but stays in
@@ -521,7 +555,7 @@
       const over = set.kinds[kind].over;
       notes.push(h('p.bnf-over', h('i', { 'aria-hidden': 'true' }), `${N.kindName(kind)}: ${plural(over, 'tray space')} ${over === 1 ? 'has' : 'have'} no bench.`));
     }
-    if (row.hardenIn > 0.05) notes.push(h('p.bnf-note', `${num(row.hardenIn, 0)} tray spaces under heat are hardening off, and stay in for want of room outside.`));
+    if (row.hardenIn > 0.05) notes.push(h('p.bnf-note', `${num(row.hardenIn, 1)} tray ${row.hardenIn === 1 ? 'space' : 'spaces'} under heat are hardening off, and stay in for want of room outside.`));
     // a key of the tray kinds drawn
     const forms = KINDS.filter(([stand]) => set.benches.some(b => b.parts.some(x => x[0] === stand)));
     const sample = stand => s('svg.bnf-sample', { viewBox: '0 0 1 2', 'aria-hidden': 'true' }, trayDrawing({ x: 0, y: 0, width: 1, height: 2 }, stand, '', false));
