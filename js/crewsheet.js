@@ -164,9 +164,10 @@
 
   /** The bench sheet for the week of a day: what stands on the benches, then what is sown and what leaves, by day, today marked. */
   function benchSheet(date = App.state.date) {
-    const e = App.state.engine, T = root.LRFWeek, monday = T ? T.monday(E.d2s(date)) : E.d2s(date), today = App.today ? App.today() : E.d2s(new Date());
+    const T = root.LRFWeek, monday = T ? T.monday(E.d2s(date)) : E.d2s(date), today = App.today ? App.today() : E.d2s(new Date());
     const days = Array.from({ length: 7 }, (_, i) => E.d2s(E.addDays(E.s2d(monday), i)));
-    const row = e.benchDay(E.s2d(monday));
+    // the plan as drawn: with Towers or Crates and containers off (#355), their seedlings and crates are not on the sheet
+    const row = App.seenEngine().benchDay(E.s2d(monday));
     const stand = (filter, title) => {
       const items = row.items.filter(filter), byCrop = new Map();
       for (const it of items) { const k = nameOf(it.r); byCrop.set(k, (byCrop.get(k) || 0) + it.eq); }
@@ -177,8 +178,8 @@
     // a sowing's trays in ink, its own rows black, as on the week's sheet and the sowing report (js/traymapview.js)
     const trayInk = r => (r.key && root.LRFTrayMapView ? root.LRFTrayMapView.lineTrays(r.key, { print: true }) : null);
     if (Tasks) {
-      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped) sow.push({ date: l.date, key: l.key, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: l.trays ? `${num(l.trays, 2)} tray${l.trays === 1 ? '' : 's'}` : l.amount ? `${num(l.amount)} ${l.unit || ''}` : '' });
-      for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
+      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped && Tasks.seen(l)) sow.push({ date: l.date, key: l.key, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: l.trays ? `${num(l.trays, 2)} tray${l.trays === 1 ? '' : 's'}` : l.amount ? `${num(l.amount)} ${l.unit || ''}` : '' });
+      for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && Tasks.seen(j) && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
         const where = j.section === 'plant' && j.garden ? `to ${j.garden.name}` : j.section === 'harden' ? 'harden off' : 'pot up';
         out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [j.trays ? `${num(j.trays, 2)} trays` : '', j.plants ? `${num(j.plants)} plants` : '', where].filter(Boolean).join(' · ') });
       }

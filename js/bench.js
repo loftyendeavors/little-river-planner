@@ -470,7 +470,7 @@
    * With no bench listed there is nothing to draw: Bench room above says to add them.
    */
   function floor() {
-    const eng = App.state.engine;
+    const eng = App.seenEngine();   // the plan as drawn: with Towers or Crates and containers off (#355), their trays and crates are not on a bench
     const date = App.state.date;
     const row = eng.benchDay(date, true);
     const { loads, crops } = floorLoads(eng, row);

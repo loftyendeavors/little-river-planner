@@ -1294,7 +1294,7 @@
   function tickKey(key, date) { const t = byKey(key); if (!t || !t.sow) return false; if (!isOpen(t)) { takeBack(t); return true; } return finishTick(t, date); }
   /** Several open sowings recorded on one day as one step, as "Mark all done" does. */
   function tickKeys(keys, date) { finishAll(keys.filter(k => { const t = byKey(k); return t && t.sow; }), date); }
-  root.LRFSowView = { init, render, figures, jobs, tasks, weekCounts, setScope, open, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
+  root.LRFSowView = { init, render, figures, jobs, seen, tasks, weekCounts, setScope, open, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
     fitPhone, leavePhone, openWater, get dirty() { return dirty; } };
 })(window);
