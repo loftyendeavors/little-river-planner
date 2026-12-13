@@ -129,20 +129,43 @@ check('a vendor named two ways is one vendor', canonicalVendor("Johnny's") === c
   check('the front page never shows a secret', !t.includes(SECRET) && !t.includes(API_KEY));
   r = await s.worker.fetch(new Request('https://imp.example/'), { MAILBOXES: OWNER }); t = await r.text();
   check('says what is missing', /GOOGLE_CLIENT_SECRET/.test(t) && /ANTHROPIC_API_KEY/.test(t) && /ORDERS/.test(t));
+  // ADMIN_KEY locks /oauth/start before MAILBOXES is checked, preventing mailbox enumeration
+  const lockedEnv = { ...s.env, ADMIN_KEY: 'owner-admin-secret' };
+  const unauthKnown = await s.worker.fetch(new Request('https://imp.example/oauth/start?mailbox=' + OWNER), lockedEnv);
+  const unauthOther = await s.worker.fetch(new Request('https://imp.example/oauth/start?mailbox=stranger@x.example'), lockedEnv);
+  const authOk = await s.worker.fetch(new Request('https://imp.example/oauth/start?mailbox=' + OWNER, { headers: { authorization: 'Bearer owner-admin-secret' } }), lockedEnv);
+  check('ADMIN_KEY blocks unauthenticated /oauth/start without revealing mailbox membership', unauthKnown.status === 401 && unauthOther.status === 401 && authOk.status === 302, [unauthKnown.status, unauthOther.status, authOk.status]);
+  s.kv.m.clear();
   r = await s.worker.fetch(new Request('https://imp.example/oauth/start?mailbox=stranger@x.example'), s.env);
   check('consent is offered only for a mailbox in MAILBOXES', r.status === 400);
-  r = await s.worker.fetch(new Request('https://imp.example/oauth/start?mailbox=' + OWNER), s.env);
-  const to = new URL(r.headers.get('location'));
-  check('consent asks Google for read-only mail access, lasting, for that mailbox', r.status === 302 && to.host === 'accounts.google.com' && to.searchParams.get('scope') === 'https://www.googleapis.com/auth/gmail.readonly' && to.searchParams.get('access_type') === 'offline' && to.searchParams.get('login_hint') === OWNER && to.searchParams.get('redirect_uri') === 'https://imp.example/oauth/callback', to.href);
-  const state = to.searchParams.get('state');
-  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + state.slice(0, -2) + 'xx'), s.env);
-  check('a callback whose state was altered is refused, and keeps nothing', r.status === 400 && !s.kv.m.size);
-  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=other-account&state=' + state), s.env);
-  check('a sign-in to another account is refused, and keeps nothing', r.status === 400 && !s.kv.m.size);
-  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + state), s.env); t = await r.text();
+  const startFlow = async () => {
+    const res = await s.worker.fetch(new Request('https://imp.example/oauth/start?mailbox=' + OWNER), s.env);
+    const to = new URL(res.headers.get('location'));
+    const cookie = (res.headers.get('set-cookie') || '').split(';')[0];
+    return { res, to, state: to.searchParams.get('state'), cookie };
+  };
+  let flow = await startFlow();
+  check('consent asks Google for read-only mail access with PKCE S256 and HttpOnly nonce cookie',
+    flow.res.status === 302 && flow.to.host === 'accounts.google.com' && flow.to.searchParams.get('scope') === 'https://www.googleapis.com/auth/gmail.readonly'
+    && flow.to.searchParams.get('access_type') === 'offline' && flow.to.searchParams.get('login_hint') === OWNER
+    && flow.to.searchParams.get('redirect_uri') === 'https://imp.example/oauth/callback'
+    && flow.to.searchParams.get('code_challenge_method') === 'S256' && !!flow.to.searchParams.get('code_challenge')
+    && /HttpOnly/.test(flow.res.headers.get('set-cookie') || '') && /Secure/.test(flow.res.headers.get('set-cookie') || ''), flow.to.href);
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + flow.state.slice(0, -2) + 'xx', { headers: { cookie: flow.cookie } }), s.env);
+  check('a callback whose state was altered is refused, and keeps nothing', r.status === 400 && !s.kv.m.has('token:' + OWNER));
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + flow.state), s.env);
+  check('a callback missing the matching browser cookie is refused', r.status === 400 && !s.kv.m.has('token:' + OWNER));
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=other-account&state=' + flow.state, { headers: { cookie: flow.cookie } }), s.env);
+  check('a sign-in to another account is refused, and keeps nothing', r.status === 400 && !s.kv.m.has('token:' + OWNER));
+  // single-use nonce: replaying a consumed state fails
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + flow.state, { headers: { cookie: flow.cookie } }), s.env);
+  check('a callback state cannot be replayed after use', r.status === 400 && !s.kv.m.has('token:' + OWNER));
+  flow = await startFlow();
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + flow.state, { headers: { cookie: flow.cookie } }), s.env); t = await r.text();
   check('the callback keeps the refresh token for that mailbox, and does not show it', r.status === 200 && s.kv.m.get('token:' + OWNER) === REFRESH && !t.includes(REFRESH), t);
+  flow = await startFlow();
   s.later(16 * 60);
-  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + state), s.env);
+  r = await s.worker.fetch(new Request('https://imp.example/oauth/callback?code=good-code&state=' + flow.state, { headers: { cookie: flow.cookie } }), s.env);
   check('a sign-in link more than fifteen minutes old is refused', r.status === 400);
 }
 
@@ -595,7 +618,7 @@ const named = (vendor, number) => readAs({ kind: 'order', vendor, order_number: 
   const s = setup();
   s.kv.m.set('token:' + OWNER, REFRESH);
   s.w.add('k3', { from: 'Sales <sales@bakercreek.example>', subject: 'Order #5150', text: 'order ' + named('Baker Creek Heirloom Seeds', '5150') });
-  s.w.add('k4', { from: 'Orders <orders@fedco.example>', subject: 'Order #5150', text: 'order ' + readAs({ kind: 'order', vendor: 'Fedco Seeds', order_number: '5150', order_date: '2026-11-30', status: null, carrier: null, lines: [{ description: 'Kale', item_code: 'K1', category: 'crop', quantity: 2 }] }) });
+  s.w.add('k4', { from: 'Orders <orders@fedcoseeds.com>', subject: 'Order #5150', text: 'order ' + readAs({ kind: 'order', vendor: 'Fedco Seeds', order_number: '5150', order_date: '2026-11-30', status: null, carrier: null, lines: [{ description: 'Kale', item_code: 'K1', category: 'crop', quantity: 2 }] }) });
   await s.worker.scheduled({}, s.env, null);
   const recs = await records(s);
   check('c58156a 1: two vendors whose names are not one another\'s, one number, other lines: two records, neither flagged', recs.length === 2 && recs.every(r => !r.needs_look), recs.map(r => [r.key, r.needs_look]));
@@ -1050,4 +1073,44 @@ check('7116fbf 2: an Amex number followed by its expiry is taken out', !/3782822
   await s.worker.scheduled({}, s.env, null);
   const recs = await records(s), parsley = recs.length === 1 && recs[0].lines.find(l => l.item_code === 'PZ-0417');
   check('7116fbf 3: a backorder update moves PZ-0417 from 2027-01-15 to 2027-02-01 and adds no line', parsley && parsley.backorder_until === '2027-02-01' && recs[0].lines.length === 8 && recs[0].sources.length === 2, recs.map(r => [r.key, r.lines.length, parsley && parsley.backorder_until]));
+}
+
+// ── #405: untrusted-sender isolation, delimited email content, and extended card scrubbing ──
+check('#405: card numbers separated by dots, slashes, or NBSP are taken out',
+  ['Visa 4111.1111.1111.1111', 'Card 4111/1111/1111/1111', 'Paid with 4111\u00a01111\u00a01111\u00a01111', '****.4242'].every(t => !/4111|4242/.test(scrub(t))));
+check('#405: codeField drops card wording, last-four tails, and CVV in order_number or item_code',
+  validateExtraction({ kind: 'order', order_number: 'Visa ending in 4242', lines: [{ description: 'd', category: 'crop', item_code: '****4242' }] }).value.order_number === null
+  && validateExtraction({ kind: 'order', order_number: 'CVV 123', lines: [{ description: 'd', category: 'crop', item_code: 'PZ-0417' }] }).value.order_number === null);
+{
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('v1', { from: fromJohnny, subject: 'Order confirmation #900001', text: ORDER_TEXT });
+  await s.worker.scheduled({}, s.env, null);
+  const sentBody = s.w.claudeBodies[0].messages[0].content[0].text;
+  check('#405: untrusted email text sent to Claude is wrapped in <email_data> delimiters', sentBody.startsWith('<email_data>\n') && sentBody.endsWith('\n</email_data>'));
+  // Attacker sends a status email trying to cancel Johnny's verified order #900001
+  s.w.add('atk1', { from: 'Spoof <spoof@attacker.example>', subject: 'Order #900001 cancelled', text: 'order cancelled ' + readAs({ kind: 'status', vendor: "Johnny's Selected Seeds", order_number: '900001', order_date: null, status: 'cancelled', carrier: 'Fake', lines: [] }) });
+  // Attacker sends a duplicate order email trying to cancel Johnny's verified order #900001
+  s.w.add('atk2', { from: 'Spoof2 <spoof2@attacker.example>', subject: 'Order #900001 cancelled', text: 'order ' + readAs({ kind: 'order', vendor: "Johnny's Selected Seeds", order_number: '900001', order_date: '2026-12-01', status: 'cancelled', carrier: 'Fake', lines: [{ description: 'Fake', category: 'crop' }] }) });
+  // Attacker tries to pre-emptively poison a not-yet-arrived Johnny's order #900999
+  s.w.add('atk3', { from: 'Spoof3 <spoof3@attacker.example>', subject: 'Order #900999', text: 'order ' + readAs({ kind: 'order', vendor: "Johnny's Selected Seeds", order_number: '900999', order_date: '2026-12-01', status: 'placed', carrier: null, lines: [{ description: 'Poisoned seed', category: 'crop' }] }) });
+  await s.worker.scheduled({}, s.env, null);
+  // Real Johnny's order #900999 arrives later
+  s.w.add('real999', { from: fromJohnny, subject: 'Order confirmation #900999', text: ORDER_TEXT.replace('900001', '900999') });
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  const j900001 = recs.find(r => r.key === 'incoming/orders/johnnysselectedseeds--900001.json');
+  const u900001 = recs.find(r => r.key === 'incoming/orders/unverified--johnnysselectedseeds--900001.json');
+  const j900999 = recs.find(r => r.key === 'incoming/orders/johnnysselectedseeds--900999.json');
+  const u900999 = recs.find(r => r.key === 'incoming/orders/unverified--johnnysselectedseeds--900999.json');
+  check('#405: an untrusted sender cannot cancel or change status on a verified vendor order',
+    j900001 && j900001.status === 'backordered' && j900001.carrier === undefined && j900001.lines.length === 8 && u900001 && u900001.unverified_sender === true,
+    { j: j900001 && [j900001.status, j900001.carrier], u: u900001 && u900001.key });
+  const idxEntries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  const idxU999 = idxEntries.find(e => e.key === 'incoming/orders/unverified--johnnysselectedseeds--900999.json');
+  const idxJ999 = idxEntries.find(e => e.key === 'incoming/orders/johnnysselectedseeds--900999.json');
+  check('#405: an untrusted sender cannot pre-emptively poison a known vendor order before the real mail arrives',
+    j900999 && j900999.lines.length === 8 && !j900999.lines.some(l => l.description === 'Poisoned seed') && u900999 && u900999.unverified_sender === true
+    && !!u900999.needs_look && idxU999 && idxU999.needs_look === true && idxU999.unverified === true && idxJ999 && idxJ999.unverified === false,
+    { j: j900999 && j900999.lines.length, u: u900999 && [u900999.key, u900999.needs_look], idxU999, idxJ999 });
 }
