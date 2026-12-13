@@ -1,6 +1,7 @@
 'use strict';
 // What was sold, read from invoice lines (#347), without a browser: one sale record a line, known by its invoice and line
-// (js/sales.js); read twice, one set; a voided or deleted invoice takes its records away; an edited line is corrected; a line
+// (js/sales.js); read twice, one set; a voided or deleted invoice takes its records away; an edited line is corrected, and a
+// copy read before an edit or a void that lands after it undoes neither; a line
 // nothing places is held and listed once; an SKU that is the planner's key places a line before the table does. The records
 // are held to the plan's shape (plan_shape.cjs) and joined from two devices (js/merge.js): the later read of an invoice stands,
 // whichever device is the cloud, and a void beats an older edit. And they move nothing: every
@@ -90,6 +91,32 @@ edited[0].Line.splice(1, 1);
 const fixed = S.read(one.records, edited, items, { products });
 const after = fixed.records.find(r => r.id === S.idOf('101', '1'));
 check('an edited line is corrected in place, not added again', !!after && after.amount === 10 && S.live(fixed.records).filter(r => r.invoiceId === '101').length === 1 && fixed.changed === 1 && fixed.removed === 1, fixed.records);
+
+// 3b. a read that lands late: invoice 101's first line sold 10, then edited to 12, then voided. A copy read before the edit or
+// the void and kept after it never undoes them; read in the books' own order, each copy stands
+const sold10 = books()[0];
+sold10.Line[0].SalesItemLineDetail.Qty = 10;
+const sold12 = later(sold10, '09:00');
+sold12.Line = sold10.Line.map(l => JSON.parse(JSON.stringify(l)));
+sold12.Line[0].SalesItemLineDetail.Qty = 12;
+const voided101 = later(sold12, '10:00', { status: 'Voided' });
+const amountAfter = (first, then) => {
+  const a = S.read([], [first], items, { products });
+  const b = S.read(a.records, [then], items, { products });
+  const rec = b.records.find(r => r.id === S.idOf('101', '1'));
+  return { rec, read: b };
+};
+const editLate = amountAfter(sold12, sold10);
+const editInOrder = amountAfter(sold10, sold12);
+check('a read that lands late does not undo a newer edit; read in order, the edit corrects the line',
+  editLate.rec.amount === 12 && editLate.read.changed === 0 && editInOrder.rec.amount === 12 && editInOrder.rec.syncToken === '1',
+  { late: [editLate.rec.amount, editLate.read.changed], inOrder: [editInOrder.rec.amount, editInOrder.rec.syncToken] });
+const voidLate = amountAfter(voided101, sold12);
+const voidInOrder = amountAfter(sold12, voided101);
+check('a read that lands late does not bring back a voided invoice; read in order, the void removes it',
+  S.live(voidLate.read.records).every(r => r.invoiceId !== '101') && voidLate.read.added === 0 && voidLate.rec.gone === 'voided' &&
+  S.live(voidInOrder.read.records).every(r => r.invoiceId !== '101') && voidInOrder.read.removed === 2,
+  { late: voidLate.read.records, inOrder: voidInOrder.read.removed });
 
 // 4. a line nothing places is held, not guessed, and listed once
 const held = one.records.find(r => r.id === S.idOf('101', '2'));
