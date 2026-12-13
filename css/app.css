@@ -4477,7 +4477,9 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
 .yc td .yc-box.mine input, .yc-box.mine input { background-color: var(--flag-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--flag) 55%, var(--line)); }
 .yc td .yc-box.amber input, .yc-box.amber input { background-color: var(--warn-soft); box-shadow: inset 0 0 0 1px var(--warn); }
 .yc td .yc-sel.mine, .yc-sel.mine { background-color: var(--flag-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--flag) 55%, var(--line)); }
-.yc td input:focus-visible, .yc td select:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--flag), 0 0 0 4px rgb(228 82 27 / 0.14); }
+.yc td input:focus-visible, .yc td select:focus-visible,
+.yc-box.mine input:focus-visible, .yc-box.amber input:focus-visible, .yc-sel.mine:focus-visible,
+.yc td .yc-box.mine input:focus-visible, .yc td .yc-box.amber input:focus-visible, .yc td .yc-sel.mine:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--flag), 0 0 0 4px rgb(228 82 27 / 0.14); }
 select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2336453d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 9px center !important; }
 /* the strip that says no plan is here: a plate, in the flag's tint */
 .first-run { margin: var(--gap-plate) var(--gap-plate) 0; border: 0; border-radius: var(--corner-20); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--flag) 55%, transparent), var(--shadow-card); position: relative; z-index: 25; }
