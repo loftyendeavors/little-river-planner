@@ -2436,7 +2436,7 @@ body.phone .tr-stepper { flex: 1 0 100%; }
 /* Bench room charts are an at-a-glance strip, never wider than the lines above them; with several kinds of bench they sit side by side */
 .bn-glance { display: grid; gap: var(--space-8); max-width: 1100px; }
 .bn-glance .bn-chart { max-height: 210px; }
-.bn-glance .bn-tick { font-size: 15px; }
+.bn-glance .bn-tick { font-size: var(--type-15); }
 .bn-pool h4 { margin: 12px 0 0; font: 700 var(--type-13) var(--body); color: var(--ink-2); }
 .bn-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 14px 0 0; max-width: 1100px; font-size: var(--type-13); color: var(--ink-2); }
 .bn-facts dt { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 2px; }
