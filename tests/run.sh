@@ -20,6 +20,7 @@ for part in ${@:-node build app1 app2 app3 app4 app5 app6 app7 new off site1 sit
       sowing \
       trays \
       traymap \
+      benchfloor \
       step1 \
       backup-save \
       snapshot-first \

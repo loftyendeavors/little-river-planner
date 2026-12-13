@@ -2432,7 +2432,11 @@ body.phone .tr-stepper { flex: 1 0 100%; }
 .bn-pools li[data-state="ok"] { border-left-color: var(--good); }
 .bn-pools li[data-pool="harden"] { border-left-color: var(--frost); }
 .bn-pool-room { font: 500 var(--type-13) var(--mono); color: var(--muted); }
-.bn-pool { margin-top: 6px; }
+.bn-pool { margin-top: 6px; min-width: 0; }
+/* Bench room charts are an at-a-glance strip, never wider than the lines above them; with several kinds of bench they sit side by side */
+.bn-glance { display: grid; gap: var(--space-8); max-width: 1100px; }
+.bn-glance .bn-chart { max-height: 210px; }
+.bn-glance .bn-tick { font-size: var(--type-15); }
 .bn-pool h4 { margin: 12px 0 0; font: 700 var(--type-13) var(--body); color: var(--ink-2); }
 .bn-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 14px 0 0; max-width: 1100px; font-size: var(--type-13); color: var(--ink-2); }
 .bn-facts dt { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 2px; }
@@ -2503,6 +2507,10 @@ body.phone .tr-stepper { flex: 1 0 100%; }
 .tr-demand .tr-n { width: 56px; }
 .tr-demand .tr-sown .tr-n { width: 60px; padding: 0 var(--space-4); appearance: textfield; -moz-appearance: textfield; }
 .tr-demand .tr-sown .tr-n::-webkit-inner-spin-button, .tr-demand .tr-sown .tr-n::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* a typed figure stands on the right edge of its heading and of the total under it: no arrows inside the box, and the heading and the total set in by the box's own edge */
+.tr-demand .tr-n { appearance: textfield; -moz-appearance: textfield; }
+.tr-demand .tr-n::-webkit-inner-spin-button, .tr-demand .tr-n::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.tr-demand th:nth-child(n+2):nth-child(-n+6), .tr-demand tfoot td:nth-child(n+2):nth-child(-n+6) { padding-right: var(--space-12); }
 .sd-foot-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-12); margin-bottom: 8px; max-width: 96ch; }
 .sd-foot-list li { display: contents; }
 .sd-foot-list b { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 2px; white-space: nowrap; }
@@ -2907,15 +2915,15 @@ body[data-view="succession"] .work { grid-template-columns: minmax(0, 1fr); }
 body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .view-succession { background: var(--surface); overflow: auto; }
 .su-wrap { max-width: 1480px; padding-inline: var(--space-24); display: grid; gap: var(--space-16); align-content: start; }
-.su-head { display: grid; gap: var(--space-8); }
-.su-head-text { display: flex; align-items: center; gap: var(--space-8); }
+.su-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
+.su-head .frame-figs { margin-left: var(--space-16); }
 .su-head h2 { margin: 0; font: 800 var(--type-24)/1.1 var(--display); font-stretch: 78%; }
 .su-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-16); align-items: start; }
 .su-main { display: grid; gap: var(--space-16); min-width: 0; }
 .su-runs { display: grid; gap: var(--space-4); padding: var(--space-12); }
 .su-runs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: 0 var(--space-4) var(--space-4); }
 .su-runs-head h3, .su-runs-head .btn { white-space: nowrap; }
-.su-runs-head h3, .su-card h3, .su-out h3 { margin: 0; font-size: var(--type-18); font-weight: 600; }
+.su-runs-head h3, .su-card h3, .su-out h3, .su-setup h3 { margin: 0; font-size: var(--type-18); font-weight: 600; }
 .su-run { width: 100%; border: 1px solid transparent; border-radius: var(--corner-12); background: none; text-align: left; font: inherit; color: var(--ink); padding: var(--space-8); }
 .su-run:hover { border-color: var(--line); }
 .su-run.on { border-color: var(--ink); }
@@ -2925,11 +2933,18 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-run .row-word { display: block; margin-top: 2px; font: 500 var(--type-11) var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .su-run.on .row-word { color: var(--flag-deep); }
 .su-bars.no-line::before { display: none; }
-.su-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
-.su-title h2 { margin: 0; font-size: var(--type-18); font-weight: 600; }
-.su-nothing, .su-note, .su-foot-note, .su-line { font-size: var(--type-13); color: var(--muted); margin: 0; }
-.su-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-16); }
-.su-card { display: grid; gap: var(--space-12); align-content: start; padding: var(--space-16); }
+.su-note, .su-foot-note, .su-line { font-size: var(--type-13); color: var(--muted); margin: 0; }
+.su-ask .fld { max-width: 360px; }
+.su-tiles-label { margin: var(--space-8) 0 0; font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
+.su-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-8); }
+.su-tile { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-8); align-items: center; min-width: 0; text-align: left; font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: var(--corner-12); padding: var(--space-8); cursor: pointer; }
+.su-tile:hover { border-color: var(--ink-2); }
+.su-tile-name { display: block; font-size: var(--type-13); overflow-wrap: anywhere; }
+.su-tile-count { display: block; font-size: var(--type-11); color: var(--muted); }
+.su-setup { display: grid; gap: var(--space-16); padding: var(--space-16); }
+.su-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-32); }
+.su-card { position: relative; display: grid; gap: var(--space-12); align-content: start; min-width: 0; }
+.su-card + .su-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--space-32) / -2); border-left: 1px solid var(--line); }
 .su-card-head { display: flex; align-items: center; gap: var(--space-8); }
 .su-num { font: 500 var(--type-11) var(--mono); background: var(--ink); color: var(--surface); border-radius: var(--corner-4); padding: 0 var(--space-4); }
 .su-card .fld > span { display: flex; align-items: center; gap: var(--space-4); }
@@ -3035,9 +3050,9 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .su-key i.su-k-new { outline: 1.5px dashed var(--flag); outline-offset: -1.5px; }
 .su-key i.su-k-other { background: color-mix(in srgb, var(--ink) 18%, var(--raised)); }
 .su-pair.su-what { grid-template-columns: minmax(0, 1fr); }   /* the crop and the variety each take a line, so the crop's whole name and the variety's "No variety chosen" both show at any width (#210) */
-@media (max-width: 1360px) { .su-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .su-body { grid-template-columns: 272px minmax(0, 1fr); } }
+@media (max-width: 1360px) { .su-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .su-card:nth-child(3)::before { top: calc(var(--space-32) / -2); bottom: auto; left: 0; right: calc(-100% - var(--space-32)); border-left: 0; border-top: 1px solid var(--line); } .su-body { grid-template-columns: 272px minmax(0, 1fr); } }
 /* a phone's width, in the full planner: the cards, the rail and the work one above the other, so that no control of a card is covered */
-@media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-pair, .su-pair.su-what { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .su-wrap { padding-inline: var(--space-16); } .su-body, .su-cards { grid-template-columns: minmax(0, 1fr); } .su-card + .su-card::before { top: calc(var(--space-32) / -2); bottom: auto; left: 0; right: 0; border-left: 0; border-top: 1px solid var(--line); } .su-pair, .su-pair.su-what { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Assumptions › Starting and nursery (N1): the list and the card of js/startcard.js, on the yield card's parts ── */
 .view-assume .as-mode { width: 480px; }
@@ -4401,7 +4416,7 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
 /* the three kinds of page. The farm: plates over the map. The desk: cards on the ground (Tasks, Water). The sheet: one
    white page on the ground, for what is read (Forecast, Nursery, Seeds, Successions, Assumptions) */
 .view-sow, .view-water { background: transparent; }
-.view-assume, .view-seeds, .view-trays, .view-harvest, .view-succession { background: var(--raised); margin: var(--gap-plate) var(--gap-plate) 0; border-radius: var(--corner-20) var(--corner-20) 0 0; box-shadow: var(--shadow-card); }
+.view-assume, .view-seeds, .view-trays, .view-harvest, .view-succession { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 .view-timeline { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-plate); overflow: hidden; }
 .tl-head, .tl-corner { background: var(--raised); }
 .tl-tools { padding: 10px 12px; border-bottom-color: var(--line-soft); }
@@ -4471,7 +4486,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 }
 .view-harvest, .view-seeds { width: min(100% - 2 * var(--gap-plate), var(--frame-wide) + 2 * var(--page-pad)); }
 .view-sow, .view-water { container: page / inline-size; }
-.view > .as-wrap { max-width: none !important; margin: 0; padding: var(--page-top) var(--page-pad) 80px; }
+.view > .as-wrap { max-width: none !important; margin: 0; padding: var(--page-top) var(--page-pad); }
 .view-sow > .as-wrap, .view-water > .as-wrap { max-width: calc(var(--frame) + 2 * var(--page-pad)) !important; margin-inline: auto; }
 .hv-wrap .as-head, .hv-wrap .tr-stats, .hv-wrap .fc-figs, .hv-bar, .hv-wrap > .hv-note,
 .hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: none; margin-inline: 0; }
@@ -4495,7 +4510,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .help-btn:hover { background: var(--tint); }
 
 /* ── 11.3 one card: on the sheet a hairline and a soft corner; on the ground a white plate with a fall ── */
-.bn-edit, .tr-plan, .as-places, .bn-pools li, .su-card, .tr-callout, .sd-quick-form {
+.bn-edit, .tr-plan, .as-places, .bn-pools li, .tr-callout, .sd-quick-form {
   border: 0; border-radius: var(--corner-12); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line);
 }
 .bn-edit, .tr-plan { padding: 16px 18px 18px; }
@@ -4740,7 +4755,20 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
    One day's tray sowings as the trays themselves. On the page: what to get ready, the day's trays as small pictures, then one
    tray drawn to its grid with a row for each variety level with its rows. The trays' own colours are drawn by the script
    (a tray is dark plastic whatever the page's ground). */
-.tm { max-width: 960px; margin-top: var(--space-16); }
+.tm { margin-top: var(--space-16); }
+/* the day on the left, the sowing days after it on the right; one column where the page is narrow */
+.tm-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--space-32); align-items: start; }
+.tm-main { min-width: 0; }
+@media (max-width: 1100px) { .tm-cols { grid-template-columns: minmax(0, 1fr); } }
+.tm-next { display: grid; gap: var(--space-8); background: var(--look-ground, #eff1ee); border-radius: var(--corner-12); padding: var(--space-16); }
+.tm-next h3 { margin-bottom: var(--space-4); }
+.tm-next-day { display: grid; gap: var(--space-4); width: 100%; padding: var(--space-12); border: 0; border-radius: var(--corner-12); background: var(--raised); box-shadow: 0 0 0 1px var(--line-soft); text-align: left; cursor: pointer; transition: box-shadow var(--speed-press) var(--ease); }
+.tm-next-day:hover, .tm-next-day:focus-visible { box-shadow: 0 0 0 1px var(--muted); }
+.tm-next-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
+.tm-next-head b { font-size: var(--type-15); font-weight: 600; }
+.tm-next-trays { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); margin-top: var(--space-4); }
+.tm-next-trays small { font-size: var(--type-11); color: var(--muted); }
+.tm-next-more { margin: var(--space-4) 0 0; }
 .tm h3 { margin: 0; font-size: var(--type-18); font-weight: 600; line-height: 1.3; }
 .tm-detail { font-size: var(--type-13); color: var(--muted); line-height: 1.4; font-variant-numeric: tabular-nums; }
 .tm-none { color: var(--ink-2); font-size: var(--type-15); }
@@ -4749,7 +4777,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .tm-step .btn.small { margin: 0; min-width: var(--control-in); }
 .tm-day { font-size: var(--type-18); font-weight: 600; min-width: 11em; text-align: center; }
 .tm-tools .tm-print { margin-left: auto; }
-.tm-prep { background: var(--surface); border-radius: var(--corner-12); padding: var(--space-16) var(--space-24) var(--space-24); margin-bottom: var(--space-16); }
+.tm-prep { background: var(--look-ground, #eff1ee); border-radius: var(--corner-12); padding: var(--space-16) var(--space-24) var(--space-24); margin-bottom: var(--space-16); }
 .tm-prep-head { display: flex; align-items: baseline; gap: var(--space-12); margin-bottom: var(--space-12); }
 .tm-prep-grid { display: grid; grid-template-columns: max-content minmax(160px, 220px) minmax(0, 1fr); gap: var(--space-24) 48px; }
 .tm-lab { font-size: var(--type-13); color: var(--muted); margin-bottom: var(--space-8); }
@@ -4781,7 +4809,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .tm-labels { flex: 1; min-width: 0; position: relative; }
 .tm-band { cursor: pointer; transition: opacity var(--speed-press) var(--ease); }
 .tm-row { position: absolute; left: 0; width: max-content; max-width: 100%; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-16) var(--space-8) var(--space-8); border: 0; border-radius: var(--corner-12); background: none; text-align: left; transition: background var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
-.tm-row.hot, button.tm-row:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.tm-row.hot, button.tm-row:hover { background: var(--look-ground, #eff1ee); box-shadow: inset 0 0 0 1px var(--line-soft); }
 .tm-row.hot .tick, button.tm-row:hover .tick { border-color: var(--ink); }
 .tm-row .tick { flex: none; }
 .tm-row .tick svg { width: 12px; height: 12px; opacity: 0; }
@@ -4870,4 +4898,76 @@ body.print-traymap #printSheet { page: traymap; }
   .tm-paper { break-after: page; break-inside: avoid; }
   .tm-paper:last-child { break-after: auto; }
   .tm-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* ── The tray map's small trays (js/traymapview.js), wherever a sowing in trays is shown: under each Tasks row's picture, under
+   Trays to fill, in the planting card, on the week's printed sheet and the crew's bench sheet. The same picture as the Sowing tab, small: each sowing's rows
+   in its colour, sown rows solid; a button opens that tray on the Sowing tab. */
+.tm-mini { display: inline-flex; align-items: center; gap: var(--space-4); flex: none; padding: var(--space-4); border: 0; border-radius: var(--corner-8); background: none; color: var(--muted); font-size: var(--type-13); line-height: 1.3; text-align: left; transition: background var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
+button.tm-mini { cursor: pointer; }
+button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.tm-mini-svg { display: block; flex: none; }
+.tm-mini-words { margin-left: var(--space-4); font-variant-numeric: tabular-nums; }
+.tm-mini.col { flex-direction: column; gap: 0; padding: var(--space-4) var(--space-4) 0; }
+.tm-mini.col small { font-size: var(--type-11); line-height: 1.3; font-variant-numeric: tabular-nums; }
+.tm-minis { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.tk-pic { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
+.tk-pic .tm-mini { flex-direction: column; }
+.tk-fill-trays .tm-minis { padding: var(--space-8) var(--space-12) 0; }
+.sow-trays { padding: var(--space-4) var(--space-8); border-top: 1px solid var(--line-soft); }
+.tm-mini.print { display: inline-flex; gap: 1pt; padding: 0; margin-right: 4pt; vertical-align: middle; }
+
+/* ── On the benches (Bench room): each house a floor seen from above, each bench to scale, with the trays the day's count puts on it ── */
+@media screen {
+  .bnf { margin-top: var(--space-32); padding-top: var(--space-32); border-top: 1px solid var(--line-soft); }
+  .bnf-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-24); min-height: var(--control); }
+  .bnf-head h3 { margin: 0; font: 600 var(--type-18) var(--body); color: var(--ink); }
+  .bnf-head .help-btn { margin-left: auto; }
+  .bnf-figs span { display: inline-flex; align-items: baseline; gap: var(--space-4); white-space: pre; }
+  .bnf-figs i, .bnf-over i { align-self: center; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--line); flex: none; }
+  .bnf-figs [data-state="ok"] i { background: var(--good); }
+  .bnf-figs [data-state="full"] i { background: var(--warn); }
+  .bnf-figs [data-state="over"] i, .bnf-over i { background: var(--bad); }
+  .bnf-defs { position: absolute; }
+  .bnf-lots { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-16); }
+  .bnf-more { padding: 0 var(--space-4); font-size: var(--type-13); color: var(--muted); }
+  .bnf-floors { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-16); margin-top: var(--space-16); }
+  /* a floor's padding is FLOOR_PAD / 2, the gap between benches BENCH_GAP and a bench top's padding BENCH_PAD / 2 in js/bench.js (fitFloors): change them together */
+  .bnf-house { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: var(--space-24); border-radius: var(--corner-12); background: var(--look-ground); }
+  .bnf-house-head { display: flex; align-items: baseline; gap: var(--space-12); margin-bottom: var(--space-24); }
+  .bnf-house-head h4 { margin: 0; font: 600 var(--type-15) var(--body); color: var(--ink); white-space: nowrap; }
+  .bnf-kind { font-size: var(--type-13); color: var(--muted); white-space: nowrap; }
+  .bnf-room { display: inline-flex; align-items: center; gap: var(--space-8); margin-left: auto; padding-left: var(--space-24); font-size: var(--type-13); color: var(--muted); font-variant-numeric: tabular-nums; white-space: pre; }
+  .bnf-room b { font-weight: 600; color: var(--ink); margin-right: calc(-1 * var(--space-8)); }
+  .bnf-meter { display: block; width: 64px; height: 6px; border-radius: var(--corner-pill); background: rgb(var(--ink-a) / 0.1); overflow: hidden; }
+  .bnf-meter i { display: block; height: 100%; border-radius: var(--corner-pill); background: var(--ink); transition: width var(--speed-move) var(--ease); }
+  .bnf-benches { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-24); }
+  /* the break between a floor's two even rows takes no height; the second row gives back the break's own row gap, so the rows stay one gap apart */
+  .bnf-bench { margin: 0; max-width: 100%; }
+  .bnf-bench figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); margin-bottom: var(--space-8); font-size: var(--type-13); line-height: 1.2; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bnf-bench figcaption b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--ink); }
+  .bnf-bench figcaption span { font-size: var(--type-11); }
+  .bnf-board { box-sizing: border-box; max-width: 100%; padding: var(--space-12); border-radius: var(--corner-8); background: var(--raised); box-shadow: 0 1px 1px rgb(var(--ink-a) / 0.05), 0 3px 8px rgb(var(--ink-a) / 0.06); }
+  .bnf-top { display: block; max-width: 100%; height: auto; overflow: visible; }
+  .bnf-place { fill: rgb(var(--ink-a) / 0.045); }
+  .bnf-tray { transition: opacity var(--speed-press) var(--ease); }
+  .bnf.lit .bnf-top .bnf-tray:not(.hot) { opacity: 0.2; }
+  /* a tray is its kind's colour from the chart below, and its plastic a deeper tone of the same */
+  .bnf-tray, .bnf-mark { --tone: var(--tr-tray); }
+  .bnf-tray[data-kind="live"], .bnf-mark[data-kind="live"] { --tone: var(--tr-live); }
+  .bnf-tray[data-kind="rockwool"], .bnf-mark[data-kind="rockwool"] { --tone: var(--tr-rockwool); }
+  .bnf-tray[data-kind="pot"], .bnf-mark[data-kind="pot"] { --tone: var(--tr-pot); }
+  .bnf-tray[data-kind="crate"] { --tone: #9a8a72; }
+  .bnf-body, .bnf-mark[data-kind="tray"] path { fill: color-mix(in srgb, var(--tone) 74%, #13241c); }
+  .bnf-in { fill: var(--tone); }
+  .bnf-mark[data-kind="rockwool"] path { fill: #f3eedf; }
+  .bnf-tray[data-kind="pot"] .bnf-body, .bnf-mark[data-kind="pot"] path { fill: color-mix(in srgb, var(--tone) 26%, var(--raised)); }
+  .bnf-bench[data-state="off"] .bnf-board { background: none; box-shadow: none; outline: 1px dashed rgb(var(--ink-a) / 0.28); outline-offset: -1px; }
+  .bnf-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-8) var(--space-32); margin-top: var(--space-16); }
+  .bnf-notes { display: grid; gap: var(--space-4); }
+  .bnf-over, .bnf-note { display: flex; align-items: center; gap: var(--space-4); margin: 0; font-size: var(--type-13); line-height: 1.4; color: var(--ink-2); }
+  .bnf-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-24); margin-left: auto; font-size: var(--type-13); color: var(--muted); }
+  .bnf-legend span { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .bnf-sample { width: 12px; height: 24px; flex: none; }
+  body.phone .bnf { display: none; }
 }

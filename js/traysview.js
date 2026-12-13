@@ -246,7 +246,7 @@
       h('div.tr-stat.nu-week', { id: 'nuWeek' }, h('span', here0 ? 'This week in the nursery' : `In the nursery, ${name}`), h('strong', todo && todo.nursery ? `${num(todo.nursery)} to do` : 'Nothing'), h('small', parts.join(' · ') || 'to sow, pot up or harden off'),
         h('button.link', { type: 'button', id: 'nuToTasks', dataset: { hook: 'nursery-week-tasks' }, title: 'The week’s list, with only the nursery’s tasks', onclick: () => { if (root.LRFSowView && root.LRFSowView.open) root.LRFSowView.open('nursery'); } }, 'Open the nursery’s list, in Tasks')),
       weekStep()),
-    Bench.room()];
+    Bench.room(), Bench.floor()];
   }
   /** Live trays: the season's figures, each demand plan, and under them the same batches week by week. */
   function liveTab() {
