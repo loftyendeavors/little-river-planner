@@ -3,7 +3,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed;
   const { h, s, num } = UI;
-  let lastWateredGarden='', lens = 'Fertility', period = 'Today', fertilityView = 'Now', gardenId = '', activeDialog, refreshSheet;
+  let lastWateredGarden='', lens = 'Fertility', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
   // drawn, and nothing recorded is touched: the records stay in the plan and its backups, and come back when it is on again.
@@ -16,7 +16,33 @@
     if (!yes && App.state.view === 'water') App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
     if (!yes) document.getElementById('wfWrap')?.replaceChildren();   // nothing of the part stays drawn while it is off
   }
-  const gardens = () => App.state.plan.gardens || [];
+  const allGardens = () => App.state.plan.gardens || [];
+  const gardens = () => {
+    const shows = App.shows();
+    return allGardens().filter(g => g && g.active !== false && shows.garden(g));
+  };
+  const visibleBed = bed => {
+    const eng = App.state.engine;
+    const shows = App.shows(eng);
+    if (!bed || bed.active === false || eng.isPool(bed) || !shows.bed(bed)) {
+      return false;
+    }
+    const g = eng.gardenOf(bed);
+    return !g || (g.active !== false && shows.garden(g));
+  };
+  const bedShort = bed => {
+    if (!bed) {
+      return '';
+    }
+    const eng = App.state.engine;
+    if (eng.isSoilBed(bed)) {
+      return 'Bed ' + String(bed.bed || bed.id);
+    }
+    if (eng.isTower(bed)) {
+      return 'Tower ' + String(bed.bed || bed.id);
+    }
+    return String(bed.bed || bed.id);
+  };
   const rows = (table, id) => W.values(book()[table]).filter(r => !id || r.gardenId === id);
   const button = (text, act, hook, primary) => h('button.btn' + (primary ? '.primary' : '.small'), { type: 'button', onclick: act, dataset: { hook } }, text);
   const line = (...children) => h('div.wf-line', children.flat(Infinity).map(c => typeof c === 'string' || typeof c === 'number' ? h('span',String(c)) : c));
@@ -24,7 +50,7 @@
   const bedNames = ids => ids.map(id => App.state.plan.beds.find(b => b.id === id)?.bed ?? id).join(', ');
   const duration = value => value==null?'Duration unknown':num(value,2)+' min';
   const quantity = (value, unit) => value == null ? 'Unknown' : num(value, 2) + ' ' + unit;
-  const gardenName = id => gardens().find(g => g.id === id)?.name || 'Former garden';
+  const gardenName = id => allGardens().find(g => g.id === id)?.name || 'Former garden';
   const opts = list => list.map(r => [r.id, r.name]);
   const now = () => new Date().toISOString();
   const local = (date = new Date()) => new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
@@ -204,8 +230,10 @@
       while(names.has(n===1?'dosatron':'dosatron '+n)) n++;
       name.control.value=n===1?'Dosatron':'Dosatron '+n;
       scope=[];
-      served.replaceChildren(...App.state.plan.beds.filter(b=>b.gardenId===id && b.active!==false).map(b=>{
-        const check=h('input',{type:'checkbox'});scope.push([b.id,check]);return h('label.wf-choice',check,String(b.bed||b.id));
+      served.replaceChildren(...App.state.plan.beds.filter(b => b.gardenId === id && visibleBed(b)).map(b => {
+        const check = h('input', { type: 'checkbox' });
+        scope.push([b.id, check]);
+        return h('label.wf-choice', check, String(b.bed || b.id));
       }));
       update();
     }
@@ -1966,7 +1994,11 @@
     const bedById = new Map((plan.beds || []).map(x => [x.id, x]));
     const plantingsByGarden = new Map();
     for (const p of plan.plantings || []) {
-      const gid = bedById.get(p.bedId)?.gardenId || '';
+      const bed = bedById.get(p.bedId);
+      if (!p || p.failed || !visibleBed(bed)) {
+        continue;
+      }
+      const gid = bed.gardenId || '';
       if (!plantingsByGarden.has(gid)) {
         plantingsByGarden.set(gid, []);
       }
@@ -1989,7 +2021,7 @@
         const src = W.feedSourceOf(b, p, plan);
         const other = src && (!old || src.id !== old.id) ? src : null;
         const cropText = App.cropLabel(p);
-        const bedText = bed ? 'Bed ' + bed.bed : 'Unplaced';
+        const bedText = bed ? bedShort(bed) : 'Unplaced';
         const text = [cropText, bedText, p.date ? UI.plainDays(p.date) : ''].filter(Boolean).join(' · ') + (other ? ' · currently on ' + other.name : '');
         const pBox = h('input', { type: 'checkbox', checked, dataset: { hook: 'wf-inj-planting', plantingId: p.id } });
         const rowEl = h('label.wf-choice', pBox, h('span', text));
@@ -2080,7 +2112,16 @@
     const plan = App.state.plan;
     const b = book();
     const bedById = new Map((plan.beds || []).map(x => [x.id, x]));
-    const list = (plan.plantings || []).filter(p => !garden || bedById.get(p.bedId)?.gardenId === garden.id).slice().sort((a, c) => {
+    const list = (plan.plantings || []).filter(p => {
+      if (!p || p.failed) {
+        return false;
+      }
+      const bed = bedById.get(p.bedId);
+      if (!visibleBed(bed)) {
+        return false;
+      }
+      return !garden || bed.gardenId === garden.id;
+    }).slice().sort((a, c) => {
       const ba = bedById.get(a.bedId);
       const bb = bedById.get(c.bedId);
       const ga = ba ? gardenName(ba.gardenId) : '';
@@ -2090,21 +2131,33 @@
     if (!list.length) {
       return note('No plantings in this area.');
     }
-    const heads = garden ? ['Crop', 'Bed', 'Planting', 'Feed source'] : ['Garden', 'Crop', 'Bed', 'Planting', 'Feed source'];
-    const table = h('div.wf-table-scroll', h('table.wf-grid-table',
-      h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
-      h('tbody', list.map(p => {
-        const bed = bedById.get(p.bedId);
-        const src = W.feedSourceOf(b, p, plan);
-        return h('tr', { dataset: { hook: 'wf-planting-feed', plantingId: p.id } },
-          garden ? null : h('td', bed ? gardenName(bed.gardenId) : '—'),
-          h('th', { scope: 'row' }, App.cropLabel(p)),
-          h('td', bed ? String(bed.bed || bed.id) : '—'),
-          h('td', p.date ? UI.plainDays(p.date) : '—'),
-          h('td', { dataset: { hook: 'wf-planting-feed-source', plantingId: p.id } }, W.feedLabel(src)));
-      }))));
-    return garden ? h('div.wf-section', h('strong', 'Feed by planting'), table)
-      : h('details.wf-section', h('summary', 'Feed by planting · ' + list.length), table);
+    const buildTable = () => {
+      const heads = garden ? ['Crop', 'Bed', 'Planting', 'Feed source'] : ['Garden', 'Crop', 'Bed', 'Planting', 'Feed source'];
+      return h('div.wf-table-scroll', h('table.wf-grid-table',
+        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
+        h('tbody', list.map(p => {
+          const bed = bedById.get(p.bedId);
+          const src = W.feedSourceOf(b, p, plan);
+          return h('tr', { dataset: { hook: 'wf-planting-feed', plantingId: p.id } },
+            garden ? null : h('td', bed ? gardenName(bed.gardenId) : '—'),
+            h('th', { scope: 'row' }, App.cropLabel(p)),
+            h('td', bed ? String(bed.bed || bed.id) : '—'),
+            h('td', p.date ? UI.plainDays(p.date) : '—'),
+            h('td', { dataset: { hook: 'wf-planting-feed-source', plantingId: p.id } }, W.feedLabel(src)));
+        }))));
+    };
+    if (garden) {
+      return h('div.wf-section', h('strong', 'Feed by planting'), buildTable());
+    }
+    const details = h('details.wf-section', h('summary', 'Feed by planting · ' + list.length));
+    let built = false;
+    details.addEventListener('toggle', () => {
+      if (details.open && !built) {
+        built = true;
+        details.append(buildTable());
+      }
+    });
+    return details;
   }
   function feedInjectorsBoard(garden) {
     const b = book();
@@ -2595,7 +2648,7 @@
     const ecInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.ec != null ? String(old.ec) : '', 'aria-required': 'true', dataset: { hook: 'wf-check-ec' } });
     const baseBox = h('input', { type: 'checkbox', checked: Boolean(old && old.baseline), dataset: { hook: 'wf-check-baseline' } });
     const noteInput = h('input.field', { type: 'text', value: old && typeof old.note === 'string' ? old.note : '', dataset: { hook: 'wf-check-note' } });
-    const subtitle = App.cropLabel(planting) + (bed ? ' · ' + gardenName(bed.gardenId) + ' · Bed ' + String(bed.bed || bed.id) : '');
+    const subtitle = App.cropLabel(planting) + (bed ? ' · ' + gardenName(bed.gardenId) + ' · ' + bedShort(bed) : '');
     const title = (old ? 'Edit check · ' : 'Record check · ') + App.cropLabel(planting);
     sheet(title, [
       note(subtitle),
@@ -2663,30 +2716,52 @@
     }
     const cropOpts = [...cropMap.entries()].sort((a, c) => String(a[1]).localeCompare(String(c[1])));
     const initialCrop = prefillCropId || (old && typeof old.cropId === 'string' ? old.cropId : (!targetKey && cropOpts.length ? String(cropOpts[0][0]) : ''));
+    const existingFor = cid => (!targetKey && cid ? map['crop:' + cid] || null : null);
+    const seedTarget = old || existingFor(initialCrop);
     const cropSelect = !targetKey ? h('select.field', { 'aria-label': 'Crop', dataset: { hook: 'wf-target-crop' } },
       cropOpts.map(([cid, cname]) => h('option', { value: cid, selected: cid === initialCrop }, String(cname)))) : null;
     if (cropSelect && initialCrop) {
       cropSelect.value = initialCrop;
     }
-    const initLabel = old && typeof old.label === 'string' ? old.label : (initialCrop ? String(cropMap.get(initialCrop) || initialCrop) : '');
+    const initLabel = seedTarget && typeof seedTarget.label === 'string' ? seedTarget.label : (initialCrop ? String(cropMap.get(initialCrop) || initialCrop) : '');
     const labelInput = h('input.field', { type: 'text', value: initLabel, 'aria-required': 'true', dataset: { hook: 'wf-target-label' } });
-    if (cropSelect) {
-      cropSelect.onchange = () => {
-        const picked = cropMap.get(cropSelect.value);
-        if (picked) {
-          labelInput.value = String(picked);
-        }
-      };
-    }
-    const initialJudged = old && typeof old.judgedBy === 'string' && W.FERTILITY_METHODS.includes(old.judgedBy) ? old.judgedBy : 'drain';
+    const initialJudged = seedTarget && typeof seedTarget.judgedBy === 'string' && W.FERTILITY_METHODS.includes(seedTarget.judgedBy) ? seedTarget.judgedBy : 'drain';
     const judgedSelect = h('select.field', { 'aria-label': 'Judged by', dataset: { hook: 'wf-target-judged-by' } },
       W.FERTILITY_METHODS.map(m => h('option', { value: m, selected: m === initialJudged }, W.FERTILITY_METHOD_LABELS[m])));
     judgedSelect.value = initialJudged;
-    const feedMinInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.feedMin != null ? String(old.feedMin) : '', dataset: { hook: 'wf-target-feed-min' } });
-    const feedMaxInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.feedMax != null ? String(old.feedMax) : '', dataset: { hook: 'wf-target-feed-max' } });
-    const rootMinInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.rootMin != null ? String(old.rootMin) : '', dataset: { hook: 'wf-target-root-min' } });
-    const rootMaxInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: old && old.rootMax != null ? String(old.rootMax) : '', dataset: { hook: 'wf-target-root-max' } });
-    const noneBox = h('input', { type: 'checkbox', checked: Boolean(old && old.none && !clearNone), dataset: { hook: 'wf-target-none' } });
+    const feedMinInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: seedTarget && seedTarget.feedMin != null ? String(seedTarget.feedMin) : '', dataset: { hook: 'wf-target-feed-min' } });
+    const feedMaxInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: seedTarget && seedTarget.feedMax != null ? String(seedTarget.feedMax) : '', dataset: { hook: 'wf-target-feed-max' } });
+    const rootMinInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: seedTarget && seedTarget.rootMin != null ? String(seedTarget.rootMin) : '', dataset: { hook: 'wf-target-root-min' } });
+    const rootMaxInput = h('input.field', { type: 'number', step: 'any', min: 0, max: 20, value: seedTarget && seedTarget.rootMax != null ? String(seedTarget.rootMax) : '', dataset: { hook: 'wf-target-root-max' } });
+    const noneBox = h('input', { type: 'checkbox', checked: Boolean(seedTarget && seedTarget.none && !clearNone), dataset: { hook: 'wf-target-none' } });
+    const existNote = h('p.wf-note', { hidden: !existingFor(initialCrop), dataset: { hook: 'wf-target-exists' } }, 'This crop already has a custom target — its current figures are loaded below, and saving updates it.');
+    if (cropSelect) {
+      cropSelect.onchange = () => {
+        const cid = cropSelect.value;
+        const found = existingFor(cid);
+        existNote.hidden = !found;
+        if (found) {
+          labelInput.value = safeText(found.label) || String(cropMap.get(cid) || cid);
+          judgedSelect.value = W.FERTILITY_METHODS.includes(found.judgedBy) ? found.judgedBy : 'drain';
+          feedMinInput.value = found.feedMin != null ? String(found.feedMin) : '';
+          feedMaxInput.value = found.feedMax != null ? String(found.feedMax) : '';
+          rootMinInput.value = found.rootMin != null ? String(found.rootMin) : '';
+          rootMaxInput.value = found.rootMax != null ? String(found.rootMax) : '';
+          noneBox.checked = Boolean(found.none && !clearNone);
+        } else {
+          const picked = cropMap.get(cid);
+          if (picked) {
+            labelInput.value = String(picked);
+          }
+          judgedSelect.value = 'drain';
+          feedMinInput.value = '';
+          feedMaxInput.value = '';
+          rootMinInput.value = '';
+          rootMaxInput.value = '';
+          noneBox.checked = false;
+        }
+      };
+    }
     const resetBtn = old && old.customized ? button(old.isDefault ? 'Restore default' : 'Remove custom target', () => {
       const ok = save(W.resetCropTarget(book(), old.id), 'Crop target restored');
       if (ok) {
@@ -2696,6 +2771,7 @@
     sheet(old ? 'Edit target · ' + safeText(old.label) : 'Add crop target', [
       note('Enter EC ranges in mS/cm. Leave feed blank for crops fed only by base soil or when feed range is not set.'),
       cropSelect ? h('label.wf-field', h('span', 'Crop'), cropSelect) : null,
+      cropSelect ? existNote : null,
       h('label.wf-field', h('span', 'Target label'), labelInput),
       h('label.wf-field', h('span', 'Judged by'), judgedSelect),
       line(h('label.wf-field', h('span', 'Feed min (mS/cm, optional)'), feedMinInput), h('label.wf-field', h('span', 'Feed max (mS/cm, optional)'), feedMaxInput)),
@@ -2708,8 +2784,9 @@
         throw Error('Choose a crop for this target.');
       }
       const saveKey = targetKey || ('crop:' + chosenCrop);
+      const base = old || existingFor(chosenCrop) || {};
       const next = W.saveCropTarget(book(), saveKey, {
-        ...(old || {}),
+        ...base,
         id: saveKey,
         label: labelInput.value,
         cropId: chosenCrop,
@@ -2725,44 +2802,64 @@
   }
   function plantingFertilityBoard(garden) {
     const plan = App.state.plan;
+    const eng = App.state.engine;
     const b = book();
     const asOf = local().slice(0, 10);
     const bedsById = new Map((plan.beds || []).map(x => [x.id, x]));
     const gardensById = new Map((plan.gardens || []).map(x => [x.id, x]));
-    const allPlantings = (plan.plantings || []).filter(p => {
-      if (!p || !p.bedId) {
-        return false;
+    const candidates = [];
+    for (const p of plan.plantings || []) {
+      if (!p || !p.bedId || p.failed || p.workflow?.outcome === 'failed') {
+        continue;
       }
       const bed = bedsById.get(p.bedId);
-      if (!bed) {
-        return false;
+      if (!visibleBed(bed)) {
+        continue;
       }
-      if (garden) {
-        return bed.gardenId === garden.id;
+      if (garden && bed.gardenId !== garden.id) {
+        continue;
       }
-      const g = gardensById.get(bed.gardenId);
+      candidates.push({ p, bed, g: gardensById.get(bed.gardenId) });
+    }
+    const evaluated = [];
+    let hiddenUntargeted = 0;
+    for (const item of candidates) {
+      const { p, bed, g } = item;
       const covered = Boolean(g && (g.type === 'greenhouse' || g.type === 'tunnel'));
       const container = bed.type === 'CT';
-      const target = W.cropTargetFor(b, p, plan);
-      const hasChecks = W.plantingChecks(b, p, plan, { asOf }).length > 0;
-      return Boolean(target || hasChecks || covered || container);
-    }).slice().sort((a, c) => {
-      const ba = bedsById.get(a.bedId);
-      const bb = bedsById.get(c.bedId);
-      const ga = ba ? gardenName(ba.gardenId) : '';
-      const gb = bb ? gardenName(bb.gardenId) : '';
-      return ga.localeCompare(gb) || String(ba?.bed || '').localeCompare(String(bb?.bed || ''), undefined, { numeric: true }) || String(a.date || '').localeCompare(String(c.date || '')) || App.cropLabel(a).localeCompare(App.cropLabel(c));
+      const tower = eng.isTower(bed);
+      const res = W.plantingFertility(b, p, plan, { asOf });
+      const hasData = Boolean(res.target || res.checks.length > 0);
+      if (garden) {
+        evaluated.push({ p, bed, res });
+        continue;
+      }
+      const focused = hasData || (covered && !tower && !container);
+      if (focused || fertilityAll) {
+        if (focused || covered || container) {
+          evaluated.push({ p, bed, res });
+        }
+      } else if (covered || container) {
+        hiddenUntargeted++;
+      }
+    }
+    evaluated.sort((a, c) => {
+      const ga = a.bed ? gardenName(a.bed.gardenId) : '';
+      const gb = c.bed ? gardenName(c.bed.gardenId) : '';
+      return ga.localeCompare(gb) || String(a.bed?.bed || '').localeCompare(String(c.bed?.bed || ''), undefined, { numeric: true }) || String(a.p.date || '').localeCompare(String(c.p.date || '')) || App.cropLabel(a.p).localeCompare(App.cropLabel(c.p));
     });
-    if (!allPlantings.length) {
+    const scopeToggle = !garden && (hiddenUntargeted > 0 || fertilityAll)
+      ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-fertility-scope' }, onclick: () => { fertilityAll = !fertilityAll; render(); } }, fertilityAll ? 'Focused view' : 'Show all (+' + hiddenUntargeted + ')')
+      : null;
+    if (!evaluated.length) {
       return h('section.wf-board', { dataset: { hook: 'wf-planting-fertility' } },
-        h('header.wf-board-head', h('h3', 'Planting fertility'), h('span', '0 plantings')),
+        h('header.wf-board-head', h('h3', 'Planting fertility'), h('span', '0 plantings'), scopeToggle),
         note('No plantings found in this area. Choose a garden or add plantings on the Map.'));
     }
-    const results = allPlantings.map(p => ({ p, bed: bedsById.get(p.bedId), res: W.plantingFertility(b, p, plan, { asOf }) }));
     const heads = garden
       ? ['Crop and bed', 'Target (mS/cm)', 'Trend and checks', 'Status', 'Checks']
       : ['Garden', 'Crop and bed', 'Target (mS/cm)', 'Trend and checks', 'Status', 'Checks'];
-    const bodyRows = results.map(({ p, bed, res }) => {
+    const bodyRows = evaluated.map(({ p, bed, res }) => {
       const targetText = res.target
         ? num(res.target.rootMin, 1) + ' to ' + num(res.target.rootMax, 1) + ' · ' + (W.FERTILITY_METHOD_LABELS[res.target.judgedBy] || safeText(res.target.judgedBy))
         : 'No target';
@@ -2773,24 +2870,25 @@
       const targetCell = h('td', h('div', targetText), targetSub ? h('small.wf-note', targetSub) : null, feedLine ? h('small.wf-note', feedLine) : null);
       const cropCell = h('th', { scope: 'row' },
         h('div', App.cropLabel(p)),
-        h('small.wf-note', (bed ? 'Bed ' + String(bed.bed || bed.id) : '') + (p.date ? ' · ' + UI.plainDays(p.date) : '')));
+        h('small.wf-note', (bed ? bedShort(bed) : '') + (p.date ? ' · ' + UI.plainDays(p.date) : '')));
       const existingKey = !res.target ? W.cropTargetKey(b, p, plan) : '';
       const actionCell = h('td', h('div.wf-fertility-actions',
         h('button.btn.small', { type: 'button', dataset: { hook: 'wf-add-check', plantingId: p.id }, onclick: () => fertilityCheckSheet(p, null) }, 'Add check'),
         res.checks.length ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-list-checks', plantingId: p.id }, onclick: () => plantingChecksSheet(p) }, 'Checks (' + res.checks.length + ')') : null,
         !res.target ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-set-crop-target', plantingId: p.id, cropId: safeText(p.cropId) }, onclick: () => cropTargetSheet(existingKey, safeText(p.cropId), true) }, 'Set target') : null));
+      const hasPlot = Boolean(res.target || res.checks.length || (res.probe && res.probe.series && res.probe.series.length));
       return h('tr', { dataset: { hook: 'wf-fertility-row', plantingId: p.id, cropId: safeText(p.cropId) } },
         garden ? null : h('td', bed ? gardenName(bed.gardenId) : '—'),
         cropCell,
         targetCell,
-        h('td', fertilityChart(res, p)),
+        h('td', hasPlot ? fertilityChart(res, p) : h('span.wf-note', '—')),
         h('td', fertilityStatusBadge(res.status, p.id)),
         actionCell);
     });
-    const dueCount = results.filter(x => x.res.status === 'Check due').length;
-    const summaryText = countOf(results.length, 'planting') + (dueCount ? ' · ' + countOf(dueCount, 'check') + ' due' : '');
+    const dueCount = evaluated.filter(x => x.res.status === 'Check due').length;
+    const summaryText = countOf(evaluated.length, 'planting') + (dueCount ? ' · ' + countOf(dueCount, 'check') + ' due' : '');
     return h('section.wf-board', { dataset: { hook: 'wf-planting-fertility' } },
-      h('header.wf-board-head', h('h3', 'Planting fertility'), h('span', summaryText)),
+      h('header.wf-board-head', h('h3', 'Planting fertility'), h('div.wf-line', h('span', summaryText), scopeToggle)),
       h('div.wf-table-scroll', h('table.wf-grid-table',
         h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
         h('tbody', bodyRows))));
@@ -2854,12 +2952,15 @@
       h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due')))),timeLens);
     const backToTasks=document.body.classList.contains('phone')?button('Back to Tasks',()=>App.setView('sow')):null;
     if(backToTasks) backToTasks.dataset.hook='wf-return-tasks';
-    const tools=line(backToTasks,filter.el,isWater?[nativeLink(),button('Tape, regulators and injectors',equipmentLists,'wf-kit')]:[button('Products and recipes',library,'wf-products'),button('Tape, regulators and injectors',equipmentLists,'wf-kit'),button('Fertilizer supplies',openSupplies,'wf-open-supplies')]);
+    const workBtns = all.length ? [
+      button('Record watering', () => runForm(null, gardenId), 'wf-log-watering', zones.length > 0 || tanks.length > 0),
+      button('Add Dosatron', () => addInjector(gardenId), 'wf-add-injector', false)
+    ] : [];
+    const tools = line(backToTasks, filter.el, workBtns, isWater
+      ? [nativeLink(), button('Tape, regulators and injectors', equipmentLists, 'wf-kit')]
+      : [button('Products and recipes', library, 'wf-products'), button('Tape, regulators and injectors', equipmentLists, 'wf-kit'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies')]);
     tools.classList.add('wf-tools');
-    const actions=all.length?h('div.wf-work-actions',
-      button('Record watering',()=>runForm(null,gardenId),'wf-log-watering',zones.length>0 || tanks.length>0),
-      button('Add Dosatron',()=>addInjector(gardenId),'wf-add-injector',!zones.length && !tanks.length)):null;
-    const content=[title,actions,tools];
+    const content = [title, tools];
     if(!all.length) content.push(board('Growing areas',null,note('Add a garden on the Map to get started.'),button('Open Map',()=>{
       if(document.body.classList.contains('phone')) root.LRFSowView.leavePhone();
       App.setView('map');
