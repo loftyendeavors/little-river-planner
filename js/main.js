@@ -144,11 +144,19 @@
     // and where even its last few letters leave a tab cut (the longest failure line on a small laptop), the name gives way altogether
     name.style.setProperty('--brand-cut', '0px');
   }
-  // the header's own parts changing size, or changing at all, measure it again (the window's own resize, below, too)
-  const refit = () => fitHeader();
+  // the header's own parts changing size, or changing at all, measure it again (coalesced per animation frame)
+  let fitQueued = 0;
+  const refit = () => {
+    if (!fitQueued) {
+      fitQueued = requestAnimationFrame(() => {
+        fitQueued = 0;
+        fitHeader();
+      });
+    }
+  };
   if (root.ResizeObserver) { const watch = new ResizeObserver(refit); for (const el of [document.querySelector('nav.views'), document.querySelector('.top-actions'), document.querySelector('header.top')]) if (el) watch.observe(el); }
-  root.addEventListener('resize', fitHeader);
-  // and at once when a thing in the header changes (a count shown, a status said), not a frame later as a size is observed
+  root.addEventListener('resize', refit);
+  // measure when header content changes (a count shown, a status said), coalesced to one reflow per frame
   const head = document.querySelector('header.top');
   if (head && root.MutationObserver) new MutationObserver(refit).observe(head, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-state'] });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);

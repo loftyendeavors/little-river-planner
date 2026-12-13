@@ -72,16 +72,16 @@
   // ───────────────────────────── "To place": the third side of the library's switch, and the count in the header ─────────────────────────────
   // The plantings that wait for a bed are listed where crops are picked, as a third choice beside My crops and All crops: not a box that
   // stands above the library. The choice carries an orange count while anything waits, seen from either list of crops.
-  function drawBox() {
+  function drawBox(fromSel) {
     const badge = $('waitBadge'), count = document.querySelector('.lib-wait-n');
     if (!badge || !App.state.ready) return;
     const n = App.waiting().length;
     badge.hidden = !n;
     if (n) { clear(badge); add(badge, h('b', num(n)), ' to place', h('span.wb-more', ' · not counted here')); badge.title = `${plural(n, 'planting')} ${n === 1 ? 'has' : 'have'} no bed yet. ${n === 1 ? 'It is' : 'They are'} not counted in seeds required, the sowing lists, bench load or the forecast until placed. Click to see ${n === 1 ? 'it' : 'them'}.`; }
     if (count) { count.hidden = !n; count.textContent = n ? num(n) : ''; }
-    // the list itself is drawn by the library; what is picked in it changes with the selection
+    // the list itself is drawn by the library on plan changes; selection changes still redraw To place when shown
     const P2 = root.LRFPanels;
-    if (P2 && P2.scope && P2.scope() === 'wait') P2.renderLibrary();
+    if (fromSel && P2 && P2.scope && P2.scope() === 'wait') P2.renderLibrary();
   }
   /** The waiting plantings as rows of the library, soonest first: a picture, the name over what it wants, its date at the right. `query` narrows by name. */
   function fillWaiting(host, query) {
@@ -155,8 +155,8 @@
 
   function init() {
     initBox();
-    App.on('plan', drawBox);
-    App.on('sel', drawBox);
+    App.on('plan', () => drawBox(false));
+    App.on('sel', () => drawBox(true));
   }
   root.LRFSeries = { init, waitingPanel, share, drawBox, fillWaiting };
 })(window);

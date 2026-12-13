@@ -67,13 +67,16 @@
   function held(sel = App.state.sel) {
     if (!sel) return null;
     const e = eng();
-    if (sel.type === 'bed') { const bed = e.bedOf(sel.id); return bed ? { kind: 'bed', bed } : null; }
-    if (sel.type === 'opening') { const bed = e.bedOf(sel.bedId); return bed ? { kind: 'opening', bed } : null; }
+    const shows = App.shows(e);
+    const seen = bed => Boolean(bed && shows.bed(bed) && shows.garden(e.gardenOf(bed)));
+    if (sel.type === 'bed') { const bed = e.bedOf(sel.id); return seen(bed) ? { kind: 'bed', bed } : null; }
+    if (sel.type === 'opening') { const bed = e.bedOf(sel.bedId); return seen(bed) ? { kind: 'opening', bed } : null; }
     if (sel.type === 'waiting') return App.waitingOne(sel.id) ? { kind: 'waiting' } : null;
     if (sel.type !== 'planting') return null;
     const p = e.planting(sel.id), r = p && e.calc(p);
     if (!p) return null;
     if (!r) return { kind: 'lost', p };
+    if (!seen(r.b)) return null;
     return e.isPool(r.b) ? { kind: 'tray', p, r } : { kind: 'planting', p, r };
   }
   /** Whether the card stands in place of the side panel now: with the tick on, on the Map and the Timeline, always. With nothing
@@ -228,9 +231,12 @@
     const nursery = r.cells ? `${num(r.seeds || 0)} seeds · ${r.trays ? trays : plural(r.cells, 'cell')}` : r.seeds ? `Sown in the bed · ${num(r.seeds)} seeds` : 'Planted out as it is';
     const canSeries = !!root.LRFSuccessions && root.LRFSuccessions.plans(e, e.crop(p.cropId), p);
     // the growing space it stands in: the panel's own list, a space of its kind in any garden
+    const shows = App.shows(e);
     const space = h('select', { dataset: { hook: 'card-space' }, onchange: ev => { if (!App.place({ plantingId: p.id }, ev.target.value, E.s2d(p.date), { noSwap: true })) draw(); } });
     for (const garden of App.state.plan.gardens) {
-      const options = App.state.plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && (b.id === bed.id || e.spaceKind(b) === e.spaceKind(bed)));
+      if (garden.active === false && garden.id !== bed.gardenId) continue;
+      if (!shows.garden(garden) && garden.id !== bed.gardenId) continue;
+      const options = App.state.plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && (b.id === bed.id || (shows.bed(b) && e.spaceKind(b) === e.spaceKind(bed))));
       if (options.length) space.append(h('optgroup', { label: garden.name }, options.map(b => h('option', { value: b.id, selected: b.id === bed.id }, `${garden.name} · ${e.isTower(b) ? 'Tower ' : ''}${b.bed}`))));
     }
     const stand = e.isPerennial(c) && !r.rack ? h('div.card-box', h('label.card-box', h('span', 'Stand planted in'), P.standBox(e, p, r, { name: 'card-stand', onFail: draw })), h('small.card-note', { dataset: { hook: 'stand-said' } }, P.standSays(e, p, r))) : null;
@@ -876,7 +882,7 @@
 
   // ── what to settle, walked on the bed's own card (DESIGN.md, rule 4: a flag stands where it is mended) ──
   // The list is the side panel's own (LRFPanels.settleItems): the same sentence, the same mends and the same steps, with Undo.
-  function settleList() { return root.LRFPanels.settleItems(eng()); }
+  function settleList() { return root.LRFPanels.settleItems(App.seenEngine()); }
   /** The part under a bed's head (or a planting's) while its bed has something to settle: "To settle 1 of N", the sentence, the mends, ‹ ›. */
   function settlePart(bedId) {
     const items = settleList();
@@ -1110,11 +1116,17 @@
   /** The card goes as it came: the same short slide, then out of the page. On its way it is inert and has no hook, so no press,
    *  key or check reaches it. With reduced motion it goes at once. */
   function leave(el) {
-    if (root.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.remove(); return; }
+    const drop = () => {
+      clearTimeout(el.lrfGone);
+      if (el.lrfEnd) el.removeEventListener('animationend', el.lrfEnd);
+      if (grown) grown.unobserve(el);
+      el.remove();
+    };
+    if (root.matchMedia('(prefers-reduced-motion: reduce)').matches) { drop(); return; }
     el.inert = true; el.classList.add('leaving'); delete el.dataset.hook;
-    el.lrfEnd = e => { if (e.target === el) el.remove(); };
+    el.lrfEnd = e => { if (e.target === el) drop(); };
     el.addEventListener('animationend', el.lrfEnd);
-    el.lrfGone = setTimeout(() => el.remove(), 400);   // a page in the background runs no animation: it goes all the same
+    el.lrfGone = setTimeout(drop, 400);   // a page in the background runs no animation: it goes all the same
   }
 
   // ── the menu: the card's "⋯", and a right-click on a bed or a planting ──
