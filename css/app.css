@@ -3864,7 +3864,13 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 }
 /* the 1200px rule above would keep the 320px panel beside the list on a phone; the 900px stacking wins again */
 @media (max-width: 900px) {
-  .sd-shell { grid-template-columns: minmax(0, 1fr); }
+  body[data-view="seeds"] .work { grid-template-rows: minmax(0, 1fr); }
+  .sd-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content; align-content: start; overflow-y: auto; }
+  /* on a phone the page scrolls as one and the panel rests at its foot like a sheet, so the row and its Add are never under it */
+  .sd-main { grid-template-rows: auto; min-height: auto; }
+  .sd-scroll { min-height: 240px; }
+  .sd-panel { position: sticky; bottom: 0; z-index: 2; max-height: 40vh; }
+  .sd-row2 .sd-filters { flex: 1 1 100%; }
 }
 .save-open[data-newer]::after, #changesMenuBtn[data-newer] b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: var(--corner-pill); background: var(--flag); vertical-align: middle; }
 @media (hover: none) {

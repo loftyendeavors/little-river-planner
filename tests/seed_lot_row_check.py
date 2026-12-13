@@ -71,4 +71,29 @@ with sync_playwright() as pw:
             check(f"@{w} {way}: the lot is added", after == before + 1, [before, after])
             check(f"@{w} {way}: the row says what was added", said.startswith("Added:") and "Zz Check" in said, said)
         ctx.close()
+    # a phone, by touch: two lots in a row, each added by a real tap at Add's centre, with the panel of the first never over the row
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True); page = ctx.new_page()
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
+    if backup and page.evaluate("LRFApp.isSample()"):
+        page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
+        if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
+        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000)
+    page.wait_for_timeout(500)
+    open_seeds(page)
+    for n in (1, 2):
+        type_new(page, f"Zz Touch {n}")
+        page.evaluate("document.getElementById('qlAdd').scrollIntoView({block: 'center'})"); page.wait_for_timeout(200)
+        box = page.evaluate("(() => { const r = document.getElementById('qlAdd').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")
+        hit = page.evaluate("([x, y]) => { const t = document.elementFromPoint(x, y); return !!t && (t.id === 'qlAdd' || !!t.closest('#qlAdd')); }", [box["x"], box["y"]])
+        check(f"@390 touch, lot {n}: the element at Add's centre is Add", hit, box)
+        before = page.evaluate("(LRFApp.inventoryNow().lots || []).length")
+        page.touchscreen.tap(box["x"], box["y"]); page.wait_for_timeout(600)
+        after = page.evaluate("(LRFApp.inventoryNow().lots || []).length")
+        check(f"@390 touch, lot {n}: a tap on Add adds the lot", after == before + 1, [before, after])
+        say = page.evaluate("""(() => { const s = document.getElementById('qlSay'); if (!s) return null; s.scrollIntoView({block: 'center'});
+          const r = s.getBoundingClientRect(), t = document.elementFromPoint(r.left + 4, r.top + r.height / 2);
+          return { text: s.textContent, seen: r.height > 0 && !!t && (t === s || s.contains(t)) }; })()""")
+        check(f"@390 touch, lot {n}: the Added line is seen, under nothing", bool(say) and say["text"].startswith("Added:") and say["seen"], say)
+    ctx.close()
     finish()
