@@ -203,4 +203,52 @@ check('the plan has a frost-tender crop picked to the season’s end in open gro
     check(`after ${what}, the forecast kept is the one built for that plan, and not the plan before's`, said(k) === said(F.build(e, { year })) && said(k) !== said(base), what);
   }
 }
+
+// ── 8. cross-year plantings anchor season end and first frost on first harvest year ──
+{
+  const heatedS = all.find(x => x.r.harvestMode === 'season' && !x.r.frostCut && eng.envOf(x.r.b) === 'heated' && !x.p.harvestEnd && !x.p.harvestMode && !(x.p.hw > 0) && !x.r.g.close) || all.find(x => x.r.harvestMode === 'season' && !x.r.frostCut && eng.envOf(x.r.b) === 'heated' && !x.p.harvestEnd && !x.p.harvestMode && !(x.p.hw > 0));
+  check('the plan has a heated-house seasonal planting for cross-year checks', !!heatedS);
+  if (heatedS) {
+    const baseS = { ...heatedS.p, date: `${year - 1}-12-15`, timingMode: 'manual', dtm: 40, harvestEnd: undefined, harvestMode: undefined, hw: undefined, done: undefined, workflow: undefined, failed: undefined };
+    const eS = E.create({ ...core, plantings: core.plantings.map(p => (p.id === heatedS.p.id ? baseS : p)) }, Lib);
+    const qS = eS.planting(heatedS.p.id);
+    const rS = eS.calc(qS);
+    check('a cross-year seasonal planting anchors its season end on the first harvest year and keeps harvest days', rS.first.getFullYear() === year && rS.automaticEnd.getFullYear() === year && rS.last.getFullYear() === year && rS.harvestDays > 0 && !eS.warnings(qS, rS).some(w => w.k === 'timing') && units(eS, qS) > 0, { first: iso(rS.first), autoEnd: iso(rS.automaticEnd), last: iso(rS.last), days: rS.harvestDays });
+    const envS = eng.envOf(heatedS.r.b);
+    const eUntil = E.create({ ...eS.plan, assumptions: { v: 1, crops: {}, varieties: {}, ...list, sell: { ...(list.sell || {}), [heatedS.p.cropId]: { ...((list.sell || {})[heatedS.p.cropId] || {}), until: { [envS]: '09-30' } } } } }, Lib);
+    const rUntil = eUntil.calc(eUntil.planting(heatedS.p.id));
+    check('a cross-year seasonal planting follows a custom place end in the first harvest year', iso(rUntil.automaticEnd) === `${year}-09-30` && iso(rUntil.last) === `${year}-09-30`, { autoEnd: iso(rUntil.automaticEnd), last: iso(rUntil.last) });
+  }
+  const openBase = { ...subject.p, date: `${year - 1}-11-20`, timingMode: 'manual', dtm: 60, harvestMode: 'window', hw: 30, harvestEnd: undefined, done: undefined, workflow: undefined, failed: undefined };
+  const eShort = E.create({ ...core, plantings: core.plantings.map(p => (p.id === subject.p.id ? openBase : p)) }, Lib);
+  const qShort = eShort.planting(subject.p.id);
+  const rShort = eShort.calc(qShort);
+  check('a cross-year frost-tender planting ending before the new year’s frost is not cut by the prior year’s frost', !rShort.frostCut && rShort.first.getFullYear() === year && rShort.harvestDays === 30 && iso(rShort.last) === iso(E.addDays(rShort.first, 29)) && units(eShort, qShort) > 0, { last: iso(rShort.last), cut: rShort.frostCut, days: rShort.harvestDays });
+  const eLong = E.create({ ...core, plantings: core.plantings.map(p => (p.id === subject.p.id ? { ...openBase, hw: 300 } : p)) }, Lib);
+  const qLong = eLong.planting(subject.p.id);
+  const rLong = eLong.calc(qLong);
+  const wantFrost = E.addDays(eLong.frostDates(year).first, Number(rLong.g.frostOffset) || 0);
+  check('a cross-year frost-tender planting running past the new year’s frost is cut on that year’s frost', !!rLong.frostCut && rLong.frostCut.day.getFullYear() === year && +rLong.last === +wantFrost && rLong.harvestDays > 0, { last: iso(rLong.last), cut: rLong.frostCut && iso(rLong.frostCut.day), want: iso(wantFrost) });
+  const preOpen = { ...subject.p, date: `${year}-10-05`, timingMode: 'manual', dtm: 120, harvestMode: 'window', hw: 30, harvestEnd: undefined, done: undefined, workflow: undefined, failed: undefined };
+  const ePre = E.create({ ...core, plantings: core.plantings.map(p => (p.id === subject.p.id ? preOpen : p)) }, Lib);
+  const qPre = ePre.planting(subject.p.id);
+  const rPre = ePre.calc(qPre);
+  const wantPreFrost = E.addDays(ePre.frostDates(year).first, Number(rPre.g.frostOffset) || 0);
+  check('a frost-tender planting put outdoors before the fall frost whose first harvest crosses New Year is killed by that fall frost', !!rPre.frostCut && rPre.frostCut.day.getFullYear() === year && +rPre.last === +wantPreFrost && rPre.harvestDays === 0, { last: iso(rPre.last), cut: rPre.frostCut && iso(rPre.frostCut.day), want: iso(wantPreFrost), days: rPre.harvestDays });
+  const crate = cut.find(x => x.r.harvestDays > 0 && eng.isCt(x.r.b)) || null;
+  if (crate) {
+    const shelterG = (core.gardens || []).find(g => g.id === 'nursery' || (!eng.openGround(g) && g.active !== false));
+    const cCross = { ...crate.p, date: `${year - 1}-12-01`, timingMode: 'manual', dtm: 60, harvestMode: 'window', hw: 300, shelter: { gardenId: shelterG ? shelterG.id : 'nursery' }, out: `${year}-05-15`, harvestEnd: undefined, done: undefined, workflow: undefined, failed: undefined };
+    const eCrate = E.create({ ...core, plantings: core.plantings.map(p => (p.id === crate.p.id ? cCross : p)) }, Lib);
+    const qCrate = eCrate.planting(crate.p.id);
+    const rCrate = eCrate.calc(qCrate);
+    const crateFrost = E.addDays(eCrate.frostDates(year).first, Number(rCrate.g.frostOffset) || 0);
+    check('a cross-year sheltered crate moved out in spring is cut by that year’s fall frost', !!rCrate.frostCut && rCrate.frostCut.day.getFullYear() === year && +rCrate.last === +crateFrost, { last: iso(rCrate.last), cut: rCrate.frostCut && iso(rCrate.frostCut.day), want: iso(crateFrost) });
+    const cEarly = { ...cCross, date: `${year - 1}-10-01`, dtm: 120 };
+    const eCrateEarly = E.create({ ...core, plantings: core.plantings.map(p => (p.id === crate.p.id ? cEarly : p)) }, Lib);
+    const qCrateEarly = eCrateEarly.planting(crate.p.id);
+    const rCrateEarly = eCrateEarly.calc(qCrateEarly);
+    check('a sheltered cross-year crate started before the prior fall frost and moved out in spring anchors on the spring year', !!rCrateEarly.frostCut && rCrateEarly.frostCut.day.getFullYear() === year && +rCrateEarly.last === +crateFrost, { last: iso(rCrateEarly.last), cut: rCrateEarly.frostCut && iso(rCrateEarly.frostCut.day), want: iso(crateFrost) });
+  }
+}
 finished = true;

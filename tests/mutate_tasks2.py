@@ -65,6 +65,15 @@ NODE = [
  ("a sowing a year before its plan is taken", SLB, "    const far = yearAway(date, s.planned);\n    if (far) throw new Error(far);\n", ""),
  ("another job a year before its day is taken", WK, "      const far = SL.yearAway(date, st.planned);\n      if (far) throw new Error(far);\n", ""),
  ("a day just inside the year is refused", SLB, "/ 864e5) < YEAR_DAYS) return '';", "/ 864e5) < YEAR_DAYS - 2) return '';"),
+ ("a planting failed in the nursery still enters heldIn and holds its bed", EN, "if (r && !neverInGround(q, r)) list.push({ p: q, r,", "if (r) list.push({ p: q, r,"),
+ ("holders answers an inverted range instead of returning empty", EN, "if (!b || !validDate(from) || (through !== Infinity && !validDate(through)) || through < from) return [];", "if (!b || !validDate(from) || (through !== Infinity && !validDate(through))) return [];"),
+ ("a nursery-failed split planting blocks plain drops in roomFor", EN, "return r && !neverInGround(q, r) && occupancyFrom(q, r) <= through && occupancyThrough(q, r) >= from;", "return r && occupancyFrom(q, r) <= through && occupancyThrough(q, r) >= from;"),
+ ("overlap() still treats a nursery-failed planting as overlapping", EN, "if (!a || !b || neverInGround(p, a) || neverInGround(q, b)) return false;", "if (!a || !b) return false;"),
+ ("splitOverlaps() includes nursery-failed split mates in warnings", EN, "return t && t.layout && !neverInGround(q, t) && occupancyFrom(q, t) <= through && occupancyThrough(q, t) >= from && splitIntersects(r.layout, t.layout);", "return t && t.layout && occupancyFrom(q, t) <= through && occupancyThrough(q, t) >= from && splitIntersects(r.layout, t.layout);"),
+ ("a nursery-failed next tower cycle cuts short shownThrough", EN, "return !!x && !neverInGround(q, x) && x.field >= r.last && occupancyFrom(q, x) <= until;", "return !!x && x.field >= r.last && occupancyFrom(q, x) <= until;"),
+ ("a nursery-failed planting triggers a rotation warning or counts dead predecessors", EN, "const prev = neverInGround(p, r) ? null : plantingsIn(p.bedId).filter(q => q.id !== p.id).map(q => ({ q, x: calc(q) })).filter(x => x.x && !neverInGround(x.q, x.x) && x.x.field < r.field).sort((a, b) => b.x.field - a.x.field)[0];", "const prev = plantingsIn(p.bedId).filter(q => q.id !== p.id).map(q => ({ q, x: calc(q) })).filter(x => x.x && x.x.field < r.field).sort((a, b) => b.x.field - a.x.field)[0];"),
+ ("warnings() uses 1D roomFor instead of 2D conflicts()", EN, "      const clashes = conflicts(p, r);", "      const clashes = r.tw ? (plantingsIn(p.bedId).some(q => overlap(p, q)) ? [true] : []) : (roomFor(r.b, occupancyFrom(p, r), occupancyThrough(p, r), p.id, null, 0) < r.len - 0.01 ? [true] : []);"),
+ ("nextPlanting returns a planting that failed in the nursery", EN, "return plantingsIn(bedId).map(calc).filter(r => r && !neverInGround(r.planting, r) && r.field > date).sort((a, b) => a.field - b.field)[0] || null;", "return plantingsIn(bedId).map(calc).filter(r => r && r.field > date).sort((a, b) => a.field - b.field)[0] || null;"),
 ]
 PAGE = [
  ("Upcoming weeks is not drawn", SV, "      upcoming(now),\n", ""),

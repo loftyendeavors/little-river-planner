@@ -632,15 +632,25 @@
       }
       return n;
     }
-    function seasonHarvestEnd(c, b, field, p) {
-      const g = gardenOf(b) || {}, year = field.getFullYear(), ends = [new Date(year, 11, 31)], win = gWindow(g, year);
+    /** First fall frost in `g` that hits a frost-tender planting exposed from `exposed` with first harvest `first`. */
+    function fallFrostFor(g, exposed, first) {
+      const fy = exposed.getFullYear();
+      const off = finite(g.frostOffset);
+      const f0 = addDays(frostDates(fy).first, off);
+      return first.getFullYear() > fy && exposed > f0 ? addDays(frostDates(fy + 1).first, off) : f0;
+    }
+    function seasonHarvestEnd(c, b, exposed, first, p) {
+      const g = gardenOf(b) || {};
+      const year = first.getFullYear();
+      const ends = [new Date(year, 11, 31)];
+      const win = gWindow(g, year);
       if (win.close) ends.push(win.close);
       // his own last picking for the place stands for the season's end there, in place of the frost's and the crop record's; the
       // garden's close still bounds it, since nothing is picked in a closed garden (the card says so beside the date)
       const mine = p ? lineEnd(p, b, year) : null;
       if (mine) ends.push(mine);
       else {
-        if (c.frostTender && g.frost) ends.push(addDays(frostDates(year).first, finite(g.frostOffset)));
+        if (c.frostTender && g.frost) ends.push(fallFrostFor(g, exposed, first));
         const custom = monthDayDate(year, c.harvestUntil);
         if (custom) ends.push(custom);
       }
@@ -680,10 +690,10 @@
       ends.sort((a, b) => a[0] - b[0]);
       return { date: ends[0][0], by: ends[0][1], frost: frost && openGround(g) ? frost : null, close: win.close || null };
     }
-    /** The day the first fall frost ends a frost-tender crop's harvest in open ground, for a planting set out on `field`; null elsewhere. */
-    function frostEnd(c, b, field) {
+    /** The day the first fall frost ends a frost-tender crop's harvest in open ground, for a planting exposed from `exposed` with first harvest `first`; null elsewhere. */
+    function frostEnd(c, b, exposed, first) {
       const g = gardenOf(b);
-      return c && c.frostTender && b && !isRack(b) && openGround(g) ? addDays(frostDates(field.getFullYear()).first, finite(g.frostOffset)) : null;
+      return c && c.frostTender && b && !isRack(b) && openGround(g) ? fallFrostFor(g, exposed, first) : null;
     }
 
     // A perennial or established stand shares one identity across season records.
@@ -702,16 +712,17 @@
       const ends = actual.length ? actual : models.map(q => s2d(q.standEnd)).filter(validDate);
       return ends.length ? minDate(ends) : null;
     }
-    function harvestPeriod(c, b, field, p) {
+    function harvestPeriod(c, b, field, p, shelteredTill) {
       if (c.micro && isRack(b)) { const first = addDays(field, c.dtm); return { harvestMode: 'window', first, last: first, modeledLast: first, automaticEnd: first, harvestDays: 1, expectedDays: 1, removal: null }; }
       const mode = harvestModeFor(c, null, p), first = addDays(field, c.dtm);
-      const automaticEnd = mode === 'season' ? seasonHarvestEnd(c, b, field, p) : addDays(first, Math.max(0, c.hw - 1));
+      const exposed = shelteredTill && shelteredTill > field ? shelteredTill : field;
+      const automaticEnd = mode === 'season' ? seasonHarvestEnd(c, b, exposed, first, p) : addDays(first, Math.max(0, c.hw - 1));
       const explicit = s2d(p.harvestEnd), own = validDate(explicit), modeledLast = own ? explicit : automaticEnd, removal = standEndDate(p);
       const last = removal && removal < modeledLast ? removal : modeledLast;
       const expectedDays = Math.max(mode === 'season' ? positive(c.yieldDays, positive(c.hw, 1)) : 0, dayDiff(automaticEnd, first) + 1);
       // In open ground the first fall frost ends a frost-tender crop's harvest where its days would run past it (calcRaw decides,
       // knowing what was recorded and where the planting stands). A last day of the planting's own stands over it.
-      const frost = own ? null : frostEnd(c, b, field);
+      const frost = own ? null : frostEnd(c, b, exposed, first);
       return { harvestMode: mode, first, last, modeledLast, automaticEnd, harvestDays: Math.max(0, dayDiff(last, first) + 1), expectedDays, removal,
         frost: frost && last > frost ? { day: frost, planned: last, plannedDays: Math.max(0, dayDiff(last, first) + 1) } : null };   // to a stand's end, where it comes first
     }
@@ -963,12 +974,13 @@
       const sowDefault = gh, sowOwn = gh && typeof p.sowOn === 'string' && validDate(s2d(p.sowOn)) && s2d(p.sowOn) < planned ? s2d(p.sowOn) : null;
       const plannedGh = sowOwn || gh; gh = plannedGh ? sowDateOf(p, plannedGh) : null;
 
-      const period = harvestPeriod(c, b, field, p), { first } = period;
+      const shelteredTill = shelterValid(b) && (tw || ct) ? outDate(p, { b, planned, field }) : null;
+      const period = harvestPeriod(c, b, field, p, shelteredTill), { first } = period;
       const actualClear = clearDateOf(p), failure = p.workflow && p.workflow.outcome === 'failed' ? s2d(p.workflow.failureDate) : null;
       // The frost cuts the harvest short in open ground, and what is not picked is lost (yieldOf follows the days left). Not where
       // work is recorded (a clear or a failure says what happened), and not for a crate or tower still under shelter on the frost.
       // a failure recorded counts with its day or without, and so does a planting marked failed (its panel's "Mark as failed…")
-      const recorded = !!actualClear || !!(p.workflow && p.workflow.outcome === 'failed') || !!failedOn(p), shelteredTill = shelterValid(b) && (tw || ct) ? outDate(p, { b, planned, field }) : null;
+      const recorded = !!actualClear || !!(p.workflow && p.workflow.outcome === 'failed') || !!failedOn(p);
       const frostCut = period.frost && !recorded && !(shelteredTill && shelteredTill > period.frost.day) && period.frost.day < period.last ? period.frost : null;
       let last = frostCut ? frostCut.day : period.last;
       if (validDate(failure) && failure < last) last = failure;
@@ -1016,6 +1028,12 @@
       const held = heldThrough(p, r), lost = failedOn(p);
       return lost && addDays(lost, -1) < held ? addDays(lost, -1) : held;
     }
+    /** True when a planting never occupies its space (for example, marked failed before it reached the ground). */
+    function neverInGround(p, r) {
+      r = r || calc(p);
+      if (!r) return true;
+      return occupancyThrough(p, r) < occupancyFrom(p, r);
+    }
     function heldThrough(p, r) {
       if (r.rack && r.c.micro) { const end = addDays(r.first, -1), clear = clearDateOf(p); return clear && clear < end ? clear : end; }
       if (p.workflow && p.workflow.outcome === 'failed') {
@@ -1048,7 +1066,11 @@
       if (!sameDayTowerCycle(p, r)) return until;
       const held = occupancyThrough(p, r);
       if (!(held < until)) return until;
-      const next = plantingsIn(p.bedId).some(q => { if (q.id === p.id) return false; const x = calc(q); return !!x && x.field >= r.last && occupancyFrom(q, x) <= until; });
+      const next = plantingsIn(p.bedId).some(q => {
+        if (q.id === p.id) return false;
+        const x = calc(q);
+        return !!x && !neverInGround(q, x) && x.field >= r.last && occupancyFrom(q, x) <= until;
+      });
       return next ? held : until;
     }
     /** Plantings standing in a bed on a date (turnover days are not shown as crop). */
@@ -1076,7 +1098,7 @@
       list = [];
       for (const q of plantingsIn(b.id)) {
         const r = calc(q);
-        if (r) list.push({ p: q, r, field: occupancyFrom(q, r), last: occupancyThrough(q, r), len: r.tw ? capOf(b) : r.len, key: standKey(q) });
+        if (r && !neverInGround(q, r)) list.push({ p: q, r, field: occupancyFrom(q, r), last: occupancyThrough(q, r), len: r.tw ? capOf(b) : r.len, key: standKey(q) });
       }
       heldCache.set(b.id, list);
       return list;
@@ -1108,7 +1130,11 @@
       if (isTower(b)) return oc.length ? 0 : capOf(b);
       const L = capOf(b);
       if (!oc.length) return L;
-      if (!(ignore && ignore.bedLayout) && plantingsIn(b.id).some(q => { if (q.id === ignoreId || !q.bedLayout) return false; const r = calc(q); return r && r.field <= through && occupancyThrough(q, r) >= from; })) return 0;
+      if (!(ignore && ignore.bedLayout) && plantingsIn(b.id).some(q => {
+        if (q.id === ignoreId || !q.bedLayout) return false;
+        const r = calc(q);
+        return r && !neverInGround(q, r) && occupancyFrom(q, r) <= through && occupancyThrough(q, r) >= from;
+      })) return 0;
       // The fullest moment is at the start or on a day something else arrives. Dates are compared as numbers: with a hundred
       // plantings in one group of crates this runs a million times.
       const n = oc.length, a = new Array(n), z = new Array(n), F = +from, T = +through;
@@ -1120,16 +1146,19 @@
     }
     function overlap(p, q) {
       if (p.bedId !== q.bedId || p.id === q.id || (standKey(p) && standKey(p) === standKey(q))) return false;
-      const a = calc(p), b = calc(q);
-      if (!a || !b) return false;
+      const a = calc(p);
+      const b = calc(q);
+      if (!a || !b || neverInGround(p, a) || neverInGround(q, b)) return false;
       return occupancyFrom(p, a) <= occupancyThrough(q, b) && occupancyFrom(q, b) <= occupancyThrough(p, a);
     }
     function splitOverlaps(p, r) {
-      if (!r || !r.layout) return [];
+      if (!r || !r.layout || neverInGround(p, r)) return [];
+      const from = occupancyFrom(p, r);
+      const through = occupancyThrough(p, r);
       return plantingsIn(p.bedId).filter(q => {
         if (q === p || q.id === p.id) return false;
         const t = calc(q);
-        return t && t.layout && t.field <= occupancyThrough(p, r) && occupancyThrough(q, t) >= r.field && splitIntersects(r.layout, t.layout);
+        return t && t.layout && !neverInGround(q, t) && occupancyFrom(q, t) <= through && occupancyThrough(q, t) >= from && splitIntersects(r.layout, t.layout);
       });
     }
 
@@ -1203,16 +1232,21 @@
       if (ct && ct.inferredBasis && ct.conversion === 'seed-minus-nursery') {
         out.push({ k: 'model', t: `Maturity is a guess: the supplier prints ${ct.printed} days without saying from when. Its page text mentions sowing, so ${ct.nurseryDays} nursery days were subtracted, leaving ${ct.baseDays}. Say what this variety's days are counted from.` });
       }
-      const prev = plantingsIn(p.bedId).filter(q => q.id !== p.id).map(q => ({ q, x: calc(q) })).filter(x => x.x && x.x.field < r.field).sort((a, b) => b.x.field - a.x.field)[0];
+      const prev = neverInGround(p, r) ? null : plantingsIn(p.bedId).filter(q => q.id !== p.id).map(q => ({ q, x: calc(q) })).filter(x => x.x && !neverInGround(x.q, x.x) && x.x.field < r.field).sort((a, b) => b.x.field - a.x.field)[0];
       const years = settings.rotationYears || 3;
       if (prev && !r.tw && !r.rack && !r.ct && prev.x.c.family === r.c.family && prev.x.c.id !== r.c.id && prev.x.c.family !== 'Cover crop' && dayDiff(r.field, prev.x.field) < 365 * years) {
         out.push({ k: 'rotation', t: `${r.c.family} follows ${prev.x.c.name} (${d2s(prev.x.field)}) in this bed within ${years} years.` });
       }
-      if (!r.tw) {
-        const room = roomFor(r.b, occupancyFrom(p, r), occupancyThrough(p, r), p.id, null, 0), u = capUnit(r.b);
-        if (room < r.len - 0.01) out.push({ k: 'overlap', t: room <= 0 ? `Overlaps another planting here (turnover days count).` : `Only ${Math.max(0, Math.floor(room))} ${u} free while these ${+r.len.toFixed(2)} ${u} are in use.` });
-      } else if (plantingsIn(p.bedId).some(q => overlap(p, q))) out.push({ k: 'overlap', t: 'Overlaps another planting in this tower.' });
-      if (r.layout && splitOverlaps(p, r).length && !out.some(w => w.k === 'overlap')) out.push({ k: 'overlap', t: 'Row/block allocations overlap in the bed.' });
+      const clashes = conflicts(p, r);
+      if (clashes.length) {
+        if (r.tw) out.push({ k: 'overlap', t: 'Overlaps another planting in this tower.' });
+        else if (r.layout && splitOverlaps(p, r).length) out.push({ k: 'overlap', t: 'Row/block allocations overlap in the bed.' });
+        else {
+          const room = roomFor(r.b, occupancyFrom(p, r), occupancyThrough(p, r), p.id, null, 0);
+          const u = capUnit(r.b);
+          out.push({ k: 'overlap', t: room <= 0 || room >= r.len - 0.01 ? 'Overlaps another planting here (turnover days count).' : `Only ${Math.max(0, Math.floor(room))} ${u} free while these ${+r.len.toFixed(2)} ${u} are in use.` });
+        }
+      }
       return out;
     }
 
@@ -1245,6 +1279,7 @@
     }
     /** Everything that holds part of a space at some point in [from, through], and the part it holds. */
     function holders(b, from, through, ignoreId) {
+      if (!b || !validDate(from) || (through !== Infinity && !validDate(through)) || through < from) return [];
       const ignore = plantingById.get(ignoreId), ignoreStand = ignore ? standKey(ignore) : null, out = [], cap = capOf(b);
       for (const held of heldIn(b)) {
         if (held.p.id === ignoreId || (ignoreStand && held.key === ignoreStand)) continue;
@@ -1259,7 +1294,7 @@
     /** What a planting, saved or proposed, collides with. */
     function conflicts(p, r) {
       r = r || calc(p);
-      if (!r || unbounded(p, r.b)) return [];
+      if (!r || unbounded(p, r.b) || neverInGround(p, r)) return [];
       const from = occupancyFrom(p, r), through = occupancyThrough(p, r), others = holders(r.b, from, through, p.id);
       if (!others.length || r.tw) return others;
       const mine = footprint(p, r);
@@ -1720,7 +1755,7 @@
       w: nonNegative(sp.w), l: nonNegative(sp.l), kind: benchKind(sp), heated: sp.kind !== 'outside', active: sp.active !== false, cap: benchCap(sp), holds: benchHolds(sp), estimate: benchEstimate(sp) }));
 
     function nextPlanting(bedId, date) {
-      return plantingsIn(bedId).map(calc).filter(r => r && r.field > date).sort((a, b) => a.field - b.field)[0] || null;
+      return plantingsIn(bedId).map(calc).filter(r => r && !neverInGround(r.planting, r) && r.field > date).sort((a, b) => a.field - b.field)[0] || null;
     }
 
     return {
@@ -1735,7 +1770,7 @@
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts,
-      occupancyFrom, occupancyThrough, standsThrough, shownThrough, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
+      occupancyFrom, occupancyThrough, neverInGround, standsThrough, shownThrough, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
     };
   }
 
