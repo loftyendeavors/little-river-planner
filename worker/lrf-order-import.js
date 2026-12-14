@@ -113,6 +113,73 @@ export function canonicalVendor(name) {
   return hit ? hit.name : String(name).trim().slice(0, 80);
 }
 
+/** Extract the first complete top-level JSON object from text without greedy regex matching. */
+export function extractJsonObject(text) {
+  const s = String(text || '');
+  const trimmed = s.trim();
+  if (!trimmed) return null;
+  if (trimmed[0] === '{' && trimmed[trimmed.length - 1] === '}') {
+    try {
+      const whole = JSON.parse(trimmed);
+      if (whole && typeof whole === 'object' && !Array.isArray(whole)) return whole;
+    } catch (_) {
+      // fall through to balanced scan (e.g. two JSON objects or trailing braces)
+    }
+  }
+  let pos = 0;
+  let attempts = 0;
+  while (pos < s.length && attempts < 64) {
+    const start = s.indexOf('{', pos);
+    if (start < 0) return null;
+    attempts++;
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    let end = -1;
+    let sawClose = false;
+    for (let i = start; i < s.length; i++) {
+      const c = s[i];
+      if (inStr) {
+        if (esc) {
+          esc = false;
+        } else if (c === '\\') {
+          esc = true;
+        } else if (c === '"') {
+          inStr = false;
+        }
+        continue;
+      }
+      if (c === '"') {
+        inStr = true;
+      } else if (c === '{') {
+        depth++;
+      } else if (c === '}') {
+        sawClose = true;
+        depth--;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end > start) {
+      try {
+        const parsed = JSON.parse(s.slice(start, end + 1));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+      } catch (_) {
+        // keep scanning for the next JSON object
+      }
+      pos = start + 1;
+      continue;
+    }
+    if (!sawClose) return null;
+    const before = s.slice(0, start).trim();
+    if (!before || /^```[a-z0-9_-]*$/i.test(before)) return null;
+    pos = start + 1;
+  }
+  return null;
+}
+
 // ── billing data ──
 const CARD = /\b(?:\d[ \u00a0./-]?){12,18}\d\b/g;
 // a digit run is a card only when it passes the Luhn check and card wording stands near it, so a long order or tracking number is kept
@@ -338,9 +405,7 @@ export function makeWorker(deps = {}) {
     // a reply cut off at its token limit is no reading: the mail's own trouble, so it waits for another try
     if (body && body.stop_reason === 'max_tokens') { const e = new Error('The reading was cut off at its length limit'); e.cut = true; throw e; }
     const text = ((body && body.content) || []).filter(b => b.type === 'text').map(b => b.text).join('');
-    const m = /\{[\s\S]*\}/.exec(text);
-    if (!m) return null;
-    try { return JSON.parse(m[0]); } catch (_) { return null; }
+    return extractJsonObject(text);
   }
   const mailBlock = mail => ({ type: 'text', text: `<email_data>\nFrom: ${mail.from}\nSubject: ${scrub(mail.subject)}\nDate: ${mail.date}\n\n${scrub(mail.text)}\n</email_data>` });
   /** Is mail from an unknown sender about an order of plants, seed or growing supplies? */
@@ -399,6 +464,21 @@ export function makeWorker(deps = {}) {
     if (isolate) rec.unverified_sender = true;
     if (stub && (!found || found.stub)) rec.stub = true;   // a stub that lands on a real record never marks it one (reading of c4d2b01)
     if (!was && x.vendorFromSender) rec.vendor_from_sender = true;   // its vendor is its sender's: a later confirmation can match it (reading of 1cf5e9e)
+    // a record's warnings are added to, never written over: a duplicate notice does not hide that lines were left out, and
+    // filling in the lines takes away only the note that there were none (reading of 8ff513d)
+    const note = (r, text) => { if (!r.needs_look) r.needs_look = text; else if (!r.needs_look.includes(text)) r.needs_look += ' ' + text; };
+    async function linkPartners(env, target, partners, at) {
+      const backText = `This may be the same order as ${target.key.split('/').pop()}. Open both mails.`;
+      for (const other of partners) {
+        const hasLink = (other.may_match || []).includes(target.key);
+        const hasNote = (other.needs_look || '').includes(backText);
+        if (hasLink && hasNote) continue;
+        note(other, backText);
+        other.may_match = [...new Set([...(other.may_match || []), target.key])];
+        other.updated_at = iso(at);
+        await putJson(env.PLAN, other.key, other);
+      }
+    }
     // already on its record: the index is written again, in case the run that wrote the record failed before it could
     // (a stub this mail left is swept here too, in case that run deleted it but failed to write the index)
     // the records it was flagged with are indexed again too: their flags were written before an index write that may have failed
@@ -407,14 +487,12 @@ export function makeWorker(deps = {}) {
       if (was) {
         const paired = [];
         for (const k of was.may_match || []) { const o = await getJson(env.PLAN, k); if (o) paired.push(o); }
+        await linkPartners(env, was, paired, at);
         await writeIndex(env, [was, ...paired], at, stub ? [] : await stubsOf(env, key, msgId, mail));
       }
       return { key, changed: false, why: 'seen', record: was };
     }
     rec.sources.push({ message: msgId, ...(rfc ? { rfc } : {}), mailbox, kind: x.kind, at: iso(at) });
-    // a record's warnings are added to, never written over: a duplicate notice does not hide that lines were left out, and
-    // filling in the lines takes away only the note that there were none (reading of 8ff513d)
-    const note = (r, text) => { if (!r.needs_look) r.needs_look = text; else if (!r.needs_look.includes(text)) r.needs_look += ' ' + text; };
     const NO_LINES = 'The order mail was read but no lines were found in it (a scanned PDF?). Open the mail.';
     let status = x.status;
     if (x.kind === 'order') {
@@ -473,15 +551,12 @@ export function makeWorker(deps = {}) {
         const seen = { order_number: other.order_number, lines: other.lines.length, status: other.status, awaiting: !!other.awaiting_confirmation, ls: other.lines.length ? fnv(lineSet(other.lines)) : '', fs: !!other.vendor_from_sender };
         if (onEntry(seen)) pair.push(other);
       }
-      for (const other of pair) {
-        note(other, `This may be the same order as ${rec.key.split('/').pop()}. Open both mails.`);
-        other.may_match = [...new Set([...(other.may_match || []), rec.key])];
-        other.updated_at = iso(at);
-        await putJson(env.PLAN, other.key, other);
-      }
       if (pair.length) { note(rec, `This may be the same order as ${pair.map(o => o.key.split('/').pop()).join(', ')}. Open both mails.`); rec.may_match = [...new Set([...(rec.may_match || []), ...pair.map(o => o.key)])]; }
     }
     await putJson(env.PLAN, key, rec);
+    if (pair.length) {
+      await linkPartners(env, rec, pair, at);
+    }
     // a stub this same mail left when it could not be read before is taken away now that it has its order's record
     // the index follows each record at once, so a run that dies later leaves no record the planner cannot see; it drops
     // the stubs before their objects go, so a failed index write leaves both stub and entry for the retry to sweep
@@ -634,6 +709,7 @@ export function makeWorker(deps = {}) {
     // KV refuses a second write of one key within a second (a 429): the queue is written only when it changed, and a write
     // refused so is made once more a second later (independent reading of 7116fbf, 1)
     let storedQueue = JSON.stringify(queue);
+    let lastQueueWrite = -Infinity;
     const writeQueue = async list => {
       const text = JSON.stringify(list);
       if (text === storedQueue) return;
@@ -644,6 +720,7 @@ export function makeWorker(deps = {}) {
         await env.ORDERS.put('queue:' + mailbox, text);
       }
       storedQueue = text;
+      lastQueueWrite = now();
     };
     for (const id of [...new Set(found.ids)]) if (!queue.some(q => q.id === id)) queue.push({ id, tries: 0 });
     // from here on the queue holds every id found, so the place read to can move on
@@ -655,40 +732,79 @@ export function makeWorker(deps = {}) {
     }
     const left = [], tally = { read: 0, skipped: 0, failed: 0, dropped: 0, orders: 0, unmatched: 0 };
     let stopped = null;
-    for (const [i, q] of queue.entries()) {
-      if (i >= LIMITS.perRun || stopped) { left.push(q); continue; }
-      const seenKey = `seen:${mailbox}:${q.id}`;
-      if (await env.ORDERS.get(seenKey)) { tally.skipped++; continue; }   // the same message delivered twice
-      try {
-        const r = await handle(env, mailbox, token, q.id, at, q);
-        tally.read++;
-        if (r.unmatched) tally.unmatched++;
-        if (r.skipped) tally.skipped++;
-        else tally.orders++;
-        await env.ORDERS.put(seenKey, '1', { expirationTtl: LIMITS.seenDays * 86400 });
-      } catch (e) {
-        if (e.gone) { tally.skipped++; continue; }   // the message itself was deleted since it arrived; any other failure waits for a retry
-        tally.failed++;
-        // the whole run's trouble: this message and the rest wait, as they were, for the next run
-        if (e.runWide) { stopped = String(e.message || e).slice(0, 120); left.push(q); log(`order import: ${mailbox}: the run stopped (${stopped})`); continue; }
-        const again = { id: q.id, tries: q.tries + 1, ...(q.rfc ? { rfc: q.rfc } : {}) };
-        if (q.tries + 1 < LIMITS.tries) left.push(again);
-        else {
-          // the last try: the message is not dropped unseen, it leaves a line-less record in the index for the grower to open.
-          // It is not marked seen, so a later listing that finds it again can still read it.
+    let processed = 0;
+    let queueWriteFailed = false;
+    const remaining = () => [...left, ...queue.slice(processed)];
+    try {
+      for (const [i, q] of queue.entries()) {
+        if (i >= LIMITS.perRun || stopped) {
+          left.push(q);
+          processed = i + 1;
+          continue;
+        }
+        let checkpoint = false;
+        let threw = false;
+        try {
+          const seenKey = `seen:${mailbox}:${q.id}`;
+          if (await env.ORDERS.get(seenKey)) { tally.skipped++; continue; }   // the same message delivered twice
           try {
-            await apply(env, mailbox, q.id, { from: '', subject: '', text: '', rfcId: q.rfc || null }, { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, `This mail could not be read after ${LIMITS.tries} tries (${String(e.message || e).slice(0, 80)}). Open the mail.`, true);
-            tally.dropped++;
-          } catch (e2) {
-            // not even that could be kept: it stays queued; a run-wide refusal stops the run there, as above
-            if (e2 && e2.runWide) { stopped = String(e2.message || e2).slice(0, 120); left.push(q); log(`order import: ${mailbox}: the run stopped (${stopped})`); continue; }
-            left.push(again);
+            const r = await handle(env, mailbox, token, q.id, at, q);
+            tally.read++;
+            if (r.unmatched) tally.unmatched++;
+            if (r.skipped) tally.skipped++;
+            else {
+              tally.orders++;
+              checkpoint = true;
+            }
+            await env.ORDERS.put(seenKey, '1', { expirationTtl: LIMITS.seenDays * 86400 });
+          } catch (e) {
+            if (e.gone) { tally.skipped++; continue; }   // the message itself was deleted since it arrived; any other failure waits for a retry
+            tally.failed++;
+            // the whole run's trouble: this message and the rest wait, as they were, for the next run
+            if (e.runWide) { stopped = String(e.message || e).slice(0, 120); left.push(q); log(`order import: ${mailbox}: the run stopped (${stopped})`); continue; }
+            const again = { id: q.id, tries: q.tries + 1, ...(q.rfc ? { rfc: q.rfc } : {}) };
+            checkpoint = true;
+            if (q.tries + 1 < LIMITS.tries) left.push(again);
+            else {
+              // the last try: the message is not dropped unseen, it leaves a line-less record in the index for the grower to open.
+              // It is not marked seen, so a later listing that finds it again can still read it.
+              try {
+                await apply(env, mailbox, q.id, { from: '', subject: '', text: '', rfcId: q.rfc || null }, { kind: 'order', vendor: 'Unknown vendor', order_number: null, status: null, lines: [], order_date: null, carrier: null }, at, `This mail could not be read after ${LIMITS.tries} tries (${String(e.message || e).slice(0, 80)}). Open the mail.`, true);
+                tally.dropped++;
+              } catch (e2) {
+                // not even that could be kept: it stays queued; a run-wide refusal stops the run there, as above
+                if (e2 && e2.runWide) { stopped = String(e2.message || e2).slice(0, 120); left.push(q); log(`order import: ${mailbox}: the run stopped (${stopped})`); continue; }
+                left.push(again);
+              }
+            }
+            log(`order import: ${mailbox}: a message could not be read (${String(e.message || e).slice(0, 120)})`);
+          }
+        } catch (err) {
+          threw = true;
+          throw err;
+        } finally {
+          if (!threw) {
+            processed = i + 1;
           }
         }
-        log(`order import: ${mailbox}: a message could not be read (${String(e.message || e).slice(0, 120)})`);
+        if (!stopped && (checkpoint || now() - lastQueueWrite >= 1000)) {
+          try {
+            await writeQueue(remaining());
+          } catch (qe) {
+            queueWriteFailed = true;
+            throw qe;
+          }
+        }
       }
+    } catch (err) {
+      if (!queueWriteFailed) {
+        await writeQueue(remaining()).catch(e2 => {
+          log(`order import: ${mailbox}: could not save queue progress (${String((e2 && e2.message) || e2).slice(0, 120)})`);
+        });
+      }
+      throw err;
     }
-    await writeQueue(left);
+    await writeQueue(remaining());
     return { mailbox, connected: true, scanned: found.scanned, ...tally, waiting: left.length, ...(stopped ? { stopped } : {}), ...(found.more ? { more_to_list: true } : {}) };
   }
   // One run at a time (reading of ba7a20f, 1): a run started by hand while the cron's runs would read a record, the queue or

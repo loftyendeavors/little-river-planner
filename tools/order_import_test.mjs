@@ -1,6 +1,6 @@
 // The order import service (worker/lrf-order-import.js), run in Node against a stand-in Gmail, Claude API, KV and bucket.
 // Every email here is made up: the vendors' domains are real public ones, the people, mailboxes and order numbers are not.
-import { makeWorker, validateExtraction, scrub, readMessage, canonicalVendor, vendorKey } from '../worker/lrf-order-import.js';
+import { makeWorker, validateExtraction, scrub, readMessage, canonicalVendor, vendorKey, extractJsonObject } from '../worker/lrf-order-import.js';
 import { fakeBucket } from './fake_r2.mjs';
 
 process.on('exit', () => { console.log(results.join('\n')); console.log(results.filter(x => x.startsWith('ok')).length + ' of ' + results.length + ' passed'); });
@@ -43,7 +43,7 @@ const message = (id, { from, subject, text, html, pdf, labels, rfc }) => ({
 
 // ── the world outside ──
 function world() {
-  const w = { msgs: new Map(), history: [], historyId: 100, historyGone: false, calls: [], claudeBodies: [], tokenCalls: 0, fail: new Set() };
+  const w = { msgs: new Map(), history: [], historyId: 100, historyGone: false, calls: [], claudeBodies: [], replies: [], tokenCalls: 0, fail: new Set() };
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), body = init.body;
     w.calls.push(u.pathname);
@@ -80,6 +80,7 @@ function world() {
       if (w.fail.has('claude')) return json(529, {});
       if (w.fail.has('claude404')) return json(404, {});
       const say = x => json(200, { content: [{ type: 'text', text: JSON.stringify(x) }] });
+      if (w.replies.length) return json(200, { content: [{ type: 'text', text: w.replies.shift() }] });
       if (/You sort/.test(b.system) && /PROSECLASS/.test(text)) return json(200, { content: [{ type: 'text', text: 'This looks like an order to me.' }] });
       if (/You sort/.test(b.system)) return say({ order_mail: (/order|ship/i.test(text) || /INVOICE/.test(docs)) && !/newsletter/i.test(text), vendor: "Johnny's Selected Seeds" });
       const readAs = /READAS(\{.*\})/.exec(text) || /READAS(\{.*\})/.exec(docs);
@@ -105,7 +106,7 @@ const setup = (opts = {}) => {
   let clock = Date.UTC(2026, 11, 1, 15, 0, 0);
   const w = world(), kv = fakeKv(opts.kvLimit ? () => clock : null), r2 = fakeBucket();
   const env = { PLAN: r2.bucket, ORDERS: kv, GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: SECRET, ANTHROPIC_API_KEY: API_KEY, MAILBOXES: `${OWNER}, ${OFFICE}` };
-  const worker = makeWorker({ fetch: w.fetch, now: () => clock, log: l => logs.push(l), sleep: async ms => { clock += ms; } });
+  const worker = makeWorker({ fetch: (...a) => w.fetch(...a), now: () => clock, log: l => logs.push(l), sleep: async ms => { clock += ms; } });
   return { w, kv, r2, env, worker, later: s => { clock += s * 1000; } };
 };
 const records = async s => { const out = []; for (const k of [...s.r2.store.keys()].filter(k => k.startsWith('incoming/orders/'))) out.push(JSON.parse(new TextDecoder().decode(s.r2.store.get(k).bytes))); return out; };
@@ -1114,3 +1115,136 @@ check('#405: codeField drops card wording, last-four tails, and CVV in order_num
     && !!u900999.needs_look && idxU999 && idxU999.needs_look === true && idxU999.unverified === true && idxJ999 && idxJ999.unverified === false,
     { j: j900999 && j900999.lines.length, u: u900999 && [u900999.key, u900999.needs_look], idxU999, idxJ999 });
 }
+
+// ── #425: balanced JSON parsing, record-before-may_match writes, and mid-run queue checkpointing ──
+{
+  // Repro 1: greedy brace regex breaks when prose or a second JSON/brace note trails the JSON reply
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.replies.push(
+    'Classification:\n{"order_mail": true, "vendor": "Bulb Farm"}\nNote: {checked}',
+    'Here is the reading:\n```json\n' + JSON.stringify({ kind: 'order', vendor: 'Bulb Farm', order_number: '900801', order_date: '2026-12-01', status: null, carrier: null, lines: [{ description: 'Pot {4"} seed', category: 'crop', quantity: 5 }] }) + '\n```\nNote: {verified}'
+  );
+  s.w.add('r1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #900801', text: 'Your order confirmation #900801' });
+  const out = await s.worker.scheduled({}, s.env, null);
+  s.w.replies.push(
+    JSON.stringify({ kind: 'order', vendor: "Johnny's Selected Seeds", order_number: '900802', order_date: '2026-12-01', status: null, carrier: null, lines: [{ description: 'Kale seed', category: 'crop', quantity: 2 }] }) + ' {"extra": true}'
+  );
+  s.w.add('r2', { from: fromJohnny, subject: 'Order #900802', text: 'Your order confirmation #900802' });
+  const out2 = await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  const b801 = recs.find(r => r.order_number === '900801');
+  const j802 = recs.find(r => r.order_number === '900802');
+  check('#425: balanced JSON parser handles prose/braces after fenced JSON and trailing JSON objects',
+    out[0].failed === 0 && out2[0].failed === 0 && b801 && b801.lines.length === 1 && b801.lines[0].description === 'Pot {4"} seed' && j802 && j802.lines.length === 1,
+    { out: out[0], out2: out2[0], b801: b801 && b801.lines, j802: j802 && j802.lines });
+}
+{
+  // Repro 2: failed write of new record must not leave dangling may_match pointer on partner; partial partner write heals on retry
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('p1', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Your order', text: 'order ' + eight(null) });
+  await s.worker.scheduled({}, s.env, null);
+  const origPut = s.env.PLAN.put.bind(s.env.PLAN);
+  const recKey = 'incoming/orders/bulbfarm--900810.json';
+  const partnerKey = 'incoming/orders/msg--p1.json';
+  s.env.PLAN = {
+    ...s.env.PLAN,
+    get: s.env.PLAN.get.bind(s.env.PLAN),
+    delete: s.env.PLAN.delete.bind(s.env.PLAN),
+    put: async (k, v, o) => {
+      if (k === recKey) throw new Error('R2 put failed');
+      return origPut(k, v, o);
+    }
+  };
+  s.w.add('p2', { from: 'Bulb Farm <sales@bulbs.example>', subject: 'Order #900810 shipped', text: 'shipped ' + statusOf('Bulb Farm', '900810') });
+  let out = await s.worker.scheduled({}, s.env, null);
+  const partnerAfterFail = JSON.parse(new TextDecoder().decode(s.r2.store.get(partnerKey).bytes));
+  check('#425: failed write of paired record leaves no dangling may_match pointer on partner',
+    !!out[0].stopped && !s.r2.store.has(recKey) && !(partnerAfterFail.may_match || []).length && !/same order/.test(partnerAfterFail.needs_look || ''),
+    { stopped: out[0].stopped, hasRec: s.r2.store.has(recKey), partnerMayMatch: partnerAfterFail.may_match, partnerLook: partnerAfterFail.needs_look });
+  let failPartnerOnce = true;
+  s.env.PLAN = {
+    ...s.env.PLAN,
+    put: async (k, v, o) => {
+      if (failPartnerOnce && k === partnerKey) {
+        failPartnerOnce = false;
+        throw new Error('R2 partner put failed');
+      }
+      return origPut(k, v, o);
+    }
+  };
+  out = await s.worker.scheduled({}, s.env, null);
+  const stoppedMidPair = !!out[0].stopped;
+  const savedRec = s.r2.store.has(recKey);
+  await s.worker.scheduled({}, s.env, null);
+  const recs = await records(s);
+  const pRec = recs.find(r => r.key === partnerKey);
+  const newRec = recs.find(r => r.key === recKey);
+  const entries = JSON.parse(new TextDecoder().decode(s.r2.store.get('incoming/index.json').bytes)).orders;
+  check('#425: partial partner-link failure backfills both records and index on retry',
+    stoppedMidPair && savedRec && pRec && newRec && (pRec.may_match || []).includes(recKey) && (newRec.may_match || []).includes(partnerKey)
+    && /same order/.test(pRec.needs_look || '') && entries.every(e => e.needs_look === true),
+    { stoppedMidPair, savedRec, pMay: pRec && pRec.may_match, nMay: newRec && newRec.may_match });
+}
+{
+  // Repro 3A: mid-run queue progress (removed successes and incremented tries) is checkpointed before later messages run
+  const s = setup({ kvLimit: true });
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('q1', { from: fromJohnny, subject: 'Order #900820', text: ORDER_TEXT.replace('900001', '900820') });
+  s.w.add('q2', { from: fromJohnny, subject: 'Order #900821', text: 'Order #900821 BROKEN' });
+  s.w.add('q3', { from: fromJohnny, subject: 'Order #900822', text: ORDER_TEXT.replace('900001', '900822') });
+  const baseFetch = s.w.fetch;
+  let midQueue = null;
+  s.w.fetch = async (url, init) => {
+    if (String(url).includes('/messages/q3')) {
+      midQueue = JSON.parse(s.kv.m.get('queue:' + OWNER) || '[]');
+    }
+    return baseFetch(url, init);
+  };
+  const out = await s.worker.scheduled({}, s.env, null);
+  const finalQueue = JSON.parse(s.kv.m.get('queue:' + OWNER) || '[]');
+  check('#425: mid-run queue progress is saved in KV before processing later messages',
+    !out[0].error && out[0].orders === 2 && out[0].failed === 1
+    && Array.isArray(midQueue) && midQueue.length === 2 && midQueue[0].id === 'q2' && midQueue[0].tries === 1 && midQueue[1].id === 'q3' && midQueue[1].tries === 0
+    && finalQueue.length === 1 && finalQueue[0].id === 'q2' && finalQueue[0].tries === 1,
+    { out: out[0], midQueue, finalQueue });
+}
+{
+  // Repro 3B: unexpected exception mid-loop still flushes earlier skipped removals and preserves remaining queue items
+  const s = setup();
+  s.kv.m.set('token:' + OWNER, REFRESH);
+  s.w.add('s1', { from: 'Farm News <news@somewhere.example>', subject: 'Our winter newsletter', text: 'Seasonal greetings.' });
+  s.w.add('s2', { from: fromJohnny, subject: 'Order #900825', text: ORDER_TEXT.replace('900001', '900825') });
+  const origGet = s.env.ORDERS.get;
+  s.env.ORDERS = {
+    ...s.env.ORDERS,
+    get: async k => {
+      if (k === `seen:${OWNER}:s2`) throw new Error('KV read failed');
+      return origGet(k);
+    }
+  };
+  const out = await s.worker.scheduled({}, s.env, null);
+  const savedQueue = JSON.parse(s.kv.m.get('queue:' + OWNER) || '[]');
+  check('#425: unexpected exception mid-loop flushes prior queue progress without losing the failing item',
+    !!out[0].error && savedQueue.length === 1 && savedQueue[0].id === 's2',
+    { out: out[0], savedQueue });
+}
+{
+  const p1 = extractJsonObject('Here:\n{"a":1,"b":"ok"}\nNote: {checked}');
+  const p2 = extractJsonObject('{"a":"x {1} \\"y\\" }"} {z}');
+  const p3 = extractJsonObject('Note {draft}: {"a":1}');
+  const p4 = extractJsonObject('{"kind":"order","lines":[{"description":"a"}]');
+  const p5 = extractJsonObject('```json\n{"kind":"order","lines":[{"description":"a"}]');
+  const p6 = extractJsonObject('[1,2]');
+  const p7 = extractJsonObject('123');
+  const p8 = extractJsonObject('plain prose');
+  check('#425: extractJsonObject unit cases handle escaped quotes, braces in strings, stray braces, and reject truncated/non-object text',
+    p1 && p1.a === 1 && p1.b === 'ok'
+    && p2 && p2.a === 'x {1} "y" }'
+    && p3 && p3.a === 1
+    && p4 === null && p5 === null && p6 === null && p7 === null && p8 === null,
+    { p1, p2, p3, p4, p5, p6, p7, p8 });
+}
+
+
