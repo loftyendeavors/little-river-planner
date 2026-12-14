@@ -38,9 +38,14 @@ function browser({ locks = true, events = true } = {}) {
   return b;
 }
 /** A window of that browser, with the store made and connected in it. `deaf`: it hears nothing the other windows say. */
-async function open(b, name, { deaf = false, meanwhile = null } = {}) {
-  const w = { name, now: 0, timers: [], listeners: {}, docListeners: {}, said: [], asked: 0, closed: false };
+async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, hangLock = false, defer = false } = {}) {
+  const w = { name, now: 0, timers: [], listeners: {}, docListeners: {}, said: [], asked: 0, closed: false, known: false, deliverLock: null };
   const fire = (list, event) => { for (const fn of list || []) fn(event); };
+  const RealDate = Date;
+  class FakeDate extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [w.now])); }
+    static now() { return w.now; }
+  }
   const storage = {
     getItem: key => (b.data.has(key) ? b.data.get(key) : null),
     setItem: (key, value) => {
@@ -61,6 +66,7 @@ async function open(b, name, { deaf = false, meanwhile = null } = {}) {
           b.holder = mine;
           Promise.resolve().then(() => callback({ name: lockName })).then(value => { if (b.holder === mine) b.holder = null; resolve(value); }, error => { if (b.holder === mine) b.holder = null; reject(error); });
         };
+        if (hangLock && !options.steal) { w.deliverLock = take; return; }
         if (options.steal) { const was = b.holder; b.holder = null; if (was) was.reject(Object.assign(new Error('The lock was taken.'), { name: 'AbortError' })); take(); }
         else if (!b.holder) take();
         else if (options.ifAvailable) Promise.resolve().then(() => callback(null)).then(resolve, reject);
@@ -74,10 +80,11 @@ async function open(b, name, { deaf = false, meanwhile = null } = {}) {
   }
   w.channels = []; w.deaf = deaf;
   w.box = {
+    Date: FakeDate,
     localStorage: storage, navigator: b.locks ? { locks: lockManager } : {}, BroadcastChannel: Channel,
     addEventListener: (type, fn) => { (w.listeners[type] = w.listeners[type] || []).push(fn); },
     document: { visibilityState: 'visible', addEventListener: (type, fn) => { (w.docListeners[type] = w.docListeners[type] || []).push(fn); } },
-    setTimeout: (fn, ms) => { const t = { fn, due: w.now + ms }; w.timers.push(t); return t; },
+    setTimeout: (fn, ms) => { const t = { fn, due: w.now + (throttle > 0 ? Math.max(ms, throttle) : ms) }; w.timers.push(t); return t; },
     clearTimeout: t => { w.timers = w.timers.filter(x => x !== t); }
   };
   w.box.self = w.box;
@@ -95,10 +102,11 @@ async function open(b, name, { deaf = false, meanwhile = null } = {}) {
   w.infos = [];
   w.store = w.box.LRFStore.create(info => { w.infos.push(info); w.said.push(info.state + (info.detail ? ':' + info.detail : '')); });
   // A window that finds the lock taken asks again for a moment before it gives up: time is let pass in it until it has its answer.
-  let known = false; const connecting = w.store.connect().then(value => { known = true; return value; });
+  w.connecting = w.store.connect().then(value => { w.known = true; return value; });
   await settle(); if (meanwhile) meanwhile(w);
-  for (let i = 0; i < 12 && !known; i++) { await w.pass(150); }
-  w.backend = await connecting;
+  if (defer) return w;
+  for (let i = 0; i < 12 && !w.known; i++) { await w.pass(150); }
+  w.backend = await w.connecting;
   w.plan = await w.store.load();
   return w;
 }
@@ -249,6 +257,41 @@ const refused = async promise => { try { await promise; return null; } catch (er
   otherWin.box.localStorage.setItem = (key, value) => { if (key === PLAN) throw Object.assign(new Error('The operation is insecure.'), { name: 'SecurityError' }); return real(key, value); };
   const other = await refused(otherWin.store.saveNow(plan(3, 'refused')));
   check('a write refused for another reason keeps its own words', other !== null && otherWin.said[otherWin.said.length - 1] === 'error:The operation is insecure.', otherWin.said.slice(-1));
+
+  // ── throttled background tab and fail-closed lock timeout ──
+  b = browser();
+  await (await open(b, 'holder')).store.saveNow(plan(3, 'held'));
+  const bg1 = await open(b, 'bg1', { throttle: 1000, defer: true });
+  await bg1.pass(1000);
+  const midAsked = bg1.asked;
+  const midKnown = bg1.known;
+  await bg1.pass(1000);
+  if (bg1.known) await bg1.connecting;
+  check('throttled background tab stops retrying after 1.5 s',
+    !midKnown && midAsked === 2 && bg1.known && bg1.store.readOnly === 'window' && bg1.asked === 3,
+    { midKnown, midAsked, known: bg1.known, readOnly: bg1.store.readOnly, asked: bg1.asked });
+
+  const bg60 = await open(b, 'bg60', { throttle: 60000, defer: true });
+  await bg60.pass(60000);
+  const bg60BeforeSave = bg60.store.readOnly;
+  if (bg60.known) await bg60.connecting;
+  const beforeBg60 = b.text();
+  const bg60Refused = await refused(bg60.store.saveNow(plan(1, 'bg60-clobber')));
+  check('a deeply throttled background tab never becomes writable',
+    bg60.known && bg60BeforeSave === 'window' && bg60.store.readOnly === 'window' && bg60Refused !== null && b.text() === beforeBg60,
+    { known: bg60.known, bg60BeforeSave, readOnly: bg60.store.readOnly, bg60Refused });
+
+  b = browser();
+  const hung = await open(b, 'hung', { hangLock: true, defer: true });
+  await hung.pass(3000);
+  if (hung.known) await hung.connecting;
+  const hungRefused = await refused(hung.store.saveNow(plan(1, 'hung-write')));
+  const timedOutReadOnly = hung.known && hung.store.readOnly === 'window' && hungRefused !== null;
+  hung.deliverLock();
+  await settle();
+  check('a lock that never answers fails closed',
+    timedOutReadOnly && b.holder === null && hung.store.readOnly === 'window',
+    { timedOutReadOnly, holder: !!b.holder, readOnly: hung.store.readOnly });
 
   ended = true;
 })();
