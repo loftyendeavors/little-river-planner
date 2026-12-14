@@ -100,6 +100,12 @@ FAULTS = [
   ('isolated unverified order with no base record is left unflagged', "if (isolate) note(rec, 'This mail named a known supplier from an outside address. Open the mail before accepting it.');", "if (isolate && (x.kind === 'status' || baseFound)) note(rec, 'This mail named a known supplier from an outside address. Open the mail before accepting it.');"),
   ('index entry drops unverified flag for isolated orders', "unverified: !!r.unverified_sender,", "unverified: false,"),
   ('card text in order_number is kept by codeField', "if (t.includes('[removed]') || CARD_WORDS.test(t) || CARD_CODE.test(t)) return null;", "if (t.includes('[removed]')) return null;"),
+  # #425: balanced JSON parsing, record-before-may_match writes, and mid-run queue checkpointing
+  ('Claude reply uses greedy brace regex instead of parsing', "return extractJsonObject(text);", "const m = /\\{[\\s\\S]*\\}/.exec(text); if (!m) return null; try { return JSON.parse(m[0]); } catch (_) { return null; }"),
+  ('may_match partners are updated before the new record is saved', "await putJson(env.PLAN, key, rec);\n    if (pair.length) {\n      await linkPartners(env, rec, pair, at);\n    }", "if (pair.length) {\n      await linkPartners(env, rec, pair, at);\n    }\n    await putJson(env.PLAN, key, rec);"),
+  ('retry path does not backfill missing may_match partner links', "await linkPartners(env, was, paired, at);", ""),
+  ('queue progress is not checkpointed mid-run', "if (!stopped && (checkpoint || now() - lastQueueWrite >= 1000)) {", "if (false && !stopped && (checkpoint || now() - lastQueueWrite >= 1000)) {"),
+  ('queue progress is not flushed when the loop aborts unexpectedly', "if (!queueWriteFailed) {", "if (false && !queueWriteFailed) {"),
 ]
 picked = [f for f in FAULTS if all(w in f[0] for w in words)]
 if mode == 'list': print(json.dumps({'worker': len(picked)})); sys.exit(0)
