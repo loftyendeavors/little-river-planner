@@ -20,7 +20,10 @@
 
   /** Share of growing spaces holding a crop, sampled weekly. */
   function occupancy() {
-    const eng = App.state.engine, spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b) && App.shows(eng).bed(b)), out = [];
+    const eng = App.state.engine;
+    const shows = App.shows(eng);
+    const spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b) && shows.bed(b) && (eng.gardenOf(b) || {}).active !== false && shows.garden(eng.gardenOf(b)));
+    const out = [];
     for (let d = yearStart(), i = 0; i < 53; i++, d = E.addDays(d, 7)) {
       if (d.getFullYear() !== App.planYear()) break;
       let used = 0;
@@ -208,11 +211,53 @@
     $('datePlay').addEventListener('click', play);
     $('seasonEdit').addEventListener('click', openDates);
     let pending = 0;
-    App.on('plan', () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { drawChart(); drawDate(); }); });
+    let dirtyChart = false;
+    let dirtyDate = false;
+    const isShown = () => ['map', 'timeline'].includes(App.state.view);
+    const flushChart = () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        pending = 0;
+        if (!isShown()) {
+          dirtyChart = true;
+          dirtyDate = true;
+          return;
+        }
+        dirtyChart = false;
+        dirtyDate = false;
+        drawChart();
+        drawDate();
+      });
+    };
+    App.on('plan', () => {
+      if (!isShown()) {
+        dirtyChart = true;
+        dirtyDate = true;
+        return;
+      }
+      flushChart();
+    });
     App.on('date', () => {
-      drawDate();
+      if (isShown()) {
+        dirtyDate = false;
+        drawDate();
+      } else {
+        dirtyDate = true;
+      }
       const typed = $('datePick');   // the map's calendar, if open: its box says the day the map is on, a year out of range clamped included
       if (typed && typed.value !== E.d2s(App.state.date)) typed.value = E.d2s(App.state.date);
+    });
+    App.on('view', () => {
+      if (!isShown()) return;
+      if (dirtyChart) {
+        dirtyChart = false;
+        dirtyDate = false;
+        drawChart();
+        drawDate();
+      } else if (dirtyDate) {
+        dirtyDate = false;
+        drawDate();
+      }
     });
     if (root.ResizeObserver) new ResizeObserver(fit).observe(document.querySelector('.season'));
   }

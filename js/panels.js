@@ -19,8 +19,16 @@
     const added = list.added || [], removed = list.removed || [];
     return used.has(c.id) || ((varieties.length > 0 || added.includes(c.id)) && !removed.includes(c.id));
   }
+  const SHOWN_IN = ['map', 'timeline'];
+  let libStale = false;
+  const libFolded = () => document.body.hasAttribute('data-lib-shut') && !App.state.armed && !document.body.dataset.layout && !document.body.classList.contains('phone');
   function renderLibrary() {
     if (!App.state.ready) return;
+    if (!SHOWN_IN.includes(App.state.view) || libFolded()) {
+      libStale = true;
+      return;
+    }
+    libStale = false;
     // the third side of the switch: the plantings that wait for a bed, drawn by the series tool that made them
     if (lib.scope === 'wait' && root.LRFSeries) { root.LRFSeries.fillWaiting(clear($('libList')), lib.query); $('libHint').textContent = 'Drag one onto a bed or a row. It keeps its date.'; $('libDone').hidden = !App.state.armed; return; }
     const eng = App.state.engine, plan = App.state.plan, host = clear($('libList')), q = lib.query.trim().toLowerCase();
@@ -241,13 +249,13 @@
       shut(true);
       const strip = $('libOpen'); if (strip.getClientRects().length) strip.focus();
     });
-    $('libOpen').addEventListener('click', () => { shut(false); $('libSearch').focus(); });
+    $('libOpen').addEventListener('click', () => { shut(false); if (libStale) renderLibrary(); $('libSearch').focus(); });
     for (const button of document.querySelectorAll('[data-lib-scope]')) {
       button.addEventListener('click', () => setScope(button.dataset.libScope));
     }
     App.on('plan', renderLibrary);
     App.on('armed', renderLibrary);
-    App.on('view', () => { if (App.state.armed) renderLibrary(); });
+    App.on('view', () => { if (App.state.armed || libStale) renderLibrary(); });
     for (const kind of ['armed', 'view', 'mixing', 'plan']) App.on(kind, drawHand);
     App.on('date', () => { if (!App.state.armed) return; clearTimeout(handDate); handDate = setTimeout(drawHand, 150); });   // the day moves in a run: ask the beds once it settles
     for (const kind of ['sel', 'mixing', 'view']) App.on(kind, placeSoon);
@@ -313,7 +321,7 @@
   /** One over-long set is the plantings of one garden that are one length in beds of another. */
   const longSets = todo => { const sets = new Map(); for (const x of todo.long) { const key = `${x.r.b.gardenId}|${x.want}|${x.cap}`; (sets.get(key) || sets.set(key, []).get(key)).push(x); } return sets; };
   /** How many things wait under To settle: the number its heading says. */
-  function settleCount(eng = App.state.engine) { const todo = cleanupOf(eng); return todo.count ? longSets(todo).size + todo.groups.length : 0; }
+  function settleCount(eng = App.seenEngine()) { const todo = cleanupOf(eng); return todo.count ? longSets(todo).size + todo.groups.length : 0; }
   /** This copy of the page was built from a later full backup than the plan saved in this browser. */
   function renderNewer(host) {
     const n = App.state.newer;
@@ -350,7 +358,7 @@
       h('p.help', 'A picture file for the farm photo; for varieties, your complete backup (.zip) or the plan folder’s thumbnails.json. Or drop them anywhere on the page. The plan is not replaced.')));
   }
   function renderCleanup(host) {
-    const eng = App.state.engine, todo = cleanupOf(eng);
+    const eng = App.seenEngine(), todo = cleanupOf(eng);
     if (!todo.count) return;
     const sets = longSets(todo);
     const total = sets.size + todo.groups.length;
@@ -399,7 +407,7 @@
   /** What waits under To settle, one thing at a time and in the list's own order, for the card's walk (js/card.js): the sentence
    *  the list says, the beds it is about, the day and the planting the list shows it on, and the mends the list offers, which
    *  take the same steps. */
-  function settleItems(eng = App.state.engine) {
+  function settleItems(eng = App.seenEngine()) {
     const todo = cleanupOf(eng);
     if (!todo.count) return [];
     const run = (label, ops) => { if (App.commit(label, ops)) toast(label, { label: 'Undo', run: App.undo }); };
@@ -454,7 +462,12 @@
     return rows;
   }
 
-  const inGround = () => { const eng = App.state.engine, spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b) && App.shows(eng).bed(b)); return `${spaces.filter(b => eng.cropsAt(b.id, App.state.date).length).length} of ${spaces.length}`; };
+  const inGround = () => {
+    const eng = App.state.engine;
+    const shows = App.shows(eng);
+    const spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b) && shows.bed(b) && (eng.gardenOf(b) || {}).active !== false && shows.garden(eng.gardenOf(b)));
+    return `${spaces.filter(b => eng.cropsAt(b.id, App.state.date).length).length} of ${spaces.length}`;
+  };
   function renderOverview(host) {
     const plan = App.state.plan, date = App.state.date;
     if (App.isSample() && !App.state.unreadable) {
@@ -1046,10 +1059,9 @@
   // Removing a focused field can fire its change handler, which asks for another render: finish this one first.
   let rendering = false, renderAgain = false;
   let stale = false;
-  const HIDDEN_IN = ['assume', 'seeds', 'trays', 'harvest'];
   function render() {
     if (!App.state.ready) return;
-    if (HIDDEN_IN.includes(App.state.view)) { stale = true; return; }   // nothing to see: draw it when its view comes back
+    if (!SHOWN_IN.includes(App.state.view)) { stale = true; return; }   // nothing to see: draw it when its view comes back
     stale = false;
     if (rendering) { renderAgain = true; return; }
     rendering = true;

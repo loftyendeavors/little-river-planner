@@ -33,6 +33,7 @@
   const beds = new Map();       // bedId -> { bed, geo, g, base, fills, tag, parts, status, drop }
   const gardenSize = new Map(); // gardenId -> number of spaces drawn
   const gardenBoxes = new Map(); // gardenId -> { id, name, count, box, items }
+  let plateWorld = [];           // [{ id, x0, x1, y0, y1 }] in world coordinates, filled by build()
   let notesEl = null, lastNoteKey = '', paintGen = 0, lastLabelState = '', hoveredBedId = null;
   const DIM_KEY = 'lrf.map.dimPhoto';
   // Labels: Off, Names, or Names and call-outs (the owner's word, Dec 10, #294), kept in this browser. Call-outs come only once the
@@ -86,11 +87,24 @@
   }
   const bedTransform = geo => `translate(${geo.x} ${geo.y}) rotate(${geo.rot})`;
 
+  let mapStale = false;
+  let paintStale = false;
+  let selStale = false;
+  let ghostsStale = false;
+  function ensureBuilt() {
+    if (!mapStale) return;
+    build();
+  }
+
   function build() {
+    mapStale = false;
+    paintStale = false;
+    selStale = false;
+    ghostsStale = false;
     const plan = App.state.plan, eng = App.state.engine, map = plan.map || {}, world = $('mapBeds'), labels = $('mapGardens'), plates = $('mapPlates');
     const hasPhoto = !!App.state.mapImageUrl;
     feetPerPx = +map.ftPerPx > 0 ? +map.ftPerPx : eng.lib.blankFeetPerPx;
-    clear(world); clear(labels); clear(plates); clear($('mapOver')); beds.clear(); gardenSize.clear(); gardenBoxes.clear(); seated.clear(); lastNoteKey = ''; lastLabelState = ''; lastTipKey = ''; hoveredBedId = null; paintGen++;
+    clear(world); clear(labels); clear(plates); clear($('mapOver')); beds.clear(); gardenSize.clear(); gardenBoxes.clear(); plateWorld = []; seated.clear(); lastNoteKey = ''; lastLabelState = ''; lastTipKey = ''; hoveredBedId = null; paintGen++;
     const photo = $('mapPhoto');
     if (hasPhoto) { photo.setAttribute('href', App.state.mapImageUrl); photo.setAttribute('width', map.imgW || 2000); photo.setAttribute('height', map.imgH || 1200); }
     photo.style.display = hasPhoto && layers.photo ? '' : 'none';
@@ -125,24 +139,32 @@
         x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
       }
       const pad = 1.6 / feetPerPx, ground = groundOf(garden);
-      let plateTopY, plateBotY;
+      let plateTopY, plateBotY, plateLeftX, plateRightX;
       // a garden with a ground of its own is drawn to it; any other round its spaces, a margin out
       const traced = ground && outlineOf(garden);
       if (traced) {
         plates.append(s('polygon.plate', { points: traced.map(p => p.map(n => n.toFixed(2)).join(',')).join(' '), 'data-garden': garden.id, 'data-outline': traced.length }));
+        plateLeftX = Math.min(...traced.map(p => p[0]));
+        plateRightX = Math.max(...traced.map(p => p[0]));
         plateTopY = Math.min(...traced.map(p => p[1]));
         plateBotY = Math.max(...traced.map(p => p[1]));
       } else if (ground) {
         plates.append(s('rect.plate', { transform: `translate(${ground.x} ${ground.y}) rotate(${ground.rot})`, x: -ground.W / 2, y: -ground.L / 2, width: ground.W, height: ground.L, rx: Math.min(pad * 0.9, ground.W / 4, ground.L / 4), 'data-garden': garden.id }));
-        plateTopY = Math.min(...corners(ground).map(p => p[1]));
-        plateBotY = Math.max(...corners(ground).map(p => p[1]));
+        const gPts = corners(ground);
+        plateLeftX = Math.min(...gPts.map(p => p[0]));
+        plateRightX = Math.max(...gPts.map(p => p[0]));
+        plateTopY = Math.min(...gPts.map(p => p[1]));
+        plateBotY = Math.max(...gPts.map(p => p[1]));
       } else {
         plates.append(s('rect.plate', { transform: `rotate(${theta})`, x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: pad * 0.9, 'data-garden': garden.id }));
         const c = Math.cos(theta * Math.PI / 180), sn = Math.sin(theta * Math.PI / 180);
-        const plateYs = [[x0 - pad, y0 - pad], [x1 + pad, y0 - pad], [x0 - pad, y1 + pad], [x1 + pad, y1 + pad]].map(([u, v]) => u * sn + v * c);
-        plateTopY = Math.min(...plateYs);
-        plateBotY = Math.max(...plateYs);
+        const platePts = [[x0 - pad, y0 - pad], [x1 + pad, y0 - pad], [x0 - pad, y1 + pad], [x1 + pad, y1 + pad]].map(([u, v]) => [u * c - v * sn, u * sn + v * c]);
+        plateLeftX = Math.min(...platePts.map(p => p[0]));
+        plateRightX = Math.max(...platePts.map(p => p[0]));
+        plateTopY = Math.min(...platePts.map(p => p[1]));
+        plateBotY = Math.max(...platePts.map(p => p[1]));
       }
+      plateWorld.push({ id: garden.id, x0: plateLeftX, x1: plateRightX, y0: plateTopY, y1: plateBotY });
       const box = bounds(own);
       gardenBoxes.set(garden.id, { id: garden.id, name: garden.name, count: own.length, box, items: own });
       const gl = s('g.garden-label', { 'data-garden': garden.id, 'data-gx': ((box.x0 + box.x1) / 2).toFixed(2), 'data-gy': plateTopY.toFixed(2), 'data-gb': plateBotY.toFixed(2) },
@@ -397,6 +419,9 @@
 
   function paint() {
     if (!App.state.ready) return;
+    paintStale = false;
+    selStale = false;
+    ghostsStale = false;
     $('mapView').classList.toggle('whole-season', seasonOn());
     if (seasonOn()) { paintSeason(); return; }
     const eng = App.state.engine, date = App.state.date, counts = new Map(), sel = App.state.sel, selPlanting = sel && sel.type === 'planting' ? sel.id : null;
@@ -579,6 +604,7 @@
 
   // ── fast selection update (avoids rebuilding every bed on click) ──
   function paintSelection() {
+    selStale = false;
     const sel = App.state.sel, selPlanting = sel && sel.type === 'planting' ? sel.id : null;
     const selBed = sel && (sel.type === 'bed' ? sel.id : sel.type === 'opening' ? sel.bedId : null);
     for (const item of beds.values()) {
@@ -987,7 +1013,7 @@
     }
     const { m, top, foot } = overlays(), obs = document.body.dataset.layout ? [] : [...top, ...foot];
     const kept = [];
-    const plateBoxes = [...document.querySelectorAll('#mapPlates .plate[data-garden]')].map(p => { const r = p.getBoundingClientRect(); return { id: p.dataset.garden, l: r.left - m.left, r: r.right - m.left, t: r.top - m.top, b: r.bottom - m.top }; });
+    const plateBoxes = plateWorld.map(p => ({ id: p.id, l: p.x0 * z + view.x, r: p.x1 * z + view.x, t: p.y0 * z + view.y, b: p.y1 * z + view.y }));
     if (layers.labels) {
       for (const el of names) {
         const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0, gb = el.dataset.gb ? +el.dataset.gb : gy;
@@ -1619,6 +1645,7 @@
   }
   function fit(later, eased) {
     if (later === true) { view.fitted = false; return; }
+    ensureBuilt();
     const home = homeView();
     if (!home) return;
     fitIds = new Set(beds.keys());   // the spaces this framed (#216)
@@ -1626,6 +1653,7 @@
     go(home, eased === true);
   }
   function fitFarm(eased) {
+    ensureBuilt();
     const home = homeView();
     if (!home) return;
     fitIds = new Set(beds.keys());
@@ -1633,11 +1661,13 @@
     go(home, eased === true);
   }
   function fitGarden(id, eased) {
+    ensureBuilt();
     const to = framed([...beds.values()].filter(x => x.bed.gardenId === id), 0.22, 54);
     if (to) { view.moved = true; returnTo = null; go(to, eased === true); }
   }
   /** Frame some spaces by id: the layout editor brings what is being worked on into view. It never zooms closer than is useful. */
   function fitSpaces(ids, eased, pad = 0.3) {
+    ensureBuilt();
     const to = framed(ids.map(id => beds.get(id)).filter(Boolean), pad, 54, Math.max(view.z, 22));
     if (to) { view.moved = true; go(to, eased === true); }
   }
@@ -1780,7 +1810,10 @@
     if (eased) glide(held, 240); else { settle(); Object.assign(view, { x: held.x, y: held.y, z: held.z }); applyView(); }
   }
   /** Asked by the card as it comes or turns to a space (js/card.js): the space is brought clear of it. */
-  function revealBed(id, plantingId) { reveal(id, plantingId); }
+  function revealBed(id, plantingId) {
+    ensureBuilt();
+    reveal(id, plantingId);
+  }
   /** A screen point in a bed's own terms: feet along it and 0..1 across it. */
   function inBed(item, cx, cy) {
     const { geo } = item, rect = $('map').getBoundingClientRect(), a = -geo.rot * Math.PI / 180;
@@ -2156,26 +2189,73 @@
       if (App.state.ready) fitLegend();
     }).observe(svg);
     $('legendMore').addEventListener('click', () => { legendOpen = !legendOpen; fitLegend(); scheduleLabels(); });
+    const repaintIfShown = () => {
+      if (App.state.view !== 'map') {
+        paintStale = true;
+        return;
+      }
+      if (mapStale) {
+        ensureBuilt();
+        return;
+      }
+      paint();
+    };
     App.on('plan', () => { $('mapSample').hidden = !App.isSample(); });
-    App.on('plan', build);
+    App.on('plan', () => {
+      if (App.state.view !== 'map') {
+        mapStale = true;
+        return;
+      }
+      build();
+    });
+    App.on('view', () => {
+      if (App.state.view !== 'map') return;
+      if (mapStale) {
+        ensureBuilt();
+      } else if (paintStale || ghostsStale) {
+        paintStale = false;
+        ghostsStale = false;
+        if (!seasonOn()) paint();
+        else paintSelection();
+      } else if (selStale) {
+        paintSelection();
+        scheduleLabels();
+      }
+      if (legendStale) fitLegend();
+    });
     // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline
     App.on('plan', drawMixing); App.on('mixing', drawMixing); App.on('date', drawMixing); App.on('view', drawMixing);
     // drawn at once, not on the next frame: what reads the map straight after a change of day (the checks, revealBed) sees that day
     // the whole season does not depend on the day: a date moved shows that day, for this visit (the choice kept is not changed)
     App.on('date', detail => {
       if (seasonOn() && detail && detail.moved && root.LRFMapLens) root.LRFMapLens.toDate();   // from any page: "Show on the map" sets the day, then opens the map
-      else if (!seasonOn()) { lastTipKey = ''; paint(); }
+      else if (!seasonOn()) {
+        lastTipKey = '';
+        if (App.state.view !== 'map') {
+          paintStale = true;
+          return;
+        }
+        paint();
+      }
     });
     // what the series tool would plant is marked while it is open; drawn when the map is next looked at, if it is not on the page now
-    let ghostsStale = false;
     App.on('ghost', () => { if (App.state.view !== 'map') { ghostsStale = true; return; } if (!seasonOn()) paint(); });
-    App.on('view', () => { if (App.state.view === 'map' && legendStale) fitLegend(); });
-    App.on('view', () => { if (App.state.view === 'map' && ghostsStale) { ghostsStale = false; if (!seasonOn()) paint(); } });
-    App.on('sel', () => { paintSelection(); scheduleLabels(); if (App.state.sel) { backDue = false; revealPick(); } else requestAnimationFrame(goBack); });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measureCache.clear(); measureBodyFont = ''; lastPillZ = 0; lastLabelState = ''; lastNoteKey = ''; scheduleLabels(); });
+    App.on('sel', () => {
+      if (App.state.sel) backDue = false;
+      else requestAnimationFrame(goBack);
+      if (App.state.view !== 'map') {
+        selStale = true;
+        return;
+      }
+      paintSelection();
+      scheduleLabels();
+      if (App.state.sel) revealPick();
+    });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measureCache.clear(); measureBodyFont = ''; lastPillZ = 0; lastLabelState = ''; lastNoteKey = ''; if (App.state.view === 'map') scheduleLabels(); });
     App.on('view', () => { if (App.state.view === 'map' && backDue && !App.state.sel) requestAnimationFrame(goBack); });
     App.on('view', () => { if (App.state.view === 'map' && !view.fitted) requestAnimationFrame(() => fit()); });
     if (root.LRFMapLens) root.LRFMapLens.init();   // the key's heading as a menu, and Year beside the map's date (js/maplens.js)
+    root.LRFMap.repaint = repaintIfShown;
   }
 
   // ── what the layout editor borrows ──
