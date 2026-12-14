@@ -40,7 +40,16 @@ if (oldDir) {
   }
   check('every planting has the dates, the seed, the cells and the trays it had in the build before', differ.length === 0, differ.slice(0, 5));
   const off = [];
-  for (const d of days()) { const a = now.benchDay(d), b = eng0.benchDay(d); if (!['total', 'cap', 'over', 'floorCrates', ...STANDS].every(k => near(a[k], b[k], 1e-9))) off.push(iso(d)); }
+  const oldRoundsWool = [...days()].every(d => near(eng0.benchDay(d).rockwool, eng0.traysOn(d).carriers, 1e-9));
+  for (const d of days()) {
+    const a = now.benchDay(d), b = eng0.benchDay(d);
+    const same = oldRoundsWool
+      ? ['total', 'cap', 'over', 'floorCrates', ...STANDS].every(k => near(a[k], b[k], 1e-9))
+      : ['cap', 'floorCrates', 'live', 'tray', 'pot', 'crate'].every(k => near(a[k], b[k], 1e-9))
+        && near(a.total - a.rockwool, b.total - b.rockwool, 1e-9)
+        && near(a.rockwool, now.traysOn(d).carriers, 1e-9);
+    if (!same) off.push(iso(d));
+  }
   check('the benches hold what they held, and carry what they carried, on every day of the year', off.length === 0 && now.heatedTraySpaces() === eng0.heatedTraySpaces(), off.slice(0, 5));
   const rows = (lib, e) => lib.required(e).rows.filter(r => r.total > 0 || r.toSow > 0).map(r => [r.key, r.unit, r.total, r.toSow, r.trays].join('|')).join('\n');
   check('seeds required are the same, row for row and unit for unit, wherever anything is counted', rows(SL, now) === rows(SL0, eng0));
@@ -290,4 +299,49 @@ if (micro.length) {
   const quick = v && SL.quickLot(plan, lib, { varietyId: v.id, quantity: 100, unit: 'seeds', status: 'usable', lotNumber: 'Q-1', storageNote: 'Bin 4' }, ctx), plainQuick = v && SL.quickLot(plan, lib, { varietyId: v.id, quantity: 100, unit: 'seeds', status: 'usable' }, ctx);
   check('a lot added from the seed list keeps the number and the place typed with it, and none when none is typed', !!quick && quick.lot.lotNumber === 'Q-1' && quick.lot.storageNote === 'Bin 4' && plainQuick.lot.lotNumber === '' && plainQuick.lot.storageNote === '', quick && quick.lot);
 }
+
+// ── 9b. #419: shared plug trays ignore per-variety sowing figures, equal 3/6-way splits keep rounding tolerance, rockwool matches traysOn ──
+{
+  const soilBed = plan.beds.find(b => eng.isSoilBed(b) && b.active !== false && b.l >= 20);
+  const tpCrop = Lib.crops.find(c => c.method === 'TP' && !c.micro && c.plantingMaterial !== 'plant' && (c.plantingMaterial || c.material) !== 'bulb');
+  const cropRec = { ...tpCrop, tray: 128, gh: 4, startDays: 28 };
+  const vA = { id: 'v419-a', cropId: tpCrop.id, name: 'Variety 419 A', germ: 95, spc: 1 };
+  const vB = { id: 'v419-b', cropId: tpCrop.id, name: 'Variety 419 B', germ: 60, spc: 3 };
+  const pA = { id: 'p419-a', cropId: tpCrop.id, varietyId: vA.id, bedId: soilBed.id, date: `${year}-05-15`, ft: 5, startFt: 0, rowsPerBed: 4, inRow: 12, rowSp: 12, sowRounding: 'row' };
+  const pB = { id: 'p419-b', cropId: tpCrop.id, varietyId: vB.id, bedId: soilBed.id, date: `${year}-05-15`, ft: 5, startFt: 5, rowsPerBed: 4, inRow: 12, rowSp: 12, sowRounding: 'row' };
+  const nextConf = { ...(plan.lrfNext || {}) };
+  delete nextConf.trays;
+  const eShare = E.create({ ...plan, lrfNext: nextConf, crops: [...(plan.crops || []).filter(c => c.id !== tpCrop.id), cropRec], varieties: [...plan.varieties, vA, vB], plantings: [pA, pB] }, Lib);
+  const rA = eShare.calc(pA), rB = eShare.calc(pB);
+  check('#419: varieties of one crop sown the same day share plug trays across differing per-variety germ and spc',
+    rA && rB && rA.sowing && rB.sowing && rA.sowing.trayGroup && rA.sowing.trayGroup === rB.sowing.trayGroup && rA.sowing.trayGroup.trays === 1 && rA.cells !== rB.cells && rA.seeds !== rB.seeds,
+    { gA: rA && rA.sowing && rA.sowing.trayGroup && rA.sowing.trayGroup.id, gB: rB && rB.sowing && rB.sowing.trayGroup && rB.sowing.trayGroup.id, trays: rA && rA.sowing && rA.sowing.trayGroup && rA.sowing.trayGroup.trays, cA: rA && rA.cells, cB: rB && rB.cells });
+}
+{
+  const soilBed = plan.beds.find(b => eng.isSoilBed(b) && b.active !== false);
+  const splitBed = { ...soilBed, id: 'b419-split', w: 3, l: 100 };
+  const splitCrop = Lib.crops.find(c => !c.micro && c.material !== 'bulb' && c.method === 'DS');
+  const cropSpec = { ...splitCrop, inRow: 8, rowSp: 12 };
+  const makeSplit = (n, tag) => Array.from({ length: n }, (_, i) => {
+    const a0 = 100 * i / n, a1 = 100 * (i + 1) / n;
+    return { id: `sp419-${tag}-${i}`, cropId: splitCrop.id, bedId: splitBed.id, date: `${year}-05-10`, ft: a1 - a0, startFt: a0, inRow: 8, rowSp: 12 };
+  });
+  const s3 = makeSplit(3, '3'), s6 = makeSplit(6, '6');
+  const eSplit = E.create({ ...plan, beds: [...plan.beds, splitBed], crops: [...(plan.crops || []).filter(c => c.id !== splitCrop.id), cropSpec], plantings: [...s3, ...s6] }, Lib);
+  const p3 = s3.map(p => eSplit.calc(p).plants), p6 = s6.map(p => eSplit.calc(p).plants);
+  check('#419: equal three- and six-way bed splits give every share the same plant count',
+    p3.every(n => n === 150) && p6.every(n => n === 75),
+    { p3, p6 });
+}
+{
+  const rockBad = [];
+  for (const d of days()) {
+    const bd = eng.benchDay(d), tr = eng.traysOn(d), itemSum = bd.items.filter(it => it.kind === 'rockwool').reduce((n, it) => n + it.eq, 0);
+    if (!near(bd.rockwool, tr.carriers, 1e-9) || !near(itemSum, tr.carriers, 1e-9)) rockBad.push({ day: iso(d), bench: bd.rockwool, itemSum, carriers: tr.carriers });
+  }
+  check('#419: shared rockwool sheets count whole open 10x20 trays in benchDay matching traysOn on every day',
+    rockBad.length === 0,
+    rockBad.slice(0, 3));
+}
 finished = true;
+
