@@ -32,7 +32,7 @@ NODE = [
  ("follow: false is ignored", "js/week.js", "const push = input && input.follow === false ? null : SL.realDay(date)", "const push = SL.realDay(date)"),
  ("taking back does not put the planting back", "js/week.js", "    if (back) {\n      const planting = { ...result.planting, date: back.from };", "    if (false) {\n      const planting = { ...result.planting, date: back.from };"),
  ("taking back moves a planting he has moved since", "js/week.js", "return f && f.to === p.date ? f : null;", "return f || null;"),
- ("lateness forgets the push", "js/week.js", " + (st.pushed ? st.pushed.days : 0) : null;", " : null;"),
+ ("lateness forgets the push", "js/week.js", "st.late = dayDiff(s2d(st.done), st.planned) + shift;", "st.late = dayDiff(s2d(st.done), st.planned);"),
  ("a late sowing pushes past work already recorded", "js/week.js", "if (!PUSHES.includes(kind) || AFTER[kind].some(k => done(p, k))) return null;", "if (!PUSHES.includes(kind)) return null;"),
  ("the order of work is not checked", "js/week.js", "if (first && second && first > second) throw", "if (false) throw"),
  ("a day after today is recorded", "js/week.js", "if (date > ctx.today) throw new Error('Work that has not happened yet", "if (false) throw new Error('Work that has not happened yet"),
@@ -68,6 +68,12 @@ NODE = [
  ("a skip with no real day is kept", "js/week.js", "    if (day != null && !isDay(day)) throw new Error('Choose a real calendar date.');\n    return withTask(p, 'skip', kind, day);", "    return withTask(p, 'skip', kind, day);"),
  ("a copy of a planting carries what was put off, skipped and noted", "js/rails.js", " delete next.standId; delete next.tasks; delete next.failed; delete next.run; delete next.startedFrom;", " delete next.standId; delete next.failed; delete next.run; delete next.startedFrom;"),
  ("a skipped job is still listed as open", "js/week.js", "const open = line.members.filter(m => !m.st.done && !m.st.passed && !m.st.skipped), dated", "const open = line.members.filter(m => !m.st.done && !m.st.passed), dated"),
+ ("a late sowing push with a set sowing day forgets sowOn and flips lateness", "js/week.js", "else if (st.kind === 'sow' && !r.sowSet && sowOrigin) {", "else if (false) {"),
+ ("a later hardening-off push erases the sowing's lateness", "js/week.js", "at = f.from;", "break;"),
+ ("harden-off counts trays instead of pots for a potted-up crop", "js/week.js", "if (line.section === 'potup' || m.r.tw || m.r.c.prop !== 'potup') return false;", "return false;"),
+ ("harden-off says pots even before a crop is potted up", "js/week.js", "return !!(pd && pd <= at);", "return true;"),
+ ("potting up loses its source trays when harden-off switches to pots", "js/week.js", "if (line.section === 'potup' || m.r.tw || m.r.c.prop !== 'potup') return false;", "if (m.r.tw || m.r.c.prop !== 'potup') return false;"),
+ ("plant-out loses pots for a potted-up crop when only harden-off is checked", "js/week.js", "if (line.section === 'potup' || m.r.tw || m.r.c.prop !== 'potup') return false;", "if (line.section !== 'harden' || m.r.tw || m.r.c.prop !== 'potup') return false;"),
 ]
 PAGE = [
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),

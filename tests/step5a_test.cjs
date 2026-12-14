@@ -63,6 +63,27 @@ check('bulbs, canes and bought-in plants are planted, and their line knows what 
 check('a line is one variety on one day, in one garden where the work is in a garden', lines.every(l => new Set(l.members.map(m => (m.s ? m.s.key : m.p.cropId))).size === 1 && new Set(l.members.map(m => m.st.done || iso(m.st.planned))).size === 1 && (!l.garden || l.members.every(m => m.r.g.id === l.garden.id))));
 check('lines come in order of their day, and each knows its week\'s Monday', lines.every((l, i) => (i === 0 || lines[i - 1].date <= l.date) && E.s2d(l.week).getDay() === 1 && l.week <= l.date && plus(l.week, 6) >= l.date));
 check('with nothing recorded every line is open, none passed over', lines.every(l => l.state === 'open' && !l.passed && l.open.length === l.members.length) || P.some(p => p.done));
+const potHarden = lines.filter(l => l.section === 'harden' && l.members.every(m => !m.r.tw && m.r.c.prop === 'potup' && eng.potUpDate(m.r) && eng.potUpDate(m.r) <= m.st.planned));
+check('harden-off for a potted-up crop counts pots, not trays', potHarden.length > 0 && potHarden.every(l => l.trays === 0 && l.pots > 0), potHarden.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
+const potPlant = lines.filter(l => l.section === 'plant' && l.members.every(m => !m.r.tw && m.r.c.prop === 'potup' && eng.potUpDate(m.r) && eng.potUpDate(m.r) <= m.st.planned));
+check('planting out a potted-up crop counts pots, not trays', potPlant.length > 0 && potPlant.every(l => l.trays === 0 && l.pots > 0), potPlant.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
+const potLines = lines.filter(l => l.section === 'potup');
+check('potting up keeps both its pots and the plug trays they come from', potLines.length > 0 && potLines.every(l => l.pots > 0 && l.trays > 0), potLines.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
+const trayHarden = lines.filter(l => l.section === 'harden' && l.members.every(m => !m.r.tw && m.r.c.prop !== 'potup' && m.r.c.prop !== 'pot'));
+check('harden-off for a tray crop counts trays, not pots', trayHarden.length > 0 && trayHarden.every(l => l.trays > 0 && l.pots === 0), trayHarden.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
+{
+  const ph = all.find(x => !x.r.tw && x.r.c.prop === 'potup' && x.st.some(s => s.kind === 'harden') && E.dayDiff(eng.hardenPlanned(x.r), x.r.sow) >= 1 && String(x.p.date).slice(0, 4) === String(year));
+  if (ph) {
+    const potUpWk = (E.dayDiff(eng.hardenPlanned(ph.r), ph.r.sow) + 2) / 7;
+    const patchCrop = c => c.id === ph.p.cropId ? { ...c, potUpWk } : c;
+    const crops = (plan.crops || []).map(patchCrop);
+    const ac = plan.assumptions && plan.assumptions.crops;
+    const assumptions = ac && ac[ph.p.cropId] ? { ...plan.assumptions, crops: { ...ac, [ph.p.cropId]: { ...ac[ph.p.cropId], potUpWk } } } : plan.assumptions;
+    const latePotPlan = { ...plan, crops, ...(assumptions ? { assumptions } : {}) }, eLP = E.create(latePotPlan, Lib);
+    const hl = W.lines(eLP, latePotPlan, year).find(l => l.section === 'harden' && l.members.some(m => m.p.id === ph.p.id));
+    check('harden-off still counts trays when potting up comes after it', hl && hl.trays > 0 && hl.pots === 0, hl && { trays: hl.trays, pots: hl.pots });
+  }
+}
 
 // ── 4. recording: a late sowing pushes, an early one does not ──
 const tp = all.find(x => x.r.plannedSow && !x.r.tw && !x.r.ct && x.st.some(s => s.kind === 'harden') && !x.p.sowOn && x.p.date.slice(5) < '10-01');
@@ -98,8 +119,22 @@ const sowDay = iso(tp.r.plannedSow), was = { date: tp.p.date, first: iso(tp.r.fi
   const own = { ...tp.p, sowOn: plus(sowDay, -7) }, e1 = E.create(withP(plan, own), Lib), r1 = e1.calc(own);
   const res = W.record(e1, inv0, own, 'sow', { date: plus(sowDay, -5) }, ctx());
   check('lateness is counted from the day he set for the sowing, when he set one', iso(r1.plannedSow) === plus(sowDay, -7) && res.moved && res.moved.days === 2 && res.planting.date === plus(was.date, 2) && !res.planting.sowOn && res.moved.sowOn === own.sowOn, res.moved);
-  const e2 = E.create(withP(plan, res.planting), Lib), back = W.takeBack(e2, inv0, res.planting, 'sow', ctx());
+  const e2 = E.create(withP(plan, res.planting), Lib), st2 = W.steps(e2, res.planting), back = W.takeBack(e2, inv0, res.planting, 'sow', ctx());
+  check('and a late sowing whose own day was moved by the push still reads as 2 days late', st2[0].late === 2, st2[0]);
   check('and taking it back restores the day he set', back.planting.sowOn === own.sowOn && back.planting.date === was.date);
+  const ownLate = { ...tp.p, sowOn: plus(sowDay, 7) }, eL1 = E.create(withP(plan, ownLate), Lib);
+  const resL = W.record(eL1, inv0, ownLate, 'sow', { date: plus(sowDay, 10) }, ctx()), eL2 = E.create(withP(plan, resL.planting), Lib);
+  check('a later custom sowing day pushed 3 days late reads as 3 days late, not 10', resL.moved && resL.moved.days === 3 && W.steps(eL2, resL.planting)[0].late === 3, W.steps(eL2, resL.planting)[0]);
+  const onOwn = W.record(e1, inv0, own, 'sow', { date: own.sowOn }, ctx()), eO1 = E.create(withP(plan, onOwn.planting), Lib), hdO = iso(eO1.hardenStart(eO1.calc(onOwn.planting)));
+  const hO = W.record(eO1, inv0, onOwn.planting, 'harden', { date: plus(hdO, 3) }, ctx()), eO2 = E.create(withP(plan, hO.planting), Lib), stO2 = W.steps(eO2, hO.planting);
+  check('hardening off pushed late does not turn an on-time custom sowing into early', stO2[0].late === 0 && stO2.find(s => s.kind === 'harden').late === 3, stO2.map(s => [s.kind, s.late]));
+  const hd2 = iso(e2.hardenStart(e2.calc(res.planting))), h2 = W.record(e2, inv0, res.planting, 'harden', { date: plus(hd2, 3) }, ctx()), eH2 = E.create(withP(plan, h2.planting), Lib), stH2 = W.steps(eH2, h2.planting);
+  check('a late custom sowing followed by late hardening off keeps both lateness figures true', stH2[0].late === 2 && stH2.find(s => s.kind === 'harden').late === 3, stH2.map(s => [s.kind, s.late]));
+  const bH = W.takeBack(eH2, inv0, h2.planting, 'harden', ctx()), eBH = E.create(withP(plan, bH.planting), Lib), bS = W.takeBack(eBH, inv0, bH.planting, 'sow', ctx());
+  check('taking both pushes back in order restores the planting date and the sowing day he set', bS.planting.date === was.date && bS.planting.sowOn === own.sowOn, { date: bS.planting.date, sowOn: bS.planting.sowOn });
+  const sNoOwn = W.record(eng, inv0, tp.p, 'sow', { date: plus(sowDay, 2) }, ctx()), eN1 = E.create(withP(plan, sNoOwn.planting), Lib), hdN = iso(eN1.hardenStart(eN1.calc(sNoOwn.planting)));
+  const hNoOwn = W.record(eN1, inv0, sNoOwn.planting, 'harden', { date: plus(hdN, 3) }, ctx()), eN2 = E.create(withP(plan, hNoOwn.planting), Lib), stN2 = W.steps(eN2, hNoOwn.planting);
+  check('a late default sowing followed by late hardening off still reads as 2 days late', stN2[0].late === 2 && stN2.find(s => s.kind === 'harden').late === 3, stN2.map(s => [s.kind, s.late]));
 }
 
 // ── 5. hardening off pushes when late; potting up never does ──
