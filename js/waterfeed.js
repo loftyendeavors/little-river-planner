@@ -424,15 +424,22 @@
   // sorts first. With none, the crop's usual count of the planting in the ground that day that went in first (a tie: id first),
   // else none. "In the ground" runs from the day it holds its ground to its last picking, or to the day before it failed: a failed
   // planting's count stands for the days it was in, and sets nothing from the day it failed.
-  const inGround = (eng, p, r, date) => eng.occupancyFrom(p, r) <= date && date <= Math.min(+eng.occupancyThrough(p, r), +r.last);
+  const standEnd = (eng, p, r) => (typeof eng.standsThrough === 'function' ? +eng.standsThrough(p, r) : Math.min(+eng.occupancyThrough(p, r), +r.last));
+  const inGround = (eng, p, r, date) => +eng.occupancyFrom(p, r) <= +date && +date <= standEnd(eng, p, r);
   const ownLines = p => (Number.isInteger(p.tapeLines) && p.tapeLines >= 1 && p.tapeLines <= 6 ? p.tapeLines : null);
-  const spanOf = (eng, q, x) => [+eng.occupancyFrom(q, x), Math.min(+eng.occupancyThrough(q, x), +x.last)];
+  const spanOf = (eng, q, x) => {
+    const a = +eng.occupancyFrom(q, x);
+    const b = standEnd(eng, q, x);
+    return a <= b ? [a, b] : [NaN, NaN];
+  };
   /** The plantings that share lines with this one: those in its soil bed whose days touch its days, and theirs, and so on. Itself first. */
   function lineMates(eng, p) {
     const r = p && eng.calc(p);
     if (!r || !eng.isSoilBed(r.b)) return p ? [p] : [];
-    const all = eng.plantingsIn(r.b.id).map(q => ({ q, x: eng.calc(q) })).filter(o => o.x).map(o => ({ q: o.q, s: spanOf(eng, o.q, o.x) }));
-    const group = [all.find(o => o.q.id === p.id) || { q: p, s: spanOf(eng, p, r) }];
+    const own = spanOf(eng, p, r);
+    if (!Number.isFinite(own[0])) return [p];
+    const all = eng.plantingsIn(r.b.id).map(q => ({ q, x: eng.calc(q) })).filter(o => o.x).map(o => ({ q: o.q, s: spanOf(eng, o.q, o.x) })).filter(o => Number.isFinite(o.s[0]));
+    const group = [all.find(o => o.q.id === p.id) || { q: p, s: own }];
     for (let grew = true; grew;) {
       grew = false;
       for (const o of all) if (!group.includes(o) && group.some(g => o.s[0] <= g.s[1] && g.s[0] <= o.s[1])) { group.push(o); grew = true; }
@@ -461,6 +468,7 @@
     const r = eng.calc(p);
     if (!r) return date;
     const [a, b] = spanOf(eng, p, r);
+    if (!Number.isFinite(a)) return date || r.field;
     return date && +date >= a && +date <= b ? date : new Date(a);
   }
   /** A planting's lines on a day (by default its first in the ground): the bed's resolved count, and where it comes from: 'planting'
@@ -979,12 +987,18 @@
     } else if (preSeason) {
       status = 'Baseline';
     } else if (target) {
+      let saltsStatus = null;
       if (report.solubleSalts != null && Array.isArray(target.solubleSalts)) {
         const [lo, hi] = target.solubleSalts;
         status = report.solubleSalts < lo ? 'Below target' : report.solubleSalts > hi ? 'Above target' : 'In range';
-      } else if (report.nitrate != null && Array.isArray(target.nitrate)) {
-        const [lo, hi] = target.nitrate;
-        status = report.nitrate < lo ? 'Below target' : report.nitrate > hi ? 'Above target' : 'In range';
+        saltsStatus = status;
+      }
+      if (report.nitrate != null && Array.isArray(target.nitrate)) {
+        const [nLo, nHi] = target.nitrate;
+        const nitrateStatus = report.nitrate < nLo ? 'Below target' : report.nitrate > nHi ? 'Above target' : 'In range';
+        if (!saltsStatus || (saltsStatus === 'In range' && nitrateStatus !== 'In range')) {
+          status = nitrateStatus;
+        }
       }
     }
     return { status, preSeason, overdue, dueOn, seasonStart };
@@ -1139,12 +1153,21 @@
       }
     }
     const bed = (Array.isArray(plan?.beds) ? plan.beds : []).find(b => b && b.id === planting.bedId);
+    const garden = bed ? (Array.isArray(plan?.gardens) ? plan.gardens : []).find(g => g && g.id === bed.gardenId) : null;
     const isContainer = Boolean(bed && bed.type === 'CT');
+    const isCovered = Boolean(garden && (garden.type === 'greenhouse' || garden.type === 'tunnel'));
+    const inGrowBags = isContainer || isCovered;
     for (const [key, entry] of Object.entries(map)) {
       if (!entry || !Array.isArray(entry.cropIds) || !entry.cropIds.includes(cropId)) {
         continue;
       }
       if (entry.method === 'containers' && !isContainer) {
+        continue;
+      }
+      if (entry.method === 'in_ground' && isContainer) {
+        continue;
+      }
+      if (entry.method === 'grow_bags' && !inGrowBags) {
         continue;
       }
       return key;
@@ -1154,6 +1177,9 @@
     const fam = String(crop?.family || '').toLowerCase();
     if (/\btomato(es)?\b/i.test(label) && !isContainer && (!fam || fam.includes('solan'))) {
       return 'tomato_in_ground';
+    }
+    if (!inGrowBags) {
+      return '';
     }
     if (/\bpeppers?\b/i.test(label) && (!fam || fam.includes('solan'))) {
       return 'pepper_grow_bags';
@@ -1346,10 +1372,20 @@
     const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
     const judgingChecks = target ? checks.filter(c => c.method === target.judgedBy && validLabDate(c.date) && Number.isFinite(c.ec)) : [];
     const latestCheck = judgingChecks.length ? judgingChecks[judgingChecks.length - 1] : null;
+    const plantDate = validLabDate(planting?.date);
+    const notPlanted = Boolean(plantDate && validLabDate(asOf) && asOf < plantDate);
+    const isFailed = Boolean(planting?.failed || planting?.workflow?.outcome === 'failed');
     let status = 'No target';
     if (target) {
       if (!latestCheck) {
         status = 'Check due';
+        if (isFailed) {
+          status = 'Ended';
+        } else if (notPlanted) {
+          status = 'Not planted';
+        }
+      } else if (isFailed) {
+        status = 'Ended';
       } else if (target.judgedBy === 'lab' && (latestCheck.overdue || isLabOverdue(latestCheck.date, asOf))) {
         status = 'Check due';
       } else if (latestCheck.baseline) {
