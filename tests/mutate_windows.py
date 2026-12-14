@@ -34,7 +34,31 @@ NODE = [
   ('a page told of a write it has already read stops all the same: a reload after a change leaves the window read-only', 'js/store.js',
    " && countNow() !== count) stop('changed'); });", ") stop('changed'); });", 'told of a write it has already read'),
   ('a page that finds the lock taken gives up at once: a reload can leave the one window read-only', 'js/store.js',
-   "if (!lock && ++tries < AGAIN) { setTimeout(ask, 150); return undefined; }", "", 'still letting go of the lock'),
+   "              if (!lock && ++tries < AGAIN && Date.now() - started < RETRY_MS) {\n                retry = setTimeout(ask, 150);\n                return undefined;\n              }", "", 'still letting go of the lock'),
+  ('a throttled background tab ignores elapsed wall-clock time while retrying the lock', 'js/store.js',
+   "if (!lock && ++tries < AGAIN && Date.now() - started < RETRY_MS)",
+   "if (!lock && ++tries < AGAIN)",
+   'throttled background tab stops retrying after 1.5 s'),
+  ('a lock timeout leaves the window writable instead of failing closed', 'js/store.js',
+   "        wait = setTimeout(() => {\n          if (settled) return;\n          stop('window');\n          go();\n        }, 3000);",
+   "        wait = setTimeout(go, 3000);",
+   'a lock that never answers fails closed'),
+  ('a non-force folder save queued behind a forced overwrite drops force', 'js/folder.js',
+   "const force = !!(options.force || (st.queued && st.queued.options && st.queued.options.force));",
+   "const force = !!options.force;",
+   'a non-force save queued behind a forced overwrite keeps force'),
+  ('a queued folder save resolves immediately instead of waiting for its write', 'js/folder.js',
+   "    if (st.busy) {\n      return new Promise(resolve => {\n        const force = !!(options.force || (st.queued && st.queued.options && st.queued.options.force));\n        const waiters = st.queued ? [...st.queued.waiters, resolve] : [resolve];\n        st.queued = { make, options: { ...options, ...(force ? { force: true } : {}) }, waiters };\n      });\n    }",
+   "    if (st.busy) { st.queued = { make, options, waiters: [] }; return { queued: true }; }",
+   'a queued folder save waits for its write'),
+  ('an external write within the same second slips past the lastModified guard', 'js/folder.js',
+   "      if (handle && !options.force) {",
+   "      const modified = handle ? (await handle.getFile()).lastModified : null;\n      if (handle && !options.force && (!st.wrote || modified !== st.wrote.modified)) {",
+   'a file changed within the same second triggers a conflict instead of being overwritten'),
+  ('an unstamped folder plan replaced in the same second misses the stamp check', 'js/folder.js',
+   "const sameFile = (there, wrote) => !!(there && wrote && !there.broken && there.stamp === wrote.stamp && (wrote.savedAt ? there.savedAt === wrote.savedAt : !there.savedAt));",
+   "const sameFile = (there, wrote) => !!(there && wrote && !there.broken && (wrote.savedAt ? there.savedAt === wrote.savedAt : true));",
+   'an unstamped file replaced in the same second triggers a conflict'),
   ('the count beside the stored plan is not checked before a write', 'js/store.js',
    "      if (countNow() !== count) { stop('changed'); return false; }\n", "", 'a moved count refuses the write'),
   ('the plan is written before the count', 'js/store.js',
@@ -73,7 +97,7 @@ def copy():
     work = os.path.join(scratch, 'fault'); shutil.rmtree(work, ignore_errors=True)
     if mode == 'node':
         os.makedirs(os.path.join(work, 'js'))
-        for name in ('store.js', 'sync.js', 'merge.js', 'planshape.js'): shutil.copy(os.path.join(app, 'js', name), os.path.join(work, 'js', name))
+        for name in ('store.js', 'folder.js', 'sync.js', 'merge.js', 'planshape.js'): shutil.copy(os.path.join(app, 'js', name), os.path.join(work, 'js', name))
         shutil.copytree(os.path.join(repo, 'worker'), os.path.join(work, 'worker')); shutil.copytree(os.path.join(repo, 'tools'), os.path.join(work, 'tools'), ignore=shutil.ignore_patterns('reader', '*.py'))
     else:
         shutil.copytree(app, work)
@@ -81,7 +105,7 @@ def copy():
 def run(work):
     """Every line that failed, and whether each check gave a report at all."""
     if mode == 'node':
-        runs = [alone(['node', os.path.join(tests, 'store_test.cjs'), work], 120)[0], alone(['node', os.path.join(work, 'tools', 'sync_client_test.mjs'), os.path.join(work, 'js'), os.path.join(os.path.dirname(app), 'old', 'js')], 120)[0]]
+        runs = [alone(['node', os.path.join(tests, 'store_test.cjs'), work], 120)[0], alone(['node', os.path.join(tests, 'folder_test.cjs'), work], 120)[0], alone(['node', os.path.join(work, 'tools', 'sync_client_test.mjs'), os.path.join(work, 'js'), os.path.join(os.path.dirname(app), 'old', 'js')], 120)[0]]
     else:
         runs = [alone([sys.executable, '-I', os.path.join(tests, 'two_windows_check.py'), work, os.path.join(scratch, 'fault-shots'), repo], 420)[0]]
     got = [failed_lines(out) for out in runs]

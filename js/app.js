@@ -2532,7 +2532,8 @@
     let data = null;
     try { data = await Folder.read(); } catch (error) { toast(`The folder could not be read: ${error.message}`); return false; }
     if (!data) { toast('The plan file in the folder cannot be read. It was left as it is.'); return false; }
-    const ok = await importBackup(new File([data.text], Folder.PLAN, { type: 'application/json' }), { entry: 'folder', image: data.map ? { bytes: data.map.bytes, mime: data.map.mime, sha256: null } : null, thumbs: data.thumbs });
+    const sha256 = data.map ? await digest(data.map.bytes) : null;
+    const ok = await importBackup(new File([data.text], Folder.PLAN, { type: 'application/json' }), { entry: 'folder', image: data.map ? { bytes: data.map.bytes, mime: data.map.mime, sha256 } : null, thumbs: data.thumbs });
     if (ok) { clearTimeout(folderTimer); await Folder.accept(); }
     return ok;
   }

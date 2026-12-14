@@ -24,7 +24,7 @@
 (function (root) {
   'use strict';
 
-  const DEVICE_KEY = 'lrf-next:plan', COUNT_KEY = 'lrf-next:plan-n', LOCK = 'lrf-next:plan', PART_TARGET = 100000, LOAD_TIMEOUT_MS = 10000, AGAIN = 10;
+  const DEVICE_KEY = 'lrf-next:plan', COUNT_KEY = 'lrf-next:plan-n', LOCK = 'lrf-next:plan', PART_TARGET = 100000, LOAD_TIMEOUT_MS = 10000, AGAIN = 10, RETRY_MS = 1500;
   // Browser storage holds about 5 MiB a site (MDN, "Storage quotas and eviction criteria"); some browsers count it in two-byte
   // characters, so a plan of about 2.5 million characters can fill it. Past ROOM characters the page warns once; when a write is
   // refused for room, the save fails with FULL, which names the cause and the way out.
@@ -105,15 +105,36 @@
       const locks = root.navigator && root.navigator.locks;
       if (!locks || typeof locks.request !== 'function') return Promise.resolve();
       return new Promise(resolve => {
-        const wait = setTimeout(resolve, 3000), go = () => { clearTimeout(wait); resolve(); };   // a browser that never answers does not stop the page from opening
+        const started = Date.now();
+        let settled = false;
+        let retry = null;
+        let wait = null;
+        const go = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(wait);
+          clearTimeout(retry);
+          resolve();
+        };
+        // If the browser never answers, fail closed as a second window so two windows cannot write at once.
+        wait = setTimeout(() => {
+          if (settled) return;
+          stop('window');
+          go();
+        }, 3000);
         // A page that is being reloaded can still hold the lock for a moment as the page after it starts. So a lock that is
         // not free is asked for again, for up to 1.5 s, before this window is taken to be a second one.
         let tries = 0;
         const ask = () => {
+          if (settled) return;
           let asked;
           try {
             asked = locks.request(LOCK, { mode: 'exclusive', ifAvailable: true }, lock => {
-              if (!lock && ++tries < AGAIN) { setTimeout(ask, 150); return undefined; }
+              if (settled) return undefined;
+              if (!lock && ++tries < AGAIN && Date.now() - started < RETRY_MS) {
+                retry = setTimeout(ask, 150);
+                return undefined;
+              }
               if (!lock) { stop('window'); go(); return undefined; }
               return new Promise(done => { letGo = done; go(); });
             });
