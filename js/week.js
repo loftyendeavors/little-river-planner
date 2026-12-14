@@ -86,6 +86,8 @@
       push('field', r.planned);
       push('move', engine.outPlanned(p, r));
     }
+    const chain = pushChain(p);
+    const sowOrigin = chain.map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);
     for (const st of out) {
       st.done = done(p, st.kind);
       st.passed = !st.done && AFTER[st.kind].some(k => done(p, k));
@@ -96,7 +98,15 @@
       else if (put && !MOVES.includes(st.kind) && put.own === own) { st.planned = s2d(put.to); st.delayedFrom = put.from; }
       st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;
       st.pushed = st.done ? pushed(p, st.kind) : null;
-      st.late = st.done ? dayDiff(s2d(st.done), st.planned) + (st.pushed ? st.pushed.days : 0) : null;
+      if (!st.done) {
+        st.late = null;
+      } else if (st.kind === 'sow' && !r.sowSet && sowOrigin) {
+        st.late = dayDiff(s2d(st.done), s2d(sowOrigin.sowOn));
+      } else {
+        const at = PUSHES.indexOf(st.kind);
+        const shift = at >= 0 ? chain.filter(x => PUSHES.indexOf(x.kind) >= at).reduce((n, x) => n + x.follow.days, 0) : 0;
+        st.late = dayDiff(s2d(st.done), st.planned) + shift;
+      }
     }
     // a planting marked failed has no work left: what was recorded stays, and nothing else is listed
     return engine.failedOn && engine.failedOn(p) ? out.filter(st => st.done) : out;
@@ -116,6 +126,21 @@
   function pushed(p, kind) {
     const x = lastRecord(p, kind), f = x && x.follow;
     return f && f.to === p.date ? f : null;
+  }
+  /** Active pushes that carried `p.date` to where it stands now, walking back from hardening off to sowing. */
+  function pushChain(p) {
+    const out = [];
+    let at = p.date;
+    for (let i = PUSHES.length - 1; i >= 0; i--) {
+      const kind = PUSHES[i];
+      const rec = lastRecord(p, kind);
+      const f = rec && rec.follow;
+      if (f && f.to === at && isDay(f.from) && Number.isFinite(f.days)) {
+        out.push({ kind, follow: f });
+        at = f.from;
+      }
+    }
+    return out;
   }
 
   /**
@@ -285,8 +310,16 @@
       line.name = line.variety ? line.variety.name : String(line.crop.name);
       line.sub = line.variety ? String(line.crop.name) : 'no variety chosen';
       line.plants = line.members.reduce((n, m) => n + (m.r.plants || 0), 0);
-      line.trays = line.members.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && m.r.sowing.medium !== 'pots' && m.r.sowing.trays) || 0), 0);
-      line.pots = line.members.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && m.r.sowing.potUpCells) || 0), 0);
+      const inPots = m => {
+        if (!m.r.plannedSow || !m.r.sowing || m.r.sowing.error) return false;
+        if (m.r.sowing.medium === 'pots') return true;
+        if (line.section !== 'harden' || m.r.tw || m.r.c.prop !== 'potup') return false;
+        const pd = engine.potUpDate(m.r);
+        const at = m.st.done ? s2d(m.st.done) : m.st.planned;
+        return !!(pd && pd <= at);
+      };
+      line.trays = line.members.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && !inPots(m) && m.r.sowing.trays) || 0), 0);
+      line.pots = line.members.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && (line.section === 'potup' || inPots(m)) && m.r.sowing.potUpCells) || 0), 0);
       line.containers = line.members.reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);
       line.estimate = line.stock ? open.reduce((n, m) => n + (m.s ? m.s.estimate : 0), 0) : 0;
       line.planned = line.members.map(m => d2s(m.st.planned)).sort()[0];
