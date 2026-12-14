@@ -262,4 +262,37 @@ if (weekRows.length) {
   check('its sowing day moves by the difference in weeks, and the preview says so', sown.every(x => E.dayDiff(x.b.sow, x.a.sow) === Math.round((r.weeks - r.listWeeks) * 7)) && pv.sowing === sown.filter(x => +x.a.sow !== +x.b.sow).length, { weeks: r.weeks, list: r.listWeeks, n: sown.length });
   FIG.weeks = weekRows.map(x => ({ crop: eng.crop(x.cropId).name, theirs: x.weeks, crop_now: x.listWeeks, plantings: x.ids.length }));
 } else check('(no planting keeps frozen nursery weeks that differ in this plan)', true);
+
+// ── #419: nurseryOf() reads towerCycle.nurseryDays and p.sowOn ──
+{
+  const twBed = core.beds.find(b => eng.isTower(b) && b.active !== false);
+  const twCrop = Lib.crops.find(c => c.tower);
+  const year = +core.settings.year;
+  const catTw = { id: 'v419-tw', cropId: twCrop.id, name: 'Tower catalog 419', catalogSourceChoice: 'url', catalogDtm: 55, catalogMaturityBasis: 'seed', timingEnvironmentReviewed: { tower: true } };
+  const p14 = { id: 'p419-tw-14', cropId: twCrop.id, varietyId: catTw.id, bedId: twBed.id, date: `${year}-05-15`, towerCycle: { v: 1, days: 28, nurseryDays: 14, replantSameDay: true } };
+  const p0 = { id: 'p419-tw-0', cropId: twCrop.id, varietyId: catTw.id, bedId: twBed.id, date: `${year}-06-15`, towerCycle: { v: 1, days: 28, nurseryDays: 0, replantSameDay: true } };
+  const eTw = E.create({ ...core, crops: [...(core.crops || []).filter(c => c.id !== twCrop.id), { ...twCrop, rockwoolDays: 21 }], varieties: [...core.varieties, catTw], plantings: [p14, p0] }, Lib);
+  const t14 = eTw.effective(p14).catalogTiming, eff14 = eTw.effective(p14);
+  const t0 = eTw.effective(p0).catalogTiming, eff0 = eTw.effective(p0);
+  check('#419: nurseryOf() reads towerCycle.nurseryDays for tower catalog timing (including 0 days)',
+    t14 && t14.activeMode === 'catalog' && t14.nurseryDays === 14 && eff14.dtm === 41
+    && t0 && t0.activeMode === 'catalog' && t0.nurseryDays === 0 && eff0.dtm === 55,
+    { t14, dtm14: eff14 && eff14.dtm, t0, dtm0: eff0 && eff0.dtm });
+}
+{
+  const soilBed = core.beds.find(b => eng.isSoilBed(b) && b.active !== false);
+  const tpCrop = Lib.crops.find(c => c.method === 'TP' && !c.micro && !eng.startFixed(c));
+  const year = +core.settings.year;
+  const catSow = { id: 'v419-sow', cropId: tpCrop.id, name: 'Field catalog 419', catalogSourceChoice: 'url', catalogDtm: 80, catalogMaturityBasis: 'seed' };
+  const pSowOn = { id: 'p419-sowon', cropId: tpCrop.id, varietyId: catSow.id, bedId: soilBed.id, date: `${year}-05-01`, sowOn: `${year}-03-20` };
+  const pInvalid = { id: 'p419-sowbad', cropId: tpCrop.id, varietyId: catSow.id, bedId: soilBed.id, date: `${year}-05-01`, sowOn: `${year}-05-10` };
+  const eSow = E.create({ ...core, crops: [...(core.crops || []).filter(c => c.id !== tpCrop.id), { ...tpCrop, gh: 4, startDays: 28 }], varieties: [...core.varieties, catSow], plantings: [pSowOn, pInvalid] }, Lib);
+  const tOwn = eSow.effective(pSowOn).catalogTiming, effOwn = eSow.effective(pSowOn);
+  const tBad = eSow.effective(pInvalid).catalogTiming, effBad = eSow.effective(pInvalid);
+  check('#419: nurseryOf() reads valid p.sowOn before date and falls back to crop nursery days when sowOn is invalid',
+    tOwn && tOwn.activeMode === 'catalog' && tOwn.nurseryDays === 42 && effOwn.dtm === 38
+    && tBad && tBad.activeMode === 'catalog' && tBad.nurseryDays === 28 && effBad.dtm === 52,
+    { tOwn, dtmOwn: effOwn && effOwn.dtm, tBad, dtmBad: effBad && effBad.dtm });
+}
 finished = true;
+

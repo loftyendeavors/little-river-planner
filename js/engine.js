@@ -402,11 +402,19 @@
       if (turn.days < 1) return null;
       return { days: turn.days, basis, conversion: turn.conversion, off: turn.off, inferred: !set && !stated && basis !== 'unspecified', by: source.said === true ? 'variety' : set ? 'crop' : stated ? 'variety' : basis !== 'unspecified' ? 'guess' : 'none', printed: source.printedMin, nurseryDays };
     }
-    /** Days between sowing and going into the bed: the recorded ones when both days are recorded. */
+    /** Days between sowing and going into the bed: recorded dates, manual sowing day, tower cycle nursery days, or crop default. */
     function nurseryOf(p, e, c, b) {
-      const sow = doneOf(p, 'sow'), field = doneOf(p, 'field');
-      return sow && field && s2d(field) >= s2d(sow) ? dayDiff(s2d(field), s2d(sow))
-        : isTower(b) ? Math.max(0, Math.round(c.rockwoolDays ?? 21)) : Math.max(0, Math.round((e.gh || 0) * 7));
+      const sow = doneOf(p, 'sow');
+      const field = doneOf(p, 'field');
+      if (sow && field && s2d(field) >= s2d(sow)) return dayDiff(s2d(field), s2d(sow));
+      const baseDays = isTower(b) ? Math.max(0, Math.round(e.ghDays ?? c.rockwoolDays ?? 21)) : Math.max(0, Math.round((e.gh || 0) * 7));
+      const planned = s2d(p.date);
+      if (baseDays > 0 && typeof p.sowOn === 'string' && validDate(s2d(p.sowOn)) && validDate(planned) && s2d(p.sowOn) < planned) {
+        const sowOwn = s2d(p.sowOn);
+        const target = field && validDate(s2d(field)) ? s2d(field) : planned;
+        if (target >= sowOwn) return dayDiff(target, sowOwn);
+      }
+      return baseDays;
     }
     function timingMode(p, v) {
       if (TIMING_MODES.includes(p && p.timingMode)) return p.timingMode;
@@ -836,8 +844,9 @@
         try { outer = JSON.parse(b.id); } catch (_) { continue; }
         if (!Array.isArray(outer) || typeof outer[0] !== 'string' || outer[0][0] !== '[') continue;   // a planting that stands alone has no dates to match on
         const inner = JSON.parse(outer[0]), wool = plan.medium === 'rockwool';
-        // rockwool: the sowing day and the sheet, nothing else has to match. Plug trays: everything that makes a batch, except the variety.
-        const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : inner.filter((_, i) => i !== 1), outer[1]]);
+        // rockwool: the sowing day and the sheet, nothing else has to match.
+        // Plug trays: crop, nursery dates, propagation kind, tower flag, and tray shape — not per-variety germ, buffer, spc or station.
+        const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], outer[1]]);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(b);
       }
@@ -959,7 +968,7 @@
         const chosen = rowsPerBedValue(own(p, 'rowsPerBed') ? p.rowsPerBed : c.rowsPerBed);
         rows = layout ? layout.rowCount : Number.isFinite(chosen) ? chosen : Math.max(1, Math.floor(b.w * 12 / rowSp));
         const fixedCount = layout && own(layout, 'plantCount');
-        plants = fixedCount ? layout.plantCount : rows * Math.floor(physicalLength * 12 / inRow);
+        plants = fixedCount ? layout.plantCount : rows * Math.floor((physicalLength * 12 + 1e-8) / inRow);
         if (c.method === 'TP') { plugNeeds(); gh = c.gh > 0 ? addDays(planned, -nurseryDays) : null; }
         else seeds = fixedCount ? Math.ceil(plants / germ) : c.seedsFt ? Math.ceil(rows * physicalLength * c.seedsFt) : Math.ceil(plants / germ);
       }
@@ -1374,6 +1383,7 @@
     function benchDay(date, withLocations = false) {
       const row = { date: new Date(date), cap: heatedTraySpaces(), live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0, total: 0, harden: 0, cool: 0, floorCrates: 0, items: [] };
       const hard = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 }, cool = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 };
+      const woolLots = new Map();
       for (const it of benchItems()) {
         if (date < it.from || date >= it.to) continue;
         if (it.floor) { row.floorCrates += it.n; continue; }   // under cover, but standing on the floor: no bench room
@@ -1383,8 +1393,40 @@
         const hs = it.kind === 'prop' ? hardenStart(it.r) : null, hardening = !!hs && date >= hs;
         // a crop grown on without heat stands on the unheated benches by rule, hardening or not
         const byRule = !hardening && it.kind === 'prop' && coolOn(it.r, date);
-        row[u.kind] += u.eq; row.total += u.eq; row.items.push({ p: it.p, r: it.r, kind: u.kind, n: u.n, eq: u.eq, harden: hardening, cool: byRule, ...(withLocations ? {release:it.to} : {}) });
+        const entry = { p: it.p, r: it.r, kind: u.kind, n: u.n, eq: u.eq, harden: hardening, cool: byRule, ...(withLocations ? {release:it.to} : {}) };
+        if (u.kind === 'rockwool') {
+          const plan = it.r.sowing;
+          const key = plan && plan.trayGroup ? plan.trayGroup : plan && plan.batchId ? plan.batchId : it.p.id;
+          let lot = woolLots.get(key);
+          if (!lot) {
+            lot = { n: 0, entries: [] };
+            woolLots.set(key, lot);
+          }
+          lot.n += entry.n;
+          lot.entries.push(entry);
+        }
+        row[u.kind] += u.eq; row.total += u.eq; row.items.push(entry);
         if (hardening) { hard[u.kind] += u.eq; row.harden += u.eq; } else if (byRule) { cool[u.kind] += u.eq; row.cool += u.eq; }
+      }
+      // Shared rockwool sheets ride in whole open 10 × 20 trays for as long as any of the lot remains on the bench, matching traysOn().
+      for (const lot of woolLots.values()) {
+        const whole = Math.ceil(lot.n - 1e-9);
+        if (!(lot.n > 0) || whole - lot.n <= 1e-9) continue;
+        const scale = whole / lot.n;
+        for (const entry of lot.entries) {
+          const addEq = entry.eq * (scale - 1);
+          entry.n *= scale;
+          entry.eq += addEq;
+          row.rockwool += addEq;
+          row.total += addEq;
+          if (entry.harden) {
+            hard.rockwool += addEq;
+            row.harden += addEq;
+          } else if (entry.cool) {
+            cool.rockwool += addEq;
+            row.cool += addEq;
+          }
+        }
       }
       // Where it all stands. What is grown on without heat is on the unheated benches. What hardens off goes onto the
       // unheated benches too, as far as they have room left, then outside, and what fits on neither stays under heat.

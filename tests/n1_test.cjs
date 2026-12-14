@@ -98,8 +98,29 @@ function full(e, sl, n) {
   if (libTP[1]) ownO(libTP[1], { plantingMaterial: 'plant' });
   for (const p of odd.plantings) if (q++ % 7 === 0) p.startedFrom = 'plant';
   odd.settings = { ...odd.settings, buffer: '12', germ: '90' };
-  for (const [name, pl] of [['figures typed in their old homes', typed], ['no farm germination or spare set', bare], ['a farm spare of 0', zero], ['bare and field-only nursery days, materials said outright, plantings bought in, the farm\'s figures as text', odd]]) {
-    const a = full(E0.create(pl, Lib), SL0, N0), b = full(E.create(pl, Lib), SL, N);
+  const splitBed = plan.beds.find(b => now.isSoilBed(b) && b.active !== false);
+  const splitCrop = Lib.crops.find(c => c.method === 'TP' && !c.micro && c.plantingMaterial !== 'plant' && (c.plantingMaterial || c.material) !== 'bulb');
+  const probePlan = splitBed && splitCrop ? (() => {
+    const c = { ...splitCrop, tray: 128, gh: 4, startDays: 28 };
+    const va = { id: 'p-va', cropId: c.id, name: 'A', germ: 90 }, vb = { id: 'p-vb', cropId: c.id, name: 'B', germ: 70 };
+    const pa = { id: 'p-a', cropId: c.id, varietyId: va.id, bedId: splitBed.id, date: `${year}-05-15`, ft: 2, startFt: 0, rowsPerBed: 2, inRow: 12, rowSp: 12, sowRounding: 'row' };
+    const pb = { id: 'p-b', cropId: c.id, varietyId: vb.id, bedId: splitBed.id, date: `${year}-05-15`, ft: 2, startFt: 2, rowsPerBed: 2, inRow: 12, rowSp: 12, sowRounding: 'row' };
+    const next = { ...(plan.lrfNext || {}) };
+    delete next.trays;
+    return { ...plan, lrfNext: next, crops: [...(plan.crops || []).filter(x => x.id !== c.id), c], varieties: [...plan.varieties, va, vb], plantings: [pa, pb] };
+  })() : null;
+  const oldSharesDiffGerm = !probePlan || (() => {
+    global.LRFSowing = Sow0;
+    try {
+      const ep = E0.create(probePlan, Lib), ra = ep.calc(probePlan.plantings[0]), rb = ep.calc(probePlan.plantings[1]);
+      return !!(ra && rb && ra.sowing && rb.sowing && ra.sowing.trayGroup && ra.sowing.trayGroup === rb.sowing.trayGroup);
+    } finally {
+      global.LRFSowing = Sow;
+    }
+  })();
+  const typedForOld = oldSharesDiffGerm ? typed : { ...typed, lrfNext: { ...(typed.lrfNext || {}), trays: 'variety' } };
+  for (const [name, pl, plOld] of [['figures typed in their old homes', typedForOld, typedForOld], ['no farm germination or spare set', bare, bare], ['a farm spare of 0', zero, zero], ['bare and field-only nursery days, materials said outright, plantings bought in, the farm\'s figures as text', odd, odd]]) {
+    const a = full(E0.create(plOld, Lib), SL0, N0), b = full(E.create(pl, Lib), SL, N);
     const bad = ['rows', 'bench', 'orders'].map(k => [k, differ(a[k], b[k])]).filter(x => x[1].length);
     if (a.supplies !== b.supplies) bad.push(['supplies', 1]);
     check(`${name}: every planting's days, cells, trays, seed, plants to buy, its sowing, its bench room day by day, Seeds' orders and Nursery's supplies are the build before's (${a.rows.length} plantings, ${a.bench.length} bench spans)`,

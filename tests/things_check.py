@@ -186,7 +186,19 @@ with sync_playwright() as pw:
       const use = u => old ? whole(F0.build(old, { use: u })) === whole(F.build(now, { use: u })) : false;
       const days = e => hash(plan.plantings.map(p0 => { const p = e.planting(p0.id) || p0, r = e.calc(p), y = r ? e.yieldOf(p, r) : null; return r ? [p.id, +r.first, +r.last, +(r.sow || 0), +r.field, +e.occupancyThrough(p, r), r.plants, r.seeds, r.trays, y ? y.units : '', y ? y.unit : '', y ? y.price : ''].join('|') : p.id; }).join('\\n'));
       return { n: plan.plantings.length, sample: A.isSample(), year: A.planYear(), label: txt('buildNote'), had: !!m0, same: !!m0 && whole(m0) === whole(m1), rows: [m0 ? m0.rows.length : -1, m1.rows.length], worth: [m0 ? m0.rows.reduce((n, r) => n + r.worth, 0) : -1, m1.rows.reduce((n, r) => n + r.worth, 0)],
-        uses: use('commercial') && use('personal'), days: !!old && days(old) === days(now), bench: !!old && JSON.stringify(old.benchDay(S.date)) === JSON.stringify(E.create(plan, LRFLibrary).benchDay(S.date)),
+        uses: use('commercial') && use('personal'), days: !!old && days(old) === days(now), bench: (() => {
+          if (!old) return false;
+          const b0 = old.benchDay(S.date), e1 = E.create(plan, LRFLibrary), b1 = e1.benchDay(S.date);
+          if (JSON.stringify(b0) === JSON.stringify(b1)) return true;
+          let oldPre419 = false;
+          for (let d = new Date(A.planYear(), 0, 1); d.getFullYear() === A.planYear(); d = E.addDays(d, 1)) {
+            if (Math.abs(old.benchDay(d).rockwool - old.traysOn(d).carriers) > 1e-9) { oldPre419 = true; break; }
+          }
+          if (!oldPre419) return false;
+          return Math.abs((b1.total - b1.rockwool) - (b0.total - b0.rockwool)) < 1e-9
+            && Math.abs(b1.rockwool - e1.traysOn(S.date).carriers) < 1e-9
+            && ['cap', 'floorCrates', 'live', 'tray', 'pot', 'crate'].every(k => Math.abs(b1[k] - b0[k]) < 1e-9);
+        })(),
         none: S.engine.crops().every(c => S.engine.thingsOf(c.id).length === 0) && plan.plantings.every(p => S.engine.soldOf(p) === null) && !JSON.stringify(plan.assumptions || null).includes('things') };""", old_scripts())
     check("the farm is loaded and nobody has touched it: no crop sells a second thing", start["n"] > 600 and start["sample"] is False and start["none"] is True, start)
     check("an untouched plan is forecast exactly as the build before forecasts it, its scripts run in this page on this plan: every row, every total, every day of what is picked, sold and worth", start["had"] is True and start["same"] is True and start["rows"][0] == start["rows"][1] and start["worth"][0] == start["worth"][1] and start["worth"][1] > 1000, {k: start[k] for k in ("had", "same", "rows", "worth")})

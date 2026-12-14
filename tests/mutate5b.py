@@ -88,6 +88,9 @@ NODE = [
  ("a weighed lot turned into seeds keeps its grams", "js/seedlib.js", "    if (to.quantity !== undefined) after.quantity = amountOf(to.quantity, after.unit, 'Quantity');\n", ""),
  ("seeds per gram reads a pound as a gram", "js/seedlib.js", "v.seedsPerLb > 0 ? v.seedsPerLb / LB_G : null);", "v.seedsPerLb > 0 ? v.seedsPerLb : null);"),
  ("the heated room moved by itself", "js/engine.js", "const benchEstimate = sp => Math.floor(nonNegative(sp.w) * nonNegative(sp.l) * benchPacking() / TRAY_FT2);", "const benchEstimate = sp => Math.ceil(nonNegative(sp.w) * nonNegative(sp.l) * benchPacking() / TRAY_FT2);"),
+ ("plug tray sharing splits varieties by per-variety germ, buffer or spc", "js/engine.js", ": [inner[0], ...inner.slice(2, 14)], outer[1]]);", ": inner.filter((_, i) => i !== 1), outer[1]]);"),
+ ("equal three- and six-way bed splits miss the rounding tolerance", "js/engine.js", "rows * Math.floor((physicalLength * 12 + 1e-8) / inRow);", "rows * Math.floor(physicalLength * 12 / inRow);"),
+ ("shared rockwool bench load stays fractional instead of matching traysOn", "js/engine.js", "if (!(lot.n > 0) || whole - lot.n <= 1e-9) continue;", "continue;"),
 ]
 PAGE = [
  ("a change to the benches says nothing of the room", "js/bench.js", "UI.toast(room ? `${label} · ${room}` : label, { label: 'Undo', run: App.undo });", "UI.toast(label, { label: 'Undo', run: App.undo });"),

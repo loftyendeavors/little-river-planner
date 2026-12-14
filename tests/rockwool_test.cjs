@@ -47,6 +47,19 @@ check('with trays set to a variety each, nothing shares', lotsOf(apart).length =
 // a plug tray is still shared only by varieties of one crop
 const plugLots = [...new Set(eng.plan.plantings.map(p => { const r = eng.calc(p); return r && r.sowing && r.sowing.trayGroup; }).filter(x => x && x.medium !== 'rockwool'))];
 check('plug trays are still shared only by varieties of one crop', plugLots.length > 0 && plugLots.every(x => x.crops === 1 && x.carriers === 0), { lots: plugLots.length });
+{
+  const twA = towers[0], twBed = eng.bedOf(twA.p.bedId), sowIso = E.d2s(twA.r.sow);
+  const earlyCrop = crops.find(id => id !== twA.r.c.id);
+  const pLate = { id: 'rw419-late', cropId: twA.r.c.id, bedId: twBed.id, date: E.d2s(E.addDays(E.s2d(sowIso), 21)), towerCycle: { v: 1, days: 28, nurseryDays: 21, replantSameDay: true } };
+  const pEarly = { id: 'rw419-early', cropId: earlyCrop, bedId: twBed.id, date: E.d2s(E.addDays(E.s2d(sowIso), 10)), towerCycle: { v: 1, days: 28, nurseryDays: 10, replantSameDay: true } };
+  const eAsym = E.create({ ...core, plantings: [pLate, pEarly] }, Lib);
+  const between = E.addDays(E.s2d(sowIso), 15);
+  const bBetween = eAsym.benchDay(between), tBetween = eAsym.traysOn(between);
+  check('#419: once one crop on a shared sheet moves out early, benchDay still counts the whole open carrier tray for the crop still there',
+    bBetween.items.filter(it => it.kind === 'rockwool').length === 1 && near(bBetween.rockwool, tBetween.carriers) && tBetween.carriers >= 1,
+    { sowIso, benchRockwool: bBetween.rockwool, carriers: tBetween.carriers });
+}
 console.log(results.join('\n'));
 console.log(JSON.stringify({ passed: results.length - fail.length, of: results.length, failed: fail, lotsAsPlanned: before.length, mixedLot: g ? { cells: g.cells, sheets: g.trays, apart: g.apart } : null }));
 process.exit(fail.length ? 1 : 0);
+
