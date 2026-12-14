@@ -251,6 +251,143 @@ tryCase('a planting marked failed is left as it is by a variety swap, and a live
   return [!!row && row.state === 'failed' && T.locked(plan, bare, null) === true, { p: p.id, state: row && row.state, locked: T.locked(plan, bare, null) }];
 });
 
+// ── nursery-failed plantings hold no ground, and warnings() agrees with conflicts() ──
+tryCase('a planting marked failed in the nursery no longer holds its bed, blocks later work, or counts for rotation', () => {
+  global.LRFEngine = E;
+  global.LRFRails = Rails;
+  global.LRFForecast = F;
+  const Succession = req('succession.js');
+  let picked = null;
+  for (const q of plan.plantings) {
+    const rq = eng.calc(q);
+    if (!rq || q.established || q.failed || !eng.isSoilBed(rq.b)) continue;
+    if (rq.b.active === false || rq.g.active === false) continue;
+    if (!rq.plannedSow || rq.field <= E.addDays(rq.plannedSow, 4) || rq.field.getFullYear() !== year) continue;
+    if (q.done && (q.done.sow || q.done.field)) continue;
+    if (!rq.c.family || rq.c.family === 'Cover crop' || eng.isCoverCrop(rq.c)) continue;
+    const alt = eng.crops().find(c => c.id !== rq.c.id && c.family === rq.c.family && !c.micro && !eng.isCoverCrop(c));
+    if (alt) {
+      picked = { p: q, r: rq, alt };
+      break;
+    }
+  }
+  if (!picked) return [false, 'no soil-bed transplant with same-family crop on the plan'];
+  const baseP = picked.p;
+  const rBase = picked.r;
+  const bed = rBase.b;
+  const cap = eng.capOf(bed);
+  const failDay = E.addDays(rBase.plannedSow, 2);
+  const failStr = E.d2s(failDay);
+  const fieldStr = E.d2s(rBase.field);
+  const failedP = W.fail({ ...baseP, startFt: null, bedLayout: undefined, ft: null }, failStr, AT);
+  const failedSameDay = W.fail({ ...baseP, startFt: null, bedLayout: undefined, ft: null }, fieldStr, AT);
+  const fieldFailed = W.fail({ ...baseP, startFt: null, bedLayout: undefined, ft: null }, E.d2s(E.addDays(rBase.field, 2)), AT);
+  const other = { id: baseP.id + '-other', cropId: picked.alt.id, bedId: bed.id, date: E.d2s(E.addDays(failDay, -2)), harvestMode: 'window', hw: Math.max(10, E.dayDiff(rBase.field, failDay) + 12) };
+  const afterLater = { id: baseP.id + '-rot', cropId: picked.alt.id, bedId: bed.id, date: E.d2s(E.addDays(rBase.field, 30)), harvestMode: 'window', hw: 10 };
+  const cleanPlan = { ...plan, plantings: plan.plantings.filter(x => x.bedId !== bed.id) };
+  const eFail = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, failedP, other] }, Lib);
+  const eSame = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, failedSameDay] }, Lib);
+  const eAfter = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, fieldFailed] }, Lib);
+  const eAlone = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, failedP] }, Lib);
+  const eRotAlive = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, { ...baseP, bedLayout: undefined, ft: null }, afterLater] }, Lib);
+  const eRotDead = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, failedP, afterLater] }, Lib);
+  const rf = eFail.calc(eFail.planting(failedP.id));
+  const ro = eFail.calc(eFail.planting(other.id));
+  const rSame = eSame.calc(eSame.planting(failedSameDay.id));
+  const rField = eAfter.calc(eAfter.planting(fieldFailed.id));
+  const fromO = eFail.occupancyFrom(eFail.planting(other.id), ro);
+  const throughO = eFail.occupancyThrough(eFail.planting(other.id), ro);
+  const fromF = eFail.occupancyFrom(eFail.planting(failedP.id), rf);
+  const throughF = eFail.occupancyThrough(eFail.planting(failedP.id), rf);
+  const openings = Succession.openings(eAlone, { year, empty: false }).filter(o => o.bed.id === bed.id);
+  const prop = Rails.propose(eAlone, { cropId: picked.alt.id, ft: cap }, { bedId: bed.id, date: E.addDays(failDay, -2) });
+  const halfFt = Math.max(2, Math.floor(cap / 3));
+  const splitA = { ...failedP, id: baseP.id + '-sp-a', ft: halfFt, rowsPerBed: 2, inRow: 12, rowSp: 12, bedLayout: { v: 1, groupId: 'g-fail', rowStart: 0, rowCount: 1, startFt: 0 } };
+  const splitB = { ...other, id: baseP.id + '-sp-b', ft: halfFt, rowsPerBed: 2, inRow: 12, rowSp: 12, bedLayout: { v: 1, groupId: 'g-fail', rowStart: 0, rowCount: 1, startFt: 0 } };
+  const liveSide = { ...other, id: baseP.id + '-side', ft: halfFt, startFt: cap - halfFt };
+  const plainClash = { ...other, id: baseP.id + '-plain-clash', ft: halfFt, startFt: 0 };
+  const eSplitPlain = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, splitA, liveSide, { ...other, ft: halfFt, startFt: 0 }] }, Lib);
+  const eSplitTwo = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, splitA, splitB] }, Lib);
+  const eSplitWarn = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, splitA, splitB, plainClash] }, Lib);
+  const rSplitO = eSplitPlain.calc(eSplitPlain.planting(other.id));
+  const rSplitB = eSplitTwo.calc(eSplitTwo.planting(splitB.id));
+  const rSplitA = eSplitTwo.calc(eSplitTwo.planting(splitA.id));
+  const wSplitB = eSplitWarn.warnings(eSplitWarn.planting(splitB.id), eSplitWarn.calc(eSplitWarn.planting(splitB.id))).find(w => w.k === 'overlap');
+  const checks = {
+    fn: typeof eng.neverInGround === 'function',
+    failNursery: typeof eng.neverInGround === 'function' && eFail.neverInGround(eFail.planting(failedP.id), rf) === true,
+    failFieldDay: typeof eng.neverInGround === 'function' && eSame.neverInGround(eSame.planting(failedSameDay.id), rSame) === true,
+    aliveNotNever: typeof eng.neverInGround === 'function' && eFail.neverInGround(eFail.planting(other.id), ro) === false,
+    afterFieldNotNever: typeof eng.neverInGround === 'function' && eAfter.neverInGround(eAfter.planting(fieldFailed.id), rField) === false,
+    noHoldersOnOther: eFail.holders(bed, fromO, throughO, other.id).length === 0,
+    noHoldersInverted: eFail.holders(bed, fromF, throughF, failedP.id).length === 0,
+    noConflictsOther: eFail.conflicts(eFail.planting(other.id), ro).length === 0,
+    noConflictsFailed: eFail.conflicts(eFail.planting(failedP.id), rf).length === 0,
+    noOverlap: !eFail.overlap(eFail.planting(failedP.id), eFail.planting(other.id)) && !eFail.overlap(eFail.planting(other.id), eFail.planting(failedP.id)),
+    fullRoom: eFail.roomFor(bed, fromO, throughO, other.id, null, 0) === cap,
+    noOverlapWarn: !eFail.warnings(eFail.planting(failedP.id), rf).some(w => w.k === 'overlap' || w.k === 'rotation'),
+    nextNotFailed: !eAlone.nextPlanting(bed.id, E.addDays(rBase.plannedSow, 1)),
+    nextIsAfter: (eRotDead.nextPlanting(bed.id, E.addDays(rBase.plannedSow, 1)) || {}).planting?.id === afterLater.id,
+    openAcross: openings.some(o => o.from <= rBase.field && o.to >= rBase.field),
+    railOk: prop.state === 'ok',
+    splitPlainRoom: eSplitPlain.roomFor(bed, eSplitPlain.occupancyFrom(eSplitPlain.planting(other.id), rSplitO), eSplitPlain.occupancyThrough(eSplitPlain.planting(other.id), rSplitO), other.id, null, 0) === cap - halfFt,
+    splitPlainConflicts: eSplitPlain.conflicts(eSplitPlain.planting(other.id), rSplitO).length === 0,
+    splitTwoConflicts: eSplitTwo.conflicts(eSplitTwo.planting(splitB.id), rSplitB).length === 0,
+    splitTwoWarns: !eSplitTwo.warnings(eSplitTwo.planting(splitB.id), rSplitB).some(w => w.k === 'overlap') && !eSplitTwo.warnings(eSplitTwo.planting(splitA.id), rSplitA).some(w => w.k === 'overlap'),
+    splitDeadIgnored: !!wSplitB && !wSplitB.t.includes('Row/block'),
+    rotBefore: eRotAlive.warnings(eRotAlive.planting(afterLater.id)).some(w => w.k === 'rotation'),
+    rotAfter: !eRotDead.warnings(eRotDead.planting(afterLater.id)).some(w => w.k === 'rotation')
+  };
+  return [Object.values(checks).every(Boolean), checks];
+});
+
+tryCase('a nursery-failed next tower cycle does not cut short the cycle before it on shownThrough', () => {
+  const towerBed = (plan.beds || []).find(b => eng.isTower(b) && b.active !== false && (eng.gardenOf(b) || {}).active !== false);
+  const towerCrop = eng.crops().find(c => c.tower && !c.micro && !eng.isPerennial(c) && !eng.isCoverCrop(c) && +c.dtm > 0);
+  if (!towerBed || !towerCrop) return [false, 'no active tower bed or crop'];
+  const c1 = { id: 'tw-cyc-1', cropId: towerCrop.id, bedId: towerBed.id, date: `${year}-05-01`, timingMode: 'manual', dtm: 10, harvestMode: 'window', hw: 1, turnover: 0, towerCycle: { v: 1, days: 10, replantSameDay: true } };
+  const cleanPlan = { ...plan, plantings: plan.plantings.filter(x => x.bedId !== towerBed.id) };
+  const e1 = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, c1] }, Lib);
+  const r1 = e1.calc(e1.planting(c1.id));
+  const c2Base = { ...c1, id: 'tw-cyc-2', date: E.d2s(r1.last) };
+  const eAlive = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, c1, c2Base] }, Lib);
+  const c2Dead = W.fail(c2Base, E.d2s(E.addDays(r1.last, -1)), AT);
+  const eDead = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, c1, c2Dead] }, Lib);
+  const rAlive1 = eAlive.calc(eAlive.planting(c1.id));
+  const rDead1 = eDead.calc(eDead.planting(c1.id));
+  const clippedAlive = eAlive.shownThrough(eAlive.planting(c1.id), rAlive1) < eAlive.standsThrough(eAlive.planting(c1.id), rAlive1);
+  const unclippedDead = +eDead.shownThrough(eDead.planting(c1.id), rDead1) === +eDead.standsThrough(eDead.planting(c1.id), rDead1);
+  return [clippedAlive && unclippedDead, { clippedAlive, unclippedDead }];
+});
+
+tryCase('warnings() agrees with 2D conflicts() on stacked soil beds, disjoint splits, and unbounded benches', () => {
+  const soil = (plan.beds || []).find(b => eng.isSoilBed(b) && b.active !== false && (eng.gardenOf(b) || {}).active !== false && eng.capOf(b) >= 30);
+  const gActive = (plan.gardens || []).find(g => g.active !== false && g.type === 'greenhouse') || (plan.gardens || []).find(g => g.active !== false);
+  const crop = eng.crops().find(c => !c.micro && !eng.isPerennial(c) && !eng.isCoverCrop(c) && +c.dtm > 0);
+  if (!soil || !gActive || !crop) return [false, 'missing bed/garden/crop'];
+  const stackA = { id: 'ov-stack-a', cropId: crop.id, bedId: soil.id, date: `${year}-05-10`, harvestMode: 'window', hw: 10, ft: 10, startFt: 0 };
+  const stackB = { id: 'ov-stack-b', cropId: crop.id, bedId: soil.id, date: `${year}-05-10`, harvestMode: 'window', hw: 10, ft: 10, startFt: 0 };
+  const splitBed = { id: 'ov-disj-a', cropId: crop.id, bedId: soil.id, date: `${year}-05-10`, harvestMode: 'window', hw: 10, ft: 10, rowsPerBed: 2, inRow: 12, rowSp: 12, bedLayout: { v: 1, groupId: 'g-ov', rowStart: 0, rowCount: 1, startFt: 0 } };
+  const plainEnd = { id: 'ov-disj-b', cropId: crop.id, bedId: soil.id, date: `${year}-05-10`, harvestMode: 'window', hw: 10, ft: 10, startFt: 15 };
+  const unboundBed = { id: 'b-unbound-warn', gardenId: gActive.id, bed: 'Unbound Warn', kind: 'rack', w: 0, l: 0, active: true };
+  const ubA = { id: 'ov-ub-a', cropId: crop.id, bedId: unboundBed.id, date: `${year}-05-10`, harvestMode: 'window', hw: 10, trays: 5 };
+  const ubB = { id: 'ov-ub-b', cropId: crop.id, bedId: unboundBed.id, date: `${year}-05-10`, harvestMode: 'window', hw: 10, trays: 5 };
+  const cleanPlan = { ...plan, beds: [...plan.beds, unboundBed], plantings: plan.plantings.filter(x => x.bedId !== soil.id) };
+  const eStack = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, stackA, stackB] }, Lib);
+  const eDisj = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, splitBed, plainEnd] }, Lib);
+  const eUb = E.create({ ...cleanPlan, plantings: [...cleanPlan.plantings, ubA, ubB] }, Lib);
+  const hasWarn = (e, id) => e.warnings(e.planting(id), e.calc(e.planting(id))).some(w => w.k === 'overlap');
+  const hasConf = (e, id) => e.conflicts(e.planting(id), e.calc(e.planting(id))).length > 0;
+  const mismatched = plan.plantings.filter(p => { const r = eng.calc(p); return r && eng.warnings(p, r).some(w => w.k === 'overlap') !== (eng.conflicts(p, r).length > 0); }).map(p => p.id);
+  const out = {
+    stackWarn: hasWarn(eStack, stackA.id) && hasConf(eStack, stackA.id),
+    disjNoWarn: !hasWarn(eDisj, plainEnd.id) && !hasConf(eDisj, plainEnd.id) && !hasWarn(eDisj, splitBed.id),
+    unboundNoWarn: !hasWarn(eUb, ubA.id) && !hasConf(eUb, ubA.id),
+    planAgree: mismatched.length === 0
+  };
+  return [Object.values(out).every(Boolean), { ...out, mismatched }];
+});
+
 // ── 4. with no mark, nothing moved ──
 if (oldDir) {
   // the first fall frost's cut (E2c) is held, as in the other build-before comparisons (frost_held.cjs): what is compared is the mark
