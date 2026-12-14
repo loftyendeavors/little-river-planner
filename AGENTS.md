@@ -45,12 +45,12 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - **The API builder** (`@claude build` on an issue with a tier and a context pack) builds T1 and T2 on the CI credit and opens a ready pull request; it never merges or touches `.github/`.
 - **The owner is brought only material product choices,** each as one decision with a recommendation.
 
-## 5. Paused areas and the climate module
+## 5. Water, feed and climate: one farm model
 
-- **Water and feed are paused** (owner's word, Dec 14, 2026): `js/waterfeed.js`, `waterview.js`, `equipment.js`, `hydrawise.js`, `advicelog.js`, `worker/lrf-ecowitt-collector.js` and the Hydrawise parts of `worker/lrf-plan-sync.js`. No new work, no issue taken (`paused`). A fault there is mended only when it crashes another screen or loses a record outside water and feed.
-- **Climate is built as a separate module** and folded in later: `js/climate.js` is not extended here, and issues labelled `climate-module` are not taken.
-- Nothing merged is removed because of the pause; Features (`js/features.js`) keeps both areas off on a new farm.
-- **When water and feed resume** (owner's word, Dec 14, 2026): the area is redesigned and rebuilt on Fable 5.2 at its highest effort, design note first, after the saving and joining fixes of the week of Dec 14 have merged. This is an exception to "Fable only when Opus has stalled" (§1).
+- **No area is paused** (owner's word, Dec 14, 2026, 1:57 pm, lifting the pause of that morning). Water, feed and climate are built as one farm model with the weekly farm walk at its centre: one rules file (`js/farmcore.js`, from #441) reads the plan through `js/engine.js` and `js/climate.js`; screens read only what it gives them.
+- **Fable reviews the whole model on Dec 15, 2026 (morning)** before any of its screens is built; that review stands as the design note (the exception to §1's "Fable only when Opus has stalled"). Issues in these areas carry `fable-review` and wait for it: it keeps, merges or closes each.
+- `js/climate.js` may be extended for the farm model. The Houses app (its Worker and the HeadGrower link) is built outside this repository; nothing here writes to a controller, Hydrawise or a Dosatron without the owner's approval of that change.
+- Features (`js/features.js`) keeps water and climate off on a new farm.
 
 ## 6. Zoom Out
 
@@ -61,11 +61,12 @@ A read-only walk of a whole grower job on a running build, never by the builder:
 | Use | Farm |
 |---|---|
 | Previews, drawings, Zoom Outs, checking a figure, realistic testing | The owner's live plan (his word, Dec 8, 2026) |
-| Automated checks under `tests/` | The made-up farm (`tests/farm`): fixed inputs, and the repository is public |
+| Automated checks under `tests/` | The made-up farm (`tests/farm`): fixed inputs that do not move when his plan does |
 | A new grower's first steps | An empty farm |
 
 - Before a session changes the live plan, take a backup or a named snapshot and say in the chat what changed; undo a change made only to test before the session ends.
-- **Nothing of the owner's farm enters the repository** or any public comment, issue or pull request: no copy, photo, screenshot, garden or variety name, and no figure from his plan or his books. Delete local copies when done.
+- **His farm may be named** in the repository, issues, pull requests and comments: gardens, varieties, figures, screenshots (his word, Dec 14, 2026: privacy is not a concern on this project). The repository is public, so anyone can read them.
+- **Never in the repository or any comment:** a password, token, API key, the sync passphrase, the HeadGrower login, an invite link, or anything else that opens an account.
 
 ## 8. Module map
 
@@ -82,11 +83,11 @@ All app code is in `js/`, one file per area. Rules sit apart from their screens;
 | Seeds and varieties | `seedlib.js`, `reader.js` | `seeds.js`, `seedcard.js`, `swap.js`, `thumbs.js` |
 | Forecast, yield, price, sales | `forecast.js`, `sales.js` | `harvestview.js`, `yieldcard.js`, `things.js` |
 | Features (what a farm shows) | `features.js` | `featuresview.js` |
-| Water and feed (**paused**, §5) | `waterfeed.js`, `equipment.js`, `hydrawise.js`, `advicelog.js` | `waterview.js` |
-| Climate (**separate module**, §5) | `climate.js` | none yet |
+| Water and feed (farm model, §5) | `waterfeed.js`, `equipment.js`, `hydrawise.js`, `advicelog.js` | `waterview.js` |
+| Climate and the farm model (§5) | `climate.js`, `farmcore.js` (from #441) | none yet |
 | Shell | `app.js` (state, edits, undo, start-up), `main.js` (wiring), `ui.js` (helpers) | `panels.js`, `card.js`, `find.js`, `changes.js` |
 
-`built.js`, `pwa.js` and `sw.js` are written by `tools/shared.cjs` and `tools/build_site.cjs`; never edit them. `worker/` holds four Cloudflare Workers: plan sync, variety fetch, order import, and the soil-probe collector (paused). Files over ~1,200 lines (`app.js`, `waterview.js`, `map.js`, `engine.js`, `equipment.js`, `mapedit.js`, `waterfeed.js`, `merge.js`, `card.js`, `seeds.js`, `sowview.js`, `panels.js`) are split only by a refactor issue of their own.
+`built.js`, `pwa.js` and `sw.js` are written by `tools/shared.cjs` and `tools/build_site.cjs`; never edit them. `worker/` holds four Cloudflare Workers: plan sync, variety fetch, order import, and the soil-probe collector. Files over ~1,200 lines (`app.js`, `waterview.js`, `map.js`, `engine.js`, `equipment.js`, `mapedit.js`, `waterfeed.js`, `merge.js`, `card.js`, `seeds.js`, `sowview.js`, `panels.js`) are split only by a refactor issue of their own.
 
 ## 9. Context between tasks
 
