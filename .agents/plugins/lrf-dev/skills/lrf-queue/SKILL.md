@@ -19,11 +19,14 @@ GitHub is the only channel between the agents. Nothing needs the owner, a browse
 | `review:gemini` | A ready pull request waits for a Gemini reading |
 | `review:claude` | A ready pull request waits for a Claude reading |
 | `blocked:owner` | Waits on the owner; nobody takes it |
+| `paused` | Halted by the owner (water and feed since Dec 14, 2026); nobody takes it |
+| `climate-module` | Built in the separate climate module; nobody takes it here |
+| `week:dec14` | In this week's plan (`docs/ROADMAP.md`); taken before the rest of the lane |
 
 ## When you are idle, in this order
 
 1. **Readings first.** Any open, ready pull request labelled `review:<you>`: give it the reading its tier owes (`AGENTS.md` §1, `tests/REVIEW.md`), naming the head commit. Then remove the label. A reading never comes from the agent that built it.
-2. **Then your lane.** List open issues labelled `lane:<you>` and not `blocked:owner`, lowest number first:
+2. **Then your lane.** List open issues labelled `lane:<you>` and not `blocked:owner`, `paused` or `climate-module`. Those labelled with the current week (`week:dec14`) come first, in the step order of `docs/ROADMAP.md`; then the rest, lowest number first:
    `gh api "repos/loftyendeavors/little-river-planner/issues?labels=lane:gemini&state=open&sort=created&direction=asc"`
 3. **Skip an issue** when any of these holds:
    - it says "Depends on #N" or "after #N" and #N is still open;
