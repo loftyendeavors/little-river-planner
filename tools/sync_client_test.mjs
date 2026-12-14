@@ -31,15 +31,15 @@ function world() {
 const fnv = text => { let x = 2166136261; for (let i = 0; i < text.length; i++) x = Math.imul(x ^ text.charCodeAt(i), 16777619); return (x >>> 0).toString(36); };
 /** A stand-in for the app in one browser. */
 function browser(w, name, plan, Impl = Sync) {
-  const b = { world: w, name, plan: plan || null, loads: 0, said: [], opened: [], gotPhotos: [], map: null, thumbs: null, held: false, saved: null, timers: [], openOk: true };
+  const b = { world: w, name, plan: plan || null, loads: 0, extrasCalls: 0, said: [], opened: [], gotPhotos: [], map: null, thumbs: null, held: false, saved: null, timers: [], openOk: true };
   const host = {
     mode: () => (b.held ? 'held' : b.plan ? 'plan' : 'sample'),
     key: () => fnv(JSON.stringify(b.plan)),
     payload: async () => { const p = b.plan; return { text: JSON.stringify(p), savedAt: new Date().toISOString(), key: fnv(JSON.stringify(p)), plantings: p.plantings.length, waiting: 0, year: 2027 }; },
     extrasKey: async () => fnv(JSON.stringify([b.map ? Array.from(b.map.bytes) : null, b.thumbs])),
-    extras: async () => ({ map: b.map, thumbs: b.thumbs }),
-    photos: async ({ image, thumbs }) => { b.gotPhotos.push({ image: !!image, thumbs: !!thumbs }); if (image) b.map = { bytes: image.bytes, mime: image.mime }; if (thumbs) b.thumbs = thumbs; },
-    open: async (text, o) => { b.opened.push(o); if (!b.openOk) return false; b.plan = JSON.parse(text); b.loads++; if (o.image) b.map = { bytes: o.image.bytes, mime: o.image.mime }; if (o.thumbs) b.thumbs = o.thumbs; return { key: host.key(), loads: b.loads }; },
+    extras: async () => { b.extrasCalls++; return { map: b.map, thumbs: b.thumbs }; },
+    photos: async ({ image, thumbs }) => { b.gotPhotos.push({ image: !!image, thumbs: !!thumbs }); if (image) b.map = { bytes: image.bytes, mime: image.mime }; if (thumbs != null) b.thumbs = thumbs; },
+    open: async (text, o) => { b.opened.push(o); if (!b.openOk) return false; b.plan = JSON.parse(text); b.loads++; if (o.image) b.map = { bytes: o.image.bytes, mime: o.image.mime }; if (o.thumbs != null) b.thumbs = o.thumbs; return { key: host.key(), loads: b.loads }; },
     loads: () => b.loads, device: () => 'd-' + name, say: m => b.said.push(m)
   };
   const env = { supported: true, fetch: (...args) => w.fetch(...args), storage: { get: () => b.saved, set: v => { b.saved = v; } }, setTimeout: (fn, ms) => { const t = { fn, ms }; b.timers.push(t); return t; }, clearTimeout: t => { b.timers = b.timers.filter(x => x !== t); } };
@@ -212,8 +212,10 @@ await b.sync.run('poll').catch(() => {}); await b.sync.connect(URL_, 'a new pass
 a.map = { bytes: new Uint8Array([255, 216, 255, 7, 7]), mime: 'image/jpeg' }; a.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,AAAA' });
 info = await a.sync.run('poll');
 check('photos added here are sent beside the plan', info.status === 'in-step' && w.store.has('file/map') && w.store.has('file/thumbs') && w.store.get('file/map').customMetadata.type === 'image/jpeg');
-puts = w.calls.filter(c => c.startsWith('PUT /file')).length; await a.sync.run('poll'); await a.change('a-photo-later');
-check('and not sent again while they have not changed', w.calls.filter(c => c.startsWith('PUT /file')).length === puts);
+puts = w.calls.filter(c => c.startsWith('PUT /file')).length;
+const extrasBefore = a.extrasCalls;
+await a.sync.run('poll'); await a.change('a-photo-later');
+check('and not sent again while they have not changed', w.calls.filter(c => c.startsWith('PUT /file')).length === puts && a.extrasCalls === extrasBefore, [a.extrasCalls - extrasBefore]);
 await b.sync.run('poll'); await b.sync.openCloud();
 check('a device that opens the plan gets the photos with it', b.map && b.map.bytes[3] === 7 && b.map.mime === 'image/jpeg' && b.thumbs === a.thumbs && !!b.opened[b.opened.length - 1].image.sha256);
 a.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,AAAA', v2: 'data:image/jpeg;base64,BBBB' }); await a.sync.run('poll');
@@ -221,6 +223,76 @@ info = await b.sync.run('poll');
 check('photos added on one device reach the other without the plan being touched', info.status === 'in-step' && b.thumbs === a.thumbs && b.gotPhotos.length === 1 && b.gotPhotos[0].thumbs && !b.gotPhotos[0].image && b.loads === b.opened.length);
 const fileCalls = w.calls.filter(c => c.includes('/file')).length; await b.sync.run('poll'); await a.sync.run('poll');
 check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).length === fileCalls);
+
+{ // deleting one of two thumbnails, then deleting the last thumbnail, propagates to cloud and other devices (including new connects)
+  const cloudThumbs = async () => {
+    const rec = w.store.get('file/thumbs');
+    if (!rec) return null;
+    return JSON.parse(await Sync.unpack(rec.bytes, rec.customMetadata.type === 'gzip' ? 'gzip' : 'none'));
+  };
+  a.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,AAAA' });
+  await a.sync.run('poll');
+  await b.sync.run('poll');
+  const oneDeleted = same(await cloudThumbs(), { v1: 'data:image/jpeg;base64,AAAA' }) && same(JSON.parse(b.thumbs || '{}'), { v1: 'data:image/jpeg;base64,AAAA' });
+  a.thumbs = null;
+  await a.sync.run('poll');
+  await b.sync.run('poll');
+  const third = browser(w, 'third');
+  await third.sync.connect(URL_, 'a new passphrase', 'Third');
+  const clearedCloud = await cloudThumbs();
+  const clearedB = JSON.parse(b.thumbs || '{}');
+  const clearedThird = JSON.parse(third.thumbs || '{}');
+  check('deleted thumbnails (including the last one) are removed from cloud and other devices and never resurrect on connect',
+    oneDeleted && same(clearedCloud, {}) && same(clearedB, {}) && same(clearedThird, {}),
+    { oneDeleted, clearedCloud, clearedB, clearedThird });
+}
+{ // concurrent thumbnail additions on two devices merge without clobbering (both on poll and on push)
+  const sortedObj = o => Object.fromEntries(Object.keys(o || {}).sort().map(k => [k, o[k]]));
+  const pw = world(), d1 = browser(pw, 'd1', planOf(2, 'p')), d2 = browser(pw, 'd2');
+  d1.map = { bytes: new Uint8Array([255, 216, 255, 1]), mime: 'image/jpeg' };
+  d1.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE' });
+  await d1.sync.connect(URL_, KEY, 'D1');
+  await d2.sync.connect(URL_, KEY, 'D2');
+  d1.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO' });
+  d2.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v3: 'data:image/jpeg;base64,THREE' });
+  await d1.sync.run('poll');
+  await d2.sync.run('poll');
+  await d1.sync.run('poll');
+  const expectedAdd = { v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO', v3: 'data:image/jpeg;base64,THREE' };
+  // d2 also pushes a plan edit while holding a fourth concurrent thumbnail
+  d2.thumbs = JSON.stringify({ ...expectedAdd, v4: 'data:image/jpeg;base64,FOUR' });
+  const pushOk = same(sortedObj(JSON.parse(d1.thumbs || '{}')), expectedAdd) && same(sortedObj(JSON.parse(d2.thumbs || '{}')), { ...expectedAdd, v4: 'data:image/jpeg;base64,FOUR' });
+  d1.thumbs = JSON.stringify({ ...expectedAdd, v5: 'data:image/jpeg;base64,FIVE' });
+  await d1.sync.run('poll');
+  await d2.change('edit-while-adding-thumb');
+  await d1.sync.openCloud();
+  const expectedPush = { ...expectedAdd, v4: 'data:image/jpeg;base64,FOUR', v5: 'data:image/jpeg;base64,FIVE' };
+  check('concurrent thumbnail additions on two devices merge rather than overwriting each other',
+    pushOk && same(sortedObj(JSON.parse(d1.thumbs || '{}')), expectedPush) && same(sortedObj(JSON.parse(d2.thumbs || '{}')), expectedPush),
+    { pushOk, d1: JSON.parse(d1.thumbs || '{}'), d2: JSON.parse(d2.thumbs || '{}') });
+
+  // concurrent delete (v1) on d1 + add (v6) on d2 from shared base merges cleanly without resurrecting v1
+  d1.thumbs = JSON.stringify({ v2: 'data:image/jpeg;base64,TWO', v3: 'data:image/jpeg;base64,THREE', v4: 'data:image/jpeg;base64,FOUR', v5: 'data:image/jpeg;base64,FIVE' });
+  d2.thumbs = JSON.stringify({ ...expectedPush, v6: 'data:image/jpeg;base64,SIX' });
+  await d1.sync.run('poll');
+  await d2.sync.run('poll');
+  await d1.sync.run('poll');
+  const expectedDelAdd = { v2: 'data:image/jpeg;base64,TWO', v3: 'data:image/jpeg;base64,THREE', v4: 'data:image/jpeg;base64,FOUR', v5: 'data:image/jpeg;base64,FIVE', v6: 'data:image/jpeg;base64,SIX' };
+  check('concurrent thumbnail delete on one device and add on another keep the deletion and addition',
+    same(sortedObj(JSON.parse(d1.thumbs || '{}')), expectedDelAdd) && same(sortedObj(JSON.parse(d2.thumbs || '{}')), expectedDelAdd),
+    { d1: JSON.parse(d1.thumbs || '{}'), d2: JSON.parse(d2.thumbs || '{}') });
+
+  // concurrent map replacement on d1 + thumbnail addition on d2 preserves d1's new map AND d2's new thumb
+  d1.map = { bytes: new Uint8Array([255, 216, 255, 9, 9]), mime: 'image/jpeg' };
+  d2.thumbs = JSON.stringify({ ...expectedDelAdd, v7: 'data:image/jpeg;base64,SEVEN' });
+  await d1.sync.run('poll');
+  await d2.sync.run('poll');
+  await d1.sync.run('poll');
+  const expectedMapEnd = { ...expectedDelAdd, v7: 'data:image/jpeg;base64,SEVEN' };
+  check('concurrent map update on one device and thumbnail add on another preserve both',
+    d1.map.bytes[3] === 9 && d2.map.bytes[3] === 9 && same(sortedObj(JSON.parse(d1.thumbs || '{}')), expectedMapEnd) && same(sortedObj(JSON.parse(d2.thumbs || '{}')), expectedMapEnd),
+    { d1Map: Array.from(d1.map.bytes), d2Map: Array.from(d2.map.bytes), d1T: Object.keys(JSON.parse(d1.thumbs || '{}')), d2T: Object.keys(JSON.parse(d2.thumbs || '{}')) });
+}
 
 // ── a whole plan loaded over the open one ──
 const beforeLoad = await w.text('plan'), autosBefore = [...w.store.keys()].filter(k => k.startsWith('snap/auto-')).length;

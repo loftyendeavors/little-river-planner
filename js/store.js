@@ -365,7 +365,11 @@
       if (backend === 'device' && root.indexedDB) { await idbDo('readwrite', st => st.delete(name)); return; }
       if (backend !== 'cloud') return;
       const manifest = await db.doc(`blob-${name}/manifest`).get();
-      if (manifest.exists) await db.doc(`blob-${name}/manifest`).delete();
+      if (!manifest.exists) return;
+      const data = manifest.data();
+      const n = data && Number.isInteger(data.n) && data.n > 0 ? data.n : 0;
+      await db.doc(`blob-${name}/manifest`).delete();
+      for (let i = 0; i < n; i++) await db.doc(`blob-${name}/part-${String(i).padStart(3, '0')}`).delete();
     }
 
     return { room: ROOM, full: FULL, connect, load, save, saveNow, retry, hold, release, raw, get held() { return held; }, takeOver, get readOnly() { return readOnly; }, get count() { return count; }, watch, saveBlob, loadBlob, clearBlob, get backend() { return backend; }, get pending() { return !!dirty || saving; } };

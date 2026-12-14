@@ -293,5 +293,47 @@ const refused = async promise => { try { await promise; return null; } catch (er
     timedOutReadOnly && b.holder === null && hung.store.readOnly === 'window',
     { timedOutReadOnly, holder: !!b.holder, readOnly: hung.store.readOnly });
 
+  // ── cloud clearBlob deletes manifest first, then removes every part-* document ──
+  const docs = new Map();
+  const deleteOrder = [];
+  const fakeDb = {
+    doc(key) {
+      return {
+        async get() {
+          const has = docs.has(key);
+          return { exists: has, data: () => (has ? JSON.parse(docs.get(key)) : undefined) };
+        },
+        async set(value) {
+          docs.set(key, JSON.stringify(value));
+        },
+        async delete() {
+          deleteOrder.push(key);
+          docs.delete(key);
+        }
+      };
+    }
+  };
+  const cw = await open(browser({ locks: false, events: false }), 'cloud', { defer: true });
+  cw.box.TextEncoder = TextEncoder;
+  cw.box.claude = { use: async () => fakeDb };
+  const cStore = cw.box.LRFStore.create(() => {});
+  const cBackend = await cStore.connect();
+  const bigAttic = 'x'.repeat(450000);
+  await cStore.saveBlob('attic', bigAttic);
+  const savedKeys = [...docs.keys()].sort();
+  const loadedAttic = await cStore.loadBlob('attic');
+  await cStore.clearBlob('attic');
+  const clearedKeys = [...docs.keys()];
+  const reloadedAttic = await cStore.loadBlob('attic');
+  check('cloud clearBlob deletes the manifest first and removes all part-* documents',
+    cBackend === 'cloud'
+    && savedKeys.length === 4
+    && loadedAttic === bigAttic
+    && clearedKeys.length === 0
+    && deleteOrder[0] === 'blob-attic/manifest'
+    && deleteOrder.length === 4
+    && reloadedAttic === null,
+    { cBackend, savedKeys, clearedKeys, deleteOrder, loadedOk: loadedAttic === bigAttic, reloadedAttic });
+
   ended = true;
 })();

@@ -227,6 +227,64 @@
       if (host.mode() === 'plan' && host.key() !== p.key) schedule('change', timing.push);   // changed again while it was on its way
       return true;
     }
+    const thumbHash = v => {
+      const s = String(v || '');
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return `${s.length.toString(36)}:${(h >>> 0).toString(36)}`;
+    };
+    const parseThumbs = raw => {
+      if (!raw) return {};
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    };
+    const thumbFingerprints = obj => {
+      const out = {};
+      for (const k of Object.keys(obj).sort()) {
+        if (obj[k]) out[k] = thumbHash(obj[k]);
+      }
+      return out;
+    };
+    const thumbsDigest = obj => thumbHash(JSON.stringify(thumbFingerprints(obj)));
+    const mapDigest = map => {
+      if (!map || !map.bytes) return null;
+      const bytes = map.bytes;
+      let h = 2166136261;
+      for (let i = 0; i < bytes.length; i++) {
+        h ^= bytes[i];
+        h = Math.imul(h, 16777619);
+      }
+      return `${bytes.length.toString(36)}:${(h >>> 0).toString(36)}:${map.mime || ''}`;
+    };
+    function mergeThumbs(base, ours, theirs) {
+      const prior = base && typeof base === 'object' ? base : {};
+      const ids = new Set([...Object.keys(prior), ...Object.keys(ours), ...Object.keys(theirs)]);
+      const merged = {};
+      for (const id of ids) {
+        const b = prior[id] || '';
+        const o = ours[id] || '';
+        const th = theirs[id] || '';
+        const oh = o ? thumbHash(o) : '';
+        const thh = th ? thumbHash(th) : '';
+        const oChanged = oh !== b;
+        const tChanged = thh !== b;
+        let pick = '';
+        if (!oChanged && !tChanged) pick = o || th;
+        else if (oChanged && !tChanged) pick = o;
+        else if (!oChanged && tChanged) pick = th;
+        else pick = o || th;
+        if (pick) merged[id] = pick;
+      }
+      return merged;
+    }
+
     /** The photos travel beside the plan: the farm photo and the small variety photos. Sent when they have changed here. */
     async function photosUp(remote) {
       const mine = await host.extrasKey(), stampOf = f => (f ? f.etag : null);
@@ -235,27 +293,105 @@
         const gone = (cfg.mapEtag && !remote.map) || (cfg.thumbsEtag && !remote.thumbs);   // the cloud has lost a photo file this browser sent: send it again
         if (!gone) return stampOf(remote.map) !== (cfg.mapEtag || null) || stampOf(remote.thumbs) !== (cfg.thumbsEtag || null) ? photosDown(remote) : false;   // unchanged here, changed there: another device added photos
       }
-      const ex = await host.extras(), change = { extrasKey: mine };
-      if (ex && ex.map && ex.map.bytes) change.mapEtag = (await call('PUT', '/file/map', { body: ex.map.bytes, headers: { 'x-lrf-type': ex.map.mime || 'image/jpeg' } })).etag;
-      if (ex && ex.thumbs) { const packed = await pack(ex.thumbs); change.thumbsEtag = (await call('PUT', '/file/thumbs', { body: packed.bytes, headers: { 'x-lrf-type': packed.enc } })).etag; }
-      keep(change); st.photoNote = '';
+      if (!remote) {
+        try {
+          const remoteState = await call('GET', '/state');
+          remote = remoteState.files || null;
+          st.files = remote;
+        } catch (_) {
+          remote = st.files || null;
+        }
+      }
+      const ex = await host.extras();
+      const change = { extrasKey: mine };
+      const remoteMap = stampOf(remote && remote.map);
+      const remoteThumbs = stampOf(remote && remote.thumbs);
+      const localMapKey = mapDigest(ex && ex.map);
+      const localThumbs = parseThumbs(ex && ex.thumbs);
+      const localThumbsKey = thumbsDigest(localThumbs);
+      const mapChangedHere = 'mapKey' in cfg ? localMapKey !== (cfg.mapKey || null) : !!localMapKey;
+      const mapGone = !!(cfg.mapEtag && !remoteMap);
+      const mapChangedRemote = remoteMap !== (cfg.mapEtag || null);
+      const thumbsChangedHere = 'thumbsKey' in cfg ? localThumbsKey !== cfg.thumbsKey : (Object.keys(localThumbs).length > 0 || !!cfg.thumbsEtag);
+      const thumbsGone = !!(cfg.thumbsEtag && !remoteThumbs);
+      const thumbsChangedRemote = remoteThumbs !== (cfg.thumbsEtag || null);
+      let pullMap = null;
+      let applyThumbs = null;
+
+      if (ex && ex.map && ex.map.bytes && (mapChangedHere || mapGone || (!cfg.mapEtag && !remoteMap))) {
+        change.mapEtag = (await call('PUT', '/file/map', { body: ex.map.bytes, headers: { 'x-lrf-type': ex.map.mime || 'image/jpeg' } })).etag;
+        change.mapKey = localMapKey;
+      } else if (!mapChangedHere && mapChangedRemote && remote && remote.map) {
+        const gotMap = await fetchPhotos({ map: remote.map });
+        pullMap = gotMap.image;
+        Object.assign(change, gotMap.etags);
+      } else if (!localMapKey && (!('mapKey' in cfg) || mapChangedHere)) {
+        change.mapKey = null;
+      }
+
+      if (thumbsChangedHere || thumbsGone || (!cfg.thumbsEtag && !remoteThumbs && Object.keys(localThumbs).length > 0)) {
+        let merged = localThumbs;
+        let cloudThumbsKey = null;
+        let cloudEtags = null;
+        if (thumbsChangedRemote && remote && remote.thumbs) {
+          const gotThumbs = await fetchPhotos({ thumbs: remote.thumbs });
+          const theirs = parseThumbs(gotThumbs.thumbs);
+          cloudThumbsKey = gotThumbs.etags.thumbsKey;
+          cloudEtags = gotThumbs.etags;
+          merged = mergeThumbs(cfg.thumbBase || null, localThumbs, theirs);
+        }
+        const mergedKey = thumbsDigest(merged);
+        if (mergedKey !== localThumbsKey) applyThumbs = JSON.stringify(merged);
+        if (cloudEtags && mergedKey === cloudThumbsKey) {
+          Object.assign(change, cloudEtags);
+        } else if (Object.keys(merged).length > 0 || !!(cfg.thumbsEtag || remoteThumbs)) {
+          const packed = await pack(JSON.stringify(merged));
+          change.thumbsEtag = (await call('PUT', '/file/thumbs', { body: packed.bytes, headers: { 'x-lrf-type': packed.enc } })).etag;
+          change.thumbsKey = mergedKey;
+          change.thumbBase = thumbFingerprints(merged);
+        } else if (!('thumbsKey' in cfg)) {
+          change.thumbsKey = localThumbsKey;
+          change.thumbBase = {};
+        }
+      } else if (thumbsChangedRemote && remote && remote.thumbs) {
+        const gotThumbs = await fetchPhotos({ thumbs: remote.thumbs });
+        applyThumbs = gotThumbs.thumbs;
+        Object.assign(change, gotThumbs.etags);
+      } else if (!('thumbsKey' in cfg) && !remoteThumbs) {
+        change.thumbsKey = localThumbsKey;
+        change.thumbBase = {};
+      }
+
+      if (pullMap || applyThumbs != null) {
+        await host.photos({ image: pullMap, thumbs: applyThumbs });
+        change.extrasKey = await host.extrasKey();
+      }
+      keep(change);
+      st.photoNote = '';
       return true;
     }
     async function fetchPhotos(files) {
       const out = { image: null, thumbs: null, etags: {} };
       if (files && files.map && files.map.etag !== cfg.mapEtag) {
         const res = await call('GET', '/file/map', { raw: true }), bytes = new Uint8Array(await res.arrayBuffer()), mime = res.headers.get('x-lrf-type') || 'image/jpeg';
-        out.image = { bytes, mime: /^image\/(jpeg|png|webp)$/.test(mime) ? mime : 'image/jpeg', sha256: await sha256(bytes) }; out.etags.mapEtag = res.headers.get('x-lrf-etag') || files.map.etag;
+        const cleanMime = /^image\/(jpeg|png|webp)$/.test(mime) ? mime : 'image/jpeg';
+        out.image = { bytes, mime: cleanMime, sha256: await sha256(bytes) };
+        out.etags.mapEtag = res.headers.get('x-lrf-etag') || files.map.etag;
+        out.etags.mapKey = mapDigest(out.image);
       }
       if (files && files.thumbs && files.thumbs.etag !== cfg.thumbsEtag) {
         const res = await call('GET', '/file/thumbs', { raw: true });
-        out.thumbs = await unpack(new Uint8Array(await res.arrayBuffer()), res.headers.get('x-lrf-type') === 'gzip' ? 'gzip' : 'none'); out.etags.thumbsEtag = res.headers.get('x-lrf-etag') || files.thumbs.etag;
+        out.thumbs = await unpack(new Uint8Array(await res.arrayBuffer()), res.headers.get('x-lrf-type') === 'gzip' ? 'gzip' : 'none');
+        out.etags.thumbsEtag = res.headers.get('x-lrf-etag') || files.thumbs.etag;
+        const parsed = parseThumbs(out.thumbs);
+        out.etags.thumbsKey = thumbsDigest(parsed);
+        out.etags.thumbBase = thumbFingerprints(parsed);
       }
       return out;
     }
     async function photosDown(files) {
       const got = await fetchPhotos(files);
-      if (!got.image && !got.thumbs) return false;
+      if (!got.image && got.thumbs == null) return false;
       await host.photos({ image: got.image, thumbs: got.thumbs });
       keep({ ...got.etags, extrasKey: await host.extrasKey() });
       return true;

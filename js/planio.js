@@ -188,6 +188,40 @@
       if (prev.settings && prev.settings.houseKeeps === false && !(next.settings && 'houseKeeps' in next.settings)) { plan.settings = { ...(next.settings || {}), houseKeeps: false }; notes.push('the farm’s switch: everything it packs is sold'); }
     }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies']) if (mine[key]) keep[key] = mine[key];
+    const nextOwn = (next && next.lrfNext) || {};
+    for (const key of ['sales', 'saleItems']) {
+      const local = mine[key];
+      const incoming = nextOwn[key];
+      const hasLocal = Array.isArray(local) ? local.length > 0 : !!(local && typeof local === 'object' && Object.keys(local).length > 0);
+      const hasIncoming = Array.isArray(incoming) ? incoming.length > 0 : !!(incoming && typeof incoming === 'object' && Object.keys(incoming).length > 0);
+      if (!hasLocal && !hasIncoming) continue;
+      if (!hasLocal) {
+        keep[key] = incoming;
+        continue;
+      }
+      if (!hasIncoming) {
+        keep[key] = local;
+        continue;
+      }
+      if (Array.isArray(local) && Array.isArray(incoming)) {
+        const seen = new Map();
+        for (const rec of incoming) {
+          if (rec && rec.id != null) seen.set(String(rec.id), rec);
+        }
+        const merged = incoming.slice();
+        for (const rec of local) {
+          if (rec && rec.id != null && !seen.has(String(rec.id))) {
+            seen.set(String(rec.id), rec);
+            merged.push(rec);
+          }
+        }
+        keep[key] = merged;
+      } else if (typeof local === 'object' && typeof incoming === 'object') {
+        keep[key] = { ...local, ...incoming };
+      } else {
+        keep[key] = incoming;
+      }
+    }
     // Benches changed here are a statement about the farm: they stay as they were set, whatever the backup holds.
     if (prev.nursery && prev.nursery.lrfEdited === true) { plan.nursery = prev.nursery; notes.push('your benches'); }
     // Plantings waiting to be placed were made here and are not among a backup's plantings: they stay, still waiting.
