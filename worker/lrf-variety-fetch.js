@@ -9,7 +9,7 @@
  *
  * It keeps nothing, and never sees the plan. To stop it being used as an open relay:
  *   - every request must carry the key set on this Worker as the secret LRF_KEY;
- *   - pages are fetched only from the supplier sites listed below (add more, comma separated,
+ *   - pages and photos are fetched only from the supplier sites listed below (add more, comma separated,
  *     in a variable named LRF_SITES);
  *   - browsers are answered only from the planner's own address.
  */
@@ -17,6 +17,7 @@ const SITES = ['johnnyseeds.com', 'berbeeus.com', 'harrisseeds.com', 'fedcoseeds
   'paramountseeds.com', 'highmowingseeds.com', 'starkbros.com', 'trueleafmarket.com', 'territorialseed.com', 'osborneseed.com', 'ruppseeds.com', 'sandiaseed.com'];
 const PLANNERS = ['https://loftyendeavors.github.io'];
 const LIMITS = { page: 3 * 1024 * 1024, image: 8 * 1024 * 1024, redirects: 4, timeout: 20000 };
+const RASTER = /^image\/(jpeg|jpg|png|webp|avif|gif)$/;
 
 const isLocal = origin => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 const allowedOrigin = origin => !origin || PLANNERS.includes(origin) || isLocal(origin);
@@ -40,35 +41,79 @@ function siteList(env) {
   const extra = String((env && env.LRF_SITES) || '').split(',').map(s => s.trim().toLowerCase().replace(/^www\./, '')).filter(s => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s));
   return [...SITES, ...extra];
 }
-/** A public https address, or null. No bare IP addresses, no local names, no odd ports. */
+/** A public https address, or null. No bare IP addresses, no local names, no trailing dots, no odd ports. */
 function publicURL(value) {
   let u;
   try { u = new URL(value); } catch (_) { return null; }
   const host = u.hostname.toLowerCase();
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return null;
-  if (!host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') || /(^|\.)(localhost|local|internal|lan|home|corp)$/.test(host)) return null;
+  if (host.endsWith('.') || !host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') || /(^|\.)(localhost|local|internal|lan|home|corp)$/.test(host)) return null;
   return u;
 }
 const onList = (u, sites) => sites.some(site => u.hostname.toLowerCase() === site || u.hostname.toLowerCase().endsWith('.' + site));
+
+async function readCapped(response, limit) {
+  if (!response.body) {
+    const raw = await response.arrayBuffer();
+    return raw.byteLength > limit ? null : raw;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let at = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, at);
+      at += chunk.byteLength;
+    }
+    return out.buffer;
+  } finally {
+    try { reader.releaseLock(); } catch (_) { /* stream already unlocked */ }
+  }
+}
 
 async function relay(target, kind, sites) {
   const image = kind === 'image', limit = image ? LIMITS.image : LIMITS.page, stop = new AbortController(), timer = setTimeout(() => stop.abort(), LIMITS.timeout);
   try {
     let u = target, response = null;
     for (let hop = 0; hop <= LIMITS.redirects; hop++) {
-      if (!image && !onList(u, sites)) return { status: 403, error: `${u.hostname} is not one of the supplier sites this service fetches from.` };
-      response = await fetch(u.href, { redirect: 'manual', signal: stop.signal, headers: { accept: image ? 'image/avif,image/webp,image/*' : 'text/html,application/xhtml+xml,application/json;q=0.9', 'accept-language': 'en-US,en;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; LittleRiverFarmPlanner/1.0; variety lookup at a grower\'s request)' } });
+      if (!onList(u, sites)) return { status: 403, error: `${u.hostname} is not one of the supplier sites this service fetches from.` };
+      response = await fetch(u.href, { redirect: 'manual', signal: stop.signal, headers: { accept: image ? 'image/avif,image/webp,image/png,image/jpeg,image/gif' : 'text/html,application/xhtml+xml,application/json;q=0.9', 'accept-language': 'en-US,en;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; LittleRiverFarmPlanner/1.0; variety lookup at a grower\'s request)' } });
       if (response.status < 300 || response.status >= 400) break;
-      const next = publicURL(new URL(response.headers.get('location') || '', u).href);
+      const loc = (response.headers.get('location') || '').trim();
+      if (response.body) await response.body.cancel().catch(() => {});
+      if (!loc) {
+        return { status: 502, error: 'The supplier page redirected without saying where.' };
+      }
+      let next = null;
+      try { next = publicURL(new URL(loc, u).href); } catch (_) { next = null; }
       if (!next) return { status: 502, error: 'The supplier page redirected somewhere this service will not follow.' };
       u = next; response = null;
     }
     if (!response) return { status: 502, error: 'The supplier page redirected too many times.' };
     const type = (response.headers.get('content-type') || '').toLowerCase();
-    if (image ? !type.startsWith('image/') : !/(text\/html|application\/xhtml|application\/json|text\/plain)/.test(type)) return { status: 415, error: `The address returned ${type || 'an unknown kind of file'}, not a ${image ? 'picture' : 'page'}.` };
-    if (+response.headers.get('content-length') > limit) return { status: 413, error: 'That is larger than this service will fetch.' };
-    const body = await response.arrayBuffer();
-    if (body.byteLength > limit) return { status: 413, error: 'That is larger than this service will fetch.' };
+    const media = type.split(';')[0].trim();
+    if (image ? !RASTER.test(media) : !/^(text\/html|application\/xhtml\+xml|application\/json|text\/plain)$/.test(media)) {
+      if (response.body) await response.body.cancel().catch(() => {});
+      return { status: 415, error: `The address returned ${type || 'an unknown kind of file'}, not a ${image ? 'picture' : 'page'}.` };
+    }
+    if (+response.headers.get('content-length') > limit) {
+      if (response.body) await response.body.cancel().catch(() => {});
+      return { status: 413, error: 'That is larger than this service will fetch.' };
+    }
+    const body = await readCapped(response, limit);
+    if (!body) return { status: 413, error: 'That is larger than this service will fetch.' };
     return { status: response.status, body, type, final: u.href };
   } catch (error) {
     return { status: 504, error: error && error.name === 'AbortError' ? 'The supplier site took too long to answer.' : 'The supplier site could not be reached.' };
