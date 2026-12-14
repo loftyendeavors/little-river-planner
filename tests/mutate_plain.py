@@ -68,6 +68,11 @@ WORKER = [
  ("the client hands the reader its passphrase-less token to nobody", "js/sync.js", "const linkService = () => (configured() && cfg.token ? { base: cfg.url, key: cfg.token, v: cfg.v || 0 } : null);", "const linkService = () => null;"),
  ("the client never notes the service's version", "js/sync.js", "if (v && v !== cfg.v) keep({ v }); };", "};"),
  ("a device that left still hands out its sign-in", "js/sync.js", "const linkService = () => (configured() && cfg.token ?", "const linkService = () => (cfg.token || true ?"),
+ ("variety fetch: kind=image bypasses the site allowlist", "worker/lrf-variety-fetch.js", "if (!onList(u, sites))", "if (!image && !onList(u, sites))"),
+ ("variety fetch: trailing-dot host bypasses publicURL", "worker/lrf-variety-fetch.js", "host.endsWith('.') || !host.includes('.')", "!host.includes('.')"),
+ ("variety fetch: image/svg+xml is relayed", "worker/lrf-variety-fetch.js", "const RASTER = /^image\\/(jpeg|jpg|png|webp|avif|gif)$/;", "const RASTER = /^image\\//;"),
+ ("variety fetch: 3xx without Location loops instead of ending", "worker/lrf-variety-fetch.js", "if (!loc) {", "if (false) {"),
+ ("variety fetch: chunked body buffers whole response instead of streaming cap", "worker/lrf-variety-fetch.js", "const body = await readCapped(response, limit);", "const raw = await response.arrayBuffer(); const body = raw.byteLength > limit ? null : raw;"),
 ]
 if mode == "list": print(json.dumps({"worker": len(WORKER), "page": len(PAGE)})); sys.exit(0)
 faults = PAGE if mode == "page" else WORKER
@@ -94,8 +99,8 @@ for name, rel, old, new in ([(None, None, None, None)] if faults else []) + faul
         try: d = json.loads(out[out.rfind('{"passed"'):]); names = [x["name"] if isinstance(x, dict) else str(x) for x in d["failed"]]; ran = True
         except Exception: names = []; ran = False
     else:
-        out = subprocess.run(["node", "tools/sync_worker_test.mjs"], cwd=copy, capture_output=True, text=True, timeout=120).stdout + subprocess.run(["node", "tools/sync_client_test.mjs", str(copy / "js"), str(app.parent / "old" / "js")], cwd=copy, capture_output=True, text=True, timeout=120).stdout
-        names = [l[5:85] for l in out.splitlines() if l.startswith("FAIL ") and "the test ran to its end" not in l]; ran = len([l for l in out.splitlines() if l.endswith(" passed") and l.split()[1:2] == ["of"]]) == 2 and "the test ran to its end" not in out   # both tests ended with their count
+        out = subprocess.run(["node", "tools/worker_test.mjs"], cwd=copy, capture_output=True, text=True, timeout=120).stdout + subprocess.run(["node", "tools/sync_worker_test.mjs"], cwd=copy, capture_output=True, text=True, timeout=120).stdout + subprocess.run(["node", "tools/sync_client_test.mjs", str(copy / "js"), str(app.parent / "old" / "js")], cwd=copy, capture_output=True, text=True, timeout=120).stdout
+        names = [l[5:85] for l in out.splitlines() if l.startswith("FAIL ") and "the test ran to its end" not in l]; ran = len([l for l in out.splitlines() if l.endswith(" passed") and l.split()[1:2] == ["of"]]) == 3 and "the test ran to its end" not in out   # all three tests ended with their count
     if name is None and mode != "page" and names:   # these two print a failing line with its figures after its name, so the lines of two runs cannot be matched by name
         print("with no fault in it the tests already fail: nothing can be shown to be caught: " + "; ".join(names)[:500], flush=True); already = None; continue
     if name is None: already = unfaulted(names, ran); continue
