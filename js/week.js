@@ -313,7 +313,7 @@
       const inPots = m => {
         if (!m.r.plannedSow || !m.r.sowing || m.r.sowing.error) return false;
         if (m.r.sowing.medium === 'pots') return true;
-        if (line.section !== 'harden' || m.r.tw || m.r.c.prop !== 'potup') return false;
+        if (line.section === 'potup' || m.r.tw || m.r.c.prop !== 'potup') return false;
         const pd = engine.potUpDate(m.r);
         const at = m.st.done ? s2d(m.st.done) : m.st.planned;
         return !!(pd && pd <= at);

@@ -65,6 +65,8 @@ check('lines come in order of their day, and each knows its week\'s Monday', lin
 check('with nothing recorded every line is open, none passed over', lines.every(l => l.state === 'open' && !l.passed && l.open.length === l.members.length) || P.some(p => p.done));
 const potHarden = lines.filter(l => l.section === 'harden' && l.members.every(m => !m.r.tw && m.r.c.prop === 'potup' && eng.potUpDate(m.r) && eng.potUpDate(m.r) <= m.st.planned));
 check('harden-off for a potted-up crop counts pots, not trays', potHarden.length > 0 && potHarden.every(l => l.trays === 0 && l.pots > 0), potHarden.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
+const potPlant = lines.filter(l => l.section === 'plant' && l.members.every(m => !m.r.tw && m.r.c.prop === 'potup' && eng.potUpDate(m.r) && eng.potUpDate(m.r) <= m.st.planned));
+check('planting out a potted-up crop counts pots, not trays', potPlant.length > 0 && potPlant.every(l => l.trays === 0 && l.pots > 0), potPlant.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
 const potLines = lines.filter(l => l.section === 'potup');
 check('potting up keeps both its pots and the plug trays they come from', potLines.length > 0 && potLines.every(l => l.pots > 0 && l.trays > 0), potLines.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
 const trayHarden = lines.filter(l => l.section === 'harden' && l.members.every(m => !m.r.tw && m.r.c.prop !== 'potup' && m.r.c.prop !== 'pot'));
