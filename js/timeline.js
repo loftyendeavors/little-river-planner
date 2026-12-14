@@ -634,6 +634,9 @@
   function cursor() {
     if (!App.state.ready) return;
     const el = $('tlCursor');
+    const hasRows = dirty || !!$('tlBody').querySelector('.tl-group, .tl-row');
+    el.hidden = !hasRows;
+    if (!hasRows) return;
     el.style.setProperty('--a', idx(App.state.date));
     el.dataset.label = UI.day(App.state.date);
   }

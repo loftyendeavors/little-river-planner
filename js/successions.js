@@ -304,7 +304,10 @@
   /** 02 When */
   function whenCard(eng, crop, result) {
     const picking = D.datesFor === 'picking', ok = result && !result.error;
-    const spacing = ok && result.every ? `One ${blockName()} every ${plural(result.every, 'day')}.` : '';
+    const total = ok ? (result.sowings || []).length + (result.unplaced || []).length : 0;
+    const spacing = ok && result.every
+      ? (total === 1 && result.every >= 365 ? `One ${blockName()} covers the whole window.` : `One ${blockName()} every ${plural(result.every, 'day')}.`)
+      : '';
     return cardOf('02', 'When',
       h('div.fld', h('span', 'Dates are for'), seg('Dates are for', { hook: 'succ-dates-are-for' }, D.datesFor, [['picking', 'Picking', 'The first and the last day of picking'], ['planting', 'Planting', 'The first and the last day a bed is planted']], v => set({ datesFor: v, drop: [] }))),
       h('div.su-pair', fld(picking ? 'First picking' : 'First planting', dateBox('suFrom', { hook: 'succ-from' }, D.from, v => set({ from: v, drop: [] }))), fld(picking ? 'Picked through' : 'Last planting', dateBox('suTo', { hook: 'succ-to' }, D.to, v => set({ to: v, drop: [] })))),

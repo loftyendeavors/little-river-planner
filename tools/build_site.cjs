@@ -71,7 +71,7 @@ files.push(put('index.html', html));
 
 files.push(put('manifest.webmanifest', JSON.stringify({
   name: 'Little River Farm Planner', short_name: 'Farm Planner', description: 'Crop planning on a map of the farm. The plan stays in this browser.',
-  start_url: './', scope: './', display: 'standalone', background_color: '#e6ece8', theme_color: '#13241c',
+  start_url: './', scope: './', display: 'standalone', background_color: '#eff1ee', theme_color: '#13241c',
   icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
 }, null, 2) + '\n'));
 for (const icon of ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png']) { if (!fs.existsSync(path.join(outDir, icon))) throw new Error(`missing ${icon}: make the icons first`); files.push(icon); }
