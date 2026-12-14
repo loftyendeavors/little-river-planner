@@ -1885,6 +1885,40 @@
     function nextPlanting(bedId, date) {
       return plantingsIn(bedId).map(calc).filter(r => r && !neverInGround(r.planting, r) && r.field > date).sort((a, b) => a.field - b.field)[0] || null;
     }
+    /**
+     * A planting's day out (#442): the day its crop comes out of the bed, and what the bed holds after, whether or not another
+     * crop follows. Read only: every figure is one the engine already works out.
+     *   planned        the last day the crop stands in the bed by the plan (the last picking; a stand's end; Infinity for a stand
+     *                  that stays), whatever was recorded
+     *   actual         the day the bed was cleared (a recorded "flip"), or the day it failed; null while neither is recorded
+     *   out            the day it comes out as things stand: actual, else planned
+     *   cleanUpThrough the last day the bed is held, turnover days included (occupancyThrough)
+     *   freeFrom       the day after that; null for a stand that stays
+     *   follows        the first planting to go into the bed after the clean-up, or null when nothing does
+     *   freeUntil      the day before that planting holds the bed, or null when nothing follows (free for the rest of the plan)
+     *   kind           'pull' (a crop taken out after picking), 'clears-at-harvest' (cleared in one day: the harvest is the
+     *                  removal), 'stand' (a perennial or established stand), 'tower-cycle', 'bench', or 'never-in-ground' (it
+     *                  failed before it reached its bed: no day out, every date null)
+     */
+    // two footprints on the same ground (a split bed's other part is not "what follows"); with no footprint (a tower, a container) the whole space
+    const shareGround = (f, g) => !f || !g || (f.a0 < g.a1 && g.a0 < f.a1 && f.x0 < g.x1 && g.x0 < f.x1);
+    function removalOf(p, r = calc(p)) {
+      if (!p || !r) return null;
+      if (neverInGround(p, r)) return { planned: null, actual: null, out: null, cleanUpThrough: null, freeFrom: null, follows: null, freeUntil: null, kind: 'never-in-ground' };
+      const lost = failedOn(p), cleared = clearDateOf(p);
+      const stand = isStandingCrop(p, r);
+      const kind = r.tw ? 'tower-cycle' : r.rack ? 'bench' : stand ? 'stand' : sellRule(p.cropId).pattern === 'once' ? 'clears-at-harvest' : 'pull';
+      const planned = stand ? (standEndDate(p) || Infinity) : r.last;
+      const actual = cleared || lost || null;
+      const out = actual || planned;
+      const cleanUpThrough = occupancyThrough(p, r);
+      const freeFrom = cleanUpThrough === Infinity ? null : addDays(cleanUpThrough, 1);
+      const mates = new Set(stand ? standMates(p).map(q => q.id) : [p.id]);
+      const after = !freeFrom ? [] : plantingsIn(p.bedId).filter(q => !mates.has(q.id)).map(q => ({ q, x: calc(q) }))
+        .filter(({ q, x }) => x && !neverInGround(q, x) && occupancyFrom(q, x) >= freeFrom && shareGround(footprint(p, r), footprint(q, x))).sort((a, b) => occupancyFrom(a.q, a.x) - occupancyFrom(b.q, b.x));
+      const next = after[0] || null;
+      return { planned, actual, out, cleanUpThrough, freeFrom, follows: next ? next.q : null, freeUntil: next ? addDays(occupancyFrom(next.q, next.x), -1) : null, kind };
+    }
 
     return {
       plan: S, settings, lib,
@@ -1898,7 +1932,7 @@
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts,
-      occupancyFrom, occupancyThrough, neverInGround, standsThrough, shownThrough, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, firstSoundDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
+      occupancyFrom, occupancyThrough, neverInGround, standsThrough, shownThrough, removalOf, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, firstSoundDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
     };
   }
 
