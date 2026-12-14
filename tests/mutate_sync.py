@@ -112,6 +112,8 @@ NODE = [
   ('worker: copy ignores expectedEtag and copies a plan written after head', 'worker/lrf-plan-sync.js', "if (expectedEtag && obj.etag !== expectedEtag) {", "if (false) {", 'worker'),
   ('worker: day copy overwrites an existing daily copy instead of using onlyIfAbsent', 'worker/lrf-plan-sync.js', "if (onlyIfAbsent) {", "if (false) {", 'worker'),
   ('worker: stale day copy still proceeds to putIf instead of returning 412', 'worker/lrf-plan-sync.js', "if (copied === 'stale') {", "if (false) {", 'worker'),
+  ('worker: failed next-day write leaves behind premature day/ copy when same-day edit won', 'worker/lrf-plan-sync.js', "if (current && dayOf(metaOf(current).savedAt) === wasDay) await dropStale(bucket, dayBefore);", "if (false) await dropStale(bucket, dayBefore);", 'worker'),
+  ('worker: failed next-day write deletes day/ copy that concurrent next-day winner relied on', 'worker/lrf-plan-sync.js', "if (current && dayOf(metaOf(current).savedAt) === wasDay) await dropStale(bucket, dayBefore);", "if (true) await dropStale(bucket, dayBefore);", 'worker'),
 ]
 PAGE = [
   ('app: a stored plan held at start-up is not held from sync', 'js/app.js', "mode: () => (state.unreadable || elsewhere() ? 'held'", "mode: () => (elsewhere() ? 'held'"),

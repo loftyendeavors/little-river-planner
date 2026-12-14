@@ -243,6 +243,13 @@ async function dropStale(bucket, ...keys) {
     }
   }
 }
+async function pruneDays(bucket) {
+  try {
+    await prune(bucket, await listAll(bucket, 'day/'), LIMITS.days);
+  } catch (_) {
+    /* the plan is stored: a thinning that failed is done by the next day's save */
+  }
+}
 async function listAll(bucket, prefix) {
   const out = [];
   let cursor;
@@ -284,8 +291,11 @@ async function putPlan(request, bucket, origin, now) {
   if ((base === 'none') !== !there || (there && there.etag !== base)) return json(412, { error: 'changed', plan: stamp(there) }, origin);
   let before = null;   // the name under which the plan about to be replaced by a joined plan is kept
   let autoBefore = null;
+  let dayBefore = null;
+  let wasDay = null;
   if (there) {
-    const was = metaOf(there), wasDay = dayOf(was.savedAt), stampNow = new Date(Date.now()).toISOString().replace(/[:.]/g, '-') + '-' + Math.random().toString(36).slice(2, 6);   // from the same clock as `now`: the kept plans are thinned by their names
+    const was = metaOf(there), stampNow = new Date(Date.now()).toISOString().replace(/[:.]/g, '-') + '-' + Math.random().toString(36).slice(2, 6);   // from the same clock as `now`: the kept plans are thinned by their names
+    wasDay = dayOf(was.savedAt);
     // A plan replaced by one that joins two devices' changes is kept whole first. If this write then does not land (another
     // device wrote in the same moment), the copy is taken away again, below: it is the plan before nothing, and may by then be
     // a copy of the other device's plan. Only a write that lands thins the kept plans.
@@ -312,7 +322,7 @@ async function putPlan(request, bucket, origin, now) {
         return json(412, { error: 'changed', plan: stamp(await bucket.head('plan')) }, origin);
       }
       if (copied === 'copied') {
-        await prune(bucket, await listAll(bucket, 'day/'), LIMITS.days);
+        dayBefore = `day/${wasDay}`;
       }
     }
   }
@@ -320,7 +330,12 @@ async function putPlan(request, bucket, origin, now) {
   if (!put) {
     if (before) { try { await bucket.delete(before); } catch (_) { /* a copy left behind is thinned later; the sender is still told its plan did not land */ } }
     if (autoBefore) await dropStale(bucket, autoBefore);
-    return json(412, { error: 'changed', plan: stamp(await bucket.head('plan')) }, origin);
+    const current = await bucket.head('plan');
+    if (dayBefore) {
+      if (current && dayOf(metaOf(current).savedAt) === wasDay) await dropStale(bucket, dayBefore);
+      else await pruneDays(bucket);
+    }
+    return json(412, { error: 'changed', plan: stamp(current) }, origin);
   }
   if (before) { try { await pruneMerges(bucket, now); } catch (_) { /* the plan is stored: a thinning that failed is done by the next joined plan, and must not turn this answer into an error */ } }
   if (autoBefore) {
@@ -330,6 +345,7 @@ async function putPlan(request, bucket, origin, now) {
       /* the plan is stored: a thinning that failed is done by the next replace */
     }
   }
+  if (dayBefore) await pruneDays(bucket);
   return json(200, { ok: true, plan: stamp(put) }, origin);
 }
 const send = (obj, origin, extra) => new Response(obj.body, { status: 200, headers: { 'content-type': (obj.httpMetadata && obj.httpMetadata.contentType) || 'application/octet-stream', 'x-lrf-etag': obj.etag, 'x-lrf-meta': encodeURIComponent(JSON.stringify(metaOf(obj))), ...cors(origin), ...(extra || {}) } });

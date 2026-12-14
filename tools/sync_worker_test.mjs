@@ -719,4 +719,45 @@ for (const wildcard of [true, false, 'throws']) {
       raceC && raceC.status === 200 && mrgB.status === 412 && !d.store.has('day/2026-11-12') && merges.length === 0,
       { raceC: raceC && raceC.status, mrgB: mrgB.status, hasDay: d.store.has('day/2026-11-12'), merges });
   }
+  { // 6. Same-day edit lands AFTER day/ copy and BEFORE putIf: failed next-day writer removes its premature day/ copy so the next rollover keeps the late edit
+    clock = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const d = make(), t = (await login(d)).token;
+    const p0 = await (await putPlan(d, t, 'YESTERDAY', 'none', { savedAt: '2026-11-12T10:00:00.000Z', device: 'd-one' })).json();
+    const origPut = d.bucket.put.bind(d.bucket);
+    let raceC = null;
+    d.bucket.put = async (key, value, opts) => {
+      const res = await origPut(key, value, opts);
+      if (key === 'day/2026-11-12' && res && !raceC) {
+        d.bucket.put = origPut;
+        raceC = await putPlan(d, t, 'LATE EDIT', p0.plan.etag, { savedAt: '2026-11-12T23:59:00.000Z', device: 'd-two' });
+      }
+      return res;
+    };
+    const rB = await putPlan(d, t, 'TODAY B', p0.plan.etag, { savedAt: '2026-11-13T10:00:00.000Z', device: 'd-three' });
+    const clearedBeforeRollover = !d.store.has('day/2026-11-12');
+    const pC = raceC ? await raceC.json() : null;
+    const rD = pC && pC.plan ? await putPlan(d, t, 'TODAY AFTER LATE EDIT', pC.plan.etag, { savedAt: '2026-11-13T11:00:00.000Z', device: 'd-two' }) : null;
+    check('same-day edit after day copy removes premature day/ copy on 412 so later next-day save preserves the late edit',
+      raceC && raceC.status === 200 && rB.status === 412 && clearedBeforeRollover && rD && rD.status === 200 && bodyText(d.store, 'day/2026-11-12') === 'LATE EDIT',
+      { raceC: raceC && raceC.status, rB: rB.status, clearedBeforeRollover, rD: rD && rD.status, day: bodyText(d.store, 'day/2026-11-12') });
+  }
+  { // 7. Concurrent next-day winner relies on day/2026-11-12 already created by loser: loser must NOT delete it on 412
+    clock = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const d = make(), t = (await login(d)).token;
+    const p0 = await (await putPlan(d, t, 'YESTERDAY PLAN', 'none', { savedAt: '2026-11-12T10:00:00.000Z', device: 'd-one' })).json();
+    const origPut = d.bucket.put.bind(d.bucket);
+    let raceA = null;
+    d.bucket.put = async (key, value, opts) => {
+      const res = await origPut(key, value, opts);
+      if (key === 'day/2026-11-12' && res && !raceA) {
+        d.bucket.put = origPut;
+        raceA = await putPlan(d, t, 'TODAY A', p0.plan.etag, { savedAt: '2026-11-13T09:00:00.000Z', device: 'd-two' });
+      }
+      return res;
+    };
+    const rB = await putPlan(d, t, 'TODAY B', p0.plan.etag, { savedAt: '2026-11-13T10:00:00.000Z', device: 'd-three' });
+    check('concurrent next-day write that loses putIf preserves day/ copy when winner is already on the new day',
+      raceA && raceA.status === 200 && rB.status === 412 && bodyText(d.store, 'day/2026-11-12') === 'YESTERDAY PLAN' && bodyText(d.store, 'plan') === 'TODAY A',
+      { raceA: raceA && raceA.status, rB: rB.status, day: bodyText(d.store, 'day/2026-11-12'), plan: bodyText(d.store, 'plan') });
+  }
 }
