@@ -69,8 +69,27 @@ tryCase('a transplant sown and lost in the nursery: its sowing stays recorded, n
 });
 tryCase('a planting marked failed before it was sown needs no seed, and has no sowing on the list', () => {
   const s0 = SL.sowing(eng, nursery), q = W.fail(nursery, E.d2s(s0.planned), AT), e = E.create(put(plan, q), Lib), s = SL.sowing(e, q);
-  const key = s0.key + '|' + s0.unit, before = SL.required(eng).rows.find(x => x.key === key), after = SL.required(E.create(put(plan, q), Lib)).rows.find(x => x.key === key);
-  return [s.failed && s.estimate === 0 && W.steps(e, q).length === 0 && after.toSow === before.toSow - (eng.calc(nursery).seeds || 0) && after.waiting === before.waiting - 1, { estimate: s.estimate, before: before.toSow, after: after.toSow }];
+  const seeds = eng.calc(nursery).seeds || 0, key = s0.key + '|' + s0.unit, before = SL.required(eng).rows.find(x => x.key === key), after = SL.required(e).rows.find(x => x.key === key);
+  return [s.failed && s.estimate === 0 && W.steps(e, q).length === 0 && after.toSow === before.toSow - seeds && after.waiting === before.waiting - 1 && after.total === before.total - seeds && after.planned === before.planned - seeds && after.plantings === before.plantings - 1, { estimate: s.estimate, before: [before.plantings, before.total, before.planned, before.toSow], after: [after.plantings, after.total, after.planned, after.toSow] }];
+});
+tryCase('a planting sown first and then marked failed keeps its seed counted in total and recorded, and is no longer to sow', () => {
+  const s0 = SL.sowing(eng, nursery), sowDay = E.d2s(s0.planned), rec = W.record(eng, plan.seedInventory || SL.emptyInventory(), nursery, s0.kind, { date: sowDay, follow: false }, ctx);
+  const lost = E.d2s(E.addDays(s0.planned, 7)), q = W.fail(rec.planting, lost, AT), pl = { ...put(plan, q), seedInventory: rec.inventory || plan.seedInventory }, e = E.create(pl, Lib);
+  const seeds = eng.calc(nursery).seeds || 0, key = s0.key + '|' + s0.unit, before = SL.required(eng).rows.find(x => x.key === key), after = SL.required(e).rows.find(x => x.key === key);
+  return [after.toSow === before.toSow - seeds && after.waiting === before.waiting - 1 && after.plantings === before.plantings && after.planned === before.planned && after.total === before.total && after.recorded.some(x => x.p.id === nursery.id), { before: [before.plantings, before.total, before.planned, before.toSow], after: [after.plantings, after.total, after.planned, after.toSow] }];
+});
+tryCase('when the only planting of a variety fails before sowing, no row stays in required()', () => {
+  const s0 = SL.sowing(eng, nursery), key = s0.key + '|' + s0.unit, vId = nursery.varietyId;
+  const soloPlan = { ...plan, plantings: plan.plantings.filter(p => p.id === nursery.id || p.varietyId !== vId) };
+  const failedSolo = { ...soloPlan, plantings: soloPlan.plantings.map(p => (p.id === nursery.id ? W.fail(nursery, E.d2s(s0.planned), AT) : p)) };
+  const before = SL.required(E.create(soloPlan, Lib)).rows.some(x => x.key === key), after = SL.required(E.create(failedSolo, Lib)).rows.some(x => x.key === key);
+  return [before && !after, { before, after }];
+});
+tryCase('a legacy failed planting (workflow.outcome === "failed") never sown is skipped by required()', () => {
+  const s0 = SL.sowing(eng, nursery), q = { ...nursery, done: undefined, workflow: { ...(nursery.workflow || {}), outcome: 'failed', failureDate: E.d2s(s0.planned) } };
+  const e = E.create(put(plan, q), Lib), seeds = eng.calc(nursery).seeds || 0, key = s0.key + '|' + s0.unit;
+  const before = SL.required(eng).rows.find(x => x.key === key), after = SL.required(e).rows.find(x => x.key === key);
+  return [after.toSow === before.toSow - seeds && after.waiting === before.waiting - 1 && after.total === before.total - seeds && after.planned === before.planned - seeds && after.plantings === before.plantings - 1, { before: [before.plantings, before.total, before.planned, before.toSow], after: [after.plantings, after.total, after.planned, after.toSow] }];
 });
 tryCase('a failed planting cannot be ticked: recording its work is refused, and nothing changes', () => {
   const q = W.fail(nursery, E.d2s(eng.calc(nursery).start), AT), e = E.create(put(plan, q), Lib);

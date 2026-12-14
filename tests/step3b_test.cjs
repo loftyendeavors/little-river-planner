@@ -314,6 +314,44 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
   check('the spreadsheet has a row for every line', csv.split('\r\n').length === 1 + sheet.lines + sheet.loose.length && csv.startsWith('Supplier,Crop,Variety'));
   const empty = SL.orderSheet(need.rows.map(r => ({ ...r, short: 0 })), coverFor);
   check('with nothing short the sheet is empty and says so', empty.lines === 0 && empty.groups.length === 0 && SL.orderText(empty, {}).includes('Nothing is short.'));
+  // inactive gardens ask for no seed
+  const today = `${core.settings.year - 1}-12-14`, need0 = SL.required(eng, { today });
+  const seedInOff = core.plantings.find(p => {
+    const r = eng.calc(p);
+    return r && r.b.active !== false && r.g && r.g.active !== false && !p.established && !(eng.failedOn && eng.failedOn(p))
+      && String(p.date || '').slice(0, 4) === String(core.settings.year) && need0.rows.some(row => row.items.some(it => it.p.id === p.id));
+  });
+  const gOff = seedInOff && eng.calc(seedInOff).g;
+  check('the plan has an active garden with plantings to sow for the inactive-garden check', !!gOff);
+  if (gOff) {
+    const planOff = { ...core, gardens: core.gardens.map(g => (g.id === gOff.id ? { ...g, active: false } : g)) };
+    const planDropped = { ...planOff, plantings: core.plantings.filter(p => { const r = eng.calc(p); return !r || !r.g || r.g.id !== gOff.id; }) };
+    const needOff = SL.required(E.create(planOff, Lib), { today }), needDropped = SL.required(E.create(planDropped, Lib), { today });
+    const sum = (m, k) => m.rows.reduce((n, r) => n + r[k], 0);
+    const hasOffItem = needOff.rows.some(r => r.items.some(it => it.r.g.id === gOff.id) || r.recorded.some(it => it.r.g.id === gOff.id));
+    check('plantings in a switched-off garden are left out of required()', !hasOffItem && sum(needOff, 'toSow') < sum(need0, 'toSow') && sum(needOff, 'total') < sum(need0, 'total') && sum(needOff, 'plantings') < sum(need0, 'plantings') && JSON.stringify(needOff) === JSON.stringify(needDropped), { toSow0: sum(need0, 'toSow'), toSowOff: sum(needOff, 'toSow'), toSowDrop: sum(needDropped, 'toSow') });
+    const vOnly = { id: 'v_t417_off', cropId: seedInOff.cropId, name: 'Test Off Garden Variety', supplier: "Johnny's", active: true };
+    const pOnly = { ...seedInOff, id: 'p_t417_off', varietyId: vOnly.id, done: undefined, failed: undefined, established: undefined };
+    const withOnly = { ...core, varieties: [...(core.varieties || []), vOnly], plantings: [...core.plantings, pOnly] };
+    const withOnlyOff = { ...withOnly, gardens: core.gardens.map(g => (g.id === gOff.id ? { ...g, active: false } : g)) };
+    const reqOn = SL.required(E.create(withOnly, Lib), { today }), reqOff = SL.required(E.create(withOnlyOff, Lib), { today });
+    const sheetOff = SL.orderSheet(reqOff.rows.map(r => ({ ...r, short: r.toSow })), coverFor);
+    check('a variety planted only in a switched-off garden asks for no seed and stays off the order sheet', reqOn.rows.some(r => r.variety && r.variety.id === vOnly.id) && !reqOff.rows.some(r => r.variety && r.variety.id === vOnly.id) && !sheetOff.groups.some(g => g.lines.some(l => l.variety.id === vOnly.id)));
+  }
+  // an unsized packet never outbids a sized pack that covers the shortfall
+  const vBulk = { id: 'v_t417_bulk', name: 'Test Bulk', supplier: "Johnny's", supplierPacks: [{ label: 'Packet', price: 4.95 }, { label: '500 seeds', price: 12 }, { label: '5,000 seeds', price: 28 }] };
+  const c1 = SL.toCover(250, 'seeds', vBulk), c2 = SL.toCover(4000, 'seeds', vBulk);
+  check('a cheaper unsized packet does not hide sized packs that cover the shortfall', !!c1 && c1.how === 'sizes' && near(c1.cost, 12) && c1.total === 500 && c1.text === '1 × 500 seeds' && !!c2 && c2.how === 'sizes' && near(c2.cost, 28) && c2.total === 5000 && c2.text === '1 × 5,000 seeds', [c1 && [c1.how, c1.cost, c1.text], c2 && [c2.how, c2.cost, c2.text]]);
+  const sheetBulk = SL.orderSheet([{ key: 'v:v_t417_bulk|seeds', crop: { id: 'c_t', name: 'Crop' }, variety: vBulk, unit: 'seeds', short: 4000, toSow: 4000, onHand: 0, onOrder: 0 }], coverFor);
+  check('the order sheet keeps the sized pack and its cost when an unsized packet is listed beside it', sheetBulk.lines === 1 && sheetBulk.unpriced === 0 && near(sheetBulk.cost, 28) && sheetBulk.groups[0].lines[0].sized === true && sheetBulk.groups[0].lines[0].buy === 5000, [sheetBulk.cost, sheetBulk.unpriced]);
+  const vUnpriced = { id: 'v_t417_unpriced', name: 'Test Unpriced', supplier: "Johnny's", supplierPacks: [{ label: 'Packet', price: 4.95 }, { label: '1,000 seeds' }] };
+  const c3 = SL.toCover(250, 'seeds', vUnpriced);
+  check('an unpriced sized pack still beats an unsized packet', !!c3 && c3.how === 'sizes' && c3.total === 1000 && c3.cost === null, c3 && [c3.how, c3.total, c3.cost]);
+  const vUnsized = { id: 'v_t417_unsized', name: 'Test Unsized', supplier: "Johnny's", supplierPacks: [{ label: 'Packet', price: 5.5 }, { label: 'Packet', price: 3.95 }] };
+  const c4 = SL.toCover(50, 'seeds', vUnsized), c4g = SL.toCover(10, 'g', vUnsized);
+  const vWeightOnly = { id: 'v_t417_wt', name: 'Test Weight', supplier: "Johnny's", supplierPacks: [{ label: 'Packet', price: 4.25 }, { label: '1 oz', price: 18 }] };
+  const c5 = SL.toCover(500, 'seeds', vWeightOnly);
+  check('an unsized packet is still offered for seeds when no sized pack covers the shortfall, and never for grams', !!c4 && c4.how === 'unsized' && c4.packet && near(c4.packet.price, 3.95) && c4.cost === null && c4.text === 'packet, count not given' && c4g === null && !!c5 && c5.how === 'unsized' && c5.packet && near(c5.packet.price, 4.25), [c4 && c4.how, c4g, c5 && c5.how]);
 }
 
 finished = true;

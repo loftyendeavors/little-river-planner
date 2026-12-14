@@ -227,7 +227,11 @@
     const outside = { year, later: 0, seasons: [], earlier: 0, years: [] };
     for (const p of plan.plantings || []) {
       const r = engine.calc(p);
-      if (!r || r.b.active === false) continue;
+      if (!r || r.b.active === false || (r.g && r.g.active === false)) continue;
+      const done = p.done || {};
+      const sown = SOWN_KINDS.some(k => typeof done[k] === 'string' && done[k]);
+      const failed = !!(engine.failedOn && engine.failedOn(p)) || !!(p.workflow && p.workflow.outcome === 'failed');
+      if (p.established !== true && !sown && failed) continue;   // a planting marked failed and never sown needs no seed
       const season = seasonOf(engine, p, r), dated = yearOfDate(p);
       if (season !== year && dated !== year) continue;
       if (dated === year && season > year) { outside.later++; if (!outside.seasons.includes(season)) outside.seasons.push(season); }
@@ -244,11 +248,11 @@
       row.plantings++;
       if (p.established === true) { row.established++; continue; }
       const amount = needOf(r, unit);
-      const done = p.done || {}, sown = SOWN_KINDS.some(k => typeof done[k] === 'string' && done[k]), used = sown ? seedUsed(p, stockUnit(unit)) : null;
+      const used = sown ? seedUsed(p, stockUnit(unit)) : null;
       row.total += used != null ? used : amount || 0; row.planned += amount || 0;
       const start = r.sow || r.field;
       if (sown) row.recorded.push({ p, r, start });
-      if (sown || (engine.failedOn && engine.failedOn(p))) continue;   // a planting marked failed and never sown needs no seed
+      if (sown) continue;
       if (dated !== null && dated < year && start && isoOf(start) < today) { outside.earlier++; row.earlier++; if (!outside.years.includes(dated)) outside.years.push(dated); continue; }
       // each planting still to sow, with what it needs and the day it is needed: what row.toSow adds up, one by one (the variety's card)
       row.waiting++; row.toSow += amount || 0; row.trays += r.trays || 0; row.items.push({ p, r, amount: amount || 0, start });
@@ -583,18 +587,19 @@
   }
   /**
    * What covers a shortfall of one variety, in its vendor's own sizes: { how: 'sizes', text, items, total, cost, sizes }
-   * with text such as "1 × 250 seeds". Otherwise the nearest thing known, and `how` says which: 'unsized' when the
-   * vendor's packet is the cheaper buy but its page gives no count; 'packet' or 'weight' when the size list is not on
+   * with text such as "1 × 250 seeds". Otherwise the nearest thing known, and `how` says which: 'unsized' when no sized
+   * pack covers the amount and the vendor's packet gives no count; 'packet' or 'weight' when the size list is not on
    * file and only the page's packet size or seeds per ounce is. Null when nothing is known.
    */
   function toCover(amount, unit, v, given) {
     if (!v || !(amount > 0)) return null;
     // plants and bulbs are bought by the supplier's lot (a tray of plugs, bulbs by the 25), said on the variety (buyLot)
     if (unit !== 'seeds' && unit !== 'g') return lotsOf(amount, unit, v);
-    const sizes = packs(v, given), best = unit === 'seeds' || unit === 'g' ? cover(amount, sizes.list, unit) : null;
-    const packet = sizes.unsized.slice().sort((a, b) => a.price - b.price)[0];
-    if (unit === 'seeds' && packet && (!best || best.cost == null || packet.price < best.cost)) return { how: 'unsized', sizes, items: [], total: null, cost: null, packet, text: 'packet, count not given' };
+    const sizes = packs(v, given);
+    const best = cover(amount, sizes.list, unit);
     if (best) return { ...best, how: 'sizes', sizes, text: best.items.map(i => `${grouped(i.n)} × ${i.pack.text}`).join(' + ') };
+    const packet = sizes.unsized.slice().sort((a, b) => a.price - b.price)[0];
+    if (unit === 'seeds' && packet) return { how: 'unsized', sizes, items: [], total: null, cost: null, packet, text: 'packet, count not given' };
     if (unit !== 'seeds') return null;
     if (v.seedsPerPacket > 0) { const n = Math.ceil(amount / v.seedsPerPacket); return { how: 'packet', sizes, items: [], total: n * v.seedsPerPacket, cost: null, text: `${grouped(n)} × packet of ${grouped(v.seedsPerPacket)}` }; }
     const weight = measures(amount, v).weight;
