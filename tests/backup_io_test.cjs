@@ -259,7 +259,7 @@ async function thrown(fn) {
 
   // 10. PlanIO.carry keeps sales and saleItems across full backup restores
   const sampleSales = [{ id: 'quickbooks:101:1', cropId: 'lettuce_head', units: 20 }];
-  const sampleItems = { 'sku:lh': { cropId: 'lettuce_head', unit: 'head' } };
+  const sampleItems = [{ id: 'item:lh', sku: 'lh', name: 'Head lettuce', product: 'lettuce_head|head' }];
   const nextPlan = { gardens: [], beds: [], plantings: [], crops: [], varieties: [], settings: { year: 2027 } };
   const prevWithSales = {
     ...nextPlan,
@@ -272,16 +272,70 @@ async function thrown(fn) {
     && carriedSales.keep.crates === true,
     carriedSales.keep);
 
-  // 11. Absent sales/saleItems do not add empty keys, and sample plans still carry nothing
+  // 11. Absent or empty sales/saleItems do not add empty keys, and sample plans still carry nothing
   const prevNoSales = { ...nextPlan, lrfNext: { crates: true } };
   const carriedPlain = PlanIO.carry(prevNoSales, nextPlan);
+  const prevEmptySales = { ...nextPlan, lrfNext: { crates: true, sales: [], saleItems: [] } };
+  const carriedEmpty = PlanIO.carry(prevEmptySales, nextPlan);
   const samplePrev = { ...nextPlan, lrfNext: { sample: true, sales: sampleSales, saleItems: sampleItems } };
   const carriedSample = PlanIO.carry(samplePrev, nextPlan);
   check('PlanIO.carry omits empty sales keys and sample plans still carry nothing',
     !('sales' in carriedPlain.keep)
     && !('saleItems' in carriedPlain.keep)
+    && !('sales' in carriedEmpty.keep)
+    && !('saleItems' in carriedEmpty.keep)
     && Object.keys(carriedSample.keep).length === 0,
-    { plain: carriedPlain.keep, sample: carriedSample.keep });
+    { plain: carriedPlain.keep, empty: carriedEmpty.keep, sample: carriedSample.keep });
+
+  // 12. Empty local sales: [] do not erase backup sales on restore
+  const backupSales = [
+    { id: 'quickbooks:201:1', cropId: 'lettuce_head', amount: 15 },
+    { id: 'quickbooks:202:1', cropId: 'carrot', amount: 10 }
+  ];
+  const backupItems = [{ id: 'item:cr', sku: 'cr', name: 'Carrot', product: 'carrot|bunch' }];
+  const backupWithSales = {
+    ...nextPlan,
+    lrfNext: { sales: backupSales, saleItems: backupItems }
+  };
+  const carriedFromEmpty = PlanIO.carry(prevEmptySales, backupWithSales);
+  check('PlanIO.carry keeps backup sales and saleItems when local arrays are empty',
+    JSON.stringify(carriedFromEmpty.keep.sales) === JSON.stringify(backupSales)
+    && JSON.stringify(carriedFromEmpty.keep.saleItems) === JSON.stringify(backupItems),
+    carriedFromEmpty.keep);
+
+  // 13. Local and backup sales/saleItems join by id without losing either side or duplicating shared ids
+  const localSales = [
+    { id: 's1', cropId: 'lettuce_head', amount: 5 },
+    { id: 's2', cropId: 'kale', amount: 8 }
+  ];
+  const backupMoreSales = [
+    { id: 's1', cropId: 'lettuce_head', amount: 12 },
+    { id: 's3', cropId: 'carrot', amount: 9 }
+  ];
+  const localItems = [
+    { id: 'i1', name: 'Old item', product: 'lettuce_head|head' },
+    { id: 'i2', name: 'Local item', product: 'kale|bunch' }
+  ];
+  const backupMoreItems = [
+    { id: 'i1', name: 'Backup item', product: 'lettuce_head|head' },
+    { id: 'i3', name: 'Backup carrot', product: 'carrot|bunch' }
+  ];
+  const carriedMerged = PlanIO.carry(
+    { ...nextPlan, lrfNext: { sales: localSales, saleItems: localItems } },
+    { ...nextPlan, lrfNext: { sales: backupMoreSales, saleItems: backupMoreItems } }
+  );
+  const mergedSaleById = new Map((carriedMerged.keep.sales || []).map(x => [x.id, x]));
+  const mergedItemById = new Map((carriedMerged.keep.saleItems || []).map(x => [x.id, x]));
+  check('PlanIO.carry merges local and backup sales/saleItems by id without drops or duplicates',
+    (carriedMerged.keep.sales || []).length === 3
+    && mergedSaleById.get('s1')?.amount === 12
+    && mergedSaleById.get('s2')?.amount === 8
+    && mergedSaleById.get('s3')?.amount === 9
+    && (carriedMerged.keep.saleItems || []).length === 3
+    && mergedItemById.get('i1')?.name === 'Backup item'
+    && mergedItemById.get('i2')?.name === 'Local item'
+    && mergedItemById.get('i3')?.name === 'Backup carrot',
+    carriedMerged.keep);
 
   ended = true;
 })();
