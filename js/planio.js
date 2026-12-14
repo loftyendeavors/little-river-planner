@@ -188,6 +188,7 @@
       if (prev.settings && prev.settings.houseKeeps === false && !(next.settings && 'houseKeeps' in next.settings)) { plan.settings = { ...(next.settings || {}), houseKeeps: false }; notes.push('the farm’s switch: everything it packs is sold'); }
     }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies']) if (mine[key]) keep[key] = mine[key];
+    for (const key of ['sales', 'saleItems']) if (mine[key]) keep[key] = mine[key];
     // Benches changed here are a statement about the farm: they stay as they were set, whatever the backup holds.
     if (prev.nursery && prev.nursery.lrfEdited === true) { plan.nursery = prev.nursery; notes.push('your benches'); }
     // Plantings waiting to be placed were made here and are not among a backup's plantings: they stay, still waiting.

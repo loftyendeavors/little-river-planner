@@ -83,6 +83,7 @@ join
 shape
 guard
 backup-save
+backup-io
 orders
 controller
 snapfirst
@@ -127,6 +128,7 @@ script() {
     guard) SCRIPT=$T/mutate_plan_guard.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # the plan guard (js/planshape.js): a hold rule weakened, the check skipped at the join (node); skipped at another way a plan comes in: the maint set
     shape) SCRIPT=$T/mutate_shape.py; ARGS="$APP $F $T $PLAN $FARM/inventory.json $SCRATCH" ;;
     backup-save) SCRIPT=$T/mutate_backup_save.py; ARGS="$APP $REPO $F $ZIP" ;;
+    backup-io) SCRIPT=$T/mutate_backup_io.py; ARGS="$APP $REPO $F $OLD" ;;
     snapfirst) SCRIPT=$T/mutate_snapshot_first.py; ARGS="$APP $F $T" ;;   # nothing replaced or rewritten unless the plan was kept first (#221)
     fullroom) SCRIPT=$T/mutate_storage_room.py; ARGS="$APP $F $T" ;;   # browser storage running out (#223)
     scale) SCRIPT=$T/mutate_scale.py; ARGS="$REPO $F" ;;

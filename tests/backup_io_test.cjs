@@ -1,0 +1,287 @@
+'use strict';
+// Backup zip safety (js/zip.js) and restore carry (js/planio.js), exercised in Node.
+// usage: node backup_io_test.cjs <app-dir>
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const zlib = require('node:zlib');
+
+const appDir = path.resolve(process.argv[2] || path.join(__dirname, '..'));
+const zipSrc = fs.readFileSync(path.join(appDir, 'js/zip.js'), 'utf8');
+const PlanIO = require(path.join(appDir, 'js/planio.js'));
+
+const results = [];
+const fail = [];
+let ended = false;
+const check = (name, ok, detail) => {
+  results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail !== undefined && !ok ? ' ' + JSON.stringify(detail).slice(0, 600) : ''}`);
+  if (!ok) fail.push(name);
+};
+process.on('exit', () => {
+  if (!ended) check('the test ran to its end', false, 'it stopped before its last line');
+  console.log(results.join('\n'));
+  console.log(JSON.stringify({ passed: results.length - fail.length, of: results.length, failed: fail }));
+  process.exitCode = fail.length ? 1 : 0;
+});
+process.on('uncaughtException', error => {
+  check('the test ran to its end', false, String(error && error.stack || error).slice(0, 400));
+  ended = true;
+  process.exit(1);
+});
+process.on('unhandledRejection', error => {
+  check('the test ran to its end', false, String(error && error.stack || error).slice(0, 400));
+  ended = true;
+  process.exit(1);
+});
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function refCrc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function loadZip(overrides = {}) {
+  const ctx = {
+    DataView,
+    Uint8Array,
+    Uint32Array,
+    TextDecoder,
+    TextEncoder,
+    Blob,
+    Response,
+    ReadableStream,
+    DecompressionStream,
+    Map,
+    Math,
+    Error,
+    Number,
+    Array,
+    String,
+    ...overrides
+  };
+  ctx.globalThis = ctx;
+  ctx.self = ctx;
+  vm.runInNewContext(zipSrc, ctx, { filename: 'zip.js' });
+  return ctx.LRFZip;
+}
+
+function makeZip(specs) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const s of specs) {
+    const nameBytes = Buffer.from(s.name, 'utf8');
+    const raw = Buffer.from(s.data || Buffer.alloc(0));
+    const method = s.method ?? 8;
+    const payload = s.payload !== undefined ? Buffer.from(s.payload) : (method === 0 ? raw : zlib.deflateRawSync(raw));
+    const crc = (s.crc !== undefined ? s.crc : refCrc32(raw)) >>> 0;
+    const compSize = s.compressedSize !== undefined ? s.compressedSize : payload.length;
+    const uncompSize = s.size !== undefined ? s.size : raw.length;
+
+    const local = Buffer.alloc(30 + nameBytes.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(compSize, 18);
+    local.writeUInt32LE(uncompSize, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    local.writeUInt16LE(0, 28);
+    nameBytes.copy(local, 30);
+
+    locals.push(local, payload);
+
+    const central = Buffer.alloc(46 + nameBytes.length);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(compSize, 20);
+    central.writeUInt32LE(uncompSize, 24);
+    central.writeUInt16LE(nameBytes.length, 28);
+    central.writeUInt32LE(offset, 42);
+    nameBytes.copy(central, 46);
+    centrals.push(central);
+
+    offset += local.length + payload.length;
+  }
+  const cdBuf = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(specs.length, 8);
+  eocd.writeUInt16LE(specs.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return new Uint8Array(Buffer.concat([...locals, cdBuf, eocd]));
+}
+
+async function thrown(fn) {
+  try {
+    await fn();
+    return null;
+  } catch (error) {
+    return String(error && error.message || error);
+  }
+}
+
+(async () => {
+  const Zip = loadZip();
+
+  // 1. Valid stored and deflated entries read back exact bytes
+  const storedBytes = Buffer.from('{"gardens":[],"beds":[],"plantings":[]}');
+  const deflatedBytes = Buffer.from('hello backup payload '.repeat(200));
+  const goodZip = makeZip([
+    { name: 'a.json', method: 0, data: storedBytes },
+    { name: 'b.txt', method: 8, data: deflatedBytes }
+  ]);
+  const goodDir = Zip.directory(goodZip);
+  const readStored = await Zip.read(goodZip, goodDir.get('a.json'));
+  const readDeflated = await Zip.read(goodZip, goodDir.get('b.txt'));
+  check('valid stored and deflated entries read back exact bytes',
+    Zip.isZip(goodZip)
+    && Buffer.from(readStored).equals(storedBytes)
+    && Buffer.from(readDeflated).equals(deflatedBytes),
+    { storedLen: readStored.length, defLen: readDeflated.length });
+
+  // 2. Stored entry with compressedSize !== size throws
+  const mismatchStored = makeZip([{ name: 's.txt', method: 0, data: Buffer.from('abcdef'), size: 3 }]);
+  const mismatchErr = await thrown(() => Zip.read(mismatchStored, Zip.directory(mismatchStored).get('s.txt')));
+  check('stored entry with compressedSize !== size is refused', mismatchErr !== null, mismatchErr);
+
+  // 3. Stored entry truncated past bytes.length throws
+  const truncZip = goodZip.slice(0, goodZip.length - 10);
+  const truncErr = await thrown(() => Zip.read(truncZip, { method: 0, compressedSize: 100, size: 100, offset: 0, crc: 0 }));
+  check('stored entry truncated past bytes.length is refused', truncErr !== null, truncErr);
+
+  // 4. Stored entry with flipped payload byte (bad CRC-32) throws
+  const badStored = makeZip([{ name: 's.txt', method: 0, data: Buffer.from('abcdef') }]);
+  const badStoredEntry = Zip.directory(badStored).get('s.txt');
+  badStored[30 + 's.txt'.length] ^= 0xff;
+  const badStoredErr = await thrown(() => Zip.read(badStored, badStoredEntry));
+  check('stored entry with corrupted byte fails CRC-32 check', badStoredErr !== null, badStoredErr);
+
+  // 5. Deflated entry with flipped CRC-32 throws
+  const badCrcZip = makeZip([{ name: 'p.json', method: 8, data: Buffer.from('{"ok":1}'), crc: 0xdeadbeef }]);
+  const badCrcErr = await thrown(() => Zip.read(badCrcZip, Zip.directory(badCrcZip).get('p.json')));
+  check('deflated entry with mismatched CRC-32 is refused', badCrcErr !== null, badCrcErr);
+
+  // 6. Deflated zip bomb claiming small entry.size throws
+  const bombBytes = Buffer.alloc(1024 * 1024, 0x41);
+  const bombZip = makeZip([{ name: 'bomb.json', method: 8, data: bombBytes, size: 64, crc: refCrc32(bombBytes.subarray(0, 64)) }]);
+  const bombErr = await thrown(() => Zip.read(bombZip, Zip.directory(bombZip).get('bomb.json')));
+  check('deflated zip bomb inflating past recorded size is refused', bombErr !== null, bombErr);
+
+  // 7. Streaming zip bomb aborts mid-stream without buffering all chunks
+  let pulled = 0;
+  let cancelled = false;
+  class StubStreamBomb {
+    constructor() {
+      pulled = 0;
+      cancelled = false;
+      this.writable = new WritableStream();
+      this.readable = new ReadableStream({
+        pull(controller) {
+          if (pulled >= 10) {
+            controller.close();
+            return;
+          }
+          pulled++;
+          controller.enqueue(new Uint8Array(64 * 1024));
+        },
+        cancel() {
+          cancelled = true;
+        }
+      });
+    }
+  }
+  const StreamZip = loadZip({ DecompressionStream: StubStreamBomb });
+  const streamBombZip = makeZip([{ name: 'stream.json', method: 8, data: Buffer.from('x'), size: 128 * 1024 }]);
+  const streamErr = await thrown(() => StreamZip.read(streamBombZip, StreamZip.directory(streamBombZip).get('stream.json')));
+  check('streaming zip bomb cancels decompressor as soon as output exceeds entry.size',
+    streamErr !== null && cancelled === true && pulled < 10,
+    { streamErr, cancelled, pulled });
+
+  // 8. Deflated entry larger than LRFZip.MAX_ENTRY throws immediately without inflating
+  let inflateCalls = 0;
+  class SpyStream {
+    constructor() {
+      inflateCalls++;
+      return new DecompressionStream('deflate-raw');
+    }
+  }
+  const CapZip = loadZip({ DecompressionStream: SpyStream });
+  const hugeEntry = { method: 8, compressedSize: 10, size: 100 * 1024 * 1024, offset: 0, crc: 0 };
+  const hugeZip = makeZip([{ name: 'big.json', method: 8, data: Buffer.from('hello') }]);
+  const hugeErr = await thrown(() => CapZip.read(hugeZip, hugeEntry));
+  check('entry exceeding LRFZip.MAX_ENTRY is refused without starting inflation',
+    hugeErr !== null && inflateCalls === 0,
+    { hugeErr, inflateCalls, maxEntry: CapZip.MAX_ENTRY });
+
+  // 8b. Truncated deflated entry is refused before starting inflation
+  inflateCalls = 0;
+  const truncDefZip = makeZip([{ name: 'cut.json', method: 8, data: Buffer.from('hello world '.repeat(20)) }]);
+  const truncDefEntry = CapZip.directory(truncDefZip).get('cut.json');
+  const shortDefZip = truncDefZip.slice(0, truncDefEntry.offset + 30 + 'cut.json'.length + 2);
+  const truncDefErr = await thrown(() => CapZip.read(shortDefZip, truncDefEntry));
+  check('truncated deflated entry is refused without starting inflation',
+    truncDefErr !== null && inflateCalls === 0,
+    { truncDefErr, inflateCalls });
+
+  // 9. Truncated central directory header throws damaged directory error instead of RangeError
+  const smallZip = makeZip([{ name: 'a.txt', method: 0, data: Buffer.from('hi') }]);
+  const eocdAt = smallZip.length - 22;
+  const cdAt = new DataView(smallZip.buffer).getUint32(eocdAt + 16, true);
+  // Truncate central directory size/bytes while leaving EOCD claiming 1 entry near EOF
+  const truncCd = new Uint8Array(cdAt + 20 + 22);
+  truncCd.set(smallZip.subarray(0, cdAt + 20), 0);
+  truncCd.set(smallZip.subarray(eocdAt), cdAt + 20);
+  let cdErr = null;
+  try {
+    Zip.directory(truncCd);
+  } catch (error) {
+    cdErr = error;
+  }
+  check('truncated central directory throws damaged-directory error instead of RangeError',
+    cdErr !== null && !(cdErr instanceof RangeError) && /damaged/i.test(cdErr.message),
+    cdErr && { type: cdErr.constructor.name, message: cdErr.message });
+
+  // 10. PlanIO.carry keeps sales and saleItems across full backup restores
+  const sampleSales = [{ id: 'quickbooks:101:1', cropId: 'lettuce_head', units: 20 }];
+  const sampleItems = { 'sku:lh': { cropId: 'lettuce_head', unit: 'head' } };
+  const nextPlan = { gardens: [], beds: [], plantings: [], crops: [], varieties: [], settings: { year: 2027 } };
+  const prevWithSales = {
+    ...nextPlan,
+    lrfNext: { crates: true, sales: sampleSales, saleItems: sampleItems }
+  };
+  const carriedSales = PlanIO.carry(prevWithSales, nextPlan);
+  check('PlanIO.carry preserves sales and saleItems from prev.lrfNext',
+    JSON.stringify(carriedSales.keep.sales) === JSON.stringify(sampleSales)
+    && JSON.stringify(carriedSales.keep.saleItems) === JSON.stringify(sampleItems)
+    && carriedSales.keep.crates === true,
+    carriedSales.keep);
+
+  // 11. Absent sales/saleItems do not add empty keys, and sample plans still carry nothing
+  const prevNoSales = { ...nextPlan, lrfNext: { crates: true } };
+  const carriedPlain = PlanIO.carry(prevNoSales, nextPlan);
+  const samplePrev = { ...nextPlan, lrfNext: { sample: true, sales: sampleSales, saleItems: sampleItems } };
+  const carriedSample = PlanIO.carry(samplePrev, nextPlan);
+  check('PlanIO.carry omits empty sales keys and sample plans still carry nothing',
+    !('sales' in carriedPlain.keep)
+    && !('saleItems' in carriedPlain.keep)
+    && Object.keys(carriedSample.keep).length === 0,
+    { plain: carriedPlain.keep, sample: carriedSample.keep });
+
+  ended = true;
+})();
