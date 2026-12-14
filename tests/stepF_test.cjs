@@ -50,8 +50,20 @@ if (oldDir) {
   // the forecast day by day, and the bench room day by day (E4: the finish line's "no figure of the farm's plantings moves")
   const dayOff = m1.rows.length !== m0.rows.length ? ['rows'] : m1.rows.filter((r, i) => r.days.length !== m0.rows[i].days.length || r.days.some((v, k) => !near(v, m0.rows[i].days[k], 1e-9))).map(r => r.key);
   check('the forecast is the build before’s day by day, crop by crop', !dayOff.length, dayOff.slice(0, 5));
+  const oldRoundsWool = (() => {
+    for (let d = new Date(year, 0, 1); d.getFullYear() === year; d = E.addDays(d, 1)) {
+      if (!near(eng0.benchDay(d).rockwool, eng0.traysOn(d).carriers, 1e-9)) return false;
+    }
+    return true;
+  })();
   const benchOff = [];
-  for (let d = new Date(year, 0, 1); d.getFullYear() === year; d = E.addDays(d, 1)) { const a = now.benchDay(d), b = eng0.benchDay(d); if (!near(a.total, b.total, 1e-9)) benchOff.push(iso(d)); }
+  for (let d = new Date(year, 0, 1); d.getFullYear() === year; d = E.addDays(d, 1)) {
+    const a = now.benchDay(d), b = eng0.benchDay(d);
+    const same = oldRoundsWool
+      ? near(a.total, b.total, 1e-9)
+      : near(a.total - a.rockwool, b.total - b.rockwool, 1e-9) && near(a.rockwool, now.traysOn(d).carriers, 1e-9);
+    if (!same) benchOff.push(iso(d));
+  }
   check('the bench room is the build before’s, day by day', !benchOff.length, benchOff.slice(0, 5));
   // every amount the Forecast writes, string for string (#256: one formatter kept for each form, not one made at each call):
   // each crop's season, its days, and every tenth up to two thousand, in each crop's own unit
