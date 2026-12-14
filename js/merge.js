@@ -381,7 +381,11 @@
     for (const [keys, what] of [[PLACE, 'place'], [TIME, 'day']]) {
       const s1 = what === 'day' ? shared : s0, at = p => keys.map(k => p[k]), ms = same(at(m), at(s1)), ts = same(at(t), at(s1)), mt = same(at(m), at(t)), shown = p => Object.fromEntries(keys.filter(k => p[k] !== undefined).map(k => [k, p[k]]));
       let from = t;
-      if (what === 'day' && failedDrop) from = t;
+      if (what === 'day' && failedDrop && !mineStands) {
+        if (!mt && !ms) {
+          said(ctx, { kind: 'move-not-applied', path, id, what, whose: 'mine', mine: shown(m), theirs: shown(t) });
+        }
+      }
       else if (recorder === 't') { if (!mt && !ms) said(ctx, { kind: 'move-not-applied', path, id, what, whose: 'mine', mine: shown(m), theirs: shown(t) }); }
       else if (recorder === 'm') { from = m; if (!mt && !ts) said(ctx, { kind: 'move-not-applied', path, id, what, whose: 'theirs', mine: shown(m), theirs: shown(t) }); }
       else if (mt || ms) from = t;

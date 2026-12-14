@@ -1288,13 +1288,61 @@ tryCase('a planting marked failed on the cloud does not take a pushed date from 
   const r = M.merge(FARM, m, t, { order: SL.DONE_ORDER });
   const joined = r.ok && planting(r.plan, cand.id);
   const said = items(r, 'failed-before-work');
+  const movedNot = items(r, 'move-not-applied').filter(x => x.id === cand.id && x.what === 'day' && x.whose === 'mine');
   return [ok(r)
     && joined && joined.failed && joined.failed.on === markDay
     && !(joined.done && joined.done.sow)
     && joined.date === p0.date
     && same(joined.sowOn, p0.sowOn)
-    && said.length === 1 && said[0].whose === 'theirs',
-  { joined, mDate: planting(m, cand.id).date, p0Date: p0.date, said, why: r.why }];
+    && said.length === 1 && said[0].whose === 'theirs'
+    && movedNot.length === 1,
+  { joined, mDate: planting(m, cand.id).date, p0Date: p0.date, said, movedNot, why: r.why }];
+});
+tryCase('a planting marked failed on the cloud keeps a standing earlier job\'s pushed date when a later job is dropped, and reports a hand day move when no job stands', () => {
+  const cand = sowable.find(x => {
+    try {
+      const p0 = planting(FARM, x.id);
+      if (p0.established || (p0.done && p0.done.sow)) return false;
+      const sowDay = E.d2s(E.addDays(E.s2d(x.planned), 8));
+      const r1 = W.record(e0, FARM.seedInventory, p0, 'sow', { date: sowDay }, ctxOf(mine()));
+      if (!r1.moved || r1.planting.date === p0.date) return false;
+      const m1 = { ...putPlanting(FARM, r1.planting), ...(r1.inventory ? { seedInventory: r1.inventory } : {}) };
+      const afterMark = E.d2s(E.addDays(E.s2d(x.planned), 12));
+      W.record(eng(m1), m1.seedInventory, r1.planting, 'field', { date: afterMark }, ctxOf(mine()));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  });
+  if (!cand) return [false, 'no sowable planting supports late sow push plus later field job'];
+  const p0 = planting(FARM, cand.id);
+  const sowDay = E.d2s(E.addDays(E.s2d(cand.planned), 8));
+  const markDay = E.d2s(E.addDays(E.s2d(cand.planned), 10));
+  const afterMark = E.d2s(E.addDays(E.s2d(cand.planned), 12));
+  const mSown = record(FARM, cand.id, 'sow', sowDay, mine());
+  const pushedDate = planting(mSown, cand.id).date;
+  const mBoth = record(mSown, cand.id, 'field', afterMark, mine());
+  const tFail = putPlanting(FARM, W.fail(p0, markDay, ctxOf(theirs()).now));
+  const rA = M.merge(FARM, mBoth, tFail, { order: SL.DONE_ORDER });
+  const jA = rA.ok && planting(rA.plan, cand.id);
+  const fA = items(rA, 'failed-before-work');
+  const mvA = items(rA, 'move-not-applied').filter(x => x.id === cand.id && x.what === 'day');
+
+  const handSow = E.d2s(E.addDays(E.s2d(cand.planned), 3));
+  const mHand = record(setP(FARM, cand.id, { sowOn: handSow }), cand.id, 'field', afterMark, mine());
+  const rB = M.merge(FARM, mHand, tFail, { order: SL.DONE_ORDER });
+  const jB = rB.ok && planting(rB.plan, cand.id);
+  const fB = items(rB, 'failed-before-work');
+  const mvB = items(rB, 'move-not-applied').filter(x => x.id === cand.id && x.what === 'day' && x.whose === 'mine');
+
+  return [ok(rA) && jA && jA.failed && jA.failed.on === markDay
+    && jA.done && jA.done.sow === sowDay && !jA.done.field
+    && jA.date === pushedDate && fA.length === 1 && fA[0].job === 'field' && !mvA.length
+    && ok(rB) && jB && jB.failed && jB.failed.on === markDay
+    && !(jB.done && jB.done.field)
+    && jB.date === p0.date && same(jB.sowOn, p0.sowOn)
+    && fB.length === 1 && mvB.length === 1,
+  { jA, pushedDate, fA, mvA, jB, mvB, wA: rA.why, wB: rB.why }];
 });
 tryCase('a soft-deleted seed lot does not bury a concurrent recount on either device, while an unchanged soft-delete stays deleted', () => {
   const mCount = countLot(FARM, LOT, HELD - 15, mine());
