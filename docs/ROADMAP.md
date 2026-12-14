@@ -11,12 +11,9 @@ The one public page of what the planner is building next and in what order. It n
 - The two-computer test (#245) passed six of eight scenarios on Dec 11. Two need the owner's own hands: both computers offline at
   once, and a phone.
 
-## Paused
+## Water, feed and climate: one farm model
 
-| Area | Why | What it means |
-|---|---|---|
-| **Water and feed** (irrigation, fertility, soil probes, Hydrawise, Ecowitt) | Owner's word, Dec 14 | No new work. Issues carry `paused`. What is merged stays as it is; a fault there is fixed only if it crashes another screen or loses a record outside water and feed. |
-| **Climate** (house targets, crop clock, disease risk, controllers) | Built separately as the climate module, folded in later | Issues carry `climate-module` and `paused`. `js/climate.js` is not extended in this repository until the fold-in. |
+The pause of Dec 14 morning was lifted that afternoon (owner's word). Water, feed and climate are built as one farm model around the weekly farm walk (`AGENTS.md` §5). Fable reviews the whole model on the morning of Dec 15; until then its issues carry `fable-review` and no lane: #441 (the core, unused), #442–#445 (each crop's day out, on Tasks, the Map, Timeline and crew sheet, and in the farm model), and the older water, feed and climate issues, which the review keeps, merges or closes.
 
 ## The week of Dec 14 (label `week:dec14`), in order
 
@@ -46,7 +43,6 @@ Builders take the lowest step whose dependencies are met. One T3 at a time per f
 - Trials that do not gate: accessibility and WebKit (#265), a faster offline copy (#266).
 - Assumptions as one page built around the crop, structure and look in one design note (no issue yet).
 - The set-up film (#345), last.
-- Water and feed, and the climate module's fold-in, when the owner lifts the pause.
 
 ## Rules of this page
 

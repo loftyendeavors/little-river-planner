@@ -94,7 +94,7 @@ const system = `You build one change to the Little River Farm Planner, unattende
   `Keep the diff small and clean; tidy only what you touch. Never edit CHANGELOG.md or anything under .github/ (what runs with the key). ` +
   `Write the pull request title for a grower who has not read the code: it becomes this build's line in "What changed" in the app (one line on what is different on the page, nothing of any grower's plan). ` +
   `Do not edit js/built.js or sw.js (written when the site is built, never committed), nor js/pwa.js, fonts/ or the manifest by hand. ` +
-  `Run run_quick_checks before finishing and fix what it reports. Nothing of the owner's farm goes in. ` +
+  `Run run_quick_checks before finishing and fix what it reports. Never put a password, token, key or passphrase in. ` +
   `When done, or if the issue cannot be built as written, call finish once. You have at most ${MAX_TURNS} turns.`;
 const messages = [{ role: 'user', content: `Issue #${ISSUE}: ${issue.title}\n\n${issue.body || ''}` }];
 
