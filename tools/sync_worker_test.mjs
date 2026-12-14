@@ -194,29 +194,66 @@ for (const wildcard of [true, false, 'throws']) {
 // ── supplier pages for the seed library (version 2) ──
 {
   const s = make(), t = (await login(s)).token, real = globalThis.fetch, asked = [];
-  globalThis.fetch = async href => { asked.push(href); if (/redirect/.test(href)) return new Response(null, { status: 302, headers: { location: 'https://somewhere-else.example/x' } }); if (/photo/.test(href)) return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/jpeg' } }); return new Response('<html>Seed page</html>', { headers: { 'content-type': 'text/html; charset=utf-8' } }); };
-  const page = 'https://www.johnnyseeds.com/vegetables/x.html', q = u => 'fetch?url=' + encodeURIComponent(u);
-  r = await ask(s, q(page)); check('a supplier page is not read for a device that is not signed in', r.status === 401 && asked.length === 0, r.status);
-  r = await ask(s, q(page), { token: t }); text = await r.text();
-  check('signed in, a supplier page is fetched and handed back with its address', r.status === 200 && text.includes('Seed page') && r.headers.get('x-lrf-final-url') === page && r.headers.get('access-control-allow-origin') === SITE && /x-lrf-final-url/.test(r.headers.get('access-control-expose-headers')), [r.status, text.slice(0, 80)]);
-  r = await ask(s, q(page), { headers: { 'x-lrf-key': t } }); check('the token is taken in the reader\'s own header too', r.status === 200, r.status);
-  r = await ask(s, q(page), { headers: { 'x-lrf-key': KEY } }); check('the passphrase is not taken there', r.status === 401, r.status);
-  r = await ask(s, 'state', { headers: { 'x-lrf-key': t } }); check('and that header opens nothing but the reader', r.status === 401, r.status);
-  const n = asked.length;
-  r = await ask(s, q('https://example.com/page'), { token: t }); check('a site that is not a supplier is refused and never fetched', r.status === 403 && asked.length === n, [r.status, asked.length - n]);
-  r = await ask(s, q('http://johnnyseeds.com/x'), { token: t }); check('only https is fetched', r.status === 400 && asked.length === n, r.status);
-  r = await ask(s, q('https://127.0.0.1/x'), { token: t }); check('a bare address is not fetched', r.status === 400 && asked.length === n, r.status);
-  r = await ask(s, 'fetch', { token: t }); check('no address is an error the planner can show', r.status === 400 && /https address/.test((await r.json()).error));
-  r = await ask(s, q('https://johnnyseeds.com/redirect'), { token: t }); check('a redirect to a site off the list is not followed', r.status === 403 && asked.length === n + 1, [r.status, asked.length - n]);
-  r = await ask(s, 'fetch?kind=image&url=' + encodeURIComponent('https://cdn.example.net/photo.jpg'), { token: t }); check('a product photo is fetched as a picture', r.status === 200 && r.headers.get('content-type') === 'image/jpeg', r.status);
-  r = await ask(s, q('https://johnnyseeds.com/photo.jpg'), { token: t }); check('a picture is not handed back as a page', r.status === 415, r.status);
-  r = await ask(s, q('https://extra-seeds.example/p'), { token: t, e: { ...s.env, LRF_SITES: 'extra-seeds.example' } }); check('a site added in LRF_SITES is fetched', r.status === 200, r.status);
-  r = await ask(s, q(page), { token: t, method: 'POST' }); check('nothing is posted through it', r.status >= 400, r.status);
-  r = await ask(s, q(page), { token: t, origin: 'https://someone-else.example' }); check('another website cannot use it', r.status === 403);
-  r = await ask(s, 'state', { token: t }); check('the service says it is version 3', (await r.json()).v === 3);
-  r = await ask(s, 'fetch', { method: 'OPTIONS' }); check('the preflight allows the reader\'s header', /x-lrf-key/.test(r.headers.get('access-control-allow-headers')));
-  check('nothing fetched is kept in the bucket', ![...(s.store ? s.store.keys() : [])].some(k => /fetch|johnny/.test(k)));
-  globalThis.fetch = real;
+  let streamPulled = 0, streamCancelled = false;
+  globalThis.fetch = async href => {
+    asked.push(href);
+    if (/img-redirect/.test(href)) return new Response(null, { status: 302, headers: { location: 'https://somewhere-else.example/photo.jpg' } });
+    if (/noloc/.test(href)) return new Response(null, { status: 302 });
+    if (/redirect/.test(href)) return new Response(null, { status: 302, headers: { location: 'https://somewhere-else.example/x' } });
+    if (/photo\.svg/.test(href)) return new Response('<svg><script>alert(1)</script></svg>', { headers: { 'content-type': 'image/svg+xml' } });
+    if (/stream-big/.test(href)) {
+      streamPulled = 0;
+      streamCancelled = false;
+      const stream = new ReadableStream({
+        pull(controller) {
+          if (streamPulled >= 10) { controller.close(); return; }
+          streamPulled++;
+          controller.enqueue(new Uint8Array(512 * 1024));
+        },
+        cancel() { streamCancelled = true; }
+      });
+      return new Response(stream, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    }
+    if (/photo/.test(href)) return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/jpeg' } });
+    return new Response('<html>Seed page</html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  };
+  try {
+    const page = 'https://www.johnnyseeds.com/vegetables/x.html', q = u => 'fetch?url=' + encodeURIComponent(u);
+    r = await ask(s, q(page)); check('a supplier page is not read for a device that is not signed in', r.status === 401 && asked.length === 0, r.status);
+    r = await ask(s, q(page), { token: t }); text = await r.text();
+    check('signed in, a supplier page is fetched and handed back with its address', r.status === 200 && text.includes('Seed page') && r.headers.get('x-lrf-final-url') === page && r.headers.get('access-control-allow-origin') === SITE && /x-lrf-final-url/.test(r.headers.get('access-control-expose-headers')), [r.status, text.slice(0, 80)]);
+    r = await ask(s, q(page), { headers: { 'x-lrf-key': t } }); check('the token is taken in the reader\'s own header too', r.status === 200, r.status);
+    r = await ask(s, q(page), { headers: { 'x-lrf-key': KEY } }); check('the passphrase is not taken there', r.status === 401, r.status);
+    r = await ask(s, 'state', { headers: { 'x-lrf-key': t } }); check('and that header opens nothing but the reader', r.status === 401, r.status);
+    const n = asked.length;
+    r = await ask(s, q('https://example.com/page'), { token: t }); check('a site that is not a supplier is refused and never fetched', r.status === 403 && asked.length === n, [r.status, asked.length - n]);
+    r = await ask(s, q('http://johnnyseeds.com/x'), { token: t }); check('only https is fetched', r.status === 400 && asked.length === n, r.status);
+    r = await ask(s, q('https://127.0.0.1/x'), { token: t }); check('a bare address is not fetched', r.status === 400 && asked.length === n, r.status);
+    for (const badHost of ['https://localhost./x', 'https://foo.local./x', 'https://johnnyseeds.com./x']) {
+      const beforeDot = asked.length;
+      r = await ask(s, q(badHost), { token: t });
+      check('refuses trailing-dot host ' + badHost, r.status === 400 && asked.length === beforeDot, [r.status, asked.length - beforeDot]);
+    }
+    r = await ask(s, 'fetch', { token: t }); check('no address is an error the planner can show', r.status === 400 && /https address/.test((await r.json()).error));
+    r = await ask(s, q('https://johnnyseeds.com/redirect'), { token: t }); check('a redirect to a site off the list is not followed', r.status === 403 && asked.length === n + 1, [r.status, asked.length - n]);
+    const beforeNoloc = asked.length;
+    r = await ask(s, q('https://www.johnnyseeds.com/noloc'), { token: t }); check('ends cleanly on 3xx without a Location header', r.status === 502 && asked.length - beforeNoloc === 1, [r.status, asked.length - beforeNoloc]);
+    r = await ask(s, 'fetch?kind=image&url=' + encodeURIComponent('https://www.johnnyseeds.com/photo.jpg'), { token: t }); check('a product photo is fetched as a picture', r.status === 200 && r.headers.get('content-type') === 'image/jpeg', r.status);
+    const beforeUnlistedImg = asked.length;
+    r = await ask(s, 'fetch?kind=image&url=' + encodeURIComponent('https://cdn.example.net/photo.jpg'), { token: t }); check('refuses kind=image from a host outside the supplier list', r.status === 403 && asked.length === beforeUnlistedImg, [r.status, asked.length - beforeUnlistedImg]);
+    r = await ask(s, 'fetch?kind=image&url=' + encodeURIComponent('https://www.johnnyseeds.com/img-redirect'), { token: t }); check('will not follow kind=image redirect to an unlisted host', r.status === 403 && !asked.includes('https://somewhere-else.example/photo.jpg'), r.status);
+    r = await ask(s, 'fetch?kind=image&url=' + encodeURIComponent('https://www.johnnyseeds.com/photo.svg'), { token: t }); check('refuses SVG image responses', r.status === 415, r.status);
+    r = await ask(s, q('https://johnnyseeds.com/photo.jpg'), { token: t }); check('a picture is not handed back as a page', r.status === 415, r.status);
+    r = await ask(s, q('https://www.johnnyseeds.com/stream-big'), { token: t }); check('caps streamed body without buffering past 3 MB', r.status === 413 && streamCancelled && streamPulled < 10, { status: r.status, streamCancelled, streamPulled });
+    r = await ask(s, q('https://extra-seeds.example/p'), { token: t, e: { ...s.env, LRF_SITES: 'extra-seeds.example' } }); check('a site added in LRF_SITES is fetched', r.status === 200, r.status);
+    r = await ask(s, q(page), { token: t, method: 'POST' }); check('nothing is posted through it', r.status >= 400, r.status);
+    r = await ask(s, q(page), { token: t, origin: 'https://someone-else.example' }); check('another website cannot use it', r.status === 403);
+    r = await ask(s, 'state', { token: t }); check('the service says it is version 3', (await r.json()).v === 3);
+    r = await ask(s, 'fetch', { method: 'OPTIONS' }); check('the preflight allows the reader\'s header', /x-lrf-key/.test(r.headers.get('access-control-allow-headers')));
+    check('nothing fetched is kept in the bucket', ![...(s.store ? s.store.keys() : [])].some(k => /fetch|johnny/.test(k)));
+  } finally {
+    globalThis.fetch = real;
+  }
 }
 
 // ── version 3: an older planner does not write over a newer one's plan; the plan before a join is kept ──
@@ -256,20 +293,20 @@ for (const wildcard of [true, false, 'throws']) {
   check('a joined plan still lands only on the plan its sender saw, and keeps nothing when it does not land', r.status === 412 && keys('snap/merge-').length === 1 && (await held()) === 'JOINED 0');
   { // two joined plans sent at the same moment over the same plan, both having looked before either writes: one lands, and one plan-before is kept, which is the plan both named
     later(60);   // the kept plans are named by the clock: a later minute, so that the one made here is the last of them by name
-    const head = v.bucket.head, was = await held(), n = keys('snap/merge-').length;
-    v.bucket.head = async key => { const found = await head(key); await new Promise(resolve => setTimeout(resolve, 25)); return found; };
+    const get = v.bucket.get, was = await held(), n = keys('snap/merge-').length;
+    v.bucket.get = async key => { const found = await get(key); await new Promise(resolve => setTimeout(resolve, 25)); return found; };
     const [a, b] = await Promise.all([putPlan(v, t, 'JOINED AT ONCE, A', p.plan.etag, { m: 2, merged: true }), putPlan(v, t, 'JOINED AT ONCE, B', p.plan.etag, { m: 2, merged: true })]);
-    v.bucket.head = head;
+    v.bucket.get = get;
     const after = keys('snap/merge-'), landed = a.status === 200 ? a : b;
     check('of two joined plans sent at once exactly one lands, and exactly one plan-before is kept: the plan both named, not the other\'s', [a.status, b.status].sort().join() === '200,412' && after.length === n + 1 && bodyOf(after[after.length - 1]) === was && (await held()) === (a.status === 200 ? 'JOINED AT ONCE, A' : 'JOINED AT ONCE, B'), [a.status, b.status, after.length - n, after.map(bodyOf)]);
     p = await landed.json();
   }
   { // of two joined plans at once, the one that does not land cannot take its copy away (the bucket would not delete): it is still told "changed", not given an error
-    const head = v.bucket.head, del = v.bucket.delete; let failed = 0; later(60);
-    v.bucket.head = async key => { const found = await head(key); await new Promise(resolve => setTimeout(resolve, 25)); return found; };
+    const get = v.bucket.get, del = v.bucket.delete; let failed = 0; later(60);
+    v.bucket.get = async key => { const found = await get(key); await new Promise(resolve => setTimeout(resolve, 25)); return found; };
     v.bucket.delete = async keys => { if ([].concat(keys).some(k => String(k).startsWith('snap/merge-')) && !failed) { failed++; throw new Error('the bucket did not delete'); } return del(keys); };
     const [a, b] = await Promise.all([putPlan(v, t, 'AT ONCE AGAIN, A', p.plan.etag, { m: 2, merged: true }), putPlan(v, t, 'AT ONCE AGAIN, B', p.plan.etag, { m: 2, merged: true })]);
-    v.bucket.head = head; v.bucket.delete = del;
+    v.bucket.get = get; v.bucket.delete = del;
     check('a joined plan that did not land is told so even when its copy cannot be taken away', failed === 1 && [a.status, b.status].sort().join() === '200,412', [failed, a.status, b.status]);
     p = await (a.status === 200 ? a : b).json();
   }
@@ -569,4 +606,158 @@ for (const wildcard of [true, false, 'throws']) {
   const touched = v.log.filter(([op, k]) => k && String(k).startsWith('incoming/') && op !== 'put').concat(v.log.filter(([op, k]) => op === 'list' && !k));
   check('the order import\'s objects under incoming/ are never listed, read, counted or deleted, and stay byte for byte',
     r.status === 200 && same && !/incoming/.test(said) && !touched.length, { same, touched: touched.slice(0, 5), said: said.slice(0, 200) });
+}
+// ── day/ copy, replace, and merge snapshots verify the source etag before copying and never overwrite an existing day copy ──
+{
+  const bodyText = (store, k) => (store.has(k) ? new TextDecoder().decode(store.get(k).bytes) : null);
+  { // 1. Same-day update lands between head('day/...') and copy('plan', 'day/...'): stale writer returns 412 and writes no day/ copy
+    clock = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const d = make(), t = (await login(d)).token;
+    const p0 = await (await putPlan(d, t, 'YESTERDAY PLAN', 'none', { savedAt: '2026-11-12T10:00:00.000Z', device: 'd-one' })).json();
+    const origHead = d.bucket.head.bind(d.bucket);
+    let injected = null;
+    d.bucket.head = async key => {
+      const found = await origHead(key);
+      if (key === 'day/2026-11-12' && !injected) {
+        d.bucket.head = origHead;
+        injected = await putPlan(d, t, 'LATE YESTERDAY EDIT', p0.plan.etag, { savedAt: '2026-11-12T23:59:00.000Z', device: 'd-two' });
+      }
+      return found;
+    };
+    const rB = await putPlan(d, t, 'TODAY B', p0.plan.etag, { savedAt: '2026-11-13T10:00:00.000Z', device: 'd-three' });
+    check('a plan written between head and day copy stops the stale copy with 412 and leaves no bad day/ copy',
+      injected && injected.status === 200 && rB.status === 412 && !d.store.has('day/2026-11-12') && bodyText(d.store, 'plan') === 'LATE YESTERDAY EDIT',
+      { injected: injected && injected.status, rB: rB.status, hasDay: d.store.has('day/2026-11-12'), plan: bodyText(d.store, 'plan') });
+  }
+  { // 2. Concurrent rollover between two next-day saves: Writer A creates day/ and updates plan; Writer B does not overwrite day/ with Writer A's plan
+    clock = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const d = make(), t = (await login(d)).token;
+    const p0 = await (await putPlan(d, t, 'YESTERDAY PLAN', 'none', { savedAt: '2026-11-12T10:00:00.000Z', device: 'd-one' })).json();
+    const origHead = d.bucket.head.bind(d.bucket);
+    let rA = null;
+    d.bucket.head = async key => {
+      const found = await origHead(key);
+      if (key === 'day/2026-11-12' && !rA) {
+        d.bucket.head = origHead;
+        rA = await putPlan(d, t, 'TODAY A', p0.plan.etag, { savedAt: '2026-11-13T09:00:00.000Z', device: 'd-two' });
+      }
+      return found;
+    };
+    const rB = await putPlan(d, t, 'TODAY B', p0.plan.etag, { savedAt: '2026-11-13T10:00:00.000Z', device: 'd-three' });
+    check('concurrent first save of a day never overwrites the daily copy with the winner\'s new plan',
+      rA && rA.status === 200 && rB.status === 412 && bodyText(d.store, 'day/2026-11-12') === 'YESTERDAY PLAN' && bodyText(d.store, 'plan') === 'TODAY A',
+      { rA: rA && rA.status, rB: rB.status, day: bodyText(d.store, 'day/2026-11-12'), plan: bodyText(d.store, 'plan') });
+  }
+  { // 3. Destination day/ appears right before copy's put: onlyIfAbsent preserves existing day copy and still lets valid plan write succeed
+    clock = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const d = make(), t = (await login(d)).token;
+    const p0 = await (await putPlan(d, t, 'YESTERDAY PLAN', 'none', { savedAt: '2026-11-12T10:00:00.000Z', device: 'd-one' })).json();
+    const origPut = d.bucket.put.bind(d.bucket);
+    d.bucket.put = async (key, value, opts) => {
+      if (key === 'day/2026-11-12') {
+        d.bucket.put = origPut;
+        await origPut('day/2026-11-12', 'ALREADY KEPT', { httpMetadata: { contentType: 'application/octet-stream' } });
+      }
+      return origPut(key, value, opts);
+    };
+    const rB = await putPlan(d, t, 'TODAY B', p0.plan.etag, { savedAt: '2026-11-13T10:00:00.000Z', device: 'd-two' });
+    check('day copy uses onlyIfAbsent so an existing daily copy is never overwritten',
+      rB.status === 200 && bodyText(d.store, 'day/2026-11-12') === 'ALREADY KEPT' && bodyText(d.store, 'plan') === 'TODAY B',
+      { status: rB.status, day: bodyText(d.store, 'day/2026-11-12'), plan: bodyText(d.store, 'plan') });
+  }
+  { // 4. ABA / divergent get('plan') inside day copy aborts putPlan with 412 instead of overwriting plan without a day copy
+    clock = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const d = make(), t = (await login(d)).token;
+    const p0 = await (await putPlan(d, t, 'YESTERDAY PLAN', 'none', { savedAt: '2026-11-12T10:00:00.000Z', device: 'd-one' })).json();
+    const origGet = d.bucket.get.bind(d.bucket);
+    d.bucket.get = async key => {
+      const got = await origGet(key);
+      if (key === 'plan' && got) {
+        d.bucket.get = origGet;
+        return { ...got, etag: 'divergent-etag', arrayBuffer: () => got.arrayBuffer() };
+      }
+      return got;
+    };
+    const rB = await putPlan(d, t, 'TODAY B', p0.plan.etag, { savedAt: '2026-11-13T10:00:00.000Z', device: 'd-two' });
+    check('a mismatched etag in day copy aborts the write with 412 rather than advancing without a daily copy',
+      rB.status === 412 && !d.store.has('day/2026-11-12') && bodyText(d.store, 'plan') === 'YESTERDAY PLAN',
+      { status: rB.status, hasDay: d.store.has('day/2026-11-12'), plan: bodyText(d.store, 'plan') });
+  }
+  { // 5. Stale replace & merged snapshot copy + cleanup when day copy goes stale after merge snapshot
+    clock = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const d = make(), t = (await login(d)).token;
+    const p0 = await (await putPlan(d, t, 'PLAN ZERO', 'none', { savedAt: '2026-11-12T10:00:00.000Z', device: 'd-one' })).json();
+    const origGet = d.bucket.get.bind(d.bucket);
+    let raceA = null;
+    d.bucket.get = async key => {
+      if (key === 'plan' && !raceA) {
+        d.bucket.get = origGet;
+        raceA = await putPlan(d, t, 'PLAN ONE BY A', p0.plan.etag, { savedAt: '2026-11-12T10:05:00.000Z', device: 'd-two' });
+      }
+      return origGet(key);
+    };
+    const repB = await putPlan(d, t, 'REPLACE BY B', p0.plan.etag, { savedAt: '2026-11-12T10:06:00.000Z' }, { 'x-lrf-replace': '1' });
+    const autos = [...d.store.keys()].filter(k => k.startsWith('snap/auto-'));
+    check('stale replace copy sees the etag mismatch, returns 412, and leaves no snap/auto- copy',
+      raceA && raceA.status === 200 && repB.status === 412 && autos.length === 0,
+      { raceA: raceA && raceA.status, repB: repB.status, autos });
+
+    const p1 = await raceA.json();
+    const origPut = d.bucket.put.bind(d.bucket);
+    let raceC = null;
+    d.bucket.put = async (key, value, opts) => {
+      const res = await origPut(key, value, opts);
+      if (key.startsWith('snap/merge-') && !raceC) {
+        d.bucket.put = origPut;
+        raceC = await putPlan(d, t, 'PLAN TWO BY C', p1.plan.etag, { savedAt: '2026-11-12T11:00:00.000Z', device: 'd-three' });
+      }
+      return res;
+    };
+    const mrgB = await putPlan(d, t, 'MERGED NEXT DAY', p1.plan.etag, { savedAt: '2026-11-13T09:00:00.000Z', merged: true });
+    const merges = [...d.store.keys()].filter(k => k.startsWith('snap/merge-'));
+    check('stale day copy after a merge snapshot returns 412, writes no day/ copy, and removes the merge snapshot',
+      raceC && raceC.status === 200 && mrgB.status === 412 && !d.store.has('day/2026-11-12') && merges.length === 0,
+      { raceC: raceC && raceC.status, mrgB: mrgB.status, hasDay: d.store.has('day/2026-11-12'), merges });
+  }
+  { // 6. Same-day edit lands AFTER day/ copy and BEFORE putIf: failed next-day writer removes its premature day/ copy so the next rollover keeps the late edit
+    clock = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const d = make(), t = (await login(d)).token;
+    const p0 = await (await putPlan(d, t, 'YESTERDAY', 'none', { savedAt: '2026-11-12T10:00:00.000Z', device: 'd-one' })).json();
+    const origPut = d.bucket.put.bind(d.bucket);
+    let raceC = null;
+    d.bucket.put = async (key, value, opts) => {
+      const res = await origPut(key, value, opts);
+      if (key === 'day/2026-11-12' && res && !raceC) {
+        d.bucket.put = origPut;
+        raceC = await putPlan(d, t, 'LATE EDIT', p0.plan.etag, { savedAt: '2026-11-12T23:59:00.000Z', device: 'd-two' });
+      }
+      return res;
+    };
+    const rB = await putPlan(d, t, 'TODAY B', p0.plan.etag, { savedAt: '2026-11-13T10:00:00.000Z', device: 'd-three' });
+    const clearedBeforeRollover = !d.store.has('day/2026-11-12');
+    const pC = raceC ? await raceC.json() : null;
+    const rD = pC && pC.plan ? await putPlan(d, t, 'TODAY AFTER LATE EDIT', pC.plan.etag, { savedAt: '2026-11-13T11:00:00.000Z', device: 'd-two' }) : null;
+    check('same-day edit after day copy removes premature day/ copy on 412 so later next-day save preserves the late edit',
+      raceC && raceC.status === 200 && rB.status === 412 && clearedBeforeRollover && rD && rD.status === 200 && bodyText(d.store, 'day/2026-11-12') === 'LATE EDIT',
+      { raceC: raceC && raceC.status, rB: rB.status, clearedBeforeRollover, rD: rD && rD.status, day: bodyText(d.store, 'day/2026-11-12') });
+  }
+  { // 7. Concurrent next-day winner relies on day/2026-11-12 already created by loser: loser must NOT delete it on 412
+    clock = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const d = make(), t = (await login(d)).token;
+    const p0 = await (await putPlan(d, t, 'YESTERDAY PLAN', 'none', { savedAt: '2026-11-12T10:00:00.000Z', device: 'd-one' })).json();
+    const origPut = d.bucket.put.bind(d.bucket);
+    let raceA = null;
+    d.bucket.put = async (key, value, opts) => {
+      const res = await origPut(key, value, opts);
+      if (key === 'day/2026-11-12' && res && !raceA) {
+        d.bucket.put = origPut;
+        raceA = await putPlan(d, t, 'TODAY A', p0.plan.etag, { savedAt: '2026-11-13T09:00:00.000Z', device: 'd-two' });
+      }
+      return res;
+    };
+    const rB = await putPlan(d, t, 'TODAY B', p0.plan.etag, { savedAt: '2026-11-13T10:00:00.000Z', device: 'd-three' });
+    check('concurrent next-day write that loses putIf preserves day/ copy when winner is already on the new day',
+      raceA && raceA.status === 200 && rB.status === 412 && bodyText(d.store, 'day/2026-11-12') === 'YESTERDAY PLAN' && bodyText(d.store, 'plan') === 'TODAY A',
+      { raceA: raceA && raceA.status, rB: rB.status, day: bodyText(d.store, 'day/2026-11-12'), plan: bodyText(d.store, 'plan') });
+  }
 }

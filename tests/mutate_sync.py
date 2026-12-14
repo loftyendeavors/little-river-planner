@@ -42,7 +42,7 @@ NODE = [
   ('worker: a token never ends', 'worker/lrf-plan-sync.js', "if (!m || +m[2] <= now) return 0;", "if (!m) return 0;", 'worker'),
   ('worker: any website is answered', 'worker/lrf-plan-sync.js', "const allowedOrigin = origin => PLANNERS.includes(origin) || isLocal(origin);", "const allowedOrigin = origin => true;", 'worker'),
   ('worker: no daily copy is kept', 'worker/lrf-plan-sync.js', "if (wasDay && wasDay !== dayOf(meta.savedAt) && !(await bucket.head(`day/${wasDay}`)))", "if (false)", 'worker'),
-  ('worker: a replaced plan is not kept', 'worker/lrf-plan-sync.js', "    if (replace) { await copy(", "    if (false) { await copy(", 'worker'),
+  ('worker: a replaced plan is not kept', 'worker/lrf-plan-sync.js', "    if (replace) {\n      autoBefore =", "    if (false) {\n      autoBefore =", 'worker'),
   ('worker: daily copies are never thinned', 'worker/lrf-plan-sync.js', "await prune(bucket, await listAll(bucket, 'day/'), LIMITS.days);", "", 'worker'),
   ('worker: the count can be read from outside', 'worker/lrf-plan-sync.js', "  m = /^\\/(snap|day)\\/([A-Za-z0-9-]{4,64})$/.exec(path);\n  if (m) {\n    const key = `${m[1]}/${m[2]}`;", "  m = /^\\/(snap|day|guard)\\/?([A-Za-z0-9-]{0,64})$/.exec(path);\n  if (m) {\n    const key = m[1] === 'guard' ? 'guard' : `${m[1]}/${m[2]}`;", 'worker'),
   ("worker: a friend's token opens another friend's farm", 'worker/lrf-plan-sync.js', "  if (scope.slug && m[1] !== `v2.${scope.slug}`) return 0;", "  if (false) return 0;", 'worker'),
@@ -109,6 +109,11 @@ NODE = [
   ('client: the plan is kept before the stamp it is kept under is noted', 'js/sync.js', "      keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });\n", "      await keepPlan(done.plan.etag, p.text, p.key); keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });\n", 'client'),
   ('client: an invite sends a local plan to an empty slot', 'js/sync.js', "    if (!cloud && invite) return 'nothing';\n", "", 'client'),
   ('client: connecting via invite does not remember holdFirst', 'js/sync.js', "      keep({ holdFirst: options && options.invite && host.mode() === 'plan' ? true : null });\n", "", 'client'),
+  ('worker: copy ignores expectedEtag and copies a plan written after head', 'worker/lrf-plan-sync.js', "if (expectedEtag && obj.etag !== expectedEtag) {", "if (false) {", 'worker'),
+  ('worker: day copy overwrites an existing daily copy instead of using onlyIfAbsent', 'worker/lrf-plan-sync.js', "if (onlyIfAbsent) {", "if (false) {", 'worker'),
+  ('worker: stale day copy still proceeds to putIf instead of returning 412', 'worker/lrf-plan-sync.js', "if (copied === 'stale') {", "if (false) {", 'worker'),
+  ('worker: failed next-day write leaves behind premature day/ copy when same-day edit won', 'worker/lrf-plan-sync.js', "if (current && dayOf(metaOf(current).savedAt) === wasDay) await dropStale(bucket, dayBefore);", "if (false) await dropStale(bucket, dayBefore);", 'worker'),
+  ('worker: failed next-day write deletes day/ copy that concurrent next-day winner relied on', 'worker/lrf-plan-sync.js', "if (current && dayOf(metaOf(current).savedAt) === wasDay) await dropStale(bucket, dayBefore);", "if (true) await dropStale(bucket, dayBefore);", 'worker'),
 ]
 PAGE = [
   ('app: a stored plan held at start-up is not held from sync', 'js/app.js', "mode: () => (state.unreadable || elsewhere() ? 'held'", "mode: () => (elsewhere() ? 'held'"),

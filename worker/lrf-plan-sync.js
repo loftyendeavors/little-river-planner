@@ -216,11 +216,39 @@ async function body(request, limit) {
   const bytes = await request.arrayBuffer();
   return bytes.byteLength > limit || !bytes.byteLength ? null : bytes;
 }
-async function copy(bucket, from, to, meta) {
+async function copy(bucket, from, to, meta, expectedEtag, onlyIfAbsent) {
   const obj = await bucket.get(from);
-  if (!obj) return false;
-  await bucket.put(to, await obj.arrayBuffer(), { customMetadata: { m: JSON.stringify(meta || metaOf(obj)) }, httpMetadata: { contentType: 'application/octet-stream' } });
-  return true;
+  if (!obj) return 'stale';
+  if (expectedEtag && obj.etag !== expectedEtag) {
+    const stream = obj.body;
+    if (stream && typeof stream.cancel === 'function') await stream.cancel().catch(() => {});
+    return 'stale';
+  }
+  const bytes = await obj.arrayBuffer();
+  const opts = { customMetadata: { m: JSON.stringify(meta || metaOf(obj)) }, httpMetadata: { contentType: 'application/octet-stream' } };
+  if (onlyIfAbsent) {
+    const put = await putIf(bucket, to, bytes, null, opts);
+    return put ? 'copied' : 'exists';
+  }
+  await bucket.put(to, bytes, opts);
+  return 'copied';
+}
+async function dropStale(bucket, ...keys) {
+  for (const key of keys) {
+    if (!key) continue;
+    try {
+      await bucket.delete(key);
+    } catch (_) {
+      /* a copy left behind is thinned later; the sender is still told its plan did not land */
+    }
+  }
+}
+async function pruneDays(bucket) {
+  try {
+    await prune(bucket, await listAll(bucket, 'day/'), LIMITS.days);
+  } catch (_) {
+    /* the plan is stored: a thinning that failed is done by the next day's save */
+  }
 }
 async function listAll(bucket, prefix) {
   const out = [];
@@ -262,23 +290,62 @@ async function putPlan(request, bucket, origin, now) {
   if (there && (metaOf(there).m || 0) > (meta.m || 0)) return json(409, { error: 'This device is running an older planner. Reload the page.', plan: stamp(there) }, origin);
   if ((base === 'none') !== !there || (there && there.etag !== base)) return json(412, { error: 'changed', plan: stamp(there) }, origin);
   let before = null;   // the name under which the plan about to be replaced by a joined plan is kept
+  let autoBefore = null;
+  let dayBefore = null;
+  let wasDay = null;
   if (there) {
-    const was = metaOf(there), wasDay = dayOf(was.savedAt), stampNow = new Date(Date.now()).toISOString().replace(/[:.]/g, '-') + '-' + Math.random().toString(36).slice(2, 6);   // from the same clock as `now`: the kept plans are thinned by their names
+    const was = metaOf(there), stampNow = new Date(Date.now()).toISOString().replace(/[:.]/g, '-') + '-' + Math.random().toString(36).slice(2, 6);   // from the same clock as `now`: the kept plans are thinned by their names
+    wasDay = dayOf(was.savedAt);
     // A plan replaced by one that joins two devices' changes is kept whole first. If this write then does not land (another
     // device wrote in the same moment), the copy is taken away again, below: it is the plan before nothing, and may by then be
     // a copy of the other device's plan. Only a write that lands thins the kept plans.
     if (meta.merged && !replace) {   // `merged` is true or absent: readMeta keeps nothing else
       before = `snap/merge-${stampNow}`;
-      if (!(await copy(bucket, 'plan', before, { ...was, name: 'The plan in the cloud before two devices’ changes were joined', auto: true, at: new Date(now * 1000).toISOString() }))) before = null;
+      if ((await copy(bucket, 'plan', before, { ...was, name: 'The plan in the cloud before two devices’ changes were joined', auto: true, at: new Date(now * 1000).toISOString() }, there.etag)) !== 'copied') {
+        before = null;
+        return json(412, { error: 'changed', plan: stamp(await bucket.head('plan')) }, origin);
+      }
     }
     // a plan replaced on purpose over a different one is kept whole, whatever the day
-    if (replace) { await copy(bucket, 'plan', `snap/auto-${stampNow}`, { ...was, name: 'The plan in the cloud before it was replaced', auto: true, at: new Date(now * 1000).toISOString() }); await prune(bucket, (await listAll(bucket, 'snap/auto-')), LIMITS.autos); }
+    if (replace) {
+      autoBefore = `snap/auto-${stampNow}`;
+      if ((await copy(bucket, 'plan', autoBefore, { ...was, name: 'The plan in the cloud before it was replaced', auto: true, at: new Date(now * 1000).toISOString() }, there.etag)) !== 'copied') {
+        autoBefore = null;
+        return json(412, { error: 'changed', plan: stamp(await bucket.head('plan')) }, origin);
+      }
+    }
     // the first save of a day: the plan as it was left on its last day goes into the daily copies
-    if (wasDay && wasDay !== dayOf(meta.savedAt) && !(await bucket.head(`day/${wasDay}`))) { await copy(bucket, 'plan', `day/${wasDay}`, was); await prune(bucket, await listAll(bucket, 'day/'), LIMITS.days); }
+    if (wasDay && wasDay !== dayOf(meta.savedAt) && !(await bucket.head(`day/${wasDay}`))) {
+      const copied = await copy(bucket, 'plan', `day/${wasDay}`, was, there.etag, true);
+      if (copied === 'stale') {
+        await dropStale(bucket, before, autoBefore);
+        return json(412, { error: 'changed', plan: stamp(await bucket.head('plan')) }, origin);
+      }
+      if (copied === 'copied') {
+        dayBefore = `day/${wasDay}`;
+      }
+    }
   }
   const put = await putIf(bucket, 'plan', bytes, there ? there.etag : null, { customMetadata: { m: JSON.stringify({ ...meta, at: new Date(now * 1000).toISOString() }) }, httpMetadata: { contentType: 'application/octet-stream' } });
-  if (!put) { if (before) { try { await bucket.delete(before); } catch (_) { /* a copy left behind is thinned later; the sender is still told its plan did not land */ } } return json(412, { error: 'changed', plan: stamp(await bucket.head('plan')) }, origin); }
+  if (!put) {
+    if (before) { try { await bucket.delete(before); } catch (_) { /* a copy left behind is thinned later; the sender is still told its plan did not land */ } }
+    if (autoBefore) await dropStale(bucket, autoBefore);
+    const current = await bucket.head('plan');
+    if (dayBefore) {
+      if (current && dayOf(metaOf(current).savedAt) === wasDay) await dropStale(bucket, dayBefore);
+      else await pruneDays(bucket);
+    }
+    return json(412, { error: 'changed', plan: stamp(current) }, origin);
+  }
   if (before) { try { await pruneMerges(bucket, now); } catch (_) { /* the plan is stored: a thinning that failed is done by the next joined plan, and must not turn this answer into an error */ } }
+  if (autoBefore) {
+    try {
+      await prune(bucket, await listAll(bucket, 'snap/auto-'), LIMITS.autos);
+    } catch (_) {
+      /* the plan is stored: a thinning that failed is done by the next replace */
+    }
+  }
+  if (dayBefore) await pruneDays(bucket);
   return json(200, { ok: true, plan: stamp(put) }, origin);
 }
 const send = (obj, origin, extra) => new Response(obj.body, { status: 200, headers: { 'content-type': (obj.httpMetadata && obj.httpMetadata.contentType) || 'application/octet-stream', 'x-lrf-etag': obj.etag, 'x-lrf-meta': encodeURIComponent(JSON.stringify(metaOf(obj))), ...cors(origin), ...(extra || {}) } });
@@ -290,38 +357,82 @@ const send = (obj, origin, extra) => new Response(obj.body, { status: 200, heade
 const SITES = ['johnnyseeds.com', 'berbeeus.com', 'harrisseeds.com', 'fedcoseeds.com', 'tradewindsfruit.com', 'pepperjoe.com', 'awhaley.com',
   'paramountseeds.com', 'highmowingseeds.com', 'starkbros.com', 'trueleafmarket.com', 'territorialseed.com', 'osborneseed.com', 'ruppseeds.com', 'sandiaseed.com'];
 const FETCH = { page: 3 * 1024 * 1024, image: 8 * 1024 * 1024, redirects: 4, timeout: 20000 };
+const RASTER = /^image\/(jpeg|jpg|png|webp|avif|gif)$/;
 function siteList(env) {
   const extra = String((env && env.LRF_SITES) || '').split(',').map(s => s.trim().toLowerCase().replace(/^www\./, '')).filter(s => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s));
   return [...SITES, ...extra];
 }
-/** A public https address, or null. No bare IP addresses, no local names, no odd ports. */
+/** A public https address, or null. No bare IP addresses, no local names, no trailing dots, no odd ports. */
 function publicURL(value) {
   let u;
   try { u = new URL(value); } catch (_) { return null; }
   const host = u.hostname.toLowerCase();
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return null;
-  if (!host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') || /(^|\.)(localhost|local|internal|lan|home|corp)$/.test(host)) return null;
+  if (host.endsWith('.') || !host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') || /(^|\.)(localhost|local|internal|lan|home|corp)$/.test(host)) return null;
   return u;
 }
 const onList = (u, sites) => sites.some(site => u.hostname.toLowerCase() === site || u.hostname.toLowerCase().endsWith('.' + site));
+async function readCapped(response, limit) {
+  if (!response.body) {
+    const raw = await response.arrayBuffer();
+    return raw.byteLength > limit ? null : raw;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let at = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, at);
+      at += chunk.byteLength;
+    }
+    return out.buffer;
+  } finally {
+    try { reader.releaseLock(); } catch (_) { /* stream already unlocked */ }
+  }
+}
 async function relay(target, kind, sites) {
   const image = kind === 'image', limit = image ? FETCH.image : FETCH.page, stop = new AbortController(), timer = setTimeout(() => stop.abort(), FETCH.timeout);
   try {
     let u = target, response = null;
     for (let hop = 0; hop <= FETCH.redirects; hop++) {
-      if (!image && !onList(u, sites)) return { status: 403, error: `${u.hostname} is not one of the supplier sites this service fetches from.` };
-      response = await fetch(u.href, { redirect: 'manual', signal: stop.signal, headers: { accept: image ? 'image/avif,image/webp,image/*' : 'text/html,application/xhtml+xml,application/json;q=0.9', 'accept-language': 'en-US,en;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; LittleRiverFarmPlanner/1.0; variety lookup at a grower\'s request)' } });
+      if (!onList(u, sites)) return { status: 403, error: `${u.hostname} is not one of the supplier sites this service fetches from.` };
+      response = await fetch(u.href, { redirect: 'manual', signal: stop.signal, headers: { accept: image ? 'image/avif,image/webp,image/png,image/jpeg,image/gif' : 'text/html,application/xhtml+xml,application/json;q=0.9', 'accept-language': 'en-US,en;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; LittleRiverFarmPlanner/1.0; variety lookup at a grower\'s request)' } });
       if (response.status < 300 || response.status >= 400) break;
-      const next = publicURL(new URL(response.headers.get('location') || '', u).href);
+      const loc = (response.headers.get('location') || '').trim();
+      if (response.body) await response.body.cancel().catch(() => {});
+      if (!loc) {
+        return { status: 502, error: 'The supplier page redirected without saying where.' };
+      }
+      let next = null;
+      try { next = publicURL(new URL(loc, u).href); } catch (_) { next = null; }
       if (!next) return { status: 502, error: 'The supplier page redirected somewhere this service will not follow.' };
       u = next; response = null;
     }
     if (!response) return { status: 502, error: 'The supplier page redirected too many times.' };
     const type = (response.headers.get('content-type') || '').toLowerCase();
-    if (image ? !type.startsWith('image/') : !/(text\/html|application\/xhtml|application\/json|text\/plain)/.test(type)) return { status: 415, error: `The address returned ${type || 'an unknown kind of file'}, not a ${image ? 'picture' : 'page'}.` };
-    if (+response.headers.get('content-length') > limit) return { status: 413, error: 'That is larger than this service will fetch.' };
-    const body = await response.arrayBuffer();
-    if (body.byteLength > limit) return { status: 413, error: 'That is larger than this service will fetch.' };
+    const media = type.split(';')[0].trim();
+    if (image ? !RASTER.test(media) : !/^(text\/html|application\/xhtml\+xml|application\/json|text\/plain)$/.test(media)) {
+      if (response.body) await response.body.cancel().catch(() => {});
+      return { status: 415, error: `The address returned ${type || 'an unknown kind of file'}, not a ${image ? 'picture' : 'page'}.` };
+    }
+    if (+response.headers.get('content-length') > limit) {
+      if (response.body) await response.body.cancel().catch(() => {});
+      return { status: 413, error: 'That is larger than this service will fetch.' };
+    }
+    const body = await readCapped(response, limit);
+    if (!body) return { status: 413, error: 'That is larger than this service will fetch.' };
     return { status: response.status, body, type, final: u.href };
   } catch (error) {
     return { status: 504, error: error && error.name === 'AbortError' ? 'The supplier site took too long to answer.' : 'The supplier site could not be reached.' };

@@ -58,9 +58,9 @@ PAGE = [
 WORKER = [
  ("a supplier page is read for anyone", "worker/lrf-plan-sync.js", "      const left = await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);\n      if (!left) return json(401, { error: 'signin' }, origin);", "      const left = scope.path === '/fetch' ? 1e9 : await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);\n      if (!left) return json(401, { error: 'signin' }, origin);"),
  ("the reader's header opens everything", "worker/lrf-plan-sync.js", "const viaKey = scope.path === '/fetch' && !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;", "const viaKey = !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;"),
- ("any site is fetched", "worker/lrf-plan-sync.js", "if (!image && !onList(u, sites)) return { status: 403,", "if (false) return { status: 403,"),
+ ("any site is fetched", "worker/lrf-plan-sync.js", "if (!onList(u, sites)) return { status: 403,", "if (false) return { status: 403,"),
  ("a plain http address is fetched", "worker/lrf-plan-sync.js", "if (u.protocol !== 'https:' || u.username", "if (u.username"),
- ("a picture is handed back as a page", "worker/lrf-plan-sync.js", "if (image ? !type.startsWith('image/') : !/(text\\/html|application\\/xhtml|application\\/json|text\\/plain)/.test(type)) return { status: 415,", "if (false) return { status: 415,"),
+ ("a picture is handed back as a page", "worker/lrf-plan-sync.js", "if (image ? !RASTER.test(media) : !/^(text\\/html|application\\/xhtml\\+xml|application\\/json|text\\/plain)$/.test(media)) {", "if (false) {"),
  ("the final address is not said", "worker/lrf-plan-sync.js", "'content-type': result.type, 'x-lrf-final-url': result.final } });", "'content-type': result.type } });"),
  ("the service still says it is version 1", "worker/lrf-plan-sync.js", "const VERSION = 3;", "const VERSION = 1;"),
  ("extra sites are ignored", "worker/lrf-plan-sync.js", "return [...SITES, ...extra];", "return [...SITES];"),
@@ -73,6 +73,11 @@ WORKER = [
  ("variety fetch: image/svg+xml is relayed", "worker/lrf-variety-fetch.js", "const RASTER = /^image\\/(jpeg|jpg|png|webp|avif|gif)$/;", "const RASTER = /^image\\//;"),
  ("variety fetch: 3xx without Location loops instead of ending", "worker/lrf-variety-fetch.js", "if (!loc) {", "if (false) {"),
  ("variety fetch: chunked body buffers whole response instead of streaming cap", "worker/lrf-variety-fetch.js", "const body = await readCapped(response, limit);", "const raw = await response.arrayBuffer(); const body = raw.byteLength > limit ? null : raw;"),
+ ("plan sync: kind=image bypasses the site allowlist", "worker/lrf-plan-sync.js", "if (!onList(u, sites)) return { status: 403,", "if (!image && !onList(u, sites)) return { status: 403,"),
+ ("plan sync: trailing-dot host bypasses publicURL", "worker/lrf-plan-sync.js", "host.endsWith('.') || !host.includes('.')", "!host.includes('.')"),
+ ("plan sync: image/svg+xml is relayed", "worker/lrf-plan-sync.js", "const RASTER = /^image\\/(jpeg|jpg|png|webp|avif|gif)$/;", "const RASTER = /^image\\//;"),
+ ("plan sync: 3xx without Location loops instead of ending", "worker/lrf-plan-sync.js", "if (!loc) {", "if (false) {"),
+ ("plan sync: chunked body buffers whole response instead of streaming cap", "worker/lrf-plan-sync.js", "const body = await readCapped(response, limit);", "const raw = await response.arrayBuffer(); const body = raw.byteLength > limit ? null : raw;"),
 ]
 if mode == "list": print(json.dumps({"worker": len(WORKER), "page": len(PAGE)})); sys.exit(0)
 faults = PAGE if mode == "page" else WORKER
