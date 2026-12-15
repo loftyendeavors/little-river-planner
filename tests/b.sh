@@ -144,6 +144,7 @@ for n in "$@"; do
     typed-dates) python3 -I $T/typed_dates_check.py $APP $S/typed-dates 2>&1 | tally typed-dates ;;
     typed-dates-site) python3 -I $T/typed_dates_check.py $SITE $S/typed-dates-site $ZIP 2>&1 | tally typed-dates-built-site ;;
     start-plan) python3 -I $T/start_plan_check.py $APP $S/start-plan 2>&1 | tally start-plan ;;
+    first-planting) python3 -I $T/first_planting_check.py $APP $S/first-planting 2>&1 | tally first-planting ;;
     start-plan-site) python3 -I $T/start_plan_check.py $SITE $S/start-plan-site 2>&1 | tally start-plan-built-site ;;
     f053-site) python3 -I $T/fixes_053_check.py $SITE $S/f053-site $ZIP 2>&1 | tally fixes-0.53-built-site ;;
     map) WIDTHS=$(widths 1280,1707,3440) python3 -I $REPO/tools/map_check.py $APP $S/map 2>&1 | tally map ;;

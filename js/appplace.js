@@ -71,32 +71,49 @@
      */
     /** Whether a drop on held ground asks to split or replace: only what comes from the library, and only on the map. */
     const asksToShare = payload => !!payload && !payload.plantingId && !payload.waitingId && state.view === 'map';
+    /** Map library drops advance an out-of-season day (such as Jan 1 on a new plan) to the space's first sound planting date. */
+    function dropTarget(eng, payload, target) {
+      if (!asksToShare(payload)) return { target, shiftedFrom: null };
+      const bed = eng.bedOf(target.bedId);
+      const crop = eng.crop(payload.cropId);
+      const sound = bed && crop && E.validDate(target.date) ? eng.firstSoundDate(crop, bed, target.date) : null;
+      if (sound && +sound > +target.date) return { target: { ...target, date: sound }, shiftedFrom: target.date };
+      return { target, shiftedFrom: null };
+    }
     function preview(payload, target) {
       const eng = state.engine, bed = eng.bedOf(target.bedId);
       if (payload.waitingId) return previewWaiting(payload.waitingId, target);
-      let res = Rails.propose(eng, payload, target);
+      const { target: at, shiftedFrom } = dropTarget(eng, payload, target);
+      let res = Rails.propose(eng, payload, at);
       // A trade is only offered where the grower can see it coming: while dragging.
-      const mixingHere = !!state.mixing && state.mixing.bedId === target.bedId;
-      if (res.state === 'blocked' && res.why === 'held' && payload.plantingId && !target.noSwap) res = Rails.swap(eng, payload, target) || res;
+      const mixingHere = !!state.mixing && state.mixing.bedId === at.bedId;
+      if (res.state === 'blocked' && res.why === 'held' && payload.plantingId && !at.noSwap) res = Rails.swap(eng, payload, at) || res;
       // Ground that is held can be shared, or what holds it replaced: the drop asks which (shareDrop). Only a crop or a variety brought
       // from the library onto the map asks (asksToShare). A planting that is moved, on the map or on the timeline, trades places where
       // it can and is otherwise refused: two plantings brought up against each other are not offered a share of one bed. A pass over
       // every bed while something is in the air only asks whether the question would arise; the bed under the pointer gets the ways worked out.
-      if (res.state === 'blocked' && res.why === 'held' && asksToShare(payload) && !target.noSwap && bed && eng.isSoilBed(bed)) {
-        const sh = sharing(eng, payload, target);
-        if (sh && (target.survey ? !sh.no.replace : sh.length || sh.rows || sh.replace)) res = { ...res, state: 'split', share: sh };
+      if (res.state === 'blocked' && res.why === 'held' && asksToShare(payload) && !at.noSwap && bed && eng.isSoilBed(bed)) {
+        const sh = sharing(eng, payload, at);
+        if (sh && (at.survey ? !sh.no.replace : sh.length || sh.rows || sh.replace)) res = { ...res, state: 'split', share: sh };
         else if (sh && sh.no.replace && sh.no.replace.who) res = { ...res, fixedBy: sh.no.replace };
       }
+      res.shiftedFrom = shiftedFrom;
+      res.dropDate = at.date;
       const unit = bed ? eng.capUnit(bed) : 'ft', r = res.r, harvest = r ? `harvest ${span(r.first, r.last)}` : '';
+      const warn = !shiftedFrom && res.p && r ? eng.dateWarnings(res.p, r)[0] : null;
+      const warnText = warn ? ` · ${UI.plainDays(warn.t)}` : '';
       if (res.state === 'split') {
         const way = mixingHere && res.share[state.mixing.by];
-        res.text = way ? (state.mixing.by === 'rows' ? `Splits the rows again: ${UI.num(way.each)} of ${UI.num(way.total)} each` : `Splits again: ${UI.num(way.each, 1)} ft each`) : `${heldText(res)} · drop to ${res.share.length || res.share.rows || target.survey ? 'split or replace' : 'replace'}`;
+        res.text = way ? (state.mixing.by === 'rows' ? `Splits the rows again: ${UI.num(way.each)} of ${UI.num(way.total)} each` : `Splits again: ${UI.num(way.each, 1)} ft each`)
+          : `${heldText(res)}${shiftedFrom ? ` on ${day(at.date)}` : ''} · drop to ${res.share.length || res.share.rows || at.survey ? 'split or replace' : 'replace'}`;
       } else if (res.fixedBy) res.text = `${heldText(res)}, and ${{ recorded: 'it is already recorded as sown or planted', standing: 'it stands for years', tray: 'it follows weekly demand' }[res.fixedBy.why] || 'it cannot give up ground'}`;
       else if (res.state === 'swap') res.text = `Trade places with ${names(res.traded.map(q => cropLabel(q)))}`;
-      else if (res.state === 'ok') res.text = payload.plantingId ? `${payload.copy ? 'Copy' : 'Move'} here · ${harvest}` : `${day(r.field)} · ${harvest}`;
+      else if (res.state === 'ok') res.text = payload.plantingId ? `${payload.copy ? 'Copy' : 'Move'} here · ${harvest}${warnText}`
+        : shiftedFrom ? `${day(r.field)} (first planting day, not ${day(shiftedFrom)}) · ${harvest}` : `${day(r.field)} · ${harvest}${warnText}`;
       else if (res.state === 'partial') {
         const rows = res.rect && res.rect.rows && res.rect.rows.count < res.rect.rows.total ? `${res.rect.rows.count} of ${res.rect.rows.total} rows · ` : '';
-        res.text = `${rows}${UI.num(r.physicalLength, 1)} ${unit} free${res.was && res.shrunk ? ` (it has ${UI.num(res.was.len, 1)})` : ''} · ${harvest}`;
+        res.text = shiftedFrom ? `${rows}${UI.num(r.physicalLength, 1)} ${unit} free · ${day(r.field)} (first planting day, not ${day(shiftedFrom)}) · ${harvest}`
+          : `${rows}${UI.num(r.physicalLength, 1)} ${unit} free${res.was && res.shrunk ? ` (it has ${UI.num(res.was.len, 1)})` : ''} · ${harvest}${warnText}`;
       } else res.text = { space: 'Not a growing space', crop: 'This crop cannot be planned here', 'micro-needs-bench': 'Microgreens go on a living-tray bench', 'bench-needs-micro': 'This bench takes living trays only', 'no-count': 'This bench has no tray count yet', 'too-long': 'Does not fit this space', pool: 'Live trays follow weekly demand: change it under Live trays, in the Nursery view' }[res.why] || heldText(res);
       return res;
     }
@@ -484,7 +501,7 @@
      */
     function heldSaid(bed, result, payload, date) {
       const source = payload.plantingId ? state.engine.planting(payload.plantingId) : null, own = !!payload.waitingId || (!!source && E.d2s(date) === source.date);
-      const when = own ? `judged on its own date, ${day(date)}` : state.view === 'map' ? `judged on ${day(date)}, the map’s date` : `judged on ${day(date)}`;
+      const when = own ? `judged on its own date, ${day(date)}` : result.shiftedFrom ? `judged on ${day(date)}, the first planting day` : state.view === 'map' ? `judged on ${day(date)}, the map’s date` : `judged on ${day(date)}`;
       return `${bedLabel(bed)}: ${result.text.charAt(0).toLowerCase()}${result.text.slice(1)} · ${when}`;
     }
     /** How far a planting moved, said with the move (L3): "4 days later, May 19 → May 23". Nothing when its day stayed. */
@@ -502,9 +519,10 @@
       aim = at;
       if (payload.waitingId) { placeWaiting(payload.waitingId, bedId, aim); return null; }   // it may ask how to share the bed first
       const result = preview(payload, { bedId, date, ...aim }), bed = state.engine.bedOf(bedId);
+      const effectiveDate = result.dropDate || date;
       if (state.mixing && state.mixing.bedId !== bedId) setMixing(null);   // a drop somewhere else ends the mixing of a bed
-      if (result.state === 'split') { shareDrop(payload, { bedId, date, ...aim }, result).then(p => { if (p) down(); }); return null; }   // it asks first, unless this bed is being mixed
-      if (result.state === 'blocked') { toast(bed && result.why === 'held' ? heldSaid(bed, result, payload, date) : result.text); return null; }
+      if (result.state === 'split') { shareDrop(payload, { bedId, date: effectiveDate, ...aim }, result).then(p => { if (p) down(); }); return null; }   // it asks first, unless this bed is being mixed
+      if (result.state === 'blocked') { toast(bed && result.why === 'held' ? heldSaid(bed, result, payload, effectiveDate) : result.text); return null; }
       const p = result.p, before = payload.plantingId && !payload.copy ? state.engine.planting(payload.plantingId) : null;
       if (before && sameSpot(before, p)) return null;
       const what = cropLabel(p), where = bedLabel(bed), unit = state.engine.capUnit(bed), r0 = before ? state.engine.calc(before) : null;
@@ -515,8 +533,11 @@
       select({ type: 'planting', id: p.id });
       const r = state.engine.calc(p), size = result.state === 'partial' || r.partial ? ` · ${UI.num(r.physicalLength, 1)} ${unit}` : '';
       const moved = result.state !== 'swap' && r0 ? movedSaid(r0.field, r.field) : '';
+      const shifted = !moved && result.shiftedFrom ? ` (first planting day, not ${day(result.shiftedFrom)})` : '';
+      const note = !shifted && result.state !== 'swap' ? state.engine.dateWarnings(p, r)[0] : null;
+      const warn = note ? ` · ${UI.plainDays(note.t)}` : '';
       toast(result.state === 'swap' ? `${what} traded places with ${names(result.traded.map(q => cropLabel(q)))}`
-        : moved ? (before.bedId === bedId ? `${what}, ${where}: ${moved}${size}` : `${what} → ${where} · ${moved}${size}`) : `${what} → ${where} · ${day(r.field)}${size}`, { label: 'Undo', run: undo });
+        : moved ? (before.bedId === bedId ? `${what}, ${where}: ${moved}${size}${warn}` : `${what} → ${where} · ${moved}${size}${warn}`) : `${what} → ${where} · ${day(r.field)}${shifted}${size}${warn}`, { label: 'Undo', run: undo });
       return p;
     }
     /** Add plantings worked out elsewhere (a series of successions, a crop for an opening) as one step. The guard rails still have the last word.

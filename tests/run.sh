@@ -68,6 +68,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       features-hide \
       e2d \
       start-plan \
+      first-planting \
       traymap \
       shape \
       benchfloor \

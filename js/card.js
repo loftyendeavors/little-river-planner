@@ -252,6 +252,7 @@
       settlePart(bed.id),
       lifeBar(p, r),
       h('p.card-sums', { dataset: { hook: 'card-sums' } }, comesTo(p, r)),
+      P.seasonNotes(e, p, r, 'card-warn'),
       h('div.card-boxes', box(dateLabel, date), box('Variety', variety)),
       P.linesBox(e, p, LINES_BOX),   // H0: always shown on a planting in a soil bed; its Rows box is in Share of the bed, folded
       h('div.card-use', h('label.card-tick', sale, h('span', 'Grown for sale')),
@@ -485,6 +486,7 @@
       h('dl.bed-planting-said', { dataset: { hook: 'bed-planting-said' } },
         h('dt', 'In the bed'), h('dd', { dataset: { hook: 'bed-planting-held' } }, held),
         h('dt', `On ${day(App.state.date)}`), h('dd', stood)),
+      root.LRFPanels.seasonNotes(e, p, r, 'card-warn'),
       h('div.card-boxes', h('label.card-box', h('span', label), date), h('label.card-box', h('span', 'Variety'), variety), standCardBox(p, r, redraw, readOnly)),
       h('div.bed-planting-acts',
         h('button.btn.small', { type: 'button', dataset: { hook: 'bed-planting-full' }, onclick: () => App.select({ type: 'planting', id: p.id, fromBedSeason: true }) },
@@ -1198,7 +1200,7 @@
     const free = (x, r) => { const t = e.occupancyThrough(x, r); return t === Infinity ? null : E.addDays(t, 1); };
     const by = E.dayDiff(E.s2d(value), E.s2d(p.date)), blockers = e.conflicts(q, b);
     const clash = blockers.filter(o => !o.rest && o.p && o.p.id !== p.id);
-    return { by, a, b, freeA: free(p, a), freeB: free(q, b), clash, rest: blockers.find(o => o.rest) };
+    return { by, a, b, freeA: free(p, a), freeB: free(q, b), clash, rest: blockers.find(o => o.rest), warns: e.dateWarnings(q, b) };
   }
   function dismissCalendar() {
     const anchor = cal?.lrfAnchor;
@@ -1216,7 +1218,8 @@
         h('p', mv('first pick', m.a.first, m.b.first)),
         h('p', mv('ground free', m.freeA, m.freeB)),
         m.clash.length ? h('p.card-cal-warn', `Runs into ${m.clash.length === 1 ? `the ${App.cropLabel(m.clash[0].p)}` : plural(m.clash.length, 'planting')} in this bed`) : null,
-        m.rest ? h('p.card-cal-warn', `The bed is resting until ${day(m.rest.through)}`) : null];
+        m.rest ? h('p.card-cal-warn', `The bed is resting until ${day(m.rest.through)}`) : null,
+        ...m.warns.map(w => h('p.card-cal-warn', { dataset: { hook: 'card-cal-season', kind: w.k } }, UI.plainDays(w.t)))];
     };
     pickDay(anchor, { title: 'Move it to', sub: `${r.c.vname || r.c.name} · ${App.bedLabel(r.b)}`, value: p.date, says: tell,
       pick: value => { if (value === p.date) return; const ed = root.LRFPanels.edit.date(value); if (!ed || !App.updatePlanting(p.id, ...ed)) draw(); } });
@@ -1293,6 +1296,7 @@
         h('span', h('b', r.c.name), h('small', `${v ? v.name + ' · ' : ''}${App.bedLabel(r.b)}`))),
       h('p', sow ? ['Sow ', h('b', day(r.sow)), ' · '] : null, 'In ', h('b', day(r.field)), r.harvestDays ? [' · Pick ', h('b', day(r.first)), ' to ', h('b', day(r.last))] : null, ' · Free ', h('b', free ? day(free) : 'stays')),
       h('p', r.tw ? `${plural(r.plants, 'site')}` : r.rack ? plural(r.len, 'tray') : `${num(r.physicalLength || r.len, 1)} ${e.capUnit(r.b)} · ${plural(r.rows, 'row')} · ${plural(r.plants, 'plant')}`),
+      ...e.dateWarnings(p, r).map(w => h('p.card-cal-warn', { dataset: { hook: 'card-hint-warn', kind: w.k } }, UI.plainDays(w.t))),
       h('p.card-hint-foot', 'Click to open · right-click for more'));
     document.body.append(hint);
     const b = bar.getBoundingClientRect(), w = hint.offsetWidth, below = b.bottom + 8 + hint.offsetHeight <= root.innerHeight - 8;

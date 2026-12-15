@@ -92,6 +92,7 @@ ecowitt
 placements
 farmday
 features
+first-planting
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -174,6 +175,7 @@ script() {
     placements) SCRIPT=$T/mutate_placements.py; ARGS="$APP $F $T $PLAN" ;;   # Ecowitt dated bed and irrigation-zone probe placements (#306)
     farmday) SCRIPT=$T/mutate_farmday.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # farm-day soil summary bucketing (#307)
     features) SCRIPT=$T/mutate_features.py; ARGS="$APP $F $T" ;;   # #355: Towers and Crates and containers switched off (page)
+    first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
     *) return 1 ;;
   esac
 }

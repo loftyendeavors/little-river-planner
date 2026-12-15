@@ -322,12 +322,20 @@
   }
   const resaid = () => { for (const el of document.querySelectorAll('.insp-saved')) fillSaved(el); };
 
+  function seasonNotes(eng, p, r, cls = 'insp-warn') {
+    const list = eng.dateWarnings(p, r);
+    if (!list.length) return null;
+    return h(`div.${cls}`, { dataset: { hook: 'planting-warn' } }, list.map(w => h('p', { dataset: { kind: w.k } }, UI.plainDays(w.t))));
+  }
+
   function plantingRow(p, r) {
     const eng = App.state.engine, f = eng.footprint(p, r);
+    const warns = eng.dateWarnings(p, r);
     const where = f && r.partial ? ` · ${num(f.a0, 1)}–${num(Math.min(f.a1, r.cap), 1)} ft${f.rows && f.rows.count < f.rows.total ? `, ${f.rows.count} of ${f.rows.total} rows` : ''}` : r.partial ? ` · ${num(r.len, 1)} ${eng.capUnit(r.b)}` : '';
     return h('li.p-row', { dataset: { planting: p.id }, role: 'button', tabindex: 0, title: 'Click to edit. Drag onto another bed to move.' },
       root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: eng.cropColor(r.c), label: r.c.vname || r.c.name, size: 30, cls: 'key' }),
-      h('span.p-text', h('b', r.c.vname ? `${r.c.vname} · ${r.c.name}` : r.c.name), h('small', `In ${day(r.field)} · harvest ${span(r.first, r.last)}${where}`)));
+      h('span.p-text', h('b', r.c.vname ? `${r.c.vname} · ${r.c.name}` : r.c.name), h('small', `In ${day(r.field)} · harvest ${span(r.first, r.last)}${where}`),
+        warns.length ? h('small.p-warn', { dataset: { hook: 'bed-planting-warn' } }, UI.plainDays(warns[0].t)) : null));
   }
 
   // ── cleanup: overlaps that came in with the plan, each with ways to settle it ──
@@ -1024,7 +1032,8 @@
           earlyPicks(eng, p, r),
           harvestItems(eng, p, r),
           h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),
-        yieldLine(eng, p, r)),
+        yieldLine(eng, p, r),
+        seasonNotes(eng, p, r, 'insp-warn')),
       h('section.insp-section.form',
         field(c.method === 'TP' ? 'Transplant date' : sow && sow.kind === 'field' && sow.done ? 'Planned sowing date' : 'Sowing date', UI.dateTyped(h('input', { type: 'date', id: 'fDate', value: p.date }), v => { const ed = edit.date(v); if (ed) set(...ed); else render(); })),
         field('Variety', variety, canMix && !several ? h('button.btn.quiet.small', { type: 'button', id: 'fSeveral', dataset: { hook: 'panel-several' }, title: 'Grow several varieties in this bed: each becomes a planting of its own beside this one, and the bed is shared equally', onclick: () => { several = { id: p.id, picked: new Set(), by: 'length' }; render(); } }, 'Several varieties in this bed…') : null),
@@ -1277,5 +1286,5 @@
     // The Map can switch between the details panel and the card without changing the selection.
     redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
-    failSays, sownText, rowPicker, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, renderTrayBatch, settleItems };
+    failSays, sownText, rowPicker, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, seasonNotes, renderTrayBatch, settleItems };
 })(window);
