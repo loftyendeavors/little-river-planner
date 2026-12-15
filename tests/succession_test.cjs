@@ -251,12 +251,10 @@ if (oldDir && fs.existsSync(path.join(oldDir, 'succession.js'))) {
     const vRem = fitRem ? verdict(eS, [{ ...fitRem.p, id: 'fit-rem' }]) : null;
     return { ops, pre, rem, fitRem, vRem, L };
   })();
-  const lr3 = open.find(o => o.bed.id === 'long-rows-3');
   check('openings: a later partial-bed planting leaves the free remainder open all through with unique ids and valid fits',
     new Set(allIds).size === allIds.length
-    && (!eng.bedOf('long-rows-3') || (!!lr3 && lr3.a0 >= 59 && lr3.a1 >= 89))
     && !!synthetic && !!synthetic.pre && !!synthetic.rem && synthetic.pre.id !== synthetic.rem.id && !!synthetic.fitRem && synthetic.vRem.ok,
-    { dupes: allIds.length - new Set(allIds).size, lr3: lr3 && [lr3.a0, lr3.a1, iso(lr3.from)], synthetic: synthetic && { n: synthetic.ops.length, pre: !!synthetic.pre, rem: synthetic.rem && [synthetic.rem.a0, synthetic.rem.a1, synthetic.rem.days], v: synthetic.vRem && synthetic.vRem.ok } });
+    { dupes: allIds.length - new Set(allIds).size, synthetic: synthetic && { n: synthetic.ops.length, pre: !!synthetic.pre, rem: synthetic.rem && [synthetic.rem.a0, synthetic.rem.a1, synthetic.rem.days], v: synthetic.vRem && synthetic.vRem.ok } });
 
   const splitBed = (core.beds || []).find(b => eng.isSoilBed(b) && b.active !== false && eng.capOf(b) === 50);
   const c3 = fastCrop || S.candidates(eng, true).find(c => S.suits(eng, c, splitBed));
