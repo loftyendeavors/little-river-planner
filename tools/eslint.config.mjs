@@ -22,7 +22,7 @@ export default [
   {
     languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.browser, ...globals.serviceworker, ...own, module: 'readonly', require: 'readonly' } },
     rules: {
-      'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }],
+      'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', ignoreRestSiblings: true }],
       'no-empty': ['warn', { allowEmptyCatch: true }],
       'array-callback-return': 'error',
       'no-unreachable-loop': 'error',

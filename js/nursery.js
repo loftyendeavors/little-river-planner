@@ -413,7 +413,7 @@
   }
 
   // ───────────────────────────── the benches on one day ─────────────────────────────
-  const TRAY_W = 10 / 12, TRAY_L = 20 / 12;   // one 10 × 20 tray, in feet
+  const TRAY_W = 10 / 12;   // one 10 × 20 tray, in feet
   /**
    * How the tray spaces a bench holds lie on it, for drawing: `along` columns down its length, `across` to a column,
    * each space `sl` by `sw` feet. A space always has a tray's own shape, one by two, turned whichever way lets it be

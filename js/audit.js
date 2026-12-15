@@ -39,7 +39,6 @@
     return { ...p, growingDefaults: { ...g, crop } };
   }
   const waitingOf = plan => ((plan.lrfNext || {}).waiting) || [];
-  const tally = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); m.set(k, (m.get(k) || 0) + 1); } return m; };
   const same = (a, b) => !!a && !!b && +a.first === +b.first && +a.last === +b.last && +(a.sow || 0) === +(b.sow || 0);
 
   /** Every planting that keeps its own days and may be asked about: placed, not a tray batch, nothing recorded. */
