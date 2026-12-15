@@ -76,15 +76,44 @@
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     document.body.append(dialog); dialog.showModal();
   }
-  function chart(fig, kind, tip, low) {
-    // low: the same chart as a strip (on Live trays): the same columns, colours, pointer and keys, with only the baseline and the top ruled
-    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, W = 980, H = low === 'glance' ? (main ? 180 : 140) : low ? 112 : main ? 240 : 150, M = low ? { l: 40, r: 124, t: 12, b: 22 } : { l: 40, r: 124, t: 16, b: 26 }, plotW = W - M.l - M.r, plotH = H - M.t - M.b;
+  /** The top of a kind's scale: the most it is asked for or holds, up to a round figure; and the round figure it is ruled by. */
+  function scaleOf(fig, kind) {
+    const top = Math.max(fig.pools[kind].cap, ...fig.weeks.map(w => (w.pools && w.pools[kind] ? Math.max(w.pools[kind].used, w.pools[kind].cap) : 0)));
+    const unit = top > 400 ? 200 : top > 160 ? 100 : top > 60 ? 50 : top > 20 ? 10 : 5;
+    return { unit, yMax: Math.max(unit, Math.ceil(top * 1.06 / unit) * unit) };
+  }
+  const PLOT = { glance: 144, strip: 80, least: 48 };
+  /**
+   * A chart in its wrap, drawn at the width it is given on the page and drawn again when that changes. It is never stretched to
+   * fit, so its type is the page's own sizes, and the charts of one page share their margins: a week stands in one place down them.
+   */
+  function fitted(fig, kind, low) {
+    const tip = h('div.bn-tip', { hidden: true, role: 'status' }), wrap = h('div.bn-chart-wrap', chart(fig, kind, tip, low, 980), tip);
+    let width = 980;
+    if (typeof root.ResizeObserver === 'function') new root.ResizeObserver(() => {
+      const w = Math.floor(wrap.clientWidth);
+      if (!w || w === width) return;
+      width = w;
+      const old = wrap.querySelector('.bn-chart'), held = old.contains(document.activeElement) ? document.activeElement.dataset.week : null;
+      const next = chart(fig, kind, tip, low, w);
+      tip.hidden = true; old.replaceWith(next);
+      if (held) { const col = next.querySelector(`[data-week="${held}"]`); if (col) col.focus({ preventScroll: true }); }
+    }).observe(wrap);
+    return wrap;
+  }
+  /** low: 'glance' on Bench room, where every kind is drawn to the heated benches' scale (a tray space is as tall on each); 'strip' on Live trays, with only the baseline and the top ruled. */
+  function chart(fig, kind, tip, low, W) {
+    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, { unit, yMax } = scaleOf(fig, kind);
+    const M = { l: 36, r: 88, t: 12, b: 22 }, plotW = W - M.l - M.r;
+    const plotH = low === 'strip' ? PLOT.strip : main || !fig.shown.includes('heated') ? PLOT.glance : Math.max(PLOT.least, Math.round(PLOT.glance * yMax / scaleOf(fig, 'heated').yMax)), H = plotH + M.t + M.b;
     const at = w => (w.pools ? w.pools[kind] : null), filled = p => !!p && p.used > 1e-9;
-    const top = Math.max(pool.cap, ...weeks.map(w => (at(w) ? Math.max(at(w).used, at(w).cap) : 0))), unit = top > 400 ? 200 : top > 160 ? 100 : top > 60 ? 50 : top > 20 ? 10 : 5, yMax = Math.max(unit, Math.ceil(top * 1.06 / unit) * unit), step = low === 'glance' ? Math.max(unit, Math.ceil(yMax / 3 / unit) * unit) : low ? yMax : unit;
+    const step = low === 'strip' ? yMax : Math.max(unit, Math.ceil(yMax / (plotH < 80 ? 2 : 3) / unit) * unit);
     const band = plotW / weeks.length, barW = Math.max(3, Math.min(24, band - 3)), y = v => M.t + plotH - v / yMax * plotH, x = i => M.l + i * band + (band - barW) / 2;
     const isOver = p => p.cap > 0 && p.over > 0.05;
-    const svg = s('svg.bn-chart', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'data-pool': kind, 'aria-label': `Tray spaces wanted ${POOL_WORD[kind]} each week${pool.cap ? `, against the ${num(pool.cap)} those benches hold` : ''}. Arrow keys move between weeks.` });
+    const svg = s('svg.bn-chart', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'group', 'data-pool': kind, 'aria-label': `Tray spaces wanted ${POOL_WORD[kind]} each week${pool.cap ? `, against the ${num(pool.cap)} those benches hold` : ''}. Arrow keys move between weeks.` });
     for (let v = 0; v <= yMax; v += step) svg.append(s('line.bn-grid', { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v) }), s('text.bn-tick', { x: M.l - 7, y: y(v) + 3.5, 'text-anchor': 'end' }, num(v)));
+    const here = weeks.findIndex(w => w.week === T.monday(E.d2s(App.state.date)));
+    if (here >= 0) svg.append(s('rect.bn-now', { x: M.l + here * band, y: M.t, width: band, height: plotH }));   // behind the columns, so their colours stay the key's
     let month = -1;
     weeks.forEach((w, i) => { const m = d(w.week).getMonth(); if (m !== month && (i === 0 || d(w.week).getDate() <= 7)) { month = m; svg.append(s('text.bn-tick', { x: M.l + i * band, y: H - 8 }, UI.MONTHS[m])); } });
     const now = T.monday(E.d2s(App.state.date)), cols = [], start = Math.max(0, weeks.findIndex(w => w.week === now));
@@ -305,7 +334,7 @@
   /** Bench room: a line for each kind of bench, a low chart for each (an at-a-glance strip; the benches drawn below carry the detail), and where the room is. The benches are changed on Set-up. */
   function room() {
     const fig = figures(), used = fig.benches.filter(b => b.active);
-    const charts = fig.weeks.length ? fig.shown.map(kind => { const tip = h('div.bn-tip', { hidden: true, role: 'status' }); return h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip, 'glance'), tip)); }) : [];
+    const charts = fig.weeks.length ? fig.shown.map(kind => h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, fitted(fig, kind, 'glance'))) : [];
     const areas = new Map();
     for (const b of used) { const key = b.area || 'In no house', row = areas.get(key) || { benches: 0, cap: 0 }; row.benches++; row.cap += b.cap; areas.set(key, row); }
     return h('section.bn', { id: 'bnRoom' },
@@ -610,11 +639,10 @@
     else if (pool.over.length) { state = 'over'; word = `Over in ${plural(pool.over.length, 'week')}`; reading = `worst on ${dayName(t.date)}: ${num(t.used, 0)} wanted, ${num(t.cap)} there${share}`; }
     else if (t.cap - t.used < 0.05) { state = 'full'; word = 'Full'; reading = `on ${dayName(t.date)}: ${num(t.used, 0)} of ${num(t.cap)}${share}`; }
     else { state = 'ok'; word = 'Room to spare'; reading = `fullest on ${dayName(t.date)}: ${num(t.used, 0)} of ${num(t.cap)} · ${num(t.cap - t.used, 0)} free${share}`; }
-    const tip = h('div.bn-tip', { hidden: true, role: 'status' });
     return h('section.bn-strip', { id: 'bnStrip', dataset: { state, hook: 'bench-strip' } },
       h('div.bn-strip-head', h('h3', 'Heated benches'), h('span.bn-strip-state', h('i', { 'aria-hidden': 'true' }), h('b', word)), h('span.bn-strip-reading', reading), h('span.grow'),
         h('button.link', { type: 'button', id: 'bnStripGo', dataset: { hook: 'bench-strip-go' }, title: 'Every kind of bench, week by week', onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('room'); } }, 'Bench room')),
-      h('div.bn-chart-wrap', chart(fig, kind, tip, true), tip));
+      fitted(fig, kind, 'strip'));
   }
 
   // ── what the season uses, less what is on the shelf ──

@@ -1168,7 +1168,7 @@ td.sd-size.soft { color: var(--muted); }
 .bn-legend i, .bn-tip-row i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 i[data-kind="live"] { background: var(--tr-live); } i[data-kind="tray"] { background: var(--tr-tray); } i[data-kind="rockwool"] { background: var(--tr-rockwool); } i[data-kind="pot"] { background: var(--tr-pot); } i[data-kind="crate"] { background: var(--tr-crate); }
 .bn-chart-wrap { position: relative; }
-.bn-chart { display: block; width: 100%; height: auto; }
+.bn-chart { display: block; max-width: 100%; height: auto; }
 .bn-seg[data-kind="live"] { fill: var(--tr-live); } .bn-seg[data-kind="tray"] { fill: var(--tr-tray); } .bn-seg[data-kind="rockwool"] { fill: var(--tr-rockwool); } .bn-seg[data-kind="pot"] { fill: var(--tr-pot); } .bn-seg[data-kind="crate"] { fill: var(--tr-crate); }
 .bn-grid { stroke: var(--line-soft); stroke-width: 1; }
 .bn-tick { font: 500 var(--type-11) var(--mono); fill: var(--muted); }
@@ -1180,7 +1180,7 @@ i[data-kind="live"] { background: var(--tr-live); } i[data-kind="tray"] { backgr
 .bn-col:hover .bn-seg, .bn-col:focus-visible .bn-seg { filter: brightness(1.12) saturate(1.1); }
 .bn-col:focus-visible .bn-hit { stroke: var(--flag); stroke-width: 1.5; }
 .bn-col:hover .bn-hit, .bn-col:focus-visible .bn-hit { fill: color-mix(in srgb, var(--ink) 6%, transparent); }
-.bn-col.now .bn-hit { fill: color-mix(in srgb, var(--flag) 12%, transparent); }
+.bn-now { fill: color-mix(in srgb, var(--flag) 12%, transparent); }
 .bn-tip { position: absolute; z-index: 5; display: grid; gap: 2px; min-width: 190px; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); box-shadow: var(--shadow); font-size: var(--type-13); color: var(--ink-2); pointer-events: none; }
 .bn-tip[hidden] { display: none; }
 .bn-tip b { color: var(--ink); font-size: var(--type-13); }
@@ -2443,8 +2443,6 @@ body.phone .tr-stepper { flex: 1 0 100%; }
 .bn-pool { margin-top: 6px; min-width: 0; }
 /* Bench room charts are an at-a-glance strip, never wider than the lines above them; with several kinds of bench they sit side by side */
 .bn-glance { display: grid; gap: var(--space-8); max-width: 1100px; }
-.bn-glance .bn-chart { max-height: 210px; }
-.bn-glance .bn-tick, .bn-glance .bn-cap-label { font-size: var(--type-15); }
 .bn-pool h4 { margin: 12px 0 0; font: 700 var(--type-13) var(--body); color: var(--ink-2); }
 .bn-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 14px 0 0; max-width: 1100px; font-size: var(--type-13); color: var(--ink-2); }
 .bn-facts dt { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 2px; }
