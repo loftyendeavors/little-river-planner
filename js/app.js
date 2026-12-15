@@ -26,7 +26,8 @@
     store: null,
     thumbsRev: 0,
     planLoads: 0,
-    lastTouch: 0
+    lastTouch: 0,
+    quietRefusal: null
   };
   /** Why this window takes no change, in words: the plan is held by, or was changed in, another window of this browser (see js/store.js). '' in the window that holds the plan. */
   const elsewhere = () => ({
@@ -69,6 +70,10 @@
   const cropLabel = (p, eng = state.engine) => { const c = eng.crop(p.cropId), v = eng.variety(p.varietyId); return v && v.name ? `${v.name} ${c ? c.name.toLowerCase() : ''}`.trim() : c ? c.name : 'Crop'; };
   const dollars = n => '$' + Math.round(n).toLocaleString('en-US');
   const FD = root.LRFFarmDates;
+  const Thumbs = root.LRFThumbs;
+  const SL = root.LRFSeedLib;
+  const Trays = root.LRFTrays;
+  const todayText = () => E.d2s(new Date());
 
   // ─────────────────────────── edits and undo ───────────────────────────
   /**
@@ -150,8 +155,7 @@
   /** A change turned down before it reached commit (the layout's own guard rail): said the same way, in a toast and in the panel. */
   // quiet: the page that asked says it where it was asked, so it is kept from the panel's "Not changed" line and from every other
   // listener as well (one answer, DESIGN.md rule 3); the reason is left for that page in quietRefusal
-  let quietRefusal = null;
-  function refuse(text, quiet) { if (quiet) { quietRefusal = text; return false; } state.last = { kind: 'refused', text, at: Date.now() }; toast(text); emit('refused'); return false; }
+  function refuse(text, quiet) { if (quiet) { shared.quietRefusal = text; return false; } state.last = { kind: 'refused', text, at: Date.now() }; toast(text); emit('refused'); return false; }
   /** The last change, as the panel says it: taken ("Saved", with its Undo while it is still the last step) or refused, and when. */
   function lastChange() {
     const l = state.last;
@@ -364,724 +368,6 @@
     toast(`${label} · ${said} · ${worthSaid(was, now)} · no date moves`, { label: 'Undo', run: undo });
     return { was, now };
   }
-  // ───────────────────────── seed library ─────────────────────────
-  // A variety or crop record is, like the list above, a statement about the world: saving one is never
-  // refused, and what it does to the plan is shown first. The long record of what a supplier's page said
-  // is kept beside the plan, not in it, and rejoins it when a backup is downloaded.
-  const emptyExtras = () => ({ v: 1, varieties: {} });
-  async function loadExtras() {
-    if (state.extras) return state.extras;
-    let text = null;
-    try { text = await shared.store.loadBlob('attic-new'); } catch (_) { /* nothing kept yet */ }
-    let kept = null;
-    try { kept = text ? JSON.parse(text) : null; } catch (_) { kept = null; }
-    return (state.extras = kept && kept.varieties ? kept : emptyExtras());
-  }
-  /** The page record last kept for a variety: from this app, or from the full backup it came in with. */
-  async function varietyRecord(id) {
-    const extras = await loadExtras();
-    if (extras.varieties[id]) return extras.varieties[id];
-    try { const attic = await save.loadAttic(); return (attic.varieties && attic.varieties[id]) || null; } catch (_) { return null; }
-  }
-  /** Keep a variety's page record. Resolves to false when this view has nowhere durable to keep it. */
-  async function keepVarietyRecord(id, heavy) {
-    const extras = await loadExtras();
-    extras.varieties[id] = heavy;
-    try { return await shared.store.saveBlob('attic-new', JSON.stringify(extras)); } catch (_) { return false; }
-  }
-
-  // ───────────────────────── photos and stock ─────────────────────────
-  // Thumbnails are kept beside the plan (never in it): the ones that ship with the page for the plan it
-  // was drawn from, then whatever was read from a backup's photos or added here.
-  const Thumbs = root.LRFThumbs;
-  async function loadThumbs() {
-    let base = {}, kept = null;
-    if (state.plan.lrfNext && state.plan.lrfNext.source === 'bundled') {
-      const inlined = root.LRF_BUNDLED && root.LRF_BUNDLED.thumbs, path = state.bundled && state.bundled.thumbs;
-      try { base = inlined || (path ? await fetch(path).then(r => (r.ok ? r.json() : {})) : {}); } catch (_) { base = {}; }
-    }
-    try { const text = shared.store.backend === 'memory' ? null : await shared.store.loadBlob('thumbs'); kept = text ? JSON.parse(text) : null; } catch (_) { kept = null; }
-    state.keptThumbs = Thumbs.clean(kept);
-    Thumbs.set({ ...Thumbs.clean(base), ...state.keptThumbs });
-    refreshRemote();
-    Thumbs.index(state.plan); emit('plan');
-    rebuildThumbs();
-  }
-  const saveThumbs = async () => { try { return shared.store.backend === 'memory' ? false : await shared.store.saveBlob('thumbs', JSON.stringify(state.keptThumbs)); } catch (_) { return false; } };
-
-  // A variety's photo record says where its picture came from (a full backup has one; the importer here writes one). Where the small photo
-  // itself is not kept in this browser, the app goes and gets it: through the grower's fetch service when that is set up, else
-  // straight from the supplier when the supplier allows it. Until then the picture is shown from the supplier's site while online.
-  const liveVariety = v => !!v && v.active !== false && !v.deleted;
-  const photoSource = v => { const ph = v && v.photo && typeof v.photo === 'object' ? v.photo : null; for (const u of ph ? [ph.sourceUrl, ph.url] : []) if (typeof u === 'string' && /^https:\/\/[^\s]+$/i.test(u)) return u; return ''; };
-  function refreshRemote() {
-    const far = {};
-    if (state.plan && !isSample()) for (const v of state.plan.varieties || []) if (liveVariety(v) && !Thumbs.get(v.id)) { const u = photoSource(v); if (u) far[v.id] = u; }
-    Thumbs.setRemote(far);
-  }
-  const MISS_KEY = 'lrf-next:thumb-miss', MISS_DAYS = 7;
-  const misses = value => { try { if (value === undefined) return JSON.parse(root.localStorage.getItem(MISS_KEY) || '{}') || {}; root.localStorage.setItem(MISS_KEY, JSON.stringify(value)); } catch (_) { /* then each visit simply tries again */ } return value || {}; };
-  const fetchService = () => { const S = root.LRFSeeds; return S && S.serviceReady && S.serviceReady() ? S.service() : null; };
-  async function fetchPhoto(url, service) {
-    if (service) return root.LRFReader.fetchImage(url, service);
-    const res = await fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'force-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const blob = await res.blob();
-    if (!/^image\//.test(blob.type || '')) throw new Error('not a picture');
-    return blob;
-  }
-  const photoWork = { running: false, again: false, fetched: 0, failed: 0, left: 0 };
-  /**
-   * Fetch and keep the thumbnails that are missing. With ids, only those varieties, and a miss noted earlier is tried again.
-   * A picture that cannot be had is not asked for again for a week, unless the fetch service has been set up since.
-   */
-  async function rebuildThumbs(ids) {
-    if (!state.ready || isSample() || (root.navigator && root.navigator.onLine === false)) return photoWork;
-    if (photoWork.running) { photoWork.again = true; return photoWork; }
-    const service = fetchService(), today = Math.floor(Date.now() / 86400000), missed = misses(), started = shared.planLoads;   // another plan loaded meanwhile ends this run
-    const want = (state.plan.varieties || []).filter(v => liveVariety(v) && !Thumbs.get(v.id) && photoSource(v) && (!ids || ids.includes(v.id)))
-      .filter(v => { const m = missed[v.id]; return ids || !m || m.u !== photoSource(v) || today - m.t >= MISS_DAYS || (service && !m.s); });
-    if (!want.length) return photoWork;
-    Object.assign(photoWork, { running: true, again: false, left: want.length }); emit('photos');
-    const got = {}, fresh = {};
-    let next = 0, since = 0;
-    const flush = async last => {
-      const ready = Object.keys(fresh);
-      if (!ready.length || shared.planLoads !== started) return;
-      state.keptThumbs = { ...state.keptThumbs, ...fresh }; Thumbs.putAll(fresh); shared.thumbsRev++;
-      for (const id of ready) delete fresh[id];
-      refreshRemote(); Thumbs.index(state.plan); emit('plan');
-      if (last || (since += ready.length) >= 24) { since = 0; await saveThumbs(); }
-    };
-    const worker = async () => {
-      while (next < want.length && shared.planLoads === started) {
-        const v = want[next++], url = photoSource(v);
-        try { const uri = await Thumbs.make(await fetchPhoto(url, service)); got[v.id] = uri; fresh[v.id] = uri; delete missed[v.id]; photoWork.fetched++; }
-        catch (_) { missed[v.id] = { u: url, t: today, s: service ? 1 : 0 }; photoWork.failed++; }
-        photoWork.left--;
-        if (Object.keys(fresh).length >= 8) await flush(false);
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);
-    await flush(true);
-    misses(missed);
-    photoWork.running = false; emit('photos');
-    if (Object.keys(got).length) save.folderSoon();
-    if (photoWork.again) return rebuildThumbs();
-    return photoWork;
-  }
-  /** What the plan should have pictures of and has not: the farm photo, and varieties whose photo record has no thumbnail kept here. */
-  function photoGaps() {
-    const plan = state.plan, ref = plan && plan.map && plan.map.imageFile;
-    const waiting = plan && !isSample() ? plan.varieties.filter(v => liveVariety(v) && v.photo && !Thumbs.get(v.id)) : [];
-    return { map: !!plan && !isSample() && !state.mapImageUrl && !!(ref && (ref.sha256 || ref.name)), varieties: waiting.length, shown: waiting.filter(v => photoSource(v)).length, working: photoWork.running, left: photoWork.left, service: !!fetchService() };
-  }
-  /** Keep (or with no picture, drop) one variety's thumbnail. */
-  async function keepThumb(id, uri) {
-    const next = { ...state.keptThumbs };
-    if (uri) next[id] = uri; else delete next[id];
-    state.keptThumbs = next; Thumbs.put(id, uri); shared.thumbsRev++;
-    refreshRemote(); Thumbs.index(state.plan); emit('plan');
-    const kept = await saveThumbs();
-    save.folderSoon();
-    return kept;
-  }
-  /** Make thumbnails from the variety photos inside a full backup's zip file. */
-  async function importPhotos(parsed, where) {
-    const out = {}, zip = parsed.zip, Zip = root.LRFZip;
-    const list = zip ? (parsed.plan.varieties || []).filter(v => v && v.photo && v.photo.sha256 && zip.entries.get('files/' + v.photo.sha256)) : [];
-    for (let i = 0; i < list.length; i++) {
-      const v = list[i];
-      try { out[v.id] = await Thumbs.make(new Blob([await Zip.read(zip.bytes, zip.entries.get('files/' + v.photo.sha256))], { type: v.photo.mime || 'image/jpeg' })); } catch (_) { /* one unreadable photo does not stop the rest */ }
-      if ((i + 1) % 20 === 0) save.showStatus({ backend: where, state: 'saving', label: `Reading photos ${i + 1}/${list.length}` });
-    }
-    // pictures carried over from the plan this one replaces stay, under the backup's own
-    state.keptThumbs = { ...state.keptThumbs, ...out }; Thumbs.set(state.keptThumbs); refreshRemote(); Thumbs.index(state.plan); emit('plan');
-    await saveThumbs();
-    return list.length;
-  }
-
-  // ───────────────────────── photos added to the plan that is open ─────────────────────────
-  const digest = async bytes => { try { const d = await root.crypto.subtle.digest('SHA-256', bytes); return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (_) { return null; } };
-  const pictureType = b => b[0] === 0xFF && b[1] === 0xD8 ? 'image/jpeg' : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E ? 'image/png' : b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45 ? 'image/webp' : '';
-  const isThumb = uri => Thumbs.isThumb(uri);
-  /** Make a picture the farm photo of the plan that is open. The plan keeps its own scale and bed positions. */
-  async function setMapPhoto(bytes, mime) {
-    let size;
-    try { const bitmap = await createImageBitmap(new Blob([bytes], { type: mime })); size = { w: bitmap.width, h: bitmap.height }; if (bitmap.close) bitmap.close(); } catch (_) { throw new Error('is not a picture this browser can read'); }
-    const hash = await digest(bytes), map = { ...(state.plan.map || {}) }, ref = map.imageFile, drawn = map.imgW > 0 && map.imgH > 0;
-    const shape = drawn && Math.abs(size.w / size.h - map.imgW / map.imgH) > 0.02 * (map.imgW / map.imgH) ? { w: size.w, h: size.h, planW: map.imgW, planH: map.imgH } : null;
-    if (!drawn) { map.imgW = size.w; map.imgH = size.h; }   // a plan with no photo yet takes the picture's own size
-    save.showMapImage(bytes, mime);
-    let kept = false;
-    if (shared.store.backend !== 'memory') { try { kept = await shared.store.saveBlob('mapimage', save.toBase64(bytes)); } catch (_) { kept = false; } }
-    adopt({ ...state.plan, map, lrfNext: { ...(state.plan.lrfNext || {}), mapImage: { mime, sha256: hash } } }, state.engine);
-    return { kept, same: !!(ref && ref.sha256 && hash && ref.sha256 === hash), known: !!(ref && ref.sha256), shape };
-  }
-  /** Add small photos for varieties of the open plan. One already kept here stays as it is unless `replace`. */
-  async function addThumbs(found, options = {}) {
-    const ids = new Set(state.plan.varieties.map(v => v.id)), fresh = {};
-    let had = 0, strange = 0;
-    for (const [id, uri] of Object.entries(found || {})) {
-      if (!isThumb(uri)) continue;
-      if (!ids.has(id)) strange++; else if (Thumbs.get(id) && !options.replace) had++; else fresh[id] = uri;
-    }
-    const added = Object.keys(fresh).length;
-    if (added) { state.keptThumbs = { ...state.keptThumbs, ...fresh }; Thumbs.putAll(fresh); shared.thumbsRev++; refreshRemote(); Thumbs.index(state.plan); emit('plan'); await saveThumbs(); }
-    return { added, had, strange };
-  }
-  /** The pictures inside a complete backup .zip, matched to the open plan's varieties: by record, else by crop and name. */
-  async function zipPictures(bytes) {
-    const Zip = root.LRFZip, entries = Zip.directory(bytes), planEntry = entries.get('plan.json');
-    if (!planEntry) throw new Error('has no plan.json inside, so its pictures cannot be matched to varieties');
-    const theirs = JSON.parse(new TextDecoder().decode(await Zip.read(bytes, planEntry))), mine = state.plan.varieties.filter(liveVariety);
-    const byId = new Map(mine.map(v => [v.id, v])), byName = new Map(mine.map(v => [v.cropId + '|' + SL.varietyKey(v.name), v])), thumbs = {};
-    const list = (theirs.varieties || []).filter(v => v && v.photo && v.photo.sha256 && entries.get('files/' + v.photo.sha256));
-    for (let i = 0; i < list.length; i++) {
-      const v = list[i], here = byId.get(v.id) || byName.get(v.cropId + '|' + SL.varietyKey(v.name));
-      if (here && !Thumbs.get(here.id)) { try { thumbs[here.id] = await Thumbs.make(new Blob([await Zip.read(bytes, entries.get('files/' + v.photo.sha256))], { type: v.photo.mime || 'image/jpeg' })); } catch (_) { /* one unreadable photo does not stop the rest */ } }
-      if ((i + 1) % 20 === 0) save.showStatus({ backend: shared.store.backend, state: 'saving', label: `Reading photos ${i + 1}/${list.length}` });
-    }
-    const ref = theirs.map && theirs.map.imageFile, mapEntry = ref && ref.sha256 ? entries.get('files/' + ref.sha256) : null;
-    return { thumbs, map: mapEntry ? await Zip.read(bytes, mapEntry) : null };
-  }
-  /**
-   * Pictures for the plan that is open, from files. A picture is the farm photo. A thumbnails file (as the plan folder keeps
-   * one), a photo file made for this plan, or a complete backup .zip gives variety photos, and the farm photo when it holds
-   * one and none is shown yet. The plan itself is never replaced, and a variety photo already here is never written over.
-   */
-  async function addPhotos(files) {
-    const list = [...(files || [])].filter(Boolean);
-    if (!list.length) return null;
-    if (isSample()) { toast('Load your plan first. Its photos can be added after that.'); return null; }
-    if (elsewhere()) { refuse(elsewhere()); return null; }
-    const out = { map: null, added: 0, had: 0, strange: 0, problems: [] }, tally = r => { out.added += r.added; out.had += r.had; out.strange += r.strange; };
-    const mapFrom = async (bytes, mime, force) => { if (force || !state.mapImageUrl) out.map = await setMapPhoto(bytes, mime); };
-    for (const file of list) {
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer()), mime = pictureType(bytes);
-        if (mime) { await mapFrom(bytes, mime, true); continue; }
-        if (root.LRFZip.isZip(bytes)) { const found = await zipPictures(bytes); if (found.map) await mapFrom(found.map, pictureType(found.map) || 'image/jpeg', false); tally(await addThumbs(found.thumbs)); continue; }
-        let data;
-        try { data = JSON.parse(new TextDecoder().decode(bytes)); } catch (_) { throw new Error('is not a picture, a photo file or a backup'); }
-        if (data && Array.isArray(data.plantings)) throw new Error('is a plan, not photos. To open it, use Backup, Load a backup');
-        if (data && data.format === 'lrf-photos-1') { if (data.map && data.map.data) { const b = save.fromBase64(data.map.data); await mapFrom(b, pictureType(b) || data.map.mime || 'image/jpeg', false); } tally(await addThumbs(data.thumbs)); continue; }
-        if (!data || typeof data !== 'object' || !Object.values(data).some(isThumb)) throw new Error('holds no photos');
-        tally(await addThumbs(data));
-      } catch (error) { out.problems.push(`${file.name} ${(error && error.message) || 'could not be read'}`); }
-    }
-    save.showStatus({ backend: shared.store.backend, state: 'saved' });
-    const said = [];
-    if (out.map) said.push(out.map.shape ? `The farm photo is set, but it is ${out.map.shape.w} × ${out.map.shape.h} and the plan was drawn on one ${out.map.shape.planW} × ${out.map.shape.planH}: beds may not sit where they should`
-      : `The farm photo is set${out.map.known && !out.map.same ? ' (it is not the same file the plan was drawn on)' : ''}`);
-    if (out.added) said.push(`${out.added} variety photo${out.added === 1 ? '' : 's'} added`);
-    if (out.had && !out.added) said.push(`all ${out.had} variety photo${out.had === 1 ? ' was' : 's were'} here already`);
-    if (out.strange) said.push(`${out.strange} belong${out.strange === 1 ? 's' : ''} to varieties that are not in this plan`);
-    if (!out.map && !out.added && !out.had && !out.strange && !out.problems.length) said.push('No photos were found in that');
-    toast([...said, ...out.problems].join('. ') + '.');
-    if (out.map || out.added) save.folderSoon();
-    return out;
-  }
-  // Seed stock. A plan loaded from a full backup carries its lots and their change log. A plan saved before stock
-  // could be edited here does not, so its records are fetched once from where they were set aside (the page's own
-  // copy, or the stored backup records) and join the plan with the first change made to them.
-  const SL = root.LRFSeedLib;
-  function loadInventory() {
-    if (state.plan.seedInventory || state.inventoryAsked === state.plan.lrfNext) return Promise.resolve(false);
-    const asked = (state.inventoryAsked = state.plan.lrfNext || {});
-    const from = asked.source === 'bundled'
-      ? Promise.resolve((root.LRF_BUNDLED && root.LRF_BUNDLED.inventory) || (state.bundled && state.bundled.inventory ? fetch(state.bundled.inventory).then(r => (r.ok ? r.json() : null)) : null))
-      : save.loadAttic().then(attic => (attic.rest && attic.rest.seedInventory) || null);
-    return from.catch(() => null).then(found => { if (state.inventoryAsked !== asked) return false; state.inventoryBase = found && Array.isArray(found.lots) ? found : null; return !!state.inventoryBase; });
-  }
-  const inventoryNow = () => state.plan.seedInventory || state.inventoryBase || SL.emptyInventory();
-  const stockNow = () => SL.stock(inventoryNow());
-  /** Change seed stock: `change(inventory, ctx)` returns the changed copy, or null for no change. One undoable step. */
-  function editStock(label, change, name) {
-    const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: name || '' };
-    let after = null;
-    try { after = change(inventoryNow(), ctx); } catch (error) { toast(error.message || 'That stock change could not be made.'); return false; }
-    if (!after) return false;
-    return commit(label, [{ kind: 'inventory', before: state.plan.seedInventory || null, after }], { unchecked: true });
-  }
-
-  // Vendor size lists. A plan loaded from a full backup carries each variety's own list. The plan that ships with this
-  // page is the compact copy and does not, so its lists ship beside it and are read when the page opens.
-  async function loadPacks() {
-    state.packsBase = {};
-    if (!(state.plan.lrfNext && state.plan.lrfNext.source === 'bundled')) return;
-    const inlined = root.LRF_BUNDLED && root.LRF_BUNDLED.packs, path = state.bundled && state.bundled.packs;
-    let found = null;
-    try { found = inlined || (path ? await fetch(path).then(r => (r.ok ? r.json() : null)) : null); } catch (_) { found = null; }
-    if (found && typeof found === 'object') { state.packsBase = found; emit('plan'); }
-  }
-  // A plan first saved by an early preview holds each variety's planning figures only. Supplier, product code, page
-  // address and seed counts were added to the page's copy later; where a saved record lacks them, they are filled in
-  // from that copy. Nothing the grower has set is touched: only fields the saved record does not have at all.
-  const REFERENCE_FIELDS = ['source', 'supplier', 'sku', 'url', 'catalogDtmText', 'catalogHarvestStage', 'seedsPerPacket', 'seedsPerOz', 'seedsPerG', 'seedsPerLb'];
-  async function topUpVarieties() {
-    if (!(state.plan.lrfNext && state.plan.lrfNext.source === 'bundled') || !state.plan.varieties.some(v => v && v.source === undefined)) return false;
-    const started = state.plan.lrfNext;
-    let compact = null;
-    try { compact = (root.LRF_BUNDLED && root.LRF_BUNDLED.plan) || (state.bundled ? await fetch('data/plan.json').then(r => (r.ok ? r.json() : null)) : null); } catch (_) { compact = null; }
-    if (state.plan.lrfNext !== started) return false;   // another plan was loaded meanwhile
-    const shipped = new Map(((compact && compact.varieties) || []).map(v => [v.id, v]));
-    let filled = 0;
-    const varieties = state.plan.varieties.map(v => {
-      const from = shipped.get(v.id);
-      let next = v;
-      if (from) for (const key of REFERENCE_FIELDS) if (v[key] === undefined && from[key] !== undefined) { if (next === v) next = { ...v }; next[key] = from[key]; }
-      if (next !== v) filled++;
-      return next;
-    });
-    if (filled) adopt({ ...state.plan, varieties });
-    return filled > 0;
-  }
-  /** The sizes a variety's vendor sells it in, and what covers an amount of it in those sizes. */
-  const packsFor = v => SL.packs(v, v && state.packsBase[v.id]);
-  const coverFor = (amount, unit, v) => SL.toCover(amount, unit, v, v && state.packsBase[v.id]);
-
-  // Sowing. A planned sowing never touches stock; recording that it happened does. The date is a fact, so the guard
-  // rails do not refuse it: if a late direct sowing now runs into the next crop, the overview lists the pair to settle.
-  const todayText = () => E.d2s(new Date());
-  const sowingOf = p => SL.sowing(state.engine, p);
-  function sowingStep(label, work) {
-    const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() };
-    let result;
-    try { result = work(ctx); } catch (error) { toast(error.message || 'That could not be recorded.'); return null; }
-    const ops = [{ before: result.before, after: result.planting }];
-    if (result.inventory) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: result.inventory });
-    const was = state.engine;
-    if (!commit(label, ops, { unchecked: true })) return null;
-    result.overlaps = assumeMod.impact(was, state.engine).overlaps;
-    return result;
-  }
-  /** Record that a planting was sown (or planted): input { date, quantity?, note? }. One undoable step. */
-  function recordSowing(id, input) {
-    const p = state.engine.planting(id), s = p && sowingOf(p);
-    if (!s) return null;
-    const first = nothingRecorded(), before = state.plan;
-    const done = sowingStep(`${cropLabel(p)}: sown ${day(E.s2d(input.date))}`, ctx => ({ before: p, ...Week.record(state.engine, inventoryNow(), p, s.kind, input, ctx) }));
-    if (done && first) keepPlanOfRecord(before);
-    return done;
-  }
-  /** Take a recorded sowing back: the date is cleared and the seed goes back onto its lots. One undoable step. */
-  function takeBackSowing(id) {
-    const p = state.engine.planting(id), s = p && sowingOf(p);
-    return s ? sowingStep(`${cropLabel(p)}: sowing taken back`, ctx => ({ before: p, ...Week.takeBack(state.engine, inventoryNow(), p, s.kind, ctx) })) : null;
-  }
-  /**
-   * Several sowings as one undoable step. Each planting is worked exactly as it would be alone, with the seed stock
-   * carried from one to the next, so two plantings of a variety draw the same lots down in turn. A planting that
-   * cannot be done (a date that contradicts work already recorded, say) is left alone and reported; the rest go ahead.
-   */
-  function workOps(items, work) {
-    const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() }, ops = [], done = [], failed = [];
-    let inventory = inventoryNow(), touched = false;
-    // two jobs of one planting in one step (Mark all done: its sowing and its hardening off) are worked one after the other on the
-    // planting as the first left it, and give one change, so that neither record is lost
-    const at = new Map();
-    for (const item of items || []) {
-      const was = at.has(item.id) ? ops[at.get(item.id)].after : state.engine.planting(item.id);
-      if (!was) continue;
-      try {
-        const result = work(was, item, inventory, ctx);
-        if (at.has(item.id)) ops[at.get(item.id)].after = result.planting; else { at.set(item.id, ops.length); ops.push({ before: was, after: result.planting }); }
-        if (result.inventory) { inventory = result.inventory; touched = true; }
-        done.push({ id: was.id, ...result });
-      } catch (error) { failed.push({ id: was.id, label: cropLabel(was), why: error.message || 'It could not be recorded.' }); }
-    }
-    if (touched) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: inventory });
-    return { ops, done, failed };
-  }
-  function sowingSteps(label, items, work) {
-    const { ops, done, failed } = workOps(items, work);
-    if (!ops.length) { toast(failed.length ? failed[0].why : 'Nothing to record.'); return null; }
-    const was = state.engine;
-    if (!commit(label(done.length), ops, { unchecked: true })) return null;
-    const total = key => Math.round(done.reduce((n, r) => n + (Array.isArray(r[key]) ? r[key].reduce((m, u) => m + u.quantity, 0) : Number(r[key]) || 0), 0) * 1e6) / 1e6;
-    return { done, failed, overlaps: assumeMod.impact(was, state.engine).overlaps, used: total('used'), untracked: total('untracked'), returned: total('returned'), lost: total('lost'),
-      moved: done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held: done.filter(r => r.held).length, restored: done.filter(r => r.restored).length };
-  }
-  /** Record several sowings on one date: items [{ id, quantity? }]. Quantities left out are the plan's own. */
-  const recordSowings = (items, input) => recordWork((items || []).map(item => { const p = state.engine.planting(item.id), s = p && sowingOf(p); return s ? { ...item, kind: s.kind } : null; }).filter(Boolean), input);
-
-  // The week's work. Sowing, potting up, hardening off, planting out and moving out are each ticked on the day they were
-  // really done. A recorded day is a fact: it is never refused. A transplant sown or hardened off late goes out as many
-  // days later, in the same step, unless `follow` is false; early work moves nothing after it.
-  const Week = root.LRFWeek;
-  const nothingRecorded = () => !state.plan.plantings.some(p => p.done && typeof p.done === 'object' && Object.keys(p.done).length);
-  /** The plan as it stood before the first work of its year was recorded, kept by name so plan and season can be compared later. */
-  function keepPlanOfRecord(plan) {
-    const year = +(plan.settings && plan.settings.year) || planYear();
-    return save.snapshot(`Plan of record ${year} (before the first work was recorded)`, { plan, why: 'record:' + year });
-  }
-  // an item may carry a day of its own ("Mark all done", each on the day it was due); otherwise the day given for all of them
-  const jobWork = input => (p, item, inventory, ctx) => Week.record(state.engine, inventory, p, item.kind, { date: item.date || input.date, quantity: item.quantity, note: input.note, follow: input.follow }, ctx);
-  const seedJob = item => { const p = state.engine.planting(item.id), s = p && sowingOf(p); return !!s && s.kind === item.kind && (s.unit === 'seeds' || s.unit === 'g'); };
-  /** Record jobs on one date, as one undoable step: items [{ id, kind, quantity? }], input { date, follow?, note? }. */
-  function recordWork(items, input) {
-    items = items || [];
-    const sowings = items.length > 0 && items.every(seedJob), word = n => `${n} ${sowings ? 'sowing' : 'task'}${n === 1 ? '' : 's'}`;
-    const first = nothingRecorded(), before = state.plan;
-    const done = sowingSteps(n => `${word(n)} recorded ${day(E.s2d(input.date))}`, items, jobWork(input));
-    if (done && first) { done.planOfRecord = true; keepPlanOfRecord(before); }
-    return done;
-  }
-  /**
-   * What recording those jobs on that day would do, with nothing recorded: how many plantings it pushes and by how much,
-   * how many it would push out of the plan's year (those stay), and how many new pairs it books into the same ground.
-   */
-  function previewWork(items, input, options = {}) {
-    const { ops, done, failed } = workOps(items, jobWork(input));
-    const moved = done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held = done.filter(r => r.held).length, out = { n: done.length, moved, held, overlaps: 0, failed };
-    // the plan as the record would leave it, worked out once for what is asked of it below
-    let after = null;
-    const worked = () => after || (after = E.create(withOps(state.plan, ops, 'do'), Lib));
-    // asked for: whose first harvest the record moves (a planting put in its bed early or late is picked from that day)
-    if (options.firsts) {
-      out.firsts = [];
-      // a planting with two of its jobs in the step is one first harvest (with nothing done, nothing is worked out)
-      for (const id of new Set(done.map(r => r.id))) { const a = state.engine.calc(state.engine.planting(id)), b = worked().calc(worked().planting(id));
-        if (!a || !b || !E.validDate(a.first) || !E.validDate(b.first)) continue;
-        // a day the record leaves nothing to pick (the frost comes first) is said as that, never as a first harvest (#176)
-        const none = !(b.harvestDays > 0), lost = none && a.harvestDays > 0;
-        if (+a.first !== +b.first || lost) out.firsts.push({ id, from: E.d2s(a.first), to: E.d2s(b.first), ...(none ? { none: true, frost: b.frostCut ? E.d2s(b.frostCut.day) : null, last: E.d2s(b.last) } : {}) });
-      }
-    }
-    // the ground is looked at only when something is pushed: a day recorded for planting is a fact, and its overlaps are said when it is recorded
-    if (!ops.length || !moved.length || options.impact === false) return out;
-    const pairs = eng => { const set = new Set(); for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); } return set; };
-    const was = pairs(state.engine);
-    out.overlaps = [...pairs(worked())].filter(k => !was.has(k)).length;
-    return out;
-  }
-  /** Take recorded jobs back, as one step: items [{ id, kind }]. */
-  const takeBackWork = items => sowingSteps(n => `${n} task${n === 1 ? '' : 's'} taken back`, items || [], (p, item, inventory, ctx) => Week.takeBack(state.engine, inventory, p, item.kind, ctx));
-  /**
-   * Put jobs off to a day on purpose, as one step: items [{ id, kind }]. A change to the plan, so the guard rails have
-   * their say. Returns { moved: [{ id, days, from, to, moves }], failed, overlaps }. With options.quiet a delay that is turned
-   * down is not said in a message: it returns { refused: why, failed, moved: [] }, for the page to say where it was asked.
-   */
-  function delayWork(items, date, options = {}) {
-    const ops = [], moved = [], failed = [];
-    for (const item of items || []) {
-      const p = state.engine.planting(item.id);
-      if (!p) continue;
-      try { const r = Week.delay(state.engine, p, item.kind, date); if (r) { ops.push({ before: p, after: r.planting }); moved.push({ id: p.id, days: r.days, from: r.from, to: r.to, moves: r.moves }); } }
-      catch (error) { failed.push({ id: p.id, label: cropLabel(p), why: error.message || 'It could not be moved.' }); }
-    }
-    if (!ops.length) { const why = failed.length ? `${failed[0].label}: ${failed[0].why}` : 'that is the day it is planned for already'; if (options.quiet) return { refused: why, failed, moved: [] }; toast(failed.length ? `Nothing moved: ${why}` : 'That is the day it is planned for already.'); return null; }
-    const was = state.engine;
-    quietRefusal = null;
-    if (!commit(`${ops.length} task${ops.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops, { quiet: !!options.quiet })) return options.quiet && quietRefusal ? { refused: quietRefusal, failed, moved: [] } : null;
-    return { moved, failed, overlaps: assumeMod.impact(was, state.engine).overlaps };
-  }
-  /** Skip jobs, or with no day put them back on the list, as one step: items [{ id, kind }]. The plan itself does not change. */
-  function skipWork(items, on) {
-    const ops = [];
-    for (const item of items || []) { const p = state.engine.planting(item.id); if (p && Week.skipOf(p, item.kind) !== (on || null)) ops.push({ before: p, after: Week.skip(p, item.kind, on || null) }); }
-    if (!ops.length) return null;
-    return commit(on ? `${ops.length} task${ops.length === 1 ? '' : 's'} skipped` : `${ops.length} task${ops.length === 1 ? '' : 's'} back on the list`, ops, { unchecked: true }) ? { n: ops.length } : null;
-  }
-  /** A note kept for jobs that are not done yet: items [{ id, kind }]. */
-  function noteWork(items, text) {
-    const note = String(text || '').trim().slice(0, 400), ops = [];
-    for (const item of items || []) { const p = state.engine.planting(item.id); if (p && Week.noteOf(p, item.kind) !== note) ops.push({ before: p, after: Week.withTask(p, 'note', item.kind, note) }); }
-    if (!ops.length) return null;
-    return commit(note ? 'A note on a task' : 'A task’s note cleared', ops, { unchecked: true }) ? { n: ops.length } : null;
-  }
-  // ── a planting that failed: its bed is free from that day, nothing more is picked, and it stays on record (js/engine.js failedOn) ──
-  /** The days a planting can be marked failed on: from the day it was started (its sowing, or its day in the ground) to today. Null when it has not started. */
-  function failedRange(p) {
-    const r = p && state.engine.calc(p);
-    if (!r || p.established === true) return null;
-    // to today, or to the last day it held its ground where that came first: a failure after its bed was free frees nothing
-    // from the day it was started, and never before the last work recorded on it: a recorded day is a fact, and it failed after it
-    const days = Object.keys(p.done && typeof p.done === 'object' ? p.done : {}).map(k => SL.doneDate(p, k)).filter(Boolean).sort();
-    const recorded = [SL.doneDate(p, 'sow'), SL.doneDate(p, 'field')].filter(Boolean).sort()[0] || null, planned = E.d2s(r.start), first = recorded && recorded < planned ? recorded : planned;
-    const lo = days.length && days[days.length - 1] > first ? days[days.length - 1] : first;
-    const held = state.engine.occupancyThrough(p, r), today = todayText(), hi = held !== Infinity && E.d2s(held) < today ? E.d2s(held) : today;
-    return lo <= hi ? { lo, hi } : null;
-  }
-  const failedTo = (p, date) => Week.fail(p, date, new Date().toISOString());
-  /** Why a day cannot be the day a planting failed, in words; null when it can. */
-  function failedRefusal(p, date) {
-    const range = failedRange(p);
-    if (!range) return 'It has not been started yet, so it cannot have failed. Remove it instead, or move it.';
-    if (!SL.realDay(date)) return 'Choose a real calendar date.';
-    if (date > range.hi) return range.hi < todayText() ? `Its bed was free after ${day(E.s2d(range.hi))}: choose that day or an earlier one.` : 'A failure is marked on the day it happened: today or an earlier day.';
-    if (date < range.lo) return `That is before ${SL.doneDate(p, 'sow') === range.lo || E.d2s(state.engine.calc(p).start) === range.lo ? 'it was started' : 'the last work recorded on it'} (${day(E.s2d(range.lo))}).`;
-    return null;
-  }
-  /**
-   * What marking a planting failed on a day would do, with nothing changed: the day its bed is free (and the day it was free
-   * before), what comes off the forecast (its amount and the season's worth), and the tasks that leave the list.
-   */
-  function previewFailed(id, date) {
-    const p = state.engine.planting(id), why = p ? failedRefusal(p, date) : 'That planting is not in the plan.';
-    if (why) return { why };
-    const r = state.engine.calc(p), after = failedTo(p, date), engine = E.create(withOps(state.plan, [{ before: p, after }], 'do'), Lib), q = engine.planting(id), a = engine.calc(q);
-    const was = state.engine.occupancyThrough(p, r), y0 = state.engine.yieldOf(p, r), y1 = engine.yieldOf(q, a), worth = assumeMod.impact(state.engine, engine).worth;
-    return { date, freeFrom: date, wasFree: was === Infinity ? null : E.d2s(E.addDays(was, 1)), unit: y0 ? y0.unit : null, units: y0 && y1 ? Math.max(0, y0.units - y1.units) : 0,
-      worth: Math.max(0, worth[0] - worth[1]), tasks: Week.steps(state.engine, p).filter(st => !st.done && !st.skipped).length, lastPick: a.harvestDays > 0 ? E.d2s(a.last) : null };
-  }
-  /** Mark a planting failed on a day, or with no day take the mark off: one step, with Undo. Taking it off puts it back in its bed, and says what that overlaps. */
-  function markFailed(id, date) {
-    const p = state.engine.planting(id);
-    if (!p) return null;
-    const was = state.engine;
-    if (date == null) {
-      if (!p.failed) return null;
-      const after = Week.fail(p, null);
-      return commit(`${cropLabel(p)}: no longer marked failed`, [{ before: p, after }], { unchecked: true }) ? { overlaps: assumeMod.impact(was, state.engine).overlaps } : null;
-    }
-    const why = failedRefusal(p, date);
-    if (why) { toast(why); return null; }
-    const shown = previewFailed(id, date);
-    return commit(`${cropLabel(p)}: marked failed ${day(E.s2d(date))}`, [{ before: p, after: failedTo(p, date) }], { unchecked: true }) ? shown : null;
-  }
-
-  // ── everything recorded in the season, taken back at once (Tasks, "⋯") ──
-  const UNDO_ORDER = ['move', 'field', 'harden', 'potup', 'sow'];
-  /** A sowing, as the sheet counts it: seed put in a tray or in the ground. Bulbs, canes and plants put in are counted with the other tasks. */
-  const sownJob = (st, sow) => st.kind === 'sow' || (st.seed && !!sow && (sow.unit === 'seeds' || sow.unit === 'g'));
-  /**
-   * What "Take back everything recorded" would take back in the plan's year: the jobs recorded (sowings apart, with the seed
-   * they took), what was put off and what was skipped. Notes are kept, and so is a planting marked failed.
-   */
-  function seasonRecords() {
-    const year = planYear(), out = { sowings: 0, jobs: 0, delays: 0, skips: 0, notes: 0, failed: 0, seed: 0, plantings: 0 };
-    for (const p of state.plan.plantings) {
-      if (!SL.onTasks(state.engine, p, year)) continue;   // the plantings Tasks lists: the year's own and its season's (a December tray batch for January)
-      const steps = Week.steps(state.engine, p), sow = sowingOf(p), t = p.tasks && typeof p.tasks === 'object' ? p.tasks : {};
-      const jobs = steps.filter(st => st.done), delays = Object.keys(t.delay || {}).length, skips = Object.keys(t.skip || {}).length;
-      for (const st of jobs) { if (sownJob(st, sow)) out.sowings++; else out.jobs++; }
-      if (sow && sow.done) out.seed += sow.uses.filter(u => u && u.source === 'sowing' && u.lotId).reduce((n, u) => n + (+u.quantity || 0), 0);
-      out.delays += delays; out.skips += skips; out.notes += Object.keys(t.note || {}).length; if (p.failed) out.failed++;
-      if (jobs.length || delays || skips) out.plantings++;
-    }
-    return out;
-  }
-  /**
-   * Take back everything recorded in the plan's year, as one step with Undo, after a snapshot of the plan as it stands.
-   * Each planting's jobs go back last first, so seed returns to its lots and a planting pushed by late work returns to its
-   * day; then what was put off goes back where it was, and skips are cleared. Notes stay.
-   */
-  /** What taking back everything recorded in the season would change, worked out on the plan as it stands now. */
-  function seasonTakeBack() {
-    const year = String(planYear()), ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() }, ops = [], failed = [];
-    let inventory = inventoryNow(), touched = false, returned = 0, lost = 0, sowings = 0, jobs = 0, delays = 0, skips = 0;
-    for (const p0 of state.plan.plantings) {
-      if (!SL.onTasks(state.engine, p0, planYear())) continue;   // as seasonRecords: what Tasks lists
-      // one planting at a time, its seed carried in a copy that is kept only when the whole planting went back. A planting marked
-      // failed lists no work, so its work is undone with the mark set aside, and the mark put back after: failed marks stay
-      let p = p0.failed ? Week.fail(p0, null) : p0, inv = inventory, back = { returned: 0, lost: 0, sowings: 0, jobs: 0, delays: 0, skips: 0, inv: false };
-      try {
-        // Work is undone last first, whatever kind it was: a put-off that still stands where it was put goes back by its days, and
-        // otherwise the latest recorded job is taken back (a planting it pushed returns to its day). Each undo can let an earlier
-        // one stand again, so the two are tried in turn until neither can go further.
-        for (let guard = 0; guard < 40; guard++) {
-          const standing = Object.keys(((p.tasks && typeof p.tasks === 'object' ? p.tasks : {}).delay) || {}).find(kind => { const st = Week.delayOf(p, kind) && Week.step(state.engine, p, kind); return !!(st && st.delayedFrom); });
-          if (standing) {
-            const put = Week.delayOf(p, standing);
-            let moved = null;
-            try { moved = Week.delay(state.engine, p, standing, put.from); } catch (_) { moved = null; }   // one that would leave the year keeps its day
-            p = moved ? moved.planting : Week.withTask(p, 'delay', standing, null);
-            back.delays++;
-            continue;
-          }
-          const kind = UNDO_ORDER.find(k => { const st = Week.step(state.engine, p, k); return !!(st && st.done); });
-          if (!kind) break;
-          const st = Week.step(state.engine, p, kind), sown = sownJob(st, sowingOf(p)), result = Week.takeBack(state.engine, inv, p, kind, ctx);
-          p = result.planting;
-          if (result.inventory) { inv = result.inventory; back.inv = true; }
-          back.returned += +result.returned || 0; back.lost += +result.lost || 0;
-          if (sown) back.sowings++; else back.jobs++;
-        }
-        const t = p.tasks && typeof p.tasks === 'object' ? p.tasks : {};
-        // what is left was put off from a day the planting no longer stands on (moved by hand since): its record goes, its day stays
-        for (const kind of Object.keys(t.delay || {})) { p = Week.withTask(p, 'delay', kind, null); back.delays++; }
-        for (const kind of Object.keys(t.skip || {})) { p = Week.withTask(p, 'skip', kind, null); back.skips++; }
-      } catch (error) { failed.push({ id: p0.id, label: cropLabel(p0), why: error.message || 'It could not be taken back.' }); continue; }
-      if (p0.failed) p = { ...p, failed: p0.failed };
-      if (!(back.sowings + back.jobs + back.delays + back.skips)) p = p0;
-      inventory = inv; if (back.inv) touched = true;
-      returned += back.returned; lost += back.lost; sowings += back.sowings; jobs += back.jobs; delays += back.delays; skips += back.skips;
-      if (p !== p0) ops.push({ before: p0, after: p });
-    }
-    if (touched) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: inventory });
-    return { year, ops, failed, sowings, jobs, delays, skips, returned, lost };
-  }
-  async function takeBackSeason() {
-    if (elsewhere()) return refuse(elsewhere());
-    let plan = state.plan, w = seasonTakeBack();
-    const none = x => { toast(x.failed.length ? `Nothing was taken back: ${x.failed[0].label}: ${x.failed[0].why}` : 'Nothing is recorded in this season.'); return null; };
-    if (!w.ops.length) return none(w);
-    const kept = await save.snapshot(`Before everything recorded in ${w.year} was taken back`, { plan });
-    if (!kept && save.snapsKept() && !isSample()) { toast('The snapshot could not be kept, so nothing was taken back.'); return null; }
-    // the plan may have changed while the snapshot was kept (an edit, or changes taken in from another device): what goes back is
-    // worked out again on the plan as it is now, and the change made at once, with nothing awaited between the two
-    if (state.plan !== plan) { if (elsewhere()) return refuse(elsewhere()); plan = state.plan; w = seasonTakeBack(); if (!w.ops.length) return none(w); }
-    const was = state.engine;
-    if (!commit(`Everything recorded in ${w.year} taken back`, w.ops, { unchecked: true })) return null;
-    return { sowings: w.sowings, jobs: w.jobs, delays: w.delays, skips: w.skips, returned: Math.round(w.returned * 1e6) / 1e6, lost: Math.round(w.lost * 1e6) / 1e6, failed: w.failed, overlaps: assumeMod.impact(was, state.engine).overlaps, snapshot: kept ? kept.name : null };
-  }
-
-  /**
-   * Set the day sowings are planned for, as one step. Nothing is marked sown and no seed leaves stock: this moves the plan.
-   * A transplant keeps the day it goes out and is raised for longer or shorter. A tray batch keeps the day it is due.
-   * Seed sown in the ground moves with its planting, so the guard rails have their say. With no date, the plan's own day is put back.
-   */
-  function planSowings(ids, date) {
-    const ops = [], skipped = [], when = date ? E.s2d(date) : null;
-    if (date && !E.validDate(when)) { toast('Choose a real calendar date.'); return null; }
-    for (const id of ids || []) {
-      const p = state.engine.planting(id), r = p && state.engine.calc(p);
-      if (!r || p.established === true) continue;
-      const skip = why => skipped.push({ id, label: cropLabel(p), why });
-      if (r.rack) {
-        if (date) {
-          if (!(when < r.first)) { skip('that is not before the day the trays are due'); continue; }
-          if (date !== p.date) ops.push({ before: p, after: { ...p, date, dtm: E.dayDiff(r.first, when), sowOn: date } });
-        } else if (p.sowOn) {
-          const demand = p.liveTray && (state.plan.liveTrayPlans || []).find(x => x.id === p.liveTray.planId), row = demand && demand.rows.find(x => x.id === p.liveTray.rowId);
-          if (!row) { skip('its weekly demand is not in this plan'); continue; }
-          const after = { ...p, date: E.d2s(E.addDays(r.first, -row.days)), dtm: row.days }; delete after.sowOn;
-          ops.push({ before: p, after });
-        }
-      } else if (r.plannedSow) {
-        if (date && !(when < r.planned)) { skip('that is not before the day it goes out'); continue; }
-        const after = { ...p };
-        if (date && date !== E.d2s(r.sowDefault)) after.sowOn = date; else delete after.sowOn;
-        if (after.sowOn !== p.sowOn) ops.push({ before: p, after });
-      } else if (date && date !== p.date) ops.push({ before: p, after: { ...p, date } });
-    }
-    if (!ops.length) { toast(skipped.length ? `Nothing moved: ${skipped[0].label}: ${skipped[0].why}.` : date ? 'Those are already planned for that day.' : 'Those are on the plan’s own day already.'); return null; }
-    const was = state.engine;
-    if (!commit(date ? `${ops.length} sowing${ops.length === 1 ? '' : 's'} planned for ${day(when)}` : `${ops.length} sowing${ops.length === 1 ? '' : 's'} put back on the plan’s day`, ops)) return null;
-    return { moved: ops.length, skipped, overlaps: assumeMod.impact(was, state.engine).overlaps };
-  }
-  /** Take several recorded sowings back at once. */
-  const takeBackSowings = ids => sowingSteps(n => `${n} sowing${n === 1 ? '' : 's'} taken back`, (ids || []).map(id => ({ id })),
-    (p, item, inventory, ctx) => { const s = sowingOf(p); if (!s) throw new Error('No sowing is recorded for this planting.'); return Week.takeBack(state.engine, inventory, p, s.kind, ctx); });
-
-  // ───────────────────────── live trays ─────────────────────────
-  const Trays = root.LRFTrays;
-  /** Harvest and pick records are among the records a full backup carries that the planner does not edit; a batch with any is history and stays as it is. */
-  async function trayRecords() {
-    try { const attic = await save.loadAttic(); return { harvests: attic.rest.harvests, fieldRecords: attic.rest.fieldRecords }; } catch (_) { return {}; }
-  }
-  /** Save a weekly demand plan: its record, its crops and its batches change together, as one step that can be undone. */
-  async function saveTrays(label, input) {
-    const records = await trayRecords(), farm = state.plan;
-    let result;
-    try { result = Trays.apply(farm, input, { uid, now: new Date().toISOString(), crop: id => state.engine.crop(id), records, keepRecorded: true }); } catch (error) { toast(error.message); return null; }
-    const ops = Trays.ops(farm, result.plan);
-    // Saving the same demand again would only restamp the record: that is not a change, and not a step to undo.
-    const bare = list => JSON.stringify((list || []).map(({ updatedAt, ...rest }) => rest));
-    if (!ops.length || (ops.length === 1 && ops[0].kind === 'trays' && bare(ops[0].before) === bare(ops[0].after))) return { unchanged: true };
-    if (!commit(label, ops, { unchecked: true })) return null;   // the shared benches have no guard rails: room there is shown, not refused
-    return result;
-  }
-  async function removeTrays(id) {
-    const records = await trayRecords(), farm = state.plan, plan = (farm.liveTrayPlans || []).find(p => p.id === id);
-    if (!plan) return false;
-    let next;
-    try { next = Trays.remove(farm, id, records, { keepRecorded: true }); } catch (error) { toast(error.message); return false; }
-    return commit(`Delete ${plan.name}`, Trays.ops(farm, next), { unchecked: true });
-  }
-  /** A plan saved by an earlier preview kept its demand plans with the records the planner does not edit. Bring them into the plan. */
-  async function adoptTrayPlans() {
-    if (Array.isArray(state.plan.liveTrayPlans) || !state.plan.plantings.some(p => p.liveTray)) return;
-    try { const attic = await save.loadAttic(), kept = attic.rest.liveTrayPlans; if (Array.isArray(kept) && kept.length) { adopt({ ...state.plan, liveTrayPlans: kept }); } } catch (_) { /* the batches are still shown; the demand table says the plan record is missing */ }
-  }
-
-  /** One of this app's own settings (kept beside the plan, outside the plan's own records), as a step that can be undone. */
-  function setOwn(key, value, label) {
-    const before = (state.plan.lrfNext || {})[key];
-    if ((before == null ? null : before) === (value == null ? null : value)) return false;
-    return commit(label, [{ kind: 'own', key, before: before == null ? null : before, after: value == null ? null : value }], { unchecked: true });
-  }
-  function saveWaterFeed(after, label, undoBook) {
-    const before = state.plan.lrfNext?.waterFeed || null;
-    // Undo of a physical observation keeps its identity as void. A delayed upload cannot restore the debit.
-    return commit(label, [{ kind: 'own', key: 'waterFeed', before: undoBook || before, after }], { unchecked: true });
-  }
-  // ───────────────────────── the nursery ─────────────────────────
-  // The benches are a statement about the farm, like the list of assumptions: a change is never refused, it moves no
-  // planting, and what it does to the room is said when it is made.
-  const Nursery = root.LRFNursery;
-  /**
-   * One change to the benches, as a step that can be undone. `edit` is handed the nursery record as it stands and gives
-   * back the changed one (or { nursery, … }). Returns null when it was refused (the reason is on the page),
-   * { unchanged: true } when nothing differs, else the room on each kind of bench before and after.
-   */
-  function editNursery(label, edit) {
-    const before = state.plan.nursery || null;
-    let out;
-    try { out = edit(before); } catch (error) { toast(error.message); return null; }
-    const extra = out && out.nursery ? out : {}, changed = extra.nursery || out;
-    if (JSON.stringify(changed) === JSON.stringify(before)) return { ...extra, unchanged: true };
-    const after = { ...changed, lrfEdited: true };   // so that loading an older backup does not quietly take the benches back (IO.carry)
-    const was = Nursery.roomOf(state.engine.benchList());
-    if (!commit(label, [{ kind: 'nursery', before, after }], { unchecked: true })) return null;
-    return { ...extra, was, now: Nursery.roomOf(state.engine.benchList()) };
-  }
-  /** What is on the shelf, the mix one tray, pot or crate takes, or the pots a carrying tray holds: the grower's own figures, kept beside the plan. */
-  function setSupply(kind, id, value) {
-    const before = (state.plan.lrfNext || {}).supplies || null;
-    let after;
-    try { after = Nursery.setSupply(before, kind, id, value); } catch (error) { toast(error.message); return null; }
-    if (JSON.stringify(after) === JSON.stringify(before)) return { unchanged: true };
-    const labels = { mix: 'Mix one takes', pockets: 'Pots a carrying tray holds', reuseTrays: 'Reuse plug trays & pots', bagCuFt: 'Potting mix bag size', bagName: 'Potting mix name' };
-    return commit(labels[kind] || 'Supplies on hand', [{ kind: 'own', key: 'supplies', before, after }], { unchecked: true }) ? { changed: true } : null;
-  }
-  /**
-   * How a live-tray crop is sown: in cells (cells a tray, seeds a cell) or broadcast in an open tray (grams a tray).
-   * change: { how?: 'cells' | 'open', cells?, perCell?, grams? }; '' clears a figure. The figures of the way not in use are kept.
-   */
-  function setLiveSow(cropId, change) {
-    const own = (state.plan.crops || []).find(c => c.id === cropId);
-    if (!own || !own.micro) { toast('This crop comes with the planner. Add it to a demand plan to give it your own figures.'); return null; }
-    const after = { ...own }, live = { ...(own.liveSow && typeof own.liveSow === 'object' ? own.liveSow : {}) };
-    live.how = state.engine.liveSow(state.engine.crop(cropId)).how;   // the way it is counted now, said or not
-    const figure = (value, what, lo, hi, whole) => { if (value == null || String(value).trim() === '') return null; const n = Number(value); if (!Number.isFinite(n) || n < lo || n > hi || (whole && !Number.isInteger(n))) throw Error(`${what}: ${whole ? 'a whole number' : 'a number'} from ${lo} to ${hi.toLocaleString('en-US')}.`); return n; };
-    try {
-      if ('how' in change) { if (!['cells', 'open'].includes(change.how)) throw Error('A live tray is sown in cells or in an open tray.'); live.how = change.how; }
-      if ('cells' in change) { const n = figure(change.cells, 'Cells a tray', 1, 1000, true); if (n == null) delete live.cells; else live.cells = n; }
-      if ('perCell' in change) { const n = figure(change.perCell, 'Seeds a cell', 0.1, 1000, false); if (n == null) delete live.perCell; else live.perCell = Math.round(n * 10) / 10; }
-      if ('grams' in change) { const n = figure(change.grams, 'Grams of seed a tray', 0, 2000, false); after.seedG = n == null ? null : Math.round(n * 10) / 10; }
-    } catch (error) { toast(error.message); return null; }
-    after.liveSow = live;   // once he has touched it, the way a tray is sown is on the record and no longer follows a default
-    if (JSON.stringify(after) === JSON.stringify(own)) return { unchanged: true };
-    const name = String(own.name || '').replace(/^micro\s*[·-]?\s*/i, '').trim();
-    if (!commit(`How ${name} trays are sown`, [{ kind: 'crop', before: own, after }], { unchecked: true })) return null;
-    return { changed: true, name, sow: state.engine.liveSow(state.engine.crop(cropId)) };
-  }
-  /** Trays are wanted on Mondays: a demand window that opens mid-week is moved to the Monday on or after it. Returns the plan and what moved. */
-  function traysToMonday(farm, records) {
-    const moved = [];
-    let plan = farm;
-    for (const tray of farm.liveTrayPlans || []) {
-      let monday;
-      try { monday = Trays.mondayOnOrAfter(tray.from); } catch (_) { continue; }
-      if (monday === tray.from || monday > tray.through) continue;
-      try { const eng = E.create(plan, Lib, { sowing: false }); plan = Trays.apply(plan, { ...tray, from: monday }, { uid, now: new Date().toISOString(), crop: id => eng.crop(id), records, keepRecorded: true }).plan; moved.push({ name: tray.name, from: tray.from, to: monday }); } catch (_) { /* that plan stays as the backup has it */ }
-    }
-    return { plan, moved };
-  }
-
-  /** Turn on "trays open on a Monday" for this farm and move any demand window that opens mid-week, as one step. */
-  async function applyTrayStart() {
-    const records = await trayRecords(), farm = state.plan, result = traysToMonday(farm, records);
-    const ops = Trays.ops(farm, result.plan);
-    if ((farm.lrfNext || {}).trayStart !== 'monday') ops.push({ kind: 'own', key: 'trayStart', before: (farm.lrfNext || {}).trayStart || null, after: 'monday' });
-    if (!ops.length) return [];
-    commit('Trays open on a Monday', ops, { unchecked: true });
-    return result.moved;
-  }
-
   function removePlantings(ids, label) {
     // a batch tied to a weekly demand plan follows it: it is changed on Live trays, never removed by itself (LRFTrays.removable)
     const { ids: free, kept } = root.LRFTrays.removable(state.plan, ids), demand = p => ((state.plan.liveTrayPlans || []).find(t => t.id === p.liveTray.planId) || {}).name || 'its plan';
@@ -1614,6 +900,32 @@
     return first ? new Date(first.getFullYear(), first.getMonth(), first.getDate()) : new Date(year, 0, 1);
   }
 
+  const mods = {};
+
+  const work = root.LRFAppWork.create({
+    E,
+    Lib,
+    toast,
+    day,
+    state,
+    shared,
+    emit,
+    uid,
+    elsewhere,
+    isSample,
+    planYear,
+    cropLabel,
+    withOps,
+    adopt,
+    commit,
+    refuse,
+    Thumbs,
+    SL,
+    todayText,
+    Trays,
+    mods
+  });
+
   const save = root.LRFAppSave.create({
     E,
     Lib,
@@ -1638,18 +950,18 @@
     adopt,
     commit,
     refuse,
-    emptyExtras,
-    loadExtras,
+    emptyExtras: work.emptyExtras,
+    loadExtras: work.loadExtras,
     Thumbs,
-    refreshRemote,
-    rebuildThumbs,
-    photoGaps,
-    importPhotos,
-    digest,
-    pictureType,
-    addPhotos,
+    refreshRemote: work.refreshRemote,
+    rebuildThumbs: work.rebuildThumbs,
+    photoGaps: work.photoGaps,
+    importPhotos: work.importPhotos,
+    digest: work.digest,
+    pictureType: work.pictureType,
+    addPhotos: work.addPhotos,
     SL,
-    traysToMonday,
+    traysToMonday: work.traysToMonday,
     waitingOne,
     tidy,
     defaultDate
@@ -1681,6 +993,9 @@
     FD,
     save
   });
+
+  mods.save = save;
+  mods.assume = assumeMod;
 
   async function start() {
     save.showStatus({ backend: 'cloud', state: 'loading' });
@@ -1750,10 +1065,10 @@
     if (shippedHeld) toast(shippedHeld);
     if (firstRun || (tidied && saved)) shared.store.save(state.plan); else save.showStatus({ backend: shared.store.backend, state: saved ? 'saved' : 'sample' });
     if (saved) save.restoreMapImage();
-    const photosReady = loadThumbs();
-    loadPacks(); topUpVarieties().catch(() => {}); adoptTrayPlans();
+    const photosReady = work.loadThumbs();
+    work.loadPacks(); work.topUpVarieties().catch(() => {}); work.adoptTrayPlans();
     // Stock is needed wherever a sowing can be recorded, not only on the Seeds view: fetch it now, not on first visit.
-    loadInventory().then(found => { if (found) emit('plan'); }).catch(() => {});
+    work.loadInventory().then(found => { if (found) emit('plan'); }).catch(() => {});
     shared.store.watch(() => toast('This plan was changed on another device.', { label: 'Reload', run: () => root.location.reload() }));
     save.restoreFolder(tidied);
     save.startSync(photosReady);
@@ -1856,10 +1171,10 @@
     commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, setFeature: assumeMod.setFeature, friendsFarm: assumeMod.friendsFarm, shareDrop, applyShare, askShare, asksToShare, equalShares, planVarieties, addVarieties, sendToWait, mixing: () => state.mixing, endMixing: () => setMixing(null), updatePlanting, updateBeds, removePlantings, preview, place, addPlantings, openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setStartLooked: assumeMod.setStartLooked, setStarting: assumeMod.setStarting, setHouse: assumeMod.setHouse, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
     auditSurvey: assumeMod.auditSurvey, auditStudy: assumeMod.auditStudy, auditPreview: assumeMod.auditPreview, auditApply: assumeMod.auditApply,
     waiting, waitingOne, placeWaiting, removeWaiting, updateWaiting, runs, addRun, removeRun, runEditRecords, editMembers, previewRunEdit, applyRunEdit, harvestEntries, harvestProducts, recordHarvest, takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !save.cloudMayHoldPlan(),
-    revise: assumeMod.assume, impact: assumeMod.impact, varietyRecord, keepVarietyRecord, keepThumb, addPhotos, openFiles: save.openFiles, rebuildThumbs, photoGaps, photoSource, loadInventory, inventoryNow, stockNow, editStock, packsFor, coverFor, sowingOf, recordSowing, takeBackSowing, recordSowings, takeBackSowings, planSowings, recordWork, previewWork, takeBackWork, delayWork, skipWork, noteWork, failedRange, previewFailed, markFailed, seasonRecords, takeBackSeason, today: todayText, uid, storage: () => (shared.store ? shared.store.backend : 'memory'),
+    revise: assumeMod.assume, impact: assumeMod.impact, varietyRecord: work.varietyRecord, keepVarietyRecord: work.keepVarietyRecord, keepThumb: work.keepThumb, addPhotos: work.addPhotos, openFiles: save.openFiles, rebuildThumbs: work.rebuildThumbs, photoGaps: work.photoGaps, photoSource: work.photoSource, loadInventory: work.loadInventory, inventoryNow: work.inventoryNow, stockNow: work.stockNow, editStock: work.editStock, packsFor: work.packsFor, coverFor: work.coverFor, sowingOf: work.sowingOf, recordSowing: work.recordSowing, takeBackSowing: work.takeBackSowing, recordSowings: work.recordSowings, takeBackSowings: work.takeBackSowings, planSowings: work.planSowings, recordWork: work.recordWork, previewWork: work.previewWork, takeBackWork: work.takeBackWork, delayWork: work.delayWork, skipWork: work.skipWork, noteWork: work.noteWork, failedRange: work.failedRange, previewFailed: work.previewFailed, markFailed: work.markFailed, seasonRecords: work.seasonRecords, takeBackSeason: work.takeBackSeason, today: todayText, uid, storage: () => (shared.store ? shared.store.backend : 'memory'),
     yieldOps: assumeMod.yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
-    saveTrays, removeTrays, trayRecords, useBundled, keepMine, exportBackup: save.exportBackup, importBackup: save.importBackup, retrySave: save.retrySave,
-    saveNow: save.saveNow, chooseFolder: save.chooseFolder, reconnectFolder: save.reconnectFolder, openFolderPlan: save.openFolderPlan, openMyFolder: save.openMyFolder, downloadStored: save.downloadStored, useShown: save.useShown, overwriteFolder: save.overwriteFolder, leaveFolder: save.leaveFolder, folder: save.folderInfo, saveToFolder: save.saveToFolder, isSample, setOwn, saveWaterFeed, setGardenFloor: assumeMod.setGardenFloor, editNursery, setSupply, setLiveSow, traysToMonday: () => applyTrayStart(),
+    saveTrays: work.saveTrays, removeTrays: work.removeTrays, trayRecords: work.trayRecords, useBundled, keepMine, exportBackup: save.exportBackup, importBackup: save.importBackup, retrySave: save.retrySave,
+    saveNow: save.saveNow, chooseFolder: save.chooseFolder, reconnectFolder: save.reconnectFolder, openFolderPlan: save.openFolderPlan, openMyFolder: save.openMyFolder, downloadStored: save.downloadStored, useShown: save.useShown, overwriteFolder: save.overwriteFolder, leaveFolder: save.leaveFolder, folder: save.folderInfo, saveToFolder: save.saveToFolder, isSample, setOwn: work.setOwn, saveWaterFeed: work.saveWaterFeed, setGardenFloor: assumeMod.setGardenFloor, editNursery: work.editNursery, setSupply: work.setSupply, setLiveSow: work.setLiveSow, traysToMonday: () => work.applyTrayStart(),
     snapshot: save.snapshot, snapshots: save.snapshots, restoreSnapshot: save.restoreSnapshot, deleteSnapshot: save.deleteSnapshot, downloadSnapshot: save.downloadSnapshot, contentKey, joined: () => state.joined || null, useMine: save.useMine, doneJoined: () => { state.joined = null; emit('joined'); }, windowState: () => (shared.store ? shared.store.readOnly : ''), useThisWindow, sync: save.sync, syncInfo: save.syncInfo, linkService: save.linkService, snapshotsKept: save.snapsKept
   };
 })(window);
