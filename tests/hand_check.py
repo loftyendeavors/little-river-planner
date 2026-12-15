@@ -226,4 +226,30 @@ with sync_playwright() as pw:
     during = js("return window.doneDuringSlide || null;")
     check("while classic Details slide in after a Shift-plant, the center of Done stays reachable",
           during and during["moving"] and during["clear"], during)
+
+    # ── #430: inactive gardens stay out of arming/survey, and Redo clears a deleted selection ──
+    redo_ok = js("""const wasN = S.plan.plantings.length, id = S.sel && S.sel.type === 'planting' ? S.sel.id : null;
+      if (!id) return { ok: false, why: 'no planting selected' };
+      const p = eng.planting(id);
+      A.removePlantings([id], 'Remove test planting');
+      A.undo();
+      A.select({ type: 'planting', id: p.id });
+      A.redo();
+      const selAfter = S.sel ? { ...S.sel } : null;
+      A.undo();
+      return { ok: selAfter === null && S.plan.plantings.length === wasN, selAfter, n: S.plan.plantings.length };""")
+    check("Redo clears the selection when the selected planting is deleted again", redo_ok["ok"], redo_ok)
+
+    inact_ok = js("""const g = S.plan.gardens.find(x => x.active !== false && S.plan.beds.some(b => b.gardenId === x.id && b.active !== false));
+      const c = S.plan.crops.find(x => !x.micro);
+      if (!g || !c) return { ok: false };
+      const bedIds = new Set(S.plan.beds.filter(b => b.gardenId === g.id).map(b => b.id));
+      const beforeBeds = LRFDrag.survey({ cropId: c.id }, S.date).filter(r => bedIds.has(r.bed.id)).length;
+      const prev = g.active; g.active = false;
+      const afterBeds = LRFDrag.survey({ cropId: c.id }, S.date).filter(r => bedIds.has(r.bed.id)).length;
+      g.active = prev;
+      return { ok: beforeBeds > 0 && afterBeds === 0, beforeBeds, afterBeds };""")
+    check("inactive gardens are excluded when arming/surveying drops on the map", inact_ok["ok"], inact_ok)
+
+    js("A.arm(null); while (S.undo.length > arg) A.undo(); return null;", before["undo"]); wait(300)
     finish()
