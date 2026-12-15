@@ -354,4 +354,61 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
   check('an unsized packet is still offered for seeds when no sized pack covers the shortfall, and never for grams', !!c4 && c4.how === 'unsized' && c4.packet && near(c4.packet.price, 3.95) && c4.cost === null && c4.text === 'packet, count not given' && c4g === null && !!c5 && c5.how === 'unsized' && c5.packet && near(c5.packet.price, 4.25), [c4 && c4.how, c4g, c5 && c5.how]);
 }
 
+// ── Assumptions #435: live-tray prices match Forecast, Clear pattern keeps ground-hold without altering Forecast total ──
+{
+  const microBatchCrop = eng.crops().find(c => {
+    if (!c.micro) return false;
+    const rackP = core.plantings.filter(p => p.cropId === c.id && eng.isRack(eng.bedOf(p.bedId)) && p.price != null && +p.price !== +c.price);
+    return rackP.length > 0 && new Set(rackP.map(p => +p.price)).size === 1;
+  });
+  check('the plan has a micro crop whose live-tray price differs from its stub crop price', !!microBatchCrop);
+  if (microBatchCrop) {
+    const hc = eng.harvestFor(microBatchCrop.id);
+    const fRow = model0.rows.find(r => r.cropId === microBatchCrop.id && r.total > 0);
+    const fPrice = fRow ? fRow.worth / fRow.total : null;
+    check('harvestFor shows the live-tray price rather than the stub crop price and marks it priced', !!hc.trayPrice && hc.trayPrice.allOwn === true && fPrice != null && near(hc.price.fallback, fPrice) && near(hc.price.value, fPrice) && hc.open.price === false, { fallback: hc.price.fallback, fPrice, trayPrice: hc.trayPrice });
+
+    const zeroCore = { ...core, crops: [...(core.crops || []).filter(c => c.id !== microBatchCrop.id), { ...microBatchCrop, price: 0 }] };
+    const hcPaidZero = E.create(zeroCore, Lib).harvestFor(microBatchCrop.id);
+    check('a micro crop with crop.price = 0 and paid tray batches does not count as missing a price', hcPaidZero.open.price === false && near(hcPaidZero.price.fallback, fPrice), hcPaidZero.open);
+
+    const zeroAll = { ...zeroCore, liveTrayPlans: [], plantings: zeroCore.plantings.map(p => (p.cropId === microBatchCrop.id ? { ...p, price: 0 } : p)) };
+    const hcZeroAll = E.create(zeroAll, Lib).harvestFor(microBatchCrop.id);
+    check('a micro crop with 0 on both crop record and tray batches still waits on a price', hcZeroAll.open.price === true && hcZeroAll.price.fallback === 0, hcZeroAll.open);
+
+    const onlyPlanRow = {
+      ...core,
+      crops: [...(core.crops || []).filter(c => c.id !== microBatchCrop.id), { ...microBatchCrop, price: 2 }],
+      plantings: core.plantings.filter(p => p.cropId !== microBatchCrop.id),
+      liveTrayPlans: [{ id: 'tp_435_test', year: core.settings.year, rows: [{ id: 'r_435_1', cropId: microBatchCrop.id, days: 21, price: 26, spring: 1, summer: 1, fall: 1 }] }]
+    };
+    const hcPlan = E.create(onlyPlanRow, Lib).harvestFor(microBatchCrop.id);
+    check('a micro crop with a liveTrayPlans row and zero batches reads the demand plan price', hcPlan.price.fallback === 26 && hcPlan.trayPrice.prices.length === 1 && hcPlan.trayPrice.prices[0] === 26 && hcPlan.open.price === false, hcPlan.trayPrice);
+
+    const noBatches = { ...core, plantings: core.plantings.filter(p => p.cropId !== microBatchCrop.id), liveTrayPlans: [] };
+    const hcPlain = E.create(noBatches, Lib).harvestFor(microBatchCrop.id);
+    check('a micro crop with neither batches nor demand plan rows keeps its own crop price untouched', near(hcPlain.price.fallback, +microBatchCrop.price || 0) && hcPlain.trayPrice.prices.length === 0, hcPlain.trayPrice);
+
+    const firstRackIdx = core.plantings.findIndex(p => p.cropId === microBatchCrop.id && eng.isRack(eng.bedOf(p.bedId)));
+    const secondRackIdx = core.plantings.findIndex((p, i) => i > firstRackIdx && p.cropId === microBatchCrop.id && eng.isRack(eng.bedOf(p.bedId)));
+    if (firstRackIdx >= 0 && secondRackIdx >= 0) {
+      const mixedPlantings = core.plantings.map((p, i) => (i === firstRackIdx ? { ...p, price: 18 } : i === secondRackIdx ? { ...p, price: 24 } : p));
+      const hcMixed = E.create({ ...core, plantings: mixedPlantings }, Lib).harvestFor(microBatchCrop.id);
+      check('mixed batch prices surface both prices with single null and open.price false', hcMixed.trayPrice.single === null && hcMixed.trayPrice.prices.includes(18) && hcMixed.trayPrice.prices.includes(24) && hcMixed.open.price === false, hcMixed.trayPrice);
+    }
+  }
+
+  const clearMod = listed({ sell: { [sub.cropId]: { pattern: 'once', days: 3 } } });
+  const rClear = clearMod.calc(clearMod.planting(sub.id));
+  const fClear = F.build(clearMod);
+  const clearRow = fClear.rows.find(r => r.cropId === sub.cropId && r.unit === y0.unit);
+  const clearEntry = clearRow && clearRow.plantings.find(x => x.p.id === sub.id);
+  const clearDayIdx = Math.round(E.dayDiff(rClear.first, new Date(fClear.year, 0, 1)));
+  check('a Clear crop with 3 ground-hold days puts 100% of its harvest on r.first while holding the bed 3 days + turnover',
+    rClear.harvestDays === 3 &&
+    E.dayDiff(clearMod.occupancyThrough(clearMod.planting(sub.id), rClear), rClear.first) === 2 + clearMod.turnoverFor(clearMod.planting(sub.id)) &&
+    !!clearEntry && clearEntry.pattern === 'once' && near(clearEntry.out[0], clearEntry.units) && clearRow.picked[clearDayIdx] >= clearEntry.units - 1e-6,
+    { harvestDays: rClear.harvestDays, pattern: clearEntry && clearEntry.pattern });
+}
+
 finished = true;

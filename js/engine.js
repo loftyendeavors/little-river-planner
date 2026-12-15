@@ -1739,12 +1739,63 @@
         cells[env] = { used: usedEnvs.has(env), mine, fallback, value, by: mine != null ? 'mine' : v && fromC != null ? 'crop-mine' : 'default', rows: held && c.yBasis === 'ft' ? forRows(held.rows) : null, inRow: held && c.yBasis !== 'ft' ? forInRow(held.inRow) : null,
           total: value == null ? null : weekly ? value * nominal / 7 : value, weekly: value == null ? null : weekly ? value : value * 7 / nominal };
       }
+      let trayPrice = null;
+      if (micro) {
+        const year = positive(settings.year, new Date().getFullYear());
+        const rackAll = [];
+        for (const p of S.plantings || []) {
+          if (p.cropId !== cropId) continue;
+          const b = bedOf(p.bedId);
+          if (!b || !isRack(b)) continue;
+          rackAll.push(p);
+        }
+        const rackYear = rackAll.filter(p => {
+          const r = calc(p);
+          return r && validDate(r.first) && r.first.getFullYear() === year;
+        });
+        const rack = rackYear.length ? rackYear : rackAll;
+        const priceSet = new Set();
+        let own = 0;
+        let fromPlan = 0;
+        for (const p of rack) {
+          if (p.liveTray) fromPlan++;
+          if (p.price != null && p.price !== '' && Number.isFinite(+p.price)) {
+            own++;
+            priceSet.add(nonNegative(p.price));
+          }
+        }
+        const planSet = new Set();
+        const plans = S.liveTrayPlans || [];
+        const yearPlans = plans.filter(tp => tp.year === year);
+        const activePlans = yearPlans.length ? yearPlans : plans;
+        for (const tp of activePlans) {
+          for (const r of tp.rows || []) {
+            if (r.cropId !== cropId) continue;
+            if (r.price != null && r.price !== '' && Number.isFinite(+r.price)) planSet.add(nonNegative(r.price));
+          }
+        }
+        const prices = [...priceSet].sort((a, b) => a - b);
+        const planPrices = [...planSet].sort((a, b) => a - b);
+        const shownPrices = prices.length ? prices : planPrices;
+        const single = shownPrices.length === 1 ? shownPrices[0] : null;
+        trayPrice = {
+          prices: shownPrices,
+          single,
+          own,
+          total: rack.length,
+          fromPlan,
+          allOwn: rack.length > 0 && own === rack.length,
+          cropPrice: price0
+        };
+      }
+      const microPrice = micro && trayPrice && trayPrice.single != null ? trayPrice.single : price0;
+      const openPrice = micro && trayPrice && trayPrice.prices.length > 0 ? !trayPrice.prices.some(pr => pr > 0) : !(price0 > 0);
       const pick = (mine, fallback) => ({ mine, fallback, value: mine != null ? mine : fallback });
       // what is kept for personal use: `sold` is the share in force; `part` says the crop is shown as partly kept (marked so, or under 100 today)
       const share0 = micro ? 100 : rule.share != null ? rule.share : Math.round(clamp(finite(c.mk, 0.9), 0, 1) * 100), sold = micro || sellsAll ? 100 : share0;
-      return { micro, basis: micro ? 'tray' : c.yBasis === 'ft' ? 'ft' : 'plant', season, nominal, weekly, cells,
+      return { micro, trayPrice, basis: micro ? 'tray' : c.yBasis === 'ft' ? 'ft' : 'plant', season, nominal, weekly, cells,
         house: { farm: !sellsAll, marked: !micro && !!rule.house, sold, part: !micro && !sellsAll && (!!rule.house || share0 < 100) }, looked: rule.looked,
-        unit: pick(micro ? null : v ? ruleV.unit : rule.unit, v ? rule.unit || unit0 : unit0), price: pick(v ? ruleV.price : rule.price, v ? (rule.price != null ? rule.price : price0) : price0),
+        unit: pick(micro ? null : v ? ruleV.unit : rule.unit, v ? rule.unit || unit0 : unit0), price: pick(v ? ruleV.price : rule.price, v ? (rule.price != null ? rule.price : microPrice) : microPrice),
         pattern: pick(micro ? null : rule.pattern, micro ? 'once' : 'spread'), days: pick(micro ? null : rule.days, micro || season ? null : Math.max(1, Math.round(nonNegative(c.hw)))),
         share: pick(micro ? null : rule.share, micro ? 100 : Math.round(clamp(finite(c.mk, 0.9), 0, 1) * 100)), keep: pick(micro ? null : rule.keep, 0), turnover: pick(micro ? null : rule.turnover, micro ? 0 : turnoverDays()),
         // the last picking set for each place, as a month and day (the line's `until`); a place not named keeps the season's end there
@@ -1752,7 +1803,7 @@
         // a perennial crop's shares for a young stand (E2c part 2): null for any other crop
         young: youngFor(cropId),
         // figures nobody has looked at: the new-crop starting values, or nothing at all
-        open: { yield: !micro && (total0 == null || (total0 === 1 && unit0 === 'each')), price: !(price0 > 0) } };
+        open: { yield: !micro && (total0 == null || (total0 === 1 && unit0 === 'each')), price: openPrice } };
     }
 
     /**

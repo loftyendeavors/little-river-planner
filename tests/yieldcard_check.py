@@ -31,7 +31,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, $ = id =>
        "const PLACES = ['field', 'tunnel', 'heated', 'tower', 'tray'];"
        "const placeOf = p => { const b = S.engine.bedOf(p.bedId); return !b ? null : S.engine.isRack(b) ? 'tray' : S.engine.envOf(b) || 'tray'; };"
        "const placesOf = id => { const set = new Set(); for (const p of S.plan.plantings) if (p.cropId === id) { const e = placeOf(p); if (e) set.add(e); } return PLACES.filter(e => set.has(e)); };"
-       "const mine = () => { const u = new Map(); for (const p of S.plan.plantings) u.set(p.cropId, (u.get(p.cropId) || 0) + 1); const list = S.plan.settings.cropTypeList || {}; return S.engine.crops().filter(c => LRFPanels.isMine(c, u, c.micro ? [] : S.engine.varietiesOf(c.id), list)); };"
+       "const mine = () => { const u = new Map(); for (const p of S.plan.plantings) u.set(p.cropId, (u.get(p.cropId) || 0) + 1); const list = S.plan.settings.cropTypeList || {}; return S.engine.crops().filter(c => !S.engine.isCoverCrop(c) && LRFPanels.isMine(c, u, c.micro ? [] : S.engine.varietiesOf(c.id), list)); };"
        "const waits = c => { const hc = S.engine.harvestFor(c.id); return S.engine.isCoverCrop(c) ? { price: false, yield: false } : { price: hc.open.price && hc.price.mine == null, yield: hc.open.yield && S.engine.ENVS.every(e => hc.cells[e].mine == null) }; };"
        # every planting's dates, and what it gives and at what price: what "no figure changed" means
        "const sig = () => { const e = S.engine, out = []; for (const p of S.plan.plantings) { const r = e.calc(p), y = r ? e.yieldOf(p, r) : null; out.push(r ? [p.id, E.d2s(r.sow), E.d2s(r.field), E.d2s(r.first), E.d2s(r.last), y ? y.units : null, y ? y.price : null, y ? y.unit : null].join('|') : p.id); } return out.join('\\n'); };"
@@ -647,6 +647,35 @@ with sync_playwright() as pw:
       delete p.settings.houseKeeps; const e = E.create(p, LRFLibrary), crops = e.crops();
       return { marked: crops.filter(c => e.harvestFor(c.id).house.marked || e.harvestFor(c.id).looked != null || !e.harvestFor(c.id).house.farm).length, shares: crops.filter(c => !c.micro).every(c => { const hc = e.harvestFor(c.id); return hc.house.part === (hc.share.value < 100) && hc.house.sold === hc.share.value; }), n: crops.length };""")
     check("a plan with none of the three in it reads as it always did: nothing marked, nothing looked at, each crop sold at its own share", old["marked"] == 0 and old["shares"] is True and old["n"] > 20, old)
+    # ── #435: every tab counts the same crops, micro tray prices follow the tray plan, Days to harvest includes live trays ──
+    card_counts = js("return { mine: +(document.querySelector('[data-as-scope=\"mine\"] small') || {}).textContent, all: +(document.querySelector('[data-as-scope=\"all\"] small') || {}).textContent };")
+    click('[data-ah-way="list"]', 400)
+    list_counts = js("return { mine: +(document.querySelector('[data-as-scope=\"mine\"] small') || {}).textContent, all: +(document.querySelector('[data-as-scope=\"all\"] small') || {}).textContent };")
+    micro_list_price = js("""const id = %s, tr = document.querySelector(`#ahBody tr[data-crop="${id}"]`), inp = tr && tr.querySelector(`[data-hk="price|${id}"]`);
+      const f = forecast(id), fPrice = f.length && f[0].total > 0 ? f[0].worth / f[0].total : null;
+      return { placeholder: inp ? inp.placeholder : null, tip: inp ? inp.title : '', fPrice: fPrice != null ? fig(fPrice) : null };""" % json.dumps(sub["micro"]))
+    click('[data-as-mode="start"]', 500)
+    start_counts = js("return { mine: +(document.querySelector('[data-as-scope=\"mine\"] small') || {}).textContent, all: +(document.querySelector('[data-as-scope=\"all\"] small') || {}).textContent };")
+    click('[data-as-mode="days"]', 500)
+    days_info = js("""const id = %s, tr = document.querySelector(`#asBody tr[data-crop="${id}"]`), seed = tr ? tr.querySelector('.as-seed') : null, start = tr ? tr.querySelector('.as-start') : null;
+      const none = tr ? [...tr.querySelectorAll('.as-cell.none')].length : 0;
+      return { mine: +(document.querySelector('[data-as-scope=\"mine\"] small') || {}).textContent, all: +(document.querySelector('[data-as-scope=\"all\"] small') || {}).textContent,
+        hasMicroRow: !!tr, rowText: tr ? tr.innerText : '', startText: start ? start.textContent.trim() : '', seedEmpty: !!seed && seed.textContent.trim() === '', none };""" % json.dumps(sub["micro"]))
+    click('[data-as-mode="harvest"]', 400); click('[data-ah-way="card"]', 400); open_crop(sub["micro"], 300)
+    micro_card_price = js("""const id = %s, c = card(), note = $('ycCard').querySelector('[data-hook="tray-price-note"]'), link = $('ycCard').querySelector('[data-hook="yield-to-trays"]');
+      const f = forecast(id), fPrice = f.length && f[0].total > 0 ? f[0].worth / f[0].total : null;
+      return { placeholder: (c.boxes.price || {}).placeholder, tip: (c.boxes.price || {}).title, note: note ? note.textContent : '', link: link ? link.textContent : '', fPrice: fPrice != null ? fig(fPrice) : null };""" % json.dumps(sub["micro"]))
+    want_all = js("return S.engine.crops().filter(c => !S.engine.isCoverCrop(c)).length;")
+    check("every Assumptions tab (Starting and nursery, Days to harvest, Yield and price card & list) counts the exact same crops",
+          card_counts["mine"] == start_counts["mine"] == days_info["mine"] == list_counts["mine"] == len(ids) and card_counts["all"] == start_counts["all"] == days_info["all"] == list_counts["all"] == want_all,
+          {"card": card_counts, "start": start_counts, "days": days_info, "list": list_counts, "want": [len(ids), want_all]})
+    check("on Days to harvest, a live-tray crop appears with Seeding in trays, empty days/seed cells, and a tray-plan reference",
+          days_info["hasMicroRow"] is True and days_info["startText"] == "Seeding in trays" and days_info["seedEmpty"] is True and days_info["none"] >= 1 and "tray plan" in days_info["rowText"],
+          days_info)
+    check("a live-tray crop’s Price on both Card and List matches the tray-plan price used by Forecast and names Nursery › Live trays",
+          micro_card_price["fPrice"] is not None and micro_card_price["placeholder"] == micro_card_price["fPrice"] and micro_list_price["placeholder"] == micro_card_price["fPrice"] and "Live trays" in micro_card_price["link"] and "tray plan" in micro_card_price["note"] and "tray plan" in micro_list_price["tip"],
+          {"card": micro_card_price, "list": micro_list_price})
+
     check("no error was written to the console", errors == [], errors[:4])
     browser.close()
 finish()

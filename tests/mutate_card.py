@@ -134,6 +134,7 @@ PAGE = [
  ("words: Seeds, a crop partly kept, says the season’s worth again", "js/seeds.js", "“For sale” sells it in full, and shows what that does to projected revenue first.`", "“For sale” sells it in full, and shows what that does to the season’s worth first.`"),
  ("words: the card's price box, with no price, says what the season is worth again", "js/yieldcard.js", "w.price ? 'No price is set, so this crop adds nothing to projected revenue.' :", "w.price ? 'No price is set, so this crop adds nothing to what the season is worth.' :"),
  ("words: the card's fine line, marked and not set, says the worth of what is packed again", "js/yieldcard.js", "'That is the revenue from what is packed for sale: all of it counts as sold until the part for personal use is typed above.'", "'That is the worth of what is packed for sale: all of it counts as sold until the part for personal use is typed above.'"),
+ ("Days to harvest drops live-tray crops again so tab crop counts disagree", AS, "    const body = clear($('asBody')), crops = cropList(eng);", "    const body = clear($('asBody')), crops = eng.crops().filter(c => !c.micro);"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
