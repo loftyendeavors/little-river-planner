@@ -882,16 +882,20 @@
   // release would move before anything changes, and carries the decisions out as one step, with the plan as it stood
   // kept as a snapshot first. Recorded work and tray batches are never touched.
   const Audit = root.LRFAudit;
-  const auditSurvey = () => Audit.survey(state.engine, Lib);
-  const auditStudy = () => Audit.study(state.plan, Lib);
+  const auditSurvey = () => Audit.survey(seenEngine(), Lib);
+  const auditStudy = () => Audit.study(seenEngine().plan, Lib);
   function auditPreview(rows, choices) {
     const step = Audit.build(state.plan, rows, choices);
-    return { step, ...Audit.preview(state.plan, Lib, step.ops, state.engine) };
+    const seen = seenEngine();
+    return { step, ...Audit.preview(seen.plan, Lib, step.ops, seen) };
   }
   async function auditApply(rows, choices) {
-    const step = Audit.build(state.plan, rows, choices), n = step.plantings;
+    const step = Audit.build(state.plan, rows, choices);
+    const n = step.plantings;
     if (!step.ops.length) return false;
-    const view = Audit.preview(state.plan, Lib, step.ops, state.engine), plan = state.plan;
+    const seen = seenEngine();
+    const view = Audit.preview(seen.plan, Lib, step.ops, seen);
+    const plan = state.plan;
     // the plan as it stood is kept first; when it cannot be, nothing is changed (as for taking back a season and a join)
     const kept = await snapshot('Before plantings followed the list', { plan, quiet: true });
     if (!kept && Snaps && !isSample()) return refuse('The plan as it stands could not be kept as a snapshot first, so no planting was changed.');
@@ -914,8 +918,10 @@
   function farmDatesPreview(dates) {
     const errors = FD.check(dates), changed = errors.length ? {} : FD.changed(state.engine, dates);
     if (errors.length || !Object.keys(changed).length) return { errors, changed, idle: true, same: true };
-    const settings = FD.settingsWith(state.engine, dates), engine = E.create({ ...state.plan, settings }, Lib);
-    return { errors, changed, settings, engine, ...FD.compare(state.engine, engine, farmTools) };
+    const seen = seenEngine();
+    const settings = FD.settingsWith(state.engine, dates);
+    const engine = E.create({ ...seen.plan, settings }, Lib);
+    return { errors, changed, settings, engine, ...FD.compare(seen, engine, farmTools) };
   }
   /** Set the farm's dates: one step, one undo. Only dates that make no season are refused; what moves is said at the time. */
   function setFarmDates(dates) {

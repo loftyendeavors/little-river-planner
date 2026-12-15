@@ -43,10 +43,22 @@
   /** Bench sowings are repeated from a manual planting. Nursery demand owns its automatic batches. */
   function plans(eng, crop, planting) {
     if (!crop || eng.isCoverCrop(crop) || eng.isPerennial(crop) || planting?.established || planting?.liveTray) return false;
-    if (planting && !eng.calc(planting)) return false;
+    const sh = App.shows(eng);
+    if (planting && (!sh.planting(planting) || !eng.calc(planting))) return false;
     if (crop.micro) return !!planting && S.suits(eng, crop, eng.bedOf(planting.bedId));
     if (!(+crop.dtm > 0)) return false;
-    return planting ? S.suits(eng, crop, eng.bedOf(planting.bedId)) : eng.plan.beds.some(b => S.suits(eng, crop, b) && (crop.material !== 'bulb' || eng.isCt(b)));
+    return planting ? S.suits(eng, crop, eng.bedOf(planting.bedId)) : eng.plan.beds.some(b => sh.bed(b) && S.suits(eng, crop, b) && (crop.material !== 'bulb' || eng.isCt(b)));
+  }
+  function runShown(run) {
+    const sh = App.shows();
+    if (sh.all) return true;
+    const kind = run && run.kind;
+    if (kind === 'tower') return sh.towers;
+    if (kind === 'crate' || kind === 'crates' || kind === 'containers') return sh.crates;
+    const g = run && run.gardenId && App.state.plan.gardens.find(x => x.id === run.gardenId);
+    if (g && !sh.garden(g)) return false;
+    const list = S.runPlantings(App.state.plan, run.id);
+    return !list.length || list.some(p => sh.planting(p));
   }
   const crops = (eng, source) => eng.crops().filter(c => plans(eng, c, source && source.cropId === c.id ? source : null));
   const spaceName = kind => S.kindWord[kind] || 'bed';
@@ -55,7 +67,7 @@
   const sourceOf = eng => D.sourceId ? eng.planting(D.sourceId) : null;
   const backToBack = (n, kind) => `${plural(n, spaceName(kind))}, back to back`;
   const canStartHere = (eng, bed) => !!bed && !eng.isPool(bed) && (!eng.isRack(bed) || eng.plantingsIn(bed.id).some(p => plans(eng, eng.crop(p.cropId), p)));
-  const thingsFor = (eng, cropId) => (eng.thingsOf ? eng.thingsOf(cropId) : []).filter(t => t.counts);
+  const thingsFor = (eng, cropId) => (eng.thingsOf ? eng.thingsOf(cropId) : []).filter(t => t.counts && (t.from !== 'place' || t.place !== 'tower' || App.shows(eng).towers));
   const groupOf = (crop, unit) => F.groupOf(crop, unit, (App.state.plan.lrfNext || {}).groups);
   const word = (n, crop, unit) => F.unitWord(n, unit, groupOf(crop, unit)) || unit || 'each';
   /** The unit an amount of a run is in: the thing it is of, where it is of another thing the crop sells, else the crop's (or the variety's) own. */
@@ -80,7 +92,7 @@
   /** The garden's beds less those left out, in their order; none while none is left out (the garden is then sent whole). */
   function bedIdsAsked() {
     if (!D.out.length) return [];
-    const eng = App.state.engine;
+    const eng = App.seenEngine();
     return gardenSpaces(eng, eng.crop(D.cropId)).filter(b => !D.out.includes(b.id)).map(b => b.id);
   }
   /** The input the solver is given for the succession being planned. */
@@ -102,7 +114,7 @@
   // the run worked out for the page as it stands, kept until the page or the plan changes
   let memo = { eng: null, key: '', result: null };
   function current() {
-    const eng = App.state.engine;
+    const eng = App.seenEngine();
     if (!eng.crop(D.cropId)) return null;
     settle(eng);
     const input = ask(), key = JSON.stringify(input);
@@ -111,7 +123,7 @@
   }
   /** Days apart with dates no bed takes: the closest spacing, from the one typed, at which every date finds one (the solver's; null where none to 366 does). Kept with the result. */
   function spacedOut() {
-    if (memo.spaced === undefined) memo.spaced = S.spaceOut(App.state.engine, ask());
+    if (memo.spaced === undefined) memo.spaced = S.spaceOut(App.seenEngine(), ask());
     return memo.spaced;
   }
   // how many whole spaces each garden of this kind has free for a planting on the first date, worked out once for a crop, variety and day
@@ -142,13 +154,13 @@
    * its crop, by amount, from that week. Whatever is not given is the farm's own: a crop it grows, the first garden it can go in.
    */
   function seed(focus) {
-    const eng = App.state.engine, year = App.planYear();
+    const eng = App.seenEngine(), year = App.planYear();
     let source = focus.sourceId ? eng.planting(focus.sourceId) : null;
     const bed = focus.bedId ? eng.bedOf(focus.bedId) : source ? eng.bedOf(source.bedId) : null;
     const here = bed ? eng.plantingsIn(bed.id).filter(p => eng.calc(p)).sort((a, b) => eng.calc(b).field - eng.calc(a).field) : [];
     if (!source && bed && eng.isRack(bed)) source = here.find(p => plans(eng, eng.crop(p.cropId), p));
     const list = crops(eng, source), ok = c => !!c && list.includes(c) && (!bed || S.suits(eng, c, bed)) && (!bed || c.material !== 'bulb' || eng.isCt(bed));
-    const used = new Set(App.state.plan.plantings.map(p => p.cropId));
+    const used = new Set(eng.plan.plantings.map(p => p.cropId));
     let crop = eng.crop(source ? source.cropId : focus.cropId);
     if (!ok(crop) && bed) crop = here.map(p => eng.crop(p.cropId)).find(ok);
     if (!ok(crop)) {
@@ -209,7 +221,7 @@
    * (lettuce left on a crate yard it had been chosen for planned 270 heads a week, every day).
    */
   function changeCrop(id) {
-    const eng = App.state.engine, crop = eng.crop(id);
+    const eng = App.seenEngine(), crop = eng.crop(id);
     if (!crop) return;
     const keep = { by: D.by, datesFor: D.datesFor, from: D.from, to: D.to, every: D.every, gardenId: D.gardenId, kind: D.kind, then: D.then };
     Object.assign(D, { cropId: id, varietyId: '', thing: '', drop: [] });
@@ -226,7 +238,7 @@
   /** Open the page on a new run, filled in from what it was opened on (see seed). A crop the page cannot plan is said so. */
   function open(focus) {
     if (!App.state.ready) return;
-    const f = focus || {}, eng = App.state.engine, from = f.sourceId ? eng.planting(f.sourceId) : null, asked = eng.crop(from ? from.cropId : f.cropId);
+    const f = focus || {}, eng = App.seenEngine(), from = f.sourceId ? eng.planting(f.sourceId) : null, asked = eng.crop(from ? from.cropId : f.cropId);
     if (asked && !plans(eng, asked, from)) { UI.toast(asked.micro ? `${asked.name} is planned from weekly demand, under Live trays in the Nursery view.` : `${asked.name} has no harvest to plan a succession by.`); return; }
     startDraft(asked || from || f.bedId || f.gardenId ? f : null);
     App.setView('succession');
@@ -533,7 +545,7 @@
     if (!x) { UI_STATE.menu = null; return; }
     const close = () => { UI_STATE.menu = null; render(); const again = $('suWrap').querySelector(`.su-press[data-n="${n}"]`); if (again) again.focus(); };
     const btn = h('button', { type: 'button', role: 'menuitem', dataset: { hook: 'succ-leave-out', n: String(n) }, onclick: () => set({ drop: [...D.drop, n] }) },
-      h('span', 'Leave this planting out'), h('small', `Planted ${day(x.plant)} in ${App.bedLabel(x.bed, App.state.engine)}. The others keep their dates; a later one may take its bed.`));
+      h('span', 'Leave this planting out'), h('small', `Planted ${day(x.plant)} in ${App.bedLabel(x.bed, App.seenEngine())}. The others keep their dates; a later one may take its bed.`));
     const menu = h('div.menu-pop.su-menu', { role: 'menu', 'aria-label': 'This planting', dataset: { hook: 'succ-bar-menu' }, onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); close(); } } }, btn);
     const a = bar.getBoundingClientRect(), c = card.getBoundingClientRect();
     menu.style.left = `${Math.round(Math.max(0, Math.min(a.left - c.left, c.width - 300)))}px`;
@@ -547,14 +559,17 @@
     const crop = eng.crop(D.cropId), list = crops(eng, null);
     if (!crop && !list.length) { add(host, h('p.su-empty', { dataset: { hook: 'succ-empty' } }, 'There is no crop with beds to plan a succession of.')); return; }
     if (!crop) {
-      const mine = new Set(S.candidates(eng, true).map(c => c.id));
+      const sh = App.shows(eng);
+      const count = new Map();
+      const shownIds = new Set();
+      for (const p of eng.plan.plantings) { count.set(p.cropId, (count.get(p.cropId) || 0) + 1); shownIds.add(p.cropId); }
+      for (const p of App.waiting()) if (sh.planting(p)) shownIds.add(p.cropId);
+      const mine = new Set(S.candidates(eng, true).filter(c => shownIds.has(c.id)).map(c => c.id));
       const pick = h('select', { id: 'suCrop', dataset: { hook: 'succ-crop' }, onchange: e => { if (e.target.value) { seed({ cropId: e.target.value }); render(); } } },
         h('option', { value: '', selected: true }, 'Choose a crop'),
         h('optgroup', { label: 'Crops you grow' }, list.filter(c => mine.has(c.id)).map(c => h('option', { value: c.id }, c.name))),
         h('optgroup', { label: 'Every other crop' }, list.filter(c => !mine.has(c.id)).map(c => h('option', { value: c.id }, c.name))));
       const grown = list.filter(c => mine.has(c.id));
-      const count = new Map();
-      for (const p of App.state.plan.plantings) count.set(p.cropId, (count.get(p.cropId) || 0) + 1);
       const tile = c => h('button.su-tile', { type: 'button', dataset: { hook: 'succ-crop-tile', crop: c.id }, onclick: () => { seed({ cropId: c.id }); render(); } },
         T.el({ cropId: c.id, color: eng.cropColor(c), label: c.name, size: 40 }),
         h('span', h('b.su-tile-name', c.name), h('span.su-tile-count', plural(count.get(c.id) || 0, 'planting'))));
@@ -612,7 +627,7 @@
       h('span.su-foot-note', 'One step, and one Undo takes it back. No date is moved to make a planting fit.')));
   }
   function addIt() {
-    const eng = App.state.engine, result = current(), crop = eng.crop(D.cropId);
+    const eng = App.seenEngine(), result = current(), crop = eng.crop(D.cropId);
     if (!result || result.error || !result.sowings.length) return;
     const n = result.sowings.length;
     if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`)) { render(); return; }
@@ -626,7 +641,7 @@
     render();
   }
   /** A new succession with nothing to start from: the page asks for the crop first, and fills the rest in from it (see seed). */
-  function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', drop: [], out: [], then: [], fresh: false, gardenHand: false }); }
+  function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', gardenId: '', kind: 'bed', sourceId: '', drop: [], out: [], then: [], fresh: false, gardenHand: false }); }
   function startDraft(focus) {
     D.margin = App.weeklyOverplanting() ?? 0;
     if (focus) seed(focus); else blank();
@@ -648,7 +663,8 @@
   }
   /** The main part for a succession the plan keeps: one row a bed, its plantings solid, each opening the planting; and Remove succession. */
   function keptView(host, eng, run) {
-    const crop = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId }, list = S.runPlantings(App.state.plan, run.id).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r);
+    const sh = App.shows(eng);
+    const crop = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId }, list = S.runPlantings(eng.plan, run.id).filter(p => sh.planting(p)).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r);
     const out = h('section.card.su-out', { dataset: { hook: 'succ-kept' }, 'aria-label': 'Its plantings' });
     add(host, out);
     add(out, h('div.su-out-head',
@@ -659,7 +675,7 @@
     add(out, run.by === 'amount' ? weeklyOverplantingLine(crop, unitFor(eng, crop, run.thing, run.varietyId), run.want, run.margin ?? 0) : null);
     // a number missing from the succession (1, 2, 3, 5) is said once, above the rows: the plan does not keep whether a planting found no
     // bed, was left out or was taken out later, so the line names the three (back to back, the two: every number it laid had its bed)
-    const held0 = App.waiting().filter(w => w.run && w.run.id === run.id), have = new Set([...list.map(x => x.p.run.n), ...held0.map(w => w.run.n)]);
+    const held0 = App.waiting().filter(w => w.run && w.run.id === run.id && sh.planting(w)), have = new Set([...list.map(x => x.p.run.n), ...held0.map(w => w.run.n)]);
     // how many plantings it was drafted with: by days apart, from its own record as the solver lays it out (from its first date to its
     // last, every so many days); back to back, the last number it laid, which its record keeps (placedSlots, never more than the solver
     // lays at a time). So a number missing after the last one kept is said too. A succession added before the record kept that number
@@ -750,7 +766,7 @@
     document.body.append(sheet); refresh(); sheet.showModal();
   }
   function removeIt(run, n) {
-    const eng = App.state.engine, crop = eng.crop(run.cropId), all = UI_STATE.removeAll && n > 0;
+    const eng = App.seenEngine(), crop = eng.crop(run.cropId), all = UI_STATE.removeAll && n > 0;
     if (!App.removeRun(run.id, { plantings: all })) { render(); return; }
     Object.assign(UI_STATE, { pick: 'draft', removeAll: false, answer: { kind: 'removed', id: run.id, text: all ? `Removed the succession of ${lower(crop)} and its ${plural(n, 'planting')}.` : `Removed the succession of ${lower(crop)}; its ${plural(n, 'planting')} stay as plain plantings.`, step: App.state.undo[App.state.undo.length - 1] } });
     render();
@@ -758,14 +774,14 @@
 
   /** The successions at the left, "In the plan": the one being planned, then each the plan keeps. */
   function runsList(eng) {
-    const kept = App.runs(), crop = eng.crop(D.cropId), unitWord = crop ? word(+D.want || 0, crop, unitFor(eng, crop, D.thing, D.varietyId)) : '';
+    const kept = App.runs().filter(runShown), crop = eng.crop(D.cropId), sh = App.shows(eng), unitWord = crop ? word(+D.want || 0, crop, unitFor(eng, crop, D.thing, D.varietyId)) : '';
     const row = (picked, photo, name, detail, wordAt, data, onclick) => h('button.row.su-run' + (picked ? '.on' : ''), { type: 'button', 'aria-pressed': String(picked), dataset: data, onclick }, photo, h('span', h('b.row-name', name), h('span.row-detail', detail), h('span.row-word', { dataset: { hook: 'succ-run-word' } }, wordAt)));
     return h('aside.card.su-runs', { 'aria-label': 'Successions in the plan', dataset: { hook: 'succ-runs' } },
       h('div.su-runs-head', h('h3', 'In the plan'), h('button.btn.small', { type: 'button', dataset: { hook: 'succ-new' }, title: 'Start planning a new succession', onclick: newRun }, 'New succession')),
       crop && UI_STATE.planning ? row(UI_STATE.pick === 'draft', T.el({ varietyId: D.varietyId || undefined, cropId: crop.id, color: eng.cropColor(crop), label: crop.name, size: 40 }), crop.name,
         D.by === 'refill' ? `${backToBack(+D.beds || 0, D.kind)} · ${day(E.s2d(D.from))} to ${day(E.s2d(D.to))}` : D.by === 'amount' ? `${num(+D.want || 0, 1)} ${unitWord} a week · ${day(E.s2d(D.from))} to ${day(E.s2d(D.to))}` : `1 ${D.kind === 'bed' ? 'bed' : blockName()} every ${plural(+D.every || 0, 'day')} · ${day(E.s2d(D.from))} to ${day(E.s2d(D.to))}`,
         'Being planned', { hook: 'succ-run', run: 'draft' }, () => { UI_STATE.pick = 'draft'; render(); }) : null,
-      kept.map(run => { const c = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId }, n = S.runPlantings(App.state.plan, run.id).length + App.waiting().filter(w => w.run && w.run.id === run.id).length;   // placed and under To place
+      kept.map(run => { const c = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId }, n = S.runPlantings(eng.plan, run.id).length + App.waiting().filter(w => w.run && w.run.id === run.id && sh.planting(w)).length;   // placed and under To place
         return row(UI_STATE.pick === run.id, T.el({ varietyId: run.varietyId, cropId: c.id, color: eng.cropColor(c), label: c.name, size: 40 }), c.name, 'Requested: ' + runLine(eng, run, c), plural(n, 'planting'), { hook: 'succ-run', run: run.id }, () => { if (UI_STATE.pick !== run.id) UI_STATE.removeAll = false; UI_STATE.pick = run.id; render(); }); }),
       kept.length || (crop && UI_STATE.planning) ? null : h('p.su-note', { dataset: { hook: 'succ-runs-none' } }, 'No succession is in the plan yet.'));
   }
@@ -780,15 +796,27 @@
   function render() {
     if (!App.state.ready || App.state.view !== 'succession') { dirty = true; return; }
     dirty = false;
-    const host = $('suWrap'), eng = App.state.engine, keep = host.parentElement.scrollTop;
+    const host = $('suWrap'), eng = App.seenEngine(), keep = host.parentElement.scrollTop;
     // the page opened from its tab asks for the crop (it opened on a draft of the first crop listed, 0.97); a crop gone from the plan is asked again
     if (UI_STATE.planning && D.fresh) startDraft();
     else if (UI_STATE.planning && !eng.crop(D.cropId)) blank();
-    if (UI_STATE.pick !== 'draft' && !App.runs().some(r => r.id === UI_STATE.pick)) UI_STATE.pick = 'draft';
+    const kept = App.runs().filter(runShown);
+    if (UI_STATE.pick !== 'draft' && !kept.some(r => r.id === UI_STATE.pick)) UI_STATE.pick = 'draft';
+    if (D.cropId) {
+      const sh = App.shows(eng);
+      const curCrop = eng.crop(D.cropId);
+      const kindHidden = (D.kind === 'tower' && !sh.towers) || ((D.kind === 'crates' || D.kind === 'containers') && !sh.crates);
+      const gardenHidden = D.gardenId && !eng.plan.beds.some(b => b.gardenId === D.gardenId && sh.bed(b));
+      if (!plans(eng, curCrop, null)) blank();
+      else if (kindHidden || gardenHidden) seed({ cropId: D.cropId });
+    }
     if (UI_STATE.planning) settle(eng);
-    if (!helpBtn) helpBtn = UI.help(() => h('p', h('b', 'A succession'), ' is one crop planted again and again through the season so that it is picked without a gap, kept as one. Each ', h('b', 'planting'), ' of it is one whole bed or tower, a block of containers, or a planting’s trays on a bench. Nothing is added until Add is pressed, and one Undo takes a succession back.'),
-      () => $('suWrap'), null, { id: 'suHelp', label: 'What a succession is', hook: 'succ-help' });
-    const kept = App.runs(), ids = new Set(kept.map(r => r.id)), inRuns = [...App.state.plan.plantings, ...App.waiting()].filter(p => p.run && ids.has(p.run.id)).length;   // placed and under To place, of the runs kept
+    if (!helpBtn) helpBtn = UI.help(() => {
+      const sh = App.shows();
+      const places = [sh.towers ? 'bed or tower' : 'bed', sh.crates ? 'a block of containers' : '', 'or a planting’s trays on a bench'].filter(Boolean);
+      return h('p', h('b', 'A succession'), ' is one crop planted again and again through the season so that it is picked without a gap, kept as one. Each ', h('b', 'planting'), ` of it is one whole ${places.join(', ')}. Nothing is added until Add is pressed, and one Undo takes a succession back.`);
+    }, () => $('suWrap'), null, { id: 'suHelp', label: 'What a succession is', hook: 'succ-help' });
+    const ids = new Set(kept.map(r => r.id)), sh = App.shows(eng), inRuns = [...App.state.plan.plantings, ...App.waiting()].filter(p => p.run && ids.has(p.run.id) && sh.planting(p)).length;   // placed and under To place, of the runs kept
     const main = h('div.su-main');
     const run = UI_STATE.pick !== 'draft' ? kept.find(r => r.id === UI_STATE.pick) : null;
     add(clear(host),
