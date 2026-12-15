@@ -21,7 +21,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, Lib = root.LRFLibrary, M = root.LRFMap, Geo = root.LRFMapGeo;
   const { h, s, clear, num, toast } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const round2 = n => Math.round(n * 100) / 100;
   /** What the drawing lies on, for the words: the farm photo, or just the map when there is no photo. */

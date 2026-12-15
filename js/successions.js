@@ -23,7 +23,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, S = root.LRFSuccession, F = root.LRFForecast, T = root.LRFThumbs;
   const { h, clear, add, num, day } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || (one === 'bench' ? 'benches' : one + 's')}`;
   const lower = c => String((c && c.name) || 'crop').toLowerCase();
   const iso = d => (E.validDate(d) ? E.d2s(d) : '');

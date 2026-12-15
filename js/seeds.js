@@ -9,7 +9,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Lib = root.LRFLibrary, SL = root.LRFSeedLib, Reader = root.LRFReader, T = root.LRFThumbs;
   const { h, clear, add, num, toast, day } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const ui = { tab: 'list', query: '', filter: 'all', sort: 'crop', closed: new Set(), sel: null, restore: null, rev: 0, panelKey: '', stock: null, dirty: true };
   const ENV_LABEL = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers' };
   const BASIS_TEXT = { seed: 'seeding', direct: 'direct seeding', transplant: 'transplanting', unspecified: 'not stated' };

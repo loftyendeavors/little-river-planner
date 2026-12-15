@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, { h } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const sync = () => App.sync();
   const closeBtn = (id, run, title) => h('button.icon-btn.close', { type: 'button', id, 'aria-label': 'Close', title: title || 'Close', onclick: run }, '×');
   const when = iso => { if (iso == null || iso === '') return 'at an unknown time'; const d = new Date(iso); if (!Number.isFinite(+d)) return 'at an unknown time'; const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? `today at ${t}` : `${UI.MONTHS[d.getMonth()]} ${d.getDate()} at ${t}`; };

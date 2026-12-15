@@ -16,7 +16,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast;
   const { h, s: svg, clear, num, day } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   let dollarFormat = null;   // made once, at the first figure (as num, js/ui.js): never as the script loads
   const money = n => (dollarFormat || (dollarFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }))).format(Number(n || 0));
   let dirty = true, grain = 'week', group = 'all', query = '', series = 'days';   // series: what there is to sell ('days'), or what is picked ('picked')

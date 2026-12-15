@@ -31,7 +31,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
   const { h, clear, day, span, num } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const LABEL_W = 148, LANE_H = 22, MAX_PPD = 48, WEEKS_AT = 4.5, DAYS_AT = 16, CROWDED = 6;
   const PREF_KEY = 'lrf-next:timeline';
   const FILTERS = [['all', 'All'], ['field', 'Field'], ['cover', 'Greenhouses and tunnels'], ['tower', 'Towers'], ['crate', 'Crates']];

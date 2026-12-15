@@ -10,7 +10,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, TM = root.LRFTrayMap;
   const { h, s, num, clear } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const ui = { day: null, cur: 0 };
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const AHEAD_ASK = 7;   // as on Tasks: a tick a week or more before its day is asked first, so it is left to Tasks

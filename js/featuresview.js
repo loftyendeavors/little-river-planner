@@ -3,7 +3,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, F = root.LRFFeatures;
   const { h } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   let dlg = null;
 
   /** One row: the part's name over one line of what it adds, and the switch (DESIGN.md: bordered, the chosen side in ink). */

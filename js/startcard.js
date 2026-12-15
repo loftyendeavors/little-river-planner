@@ -23,7 +23,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, N = root.LRFNursery, Sow = root.LRFSowing, Lib = root.LRFLibrary;
   const { h, clear, num } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const GROUPS = [['nursery', 'Sown in the nursery'], ['live', 'Live trays'], ['direct', 'Direct'], ['bought', 'Bought in']];
   const SIDES = [['plug', 'Plug tray'], ['pot', 'Pot'], ['rockwool', 'Rockwool'], ['live', 'Live tray'], ['direct', 'Direct'], ['bought', 'Bought in']];

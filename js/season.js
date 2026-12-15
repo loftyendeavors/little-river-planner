@@ -11,7 +11,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
   const { s, h, clear } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   let playing = null;
 
   const yearStart = () => new Date(App.planYear(), 0, 1);
@@ -103,7 +103,7 @@
   // ── "Season…": the farm's dates, changed with what the change does shown first (js/farmdates.js) ──
   const FD = root.LRFFarmDates;
   const plural = (n, one, many) => `${UI.num(n)} ${n === 1 ? one : many || one + 's'}`;
-  const money = n => '$' + Math.round(n).toLocaleString('en-US');
+  const money = UI.dollars;
   /** The engine says days as 2027-05-15; a grower reads May 15. */
   const plainDays = text => String(text || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (all, y, m, d) => `${UI.MONTHS[+m - 1]} ${+d}`);
   let win = null;

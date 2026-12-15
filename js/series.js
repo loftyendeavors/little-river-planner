@@ -14,7 +14,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, S = root.LRFSuccession, T = root.LRFThumbs;
   const { h, clear, add, num, day, span, plainDays: plain } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const lower = c => String((c && c.name) || 'crop').toLowerCase();
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const field = (label, control, help) => h('label.field', h('span', label), control, help ? h('small', help) : null);

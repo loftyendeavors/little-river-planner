@@ -24,7 +24,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast, FD = root.LRFFarmDates;
   const { h, s, clear, num, day } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const KEY = 'lrf.map.show', OLD_KEY = 'lrf.map.lens';
   // the four ways the map is coloured, in the order the menu lists them: [value, heading, what it shows]
   const CHOICES = [
@@ -47,7 +47,7 @@
     if (start) { choice = start; lens = lensOf(start); }
   } catch (_) { /* a browser that keeps nothing: Whole season */ }
 
-  const money = n => '$' + Math.round(n).toLocaleString('en-US');
+  const money = UI.dollars;
   const cents = n => '$' + (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pct = share => `${Math.round(share * 100)}%`;
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;

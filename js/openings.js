@@ -16,7 +16,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, S = root.LRFSuccession, F = root.LRFForecast;
   const { h, clear, num, day, span } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const A = () => root.LRFAhead;
   const PREF_KEY = 'lrf-next:openings';
   const KINDS = [['all', 'All'], ['field', 'Field'], ['cover', 'Greenhouses and tunnels']];
