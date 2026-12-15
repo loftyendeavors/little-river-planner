@@ -89,6 +89,8 @@ PAGE = [
  ("a part picked before its stand is planted is not said on the panel", PN, "    return parts.map(x => x.age.season === 0 ?", "    return parts.filter(x => x.age.season !== 0).map(x => x.age.season === 0 ?"),
  ("the Expected line gives one share for every part", PN, "${x.age && x.age.season < 3 ? (x.age.season === 0 ? ' (none: before the stand is planted)' : ` (${num(x.age.share, 1)}%, its ${ORD[x.age.season]} season)`) : ''}", ""),
  ("the crop's card does not say a stand picked before it is planted", YC, "if (x.age && x.age.season === 0) { const d = x.first || r.first; early.push(", "if (false) { const d = x.first || r.first; early.push("),
+ ("switching a thing between spread and weekly drops days before from nominal", AP, "        const nominal = days || (hc.nominal + before);\n", "        const nominal = days || hc.nominal;\n"),
+ ("the card's yield caption drops days before from nominal", TH, "        const nominal = t.days || (hc.nominal + (t.before || 0));\n", "        const nominal = t.days || hc.nominal;\n"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

@@ -268,11 +268,12 @@
   /** What is there between two days: one line per crop that has anything, with its varieties. */
   function available(model, i0, i1, options = {}) {
     const out = [];
+    const keep = options.all ? n => n > 1e-9 : n => shown(n) > 0;
     for (const row of model.rows) {
       if (options.group && row.group !== options.group) continue;
       const qty = sum(row.days, i0, i1);
-      if (!(shown(qty) > 0)) continue;
-      out.push({ row, qty, worth: sum(row.value, i0, i1), varieties: row.varieties.map(v => ({ id: v.id, name: v.name, qty: sum(v.days, i0, i1) })).filter(v => shown(v.qty) > 0) });
+      if (!keep(qty)) continue;
+      out.push({ row, qty, worth: sum(row.value, i0, i1), varieties: row.varieties.map(v => ({ id: v.id, name: v.name, qty: sum(v.days, i0, i1) })).filter(v => keep(v.qty)) });
     }
     return out;
   }
@@ -282,7 +283,8 @@
   const inStems = row => !row.thing || /^(each|stems?)$/i.test(String(row.unit));
   /** The headline figures for a stretch of days. Flowers add up as stems; microgreens as trays; vegetables only as a count of crops and a value. */
   function glance(model, i0, i1) {
-    const list = available(model, i0, i1), by = g => list.filter(x => x.row.group === g), crops = part => cropCount(part.map(x => x.row));
+    const list = available(model, i0, i1, { all: true });
+    const by = g => list.filter(x => x.row.group === g), crops = part => cropCount(part.map(x => x.row));
     return { crops: crops(list), produce: crops(by('produce')), flowers: crops(by('flower')), micros: crops(by('micro')),
       trays: by('micro').reduce((n, x) => n + x.qty, 0), stems: by('flower').filter(x => inStems(x.row)).reduce((n, x) => n + x.qty, 0), worth: list.reduce((n, x) => n + x.worth, 0), list };
   }

@@ -66,6 +66,8 @@ FAULTS = [
  (N, 'the short weeks are not named', SU, "short: weeks.weeks.filter(w => w.short)", "short: []"),
  (N, 'a run may make sizes of a sowing', SU, "if (!RUN_REACH.includes(reach)) return", "if (reach === 'none') return"),
  (N, 'a copy of a planting of a run stays in the run', 'js/rails.js', "delete next.run; delete next.startedFrom;", "delete next.startedFrom;"),
+ (N, 'layRun ghost ignores commercial spaces when first bed is out of season', SU, "        for (const s of ghostSpaces) {\n          const g = sowIn(bare, o, s.bed, target);\n          if (g.p) {\n            ghosts.push(g.p);\n            break;\n          }\n        }", "        const g = sowIn(bare, o, o.spaces[0].bed, target);\n        if (g.p) ghosts.push(g.p);"),
+ (N, 'layRun ghost picks personal first bed over commercial space', SU, "        const ghostSpaces = [\n          ...o.spaces.filter(s => !F.useOfBed(eng, s.bed).personal),\n          ...o.spaces.filter(s => F.useOfBed(eng, s.bed).personal),\n        ];", "        const ghostSpaces = o.spaces;"),
  # ── Back to back (#148): the laying rule, held by succession_test.cjs ──
  (B, 'back to back plants a bed again a week after it clears', SU, "return through === Infinity ? null : E.addDays(through, 1);", "return through === Infinity ? null : E.addDays(through, 8);"),
  (B, 'back to back spreads the first plantings rounded down', SU, "Math.max(1, Math.ceil(hold.days / o.beds))", "Math.max(1, Math.floor(hold.days / o.beds))"),
@@ -92,6 +94,9 @@ FAULTS = [
  (B, 'back to back counts every planting as crossing a frost date', SU, ("frost: list.filter(x => x.frost).length },", 2, 2), "frost: list.length },"),
  (B, 'a planting laid back to back does not carry its spacing', SU, "{ ...x.p, run: { id: o.record.id, n, gap } }", "{ ...x.p, run: { id: o.record.id, n } }"),
  (B, 'the chart of days apart on planting days stops at the first picking of the last day (#148, build 2)', SU, "weeks = runWeeks(eng, o, base, laid.work, unit, wa, wz);", "weeks = runWeeks(eng, o, base, laid.work, unit, a, z);"),
+ (B, 'openings: unheated tunnel open date is overridden by unheatedStart', SU, "      const unheatedFloor = g.type === 'greenhouse' || (options.unheatedFrom === undefined && win.open) ? null : cold;", "      const unheatedFloor = g.type === 'greenhouse' ? null : cold;"),
+ (B, 'openings: later partial-bed planting hides free remainder of the bed', SU, "              emit(rect, E.addDays(d, -1), hit[0]);\n              nextSpans.push(...subtract(rect, hit));", "              emit(rect, E.addDays(d, -1), hit[0]);"),
+ (B, 'tryCrop: partial-bed length rounds up into neighbouring planting', SU, "      p.ft = Math.floor(ft * 100 + 1e-6) / 100;", "      p.ft = Math.round(ft * 100) / 100;"),
  # ── the steps (run_check.py) ──
  (P, 'adding a run leaves its record out', AP, "[...ps.map(p => ({ before: null, after: p })), runsOp([...runs(), result.run])]", "ps.map(p => ({ before: null, after: p }))"),
  (P, 'adding a run is not held to the guard rails', AP, "runsOp([...runs(), result.run])]);\n  }", "runsOp([...runs(), result.run])], { unchecked: true });\n  }"),

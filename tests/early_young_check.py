@@ -176,6 +176,30 @@ with sync_playwright() as pw:
     js("A.setView('map'); A.select({ type: 'planting', id: arg }); return 1;", P0); wait(500)
     shb = js("return hooks('early-pick').map(li => txt(li.querySelector('b')));")
     check("and Undo puts the planting, the card and the Schedule back", back["plan"] == sh0["plan"] and ";" not in back["said"] and len(shb) == 1 and "(" not in shb[0], [back["said"], shb])
+    # nominal harvest days include early-picking days before when reading the card caption or switching between On demand and Gradually (#424)
+    u_nom = js("return S.undo.length;")
+    js("A.setView('assume'); LRFAssume.setMode('harvest', 'card', arg); return 1;", C); wait(500)
+    js("return typeIn(document.querySelector(`[data-yk=\"t|${arg}|days\"]`), '');", T); wait(600); close_dialogs()
+    nom_sp = js("""const eng = S.engine, hc = eng.harvestFor(arg.C), t = eng.thingsOf(arg.C).find(x => x.id === arg.T), nominal = hc.nominal + (t.before || 0);
+      const td = document.querySelector(`#ycGrid tr[data-row="yield"] td.yc-thing[data-thing="${arg.T}"]`), cap = td ? txt(td.querySelector('.yc-total')) : '';
+      const p0 = eng.planting(arg.P0), x0 = (eng.soldOf(p0, eng.calc(p0)) || []).find(q => q.thing === arg.T);
+      return { before: t.before, days: t.days, yield: t.yield, nominal, cap, wantWeeklyCap: LRFAssume.fig(t.yield * 7 / nominal), wantWeeklyYield: Math.round(t.yield * 7 / nominal * 1000) / 1000, p0Units: x0 ? x0.units : 0 };""", {"C": C, "T": T, "P0": P0})
+    js("const sel = document.querySelector(`[data-yk=\"t|${arg}|pick\"]`); if (!sel) return false; sel.value = 'weekly'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true;", T); wait(600); close_dialogs()
+    nom_wk = js("""const eng = S.engine, t = eng.thingsOf(arg.C).find(x => x.id === arg.T);
+      const td = document.querySelector(`#ycGrid tr[data-row="yield"] td.yc-thing[data-thing="${arg.T}"]`), cap = td ? txt(td.querySelector('.yc-total')) : '';
+      const p0 = eng.planting(arg.P0), x0 = (eng.soldOf(p0, eng.calc(p0)) || []).find(q => q.thing === arg.T);
+      return { pattern: t.pattern, yield: t.yield, cap, p0Units: x0 ? x0.units : 0 };""", {"C": C, "T": T, "P0": P0})
+    js("const sel = document.querySelector(`[data-yk=\"t|${arg}|pick\"]`); if (!sel) return false; sel.value = 'spread'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true;", T); wait(600); close_dialogs()
+    nom_back = js("const t = S.engine.thingsOf(arg.C).find(x => x.id === arg.T); return { pattern: t.pattern, yield: t.yield };", {"C": C, "T": T})
+    check("with early days before and no own days, the yield card caption and switching On demand <-> Gradually count nominal days with the days before",
+      nom_sp["before"] == N and nom_sp["days"] is None
+      and f"about {nom_sp['wantWeeklyCap']} a week" in nom_sp["cap"]
+      and nom_wk["pattern"] == "weekly" and f"over {nom_sp['nominal']} days" in nom_wk["cap"]
+      and abs(nom_wk["yield"] - nom_sp["wantWeeklyYield"]) < 1e-6
+      and abs(nom_wk["p0Units"] - nom_sp["p0Units"]) <= max(0.05, nom_sp["p0Units"] * 0.01)
+      and nom_back["pattern"] == "spread" and abs(nom_back["yield"] - nom_sp["yield"]) <= 0.02,
+      {"nom_sp": nom_sp, "nom_wk": nom_wk, "nom_back": nom_back})
+    while js("return S.undo.length;") > u_nom: js("A.undo(); return 1;"); wait(200)
     # the planting's panel and its row in the bed's season
     js("A.setView('map'); A.select({ type: 'planting', id: arg }); return 1;", P0); wait(600)
     sched = js("""const eng = S.engine, p = eng.planting(arg.P0), r = eng.calc(p), part = eng.soldOf(p, r).find(x => x.thing === arg.T), items = [...document.querySelectorAll('#jobList > li')];

@@ -333,6 +333,48 @@ tryCase('by days apart on planting days, the weeks the chart is drawn from add u
   return [!r.error && r.sowings.length >= 4 && Math.abs(run - r.totals.units) <= 1e-6 * Math.max(1, r.totals.units) && iso(r.weeks[r.weeks.length - 1].start) <= iso(last.lastPick) && last.lastPick > r.picking.to, r.error || { run, units: r.totals.units, weeks: r.weeks.length, to: iso(r.picking.to), last: iso(last.lastPick) }];
 });
 
+// ── ghost yield keeps commercial in-season spacing when o.spaces[0] is out of season or personal use (#424) ──
+tryCase('a run to an amount keeps commercial ghost yield when the first bed is out of season', () => {
+  const gh = core.gardens.find(g => g.type === 'greenhouse' && g.active !== false);
+  const fld = core.gardens.find(g => g.type === 'field' && g.active !== false);
+  const ghBed = gh && core.beds.find(b => b.gardenId === gh.id && eng.isSoilBed(b) && b.active !== false);
+  const fldBed = fld && core.beds.find(b => b.gardenId === fld.id && eng.isSoilBed(b) && b.active !== false);
+  if (!ghBed || !fldBed) return [false, 'no greenhouse and field bed'];
+  const c = eng.crops().find(x => !x.micro && !eng.isPerennial(x) && !eng.isCoverCrop(x) && +x.dtm > 0 && x.harvestMode !== 'season' && !(eng.harvestFor(x.id).open || {}).yield && S.suits(eng, x, fldBed) && S.suits(eng, x, ghBed) && !x.frostTender);
+  if (!c) return [false, 'no suited hardy crop'];
+  const blk = { id: 'blk-gh', bedId: ghBed.id, cropId: c.id, date: `${year}-02-20` };
+  const pOos = { ...JSON.parse(before), plantings: [blk] };
+  const pGhOnly = { ...JSON.parse(before), beds: core.beds.map(b => (b.id === fldBed.id ? { ...b, active: false } : b)), plantings: [blk] };
+  const ask = { cropId: c.id, by: 'amount', want: 50, datesFor: 'picking', from: `${year}-03-20`, to: `${year}-04-10` };
+  const rOut = S.planRun(E.create(pOos, Lib), { ...ask, bedIds: [fldBed.id, ghBed.id] });
+  const rGh = S.planRun(E.create(pGhOnly, Lib), { ...ask, bedIds: [ghBed.id] });
+  return [!rOut.error && !rGh.error && rOut.every === rGh.every, { rOut: rOut.error || rOut.every, rGh: rGh.error || rGh.every }];
+});
+tryCase('a run to an amount skips personal-use beds for ghost yield when a commercial bed follows', () => {
+  const c = pool[0];
+  const gInfo = c && S.gardensFor(eng, c).find(g => g.kind === 'bed' && g.spaces >= 2);
+  if (!c || !gInfo) return [false, 'no 2-bed commercial garden for pool crop'];
+  const beds = core.beds.filter(b => b.gardenId === gInfo.garden.id && S.suits(eng, c, b));
+  const b0 = beds[0];
+  const b1 = beds[1];
+  const makePlan = pers => ({
+    ...JSON.parse(before),
+    gardens: core.gardens.map(g => (g.id === gInfo.garden.id ? { ...g, use: undefined } : g)),
+    beds: core.beds.map(b => (b.id === b0.id ? { ...b1, id: b0.id, bed: b0.bed, use: pers ? 'personal' : undefined } : b.id === b1.id ? { ...b, use: undefined } : b)),
+    plantings: [{ id: 'blk-0', bedId: b0.id, cropId: c.id, date: `${year}-05-01`, harvestEnd: `${year}-10-01` }],
+  });
+  const pPers = makePlan(true);
+  const pFree = makePlan(false);
+  const from = `${year}-07-01`;
+  const to = `${year}-08-20`;
+  const bedYield = S.planRun(E.create(pFree, Lib), { cropId: c.id, by: 'beds', every: 14, datesFor: 'picking', from, to, bedIds: [b1.id] }).rests.units;
+  const want = Math.max(1, Math.round(bedYield));
+  const ask = { cropId: c.id, by: 'amount', want, datesFor: 'picking', from, to, bedIds: [b0.id, b1.id] };
+  const rFree = S.planRun(E.create(pFree, Lib), ask);
+  const rPers = S.planRun(E.create(pPers, Lib), ask);
+  return [!rFree.error && !rPers.error && rPers.every === rFree.every && rPers.every > 2, { rFree: rFree.error || rFree.every, rPers: rPers.error || rPers.every }];
+});
+
 // ── nothing changes ──
 check('the solver changes nothing in the plan it is given', JSON.stringify(core) === before && JSON.stringify(eng.plan) === before);
 check('a plan with no run has no runs, and a run\'s plantings are read by its id', S.runs(core).length === 0 && S.runs({ lrfNext: { runs: [B.run, { nothing: 1 }] } }).length === 1 && S.runPlantings({ plantings: B.sowings.map(x => x.p).reverse() }, B.run.id).map(p => p.run.n).join() === B.sowings.map(x => x.n).join());
