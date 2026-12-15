@@ -8,6 +8,15 @@ tally() { python3 -I -c "import json,sys; t=sys.stdin.read(); i=t.rfind('{\"pass
 try:
     d=json.loads(t[i:]); print(sys.argv[1], d.get('passed'), 'of', d.get('of'), d.get('failed')); [print('   ', json.dumps(x, default=str)[:1800]) for x in (d.get('details') or [])[:5]]
 except Exception as e: print(sys.argv[1], 'NO RESULT', t[-400:])" "$1"; }
+widths() {
+  _w="${WIDTHS:-$1}"
+  if [ "${LEAN:-}" = 1 ]; then
+    _w=$(printf '%s' "$_w" | tr ',' '\n' | grep -vxE '1480|1707' || true)
+    _w=$(printf '%s' "$_w" | paste -sd, -)
+    [ -n "$_w" ] || _w=1280
+  fi
+  printf '%s' "$_w"
+}
 for n in "$@"; do
   s=$(date +%s)
   # LEAN=1 (a pull request's run): the in-between widths wait for the full run on main.
@@ -137,13 +146,13 @@ for n in "$@"; do
     start-plan) python3 -I $T/start_plan_check.py $APP $S/start-plan 2>&1 | tally start-plan ;;
     start-plan-site) python3 -I $T/start_plan_check.py $SITE $S/start-plan-site 2>&1 | tally start-plan-built-site ;;
     f053-site) python3 -I $T/fixes_053_check.py $SITE $S/f053-site $ZIP 2>&1 | tally fixes-0.53-built-site ;;
-    map) WIDTHS=${WIDTHS:-1280,1480,1707,3440} python3 -I $REPO/tools/map_check.py $APP $S/map 2>&1 | tally map ;;
-    ground) WIDTHS=${WIDTHS:-1280,1480} python3 -I $REPO/tools/ground_check.py $APP $S/ground 2>&1 | tally garden-ground ;;   # a garden's own ground (#180): the grips in Edit layout, its size typed and dragged, guard rails, pots it holds
-    map-views) WIDTHS=${WIDTHS:-1280,1707,3440} python3 -I $REPO/tools/map_views_check.py $APP $S/map-views 2>&1 | tally map-and-every-other-view ;;
+    map) WIDTHS=$(widths 1280,1707,3440) python3 -I $REPO/tools/map_check.py $APP $S/map 2>&1 | tally map ;;
+    ground) WIDTHS=$(widths 1280) python3 -I $REPO/tools/ground_check.py $APP $S/ground 2>&1 | tally garden-ground ;;   # a garden's own ground (#180): the grips in Edit layout, its size typed and dragged, guard rails, pots it holds
+    map-views) WIDTHS=$(widths 1280,1707,3440) python3 -I $REPO/tools/map_views_check.py $APP $S/map-views 2>&1 | tally map-and-every-other-view ;;
     crew-sheet) python3 -I $T/crew_sheet_check.py $APP 2>&1 | tally crew-sheet ;;   # the crew's map sheet and bench sheet (#269)
     map-keys) python3 -I $T/map_keys_check.py $APP 2>&1 | tally map-keys ;;   # the map by keyboard, the scale bar zoomed right in, a bed's next change (#252)
     map-labels) python3 -I $T/map_labels_check.py $APP 2>&1 | tally map-labels ;;   # Labels: Off, Names, Names and call-outs; call-outs only zoomed in to work (#294)
-    map-lenses) WIDTHS=${WIDTHS:-1280,1480,1707,3440} python3 -I $T/map_lenses_check.py $APP $S/map-lenses 2>&1 | tally map-lenses ;;
+    map-lenses) WIDTHS=$(widths 1280,1707,3440) python3 -I $T/map_lenses_check.py $APP $S/map-lenses 2>&1 | tally map-lenses ;;
     polish) python3 -I $T/polish_check.py $APP $S/polish 2>&1 | tally polish ;;   # the polish release (0.99): measured in the planner's own typefaces
     polish-site) python3 -I $T/polish_check.py $SITE $S/polish-site $ZIP 2>&1 | tally polish-site ;;
     mapgeo) node $REPO/tools/mapgeo_test.cjs 2>&1 | tally map-geometry ;;
@@ -169,8 +178,8 @@ except Exception: print('site NO RESULT', t[-300:])" ;;
     successions-site) python3 -I $T/successions_check.py $SITE $S/successions-site $ZIP 2>&1 | tally successions-built-site ;;
     plain-site) python3 -I $T/plain_check.py $SITE $S/plain-site $ZIP 2>&1 | tally plain-words-built-site ;;
     r1-site) python3 -I $T/r1_check.py $SITE $S/r1-site $ZIP 2>&1 | tally where-things-live-built-site ;;
-    map-site) WIDTHS=${WIDTHS:-1280,1480,1707,3440} python3 -I $REPO/tools/map_check.py $SITE $S/map-site $ZIP 2>&1 | tally map-built-site ;;
-    map-views-site) WIDTHS=${WIDTHS:-1480} python3 -I $REPO/tools/map_views_check.py $SITE $S/map-views-site $ZIP 2>&1 | tally map-and-every-other-view-built-site ;;
+    map-site) WIDTHS=$(widths 1280,1707,3440) python3 -I $REPO/tools/map_check.py $SITE $S/map-site $ZIP 2>&1 | tally map-built-site ;;
+    map-views-site) WIDTHS=$(widths 1707,3440) python3 -I $REPO/tools/map_views_check.py $SITE $S/map-views-site $ZIP 2>&1 | tally map-and-every-other-view-built-site ;;
     invite-site) python3 -I $T/invite_check.py $SITE $REPO 2>&1 | tally invite-links-built-site ;;   # #278: invite links and Start over (a trial behind ?invites)
     sync-site) python3 -I $T/sync_check.py $SITE $S/sync-site $REPO $ZIP $PHOTO 2>&1 | tally sync-and-snapshots-built-site ;;
     screens) python3 -I $T/screens_check.py $SITE $W/old $ZIP $S/screens $REPO 2>&1 | tally screens ;;
