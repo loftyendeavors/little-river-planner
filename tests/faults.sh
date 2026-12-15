@@ -171,7 +171,7 @@ script() {
     hand) SCRIPT=$T/mutate_hand.py; ARGS="$APP $F $T" ;;   # a crop carried from the library onto the Map: put down once planted (page)
     bed-add) SCRIPT=$T/mutate_bed_add.py; ARGS="$APP $F $T" ;;
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
-    controller) SCRIPT=$T/mutate_controller.py; ARGS="$APP $F $T $REPO" ;;   # the irrigation controllers: the service's /hw routes and the planner's rules (node)
+    controller) SCRIPT=$T/mutate_controller.py; ARGS="$APP $F $T $REPO" ;;   # the irrigation controllers: the service's /hw and /houses routes and the planner's rules (node)
     ecowitt) SCRIPT=$T/mutate_ecowitt.py; ARGS="$REPO $F" ;;   # the Ecowitt soil collector Worker (worker)
     placements) SCRIPT=$T/mutate_placements.py; ARGS="$APP $F $T $PLAN" ;;   # Ecowitt dated bed and irrigation-zone probe placements (#306)
     farmday) SCRIPT=$T/mutate_farmday.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # farm-day soil summary bucketing (#307)

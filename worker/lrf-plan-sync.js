@@ -28,10 +28,17 @@
  *   GET    /hw/status        the irrigation controllers (Hunter Hydrawise): each one's stations, the next run, what is running
  *   POST   /hw/command       { action, controller, zone, seconds | until }: run or stop a station, stop all, suspend, resume
  *   GET    /hw/runs?since=…  the runs this service saw or started, for the planner's irrigation records
+ *   GET    /houses/status    the greenhouse controllers' service: when it last read, its errors, whether it may send changes
+ *   GET    /houses/now       each house as last read; /houses/weather  the farm's forecast
+ *   GET    /houses/hours?house=…&date=…   one house's day by the hour; /houses/night?house=…&date=…  its night
  *
  * The /hw routes need a secret named HYDRAWISE_KEY (the key from Hydrawise, Account details). Without it they answer
  * { configured: false } and nothing else changes. A Cron Trigger of one minute lets the service see the runs the controllers
  * make by their own schedule; without one it knows only the runs the planner started. The key never leaves this Worker.
+ *
+ * The /houses routes need a service binding named HOUSES to the Worker that reads the greenhouse controllers, at its
+ * entrypoint PlannerReads. That entrypoint only reads, has no public address and needs no key, so this Worker holds none.
+ * Without the binding /houses/status answers { configured: false } and nothing else changes.
  *
  * Four rules:
  *   1. A write never lands on a plan the sender has not seen. Every PUT /plan names the stamp (etag) of the plan
@@ -672,8 +679,45 @@ async function irrigation(request, env, origin, path, url, now) {
   return json(404, { error: 'Nothing is served at that address.' }, origin);
 }
 
+// ── greenhouse controllers (the Houses Worker, over a service binding) ──
+// What the Houses Worker last read is passed on as it gives it. Nothing is asked of a controller, kept in the bucket or written
+// anywhere by a read here, and no route here changes a setting: the entrypoint this Worker is bound to has no way to.
+const HOUSE_READS = { '/houses/status': 'status', '/houses/now': 'houses', '/houses/hours': 'hours', '/houses/night': 'night', '/houses/weather': 'weather' };
+const HOUSES_TIMEOUT = 10000;
+async function houses(env, origin, path, url) {
+  const what = Object.hasOwn(HOUSE_READS, path) ? HOUSE_READS[path] : null;
+  if (!what) return json(404, { error: 'Nothing is served at that address.' }, origin);
+  if (!env.HOUSES) {
+    if (what === 'status') return json(200, { configured: false }, origin);
+    return json(503, { error: 'The greenhouse service is not joined to this one (the service binding HOUSES).' }, origin);
+  }
+  const ask = {};
+  for (const name of ['house', 'date']) {
+    const value = url.searchParams.get(name);
+    if (value) ask[name] = value;
+  }
+  let timer = null, answer = null;
+  try {
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('late')), HOUSES_TIMEOUT); });
+    answer = await Promise.race([env.HOUSES.read(what, ask), late]);
+  } catch (_) {
+    answer = null;   // why is not passed on: an error of another service can carry more than the page should see
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!answer || typeof answer !== 'object') return json(502, { error: 'The greenhouse service did not answer. Try again shortly.' }, origin);
+  if (answer.ok !== true) return json(answer.status === 400 ? 400 : 502, { error: answer.status === 400 ? String(answer.error) : 'The greenhouse service could not give that.' }, origin);
+  if (!answer.data || typeof answer.data !== 'object') return json(502, { error: 'The greenhouse service had nothing to give.' }, origin);
+  return json(200, what === 'status' ? { ...answer.data, configured: true } : answer.data, origin);
+}
+
 async function route(request, env, bucket, origin, url, path, now) {
   const method = request.method;
+  // the greenhouses are the owner's too: a friend's farm at /f/<slug> never reaches them
+  if (path.startsWith('/houses/')) {
+    if (method !== 'GET' || url.pathname.startsWith('/f/')) return json(404, { error: 'Nothing is served at that address.' }, origin);
+    return houses(env, origin, path, url);
+  }
   // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now);
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
@@ -722,7 +766,7 @@ export default {
     const farms = parseFarms(env);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       if (!allowedOrigin(origin)) return json(403, { error: 'This service answers the planner only.' }, origin);
       if (!ready) return json(503, { error: 'No bucket is bound to this Worker under the name PLAN.' }, origin);
       const scope = resolveScope(url.pathname, env, farms);

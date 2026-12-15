@@ -2,7 +2,8 @@
 
   python3 -I mutate_controller.py <app> <work> <tests> <repository> list | node [words…]
 
-node: the service's /hw routes (tools/hydrawise_worker_test.mjs) and the planner's rules (tests/hydrawise_test.cjs).
+node: the service's /hw routes (tools/hydrawise_worker_test.mjs), its /houses routes (tools/houses_worker_test.mjs) and the planner's
+rules (tests/hydrawise_test.cjs).
 """
 import json, os, shutil, subprocess, sys
 from pathlib import Path
@@ -63,6 +64,14 @@ FAULTS = [
     ("rules: a run cut short is Completed", R, "const short = run.planned > 0 && run.seconds < run.planned - 30;", "const short = false;"),
     ("rules: the flow worked for its day is dropped", R, "    if (flow) r.flow = flow;\n", ""),
     ("rules: any number of minutes is sent", R, "if (!Number.isFinite(m) || m < 1 || m > 240) throw", "if (false) throw"),
+    ("houses: a friend's farm reads the owner's greenhouses", W, "if (method !== 'GET' || url.pathname.startsWith('/f/')) return", "if (method !== 'GET') return"),
+    ("houses: any method reaches the Houses Worker", W, "if (method !== 'GET' || url.pathname.startsWith('/f/')) return", "if (url.pathname.startsWith('/f/')) return"),
+    ("houses: any address is passed on by its name", W, "Object.hasOwn(HOUSE_READS, path) ? HOUSE_READS[path] : null;", "HOUSE_READS[path] || path.slice(8);"),
+    ("houses: the whole address is passed on", W, "  for (const name of ['house', 'date']) {", "  for (const name of url.searchParams.keys()) {"),
+    ("houses: another service's error is shown as it is", W, "  } catch (_) {\n    answer = null;", "  } catch (error) {\n    answer = { ok: false, status: 400, error: error.message };"),
+    ("houses: a refusal is given as a reading", W, "  if (answer.ok !== true) return json(", "  if (false) return json("),
+    ("houses: a service that never answers is waited for", W, "await Promise.race([env.HOUSES.read(what, ask), late]);", "await env.HOUSES.read(what, ask);"),
+    ("houses: one not joined is an error on the status line", W, "    if (what === 'status') return json(200, { configured: false }, origin);\n", ""),
 ]
 if mode == 'list':
     print(json.dumps({'node': len(FAULTS)})); sys.exit()
@@ -70,7 +79,7 @@ faults = [f for f in FAULTS if not words or any(w in f[0] for w in words)][int(o
 
 def failing(copy):
     out = []
-    for cmd in (['node', str(copy / 'tools/hydrawise_worker_test.mjs')], ['node', str(copy / 'tests/hydrawise_test.cjs')]):
+    for cmd in (['node', str(copy / 'tools/hydrawise_worker_test.mjs')], ['node', str(copy / 'tools/houses_worker_test.mjs')], ['node', str(copy / 'tests/hydrawise_test.cjs')]):
         try: text = subprocess.run(cmd, capture_output=True, text=True, timeout=120).stdout
         except subprocess.TimeoutExpired: text = 'FAIL THE TEST STOPPED'
         out += [line[5:].split(' {')[0].split(' [')[0].strip() for line in text.splitlines() if line.startswith('FAIL ')]
