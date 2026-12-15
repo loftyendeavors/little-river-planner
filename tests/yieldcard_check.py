@@ -176,12 +176,28 @@ with sync_playwright() as pw:
 
     # ── the list, read once: what "All on one page" shows for every crop ──
     click('[data-ah-way="list"]', 700)
-    listed = js("""const out = {}; for (const el of document.querySelectorAll('#ahBody tr.as-crop [data-hk]')) out[el.dataset.hk] = { value: el.value, placeholder: el.placeholder || '', mine: !!el.closest('td').classList.contains('mine') || el.classList.contains('mine'), away: !!el.closest('.ah-away') };
+    listed = js("""const out = {}; for (const el of document.querySelectorAll('#ahBody tr.as-crop [data-hk]')) out[el.dataset.hk] = { value: el.value, placeholder: el.placeholder || '', mine: !!(el.closest('.as-cell, .as-pchip') && el.closest('.as-cell, .as-pchip').classList.contains('mine')) || el.classList.contains('mine') };
       return { cells: out, table: seen($('ahTable')), card: seen($('ycHost')), rows: document.querySelectorAll('#ahBody tr.as-crop').length, pressed: document.querySelector('[data-ah-way=list]').getAttribute('aria-pressed'), note: seen($('ahOpen')), sold: [...document.querySelectorAll('#ahHead th')].filter(th => seen(th)).map(th => th.textContent).includes('Sold %') };""")
     check("“All on one page” is the list as it was: every crop a row, the card put away", listed["table"] is True and listed["card"] is False and listed["rows"] == len(ids) and listed["pressed"] == "true" and listed["sold"] is True, {k: v for k, v in listed.items() if k != "cells"})
     L = listed["cells"]
-    away = js("""const out = { shown: 0, quiet: 0, wrong: [] }; for (const c of mine()) { const hc = S.engine.harvestFor(c.id), at = placesOf(c.id); if (hc.micro) continue; for (const env of S.engine.ENVS) { const el = document.querySelector(`#ahBody [data-hk="y|crops|${c.id}|${env}"]`); if (!el) continue; const planted = !at.length || at.includes(env) || hc.cells[env].mine != null, says = el.value !== '' || el.placeholder !== ''; if (planted) out.shown++; else out.quiet++; if (planted !== says && hc.cells[env].value != null) out.wrong.push(c.name + ' ' + env); } } return out;""")
-    check("on the list a yield is shown only for a place the crop is planted in: the other boxes stay, empty", away["shown"] > 20 and away["quiet"] > 20 and away["wrong"] == [], away)
+    away = js("""const out = { shared: 0, shown: 0, hidden: 0, wrong: [], target: null }; for (const c of mine()) { const hc = S.engine.harvestFor(c.id), at = placesOf(c.id); if (hc.micro) continue;
+      if (document.querySelector(`#ahBody [data-hk="y|crops|${c.id}|*"]`)) out.shared++; else out.wrong.push(c.name + ' *');
+      const envs = S.engine.ENVS.filter(e => hc.cells[e] && hc.cells[e].used);
+      for (const env of envs) { const el = document.querySelector(`#ahBody [data-hk="y|crops|${c.id}|${env}"]`), planted = at.includes(env) || hc.cells[env].mine != null;
+        if (planted && !el) out.wrong.push(c.name + ' missing ' + env);
+        else if (planted && el) out.shown++;
+        else if (!planted && !el) out.hidden++;
+      }
+      if (!out.target && document.querySelector(`#ahBody tr[data-crop="${c.id}"] [data-hook="add-place"]`)) out.target = c.id;
+    } return out;""")
+    add_ok = True
+    if away["target"]:
+        sel = f'#ahBody tr[data-crop="{away["target"]}"] [data-hook="add-place"]'
+        click(sel, 250)
+        add_ok = js("""const tr = document.querySelector('#ahBody tr[data-crop="%s"]');
+          return !!tr && S.engine.ENVS.filter(e => S.engine.harvestFor('%s').cells[e].used).every(e => !!tr.querySelector(`[data-hk="y|crops|%s|${e}"]`));""" % ((away["target"],) * 3))
+        click(sel, 200)
+    check("on the list a yield appears once as Yield, and by place only where planted or different, with + Place revealing the rest", away["shared"] > 20 and away["shown"] > 20 and away["hidden"] > 20 and away["wrong"] == [] and add_ok, away)
     click('[data-ah-way="card"]', 600)
 
     # ── every crop's card, against the plan, the engine, the forecast and the list ──
@@ -204,7 +220,7 @@ with sync_playwright() as pw:
     def same_as_list(c):
         k = walk[c]["card"]["boxes"]; out = []
         for yk, hk in [("price", f"price|{c}"), ("unit", f"unit|{c}"), ("pick", f"pick|{c}"), ("days", f"days|{c}")] + [(f"y|{e}", f"y|crops|{c}|{e}") for e in walk[c]["places"] if e != "tray"]:
-            a, b = k.get(yk, None), L.get(hk, None)
+            a, b = k.get(yk, None), L.get(hk, None) or (L.get(f"y|crops|{c}|*", None) if yk.startswith("y|") else None)
             if walk[c]["micro"]:
                 if yk in ("unit", "pick", "days") or yk.startswith("y|"):
                     if isinstance(a, dict) and len(a): out.append(yk + " is a box on a live tray")
@@ -564,7 +580,7 @@ with sync_playwright() as pw:
     for c in [sub["under"], sub["multi"], sub["single"], sub["ft"]]:
         open_crop(c, 120); lines.append(bool(card()["house"]))
     click('[data-ah-way="list"]', 500)
-    hid = js("return { head: [...document.querySelectorAll('#ahHead th')].filter(th => seen(th)).map(th => th.textContent), cells: [...document.querySelectorAll('#ahBody tr.as-crop')].every(r => r.children.length === 13), box: [...document.querySelectorAll('#ahBody [data-hk^=\"share|\"]')].filter(seen).length };")
+    hid = js("return { head: [...document.querySelectorAll('#ahHead th')].filter(th => seen(th)).map(th => th.textContent), cells: [...document.querySelectorAll('#ahBody tr.as-crop')].every(r => r.children.length === 11), box: [...document.querySelectorAll('#ahBody [data-hk^=\"share|\"]')].filter(seen).length };")
     click("#ahHouseOn", 500); on_ask = asking(); answer(False); wait(300)   # turned on again: its window, turned down
     page.evaluate("LRFApp.setView('seeds')"); wait(700)
     sdh = js("const el = $('sdHouse'); return el ? { farm: el.dataset.farm, buttons: el.querySelectorAll('button').length, text: el.innerText } : null;")

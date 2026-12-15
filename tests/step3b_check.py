@@ -67,10 +67,10 @@ CLIPPED = """(() => { const bad = [];
   for (const el of document.querySelectorAll('#ahBody select.as-from, #auditDlg select')) { if (!el.getClientRects().length) continue; const o = el.selectedOptions[0], c = document.createElement('canvas').getContext('2d'), cs = getComputedStyle(el); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     if (o && c.measureText(o.textContent).width + 26 > el.getBoundingClientRect().width + 1) bad.push(['select', o.textContent, Math.round(c.measureText(o.textContent).width), Math.round(el.getBoundingClientRect().width)]); }
   // a number typed, or its grey default, must fit its box
-  for (const el of document.querySelectorAll('#ahBody .as-cell input')) { if (!el.getClientRects().length) continue; const text = el.value || el.placeholder, c = document.createElement('canvas').getContext('2d'), cs = getComputedStyle(el); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  for (const el of document.querySelectorAll('#ahBody .as-cell input, #ahBody .as-pchip input')) { if (!el.getClientRects().length) continue; const text = el.value || el.placeholder, c = document.createElement('canvas').getContext('2d'), cs = getComputedStyle(el); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     if (c.measureText(text).width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) > el.getBoundingClientRect().width + 1) bad.push(['input', text, Math.round(c.measureText(text).width), Math.round(el.getBoundingClientRect().width)]); }
   // nothing may spill out of its own cell into the next column
-  for (const el of document.querySelectorAll('#ahBody .as-nc, #ahBody select, #ahBody .as-cell input, #ahBody .ah-comes b, #ahBody .ah-comes small, #ahBody .as-fixed, #orderDlg .od-amt input, #orderDlg td b')) { if (!el.getClientRects().length) continue; const td = el.closest('td').getBoundingClientRect(), r = el.getBoundingClientRect();
+  for (const el of document.querySelectorAll('#ahBody .as-nc, #ahBody select, #ahBody .as-cell input, #ahBody .as-pchip, #ahBody .as-pchip input, #ahBody .as-addplace, #ahBody .ah-comes b, #ahBody .ah-comes small, #ahBody .as-fixed, #orderDlg .od-amt input, #orderDlg td b')) { if (!el.getClientRects().length) continue; const td = el.closest('td').getBoundingClientRect(), r = el.getBoundingClientRect();
     if (r.right > td.right + 0.6 || r.left < td.left - 0.6) bad.push(['spills', (el.textContent || el.value || el.placeholder || el.className).slice(0, 40), Math.round(r.right), Math.round(td.right)]); }
   const view = document.getElementById('assumeView');
   return { bad: bad.slice(0, 6), count: bad.length, sideways: view.scrollWidth > view.clientWidth + 1 }; })()"""
@@ -159,11 +159,11 @@ with sync_playwright() as pw:
     start = ev("({ days: !document.getElementById('asTable').hidden, harvest: !document.getElementById('ahTable').hidden, title: document.getElementById('asTitle').textContent, pressed: document.querySelector('[data-as-mode=\"days\"]').getAttribute('aria-pressed') })")
     check('the Assumptions view opens on days to harvest, as before', start == {'days': True, 'harvest': False, 'title': 'Days to first harvest', 'pressed': 'true'}, start)
     page.click('[data-as-mode="harvest"]'); settle(900); the_list()
-    seen = ev("""(() => { const e = LRFApp.state.engine, rows = [...document.querySelectorAll('#ahBody tr.as-crop')];
-      return { days: !document.getElementById('asTable').hidden, harvest: !document.getElementById('ahTable').hidden, title: document.getElementById('asTitle').textContent, heads: document.querySelectorAll('#ahHead th').length, rows: rows.length,
-        mine: +document.querySelector('[data-as-scope="mine"] small').textContent, cells: rows.every(r => r.children.length === 13), set: document.querySelectorAll('#ahBody .mine').length, hints: document.getElementById('asHints').hidden, audit: !!document.getElementById('asReview') }; })()""")
+    seen = ev("""(() => { const e = LRFApp.state.engine, rows = [...document.querySelectorAll('#ahBody tr.as-crop')], ths = [...document.querySelectorAll('#ahHead th')].map(t => t.textContent);
+      return { days: !document.getElementById('asTable').hidden, harvest: !document.getElementById('ahTable').hidden, title: document.getElementById('asTitle').textContent, heads: ths.length, ths, rows: rows.length,
+        mine: +document.querySelector('[data-as-scope="mine"] small').textContent, cells: rows.every(r => r.children.length === 11), set: document.querySelectorAll('#ahBody .mine').length, hints: document.getElementById('asHints').hidden, audit: !!document.getElementById('asReview') }; })()""")
     check('“Yield and price” shows the second table in the same view, and hides the first', seen['harvest'] and not seen['days'] and seen['title'] == 'Yield and price' and seen['hints'] and seen['audit'], seen)
-    check('a row for each of my crops, thirteen columns each', seen['heads'] == 13 and seen['rows'] == seen['mine'] and seen['rows'] > 0 and seen['cells'], seen)
+    check('a row for each of my crops, eleven columns each with Yield and By place', seen['heads'] == 11 and 'Yield' in seen['ths'] and 'By place' in seen['ths'] and 'Towers' not in seen['ths'] and seen['rows'] == seen['mine'] and seen['rows'] > 0 and seen['cells'], seen)
     check('with no list, nothing in it is marked as mine', seen['set'] == 0 or ev("!!LRFApp.state.plan.assumptions"), seen)
     check('looking changes nothing', ev("LRFApp.contentKey()") == key0 and ev("LRFApp.state.undo.length") == steps0)
     row = ev("""(() => { const e = LRFApp.state.engine, h = e.harvestFor('%s'), tr = document.querySelector('#ahBody tr[data-crop="%s"]'), q = k => tr.querySelector('[data-hk="' + k + '"]'), fig = LRFAssume.fig;
@@ -182,6 +182,43 @@ with sync_playwright() as pw:
     clip = ev(CLIPPED)
     check('nothing in the table is clipped, spills out of its cell, or pushes the page sideways', clip['count'] == 0 and not clip['sideways'], clip)
     shot('3b-table')
+
+    # ── one shared yield, by place only where needed (#436) ──
+    hy_check = ev("""(() => {
+      const e = LRFApp.state.engine, sh = LRFApp.shows(e), plantedTower = new Set();
+      for (const p of LRFApp.state.plan.plantings) {
+        if (!sh.planting(p)) continue;
+        if (e.envOf(e.bedOf(p.bedId)) === 'tower') plantedTower.add(p.cropId);
+      }
+      const rows = [...document.querySelectorAll('#ahBody tr.as-crop')];
+      const badTower = rows.filter(tr => {
+        const cid = tr.dataset.crop, hasTower = !!tr.querySelector('[data-hk$="|tower"]');
+        return !e.crop(cid).micro && hasTower !== plantedTower.has(cid);
+      }).map(tr => tr.dataset.crop);
+      const target = (rows.find(tr => !plantedTower.has(tr.dataset.crop) && tr.querySelector('[data-hook="add-place"]') && tr.querySelector('[data-hk$="|*"]')) || {}).dataset?.crop || null;
+      return { badTower, towerCount: plantedTower.size, target };
+    })()""")
+    check('Yield table shows Towers yield boxes only for crops planted in Towers', hy_check['towerCount'] > 0 and hy_check['badTower'] == [], hy_check)
+    if hy_check['target']:
+        hy_cid = hy_check['target']
+        typed('y|crops|%s|*' % hy_cid, S['nominal'] + 2.5)
+        shared_set = ev("(() => { const a = ((LRFApp.state.plan.assumptions || {}).crops || {})['%s'] || {}; return { envs: Object.keys(a).sort(), mine: !!document.querySelector('#ahBody [data-hk=\"y|crops|%s|*\"]').closest('.as-cell').classList.contains('mine'), steps: LRFApp.state.undo.length }; })()" % (hy_cid, hy_cid))
+        check('shared Yield sets matching non-tower places in one undo step', shared_set['envs'] == ['field', 'heated', 'tunnel'] and shared_set['mine'] and shared_set['steps'] == steps0 + 1, shared_set)
+        undo()
+        check('one undo restores shared Yield', ev("LRFApp.contentKey()") == key0 and ev("LRFApp.state.undo.length") == steps0)
+        hy_btn = '#ahBody tr.as-crop[data-crop="%s"] [data-hook="add-place"]' % hy_cid
+        page.click(hy_btn); settle(250)
+        hy_exp = ev("""(() => {
+          const tr = document.querySelector('#ahBody tr.as-crop[data-crop="%s"]');
+          const keys = [...tr.querySelectorAll('[data-hk^="y|crops|%s|"]')].map(i => i.dataset.hk.split('|')[3]);
+          const btn = tr.querySelector('[data-hook="add-place"]');
+          const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.hk : '';
+          return { keys, expanded: btn && btn.getAttribute('aria-expanded'), text: btn && btn.textContent, focused };
+        })()""" % (hy_cid, hy_cid))
+        clip_exp = ev(CLIPPED)
+        check('on Yield and price, + Place reveals every place in one click, focuses the new box, and fits cleanly', hy_exp['expanded'] == 'true' and hy_exp['text'] == 'Less' and set(hy_exp['keys']) == {'*', 'field', 'tunnel', 'heated', 'tower'} and hy_exp['focused'].startswith('y|crops|%s|' % hy_cid) and clip_exp['count'] == 0 and not clip_exp['sideways'], [hy_exp, clip_exp])
+        page.click(hy_btn); settle(250)
+        check('Less collapses unused yield boxes again', ev("!document.querySelector('#ahBody [data-hk=\"y|crops|%s|tower\"]')" % hy_cid))
 
     # ── a price ──
     price = round(S['price'] + 1.25, 2)
@@ -251,7 +288,7 @@ with sync_playwright() as pw:
     # ── a variety's own unit and price ──
     page.click('#ahBody tr[data-crop="%s"] button.as-more' % cid); settle(600)
     vrow = ev("(() => { const tr = document.querySelector('#ahBody tr.as-var[data-variety=\"%s\"]'); return tr ? { cells: tr.children.length, inputs: tr.querySelectorAll('input').length, unit: tr.querySelector('select').value } : null; })()" % S['varietyId'])
-    check('opening a crop shows its varieties, each with a unit, a price and its yields, indented under the crop', vrow is not None and vrow['cells'] == 13 and vrow['unit'] == '' and vrow['inputs'] >= 2 and ev("(() => { const c = document.querySelector('#ahBody tr[data-crop=\"%s\"] .as-nc').getBoundingClientRect().left, v = document.querySelector('#ahBody tr.as-var[data-variety=\"%s\"] .as-nc').getBoundingClientRect().left; return v >= c; })()" % (cid, S['varietyId'])), vrow)
+    check('opening a crop shows its varieties, each with a unit, a price and its yields, indented under the crop', vrow is not None and vrow['cells'] == 11 and vrow['unit'] == '' and vrow['inputs'] >= 2 and ev("(() => { const c = document.querySelector('#ahBody tr[data-crop=\"%s\"] .as-nc').getBoundingClientRect().left, v = document.querySelector('#ahBody tr.as-var[data-variety=\"%s\"] .as-nc').getBoundingClientRect().left; return v >= c; })()" % (cid, S['varietyId'])), vrow)
     typed('vprice|%s' % S['varietyId'], round(S['price'] + 2, 2))
     chosen('vunit|%s' % S['varietyId'], 'pint')
     v = ev("(() => { const e = LRFApp.state.engine, y = e.yieldOf(e.planting('%s')), rows = LRFForecast.build(e).rows.filter(r => r.cropId === '%s').map(r => r.unit), sis = LRFApp.state.plan.plantings.find(p => p.cropId === '%s' && p.varietyId !== '%s' && !p.liveTray && (p.price == null || p.price === '')); return { unit: y.unit, price: y.price, rows, sister: sis ? e.yieldOf(sis).unit + '/' + e.yieldOf(sis).price : null }; })()" % (S['id'], cid, cid, S['varietyId']))
@@ -324,7 +361,7 @@ with sync_playwright() as pw:
         check('nothing moved and nothing is forecast differently: every planting has the dates, the ground and the yield it had', figs3 == figs0 and abs(ev(WORTH) - worth0) < 1e-6 and 'no date moved' in t and 'worth' not in t, {'toast': t, 'changed': len([k for k in figs0 if figs0[k] != figs3[k]])})
         check('only the rows that were to be kept are left to review', done['keepOnly'], done)
         page.click('[data-as-mode="harvest"]'); settle(700); the_list()
-        taken = ev("(() => { const a = LRFApp.state.plan.assumptions || {}, cells = Object.entries(a.crops || {}).flatMap(([id, envs]) => Object.entries(envs).filter(([, c]) => c.yield != null).map(([env]) => 'y|crops|' + id + '|' + env)); return { cells: cells.length, marked: cells.filter(k => { const el = document.querySelector('#ahBody [data-hk=\"' + k + '\"]'); return !el || el.closest('td').classList.contains('mine'); }).length, count: document.getElementById('asCount').textContent }; })()")
+        taken = ev("(() => { const a = LRFApp.state.plan.assumptions || {}, cells = Object.entries(a.crops || {}).flatMap(([id, envs]) => Object.entries(envs).filter(([, c]) => c.yield != null).map(([env]) => 'y|crops|' + id + '|' + env)); return { cells: cells.length, marked: cells.filter(k => { const el = document.querySelector('#ahBody [data-hk=\"' + k + '\"]'); return !el || el.closest('.as-cell, .as-pchip').classList.contains('mine'); }).length, count: document.getElementById('asCount').textContent }; })()")
         check('the figures the list took are on its lines, shown as yours', taken['cells'] == taken['marked'] and (taken['cells'] == 0 or 'yield' in taken['count']), taken)
         shot('3b-after')
         undo()

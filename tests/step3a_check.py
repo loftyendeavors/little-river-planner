@@ -61,7 +61,7 @@ CLIPPED = """(() => { const bad = [];
   for (const el of document.querySelectorAll('#assumeView select.as-from, #auditDlg select')) { if (!el.getClientRects().length) continue; const o = el.selectedOptions[0], c = document.createElement('canvas').getContext('2d'), cs = getComputedStyle(el); c.font = cs.font;
     if (o && c.measureText(o.textContent).width + 26 > el.getBoundingClientRect().width + 1) bad.push(['select', o.textContent, Math.round(c.measureText(o.textContent).width), Math.round(el.getBoundingClientRect().width)]); }
   // nothing may spill out of its own cell into the next column
-  for (const el of document.querySelectorAll('#asBody .as-nc, #asBody .as-startbox, #asBody .as-start select, #asBody .as-less, #asBody .as-less input, #asBody .as-cell input, #asBody .as-seed b')) { if (!el.getClientRects().length) continue; const td = el.closest('td').getBoundingClientRect(), r = el.getBoundingClientRect();
+  for (const el of document.querySelectorAll('#asBody .as-nc, #asBody .as-startbox, #asBody .as-start select, #asBody .as-less, #asBody .as-less input, #asBody .as-cell input, #asBody .as-pchip, #asBody .as-pchip input, #asBody .as-addplace, #asBody .as-seed b')) { if (!el.getClientRects().length) continue; const td = el.closest('td').getBoundingClientRect(), r = el.getBoundingClientRect();
     if (r.right > td.right + 0.6 || r.left < td.left - 0.6) bad.push(['spills', (el.textContent || el.value || el.className).slice(0, 40), Math.round(r.right), Math.round(td.right)]); }
   const view = document.getElementById('assumeView'), table = document.querySelector('table.as'), wrap = document.querySelector('.view-assume .as-wrap');
   // one fault is known and written down (tests/known-faults.json): “Seeding in trays” is wider than its “Days counted from” box. It is
@@ -134,7 +134,7 @@ with sync_playwright() as pw:
 
     # ── the list ──
     head = ev("[...document.querySelectorAll('table.as thead th')].map(t => t.textContent)")
-    check('the list has a "Days start at" column and a "From seed" column', 'Days counted from' in head and 'From seed' in head and len(head) == 8, head)
+    check('the list has a "Days counted from", "Everywhere", "By place" and "From seed" column, and no "Towers" column', 'Days counted from' in head and 'Everywhere' in head and 'By place' in head and 'From seed' in head and 'Towers' not in head and len(head) == 6, head)
     rows = ev("""(() => { const e = LRFApp.state.engine; return [...document.querySelectorAll('#asBody tr.as-crop')].map(tr => { const c = e.crop(tr.dataset.crop), s = tr.querySelector('select.as-from'), seed = tr.querySelector('.as-seed').textContent, m = /^(\\d+) \\+ (\\d+) = (\\d+)$/.exec(seed);
       const main = m && e.ENVS.map(env => e.timingFor(c.id, null, env)).some(t => t.source !== 'none' && t.nursery === +m[1] && t.bed === +m[2] && t.total === +m[3]);
       return { name: c.name, fixed: e.startFixed(c), select: !!s, value: s && s.value, mine: !!(s && s.classList.contains('mine')), options: s ? [...s.options].map(o => o.value) : null, word: (tr.querySelector('.as-start .as-fixed') || {}).textContent || '', seed, sum: m ? +m[1] + +m[2] === +m[3] : null, main, method: c.method, hint: !!tr.querySelector('.as-hint'), offered: (() => { const h = e.startHint(c.id); return !!h; })() }; }); })()""")
@@ -150,6 +150,55 @@ with sync_playwright() as pw:
     fit = ev(CLIPPED)
     check('nothing in the list is clipped, and it does not scroll sideways at %d' % WIDTH, fit['count'] == 0 and fit['trays'] == 0 and not fit['sideways'] and not fit['tableWider'], fit)
     shot('list')
+
+    # ── one figure per crop, by place only where needed (#436) ──
+    by_place = ev("""(() => {
+      const e = LRFApp.state.engine, sh = LRFApp.shows(e), plantedTower = new Set();
+      for (const p of LRFApp.state.plan.plantings) {
+        if (!sh.planting(p)) continue;
+        if (e.envOf(e.bedOf(p.bedId)) === 'tower') plantedTower.add(p.cropId);
+      }
+      const rows = [...document.querySelectorAll('#asBody tr.as-crop')];
+      const badTower = rows.filter(tr => {
+        const cid = tr.dataset.crop, hasTower = !!tr.querySelector('input[data-key$="|tower"]');
+        return !e.crop(cid).micro && hasTower !== plantedTower.has(cid);
+      }).map(tr => tr.dataset.crop);
+      const key = [...document.querySelectorAll('#asKey i')].map(i => i.className);
+      return { badTower, towerCount: plantedTower.size, key, target: (rows.find(tr => !plantedTower.has(tr.dataset.crop) && tr.querySelector('[data-hook="add-place"]') && tr.querySelector('input[data-key$="|*"]')) || {}).dataset?.crop || null };
+    })()""")
+    check('Towers appears only for crops with tower plantings, and the four-swatch key stays intact', by_place['towerCount'] > 0 and by_place['badTower'] == [] and set(by_place['key']) == {'k-default', 'k-guide', 'k-own', 'k-mine'}, by_place)
+    if by_place['target']:
+        cid = by_place['target']
+        sh_sel = '#asBody input[data-key="crops|%s|*"]' % cid
+        was_val = int(float(ev("document.querySelector('%s').placeholder || '50'" % sh_sel)))
+        page.fill(sh_sel, str(was_val + 4)); page.press(sh_sel, 'Tab'); settle()
+        if asking(): answer(True)
+        set_all = ev("""(() => {
+          const a = ((LRFApp.state.plan.assumptions || {}).crops || {})['%s'] || {};
+          const el = document.querySelector('%s');
+          return { envs: Object.keys(a).sort(), vals: Object.values(a).map(x => x.dtm), mine: !!(el && el.closest('.as-cell').classList.contains('mine')), undo: LRFApp.state.undo.length };
+        })()""" % (cid, sh_sel))
+        check('Everywhere sets all non-tower places without overriding Towers, in one undo step', set_all['envs'] == ['field', 'heated', 'tunnel'] and set(set_all['vals']) == {was_val + 4} and set_all['mine'] and set_all['undo'] == 1, set_all)
+        undo()
+        check('one undo restores Everywhere', ev("LRFApp.contentKey()") == key0)
+        add_btn = '#asBody tr.as-crop[data-crop="%s"] [data-hook="add-place"]' % cid
+        page.click(add_btn); settle()
+        exp_state = ev("""(() => {
+          const tr = document.querySelector('#asBody tr.as-crop[data-crop="%s"]');
+          const keys = [...tr.querySelectorAll('input[data-key^="crops|%s|"]')].map(i => i.dataset.key.split('|')[2]);
+          const btn = tr.querySelector('[data-hook="add-place"]');
+          const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : '';
+          return { keys, expanded: btn && btn.getAttribute('aria-expanded'), text: btn && btn.textContent, focused };
+        })()""" % (cid, cid))
+        fit_exp = ev(CLIPPED)
+        check('+ Place reveals every growing place in one click, focuses the new box, and fits cleanly', exp_state['expanded'] == 'true' and exp_state['text'] == 'Less' and set(exp_state['keys']) == {'*', 'field', 'tunnel', 'heated', 'tower'} and exp_state['focused'].startswith('crops|%s|' % cid) and fit_exp['count'] == 0 and not fit_exp['sideways'], [exp_state, fit_exp])
+        page.fill('#asBody input[data-key="crops|%s|tunnel"]' % cid, '91'); page.press('#asBody input[data-key="crops|%s|tunnel"]' % cid, 'Tab'); settle()
+        if asking(): answer(True)
+        page.click(add_btn); settle()
+        kept_place = ev("!!document.querySelector('#asBody input[data-key=\"crops|%s|tunnel\"].mine')" % cid) and ev("!document.querySelector('#asBody input[data-key=\"crops|%s|tower\"]')" % cid)
+        check('Less hides unused places while keeping the grower-set place visible', kept_place)
+        undo()
+        check('one undo restores the place edit', ev("LRFApp.contentKey()") == key0)
 
     subj = ev(SUBJECT)
     check('the plan has a planting to try a starting point on', subj is not None)
