@@ -368,14 +368,14 @@ with sync_playwright() as pw:
     typing("farmGerm", "50")
     fg = moves("farmGerm") or {}
     said = re.search(r"heated greenhouse benches at their fullest ([\d.,]+) → ([\d.,]+) tray spaces", fg.get("text", ""))
-    check("typing the farm's germination says the heated benches at their fullest, as Bench room counts them (every crop and live trays added up)", bool(said) and abs(float(said.group(1).replace(",", "")) - (peak or -1)) < 0.06, [peak, fg.get("text", "")[-160:]])
+    check("typing the farm's germination says the heated benches at their fullest, as the Nursery counts them (every crop and live trays added up)", bool(said) and abs(float(said.group(1).replace(",", "")) - (peak or -1)) < 0.06, [peak, fg.get("text", "")[-160:]])
     page.keyboard.press("Escape"); wait(300)
     sup = js("const own = (S.plan.lrfNext || {}).supplies || null, r = LRFNursery.supplies(S.engine, A.planYear(), own).rows.find(r => r.pockets); return { other: 10, before: r && r.need, plan: plan() };") or {}
     click('[data-hook="start-pockets"] [data-hook="start-side"][data-side="10"]', 600)
     pk = moves("pockets") or {}
     check("choosing the farm's carrier size previews both sizes of stock before Use it", sup.get("before", 0) > 0 and pk.get("would") and "10-pot carrying tray" in pk.get("text", "").lower() and "15-pot carrying tray" in pk.get("text", "").lower() and js("return plan();") == sup.get("plan"), pk)
     click('[data-hook="start-moves"][data-key="pockets"] [data-hook="start-use"]', 600)
-    check("Use it makes that capacity the farm default in Bench room and Supplies; one Undo restores the plan", js("const own = S.plan.lrfNext.supplies; return own.carrierSize === 10 && S.engine.potsPerCarrier({}) === 10 && LRFNursery.supplies(S.engine,A.planYear(),own).rows.some(r => r.pockets === 10 && r.need > 0);") and js("A.undo(); return plan();") == sup.get("plan"))
+    check("Use it makes that capacity the farm default in the Nursery and Supplies; one Undo restores the plan", js("const own = S.plan.lrfNext.supplies; return own.carrierSize === 10 && S.engine.potsPerCarrier({}) === 10 && LRFNursery.supplies(S.engine,A.planYear(),own).rows.some(r => r.pockets === 10 && r.need > 0);") and js("A.undo(); return plan();") == sup.get("plan"))
 
     js("A.setSupply('have', 'carrier', 12); return 1;"); wait(300)
     click('[data-hook="start-pockets"] [data-hook="start-side"][data-side="10"]', 500)

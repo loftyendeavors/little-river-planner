@@ -13,6 +13,9 @@
  * says what it did, with Undo.
  *
  * On a phone this view is the whole page, one list at a time. The week prints as a sheet.
+ *
+ * The Nursery's Week page (js/traysview.js) shows the Nursery half of it: the same bar, the same rows and the same answers, drawn
+ * there by the same code (onNursery), with the trays and the benches beside them. The two keep one day or week between them.
  */
 (function (root) {
   'use strict';
@@ -55,6 +58,9 @@
   const keepPrefs = () => { try { root.localStorage.setItem(PREF_KEY, JSON.stringify({ scope: ui.scope })); } catch (_) { /* a browser that keeps nothing still works */ } };
   let dirty = true;
   const isPhone = () => document.body.classList.contains('phone');
+  /** Is the list on screen the one on the Nursery's Week page? */
+  const onNursery = () => App.state.view === 'trays' && root.LRFTraysView.tab() === 'week';
+  const listHost = () => $(onNursery() ? 'trWrap' : 'swWrap');
   const days = n => `${num(n)} day${n === 1 ? '' : 's'}`;
 
   // ── the other jobs of the week: pot up, harden off, plant out, move out (worked out in js/week.js) ──
@@ -244,7 +250,9 @@
   /** The line under a task's name: the variety, how much, where; then anything that sets it apart. It wraps, and is never cut. */
   function detail(t) {
     const l = t.line, bits = [];
-    if (t.sow) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', howText(l), howNote(l), whereText(l));
+    // where a sowing's trays are drawn beside its words, with their number and size, the words say what, how it is sown in them, and where
+    if (pictured(t)) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', filledText(l), whereText(l));
+    else if (t.sow) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', howText(l), howNote(l), whereText(l));
     else { const how = jobHow(l); bits.push(l.variety ? l.name : 'no variety chosen', how[0], how[1], jobWhere(l)); }
     bits.push(yearText(t));
     if (l.state === 'part') bits.push(`${num(l.members.length - l.open.length)} of ${num(l.members.length)} recorded`);
@@ -326,12 +334,13 @@
     const flag = baseFlag || (sf ? sf.text : '');
     const right = t.state === 'skipped' ? h('span.tk-when.skip', 'Skipped') : !open ? h('span.tk-when', t.on === now ? 'Done' : `Done ${shortDay(t.on)}`)
       : h('button.tk-put' + (late ? '.late' : ''), { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' }, title: 'Put it off to another day', 'aria-label': `${late ? `${days(late)} late. ` : ''}Delay ${t.title}, ${l.name}` }, late ? `${days(late)} late` : 'Delay');
-    return h('div.tk-row' + (open ? '' : '.done') + (shown ? '.open' : '') + (ui.pop && ui.pop.key === t.key ? '.pending' : ''), { dataset: { line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' } },
+    return h('div.tk-row' + (open ? '' : '.done') + (shown ? '.open' : '') + (ui.pop && ui.pop.key === t.key ? '.pending' : '') + (onNursery() && root.LRFTrayMapView.shows(t.key) ? '.mapped' : ''), { dataset: { line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' } },
       h('div.tk-main',
         h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!open), 'aria-label': `${t.title}, ${l.name}`, dataset: { act: 'tick', hook: 'tasks-tick' } }, h('i', TICK())),
-        h('span.tk-pic', Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' }), trayPics(t)),
+        h('span.tk-pic', Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' })),
         h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open', hook: 'tasks-open' } }, h('span.tk-title', t.title), h('span.tk-sub', detail(t))),
         right,
+        trayPics(t),
         flag ? h('span.tk-flag', sf ? { title: sf.full } : null, WARN(), flag) : null,
         ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),
       h('div.tk-drawer', h('div', shown ? h('div.tk-inner',
@@ -340,10 +349,27 @@
           isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))) : null)));
   }
   /**
-   * The trays a sowing fills, drawn small under its picture as the Nursery's Sowing tab draws them; a button to its tray there.
-   * Not on a phone, where the Sowing tab is not shown and today's first rows stay on the first screen.
+   * The trays a sowing fills, drawn small at the right of its row with their number and size under them; a button to its tray in the
+   * Nursery. Not on a phone, where the Nursery is not shown and the row says it in words.
    */
-  const trayPics = t => (t.sow && root.LRFTrayMapView && !isPhone() ? root.LRFTrayMapView.lineTrays(t.key) : null);
+  const pictured = t => (t.sow && !isPhone() ? root.LRFTrayMapView.lineTrays(t.key, { live: true }) : null);
+  const trayPics = t => {
+    const pics = pictured(t);
+    return pics ? h('span.tk-trays', pics, h('small', traysText(t.line))) : null;
+  };
+  /** How a drawn sowing fills its trays: seeds a cell, its rows, or its place in the trays it shares. */
+  function filledText(l) {
+    if (l.kind === 'live') return plural(App.state.engine.liveSow(l.crop).perCell, 'seed') + ' a cell';
+    if (l.group) return slotText(l);
+    const rows = `${plural(l.batch.rowsSown, 'row')} of ${num(l.batch.tray.columns)}`;
+    return l.kind === 'rockwool' ? `${rows} · ${plural(l.batch.trays, 'sheet')} on ${plural(l.batch.trays, 'open 1020 tray')}` : rows;
+  }
+  /** A sowing's trays in two or three words: "2 × 50-cell", and "98-cell" where it shares them. */
+  function traysText(l) {
+    if (l.kind === 'live') return `${num(whole(l.trays))} × ${num(App.state.engine.liveSow(l.crop).cells)}-cell`;
+    const b = l.batch, cells = `${num((l.group || b).tray.cells)}-cell`;
+    return l.group && l.groupLines.length > 1 ? cells : `${num(whole(b.trays))} × ${cells}`;
+  }
   /** How much a group holds: its tasks, and the trays its sowings fill. */
   /** Figures said in a row, each kept whole: "5 rockwool sheets" never breaks inside itself. */
   const wholeFigures = list => list.filter(Boolean).flatMap((x, i) => (i ? [' · ', h('span.tk-fig', x)] : [h('span.tk-fig', x)]));
@@ -355,7 +381,8 @@
     ? h('button.tk-all', { type: 'button', dataset: { act: 'all', keys: JSON.stringify(rows.map(t => t.key)), hook: 'tasks-mark-all' } }, 'Mark all done') : null;
   function group(label, cls, rows, stock, now, all, bare) {
     if (!rows.length) return null;
-    return [label ? h('div.tk-sec' + (cls ? '.' + cls : ''), h('span.tk-sec-name', label), h('span.tk-sec-n', bare ? num(rows.length) : tally(rows)), allButton(rows, all)) : h('div.tk-lead'), withShares(rows, stock, now)];
+    const kids = [label ? h('div.tk-sec' + (cls ? '.' + cls : ''), h('span.tk-sec-name', label), h('span.tk-sec-n', bare ? num(rows.length) : tally(rows)), allButton(rows, all)) : h('div.tk-lead'), withShares(rows, stock, now)];
+    return onNursery() ? h('div.tk-day-jobs', kids) : kids;   // a day stays whole where the days stand in two columns
   }
   /** The line above sowings that share trays: how many trays there are, and how they are filled. Each row then says its own tray and rows. */
   function shareLine(line) {
@@ -500,9 +527,9 @@
       // each figure is kept whole (a span that does not break), and the sizes stand after a break of their own
       h('div.tk-fill-head', h('span.tk-sec-name', 'Trays to fill'), h('span.tk-sec-n', wholeFigures([f.trays ? plural(f.trays, 'tray') : '', f.sheets ? plural(f.sheets, 'rockwool sheet') : '', f.mix > 0 ? `${num(f.mix, f.mix < 10 ? 1 : 0)} cu ft mix` : '', plural(f.kinds, 'variety', 'varieties')]))),
       h('div.tk-fill-sizes', f.sizes.map(([label, n]) => h('span.tk-fig', h('b', num(n)), ` × ${label}`)),
-        // the same day as the trays themselves, on the Nursery's Sowing tab (js/traymapview.js)
-        root.LRFTrayMapView && !isPhone() ? h('button.tk-link.tk-traymap', { type: 'button', dataset: { hook: 'tasks-tray-map' }, title: 'The trays themselves: the rows each variety takes, and a sheet to print', onclick: () => root.LRFTrayMapView.open(ui.day || null) }, 'Tray map') : null),
-      // the trays these sowings fill, drawn small; each opens its tray on the Sowing tab. Not on a phone: today's first rows stay on the first screen
+        // the same day or week in the Nursery, with the trays drawn large (js/traymapview.js)
+        root.LRFTrayMapView && !isPhone() ? h('button.tk-link.tk-traymap', { type: 'button', dataset: { hook: 'tasks-tray-map' }, title: 'The same days in the Nursery: each tray with the rows every variety takes, what to get ready, and the benches', onclick: () => root.LRFTraysView.open('week') }, 'Trays and benches') : null),
+      // the trays these sowings fill, drawn small; each opens its tray in the Nursery. Not on a phone: today's first rows stay on the first screen
       root.LRFTrayMapView && !isPhone() ? h('div.tk-fill-trays', root.LRFTrayMapView.rail(rows.filter(t => t.sow && isOpen(t)).map(t => t.key))) : null);
   }
 
@@ -801,7 +828,7 @@
   }
 
   // ── the popup calendar: the one place a day is chosen (when it was done, what to put it off to, which day to look at) ──
-  const rowOf = key => [...document.querySelectorAll('#swWrap .tk-row')].find(r => r.dataset.line === key) || null;
+  const rowOf = key => [...listHost().querySelectorAll('.tk-row')].find(r => r.dataset.line === key) || null;
   function openPop(mode, t, anchor, keys) {
     const now = App.today(), year = App.planYear(), first = `${year}-01-01`, last = `${year}-12-31`;
     const earliest = keys ? keys.map(byKey).filter(Boolean).map(x => x.due).sort()[0] || now : null;
@@ -818,7 +845,7 @@
     const p = ui.pop, pop = $('tkPop');
     $('tkScrim').hidden = false; pop.hidden = false; pop.style.left = ''; pop.style.top = '';
     if (isPhone()) return;
-    const row = p.key ? rowOf(p.key) : p.keys ? rowOf(p.keys[0]) : null, anchor = (p.key && row && row.querySelector(p.mode === 'delay' ? '.tk-put, .tk-soft' : '.tk-tick')) || (p.anchor && $(p.anchor)) || (row && row.querySelector('.tk-tick')) || $('tkDate') || $('tkWeek');
+    const row = p.key ? rowOf(p.key) : p.keys ? rowOf(p.keys[0]) : null, anchor = (p.key && row && row.querySelector(p.mode === 'delay' ? '.tk-put, .tk-soft' : '.tk-tick')) || (p.anchor && $(p.anchor)) || (row && row.querySelector('.tk-tick')) || (onNursery() ? $('nuWeekDate') : $('tkDate') || $('tkWeek'));
     if (!anchor) return;
     const r = anchor.getBoundingClientRect(), card = ((row && row.closest('.tk-list')) || anchor).getBoundingClientRect(), w = pop.offsetWidth, ht = pop.offsetHeight, W = root.innerWidth, H = root.innerHeight;
     let left = null, top;
@@ -932,26 +959,37 @@
   function show(dayIso, week) {
     swapped = ui.day !== dayIso || ui.week !== week;
     ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null;
+    if (onNursery()) root.LRFTraysView.dated(ui.day || dayIn(ui.week));
     render();
+  }
+  /** The day that stands for a whole week: today in this week, else its Monday. */
+  const dayIn = week => { const now = App.today(); return T.monday(now) === week ? now : week; };
+  /** Set the day or the week without drawing: for a page that is about to show it. */
+  let placed = false;
+  function place(dayIso, week) {
+    swapped = ui.day !== dayIso || ui.week !== week;
+    ui.day = dayIso;
+    ui.week = week;
+    ui.open = null;
+    ui.said = null;
+    placed = App.state.view !== 'trays';
   }
   const viewDay = k => show(k, T.monday(k));
   /** Arriving at another week shows all of it; this week opens on today. */
   const viewWeek = a => { const now = App.today(); show(a === T.monday(now) ? now : null, a); };
   function setScope(scope) { if (!SCOPES.some(x => x[0] === scope)) return false; ui.scope = scope; if (scope !== 'all') ui.tab = scope; keepPrefs(); render(); return true; }
   let arrive = null;
-  /** Go to the list on one of its halves, on the week the planner's date is in: the way in from the Nursery. */
+  /** Go to the list on one of its halves: from the Nursery's Week page on the same day or week, from elsewhere on the week the planner's date is in. */
   function open(scope) {
     if (scope && SCOPES.some(x => x[0] === scope)) { ui.scope = scope; if (scope !== 'all') ui.tab = scope; keepPrefs(); }
-    const week = T.monday(E.d2s(App.state.date));
-    if (App.state.view !== 'sow') { arrive = week; App.setView('sow'); } else viewWeek(week);
+    const week = T.monday(E.d2s(App.state.date)), now = App.today();
+    if (onNursery()) arrive = { day: ui.day, week: ui.week };
+    else arrive = { day: week === T.monday(now) ? now : null, week };
+    if (App.state.view !== 'sow') { App.setView('sow'); return; }
+    const to = arrive;
+    arrive = null;
+    show(to.day, to.week);
   }
-  /** What is still to do in one week, by kind and by half: for a view that points here. */
-  function weekCounts(week) {
-    const sow = figures().list.filter(l => l.week === week && l.state !== 'done' && seen(l)), other = jobs().filter(l => l.week === week && !l.passed && l.state !== 'done' && seen(l));
-    const n = k => other.filter(l => l.section === k).length, tray = sow.filter(l => l.kind !== 'direct').length, direct = sow.length - tray;
-    return { sow: tray, direct, potup: n('potup'), harden: n('harden'), plant: n('plant'), move: n('move'), nursery: tray + n('potup') + n('harden'), field: direct + n('plant') + n('move') };
-  }
-
   /** A line's place on the map. On a phone the page is the tasks and nothing else, so there is no way there. */
   function showOnMap(m) { if (isPhone()) return; App.setView('map'); App.setDate(m.r.field); App.select({ type: 'planting', id: m.p.id }); }
   const span = (a, names) => { const x = d(a), y = d(plus(a, 6)); return `${names[x.getMonth()]} ${x.getDate()} – ${y.getMonth() === x.getMonth() ? '' : names[y.getMonth()] + ' '}${y.getDate()}`; };
@@ -1016,21 +1054,18 @@
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     document.body.append(dialog); list(); dayEntries(); dialog.showModal();
   }
-  function render() {
-    cancelCompletion();
-    if (!App.state.ready || App.state.view !== 'sow') { dirty = true; return; }
-    dirty = false;
-    const host = $('swWrap'), keep = host.parentElement.scrollTop, now = App.today(), phone = isPhone(), stock = App.stockNow(), cur = T.monday(now);
-    if (!ui.week) { ui.day = now; ui.week = cur; }
-    const a = ui.week, k = ui.day, isNow = live(), soon = later(), all = onScreen(), todo = all.open.length, did = all.done.length;
-    if (ui.open && !all.open.some(t => t.key === ui.open)) ui.open = null;
-    // the week's seven cells: what each day holds. Today also holds whatever is late.
+  /**
+   * The seven days of the week on screen, and what each holds: of both halves on Tasks, of the Nursery's on its own page. Today also
+   * carries a dot for whatever is late.
+   */
+  function dayCells(half, now) {
+    const a = ui.week, k = ui.day, every = half ? tasks().filter(t => t.half === half) : tasks();
     const openOn = new Map(), doneOn = new Map();
     let late = 0;
-    for (const t of tasks()) { if (isOpen(t)) { if (t.due < now) { if (ui.shown.earlier || !isEarlier(t, now)) late++; } else openOn.set(t.due, (openOn.get(t.due) || 0) + 1); } else if (t.on) doneOn.set(t.on, (doneOn.get(t.on) || 0) + 1); }
+    for (const t of every) { if (isOpen(t)) { if (t.due < now) { if (ui.shown.earlier || !isEarlier(t, now)) late++; } else openOn.set(t.due, (openOn.get(t.due) || 0) + 1); } else if (t.on) doneOn.set(t.on, (doneOn.get(t.on) || 0) + 1); }
     let dayRing = null, dayShare = 0;
     // today's cell counts today's own work (done on any day counts as done); what is late is a dot of its own beside it, never its count
-    const dueToday = tasks().filter(t => t.due === now), todayOpen = dueToday.filter(isOpen).length, todayDone = dueToday.length - todayOpen;
+    const dueToday = every.filter(t => t.due === now), todayOpen = dueToday.filter(isOpen).length, todayDone = dueToday.length - todayOpen;
     const cells = [0, 1, 2, 3, 4, 5, 6].map(i => {
       const x = plus(a, i), today = x === now, dn = today ? todayDone : doneOn.get(x) || 0, open = x < now ? 0 : today ? todayOpen : openOn.get(x) || 0, lateHere = today ? late : 0;
       const said = `${FULL[d(x).getDay()]} ${day(d(x))}: ${x < now ? `${num(dn)} done` : `${num(open)} to do${dn ? `, ${num(dn)} done` : ''}${lateHere ? `, and ${num(lateHere)} late from before` : ''}`}`;
@@ -1039,22 +1074,84 @@
       return h('button.tk-day' + (today ? '.now' : '') + (x < now ? '.gone' : ''), { type: 'button', dataset: { act: 'day', day: x, hook: 'tasks-day' }, 'aria-pressed': String(x === k), 'aria-label': said, title: said },
         h('small', wd(x)), h('span.tk-face', ring, h('b', String(d(x).getDate()))), h('em' + (!open && dn ? '.ok' : ''), open ? num(open) : dn ? (today ? '✓' : `✓ ${num(dn)}`) : '', lateHere ? h('i.tk-late-dot', { dataset: { hook: 'tasks-day-late' }, 'aria-hidden': 'true' }) : null));
     });
+    if (dayRing) fillRing(dayRing, half ? `${half}:day` : 'day', dayShare, 116.24);
+    return cells;
+  }
+  /** The bar both pages are led by: the week, today, a day or the whole week, a week back or on, and the seven days. */
+  function weekBar(half, now) {
+    const a = ui.week, k = ui.day, id = half ? { bar: 'nuBar', date: 'nuWeekDate', today: 'nuToday', mode: 'nuMode', days: 'nuDays' } : { bar: 'tkBar', date: 'tkWeek', today: 'wkToday', mode: 'tkMode', days: 'tkDays' };
+    return h('section.tk-week', { id: id.bar, 'aria-label': 'The week' },
+      h('div.tk-wk-head',
+        h('button.tk-wk-date', { type: 'button', id: id.date, 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal', hook: 'tasks-week-date' } }, h('span.wide', span(a, MONTH)), h('span.slim', span(a, UI.MONTHS)), CARET()),
+        k === now ? null : h('button.tk-today', { type: 'button', id: id.today, dataset: { act: 'today' } }, 'Today'),
+        h('div.tk-mode', { role: 'group', 'aria-label': 'Show a day or the whole week', id: id.mode },
+          h('button', { type: 'button', 'aria-pressed': String(!!k), dataset: { act: 'mode', mode: 'day', hook: 'tasks-mode' } }, 'Day'), h('button', { type: 'button', 'aria-pressed': String(!k), dataset: { act: 'mode', mode: 'week', hook: 'tasks-mode' } }, 'Week')),
+        h('div.tk-step', { role: 'group', 'aria-label': 'Move by a week' },
+          h('button', { type: 'button', 'aria-label': 'Back one week', dataset: { act: 'week', by: '-7', hook: 'tasks-week-step' } }, s('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M9 2.5L4.5 7 9 11.5' }))),
+          h('button', { type: 'button', 'aria-label': 'Forward one week', dataset: { act: 'week', by: '7', hook: 'tasks-week-step' } }, s('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M5 2.5L9.5 7 5 11.5' }))))),
+      h('div.tk-days', { id: id.days, role: 'group', 'aria-label': 'Days of the week' }, dayCells(half, now)));
+  }
+  /** What is on screen, named: Today, Tomorrow, a weekday; This week, Next week, Week of May 4. */
+  function titleText(now) {
+    const a = ui.week, k = ui.day, cur = T.monday(now);
+    if (k) return k === now ? 'Today' : k === plus(now, 1) ? 'Tomorrow' : k === plus(now, -1) ? 'Yesterday' : FULL[d(k).getDay()];
+    return a === cur ? 'This week' : a === plus(cur, 7) ? 'Next week' : a === plus(cur, -7) ? 'Last week' : `Week of ${day(d(a))}`;
+  }
+  /** One half's list: its name, what of it is late, how much is done, and its rows. */
+  function listEl(gi, lead, stock, now) {
+    const [id, name] = GROUPS[gi], here = onNursery(), k = ui.day, isNow = live(), s = onScreen(id);
+    const left = lead ? lead.open : s.open.length, n = lead ? lead.done : s.done.length, ring = isNow && left + n ? RING(10, 26) : null;
+    if (ring) fillRing(ring, here ? `${id}:here` : id, n / (left + n), 62.83);
+    // beside today's figures, what is late, once: a press opens the Late line and brings it into view
+    const jump = lead && lead.late ? h('button.tk-late-jump', { type: 'button', dataset: { act: 'jump', half: id, hook: 'tasks-late-jump' }, title: 'Open what is late' }, `${num(lead.late)} late`) : null;
+    const fill = id === 'nursery' && !here ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null;
+    return h('section.tk-list' + (ui.tab === id || here ? '' : '.off'), { dataset: { half: id }, 'aria-label': name },
+      h('header', h('h3', here ? `Jobs, ${lowerFirst(titleText(now))}` : name), jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring,
+        here ? fieldLink(now) : null),
+      h('div.tk-body' + (swapped ? '.swap' : ''), fill, k ? dayBody(id, name, stock, now) : weekBody(id, name, stock, now)));
+  }
+  const lowerFirst = text => (/^(Today|Tomorrow|Yesterday|This|Next|Last|Week)/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
+  /** From the Nursery's jobs to the whole of Tasks, on the same day or week, saying how many jobs the field has then. */
+  function fieldLink(now) {
+    const n = onScreen('field').open.length;
+    return h('button.link.tk-to-tasks', { type: 'button', id: 'nuToTasks', dataset: { hook: 'nursery-week-tasks' }, title: 'The same day or week on Tasks, with the field’s work beside the nursery’s', onclick: () => open('nursery') }, n && (live() || later()) ? `${plural(n, 'field job')} as well, in Tasks` : 'Open in Tasks');
+  }
+  /** The Nursery's Week page: the bar, the Nursery's list, the jobs on it, and where its next job falls when it has none. */
+  function nurseryParts() {
+    const now = App.today(), stock = App.stockNow(), s = onScreen('nursery'), end = ui.day || plus(ui.week, 6);
+    // late work counts for the trays and the seed only while its rows are open, as under Trays to fill on Tasks
+    const open = live() && !ui.shown['nursery:late'] ? s.open.filter(t => t.due >= now) : s.open, rows = [...open, ...s.done];
+    root.LRFTrayMapView.settle(rows);   // which tray is drawn, before the rows: those on it are marked
+    const next = s.open.length || s.done.length ? null : tasks().find(t => t.half === 'nursery' && isOpen(t) && t.due > end);
+    const parts = { bar: weekBar('nursery', now), list: listEl(0, live() ? leadOf('nursery', now) : null, stock, now), rows, open, next: next ? { title: next.title, day: next.due, week: T.monday(next.due) } : null };
+    swapped = false;
+    return parts;
+  }
+
+  function render() {
+    cancelCompletion();
+    if (App.state.ready && onNursery()) {
+      dirty = true;
+      clear($('swWrap'));   // the list is on one page at a time
+      root.LRFTraysView.render();
+      if (ui.pop && !$('tkPop').hidden) placePop();
+      return;
+    }
+    if (!App.state.ready || App.state.view !== 'sow') { dirty = true; return; }
+    dirty = false;
+    if (root.LRFTraysView.tab() === 'week') clear($('trWrap'));
+    const host = $('swWrap'), keep = host.parentElement.scrollTop, now = App.today(), phone = isPhone(), stock = App.stockNow(), cur = T.monday(now);
+    if (!ui.week) { ui.day = now; ui.week = cur; }
+    const a = ui.week, k = ui.day, isNow = live(), soon = later(), all = onScreen(), todo = all.open.length, did = all.done.length;
+    if (ui.open && !all.open.some(t => t.key === ui.open)) ui.open = null;
+    const late = tasks().filter(t => isOpen(t) && t.due < now && (ui.shown.earlier || !isEarlier(t, now))).length;
     const dated = k ? d(k) : null, near = k && Math.abs(diff(k, now)) < 2;
-    const title = k ? (k === now ? 'Today' : k === plus(now, 1) ? 'Tomorrow' : k === plus(now, -1) ? 'Yesterday' : FULL[dated.getDay()]) : a === cur ? 'This week' : a === plus(cur, 7) ? 'Next week' : a === plus(cur, -7) ? 'Last week' : `Week of ${day(d(a))}`;
+    const title = titleText(now);
     const feedDue = isNow && root.LRFWaterView.on() ? root.LRFWaterFeed.values(App.state.plan.lrfNext?.waterFeed?.tanks).filter(t => root.LRFWaterFeed.reminder(App.state.plan.lrfNext.waterFeed, t.id)).length : 0;
     const leads = GROUPS.map(g => leadOf(g[0], now)), ahead = isNow ? leads.reduce((n, l) => n + l.open, 0) : 0, behind = isNow ? leads.reduce((n, l) => n + l.late, 0) : 0, gone = isNow ? leads.reduce((n, l) => n + l.done, 0) : 0;
     const count = [isNow ? (ahead + feedDue ? `${num(ahead + feedDue)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo ? `${num(todo)} planned` : 'nothing planned') : `${num(did)} done`,
       behind ? [' · ', h('button.tk-range-late', { type: 'button', dataset: { act: 'jumpall', hook: 'tasks-range-late' }, title: 'Open what is late' }, `${num(behind)} late`)] : null];
-    const lists = GROUPS.map(([id, name], gi) => {
-      const s = onScreen(id), lead = leads[gi], left = lead ? lead.open : s.open.length, n = lead ? lead.done : s.done.length, ring = isNow && left + n ? RING(10, 26) : null;
-      if (ring) fillRing(ring, id, n / (left + n), 62.83);
-      // beside today's figures, what is late, once: a press opens the Late line and brings it into view
-      const jump = lead && lead.late ? h('button.tk-late-jump', { type: 'button', dataset: { act: 'jump', half: id, hook: 'tasks-late-jump' }, title: 'Open what is late' }, `${num(lead.late)} late`) : null;
-      return h('section.tk-list' + (ui.tab === id ? '' : '.off'), { dataset: { half: id }, 'aria-label': name },
-        h('header', h('h3', name), jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : soon ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring),
-        h('div.tk-body' + (swapped ? '.swap' : ''), id === 'nursery' ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null, k ? dayBody(id, name, stock, now) : weekBody(id, name, stock, now)));
-    });
-    if (dayRing) fillRing(dayRing, 'day', dayShare, 116.24);
+    const lists = GROUPS.map((g, gi) => listEl(gi, leads[gi], stock, now));
     const tasksHelp = phone ? null : UI.help('Nursery and field work for the day or week, ticked as it is done.', null, [
       ['Ticking a task', 'Records when it was done. Ticking a sowing draws seed from your lots; an early or late sowing shifts planting out and harvest dates.'],
       ['Day vs Week', 'Switch between one day and the full Monday–Sunday sheet.'],
@@ -1068,16 +1165,7 @@
         h('button.btn.tk-pick', {type:'button',dataset:{hook:'task-pick'},onclick:harvestSheet}, 'Record harvest…'),
         framed || phone ? null : h('button.tk-quiet', { type: 'button', id: 'wkPrint', title: 'The week as a sheet to carry: a box for each task and a place for the day it was done', dataset: { act: 'print' } }, 'Print the week'),
         h('button.tk-dots', { type: 'button', id: 'tkMore', 'aria-label': 'More', 'aria-haspopup': 'dialog', title: 'This season’s records', dataset: { act: 'more', hook: 'tasks-more' } }, '⋯')),
-      h('section.tk-week', { id: 'tkBar', 'aria-label': 'The week' },
-        h('div.tk-wk-head',
-          h('button.tk-wk-date', { type: 'button', id: 'tkWeek', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal', hook: 'tasks-week-date' } }, h('span.wide', span(a, MONTH)), h('span.slim', span(a, UI.MONTHS)), CARET()),
-          k === now ? null : h('button.tk-today', { type: 'button', id: 'wkToday', dataset: { act: 'today' } }, 'Today'),
-          h('div.tk-mode', { role: 'group', 'aria-label': 'Show a day or the whole week', id: 'tkMode' },
-            h('button', { type: 'button', 'aria-pressed': String(!!k), dataset: { act: 'mode', mode: 'day', hook: 'tasks-mode' } }, 'Day'), h('button', { type: 'button', 'aria-pressed': String(!k), dataset: { act: 'mode', mode: 'week', hook: 'tasks-mode' } }, 'Week')),
-          h('div.tk-step', { role: 'group', 'aria-label': 'Move by a week' },
-            h('button', { type: 'button', 'aria-label': 'Back one week', dataset: { act: 'week', by: '-7', hook: 'tasks-week-step' } }, s('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M9 2.5L4.5 7 9 11.5' }))),
-            h('button', { type: 'button', 'aria-label': 'Forward one week', dataset: { act: 'week', by: '7', hook: 'tasks-week-step' } }, s('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M5 2.5L9.5 7 5 11.5' }))))),
-        h('div.tk-days', { id: 'tkDays', role: 'group', 'aria-label': 'Days of the week' }, cells)),
+      weekBar(null, now),
       h('div.tk-tabs', { role: 'tablist', 'aria-label': 'Lists', id: 'tkTabs' }, GROUPS.map(([id, name], gi) => {
         const s = onScreen(id), lead = leads[gi], left = lead ? lead.open : s.open.length;
         return h('button', { type: 'button', role: 'tab', 'aria-selected': String(ui.tab === id), 'aria-label': `${name}${lead ? `, ${left ? `${num(left)} left` : 'done'}${lead.late ? `, ${num(lead.late)} late` : ''}` : ''}`, dataset: { act: 'tab', half: id, hook: 'tasks-tab' } },
@@ -1086,7 +1174,7 @@
       h('div.tk-lists', { id: 'tkLists' }, lists),
       isNow ? root.LRFWaterView.tasks() : null,   // after the day's own rows: with Water on for everyone, Today stays on a phone's first screen
       upcoming(now),
-      phone ? null : Bench.line());
+      phone ? null : Bench.line(ui.week));
     swapped = false;
     host.parentElement.scrollTop = keep;
     if (ui.pop && !$('tkPop').hidden) placePop();
@@ -1108,10 +1196,15 @@
     if (key && (!t || isOpen(t) !== wasOpen)) return;
     if (ui.said) {
       ui.said = null;
-      if (act !== 'tick') for (const x of document.querySelectorAll('#swWrap .tk-said')) x.remove();
+      if (act !== 'tick') for (const x of listHost().querySelectorAll('.tk-said')) x.remove();
     }
     if (act === 'tick') { if (t) tick(t, row); }
-    else if (act === 'open') { if (t && isOpen(t)) { ui.open = ui.open === t.key ? null : t.key; render(); } }
+    else if (act === 'open') {
+      // in the Nursery a row pressed also brings its tray up beside the list
+      if (t && onNursery()) root.LRFTrayMapView.choose(t.key);
+      if (t && isOpen(t)) ui.open = ui.open === t.key ? null : t.key;
+      if (t && (isOpen(t) || onNursery())) render();
+    }
     else if (act === 'delay') { if (t && isOpen(t)) openPop('delay', t); }
     else if (act === 'skip') { if (t && isOpen(t)) skipTask(t); }
     else if (act === 'map') { if (t) showOnMap(t.line.members[0]); }
@@ -1137,7 +1230,7 @@
       if (el.dataset.mode === 'week') { if (ui.day) show(null, ui.week); return; }
       if (ui.day) return;
       if (ui.week === T.monday(now)) { viewDay(now); return; }
-      const busy = tasks().find(x => (isOpen(x) ? x.due : x.on) >= ui.week && (isOpen(x) ? x.due : x.on) <= plus(ui.week, 6));
+      const busy = tasks().find(x => (!onNursery() || x.half === 'nursery') && (isOpen(x) ? x.due : x.on) >= ui.week && (isOpen(x) ? x.due : x.on) <= plus(ui.week, 6));
       viewDay(busy ? (isOpen(busy) ? busy.due : busy.on) : ui.week);
     }
   }
@@ -1150,7 +1243,7 @@
     render();
     lateArrive = null;
     // folded from its line held at the top while its rows were read, the line comes back into view with today's rows above it
-    const line = document.querySelector(`#swWrap .tk-late[data-half="${half}"]`), box = $('swWrap').parentElement;
+    const line = listHost().querySelector(`.tk-late[data-half="${half}"]`), box = listHost().parentElement;
     if (!open && line && box && line.getBoundingClientRect().top < box.getBoundingClientRect().top) line.scrollIntoView({ block: 'end', behavior: 'auto' });
   }
   /** The head's late figure: on a phone it opens Late in the list on screen, or in the first list that has any when that one has none; elsewhere in each list that has any. */
@@ -1176,7 +1269,7 @@
   /** The late figure beside today's: opens that half's Late line, and brings it into view. */
   function jumpLate(half) {
     if (!ui.shown[half + ':late']) toggleLate(half);
-    const line = document.querySelector(`#swWrap .tk-late[data-half="${half}"]`);
+    const line = listHost().querySelector(`.tk-late[data-half="${half}"]`);
     if (line) line.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
   }
   /** A note is kept when the box is left, and Enter leaves it. */
@@ -1185,7 +1278,7 @@
     if (t && isOpen(t)) App.noteWork(membersOf(t).map(m => ({ id: m.p.id, kind: m.kind })), e.target.value);
   }
   function onKey(e) {
-    if (App.state.view !== 'sow') return;
+    if (App.state.view !== 'sow' && !onNursery()) return;
     if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.note) { e.target.blur(); ui.open = null; render(); return; }
     if (e.key === 'Escape') {
       if (document.querySelector('dialog[open]')) return;
@@ -1193,7 +1286,7 @@
       else if (ui.open) { ui.open = null; render(); }
       return;
     }
-    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || ui.pop || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || ui.pop || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector('dialog[open]') || (document.activeElement && document.activeElement.closest('.bn-chart')) || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
     const by = e.key === 'ArrowLeft' ? -1 : 1;
     if (ui.day) viewDay(plus(ui.day, by)); else viewWeek(plus(ui.week, 7 * by));
   }
@@ -1295,13 +1388,20 @@
   function openWater() { phoneWater = true; App.setView('water'); }
   function leavePhone() { fullHere = true; fitPhone(); }
 
-  let lastView = null, swipe = null;
+  let lastView = null, dateMoved = false, swipe = null;
   /** Coming to the page from elsewhere: it opens on today, or on the week a link asked for. */
   function onView() {
     const view = App.state.view;
     if (view === 'sow' && lastView !== 'sow' && App.state.ready) {
-      const now = App.today(), week = arrive || T.monday(now);
-      arrive = null; ui.week = week; ui.day = week === T.monday(now) ? now : null; ui.open = null; ui.said = null; swapped = false;
+      // today first; but from the Nursery's Week on another week, that week
+      const now = App.today(), kept = lastView === 'trays' && root.LRFTraysView.tab() === 'week' && ui.week !== T.monday(now), to = arrive || (kept ? { day: ui.day, week: ui.week } : { day: now, week: T.monday(now) });
+      arrive = null; ui.week = to.week; ui.day = to.day; ui.open = null; ui.said = null; swapped = false;
+    }
+    if (view === 'trays' && lastView !== 'trays' && App.state.ready) {
+      // the Nursery takes the day or week Tasks was on, or the one it was sent to; from anywhere else, the week the planner's date is in
+      if (!placed && (lastView !== 'sow' || dateMoved)) place(null, T.monday(E.d2s(App.state.date)));
+      else root.LRFTraysView.dated(ui.day || dayIn(ui.week));
+      placed = false;
     }
     if (view !== 'sow' && ui.pop) { ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; }
     lastView = view;
@@ -1309,12 +1409,18 @@
   }
   function init() {
     App.on('plan', refresh); App.on('view', onView); App.on('nursery', refresh);
-    App.on('date', () => { if (completion) render(); });
-    Thumbs.on(() => { if (App.state.view === 'sow') refresh(); });
+    App.on('date', () => {
+      dateMoved = App.state.view === 'sow';   // the planner's date set while Tasks is on screen is the one the Nursery opens on
+      if (completion) render();
+    });
+    Thumbs.on(() => { if (App.state.view === 'sow' || onNursery()) refresh(); });
     if (narrow) { narrow.addEventListener('change', fitPhone); App.on('plan', fitPhone); App.on('view', fitPhone); fitPhone(); }
     const full = $('wkFull'), host = $('swWrap');
     if (full) full.addEventListener('click', leavePhone);
-    host.addEventListener('click', onClick); host.addEventListener('change', onChange);
+    for (const el of [host, $('trWrap')]) {
+      el.addEventListener('click', onClick);
+      el.addEventListener('change', onChange);
+    }
     document.addEventListener('keydown', onKey);
     // a sideways swipe on the week moves a week
     host.addEventListener('touchstart', e => { swipe = e.target.closest('.tk-week') ? e.touches[0].clientX : null; }, { passive: true });
@@ -1323,11 +1429,14 @@
       onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); },
       onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop) hint(restHint()); } }));
   }
-  /** A tick from another page (the Nursery's Sowing tab): an open sowing recorded on the day given, a recorded one taken back; said as a tick here is. */
-  function tickKey(key, date) { const t = byKey(key); if (!t || !t.sow) return false; if (!isOpen(t)) { takeBack(t); return true; } return finishTick(t, date); }
-  /** Several open sowings recorded on one day as one step, as "Mark all done" does. */
-  function tickKeys(keys, date) { finishAll(keys.filter(k => { const t = byKey(k); return t && t.sow; }), date); }
-  root.LRFSowView = { init, render, figures, jobs, seen, tasks, weekCounts, setScope, open, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
+  /** A tick on the tray drawn beside the list: what the tick on its row does, with the same question when the day is past or a week off. */
+  function tickKey(key) {
+    const t = byKey(key);
+    if (t && t.sow) tick(t, rowOf(key));
+  }
+  /** Several open sowings of one tray, as "Mark all done" does. */
+  const tickKeys = (keys, el) => markAll(keys.filter(k => { const t = byKey(k); return t && t.sow; }), el);
+  root.LRFSowView = { init, render, figures, jobs, seen, tasks, setScope, open, place, nurseryParts, fillFigures, isFar: date => diff(date, App.today()) >= AHEAD_ASK, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
     fitPhone, leavePhone, openWater, get dirty() { return dirty; } };
 })(window);

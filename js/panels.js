@@ -764,7 +764,7 @@
     return h('div.sow-how', { id: 'sowHow' },
       h('p.sow-head', h('b', pots ? 'Sown in pots' : batch.tray.name), w.shared ? h('span.sow-tag', `one batch · ${num(members)} plantings of this variety`) : null),
       h('div.sow-figs', figs),
-      // where its rows stand in the day's trays, as the Nursery's Sowing tab draws them; a button to that tray
+      // where its rows stand in the day's trays, as the Nursery's tray map draws them; a button to that tray
       trays ? h('div.sow-trays', { dataset: { hook: 'card-trays' } }, trays) : null,
       w.shared ? h('p.sow-share', h('span', 'This planting’s share'), h('b', `${num(w.cells)} ${pots ? 'pots' : 'cells'}`), h('b', `${num(w.seeds)} seeds`)) : null,
       g ? h('p.sow-with', wool ? `The ${g.trays === 1 ? 'sheet is' : 'sheets are'} shared with ${num(others)} other tower sowing${others === 1 ? '' : 's'} made that day.`

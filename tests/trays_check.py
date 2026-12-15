@@ -63,15 +63,17 @@ with sync_playwright() as pw:
     def toast():
         return js("({text: document.querySelector('#toast span') ? document.querySelector('#toast span').textContent : '', action: document.querySelector('#toast .toast-action') ? document.querySelector('#toast .toast-action').textContent : null})")
 
-    def tab(name):   # 0.31: one of the Nursery's four tabs
+    def tab(name):   # one of the Nursery's pages
         js(f"LRFTraysView.setTab('{name}')")
         page.wait_for_timeout(350)
 
-    def stats():   # the tiles of Live trays and of Bench room together, as they were on one page; the tab that was open is left open
+    def stats():   # Live trays' figures and Week's reading of the season; the tab that was open is left open
         was = js("LRFTraysView.tab()")
         out = {}
-        for name in ("live", "room"):
+        for name in ("live", "week"):
             tab(name)
+            if name == "week":
+                out["Season"] = js("document.querySelector('[data-hook=\"bench-reading\"]').textContent")
             out.update(js("Object.fromEntries([...document.querySelectorAll('#trWrap .tr-stat')].map(el => [el.querySelector('span').textContent, [el.querySelector('strong').textContent, (el.querySelector('small') || {}).textContent || '']]))"))
         tab(was)
         return out
@@ -88,22 +90,22 @@ with sync_playwright() as pw:
     page.click('[data-view-btn="trays"]')
     page.wait_for_timeout(600)
     opened_on = js("({tab: LRFTraysView.tab(), title: document.getElementById('nuTitle').textContent, tabs: [...document.querySelectorAll('#nuTabs button')].map(b => b.textContent), nav: document.querySelector('[data-view-btn=\"trays\"]').textContent})")
-    check("the view is the Nursery, and opens on Bench room with Sowing, Live trays, Supplies and Set-up beside it (0.31; Sowing, the tray map)", opened_on["tab"] == "room" and opened_on["title"] == "Bench room" and opened_on["tabs"] == ["Bench room", "Sowing", "Live trays", "Supplies", "Set-up"] and opened_on["nav"] == "Nursery", opened_on)
+    check("the view is the Nursery, and opens on Week with Live trays, Supplies and Set-up beside it", opened_on["tab"] == "week" and opened_on["title"] == "Nursery" and opened_on["tabs"][:3] == ["Week", "Live trays", "Supplies"] and opened_on["tabs"][-1] == "Set-up" and opened_on["nav"] == "Nursery", opened_on)
     st = stats()
     shown = js("({cols: document.querySelectorAll('.bn-chart .bn-col').length, segs: document.querySelectorAll('.bn-chart .bn-seg').length, legend: [...document.querySelectorAll('.bn-legend span')].map(e => e.textContent), cap: (document.querySelector('.bn-cap-label') || {}).textContent, library: getComputedStyle(document.querySelector('.library')).display})")
     tab("live")
     shown.update(js("({rows: document.querySelectorAll('.tr-demand tbody tr').length, name: (document.querySelector('.tr-plan .tr-name') || {}).value, weeks: document.querySelectorAll('.tr-week tbody tr').length, foot: [...document.querySelectorAll('.tr-demand tfoot td')].map(e => e.textContent), thumbs: document.querySelectorAll('.tr-demand .thumb').length})"))
     check("the Live trays tab shows the saved demand plan and its season totals", truth["plans"] >= 1 and shown["rows"] == truth["rows"] and shown["name"] == truth["plan"] and st["Trays this season"][0] == f"{truth['trays']:,}" and st["Expected"][0] == "$" + f"{round(truth['revenue']):,}" and f"{truth['batches']} batches" in st["Trays this season"][1] and shown["library"] == "none" and shown["thumbs"] == truth["rows"], {"stats": st, "shown": {k: shown[k] for k in ("rows", "name", "foot")}, "truth": truth})
     bench = js("(() => { let worst = null; for (let d = new Date(A.planYear(), 0, 1); d.getFullYear() === A.planYear(); d = E.addDays(d, 1)) { const r = eng.benchDay(d); if (!worst || r.total - r.cap > worst.total - worst.cap) worst = r; } return {total: worst.total, cap: worst.cap, over: worst.over, date: E.d2s(worst.date), spaces: eng.heatedTraySpaces()}; })()")
-    fullest = st["Benches at their fullest"]
-    check("the benches chart has a column a week, a legend of what is there, the room the benches hold, and names the fullest day; crates on the floor take none", shown["cols"] >= 20 and shown["segs"] > shown["cols"] and len(shown["legend"]) == js("LRFBench.figures().kinds.length") and "Sheltered crates" not in shown["legend"] and shown["cap"] == f"{bench['spaces']} spaces" and fullest[0] == f"{round(bench['total'])} of {bench['cap']}" and (bench["over"] <= 0.05 or "over" in fullest[1]), {"shown": {k: shown[k] for k in ("cols", "segs", "legend", "cap")}, "bench": bench, "stat": fullest})
+    fullest = st["Season"]
+    check("the benches chart has a column a week, a legend of what is there, the room the benches hold, and names the fullest day; crates on the floor take none", shown["cols"] >= 20 and shown["segs"] > shown["cols"] and len(shown["legend"]) == js("LRFBench.figures().kinds.length") and "Sheltered crates" not in shown["legend"] and shown["cap"] == f"{bench['spaces']} spaces" and f"{round(bench['total'])} of {bench['cap']}" in fullest and (bench["over"] <= 0.05 or "Over" in fullest), {"shown": {k: shown[k] for k in ("cols", "segs", "legend", "cap")}, "bench": bench, "stat": fullest})
     # the trays themselves: plug trays by kind at their most, open trays under rockwool, and the live trays that leave
     tab("supplies")
     use = js("(() => { const f = LRFBench.figures(), rows = Object.fromEntries([...document.querySelectorAll('#bnSupplies tbody tr')].map(r => [r.dataset.supply, r.textContent])); let plug = new Map(), carriers = 0; for (let d = new Date(A.planYear(), 0, 1); d.getFullYear() === A.planYear(); d = E.addDays(d, 1)) { const u = eng.traysOn(d); carriers = Math.max(carriers, u.carriers); for (const t of u.plug) plug.set(t.id, Math.max(plug.get(t.id) || 0, t.n)); } return {rows, plug: [...plug], carriers, sold: f.flats.sold, liveTrays: T.batches(eng, E).reduce((n, b) => n + b.trays, 0)}; })()")
     check("on the Supplies tab, as a table of supplies: plug trays of each kind filled over the season and not said to come back (0.33), the open trays under rockwool, and the live trays that leave with the sale", all("filled over the season" in use["rows"].get(k, "") and "in use at once" not in use["rows"].get(k, "") for k, n in use["plug"]) and len(use["plug"]) >= 2 and f"{use['carriers']} one under each rockwool sheet" in use["rows"].get("open-holes", "") and use["carriers"] >= 1 and use["sold"] == use["liveTrays"] and f"{use['sold']} go out as live trays" in (use["rows"].get("open", "") + use["rows"].get("live-unsaid", "")), use)
     page.screenshot(path=str(shots / "t1-trays-top.png"))
     # hover a column: one readout, every kind that is there
-    tab("room")
+    tab("week")
     col = js("(() => { const cols = [...document.querySelectorAll('.bn-chart .bn-col')]; let best = 0, at = 0; cols.forEach((c, i) => { const n = c.querySelectorAll('.bn-seg').length; if (n > best) { best = n; at = i; } }); const r = cols[at].querySelector('.bn-hit').getBoundingClientRect(); return {i: at, kinds: best, x: r.left + r.width / 2, y: r.top + r.height * 0.6}; })()")
     js("document.querySelector('.tr-wrap .bn').scrollIntoView({block: 'start'})")
     page.wait_for_timeout(200)
@@ -171,20 +173,20 @@ with sync_playwright() as pw:
     check("undoing every step gives back exactly the plan that was loaded", js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})") == original and js("S.plan.plantings.length") == truth["plantings"])
 
     # where the sheltered crates stand
-    before_peak = stats()["Benches at their fullest"][0]
+    before_peak = stats()["Season"]
     tab("setup")   # 0.31: where the crates are counted is said on Set-up, under "How trays and crates are counted"
     link = page.locator("#bnCount [data-hook='bench-crates-floor']")   # L3: a square tick, "Sheltered crates stand on the floor"
     check("where the sheltered crates are counted is a choice on the Set-up tab (0.31)", link.count() == 1, link.count())
     if link.count():
         link.click()
         page.wait_for_timeout(400)
-        tab("room")
+        tab("week")
         on = js("({bench: eng.cratesOnBenches, own: S.plan.lrfNext.crates, legend: [...document.querySelectorAll('.bn-legend span')].map(e => e.textContent)})")
-        on["stat"] = stats()["Benches at their fullest"][0]
+        on["stat"] = stats()["Season"]
         check("counting the sheltered crates on the benches adds them to the chart; undo takes them off again", on["bench"] and on["own"] == "bench" and "Sheltered crates" in on["legend"] and on["stat"] != before_peak, on)
         page.keyboard.press("Control+z")
         page.wait_for_timeout(300)
-        check("crates are back on the floor", not js("eng.cratesOnBenches") and stats()["Benches at their fullest"][0] == before_peak)
+        check("crates are back on the floor", not js("eng.cratesOnBenches") and stats()["Season"] == before_peak)
     # trays open on a Monday
     tab("live")
     opened = js("({from: S.plan.liveTrayPlans[0].from, rule: S.plan.lrfNext.trayStart || null})")
@@ -235,13 +237,15 @@ with sync_playwright() as pw:
     page.wait_for_timeout(300)
     check("every one of those steps undoes, the sowing included", js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})") == original and not js(f"!!(S.plan.plantings.find(p => p.id === '{batch['id']}').done)"))
 
-    # week by week: the planning week is marked; a click on a week moves it
+    # week by week: a week pressed opens it on Week, and is the one marked on the way back
     js("document.querySelector('.tr-weeks').scrollIntoView({block: 'start'})")
     wk = js("(() => { const rows = [...document.querySelectorAll('.tr-week tbody tr')], mid = rows[Math.floor(rows.length / 2)]; return {n: rows.length, week: mid.dataset.week, chips: document.querySelectorAll('.tr-week .tr-chip').length, batches: T.batches(eng, E).length}; })()")
-    page.locator(f'.tr-week tbody tr[data-week="{wk["week"]}"] td').first.click()
+    page.locator(f'.tr-week tbody tr[data-week="{wk["week"]}"] [data-hook="live-week-open"]').click()
     page.wait_for_timeout(350)
+    opened = js("[LRFTraysView.tab(), LRFSowView.where().week]")
+    tab("live")
     now = js("({date: E.d2s(S.date), marked: (document.querySelector('.tr-week tr.now') || {dataset: {}}).dataset.week, stat: [...document.querySelectorAll('.tr-stat span')].map(e => e.textContent).find(t => t.startsWith('Week of'))})")
-    check("every batch is on the weekly sheet under the week it is sown, and a click makes that the planning week", wk["chips"] == wk["batches"] and now["date"] == wk["week"] and now["marked"] == wk["week"], {"wk": wk, "now": now})
+    check("every batch is on the weekly sheet under the week it is sown, and a week pressed opens it on Week", wk["chips"] == wk["batches"] and now["date"] == wk["week"] and now["marked"] == wk["week"] and opened == ["week", wk["week"]], {"wk": wk, "now": now})
     page.screenshot(path=str(shots / "t3-weeks.png"))
     page.screenshot(path=str(shots / "t4-trays-full.png"), full_page=False)
 

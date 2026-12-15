@@ -19,11 +19,10 @@ retired word.
 | Planting details | The card of one planting | planting card | |
 | Upcoming Weeks | The next four weeks of work | Tasks | |
 | gradually / clear / on demand | How a crop's harvest comes in | Forecast | |
-| Sowing (the Nursery's tab) | One day's sowing in trays, drawn as the trays themselves | Nursery | |
-| Sowing report | That day printed for the crew: what to get ready, then every tray with its rows | Nursery › Sowing, printed | |
-| Get ready | The day's pull list: trays by size, bags of potting mix, seed by variety | Nursery › Sowing, sowing report | |
-| Tray map | The way from Tasks' "Trays to fill" to the Sowing tab | Tasks | |
-| Sown next | The sowing days after the one shown, each with its trays drawn small | Nursery › Sowing | |
+| Week (the Nursery's page) | One week's nursery jobs, with the trays they fill and the benches | Nursery | Bench room, Sowing (as names of tabs) |
+| Sowing report | That day printed for the crew: what to get ready, then every tray with its rows | Nursery › Week, printed | |
+| Get ready | The pull list for the day or week: trays by size, bags of potting mix, seed by variety | Nursery › Week, sowing report | |
+| Trays and benches | The way from Tasks to the same day or week in the Nursery | Tasks | Tray map (as a link) |
 
 Terms fixed one at a time since November stand too: "starting point" (what days to harvest are counted from), "over the
 days", "Grown on without heat", "Keep the spacing".
