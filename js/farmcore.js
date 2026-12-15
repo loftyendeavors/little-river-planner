@@ -1046,7 +1046,7 @@
       worked: rows.filter(r => r.answered === true).length, didNot: rows.filter(r => r.answered === false).length, last: rows.length ? rows[rows.length - 1].status : null } };
   }
   /* The house card, closed: one row per part, each a status and a word; `chart` names the series the open row draws. */
-  function houseCard(week, current = {}) {
+  function houseCard(week, current = {}, { trust = null } = {}) {
     const d = digest(week, current);
     const row = (key, status, word, chart = null) => ({ key, status, word, chart });
     const plantWord = d.plant.length ? d.plant.map(p => `${p.crop}: ${p.word}`).join(' · ') : d.status === 'cant-tell' ? "can't tell: no recent walk" : 'not read';
@@ -1068,7 +1068,8 @@
     const root = week.rows.root || {};
     const end = week.end || {};
     const out = end.empties ? `empties ${end.empties}` : end.comingOut && end.comingOut.length ? `${end.comingOut.length} coming out by ${end.comingOut.map(c => c.out).sort().pop()}` : end.lastOut ? `out ${end.lastOut}` : 'no day out set';
-    return { gardenId: week.gardenId, date: week.date, status: d.status, headline: d.headline, say: d.say, approve: d.approve, rows: [
+    return { gardenId: week.gardenId, date: week.date, status: d.status, headline: d.headline, say: d.say, approve: d.approve,
+      trust: trust && { mode: trust.mode, matched: trust.matched, need: trust.need, word: trust.word, warn: trust.warn }, rows: [
       row('plants', d.status === 'cant-tell' ? 'cant-tell' : d.plant.some(p => p.word !== 'on track') ? 'act' : 'ok', plantWord, 'position'),
       row('climate', climChange.length && d.approve ? 'act' : week.mode === 'guard' ? 'held' : 'ok', climWord, 'climate-band'),
       row('water', held ? 'held' : proposed ? 'needs-you' : 'ok', waterWord, 'soil-account'),
@@ -1084,7 +1085,7 @@
      this week (absent houses read as not walked); walks: [{ date, gardenId, problems: [{ code, varietyId }] }] for the season;
      walkDay: 1 (Monday) by default. Out rows go on Tasks for heated houses and tunnels only (his word, Dec 14), for the days from
      this walk to the next (7). */
-  function sectionSignals(eng, date, { weeks = {}, walks = [], walkDay = 1, links = {} } = {}) {
+  function sectionSignals(eng, date, { weeks = {}, walks = [], walkDay = 1, links = {}, ledger = [], approvals = {}, sending = {}, stepHistory = [] } = {}) {
     const route = walkRoute(eng, date, { links });
     const houses = route.stops.filter(s => s.kind === 'house');
     const map = houses.map(s => {
@@ -1126,22 +1127,163 @@
     }
     const forecast = houses.map(s => ({ gardenId: s.gardenId, empties: s.empties, lastOut: houseEnd(eng, s.gardenId, date, 400).lastOut }));
     const jobs = Object.entries(weeks).flatMap(([gid, wk]) => (wk.jobs || []).map(j => ({ gardenId: gid, id: j.id, crop: j.crop, label: j.label })));
+    const jobsAt = {};
+    for (const j of jobs) jobsAt[j.gardenId] = (jobsAt[j.gardenId] || 0) + 1;
+    const quiet = [...new Set(walks.map(w => w.gardenId))].filter(g => { const last = walks.filter(w => w.gardenId === g).sort((a, b) => day(b.date) - day(a.date))[0]; return last && !(last.problems || []).length; });
+    const budget = walkBudget(route, { history: stepHistory, jobs: jobsAt, quiet });
     return {
       date,
       map,
-      tasks: { walk: dow === walkDay ? { stops: route.stops.length, houses: route.houses, fields: route.fields, minutes: route.houses * 5 + route.fields * 2, jobs: jobs.length } : null, out, jobs },
+      tasks: { walk: dow === walkDay ? { stops: route.stops.length, houses: route.houses, fields: route.fields, minutes: budget.minutes, over: budget.over, cut: budget.cut, jobs: jobs.length } : null, out, jobs },
       looseEnds: { needsYou: needs, minute: stillIn.map(s => ({ kind: 'still-in', ...s })) },
       timeline,
       forecast,
       seeds: Object.values(byVariety).sort((a, b) => b.walks - a.walks),
       crewSheet: { jobs, out },
-      houses: Object.entries(weeks).map(([gid, wk]) => ({ gardenId: gid, envelope: wk.envelope, mode: wk.mode, approved: null }))
+      houses: Object.entries(weeks).map(([gid, wk]) => {
+        const trust = adviceSeason(ledger, gid, { sending: !!sending[gid] });
+        return { gardenId: gid, envelope: wk.envelope, mode: wk.mode, approved: approvals[gid] || null, trust: { mode: trust.mode, matched: trust.matched, need: trust.need, word: trust.word } };
+      })
     };
+  }
+
+  /* ---------- Crop water use per day (FAO-56) ----------
+     ETc = Kc × ETo (FAO Irrigation and Drainage Paper 56). Kc by stage from Table 12, stage lengths as shares of the season from
+     Table 11, with the season running from the day the crop went into the ground to its day out (removalOf), so the late-season
+     Kc follows the planned end. ETo by Hargreaves (eq. 52) from the day's highest and lowest temperature and extraterrestrial
+     radiation (eqs. 21-25), the FAO-56 method when only temperatures are measured. Under cover FAO-56 gives no method: the house's
+     own temperatures are used and the light reaching the crop is scaled by the cover's transmission (START 0.65), which the soil
+     account corrects whenever a squeeze or a probe is read. */
+  const KC = {
+    tomato: { ini: 0.6, mid: 1.15, end: 0.8, stages: [30, 40, 40, 25] },   // FAO-56 Table 12 (end 0.70-0.90: middle); Table 11
+    pepper: { ini: 0.6, mid: 1.05, end: 0.9, stages: [25, 35, 40, 20] },
+    cucumber: { ini: 0.6, mid: 1.0, end: 0.75, stages: [20, 30, 40, 15] },
+    lettuce: { ini: 0.7, mid: 1.0, end: 0.95, stages: [20, 30, 15, 10] }
+  };
+  const COVER = { transmission: 0.65 };   // START: share of outside light reaching the crop under the houses' film
+  function kcOn(crop, planted, out, date) {
+    const k = KC[crop];
+    if (!k || !planted) return null;
+    const total = k.stages.reduce((a, b) => a + b, 0);
+    const length = out && out !== Infinity ? Math.max(daysBetween(planted, out), 1) : total;
+    const f = clamp(daysBetween(planted, date) / length, 0, 1);
+    const [a, b, c] = k.stages.map(x => x / total);
+    if (f <= a) return k.ini;
+    if (f <= a + b) return round(k.ini + (k.mid - k.ini) * (f - a) / b, 3);
+    if (f <= a + b + c) return k.mid;
+    return round(k.mid + (k.end - k.mid) * (f - a - b - c) / (1 - a - b - c), 3);
+  }
+  /* Extraterrestrial radiation, MJ m-2 day-1 (FAO-56 eqs. 21-25). */
+  function extraterrestrial(latDeg, date) {
+    const d0 = new Date(day(date));
+    const J = Math.round((day(date) - Date.UTC(d0.getUTCFullYear(), 0, 1)) / 864e5) + 1;
+    const phi = latDeg * Math.PI / 180;
+    const dr = 1 + 0.033 * Math.cos(2 * Math.PI * J / 365);
+    const dec = 0.409 * Math.sin(2 * Math.PI * J / 365 - 1.39);
+    const ws = Math.acos(clamp(-Math.tan(phi) * Math.tan(dec), -1, 1));
+    return 24 * 60 / Math.PI * 0.082 * dr * (ws * Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.sin(ws));
+  }
+  /* A day's reference ET, mm, from temperatures in °F. */
+  function etoHargreaves({ date, tmaxF, tminF, lat = 41.6, cover = null }) {
+    if (!finite(tmaxF) || !finite(tminF) || tmaxF < tminF) return null;
+    const c = t => (t - 32) * 5 / 9;
+    const tx = c(tmaxF), tn = c(tminF);
+    const ra = 0.408 * extraterrestrial(lat, date) * (cover ? (finite(cover.transmission) ? cover.transmission : COVER.transmission) : 1);
+    return round(Math.max(0, 0.0023 * ((tx + tn) / 2 + 17.8) * Math.sqrt(tx - tn) * ra), 2);
+  }
+  /* One zone's water use for a day, inches, from the crops standing in it (weighted by the ground each holds). */
+  function etcDay(eng, zoneBeds, date, weather, { lat = 41.6, covered = true } = {}) {
+    const eto = etoHargreaves({ date, ...weather, lat, cover: covered ? COVER : null });
+    if (eto === null) return null;
+    const pairs = [];
+    for (const o of occupants(eng, zoneBeds, date)) {
+      const kc = kcOn(o.crop, addDays(date, -o.ageDays), o.out, date);
+      if (kc !== null) pairs.push({ v: kc, w: o.weight });
+    }
+    const kc = weightedMean(pairs);
+    return kc === null ? null : { date, etoMm: eto, kc: round(kc, 2), etcIn: round(kc * eto / 25.4, 3) };
+  }
+
+  /* ---------- The advice season: a house earns sending ----------
+     A house's advice is only shown and logged until it has matched his own call on `need` walks since its crop went in: he
+     approved the week as offered and the next walk showed the plants answered or still on track. Then it is ready, and sends only
+     once he switches that house on (sending: true). A refused offer is not counted against it; two refused in a row say so. */
+  const ADVICE_NEED = 6;   // his word to settle (#480); recommended Dec 15
+  function adviceSeason(ledger, gardenId, { since = null, need = ADVICE_NEED, sending = false } = {}) {
+    const lines = (ledger || []).filter(l => l.gardenId === gardenId && (!since || day(l.date) >= day(since))).sort((a, b) => day(a.date) - day(b.date));
+    let matched = 0, refusedRun = 0;
+    const marks = [];
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i], next = lines[i + 1];
+      if (!l.intent || !l.intent.lever) continue;
+      const took = l.approved && l.approved.as !== 'changed' && l.approved.as !== 'refused';
+      if (!took) { refusedRun = l.approved && l.approved.as === 'refused' ? refusedRun + 1 : refusedRun; marks.push('refused'); continue; }
+      refusedRun = 0;
+      if (!next || !next.read || next.read.score === null || next.read.score === undefined) { marks.push('waiting'); continue; }
+      const ok = answered(l, { score: next.read.score }) === true || Math.abs(next.read.score) < 0.25;
+      if (ok) matched++;
+      marks.push(ok ? 'matched' : 'missed');
+    }
+    const ready = matched >= need;
+    const mode = ready && sending ? 'sending' : ready ? 'ready' : 'advice';
+    const word = mode === 'sending' ? 'Sends within your week' : mode === 'ready' ? `Ready: ${matched} matched. Turn on sending?` : `Learning: ${matched} of ${need}`;
+    return { gardenId, mode, matched, need, marks, refusedRun, word, warn: refusedRun >= 2 ? 'Two weeks not taken: tell it what it missed' : null };
+  }
+  /* The week he approved, as Houses reads it (#480). */
+  function approvedWeek(week, { approvedAt, by = 'owner', limits = null, as = 'offered' }) {
+    if (!week || !week.envelope) return null;
+    return { gardenId: week.gardenId, from: week.date, to: addDays(week.date, 6), envelope: week.envelope, limits, mode: week.mode, lever: week.lever || null, approvedAt, by, as };
+  }
+  /* What Houses may do with one change: past a hard limit refused; in the advice season logged only; inside an approved week
+     that covers the day sent; otherwise asked. */
+  function judgeAgainstWeek(change, week, limits, trust) {
+    const lim = limits || (week && week.limits);
+    if (lim && lim[change.key] && (change.to < lim[change.key][0] || change.to > lim[change.key][1])) return 'refused';
+    if (!trust || trust.mode !== 'sending') return 'log';
+    if (!week || (change.date && (day(change.date) < day(week.from) || day(change.date) > day(week.to)))) return 'ask';
+    return judgeChange(change, week.envelope, lim);
+  }
+
+  /* ---------- The walk's time ----------
+     A walk over the target (20 min) gets skipped, so the walk is budgeted: each step's minutes come from his own recorded walks
+     once there are three of a step, else a starting value. Over the target, the steps that change the fewest decisions are put
+     on alternate weeks, in this order: flower clusters on peppers and cucumbers, then the look at a stop where nothing was seen
+     last walk. Plants and soil are never cut. */
+  const STEP_MIN = { plants: 1.5, soil: 1, look: 1, jobs: 0.5, tasks: 0, feed: 1, pace: 0.5, walkBetween: 1 };   // START
+  function walkBudget(route, { history = [], target = 20, jobs = {}, quiet = [] } = {}) {
+    const own = k => {
+      const m = median(history.filter(h => h.step === k).map(h => h.seconds / 60));
+      return history.filter(h => h.step === k).length >= 3 && m !== null ? m : STEP_MIN[k];
+    };
+    const stops = route.stops.map(s => {
+      const parts = [];
+      for (const k of s.steps) {
+        if (k === 'plants') for (const pl of s.plants) {
+          parts.push({ step: 'plants', crop: pl.crop, min: own('plants') });
+          parts.push({ step: 'pace', crop: pl.crop, min: own('pace') });
+        } else if (k === 'jobs') parts.push({ step: 'jobs', min: own('jobs') * (jobs[s.gardenId] || 0) });
+        else parts.push({ step: k, min: own(k) });
+      }
+      return { gardenId: s.gardenId, name: s.name, parts };
+    });
+    const sum = () => stops.reduce((a, s) => a + s.parts.reduce((b, p) => b + (p.cut ? 0 : p.min), 0), 0) + Math.max(0, stops.length - 1) * own('walkBetween');
+    const cut = [];
+    const tryCut = test => {
+      for (const s of stops) for (const p of s.parts) {
+        if (sum() <= target) return;
+        if (!p.cut && test(s, p)) { p.cut = true; cut.push({ gardenId: s.gardenId, step: p.step, crop: p.crop || null, saves: round(p.min, 1) }); }
+      }
+    };
+    tryCut((s, p) => p.step === 'pace' && (p.crop === 'pepper' || p.crop === 'cucumber'));
+    tryCut((s, p) => p.step === 'look' && quiet.includes(s.gardenId));
+    const minutes = Math.round(sum());
+    return { minutes, target, over: minutes > target, cut, stops: stops.map(s => ({ gardenId: s.gardenId, name: s.name, minutes: Math.round(s.parts.reduce((a, p) => a + (p.cut ? 0 : p.min), 0)) })) };
   }
 
   const api = { PROFILES, SOURCES, START, groundAge, profileOf, cropKeyOf, methodOf, occupants, units, houseEnd, eyeBias, readPlant, readHouse, modeOf, paceStep, deriveEvents, PACE_STEP,
     climateFor, climateEnvelope, waterFor, feedFor, TRUST, probeFactor, rootZoneEC, labDue, tissueTasks, chooseLever, weekPlan, judgeChange, ledgerEntry, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, depletionP, probeFeel, soilWater, irrigationCall, feedHold, tankForecast, PROBLEMS, SEVERITY, problemSignals,
-    CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals };
+    CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
+    KC, COVER, kcOn, extraterrestrial, etoHargreaves, etcDay, ADVICE_NEED, adviceSeason, approvedWeek, judgeAgainstWeek, STEP_MIN, walkBudget };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;
 })(typeof window === 'object' ? window : globalThis);
