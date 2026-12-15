@@ -167,6 +167,22 @@ with sync_playwright() as pw:
       return { badTower, towerCount: plantedTower.size, key, target: (rows.find(tr => !plantedTower.has(tr.dataset.crop) && tr.querySelector('[data-hook="add-place"]') && tr.querySelector('input[data-key$="|*"]')) || {}).dataset?.crop || null };
     })()""")
     check('Towers appears only for crops with tower plantings, and the four-swatch key stays intact', by_place['towerCount'] > 0 and by_place['badTower'] == [] and set(by_place['key']) == {'k-default', 'k-guide', 'k-own', 'k-mine'}, by_place)
+    calm = ev("""(() => {
+      const m = () => { const r = document.querySelector('#assumeView .as-mode').getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top) }; };
+      const keyOn = () => { const k = document.getElementById('asKey'); return !!(k && k.getClientRects().length && getComputedStyle(k).display !== 'none'); };
+      const out = { days: { ...m(), key: keyOn() } };
+      LRFAssume.setMode('start');
+      out.start = { ...m(), key: keyOn() };
+      LRFAssume.setMode('harvest', 'card');
+      out.card = { ...m(), key: keyOn() };
+      LRFAssume.setMode('harvest', 'list');
+      out.list = { ...m(), key: keyOn() };
+      LRFAssume.setMode('days');
+      return out;
+    })()""")
+    check('all three tabs keep the tab bar in one place and show the same colour key', all(v['key'] for v in calm.values()) and all(abs(v['left'] - calm['days']['left']) <= 2 and abs(v['top'] - calm['days']['top']) <= 2 for v in calm.values()), calm)
+    days_sum = ev("(async () => { await LRFApp.setSell('kale', { price: 4 }, 'test'); LRFAssume.setMode('days'); const txt = document.getElementById('asCount').textContent; LRFApp.undo(); return txt; })()")
+    check('Days to harvest summary line counts only timing figures, not yields or other figures', 'yield' not in days_sum and 'other figure' not in days_sum and 'crop figure' not in days_sum and 'Nothing set yet' in days_sum, days_sum)
     if by_place['target']:
         cid = by_place['target']
         sh_sel = '#asBody input[data-key="crops|%s|*"]' % cid

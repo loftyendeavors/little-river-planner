@@ -564,13 +564,11 @@
       th('.ah-y', 'Yield', 'Shared yield (a total, or a week’s picking where picked gradually). Type here to set every place that follows it.'),
       th('.ah-byplace', 'By place', 'Shown only where a place differs from Yield, or where the crop is grown there. Press + Place to set another.'),
       th('.ah-comes', 'Comes to', 'The total and the week’s figure, where the crop mostly grows. One is yours; the other follows from the harvest window.'),
-      h('th.ah-s', { title: 'The part of what is packed that is sold: what is left after the share for personal use', hidden: App.state.plan.settings.houseKeeps === false }, 'Sold %'),
-      th('.ah-s', 'Keeps wk', 'Weeks the crop keeps after picking. What is picked is then counted as there to sell evenly over those weeks.'),
-      th('.ah-s', 'Turnover', 'Days the ground is held after the last harvest, before the next crop can go in')));
+      h('th.ah-s', { title: 'The part of what is packed that is sold: what is left after the share for personal use', hidden: App.state.plan.settings.houseKeeps === false }, 'Sold %')));
   }
   function comesTo(hc, env, unit) {
     const cell = hc.cells[env];
-    if (hc.micro) return h('td.as-seed.ah-comes', 'A tray is a tray');
+    if (hc.micro) return h('td.as-seed.ah-comes');
     if (!cell || cell.value == null) return h('td.as-seed.ah-comes.bad', { title: 'No yield is set, so nothing is forecast for this crop.' }, 'No yield');
     const u = unit === 'each' ? '' : ' ' + unit, weeks = fig(hc.nominal / 7), per = fromSaid(App.state.engine, hc, cell);
     const from = hc.basis === 'ft' ? (cell.rows ? `a bed-ft of ${cell.rows} rows` : 'a bed-ft') : 'a plant';
@@ -754,14 +752,46 @@
         }, expanded ? 'Less' : '+ Place') : null;
         return [sharedTd, h('td.ah-byplace', h('div.as-pstrip', ...chips, addBtn))];
       };
+      const extraNum = ({ tag, key, mine, fallback, whole, max, aria, tip, unitText, save }) => {
+        const shown = mine != null ? fig(mine) : '';
+        const input = h('input', {
+          type: 'number',
+          min: 0,
+          max,
+          step: whole ? 1 : 'any',
+          value: shown,
+          placeholder: fallback == null ? '' : typeof fallback === 'string' ? fallback : fig(fallback),
+          title: tip,
+          'aria-label': aria,
+          dataset: { hk: key },
+          onchange: async e => {
+            const raw = e.target.value.trim();
+            const n = raw === '' ? null : whole ? Math.round(+raw) : +raw;
+            if (n != null && (!Number.isFinite(n) || n < 0 || (max != null && n > max))) {
+              e.target.value = shown;
+              return;
+            }
+            if ((n == null && mine == null) || (n != null && mine != null && Math.abs(n - mine) < 1e-9)) {
+              e.target.value = shown;
+              return;
+            }
+            if (!await save(n)) schedule();
+          },
+        });
+        return h('label.ah-extra-fld' + (mine != null ? '.mine' : ''), h('span.ah-extra-lab', tag), input, h('span.ah-extra-unit', unitText));
+      };
+      const canOpen = varieties.length > 0 || !hc.micro;
+      const moreTip = [varieties.length ? `${varieties.length} variet${varieties.length === 1 ? 'y' : 'ies'}` : null, !hc.micro ? 'keeps and turnover' : null].filter(Boolean).join(', ');
       body.append(h('tr.as-crop' + (open ? '.open' : ''), { dataset: { crop: c.id } },
         h('td', h('div.as-name',
-          varieties.length ? h('button.as-more', { type: 'button', 'aria-expanded': String(!!open), 'aria-label': `${open ? 'Hide' : 'Show'} ${varieties.length} varieties of ${c.name}`, title: `${varieties.length} variet${varieties.length === 1 ? 'y' : 'ies'}`, onclick: () => { ui.open.has(c.id) ? ui.open.delete(c.id) : ui.open.add(c.id); render(); } }, open ? '▾' : '▸') : h('span.as-more'),
+          canOpen ? h('button.as-more', { type: 'button', 'aria-expanded': String(!!open), 'aria-label': `${open ? 'Hide' : 'Show'} ${moreTip} for ${c.name}`, title: moreTip, onclick: () => { ui.open.has(c.id) ? ui.open.delete(c.id) : ui.open.add(c.id); render(); } }, open ? '▾' : '▸') : h('span.as-more'),
           root.LRFThumbs.el({ cropId: c.id, color: eng.cropColor(c), label: c.name, size: 24, cls: 'key' }),
           h('span.as-nc', h('b', c.name),
             loose ? h('small.as-guess', { title: 'This yield is the starting value a new crop is given, or there is none. Type the real one.' }, hc.cells[main].fallback == null ? 'no yield' : 'yield not checked') : null,
             hc.open.price && hc.price.mine == null ? h('small.as-guess', { title: 'No price is set, so this crop adds nothing to projected revenue.' }, 'no price') : null,
-            ownY.get(c.id) ? h('small', { title: `${ownY.get(c.id)} planting${ownY.get(c.id) === 1 ? ' carries its' : 's carry their'} own yield and ${ownY.get(c.id) === 1 ? 'does' : 'do'} not follow this row. “See what differs…” above lets them follow it.` }, `${ownY.get(c.id)} own`) : null))),
+            ownY.get(c.id) ? h('small', { title: `${ownY.get(c.id)} planting${ownY.get(c.id) === 1 ? ' carries its' : 's carry their'} own yield and ${ownY.get(c.id) === 1 ? 'does' : 'do'} not follow this row. “See what differs…” above lets them follow it.` }, `${ownY.get(c.id)} own`) : null,
+            !hc.micro && hc.keep.mine != null && hc.keep.mine > 0 ? h('small', `keeps ${fig(hc.keep.mine)} wk`) : null,
+            !hc.micro && hc.turnover.mine != null ? h('small', `turnover ${hc.turnover.mine} d`) : null))),
         unitCell,
         figCell({ cls: '.ah-price', key: `price|${c.id}`, mine: hc.price.mine, fallback: hc.price.fallback, open: hc.open.price, label: `${c.name}: price`, tip: hc.micro ? trayPriceTip(c, hc) : hc.price.mine != null ? `Your price for one ${unit === 'each' ? 'of them' : unit}. Clear it to go back to ${fig(hc.price.fallback)}.` : `From the crop’s record: $${fig(hc.price.fallback)} for one ${unit === 'each' ? 'of them' : unit}.`,
           save: n => App.setSell(c.id, { price: n }, n == null ? `${c.name}: price back to $${fig(hc.price.fallback)}` : `${c.name}: $${fig(n)}${unit === 'each' ? ' each' : ' a ' + unit}`) }),
@@ -769,11 +799,35 @@
         hc.micro ? fixed('—', 'A live tray is ready on one day.') : harvestCell(eng, c, hc),
         yieldCells('crops', c.id, hc, c.name, where.get(c.id), main),
         comesTo(hc, main, unit),
-        !hc.house.farm ? h('td.as-cell.none', { hidden: true }) : hc.micro ? fixed('—') : figCell({ cls: '.ah-s', key: `share|${c.id}`, mine: hc.share.mine, fallback: hc.share.fallback, max: 100, label: `${c.name}: sold percent`, tip: `Of what is packed, the part counted as sold: the rest is for personal use. ${hc.share.mine != null ? 'Yours.' : 'From the crop’s record.'}`, save: n => App.setSell(c.id, { share: n }, n == null ? `${c.name}: sold share back to ${hc.share.fallback}%` : `${c.name}: ${fig(n)}% sold`) }),
-        hc.micro ? fixed('—') : figCell({ cls: '.ah-s', key: `keep|${c.id}`, mine: hc.keep.mine, fallback: 0, max: 60, label: `${c.name}: keeps, weeks`, tip: 'Weeks it keeps after picking. What is picked is counted as there to sell evenly over those weeks. Nothing set: it is sold as it is picked.', save: n => App.setSell(c.id, { keep: n }, n == null || n === 0 ? `${c.name}: sold as it is picked` : `${c.name}: keeps ${fig(n)} week${n === 1 ? '' : 's'}`) }),
-        hc.micro ? fixed('—') : figCell({ cls: '.ah-s', key: `turn|${c.id}`, mine: hc.turnover.mine, fallback: hc.turnover.fallback, whole: true, max: 120, label: `${c.name}: turnover days`, tip: `Days the ground is held after the last harvest. ${hc.turnover.mine != null ? 'Yours for this crop.' : `Nothing set: the farm’s ${hc.turnover.fallback} days.`} A planting with its own number keeps it.`, save: n => App.setSell(c.id, { turnover: n }, n == null ? `${c.name}: turnover back to ${hc.turnover.fallback} days` : `${c.name}: ${n} turnover day${n === 1 ? '' : 's'}`) })));
+        !hc.house.farm ? h('td.as-cell.none', { hidden: true }) : hc.micro ? fixed('—') : figCell({ cls: '.ah-s', key: `share|${c.id}`, mine: hc.share.mine, fallback: hc.share.fallback, max: 100, label: `${c.name}: sold percent`, tip: `Of what is packed, the part counted as sold: the rest is for personal use. ${hc.share.mine != null ? 'Yours.' : 'From the crop’s record.'}`, save: n => App.setSell(c.id, { share: n }, n == null ? `${c.name}: sold share back to ${hc.share.fallback}%` : `${c.name}: ${fig(n)}% sold`) })));
       // a line for each other thing the crop sells: the same figures as its column on the card (js/things.js)
       for (const line of root.LRFThings.listRows({ eng, c, hc, figCell, places: 2, house: hc.house.farm })) body.append(line);
+      if (open && !hc.micro) {
+        const keepFld = extraNum({
+          tag: 'Keeps wk',
+          key: `keep|${c.id}`,
+          mine: hc.keep.mine,
+          fallback: 0,
+          max: 60,
+          aria: `${c.name}: keeps, weeks`,
+          tip: 'Weeks it keeps after picking. What is picked is counted as there to sell evenly over those weeks. Nothing set: it is sold as it is picked.',
+          unitText: 'wk',
+          save: n => App.setSell(c.id, { keep: n }, n == null || n === 0 ? `${c.name}: sold as it is picked` : `${c.name}: keeps ${fig(n)} week${n === 1 ? '' : 's'}`),
+        });
+        const turnFld = extraNum({
+          tag: 'Turnover',
+          key: `turn|${c.id}`,
+          mine: hc.turnover.mine,
+          fallback: hc.turnover.fallback,
+          whole: true,
+          max: 120,
+          aria: `${c.name}: turnover days`,
+          tip: `Days the ground is held after the last harvest. ${hc.turnover.mine != null ? 'Yours for this crop.' : `Nothing set: the farm’s ${hc.turnover.fallback} days.`} A planting with its own number keeps it.`,
+          unitText: 'days',
+          save: n => App.setSell(c.id, { turnover: n }, n == null ? `${c.name}: turnover back to ${hc.turnover.fallback} days` : `${c.name}: ${n} turnover day${n === 1 ? '' : 's'}`),
+        });
+        body.append(h('tr.as-extra', { dataset: { extraFor: c.id } }, h('td', { colSpan: hc.house.farm ? 9 : 8 }, h('div.ah-extra', keepFld, turnFld))));
+      }
       if (!open) continue;
       for (const v of (nameHit ? varieties : hits)) {
         const hv = eng.harvestFor(c.id, v.id);
@@ -787,22 +841,27 @@
           figCell({ cls: '.ah-price', key: `vprice|${v.id}`, mine: hv.price.mine, fallback: hv.price.fallback, label: `${v.name}: price`, tip: hv.price.mine != null ? 'This variety’s own price. Clear it to use the crop’s.' : `The crop’s price: $${fig(hv.price.fallback)}.`, save: n => App.setSellV(v.id, { price: n }, n == null ? `${v.name}: priced as the crop` : `${v.name}: $${fig(n)}${vu === 'each' ? ' each' : ' a ' + vu}`) }),
           h('td'), h('td'),
           yieldCells('varieties', v.id, hv, v.name, whereV.get(v.id), vMain),
-          comesTo(hv, vMain, vu), h('td', { hidden: !hv.house.farm }), h('td'), h('td')));
+          comesTo(hv, vMain, vu), h('td', { hidden: !hv.house.farm })));
       }
     }
-    if (!shown) body.append(h('tr', h('td.empty', { colSpan: 11 }, q ? `No crop or variety matches “${ui.query}”.` : 'No crops yet.')));
+    if (!shown) body.append(h('tr', h('td.empty', { colSpan: 9 }, q ? `No crop or variety matches “${ui.query}”.` : 'No crops yet.')));
     for (const [scope, count] of [['mine', mineCount], ['all', crops.length]]) { const el = document.querySelector(`[data-as-scope="${scope}"] small`); if (el) el.textContent = count; }
   }
-  /** How many figures of the grower's own the list holds, in words. */
+  /** How many figures of the grower's own the current half of the list holds, in words. */
   function countLine(plan) {
     const a = plan.assumptions, cells = a ? Object.values(a.crops || {}).concat(Object.values(a.varieties || {})).flatMap(r => Object.values(r)) : [];
     const days = cells.filter(c => c && c.dtm != null).length, yields = cells.filter(c => c && c.yield != null).length, starts = a && a.starts ? Object.keys(a.starts).length : 0;
     const lines = a ? Object.values(a.sell || {}).concat(Object.values(a.sellV || {})).reduce((n, r) => n + Object.keys(r).filter(k => k !== 'house' && k !== 'looked' && k !== 'things').length, 0) : 0;
     const things = a ? Object.values(a.sell || {}).reduce((n, r) => n + Object.keys((r && r.things) || {}).length, 0) : 0;
-    const said = [days ? [String(days), ` number${days === 1 ? '' : 's'} of your own`] : null, starts ? ['', '“Days counted from” set for ', String(starts), ` crop${starts === 1 ? '' : 's'}`] : null, yields ? [String(yields), ` yield${yields === 1 ? '' : 's'}`] : null,
-      lines ? [String(lines), ` other figure${lines === 1 ? '' : 's'} on crop lines`] : null, things ? [String(things), ` other thing${things === 1 ? '' : 's'} sold from a crop`] : null].filter(Boolean);
+    const harvest = ui.mode === 'harvest';
+    const said = harvest
+      ? [yields ? [String(yields), ` yield${yields === 1 ? '' : 's'}`] : null,
+        lines ? [String(lines), ` crop figure${lines === 1 ? '' : 's'}`] : null,
+        things ? [String(things), ` other thing${things === 1 ? '' : 's'} sold from a crop`] : null].filter(Boolean)
+      : [days ? [String(days), ` number${days === 1 ? '' : 's'} of your own`] : null,
+        starts ? ['', '“Days counted from” set for ', String(starts), ` crop${starts === 1 ? '' : 's'}`] : null].filter(Boolean);
     // a part is a number then its words, or (for the starts) words, a number, words
-    clear($('asCount')).append(...(said.length ? said.flatMap((part, i) => [i ? ' · ' : '', h('span', part.length === 2 ? [h('b', part[0]), part[1]] : [part[1], h('b', part[2]), part[3]])]) : ['Nothing set yet: every number is a default']));
+    clear($('asCount')).append(...(said.length ? said.flatMap((part, i) => [i ? ' · ' : '', h('span', part.length === 2 ? [h('b', part[0]), part[1]] : [part[1], h('b', part[2]), part[3]])]) : ['Nothing set yet: every figure is a default']));
   }
   const HEAD = {
     start: ['Starting and nursery', 'One crop at a time: how it is started, and what that comes to in trays, seed, mix and bench room. Grey is the farm’s or the library’s figure: type over it to make it yours. Nothing moves until you change a box, and what a box would move is shown under it first: Enter or Tab takes it, Esc leaves it, Undo takes it back.'],
@@ -817,12 +876,13 @@
     $('ahTable').hidden = !harvest || card;
     $('snHost').hidden = !start;
     $('snFigs').hidden = !start;
-    $('asPlaces').hidden = start; $('asKey').hidden = start;
+    $('asCount').hidden = start;
+    $('asPlaces').hidden = start; $('asKey').hidden = false;
     for (const b of document.querySelectorAll('[data-as-mode]')) b.setAttribute('aria-pressed', String(b.dataset.asMode === ui.mode));
     view.dataset.mode = ui.mode;
     // the second half's two ways, and the farm's own switch for what is kept for personal use
     if (card) view.dataset.way = 'card'; else delete view.dataset.way;
-    $('ahWay').hidden = !harvest; $('ycHost').hidden = !card || start; $('ahHouseFarm').hidden = !harvest;
+    $('ahWay').hidden = !harvest; $('ycHost').hidden = !card || start; $('ahPlanWide').hidden = !harvest; $('ahHouseFarm').hidden = !harvest;
     for (const b of document.querySelectorAll('[data-ah-way]')) b.setAttribute('aria-pressed', String(b.dataset.ahWay === ui.way));
     $('ahHouseOn').checked = App.state.plan.settings.houseKeeps !== false;
     $('ahWeeklyOverplanting').hidden = !harvest;

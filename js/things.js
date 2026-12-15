@@ -275,7 +275,7 @@
         h('td.as-cell.none', own && t.days != null ? String(t.days) : '—'),
         h('td.as-twhat', { colSpan: ctx.places }, what || 'nothing typed yet'),
         h('td.as-seed.ah-comes', line ? [h('b', F.amount(line.total, line.unit, line.group)), h('small', money(line.worth))] : h('small', t.counts ? 'nothing this season' : 'not counted yet')),
-        h('td', { hidden: !ctx.house }), h('td'), h('td'));
+        h('td', { hidden: !ctx.house }));
     });
   }
 

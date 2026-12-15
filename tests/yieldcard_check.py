@@ -148,8 +148,8 @@ with sync_playwright() as pw:
     first = js("return { days: !$('asTable').hidden, card: seen($('ycHost')), way: seen($('ahWay')), house: seen($('ahHouseFarm')), title: txt('asTitle') };")
     check("the Assumptions view still opens on days to harvest, with nothing of the card on it", first == {"days": True, "card": False, "way": False, "house": False, "title": "Days to first harvest"}, first)
     click('[data-as-mode="harvest"]', 700)
-    opened = js("return { table: seen($('ahTable')), days: seen($('asTable')), card: seen($('ycHost')), title: txt('asTitle'), way: [...document.querySelectorAll('[data-ah-way]')].map(b => [b.dataset.ahWay, b.textContent.trim(), b.getAttribute('aria-pressed')]), lead: txt('asLead'), open: seen($('ahOpen')) };")
-    check("“Yield and price” opens one crop at a time, with “All on one page” beside it as the other way", opened["card"] is True and opened["table"] is False and opened["days"] is False and opened["title"] == "Yield and price" and opened["way"] == [["card", "One crop at a time", "true"], ["list", "All on one page", "false"]], opened)
+    opened = js("return { table: seen($('ahTable')), days: seen($('asTable')), card: seen($('ycHost')), key: seen($('asKey')), oldKey: !!document.querySelector('.yc-key'), pw: seen($('ahPlanWide')), title: txt('asTitle'), way: [...document.querySelectorAll('[data-ah-way]')].map(b => [b.dataset.ahWay, b.textContent.trim(), b.getAttribute('aria-pressed')]), lead: txt('asLead'), open: seen($('ahOpen')) };")
+    check("“Yield and price” opens one crop at a time, with “All on one page”, the shared colour key, and the Plan-wide strip", opened["card"] is True and opened["table"] is False and opened["days"] is False and opened["key"] is True and opened["oldKey"] is False and opened["pw"] is True and opened["title"] == "Yield and price" and opened["way"] == [["card", "One crop at a time", "true"], ["list", "All on one page", "false"]], opened)
     s0 = side(); c0 = card()
     want = js("const m = mine(), w = m.filter(c => { const x = waits(c); return x.price || x.yield; }); return { mine: m.map(c => c.id).sort(), left: w.map(c => c.id).sort(), worth: Object.fromEntries(m.map(c => [c.id, forecast(c.id).reduce((n, r) => n + r.worth, 0)])) };")
     ids = [i["id"] for i in s0["items"]]
@@ -291,7 +291,7 @@ with sync_playwright() as pw:
     k = walk[sub["single"]]["card"]; kf = walk[sub["ft"]]["card"]
     check("the label of a yield box says what the box means: the marketable yield, per plant, or of a bed where the crop is sown in rows, its packed weight", k["rows"]["yield"]["label"] == "Marketable yield per plant" and "in all" in k["rows"]["yield"]["hint"] and "packed weight" in k["rows"]["yield"]["hint"] and kf["rows"]["yield"]["label"] == "Marketable yield of a bed" and walk[sub["ft"]]["basis"] == "ft", [k["rows"]["yield"], kf["rows"]["yield"]["label"]])
     k = walk[sub["micro"]]["card"]
-    check("a live tray's card has one column, a price to type, and says why the rest is not asked: a tray is a tray", k["cols"] == ["tray"] and "living trays" in str(nth(k["heads"], 0)).lower() and sorted(k["boxes"]) == ["price"] and "a tray is a tray" in nth(k["rows"]["yield"]["cells"], 0)["na"] and "tray" in nth(k["rows"]["unit"]["cells"], 0)["na"] and nth(k["rows"]["pick"]["cells"], 0)["na"] != "" and not k["house"], {"cols": k["cols"], "boxes": sorted(k["boxes"])})
+    check("a live tray's card has one column, a price to type, and leaves the marketable yield cell empty with no filler", k["cols"] == ["tray"] and "living trays" in str(nth(k["heads"], 0)).lower() and sorted(k["boxes"]) == ["price"] and nth(k["rows"]["yield"]["cells"], 0)["na"] == "" and "tray" in nth(k["rows"]["unit"]["cells"], 0)["na"] and nth(k["rows"]["pick"]["cells"], 0)["na"] != "" and not k["house"], {"cols": k["cols"], "boxes": sorted(k["boxes"]), "yield": nth(k["rows"]["yield"]["cells"], 0)})
     k = walk[sub["season"]]["card"]
     check("a crop picked to the end of the season stands on the season's end, its harvest days empty, and its last picking in each place is a date to set, with whose day it is (E2c)", all(c["inputs"] == 1 and c["text"] and not c["na"] for c in k["rows"]["last"]["cells"]) and len(k["rows"]["last"]["cells"]) >= 1 and k["boxes"]["days"]["value"] == "" and k["window"] == "season", [k["rows"]["last"], k["window"]])
     k = walk[sub["single"]]["card"]
@@ -373,23 +373,23 @@ with sync_playwright() as pw:
     undo_to(0)
     check("undone, the plan is what it was", snap()["key"] == snap0["key"])
 
-    # ── cleared at once, and sold by the head: so many of every ten ──
+    # ── cleared at once, and sold by the head: sellable percentage ──
     cid = sub["head"]; open_crop(cid)
     if has('#ycCard [data-yk="pick"]'): page.select_option('#ycCard [data-yk="pick"]', "once"); wait(600)
     if asking(): answer(True)
     ko = card(); e0 = nth(walk[cid]["places"], 0); y0 = walk[cid]["cells"][e0]["value"]; y0 = y0 if isinstance(y0, (int, float)) else 0
-    check("a crop cleared at once and sold by the head asks how many of every 10 planted are fit to sell, and shows its figure so", ko["rows"]["yield"]["label"] == "Of every 10 planted, fit to sell" and (ko["boxes"][f"y|{e0}"]["value"] or ko["boxes"][f"y|{e0}"]["placeholder"]) == js("return fig(%s);" % (y0 * 10)) and all("cleared in one day" in c["na"] for c in ko["rows"]["last"]["cells"]), {"label": ko["rows"]["yield"]["label"], "box": ko["boxes"].get(f"y|{e0}"), "last": ko["rows"]["last"]})
+    check("a crop cleared at once and sold by the head asks what percentage planted is sellable, and shows its figure so", ko["rows"]["yield"]["label"] == "Sellable" and (ko["boxes"][f"y|{e0}"]["value"] or ko["boxes"][f"y|{e0}"]["placeholder"]) == js("return fig(%s);" % (y0 * 100)) and all("cleared in one day" in c["na"] for c in ko["rows"]["last"]["cells"]), {"label": ko["rows"]["yield"]["label"], "box": ko["boxes"].get(f"y|{e0}"), "last": ko["rows"]["last"]})
     n0 = snap()["undo"]
-    typed(f'#ycCard [data-yk="y|{e0}"]', "8"); wait(300)
+    typed(f'#ycCard [data-yk="y|{e0}"]', "80"); wait(300)
     t1 = last_step(); st = js("return (((S.plan.assumptions || {}).crops || {})[%s] || {})[%s];" % (json.dumps(cid), json.dumps(e0))); key_card = snap()["key"]
     undo_to(n0); click('[data-ah-way="list"]', 600)
     typed(f'#ahBody [data-hk="y|crops|{cid}|{e0}"]', "0.8"); wait(300)
     t2 = last_step(); key_list = snap()["key"]
-    check("8 of every 10 typed there is 0.8 a plant on the list: the same step, the same plan", st == {"yield": 0.8} and t1["label"] == t2["label"] and key_card == key_list and t1["n"] == n0 + 1, {"stored": st, "card": t1, "list": t2})
+    check("80 % typed there is 0.8 a plant on the list: the same step, the same plan", st == {"yield": 0.8} and t1["label"] == t2["label"] and key_card == key_list and t1["n"] == n0 + 1, {"stored": st, "card": t1, "list": t2})
     typed(f'#ahBody [data-hk="y|crops|{cid}|{e0}"]', ""); wait(200)
     click('[data-ah-way="card"]', 600); open_crop(cid)
-    typed(f'#ycCard [data-yk="y|{e0}"]', "12"); wait(200)
-    check("more than 10 of every 10 is not taken", js("return ((((S.plan.assumptions || {}).crops || {})[%s] || {})[%s] || {}).yield;" % (json.dumps(cid), json.dumps(e0))) != 1.2 and card()["boxes"][f"y|{e0}"]["value"] != "12", card()["boxes"].get(f"y|{e0}"))
+    typed(f'#ycCard [data-yk="y|{e0}"]', "120"); wait(200)
+    check("more than 100 % sellable is not taken", js("return ((((S.plan.assumptions || {}).crops || {})[%s] || {})[%s] || {}).yield;" % (json.dumps(cid), json.dumps(e0))) != 1.2 and card()["boxes"][f"y|{e0}"]["value"] != "120", card()["boxes"].get(f"y|{e0}"))
     undo_to(0)
     check("undone, the plan is what it was", snap()["key"] == snap0["key"])
 
@@ -580,7 +580,7 @@ with sync_playwright() as pw:
     for c in [sub["under"], sub["multi"], sub["single"], sub["ft"]]:
         open_crop(c, 120); lines.append(bool(card()["house"]))
     click('[data-ah-way="list"]', 500)
-    hid = js("return { head: [...document.querySelectorAll('#ahHead th')].filter(th => seen(th)).map(th => th.textContent), cells: [...document.querySelectorAll('#ahBody tr.as-crop')].every(r => r.children.length === 11), box: [...document.querySelectorAll('#ahBody [data-hk^=\"share|\"]')].filter(seen).length };")
+    hid = js("return { head: [...document.querySelectorAll('#ahHead th')].filter(th => seen(th)).map(th => th.textContent), cells: [...document.querySelectorAll('#ahBody tr.as-crop')].every(r => r.children.length === 9), box: [...document.querySelectorAll('#ahBody [data-hk^=\"share|\"]')].filter(seen).length };")
     click("#ahHouseOn", 500); on_ask = asking(); answer(False); wait(300)   # turned on again: its window, turned down
     page.evaluate("LRFApp.setView('seeds')"); wait(700)
     sdh = js("const el = $('sdHouse'); return el ? { farm: el.dataset.farm, buttons: el.querySelectorAll('button').length, text: el.innerText } : null;")
@@ -645,8 +645,8 @@ with sync_playwright() as pw:
         open_crop(c, 250); js("document.querySelector('.view-assume').scrollTop = 0; return 1;"); wait(120)
         fit.append(js("""const r = id => $(id).getBoundingClientRect(), last = [...document.querySelectorAll('#ycGrid tbody tr')].pop().getBoundingClientRect(), bar = r('ycActions');
           return { crop: txt('ycName'), top: Math.round(r('ycCard').top), facts: Math.round(r('ycFacts').bottom), last: Math.round(last.bottom), bar: Math.round(bar.top), barIn: bar.bottom <= innerHeight + 0.5, ok: r('ycFacts').bottom <= bar.top + 0.5 && last.bottom <= bar.top + 0.5 && bar.bottom <= innerHeight + 0.5 };"""))
-    # 110 before the look of Dec 11, whose sheet stands 12 px under the header's plate
-    check("at a laptop's height (%d by %d) the last row of the grid and the facts under it stand above the bar that stays in view, and the card starts no more than 122 px below the planner's own bar" % (WIDTH, vh), len(fit) == 3 and all(f["ok"] is True for f in fit) and all(f["top"] - js("return Math.round(document.querySelector('header.top').getBoundingClientRect().bottom);") <= 122 for f in fit), fit)
+    # unified header + tab bar + Plan-wide strip + tools sit above the card across all tabs
+    check("at a laptop's height (%d by %d) the last row of the grid and the facts under it stand above the bar that stays in view, and the card starts within 265 px below the planner's own bar" % (WIDTH, vh), len(fit) == 3 and all(f["ok"] is True for f in fit) and all(f["top"] - js("return Math.round(document.querySelector('header.top').getBoundingClientRect().bottom);") <= 265 for f in fit), fit)
     shot("card-laptop")
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(200)
 

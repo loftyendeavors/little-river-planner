@@ -160,16 +160,22 @@ with sync_playwright() as pw:
     check('the Assumptions view opens on days to harvest, as before', start == {'days': True, 'harvest': False, 'title': 'Days to first harvest', 'pressed': 'true'}, start)
     page.click('[data-as-mode="harvest"]'); settle(900); the_list()
     seen = ev("""(() => { const e = LRFApp.state.engine, rows = [...document.querySelectorAll('#ahBody tr.as-crop')], ths = [...document.querySelectorAll('#ahHead th')].map(t => t.textContent);
+      const pw = document.getElementById('ahPlanWide'), tools = document.querySelector('#assumeView .as-tools');
       return { days: !document.getElementById('asTable').hidden, harvest: !document.getElementById('ahTable').hidden, title: document.getElementById('asTitle').textContent, heads: ths.length, ths, rows: rows.length,
-        mine: +document.querySelector('[data-as-scope="mine"] small').textContent, cells: rows.every(r => r.children.length === 11), set: document.querySelectorAll('#ahBody .mine').length, hints: document.getElementById('asHints').hidden, audit: !!document.getElementById('asReview') }; })()""")
-    check('“Yield and price” shows the second table in the same view, and hides the first', seen['harvest'] and not seen['days'] and seen['title'] == 'Yield and price' and seen['hints'] and seen['audit'], seen)
-    check('a row for each of my crops, eleven columns each with Yield and By place', seen['heads'] == 11 and 'Yield' in seen['ths'] and 'By place' in seen['ths'] and 'Towers' not in seen['ths'] and seen['rows'] == seen['mine'] and seen['rows'] > 0 and seen['cells'], seen)
+        mine: +document.querySelector('[data-as-scope="mine"] small').textContent, cells: rows.every(r => r.children.length === 9), set: document.querySelectorAll('#ahBody .mine').length, hints: document.getElementById('asHints').hidden, audit: !!document.getElementById('asReview'),
+        pwSeen: !!(pw && pw.getClientRects().length), pwOutOfTools: !!(pw && tools && !tools.contains(pw)) }; })()""")
+    check('“Yield and price” shows the second table in the same view, with the Plan-wide strip outside the search row', seen['harvest'] and not seen['days'] and seen['title'] == 'Yield and price' and seen['hints'] and seen['audit'] and seen['pwSeen'] and seen['pwOutOfTools'], seen)
+    check('a row for each of my crops, nine columns each with Yield and By place and without Keeps wk or Turnover columns', seen['heads'] == 9 and 'Yield' in seen['ths'] and 'By place' in seen['ths'] and 'Towers' not in seen['ths'] and 'Keeps wk' not in seen['ths'] and 'Turnover' not in seen['ths'] and seen['rows'] == seen['mine'] and seen['rows'] > 0 and seen['cells'], seen)
     check('with no list, nothing in it is marked as mine', seen['set'] == 0 or ev("!!LRFApp.state.plan.assumptions"), seen)
     check('looking changes nothing', ev("LRFApp.contentKey()") == key0 and ev("LRFApp.state.undo.length") == steps0)
     row = ev("""(() => { const e = LRFApp.state.engine, h = e.harvestFor('%s'), tr = document.querySelector('#ahBody tr[data-crop="%s"]'), q = k => tr.querySelector('[data-hk="' + k + '"]'), fig = LRFAssume.fig;
       return { price: q('price|%s').placeholder === fig(h.price.fallback), unit: q('unit|%s').value === h.unit.value, pick: q('pick|%s').value === 'spread', days: q('days|%s').placeholder === String(h.days.fallback), y: q('y|crops|%s|%s').placeholder === fig(h.cells['%s'].fallback),
-        share: q('share|%s').placeholder === String(h.share.fallback), keep: q('keep|%s').placeholder === '0', turn: q('turn|%s').placeholder === String(h.turnover.fallback), empty: [...tr.querySelectorAll('input')].every(i => i.value === ''), comes: tr.querySelector('.ah-comes').textContent }; })()""" % ((cid,) * 7 + (env, env) + (cid,) * 3))
-    check('grey is what the plan uses now: every cell of a crop’s row shows the crop’s own figure, and none is typed', all(row[k] for k in ['price', 'unit', 'pick', 'days', 'y', 'share', 'keep', 'turn', 'empty']), row)
+        share: q('share|%s').placeholder === String(h.share.fallback), closedExtra: !q('keep|%s') && !q('turn|%s'), empty: [...tr.querySelectorAll('input')].every(i => i.value === ''), comes: tr.querySelector('.ah-comes').textContent }; })()""" % ((cid,) * 7 + (env, env) + (cid,) * 3))
+    page.click('#ahBody tr[data-crop="%s"] button.as-more' % cid); settle(250)
+    extra = ev("""(() => { const e = LRFApp.state.engine, h = e.harvestFor('%s'), ex = document.querySelector('#ahBody tr.as-extra[data-extra-for="%s"]'), q = k => ex && ex.querySelector('[data-hk="' + k + '"]');
+      return { seen: !!ex && ex.getClientRects().length > 0, keep: q('keep|%s') && q('keep|%s').placeholder === '0', turn: q('turn|%s') && q('turn|%s').placeholder === String(h.turnover.fallback) }; })()""" % ((cid,) * 6))
+    page.click('#ahBody tr[data-crop="%s"] button.as-more' % cid); settle(250)
+    check('grey is what the plan uses now: every cell of a crop’s row shows the crop’s own figure, and Keeps wk and Turnover open inside the row', all(row[k] for k in ['price', 'unit', 'pick', 'days', 'y', 'share', 'closedExtra', 'empty']) and extra['seen'] and extra['keep'] and extra['turn'], {'row': row, 'extra': extra})
     marks = ev("""(() => { const e = LRFApp.state.engine, rows = [...document.querySelectorAll('#ahBody tr.as-crop')], open = rows.filter(r => { const h = e.harvestFor(r.dataset.crop); return h.open.yield; }), price = rows.filter(r => e.harvestFor(r.dataset.crop).open.price);
       const said = r => [...r.querySelectorAll('small.as-guess')].map(x => x.textContent); const u = LRFAssume.unchecked(e, LRFApp.state.plan), row = LRFAssume.loose().find(r => r.key === 'yields');
       return { open: open.length, price: price.length, marked: open.every(r => said(r).some(t => /yield/.test(t))) && price.every(r => [...r.querySelectorAll('small.as-guess')].some(x => x.textContent === 'no price' && x.title === 'No price is set, so this crop adds nothing to projected revenue.')), others: rows.filter(r => !open.includes(r)).every(r => !said(r).some(t => /yield/.test(t))),
@@ -177,8 +183,8 @@ with sync_playwright() as pw:
     c = marks['counted']
     check('a yield nobody has checked, and a crop with no price, are marked in the row; no notice stands above the table, and they are counted in a row of Loose ends that can wait', marks['marked'] and marks['others'] and marks['notice'] == 0 and c['yields'] <= marks['open'] and c['prices'] <= marks['price']
           and ((c['crops'] == 0 and marks['row'] is None) or (bool(marks['row']) and marks['row']['kind'] == 'minute' and marks['row']['n'] == c['crops'] and marks['row']['word'].startswith(f"{c['crops']} crop") and (c['yields'] == 0 or f"{c['yields']} yield" in marks['row']['detail']) and (c['prices'] == 0 or f"{c['prices']} price" in marks['row']['detail']))), marks)
-    micro = ev("(() => { const e = LRFApp.state.engine, tr = [...document.querySelectorAll('#ahBody tr.as-crop')].find(r => e.crop(r.dataset.crop).micro); return tr ? { inputs: tr.querySelectorAll('input').length, selects: tr.querySelectorAll('select').length, unit: tr.children[1].textContent } : null; })()")
-    check('a tray crop’s row has its price to set and nothing else', micro is None or micro == {'inputs': 1, 'selects': 0, 'unit': 'tray'}, micro)
+    micro = ev("(() => { const e = LRFApp.state.engine, tr = [...document.querySelectorAll('#ahBody tr.as-crop')].find(r => e.crop(r.dataset.crop).micro); return tr ? { inputs: tr.querySelectorAll('input').length, selects: tr.querySelectorAll('select').length, unit: tr.children[1].textContent, comes: tr.querySelector('.ah-comes').textContent.trim() } : null; })()")
+    check('a tray crop’s row has its price to set and nothing else, with no filler text', micro is None or micro == {'inputs': 1, 'selects': 0, 'unit': 'tray', 'comes': ''}, micro)
     clip = ev(CLIPPED)
     check('nothing in the table is clipped, spills out of its cell, or pushes the page sideways', clip['count'] == 0 and not clip['sideways'], clip)
     shot('3b-table')
@@ -227,7 +233,7 @@ with sync_playwright() as pw:
     got = ev("(() => { const e = LRFApp.state.engine; return { prices: %s.map(id => e.yieldOf(e.planting(id)).price), line: ((LRFApp.state.plan.assumptions || {}).sell || {})['%s'], mine: document.querySelector('#ahBody [data-hk=\"price|%s\"]').closest('td').classList.contains('mine'), steps: LRFApp.state.undo.length, count: document.getElementById('asCount').textContent }; })()" % (json.dumps(S['priced']), cid, cid))
     check('a price typed on a crop’s row is used by every planting of the crop with no price of its own', got['line'] == {'price': price} and all(abs(p - price) < 1e-9 for p in got['prices']) and got['mine'], got)
     check('it is one step, said in a toast with what it does to the season’s worth', got['steps'] == steps0 + 1 and S['crop'] in t and 'projected revenue goes from' in t and abs(ev(WORTH) - worth0) > 0.4, t)
-    check('the line under the search counts it', 'other figure' in got['count'], got['count'])
+    check('the line under the title counts it', 'crop figure' in got['count'], got['count'])
     undo()
     check('one undo takes the price back', ev("LRFApp.contentKey()") == key0 and abs(ev(WORTH) - worth0) < 1e-6)
 
@@ -254,9 +260,9 @@ with sync_playwright() as pw:
     typed('y|crops|%s|%s' % (cid, env), '')
     check('clearing the cell goes back to grey, and an empty list is no list', ev("LRFApp.contentKey()") == key0 and ev("!LRFApp.state.plan.assumptions"))
     # the keyboard: Tab from a cell lands in the next one, and the redraw does not lose the place
-    page.fill('#ahBody [data-hk="share|%s"]' % cid, '80'); page.press('#ahBody [data-hk="share|%s"]' % cid, 'Tab'); settle(500)
+    page.fill('#ahBody [data-hk="price|%s"]' % cid, str(round(S['price'] + 1.5, 2))); page.press('#ahBody [data-hk="price|%s"]' % cid, 'Tab'); settle(500)
     focus = ev("(document.activeElement && document.activeElement.dataset.hk) || ''")
-    check('Tab from a cell moves to the next cell, and the redraw keeps the place', focus == 'keep|%s' % cid, focus)
+    check('Tab from a cell moves to the next cell, and the redraw keeps the place', focus == 'pick|%s' % cid, focus)
     undo()
 
     # ── harvest days ──
@@ -276,19 +282,23 @@ with sync_playwright() as pw:
       for (const k of pairs) { const [a, b] = k.split('|').map(id => e.planting(id)), ra = e.calc(a), rb = e.calc(b), [x, rx, ry] = ra.field <= rb.field ? [a, ra, rb] : [b, rb, ra]; if (ry.field > rx.last && !has(x, 'turnover')) by.set(x.cropId, (by.get(x.cropId) || 0) + 1); }
       const best = [...by].sort((a, b) => b[1] - a[1])[0]; return best ? { cropId: best[0], n: best[1], pairs: pairs.size, shown: !!document.querySelector('#ahBody tr[data-crop="' + best[0] + '"]') } : null; })()""")
     if turn and turn['shown']:
+        if not ev("!!document.querySelector('#ahBody [data-hk=\"turn|%s\"]')" % turn['cropId']):
+            page.click('#ahBody tr[data-crop="%s"] button.as-more' % turn['cropId']); settle(250)
         typed('turn|%s' % turn['cropId'], 0)
         t = toast()
         now = ev("LRFAudit.pairs(LRFApp.state.engine).size")
         check('turnover days that settle double bookings say how many they settle', now == turn['pairs'] - turn['n'] and ('%d double booking' % turn['n']) in t and 'settled' in t, {'toast': t, 'now': now, 'turn': turn})
         undo()
         check('and one undo brings them back', ev("LRFAudit.pairs(LRFApp.state.engine).size") == turn['pairs'] and ev("LRFApp.contentKey()") == key0)
+        if ev("!!document.querySelector('#ahBody tr.as-crop[data-crop=\"%s\"].open')" % turn['cropId']):
+            page.click('#ahBody tr[data-crop="%s"] button.as-more' % turn['cropId']); settle(250)
     else:
         check('(no double booking in this plan is turnover only)', True)
 
     # ── a variety's own unit and price ──
     page.click('#ahBody tr[data-crop="%s"] button.as-more' % cid); settle(600)
     vrow = ev("(() => { const tr = document.querySelector('#ahBody tr.as-var[data-variety=\"%s\"]'); return tr ? { cells: tr.children.length, inputs: tr.querySelectorAll('input').length, unit: tr.querySelector('select').value } : null; })()" % S['varietyId'])
-    check('opening a crop shows its varieties, each with a unit, a price and its yields, indented under the crop', vrow is not None and vrow['cells'] == 11 and vrow['unit'] == '' and vrow['inputs'] >= 2 and ev("(() => { const c = document.querySelector('#ahBody tr[data-crop=\"%s\"] .as-nc').getBoundingClientRect().left, v = document.querySelector('#ahBody tr.as-var[data-variety=\"%s\"] .as-nc').getBoundingClientRect().left; return v >= c; })()" % (cid, S['varietyId'])), vrow)
+    check('opening a crop shows its varieties, each with a unit, a price and its yields, indented under the crop', vrow is not None and vrow['cells'] == 9 and vrow['unit'] == '' and vrow['inputs'] >= 2 and ev("(() => { const c = document.querySelector('#ahBody tr[data-crop=\"%s\"] .as-nc').getBoundingClientRect().left, v = document.querySelector('#ahBody tr.as-var[data-variety=\"%s\"] .as-nc').getBoundingClientRect().left; return v >= c; })()" % (cid, S['varietyId'])), vrow)
     typed('vprice|%s' % S['varietyId'], round(S['price'] + 2, 2))
     chosen('vunit|%s' % S['varietyId'], 'pint')
     v = ev("(() => { const e = LRFApp.state.engine, y = e.yieldOf(e.planting('%s')), rows = LRFForecast.build(e).rows.filter(r => r.cropId === '%s').map(r => r.unit), sis = LRFApp.state.plan.plantings.find(p => p.cropId === '%s' && p.varietyId !== '%s' && !p.liveTray && (p.price == null || p.price === '')); return { unit: y.unit, price: y.price, rows, sister: sis ? e.yieldOf(sis).unit + '/' + e.yieldOf(sis).price : null }; })()" % (S['id'], cid, cid, S['varietyId']))
@@ -301,7 +311,10 @@ with sync_playwright() as pw:
     ev("LRFApp.setView('harvest')"); settle(1200)
     check('with nothing keeping, the Harvest view has one way of counting', ev("!document.querySelector('.hv-series')"))
     ev("LRFApp.setView('assume')"); settle(600)
-    chosen('pick|%s' % cid, 'once'); typed('keep|%s' % cid, 4)
+    chosen('pick|%s' % cid, 'once')
+    if not ev("!!document.querySelector('#ahBody [data-hk=\"keep|%s\"]')" % cid):
+        page.click('#ahBody tr[data-crop="%s"] button.as-more' % cid); settle(250)
+    typed('keep|%s' % cid, 4)
     ev("LRFApp.setView('harvest')"); settle(1400)
     hv = ev("""(() => { const m = LRFHarvestView.model(), row = m.rows.find(r => r.cropId === '%s'), seg = document.querySelector('.hv-series'), tr = document.querySelector('#hvTable tr.hv-row[data-crop="%s"]');
       return { seg: seg ? [...seg.querySelectorAll('button')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed')) : null, keeps: m.keeps, rowKeeps: row.keeps, differ: Array.from(row.days).some((v, i) => Math.abs(v - row.picked[i]) > 1e-9), cells: tr ? [...tr.querySelectorAll('td.hv-c')].map(c => c.textContent).join('|') : '' }; })()""" % (cid, cid))
@@ -317,6 +330,8 @@ with sync_playwright() as pw:
 
     # ── the review window: yield, harvest days, turnover, copies ──
     ev("LRFApp.setView('assume')"); settle(900)
+    if ev("!!document.querySelector('#ahBody tr.as-crop[data-crop=\"%s\"].open')" % cid):
+        page.click('#ahBody tr[data-crop="%s"] button.as-more' % cid); settle(250)
     summary = ev("(() => { const s = LRFApp.auditSurvey().harvest, host = document.getElementById('asAudit'), figs = Object.fromEntries([...host.querySelectorAll('[data-hook=audit-fig]')].map(x => [x.dataset.kind, x.querySelector('b').textContent.replace(/,/g, '')])); return { s, figs, line: (document.getElementById('asHarvestLine') || {}).textContent || '', fine: host.querySelector('.au-fine').textContent }; })()")
     sv = summary['s']
     check('the summary counts plantings with their own yield, harvest days and turnover, and says tower cycles are left alone', summary['figs'].get('yield') == str(sv['yield']) and summary['figs'].get('window') == str(sv['window']) and summary['figs'].get('turnover') == str(sv['turnover']) and (sv['cycles'] == 0 or summary['figs'].get('cycles') == str(sv['cycles'])) and 'Still to come' not in summary['fine'], summary)

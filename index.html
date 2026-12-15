@@ -171,6 +171,7 @@
           <p id="asLead">Days to harvest for each crop in each place it grows. Each row says what its days are counted from. Each number is used as it stands, whatever the month or the house. Grey is the default: type over it to make it yours. A variety with its own figure keeps it; a planting with no variety uses the crop’s row.</p>
           <button type="button" class="link as-loose" id="asLoose" data-hook="loose-link" aria-haspopup="true" aria-expanded="false" title="What can wait, when you have a minute. Loose ends is in the header only while something needs you." hidden></button>
           <p class="frame-figs" id="asCount"></p>
+          <p class="frame-figs sn-figs" id="snFigs" data-hook="start-figs" hidden></p>
         </header>
         <div class="seg as-mode" role="group" aria-label="Which half of the list">
           <button type="button" data-as-mode="start" aria-pressed="false">Starting and nursery</button>
@@ -178,7 +179,14 @@
           <button type="button" id="wfAssumptions" data-hook="wf-assumptions" hidden>Products and recipes</button>
           <button type="button" data-as-mode="harvest" aria-pressed="false">Yield and price</button>
         </div>
-        <p class="frame-figs sn-figs" id="snFigs" data-hook="start-figs" hidden></p>
+        <div class="as-planwide" id="ahPlanWide" hidden>
+          <span class="as-pw-label">Plan-wide</span>
+          <label class="fld as-overplant" id="ahWeeklyOverplanting" hidden>
+            <span>Weekly overplanting (%)</span>
+            <input type="number" id="ahWeeklyOverplantingPct" min="0" max="1000" step="any" placeholder="0" data-hook="weekly-overplanting">
+          </label>
+          <label class="ah-check as-house" id="ahHouseFarm" title="On: part of a crop can be kept for personal use, not counted as sold. Off: everything packed is sold. What either does is shown first." hidden><input type="checkbox" id="ahHouseOn"><span>Part of some crops is for personal use</span></label>
+        </div>
         <details class="as-places" id="asPlaces"><summary id="asPlacesSum">Where things grow</summary><div class="as-places-body" id="asPlacesBody"></div></details>
         <div class="as-tools">
           <div class="seg as-way" id="ahWay" role="group" aria-label="How yield and price are shown" hidden>
@@ -190,11 +198,6 @@
             <button type="button" data-as-scope="all" aria-pressed="false">All crops <small></small></button>
           </div>
           <input type="search" id="asSearch" placeholder="Search crops and varieties" aria-label="Search crops and varieties" autocomplete="off">
-          <label class="ah-check as-house" id="ahHouseFarm" title="On: part of a crop can be kept for personal use, not counted as sold. Off: everything packed is sold. What either does is shown first." hidden><input type="checkbox" id="ahHouseOn"><span>Part of some crops is for personal use</span></label>
-          <label class="fld as-overplant" id="ahWeeklyOverplanting" hidden>
-            <span>Weekly overplanting (%)</span>
-            <input type="number" id="ahWeeklyOverplantingPct" min="0" max="1000" step="any" placeholder="0" data-hook="weekly-overplanting">
-          </label>
           <p class="as-key" id="asKey"><i class="k-default"></i>unchecked default <i class="k-guide"></i>checked against a guide <i class="k-own"></i>variety’s own <i class="k-mine"></i>yours</p>
         </div>
         <div class="yc" id="ycHost" hidden></div>

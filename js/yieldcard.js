@@ -434,8 +434,7 @@
       h('button.btn.primary', { type: 'button', id: 'ycNext', dataset: { next: next || '' }, title: `Ticks ${c.name} as looked at for ${year}${nextCrop ? `, and opens ${nextCrop.name}` : ''}.${still.length ? ` Still empty: ${still.map(e => e.say).join(', ')}.` : ' Enter does the same from any box.'}`,
         onclick: e => { if (e.detail === 0) enter(null, q); else looksRight(App.state.engine, q, true); } }, nextCrop ? `Looks right. Next: ${nextCrop.name}` : 'Looks right.'),
       still.length ? h('p.yc-still', { id: 'ycStill' }, `Still empty: ${still.map(e => e.say).join(', ')}.`) : null,
-      looked ? h('button.btn.quiet.small', { type: 'button', id: 'ycUntick', dataset: { hook: 'yield-untick' }, title: `${c.name} is no longer counted as looked at for ${year}.`, onclick: () => App.setLooked(c.id, false) }, 'Take the tick off') : null,
-      h('p.yc-key', h('i.amber'), 'only you can fill', h('i.mine'), 'yours', h('i'), 'what the plan uses now'));
+      looked ? h('button.btn.quiet.small', { type: 'button', id: 'ycUntick', dataset: { hook: 'yield-untick' }, title: `${c.name} is no longer counted as looked at for ${year}.`, onclick: () => App.setLooked(c.id, false) }, 'Take the tick off') : null);
     if (cover) return finish(h('p.yc-plain', { id: 'ycPlain' }, 'A cover crop: nothing is picked from it and nothing is sold, so there is no figure to set here.'));
 
     // ── what is kept for personal use: only for a crop that is partly kept, and never on a farm that sells everything ──
@@ -508,28 +507,28 @@
     body.append(...T.shareRows(row, span));
 
     // what it gives: a box for each place, in the crop's own way of being picked
-    if (hc.micro) body.append(row('yield', 'Marketable yield', null, span(why('a tray is a tray'))));
+    if (hc.micro) body.append(row('yield', 'Marketable yield', null, span()));
     else {
       const pattern = hc.pattern.value, weekly = hc.weekly, was = ui.turned.get(c.id);
       if (was && was.weekly === weekly) ui.turned.delete(c.id);
-      const tenths = pattern === 'once' && hc.basis === 'plant' && COUNTED.includes(unit) && cols.list.every(env => hc.cells[env].value == null || hc.cells[env].value <= 1);
-      const label = tenths ? 'Of every 10 planted, fit to sell' : `Marketable yield ${PER_SAY[hc.basis]}${weekly ? ' per week' : ''}`;
-      const hint = tenths ? 'cut once: the ten that go in, less the ones that do not make it' : weekly ? 'packed weight or count, picked each week, for as many weeks as it is picked' : pattern === 'once' ? 'packed weight or count, in all, taken the day it is cleared' : 'packed weight or count, in all, over its harvest days';
+      const sellable = pattern === 'once' && hc.basis === 'plant' && COUNTED.includes(unit) && cols.list.every(env => hc.cells[env].value == null || hc.cells[env].value <= 1);
+      const label = sellable ? 'Sellable' : `Marketable yield ${PER_SAY[hc.basis]}${weekly ? ' per week' : ''}`;
+      const hint = sellable ? 'cut once: share of what is planted that is fit to sell' : weekly ? 'packed weight or count, picked each week, for as many weeks as it is picked' : pattern === 'once' ? 'packed weight or count, in all, taken the day it is cleared' : 'packed weight or count, in all, over its harvest days';
       body.append(row('yield', label, hint, cols.list.map(env => {
         const cell = hc.cells[env], at = x.places.get(env), where = `${c.name}, ${PLACE[env].toLowerCase()}`, amber = w.places.includes(env);
         // what the box speaks of (E2d): a bed with its rows, a plant at a spacing, or what it always was
-        const bx = boxFor(eng, c, hc, env, tenths), k = tenths ? 10 : bx ? bx.k : 1;
+        const bx = boxFor(eng, c, hc, env, sellable), k = sellable ? 100 : bx ? bx.k : 1;
         // a plant's figure that is not kept for a spacing reads as the plain figure it is: the spacing is said in "Say it is for …" beside it
         const unkept = bx && !bx.bed && cell.mine != null && !cell.inRow;
         const showsBasis = bx && (bx.bed || bx.how) && !unkept, of = showsBasis ? bx.said : env === 'tower' && hc.basis === 'ft' ? 'a plant' : per;
-        const stored = v => v == null ? null : bx && bx.bed ? v / bx.st.ft : tenths ? v / 10 : v;
-        const what = `${weekly ? 'picked each week from' : 'in all from'} ${of}`, kk = tenths ? 1 : k,
+        const stored = v => v == null ? null : bx && bx.bed ? v / bx.st.ft : sellable ? v / 100 : v;
+        const what = `${weekly ? 'picked each week from' : 'in all from'} ${of}`, kk = sellable ? 1 : k,
           // what the plan uses with no figure of his says no rows and no spacing: for the box's bed it is its length times it, whatever the figure in the box says (Codex on #92)
-          kf = bx && bx.bed ? bx.st.ft : 1, back = cell.fallback == null ? 'no yield at all' : fig(cell.fallback * kf);
-        const mine = cell.mine == null ? null : cell.mine * k, fallback = cell.fallback == null ? null : cell.fallback * (tenths ? 10 : kf);
+          kf = bx && bx.bed ? bx.st.ft : 1, back = cell.fallback == null ? 'no yield at all' : sellable ? `${fig(cell.fallback * 100)}%` : fig(cell.fallback * kf);
+        const mine = cell.mine == null ? null : cell.mine * k, fallback = cell.fallback == null ? null : cell.fallback * (sellable ? 100 : kf);
         const take = v => saveYield(c, env, stored(v), bx, v == null ? `${where}: yield back to ${back}` : `${where}: ${fig(bx && bx.bed ? v : stored(v))}${u} ${weekly ? 'a week' : 'in all'}${bx && bx.bed ? ` from ${of}` : ''}`);
-        const input = box({ key: `y|${env}`, mine, fallback, amber, max: tenths ? 10 : undefined, label: `${where}: ${tenths ? 'of every 10 planted, fit to sell' : `yield, ${of}${weekly ? ' a week' : ''}`}`,
-          tip: cell.mine != null ? `Your figure: ${fig(cell.mine * kk)}${u} ${what}. Clear it to go back to ${back}.` : cell.fallback == null ? `No yield is set for this crop: type what ${of} gives${weekly ? ' each week' : ' in all'}.` : `${amber ? 'A starting value nobody has checked' : 'From the crop’s record, not yet checked'}: ${fig(cell.fallback * kf)}${u} ${what}.`,
+        const input = box({ key: `y|${env}`, mine, fallback, amber, max: sellable ? 100 : undefined, label: `${where}: ${sellable ? 'sellable percent' : `yield, ${of}${weekly ? ' a week' : ''}`}`,
+          tip: cell.mine != null ? `Your figure: ${sellable ? fig(cell.mine * 100) + '%' : fig(cell.mine * kk) + u} ${what}. Clear it to go back to ${back}.` : cell.fallback == null ? `No yield is set for this crop: type ${sellable ? 'what % of planted is fit to sell' : `what ${of} gives${weekly ? ' each week' : ' in all'}`}.` : `${amber ? 'A starting value nobody has checked' : 'From the crop’s record, not yet checked'}: ${sellable ? fig(cell.fallback * 100) + '%' : fig(cell.fallback * kf) + u} ${what}.`,
           save: take });
         // one meaning for the box, and beside a week's picking the season's total it comes to: the engine's own figure for the
         // plantings there that follow this line (they differ where one is picked for more days than another)
@@ -540,8 +539,8 @@
           const list = (at && at.per.length ? at.per : [cell.total]).map(v => v * kk), lo = Math.min(...list), hi = Math.max(...list), range = fig(lo) === fig(hi) ? fig(lo) : `${fig(lo)} to ${fig(hi)}`;
           beside = h('small.yc-total', { dataset: { lo: String(lo), hi: String(hi), by: at && at.per.length ? 'plantings' : 'line' }, title: at && at.per.length ? `${fig(cell.value * kk)}${u} a week, for the weeks each planting there is picked.${fig(lo) === fig(hi) ? '' : ' The plantings differ in how long they are picked.'}` : `${fig(cell.value * kk)}${u} a week over ${hc.nominal} harvest days.` },
             `comes to ${range}${u} ${bx && bx.bed ? 'from the bed' : per} over the season`);
-        } else if (pattern === 'spread' && !tenths) beside = h('small.yc-total', { title: `${fig(cell.total * k)}${u} over ${hc.nominal} harvest days` }, `about ${fig(cell.weekly * k)}${u} a week`);
-        else if (tenths) beside = h('small.yc-total', `${fig(cell.value)}${u} from each plant`);
+        } else if (pattern === 'spread' && !sellable) beside = h('small.yc-total', { title: `${fig(cell.total * k)}${u} over ${hc.nominal} harvest days` }, `about ${fig(cell.weekly * k)}${u} a week`);
+        else if (sellable) beside = h('small.yc-total', `${fig(cell.value)}${u} from each plant`);
         // what the figure is kept as (E2d): a row-foot where it says its rows; and plainly where it does not
         let kept = null;
         if (bx && cell.value != null) {
@@ -558,7 +557,7 @@
         if (kept && !kept.textContent) kept = null;
         // what the figure read before "Picked" turned it: the same amount over the crop's harvest days, said another way
         const old = was && was.weekly !== weekly && was.cells[env] != null && cell.value != null ? h('small.yc-total.yc-turned', { dataset: { was: String(was.cells[env]), now: String(cell.value) } }, `read ${fig(was.cells[env] * kk)}${u} ${was.weekly ? 'a week' : 'in all'} before “Picked” was changed: the same over ${was.nominal} harvest days`) : null;
-        return h('td', { dataset: { place: env } }, h('span.yc-line', input, h('span.yc-unit', { dataset: { hook: 'yield-of', place: env } }, tenths ? 'of 10' : showsBasis && (!bx.bed || !T.any) ? `${unit === 'each' ? '' : unit + ' '}from ${of}` : unit === 'each' ? '' : unit)), beside, kept, old);
+        return h('td', { dataset: { place: env } }, h('span.yc-line', input, h('span.yc-unit', { dataset: { hook: 'yield-of', place: env } }, sellable ? '%' : showsBasis && (!bx.bed || !T.any) ? `${unit === 'each' ? '' : unit + ' '}from ${of}` : unit === 'each' ? '' : unit)), beside, kept, old);
       })));
     }
 
