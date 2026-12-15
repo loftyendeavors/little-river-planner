@@ -360,7 +360,7 @@
   const kindOf = col => col.closest('[data-pool]').getAttribute('data-pool');
   // ── the benches on the day in hand: each house a floor seen from above, each bench to scale, with the trays the day's count puts on it ──
   const STAND_ONE = { live: 'live tray', tray: 'seedling tray', rockwool: 'rockwool tray', pot: 'pot carrier', crate: 'crate' };
-  const STAND_TAG = { rockwool: ' · tower', pot: ' · potted' };
+  const STAND_TAG = { live: ' · live tray', rockwool: ' · tower', pot: ' · potted' };
   // What lies over a tray's colour, as cells across and down a tray that stands upright: the plastic between a plug tray's cells,
   // a rockwool sheet round its seedlings, a carrier round its pots. A live tray is its colour alone.
   const MARKS = { tray: [3, 6, 0.1], rockwool: [3, 6, 0.27], pot: [2, 4, 0.4] };
@@ -484,7 +484,7 @@
     for (const item of row.items) {
       const crop = eng.crop(item.p.cropId);
       const key = `${item.kind}|${item.p.cropId}`;
-      crops.set(key, crop ? crop.name : 'A crop no longer in the library');
+      crops.set(key, crop ? T.short(crop.name) : 'A crop no longer in the library');   // named as its job and Live trays name it
       for (const kind of N.KIND_IDS) {
         const n = item.space[kind];
         if (!(n > 1e-9)) continue;

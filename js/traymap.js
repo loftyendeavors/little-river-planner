@@ -21,7 +21,9 @@
   const days = lines => [...new Set(lines.filter(inTrays).map(l => l.date))].sort();
 
   /**
-   * The trays of one day's lines, in the order the lines are listed: [{ n, cells, rows, cols, wool, name, crops, parts, emptyFrom }].
+   * The trays of one day's lines, in the order the lines are listed: [{ n, at, of, cells, rows, cols, wool, name, crops, parts, emptyFrom }].
+   * `n` counts the day's trays from the first. `at` of `of` counts the trays one sowing, or the sowings that share, fill: the number
+   * Tasks gives a row ("sheet 1, rows 8–14"), so it is the one said.
    * A part is one variety's rows on one tray: { key, line, name, crop, from, to (rows, counted from 1), cells, amount, unit, state,
    * before, after } — `before` and `after` say that the same sowing runs on from the tray before or onto the next.
    * `rest` holds the lines that are sown in trays or pots but cannot be drawn row by row.
@@ -50,7 +52,7 @@
         if (!parts.length) continue;
         parts.sort((x, y) => x.from - y.from);
         const last = parts[parts.length - 1].to;
-        trays.push({ n: trays.length + 1, id: set.tray.id || 'tray-' + set.tray.cells, cells: set.tray.cells, rows: per, cols, wool: set.wool, name: set.tray.name || '',
+        trays.push({ n: trays.length + 1, at: k + 1, of: Math.max(used, 1), id: set.tray.id || 'tray-' + set.tray.cells, cells: set.tray.cells, rows: per, cols, wool: set.wool, name: set.tray.name || '',
           crops: [...new Set(parts.map(p => p.crop).filter(Boolean))], parts, emptyFrom: last < per ? last + 1 : null });
       }
     }

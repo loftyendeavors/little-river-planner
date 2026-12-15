@@ -188,6 +188,8 @@
     const v = App.shows();   // a kind of space a part switched off hides is not counted in words (#355); the plants are all there
     return [amountText(whole(line.plants), line.stock ? line.stock.unit : 'plants'), [beds ? plural(beds, 'bed') : '', towers && v.towers ? plural(towers, 'tower') : '', line.containers && v.crates ? plural(line.containers, 'container') : ''].filter(Boolean).join(' · ')];
   }
+  /** How much a line is to handle, said as its row and the week's sheet say it: for the crew's sheet. */
+  const handling = line => (line.section ? jobHow(line) : [howText(line), howNote(line)]).filter(Boolean).join(' · ');
   /** Where the work is, or what it is for. */
   function jobWhere(line) {
     const places = placesText(line.members);
@@ -247,13 +249,15 @@
     const year = App.planYear(), at = +String(isOpen(t) ? t.due : t.on || t.due).slice(0, 4);
     return at === year - 1 ? `in ${at}, the year before` : at !== year ? `in ${at}` : t.next ? `${t.next.part ? 'partly ' : ''}for ${t.next.later.join(' and ')}` : '';
   }
+  /** A place and its day are one piece while they are short, else two, so a date is never broken between lines. */
+  const parts = text => (text.length <= 32 ? [text] : text.split(' · '));
   /** The line under a task's name: the variety, how much, where; then anything that sets it apart. It wraps, and is never cut. */
   function detail(t) {
     const l = t.line, bits = [];
     // where a sowing's trays are drawn beside its words, with their number and size, the words say what, how it is sown in them, and where
-    if (pictured(t)) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', filledText(l), whereText(l));
-    else if (t.sow) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', howText(l), howNote(l), whereText(l));
-    else { const how = jobHow(l); bits.push(l.variety ? l.name : 'no variety chosen', how[0], how[1], jobWhere(l)); }
+    if (pictured(t)) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', filledText(l), ...parts(whereText(l)));
+    else if (t.sow) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', howText(l), howNote(l), ...parts(whereText(l)));
+    else { const how = jobHow(l); bits.push(l.variety ? l.name : 'no variety chosen', how[0], how[1], ...parts(jobWhere(l))); }
     bits.push(yearText(t));
     if (l.state === 'part') bits.push(`${num(l.members.length - l.open.length)} of ${num(l.members.length)} recorded`);
     if (isOpen(t) && l.delayedFrom) bits.push(`delayed from ${shortDay(l.delayedFrom)}`);
@@ -262,7 +266,11 @@
     const note = noteOf(t);
     if (note) bits.push(`“${note}”`);
     // a short piece (a place, a count) is kept on one line, so "Tower Line B 16" never breaks between its name and its number
-    return bits.filter(Boolean).flatMap((bit, i) => [i ? ' · ' : null, bit.length <= 32 ? h('span.tk-bit', bit) : bit]);
+    // and the dot stays with the piece before it, so no line begins with one
+    return bits.filter(Boolean).flatMap((bit, i, all) => {
+      const cut = bit.length <= 32 ? 0 : bit.lastIndexOf(' ') + 1, dot = i < all.length - 1 ? ' ·' : '';
+      return [i ? ' ' : null, cut ? bit.slice(0, cut) : null, h('span.tk-bit', bit.slice(cut) + dot)];
+    });
   }
   /**
    * What stands in a task's way, said only when it is so, in one line that never wraps: seed (or bulbs) on hand but short of
@@ -526,11 +534,7 @@
     return h('div.tk-fill', { dataset: { hook: 'tasks-trays-to-fill' } },
       // each figure is kept whole (a span that does not break), and the sizes stand after a break of their own
       h('div.tk-fill-head', h('span.tk-sec-name', 'Trays to fill'), h('span.tk-sec-n', wholeFigures([f.trays ? plural(f.trays, 'tray') : '', f.sheets ? plural(f.sheets, 'rockwool sheet') : '', f.mix > 0 ? `${num(f.mix, f.mix < 10 ? 1 : 0)} cu ft mix` : '', plural(f.kinds, 'variety', 'varieties')]))),
-      h('div.tk-fill-sizes', f.sizes.map(([label, n]) => h('span.tk-fig', h('b', num(n)), ` × ${label}`)),
-        // the same day or week in the Nursery, with the trays drawn large (js/traymapview.js)
-        root.LRFTrayMapView && !isPhone() ? h('button.tk-link.tk-traymap', { type: 'button', dataset: { hook: 'tasks-tray-map' }, title: 'The same days in the Nursery: each tray with the rows every variety takes, what to get ready, and the benches', onclick: () => root.LRFTraysView.open('week') }, 'Trays and benches') : null),
-      // the trays these sowings fill, drawn small; each opens its tray in the Nursery. Not on a phone: today's first rows stay on the first screen
-      root.LRFTrayMapView && !isPhone() ? h('div.tk-fill-trays', root.LRFTrayMapView.rail(rows.filter(t => t.sow && isOpen(t)).map(t => t.key))) : null);
+      h('div.tk-fill-sizes', f.sizes.map(([label, n]) => h('span.tk-fig', h('b', num(n)), ` × ${label}`))));
   }
 
   // ── Upcoming weeks: one card under both lists, a line for each of the next four weeks ──
@@ -833,13 +837,22 @@
     const now = App.today(), year = App.planYear(), first = `${year}-01-01`, last = `${year}-12-31`;
     const earliest = keys ? keys.map(byKey).filter(Boolean).map(x => x.due).sort()[0] || now : null;
     const at = mode === 'go' ? (ui.day || ui.week) : mode === 'delay' ? (t.due > now ? t.due : now) : now, view = d(at < first && mode === 'delay' ? first : at);
-    ui.pop = { mode, key: t ? t.key : null, keys: keys || null, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
+    const back = focusMark(listHost());   // where the keyboard was, given back when the answer is in
+    ui.pop = { mode, back, key: t ? t.key : null, keys: keys || null, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
     const go = $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
     if (go) go.focus({ preventScroll: true });
   }
-  function closePop() { if (!ui.pop) return; ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; render(); }
+  function closePop() {
+    if (!ui.pop) return;
+    const { back } = ui.pop;
+    ui.pop = null;
+    $('tkPop').hidden = true;
+    $('tkScrim').hidden = true;
+    render();
+    focusBack(listHost(), back);
+  }
   /** Beside the list, so the row being answered for stays in view; a day to look at opens under the date that was pressed. */
   function placePop() {
     const p = ui.pop, pop = $('tkPop');
@@ -943,6 +956,11 @@
       h('p.tk-hint', { id: 'tkHint' }, restHint()));
   }
   function pick(k) {
+    const { back } = ui.pop;
+    answer(k);
+    if (!ui.pop) focusBack(listHost(), back);
+  }
+  function answer(k) {
     const p = ui.pop, t = p.key ? byKey(p.key) : null, row = p.key ? rowOf(p.key) : null, weekly = !ui.day;
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
@@ -1106,7 +1124,7 @@
     const jump = lead && lead.late ? h('button.tk-late-jump', { type: 'button', dataset: { act: 'jump', half: id, hook: 'tasks-late-jump' }, title: 'Open what is late' }, `${num(lead.late)} late`) : null;
     const fill = id === 'nursery' && !here ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null;
     return h('section.tk-list' + (ui.tab === id || here ? '' : '.off'), { dataset: { half: id }, 'aria-label': name },
-      h('header', h('h3', here ? `Jobs, ${lowerFirst(titleText(now))}` : name), jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring,
+      h('header', h('h3', here ? `Jobs, ${lowerFirst(titleText(now))}` : name), id === 'nursery' && !here && !isPhone() ? nurseryLink() : null, jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring,
         here ? fieldLink(now) : null),
       h('div.tk-body' + (swapped ? '.swap' : ''), fill, k ? dayBody(id, name, stock, now) : weekBody(id, name, stock, now)));
   }
@@ -1115,6 +1133,10 @@
   function fieldLink(now) {
     const n = onScreen('field').open.length;
     return h('button.link.tk-to-tasks', { type: 'button', id: 'nuToTasks', dataset: { hook: 'nursery-week-tasks' }, title: 'The same day or week on Tasks, with the field’s work beside the nursery’s', onclick: () => open('nursery') }, n && (live() || later()) ? `${plural(n, 'field job')} as well, in Tasks` : 'Open in Tasks');
+  }
+  /** And from Tasks to the Nursery: the same day or week, with the trays drawn large (js/traymapview.js) and the benches. */
+  function nurseryLink() {
+    return h('button.link', { type: 'button', dataset: { hook: 'tasks-tray-map' }, title: 'The same days in the Nursery: each tray with the rows every variety takes, what to get ready, and the benches', onclick: () => root.LRFTraysView.open('week') }, 'Trays and benches');
   }
   /** The Nursery's Week page: the bar, the Nursery's list, the jobs on it, and where its next job falls when it has none. */
   function nurseryParts() {
@@ -1128,7 +1150,32 @@
     return parts;
   }
 
+  // ── the keyboard's place: every change draws the list afresh, so what had the focus is found again ──
+  const MARKS = ['act', 'day', 'week', 'by', 'mode', 'half'];
+  const marksOf = el => MARKS.map(k => el.dataset[k] || '').join('|');
+  const rowsShown = host => [...host.querySelectorAll('.tk-row')].filter(r => !r.closest('.tk-fold-body.shut'));
+  /** What has the focus in the list: the control, and the row it is on with that row's place in the list. Null when nothing there has it. */
+  function focusMark(host) {
+    const el = document.activeElement;
+    if (!el || !host.contains(el) || (!el.dataset.act && !el.dataset.note)) return null;
+    const row = el.closest('.tk-row');
+    return { key: row ? row.dataset.line : null, at: row ? rowsShown(host).indexOf(row) : -1, marks: marksOf(el), note: !!el.dataset.note };
+  }
+  /** The focus put back there. A row that has left the list gives it to the one now in its place. */
+  function focusBack(host, mark) {
+    if (!mark) return;
+    const rows = mark.key ? rowsShown(host) : [];
+    const row = rows.find(r => r.dataset.line === mark.key) || rows[Math.min(Math.max(mark.at, 0), rows.length - 1)];
+    const alike = box => (mark.note ? box.querySelector('.tk-note') : [...box.querySelectorAll('[data-act]')].find(el => marksOf(el) === mark.marks));
+    const el = mark.key ? row && (alike(row) || row.querySelector('.tk-words')) : alike(host);
+    if (el) el.focus({ preventScroll: true });
+  }
   function render() {
+    const host = listHost(), mark = focusMark(host);
+    draw();
+    if (mark && listHost() === host) focusBack(host, mark);
+  }
+  function draw() {
     cancelCompletion();
     if (App.state.ready && onNursery()) {
       dirty = true;
@@ -1279,7 +1326,24 @@
   }
   function onKey(e) {
     if (App.state.view !== 'sow' && !onNursery()) return;
-    if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.note) { e.target.blur(); ui.open = null; render(); return; }
+    if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.note) {
+      const back = { key: e.target.dataset.note, at: 0, marks: 'open|||||' };
+      e.preventDefault();   // this press is the note's: it must not also press the row it goes back to
+      e.target.blur();
+      ui.open = null;
+      render();
+      focusBack(listHost(), back);
+      return;
+    }
+    if (e.key === 'Tab' && !e.shiftKey && e.target && e.target.dataset && e.target.dataset.note) {
+      // leaving the note keeps it, which draws the list afresh: the next control is the one drawn then
+      const { note } = e.target.dataset;
+      e.preventDefault();
+      e.target.blur();
+      const row = rowOf(note), next = row && row.querySelector('.tk-soft');
+      if (next) next.focus();
+      return;
+    }
     if (e.key === 'Escape') {
       if (document.querySelector('dialog[open]')) return;
       if (ui.pop) closePop();
@@ -1298,7 +1362,7 @@
     if (m) { const to = new Date(p.y, p.m + (+m.dataset.month), 1); p.y = to.getFullYear(); p.m = to.getMonth(); drawPop(); return; }
     const cell = e.target.closest('[data-pick]');
     if (cell) { pick(cell.dataset.pick); return; }
-    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today()); else render(); return; }
+    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today()); else render(); focusBack(listHost(), p.back); return; }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
   }
 
@@ -1388,6 +1452,18 @@
   function openWater() { phoneWater = true; App.setView('water'); }
   function leavePhone() { fullHere = true; fitPhone(); }
 
+  /**
+   * Is a 'date' that of a plan drawn afresh, not of a move by the grower, in the year it was already in? A plan that arrives by sync
+   * sets the planner's date to its usual day; the week being worked on stays. Each page that asks keeps its own.
+   */
+  const samePlanYear = () => {
+    let year = null;
+    return detail => {
+      const was = year;
+      year = App.planYear();
+      return !(detail && detail.moved) && was === year;
+    };
+  };
   let lastView = null, dateMoved = false, swipe = null;
   /** Coming to the page from elsewhere: it opens on today, or on the week a link asked for. */
   function onView() {
@@ -1409,8 +1485,9 @@
   }
   function init() {
     App.on('plan', refresh); App.on('view', onView); App.on('nursery', refresh);
-    App.on('date', () => {
-      dateMoved = App.state.view === 'sow';   // the planner's date set while Tasks is on screen is the one the Nursery opens on
+    const redrawn = samePlanYear();
+    App.on('date', detail => {
+      if (!redrawn(detail)) dateMoved = App.state.view === 'sow';   // the planner's date set while Tasks is on screen is the one the Nursery opens on
       if (completion) render();
     });
     Thumbs.on(() => { if (App.state.view === 'sow' || onNursery()) refresh(); });
@@ -1436,7 +1513,7 @@
   }
   /** Several open sowings of one tray, as "Mark all done" does. */
   const tickKeys = (keys, el) => markAll(keys.filter(k => { const t = byKey(k); return t && t.sow; }), el);
-  root.LRFSowView = { init, render, figures, jobs, seen, tasks, setScope, open, place, nurseryParts, fillFigures, isFar: date => diff(date, App.today()) >= AHEAD_ASK, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
+  root.LRFSowView = { init, render, figures, jobs, seen, tasks, setScope, open, place, samePlanYear, nurseryParts, fillFigures, handling, isFar: date => diff(date, App.today()) >= AHEAD_ASK, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
     fitPhone, leavePhone, openWater, get dirty() { return dirty; } };
 })(window);

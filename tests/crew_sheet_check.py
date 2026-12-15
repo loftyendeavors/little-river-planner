@@ -101,6 +101,12 @@ with sync_playwright() as pw:
           const sowToday = LRFSowView.figures().list.filter(l => l.kind !== 'direct' && l.date === today && !l.skipped).length;
           return { rows: s.querySelectorAll('.crew-week tbody tr').length, marked: s.querySelectorAll('tr.crew-today').length, sowToday, title: s.querySelector('h1').textContent }; })()""")
         check("the bench sheet is the week of the day", bench and "May 10" in bench["title"], bench)
+        words = page.evaluate('''() => { const s = document.querySelector('#printSheet [data-hook=crew-bench-sheet]'), V = LRFSowView, days = new Set(), m = LRFTrays.monday(LRFApp.today());
+          for (let i = 0; i < 7; i++) days.add(LRFTrays.add(m, i));
+          const [sow, out] = [...s.querySelectorAll('.crew-week')].map(x => [...x.querySelectorAll('tbody tr')].map(r => r.textContent));
+          const own = V.figures().list.filter(l => l.kind !== 'direct' && days.has(l.date) && !l.skipped), bulbs = V.jobs().filter(j => j.section === 'plant' && days.has(j.date) && j.members.every(x => !x.r.plannedSow));
+          return { sow: sow.length, own: own.length, unsaid: own.filter(l => !sow.some(t => t.includes(l.name) && t.includes(V.handling(l)))).map(l => l.key), bulbs: bulbs.length, listed: bulbs.filter(j => out.some(t => t.includes(j.name))).map(j => j.name) }; }''')
+        check("it says how much of each sowing in the list's own words, and nothing that never stood on a bench", words["sow"] == words["own"] > 0 and not words["unsaid"] and not words["listed"], words)
         check("today's rows are marked, and only today's", bench and bench["marked"] >= bench["sowToday"] and bench["marked"] < bench["rows"], bench)
     except Exception as error:
         failed.append(f"stopped: {error}")

@@ -253,6 +253,7 @@
   }
 
   // ── the tabs ──
+  const BESIDE = 160;   // px: about the benches' own heading and pills; less of a gap than that is left
   /** Week: the season to choose a week by, the week, its jobs beside the trays they fill, then the benches. */
   function weekTab() {
     const Sow = root.LRFSowView, side = root.LRFTrayMapView.side();
@@ -260,7 +261,13 @@
     const parts = Sow.nurseryParts(), next = parts.next;
     const on = next ? h('p.nw-next', `Next: ${next.title.charAt(0).toLowerCase()}${next.title.slice(1)}, ${dayName(d(next.day))}. `, h('button.link', { type: 'button', dataset: { hook: 'nursery-next-week' }, onclick: () => openWeek(next.week) }, 'Go to that week')) : null;
     parts.list.append(...[on].filter(Boolean));
-    return { nodes: [Bench.season(Sow.where().week), parts.bar, h('div.nw-work', parts.list, side), Bench.floor(d(benchesDay()))], paint: () => root.LRFTrayMapView.paint(side, parts.rows, parts.open) };
+    const work = h('div.nw-work', parts.list, side, Bench.floor(d(benchesDay())) || '');
+    const paint = () => {
+      root.LRFTrayMapView.paint(side, parts.rows, parts.open);
+      // where the trays run well past the jobs, the benches stand under the jobs and beside the trays, so no blank is left there
+      work.classList.toggle('beside', side.offsetHeight - parts.list.offsetHeight > BESIDE);
+    };
+    return { nodes: [Bench.season(Sow.where().week), parts.bar, work], paint };
   }
   /** Live trays: the season's figures, each demand plan, and under them the same batches week by week. */
   function liveTab() {
@@ -315,8 +322,14 @@
     App.on('plan', own);
     App.on('view', own);
     App.on('nursery', own);
-    App.on('date', () => {
+    const redrawn = root.LRFSowView.samePlanYear();
+    App.on('date', detail => {
+      const again = redrawn(detail);
       if (telling || App.state.view !== 'trays') return;
+      if (again) {
+        benchesOn(benchesDay());
+        return;
+      }
       root.LRFSowView.place(null, T.monday(E.d2s(App.state.date)));
       render();
     });
