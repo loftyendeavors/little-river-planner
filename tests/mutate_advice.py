@@ -37,7 +37,7 @@ faults = {
          "'lrfNext.waterFeed.weeks.*.days.*.advised', ", "",
          "the same advice changed on both"),
         ("a week's day is taken whole, so the other device's part is lost", "merge.js",
-         "'lrfNext.waterFeed.weeks.*.days.*.advised', ", "'lrfNext.waterFeed.weeks.*', 'lrfNext.waterFeed.weeks.*.days.*.advised', ",
+         "    'lrfNext.waterFeed.weeks.*': joinMissing,\n", "    'lrfNext.waterFeed.weeks.*': joinLater,\n",
          "two devices editing the same week and day"),
         ("minutes past a day are not noted", "planshape.js",
          "m >= 0 && m <= 1440)", "m >= 0)",
