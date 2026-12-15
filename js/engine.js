@@ -1885,39 +1885,78 @@
     function nextPlanting(bedId, date) {
       return plantingsIn(bedId).map(calc).filter(r => r && !neverInGround(r.planting, r) && r.field > date).sort((a, b) => a.field - b.field)[0] || null;
     }
+    // two footprints on the same ground (a split bed's other part is not "what follows"); with no footprint (a tower) the whole space
+    const shareGround = (f, g) => !f || !g || rectsCross(f, g);
+    /**
+     * The plan's own last day for a planting that is not a stand: its last picking as if nothing had been said of its end. A clear,
+     * a failure and the failed mark each pull calc's `last` in and put the frost aside, so where one is recorded the planting is
+     * reckoned again without them, on a copy that is kept nowhere. The first fall frost still ends it, and a recorded plant-out day
+     * still moves it, as it moves the rest of the plan.
+     */
+    function plannedLast(p, r) {
+      const failed = !!(p.workflow && p.workflow.outcome === 'failed');
+      if (!clearDateOf(p) && !failedOn(p) && !failed) return r.last;
+      return calcRaw({ ...p, done: { ...p.done, flip: null }, failed: null, workflow: null }).last;
+    }
     /**
      * A planting's day out (#442): the day its crop comes out of the bed, and what the bed holds after, whether or not another
      * crop follows. Read only: every figure is one the engine already works out.
-     *   planned        the last day the crop stands in the bed by the plan (the last picking; a stand's end; Infinity for a stand
-     *                  that stays), whatever was recorded
-     *   actual         the day the bed was cleared (a recorded "flip"), or the day it failed; null while neither is recorded
-     *   out            the day it comes out as things stand: actual, else planned
+     *   planned        the last day the crop stands in the bed by the plan (the last picking, or the first fall frost; the end set
+     *                  for a stand; Infinity for a stand that stays), whatever clear or failure was recorded (plannedLast)
+     *   actual         the day the bed was cleared (a recorded "flip", on any season's record of a stand) or the day the crop was
+     *                  marked failed, the earlier where both are recorded; null while neither is
+     *   out            the day it comes out as things stand: actual, else planned. An older failure record is no actual day: out is
+     *                  then its failure day where that falls before the plan's last day, and the stand's planned end for a stand
      *   cleanUpThrough the last day the bed is held, turnover days included (occupancyThrough)
-     *   freeFrom       the day after that; null for a stand that stays
-     *   follows        the first planting to go into the bed after the clean-up, or null when nothing does
-     *   freeUntil      the day before that planting holds the bed, or null when nothing follows (free for the rest of the plan)
+     *   follows        the next planting in the same ground, whether or not the turnover days are done: the first to go in on or after
+     *                  the day out, or sooner than that where it went in after this one and still holds the ground on the day after
+     *                  cleanUpThrough (a bed booked twice, or a clear recorded late); null when there is none
+     *   crowded        true when another planting is in this ground before the turnover days are done: the one that follows, or, with
+     *                  follows null, one that was there first and holds it still. A crop that frees its bed on the very day it comes
+     *                  out (it failed, or a tower is replanted the day it is cut) crowds nothing that goes in that day; a bed
+     *                  cleared and replanted on one day does read as crowded, since a cleared bed is held through that day
+     *   freeFrom       the first free day, the day after cleanUpThrough; null when there is none: a stand that stays, a crowded
+     *                  bed, or a planting that follows on that very day
+     *   freeUntil      the last free day, the day before what follows goes in. With freeFrom set, null means free for the rest of the
+     *                  plan; with freeFrom null it is null too, so a crowded bed never reads as a window that ends before it starts.
+     *                  No other planting holds the ground between the two. A bed's rest periods (restPeriods) are not counted here
      *   kind           'pull' (a crop taken out after picking), 'clears-at-harvest' (cleared in one day: the harvest is the
-     *                  removal), 'stand' (a perennial or established stand), 'tower-cycle', 'bench', or 'never-in-ground' (it
-     *                  failed before it reached its bed: no day out, every date null)
+     *                  removal), 'stand' (a perennial or established stand), 'tower-cycle', 'bench', 'containers', or
+     *                  'never-in-ground' (it failed before it reached its bed: no day out, every date null)
+     * A bench and a container group are shared by count, so a later planting there takes room and not this one's place: follows and
+     * freeUntil are always null for them, which says nothing of what else goes in, and freeFrom is the day this planting's own trays
+     * or containers are given back.
      */
-    // two footprints on the same ground (a split bed's other part is not "what follows"); with no footprint (a tower, a container) the whole space
-    const shareGround = (f, g) => !f || !g || (f.a0 < g.a1 && g.a0 < f.a1 && f.x0 < g.x1 && g.x0 < f.x1);
     function removalOf(p, r = calc(p)) {
       if (!p || !r) return null;
-      if (neverInGround(p, r)) return { planned: null, actual: null, out: null, cleanUpThrough: null, freeFrom: null, follows: null, freeUntil: null, kind: 'never-in-ground' };
-      const lost = failedOn(p), cleared = clearDateOf(p);
+      if (neverInGround(p, r)) return { planned: null, actual: null, out: null, cleanUpThrough: null, freeFrom: null, follows: null, freeUntil: null, crowded: false, kind: 'never-in-ground' };
       const stand = isStandingCrop(p, r);
-      const kind = r.tw ? 'tower-cycle' : r.rack ? 'bench' : stand ? 'stand' : sellRule(p.cropId).pattern === 'once' ? 'clears-at-harvest' : 'pull';
-      const planned = stand ? (standEndDate(p) || Infinity) : r.last;
-      const actual = cleared || lost || null;
-      const out = actual || planned;
+      const kind = r.tw ? 'tower-cycle' : r.rack ? 'bench' : r.ct ? 'containers' : stand ? 'stand' : sellRule(p.cropId).pattern === 'once' ? 'clears-at-harvest' : 'pull';
+      const mates = stand ? standMates(p) : [p];
+      const standEnds = mates.map(q => s2d(q.standEnd)).filter(validDate);
+      const planned = !stand ? plannedLast(p, r) : standEnds.length ? minDate(standEnds) : Infinity;
+      const recorded = [...mates.map(clearDateOf), failedOn(p)].filter(validDate);
+      const actual = recorded.length ? minDate(recorded) : null;
+      const out = actual || (stand ? planned : r.last);
       const cleanUpThrough = occupancyThrough(p, r);
-      const freeFrom = cleanUpThrough === Infinity ? null : addDays(cleanUpThrough, 1);
-      const mates = new Set(stand ? standMates(p).map(q => q.id) : [p.id]);
-      const after = !freeFrom ? [] : plantingsIn(p.bedId).filter(q => !mates.has(q.id)).map(q => ({ q, x: calc(q) }))
-        .filter(({ q, x }) => x && !neverInGround(q, x) && occupancyFrom(q, x) >= freeFrom && shareGround(footprint(p, r), footprint(q, x))).sort((a, b) => occupancyFrom(a.q, a.x) - occupancyFrom(b.q, b.x));
-      const next = after[0] || null;
-      return { planned, actual, out, cleanUpThrough, freeFrom, follows: next ? next.q : null, freeUntil: next ? addDays(occupancyFrom(next.q, next.x), -1) : null, kind };
+      const clean = cleanUpThrough === Infinity ? null : addDays(cleanUpThrough, 1);
+      const near = clean && !r.rack && !r.ct ? othersOnGround(p, r, new Set(mates.map(q => q.id))) : [];
+      const start = occupancyFrom(p, r);
+      const next = near.find(x => x.from >= out || (x.from > start && x.through >= clean)) || null;
+      const crowded = near.some(x => x.from < clean && (x === next || x.through >= clean));
+      const room = !!clean && !crowded && !(next && next.from <= clean);
+      return { planned, actual, out, cleanUpThrough, freeFrom: room ? clean : null, follows: next ? next.q : null, freeUntil: room && next ? addDays(next.from, -1) : null, crowded, kind };
+    }
+    /** The other plantings that hold a planting's ground at any time, the first to go in first: { q, from, through }. `mates`: the ids of its own stand. */
+    function othersOnGround(p, r, mates) {
+      const ground = footprint(p, r), out = [];
+      for (const q of plantingsIn(p.bedId)) {
+        if (mates.has(q.id)) continue;
+        const x = calc(q);
+        if (!x || neverInGround(q, x) || !shareGround(ground, footprint(q, x))) continue;
+        out.push({ q, from: occupancyFrom(q, x), through: occupancyThrough(q, x) });
+      }
+      return out.sort((a, b) => a.from - b.from);
     }
 
     return {
