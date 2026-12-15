@@ -61,8 +61,10 @@ node $T/failed_test.cjs $APP $PLAN $OLD | named "failed, backup"   # Tasks part 
 node $T/failed_test.cjs $APP $SHIP $OLD | named "failed, compact"
 node $T/removal_test.cjs $APP $PLAN | named "day out, backup"   # #442: each planting's day out and what follows it, or that nothing does (js/engine.js removalOf); read only
 node $T/removal_test.cjs $APP $SHIP | named "day out, compact"
-node $T/farmcore_test.cjs $APP $PLAN | named "farm model, backup"   # #441: the farm's working core read through the engine: the walk, readings, levers, soil water, feed, tanks, problems, jobs, a house's end, the digest
+node $T/farmcore_test.cjs $APP $PLAN | named "farm model, backup"   # #441: the farm's working core read through the engine: the walk, readings, levers, soil water, feed, problems, jobs, a house's end, the digest
 node $T/farmcore_test.cjs $APP $SHIP | named "farm model, compact"
+TZ=Europe/Berlin node $T/farmcore_test.cjs $APP $PLAN | named "farm model, backup, Berlin"   # farm days are local days in any time zone (the engine's s2d, d2s, dayDiff)
+TZ=Pacific/Auckland node $T/farmcore_test.cjs $APP $SHIP | named "farm model, compact, Auckland"
 node $T/year_edge_test.cjs $APP $PLAN $OLD | named "year edge, backup"   # the year's edge: a December sowing for January's trays counted once in Seeds and on Tasks, stock carried in across Jan 1, the plan's own end; nothing else moves
 node $T/year_edge_test.cjs $APP $SHIP $OLD | named "year edge, compact"
 node $T/bought_test.cjs $APP $PLAN | named "bought in, backup"   # N2: a planting bought in as plants or plugs (no sowing, tray or mix, its plants and spare to buy, rounded to its lot on the order sheet), a variety counted both ways, two devices
