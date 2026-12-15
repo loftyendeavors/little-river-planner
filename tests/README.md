@@ -61,11 +61,11 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
   the check loads the farm's backup file first. A name ending in `-off` runs on the single offline file, which the name
   `offline` builds. `screens` is the pictures (below, "What a build changed").
 - Nothing may change the repository or the work folder while a part runs: the page is served from them.
-- The parts: `node`, `build` (writes the site, `js/built.js` and `sw.js` with `tools/shared.cjs`), `app1` to `app7` and `new`
-  (the app folder), `off` (the offline file), `site1` to `site3` and `site5` to `site12` (the built site, the owner's window
+- The parts: `node`, `build` (writes the site, `js/built.js` and `sw.js` with `tools/shared.cjs`), `app1` to `app9` and `new`
+  (the app folder), `off` (the offline file), `site1` to `site6` (the built site, the owner's window
   widths), and by hand `screens` (the pictures).
 - On a small computer the whole run takes an hour or more, and a check that measures timing can stumble while something else
-  is running. Run it again alone before believing it. On GitHub the parts run side by side.
+  is running. Run it again alone before believing it. On GitHub all 20 jobs run side by side without queuing past the 20-runner limit.
 - A check's name in a run's results is the one it is run by: for a browser check the name given to `b.sh`, with ` @1480` for another width;
   for a fast check, and for the two of the `build` part, the name it is given with
   `named` in `quick.sh` and `run.sh`.
@@ -75,10 +75,9 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
 
 ## On GitHub
 
-**Lean runs off main.** Every run except a push to `main` sets `LEAN=1`: the browser checks run at 1280 and 3440 wide only, and the in-between widths (1480, 1707) are left for the full run on `main`. A failure that only the full run on `main` finds is mended forward in a new pull request. Locally, `LEAN=1 sh tests/run.sh <part>` gives the same lean run.
+**Lean runs off main.** Every run except a push to `main` sets `LEAN=1`: the browser checks run at 1280 and 3440 wide only (`b.sh` strips 1480 and 1707 from `WIDTHS` too), and the in-between widths (1480, 1707) are left for the full run on `main`. A failure that only the full run on `main` finds is mended forward in a new pull request. Locally, `LEAN=1 sh tests/run.sh <part>` gives the same lean run.
 
-**Widths** (#296): every check runs once at 1280; the owner's two screens, 1707 and 3440, are run on the built site only; 1480
-only where a check is about that width. **A check passes or fails on its own lines:** `tests/verdict.py` fails a part when a
+**Widths** (#427): every check runs once at 1280 on the app folder; built-site checks cover the owner's wider screens (1707 where a layout check needs it, and 3440) plus phone/mid widths (390, 1080, 1480) without repeating 1280 checks already run on the app folder (`b.sh` keeps all `-site` targets for manual runs). **A check passes or fails on its own lines:** `tests/verdict.py` fails a part when a
 check fails a line, stops, prints no result or runs no line. The number of lines a check runs is no longer held to a file.
 
 `.github/workflows/checks.yml` runs the checks in two tiers (the job `plan` chooses, from the event):
@@ -88,12 +87,12 @@ check fails a line, stops, prints no result or runs no line. The number of lines
 | Push to a branch with no open pull request | **Fast tier**: lint and the part `node` (no browser; a few minutes). Its last job is named **Fast checks** |
 | Push to a branch whose open pull request **conflicts with main** | The fast tier too, with a warning that the full checks wait until the conflict is settled: GitHub starts no pull request run while there is a conflict, so this push run is the only one |
 | Push to a branch that has an open pull request (no conflict) | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
-| Pull request (opened, reopened, new commit), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site12`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, or any file under `tests/` but its notes (`*.md`) (so every check, its running, and the made-up farm in `tests/farm/`), or `checks.yml`, runs `site1` to `site12`, with the smoke set beside them so that the set is proved too. Its last job is **All checks** |
-| Push to `main` | **Full tier**: every part side by side, the twelve site parts included, and lint. Its last job is **All checks** |
+| Pull request (opened, reopened, new commit), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site6`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, or any file under `tests/` but its notes (`*.md`) (so every check, its running, and the made-up farm in `tests/farm/`), or `checks.yml`, runs `site1` to `site6`, with the smoke set beside them so that the set is proved too. Its last job is **All checks** |
+| Push to `main` | **Full tier**: every part side by side, the six site parts included, and lint. Its last job is **All checks** |
 
 **The smoke set** (#264) runs each of a dozen checks of the built site once (`smoke1`: carry, site, tour, sync, join, the card;
 `smoke2`: the map, the Forecast, cleanup, things, the season, the look, and the look again at 3440, the widest screen served). Every one of the site checks has a twin that runs on the
-app's own folder in the app parts, which a pull request runs in full; what the site parts add is the built site at more widths,
+app's own folder in the app parts; what the site parts add is the built site at more widths,
 which main runs.
 
 In a fast or full run, a commit that changes only notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md`
@@ -243,7 +242,7 @@ the planner does.
   planner's own functions make of it: every kind of job recorded and taken back, put off, skipped and noted; seed lots
   added, counted, received, moved and deleted; a variety saved by the variety editor's own functions and a crop added to the
   library (the screens that call them are not on the page's tour).
-- `shape_check.py` (in a browser, part `app1`) takes a tour of the page's own functions that change a plan, one for every kind
+- `shape_check.py` (in a browser, part `app5`) takes a tour of the page's own functions that change a plan, one for every kind
   of step `withOps` in `js/app.js` applies (a new kind fails a line until the tour makes it), on a pretended day in the season,
   and holds every record each step wrote, the plan the page holds, the plan the browser stores and the plan as a file to the list.
 

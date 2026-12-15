@@ -77,12 +77,12 @@ jobs:
             *) mode=full ;;
           esac
           case "$mode" in
-            full) parts='["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","site1","site2","site3","site5","site6","site7","site8","site9","site10","site11","site12"]' ;;
+            full) parts='["build","node","app1","app2","app3","app4","app5","app6","app7","app8","app9","site1","site2","site3","site4","site5","site6","off","new"]' ;;
             fast) parts='["node"]' ;;
             *) parts='[]' ;;
           esac
           # A pull request's full run (and its dispatched one) checks the built site with a smoke set, smoke1 and smoke2, in place of
-          # site1 to site12; the app's own checks run as on main, and main runs everything (#264). The whole site set still runs on
+          # site1 to site6; the app's own checks run as on main, and main runs everything (#264). The whole site set still runs on
           # a pull request that changes a T3 file (AGENTS.md section 1), the scripts that build the site, or any file under tests/
           # but notes and tests/builds/ (a check not in the smoke set, edited, is run, and so is any change to the made-up farm;
           # reviewer on #283). Anything not known, such as no pull request found or a list of files that cannot be read, runs it all.
@@ -100,8 +100,8 @@ jobs:
               else whole="the files of #$number could not be read"; fi
             fi
             if [ -z "$whole" ]; then
-              parts='["node","build","app1","app2","app3","app4","app5","app6","app7","new","off","smoke1","smoke2"]'
-              note="#$number: the built site as a smoke set (smoke1, smoke2); main runs site1 to site12"
+              parts='["build","node","app1","app2","app3","app4","app5","app6","app7","app8","app9","off","new","smoke1","smoke2"]'
+              note="#$number: the built site as a smoke set (smoke1, smoke2); main runs site1 to site6"
             else
               # and the smoke set beside it, so that a change to what decides or runs the set proves the set itself (reviewer on #283)
               parts=$(printf '%s' "$parts" | jq -c '. + ["smoke1", "smoke2"]')
@@ -186,7 +186,7 @@ jobs:
           LRF_SHOTS: ${{ runner.temp }}/shots     # the pictures the checks take: a place that can be kept with the run
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only (AGENTS.md section 9)
         run: sh tests/run.sh ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/part.log"   # kept outside the repository: the site serves every file at its root
-      # A built-site part (site1 to site12, smoke2; not site2 or smoke1, which hold the sync checks) that fails is run once more, whole, and the second verdict stands
+      # A built-site part (site1 to site6, smoke2; not site2 or smoke1, which hold the sync checks) that fails is run once more, whole, and the second verdict stands
       # (owner's word, Dec 10 2026: one timing flake, #286, was turning whole runs red). Only those parts: the app's parts and node,
       # which hold the saving and sync checks, are never retried, so an intermittent fault there still fails (reviewer on #291).
       # A retry that passes is said in a warning so flakes stay visible; the first run's pictures are kept, the retry's go under retry/.
