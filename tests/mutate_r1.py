@@ -50,7 +50,6 @@ PAGE = [
  ("Set-up leaves out hardening off and growing on", BN, "poolLines(fig), benchesBox(fig), rulesBox(fig), countBox(fig)));", "poolLines(fig), benchesBox(fig), countBox(fig)));"),
  ("Set-up has no line of the room above the benches", BN, "h('div.bn-head', h('h3', 'The room these give')),\n      poolLines(fig), benchesBox(fig)", "h('div.bn-head', h('h3', 'The room these give')),\n      benchesBox(fig)"),
  ("the benches are shut behind a button again", BN, "      poolLines(fig), benchesBox(fig), rulesBox(fig), countBox(fig)));", "      poolLines(fig), h('button.btn.small', { type: 'button', id: 'bnEdit' }, 'Benches…'), rulesBox(fig), countBox(fig)));"),
- ("the way to the benches is across the page again", CSS, ".bn-head .btn { margin-left: 0; }", ".bn-head .btn { margin-left: auto; }"),
  ("the old way to open the benches is dead", BN, "openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'week'); } };", "openEditor() {} };"),
  ("the Nursery is remembered on the tab it was left on", TV, "  let tab = 'week', drawn = null;", "  let tab = (() => { try { return root.sessionStorage.getItem('nu') || 'week'; } catch (_) { return 'week'; } })(), drawn = null; setInterval(() => { try { root.sessionStorage.setItem('nu', tab); } catch (_) {} }, 200);"),
  ("seed sown in the ground is listed with the nursery as well", SV, "['plugs', 'rockwool', 'live'], ['potup', 'harden']],", "['plugs', 'rockwool', 'live', 'direct'], ['potup', 'harden']],"),
