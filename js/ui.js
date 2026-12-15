@@ -128,8 +128,35 @@
 
   // ── toast with an optional action (Undo) ──
   let toastTimer = null;
+  let toastStep = undefined;
+  let toastSeq = 0;
   // While the card is open (card.js, behind its tick) the answer to an action is said on the card: the one answer (DESIGN.md, rule 3)
   let answerTo = null;
+  function topStep() {
+    const app = root.LRFApp;
+    const list = app && app.state && app.state.undo;
+    return list && list.length ? list[list.length - 1] : null;
+  }
+  function isUndoAction(a) {
+    const app = root.LRFApp;
+    return !!a && !!app && a.run === app.undo;
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+    toastStep = undefined;
+    const host = document.getElementById('toast');
+    if (!host) return;
+    host.classList.remove('show');
+    try { if ('hidePopover' in host && host.matches(':popover-open')) host.hidePopover(); } catch (_) {}
+    clear(host);
+  }
+  /** Drop any step-bound toast once its step is no longer the last undoable change (#483). */
+  function syncToast() {
+    if (toastStep !== undefined && topStep() !== toastStep) {
+      hideToast();
+    }
+  }
   /** `action` is one { label, run } or a list of them: Undo first, then what the answer offers to do next (L3: his own days typed
    *  for a crop offer its varieties and its plantings; a later step that closes a sowing offers to take its seed off stock). The card
    *  takes the whole answer, every button with it. */
@@ -173,13 +200,32 @@
     const actions = [].concat(action || []).filter(Boolean);
     if (answerTo && answerTo(message, actions)) return;
     const host = document.getElementById('toast');
+    if (!host) return;
     if ('showPopover' in host && !host.hasAttribute('popover')) host.setAttribute('popover', 'manual');
+    const boundStep = actions.some(isUndoAction) ? topStep() : undefined;
+    const seq = ++toastSeq;
+    toastStep = boundStep;
     clear(host).append(h('span', message));
-    for (const a of actions) host.append(h('button.toast-action', { type: 'button', dataset: { hook: 'toast-action' }, onclick: () => { host.classList.remove('show'); try { if (host.matches(':popover-open')) host.hidePopover(); } catch (_) {} a.run(); } }, a.label));
+    const actionButton = a => {
+      const undoHere = isUndoAction(a);
+      return h('button.toast-action', {
+        type: 'button',
+        dataset: { hook: 'toast-action' },
+        onclick: () => {
+          if (toastSeq === seq) hideToast();
+          if (undoHere) {
+            if (root.LRFApp) root.LRFApp.undo({ forStep: boundStep });
+          } else {
+            a.run();
+          }
+        }
+      }, a.label);
+    };
+    for (const a of actions) host.append(actionButton(a));
     try { if ('showPopover' in host && !host.matches(':popover-open')) host.showPopover(); } catch (_) {}
     host.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { host.classList.remove('show'); try { if ('hidePopover' in host && host.matches(':popover-open')) host.hidePopover(); } catch (_) {} }, toastFor(actions.length));
+    toastTimer = setTimeout(hideToast, toastFor(actions.length));
   }
   /** How long an answer stands, by how many buttons it carries: the toast's, and the card's for one with more than one button. */
   const toastFor = n => (n > 1 ? 14000 : n ? 9000 : 4200);
@@ -328,5 +374,5 @@
     if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
   }, true);
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, dateTyped, isoWeek, inkOn, toast, toastFor, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
 })(window);

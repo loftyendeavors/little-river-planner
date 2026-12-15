@@ -80,6 +80,10 @@ PAGE = [
  ("the quiet link shows while something is counted", PN, "    const k = n ? 0 : looseRows.length;", "    const k = looseRows.length;"),
  ("the quiet link never shows", PN, "if (link) { link.hidden = !k;", "if (link) { link.hidden = true;"),
  ("the quiet link opens nothing", PN, "    if (link) link.addEventListener('click', () => openLoose(link));\n", ""),
+ ("a toast with Undo stays up when a newer step is committed (#483)", UI, "    if (toastStep !== undefined && topStep() !== toastStep) {", "    if (false && toastStep !== undefined && topStep() !== toastStep) {"),
+ ("a toast's Undo pops the latest step instead of its own (#483)", UI, "            if (root.LRFApp) root.LRFApp.undo({ forStep: boundStep });", "            if (root.LRFApp) root.LRFApp.undo();"),
+ ("App.undo ignores forStep and takes back a newer step (#483)", AP, "    if (scoped && (!options.forStep || state.undo[state.undo.length - 1] !== options.forStep)) return false;", "    if (false && scoped && (!options.forStep || state.undo[state.undo.length - 1] !== options.forStep)) return false;"),
+ ("a card's Undo pops a newer step instead of its own (#483)", "js/card.js", "            if (undoHere) {\n              App.undo({ forStep: boundStep });", "            if (undoHere) {\n              App.undo();"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

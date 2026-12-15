@@ -141,7 +141,9 @@ PAGE = [
  ("review of #133, second reading: an earlier answer outlives a later change and comes back", "js/card.js", "    return !!said && ((!!last && last.at > said.at + 50) || (App.state.undo[App.state.undo.length - 1] || null) !== said.step);", "    return false && !!last;"),
  ("review of #133, second reading: the buttons' row touches the words", "css/app.css", "gap: var(--space-8); margin-top: var(--space-8); }", "gap: var(--space-8); margin-top: 0; }"),
  ("review of #133, second reading: every card answer stays as long as a two-button one", "js/card.js", "const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);", "const sayFor = () => Math.max(SAID_FOR, UI.toastFor(2));"),
- ("review of #133, second reading: the card's own Undo leaves no answer on the card", "js/card.js", "onclick: () => { said = null; run.run(); } }, run.label));", "onclick: () => { run.run(); said = null; draw(); } }, run.label));"),
+ ("review of #133, second reading: the card's own Undo leaves no answer on the card", "js/card.js",
+  "          onclick: () => {\n            if (said && said.step === boundStep) said = null;\n            if (undoHere) {\n              App.undo({ forStep: boundStep });\n            } else {\n              run.run();\n            }\n          }",
+  "          onclick: () => {\n            if (undoHere) {\n              App.undo({ forStep: boundStep });\n            } else {\n              run.run();\n            }\n            said = null;\n            draw();\n          }"),
 ]
 PAGE += [
  ("#130: Edit layout's boxes stay out of the card", CD, "layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();", "layout ? null : held();"),

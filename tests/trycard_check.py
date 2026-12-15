@@ -1315,7 +1315,8 @@ def run(pw):
         check("the card: the variety changed on the same card a second after the step, the step's answer never comes back: 12 s on, no answer of it and no Take seed off stock anywhere",
               bool(other) and "never recorded" not in back["said"] and back["offers"] == 0, {"other": other, **back})
         js("A.undo(); A.undo(); return null;"); wait(400)
-        # two answers: a Tasks offer for one planting, then the card's for another; the Tasks offer taken; the card's never comes back
+        # two steps: a Tasks offer (14 s toast) for one planting, then the card's step for another: the old Tasks toast closes (#483),
+        # its stale Undo leaves the card's step intact, and a later sowing on the other planting drops the card's answer for good
         two = js(f"""const V = LRFSowView, today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = new Set(V.tasks().filter(t => t.sow && open(t) && t.due < today).flatMap(t => t.items().map(i => i.id)));
           const t = V.tasks().find(t => !t.sow && open(t) && t.due === today && t.half === 'nursery' && t.items().length === 1 && t.items()[0].id !== {json.dumps(cs['id'])} && late.has(t.items()[0].id)); return t ? {{ key: t.key, id: t.items()[0].id }} : null;""")
         tw = None
@@ -1324,15 +1325,17 @@ def run(pw):
             js("const r = hooks('tasks-row').find(r => r.dataset.line === arg); if (r) r.scrollIntoView({ block: 'center' }); return null;", two["key"]); wait(200)
             row_tick = page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(two["key"])}] [data-hook="tasks-tick"]')
             if row_tick.count(): row_tick.click(); wait(1200)
+            js("window.__staleTasksUndo = [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].find(b => b.textContent === 'Undo') || null; return null;")
             step(cs["id"], cs["kind"], today); t3 = __import__("time").time()
-            tasks_offer = page.locator('#toast [data-hook="toast-action"]', has_text="Take seed off stock")
-            had = tasks_offer.count() > 0
-            if had: js("[...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].find(b => b.textContent === 'Take seed off stock').click(); return null;"); wait(600)
+            tasks_toast_gone = not js("return $('toast').classList.contains('show') || !!document.querySelector('#toast [data-hook=\"toast-action\"]');")
+            js("if (window.__staleTasksUndo) window.__staleTasksUndo.click(); return null;"); wait(400)
+            card_still_done = js(f"return !!((eng.planting({json.dumps(cs['id'])}).done || {{}})[{json.dumps(cs['kind'])}]);")
+            js("const s = LRFSeedLib.sowing(eng, eng.planting(arg)); if (s) A.recordSowing(arg, { date: E.d2s(s.planned), follow: false }); return null;", two["id"]); wait(500)
             wait(max(0, int((11 - (__import__("time").time() - t3)) * 1000)))
-            tw = {"had": had, **js("const s = hook('card-said'); return { said: drawn(s) ? s.textContent : '', offers: hooks('card-said-action').filter(drawn).length, sown: !!(eng.planting(arg).done || {})[LRFSeedLib.sowing(eng, eng.planting(arg)).kind] };", two["id"])}
+            tw = {"gone": tasks_toast_gone, "kept": card_still_done, **js("const s = hook('card-said'); return { said: drawn(s) ? s.textContent : '', offers: hooks('card-said-action').filter(drawn).length, sown: !!(eng.planting(arg).done || {})[LRFSeedLib.sowing(eng, eng.planting(arg)).kind] };", two["id"])}
             for _ in range(3): js("A.undo(); return null;"); wait(300)
-        check("the card: a Tasks offer taken while the card's answer for another planting shows: that planting's sowing is recorded, and 11 s on the card's answer has not come back",
-              bool(tw) and tw["had"] and tw["sown"] and "never recorded" not in tw["said"] and tw["offers"] == 0, {"subject": two, **(tw or {})})
+        check("the card: a newer step on the card closes an earlier Tasks toast, its stale Undo leaves the card's step intact, and a later step drops the card's answer for good",
+              bool(tw) and tw["gone"] and tw["kept"] and tw["sown"] and "never recorded" not in tw["said"] and tw["offers"] == 0, {"subject": two, **(tw or {})})
         check("the card: the plan is as it was after the answers' walks", js("return JSON.stringify(S.plan);") == given["plan"], None)
         # undone from the header while the answer shows: the answer goes, as the page's toast does; a stale offer pressed draws nothing
         step(cs["id"], cs["kind"], today)

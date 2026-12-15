@@ -133,12 +133,31 @@
       el.dataset.state = 'said';
       // its buttons: the first (Undo) and, where the answer offers more (Take seed off stock, js/sowview.js), each after it, on a row
       // of their own under the words, so that a long answer is never covered by them
-      const buttons = said.actions.map((run, i) => h('button.btn.small', { type: 'button', dataset: i ? { hook: 'card-said-action' } : { hook: 'card-undo' }, onclick: () => { said = null; run.run(); } }, run.label));
+      const boundStep = said.step;
+      const buttons = said.actions.map((run, i) => {
+        const undoHere = run.run === App.undo;
+        return h('button.btn.small', {
+          type: 'button',
+          dataset: i ? { hook: 'card-said-action' } : { hook: 'card-undo' },
+          onclick: () => {
+            if (said && said.step === boundStep) said = null;
+            if (undoHere) {
+              App.undo({ forStep: boundStep });
+            } else {
+              run.run();
+            }
+          }
+        }, run.label);
+      });
       add(el, h('span', { dataset: { hook: 'card-said-text' } }, said.text), buttons.length > 1 ? h('span.card-said-acts', buttons) : buttons);
     } else if (change) {
       el.dataset.state = last.kind;
-      if (last.kind === 'saved') add(el, h('b', 'Saved'), h('span', ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo() }, 'Undo') : null);
-      else add(el, h('b', 'Not changed'), h('span', ` · ${last.text}`));
+      if (last.kind === 'saved') {
+        const boundStep = last.canUndo ? App.state.undo[App.state.undo.length - 1] : null;
+        add(el, h('b', 'Saved'), h('span', ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo({ forStep: boundStep }) }, 'Undo') : null);
+      } else {
+        add(el, h('b', 'Not changed'), h('span', ` · ${last.text}`));
+      }
     } else { el.dataset.state = 'idle'; el.hidden = true; return; }
     el.hidden = false;
     const at = change ? last.at : said.at;
@@ -938,7 +957,9 @@
     if (m.opens) { layoutOn = !!(root.LRFMapEdit && root.LRFMapEdit.on()); return; }   // it opens Edit layout with the beds picked: nothing changes until the length is set there; closed, the walk goes on (layoutChanged)
     const last = App.lastChange();
     if (!last || last === before || last.kind !== 'saved') return;
-    const done = mendBed, keep = said && { ...said, text: `${App.bedLabel(done)}: ${said.text}`, actions: [{ label: 'Undo', run: () => { App.undo(); walk(at); } }] };
+    const done = mendBed;
+    const boundStep = said && said.step;
+    const keep = said && { ...said, text: `${App.bedLabel(done)}: ${said.text}`, actions: [{ label: 'Undo', run: () => { if (App.undo({ forStep: boundStep })) walk(at); } }] };
     if (keep) { said = keep; draw(); }
     const items = settleList();
     if (!items.length) { endWalk(); return; }
@@ -1348,7 +1369,14 @@
     // an undo or a redo made elsewhere (the header's arrows, Ctrl+Z on another page), or any other step, changes the last step on the
     // undo list: the answer on the card then speaks of a step that is no longer the last, and draw() lets it go (outlived), as the
     // page's toast is replaced by "Undid: …"
-    App.on('plan', () => { planTick = true; clearTimeout(tickTimer); tickTimer = setTimeout(() => { planTick = false; }, 0); note(); draw(); });
+    App.on('plan', () => {
+      planTick = true;
+      clearTimeout(tickTimer);
+      tickTimer = setTimeout(() => { planTick = false; }, 0);
+      if (outlived()) said = null;
+      note();
+      draw();
+    });
     App.on('date', () => { if (walking && walkDate && !walkMoving) walkDate.give = E.d2s(App.state.date); if (card) draw(); });   // a date he sets himself mid-walk is the one given back
     App.on('view', () => { closePops(); if (walking && !inView()) endWalk(); draw(); });   // a view where the card does not stand ends the walk
     App.on('photos', () => { if (card) draw(); });
