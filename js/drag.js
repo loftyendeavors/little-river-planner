@@ -37,8 +37,13 @@
   /** One pass over the farm: what would a drop of `payload` on `date` do in each space? Each space answers for itself (App.preview); nothing is guessed from an empty bed. */
   function survey(payload, date) {
     const rows = [];
+    const eng = App.state.engine;
     const shows = App.shows();   // #355: a space a part switched off hides is not drawn, so it is not asked either
-    for (const bed of App.state.plan.beds) if (bed.active !== false && shows.bed(bed)) rows.push({ bed, res: App.preview(payload, { bedId: bed.id, date, survey: true }) });
+    for (const bed of App.state.plan.beds) {
+      const g = eng.gardenOf(bed);
+      if (bed.active === false || (g && g.active === false) || !shows.bed(bed) || !shows.garden(g)) continue;
+      rows.push({ bed, res: App.preview(payload, { bedId: bed.id, date, survey: true }) });
+    }
     return rows;
   }
   function surveyMap() {

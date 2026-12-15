@@ -330,6 +330,23 @@ with sync_playwright() as pw:
         check("pointed at, it shows inside the crop's cell; pressed, it opens the Successions page on that crop, to an amount a week, and adds nothing", seen["opacity"] == "1" and seen["inside"] and "succession" in seen["label"] and tool["view"] == "succession" and tool["by"] == "amount" and tool["want"] and tool["undo"] == 0 and tool["key"] == key0, [seen, tool])
         check("and on the crop of that row, by picking dates", tool["crop"] == cid and tool["dates"] == "picking", [tool, cid])
     page.click('[data-view-btn="harvest"]'); wait(500)
+    rec_ooy = js("""const prevDate = S.date, prevEntries = (S.plan.lrfNext && S.plan.lrfNext.harvestEntries) ? [...S.plan.lrfNext.harvestEntries] : null;
+      const p0 = S.plan.plantings[0], crop = S.engine.crop(p0.cropId);
+      S.plan.lrfNext = S.plan.lrfNext || {};
+      S.plan.lrfNext.harvestEntries = [
+        ...(prevEntries || []),
+        { id: 'h_ooy_test', plantingId: p0.id, cropId: p0.cropId, date: (A.planYear() - 2) + '-06-15', name: crop ? crop.name : 'Crop', unit: 'lb', thing: '', space: 'Test', marketable: 1, culls: 0 },
+        { id: 'h_bad_test', plantingId: p0.id, cropId: p0.cropId, date: A.planYear() + '-05-01T12:00:00Z', name: crop ? crop.name : 'Crop', unit: 'lb', thing: '', space: 'Test', marketable: 1, culls: 0 }
+      ];
+      A.setDate(new Date(A.planYear() - 2, 5, 15));
+      document.querySelector('[data-hook="fc-recorded"]').click();
+      const dlg = document.querySelector('dialog[open][aria-label="Recorded harvest"]');
+      const optCount = dlg ? dlg.querySelectorAll('select option').length : 0, val = dlg && dlg.querySelector('select') ? dlg.querySelector('select').value : '';
+      if (dlg) dlg.close();
+      if (prevEntries) S.plan.lrfNext.harvestEntries = prevEntries; else delete S.plan.lrfNext.harvestEntries;
+      A.setDate(prevDate);
+      return { opened: !!dlg, optCount, val };""")
+    check("Recorded harvest opens without error when entries or the planning date fall outside the plan year", rec_ooy["opened"] and rec_ooy["optCount"] > 0 and bool(rec_ooy["val"]), rec_ooy)
     page.screenshot(path=str(shots / f"r1-harvest-{WIDTH}.png"))
 
     # ── the words: nothing on any page names a view or a button that is gone ──

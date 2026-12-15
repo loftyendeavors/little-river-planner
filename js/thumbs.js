@@ -15,9 +15,28 @@
   const listeners = [];
   const tell = () => { for (const fn of listeners) fn(); };
 
+  const isThumb = uri => typeof uri === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(uri);
+  function clean(next) {
+    const out = {};
+    if (!next || typeof next !== 'object') return out;
+    for (const [id, uri] of Object.entries(next)) {
+      if (id === '__proto__' || id === 'constructor' || id === 'prototype') continue;
+      if (isThumb(uri)) out[id] = uri;
+    }
+    return out;
+  }
+
   /** Replace every thumbnail. */
-  function set(next) { map = next && typeof next === 'object' ? next : {}; tell(); }
-  function put(id, uri) { if (uri) map = { ...map, [id]: uri }; else { const { [id]: gone, ...rest } = map; map = rest; } tell(); }
+  function set(next) {
+    map = clean(next);
+    tell();
+  }
+  function put(id, uri) {
+    if (uri && !isThumb(uri)) return;
+    if (uri) map = { ...map, [id]: uri };
+    else { const { [id]: gone, ...rest } = map; map = rest; }
+    tell();
+  }
   const get = id => (id && map[id]) || '';
   const count = () => Object.keys(map).length;
   /** Where to show a picture from while no thumbnail is kept: { varietyId: https address }. */
@@ -46,7 +65,7 @@
   function el(o) {
     const id = o.varietyId || (o.cropId ? best[o.cropId] : ''), uri = get(id), far = uri ? '' : remoteOf(id);
     const node = h('span.thumb' + (o.cls ? '.' + o.cls.split(' ').join('.') : ''), { style: { '--thumb': (o.size || 32) + 'px', '--thumb-c': o.color || 'var(--line)' } });
-    if (uri) node.append(h('img', { src: uri, alt: '', decoding: 'async', draggable: false }));
+    if (uri && isThumb(uri)) node.append(h('img', { src: uri, alt: '', decoding: 'async', referrerPolicy: 'no-referrer', draggable: false }));
     // from the supplier's own site: no referrer is sent, it loads when it scrolls into view, and offline the letter stands in
     else if (far) node.append(h('img', { src: far, alt: '', decoding: 'async', loading: 'lazy', referrerPolicy: 'no-referrer', draggable: false, onerror: () => letter(node, o.label) }));
     else letter(node, o.label);
@@ -67,6 +86,9 @@
     return canvas.toDataURL('image/jpeg', 0.74);
   }
   /** Several thumbnails at once, with one notice to the views. */
-  function putAll(more) { map = { ...map, ...more }; tell(); }
-  root.LRFThumbs = { set, put, putAll, get, has, cropHas, count, index, forCrop, el, make, setRemote, remoteOf, on: fn => listeners.push(fn), all: () => map };
+  function putAll(more) {
+    map = { ...map, ...clean(more) };
+    tell();
+  }
+  root.LRFThumbs = { isThumb, clean, set, put, putAll, get, has, cropHas, count, index, forCrop, el, make, setRemote, remoteOf, on: fn => listeners.push(fn), all: () => map };
 })(window);

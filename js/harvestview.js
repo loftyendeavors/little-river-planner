@@ -51,7 +51,10 @@
   }
   /** The forecast the page is showing. */
   const shownModel = () => model(model().personal ? use : 'all');
-  const todayIndex = m => Math.max(0, Math.min(m.days - 1, m.index(App.state.date)));
+  const todayIndex = m => {
+    const idx = m.index(App.state.date);
+    return Number.isFinite(idx) ? Math.max(0, Math.min(m.days - 1, idx)) : 0;
+  };
   /** The week the planning date is in, as a column. */
   const thisWeek = m => { const i = todayIndex(m); return F.periods(m, 'week', i, i).find(c => c.i0 <= i && c.i1 >= i) || F.periods(m, 'week', i, i)[0]; };
   /** What of the planning date the table shows: the week it is in (the week named, the column marked, and outside the season the
@@ -134,30 +137,50 @@
   function plannable(row) { const eng = App.state.engine, c = eng.crop(row.cropId); return row.group !== 'micro' && !!root.LRFSuccessions && root.LRFSuccessions.plans(eng, c); }
   /** A forecast cell has a supply and dates. Only the grower can say the sales target for that period. */
   function recordedHarvest() {
-    const m = model(), weeks = F.periods(m,'week'), entries = App.harvestEntries(), last = entries.filter(x => x.date >= E.d2s(m.start) && x.date <= E.d2s(m.date(m.days-1))).map(x => x.date).sort().at(-1);
-    const week = h('select', {'aria-label':'Harvest comparison week'}, weeks.map(w => h('option',{value:w.key},
+    const m = model();
+    const weeks = F.periods(m, 'week');
+    const entries = App.harvestEntries();
+    const firstDay = E.d2s(m.start);
+    const lastDay = E.d2s(m.date(m.days - 1));
+    const last = entries.filter(x => typeof x.date === 'string' && x.date >= firstDay && x.date <= lastDay && E.validDate(E.s2d(x.date))).map(x => x.date).sort().at(-1);
+    const week = h('select', { 'aria-label': 'Harvest comparison week' }, weeks.map(w => h('option', { value: w.key },
       w.i1 - w.i0 === 6 ? 'Week of ' + day(w.start) : UI.span(w.start, w.end) + ' (' + m.year + ')')));
-    week.value = last ? E.d2s(F.monday(E.s2d(last))) : thisWeek(m).key;
-    const body = h('div'), dialog = h('dialog.dialog.wide', {'aria-label':'Recorded harvest'}, h('h2','Recorded harvest'), h('label.fld','Week',week),body,
-      h('div.dialog-actions',h('button.btn',{type:'button',onclick:()=>dialog.close()},'Done')));
+    const curWeek = thisWeek(m);
+    const wantKey = last ? E.d2s(F.monday(E.s2d(last))) : (curWeek && curWeek.key);
+    const initial = weeks.find(w => w.key === wantKey) || (curWeek && weeks.find(w => w.key === curWeek.key)) || weeks[0];
+    if (initial) week.value = initial.key;
+    const body = h('div');
+    const dialog = h('dialog.dialog.wide', { 'aria-label': 'Recorded harvest' }, h('h2', 'Recorded harvest'), h('label.fld', 'Week', week), body,
+      h('div.dialog-actions', h('button.btn', { type: 'button', onclick: () => dialog.close() }, 'Done')));
     function show() {
-      const c = weeks.find(w=>w.key===week.value), groups = new Map();
-      for (const x of entries.filter(x=>x.date >= E.d2s(c.start) && x.date <= E.d2s(c.end))) {
-        const key = JSON.stringify([x.plantingId,x.thing,x.unit]);
-        const a = groups.get(key) || {...x, marketable:0, culls:0};
-        a.marketable += x.marketable; a.culls += x.culls; groups.set(key,a);
+      const c = weeks.find(w => w.key === week.value) || weeks[0];
+      if (!c) {
+        clear(body);
+        body.append(h('p', 'No harvest entries for this week.'));
+        return;
+      }
+      const groups = new Map();
+      for (const x of entries.filter(x => x.date >= E.d2s(c.start) && x.date <= E.d2s(c.end))) {
+        const key = JSON.stringify([x.plantingId, x.thing, x.unit]);
+        const a = groups.get(key) || { ...x, marketable: 0, culls: 0 };
+        a.marketable += x.marketable;
+        a.culls += x.culls;
+        groups.set(key, a);
       }
       clear(body);
-      if (!groups.size) { body.append(h('p','No harvest entries for this week.')); return; }
+      if (!groups.size) { body.append(h('p', 'No harvest entries for this week.')); return; }
       for (const x of groups.values()) {
-        const row = m.rows.find(r=>r.cropId===x.cropId && (r.thing || '')===x.thing && r.unit===x.unit);
-        const planting = row?.plantings.find(p=>p.p.id===x.plantingId);
-        const expected = planting ? num(F.share(planting,c.i0,c.i1,true),2) : 'unavailable';
-        body.append(h('p',h('b', x.name + ' · ' + x.space), h('br'), num(x.marketable,3) + ' marketable · ' + num(x.culls,3) + ' culls · forecast picking ' + expected + ' (' + x.unit + ')'));
+        const row = m.rows.find(r => r.cropId === x.cropId && (r.thing || '') === x.thing && r.unit === x.unit);
+        const planting = row?.plantings.find(p => p.p.id === x.plantingId);
+        const expected = planting ? num(F.share(planting, c.i0, c.i1, true), 2) : 'unavailable';
+        body.append(h('p', h('b', x.name + ' · ' + x.space), h('br'), num(x.marketable, 3) + ' marketable · ' + num(x.culls, 3) + ' culls · forecast picking ' + expected + ' (' + x.unit + ')'));
       }
     }
-    week.onchange=show; dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-    document.body.append(dialog); show(); dialog.showModal();
+    week.onchange = show;
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    show();
+    dialog.showModal();
   }
   function buyerDemand(row, week) {
     return (App.state.plan.lrfNext?.buyerDemand || []).filter(x => x.product === row.key && x.week === week);
@@ -223,14 +246,18 @@
     const week = h('select', { 'aria-label': 'Demand week' }, weeks.map(w => h('option', { value: w.key },
       w.start.getFullYear() === w.end.getFullYear() ? 'Week of ' + day(w.start) :
         day(w.start) + ', ' + w.start.getFullYear() + ' – ' + day(w.end) + ', ' + w.end.getFullYear())));
-    week.value = initialWeek || thisWeek(commercial).key;
+    const curCommercial = thisWeek(commercial);
+    const initialCol = weeks.find(w => w.key === initialWeek) || (curCommercial && weeks.find(w => w.key === curCommercial.key)) || weeks[0];
+    if (initialCol) week.value = initialCol.key;
     const body = h('div'), dialog = h('dialog.dialog.wide', { 'aria-label': 'Weekly buyer demand' }, h('h2', 'Weekly buyer demand'),
       h('div.su-pair', h('label.fld','Crop and selling unit',select), h('label.fld','Week',week)), body);
     const close = () => dialog.close();
     let dirtyDemand = false, displayedProduct, displayedWeek;
     function show() {
       displayedProduct = select.value; displayedWeek = week.value; dirtyDemand = false;
-      const row = products.get(select.value), col = weeks.find(w => w.key === week.value), rows = buyerDemand(row,col.key);
+      const row = products.get(select.value), col = weeks.find(w => w.key === week.value) || weeks[0];
+      if (!row || !col) return;
+      const rows = buyerDemand(row, col.key);
       const { available, picking } = weeklySupply(commercial, row, col);
       const customers = App.state.plan.customers || [], fields = [];
       const lines = h('div',{oninput:() => { dirtyDemand = true; }}), summary = h('p', {role:'status'}), action = planFromPeriod(row, col, close, available);

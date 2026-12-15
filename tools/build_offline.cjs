@@ -7,7 +7,16 @@ const [appDir, fontDir, outFile, label = 'offline'] = process.argv.slice(2);
 const read = f => fs.readFileSync(path.join(appDir, f), 'utf8');
 const b64 = f => fs.readFileSync(f).toString('base64');
 const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
-const inScript = text => text.replace(/<\/(script)/gi, '<\\/$1').split(LS).join('\\u2028').split(PS).join('\\u2029');
+const inScript = text => text.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--').split(LS).join('\\u2028').split(PS).join('\\u2029');
+const MIME_EXT = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif' };
+function mimeFor(src, bytes) {
+  const byExt = MIME_EXT[path.extname(String(src || '')).toLowerCase()];
+  if (byExt) return byExt;
+  if (bytes && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return 'image/png';
+  if (bytes && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57 && bytes[9] === 0x45) return 'image/webp';
+  if (bytes && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return 'image/gif';
+  return 'image/jpeg';
+}
 
 let html = read('index.html');
 const face = (family, file, weight, stretch) => `@font-face{font-family:"${family}";font-style:normal;font-display:swap;font-weight:${weight};${stretch ? `font-stretch:${stretch};` : ''}src:url(data:font/woff2;base64,${b64(path.join(fontDir, file))}) format("woff2");}`;
@@ -22,7 +31,8 @@ html = html.replace(/^<link rel="preconnect"[^\n]*\n/gm, '').replace(/^<link hre
 html = html.replace('<link rel="stylesheet" href="css/app.css">', () => `<meta name="lrf-build" content="${label}">\n<style>\n${fonts}\n</style>\n<style>\n${read('css/app.css')}\n</style>`);
 
 const info = JSON.parse(read('data/plan-info.json')), image = fs.readFileSync(path.join(appDir, info.mapImage.src));
-const bundled = { info: { ...info, mapImage: { ...info.mapImage, src: `data:image/jpeg;base64,${image.toString('base64')}` } }, plan: JSON.parse(read('data/plan.json')) };
+const imageMime = mimeFor(info.mapImage.src, image);
+const bundled = { info: { ...info, mapImage: { ...info.mapImage, src: `data:${imageMime};base64,${image.toString('base64')}` } }, plan: JSON.parse(read('data/plan.json')) };
 if (info.thumbs && fs.existsSync(path.join(appDir, info.thumbs))) bundled.thumbs = JSON.parse(read(info.thumbs));   // variety photos, small
 if (info.inventory && fs.existsSync(path.join(appDir, info.inventory))) bundled.inventory = JSON.parse(read(info.inventory));   // seed lots
 if (info.packs && fs.existsSync(path.join(appDir, info.packs))) bundled.packs = JSON.parse(read(info.packs));   // the sizes each variety's vendor sells

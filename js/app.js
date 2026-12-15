@@ -194,6 +194,12 @@
     }
     return { ops, kept };
   }
+  function clearGoneSelection() {
+    if (!state.sel) return;
+    if (state.sel.type === 'planting' && !state.engine.planting(state.sel.id)) select(null);
+    else if (state.sel.type === 'waiting' && !waitingOne(state.sel.id)) select(null);
+    else if ((state.sel.type === 'bed' || state.sel.type === 'opening') && !state.engine.bedOf(state.sel.bedId || state.sel.id)) select(null);
+  }
   /** Take the last step back. `options.quiet`: the page that offered the Undo says so where it was pressed (N1), so no message. */
   function undo(options) {
     const quiet = !!options && options.quiet === true;
@@ -211,8 +217,7 @@
     if (way.ops === step.ops) state.redo.push(step); else state.redo.length = 0;   // a step taken out part by part is not one to do again whole
     const twiceWas = state.joined ? bookedTwice(state.engine) : 0;   // counted only once another device's changes are in: before that a step cannot undo into taken ground
     if (way.ops.length) adopt(withOps(state.plan, way.ops, 'undo'));
-    if (state.sel && state.sel.type === 'planting' && !state.engine.planting(state.sel.id)) select(null);
-    if (state.sel && state.sel.type === 'waiting' && !waitingOne(state.sel.id)) select(null);
+    clearGoneSelection();
     const more = state.joined ? Math.max(0, bookedTwice(state.engine) - twiceWas) : 0;
     if (more) { toast(`Undid: ${step.label}. Another device has planted that ground since: ${UI.num(more)} more to settle.`); return; }
     if (!quiet) toast(way.kept ? `Undid: ${step.label}. ${way.kept} part${way.kept === 1 ? '' : 's'} of it stay${way.kept === 1 ? 's' : ''} as another device changed ${way.kept === 1 ? 'it' : 'them'}.` : `Undid: ${step.label}`);
@@ -227,7 +232,7 @@
       return refuse('A harvest is recorded on this planting. Its date and bed cannot be redone.');
     }
     state.undo.push(step); adopt(withOps(state.plan, step.ops, 'do'));
-    if (state.sel && state.sel.type === 'waiting' && !waitingOne(state.sel.id)) select(null);
+    clearGoneSelection();
     toast(`Redid: ${step.label}`);
   }
   const changed = (record, change) => { const after = { ...record }; for (const [key, value] of Object.entries(change)) { if (value === undefined || value === null || value === '') delete after[key]; else after[key] = value; } return after; };
@@ -1029,8 +1034,8 @@
       try { base = inlined || (path ? await fetch(path).then(r => (r.ok ? r.json() : {})) : {}); } catch (_) { base = {}; }
     }
     try { const text = store.backend === 'memory' ? null : await store.loadBlob('thumbs'); kept = text ? JSON.parse(text) : null; } catch (_) { kept = null; }
-    state.keptThumbs = kept && typeof kept === 'object' ? kept : {};
-    Thumbs.set({ ...base, ...state.keptThumbs });
+    state.keptThumbs = Thumbs.clean(kept);
+    Thumbs.set({ ...Thumbs.clean(base), ...state.keptThumbs });
     refreshRemote();
     Thumbs.index(state.plan); emit('plan');
     rebuildThumbs();
@@ -1133,7 +1138,7 @@
   // ───────────────────────── photos added to the plan that is open ─────────────────────────
   const digest = async bytes => { try { const d = await root.crypto.subtle.digest('SHA-256', bytes); return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (_) { return null; } };
   const pictureType = b => b[0] === 0xFF && b[1] === 0xD8 ? 'image/jpeg' : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E ? 'image/png' : b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45 ? 'image/webp' : '';
-  const isThumb = uri => typeof uri === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(uri);
+  const isThumb = uri => Thumbs.isThumb(uri);
   /** Make a picture the farm photo of the plan that is open. The plan keeps its own scale and bed positions. */
   async function setMapPhoto(bytes, mime) {
     let size;
@@ -2373,8 +2378,10 @@
     // A file that holds the plan only brings no pictures. The ones already here stay with the varieties they belong to, and the
     // farm photo stays while the new plan was drawn on the same one, so loading a newer plan file does not strip the app bare.
     const planOnly = !parsed.zip && !extra.thumbs, was = replacing ? state.plan : null, wasInfo = (was && was.lrfNext) || {}, sameRef = (a, b) => !!(a && b && a.sha256 && a.sha256 === b.sha256);
-    const keptIds = new Set(core.varieties.map(v => v.id)), carriedThumbs = {};
+    const keptIds = new Set(core.varieties.map(v => v.id));
+    let carriedThumbs = {};
     if (planOnly && was) for (const [id, uri] of Object.entries(Thumbs.all())) if (keptIds.has(id)) carriedThumbs[id] = uri;
+    carriedThumbs = Thumbs.clean(carriedThumbs);
     // The farm photo is kept on its own terms, whether or not variety photos came with the plan: a plan opened from the cloud
     // brings only the photos that changed there, and new variety photos must not cost the browser its farm photo.
     const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && sameRef(core.map && core.map.imageFile, was && was.map && was.map.imageFile);
@@ -2393,7 +2400,14 @@
     if (!extra.quiet) toast(`Loaded ${core.plantings.length} plantings in ${info.beds} growing spaces from ${file.name}${kept.length ? `. Kept from this copy: ${kept.join('; ')}` : ''}${lacking.length ? `. This file holds the plan only: ${lacking.join(', ')}. See the overview` : ''}`);
     const ownThumbs = async () => {
       if (!extra.thumbs) return;
-      try { const kept = JSON.parse(extra.thumbs); state.keptThumbs = kept; Thumbs.set(kept); Thumbs.index(state.plan); emit('plan'); if (store.backend !== 'memory') await store.saveBlob('thumbs', extra.thumbs); } catch (_) { /* the plan is open without its small photos */ }
+      try {
+        const kept = Thumbs.clean(JSON.parse(extra.thumbs));
+        state.keptThumbs = kept;
+        Thumbs.set(kept);
+        Thumbs.index(state.plan);
+        emit('plan');
+        if (store.backend !== 'memory') await store.saveBlob('thumbs', JSON.stringify(kept));
+      } catch (_) { /* the plan is open without its small photos */ }
     };
     if (!cloud) { store.save(core); await importPhotos(parsed, 'memory'); await ownThumbs(); rebuildThumbs(); if (sync) sync.touch(); return opened; }
     const where = store.backend;
@@ -2722,7 +2736,15 @@
   /** Photos that came from the cloud by themselves (another device added some): they replace the set kept here. The plan is not touched. */
   async function takePhotos({ image, thumbs }) {
     if (thumbs) {
-      try { const kept = JSON.parse(thumbs); state.keptThumbs = kept; Thumbs.set(kept); thumbsRev++; refreshRemote(); Thumbs.index(state.plan); if (store.backend !== 'memory') await store.saveBlob('thumbs', thumbs); } catch (_) { /* the ones here stay */ }
+      try {
+        const kept = Thumbs.clean(JSON.parse(thumbs));
+        state.keptThumbs = kept;
+        Thumbs.set(kept);
+        thumbsRev++;
+        refreshRemote();
+        Thumbs.index(state.plan);
+        if (store.backend !== 'memory') await store.saveBlob('thumbs', JSON.stringify(kept));
+      } catch (_) { /* the ones here stay */ }
     }
     if (image && image.bytes) {
       showMapImage(image.bytes, image.mime);

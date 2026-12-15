@@ -12,5 +12,5 @@
     if (note && !note.dataset.newer) { note.dataset.newer = '1'; note.prepend('A newer version is ready: reload the page to use it. '); }
     if (window.LRFChanges) window.LRFChanges.ready();
   });
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').then(reg => { setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000); }).catch(() => { /* the app still works online */ }); });
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => { setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000); }).catch(() => { /* the app still works online */ }); });
 })();
