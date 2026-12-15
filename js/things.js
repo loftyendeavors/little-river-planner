@@ -37,7 +37,11 @@
   const key = (t, what) => `t|${t.id}|${what}`;
   // the forecast of an engine, worked out once: a card is drawn many times over one plan
   const models = new WeakMap();
-  const forecast = eng => { if (!models.has(eng)) models.set(eng, F.build(eng)); return models.get(eng); };
+  const forecast = eng => {
+    const se = eng === App.state.engine ? App.seenEngine() : eng;
+    if (!models.has(se)) models.set(se, F.build(se));
+    return models.get(se);
+  };
 
   /** The helper row of one thing: the words that say what its box means, the unit after the box, and the figure in it. */
   function helper(t) {
@@ -55,8 +59,9 @@
    * card's own box) }. Returns the pieces the card puts in: the columns' headings, the cells of each row, the two share rows and
    * the helper row, the empty boxes, the lines under the grid, and the button that adds a thing.
    */
+  const placeShown = (eng, env) => env !== 'tower' || App.shows(eng).towers;
   function of(ctx) {
-    const { eng, c, hc, x, year, box } = ctx, can = !hc.micro && !eng.isCoverCrop(c), list = can ? eng.thingsOf(c.id) : [], per = eng.perSaid(hc.basis, null, true);
+    const { eng, c, hc, x, year, box } = ctx, can = !hc.micro && !eng.isCoverCrop(c), list = can ? eng.thingsOf(c.id).filter(t => t.from !== 'place' || placeShown(eng, t.place)) : [], per = eng.perSaid(hc.basis, null, true);
     const beds = list.filter(t => t.from === 'bed'), packs = list.filter(t => t.from === 'harvest'), counting = list.filter(t => t.counts);
     const taken = new Set(counting.filter(t => t.from === 'place').map(t => t.place)), rowsOf = new Map();
     if (list.length) for (const line of forecast(eng).rows) if (line.cropId === c.id && line.thing) rowsOf.set(line.thing, line);
@@ -128,7 +133,7 @@
         if (!own) return td(why(`with ${c.name}: it is packed from ${c.name}’s harvest`));
         // first picked before the crop's own days to harvest (E2c part 2), as baby carrots are pulled before the big ones are cleared:
         // his to type. Empty, it is picked with the crop. No date of a planting moves; the line under the box says what it comes to
-        const envs = t.from === 'place' ? [t.place] : [...x.places.keys()].filter(env => eng.ENVS.includes(env));
+        const envs = t.from === 'place' ? [t.place] : [...x.places.keys()].filter(env => eng.ENVS.includes(env) && placeShown(eng, env));
         const days = [...new Set(envs.map(env => eng.timingFor(c.id, null, env)).filter(tm => tm && tm.value != null).map(tm => tm.value))];
         // empty, it is 0 days before, in grey as what the plan uses now: picked with the crop; typed, the line under it says what it comes to
         const said = t.before == null ? null
@@ -186,7 +191,8 @@
     /** Plantings of the crop that no thing reaches, and why. */
     const apart = () => {
       if (!counting.length) return null;
-      const ownUnit = eng.plan.plantings.filter(p => { if (p.cropId !== c.id) return false; const v = eng.variety(p.varietyId); return !!v && v.cropId === c.id && !!eng.sellVRule(v.id).unit; }).length;
+      const sh = App.shows(eng);
+      const ownUnit = eng.plan.plantings.filter(p => { if (p.cropId !== c.id || !sh.planting(p)) return false; const v = eng.variety(p.varietyId); return !!v && v.cropId === c.id && !!eng.sellVRule(v.id).unit; }).length;
       return ownUnit ? `${plural(ownUnit, 'planting')} of a variety sold by a unit of its own ${ownUnit === 1 ? 'is' : 'are'} counted as that variety is sold, whole.` : null;
     };
     const add = () => can ? h('button.btn.yc-add', { type: 'button', id: 'ycAdd', title: `${c.name} sold another way too, by another unit and price: a column of its own, counted once its boxes are filled.`, onclick: () => ask(ctx, list) }, 'Add something else you sell…') : null;
@@ -209,7 +215,7 @@
   function ask(ctx, list) {
     const { eng, c, hc, x } = ctx, worth = forecast(eng).rows.reduce((n, r) => n + r.worth, 0);
     // a place of its own: one the crop is planted in, that no other thing has, and that leaves the crop's own line a place
-    const mine = eng.ENVS.filter(env => x.places.has(env)), free = mine.filter(env => !list.some(t => t.from === 'place' && t.place === env)), places = free.length > 1 ? free : [];
+    const mine = eng.ENVS.filter(env => placeShown(eng, env) && x.places.has(env)), free = mine.filter(env => !list.some(t => t.from === 'place' && t.place === env)), places = free.length > 1 ? free : [];
     const name = h('input', { type: 'text', id: 'thName', maxLength: 40, placeholder: 'babies, bouquets, tops off…', 'aria-label': 'What you sell' });
     const unit = h('select', { id: 'thUnit', 'aria-label': 'Sold by' }, [...new Set([...App.THING_UNITS, hc.unit.value])].map(v => h('option', { value: v, selected: v === hc.unit.value }, v)));
     const place = h('select', { id: 'thPlace', 'aria-label': 'Which place', disabled: !places.length }, places.map(env => h('option', { value: env }, `${PLACE[env]} (${plural(x.places.get(env).n, 'planting')})`)));
@@ -248,7 +254,7 @@
    * ctx: { eng, c, hc, figCell (the list's own box), places (how many yield columns the list has), house (is "Sold %" shown) }.
    */
   function listRows(ctx) {
-    const { eng, c, hc, figCell } = ctx, list = hc.micro || eng.isCoverCrop(c) ? [] : eng.thingsOf(c.id), per = eng.perSaid(hc.basis, null, true);
+    const { eng, c, hc, figCell } = ctx, list = hc.micro || eng.isCoverCrop(c) ? [] : eng.thingsOf(c.id).filter(t => t.from !== 'place' || placeShown(eng, t.place)), per = eng.perSaid(hc.basis, null, true);
     if (!list.length) return [];
     const rows = new Map();
     for (const line of forecast(eng).rows) if (line.cropId === c.id && line.thing) rows.set(line.thing, line);

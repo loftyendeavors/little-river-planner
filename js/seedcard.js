@@ -264,12 +264,13 @@
   const KIND = { seed: 'sown', plant: 'bought in', kept: 'kept as planned' };
   /** The day's switch: every planting of the day at once. Pressed only when its plantings agree; a line says when they do not. */
   function daySwitch(kit, d) {
-    const choose = d.items.filter(it => kit.canChoose(it.p, it.r) && !(App.sowingOf(it.p) || {}).sown);
+    const items = d.items.filter(it => App.shows().planting(it.p));
+    const choose = items.filter(it => kit.canChoose(it.p, it.r) && !(App.sowingOf(it.p) || {}).sown);
     if (!choose.length) return { el: null, note: null };
     const froms = choose.map(it => kit.fromOf(it.p)), now = froms.every(x => x === froms[0]) ? froms[0] : 'mixed', word = plugWord(kit.crop);
     const when = n => (!d.date ? 'no date yet' : n === 1 ? day(d.date) : `${n} plantings of ${day(d.date)}`);
     const el = h('div.seg.sc-from', { role: 'group', 'aria-label': `${kit.v.name}, ${d.date ? day(d.date) : 'no date'}: every planting started from`, dataset: { hook: 'day-from', from: now, day: d.key, plantings: choose.map(it => it.p.id).join(' ') } },
-      [['seed', 'Seed'], ['plant', word]].map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(now === id), dataset: { to: id }, title: id === 'plant' ? `Every planting of the day bought in as ${word.toLowerCase()}: no sowing, tray or mix. They go out on their planting day.` : 'Every planting of the day sown on the farm', onclick: e => { e.stopPropagation(); setFrom(kit, d.items, id, when); } }, label)));
+      [['seed', 'Seed'], ['plant', word]].map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(now === id), dataset: { to: id }, title: id === 'plant' ? `Every planting of the day bought in as ${word.toLowerCase()}: no sowing, tray or mix. They go out on their planting day.` : 'Every planting of the day sown on the farm', onclick: e => { e.stopPropagation(); setFrom(kit, items, id, when); } }, label)));
     let note = null;
     if (now === 'kept') {
       const n = choose.reduce((s, it) => s + Math.ceil(it.r.plants), 0);
@@ -312,10 +313,12 @@
     const open = state.dayOpen === d.key, kind = d.items.concat(d.recorded).some(it => it.r && it.r.sow && d.date && +it.r.sow === +d.date) ? 'sow' : 'plant out';
     const amount = d.done ? plural(d.recorded.length, 'planting') : [...d.need].map(([r, x]) => { const u = measure(r, kit.v); return `${u.txt(x)} ${u.word}`; }).join(' · ');
     const sw = d.done ? { el: null, note: null } : daySwitch(kit, d);
-    const list = open ? [...d.items, ...d.recorded].filter(it => App.shows().planting(it.p)).sort((a, b) => a.r.field - b.r.field) : [];   // #355: a hidden part's plantings are not listed
+    const sh = App.shows();
+    const all = [...d.items, ...d.recorded].filter(it => sh.planting(it.p));
+    const list = open ? all.slice().sort((a, b) => a.r.field - b.r.field) : [];   // #355: a hidden part's plantings are not listed
     // what the day needs and is short of, by unit, for the checks to add up against the Seeds row ("seeds=216 plants=66")
     const byUnit = list => list.map(([r, x]) => `${r.unit}=${x}`).join(' ');
-    return h('div.sc-day' + (open ? '.open' : ''), { dataset: { hook: 'seed-day', day: d.key, done: String(d.done), plantings: [...d.items, ...d.recorded].map(it => it.p.id).join(' '), need: byUnit([...d.need]), short: byUnit((d.cover || []).map(c => [c.r, c.short])) } },
+    return h('div.sc-day' + (open ? '.open' : ''), { dataset: { hook: 'seed-day', day: d.key, done: String(d.done), plantings: all.map(it => it.p.id).join(' '), need: byUnit([...d.need]), short: byUnit((d.cover || []).map(c => [c.r, c.short])) } },
       h('div.sc-day-line',
         h('button.sc-day-name', { type: 'button', 'aria-expanded': String(open), title: open ? 'Close' : 'Its plantings: each on the map, and its sowing recorded', dataset: { hook: 'seed-day-open' }, onclick: () => { state.dayOpen = open ? '' : d.key; state.sowOpen = ''; kit.redraw(); } },
           h('b', d.date ? `${day(d.date)} · ${kind}` : 'No date yet'), h('span.sc-day-place', { dataset: { hook: 'seed-day-place' } }, placeOf(d)),
@@ -325,11 +328,14 @@
       open ? h('div.sd-pls', list.map(it => plantingRow(kit, it))) : null);
   }
   function daysRow(kit) {
-    const days = dayList(kit.rows), waiting = days.filter(d => !d.done), short = waiting.find(d => d.short);
+    const eng = App.state.engine;
+    const sh = App.shows(eng);
+    const days = dayList(kit.rows).filter(d => sh.all || [...d.items, ...d.recorded].some(it => sh.planting(it.p)));
+    const waiting = days.filter(d => !d.done), short = waiting.find(d => d.short);
     // every planting of the variety is reachable here: those with no day to sow or go out (a stand in place, one marked failed and
     // never sown, one of an earlier season) stand in a last group under the days, as the plan's list gave them
-    const eng = App.state.engine, dated = new Set(days.flatMap(d => [...d.items, ...d.recorded].map(it => it.p.id)));
-    const also = App.state.plan.plantings.filter(p => p.varietyId === kit.v.id && !dated.has(p.id) && App.shows(eng).planting(p)).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r).sort((a, b) => a.r.field - b.r.field);
+    const dated = new Set(days.flatMap(d => [...d.items, ...d.recorded].map(it => it.p.id)));
+    const also = App.state.plan.plantings.filter(p => p.varietyId === kit.v.id && !dated.has(p.id) && sh.planting(p)).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r).sort((a, b) => a.r.field - b.r.field);
     const figs = !days.length ? (also.length ? `Nothing to sow · ${plural(also.length, 'planting')} in the plan` : 'Nothing dated') : !waiting.length ? 'All recorded' : [plural(waiting.length, 'day'), waiting[0].date ? `next ${day(waiting[0].date)}` : '', short ? (short.date ? `short from ${day(short.date)}` : 'short') : 'all covered'].filter(Boolean).join(' · ');
     const title = kit.rows.some(r => seedUnit(r.unit)) || (kit.crop && (kit.crop.plantingMaterial || 'seed') === 'seed') ? 'Sowings and plugs' : 'Planting out';
     return row(kit, 'days', title, figs, () => {
@@ -347,7 +353,11 @@
   function detailsOf(kit) {
     const { v, crop } = kit, eng = App.state.engine, plan = App.state.plan;
     let e = null;
-    try { const bed = (plan.beds || []).find(b => b.active !== false && eng.envOf(b) === 'field') || (plan.beds || [])[0]; e = bed && crop ? eng.effective({ id: '\u0000card', cropId: crop.id, bedId: bed.id, date: `${App.planYear()}-06-15`, varietyId: v.id }) : null; } catch (_) { e = null; }
+    try {
+      const sh = App.shows(eng);
+      const bed = (plan.beds || []).find(b => b.active !== false && sh.bed(b) && eng.envOf(b) === 'field') || (plan.beds || []).find(b => b.active !== false && sh.bed(b)) || (plan.beds || [])[0];
+      e = bed && crop ? eng.effective({ id: '\u0000card', cropId: crop.id, bedId: bed.id, date: `${App.planYear()}-06-15`, varietyId: v.id }) : null;
+    } catch (_) { e = null; }
     let counted = '';
     try { const list = kit.planningDays(v); counted = list.length ? `${(list.find(x => x.env === 'field') || list[0]).days} days in the bed` : ''; } catch (_) { counted = ''; }
     const printed = v.catalogDtm ? `${v.catalogDtmMax && v.catalogDtmMax !== v.catalogDtm ? `${v.catalogDtm}–${v.catalogDtmMax}` : v.catalogDtm} days${BASIS[v.catalogMaturityBasis] || ''}` : v.dtm > 0 ? `${v.dtm} days in the bed` : '';

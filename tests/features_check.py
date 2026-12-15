@@ -54,9 +54,9 @@ try:
             varieties: [...new Set(p.plantings.filter(x => ids.has(x.bedId)).map(x => x.varietyId).filter(Boolean))].slice(0, 4) }; })()""")
         said = re.compile(WORDS + '|' + '|'.join(re.escape(n) for n in farm['names']), re.I)
 
-        def words(where):
+        def words(where, wait=350):
             """Every line of words on the page and every hint a visible control carries that speaks of the hidden parts."""
-            page.wait_for_timeout(350)
+            page.wait_for_timeout(wait)
             text = page.evaluate("""(() => { const parts = [document.body.innerText];
               for (const el of document.querySelectorAll('[title], [aria-label]')) { if (el.closest('[hidden], #featuresDlg') || !el.getClientRects().length) continue; parts.push(el.getAttribute('title') || '', el.getAttribute('aria-label') || ''); }
               return parts.join('\\n'); })()""")
@@ -135,6 +135,67 @@ try:
         page.evaluate("LRFMapEdit.on() && LRFMapEdit.close(true)")
         check('Undone, the farm is as it was', page.evaluate(RECORDS) == records)
 
+        # temporary mixed garden (soil beds + hidden crate + ground) to verify carriage, shrink refusal, and hidden overlap wording
+        mix = page.evaluate("""(() => {
+          const A = LRFApp, G = LRFMapGeo, M = LRFMap, e = A.state.engine, g = e.plan.gardens.find(x => x.id === 'g-new-ground');
+          const beds = e.plan.beds.filter(b => b.gardenId === g.id && b.active !== false).sort((a, b) => +a.bed - +b.bed);
+          const shapes = beds.map(b => M.shapeOf(b.id)), fpp = M.feetPerPx();
+          const at = G.nextInRow(shapes, 1.5 / fpp);
+          const crate = { id: 'tmp-mixed-crate', bed: 'Temp Crates', gardenId: g.id, type: 'CT', orient: 'EW', w: 0, l: 0, note: '', active: true, ct: 'ct_crate', count: 2, px: { x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100, rot: 0 } };
+          const box = G.boxAll(shapes, 0), bedHalfW = (box.u1 - box.u0) * fpp / 2, bedL = (box.v1 - box.v0) * fpp;
+          const cx = (box.u0 + box.u1) / 2, cy = (box.v0 + box.v1) / 2;
+          const halfNeed = Math.abs(crate.px.x - cx) * fpp + 2;
+          const ground = { x: Math.round(cx * 100) / 100, y: Math.round(cy * 100) / 100, rot: 0, w: Math.round((Math.max(bedHalfW, halfNeed) * 2 + 2) * 100) / 100, l: Math.round((bedL + 4) * 100) / 100 };
+          const undo0 = A.state.undo.length;
+          const ok = A.commit('Temp mixed garden', [{ kind: 'bed', before: null, after: crate }, { kind: 'garden', before: g, after: { ...g, ground } }]);
+          return { ok, undo0, lastId: beds[beds.length - 1].id, bedCount: A.state.plan.beds.length, shrinkW: Math.round((bedHalfW * 2 + 2) * 100) / 100 };
+        })()""")
+        page.wait_for_timeout(120)
+        crate_hid = page.evaluate("!LRFMap.shapeOf('tmp-mixed-crate')")
+        mix_snap = """(() => { const p = LRFApp.state.plan, g = p.gardens.find(x => x.id === 'g-new-ground'), b = p.beds.find(x => x.id === 'new-ground-1'), c = p.beds.find(x => x.id === 'tmp-mixed-crate');
+          return { gx: g?.ground?.x ?? null, gw: g?.ground?.w ?? null, bx: b?.px?.x ?? null, cx: c?.px?.x ?? null }; })()"""
+        mix0 = page.evaluate(mix_snap)
+        moved_together, shrink_gw, shrink_toast, beds_after_add, add_toast = False, None, '', None, ''
+        if mix['ok'] and mix0['cx'] is not None and mix0['gx'] is not None:
+            page.evaluate("LRFMapEdit.open(); LRFMapEdit.pickGarden('g-new-ground')")
+            page.wait_for_timeout(100)
+            page.keyboard.press('Shift+ArrowRight')
+            page.wait_for_timeout(750)
+            mix1 = page.evaluate(mix_snap)
+            page.evaluate("LRFApp.undo()")
+            page.wait_for_timeout(100)
+            mix2 = page.evaluate(mix_snap)
+            moved_together = (
+                mix1['cx'] is not None and mix1['gx'] is not None and mix2['cx'] is not None and mix2['gx'] is not None
+                and mix1['bx'] > mix0['bx'] + 1
+                and abs((mix1['gx'] - mix0['gx']) - (mix1['bx'] - mix0['bx'])) < 0.2
+                and abs((mix1['cx'] - mix0['cx']) - (mix1['bx'] - mix0['bx'])) < 0.2
+                and abs(mix2['gx'] - mix0['gx']) < 0.2
+                and abs(mix2['bx'] - mix0['bx']) < 0.2
+                and abs(mix2['cx'] - mix0['cx']) < 0.2
+            )
+            page.evaluate("LRFMapEdit.pickGarden('g-new-ground')")
+            page.wait_for_timeout(100)
+            if page.locator('#leGroundWIn').count():
+                page.locator('#leGroundWIn').fill(str(mix['shrinkW']))
+                page.locator('#leGroundWIn').dispatch_event('change')
+                page.wait_for_timeout(100)
+            shrink_gw = page.evaluate("LRFApp.state.plan.gardens.find(x => x.id === 'g-new-ground')?.ground?.w ?? null")
+            shrink_toast = page.evaluate("(document.getElementById('toast') || {}).innerText || ''")
+            page.evaluate(f"LRFMapEdit.pick(['{mix['lastId']}'])")
+            page.wait_for_timeout(100)
+            page.evaluate(f"LRFMapEdit.addNext(['{mix['lastId']}'])")
+            page.wait_for_timeout(100)
+            beds_after_add = page.evaluate("LRFApp.state.plan.beds.length")
+            add_toast = page.evaluate("(document.getElementById('toast') || {}).innerText || ''")
+        page.evaluate(f"LRFMapEdit.on() && LRFMapEdit.close(true); while (LRFApp.state.undo.length > {mix['undo0']}) LRFApp.undo()")
+        page.wait_for_timeout(120)
+        check('In a mixed garden with Crates off, moving carries hidden crates and ground, shrinking past a hidden crate refuses, and add-next overlap avoids crate words',
+              mix['ok'] and crate_hid and moved_together and shrink_gw == mix0['gw'] and bool(shrink_toast) and not said.search(shrink_toast)
+              and beds_after_add == mix['bedCount'] and bool(add_toast) and not said.search(add_toast)
+              and page.evaluate(RECORDS) == records and page.evaluate(HIDDEN) == hidden,
+              {'ok': mix['ok'], 'hid': crate_hid, 'moved': moved_together, 'gw': [mix0['gw'], shrink_gw], 'shrinkToast': shrink_toast, 'addToast': add_toast})
+
         seen = []
         view('timeline')
         seen += words('timeline')
@@ -151,6 +212,18 @@ try:
         kinds = {t['id'] for t in rows}
         check('Off, Tasks lists no tower seedlings, no crates moved out and no hidden place, week after week',
               not seen and 'rockwool' not in kinds and 'move' not in kinds and len(rows) < tasks_on, {'words': seen[:6], 'rows': [tasks_on, len(rows)]})
+        sheet_all = page.evaluate("""(() => { const el = LRFSowView.sheet(); document.body.append(el);
+          const text = el.innerText; el.remove(); return text; })()""")
+        sheet_bad = ['tasks sheet: ' + line.strip()[:140] for line in sheet_all.split('\n') if said.search(line)]
+        pick_seen, pick_bad = [], []
+        if page.locator('[data-hook=task-pick]').count():
+            page.locator('[data-hook=task-pick]').first.click()
+            pick_seen = words('tasks record harvest', 100)
+            pick_bad = [o for o in page.evaluate("[...document.querySelectorAll('dialog[open] select[aria-label=\"Harvest planting\"] option')].map(o => o.textContent)") if said.search(o)]
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(80)
+        check('Off, Tasks Record harvest and printed sheet say nothing of hidden spaces',
+              not sheet_bad and not pick_seen and not pick_bad, {'sheet': sheet_bad[:4], 'seen': pick_seen[:4], 'opts': pick_bad[:4]})
 
         seen = []
         view('trays')
@@ -158,6 +231,13 @@ try:
             page.evaluate(f"LRFTraysView.setTab('{tab}')")
             seen += words('nursery ' + tab)
         check('Off, the Nursery has no tower seedlings, rockwool sheets or crates on its benches or among its supplies', not seen, seen[:6])
+        bench_help_seen = []
+        for idx in range(page.locator('[data-hook=bench-help]').count()):
+            page.locator('[data-hook=bench-help]').nth(idx).click()
+            bench_help_seen += words('nursery bench help ' + str(idx), 100)
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(80)
+        check('Off, On the unheated benches help says nothing of towers or crates', not bench_help_seen, bench_help_seen[:6])
 
         # a week after a day that holds rockwool: the benches drawn on Bench room, then the Sowing tab at that day and the week's bench sheet
         was = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")
@@ -186,6 +266,49 @@ try:
             seen += words('yield card ' + crop)
         check('Off, Assumptions and a crop’s yield card have no Towers column, no tower days and no rockwool', not seen, seen[:6])
 
+        start_seen = []
+        start_crops = list(dict.fromkeys([c for c in farm['crops'][:1] if c != 'basil'] + ['basil']))
+        for crop in start_crops:
+            page.evaluate(f"LRFApp.setView('assume'); document.querySelector('[data-as-mode=start]').click(); LRFStartCard.open('{crop}')")
+            start_seen += words('start card ' + crop, 100)
+        if page.locator('button[aria-label="What started as means"]').count():
+            page.locator('button[aria-label="What started as means"]').first.click()
+            start_seen += words('start card help', 100)
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(80)
+        check('Off, Starting and nursery card and its Started-as help say nothing of towers or crates', not start_seen, start_seen[:6])
+
+        page.evaluate("LRFApp.setView('assume'); document.querySelector('[data-as-mode=harvest]').click(); LRFYieldCard.open('basil')")
+        page.wait_for_timeout(120)
+        th_opts, th_seen = [], []
+        if page.locator('#ycAdd').count():
+            page.locator('#ycAdd').click()
+            th_seen = words('things add', 100)
+            th_opts = page.evaluate("[...document.querySelectorAll('#thPlace option')].map(o => o.textContent)")
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(80)
+        page.evaluate("LRFAssume.openDiffer()")
+        audit_seen = words('assume differ', 100)
+        if page.locator('#asReview').count() and not page.locator('#asReview').is_disabled():
+            page.locator('#asReview').click()
+            audit_seen += words('assume audit', 120)
+        page.keyboard.press('Escape')
+        page.wait_for_timeout(80)
+        view('timeline')
+        page.wait_for_timeout(80)
+        frost_does, season_seen = '', []
+        if page.locator('#seasonEdit').count():
+            page.locator('#seasonEdit').click()
+            season_seen = words('season dates', 120)
+            if page.locator('#seasonDlg .fd-row[data-key="frostLast"] .fd-does').count():
+                frost_does = page.locator('#seasonDlg .fd-row[data-key="frostLast"] .fd-does').inner_text()
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(80)
+        check('Off, Things dialog, Assumptions differ/audit, and Farm dates say nothing of hidden towers or crates',
+              not th_seen and not any('tower' in o.lower() for o in th_opts) and not audit_seen
+              and not said.search(frost_does) and not season_seen,
+              {'opts': th_opts, 'th': th_seen[:4], 'audit': audit_seen[:4], 'frost': frost_does, 'season': season_seen[:4]})
+
         seen = []
         for name in ['harvest', 'seeds', 'succession']:
             view(name)
@@ -198,6 +321,10 @@ try:
             page.keyboard.press('Escape')
         for variety in farm['varieties']:
             page.evaluate(f"LRFApp.setView('seeds'); LRFSeeds.openVariety(LRFApp.state.engine.variety('{variety}'))")
+            for row_key in ['days', 'details']:
+                head_btn = page.locator(f'[data-row="{row_key}"] .sc-row-head[aria-expanded="false"]')
+                if head_btn.count():
+                    head_btn.first.click()
             seen += words('variety ' + variety)
             page.keyboard.press('Escape')
         for query in ['tower', 'crate', 'pot', farm['names'][0]]:
@@ -206,6 +333,36 @@ try:
             seen += words('find ' + query)
             page.keyboard.press('Escape')
         check('Off, the Forecast, Seeds, Successions and search say nothing of them', not seen, seen[:6])
+
+        view('harvest')
+        page.wait_for_timeout(120)
+        hv = page.evaluate("""(() => { const sum = m => m.rows.reduce((n, r) => n + r.worth, 0);
+          return { model: sum(LRFHarvestView.model()), seen: sum(LRFForecast.kept(LRFApp.seenEngine(), { year: LRFApp.planYear() })), full: sum(LRFForecast.kept(LRFApp.state.engine, { year: LRFApp.planYear() })) }; })()""")
+        check('Off, Forecast model matches seenEngine and drops hidden tower and crate revenue',
+              abs(hv['model'] - hv['seen']) < 0.01 and hv['model'] < hv['full'], hv)
+
+        view('succession')
+        page.wait_for_timeout(120)
+        su_seen = []
+        if page.locator('[data-hook=succ-help]').count():
+            page.locator('[data-hook=succ-help]').first.click()
+            su_seen += words('successions help', 100)
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(80)
+        if page.locator('[data-hook=succ-new]').count():
+            page.locator('[data-hook=succ-new]').first.click()
+            su_seen += words('successions new', 100)
+        su_undo0 = page.evaluate("LRFApp.state.undo.length")
+        page.evaluate("""(() => { const before = (LRFApp.state.plan.lrfNext || {}).runs || [];
+          const run = { id: 'tmp-tower-run', kind: 'tower', cropId: 'basil', gardenId: 'g-tower-line-a', by: 'beds', every: 14, from: '2027-05-01', to: '2027-06-15', datesFor: 'planting' };
+          LRFApp.commit('Temp hidden run', [{ kind: 'own', key: 'runs', before: before.length ? before : null, after: [...before, run] }]);
+          LRFSuccessions.render(); })()""")
+        su_seen += words('successions with hidden run', 100)
+        hidden_run_shown = page.locator('[data-hook=succ-run][data-run="tmp-tower-run"]').count()
+        page.evaluate(f"while (LRFApp.state.undo.length > {su_undo0}) LRFApp.undo()")
+        page.wait_for_timeout(100)
+        check('Off, Successions help, tiles, and sidebar hide temporary tower runs cleanly',
+              not su_seen and hidden_run_shown == 0 and page.evaluate(RECORDS) == records, {'seen': su_seen[:4], 'shown': hidden_run_shown})
 
         check('Hidden, every tower, crate, container type and their plantings are kept, record for record', page.evaluate(HIDDEN) == hidden and page.evaluate(RECORDS) == records)
 

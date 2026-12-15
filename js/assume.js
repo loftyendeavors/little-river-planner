@@ -136,13 +136,13 @@
   let differDlg = null, guideDlg = null, kept = null;
   /** The crops of the grower's own whose published starting point differs from how the plan counts now. */
   function guidance(eng, plan) {
-    const used = new Map(), list = plan.settings.cropTypeList || {}, out = [];
-    for (const p of plan.plantings) bump(used, p.cropId);
+    const used = new Map(), list = plan.settings.cropTypeList || {}, out = [], sh = App.shows(eng);
+    for (const p of plan.plantings) if (sh.planting(p)) bump(used, p.cropId);
     for (const c of eng.crops()) {
       if (c.micro) continue;
       const varieties = eng.varietiesOf(c.id);
       if (!root.LRFPanels.isMine(c, used, varieties, list)) continue;
-      const guessed = !eng.startFixed(c) && varieties.some(v => eng.ENVS.some(env => eng.timingFor(c.id, v.id, env).startBy === 'guess'));
+      const guessed = !eng.startFixed(c) && varieties.some(v => envs(eng).some(env => eng.timingFor(c.id, v.id, env).startBy === 'guess'));
       const hint = hintFor(eng, c, guessed);
       if (hint) out.push({ c, hint });
     }
@@ -155,8 +155,8 @@
    * those with no price: { yields, prices, crops: their ids in the list's order }. Each is marked in its row of "All on one page".
    */
   function unchecked(eng, plan) {
-    const used = new Map(), list = plan.settings.cropTypeList || {}, out = { yields: 0, prices: 0, crops: [] };
-    for (const p of plan.plantings) bump(used, p.cropId);
+    const used = new Map(), list = plan.settings.cropTypeList || {}, out = { yields: 0, prices: 0, crops: [] }, sh = App.shows(eng);
+    for (const p of plan.plantings) if (sh.planting(p)) bump(used, p.cropId);
     for (const c of cropList(eng)) {
       if (!root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), list)) continue;
       const hc = eng.harvestFor(c.id), y = hc.open.yield && eng.ENVS.every(e => hc.cells[e].mine == null), p = hc.open.price && hc.price.mine == null;
@@ -292,7 +292,9 @@
   }
   function openAudit() {
     if (audit) return;
-    const eng = App.state.engine, made = App.auditStudy(), rows = made.rows, choices = Object.fromEntries(rows.map(r => [r.key, r.choice]));
+    const eng = App.state.engine, sh = App.shows(eng), made = App.auditStudy();
+    const rows = made.rows.filter(r => sh.all || ((r.env !== 'tower' || sh.towers) && r.ids.some(id => { const p = eng.planting(id); return !p || sh.planting(p); })));
+    const choices = Object.fromEntries(rows.map(r => [r.key, r.choice]));
     const body = h('tbody', { id: 'auBody' }), sum = h('div.au-sum', { id: 'auSum' }), view = auView;
     const apply = h('button.btn.primary', { type: 'button', id: 'auApply' }, 'Apply');
     const close = () => { if (!audit) return; audit = null; el.close(); el.remove(); };
@@ -313,13 +315,17 @@
       const n = step.plantings, eng2 = view.engine, worthMoved = Math.abs(view.worth[1] - view.worth[0]) >= 0.5;
       const fig = (label, value, bad) => h('span' + (bad ? '.bad' : ''), h('i', label), h('b', num(value)));
       const pairLine = ([a, b]) => { const p = eng2.planting(a), q = eng2.planting(b), bed = p && eng2.bedOf(p.bedId); return h('li', `${bed ? App.bedLabel(bed) : 'A space'}: ${p ? App.cropLabel(p) : '?'} and ${q ? App.cropLabel(q) : '?'}`); };
+      const fresh = sh.all ? view.fresh : view.fresh.filter(([a, b]) => {
+        const pa = eng2.planting(a), pb = eng2.planting(b);
+        return (!pa || sh.planting(pa)) && (!pb || sh.planting(pb));
+      });
       UI.add(clear(sum),
         h('b.au-sumhead', { id: 'auHead' }, n ? `${plural(n, 'planting')} will follow the list` : 'Nothing will change'),
-        h('p.au-figs', { id: 'auFigs' }, fig('list takes', step.taken), fig('harvest dates moved', view.harvest, view.harvest > 0), fig('sowing dates moved', view.sowing, view.sowing > 0), fig('new double bookings', view.fresh.length, view.fresh.length > 0),
+        h('p.au-figs', { id: 'auFigs' }, fig('list takes', step.taken), fig('harvest dates moved', view.harvest, view.harvest > 0), fig('sowing dates moved', view.sowing, view.sowing > 0), fig('new double bookings', fresh.length, fresh.length > 0),
           view.settled.length ? fig('double bookings settled', view.settled.length) : null,
           h('span' + (worthMoved ? '.bad' : ''), { id: 'auWorth', title: 'Projected revenue: the season’s harvest at each crop’s price, before and after this step' }, h('i', 'projected revenue'), h('b', worthMoved ? `${money(view.worth[0])} → ${money(view.worth[1])}` : money(view.worth[0])))),
         h('p.au-line', `${plural(step.kept, 'planting')} keep${step.kept === 1 ? 's' : ''} ${step.kept === 1 ? 'its' : 'their'} own figures.${view.harvest ? ` The largest move is ${Math.abs(view.most)} day${Math.abs(view.most) === 1 ? '' : 's'} ${view.most > 0 ? 'later' : 'sooner'}.` : ''}`),
-        view.fresh.length ? h('ul.au-new', { id: 'auNew' }, view.fresh.slice(0, 6).map(pairLine), view.fresh.length > 6 ? h('li', `and ${num(view.fresh.length - 6)} more`) : null) : null,
+        fresh.length ? h('ul.au-new', { id: 'auNew' }, fresh.slice(0, 6).map(pairLine), fresh.length > 6 ? h('li', `and ${num(fresh.length - 6)} more`) : null) : null,
         view.crops.length ? h('ul.au-new.au-crops', { id: 'auCrops' }, view.crops.slice(0, 6).map(c => h('li', `${c.name}: ${num(c.total[0])} → ${num(c.total[1])}${c.unit && c.unit !== 'each' ? ' ' + c.unit : ''}, ${money(c.worth[0])} → ${money(c.worth[1])}`)), view.crops.length > 6 ? h('li', `and ${num(view.crops.length - 6)} more crops`) : null) : null,
         h('p.au-fine', `${view.standing ? `The ${plural(view.standing, 'pair')} already booked into the same ground ${view.standing === 1 ? 'is' : 'are'} not counted as new. ` : ''}${made.held ? `${plural(made.held, 'planting')} with recorded work ${made.held === 1 ? 'is' : 'are'} left as ${made.held === 1 ? 'it is' : 'they are'}. ` : ''}The plan as it stands is kept as a snapshot first, and one undo takes this back.`));
       apply.disabled = !step.ops.length;
@@ -464,14 +470,16 @@
     return `From the tray plan (${range}). Change it under Nursery › Live trays.`;
   }
   function harvestTable(eng, plan, q, list) {
+    const sh = App.shows(eng);
     const used = new Map(), where = new Map(), whereV = new Map(), ownY = new Map();
     for (const p of plan.plantings) {
+      if (!sh.planting(p)) continue;
       bump(used, p.cropId);
       if (p.yield != null && p.yield !== '' && !p.liveTray) bump(ownY, p.cropId);
       const env = shownEnv(eng, eng.envOf(eng.bedOf(p.bedId)));
       if (env) { const m = where.get(p.cropId) || new Map(); bump(m, env); where.set(p.cropId, m); if (p.varietyId) { const mv = whereV.get(p.varietyId) || new Map(); bump(mv, env); whereV.set(p.varietyId, mv); } }
     }
-    const mainEnv = (m, cells) => { const best = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null; return best && cells[best].used ? best : eng.ENVS.find(e => cells[e].used) || 'field'; };
+    const mainEnv = (m, cells) => { const best = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null; return best && cells[best].used ? best : envs(eng).find(e => cells[e].used) || 'field'; };
     harvestHead();
     const body = clear($('ahBody')), crops = cropList(eng);
     let shown = 0, mineCount = 0;
@@ -582,8 +590,10 @@
     const eng = App.state.engine, plan = App.state.plan, q = ui.query.trim().toLowerCase(), list = plan.settings.cropTypeList || {};
     const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset : null, focusKey = focus && (focus.key ? ['key', focus.key] : focus.start ? ['start', focus.start] : focus.less ? ['less', focus.less] : focus.vstart ? ['vstart', focus.vstart] : focus.hk ? ['hk', focus.hk] : null);
     const refocus = () => { if (!focusKey) return; const el = document.querySelector(`#${focusKey[0] === 'hk' ? 'ahBody' : 'asBody'} [data-${focusKey[0]}="${CSS.escape(focusKey[1])}"]`); if (el) { el.focus(); if (el.select && el.tagName === 'INPUT') el.select(); } };
+    const shows = App.shows(eng);
     const used = new Map(), pins = new Map(), usedV = new Map(), pinsV = new Map(), where = new Map(), whereV = new Map();
     for (const p of plan.plantings) {
+      if (!shows.planting(p)) continue;
       const own = eng.pinned(p) && !p.liveTray;
       bump(used, p.cropId); if (own) bump(pins, p.cropId);
       if (p.varietyId) { bump(usedV, p.varietyId); if (own) bump(pinsV, p.varietyId); }
@@ -634,7 +644,7 @@
     const body = clear($('asBody')), crops = cropList(eng);
     const useCell = (n, pinned) => h('td.as-use', n ? String(n) : '', pinned ? h('span', { title: `${pinned} of them carry their own days to harvest and do not follow this row. “See what differs…” above lets them follow it.` }, ` · ${pinned} own`) : null);
     // The condition a crop is mostly grown in: the one its "from seed" figure is worked out for.
-    const mainEnv = (m, row, or) => { const best = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null; return best && row[best].source !== 'none' ? best : or || eng.ENVS.find(e => row[e].source !== 'none') || 'field'; };
+    const mainEnv = (m, row, or) => { const best = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null; return best && row[best].source !== 'none' ? best : or || envs(eng).find(e => row[e].source !== 'none') || 'field'; };
     let shown = 0, mineCount = 0;
     const offers = guidance(eng, plan);
     for (const c of crops) {
@@ -655,8 +665,8 @@
           useCell(used.get(c.id) || 0, pins.get(c.id) || 0)));
         continue;
       }
-      const rowsV = !eng.startFixed(c) ? varieties.map(v => ({ v, t: Object.fromEntries(eng.ENVS.map(env => [env, eng.timingFor(c.id, v.id, env)])) })) : null;
-      const guessed = !!rowsV && rowsV.some(x => eng.ENVS.some(env => x.t[env].startBy === 'guess'));
+      const rowsV = !eng.startFixed(c) ? varieties.map(v => ({ v, t: Object.fromEntries(envs(eng).map(env => [env, eng.timingFor(c.id, v.id, env)])) })) : null;
+      const guessed = !!rowsV && rowsV.some(x => envs(eng).some(env => x.t[env].startBy === 'guess'));
       const hint = hintFor(eng, c, guessed);
       if (ui.scope === 'mine' && !mine && !q) continue;
       const nameHit = !q || String(c.name).toLowerCase().includes(q), hits = q ? varieties.filter(v => String(v.name).toLowerCase().includes(q)) : varieties;
@@ -676,7 +686,7 @@
         useCell(used.get(c.id) || 0, pins.get(c.id) || 0)));
       if (!open) continue;
       for (const v of (nameHit ? varieties : hits)) {
-        const t = rowsV ? rowsV.find(x => x.v === v).t : Object.fromEntries(eng.ENVS.map(env => [env, eng.timingFor(c.id, v.id, env)])), guess = eng.ENVS.map(env => t[env]).find(x => x.startBy === 'guess');
+        const t = rowsV ? rowsV.find(x => x.v === v).t : Object.fromEntries(envs(eng).map(env => [env, eng.timingFor(c.id, v.id, env)])), guess = envs(eng).map(env => t[env]).find(x => x.startBy === 'guess');
         body.append(h('tr.as-var', { dataset: { variety: v.id } },
           h('td', h('div.as-name', root.LRFThumbs.el({ varietyId: v.id, color: eng.cropColor(c), label: v.name, size: 22 }), h('span.as-nc', h('span.as-vname', v.name),
             v.catalogDtm ? h('small', `prints ${v.catalogDtm} d`) : null,
@@ -756,8 +766,10 @@
     const listed = ui.mode === 'start' || (ui.mode === 'harvest' && way === 'list');
     if (listed && crop) {
       // a crop's card, or its row on the list: "My crops" would hide a crop that is not the grower's (Find, review of #128)
-      const eng = App.state.engine, c = eng.crop(crop), used = new Map();
-      for (const p of App.state.plan.plantings) used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
+      const eng = App.state.engine, c = eng.crop(crop), sh = App.shows(eng), used = new Map();
+      for (const p of App.state.plan.plantings) {
+        if (sh.planting(p)) used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
+      }
       if (c && ui.scope === 'mine' && !root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), App.state.plan.settings.cropTypeList || {})) {
         ui.scope = 'all';
         for (const b of document.querySelectorAll('[data-as-scope]')) b.setAttribute('aria-pressed', String(b.dataset.asScope === 'all'));

@@ -943,7 +943,8 @@
       h('label.fld','Date',date), h('label.fld','Find planting',search), h('label.fld','Planting',place),
       h('label.fld','Product and unit',product), h('div.su-pair', h('label.fld','Marketable',marketable),h('label.fld','Culls',culls)), status, history,
       h('div.dialog-actions',h('button.btn',{type:'button',onclick:close},'Close'),save));
-    const plantings = eng.plan.plantings.map(p => {
+    const sh = App.shows(eng);
+    const plantings = eng.plan.plantings.filter(p => sh.planting(p)).map(p => {
       const r = eng.calc(p);
       if (!r || eng.isCoverCrop(r.c)) return null;
       const label = [eng.crop(p.cropId)?.name, eng.variety(p.varietyId)?.name, App.bedLabel(r.b), day(r.field)].filter(Boolean).join(' · ');
@@ -972,7 +973,7 @@
       units();
     }
     function dayEntries() {
-      const entries = App.harvestEntries().filter(x => x.date === date.value);
+      const entries = App.harvestEntries().filter(x => !x.plantingId || !eng.planting(x.plantingId) || sh.planting(eng.planting(x.plantingId))).filter(x => x.date === date.value);
       clear(history);
       if (entries.length) add(history, h('h3','Recorded on this day'), entries.map(x => h('p',
         x.name + ' · ' + x.space + ' · ' + num(x.marketable,3) + ' marketable, ' + num(x.culls,3) + ' culls (' + x.unit + ') ',
@@ -1185,7 +1186,8 @@
   async function askTakeBack() {
     const n = App.seasonRecords(), year = App.planYear();
     if (!(n.sowings + n.jobs + n.delays + n.skips)) { UI.toast(`Nothing is recorded in ${year}.`); return; }
-    const lines = [n.sowings ? `${plural(n.sowings, 'sowing')} taken back${n.seed ? ', with the seed they took returned to its lots' : ''}` : '', n.jobs ? `${plural(n.jobs, 'other task')} (potting up, hardening off, planting out, moving out) taken back` : '',
+    const moveWord = App.shows().crates ? ', moving out' : '';
+    const lines = [n.sowings ? `${plural(n.sowings, 'sowing')} taken back${n.seed ? ', with the seed they took returned to its lots' : ''}` : '', n.jobs ? `${plural(n.jobs, 'other task')} (potting up, hardening off, planting out${moveWord}) taken back` : '',
       n.delays ? `${plural(n.delays, 'task')} put off go${n.delays === 1 ? 'es' : ''} back to ${n.delays === 1 ? 'its' : 'their'} day` : '', n.skips ? `${plural(n.skips, 'skipped task')} back on the list` : ''].filter(Boolean);
     const keep = [n.notes ? `${plural(n.notes, 'note')} on tasks stay` : 'notes on tasks stay', n.failed ? `${plural(n.failed, 'planting')} marked failed stay${n.failed === 1 ? 's' : ''} marked` : ''].filter(Boolean);
     const yes = await new Promise(resolve => {
@@ -1220,8 +1222,8 @@
     const body = [];
     for (const [id, title, , kinds, jobKinds] of GROUPS) {
       const rows = [
-        ...KINDS.filter(k => kinds.includes(k[0])).map(([kind, name]) => sheetRows(kind === 'direct' ? 'Sow in the ground' : `Sow: ${name.toLowerCase()}`, sow.filter(l => l.kind === kind), l => [when(l), [howText(l), howNote(l), l.amount ? amountText(l.state === 'done' ? l.amount : l.estimate, l.unit) : ''].filter(Boolean).join(' · '), whereText(l)])),
-        ...JOBS.filter(k => jobKinds.includes(k[0])).map(([job, name]) => sheetRows(name, other.filter(l => l.section === job && !l.passed), l => [when(l), jobHow(l).filter(Boolean).join(' · '), jobWhere(l)]))].filter(Boolean);
+        ...KINDS.filter(k => kinds.includes(k[0])).map(([kind, name]) => sheetRows(kind === 'direct' ? 'Sow in the ground' : `Sow: ${name.toLowerCase()}`, sow.filter(l => l.kind === kind && seen(l)), l => [when(l), [howText(l), howNote(l), l.amount ? amountText(l.state === 'done' ? l.amount : l.estimate, l.unit) : ''].filter(Boolean).join(' · '), whereText(l)])),
+        ...JOBS.filter(k => jobKinds.includes(k[0])).map(([job, name]) => sheetRows(name, other.filter(l => l.section === job && !l.passed && seen(l)), l => [when(l), jobHow(l).filter(Boolean).join(' · '), jobWhere(l)]))].filter(Boolean);
       if (!rows.length) continue;
       body.push(h('tr.wkp-half', { dataset: { half: id } }, h('th', { colSpan: 6 }, title)));
       body.push(...rows);

@@ -45,7 +45,7 @@
   const USES = [['all', 'Everything'], ['commercial', 'Commercial'], ['personal', 'Personal use']];
   /** The forecast of the open plan: every planting, or (which: 'commercial' | 'personal') one kind only. Kept with the plan's engine. */
   function model(which) {
-    const eng = App.state.engine, key = which === 'commercial' || which === 'personal' ? which : 'all', all = F.kept(eng, { year: App.planYear() });
+    const eng = App.seenEngine(), key = which === 'commercial' || which === 'personal' ? which : 'all', all = F.kept(eng, { year: App.planYear() });
     return key === 'all' || !all.personal ? all : F.kept(eng, { year: App.planYear(), use: key });   // nothing marked: the three are one
   }
   /** The forecast the page is showing. */
@@ -138,7 +138,9 @@
   function recordedHarvest() {
     const m = model();
     const weeks = F.periods(m, 'week');
-    const entries = App.harvestEntries();
+    const eng = App.state.engine;
+    const sh = App.shows(eng);
+    const entries = App.harvestEntries().filter(x => !x.plantingId || !eng.planting(x.plantingId) || sh.planting(eng.planting(x.plantingId)));
     const firstDay = E.d2s(m.start);
     const lastDay = E.d2s(m.date(m.days - 1));
     const last = entries.filter(x => typeof x.date === 'string' && x.date >= firstDay && x.date <= lastDay && E.validDate(E.s2d(x.date))).map(x => x.date).sort().at(-1);
@@ -188,7 +190,7 @@
   function weeklySupply(commercial, row, week) {
     let available = 0, picking = 0;
     for (let year = week.start.getFullYear(); year <= week.end.getFullYear(); year++) {
-      const m = year === commercial.year ? commercial : F.kept(App.state.engine, { year, use:'commercial' });
+      const m = year === commercial.year ? commercial : F.kept(App.seenEngine(), { year, use: 'commercial' });
       const stock = m.rows.find(r => r.key === row.key);
       if (!stock) continue;
       const from = m.index(week.start), to = m.index(week.end);

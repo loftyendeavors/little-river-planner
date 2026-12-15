@@ -78,7 +78,7 @@
       // a planting that follows the crop's own line: what one plant, or one bed-foot, of it gives over its whole harvest
       else if (y.by !== 'variety' && y.set) at.per.push(y.per);
     }
-    const model = F.build(eng);
+    const model = F.build(eng === App.state.engine ? App.seenEngine() : eng);
     let total = 0;
     for (const line of model.rows) {
       const x = row(line.cropId);
@@ -98,7 +98,7 @@
   /** The kinds of place a column is drawn for: Towers only while Towers is on in Features (#355). */
   const envsOf = eng => eng.ENVS.filter(env => env !== 'tower' || App.shows(eng).towers);
   /** The places whose plantings are sold as another thing, and no longer as the crop's own line (js/things.js). */
-  const taken = (eng, id) => new Set(eng.thingsOf(id).filter(t => t.counts && t.from === 'place').map(t => t.place));
+  const taken = (eng, id) => new Set(eng.thingsOf(id).filter(t => t.counts && t.from === 'place' && (t.place !== 'tower' || App.shows(eng).towers)).map(t => t.place));
   /**
    * What only the grower can set and has not: a price, and a yield for each place the crop is planted in. A yield is asked
    * place by place, so a figure typed for the field leaves the greenhouse's still asked for. A crop planted nowhere is asked
@@ -110,7 +110,8 @@
     const places = !hc.open.yield || hc.micro ? [] : planted.length ? planted.filter(env => hc.cells[env].mine == null)
       : eng.ENVS.every(env => hc.cells[env].mine == null) ? envsOf(eng).filter(env => hc.cells[env].used) : [];
     // another thing the crop sells that still waits on a box of its own: the crop is not set until it counts, or is taken away
-    const things = hc.micro ? 0 : eng.thingsOf(c.id).filter(t => !t.counts).length;
+    const sh = App.shows(eng);
+    const things = hc.micro ? 0 : eng.thingsOf(c.id).filter(t => !t.counts && (t.from !== 'place' || t.place !== 'tower' || sh.towers)).length;
     return { price, yield: places.length > 0, places, things, any: price || places.length > 0 || things > 0 };
   }
   /** The boxes of a crop's card that are amber and empty, in the order they stand on it, each with words for it. */
@@ -136,8 +137,8 @@
   // ───────────────────────── the checklist ─────────────────────────
   /** The crops of the checklist, in the order they are walked: those with nothing set first, then the biggest first. */
   function arrange(eng, plan, scope, list) {
-    const s = study(eng), used = new Map();
-    for (const p of plan.plantings) used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
+    const s = study(eng), used = new Map(), sh = App.shows(eng);
+    for (const p of plan.plantings) if (sh.planting(p)) used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
     const mine = c => root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), list);
     const all = root.LRFAssume && root.LRFAssume.crops ? root.LRFAssume.crops(eng) : eng.crops().filter(c => !eng.isCoverCrop(c));
     const shown = all.filter(c => scope !== 'mine' || mine(c));

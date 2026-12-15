@@ -90,24 +90,30 @@
 
   // ───────────────────────── what it comes to ─────────────────────────
   const cache = new WeakMap();
+  const viewEng = eng => {
+    const v = App.shows(eng);
+    if (v.all) return eng;
+    return eng === App.state.engine ? App.seenEngine() : root.LRFEngine.create(root.LRFFeatures.seenPlan(eng.plan, v), eng.lib);
+  };
   /** Every sowing of the plan by crop, and the bench room each crop takes. Worked out once for an engine. */
   function study(eng) {
-    if (cache.has(eng)) return cache.get(eng);
+    const se = viewEng(eng);
+    if (cache.has(se)) return cache.get(se);
     const crops = new Map(), row = id => { if (!crops.has(id)) crops.set(id, { batches: [], items: [] }); return crops.get(id); };
-    for (const b of eng.sowingBatches()) {
+    for (const b of se.sowingBatches()) {
       const first = b.members[0];
       if (!first) continue;
       const r = first.r, wool = b.plan.medium === 'rockwool';
-      const cells = b.members.reduce((n, m) => n + ((eng.calc(m.p) || {}).cells || 0), 0), seeds = b.members.reduce((n, m) => n + ((eng.calc(m.p) || {}).seeds || 0), 0);
-      const wanted = b.members.reduce((n, m) => n + ((eng.calc(m.p) || {}).plants || 0), 0), trays = b.members.reduce((n, m) => n + ((eng.calc(m.p) || {}).trays || 0), 0);
-      const pots = r.c.prop === 'potup' || r.c.prop === 'pot' ? b.members.reduce((n, m) => { const s = (eng.calc(m.p) || {}).sowing; return n + (s && s.potUpCells != null ? s.potUpCells : 0); }, 0) : 0;
-      row(r.c.id).batches.push({ id: b.id, sow: r.sow, potUp: eng.potUpDate(r), varietyId: first.p.varietyId || null, wool, pot: b.plan.medium === 'pots', wanted, cells, seeds, trays, pots, tray: b.plan.tray, ids: b.memberIds.slice().sort() });
+      const cells = b.members.reduce((n, m) => n + ((se.calc(m.p) || {}).cells || 0), 0), seeds = b.members.reduce((n, m) => n + ((se.calc(m.p) || {}).seeds || 0), 0);
+      const wanted = b.members.reduce((n, m) => n + ((se.calc(m.p) || {}).plants || 0), 0), trays = b.members.reduce((n, m) => n + ((se.calc(m.p) || {}).trays || 0), 0);
+      const pots = r.c.prop === 'potup' || r.c.prop === 'pot' ? b.members.reduce((n, m) => { const s = (se.calc(m.p) || {}).sowing; return n + (s && s.potUpCells != null ? s.potUpCells : 0); }, 0) : 0;
+      row(r.c.id).batches.push({ id: b.id, sow: r.sow, potUp: se.potUpDate(r), varietyId: first.p.varietyId || null, wool, pot: b.plan.medium === 'pots', wanted, cells, seeds, trays, pots, tray: b.plan.tray, ids: b.memberIds.slice().sort() });
     }
-    for (const it of eng.benchItems()) if (it.kind === 'prop') row(it.r.c.id).items.push(it);
+    for (const it of se.benchItems()) if (it.kind === 'prop') row(it.r.c.id).items.push(it);
     for (const x of crops.values()) x.batches.sort((a, b) => (a.sow || 0) - (b.sow || 0) || String(a.varietyId).localeCompare(String(b.varietyId)));
-    const carrierLots = N.carrierLots(eng, eng.benchItems());
+    const carrierLots = N.carrierLots(se, se.benchItems());
     const out = { crops, carrierLots };
-    cache.set(eng, out);
+    cache.set(se, out);
     return out;
   }
   const NONE = { batches: [], items: [] };
@@ -159,12 +165,12 @@
    * on each kind of bench at its fullest, from the same call Bench room draws from (js/nursery.js season).
    */
   function movesOf(eng, cropIds, ops) {
-    const next = App.engineAfter(ops), ids = new Set(cropIds), year = +eng.plan.settings.year;
+    const se = viewEng(eng), next = App.engineAfter(ops), seNext = viewEng(next), ids = new Set(cropIds), year = +se.plan.settings.year;
     const out = { dates: [], datesN: 0, batches: [], cells: [0, 0], trays: [0, 0], seeds: [0, 0], seedG: [0, 0], buy: [0, 0], others: { n: 0, crops: new Set(), cells: [0, 0], trays: [0, 0], seeds: [0, 0], buy: [0, 0] }, supplies: [], bench: [] };
-    for (const p of eng.plan.plantings || []) {
-      const a = eng.calc(p), q = next.planting(p.id), b = a && q ? next.calc(q) : null;
+    for (const p of se.plan.plantings || []) {
+      const a = se.calc(p), q = seNext.planting(p.id), b = a && q ? seNext.calc(q) : null;
       if (!a || !b) continue;
-      const pairs = [['sowing', a.plannedSow, b.plannedSow], ['pot-up', eng.potUpDate(a), next.potUpDate(b)], ['hardening off', eng.hardenStart(a), next.hardenStart(b)], ['planting', a.field, b.field]];
+      const pairs = [['sowing', a.plannedSow, b.plannedSow], ['pot-up', se.potUpDate(a), seNext.potUpDate(b)], ['hardening off', se.hardenStart(a), seNext.hardenStart(b)], ['planting', a.field, b.field]];
       let moved = false;
       for (const [what, x, y] of pairs) if (D(x) !== D(y)) { moved = true; if (out.dates.length < 3) out.dates.push({ what, was: x, now: y }); }
       if (moved) out.datesN++;
@@ -176,13 +182,13 @@
       for (const k of ['cells', 'trays', 'seeds', 'buy']) sum(out.others, k, k);
     }
     const before = new Map(), after = new Map();
-    for (const id of ids) { for (const x of of(eng, id).batches) before.set(x.ids.join(','), x); for (const x of of(next, id).batches) after.set(x.ids.join(','), x); }
+    for (const id of ids) { for (const x of of(se, id).batches) before.set(x.ids.join(','), x); for (const x of of(seNext, id).batches) after.set(x.ids.join(','), x); }
     for (const [k, x] of before) { const y = after.get(k); if (y && (y.cells !== x.cells || Math.abs(y.trays - x.trays) > 1e-9 || y.seeds !== x.seeds)) out.batches.push({ was: x, now: y }); }
     // the benches and Supplies, as the Nursery page counts them
     try {
-      const f0 = N.season(eng, year), f1 = N.season(next, year), most = (f, k) => f.weeks.reduce((n, w) => Math.max(n, w.pools && w.pools[k] ? w.pools[k].used : 0), 0);
+      const f0 = N.season(se, year), f1 = N.season(seNext, year), most = (f, k) => f.weeks.reduce((n, w) => Math.max(n, w.pools && w.pools[k] ? w.pools[k].used : 0), 0);
       for (const k of N.KIND_IDS) { const x = most(f0, k), y = most(f1, k); if (Math.abs(x - y) > 0.05) out.bench.push({ kind: N.kindName(k), was: x, now: y }); }
-      const s0 = N.supplies(eng, year, (eng.plan.lrfNext || {}).supplies || null, f0), s1 = N.supplies(next, year, (next.plan.lrfNext || {}).supplies || null, f1);
+      const s0 = N.supplies(se, year, (se.plan.lrfNext || {}).supplies || null, f0), s1 = N.supplies(seNext, year, (seNext.plan.lrfNext || {}).supplies || null, f1);
       const rows = new Map();
       const supplyName = r => r.pockets ? `${r.pockets}-pot carrying tray` : r.name;
       const supplyId = r => r.pockets ? 'carrier-' + r.pockets : r.id;
@@ -194,7 +200,7 @@
     // the card's own line of what the crop comes to, before and after: every figure of it that differs is said
     out.card = [];
     if (ids.size === 1) {
-      const id = [...ids][0], a = cardFigs(eng, id), b = cardFigs(next, id);
+      const id = [...ids][0], a = cardFigs(se, id), b = cardFigs(seNext, id);
       for (const k of Object.keys(a)) if (a[k] !== b[k]) out.card.push({ what: CARD_WORDS[k], was: a[k], now: b[k] });
     }
     out.next = next;
@@ -203,10 +209,11 @@
   const CARD_WORDS = { sowings: 'its sowings', cells: 'its cells', trays: 'its trays', sheets: 'its rockwool sheets', seeds: 'its seed', pots: 'its pots', carriers: 'its carriers', mix: 'its mix', spaces: 'its bench room at the most', buy: 'its plants to buy' };
   /** What the card says a crop comes to, as words: the figures `movesSaid` holds before and after. */
   function cardFigs(eng, id) {
-    const c = eng.crop(id);
+    const se = viewEng(eng);
+    const c = se.crop(id);
     if (!c) return {};
-    const t = totals(eng, c), b = benchOf(eng, id), buy = (eng.plan.plantings || []).filter(p => p.cropId === id).reduce((n, p) => n + ((eng.calc(p) || {}).buy || 0), 0);
-    return { sowings: t.n ? plural(t.n, 'sowing') : 'none', cells: t.cells ? num(t.cells) : 'none', trays: t.trays.length ? traysSaid(t) : 'none', sheets: t.sheets ? plural(t.sheets, 'sheet') : 'none', seeds: t.seeds ? num(t.seeds) : 'none',
+    const t = totals(se, c), b = benchOf(se, id), buy = (se.plan.plantings || []).filter(p => p.cropId === id).reduce((n, p) => n + ((se.calc(p) || {}).buy || 0), 0);
+    return { sowings: t.n ? plural(t.n, 'sowing') : 'none', cells: t.cells ? num(t.cells) : 'none', trays: t.trays.length ? traysSaid(t) : 'none', sheets: App.shows(eng).towers && t.sheets ? plural(t.sheets, 'sheet') : 'none', seeds: t.seeds ? num(t.seeds) : 'none',
       pots: t.pots ? `${num(t.pots)} of ${t.size} in` : 'none', carriers: t.carriers ? `${plural(t.carriers, 'carrier')} of ${t.per}` : 'none', mix: t.mix ? cuft(t.mix) : 'none', spaces: b.most ? `${num(b.most, 1)} tray spaces` : 'none', buy: buy ? num(buy) : 'none' };
   }
   const traysWord = n => Number.isInteger(Math.round(n * 100) / 100) ? num(n) : num(n, 1);
@@ -488,14 +495,15 @@
     const also = group === 'live' ? ['How many trays a week, and the days to ready, are on ', h('button.link', { type: 'button', dataset: { hook: 'start-to-live' }, onclick: () => root.LRFTraysView && root.LRFTraysView.open('live') }, 'Nursery › Live trays'), '.']
       : towers ? [`For its ${plural(beds, 'bed planting')}${odd ? ` (${num(follow)} follow it)` : ''}. Its ${plural(towers, 'tower planting')} start in rockwool, below.${oddSaid}`]
         : [h('span', { dataset: { hook: 'start-follow', follow: String(follow), odd: String(odd), buy: String(buyN) } }, !beds ? '' : odd ? `${num(follow)} of ${plural(beds, 'planting')} follow this.${oddSaid} ` : `All ${plural(beds, 'planting')} follow this. `), 'Any one can be switched to ', h('b', 'Bought in'), ' on ', h('button.link', { type: 'button', dataset: { hook: 'start-to-seeds' }, onclick: () => { App.setView('seeds'); } }, 'Seeds'), '.'];
-    card.append(h('div.sn-start', h('span.sn-lab', 'Started as', UI.help(h('div', term('Started as', 'how this crop is started, wherever it is planted in a bed. One planting can still be set to Bought in on Seeds, and the towers always start in rockwool.')), null, null, { label: 'What started as means' })),
+    card.append(h('div.sn-start', h('span.sn-lab', 'Started as', UI.help(h('div', term('Started as', `how this crop is started, wherever it is planted in a bed. One planting can still be set to Bought in on Seeds${App.shows(eng).towers ? ', and the towers always start in rockwool.' : '.'}`)), null, null, { label: 'What started as means' })),
       sw.seg, h('p.sn-also', also), sw.line));
 
     const keep = key => pl.beds.filter(p => keptOwn(p, key)).length;
+    const sh = App.shows(eng), cropPlantings = eng.plan.plantings.filter(p => p.cropId === c.id && sh.planting(p));
     const germ = cropFig(eng, c, 'germ', farmGerm(plan)), spare = cropFig(eng, c, 'spare', farmSpare(plan));
-    const germBox = () => box({ key: 'germ', name, label: 'Germination', unit: '%', fig: germ, grey: germ.mine == null ? 'the farm’s' : null, min: 0.1, max: 100, ops: n => cropOps(eng, c, { germ: n }), uses: usesOf(eng, eng.plan.plantings.filter(p => p.cropId === c.id), 'germ'), cropIds: ids,
+    const germBox = () => box({ key: 'germ', name, label: 'Germination', unit: '%', fig: germ, grey: germ.mine == null ? 'the farm’s' : null, min: 0.1, max: 100, ops: n => cropOps(eng, c, { germ: n }), uses: usesOf(eng, cropPlantings, 'germ'), cropIds: ids,
       help: h('div', term('Germination', 'the share of seeds that come up. Cells and seed are counted for it; a variety may have its own.')) });
-    const spareBox = (what, bought) => box({ key: 'spare', name, label: 'Spare', unit: '%', fig: bought ? cropFig(eng, c, 'spare', boughtSpare(plan)) : spare, grey: spare.mine == null ? (farmSpareSet(plan) ? 'the farm’s' : bought ? 'none: the farm has none set' : 'the farm has none set: sowing counts 10') : null, min: 0, max: 100, ops: n => cropOps(eng, c, { spare: n }), uses: usesOf(eng, eng.plan.plantings.filter(p => p.cropId === c.id), 'spare'), cropIds: ids,
+    const spareBox = (what, bought) => box({ key: 'spare', name, label: 'Spare', unit: '%', fig: bought ? cropFig(eng, c, 'spare', boughtSpare(plan)) : spare, grey: spare.mine == null ? (farmSpareSet(plan) ? 'the farm’s' : bought ? 'none: the farm has none set' : 'the farm has none set: sowing counts 10') : null, min: 0, max: 100, ops: n => cropOps(eng, c, { spare: n }), uses: usesOf(eng, cropPlantings, 'spare'), cropIds: ids,
       help: h('div', term('Spare', what)) });
 
     if (group === 'nursery') {
@@ -509,10 +517,10 @@
       else if (ui.said && ui.said.key === 'tray') trayLine.append(ui.said.text, ' ', undoButton());
       const sowing = h('div.sn-part', { dataset: { hook: 'start-sowing' } }, h('h4', 'Sowing'),
         h('div.sn-f', h('span.sn-lab', 'Tray'), h('span.sn-ctl', traySel, h('span.sn-grey', 'thrown out after use')), trayLine),
-        box({ key: 'spc', name, label: 'Seeds a cell', fig: spc, grey: spc.mine == null && lib ? 'the library’s' : null, min: 0.1, max: 50, ops: n => cropOps(eng, c, { spc: n }), uses: usesOf(eng, eng.plan.plantings.filter(p => p.cropId === c.id), 'spc'), cropIds: ids }),
+        box({ key: 'spc', name, label: 'Seeds a cell', fig: spc, grey: spc.mine == null && lib ? 'the library’s' : null, min: 0.1, max: 50, ops: n => cropOps(eng, c, { spc: n }), uses: usesOf(eng, cropPlantings, 'spc'), cropIds: ids }),
         germBox(), spareBox('seedlings raised over the plants the bed takes, as cells and seed.'),
         box({ key: 'days', name, label: 'Days from sowing to planting', unit: 'days', fig: { mine: gh.mine != null ? Math.round(gh.mine * 7) : null, fallback: gh.fallback != null ? Math.round(gh.fallback * 7) : null }, wide: true,
-          grey: [gh.value != null ? `${num(gh.value, 1)} weeks` : null, keep('gh') ? `${plural(keep('gh'), 'planting')} keep${keep('gh') === 1 ? 's' : ''} its own` : null].filter(Boolean).join(' · '), min: 0, max: 728, whole: true, correctsDays: gh.mine != null && !Number.isInteger(gh.mine * 7) && !(Number.isInteger(c.startDays) && c.startDays / 7 === +c.gh), ops: n => cropOps(eng, c, { gh: n == null ? null : n / 7, startDays: n }), uses: usesOf(eng, eng.plan.plantings.filter(p => p.cropId === c.id), 'days'), cropIds: ids }));
+          grey: [gh.value != null ? `${num(gh.value, 1)} weeks` : null, keep('gh') ? `${plural(keep('gh'), 'planting')} keep${keep('gh') === 1 ? 's' : ''} its own` : null].filter(Boolean).join(' · '), min: 0, max: 728, whole: true, correctsDays: gh.mine != null && !Number.isInteger(gh.mine * 7) && !(Number.isInteger(c.startDays) && c.startDays / 7 === +c.gh), ops: n => cropOps(eng, c, { gh: n == null ? null : n / 7, startDays: n }), uses: usesOf(eng, cropPlantings, 'days'), cropIds: ids }));
       // the offers: a new rule, shown with what it would move, and used only with "Use it"
       if (+c.spc > 1 && c.station !== true) UI.add(sowing, offer('station', [`a cell of ${num(+c.spc, 1)} is one station, so it needs `, h('b', 'no extra cells for germination'), '.'], cropOps(eng, c, { station: true }), ids, `${name}: a cell of ${num(+c.spc, 1)} is one station, no extra cells for germination`));
       if (c.station === true) sowing.append(h('p.sn-also', { dataset: { hook: 'start-station' } }, `A cell of ${num(+c.spc, 1)} is one station: no extra cells for germination. `, h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'start-station-off' }, onclick: () => stage('station', `${name}: extra cells for germination again`, cropOps(eng, c, { station: null }), ids) }, 'Count germination again'), stagedLine('station')));
@@ -536,7 +544,7 @@
         const wk = cropFig(eng, c, 'potUpWk');
         left.append(h('div.sn-part', { dataset: { hook: 'start-potup' } }, h('h4', 'Potting up'),
           c.prop === 'potup' ? tickRow(eng, c, true, name) : fixed('Sown', 'straight into pots'),
-          c.prop === 'potup' ? box({ key: 'potUpWk', name, label: 'Pot up after', unit: 'days from sowing', wide: true, fig: { mine: wk.mine != null ? Math.round(wk.mine * 7) : null, fallback: wk.fallback != null ? Math.round(wk.fallback * 7) : 14 }, grey: wk.mine == null ? 'the planner’s' : null, min: 0, max: 364, whole: true, ops: n => cropOps(eng, c, { potUpWk: n == null ? null : n / 7 }), uses: usesOf(eng, eng.plan.plantings.filter(p => p.cropId === c.id), 'potUpWk'), cropIds: ids }) : null,
+          c.prop === 'potup' ? box({ key: 'potUpWk', name, label: 'Pot up after', unit: 'days from sowing', wide: true, fig: { mine: wk.mine != null ? Math.round(wk.mine * 7) : null, fallback: wk.fallback != null ? Math.round(wk.fallback * 7) : 14 }, grey: wk.mine == null ? 'the planner’s' : null, min: 0, max: 364, whole: true, ops: n => cropOps(eng, c, { potUpWk: n == null ? null : n / 7 }), uses: usesOf(eng, cropPlantings, 'potUpWk'), cropIds: ids }) : null,
           h('div.sn-f', h('span.sn-lab', 'Into'), h('span.sn-ctl', sizeSel, potEach != null ? h('span.sn-grey', `${num(potEach, 3)} cu ft a pot`) : null), stagedLine('potSize')),
           h('div.sn-f', { dataset: { field: 'carrier' } }, h('span.sn-lab', 'Pots a carrier', UI.help(h('div', term('Pots a carrier', 'Choose the carrying tray used for this crop on the bench and in Supplies. Each size has its own stock.')), null, null, { label: 'What pots a carrier means' })),
             h('span.sn-ctl', carrier.seg, h('span.sn-grey', cropCapacity ? 'crop setting' : farmCapacity ? 'farm setting' : `Bench ${eng.potsPerCarrier(c)} · Supplies ${((plan.lrfNext || {}).supplies || {}).pockets || N.POCKETS[0]}`)), carrier.line)));
@@ -550,18 +558,18 @@
         !potted ? tickRow(eng, c, false, name) : null));
 
       // ── for the towers: always rockwool ──
-      if (towers) {
+      if (towers && App.shows(eng).towers) {
         const rw = cropFig(eng, c, 'rockwoolDays');
         left.append(h('div.sn-part', { dataset: { hook: 'start-towers' } }, h('h4', 'For the towers ', h('span.sn-grey', 'always rockwool')),
           fixed('Sheet', `${sheetOf().cells} cubes, on an open 10 × 20 tray`),
           fixed('Seeds a cube', `${num(spc.value || 1, 1)}, as a cell`),
-          box({ key: 'rockwoolDays', name, label: 'Days in rockwool', unit: 'days', fig: rw, grey: rw.mine == null ? 'the library’s' : null, min: 0, max: 366, whole: true, ops: n => cropOps(eng, c, { rockwoolDays: n }), uses: usesOf(eng, eng.plan.plantings.filter(p => p.cropId === c.id), 'rockwoolDays'), cropIds: ids }),
+          box({ key: 'rockwoolDays', name, label: 'Days in rockwool', unit: 'days', fig: rw, grey: rw.mine == null ? 'the library’s' : null, min: 0, max: 366, whole: true, ops: n => cropOps(eng, c, { rockwoolDays: n }), uses: usesOf(eng, cropPlantings, 'rockwoolDays'), cropIds: ids }),
           fixed('Sheets', 'shared between sowings of one day, whole rows a variety')));
       }
     } else if (group === 'direct') {
       const ft = cropFig(eng, c, 'seedsFt');
       left.append(h('div.sn-part', { dataset: { hook: 'start-direct' } }, h('h4', 'Sown in place'),
-        box({ key: 'seedsFt', name, label: 'Seeds a foot of row', fig: ft, grey: ft.mine == null && ft.fallback ? 'the library’s' : 'none: one seed a plant', min: 0, max: 1000, ops: n => cropOps(eng, c, { seedsFt: n }), uses: usesOf(eng, eng.plan.plantings.filter(p => p.cropId === c.id), 'seedsFt'), cropIds: ids }),
+        box({ key: 'seedsFt', name, label: 'Seeds a foot of row', fig: ft, grey: ft.mine == null && ft.fallback ? 'the library’s' : 'none: one seed a plant', min: 0, max: 1000, ops: n => cropOps(eng, c, { seedsFt: n }), uses: usesOf(eng, cropPlantings, 'seedsFt'), cropIds: ids }),
         germBox()));
     } else if (group === 'bought') {
       left.append(h('div.sn-part', { dataset: { hook: 'start-bought' } }, h('h4', 'Bought in'),
@@ -678,10 +686,10 @@
       const vd = varietyDays(v), own = { germ: +v.germ > 0 ? +v.germ : null, days: vd.split ? -1 : vd.one, spc: +v.spc > 0 ? +v.spc : null }, any = Object.values(own).some(x => x != null), open = any || ui.own.has(v.id), vn = v.name;
       const says = Object.entries(own).filter(([, x]) => x != null).map(([k]) => ({ germ: 'germination', days: 'days to planting', spc: 'seeds a cell' })[k]);
       const boxes = !open ? null : h('div.sn-own', { dataset: { hook: 'start-variety-figures', variety: v.id } },
-        box({ key: `v|${v.id}|germ`, name: vn, label: 'Germination', unit: '%', fig: { mine: own.germ, fallback: crop.germ }, grey: own.germ == null ? 'the crop’s' : null, min: 0.1, max: 100, ops: n => varietyOps(eng, v, 'germ', n), uses: usesOf(eng, eng.plan.plantings.filter(p => p.varietyId === v.id && p.cropId === c.id), 'germ'), cropIds: [c.id] }),
+        box({ key: `v|${v.id}|germ`, name: vn, label: 'Germination', unit: '%', fig: { mine: own.germ, fallback: crop.germ }, grey: own.germ == null ? 'the crop’s' : null, min: 0.1, max: 100, ops: n => varietyOps(eng, v, 'germ', n), uses: usesOf(eng, eng.plan.plantings.filter(p => p.varietyId === v.id && p.cropId === c.id && App.shows(eng).planting(p)), 'germ'), cropIds: [c.id] }),
         group === 'nursery' && vd.split ? h('div.sn-f', { dataset: { hook: 'start-variety-days-split', variety: v.id } }, h('span.sn-lab', 'Days from sowing to planting'), h('span.sn-ctl', h('span.sn-fixed', `${vd.field == null ? 'the crop’s' : `${vd.field} days`} in the field, ${vd.greenhouse == null ? 'the crop’s' : `${vd.greenhouse} days`} under cover`), h('span.sn-grey', 'differs by place: not set here'))) : null,
-        group === 'nursery' && !vd.split ? box({ key: `v|${v.id}|days`, name: vn, label: 'Days from sowing to planting', unit: 'days', wide: true, fig: { mine: own.days, fallback: crop.days }, grey: own.days == null ? 'the crop’s' : null, min: 0, max: 728, whole: true, correctsDays: ['field', 'greenhouse'].some(k => { const p = (v.environmentDefaults || {})[k]; return p && p.gh != null && !Number.isInteger(p.gh * 7) && !(Number.isInteger(p.startDays) && p.startDays / 7 === +p.gh); }), ops: n => varietyOps(eng, v, 'days', n), uses: usesOf(eng, eng.plan.plantings.filter(p => p.varietyId === v.id && p.cropId === c.id), 'days'), cropIds: [c.id] }) : null,
-        group === 'nursery' ? box({ key: `v|${v.id}|spc`, name: vn, label: 'Seeds a cell', fig: { mine: own.spc, fallback: crop.spc }, grey: own.spc == null ? 'the crop’s' : null, min: 0.1, max: 50, ops: n => varietyOps(eng, v, 'spc', n), uses: usesOf(eng, eng.plan.plantings.filter(p => p.varietyId === v.id && p.cropId === c.id), 'spc'), cropIds: [c.id] }) : null);
+        group === 'nursery' && !vd.split ? box({ key: `v|${v.id}|days`, name: vn, label: 'Days from sowing to planting', unit: 'days', wide: true, fig: { mine: own.days, fallback: crop.days }, grey: own.days == null ? 'the crop’s' : null, min: 0, max: 728, whole: true, correctsDays: ['field', 'greenhouse'].some(k => { const p = (v.environmentDefaults || {})[k]; return p && p.gh != null && !Number.isInteger(p.gh * 7) && !(Number.isInteger(p.startDays) && p.startDays / 7 === +p.gh); }), ops: n => varietyOps(eng, v, 'days', n), uses: usesOf(eng, eng.plan.plantings.filter(p => p.varietyId === v.id && p.cropId === c.id && App.shows(eng).planting(p)), 'days'), cropIds: [c.id] }) : null,
+        group === 'nursery' ? box({ key: `v|${v.id}|spc`, name: vn, label: 'Seeds a cell', fig: { mine: own.spc, fallback: crop.spc }, grey: own.spc == null ? 'the crop’s' : null, min: 0.1, max: 50, ops: n => varietyOps(eng, v, 'spc', n), uses: usesOf(eng, eng.plan.plantings.filter(p => p.varietyId === v.id && p.cropId === c.id && App.shows(eng).planting(p)), 'spc'), cropIds: [c.id] }) : null);
       return h('div.sn-vrow', { dataset: { hook: 'start-variety', variety: v.id, own: String(any) } },
         h('div.row', root.LRFThumbs.el({ varietyId: v.id, color: eng.cropColor(c), label: vn, size: 40 }),
           h('div', h('span.row-name', vn), h('span.row-detail', `${plural(sowings.get(v.id) || 0, 'sowing')}${says.length ? ` · its own ${says.join(', ')}` : ''}`)),
@@ -746,7 +754,8 @@
   /** The crops of the list, in the order they are walked: by group, then by how much of each is planted. */
   function arrange(eng, plan, scope, list, q) {
     const used = new Map();
-    for (const p of plan.plantings) used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
+    const sh = App.shows(eng);
+    for (const p of plan.plantings) if (sh.planting(p)) used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
     const mine = c => root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), list);
     const all = root.LRFAssume && root.LRFAssume.crops ? root.LRFAssume.crops(eng) : eng.crops().filter(c => !eng.isCoverCrop(c));
     const shown = all.filter(c => scope !== 'mine' || mine(c));

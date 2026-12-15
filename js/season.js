@@ -118,7 +118,18 @@
     const more = (list, limit, line, rest) => [list.slice(0, limit).map(line), list.length > limit ? h('li.fd-more', rest(list.length - limit)) : null];
 
     function draw() {
-      const view = App.farmDatesPreview(draft), keys = Object.keys(view.changed), eng = view.engine || App.state.engine;
+      const raw = App.farmDatesPreview(draft);
+      const keys = Object.keys(raw.changed);
+      const eng = raw.engine || App.state.engine;
+      const sh = App.shows(eng);
+      const keep = list => (sh.all ? list : (list || []).filter(x => { const p = eng.planting(x.id); return !p || sh.planting(p); }));
+      const pairOk = ([a, b]) => {
+        const pa = eng.planting(a);
+        const pb = eng.planting(b);
+        return (!pa || sh.planting(pa)) && (!pb || sh.planting(pb));
+      };
+      const ground = sh.all || !raw.ground ? raw.ground : { ...raw.ground, fresh: (raw.ground.fresh || []).filter(pairOk) };
+      const view = sh.all ? raw : { ...raw, harvest: keep(raw.harvest), dates: keep(raw.dates), out: keep(raw.out), yields: keep(raw.yields), outside: keep(raw.outside), frosted: keep(raw.frosted), inside: keep(raw.inside), ground };
       for (const f of FD.FIELDS) {
         const moved = draft[f.key] !== start.dates[f.key];
         inputs[f.key].closest('.fd-row').dataset.changed = String(moved);
@@ -161,7 +172,13 @@
       const input = h('input', { type: 'date', id: 'fd-' + f.key, min: `${year}-01-01`, max: `${year}-12-31`, value: `${year}-${draft[f.key]}`, dataset: { key: f.key },
         onchange: e => { const d = E.s2d(e.target.value); draft[f.key] = E.validDate(d) ? E.d2s(d).slice(5) : ''; draw(); } });
       inputs[f.key] = input; notes[f.key] = h('small.fd-was');
-      return h('div.fd-row', { dataset: { key: f.key, changed: 'false' } }, h('label', { for: 'fd-' + f.key }, f.label), h('span.fd-set', input, notes[f.key]), h('p.fd-does', f.does));
+      const sh = App.shows();
+      const moved = [sh.crates && 'Crates', sh.towers && 'towers'].filter(Boolean);
+      const movedText = moved.length ? ` ${moved.join(' and ').replace(/^t/, 'T')} under cover move out on it, unless they have a day of their own.` : '';
+      const does = f.key === 'frostLast' && !sh.all
+        ? `A frost-tender crop set out in ground open to frost before it is marked, not stopped.${movedText}`
+        : f.does;
+      return h('div.fd-row', { dataset: { key: f.key, changed: 'false' } }, h('label', { for: 'fd-' + f.key }, f.label), h('span.fd-set', input, notes[f.key]), h('p.fd-does', does));
     };
     // the farm's name and the plan's year, changed after the plan was started (they are written once, by the start dialog, otherwise)
     const nameIn = h('input', { type: 'text', maxlength: 60, id: 'fdFarm', value: (App.state.plan.settings && App.state.plan.settings.farm) || '', 'aria-label': 'Farm name', dataset: { hook: 'farm-name' } });
