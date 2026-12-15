@@ -268,7 +268,7 @@ with sync_playwright() as pw:
     js("A.select(null); return 1;")
     check("the words of the old sentences with a link are gone where they stood: the Nursery's Set-up, the Map's “?” and a planting's panel (L3)", len(old_words) == 3 and all(v == [] for v in old_words.values()), old_words)
     dtm = {}
-    for where, how in [("map", "A.setView('map'); A.select(null);"), ("timeline", "A.setView('timeline');"), ("forecast", "A.setView('harvest');"), ("tasks", "A.setView('sow');"), ("nursery", "A.setView('trays'); LRFTraysView.setTab('room');"),
+    for where, how in [("map", "A.setView('map'); A.select(null);"), ("timeline", "A.setView('timeline');"), ("forecast", "A.setView('harvest');"), ("tasks", "A.setView('sow');"), ("nursery", "A.setView('trays'); LRFTraysView.setTab('week');"),
                        ("seeds", "A.setView('seeds');"), ("days to harvest", "A.setView('assume'); LRFAssume.setMode('days');"), ("yield and price, one crop at a time", "A.setView('assume'); LRFAssume.setMode('harvest'); document.querySelector('[data-ah-way=card]').click();")]:
         js(how + " return 1;"); wait(700)
         got = js("const t = [document.body.innerText, ...[...document.querySelectorAll('[title], [aria-label]')].map(e => (e.getAttribute('title') || '') + ' ' + (e.getAttribute('aria-label') || ''))].join(' '); return t.match(/.{0,30}\\bDTM\\b.{0,30}/g) || [];")

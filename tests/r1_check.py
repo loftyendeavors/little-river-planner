@@ -1,5 +1,5 @@
-"""Preview 0.31 (R1, where things live) in a real browser: the top bar in three groups, the Nursery in four tabs with the benches
-always open on Set-up, nursery and field apart in Tasks with a scope that is remembered, To settle counted in the header,
+"""Preview 0.31 (R1, where things live) in a real browser: the top bar in three groups, the Nursery on Week with its other pages and
+the benches always open on Set-up, nursery and field apart in Tasks with a scope that is remembered, To settle counted in the header,
 the weekly amount reached from the head of Harvest and from a crop's row, and the words that had gone stale.
 Nothing here works a figure out anew, so every figure on the page is checked against the engine's own.
 The page is told it is Wednesday May 5 of the plan's year.
@@ -35,7 +35,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, N = LRFNursery, B = LRFBen
        "const sowOf = () => V.figures().list.filter(l => l.week === now), jobsOf = () => V.jobs().filter(l => l.week === now && !l.passed);"
        "const want = () => ({ nursery: sowOf().filter(l => NS.includes(l.kind)).length + jobsOf().filter(l => NJ.includes(l.section)).length, field: sowOf().filter(l => FS.includes(l.kind)).length + jobsOf().filter(l => FJ.includes(l.section)).length });"
        "const rowsIn = sel => document.querySelectorAll(sel + ' tbody tr[data-line]').length, txt = id => ($(id) || {}).textContent || '';")
-STALE = ["Trays view", "Week view", "Sowing view", "Review…", "starting point", "Link reader", "link reader", "Assumptions tab", "Benches…", "supplier page”"]
+STALE = ["Bench room", "Sowing tab", "Trays view", "Week view", "Sowing view", "Review…", "starting point", "Link reader", "link reader", "Assumptions tab", "Benches…", "supplier page”"]
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     def open_page(width, height, ctx=None):
@@ -108,27 +108,22 @@ with sync_playwright() as pw:
     else: check("settling one takes one off the count, and undoing puts it back", False, "no fix to press")
     page.screenshot(path=str(shots / f"r1-settle-{WIDTH}.png"))
 
-    # ── the Nursery: four tabs, opening on Bench room ──
+    # ── the Nursery: it opens on Week, with Set-up apart at the end ──
     page.click('[data-view-btn="trays"]'); wait(700)
-    nu = js("""const tabs = [...document.querySelectorAll('#nuTabs button')];
-      return { tab: NV.tab(), title: txt('nuTitle'), eyebrow: document.querySelector('#trWrap .eyebrow').textContent, tabs: tabs.map(b => [b.dataset.tab, b.textContent, b.getAttribute('aria-pressed')]), lead: txt('nuLead').length,
+    nu = js("""const tabs = [...document.querySelectorAll('#nuTabs button[data-tab]')], last = tabs[tabs.length - 1].getBoundingClientRect(), before = tabs[tabs.length - 2].getBoundingClientRect();
+      return { tab: NV.tab(), title: txt('nuTitle'), tabs: tabs.map(b => [b.dataset.tab, b.textContent, b.getAttribute('aria-pressed')]), lead: txt('nuLead').length, apart: Math.round(last.left - before.right),
         top: Math.round($('nuTabs').getBoundingClientRect().top), clipped: tabs.filter(b => b.scrollWidth > b.clientWidth + 1).length, library: getComputedStyle(document.querySelector('.library')).display };""")
-    check("the view is the Nursery and opens on Bench room, with Sowing, Live trays, Supplies and Set-up beside it", nu["tab"] == "room" and nu["title"] == "Bench room" and nu["eyebrow"].startswith("Nursery") and nu["tabs"] == [["room", "Bench room", "true"], ["sow", "Sowing", "false"], ["live", "Live trays", "false"], ["supplies", "Supplies", "false"], ["setup", "Set-up", "false"]] and nu["lead"] > 40 and nu["clipped"] == 0, nu)
-    room = js("""const f = B.figures(), t = f.tightest, wk = f.weeks.find(w => w.week === now), heat = wk && wk.pools ? wk.pools.heated : null, c = V.weekCounts(now), tiles = [...document.querySelectorAll('#trWrap .tr-stat')].map(e => [...e.children].map(x => x.textContent));
-      const mine = { sow: sowOf().filter(l => NS.includes(l.kind) && l.state !== 'done').length, potup: jobsOf().filter(l => l.section === 'potup' && l.state !== 'done').length, harden: jobsOf().filter(l => l.section === 'harden' && l.state !== 'done').length };
-      return { tiles, t: t && { used: Math.round(t.used), cap: t.cap }, heat: heat && { used: Math.round(heat.used), cap: heat.cap }, hard: Math.round(f.hardening.most), days: f.hardenDays, c, mine,
-        lines: [...document.querySelectorAll('#bnRoom .bn-pools li')].map(l => l.dataset.pool), charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(x => x.dataset.pool), shown: f.shown, editor: !!$('bnEditor'), supplies: !!$('bnSupplies'), demand: !!document.querySelector('.tr-demand'), close: !!$('bnEditClose'),
-        count: (document.querySelector('.bn-count') || {}).textContent, benches: f.benches.filter(b => b.active).length, cap: f.benches.filter(b => b.active).reduce((n, b) => n + b.cap, 0), edit: txt('bnEdit'), where: !!document.querySelector('#bnRoom .bn-where'),
-        near: (() => { const a = document.querySelector('#bnRoom .bn-head h3').getBoundingClientRect(), b = $('bnEdit').getBoundingClientRect(); return Math.round(b.left - a.right); })(), fit: [...document.querySelectorAll('#trWrap .tr-stat strong, #trWrap .tr-stat span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
-        side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
-    t = room["tiles"]
-    check("Bench room has four tiles, each the engine's own figure: the fullest day, the planning week, hardening off at its most", len(t) == 4 and room["t"] and t[0][1] == f"{room['t']['used']} of {room['t']['cap']}" and room["heat"] and t[1][1] == f"{room['heat']['used']} of {room['heat']['cap']}" and t[1][0] == "On the benches this week" and t[2][1] == f"{room['hard']} spaces" and f"{room['days']} days before planting out" in t[2][2], [t, room["t"], room["heat"], room["hard"]])
-    check("the fourth says what is to do in the nursery this week: sowings in trays and rockwool, potting up, hardening off, counted from the task list", t[3][0] == "This week in the nursery" and room["c"]["sow"] == room["mine"]["sow"] and room["c"]["potup"] == room["mine"]["potup"] and room["c"]["harden"] == room["mine"]["harden"] and room["c"]["nursery"] == sum(room["mine"].values()) and t[3][1] == f"{room['c']['nursery']} to do" and f"{room['mine']['sow']} to sow" in t[3][2] and f"{room['mine']['harden']} to harden off" in t[3][2] and room["mine"]["sow"] > 0, [t[3], room["c"], room["mine"]])
-    check("under them a line and a chart for each kind of bench, and where the room is; no benches to edit, no demand, no supplies on this tab", room["lines"][:len(room["shown"])] == room["shown"] and room["charts"] == room["shown"] and room["where"] and not room["editor"] and not room["supplies"] and not room["demand"] and not room["close"], room)
-    check("the way to the benches stands beside the heading and the bench count, not across the page", room["count"] == f"{room['benches']} benches · {room['cap']:,} tray spaces" and room["edit"] == "Edit benches and rules" and 0 < room["near"] < 420, [room["count"], room["edit"], room["near"]])
-    check("no tile is clipped and the tab does not scroll sideways", room["fit"] == [] and not room["side"], room["fit"])
+    check("the view is the Nursery and opens on Week, with Live trays and Supplies beside it and Set-up apart at the end, in sight", nu["tab"] == "week" and nu["title"] == "Nursery" and nu["tabs"] == [["week", "Week", "true"], ["live", "Live trays", "false"], ["supplies", "Supplies", "false"], ["setup", "Set-up", "false"]] and nu["apart"] > 40 and nu["lead"] > 40 and nu["clipped"] == 0, nu)
+    room = js("""const f = B.figures(), t = f.tightest, rows = [...document.querySelectorAll('#trWrap .tk-row')], open = x => x.state === 'open' || x.state === 'part', end = T.add(now, 6);
+      const mine = V.tasks().filter(x => x.half === 'nursery' && ((open(x) && x.due >= A.today() && x.due <= end) || (!open(x) && x.on && x.on >= now && x.on <= end))).map(x => x.key).sort();
+      return { where: V.where(), reading: document.querySelector('[data-hook="bench-reading"]').textContent, t: t && { used: Math.round(t.used), cap: t.cap }, got: rows.map(r => r.dataset.line).sort(), mine,
+        kinds: [...new Set(rows.map(r => r.dataset.kind))], charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(x => x.dataset.pool), shown: f.shown, editor: !!$('bnEditor'), supplies: !!$('bnSupplies'), demand: !!document.querySelector('.tr-demand'),
+        now: document.querySelector('#bnRoom .bn-now') ? (document.querySelector('#bnRoom .bn-col.now') || { dataset: {} }).dataset.week : null, floor: !!$('bnFloor'), dates: document.querySelectorAll('#trWrap .tk-step').length, side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
+    check("Week reads how the season stands from the engine's own figure, with a chart for each kind of bench and the week in hand marked on it", room["t"] and f"{room['t']['used']} of {room['t']['cap']}" in room["reading"] and room["charts"] == room["shown"] and room["now"] == js("return now") == room["where"]["week"], room)
+    check("under it stand that week's nursery jobs, every one Tasks has and no other: sowings in trays and rockwool, potting up, hardening off", room["got"] == room["mine"] and len(room["mine"]) > 0 and set(room["kinds"]) <= set(NURSERY_SOW + NURSERY_JOBS), [room["got"], room["mine"]])
+    check("then the benches; one bar changes the week, and there is no bench to edit, no demand and no supplies here", room["floor"] and room["dates"] == 1 and not room["editor"] and not room["supplies"] and not room["demand"] and not room["side"], room)
     page.screenshot(path=str(shots / f"r1-room-{WIDTH}.png"))
-    tops = {"room": nu["top"]}
+    tops = {"week": nu["top"]}
     # Live trays
     click('#nuTabs [data-tab="live"]')
     live = js("""const plans = (S.plan.liveTrayPlans || []).filter(p => p.year === year), f = NV.figures(), kids = [...$('trWrap').children].map(e => e.id || e.className.split(' ')[0]);
@@ -137,7 +132,7 @@ with sync_playwright() as pw:
         tiles: [...document.querySelectorAll('#trWrap .tr-stat')].map(e => [...e.children].map(x => x.textContent)), trays: f.trays, weeks: document.querySelectorAll('.tr-week tbody tr').length, chips: document.querySelectorAll('.tr-week .tr-chip').length, batches: f.list.length,
         between: wk && last ? kids.slice(kids.indexOf('tr-plan'), kids.indexOf('tr-weeks')).filter(k => !['tr-plan', 'tr-more', 'tr-callout'].includes(k)) : null, bench: !!document.querySelector('#trWrap .bn'), supplies: !!$('bnSupplies'), link: txt('trToTasks') };""")
     tops["live"] = live["top"]
-    check("Live trays holds the demand plans with their four tiles, and nothing of the benches or the supplies", live["tab"] == "live" and live["title"] == "Live trays" and live["sections"] == max(1, live["plans"]) and live["rows"] == live["wantRows"] and len(live["tiles"]) == 4 and live["tiles"][0][0] == "Trays this season" and live["tiles"][0][1] == f"{live['trays']:,}" and not live["bench"] and not live["supplies"], live)
+    check("Live trays holds the demand plans with the season's three figures, and nothing of the benches or the supplies", live["tab"] == "live" and live["title"] == "Nursery" and live["sections"] == max(1, live["plans"]) and live["rows"] == live["wantRows"] and len(live["tiles"]) == 3 and live["tiles"][0][0] == "Trays this season" and live["tiles"][0][1] == f"{live['trays']:,}" and not live["bench"] and not live["supplies"], live)
     if live["plans"]:
         check("the same batches week by week come directly under the demand they are worked out from, with nothing between", live["between"] == [] and live["weeks"] > 0 and live["chips"] == live["batches"] and live["link"] == "Record what was sown, in Tasks", live)
     else: check("with no demand yet the tab opens on the way to start a plan", has("#trWrap .tr-empty"), live)
@@ -147,7 +142,7 @@ with sync_playwright() as pw:
     sup = js("""const s = N.supplies(eng, year, (S.plan.lrfNext || {}).supplies || null), rows = [...document.querySelectorAll('#bnSupplies tbody tr')].filter(r => r.dataset.supply !== 'mix');
       return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), want: s.rows.map(r => [r.id, String(r.need)]), got: rows.map(r => [r.dataset.supply, r.children[1].textContent.replace(/,/g, '')]), bench: !!document.querySelector('#trWrap .bn'), demand: !!document.querySelector('.tr-demand'), tiles: document.querySelectorAll('#trWrap .tr-stat').length };""")
     tops["supplies"] = sup["top"]
-    check("Supplies is the supplies table and nothing else, row for row the nursery's own count", sup["tab"] == "supplies" and sup["title"] == "Supplies" and sup["got"] == sup["want"] and len(sup["want"]) >= 3 and not sup["bench"] and not sup["demand"], sup)
+    check("Supplies is the supplies table and nothing else, row for row the nursery's own count", sup["tab"] == "supplies" and sup["got"] == sup["want"] and len(sup["want"]) >= 3 and not sup["bench"] and not sup["demand"], sup)
     # Set-up
     click('#nuTabs [data-tab="setup"]')
     su = js("""const list = eng.benchList(), rows = [...document.querySelectorAll('#bnEditor tbody tr')];
@@ -156,9 +151,9 @@ with sync_playwright() as pw:
         counted: [...document.querySelectorAll('#bnCount .bn-facts dt')].map(e => e.textContent), close: !!$('bnEditClose'), toggle: !!$('bnEdit'), charts: document.querySelectorAll('#bnSetup .bn-chart').length, key: A.contentKey(), undo: S.undo.length, days: String(eng.hardenDays()),
         wide: !$('bnEditor') || !$('bnEditor').querySelector('table') || $('bnEditor').querySelector('table').scrollWidth > $('bnEditor').querySelector('.tr-scroll').clientWidth + 1, side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
     tops["setup"] = su["top"]
-    check("Set-up is always open: every bench in a table with no button to press first and nothing to close", su["tab"] == "setup" and su["title"] == "Set-up" and su["rows"] == su["list"] and su["rows"] > 0 and not su["close"] and not su["toggle"] and not su["wide"] and not su["side"], su)
+    check("Set-up is always open: every bench in a table with no button to press first and nothing to close", su["tab"] == "setup" and su["rows"] == su["list"] and su["rows"] > 0 and not su["close"] and not su["toggle"] and not su["wide"] and not su["side"], su)
     check("it has three subjects under their own names, in this order: the benches, hardening off and growing on, how trays and crates are counted", su["boxes"] == [["bnEditor", "Benches"], ["bnRules", "Hardening off and growing on"], ["bnCount", "How trays and crates are counted"]] and su["packing"] and su["harden"] == su["days"] and su["cool"] and "Shared trays" in su["counted"], su)
-    check("a line of the room the benches give stands above them, so a change shows where it is made; the charts stay on Bench room", su["lines"][:1] == ["heated"] and su["order"] and su["charts"] == 0, su)
+    check("a line of the room the benches give stands above them, so a change shows where it is made; the charts stay on Week", su["lines"][:1] == ["heated"] and su["order"] and su["charts"] == 0, su)
     check("the tabs stay where they are from one to the next: the title above them is one line on each", len(set(tops.values())) == 1, tops)
     check("looking at all four changes nothing in the plan", su["key"] == key0 and su["undo"] == 0)
     # a change on Set-up shows in the line above it, and is one undoable step
@@ -167,23 +162,24 @@ with sync_playwright() as pw:
         page.select_option(f"#bnEditor tbody tr:nth-child({n}) [data-f=kind]", "outside"); wait(550)
     moved = js("return { lines: [...document.querySelectorAll('#bnSetup .bn-pools li')].map(l => l.dataset.pool), toast: $('toast').firstChild ? $('toast').firstChild.textContent : '', focus: document.activeElement && document.activeElement.getAttribute('aria-label'), tab: NV.tab(), undo: S.undo.length, kind: eng.benchList().pop().kind };")
     check("a bench set outside there is one step: the toast says what it does to the room, the line above gains the benches outside, and the cursor stays in the field", moved["kind"] == "outside" and "outside 0 →" in moved["toast"] and "outside" in moved["lines"] and moved["focus"] == f"Bench {n}: kind" and moved["tab"] == "setup" and moved["undo"] == 1, moved)
-    click('#nuTabs [data-tab="room"]')
-    two = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(x => x.dataset.pool), tile: document.querySelector('#trWrap .tr-stat span').textContent };")
+    click('#nuTabs [data-tab="week"]')
+    two = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(x => x.dataset.pool) };")
     js("A.undo()"); wait(500)
-    one = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(x => x.dataset.pool), key: A.contentKey(), tile: document.querySelector('#trWrap .tr-stat span').textContent };")
-    check("Bench room then draws a chart for the benches outside, and undoing takes it away again", two["charts"] == ["heated", "outside"] and two["tile"] == "Heated benches, fullest" and one["charts"] == ["heated"] and one["tile"] == "Benches at their fullest" and one["key"] == key0, [two, one])
-    click("#bnEdit")
-    check("“Edit benches and rules” on Bench room goes to Set-up", js("return NV.tab()") == "setup" and has("#bnEditor"))
+    one = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(x => x.dataset.pool), key: A.contentKey() };")
+    check("Week then draws a chart for the benches outside, and undoing takes it away again", two["charts"] == ["heated", "outside"] and one["charts"] == ["heated"] and one["key"] == key0, [two, one])
+    click('#nuTabs [data-tab="setup"]')
     page.screenshot(path=str(shots / f"r1-setup-{WIDTH}.png"))
     js("B.openEditor(false);"); wait(300)
-    check("what was written for the old toggle still works: shutting the benches is going back to Bench room, opening them is Set-up", js("return NV.tab()") == "room" and js("B.openEditor(true); return NV.tab();") == "setup")
-    # the way from the Nursery to its list in Tasks
-    click('#nuTabs [data-tab="room"]'); click("#nuToTasks", 600)
-    to = js("return { view: S.view, scope: V.scope(), title: txt('wkTitle'), where: V.where(), today: A.today() };")
-    check("“Open the nursery’s list” on Bench room goes to Tasks, on the week the planner's date is in, with the Nursery's list the one chosen", to["view"] == "sow" and to["scope"] == "nursery" and to["where"]["tab"] == "nursery" and to["where"]["week"] == js("return now") and to["where"]["day"] == to["today"] and to["title"] == "Today", to)
-    js("window.__d0 = S.date; A.setView('trays'); A.setDate(E.addDays(E.s2d(now), 21));"); wait(500); click('#nuTabs [data-tab="room"]'); click("#nuToTasks", 600)
-    far = js("const r = { view: S.view, where: V.where(), title: txt('wkTitle'), want: E.d2s(E.addDays(E.s2d(now), 21)) }; A.setDate(window.__d0); return r;"); wait(400)
-    check("with the planner's date in a later week, the Nursery's way in opens that week, whole", far["view"] == "sow" and far["where"]["week"] == far["want"] and far["where"]["day"] is None and far["title"].startswith("Week of "), far)
+    check("what was written for the old toggle still works: shutting the benches is going back to Week, opening them is Set-up", js("return NV.tab()") == "week" and js("B.openEditor(true); return NV.tab();") == "setup")
+    # between the two pages the day or the week is kept
+    click('#nuTabs [data-tab="week"]'); click("#nuToTasks", 600)
+    to = js("return { view: S.view, scope: V.scope(), where: V.where(), title: txt('wkTitle') };")
+    check("from Week to Tasks: the same week, with the Nursery's list the one a phone would show", to["view"] == "sow" and to["scope"] == "nursery" and to["where"]["week"] == js("return now") and to["where"]["day"] is None and to["title"] == "This week", to)
+    js("A.setView('trays'); A.setDate(E.addDays(E.s2d(now), 21));"); wait(500); page.click('[data-view-btn="sow"]'); wait(500)
+    far = js("return { view: S.view, where: V.where(), title: txt('wkTitle'), want: E.d2s(E.addDays(E.s2d(now), 21)) };")
+    check("a later week in the Nursery is the week Tasks opens on, by the top bar too", far["view"] == "sow" and far["where"]["week"] == far["want"] and far["where"]["day"] is None and far["title"].startswith("Week of "), far)
+    js("A.setDate(E.s2d(A.today())); A.setView('map');"); wait(300); page.click('[data-view-btn="sow"]'); wait(500)
+    check("from anywhere else Tasks opens on today", js("return V.where().day === A.today()"))
     js("V.setScope('all'); V.showWeek(now);"); wait(400)
     LATE = '[data-hook="tasks-late"][aria-expanded="false"]'   # what is late is one line under today's work: opened, its rows stand under it
     for i in range(page.locator(LATE).count()): page.locator(LATE).first.click(); wait(250)
@@ -209,7 +205,7 @@ with sync_playwright() as pw:
     lines = [r[3] for h in tk["lists"] for r in h["rows"]]
     check("every task still to do is in one list and only one, and each heading counts what is done of what it holds", len(lines) == hv["nursery"]["want"] + hv["field"]["want"] and len(set(lines)) == len(lines) and all(h["count"] == f"{h['ownDone']} of {h['ownDone'] + h['ownOpen']}" for h in tk["lists"]) and tk["range"] == f"{sum(h['ownOpen'] for h in tk['lists'])} to do · {tk['late']:,} late", [len(lines), [h["count"] for h in tk["lists"]], tk["range"]])
     check("nothing stands between the head and the work: no tiles, no row of kinds, no record bar, no switch of halves; a week of seven days, and the two lists", tk["gone"] == [] and tk["days"] == 7, tk["gone"])
-    check("the bench chart is gone from the foot of Tasks: one line says what stands on the benches this week", not tk["bench"] and "On the benches this week" in tk["line"] and "Bench room, in Nursery" in tk["line"] and not tk["side"], [tk["bench"], tk["line"]])
+    check("the bench chart is gone from the foot of Tasks: one line says what stands on the benches this week", not tk["bench"] and "On the benches this week" in tk["line"] and "Trays and benches, in Nursery" in tk["line"] and not tk["side"], [tk["bench"], tk["line"]])
     lineOk = js("const f = B.figures(), wk = f.weeks.find(w => w.week === now), p = wk.pools.heated, t = [...document.querySelectorAll('#bnLine span[data-pool]')].map(x => [x.dataset.pool, x.textContent]); return { t, used: Math.round(p.used), cap: p.cap };")
     check("that line is the engine's figure for the week", lineOk["t"] and lineOk["t"][0][0] == "heated" and f"{lineOk['used']} of {lineOk['cap']}" in lineOk["t"][0][1], lineOk)
     page.screenshot(path=str(shots / f"r1-tasks-all-{WIDTH}.png"))
@@ -270,17 +266,17 @@ with sync_playwright() as pw:
     page.click('[data-view-btn="sow"]'); wait(600)
     rem = js("return { scope: V.scope(), where: V.where(), title: txt('wkTitle'), nursery: NV.tab(), key: A.contentKey() };")
     check("which list was last asked for is remembered in the browser from one visit to the next, for a phone to open on; nothing of it is in the plan, and the page opens on today", json.loads(kept or "{}") == {"scope": "field"} and rem["scope"] == "field" and rem["where"]["tab"] == "field" and rem["title"] == "Today" and rem["key"] == key0, [kept, rem])
-    check("the Nursery opens on Bench room again at each visit", rem["nursery"] == "room", rem["nursery"])
+    check("the Nursery opens on Week again at each visit", rem["nursery"] == "week", rem["nursery"])
     js("V.setScope('nursery'); V.showWeek(now);"); wait(400)
     # recording still works
-    rec = js("const l = sowOf().find(x => x.state === 'open' && NS.includes(x.kind) && x.kind !== 'live' && x.date >= A.today()); return l ? { key: l.key, ids: l.members.map(m => m.p.id), todo: V.weekCounts(now) } : null;")
+    rec = js("const l = sowOf().find(x => x.state === 'open' && NS.includes(x.kind) && x.kind !== 'live' && x.date >= A.today()); return l ? { key: l.key, ids: l.members.map(m => m.p.id), todo: Object.fromEntries(V.GROUPS.map(g => [g.id, V.tasks().filter(t => t.half === g.id && (t.state === 'open' || t.state === 'part')).length])) } : null;")
     if rec and has(f'.tk-row[data-line={json.dumps(rec["key"])}] .tk-tick'):
         page.locator(f'.tk-row[data-line={json.dumps(rec["key"])}] .tk-tick').click(); page.wait_for_timeout(250); _ah = page.locator('[data-hook="tasks-ahead-yes"]'); _ah.first.click() if _ah.count() and _ah.first.is_visible() else None; wait(1500)   # a tick a week or more ahead asks first (Tasks part 2)
         said = js("return (document.querySelector('.toast') || {}).textContent || ''")
-        done = js(f"const ps = {json.dumps(rec['ids'])}.map(id => eng.planting(id)); return {{ done: ps.every(p => p.done && (p.done.sow || p.done.field)), undo: S.undo.length, todo: V.weekCounts(now), state: (V.tasks().find(t => t.key === {json.dumps(rec['key'])}) || {{}}).state }};")
+        done = js(f"const ps = {json.dumps(rec['ids'])}.map(id => eng.planting(id)); return {{ done: ps.every(p => p.done && (p.done.sow || p.done.field)), undo: S.undo.length, todo: Object.fromEntries(V.GROUPS.map(g => [g.id, V.tasks().filter(t => t.half === g.id && (t.state === 'open' || t.state === 'part')).length])), state: (V.tasks().find(t => t.key === {json.dumps(rec['key'])}) || {{}}).state }};")
         js("A.undo()"); wait(600)
         check("a task ticked in the nursery's list is recorded as it always was, in one step that undoes", " sown" in said and done["done"] and done["undo"] == 1 and done["state"] == "done" and js("return A.contentKey()") == key0, [said, done])
-        check("and what the Nursery says is still to do that week goes down by that one", done["todo"]["sow"] == rec["todo"]["sow"] - 1 and done["todo"]["nursery"] == rec["todo"]["nursery"] - 1 and done["todo"]["field"] == rec["todo"]["field"], [rec["todo"], done["todo"]])
+        check("and what is still to do in the nursery goes down by that one", done["todo"]["nursery"] == rec["todo"]["nursery"] - 1 and done["todo"]["field"] == rec["todo"]["field"], [rec["todo"], done["todo"]])
     else: check("a task ticked in the nursery's list is recorded as it always was, in one step that undoes", False, rec)
     js("V.setScope('all');"); wait(300)
     # an empty list says so
@@ -299,10 +295,10 @@ with sync_playwright() as pw:
         strip = js("const row = document.querySelector('.tl-row.tl-strip'), r = row.querySelector('.tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
         page.mouse.click(strip["x"], strip["y"]); wait(500)
         got = js("return { view: S.view, tab: NV.tab(), title: txt('nuTitle') };")
-        check("a click on the timeline's strip of live trays goes to Live trays in the Nursery, and its tooltip says so", got["view"] == "trays" and got["tab"] == "live" and got["title"] == "Live trays" and "in the Nursery view" in strip["title"], [got, strip["title"]])
+        check("a click on the timeline's strip of live trays goes to Live trays in the Nursery, and its tooltip says so", got["view"] == "trays" and got["tab"] == "live" and "in the Nursery view" in strip["title"], [got, strip["title"]])
         batch = js("const p = S.plan.plantings.find(p => p.liveTray && String(p.date).slice(0, 4) === String(year)); return p ? p.id : null;")
         if batch:
-            js(f"NV.setTab('room'); A.setView('timeline'); A.select({{ type: 'planting', id: {json.dumps(batch)} }});"); wait(600)
+            js(f"NV.setTab('week'); A.setView('timeline'); A.select({{ type: 'planting', id: {json.dumps(batch)} }});"); wait(600)
             click("#fToLive", 500)
             got2 = js("return { view: S.view, tab: NV.tab() };")
             check("a tray batch's panel leads there too", got2["view"] == "trays" and got2["tab"] == "live", got2)
@@ -357,9 +353,9 @@ with sync_playwright() as pw:
         page.click(f'[data-view-btn="{view}"]'); wait(700 if view != "seeds" else 1300); sweep(view)
     js("LRFAssume.setMode('harvest');"); wait(500); sweep("assume-yield"); js("LRFAssume.setMode('days');")
     page.click('[data-view-btn="trays"]'); wait(500)
-    for tabname in ("room", "live", "supplies", "setup"):
+    for tabname in ("week", "live", "supplies", "setup"):
         js(f"NV.setTab('{tabname}');"); wait(350); sweep("nursery-" + tabname)
-    js("NV.setTab('room');")
+    js("NV.setTab('week');")
     stale = sorted({f"{w} ({v})" for v, text in seen_text.items() for w in STALE if w in text})
     check("no page still says Trays view, Week view, Review…, starting point, Link reader, Assumptions tab or Benches…", stale == [] and all(len(t) > 200 for t in seen_text.values()), stale[:8])
     filt = js("A.setView('seeds'); return 0;"); wait(1200)

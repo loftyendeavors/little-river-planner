@@ -23,7 +23,7 @@ The top bar has nine views in three groups.
 | | **Successions** | Repeated sowings and the growing space they occupy |
 | | **Forecast** | What the plan gives and earns week by week and over the season, a list to send, and planning a crop to a weekly amount |
 | Running the season | **Tasks** | The week's work, nursery and field, ticked as it is done |
-| | **Nursery** | Bench room, live trays, supplies, and the benches themselves |
+| | **Nursery** | The week's nursery jobs with their trays and benches, live trays, supplies, and the benches themselves |
 | | **Water** | Fertility and irrigation by garden, tank refills, and irrigation run history. Shown where it is in use (below) |
 | | **Seeds** | Varieties, seed stock and orders |
 | The figures underneath | **Assumptions** | Days to harvest, yield and price, crop by crop |
@@ -144,7 +144,7 @@ On the plan's own map, a crop keeps the same pots or crates for as long as it st
 - A task still to do can be put off to a later day on purpose (**Delay**). A sowing, hardening off or planting out put off takes its planting and everything after it as many days later; potting up and moving out only change the day they are listed on. A task can also be skipped, which takes it off the list and changes nothing else, and it can carry a note.
 - Work cannot be recorded on a day after today.
 - **Print the week** makes a sheet of the week on screen to carry: a box for each task and a place for the day it was done.
-- One line under the lists says what stands on the benches that week, and leads to Bench room in the Nursery.
+- One line under the lists says what stands on the benches that week, and leads to the same day or week in the Nursery.
 - On a phone the planner is this view and nothing else: one list at a time, Nursery or Field.
 
 ## Openings, series and plantings to place
@@ -214,9 +214,10 @@ The forecast, the Forecast page, **A list to send…** and the spreadsheet have 
 
 ## The Nursery
 
-**Nursery** holds everything raised on a bench, in four tabs. A visit opens on Bench room.
+**Nursery** holds everything raised on a bench, on three pages and Set-up. A visit opens on Week.
 
-- **Bench room** shows, week by week, the tray spaces wanted against what the benches hold, with a line and a chart for each kind of bench that has room: heated greenhouse, unheated greenhouse, outside. Live trays, seedling trays, tower seedlings and potted seedlings stand under heat. From the day hardening off starts (so many days before planting out, or the day recorded in Tasks), seedlings stand on the unheated benches as far as those have room, then outside, and what fits on neither stays under heat. A crop listed under **Grown on without heat** stands on the unheated benches between its two days of the year, once its trays have had their days under heat to come up; tower seedlings stay under heat. It is shown, never enforced. The tiles give the fullest day, the planning week, hardening off at its most, and what is to do in the nursery that week, with the way to that list in Tasks.
+- **Week** is one week of the nursery. At the top, the benches through the season: the tray spaces wanted each week against what the benches hold, a chart for each kind of bench that has room; a press on a week goes to it. Then the week, as it stands on Tasks: seven days with their number of jobs, **Day** or **Week**, and the arrows. Under it the jobs, which are Tasks' Nursery list itself (sowing, potting up, hardening off, and what is late): a tick, a delay, a skip or a note in either place is the same record. A sowing pressed shows its tray at the right, drawn to its grid with every variety's rows, and under it what to get ready: trays by size, bags of mix, seed by variety. **Print sowing report** prints that tray's day. Last, the benches on any day of the week, drawn to scale with the trays on them; **List** says what stands there, sowing by sowing. Going between the Nursery and Tasks keeps the day or the week.
+- Where things stand: Live trays, seedling trays, tower seedlings and potted seedlings stand under heat. From the day hardening off starts (so many days before planting out, or the day recorded in Tasks), seedlings stand on the unheated benches as far as those have room, then outside, and what fits on neither stays under heat. A crop listed under **Grown on without heat** stands on the unheated benches between its two days of the year, once its trays have had their days under heat to come up; tower seedlings stay under heat. It is shown, never enforced.
 - **Live trays** holds the weekly demand for whole trays sold live: trays a week for spring, summer and fall, days to grow and price for each crop. Every batch is sown that many days before the Monday it is due; the same batches are listed week by week under the demand. A batch that has been sown stays as it was recorded; changes to the demand reach the batches not yet sown.
 - **How a tray is sown** is said per crop in the demand table: in cells (cells a tray × seeds a cell, and its seed is then counted in seeds) or in an open tray (grams a tray, counted by weight). A tray crop with no weight on record is taken as sown in cells until you say otherwise. No figure is assumed: a crop sown in cells counts no seed until both figures are there.
 - **Supplies** counts what is used once over the season: every plug tray filled (bought by the case of 50), the trays that leave as live trays, rockwool sheets (by the case of 30) and pots. What comes back is counted at the most in use on one day: carrying trays for pots (15 pots a tray, or 10), the open trays under rockwool, and crates. Each is less what you say is on hand. Potting mix is in cubic feet and in bags of 2.8 cu ft: every tray, pot and crate starts from a round figure, shown in grey, and your own figure typed over it is used instead (0 says it takes no mix). The mix row says how many crates were counted, since they carry most of the total.
@@ -293,7 +294,7 @@ Sync works from the planner's web address, in any current browser. The single of
 | `js/forecast.js`, `js/harvestview.js` | The harvest forecast: yield by crop and day, the three kinds it is sold as, and the lists that go to a chef. |
 | `js/trays.js`, `js/traysview.js` | Weekly live-tray demand and the batches it produces; and the Nursery view with its four tabs. |
 | `js/nursery.js` | The nursery, with no page: bench records and their edits, the room on each kind of bench through a season, and what the season uses (trays, rockwool, pots, carrying trays, crates, mix in cubic feet and bags). |
-| `js/bench.js` | What the Nursery draws of the benches: Bench room (a line and a chart for each kind of bench), Set-up (the benches, hardening off and growing on, how trays are counted), Supplies, and the one line Tasks shows. |
+| `js/bench.js` | What the Nursery draws of the benches: Week (a chart for each kind of bench, and the benches on a day), Set-up (the benches, hardening off and growing on, how trays are counted), Supplies, and the one line Tasks shows. |
 | `js/folder.js` | The plan kept as a file in a folder the user chose: written as it changes, daily history, and the rule that it never writes over a plan it did not put there. |
 | `js/sync.js` | Cloud sync: what to send, what to open, and when to stop and ask. It talks to the Worker in `worker/lrf-plan-sync.js`. |
 | `js/snapshots.js` | Snapshots of the whole plan, kept in the browser's database. |

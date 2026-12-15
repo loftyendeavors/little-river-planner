@@ -1,6 +1,6 @@
 /* Little River Farm Planner — the benches: their room week by week, the benches themselves, and what a season uses.
  *
- * Drawn in the Nursery view, each in its own place: floor() and room() on Bench room, setup() on Set-up, supplies() on Supplies.
+ * Drawn in the Nursery view, each in its own place: season() and floor() on Week, setup() on Set-up, supplies() on Supplies.
  * line() is the one line another view shows of it, with the way to the Nursery.
  *
  * Seedling trays, tower seedlings, potted seedlings and live trays stand under heat; from the day they start
@@ -42,11 +42,9 @@
     return fig;
   }
 
-  /** One kind of bench through the season. */
-  /** Show the sowings behind the selected pool's peak day. Shared trays are counted once per batch. */
-  function weekDetail(week, kind) {
-    const eng = App.seenEngine(), peak = week.pools?.[kind], date = peak?.date || d(week.week);
-    const row = eng.benchDay(date, true), pool = row.pools[kind], batches = new Map();
+  /** What stands on one kind of bench on a day, sowing by sowing, with the bed each is for and the day it leaves. Shared trays are counted once per batch. */
+  function dayDetail(date, kind) {
+    const eng = App.seenEngine(), row = eng.benchDay(date, true), pool = row.pools[kind], batches = new Map();
     for (const item of row.items) {
       const sowing = item.r.sowing, group = (item.kind === 'tray' || item.kind === 'rockwool') && sowing?.trayGroup;
       const id = JSON.stringify([item.kind, group?.id || sowing?.batchId || item.p.id]);
@@ -65,33 +63,62 @@
     }
     const list = [...batches.values()].filter(b => b.here > 0).sort((a,b)=>b.here-a.here);
     const units = {pot:['pot carrier','pot carriers'], rockwool:['rockwool tray','rockwool trays'], live:['live tray','live trays'], crate:['crate','crates'], tray:['plug tray','plug trays']};
-    const dialog = h('dialog.dialog.wide', {'aria-label':'Bench occupancy', dataset:{hook:'bench-week-details'}}, h('h2', N.kindName(kind) + ' · week of ' + day(d(week.week))),
-      h('p', dayName(date) + ' · ' + num(pool.used,1) + ' of ' + num(pool.cap,1) + ' tray spaces'),
+    const dialog = h('dialog.dialog.wide', {'aria-label':'Bench occupancy', dataset:{hook:'bench-day-details'}}, h('h2', `${N.kindName(kind)}, ${dayName(date)}`),
+      h('p', `${num(pool.used, 1)} of ${num(pool.cap, 1)} tray spaces`),
       list.length ? list.map(b => {
         const whole = Math.ceil(b.n - 1e-9), names = [...new Set(b.members.map(x=>x.name))].join(', ');
         return h('details', h('summary', names + ' · ' + num(b.here,1) + ' spaces here · ' + plural(whole,...units[b.kind]) + ' in batch'),
           h('ul',b.members.map(m=>h('li',m.name + ' · ' + m.bed + ' · nursery start ' + day(m.from) + ' · leaves nursery ' + day(m.to) + ' · ' + num(m.spaces,1) + ' spaces here'))));
-      }) : h('p','No sowings occupy these benches this week.'),
+      }) : h('p','Nothing stands on these benches that day.'),
       h('div.dialog-actions',h('button.btn.primary',{type:'button',onclick:()=>dialog.close()},'Done')));
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     document.body.append(dialog); dialog.showModal();
   }
-  function chart(fig, kind, tip, low) {
-    // low: the same chart as a strip (on Live trays): the same columns, colours, pointer and keys, with only the baseline and the top ruled
-    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, W = 980, H = low === 'glance' ? (main ? 180 : 140) : low ? 112 : main ? 240 : 150, M = low ? { l: 40, r: 124, t: 12, b: 22 } : { l: 40, r: 124, t: 16, b: 26 }, plotW = W - M.l - M.r, plotH = H - M.t - M.b;
+  /** The top of a kind's scale: the most it is asked for or holds, up to a round figure; and the round figure it is ruled by. */
+  function scaleOf(fig, kind) {
+    const top = Math.max(fig.pools[kind].cap, ...fig.weeks.map(w => (w.pools && w.pools[kind] ? Math.max(w.pools[kind].used, w.pools[kind].cap) : 0)));
+    const unit = top > 400 ? 200 : top > 160 ? 100 : top > 60 ? 50 : top > 20 ? 10 : 5;
+    return { unit, yMax: Math.max(unit, Math.ceil(top * 1.06 / unit) * unit) };
+  }
+  const PLOT = { main: 112, least: 32 };
+  /**
+   * A chart in its wrap, drawn at the width it is given on the page and drawn again when that changes. It is never stretched to
+   * fit, so its type is the page's own sizes, and the charts of one page share their margins: a week stands in one place down them.
+   */
+  function fitted(fig, kind, week, months) {
+    const tip = h('div.bn-tip', { hidden: true, role: 'status' }), wrap = h('div.bn-chart-wrap', chart(fig, kind, tip, week, months, 980), tip);
+    let width = 980;
+    if (typeof root.ResizeObserver === 'function') new root.ResizeObserver(() => {
+      const w = Math.floor(wrap.clientWidth);
+      if (!w || w === width) return;
+      width = w;
+      const old = wrap.querySelector('.bn-chart'), held = old.contains(document.activeElement) ? document.activeElement.dataset.week : null;
+      const next = chart(fig, kind, tip, week, months, w);
+      tip.hidden = true; old.replaceWith(next);
+      if (held) { const col = next.querySelector(`[data-week="${held}"]`); if (col) col.focus({ preventScroll: true }); }
+    }).observe(wrap);
+    return wrap;
+  }
+  /** Every kind is drawn to the heated benches' scale, so a tray space is as tall on each; `week` is the one in hand, and only the last chart down the page names the months. */
+  function chart(fig, kind, tip, week, months, W) {
+    const pool = fig.pools[kind], main = kind === 'heated', weeks = fig.weeks, { unit, yMax } = scaleOf(fig, kind);
+    const M = { l: 36, r: 88, t: 12, b: months ? 22 : 4 }, plotW = W - M.l - M.r;
+    const plotH = main || !fig.shown.includes('heated') ? PLOT.main : Math.max(PLOT.least, Math.round(PLOT.main * yMax / scaleOf(fig, 'heated').yMax)), H = plotH + M.t + M.b;
     const at = w => (w.pools ? w.pools[kind] : null), filled = p => !!p && p.used > 1e-9;
-    const top = Math.max(pool.cap, ...weeks.map(w => (at(w) ? Math.max(at(w).used, at(w).cap) : 0))), unit = top > 400 ? 200 : top > 160 ? 100 : top > 60 ? 50 : top > 20 ? 10 : 5, yMax = Math.max(unit, Math.ceil(top * 1.06 / unit) * unit), step = low === 'glance' ? Math.max(unit, Math.ceil(yMax / 3 / unit) * unit) : low ? yMax : unit;
+    const step = plotH < 80 ? yMax : Math.max(unit, Math.ceil(yMax / 3 / unit) * unit);
     const band = plotW / weeks.length, barW = Math.max(3, Math.min(24, band - 3)), y = v => M.t + plotH - v / yMax * plotH, x = i => M.l + i * band + (band - barW) / 2;
     const isOver = p => p.cap > 0 && p.over > 0.05;
-    const svg = s('svg.bn-chart', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'data-pool': kind, 'aria-label': `Tray spaces wanted ${POOL_WORD[kind]} each week${pool.cap ? `, against the ${num(pool.cap)} those benches hold` : ''}. Arrow keys move between weeks.` });
+    const svg = s('svg.bn-chart', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'group', 'data-pool': kind, 'aria-label': `Tray spaces wanted ${POOL_WORD[kind]} each week${pool.cap ? `, against the ${num(pool.cap)} those benches hold` : ''}. Arrow keys move between weeks.` });
     for (let v = 0; v <= yMax; v += step) svg.append(s('line.bn-grid', { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v) }), s('text.bn-tick', { x: M.l - 7, y: y(v) + 3.5, 'text-anchor': 'end' }, num(v)));
+    const here = weeks.findIndex(w => w.week === week);
+    if (here >= 0) svg.append(s('rect.bn-now', { x: M.l + here * band, y: M.t, width: band, height: plotH }));   // behind the columns, so their colours stay the key's
     let month = -1;
-    weeks.forEach((w, i) => { const m = d(w.week).getMonth(); if (m !== month && (i === 0 || d(w.week).getDate() <= 7)) { month = m; svg.append(s('text.bn-tick', { x: M.l + i * band, y: H - 8 }, UI.MONTHS[m])); } });
-    const now = T.monday(E.d2s(App.state.date)), cols = [], start = Math.max(0, weeks.findIndex(w => w.week === now));
+    if (months) weeks.forEach((w, i) => { const m = d(w.week).getMonth(); if (m !== month && (i === 0 || d(w.week).getDate() <= 7)) { month = m; svg.append(s('text.bn-tick', { x: M.l + i * band, y: H - 8 }, UI.MONTHS[m])); } });
+    const cols = [], start = Math.max(0, here);
     weeks.forEach((w, i) => {
       const p = at(w), on = filled(p), ofCap = on && p.cap ? ` of ${num(p.cap)}` : '';
-      // One stop for the keyboard: the planning week's column takes focus and the arrow keys walk the rest.
-      const g = s('g.bn-col' + (w.week === now ? '.now' : ''), { tabindex: i === start ? 0 : -1, role: 'button', 'aria-haspopup':'dialog', dataset:{hook:'bench-week'}, 'data-week':w.week, 'aria-label': on ? `Week of ${day(d(w.week))}: ${num(p.used, 1)}${ofCap} tray spaces in use${isOver(p) ? `, ${num(p.over, 1)} more than the benches hold` : ''}` : `Week of ${day(d(w.week))}: benches empty` });
+      // One stop for the keyboard: the column of the week in hand takes focus and the arrow keys walk the rest.
+      const g = s('g.bn-col' + (w.week === week ? '.now' : ''), { tabindex: i === start ? 0 : -1, role: 'button', 'aria-pressed': String(w.week === week), dataset: { hook: 'bench-week' }, 'data-week': w.week, 'aria-label': on ? `Week of ${day(d(w.week))}: ${num(p.used, 1)}${ofCap} tray spaces in use${isOver(p) ? `, ${num(p.over, 1)} more than the benches hold` : ''}` : `Week of ${day(d(w.week))}: benches empty` });
       let base = 0;
       const parts = on ? KINDS.filter(([k]) => p[k] > 1e-9) : [];
       parts.forEach(([k], n) => {
@@ -118,7 +145,7 @@
       };
       const hide = () => { tipTimer = setTimeout(() => { tip.hidden = true; }, 80); };
       g.addEventListener('pointerenter', show); g.addEventListener('pointerleave', hide); g.addEventListener('focus', show); g.addEventListener('blur', hide);
-      const openWeek = () => { App.setDate(d(w.week)); weekDetail(w, kind); };
+      const openWeek = () => { refocus = [kind, w.week]; root.LRFTraysView.openWeek(w.week); };
       g.addEventListener('click', openWeek);
       g.addEventListener('keydown', e => {
         const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? weeks.length - 1 : -1;
@@ -302,28 +329,42 @@
     return node;
   }
   const toSetup = () => { if (root.LRFTraysView) root.LRFTraysView.open('setup'); };
-  /** Bench room: a line for each kind of bench, a low chart for each (an at-a-glance strip; the benches drawn below carry the detail), and where the room is. The benches are changed on Set-up. */
-  function room() {
-    const fig = figures(), used = fig.benches.filter(b => b.active);
-    const charts = fig.weeks.length ? fig.shown.map(kind => { const tip = h('div.bn-tip', { hidden: true, role: 'status' }); return h('div.bn-pool', { dataset: { pool: kind } }, fig.shown.length > 1 ? h('h4', N.kindName(kind)) : null, h('div.bn-chart-wrap', chart(fig, kind, tip, 'glance'), tip)); }) : [];
-    const areas = new Map();
-    for (const b of used) { const key = b.area || 'In no house', row = areas.get(key) || { benches: 0, cap: 0 }; row.benches++; row.cap += b.cap; areas.set(key, row); }
-    return h('section.bn', { id: 'bnRoom' },
-      h('div.bn-head', h('h3', 'Through the season'),
-        h('span.bn-count', used.length ? `${plural(used.length, 'bench', 'benches')} · ${num(used.reduce((n, b) => n + b.cap, 0))} tray spaces` : 'no bench listed'),
-        h('button.btn.small', { type: 'button', id: 'bnEdit', title: 'The benches, hardening off and what stands on the unheated benches are on the Set-up tab', onclick: toSetup }, fig.benches.length ? 'Edit benches and rules' : 'Add benches')),
-      poolLines(fig),
-      fig.weeks.length ? h('div.bn-legend', fig.kinds.map(([k, label]) => h('span', h('i', { 'data-kind': k }), label))) : null,
-      charts.length ? h('div.bn-glance', charts) : null,
-      areas.size ? h('dl.bn-facts', h('dt', 'Where the room is'), h('dd.bn-where', [...areas].map(([name, a]) => h('span', h('b', name), ` ${plural(a.benches, 'bench', 'benches')}, ${num(a.cap)} tray spaces`)))) : null);
+  /** How the heated benches stand over the season: a state, its word, and the day that says it. Null where nothing stands under cover. */
+  function reading(fig) {
+    const pool = fig.pools.heated, t = pool.tightest;
+    if (!fig.weeks.length || !t || !(t.used > 1e-9)) return null;
+    const of = `${num(t.used, 0)} of ${num(t.cap)}`;
+    if (!pool.cap) return { state: '', word: 'No bench listed', text: `the most wanted is ${num(t.used, 0)} tray spaces, on ${dayName(t.date)}` };
+    if (pool.over.length) return { state: 'over', word: `Over in ${plural(pool.over.length, 'week')}`, text: `worst on ${dayName(t.date)}: ${num(t.used, 0)} wanted, ${num(t.cap)} there` };
+    if (t.cap - t.used < 0.05) return { state: 'full', word: 'Full', text: `on ${dayName(t.date)}: ${of}` };
+    return { state: 'ok', word: 'Room to spare', text: `fullest on ${dayName(t.date)}: ${of}` };
   }
+  const readingEl = r => h('span.bn-reading', { dataset: { state: r.state, hook: 'bench-reading' } }, h('i', { 'aria-hidden': 'true' }), h('b', r.word), h('span', r.text));
+  /** Week: the benches through the season, a chart for each kind, to choose a week by. The benches themselves are changed on Set-up. */
+  function season(week) {
+    const fig = figures(), r = reading(fig), none = !fig.benches.some(b => b.active);
+    const shown = fig.weeks.length ? fig.shown : [];
+    const charts = shown.map((kind, i) => h('div.bn-pool', { dataset: { pool: kind } }, h('h4', N.kindName(kind)), fitted(fig, kind, week, i === shown.length - 1)));
+    const box = h('section.bn', { id: 'bnRoom' },
+      h('div.bn-head', h('h3', 'Benches through the season'), r ? readingEl(shown.length > 1 ? { ...r, text: `heated benches, ${r.text}` } : r) : null,
+        none ? h('button.btn.small', { type: 'button', id: 'bnEdit', title: 'The benches are listed on Set-up', onclick: toSetup }, 'Add benches') : null,
+        fig.weeks.length ? h('div.bn-legend', fig.kinds.map(([k, label]) => h('span', h('i', { 'data-kind': k }), label))) : null),
+      charts.length ? h('div.bn-glance', charts) : h('p.bn-note', 'Nothing in this plan stands on a bench.'));
+    if (refocus) {   // the week chosen on a chart keeps the keyboard when the page is drawn again
+      const col = box.querySelector(`[data-pool="${refocus[0]}"] [data-week="${refocus[1]}"]`);
+      refocus = null;
+      if (col) requestAnimationFrame(() => { const at = document.querySelector(`#bnRoom [data-pool="${kindOf(col)}"] [data-week="${col.dataset.week}"]`); if (at) at.focus({ preventScroll: true }); });
+    }
+    return box;
+  }
+  const kindOf = col => col.closest('[data-pool]').getAttribute('data-pool');
   // ── the benches on the day in hand: each house a floor seen from above, each bench to scale, with the trays the day's count puts on it ──
   const STAND_ONE = { live: 'live tray', tray: 'seedling tray', rockwool: 'rockwool tray', pot: 'pot carrier', crate: 'crate' };
   const STAND_TAG = { rockwool: ' · tower', pot: ' · potted' };
   // What lies over a tray's colour, as cells across and down a tray that stands upright: the plastic between a plug tray's cells,
   // a rockwool sheet round its seedlings, a carrier round its pots. A live tray is its colour alone.
   const MARKS = { tray: [3, 6, 0.1], rockwool: [3, 6, 0.27], pot: [2, 4, 0.4] };
-  const FLOOR_HELP = 'Each bench is drawn to scale, with a place for every tray it holds and a tray on each place taken, coloured by its kind as on the chart above. '
+  const FLOOR_HELP = 'Each bench is drawn to scale, with a place for every tray it holds and a tray on each place taken, coloured by its kind as on the charts above. '
     + 'Point at a crop, or press it, to see its trays. The day’s count fills the benches of each kind in the order of the list on Set-up, live trays first. '
     + 'The planner counts room by kind of bench: it does not record which tray stands on which bench.';
   let floorPick = null;   // the crop whose trays are kept lit, while the page is open
@@ -421,7 +462,7 @@
       const width = section.clientWidth - FLOOR_PAD;
       if (width <= 0) return;
       const floors = [];
-      for (const floorEl of section.querySelectorAll('.bnf-house')) {
+      for (const floorEl of section.querySelectorAll('.bnf-house:has(.bnf-bench)')) {
         const feet = floorEl.dataset.feet ? floorEl.dataset.feet.split(' ').map(Number) : [];
         const captions = [...floorEl.querySelectorAll('.bnf-bench figcaption')];
         floors.push(feet.map((x, i) => ({ feet: x, min: captionMin(captions[i]) })));
@@ -457,13 +498,14 @@
     return { loads: out, crops };
   }
   /** One kind of bench on the line of figures: a dot for how it stands, what it holds, and the room left or the room short. */
-  function floorFigure(kind, k) {
+  function floorFigure(kind, k, date) {
     const state = k.over > 0 ? 'over' : k.cap && k.used >= k.cap ? 'full' : k.cap ? 'ok' : '';
     let word = k.cap ? `${num(k.free)} free` : '';
     if (state === 'full') word = 'full';
     if (state === 'over') word = k.cap ? `over by ${num(k.over)}` : 'no bench listed';
     const held = k.cap ? `${num(k.used)} of ${num(k.cap)}` : num(k.used);
-    return h('span', { dataset: { state } }, h('i', { 'aria-hidden': 'true' }), `${N.kindName(kind)} `, h('b', held), word ? ` · ${word}` : '');
+    return h('span', { dataset: { state } }, h('i', { 'aria-hidden': 'true' }), `${N.kindName(kind)} `, h('b', held), word ? ` · ${word}` : '',
+      k.used > 0 ? h('button.link', { type: 'button', dataset: { hook: 'bench-day-list', pool: kind }, title: 'What stands there, sowing by sowing, with the day each leaves', 'aria-label': `${N.kindName(kind)}: what stands there`, onclick: () => dayDetail(date, kind) }, 'List') : null);
   }
   /** One bench: its name and what it holds over its drawing. Its name for a screen reader says what its hover text says. */
   function benchFigure(b, nameOf) {
@@ -483,7 +525,8 @@
     const kindWord = name && many ? h('span.bnf-kind', N.kindName(kind)) : null;
     const meter = () => h('span.bnf-meter', { 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.min(100, used / cap * 100)}%` } }));
     const room = cap ? h('span.bnf-room', h('b', num(used)), ` of ${num(cap)}`, meter()) : null;
-    const benches = list.length ? h('div.bnf-benches', list.map(b => benchFigure(b, nameOf))) : null;
+    // a house with nothing in it that day is one line: its name and the room free
+    const benches = list.length && used > 0 ? h('div.bnf-benches', list.map(b => benchFigure(b, nameOf))) : null;
     return h('div.bnf-house', { dataset: { pool: kind, feet: list.map(b => benchSize(b).long).join(' ') } }, h('div.bnf-house-head', h('h4', title), kindWord, room), benches);
   }
   /** Whether an outside bench with seasonal from/to dates is open on `date` (matches engine benchOpen). */
@@ -496,11 +539,10 @@
   /**
    * On the benches: the day in hand, bench by bench. The count is the engine's, by kind of bench and by crop; which bench a tray stands
    * on is not recorded, so the benches of a kind are filled in the order of the list (LRFNursery.floor) and the "?" says so.
-   * With no bench listed there is nothing to draw: Bench room above says to add them.
+   * With no bench listed there is nothing to draw: the season above says to add them.
    */
-  function floor() {
+  function floor(date) {
     const eng = App.seenEngine();   // the plan as drawn: with Towers or Crates and containers off (#355), their trays and crates are not on a bench
-    const date = App.state.date;
     const row = eng.benchDay(date, true);
     const { loads, crops } = floorLoads(eng, row);
     const rawSpaces = new Map((((App.state.plan.nursery && App.state.plan.nursery.spaces) || [])).filter(Boolean).map(sp => [sp.id, sp]));
@@ -521,7 +563,7 @@
       for (const el of section.querySelectorAll('.bnf-top .bnf-tray')) el.classList.toggle('hot', !!key && el.dataset.key === key);
     };
     // one line of figures: each kind of bench, how it stands and what it holds
-    const figures = h('p.frame-figs.bnf-figs', shown.map(kind => floorFigure(kind, set.kinds[kind])));
+    const figures = h('p.frame-figs.bnf-figs', shown.map(kind => floorFigure(kind, set.kinds[kind], date)));
     // what stands there, the largest lots first
     const lots = new Map();
     for (const b of set.benches) {
@@ -556,10 +598,6 @@
       notes.push(h('p.bnf-over', h('i', { 'aria-hidden': 'true' }), `${N.kindName(kind)}: ${plural(over, 'tray space')} ${over === 1 ? 'has' : 'have'} no bench.`));
     }
     if (row.hardenIn > 0.05) notes.push(h('p.bnf-note', `${num(row.hardenIn, 1)} tray ${row.hardenIn === 1 ? 'space' : 'spaces'} under heat are hardening off, and stay in for want of room outside.`));
-    // a key of the tray kinds drawn
-    const forms = KINDS.filter(([stand]) => set.benches.some(b => b.parts.some(x => x[0] === stand)));
-    const sample = stand => s('svg.bnf-sample', { viewBox: '0 0 1 2', 'aria-hidden': 'true' }, trayDrawing({ x: 0, y: 0, width: 1, height: 2 }, stand, '', false));
-    const legend = forms.length ? h('div.bnf-legend', { role: 'group', 'aria-label': 'What each kind of tray looks like' }, forms.map(([stand, name]) => h('span', sample(stand), name))) : null;
     // a tray pointed at lights every tray of its crop
     const trayAt = e => e.target.closest && e.target.closest('.bnf-top .bnf-tray');
     section.addEventListener('pointerover', e => {
@@ -569,13 +607,14 @@
     section.addEventListener('pointerout', e => {
       if (trayAt(e)) light(floorPick);
     });
-    const step = n => () => App.setDate(E.addDays(date, n));
-    const stepper = h('span.tr-stepper', { role: 'group', 'aria-label': 'The day shown', dataset: { hook: 'bench-floor-day' } },
-      h('button.icon-btn', { type: 'button', 'aria-label': 'Back one day', onclick: step(-1) }, '‹'),
-      h('b', dayName(date)),
-      h('button.icon-btn', { type: 'button', 'aria-label': 'Forward one day', onclick: step(1) }, '›'));
+    // the days of the week in hand: a press shows that day's benches and leaves the list of jobs as it is
+    const monday = d(T.monday(E.d2s(date)));
+    const stepper = h('div.seg.bnf-days', { role: 'group', 'aria-label': 'The day the benches are shown on', dataset: { hook: 'bench-floor-day' } }, [0, 1, 2, 3, 4, 5, 6].map(i => {
+      const at = E.addDays(monday, i), on = E.d2s(at) === E.d2s(date);
+      return h('button', { type: 'button', 'aria-pressed': String(on), 'aria-label': `The benches on ${dayName(at)}`, onclick: () => root.LRFTraysView.benchesOn(E.d2s(at)) }, `${UI.DAYS[at.getDay()]} ${at.getDate()}`);
+    }));
     const help = UI.help(null, null, [['On the benches', FLOOR_HELP]], { label: 'How the benches are filled', hook: 'bench-floor-help', card: { hook: 'bench-floor-help-card' } });
-    section.append(h('div.bnf-head', h('h3', 'On the benches'), stepper, figures, help), floorMarks(), lotLine, h('div.bnf-floors', floors), h('div.bnf-foot', h('div.bnf-notes', notes), legend));
+    section.append(h('div.bnf-head', h('h3', 'On the benches'), stepper, figures, help), floorMarks(), lotLine, h('div.bnf-floors', floors), notes.length ? h('div.bnf-foot', h('div.bnf-notes', notes)) : '');
     light(floorPick);
     fitFloors(section);
     return section;
@@ -587,34 +626,22 @@
       h('div.bn-head', h('h3', 'The room these give')),
       poolLines(fig), benchesBox(fig), rulesBox(fig), countBox(fig)));
   }
-  /** One line for a view that is about something else: what stands on the benches in the planning week, and the way to the Nursery. */
-  function line() {
-    const fig = figures(), now = T.monday(E.d2s(App.state.date)), wk = fig.weeks.find(w => w.week === now);
+  /** One line for a view that is about something else: what stands on the benches in a week, and the way to the Nursery. */
+  function line(week) {
+    const fig = figures(), now = week || T.monday(E.d2s(App.state.date)), wk = fig.weeks.find(w => w.week === now);
     const parts = fig.shown.map(kind => { const p = wk && wk.pools ? wk.pools[kind] : null; return p && (p.used > 1e-9 || p.cap) ? { kind, used: p.used, cap: p.cap, over: p.cap > 0 && p.over > 0.05 } : null; }).filter(Boolean);
     return h('p.bn-line', { id: 'bnLine', dataset: { state: parts.some(x => x.over) ? 'over' : '' } }, h('b', `On the benches${now === T.monday(App.today()) ? ' ' : ', '}${weekName(now)}`),
       parts.length ? parts.map(x => h('span', { dataset: { pool: x.kind } }, `${N.kindName(x.kind)} ${x.cap ? `${num(x.used, 0)} of ${num(x.cap)}` : `${num(x.used, 0)} tray spaces`}${x.over ? ' ▲' : ''}`)) : h('span', 'nothing'),
-      h('button.link', { type: 'button', id: 'bnLineGo', dataset: { hook: 'bench-line-go' }, onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('room'); } }, 'Bench room, in Nursery'));
+      h('button.link', { type: 'button', id: 'bnLineGo', dataset: { hook: 'bench-line-go' }, onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('week'); } }, 'Trays and benches, in Nursery'));
   }
 
-  /**
-   * The heated benches through the season as one low strip, for Live trays: weekly demand is typed there and the room it takes is
-   * under heat, so the strip is drawn where the figure is typed. One line says how the benches stand (a dot and a word), then the
-   * same chart as Bench room, lower. Nothing where nothing stands under cover.
-   */
+  /** One line for Live trays, where weekly demand is typed: how the heated benches stand through the season, live trays' part of the fullest day, and the way to Week. */
   function strip() {
-    const fig = figures(), kind = 'heated', pool = fig.pools[kind], t = pool.tightest;
-    if (!fig.weeks.length || !t || !(t.used > 1e-9)) return null;
-    const live = t.used ? Math.round(t.live / t.used * 100) : 0, share = t.live > 1e-9 ? ` · live trays ${live}% of it` : '';
-    let state = '', word, reading;
-    if (!pool.cap) { word = 'No bench listed'; reading = `the most wanted is ${num(t.used, 0)} tray spaces, on ${dayName(t.date)}${share}`; }
-    else if (pool.over.length) { state = 'over'; word = `Over in ${plural(pool.over.length, 'week')}`; reading = `worst on ${dayName(t.date)}: ${num(t.used, 0)} wanted, ${num(t.cap)} there${share}`; }
-    else if (t.cap - t.used < 0.05) { state = 'full'; word = 'Full'; reading = `on ${dayName(t.date)}: ${num(t.used, 0)} of ${num(t.cap)}${share}`; }
-    else { state = 'ok'; word = 'Room to spare'; reading = `fullest on ${dayName(t.date)}: ${num(t.used, 0)} of ${num(t.cap)} · ${num(t.cap - t.used, 0)} free${share}`; }
-    const tip = h('div.bn-tip', { hidden: true, role: 'status' });
-    return h('section.bn-strip', { id: 'bnStrip', dataset: { state, hook: 'bench-strip' } },
-      h('div.bn-strip-head', h('h3', 'Heated benches'), h('span.bn-strip-state', h('i', { 'aria-hidden': 'true' }), h('b', word)), h('span.bn-strip-reading', reading), h('span.grow'),
-        h('button.link', { type: 'button', id: 'bnStripGo', dataset: { hook: 'bench-strip-go' }, title: 'Every kind of bench, week by week', onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('room'); } }, 'Bench room')),
-      h('div.bn-chart-wrap', chart(fig, kind, tip, true), tip));
+    const fig = figures(), r = reading(fig), t = fig.pools.heated.tightest;
+    if (!r) return null;
+    const share = t.live > 1e-9 ? ` · live trays are ${Math.round(t.live / t.used * 100)}% of it` : '';
+    return h('p.bn-strip', { id: 'bnStrip', dataset: { state: r.state, hook: 'bench-strip' } }, h('span', 'Heated benches'), readingEl({ ...r, text: r.text + share }),
+      h('button.link', { type: 'button', id: 'bnStripGo', dataset: { hook: 'bench-strip-go' }, title: 'Every kind of bench, week by week', onclick: () => root.LRFTraysView.openWeek(T.monday(E.d2s(t.date))) }, 'Open that week'));
   }
 
   // ── what the season uses, less what is on the shelf ──
@@ -703,6 +730,6 @@
       h('div.tr-scroll', h('table.as.bn-supplies', h('thead', h('tr', h('th', 'Supply'), h('th', 'Needed'), h('th', 'Counted as'), h('th', 'On hand'), h('th', 'To buy'), h('th', { title: `Cubic feet of potting mix one ${crate ? 'tray, pot or crate' : 'tray or pot'} takes` }, 'Mix each, cu ft'), h('th', 'Mix, cu ft'))), body)));
   }
 
-  // openEditor is kept for what was written against the old toggle: the benches are the Set-up tab now, and shutting them is going back to Bench room.
-  root.LRFBench = { figures, room, floor, setup, line, strip, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'room'); } };
+  // openEditor is kept for what was written against the old toggle: the benches are the Set-up tab now, and shutting them is going back to Week.
+  root.LRFBench = { figures, season, floor, setup, line, strip, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'week'); } };
 })(window);

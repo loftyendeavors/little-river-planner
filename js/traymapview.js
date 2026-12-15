@@ -1,19 +1,19 @@
 /**
- * The tray map on the page and on paper. The Nursery's Sowing tab shows one day's tray sowings as the trays they fill: what to
- * get ready (trays by size, potting mix, seed), then each tray drawn to its own grid with every variety's rows, a row beside the
- * tray for each variety, level with its rows, and a tick that records the sowing as Tasks does. "Print sowing report" prints the
- * same day on letter paper in ink: the list to get ready, then the trays two to a row, every sheet with the report's head and
- * its page number. Nothing is stored for it: the lines are Tasks' own (js/sowview.js), the trays and the labels' places are
- * worked out in js/traymap.js, the mix and the bag are the Nursery's Supplies figures.
+ * The tray map on the page and on paper. Beside the jobs on the Nursery's Week page it draws the tray of the sowing picked, to its
+ * own grid with every variety's rows, each row with a tick that records the sowing as its row in the list does; and under it what
+ * the sowings on screen take (trays by size, potting mix, seed). "Print sowing report" prints that tray's day on letter paper in
+ * ink: the list to get ready, then the trays two to a row, every sheet with the report's head and its page number. Nothing is
+ * stored for it: the lines are Tasks' own (js/sowview.js), the trays and the labels' places are worked out in js/traymap.js, the
+ * mix and the bag are the Nursery's Supplies figures.
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, TM = root.LRFTrayMap;
   const { h, s, num, clear } = UI;
   const $ = UI.$;
-  const ui = { day: null, cur: 0 };
+  // the tray drawn: one of a day's shared trays (`cur` of `day`), or a live sowing's whole tray (`live`, its key)
+  const ui = { day: null, cur: 0, live: null };
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
-  const AHEAD_ASK = 7;   // as on Tasks: a tick a week or more before its day is asked first, so it is left to Tasks
 
   // ── the day's figures, worked out once per plan state and per Features view ──
   // With Towers or Crates and containers off (#355) a line Tasks does not draw is not drawn here, counted or printed either.
@@ -123,73 +123,115 @@
     });
   }
 
-  // ── recording ──
-  /**
-   * A tick on the day itself, or up to a week before it, records the sowing today, as a tick on Tasks does; a tick on a recorded
-   * sowing takes it back. Tasks' own message says it, with Undo. A day already past is left to Tasks, which asks which day it was
-   * sown; so is a day a week or more ahead. A skipped sowing is not changed here.
-   */
-  function tick(dm, keys) {
-    const SV = root.LRFSowView, now = App.today(), ahead = E.dayDiff(E.s2d(dm.day), E.s2d(now));
-    const lineOf = k => dm.lines.find(l => l.key === k);
-    const open = keys.filter(k => { const l = lineOf(k); return l && l.state !== 'done' && !l.skipped; });
-    if (keys.length === 1 && !open.length) {
-      const l = lineOf(keys[0]);
-      if (l && l.state === 'done' && !l.skipped) SV.tickKey(keys[0], now);   // a recorded sowing: taken back
-      return;
-    }
-    if (!open.length) return;
-    const toTasks = { label: 'Open Tasks', run: () => SV.open('nursery') };
-    if (ahead < 0) { UI.toast(`This day is ${plural(-ahead, 'day')} past. Tick it on Tasks, which asks which day it was sown.`, toTasks); return; }
-    if (ahead >= AHEAD_ASK) { UI.toast(`This day is ${plural(ahead, 'day')} off. A sowing recorded that far ahead moves the plan: tick it on Tasks, which asks first.`, toTasks); return; }
-    if (open.length === 1) SV.tickKey(open[0], now); else SV.tickKeys(open, now);
-  }
   function hover(host, key) {
     for (const g of host.querySelectorAll('.tm-band')) g.style.opacity = !key || g.dataset.key === key ? '' : '0.45';
     for (const r of host.querySelectorAll('.tm-row')) r.classList.toggle('hot', !!key && r.dataset.key === key);
   }
 
-  // ── the tab ──
+  // ── beside the jobs: one tray drawn, and what to get ready ──
   const CHECK = () => s('svg', { viewBox: '0 0 12 12', 'aria-hidden': 'true' }, s('path', { d: 'M2.5 6.5l2.5 2.5 4.5-5.5' }));
-  const LEAD = 'One day’s sowing in trays, as the trays themselves: what to get ready, then each tray with the rows every variety takes. A tick records the sowing as it does on Tasks.';
-  function prep(dm) {
-    const m = dm.mat, col = (label, ...kids) => h('div.tm-prep-col', h('div.tm-lab', label), kids), qty = (n, word) => h('div.tm-qty', h('b', num(n)), h('span', word));
-    const mixNote = [m.mix > 0 ? `${num(m.mix, 1)} cu ft to fill ${plural(m.trays, 'tray')}, from ${num(m.bag, 1)} cu ft bags` : '', m.mixUnsaid ? `no figure for ${plural(m.mixUnsaid, 'tray')}: say it under Supplies` : ''].filter(Boolean).join(' · ');
-    return h('section.tm-prep', { dataset: { hook: 'tray-map-ready' }, 'aria-label': 'Get ready' },
-      h('div.tm-prep-head', h('h3', 'Get ready'), h('span.tm-detail', [m.trays ? plural(m.trays, 'tray') : '', m.sheets ? plural(m.sheets, 'rockwool sheet') : '', m.pots ? plural(m.pots, 'pot') : ''].filter(Boolean).join(' · '))),
-      h('div.tm-prep-grid',
-        col('Trays', m.sizes.length ? m.sizes.map(z => qty(z.n, `× ${num(z.cells)}-cell${z.wool ? ' sheet' : ''}`)) : h('div.tm-detail', 'None')),
-        col('Potting mix', m.bags ? qty(m.bags, m.bags === 1 ? 'bag' : 'bags') : null, h('div.tm-detail', mixNote || (m.trays ? 'No figure for mix' : 'None: no plug trays this day'))),
-        col(`Seed · ${plural(m.seeds.length, 'variety', 'varieties')}`, h('div.tm-seeds' + (m.seeds.length <= 5 ? '.one' : ''), m.seeds.map(x => h('div.tm-seed', h('i', { style: { background: dm.colour.get(x.key) || 'var(--line)' } }), h('span', x.name), h('b', amountText(x.amount, x.unit))))))));
+  /** A live sowing's tray: whole trays of one crop, every cell sown, so one is drawn for all of them. Null where it is not sown in cells of a known grid. */
+  function liveTray(line) {
+    const how = App.state.engine.liveSow(line.crop);
+    if (line.kind !== 'live' || how.how !== 'cells') return null;
+    const grid = root.LRFSowing.DEFAULTS.find(t => t.cells === how.cells && t.rows > 1);
+    if (!grid) return null;
+    const state = line.skipped ? 'skipped' : line.state === 'done' ? 'done' : 'open';
+    const part = { key: line.key, line, name: line.name, crop: line.crop.name, from: 1, to: grid.rows, cells: grid.cells, state };
+    return { n: 1, cells: grid.cells, rows: grid.rows, cols: grid.columns, crops: [line.crop.name], parts: [part], emptyFrom: null, same: Math.ceil(line.trays - 1e-9), perCell: how.perCell };
   }
-  function rail(dm, redraw) {
-    return h('div.tm-rail', { role: 'group', 'aria-label': 'Trays to sow' }, dm.trays.map((t, i) => {
-      const done = t.parts.every(p => p.state === 'done'), svg = s('svg', { width: 28, height: 52, viewBox: '0 0 28 52', 'aria-hidden': 'true' }, s('rect', { width: 28, height: 52, rx: 4, fill: '#2e3d35' }));
-      for (const p of t.parts) { const r = s('rect', { x: 3, y: 3 + (p.from - 1) * 46 / t.rows + 0.5, width: 22, height: Math.max(1, (p.to - p.from + 1) * 46 / t.rows - 1), rx: 1.5, 'fill-opacity': p.state === 'done' ? 1 : 0.6 }); r.style.fill = dm.colour.get(p.key); svg.append(r); }
-      return h('button.tm-thumb', { type: 'button', 'aria-pressed': String(i === ui.cur), 'aria-label': `Tray ${t.n}: ${sizeName(t)}, ${t.crops.join(' and ')}${done ? ', sown' : ''}`, onclick: () => { ui.cur = i; redraw(); } },
-        svg, h('b', num(t.cells)), h('small', `Tray ${t.n}`), done ? h('span.tm-ok', { 'aria-hidden': 'true' }, CHECK()) : null);
-    }));
+  const liveColour = line => new Map([[line.key, App.state.engine.cropColor(line.crop) || '#8fa69a']]);
+  /** The trays of the jobs on screen, in the order of the list: each shared tray once, each live sowing once. */
+  function stops(tasks) {
+    const m = model(), list = [], seen = new Set();
+    for (const t of tasks) {
+      if (!t.sow) continue;
+      if (liveTray(t.line)) { list.push({ live: t.key, open: t.state !== 'done' && t.state !== 'skipped' }); continue; }
+      if (!m.byKey.has(t.key)) continue;
+      const day = t.line.date, dm = dayModel(m, day);
+      dm.trays.forEach((tray, cur) => {
+        const id = `${day}|${cur}`;
+        if (seen.has(id) || !tray.parts.some(p => p.key === t.key)) return;
+        seen.add(id);
+        list.push({ day, cur, open: tray.parts.some(p => p.state === 'open') });
+      });
+    }
+    return list;
   }
-  function trayCard(dm, host, redraw) {
-    const t = dm.trays[ui.cur], card = h('section.tm-tray', { dataset: { hook: 'tray-map-tray' } }), body = h('div.tm-body');
-    card.append(h('div.tm-tray-head', h('h3.tm-size', sizeName(t)), h('span.tm-detail', `${t.rows} rows of ${t.cols}`), h('span.tm-detail.tm-which', `Tray ${t.n} of ${dm.trays.length}`)),
-      h('div.tm-detail.tm-crop', t.crops.join(' and ')), body);
+  const same = (a, b) => (a.live || b.live ? a.live === b.live : a.day === b.day && a.cur === b.cur);
+  const go = stop => {
+    ui.live = stop.live || null;
+    if (!stop.live) { ui.day = stop.day; ui.cur = stop.cur; }
+  };
+  /** The sowings on the tray drawn: their rows in the list are marked. */
+  let onTray = new Set();
+  const shows = key => onTray.has(key);
+  /** Settle which tray is drawn for the jobs on screen: the one picked while it is among them, else the first still to sow, else the first. */
+  function settle(tasks) {
+    const list = stops(tasks);
+    let at = list.findIndex(x => same(x, ui));
+    if (at < 0) at = Math.max(0, list.findIndex(x => x.open));
+    const stop = list[at];
+    onTray = new Set();
+    if (!stop) return { list, at: -1 };
+    go(stop);
+    if (stop.live) onTray.add(stop.live);
+    else for (const p of dayModel(model(), stop.day).trays[stop.cur].parts) onTray.add(p.key);
+    return { list, at };
+  }
+  /** Bring up the first tray of a sowing: a press on its row. */
+  function choose(key) {
+    const m = model(), line = m.byKey.get(key);
+    if (!line) { if (root.LRFSowView.figures().list.some(l => l.key === key && liveTray(l))) go({ live: key }); return; }
+    const cur = dayModel(m, line.date).trays.findIndex(t => t.parts.some(p => p.key === key));
+    if (cur >= 0) go({ day: line.date, cur });
+  }
+  /** What the sowings on screen still take: trays by size and mix as Tasks' "Trays to fill" counts them, and seed by variety. */
+  function prep(tasks) {
+    const open = tasks.filter(t => t.sow && t.line.kind !== 'direct' && (t.state === 'open' || t.state === 'part')), f = root.LRFSowView.fillFigures(open), N = root.LRFNursery;
+    const own = (App.state.plan.lrfNext || {}).supplies || null, lines = open.map(t => t.line), mat = TM.materials(lines, id => N.mixEach(own, id), +own?.bagCuFt > 0 ? +own.bagCuFt : N.BAG_CUFT);
+    if (!f && !mat.pots) return null;
+    const seeds = new Map();
+    for (const l of lines) {
+      if (!(l.amount > 0)) continue;
+      const id = `${l.variety ? l.variety.id : 'c:' + l.crop.id}|${l.unit}`, row = seeds.get(id) || { name: l.name, amount: 0, unit: l.unit, colour: App.state.engine.cropColor(l.crop) };
+      row.amount += l.amount;
+      seeds.set(id, row);
+    }
+    const mix = f ? f.mix : 0, bags = mix > 0 ? Math.ceil(mix / mat.bag - 1e-9) : 0;
+    const line = (name, value, colour) => h('div.tm-ready-line', colour ? h('i', { style: { background: colour } }) : null, h('span', name), h('b', value));
+    return h('section.tm-ready', { dataset: { hook: 'tray-map-ready' }, 'aria-label': 'Get ready' },
+      h('h3', 'Get ready'),
+      h('div.tm-ready-part', h('h4', 'Trays'), (f ? f.sizes : []).map(([label, n]) => line(/^\d+$/.test(label) ? `${label}-cell tray` : label, num(n))), mat.pots ? line('Pots', num(mat.pots)) : null),
+      h('div.tm-ready-part', h('h4', 'Potting mix'), mix > 0 ? line(`${num(mix, mix < 10 ? 1 : 0)} cu ft, in ${num(mat.bag, 1)} cu ft bags`, plural(bags, 'bag')) : h('p.tm-detail', 'None'),
+        mat.mixUnsaid ? h('p.tm-detail', `No figure for ${plural(mat.mixUnsaid, 'tray')}: say it under Supplies.`) : null),
+      seeds.size ? h('details.tm-ready-part', { open: seeds.size <= 14 }, h('summary', `Seed, ${plural(seeds.size, 'variety', 'varieties')}`), [...seeds.values()].map(x => line(x.name, amountText(x.amount, x.unit), x.colour))) : null);
+  }
+  function trayCard(tray, host, step) {
+    const { t, colour, day } = tray, card = h('section.tm-tray', { dataset: { hook: 'tray-map-tray' } }), body = h('div.tm-body');
+    const SV = root.LRFSowView, tick = key => SV.tickKey(key);
+    card.append(h('div.tm-tray-head', h('h3.tm-size', sizeName(t)),
+      step.of > 1 ? h('span.tr-stepper.tm-which', { role: 'group', 'aria-label': 'The tray drawn' },
+        h('button.icon-btn', { type: 'button', 'aria-label': 'The tray before', disabled: step.at <= 0, onclick: () => step.to(-1) }, '‹'),
+        h('span', `${num(step.at + 1)} of ${num(step.of)}`),
+        h('button.icon-btn', { type: 'button', 'aria-label': 'The next tray', disabled: step.at >= step.of - 1, onclick: () => step.to(1) }, '›')) : null),
+      h('div.tm-detail.tm-crop', `${UI.dayLong(E.s2d(day)).replace(/, \d{4}$/, '')} · ${t.same ? `${plural(t.same, 'tray')}${t.same > 1 ? ' alike' : ''}, ${num(t.perCell, 1)} ${t.perCell === 1 ? 'seed' : 'seeds'} a cell` : `tray ${t.n}`}`), body);
     host.append(card);
     const stack = card.clientWidth < 600;
     card.classList.toggle('stack', stack);
-    const dr = drawTray(t, { inner: 208, rim: 13, numW: 24, capH: 18, gap: 10, gutter: stack ? 0 : 36, numFont: 11, colour: dm.colour });
+    const dr = drawTray(t, { inner: 208, rim: 13, numW: 24, capH: 18, gap: 10, gutter: stack ? 0 : 36, numFont: 11, colour });
     const labels = h('div.tm-labels'); labels.style.height = dr.height + 'px';
     body.append(dr.svg, labels);
     const items = dr.bands.map(b => {
       let row;
       if (b.part) {
         const p = b.part, on = p.state === 'done', note = runsOn(t, p);
-        row = h('button.tm-row' + (on ? '.done' : '') + (p.state === 'skipped' ? '.skipped' : ''), { type: 'button', 'aria-pressed': String(on), disabled: p.state === 'skipped', dataset: { key: p.key }, title: on ? 'Take this sowing back' : 'Record this sowing as done today',
-          onclick: () => tick(dm, [p.key]), onmouseenter: () => hover(card, p.key), onmouseleave: () => hover(card, null), onfocus: () => hover(card, p.key), onblur: () => hover(card, null) },
-        h('span.tm-sw', { style: { background: dm.colour.get(p.key) } }), h('span.tick.round', CHECK()),
-        h('span.tm-text', h('span.tm-name', p.name), h('span.tm-detail', `${rowsText(p)} · ${plural(p.cells, 'cell')}${note ? ' · ' + note : ''}`)),
+        row = h('button.tm-row' + (on ? '.done' : '') + (p.state === 'skipped' ? '.skipped' : ''), { type: 'button', 'aria-pressed': String(on), disabled: p.state === 'skipped', dataset: { key: p.key }, title: on ? 'Take this sowing back' : 'Record this sowing as done',
+          onclick: () => tick(p.key), onmouseenter: () => hover(card, p.key), onmouseleave: () => hover(card, null), onfocus: () => hover(card, p.key), onblur: () => hover(card, null) },
+        h('span.tm-sw', { style: { background: colour.get(p.key) } }), h('span.tick.round', CHECK()),
+        h('span.tm-text', h('span.tm-name', p.name), h('span.tm-detail', `${t.same ? 'Every cell' : rowsText(p)} · ${plural(p.cells, 'cell')}${note ? ' · ' + note : ''}`)),
         h('span.tm-word', h('i'), on ? 'Sown' : p.state === 'skipped' ? 'Skipped' : 'To sow'));
-        b.g.addEventListener('click', () => tick(dm, [p.key])); b.g.addEventListener('mouseenter', () => hover(card, p.key)); b.g.addEventListener('mouseleave', () => hover(card, null));
+        b.g.addEventListener('click', () => tick(p.key)); b.g.addEventListener('mouseenter', () => hover(card, p.key)); b.g.addEventListener('mouseleave', () => hover(card, null));
       } else row = h('div.tm-row.none', h('span.tm-detail', `${t.emptyFrom === t.rows ? 'Row ' + t.rows : `Rows ${t.emptyFrom}–${t.rows}`} stay empty · ${plural((t.rows - t.emptyFrom + 1) * t.cols, 'cell')}`));
       labels.append(row);
       return { el: row, mid: (b.top + b.bottom) / 2, h: row.offsetHeight };
@@ -205,86 +247,47 @@
         dr.svg.setAttribute('viewBox', `0 0 ${dr.width} ${needH}`);
       }
       for (const it of items) it.el.style.top = it.top + 'px';
-      leaders(dr, items, { colour: dm.colour, off: 6, end: 4, inset: 3 });
+      leaders(dr, items, { colour, off: 6, end: 4, inset: 3 });
     }
-    const all = t.parts.every(p => p.state !== 'open'), next = dm.trays.findIndex((x, i) => i !== ui.cur && x.parts.some(p => p.state === 'open'));
-    card.append(h('div.tm-foot', all && next < 0 ? h('span.tm-detail', dm.done === dm.total ? 'Every sowing of this day is recorded.' : '') : null,
-      all ? (next >= 0 ? h('button.btn.primary', { type: 'button', onclick: () => { ui.cur = next; redraw(); } }, 'Next tray') : null)
-        : h('button.btn', { type: 'button', onclick: () => tick(dm, [...new Set(t.parts.map(p => p.key))]) }, 'Whole tray sown')));
+    const open = t.parts.filter(p => p.state === 'open'), whole = open.length > 1 && !SV.isFar(day);   // a week or more off each is asked by itself: what it moves is said first
+    card.append(h('div.tm-foot',
+      whole ? h('button.btn', { type: 'button', id: 'tmWhole', onclick: e => SV.tickKeys([...new Set(open.map(p => p.key))], e.currentTarget) }, 'Whole tray sown') : null,
+      t.same ? null : h('button.btn.tm-print', { type: 'button', dataset: { hook: 'tray-map-print' }, title: 'This day on paper: what to get ready, then every tray with its rows', onclick: () => printDay(day) }, 'Print sowing report')));
   }
-  function restList(dm) {
-    if (!dm.rest.length) return null;
-    return h('section.tm-rest', h('h3', 'Also sown this day'), h('p.tm-detail', 'In pots, or in a tray that is not sown in whole rows: listed, not drawn. Tick these on Tasks.'),
-      h('ul', dm.rest.map(l => h('li', h('b', l.name), h('span.tm-detail', ` · ${l.batch && l.batch.medium === 'pots' ? plural(l.batch.cells, 'pot') : l.batch ? `${plural(l.batch.cells, 'cell')} of a ${num(l.batch.tray.cells)}-cell tray` : ''}${l.amount > 0 ? ' · ' + amountText(l.amount, l.unit) : ''}${l.skipped ? ' · skipped' : l.state === 'done' ? ' · sown' : ''}`)))));
-  }
-  function paint(host) {
+  /** The place for the tray and the list to get ready, filled by paint() once it is on the page: the labels are measured. */
+  const side = () => h('aside.tm', { dataset: { hook: 'tray-map' }, 'aria-label': 'Tray map' });
+  function paint(host, tasks, open) {
     if (!host.isConnected) return;
     clear(host);
-    const m = model(), day = dayOf(m), redraw = () => paint(host);
-    if (!day) {
-      const raised = App.shows().towers ? 'plug trays or rockwool' : 'plug trays';
-      host.append(h('p.tm-none', `No sowing in trays in this plan yet. A crop raised in ${raised} shows here on the day it is sown.`));
-      return;
+    const { list, at } = settle(tasks), stop = list[at];
+    if (stop) {
+      const to = by => { go(list[at + by]); root.LRFTraysView.render(); };
+      const m = model(), line = stop.live ? tasks.find(t => t.key === stop.live).line : null, dm = line ? null : dayModel(m, stop.day);
+      trayCard(line ? { t: liveTray(line), colour: liveColour(line), day: line.date } : { t: dm.trays[stop.cur], colour: dm.colour, day: stop.day }, host, { at, of: list.length, to });
     }
-    ui.day = day;
-    const dm = dayModel(m, day), at = m.days.indexOf(day), go = by => { ui.day = m.days[at + by]; ui.cur = 0; redraw(); };
-    ui.cur = Math.min(Math.max(0, ui.cur), Math.max(0, dm.trays.length - 1));
-    const main = h('div.tm-main');
-    host.append(h('div.tm-tools',
-      h('div.tm-step', { role: 'group', 'aria-label': 'Sowing day' },
-        h('button.btn.small', { type: 'button', disabled: at <= 0, 'aria-label': 'The sowing day before', onclick: () => go(-1) }, '‹'),
-        h('strong.tm-day', UI.dayLong(E.s2d(day)).replace(/, \d{4}$/, '')),
-        h('button.btn.small', { type: 'button', disabled: at >= m.days.length - 1, 'aria-label': 'The next sowing day', onclick: () => go(1) }, '›')),
-      h('p.frame-figs', h('span', h('b', num(dm.trays.length)), dm.trays.length === 1 ? ' tray' : ' trays'), h('span', h('b', num(dm.total)), dm.total === 1 ? ' sowing' : ' sowings'), h('span', h('b', `${num(dm.done)} of ${num(dm.total)}`), ' sown')),
-      h('button.btn.small.tm-print', { type: 'button', dataset: { hook: 'tray-map-print' }, title: 'The day on paper: what to get ready, then every tray with its rows', onclick: () => printDay() }, 'Print sowing report')),
-    h('div.tm-cols', main, nextDays(m, at, go)));
-    main.append(prep(dm));
-    if (dm.trays.length) {
-      main.append(rail(dm, redraw));
-      trayCard(dm, main, redraw);
-    }
-    const rest = restList(dm);
-    if (rest) main.append(rest);
+    const ready = prep(open);
+    if (ready) host.append(ready);
+    // a day sown in pots alone has no tray to draw, and its report is printed from here
+    const potted = stop ? null : open.find(t => t.sow && TM.inTrays(t.line));
+    if (potted) host.append(h('button.btn.tm-print', { type: 'button', dataset: { hook: 'tray-map-print' }, onclick: () => printDay(potted.line.date) }, 'Print sowing report'));
   }
-  /**
-   * Sown next: the sowing days after the one shown, each with what it takes and its trays drawn small; a press shows that day.
-   * The plan's own days, so it says what the nursery is in for over the coming sowings.
-   */
-  const NEXT_DAYS = 6;
-  function nextDays(m, at, go) {
-    const list = m.days.slice(at + 1, at + 1 + NEXT_DAYS), now = App.today(), left = m.days.length - at - 1 - list.length;
-    const when = d => { const away = E.dayDiff(E.s2d(d), E.s2d(now)); return away === 0 ? 'today' : away > 0 ? `in ${plural(away, 'day')}` : `${plural(-away, 'day')} ago`; };
-    const day = (d, k) => {
-      const dm = dayModel(m, d), mat = dm.mat, MAX = 10;
-      const figs = [mat.trays ? plural(mat.trays, 'tray') : '', mat.sheets ? plural(mat.sheets, 'rockwool sheet') : '', mat.pots ? plural(mat.pots, 'pot') : '', plural(mat.seeds.length, 'variety', 'varieties'), dm.done ? `${num(dm.done)} of ${num(dm.total)} sown` : ''];
-      const pics = dm.trays.slice(0, MAX).map(t => miniTray(t, dm, null, {}));
-      return h('button.tm-next-day', { type: 'button', dataset: { hook: 'tray-map-next-day', day: d }, onclick: () => go(k + 1) },
-        h('span.tm-next-head', h('b', UI.dayLong(E.s2d(d)).replace(/, \d{4}$/, '')), h('span.tm-detail', when(d))),
-        h('span.tm-detail', figs.filter(Boolean).join(' · ')),
-        pics.length ? h('span.tm-next-trays', pics, dm.trays.length > MAX ? h('small', `+${num(dm.trays.length - MAX)}`) : null) : null);
-    };
-    return h('aside.tm-next', { dataset: { hook: 'tray-map-next' }, 'aria-label': 'Sown next' },
-      h('h3', 'Sown next'),
-      list.length ? list.map(day) : h('p.tm-detail', 'No sowing in trays after this day in the plan.'),
-      left > 0 ? h('p.tm-detail.tm-next-more', `${plural(left, 'more sowing day')} in the plan`) : null);
-  }
-  /** The Nursery's Sowing tab (js/traysview.js): drawn once it is on the page, because the labels are measured. */
-  function tab(manual) {
-    const host = h('div.tm', { dataset: { hook: 'tray-map' } });
-    if (!manual) Promise.resolve().then(() => paint(host));
-    return host;
-  }
-  /** The way in from Tasks: the Nursery, on Sowing, at a day; `at` picks a tray of that day. */
+  /** The way in from anywhere: the Nursery's week with a tray drawn. Tasks' own day or week is kept; from elsewhere, the week of the sowing, or this week while it is late. */
   function open(day, at) {
-    if (day) {
-      ui.day = day;
-      ui.cur = at > 0 ? at : 0;
+    ui.live = null;
+    ui.day = day;
+    ui.cur = at > 0 ? at : 0;
+    // the week on screen stays while it holds that day, or is this week and the day is late
+    const week = iso => root.LRFTrays.monday(iso), now = week(App.today()), shown = root.LRFSowView.where().week;
+    const listed = ['sow', 'trays'].includes(App.state.view) && (shown === week(day) || (shown === now && day < App.today()));
+    if (!listed) {
+      const tray = dayModel(model(), day).trays[ui.cur], late = week(day) < now && tray && tray.parts.some(p => p.state === 'open');
+      root.LRFSowView.place(null, late ? now : week(day));
     }
-    root.LRFTraysView.open('sow');
+    root.LRFTraysView.open('week');
   }
 
   // ── the same trays wherever a sowing is shown: Tasks' rows and their head, the planting card, the week's sheet ──
-  /** The trays one sowing fills on its day, with that day's colours; null where it is not drawn (pots, part rows, the ground). */
+  /** The trays one sowing fills on its day, with that day's colours; null where it is not drawn (pots, part rows, live trays, the ground). */
   function traysOf(key) {
     const m = model(), line = m.byKey.get(key);
     if (!line) return null;
@@ -292,7 +295,7 @@
     return trays.length ? { dm, trays } : null;
   }
   /**
-   * One tray as a small picture: every sowing's rows in its colour as the Sowing tab draws them, sown rows solid. With `key`, that
+   * One tray as a small picture: every sowing's rows in its colour as the tray map draws them, sown rows solid. With `key`, that
    * sowing's rows stand out and the others are faint. On paper, ink: that sowing's rows black, the others grey, empty rows white.
    */
   function miniTray(t, dm, key, o) {
@@ -311,26 +314,33 @@
     }
     return svg;
   }
-  // the Sowing tab is not shown on a phone: there a small tray is a picture, never a way to it
+  // the Nursery is not shown on a phone: there a small tray is a picture, never a way to it
   const onPhone = () => document.body.classList.contains('phone');
   const whereText = (key, trays) => trays.map(t => { const p = t.parts.find(x => x.key === key); return `${t.wool ? 'Sheet' : 'Tray'} ${t.n}, ${rowsText(p).toLowerCase()}`; }).join('; ');
   /**
-   * The trays one sowing fills, as small pictures: a button to its tray on the Sowing tab. `still` draws them with no button (a
-   * phone, where the Sowing tab is not shown), `print` in ink for paper, `words` with "Tray 2, rows 3–5" beside.
+   * The trays one sowing fills, as small pictures: a button to its tray in the Nursery. `still` draws them with no button (a
+   * phone, where the Nursery is not shown), `print` in ink for paper, `words` with "Tray 2, rows 3–5" beside.
    */
   function lineTrays(key, o = {}) {
     const f = TM && traysOf(key);
-    if (!f) return null;
+    if (!f) return o.live ? livePics(key) : null;
     const { dm, trays } = f, said = whereText(key, trays), pics = trays.map(t => miniTray(t, dm, key, o));
     const words = o.words ? h('span.tm-mini-words', said) : null;
     if (o.print) return h('span.tm-mini.print', pics);
     if (o.still || onPhone()) return h('span.tm-mini', { role: 'img', 'aria-label': said, title: said }, pics, words);
-    return h('button.tm-mini', { type: 'button', dataset: { hook: 'tray-mini' }, title: `${said}: open on the Sowing tab`, 'aria-label': `${said}. Open on the Sowing tab`,
+    return h('button.tm-mini', { type: 'button', dataset: { hook: 'tray-mini' }, title: `${said}: show its tray map`, 'aria-label': `${said}. Show its tray map`,
       onclick: e => { e.stopPropagation(); open(dm.day, dm.trays.indexOf(trays[0])); } }, pics, words);
+  }
+  /** A live sowing's trays as small pictures, all alike; past six, one and their number in words beside it. */
+  function livePics(key) {
+    const line = root.LRFSowView.figures().list.find(l => l.key === key), t = line && liveTray(line);
+    if (!t) return null;
+    const dm = { colour: liveColour(line) }, pics = Array.from({ length: t.same > 6 ? 1 : t.same }, () => miniTray(t, dm, key, {}));
+    return h('button.tm-mini', { type: 'button', dataset: { hook: 'tray-mini' }, title: 'Show its tray map', 'aria-label': `${plural(t.same, 'tray')} of ${num(t.cells)} cells. Show its tray map`, onclick: e => { e.stopPropagation(); go({ live: key }); root.LRFTraysView.open('week'); } }, pics);
   }
   /**
    * The trays that hold any of these sowings, as small pictures in order of day and tray, each with its cells under it and a
-   * button to it on the Sowing tab (or none, `still`). Null when none of them is drawn.
+   * button to it in the Nursery (or none, `still`). Null when none of them is drawn.
    */
   function trayRail(keys, o = {}) {
     if (!TM) return null;
@@ -345,7 +355,7 @@
       const said = `${many ? UI.dayLong(E.s2d(dm.day)).replace(/, \d{4}$/, '') + ': ' : ''}${sizeName(t)}, tray ${t.n} of ${dm.trays.length}`;
       const kids = [miniTray(t, dm, null, o), h('small', num(t.cells))];
       return o.still || onPhone() ? h('span.tm-mini.col', { role: 'img', 'aria-label': said, title: said }, kids)
-        : h('button.tm-mini.col', { type: 'button', title: `${said}: open on the Sowing tab`, 'aria-label': `${said}. Open on the Sowing tab`, onclick: e => { e.stopPropagation(); open(dm.day, i); } }, kids);
+        : h('button.tm-mini.col', { type: 'button', title: `${said}: show its tray map`, 'aria-label': `${said}. Show its tray map`, onclick: e => { e.stopPropagation(); open(dm.day, i); } }, kids);
     }));
   }
   /** The trays a planting is sown in (the planting card): its sowing's line, found by the planting. */
@@ -461,5 +471,5 @@
     setTimeout(done, 1500);
   }
 
-  root.LRFTrayMapView = { tab, paint, open, prepare, printDay, lineTrays, rail: trayRail, plantingTrays, LEAD, day: () => ui.day, tray: () => ui.cur };
+  root.LRFTrayMapView = { side, paint, settle, shows, choose, open, prepare, printDay, lineTrays, rail: trayRail, plantingTrays, day: () => ui.day, tray: () => ui.cur };
 })(window);

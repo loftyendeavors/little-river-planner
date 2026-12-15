@@ -105,7 +105,7 @@ with sync_playwright() as pw:
     # a skipped task leaves the list and nothing else about its plantings changes; unticking it brings it back
     js("V.showWeek('WEEK0')"); wait()
     skipKey = js("""const t = V.tasks().find(t => t.due >= 'WEEK0' && t.sow && t.state === 'open' && !t.line.group); return t ? t.key : null;""")
-    before = js(f"""const t = V.tasks().find(t => t.key === {json.dumps(skipKey)}); return {{ ids: t.line.members.map(m => m.p.id), plain: JSON.stringify(t.line.members.map(m => {{ const {{ tasks, ...rest }} = m.p; return rest; }})), need: SL.required(S.engine).rows.reduce((n, x) => n + x.toSow, 0), undo: S.undo.length, counts: JSON.stringify(V.weekCounts('WEEK0')) }};""")
+    before = js(f"""const t = V.tasks().find(t => t.key === {json.dumps(skipKey)}); return {{ ids: t.line.members.map(m => m.p.id), plain: JSON.stringify(t.line.members.map(m => {{ const {{ tasks, ...rest }} = m.p; return rest; }})), need: SL.required(S.engine).rows.reduce((n, x) => n + x.toSow, 0), undo: S.undo.length, counts: V.tasks().filter(t => t.state === 'open').length }};""")
     js(f"V.showWeek(V.tasks().find(t => t.key === {json.dumps(skipKey)}).due)"); wait()
     row(skipKey).locator(".tk-words").click(); wait(450)
     page.click(".tk-row.open [data-act=skip]"); wait(500)
