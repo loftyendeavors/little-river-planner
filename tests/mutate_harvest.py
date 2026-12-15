@@ -72,6 +72,7 @@ PAGE = [
  ("the chosen side is not in ink", CSS, ".yc-hw button[aria-pressed=\"true\"], .yc-hw-n.on { background: var(--ink); color: var(--surface); }\n", ""),
  # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
  ("words: the harvest sheet says the season’s worth again", "js/yieldcard.js", "const worth = moved ? `projected revenue goes from ${money(m.worth[0])} to ${money(m.worth[1])}` : `projected revenue stays ${money(m.worth[0])}`;", "const worth = moved ? `the season’s worth goes from ${money(m.worth[0])} to ${money(m.worth[1])}` : `the season’s worth stays ${money(m.worth[0])}`;"),
+ ("a Clear crop still shows a multi-day picking switch instead of ground-hold days", YC, "    if (hc.pattern.value === 'once') {\n", "    if (false) {\n"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

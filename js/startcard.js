@@ -748,7 +748,8 @@
     const used = new Map();
     for (const p of plan.plantings) used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
     const mine = c => root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), list);
-    const all = eng.crops().filter(c => !eng.isCoverCrop(c)), shown = all.filter(c => scope !== 'mine' || mine(c));
+    const all = root.LRFAssume && root.LRFAssume.crops ? root.LRFAssume.crops(eng) : eng.crops().filter(c => !eng.isCoverCrop(c));
+    const shown = all.filter(c => scope !== 'mine' || mine(c));
     const hit = c => !q || String(c.name).toLowerCase().includes(q) || eng.varietiesOf(c.id).some(v => String(v.name).toLowerCase().includes(q));
     const groups = GROUPS.map(([id, words]) => ({ id, words, crops: shown.filter(c => groupOf(c) === id && hit(c)).sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0) || String(a.name).localeCompare(String(b.name))) }));
     return { groups, mine: all.filter(mine).length, all: all.length, shown };

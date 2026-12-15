@@ -148,6 +148,8 @@
     }
     return out;
   }
+  /** The one set of crops counted on every tab of Assumptions: everything except cover crops. */
+  const cropList = eng => eng.crops().filter(c => !eng.isCoverCrop(c));
   /**
    * The grower's own crops that stand on a yield nobody has checked (the starting value a new crop is given, or none), and
    * those with no price: { yields, prices, crops: their ids in the list's order }. Each is marked in its row of "All on one page".
@@ -155,7 +157,7 @@
   function unchecked(eng, plan) {
     const used = new Map(), list = plan.settings.cropTypeList || {}, out = { yields: 0, prices: 0, crops: [] };
     for (const p of plan.plantings) bump(used, p.cropId);
-    for (const c of eng.crops()) {
+    for (const c of cropList(eng)) {
       if (!root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), list)) continue;
       const hc = eng.harvestFor(c.id), y = hc.open.yield && eng.ENVS.every(e => hc.cells[e].mine == null), p = hc.open.price && hc.price.mine == null;
       if (y) out.yields++;
@@ -418,18 +420,48 @@
     if (hc.micro) return h('td.as-seed.ah-comes', 'A tray is a tray');
     if (!cell || cell.value == null) return h('td.as-seed.ah-comes.bad', { title: 'No yield is set, so nothing is forecast for this crop.' }, 'No yield');
     const u = unit === 'each' ? '' : ' ' + unit, weeks = fig(hc.nominal / 7), per = fromSaid(App.state.engine, hc, cell);
-    const tip = `${LABEL[env]}: ${fig(cell.total)}${u} from ${per} over ${hc.nominal} harvest days, which is ${fig(cell.weekly)} a week. ${hc.house.sold}% of it is counted as sold.`;
     const from = hc.basis === 'ft' ? (cell.rows ? `a bed-ft of ${cell.rows} rows` : 'a bed-ft') : 'a plant';
+    if (hc.pattern.value === 'once') {
+      const onceTip = `${LABEL[env]}: ${fig(cell.total)}${u} from ${per}, cleared in one day. ${hc.house.sold}% of it is counted as sold.`;
+      return h('td.as-seed.ah-comes', { title: onceTip }, h('b', `${fig(cell.total)}${u}`), h('small', `cleared once · ${from}`));
+    }
+    const tip = `${LABEL[env]}: ${fig(cell.total)}${u} from ${per} over ${hc.nominal} harvest days, which is ${fig(cell.weekly)} a week. ${hc.house.sold}% of it is counted as sold.`;
     return h('td.as-seed.ah-comes', { title: tip }, h('b', `${fig(cell.total)}${u}`), h('small', hc.weekly ? `${fig(cell.weekly)} × ${weeks} wk · ${from}` : `${fig(cell.weekly)}/wk · ${from}`));
   }
   /** The harvest window, as on the card: one joined choice, to the season's end or for a set number of days (js/yieldcard.js). */
   function harvestCell(eng, c, hc) {
     const YC = root.LRFYieldCard, { season, offer } = YC.windowOf(eng, c, hc);
-    const td = figCell({ cls: '.ah-days', key: `days|${c.id}`, mine: hc.days.mine, fallback: offer, whole: true, min: 1, max: 400, label: `${c.name}: harvest days`,
-      tip: hc.days.mine != null ? `Your number: picked for ${hc.days.mine} days. Clear it to go back to ${hc.season ? 'the end of the season' : hc.days.fallback + ' days'}.` : season ? 'Type a number to pick it for that many days instead of to the season’s end. What that moves is shown first.' : `From the crop’s record: picked for ${hc.days.fallback} days.`,
+    const once = hc.pattern.value === 'once';
+    const label = once ? `${c.name}: days ground is held` : `${c.name}: harvest days`;
+    const tip = once
+      ? (hc.days.mine != null
+        ? `Your number: cleared in one day in the Forecast, bed held ${hc.days.mine} days. Clear it to go back to ${hc.season ? 'the end of the season' : hc.days.fallback + ' days'}.`
+        : season
+          ? 'Cleared in one day in the Forecast; bed held to the season’s end. Type days here to hold the ground for that many days instead.'
+          : `Cleared in one day in the Forecast; bed held ${hc.days.fallback} days from the crop’s record.`)
+      : (hc.days.mine != null
+        ? `Your number: picked for ${hc.days.mine} days. Clear it to go back to ${hc.season ? 'the end of the season' : hc.days.fallback + ' days'}.`
+        : season
+          ? 'Type a number to pick it for that many days instead of to the season’s end. What that moves is shown first.'
+          : `From the crop’s record: picked for ${hc.days.fallback} days.`);
+    const td = figCell({ cls: '.ah-days', key: `days|${c.id}`, mine: hc.days.mine, fallback: offer, whole: true, min: 1, max: 400, label,
+      tip,
       save: n => YC.setWindow(c, n, schedule) });
     td.replaceChildren(YC.windowChoice(eng, c, hc, td.firstChild, true, schedule));
     return td;
+  }
+  function trayPriceTip(c, hc) {
+    const tp = hc.trayPrice;
+    if (!tp || !tp.prices.length) {
+      if (c.baseUnit !== 'tray' && hc.price.mine == null && hc.price.fallback > 0) {
+        return `Crop record holds $${fig(hc.price.fallback)} per ${c.baseUnit || 'each'}, not per tray. Type a tray price here or set it on Nursery › Live trays.`;
+      }
+      return hc.price.mine != null ? `Your price for one tray. Clear it to go back to ${fig(hc.price.fallback)}.` : `From the crop’s record: $${fig(hc.price.fallback)} for one tray.`;
+    }
+    const range = tp.single != null ? `$${fig(tp.single)}/tray` : `$${fig(tp.prices[0])}–$${fig(tp.prices[tp.prices.length - 1])}/tray`;
+    if (hc.price.mine != null && tp.allOwn) return `Your box says $${fig(hc.price.mine)}, while the tray plan uses ${range} (Nursery › Live trays).`;
+    if (tp.own > 0 && !tp.allOwn) return `${plural(tp.own, 'batch', 'batches')} of ${num(tp.total)} use ${range} from Nursery › Live trays; the rest use this box.`;
+    return `From the tray plan (${range}). Change it under Nursery › Live trays.`;
   }
   function harvestTable(eng, plan, q, list) {
     const used = new Map(), where = new Map(), whereV = new Map(), ownY = new Map();
@@ -441,7 +473,7 @@
     }
     const mainEnv = (m, cells) => { const best = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null; return best && cells[best].used ? best : eng.ENVS.find(e => cells[e].used) || 'field'; };
     harvestHead();
-    const body = clear($('ahBody')), crops = eng.crops();
+    const body = clear($('ahBody')), crops = cropList(eng);
     let shown = 0, mineCount = 0;
     for (const c of crops) {
       const varieties = c.micro ? [] : eng.varietiesOf(c.id), mine = root.LRFPanels.isMine(c, used, varieties, list), hc = eng.harvestFor(c.id);
@@ -480,7 +512,7 @@
             hc.open.price && hc.price.mine == null ? h('small.as-guess', { title: 'No price is set, so this crop adds nothing to projected revenue.' }, 'no price') : null,
             ownY.get(c.id) ? h('small', { title: `${ownY.get(c.id)} planting${ownY.get(c.id) === 1 ? ' carries its' : 's carry their'} own yield and ${ownY.get(c.id) === 1 ? 'does' : 'do'} not follow this row. “See what differs…” above lets them follow it.` }, `${ownY.get(c.id)} own`) : null))),
         unitCell,
-        figCell({ cls: '.ah-price', key: `price|${c.id}`, mine: hc.price.mine, fallback: hc.price.fallback, open: hc.open.price, label: `${c.name}: price`, tip: hc.price.mine != null ? `Your price for one ${unit === 'each' ? 'of them' : unit}. Clear it to go back to ${fig(hc.price.fallback)}.` : `From the crop’s record: $${fig(hc.price.fallback)} for one ${unit === 'each' ? 'of them' : unit}.`,
+        figCell({ cls: '.ah-price', key: `price|${c.id}`, mine: hc.price.mine, fallback: hc.price.fallback, open: hc.open.price, label: `${c.name}: price`, tip: hc.micro ? trayPriceTip(c, hc) : hc.price.mine != null ? `Your price for one ${unit === 'each' ? 'of them' : unit}. Clear it to go back to ${fig(hc.price.fallback)}.` : `From the crop’s record: $${fig(hc.price.fallback)} for one ${unit === 'each' ? 'of them' : unit}.`,
           save: n => App.setSell(c.id, { price: n }, n == null ? `${c.name}: price back to $${fig(hc.price.fallback)}` : `${c.name}: $${fig(n)}${unit === 'each' ? ' each' : ' a ' + unit}`) }),
         pickCell,
         hc.micro ? fixed('—', 'A live tray is ready on one day.') : harvestCell(eng, c, hc),
@@ -574,15 +606,55 @@
       return;
     }
     if (ui.mode === 'harvest') { $('asHints').hidden = true; harvestTable(eng, plan, q, list); refocus(); return; }
-    const body = clear($('asBody')), crops = eng.crops().filter(c => !c.micro);
+    const trayDaysText = cropId => {
+      const year = +((plan.settings || {}).year || new Date().getFullYear());
+      const plans = plan.liveTrayPlans || [];
+      const active = plans.filter(tp => tp.year === year);
+      const source = active.length ? active : plans;
+      const days = new Set();
+      for (const tp of source) {
+        for (const r of tp.rows || []) {
+          if (r.cropId === cropId && +r.days > 0) days.add(Math.round(+r.days));
+        }
+      }
+      if (!days.size) {
+        const rack = (plan.plantings || []).filter(p => p.cropId === cropId && eng.isRack(eng.bedOf(p.bedId)));
+        const inYear = rack.filter(p => {
+          const r = eng.calc(p);
+          return r && r.first instanceof Date && r.first.getFullYear() === year;
+        });
+        for (const p of inYear.length ? inYear : rack) {
+          if (+p.dtm > 0) days.add(Math.round(+p.dtm));
+        }
+      }
+      if (!days.size) return 'set on tray plan';
+      const sorted = [...days].sort((a, b) => a - b);
+      return sorted.length === 1 ? `${sorted[0]} d · tray plan` : `${sorted[0]}–${sorted[sorted.length - 1]} d · tray plan`;
+    };
+    const body = clear($('asBody')), crops = cropList(eng);
     const useCell = (n, pinned) => h('td.as-use', n ? String(n) : '', pinned ? h('span', { title: `${pinned} of them carry their own days to harvest and do not follow this row. “See what differs…” above lets them follow it.` }, ` · ${pinned} own`) : null);
     // The condition a crop is mostly grown in: the one its "from seed" figure is worked out for.
     const mainEnv = (m, row, or) => { const best = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null; return best && row[best].source !== 'none' ? best : or || eng.ENVS.find(e => row[e].source !== 'none') || 'field'; };
     let shown = 0, mineCount = 0;
     const offers = guidance(eng, plan);
     for (const c of crops) {
-      const varieties = eng.varietiesOf(c.id), mine = root.LRFPanels.isMine(c, used, varieties, list);
+      const varieties = c.micro ? [] : eng.varietiesOf(c.id), mine = root.LRFPanels.isMine(c, used, varieties, list);
       if (mine) mineCount++;
+      if (c.micro) {
+        if (ui.scope === 'mine' && !mine && !q) continue;
+        if (q && !String(c.name).toLowerCase().includes(q)) continue;
+        shown++;
+        body.append(h('tr.as-crop', { dataset: { crop: c.id } },
+          h('td', h('div.as-name', h('span.as-more'),
+            root.LRFThumbs.el({ cropId: c.id, color: eng.cropColor(c), label: c.name, size: 24, cls: 'key' }),
+            h('span.as-nc', h('b', c.name),
+              h('small', { title: 'Days to ready are set on the tray plan, under Nursery › Live trays.' }, trayDaysText(c.id))))),
+          startCell(eng, c),
+          envs(eng).map(() => h('td.as-cell.none', { title: 'Set on the tray plan, under Nursery.' }, '—')),
+          h('td.as-seed'),
+          useCell(used.get(c.id) || 0, pins.get(c.id) || 0)));
+        continue;
+      }
       const rowsV = !eng.startFixed(c) ? varieties.map(v => ({ v, t: Object.fromEntries(eng.ENVS.map(env => [env, eng.timingFor(c.id, v.id, env)])) })) : null;
       const guessed = !!rowsV && rowsV.some(x => eng.ENVS.some(env => x.t[env].startBy === 'guess'));
       const hint = hintFor(eng, c, guessed);
@@ -716,5 +788,5 @@
     return true;
   }
 
-  root.LRFAssume = { init, LABEL, loose, unchecked, openDiffer, openGuide, openAudit, audit: () => audit, auditView: change => Object.assign(auView, change || {}), tidy, setMode, mode: () => ui.mode, way: () => ui.way, fig };
+  root.LRFAssume = { init, LABEL, crops: cropList, loose, unchecked, openDiffer, openGuide, openAudit, audit: () => audit, auditView: change => Object.assign(auView, change || {}), tidy, setMode, mode: () => ui.mode, way: () => ui.way, fig };
 })(window);

@@ -55,7 +55,8 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, $ = id =>
        "const choiceIn = host => { const g = hook('harvest-choice', host); if (!g) return null; const box = g.querySelector('input'), end = hook('harvest-season', g), days = hook('harvest-days', g);"
        " const ink = el => el ? getComputedStyle(el).backgroundColor : '';"
        " return { on: g.dataset.on, season: end ? end.getAttribute('aria-pressed') : null, days: days ? days.getAttribute('aria-pressed') : null, value: box ? box.value : null, placeholder: box ? box.placeholder : null, endInk: ink(end), daysInk: ink(days && days.parentElement), seen: seen(g) }; };"
-       "const cardChoice = () => choiceIn($('ycCard'));"
+       "const holdIn = host => { const g = hook('harvest-hold', host); if (!g) return null; const box = g.querySelector('input'); return { mode: g.dataset.mode, value: box ? box.value : null, placeholder: box ? box.placeholder : null, text: g.innerText.replace(/\\s+/g, ' ').trim(), seen: seen(g) }; };"
+       "const cardChoice = () => choiceIn($('ycCard')); const cardHold = () => holdIn($('ycCard'));"
        # a place's last picking on the card (E2c): the date in its box, his or the season's end there, and whose day the card says it is
        "const untilCells = () => Object.fromEntries(hooks('harvest-until', $('ycCard')).map(el => { const td = el.closest('td'); return [el.dataset.place, { value: el.value, mine: el.dataset.mine, whose: (hook('harvest-until-whose', td) || {}).textContent || '', frost: !!hook('harvest-until-frost', td), close: !!hook('harvest-until-close', td) }]; }));"
        "const BY = { frost: 'your first frost', cover: 'the first frost, under cover', close: 'the garden closes', record: 'the crop’s record', year: 'the year’s end' };"
@@ -139,20 +140,26 @@ with sync_playwright() as pw:
     wrong_choice, wrong_ends, walked, wrong_until, said_twice = [], [], 0, [], []
     for cid in ids if isinstance(ids, list) else []:
         open_crop(cid, 60)
-        k = js("const id = %s, c = S.engine.crop(id), micro = !!c.micro, ch = cardChoice(), once = S.engine.harvestFor(id).pattern.value === 'once', envs = [...$('ycCard').querySelectorAll('thead th[data-place]')].map(th => th.dataset.place);"
+        k = js("const id = %s, c = S.engine.crop(id), micro = !!c.micro, ch = cardChoice(), hold = cardHold(), once = S.engine.harvestFor(id).pattern.value === 'once', envs = [...$('ycCard').querySelectorAll('thead th[data-place]')].map(th => th.dataset.place);"
                "const lastRow = $('ycCard').querySelector('tr[data-row=last]'), said = lastRow ? lastRow.innerText : '';"
-               "return { id, micro, once, ch, want: micro ? null : { on: seasonOf(id) ? 'season' : 'days', value: listDays(id) == null ? '' : String(listDays(id)), placeholder: String(offerOf(id)) }, ends: cardEnds(), engine: micro || once ? {} : ends(S.engine, id),"
+               "return { id, micro, once, ch, hold, want: micro ? null : { on: seasonOf(id) ? 'season' : 'days', value: listDays(id) == null ? '' : String(listDays(id)), placeholder: String(offerOf(id)) }, ends: cardEnds(), engine: micro || once ? {} : ends(S.engine, id),"
                " until: untilCells(), untilWant: micro || once || !seasonOf(id) ? {} : untilWant(S.engine, id, envs), twice: !micro && !seasonOf(id) && /\\b\\d+ days after\\b/.test(said) };" % json.dumps(cid))
         walked += 1
         if k["until"] != k["untilWant"]: wrong_until.append({"crop": cid, "card": k["until"], "plan": k["untilWant"]})
         if k["twice"]: said_twice.append(cid)
         if k["micro"]:
-            if k["ch"]: wrong_choice.append(cid + " (a live tray has a choice)")
+            if k["ch"] or k["hold"]: wrong_choice.append(cid + " (a live tray has a choice)")
             continue
-        ch, w = k["ch"], k["want"]
+        w = k["want"]
+        if k["once"]:
+            hold = k["hold"]
+            if k["ch"] or not hold or hold["value"] != w["value"] or hold["placeholder"] != w["placeholder"]:
+                wrong_choice.append({"crop": cid, "cardHold": hold, "cardChoice": k["ch"], "plan": w})
+            continue
+        ch = k["ch"]
         if not ch or ch["on"] != w["on"] or ch["season"] != ("true" if w["on"] == "season" else "false") or ch["days"] != ("true" if w["on"] == "days" else "false") or ch["value"] != w["value"] or ch["placeholder"] != w["placeholder"]:
             wrong_choice.append({"crop": cid, "card": ch, "plan": w})
-        if not k["once"] and k["ends"] != k["engine"]: wrong_ends.append({"crop": cid, "card": k["ends"], "engine": k["engine"]})
+        if k["ends"] != k["engine"]: wrong_ends.append({"crop": cid, "card": k["ends"], "engine": k["engine"]})
     check("on every crop's card the harvest choice shows the side the plan stores: to the season's end where the crop's record says so and the list holds no days, else for its days, the list's number in the box as his and the crop's in grey", walked == len(ids) and not wrong_choice, wrong_choice[:3])
     check("Last picking shows for each place the dates of the plantings there that follow the crop's line, as the engine works them out, and no date where none follows", walked == len(ids) and not wrong_ends and sum(1 for c in ids) > 0, wrong_ends[:3])
     check("picked to the season's end, Last picking holds a date for each place: his where he set one, else the season's end there as the engine has it, saying whose day it is", walked == len(ids) and not wrong_until, wrong_until[:2])
@@ -172,8 +179,8 @@ with sync_playwright() as pw:
 
     # ── the list: the same choice on every row ──
     click('[data-ah-way="list"]', 700)
-    rows = js("""const out = {}; for (const tr of document.querySelectorAll('#ahBody tr.as-crop')) { const id = tr.dataset.crop, c = S.engine.crop(id); out[id] = { ch: choiceIn(tr), want: c.micro ? null : { on: seasonOf(id) ? 'season' : 'days', value: listDays(id) == null ? '' : String(listDays(id)), placeholder: String(offerOf(id)) } }; } return out;""")
-    bad = [cid for cid, r in (rows.items() if isinstance(rows, dict) else []) if (r["want"] and (not r["ch"] or r["ch"]["on"] != r["want"]["on"] or r["ch"]["value"] != r["want"]["value"] or r["ch"]["placeholder"] != r["want"]["placeholder"] or r["ch"]["season"] != ("true" if r["want"]["on"] == "season" else "false"))) or (not r["want"] and r["ch"])]
+    rows = js("""const out = {}; for (const tr of document.querySelectorAll('#ahBody tr.as-crop')) { const id = tr.dataset.crop, c = S.engine.crop(id), once = S.engine.harvestFor(id).pattern.value === 'once'; out[id] = { once, ch: choiceIn(tr), hold: holdIn(tr), want: c.micro ? null : { on: seasonOf(id) ? 'season' : 'days', value: listDays(id) == null ? '' : String(listDays(id)), placeholder: String(offerOf(id)) } }; } return out;""")
+    bad = [cid for cid, r in (rows.items() if isinstance(rows, dict) else []) if (r["want"] and not r["once"] and (not r["ch"] or r["ch"]["on"] != r["want"]["on"] or r["ch"]["value"] != r["want"]["value"] or r["ch"]["placeholder"] != r["want"]["placeholder"] or r["ch"]["season"] != ("true" if r["want"]["on"] == "season" else "false"))) or (r["want"] and r["once"] and (r["ch"] or not r["hold"] or r["hold"]["value"] != r["want"]["value"] or r["hold"]["placeholder"] != r["want"]["placeholder"])) or (not r["want"] and (r["ch"] or r["hold"]))]
     check("on “All on one page” every crop's row shows the same choice, the same number and the same grey", isinstance(rows, dict) and len(rows) == len(ids) and not bad, bad[:4])
     inks = js("const out = []; for (const tr of document.querySelectorAll('#ahBody tr.as-crop')) { const c = choiceIn(tr); if (c) out.push(c); } return out;")
     dark = [x for x in inks if (x["on"] == "season" and (x["endInk"] == x["daysInk"])) or (x["on"] == "days" and x["endInk"] == x["daysInk"])] if isinstance(inks, list) else ["none"]
@@ -323,6 +330,24 @@ with sync_playwright() as pw:
     check("the card then stands on the season's end, and Last picking shows the season's end in each place", got["ch"]["on"] == "season" and got["ch"]["season"] == "true" and got["ends"] == want["ends"] and "projected revenue" in got["toast"], {"choice": got["ch"], "ends": [got["ends"], want["ends"]]})
     undo_to(0); back = js("return { snap: snap(), ch: cardChoice() };")
     check("Undo puts the plan back as it was, the crop's record with it, and the choice back to its days", back["snap"]["key"] == snap0["key"] and back["snap"]["plan"] == snap0["plan"] and back["ch"]["on"] == "days", back["ch"])
+
+    # ── #435: a Clear crop shows ground-hold days on Card and List instead of a multi-day picking switch, and Forecast clears on one day ──
+    cid = sub["days"]; open_crop(cid)
+    tot0 = js("return Object.values(rowsOf(S.engine)).filter(r => r.crop === %s).reduce((n, r) => n + r.total, 0);" % json.dumps(cid))
+    if has('#ycCard [data-yk="pick"]'): page.select_option('#ycCard [data-yk="pick"]', "once"); wait(500)
+    if has("dialog[open] .btn.primary"): answer(True, 700)
+    clear_card = js("""const id = %s, lastRow = $('ycCard').querySelector('tr[data-row="last"]'), ch = cardChoice(), hold = cardHold();
+      const tot1 = Object.values(rowsOf(S.engine)).filter(r => r.crop === id).reduce((n, r) => n + r.total, 0);
+      return { ch, hold, lastText: lastRow ? lastRow.innerText : '', sameTotal: Math.abs(tot1 - %s) < 1e-6, placeholder: hold ? hold.placeholder : null, offer: String(offerOf(id)) };""" % (json.dumps(cid), json.dumps(tot0)))
+    click('[data-ah-way="list"]', 600)
+    clear_list = js("""const id = %s, tr = document.querySelector(`#ahBody tr[data-crop="${id}"]`), comes = tr ? tr.querySelector('.ah-comes') : null;
+      return { ch: choiceIn(tr), hold: holdIn(tr), comes: comes ? comes.innerText.replace(/\\s+/g, ' ').trim() : '', offer: String(offerOf(id)) };""" % json.dumps(cid))
+    undo_to(0); click('[data-ah-way="card"]', 600)
+    check("a Clear crop shows ground-hold days instead of a picking-window switch on Card and List, and cleared once in Comes to",
+          clear_card["sameTotal"] and not clear_card["ch"] and bool(clear_card["hold"]) and "holds ground" in clear_card["hold"]["text"] and "days" in clear_card["hold"]["text"] and clear_card["placeholder"] == clear_card["offer"] and "cleared in one day" in clear_card["lastText"]
+          and not clear_list["ch"] and bool(clear_list["hold"]) and "holds" in clear_list["hold"]["text"] and clear_list["hold"]["placeholder"] == clear_list["offer"] and "cleared once" in clear_list["comes"] and "/wk" not in clear_list["comes"],
+          {"card": clear_card, "list": clear_list})
+
     end = js("return snap();")
     check("at the end the plan is as it was opened", end["key"] == snap0["key"] and end["plan"] == snap0["plan"])
     finish()

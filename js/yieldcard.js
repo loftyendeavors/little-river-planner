@@ -139,7 +139,8 @@
     const s = study(eng), used = new Map();
     for (const p of plan.plantings) used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
     const mine = c => root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), list);
-    const all = eng.crops(), shown = all.filter(c => scope !== 'mine' || mine(c));
+    const all = root.LRFAssume && root.LRFAssume.crops ? root.LRFAssume.crops(eng) : eng.crops().filter(c => !eng.isCoverCrop(c));
+    const shown = all.filter(c => scope !== 'mine' || mine(c));
     const size = c => (s.crops.get(c.id) || NONE), big = (a, b) => size(b).worth - size(a).worth || size(b).n - size(a).n || String(a.name).localeCompare(String(b.name));
     const first = shown.filter(c => waits(eng, c, eng.harvestFor(c.id)).any).sort((a, b) => size(b).n - size(a).n || String(a.name).localeCompare(String(b.name)));
     const rest = shown.filter(c => !first.includes(c)).sort(big);
@@ -268,7 +269,8 @@
   async function setWindow(c, to, redraw = () => ui.redraw()) {
     const eng = App.state.engine, change = { days: to }, ops = App.sellOps(c.id, change);
     if (!ops) { redraw(); return false; }
-    const label = to === 'season' ? `${c.name}: picked to the season’s end` : to == null ? `${c.name}: harvest days as before` : `${c.name}: picked for ${to} days`;
+    const once = eng.harvestFor(c.id).pattern.value === 'once';
+    const label = to === 'season' ? `${c.name}: picked to the season’s end` : to == null ? `${c.name}: ${once ? 'ground-hold' : 'harvest'} days as before` : `${c.name}: ${once ? `holds ground ${to} days` : `picked for ${to} days`}`;
     if (!await askMoves(eng, c, ops, label, to === 'season' ? 'Pick to the season’s end' : to == null ? 'Go back' : `Pick for ${to} days`)) { redraw(); return false; }
     const done = await App.setSell(c.id, change, label, { told: true, shown: true });
     if (!done) redraw();
@@ -332,10 +334,18 @@
   /**
    * The choice itself, one joined control: "To the season's end" | "For [N] days". `input` is the number box, made by the caller
    * (the card's box, or the list's cell); typing in it is the second side's number. `short`: the narrow words, for the list and for
-   * a card that has columns for other things sold.
+   * a card that has columns for other things sold. For a crop cleared in one day, shows ground-hold days instead of a picking window.
    */
   function windowChoice(eng, c, hc, input, short, redraw) {
     const w = windowOf(eng, c, hc), name = c.name;
+    if (hc.pattern.value === 'once') {
+      const holdDays = w.season ? null : w.days;
+      const tip = w.season
+        ? 'Cleared in one day in the Forecast; the bed is held to the season’s end unless days are set here.'
+        : `Cleared in one day in the Forecast; the bed is held ${holdDays} day${holdDays === 1 ? '' : 's'} before turnover.`;
+      return h('span.yc-hold' + (short ? '.short' : ''), { dataset: { hook: 'harvest-hold', mode: w.season ? 'season' : 'days' }, title: tip },
+        h('span.yc-unit', short ? 'holds' : 'holds ground'), input, h('span.yc-unit', short ? 'd' : 'days'));
+    }
     return h('span.yc-hw' + (short ? '.short' : ''), { role: 'group', 'aria-label': `${name}: harvest window`, dataset: { hook: 'harvest-choice', on: w.season ? 'season' : 'days' } },
       h('button.yc-hw-end', { type: 'button', 'aria-pressed': String(w.season), dataset: { hook: 'harvest-season' }, title: w.season ? `Picked until the season ends where it grows. A yield is spoken of over ${hc.nominal} days.` : `Picks ${name} until the season ends where it grows. What that moves is shown first.`,
         onclick: () => { if (!w.season) setWindow(c, 'season', redraw); } }, short ? 'Season' : 'To the season’s end'),
@@ -464,11 +474,35 @@
       n > 1 ? h('span.yc-unit', 'wherever it grows') : null,
       changed && changed.from !== unit ? h('small.yc-note.warn', { id: 'ycUnitNote' }, `Changed from ${changed.from} to ${unit}. The price and each yield stand as typed when it was ${soldBy(changed.from)}, and nothing was turned into the new unit: check them. This stays until the crop is ticked again.`) : null,
       also(ownUnit, 'a unit'))));
+    const priceFrom = hc.micro && hc.trayPrice && hc.trayPrice.prices.length ? 'From the tray plan' : 'From the crop’s record';
+    const trayPriceNote = () => {
+      const tp = hc.trayPrice;
+      if (!hc.micro || !tp) return null;
+      const toTrays = h('button.link', {
+        type: 'button',
+        dataset: { hook: 'yield-to-trays' },
+        onclick: () => {
+          if (root.LRFTraysView && root.LRFTraysView.open) root.LRFTraysView.open('live');
+          else App.setView('trays');
+        }
+      }, 'Nursery › Live trays');
+      if (tp.prices.length > 0) {
+        const range = tp.single != null ? `$${fig(tp.single)}/tray` : `$${fig(tp.prices[0])}–$${fig(tp.prices[tp.prices.length - 1])}/tray`;
+        if (tp.own > 0 && !tp.allOwn) {
+          return h('small.yc-note', { dataset: { hook: 'tray-price-note' } }, `${plural(tp.own, 'batch', 'batches')} of ${num(tp.total)} carry a tray-plan price (${range}), under `, toTrays, '; the rest use this box.');
+        }
+        return h('small.yc-note', { dataset: { hook: 'tray-price-note' } }, `From the tray plan (${range}), under `, toTrays, hc.price.mine != null && tp.allOwn ? '. Planned batches keep their tray-plan price.' : '.');
+      }
+      if (c.baseUnit !== 'tray' && hc.price.mine == null && hc.price.fallback > 0) {
+        return h('small.yc-note.warn', { dataset: { hook: 'tray-price-stub' } }, `Crop record holds $${fig(hc.price.fallback)} per ${c.baseUnit || 'each'}, not per tray. Type a tray price here or set it on `, toTrays, '.');
+      }
+      return null;
+    };
     body.append(row('price', 'Price', null, span('$ ',
       box({ key: 'price', mine: hc.price.mine, fallback: hc.price.fallback, amber: w.price, label: `${c.name}: price`,
-        tip: hc.price.mine != null ? `Your price for one ${unit === 'each' ? 'of them' : unit}. Clear it to go back to ${fig(hc.price.fallback)}.` : w.price ? 'No price is set, so this crop adds nothing to projected revenue.' : `From the crop’s record: $${fig(hc.price.fallback)} for one ${unit === 'each' ? 'of them' : unit}.`,
+        tip: hc.price.mine != null ? `Your price for one ${unit === 'each' ? 'of them' : unit}. Clear it to go back to ${fig(hc.price.fallback)}.` : w.price ? 'No price is set, so this crop adds nothing to projected revenue.' : `${priceFrom}: $${fig(hc.price.fallback)} for one ${unit === 'each' ? 'of them' : unit}.`,
         save: k => App.setSell(c.id, { price: k }, k == null ? `${c.name}: price back to $${fig(hc.price.fallback)}` : `${c.name}: $${fig(k)}${each(unit)}`) }),
-      h('span.yc-unit', each(unit).trim()), also(ownPrice, 'a price'))));
+      h('span.yc-unit', each(unit).trim()), also(ownPrice, 'a price'), trayPriceNote())));
     // a share for each thing, only where two come out of the same plantings
     body.append(...T.shareRows(row, span));
 
@@ -548,8 +582,22 @@
     // how it is picked, and for how long
     if (hc.micro) body.append(row('pick', 'Picked', null, span(why('when due: a live tray is counted whole on the Monday it is due'))));
     else {
-      const hw = windowOf(eng, c, hc), daysBox = box({ key: 'days', mine: hc.days.mine, fallback: hw.offer, whole: true, min: 1, max: 400, label: `${c.name}: harvest days`,
-        tip: hc.days.mine != null ? `Your number: picked for ${hc.days.mine} days. Clear it to go back to ${hc.season ? 'the end of the season' : hc.days.fallback + ' days'}.` : hw.season ? `Type a number to pick it for that many days instead of to the season’s end. What that moves is shown first.` : `From the crop’s record: picked for ${hc.days.fallback} days.`,
+      const hw = windowOf(eng, c, hc);
+      const once = hc.pattern.value === 'once';
+      const daysLabel = once ? `${c.name}: days ground is held` : `${c.name}: harvest days`;
+      const daysTip = once
+        ? (hc.days.mine != null
+          ? `Your number: cleared in one day in the Forecast, bed held ${hc.days.mine} days. Clear it to go back to ${hc.season ? 'the end of the season' : hc.days.fallback + ' days'}.`
+          : hw.season
+            ? 'Cleared in one day in the Forecast; bed held to the season’s end. Type days here to hold the ground for that many days instead.'
+            : `Cleared in one day in the Forecast; bed held ${hc.days.fallback} days from the crop’s record.`)
+        : (hc.days.mine != null
+          ? `Your number: picked for ${hc.days.mine} days. Clear it to go back to ${hc.season ? 'the end of the season' : hc.days.fallback + ' days'}.`
+          : hw.season
+            ? 'Type a number to pick it for that many days instead of to the season’s end. What that moves is shown first.'
+            : `From the crop’s record: picked for ${hc.days.fallback} days.`);
+      const daysBox = box({ key: 'days', mine: hc.days.mine, fallback: hw.offer, whole: true, min: 1, max: 400, label: daysLabel,
+        tip: daysTip,
         save: k => setWindow(c, k) });
       body.append(row('pick', 'Picked', null, span(h('span.yc-line',
         h('select.yc-sel' + (hc.pattern.mine ? '.mine' : ''), { 'aria-label': `${c.name}: picked`, dataset: { yk: 'pick' }, title: `${PATTERN_TIP[hc.pattern.value]}${hc.pattern.mine ? '' : ' Not set: the default.'}`,
