@@ -805,9 +805,10 @@
     if (D.cropId) {
       const sh = App.shows(eng);
       const curCrop = eng.crop(D.cropId);
+      const source = sourceOf(eng);
       const kindHidden = (D.kind === 'tower' && !sh.towers) || ((D.kind === 'crates' || D.kind === 'containers') && !sh.crates);
       const gardenHidden = D.gardenId && !eng.plan.beds.some(b => b.gardenId === D.gardenId && sh.bed(b));
-      if (!plans(eng, curCrop, null)) blank();
+      if (!plans(eng, curCrop, source)) blank();
       else if (kindHidden || gardenHidden) seed({ cropId: D.cropId });
     }
     if (UI_STATE.planning) settle(eng);
