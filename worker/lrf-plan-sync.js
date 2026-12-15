@@ -707,7 +707,8 @@ async function houses(env, origin, path, url) {
   }
   if (!answer || typeof answer !== 'object') return json(502, { error: 'The greenhouse service did not answer. Try again shortly.' }, origin);
   if (answer.ok !== true) return json(answer.status === 400 ? 400 : 502, { error: answer.status === 400 ? String(answer.error) : 'The greenhouse service could not give that.' }, origin);
-  if (!answer.data || typeof answer.data !== 'object') return json(502, { error: 'The greenhouse service had nothing to give.' }, origin);
+  // with no forecast stored, the weather comes as { error } and the weather service's own words: that is no reading
+  if (!answer.data || typeof answer.data !== 'object' || answer.data.error) return json(502, { error: 'The greenhouse service had nothing to give.' }, origin);
   return json(200, what === 'status' ? { ...answer.data, configured: true } : answer.data, origin);
 }
 

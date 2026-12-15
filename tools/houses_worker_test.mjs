@@ -5,11 +5,14 @@ import { fakeBucket } from './fake_r2.mjs';
 
 const KEY = 'correct horse battery', FRIEND = 'meadow green radish four', SITE = 'https://loftyendeavors.github.io', base = 'https://sync.example/';
 const results = [];
+let finished = false;
 const check = (name, ok, detail) => {
   results.push((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + JSON.stringify(detail)));
   if (!ok) process.exitCode = 1;
 };
 process.on('exit', () => {
+  // a promise that never settles ends Node early and quietly: the checks after it were not run, and that is a failure
+  if (!finished) results.push('FAIL every check was run');
   console.log(results.join('\n'));
   console.log(results.filter(x => x.startsWith('ok')).length + ' of ' + results.length + ' passed');
 });
@@ -80,7 +83,7 @@ w.houses.answer = () => ({ ok: false, status: 400, error: 'Name the house: a, b 
 let r = await w.ask('houses/hours?house=zz', { token: w.token });
 check('a house that is not one is said so', r.status === 400 && /Name the house/.test(r.data.error), r);
 got = [];
-for (const answer of [() => { throw new Error('sign-in failed for grower@example.com'); }, () => null, () => ({ ok: false, status: 500, error: 'grower@example.com' }), () => ({ status: 200, data: 'grower@example.com' }), () => ({ ok: true, data: 'grower@example.com' }), () => ({ ok: true })]) {
+for (const answer of [() => { throw new Error('sign-in failed for grower@example.com'); }, () => null, () => ({ ok: false, status: 500, error: 'grower@example.com' }), () => ({ status: 200, data: 'grower@example.com' }), () => ({ ok: true, data: 'grower@example.com' }), () => ({ ok: true }), () => ({ ok: true, data: { error: { at: 'x', error: 'lookup failed for api.example.com' } } })]) {
   w.houses.answer = answer;
   got.push(await w.ask('houses/now', { token: w.token }));
 }
@@ -97,3 +100,4 @@ w = await make(false);
 r = await w.ask('houses/status', { token: w.token });
 check('with no Houses Worker joined the service says so, and the rest of it works as before', r.status === 200 && r.data.configured === false && (await w.ask('houses/now', { token: w.token })).status === 503 && (await w.ask('state', { token: w.token })).status === 200, r);
 check('its front page says which it is', /HOUSES: no/.test((await w.ask('', { origin: '' })).text) && /HOUSES: yes/.test((await (await make()).ask('', { origin: '' })).text));
+finished = true;

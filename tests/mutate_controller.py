@@ -70,7 +70,8 @@ FAULTS = [
     ("houses: the whole address is passed on", W, "  for (const name of ['house', 'date']) {", "  for (const name of url.searchParams.keys()) {"),
     ("houses: another service's error is shown as it is", W, "  } catch (_) {\n    answer = null;", "  } catch (error) {\n    answer = { ok: false, status: 400, error: error.message };"),
     ("houses: a refusal is given as a reading", W, "  if (answer.ok !== true) return json(", "  if (false) return json("),
-    ("houses: a service that never answers is waited for", W, "await Promise.race([env.HOUSES.read(what, ask), late]);", "await env.HOUSES.read(what, ask);"),
+    ("houses: a forecast that failed is given as a reading", W, "typeof answer.data !== 'object' || answer.data.error) return", "typeof answer.data !== 'object') return"),
+    ("houses: a service that never answers is waited for", W, "await Promise.race([env.HOUSES.read(what, ask), late]);", "await (late.catch(() => {}), env.HOUSES.read(what, ask));"),
     ("houses: one not joined is an error on the status line", W, "    if (what === 'status') return json(200, { configured: false }, origin);\n", ""),
 ]
 if mode == 'list':
