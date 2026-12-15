@@ -99,7 +99,7 @@
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
-    'settings.weeklyOverplanting', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
+    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
    * file, whether it has the farm photo): the cloud's, and nothing is said. A device that takes a joined plan in keeps its own.
@@ -112,6 +112,8 @@
    * such groups, with rules of their own below.)
    */
   const TOGETHER = { 'nursery.spaces[]': [['from', 'to']], 'crops[]': [['yield', 'yBasis'], ['method', 'prop', 'plantingMaterial'], ['gh', 'startDays']], 'plantings[]': [['yield', 'yieldBasis'], ['tapeLines', 'tapeLinesAt']],   // H0: a planting's lines and when they were set
+    'seedInventory.lots[]': [['status', 'usable']],
+    'varieties[]': [['catalogDtm', 'catalogDtmMax', 'catalogDtmText', 'catalogMaturityBasis', 'catalogHarvestStage']],
     // a crop's figure on the list and the rows, or the spacing, it was typed for (E2d): one value, in a cell under keys the data chose
     'assumptions.crops.*.*': [['yield', 'rows', 'inRow']] };
   const STAMPS = new Set(['updatedAt', 'savedAt']);
@@ -183,7 +185,13 @@
     if (same(m, t) || same(s, m)) return t;
     if (same(s, t)) return m;
     // changed on both sides, and not to the same thing
-    const rule = ctx.rules[pat] || ctx.rules[ownOf(pat)];
+    let rule = null;
+    for (const p of alike(pat)) {
+      if (ctx.rules[p]) {
+        rule = ctx.rules[p];
+        break;
+      }
+    }
     if (rule) return rule(ctx, pat, path, s, m, t);
     const key = path[path.length - 1];
     if (STAMPS.has(key) && typeof m === 'string' && typeof t === 'string') return m > t ? m : t;
@@ -215,7 +223,21 @@
     const S = new Map(s.map(x => [x.id, x])), M = new Map(m.map(x => [x.id, x])), T = new Map(t.map(x => [x.id, x])), out = [];
     for (const rec of t) {
       const here = [...path, '#' + rec.id];
-      if (M.has(rec.id)) out.push(join(ctx, pat + '[]', here, S.get(rec.id), M.get(rec.id), rec));
+      if (M.has(rec.id)) {
+        const sr = S.get(rec.id);
+        const mr = M.get(rec.id);
+        const mDel = isObj(sr) && sr.deleted !== true && isObj(mr) && mr.deleted === true;
+        const tDel = isObj(sr) && sr.deleted !== true && isObj(rec) && rec.deleted === true;
+        if (mDel && !tDel && !same(sr, rec)) {
+          out.push(rec);
+          said(ctx, { kind: 'kept', path: here, id: rec.id, removedBy: 'mine' });
+        } else if (tDel && !mDel && !same(sr, mr)) {
+          out.push(mr);
+          said(ctx, { kind: 'kept', path: here, id: rec.id, removedBy: 'theirs' });
+        } else {
+          out.push(join(ctx, pat + '[]', here, sr, mr, rec));
+        }
+      }
       else if (!S.has(rec.id)) out.push(rec);                                    // the cloud added it
       else if (!same(S.get(rec.id), rec)) { out.push(rec); said(ctx, { kind: 'kept', path: here, id: rec.id, removedBy: 'mine' }); }   // taken out here, changed there: it stays, as changed
     }
@@ -290,9 +312,14 @@
     // The mark is one fact taken whole (WHOLE); which side's stands is worked out as joinObject would.
     const fs = s0.failed, fm = m.failed, ft = t.failed, markOn = f => (isObj(f) && typeof f.on === 'string' ? f.on : null);
     const markWho = same(fm, ft) ? 'both' : same(fs, fm) ? 't' : same(fs, ft) ? 'm' : 't';
+    let failedDrop = false;
     if (markWho === 't' && markOn(ft)) for (const kind of kinds) {   // the cloud's mark: this device's later work goes
       const j = jobs.get(kind);
-      if (side.get(kind) === 'm' && j.jm && String(j.jm.date) > markOn(ft)) { said(ctx, { kind: 'failed-before-work', path, id, job: kind, on: markOn(ft), whose: 'theirs', work: String(j.jm.date) }); side.set(kind, 't'); }
+      if (side.get(kind) === 'm' && j.jm && String(j.jm.date) > markOn(ft)) {
+        said(ctx, { kind: 'failed-before-work', path, id, job: kind, on: markOn(ft), whose: 'theirs', work: String(j.jm.date) });
+        side.set(kind, 't');
+        failedDrop = true;
+      }
     }
     // two jobs that stand from different sides, in an order the planner refuses on one device: the cloud's stands
     // until nothing moves: a job given back to the cloud's side can then be out of order with another
@@ -354,7 +381,12 @@
     for (const [keys, what] of [[PLACE, 'place'], [TIME, 'day']]) {
       const s1 = what === 'day' ? shared : s0, at = p => keys.map(k => p[k]), ms = same(at(m), at(s1)), ts = same(at(t), at(s1)), mt = same(at(m), at(t)), shown = p => Object.fromEntries(keys.filter(k => p[k] !== undefined).map(k => [k, p[k]]));
       let from = t;
-      if (recorder === 't') { if (!mt && !ms) said(ctx, { kind: 'move-not-applied', path, id, what, whose: 'mine', mine: shown(m), theirs: shown(t) }); }
+      if (what === 'day' && failedDrop && !mineStands) {
+        if (!mt && !ms) {
+          said(ctx, { kind: 'move-not-applied', path, id, what, whose: 'mine', mine: shown(m), theirs: shown(t) });
+        }
+      }
+      else if (recorder === 't') { if (!mt && !ms) said(ctx, { kind: 'move-not-applied', path, id, what, whose: 'mine', mine: shown(m), theirs: shown(t) }); }
       else if (recorder === 'm') { from = m; if (!mt && !ts) said(ctx, { kind: 'move-not-applied', path, id, what, whose: 'theirs', mine: shown(m), theirs: shown(t) }); }
       else if (mt || ms) from = t;
       else if (ts) from = m;
@@ -1273,8 +1305,6 @@
   }
 
   // ───────────────────────────── the merge ─────────────────────────────
-  /** A place under what a file keeps of the planner's own record, as the planner's own record names it: its rule is the same. */
-  const ownOf = pat => (pat.startsWith('lrfNextKeep.keep.') ? 'lrfNext' + pat.slice('lrfNextKeep.keep'.length) : pat);
   const RULES = { 'plantings[]': joinPlanting, 'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t, 'lrfNext.sales[]': joinSale };   // a lot's count is worked out afterwards, from all three plans
   /**
    * Why a plan cannot be joined, or '' when it can: the hold rules of js/planshape.js (its gardens, beds and plantings, and its

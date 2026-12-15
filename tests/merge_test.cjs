@@ -592,10 +592,19 @@ tryCase('a crop\'s selling line is taken whole: a unit from one device never mee
   const two = M.merge(s, sell(s, 'crop.a', { unit: 'bunch', price: 2 }), sell(s, 'crop-b', { unit: 'lb', price: 6 }));
   return [ok(r) && same(a, { unit: 'lb', price: 5 }) && items(r, 'same-box').length === 1 && ok(two) && two.plan.assumptions.sell['crop.a'].unit === 'bunch' && two.plan.assumptions.sell['crop-b'].price === 6 && !two.report.items.length, [a, r.report]];
 });
-tryCase('where a crop\'s days start and how many days less are two boxes: each device\'s stands', () => {
-  const st = (plan, line) => ({ ...plan, assumptions: { ...(plan.assumptions || {}), starts: { ...((plan.assumptions || {}).starts || {}), 'crop-b': line } } });
-  const s = st(FARM, { from: 'transplant', less: 14 }), r = M.merge(s, st(s, { from: 'sowing', less: 14 }), st(s, { from: 'transplant', less: 10 }));
-  return [ok(r) && same(r.plan.assumptions.starts['crop-b'], { from: 'sowing', less: 10 }) && !r.report.items.length, r.ok ? r.plan.assumptions.starts['crop-b'] : r.why];
+tryCase('where a crop\'s days start and how many days less are one rule taken whole: from and less from two devices never mix', () => {
+  const st = (plan, id, line) => ({ ...plan, assumptions: { ...(plan.assumptions || {}), starts: { ...((plan.assumptions || {}).starts || {}), [id]: line } } });
+  const s = st(st(FARM, 'crop-a', { from: 'seed', less: 7 }), 'crop-b', { from: 'transplant', less: 14 });
+  const m = st(st(s, 'crop-a', { from: 'direct', less: 14 }), 'crop-b', { from: 'sowing', less: 14 });
+  const t = st(s, 'crop-b', { from: 'transplant', less: 10 });
+  const r = M.merge(s, m, t);
+  const said = items(r, 'same-box');
+  return [ok(r)
+    && same(r.plan.assumptions.starts['crop-a'], { from: 'direct', less: 14 })
+    && same(r.plan.assumptions.starts['crop-b'], { from: 'transplant', less: 10 })
+    && said.length === 1
+    && said[0].path.join('.') === 'assumptions.starts.crop-b',
+  r.ok ? [r.plan.assumptions.starts, r.report] : r.why];
 });
 tryCase('what the planner noted of an edit is taken whole, in the plan and in what a file keeps of it; a variety\'s photo is one file with its type', () => {
   const V = FARM.varieties[0];
@@ -1234,6 +1243,181 @@ tryCase('a slimmed plan joined with an older device\'s whole-copy log: the count
   check('5. and so does a line in the joined log that no lot follows', /does not follow the joined record/.test(v(logOnly)), v(logOnly));
   check('5. seed lines left on a planting whose sowing was taken back, with the seed back on the lot, fail: the lots are worked a second way, from the lines', ok(j5) && M.verify(s5, m5, t5, j5.plan, j5.report) === '' && /does not add up/.test(M.verify(s5, m5, t5, left, j5.report)), M.verify(s5, m5, t5, left, j5.report));
 }
+
+// #423: waiting plantings, failed-before-work pushed dates, soft-deleted lot vs recount, coupled settings
+tryCase('waiting plantings join through joinPlanting so place and day stay whole across lrfNext and file keep', () => {
+  const baseW = { ...planting(FARM, X1), id: 'waits-rule-1', ft: 10, startFt: 0, date: '2027-06-01', sowOn: '2027-05-01' };
+  delete baseW.bedId;
+  const wrap = (plan, w, at) => ({
+    ...plan,
+    lrfNext: { ...(plan.lrfNext || {}), waiting: [w] },
+    lrfNextKeep: { v: 1, savedAt: at, device: 'd', keep: { waiting: [w] } }
+  });
+  const s = wrap(FARM, baseW, '2027-03-01T08:00:00.000Z');
+  const m = wrap(FARM, { ...baseW, ft: 20, sowOn: '2027-05-08' }, '2027-03-01T09:00:00.000Z');
+  const t = wrap(FARM, { ...baseW, startFt: 5, date: '2027-06-15' }, '2027-03-01T10:00:00.000Z');
+  const r = M.merge(s, m, t);
+  const wMain = r.ok && r.plan.lrfNext.waiting.find(x => x.id === 'waits-rule-1');
+  const wKeep = r.ok && r.plan.lrfNextKeep.keep.waiting.find(x => x.id === 'waits-rule-1');
+  const boxes = items(r, 'same-box').map(x => x.path.join('.'));
+  return [ok(r)
+    && wMain && wMain.ft === 10 && wMain.startFt === 5 && wMain.date === '2027-06-15' && wMain.sowOn === '2027-05-01'
+    && same(wMain, wKeep)
+    && boxes.includes('lrfNext.waiting.#waits-rule-1.place')
+    && boxes.includes('lrfNext.waiting.#waits-rule-1.day'),
+  { wMain, wKeep, boxes, report: r.report }];
+});
+tryCase('a planting marked failed on the cloud does not take a pushed date from a later sowing dropped here', () => {
+  const cand = sowable.find(x => {
+    try {
+      const p0 = planting(FARM, x.id);
+      if (p0.established || (p0.done && p0.done.sow)) return false;
+      const later = E.d2s(E.addDays(E.s2d(x.planned), 8));
+      const res = W.record(e0, FARM.seedInventory, p0, 'sow', { date: later }, ctxOf(mine()));
+      return !!res.moved && res.planting.date !== p0.date;
+    } catch (_) {
+      return false;
+    }
+  });
+  if (!cand) return [false, 'no sowable planting shifts field date when sown late'];
+  const p0 = planting(FARM, cand.id);
+  const markDay = E.d2s(E.addDays(E.s2d(cand.planned), 2));
+  const later = E.d2s(E.addDays(E.s2d(cand.planned), 8));
+  const m = record(FARM, cand.id, 'sow', later, mine());
+  const t = putPlanting(FARM, W.fail(p0, markDay, ctxOf(theirs()).now));
+  const r = M.merge(FARM, m, t, { order: SL.DONE_ORDER });
+  const joined = r.ok && planting(r.plan, cand.id);
+  const said = items(r, 'failed-before-work');
+  const movedNot = items(r, 'move-not-applied').filter(x => x.id === cand.id && x.what === 'day' && x.whose === 'mine');
+  return [ok(r)
+    && joined && joined.failed && joined.failed.on === markDay
+    && !(joined.done && joined.done.sow)
+    && joined.date === p0.date
+    && same(joined.sowOn, p0.sowOn)
+    && said.length === 1 && said[0].whose === 'theirs'
+    && movedNot.length === 1,
+  { joined, mDate: planting(m, cand.id).date, p0Date: p0.date, said, movedNot, why: r.why }];
+});
+tryCase('a planting marked failed on the cloud keeps a standing earlier job\'s pushed date when a later job is dropped, and reports a hand day move when no job stands', () => {
+  const cand = sowable.find(x => {
+    try {
+      const p0 = planting(FARM, x.id);
+      if (p0.established || (p0.done && p0.done.sow)) return false;
+      const sowDay = E.d2s(E.addDays(E.s2d(x.planned), 8));
+      const r1 = W.record(e0, FARM.seedInventory, p0, 'sow', { date: sowDay }, ctxOf(mine()));
+      if (!r1.moved || r1.planting.date === p0.date) return false;
+      const m1 = { ...putPlanting(FARM, r1.planting), ...(r1.inventory ? { seedInventory: r1.inventory } : {}) };
+      const afterMark = E.d2s(E.addDays(E.s2d(x.planned), 12));
+      W.record(eng(m1), m1.seedInventory, r1.planting, 'field', { date: afterMark }, ctxOf(mine()));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  });
+  if (!cand) return [false, 'no sowable planting supports late sow push plus later field job'];
+  const p0 = planting(FARM, cand.id);
+  const sowDay = E.d2s(E.addDays(E.s2d(cand.planned), 8));
+  const markDay = E.d2s(E.addDays(E.s2d(cand.planned), 10));
+  const afterMark = E.d2s(E.addDays(E.s2d(cand.planned), 12));
+  const mSown = record(FARM, cand.id, 'sow', sowDay, mine());
+  const pushedDate = planting(mSown, cand.id).date;
+  const mBoth = record(mSown, cand.id, 'field', afterMark, mine());
+  const tFail = putPlanting(FARM, W.fail(p0, markDay, ctxOf(theirs()).now));
+  const rA = M.merge(FARM, mBoth, tFail, { order: SL.DONE_ORDER });
+  const jA = rA.ok && planting(rA.plan, cand.id);
+  const fA = items(rA, 'failed-before-work');
+  const mvA = items(rA, 'move-not-applied').filter(x => x.id === cand.id && x.what === 'day');
+
+  const handSow = E.d2s(E.addDays(E.s2d(cand.planned), 3));
+  const mHand = record(setP(FARM, cand.id, { sowOn: handSow }), cand.id, 'field', afterMark, mine());
+  const rB = M.merge(FARM, mHand, tFail, { order: SL.DONE_ORDER });
+  const jB = rB.ok && planting(rB.plan, cand.id);
+  const fB = items(rB, 'failed-before-work');
+  const mvB = items(rB, 'move-not-applied').filter(x => x.id === cand.id && x.what === 'day' && x.whose === 'mine');
+
+  return [ok(rA) && jA && jA.failed && jA.failed.on === markDay
+    && jA.done && jA.done.sow === sowDay && !jA.done.field
+    && jA.date === pushedDate && fA.length === 1 && fA[0].job === 'field' && !mvA.length
+    && ok(rB) && jB && jB.failed && jB.failed.on === markDay
+    && !(jB.done && jB.done.field)
+    && jB.date === p0.date && same(jB.sowOn, p0.sowOn)
+    && fB.length === 1 && mvB.length === 1,
+  { jA, pushedDate, fA, mvA, jB, mvB, wA: rA.why, wB: rB.why }];
+});
+tryCase('a soft-deleted seed lot does not bury a concurrent recount on either device, while an unchanged soft-delete stays deleted', () => {
+  const mCount = countLot(FARM, LOT, HELD - 15, mine());
+  const tDel = { ...FARM, seedInventory: SL.deleteLot(FARM.seedInventory, LOT, ctxOf(theirs())) };
+  const r1 = M.merge(FARM, mCount, tDel);
+  const l1 = r1.ok && lot(r1.plan, LOT);
+  const k1 = items(r1, 'kept').filter(x => x.id === LOT);
+
+  const mDel = { ...FARM, seedInventory: SL.deleteLot(FARM.seedInventory, LOT, ctxOf(mine())) };
+  const tCount = countLot(FARM, LOT, HELD - 15, theirs());
+  const r2 = M.merge(FARM, mDel, tCount);
+  const l2 = r2.ok && lot(r2.plan, LOT);
+  const k2 = items(r2, 'kept').filter(x => x.id === LOT);
+
+  const r3 = M.merge(FARM, mDel, FARM);
+  const l3 = r3.ok && lot(r3.plan, LOT);
+  return [ok(r1) && l1 && l1.deleted !== true && l1.usable === true && l1.quantity === HELD - 15 && k1.length === 1 && k1[0].removedBy === 'theirs'
+    && ok(r2) && l2 && l2.deleted !== true && l2.usable === true && l2.quantity === HELD - 15 && k2.length === 1 && k2[0].removedBy === 'mine'
+    && ok(r3) && l3 && l3.deleted === true && l3.usable === false && !items(r3, 'kept').some(x => x.id === LOT),
+  { l1, k1, l2, k2, l3, w1: r1.why, w2: r2.why, w3: r3.why }];
+});
+tryCase('seed lot status and usable stay together as one pair while independent notes still join', () => {
+  const editLot = (plan, patch) => ({
+    ...plan,
+    seedInventory: {
+      ...plan.seedInventory,
+      lots: plan.seedInventory.lots.map(l => (l.id === LOT ? { ...l, ...patch } : l))
+    }
+  });
+  const s = editLot(FARM, { status: 'ordered', usable: false, note: 'start' });
+  const r = M.merge(s, editLot(s, { status: 'excluded', usable: false, note: 'mine' }), editLot(s, { status: 'ordered', usable: true }));
+  const got = r.ok && lot(r.plan, LOT);
+  const one = M.merge(s, editLot(s, { status: 'usable', usable: true }), editLot(s, { note: 'theirs' }));
+  const gotOne = one.ok && lot(one.plan, LOT);
+  const said = items(r, 'same-box');
+  return [ok(r) && got && got.status === 'ordered' && got.usable === true && got.note === 'mine'
+    && said.length === 1 && same(said[0].keys, ['status', 'usable'])
+    && ok(one) && gotOne && gotOne.status === 'usable' && gotOne.usable === true && gotOne.note === 'theirs' && !one.report.items.length,
+  { got, gotOne, report: r.report, why: r.why }];
+});
+tryCase('variety catalogDtm fields stay together while unrelated notes still join independently', () => {
+  const V = FARM.varieties[0];
+  const editV = (plan, patch) => ({
+    ...plan,
+    varieties: plan.varieties.map(v => (v.id === V.id ? { ...v, ...patch } : v))
+  });
+  const s = editV(FARM, { catalogDtm: 60, catalogDtmMax: 65, catalogDtmText: '60-65 days', catalogMaturityBasis: 'transplant', catalogHarvestStage: 'mature', notes: 'start' });
+  const m = editV(s, { catalogDtm: 45, catalogDtmMax: 50, catalogDtmText: '45-50 days', notes: 'mine' });
+  const t = editV(s, { catalogMaturityBasis: 'seed', catalogHarvestStage: 'baby' });
+  const r = M.merge(s, m, t);
+  const got = r.ok && r.plan.varieties.find(v => v.id === V.id);
+  const one = M.merge(s, editV(s, { catalogDtm: 70, catalogDtmMax: 75, catalogDtmText: '70-75 days' }), editV(s, { notes: 'theirs' }));
+  const gotOne = one.ok && one.plan.varieties.find(v => v.id === V.id);
+  const said = items(r, 'same-box');
+  return [ok(r) && got
+    && got.catalogDtm === 60 && got.catalogDtmMax === 65 && got.catalogDtmText === '60-65 days'
+    && got.catalogMaturityBasis === 'seed' && got.catalogHarvestStage === 'baby' && got.notes === 'mine'
+    && said.length === 1 && said[0].path[said[0].path.length - 1].includes('catalogDtm')
+    && ok(one) && gotOne && gotOne.catalogDtm === 70 && gotOne.notes === 'theirs' && !one.report.items.length,
+  { got, gotOne, report: r.report, why: r.why }];
+});
+tryCase('settings.cropTypeList is taken whole so added, removed and deleted cannot contradict', () => {
+  const withTypes = (plan, ctl) => ({ ...plan, settings: { ...plan.settings, cropTypeList: ctl } });
+  const s = withTypes(FARM, { v: 1, added: ['kale'], removed: ['corn'], deleted: [] });
+  const m = withTypes(s, { v: 1, added: ['kale', 'corn'], removed: [], deleted: [] });
+  const t = withTypes(s, { v: 1, added: ['kale'], removed: [], deleted: ['corn'] });
+  const r = M.merge(s, m, t);
+  const ctl = r.ok && r.plan.settings.cropTypeList;
+  const said = items(r, 'same-box');
+  return [ok(r)
+    && same(ctl, { v: 1, added: ['kale'], removed: [], deleted: ['corn'] })
+    && !(ctl.added.includes('corn') && ctl.deleted.includes('corn'))
+    && said.length === 1 && said[0].path.join('.') === 'settings.cropTypeList',
+  { ctl, report: r.report, why: r.why }];
+});
 
 // ───────────────────────────── 3. lists the merge does not know ─────────────────────────────
 {

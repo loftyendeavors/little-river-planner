@@ -177,6 +177,17 @@ NODE = [
   # #314: fertility targets and checks (settleFertilityChecks)
   ('a fertility check typed offline on two devices stays twice', "      plan = settleFertilityChecks(ctx, start, mine, theirs, plan);\n", "", 'one fertility check entered offline on both devices is kept once'),
   ('two distinct fertility checks are paired as duplicates when settling', "        const idx = leftTheirs.findIndex(y => sameFertilityCheck(x, y));", "        const idx = 0;", 'one fertility check entered offline on both devices is kept once'),
+  # #423: waiting plantings, failed-before-work pushed dates, soft-deleted lot vs recount, coupled settings
+  ('waiting plantings bypass joinPlanting', "    for (const p of alike(pat)) {\n      if (ctx.rules[p]) {", "    for (const p of [pat]) {\n      if (ctx.rules[p]) {", 'waiting plantings join through joinPlanting'),
+  ('failed-before-work leaks pushed date onto failed planting', "      if (what === 'day' && failedDrop && !mineStands) {\n", "      if (false) {\n", 'a planting marked failed on the cloud does not take a pushed date'),
+  ('failed-before-work wipes standing earlier job pushed date', "      if (what === 'day' && failedDrop && !mineStands) {\n", "      if (what === 'day' && failedDrop) {\n", 'keeps a standing earlier job'),
+  ('failed-before-work drops day move silently without move-not-applied', "      if (what === 'day' && failedDrop && !mineStands) {\n        if (!mt && !ms) {\n          said(ctx, { kind: 'move-not-applied', path, id, what, whose: 'mine', mine: shown(m), theirs: shown(t) });\n        }\n      }", "      if (what === 'day' && failedDrop && !mineStands) {\n        void 0;\n      }", 'does not take a pushed date'),
+  ('soft-deleted seed lot on this device buries concurrent recount', "if (mDel && !tDel && !same(sr, rec))", "if (false)", 'a soft-deleted seed lot does not bury a concurrent recount'),
+  ('soft-deleted seed lot on cloud buries concurrent recount', "else if (tDel && !mDel && !same(sr, mr))", "else if (false)", 'a soft-deleted seed lot does not bury a concurrent recount'),
+  ('seed lot status and usable are joined apart', "    'seedInventory.lots[]': [['status', 'usable']],\n", "", 'seed lot status and usable stay together'),
+  ('assumptions.starts.* is joined key by key', "'assumptions.starts.*', ", "", 'where a crop\'s days start and how many days less are one rule taken whole'),
+  ('settings.cropTypeList is joined key by key', "'settings.cropTypeList', ", "", 'settings.cropTypeList is taken whole'),
+  ('variety catalogDtm fields are joined apart', "    'varieties[]': [['catalogDtm', 'catalogDtmMax', 'catalogDtmText', 'catalogMaturityBasis', 'catalogHarvestStage']],\n", "", 'variety catalogDtm fields stay together'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE)})); sys.exit(0)
 
