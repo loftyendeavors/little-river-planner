@@ -141,7 +141,7 @@
     const app = root.LRFApp;
     return !!a && !!app && a.run === app.undo;
   }
-  function hideToast() {
+  function hideToast(drop) {
     clearTimeout(toastTimer);
     toastTimer = null;
     toastStep = undefined;
@@ -149,12 +149,12 @@
     if (!host) return;
     host.classList.remove('show');
     try { if ('hidePopover' in host && host.matches(':popover-open')) host.hidePopover(); } catch (_) {}
-    clear(host);
+    if (drop) clear(host);
   }
   /** Drop any step-bound toast once its step is no longer the last undoable change (#483). */
   function syncToast() {
     if (toastStep !== undefined && topStep() !== toastStep) {
-      hideToast();
+      hideToast(true);
     }
   }
   /** `action` is one { label, run } or a list of them: Undo first, then what the answer offers to do next (L3: his own days typed
@@ -212,7 +212,7 @@
         type: 'button',
         dataset: { hook: 'toast-action' },
         onclick: () => {
-          if (toastSeq === seq) hideToast();
+          if (toastSeq === seq) hideToast(true);
           if (undoHere) {
             if (root.LRFApp) root.LRFApp.undo({ forStep: boundStep });
           } else {
@@ -225,7 +225,7 @@
     try { if ('showPopover' in host && !host.matches(':popover-open')) host.showPopover(); } catch (_) {}
     host.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(hideToast, toastFor(actions.length));
+    toastTimer = setTimeout(() => hideToast(boundStep !== undefined), toastFor(actions.length));
   }
   /** How long an answer stands, by how many buttons it carries: the toast's, and the card's for one with more than one button. */
   const toastFor = n => (n > 1 ? 14000 : n ? 9000 : 4200);
