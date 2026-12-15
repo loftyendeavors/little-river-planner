@@ -2,7 +2,7 @@
  * The tray map: one day's tray sowings as the physical trays they fill. It reads the lines js/sowview.js works out (one line is
  * one act of sowing, with the rows it takes of the trays it shares) and says which rows of which tray each variety takes, what the
  * day needs of trays, mix and seed, and where a label stands beside a drawn tray. It draws nothing and changes nothing:
- * js/traymapview.js draws it on the Nursery's Sowing tab and prints it as the sowing report.
+ * js/traymapview.js draws it on the Nursery's Week page and prints it as the sowing report.
  */
 (function (root) {
   'use strict';

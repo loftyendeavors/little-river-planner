@@ -1,5 +1,6 @@
-"""The tray map (js/traymapview.js): the Nursery's Sowing tab draws a day's tray sowings as the trays they fill, every variety's
-rows counted as Tasks counts them; a tick records the sowing as Tasks does, with Undo; a day a week or more off records nothing;
+"""The Nursery's Week page (js/traysview.js, js/sowview.js, js/traymapview.js): its jobs are Tasks' Nursery list, day for day and tick
+for tick; beside them the tray of a sowing is drawn, every variety's rows counted as Tasks counts them; a tick on either records the
+sowing as Tasks does, with Undo, and asks first when the day is past or a week off; the week is the same on both pages;
 the sowing report holds every tray once on letter sheets, none overflowing, each with its page number.
 usage: python3 -I traymap_check.py <app-dir>          WIDTH=1280 (default) or a wider one; not a phone's width, where the planner is Tasks alone
 """
@@ -42,13 +43,13 @@ PICK = """(() => { const all = LRFSowView.figures().list.filter(LRFTrayMap.inTra
   const shared = days.find(d => of(d).trays.some(t => t.parts.length >= 2) && of(d).trays.length >= 2 && of(d).trays.length <= 4);
   const big = days.find(d => of(d).trays.length >= 7);
   return { days: days.length, shared, big, first: days[0] }; })()"""
-DRAWN = """(() => { const host = document.querySelector('[data-hook="tray-map"]'), day = LRFTrayMapView.day();
+DRAWN = """(() => { const host = document.querySelector('[data-hook="tray-map"]'), day = LRFTrayMapView.day(), cur = LRFTrayMapView.tray();
   const lines = LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === day), model = LRFTrayMap.dayTrays(lines);
-  const cur = [...host.querySelectorAll('.tm-thumb')].findIndex(b => b.getAttribute('aria-pressed') === 'true'), t = model.trays[cur];
+  const t = model.trays[cur];
   const bands = [...host.querySelectorAll('.tm-band')].map(g => ({ key: g.dataset.key, cells: g.querySelectorAll('.tm-cell').length }));
   const rows = [...host.querySelectorAll('.tm-row')].map(r => { const b = r.getBoundingClientRect(); return { key: r.dataset.key || '', top: b.top, bottom: b.bottom, done: r.classList.contains('done'), text: r.textContent }; });
   const perLine = lines.map(l => ({ key: l.key, want: l.batch && Number.isInteger(l.batch.rowsSown) ? l.batch.cells : null, got: model.trays.reduce((n, x) => n + x.parts.filter(p => p.key === l.key).reduce((k, p) => k + p.cells, 0), 0) }));
-  return { day, thumbs: host.querySelectorAll('.tm-thumb').length, trays: model.trays.length, size: host.querySelector('.tm-size').textContent, want: t.cells, parts: t.parts.map(p => ({ key: p.key, cells: p.cells })), bands, rows, perLine,
+  return { day, trays: model.trays.length, steps: (host.querySelector('.tm-which span') || {}).textContent || '1 of 1', size: host.querySelector('.tm-size').textContent, want: t.cells, parts: t.parts.map(p => ({ key: p.key, cells: p.cells })), bands, rows, perLine,
     ready: host.querySelector('[data-hook="tray-map-ready"]').textContent, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth }; })()"""
 
 with sync_playwright() as p:
@@ -66,20 +67,31 @@ with sync_playwright() as p:
         return page
 
     def open_day(page, day):
-        page.evaluate("d => LRFTrayMapView.open(d)", day)
-        page.wait_for_selector('[data-hook="tray-map"] .tm-tray, [data-hook="tray-map"] .tm-none')
+        page.evaluate("d => { LRFSowView.place(d, LRFTrays.monday(d)); LRFTrayMapView.open(d); }", day)
+        page.wait_for_selector('[data-hook="tray-map"] .tm-tray')
         page.wait_for_timeout(150)
 
     page = new_page()
     pick = page.evaluate(PICK)
     check("the made-up farm has a day with shared trays and a day with seven or more", bool(pick["shared"]) and bool(pick["big"]), pick)
-    page.evaluate("LRFTraysView.open('sow')")
+    # the week's jobs are Tasks' own: the same rows on the same days, on a busy week picked by the plan itself
+    page.evaluate("d => { LRFSowView.place(null, LRFTrays.monday(d)); LRFTraysView.open('sow'); }", pick["shared"])
     page.wait_for_selector('[data-hook="tray-map"] .tm-tray')
-    check("the Nursery has a Sowing tab, and it opens on the next day with a sowing in trays", page.evaluate("LRFTrayMapView.day()") == pick["first"] and page.evaluate("document.querySelector('#nuTabs [data-tab=\"sow\"]').getAttribute('aria-pressed')") == "true")
+    LISTED = "host => ({ rows: [...document.querySelectorAll(host + ' .tk-list[data-half=\"nursery\"] .tk-row')].map(r => r.dataset.line + '|' + r.dataset.due + '|' + r.dataset.state), days: [...document.querySelectorAll(host + ' .tk-day em')].map(e => e.textContent), where: LRFSowView.where().week })"
+    here = page.evaluate(LISTED, "#trWrap")
+    check("the tab's old name opens Week, with the week's jobs", page.evaluate("LRFTraysView.tab()") == "week" and len(here["rows"]) > 0, here)
+    page.click('[data-hook="nursery-week-tasks"]')
+    page.wait_for_timeout(300)
+    there = page.evaluate(LISTED, "#swWrap")
+    check("Tasks lists the same nursery jobs, on the same week", page.evaluate("LRFApp.state.view") == "sow" and here["rows"] == there["rows"] and here["where"] == there["where"], [here, there])
+    page.click('.tk-day >> nth=2')
+    page.click("#bnLineGo")
+    page.wait_for_timeout(300)
+    check("and the Nursery opens on the day Tasks was on", page.evaluate("LRFApp.state.view === 'trays' && LRFSowView.where().day === LRFTrays.add(LRFSowView.where().week, 2)"), page.evaluate("LRFSowView.where()"))
 
     open_day(page, pick["shared"])
     d = page.evaluate(DRAWN)
-    check("a picture for each tray of the day", d["thumbs"] == d["trays"] and d["trays"] >= 2, d)
+    check("every tray of the day can be stepped through", int(d["steps"].split(" of ")[1]) >= d["trays"] >= 2, d)
     check("the tray's size is its heading", str(d["want"]) + "-cell" in d["size"], d["size"])
     check("every variety's rows are drawn with its own cells", [b["cells"] for b in d["bands"]] == [x["cells"] for x in d["parts"]], [d["bands"], d["parts"]])
     check("every sowing's cells over the day's trays are the cells Tasks counts for it", all(x["want"] is None or x["want"] == x["got"] for x in d["perLine"]), d["perLine"])
@@ -87,20 +99,18 @@ with sync_playwright() as p:
     check("a row for each variety, none over another", len([r for r in rows if r["key"]]) == len(d["parts"]) and all(rows[i]["top"] >= rows[i - 1]["bottom"] - 0.5 for i in range(1, len(rows))), rows)
     check("what to get ready says trays, mix and seed", all(w in d["ready"] for w in ("Get ready", "Trays", "Potting mix", "Seed")), d["ready"][:200])
     check("the page does not scroll sideways", not d["sideways"])
-    nxt = page.evaluate("(() => { const b = document.querySelector('[data-hook=\"tray-map-next-day\"]'); return b ? b.dataset.day : null; })()")
-    want_next = page.evaluate("d => { const days = LRFTrayMap.days(LRFSowView.figures().list); return days[days.indexOf(d) + 1] || null; }", pick["shared"])
-    if nxt:
-        page.click('[data-hook="tray-map-next-day"]')
-        page.wait_for_timeout(200)
-    check("Sown next starts with the next sowing day, and a press shows it", nxt is not None and nxt == want_next and page.evaluate("LRFTrayMapView.day()") == nxt, [nxt, want_next])
+    page.click('[data-hook="tray-map"] [aria-label="The next tray"]')
+    page.wait_for_timeout(200)
+    check("the next tray is drawn, and the rows it holds are the ones marked in the list", page.evaluate("""(() => { const keys = [...document.querySelectorAll('.tm-band')].map(b => b.dataset.key).sort(), marked = [...document.querySelectorAll('#trWrap .tk-row.mapped')].map(r => r.dataset.line).sort();
+      return keys.length > 0 && JSON.stringify(keys) === JSON.stringify(marked); })()"""))
     open_day(page, pick["shared"])
 
-    # a day a week or more off: a tick records nothing and says why
+    # a day a week or more off: a tick asks first and records nothing
     before = page.evaluate("JSON.stringify(LRFApp.state.plan.plantings.map(p => p.done || null))")
     page.click(".tm-row[data-key]")
     page.wait_for_timeout(250)
-    said = page.evaluate("(document.getElementById('toast') || {}).textContent || ''")
-    check("a tick on a day a week or more off records nothing, and says to use Tasks", page.evaluate("JSON.stringify(LRFApp.state.plan.plantings.map(p => p.done || null))") == before and "Tasks" in said, said)
+    check("a tick on a tray a week or more off records nothing and asks first, as on Tasks", page.evaluate("JSON.stringify(LRFApp.state.plan.plantings.map(p => p.done || null))") == before and page.is_visible('[data-hook="tasks-ahead-ask"]'))
+    page.click('[data-hook="tasks-ahead-no"]')
 
     # the report: every tray once, no sheet overflowing, each with its number
     for day in (pick["shared"], pick["big"]):
@@ -122,18 +132,18 @@ with sync_playwright() as p:
     sown = "LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.state === 'done').length"
     check("nothing is sown to begin with", page.evaluate(sown) == 0)
     page.click(".tm-row[data-key]")
-    page.wait_for_timeout(350)
+    page.wait_for_timeout(1300)
     check("a tick records that sowing, and the answer offers Undo", page.evaluate(sown) == 1 and "Undo" in page.evaluate("document.getElementById('toast').textContent"), page.evaluate("document.getElementById('toast').textContent"))
     check("the tray shows it sown", page.evaluate("document.querySelectorAll('.tm-row.done').length") >= 1)
     page.evaluate("LRFApp.undo()")
     page.wait_for_timeout(250)
     check("Undo takes it back", page.evaluate(sown) == 0 and page.evaluate("document.querySelectorAll('.tm-row.done').length") == 0)
     multi = page.evaluate("""(() => { const day = LRFTrayMapView.day(), t = LRFTrayMap.dayTrays(LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === day)).trays; return t.findIndex(x => x.parts.length >= 2); })()""")
-    page.click(f".tm-thumb:nth-child({multi + 1})")
+    page.evaluate("i => LRFTrayMapView.open(LRFTrayMapView.day(), i)", multi)
     page.wait_for_timeout(150)
     parts = page.evaluate("document.querySelectorAll('.tm-row[data-key]').length")
     undo_before = page.evaluate("LRFApp.state.undo.length")
-    page.click(".tm-foot .btn")
+    page.click("#tmWhole")
     page.wait_for_timeout(450)
     check("Whole tray sown records every variety of the tray as one step", page.evaluate("document.querySelectorAll('.tm-row.done').length") == parts and page.evaluate("LRFApp.state.undo.length") == undo_before + 1, [parts, page.evaluate("document.querySelectorAll('.tm-row.done').length")])
     page.click(".tm-row.done")
@@ -145,13 +155,13 @@ with sync_playwright() as p:
     seen = page.evaluate("""(() => { const day = LRFTrayMapView.day(), all = LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === day), model = LRFTrayMap.dayTrays(all);
       const drawn = new Set(model.trays.flatMap(t => t.parts.map(p => p.key)));
       const rows = [...document.querySelectorAll('.tk-row')].filter(r => drawn.has(r.dataset.line) && r.offsetParent !== null);
-      return { want: rows.length, got: rows.filter(r => r.querySelector('.tk-pic .tm-mini')).length,
+      return { want: rows.length, got: rows.filter(r => r.querySelector('.tk-trays .tm-mini')).length,
         open: model.trays.filter(t => t.parts.some(p => p.state === 'open')).length, rail: document.querySelectorAll('[data-hook="tasks-trays-to-fill"] .tm-mini').length,
         last: rows.length ? [rows[rows.length - 1].dataset.line, model.trays.findIndex(t => t.parts.some(p => p.key === rows[rows.length - 1].dataset.line))] : null }; })()""")
     check("every tray sowing on Tasks shows its tray, and Trays to fill shows the trays still to sow", seen["want"] > 0 and seen["got"] == seen["want"] and seen["rail"] == seen["open"], seen)
-    page.locator(f'.tk-row[data-line="{seen["last"][0]}"] .tk-pic .tm-mini').dispatch_event("click")
+    page.locator(f'.tk-row[data-line="{seen["last"][0]}"] .tk-trays .tm-mini').dispatch_event("click")
     page.wait_for_timeout(400)
-    check("a row's tray opens that tray on the Sowing tab", page.evaluate("[LRFApp.state.view, LRFTraysView.tab(), LRFTrayMapView.tray()]") == ["trays", "sow", seen["last"][1]])
+    check("a row's tray opens that tray in the Nursery", page.evaluate("[LRFApp.state.view, LRFTraysView.tab(), LRFTrayMapView.tray()]") == ["trays", "week", seen["last"][1]])
     ink = page.evaluate("""(() => { const pid = LRFSowView.figures().list.find(l => LRFTrayMap.inTrays(l) && l.date === LRFTrayMapView.day() && l.group).members[0].p.id;
       const sheet = document.createElement('div'); sheet.append(LRFSowView.sheet());
       return { sheet: sheet.querySelectorAll('.tm-mini.print').length, pid }; })()""")
@@ -173,17 +183,23 @@ with sync_playwright() as p:
     if link:
         link.click()
         page.wait_for_selector('[data-hook="tray-map"]')
-        check("it opens the Nursery on Sowing", page.evaluate("LRFApp.state.view") == "trays" and page.evaluate("LRFTraysView.tab()") == "sow")
+        check("it opens the Nursery on Week", page.evaluate("LRFApp.state.view") == "trays" and page.evaluate("LRFTraysView.tab()") == "week")
     page.context.close()
 
-    # a day already past: a tick records nothing (Tasks asks which day), and says so
+    # late work: folded to one line until it is opened, and a tick on it asks which day it was done
     later = (datetime.date.fromisoformat(pick["shared"]) + datetime.timedelta(days=3)).isoformat()
     page = new_page(clock=later + "T10:00:00")
-    open_day(page, pick["shared"])
-    page.click(".tm-row[data-key]")
+    page.evaluate("LRFApp.setView('trays')")
+    page.evaluate("d => LRFTraysView.openWeek(LRFTrays.monday(d))", later)
+    page.wait_for_timeout(300)
+    page.click('#trWrap [data-hook="tasks-late"]')
     page.wait_for_timeout(250)
-    said = page.evaluate("(document.getElementById('toast') || {}).textContent || ''")
-    check("a tick on a day already past records nothing, and says to use Tasks", page.evaluate(sown) == 0 and "past" in said and "Tasks" in said, said)
+    page.click('#trWrap [data-hook="tasks-late-rows"] .tk-tick')
+    page.wait_for_timeout(250)
+    check("a tick on late work records nothing until its day is said", page.evaluate(sown) == 0 and page.evaluate("LRFSowView.where().pop") == "done")
+    page.click('[data-hook="tasks-quick"]')
+    page.wait_for_timeout(1300)
+    check("the day said, it is recorded", page.evaluate("LRFApp.state.undo.length") == 1)
     check("no error on the page", not errors, errors[:3])
     browser.close()
 

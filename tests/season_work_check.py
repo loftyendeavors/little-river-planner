@@ -128,17 +128,20 @@ with sync_playwright() as pw:
     assert page.evaluate("LRFApp.editMembers('check-saved-run',{}).find(x=>x.p.id==='check-member-2').locked")
     assert not page.evaluate("LRFApp.updatePlanting('check-member-2',{date:'2027-03-23'},'Move picked planting')")
     passed.append("Phone harvest, re-opened record, forecast comparison and protection")
-    page.evaluate("LRFApp.setView('trays'); LRFTraysView.setTab('room')")
+    page.evaluate("LRFApp.setView('trays'); LRFTraysView.setTab('week')")
     peak = page.evaluate("""() => {
       const fig=LRFBench.figures(), eng=LRFApp.state.engine;
       const week = fig.weeks.reduce((a,w)=>w.pools?.heated.used > (a?.pools?.heated.used || 0) ? w : a,null);
       const p = week.pools.heated, day=eng.benchDay(p.date,true);
       for(const k of ['heated','unheated','outside']) if (Math.abs(day.items.reduce((n,i)=>n+i.space[k],0)-day.pools[k].used)>1e-6) throw Error('Contributions do not reconcile');
-      return {week:week.week, used:LRFUI.num(p.used,1), cap:LRFUI.num(p.cap,1)};
+      return {week:week.week, day:LRFEngine.d2s(p.date), used:LRFUI.num(p.used,1), cap:LRFUI.num(p.cap,1)};
     }""")
     col = page.locator('[data-pool="heated"] [data-hook="bench-week"][data-week="'+peak["week"]+'"]').first
     col.press("Enter")
-    info=hook("bench-week-details")
+    assert page.evaluate("LRFSowView.where().week") == peak["week"]   # a week pressed is the week the page shows
+    page.evaluate("d => LRFTraysView.benchesOn(d)", peak["day"])
+    page.locator('[data-hook="bench-day-list"][data-pool="heated"]').click()
+    info=hook("bench-day-details")
     assert peak["used"]+" of "+peak["cap"]+" tray spaces" in info.inner_text()
     info.locator("summary").first.click()
     assert "leaves nursery" in info.inner_text()

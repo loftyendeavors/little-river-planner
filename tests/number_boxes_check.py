@@ -54,7 +54,7 @@ SCREENS = [
     ("the timeline", "A.setView('timeline'); A.select(null);", False),
     ("the forecast table", "A.setView('harvest');", False),
     ("Tasks", "A.setView('sow');", False),
-    ("the Nursery’s bench room", "A.setView('trays'); LRFTraysView.setTab('room');", False),
+    ("the Nursery’s bench room", "A.setView('trays'); LRFTraysView.setTab('week');", False),
     ("the Nursery’s live trays", "A.setView('trays'); LRFTraysView.setTab('live');", True),
     ("the Nursery’s supplies", "A.setView('trays'); LRFTraysView.setTab('supplies');", True),
     ("the Nursery’s set-up", "A.setView('trays'); LRFTraysView.setTab('setup');", True),

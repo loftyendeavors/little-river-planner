@@ -1,4 +1,4 @@
-"""On the benches (js/bench.js, floor): the Nursery's Bench room draws the day's trays bench by bench. On the made-up farm's
+"""On the benches (js/bench.js, floor): the Nursery's Week page draws the day's trays bench by bench. On the made-up farm's
 busiest day the trays drawn on each kind of bench are the engine's count for that kind, as far as its benches reach, and what
 they cannot take is said; no bench carries more than it holds; a day step moves the day and keeps the crop picked; with no
 bench listed there is nothing to draw.
@@ -59,7 +59,7 @@ with sync_playwright() as p:
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     busiest = page.evaluate(BUSIEST)
     check("the made-up farm has trays on the benches", busiest["used"] > 1, busiest)
-    page.evaluate("d => { LRFApp.setDate(LRFEngine.s2d(d)); LRFTraysView.open('room'); }", busiest["day"])
+    page.evaluate("d => { LRFApp.setDate(LRFEngine.s2d(d)); LRFTraysView.open('week'); }", busiest["day"])
     page.wait_for_selector("#bnFloor .bnf-bench")
     d = page.evaluate(DRAWN)
     check("the trays drawn on each kind of bench are the day's count, as far as its benches reach", all(k["drawn"] == min(k["count"], k["cap"]) for k in d["kinds"]), d["kinds"])
@@ -68,26 +68,29 @@ with sync_playwright() as p:
     check("every bench has a name a screen reader can say", all(b["named"] for b in d["benches"]))
     check("the page does not scroll sideways", not d["sideways"])
 
-    # a crop picked stays picked over a day step, and the stepper keeps the keyboard
+    # a crop picked stays picked when another day of the week is shown, the press keeps the keyboard, and the week's list of jobs stays
     page.click("#bnFloor .bnf-lot")
     key = page.evaluate("document.querySelector('#bnFloor .bnf-lot[aria-pressed=\"true\"]').dataset.key")
-    page.focus('#bnFloor [aria-label="Forward one day"]')
+    jobs = page.evaluate("[...document.querySelectorAll('#trWrap .tk-row')].map(r => r.dataset.line).join()")
+    at = page.evaluate("[...document.querySelectorAll('#bnFloor .bnf-days button')].findIndex(b => b.getAttribute('aria-pressed') === 'true')")
+    to = at + 1 if at < 6 else at - 1
+    page.locator("#bnFloor .bnf-days button").nth(to).focus()
     page.keyboard.press("Enter")
     page.wait_for_timeout(250)
-    after = page.evaluate("""k => ({ day: LRFEngine.d2s(LRFApp.state.date), focus: document.activeElement.getAttribute('aria-label'),
+    after = page.evaluate("""k => ({ day: LRFEngine.d2s(LRFApp.state.date), focus: [...document.querySelectorAll('#bnFloor .bnf-days button')].indexOf(document.activeElement), jobs: [...document.querySelectorAll('#trWrap .tk-row')].map(r => r.dataset.line).join(),
       picked: [...document.querySelectorAll('#bnFloor .bnf-lot[aria-pressed="true"]')].map(b => b.dataset.key),
       stands: [...document.querySelectorAll('#bnFloor .bnf-lot')].some(b => b.dataset.key === k) })""", key)
-    nxt = page.evaluate("d => LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(d), 1))", busiest["day"])
-    check("a day step shows the next day, with the stepper still in hand", after["day"] == nxt and after["focus"] == "Forward one day", after)
+    nxt = page.evaluate("d => LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(d[0]), d[1]))", [busiest["day"], to - at])
+    check("another day of the week shows that day's benches, keeps the keyboard, and leaves the list of jobs as it was", after["day"] == nxt and after["focus"] == to and after["jobs"] == jobs, after)
     check("the crop picked stays picked while it still stands there", after["picked"] == ([key] if after["stands"] else []), [key, after])
     d = page.evaluate(DRAWN)
     check("the next day's trays are its own count", all(k["drawn"] == min(k["count"], k["cap"]) for k in d["kinds"]), d["kinds"])
 
-    # with no bench listed there is nothing to draw, and Bench room still asks for benches
+    # with no bench listed there is nothing to draw, and Week asks for benches
     page.evaluate("""(() => { const ids = LRFApp.state.engine.benchList().map(b => b.id);
       LRFApp.editNursery('Benches removed', n => { for (const id of ids) n = LRFNursery.removeBench(n, id); return n; }); })()""")
     page.wait_for_timeout(250)
-    check("with no bench listed the benches are not drawn", page.evaluate("!document.getElementById('bnFloor') && LRFApp.state.engine.benchList().length === 0"))
+    check("with no bench listed the benches are not drawn", page.evaluate("!document.getElementById('bnFloor') && !!document.getElementById('bnEdit') && LRFApp.state.engine.benchList().length === 0"))
     page.evaluate("LRFApp.undo()")
     page.wait_for_timeout(250)
     check("Undo brings the benches back on the page", page.evaluate("!!document.querySelector('#bnFloor .bnf-bench')"))

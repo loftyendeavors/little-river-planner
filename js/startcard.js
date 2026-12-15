@@ -162,7 +162,7 @@
    * What a step would move, worked out on the whole plan with the step taken and on the plan as it stands: the crop's own sowings
    * (cells, trays, seed, plants to buy), the plantings of any other crop that move with it (a rockwool sheet is shared by the crops
    * sown on one day), every date that moves, the rows of Supplies that change (trays, sheets, pots, carriers, mix), and the room
-   * on each kind of bench at its fullest, from the same call Bench room draws from (js/nursery.js season).
+   * on each kind of bench at its fullest, from the same call the Nursery's Week draws from (js/nursery.js season).
    */
   function movesOf(eng, cropIds, ops) {
     const se = viewEng(eng), next = App.engineAfter(ops), seNext = viewEng(next), ids = new Set(cropIds), year = +se.plan.settings.year;
@@ -582,7 +582,7 @@
     UI.add(right, varietiesPart(eng, plan, c, group, name));
     if (group === 'live') UI.add(right, liveFacts(eng, c, pl));
     if (group === 'nursery' && bench.most) UI.add(right, h('div.sn-facts', h('h4', 'On the bench'), h('p.sn-line', { dataset: { hook: 'start-bench-said', most: String(Math.round(bench.most * 10) / 10) } },
-      `Up to `, h('b', `${num(bench.most, 1)} tray spaces`), `, on ${UI.day(bench.on)}. On the bench ${UI.day(bench.from)} – ${UI.day(bench.to)}; hardening off ${plural(eng.hardenDays(), 'day')} before planting. Counted as Bench room and Supplies count them.`)));
+      `Up to `, h('b', `${num(bench.most, 1)} tray spaces`), `, on ${UI.day(bench.on)}. On the bench ${UI.day(bench.from)} – ${UI.day(bench.to)}; hardening off ${plural(eng.hardenDays(), 'day')} before planting. Counted as the Nursery’s Week and Supplies pages count them.`)));
     card.append(h('div.sn-cols', left, right));
     card.append(footOf(eng, plan, c, next, group));
     return card;
@@ -726,7 +726,7 @@
           help: h('div', term('Germination', 'the share of seeds that come up, for every crop that does not say its own.')) }),
         box({ key: 'farmSpare', name: 'Every crop', label: 'Spare', unit: '%', fig: { mine: farmSpareSet(plan) ? +plan.settings.buffer : null, fallback: null }, farm: true, grey: farmSpareSet(plan) ? 'seedlings over the plants the bed takes' : 'not set: sowing counts 10%, plants bought in none', min: 0, max: 100, ops: n => settingsOps(plan, { buffer: n }), cropIds: ids,
           help: h('div', term('Spare', 'seedlings raised over the plants the bed takes, for every crop that does not say its own; plants bought in take the same.')) }),
-        h('div.sn-f', { dataset: { field: 'pockets' } }, h('span.sn-lab', 'Pots a carrier', UI.help(h('div', term('Pots a carrier', 'Default carrying tray size for Bench room and Supplies. A crop’s own choice takes precedence. Stock is counted separately for each size.')), null, null, { label: 'What pots a carrier means' })),
+        h('div.sn-f', { dataset: { field: 'pockets' } }, h('span.sn-lab', 'Pots a carrier', UI.help(h('div', term('Pots a carrier', 'Default carrying tray size for the Nursery’s benches and Supplies. A crop’s own choice takes precedence. Stock is counted separately for each size.')), null, null, { label: 'What pots a carrier means' })),
           h('span.sn-ctl', carrier.seg, h('span.sn-grey', onP ? 'farm setting' : `Choose a size for both. Bench defaults to 10 · Supplies ${supplies.pockets || N.POCKETS[0]}.`)),
           carrier.line),
         fixed('Hardening off', plural(eng.hardenDays(), 'day'), toSetup()))),

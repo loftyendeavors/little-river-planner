@@ -118,7 +118,7 @@ def run(pw):
         at = {}
         for v in ("succession", "harvest", "trays", "assume", "sow", "water", "seeds"):
             view(v); at[v] = js(TITLE, v)
-        view("trays"); js("LRFTraysView.setTab('supplies'); return 1;"); page.wait_for_timeout(400); at["supplies"] = js(TITLE, "trays"); js("LRFTraysView.setTab('room'); return 1;")
+        view("trays"); js("LRFTraysView.setTab('supplies'); return 1;"); page.wait_for_timeout(400); at["supplies"] = js(TITLE, "trays"); js("LRFTraysView.setTab('week'); return 1;")
         # the look of Dec 11 (DESIGN.md, "One frame"): a page that is read has one width in one place, so its name does not move from
         # tab to tab; the sheets' names stand at one height, Tasks' and Water's (cards on the ground) at one of their own; Forecast and
         # Seeds may run wider, never narrower

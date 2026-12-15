@@ -286,12 +286,12 @@ def run(pw):
         out.restored = JSON.stringify(S.plan.nursery) === before;
       }
       try { LRFNursery.setCool(S.plan.nursery || LRFNursery.blank(), '', {}); out.refused = null; } catch (e) { out.refused = e.message; }
-      LRFTraysView.setTab('room'); await sleep(500); const edit = document.getElementById('bnEdit'); out.edit = edit ? edit.title : null;
+      LRFTraysView.setTab('week'); await sleep(300);
       const c = eng().crops().find(x => x.micro && S.plan.crops.some(y => y.id === x.id) && eng().liveSow(x).how === 'cells');
       if (c && A.setLiveSow(c.id, { cells: null })) { await sleep(200); const r = LRFNursery.supplies(eng(), A.planYear(), null).rows.find(x => x.id === 'live-unsaid'); out.row = r ? { name: r.name, text: JSON.stringify(r) } : { none: true }; A.undo(); await sleep(200); }
       return out;""")
     check("on the Nursery's set-up, the crops grown on the unheated benches stand under “On the unheated benches”, and “grown on without heat” is not on the page", words["heads"] == ["On the unheated benches"] and words["old"] is False, words)
-    check("its box to add a crop is “Crop to put on the unheated benches”, and Edit benches says what stands on the unheated benches is on the Set-up tab", words.get("pick") == "Crop to put on the unheated benches" and "what stands on the unheated benches" in (words.get("edit") or ""), words)
+    check("its box to add a crop is “Crop to put on the unheated benches”", words.get("pick") == "Crop to put on the unheated benches", words)
     check("the help button is named “What the unheated benches take”", words.get("help") == "What the unheated benches take", words)
     ad, fr, to = words.get("added") or {}, words.get("from") or {}, words.get("to") or {}
     check("a crop added there is said to be on the unheated benches, and its first day set says it is there from that day", ad.get("label") == "%s is on the unheated benches, all year until its days are set" % ad.get("name") and fr.get("label") == "%s is on the unheated benches from %s" % (ad.get("name"), fr.get("day")), words)

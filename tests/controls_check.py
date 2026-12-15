@@ -29,7 +29,7 @@ def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
 # The things a link names: they go somewhere and change nothing. Any other control drawn underlined is a button drawn as a link.
-LINKS = ["panel-bed", "bed-planting-back", "panel-live-trays", "panel-mate", "card-bed", "card-full", "opening-back", "fc-from-map",
+LINKS = ["nursery-next-week", "live-week-open", "bench-day-list", "panel-bed", "bed-planting-back", "panel-live-trays", "panel-mate", "card-bed", "card-full", "opening-back", "fc-from-map",
          "seeds-open-crop", "succ-see", "succ-kept-link", "succ-undrop", "yield-to-list", "yield-to-days", "yield-differs", "yield-typed-crop", "thing-open",
          "supply-carrier-setting", "start-to-setup", "start-to-live", "start-to-seeds",
          "nursery-to-tasks", "nursery-week-tasks", "bench-line-go", "bench-strip-go", "loose-link", "settle-bed", "fc-to-prices"]
@@ -289,7 +289,7 @@ def run(pw):
       const take = where => { for (const b of document.querySelectorAll('button')) { if (!drawn(b) || b.closest('[hidden]')) continue; const l = look(b);
         if (l.under || LINKS.includes(b.dataset.hook)) seen.push({ where, hook: b.dataset.hook || '', text: l.text, ok: LINKS.includes(b.dataset.hook) && (TITLES.includes(b.dataset.hook) ? l.under && !l.edge && !l.ground : asLink(l)) }); } };
       const views = [['map', () => { A.setView('map'); A.select(null); }], ['timeline', () => A.setView('timeline')], ['successions', () => LRFSuccessions.open({})], ['forecast', () => A.setView('harvest')], ['tasks', () => A.setView('sow')],
-        ['bench room', () => { A.setView('trays'); LRFTraysView.setTab('room'); }], ['live trays', () => LRFTraysView.setTab('live')], ['supplies', () => LRFTraysView.setTab('supplies')], ['set-up', () => LRFTraysView.setTab('setup')],
+        ['bench room', () => { A.setView('trays'); LRFTraysView.setTab('week'); }], ['live trays', () => LRFTraysView.setTab('live')], ['supplies', () => LRFTraysView.setTab('supplies')], ['set-up', () => LRFTraysView.setTab('setup')],
         ['seeds', () => A.setView('seeds')], ['starting and nursery', () => { A.setView('assume'); LRFAssume.setMode('start'); }], ['days to harvest', () => LRFAssume.setMode('days')], ['yield and price', () => LRFAssume.setMode('harvest', 'list')]];
       for (const [where, go] of views) { go(); await sleep(700); take(where); }
       A.setView('timeline'); await sleep(400); A.select({ type: 'planting', id: arg.id }); await sleep(400); take('a planting'); A.select({ type: 'bed', id: arg.bed }); await sleep(400); take('a bed');
