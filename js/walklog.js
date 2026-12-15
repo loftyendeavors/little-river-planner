@@ -1,0 +1,178 @@
+/* The farm walk's records (#451): what was read at each stop, and his own tasks. Rules only: it keeps and reads; no screen.
+ *
+ * Both are kept in the water and feed book (plan.lrfNext.waterFeed), which every version of the planner carries whole, so a page
+ * still on an older version cannot drop them from a saved file.
+ *   walks."<gardenId>|<day>"   one house on one day:
+ *     plants    by planting and marked plant (1, or 2 for a second one)      soil    by water zone, or by bed where no zone is set
+ *     problems  by problem and where it was seen                             jobs    his one-tap answer, by job and crop
+ *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
+ *   tasks."<id>"   his own tasks: the words (body) and the tick, each with its own time, so a tick and a rewording both stand
+ * Each reading is one record with the time it was taken (`at`). Two phones on one walk: js/merge.js takes each reading whole from
+ * the later time. The lists of problems, jobs, answers and soil words are js/farmcore.js's own; what the walk led to that week is
+ * kept by js/advicelog.js. A photo is named by its id alone; the picture is never in the plan.
+ */
+(function (root) {
+  'use strict';
+  const node = typeof module === 'object' && module.exports;
+  const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
+  const F = node ? require('./farmcore.js') : root.LRFCore;
+  if (!A || !F) throw Error('walklog needs js/advicelog.js and js/farmcore.js loaded first.');
+
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const given = x => x !== undefined && x !== null && x !== '';
+  const text = x => (given(x) ? String(x).trim() : '');
+  const mapOf = x => (isObj(x) ? x : {});
+
+  function need(raw, what) {
+    const value = text(raw);
+    if (!value) throw Error('Choose ' + what + '.');
+    return value;
+  }
+  function number(raw, what, lo, hi) {
+    const n = Number(raw);
+    if (!given(raw) || !Number.isFinite(n) || n < lo || n > hi) throw Error('Enter ' + what + ' from ' + lo + ' to ' + hi + '.');
+    return n;
+  }
+  function word(raw, list, what) {
+    if (!list.includes(raw)) throw Error('Choose ' + what + ': ' + list.join(', ') + '.');
+    return raw;
+  }
+
+  // ── the walk ──
+  function keyOf(gardenId, day) {
+    const house = need(gardenId, 'the house');
+    A.weekOf(day);   // refuses a day that does not read as one
+    return house + '|' + day;
+  }
+  /** The book with one reading of one walk set; every other reading as it was. */
+  function keep(book, gardenId, day, part, id, row, at) {
+    const key = keyOf(gardenId, day);
+    const walks = mapOf(book && book.walks);
+    const walk = mapOf(walks[key]);
+    const was = mapOf(walk[part]);
+    const readings = { ...was, [id]: { ...row, at: A.stampAfter(was[id], at) } };
+    return { ...(book || {}), walks: { ...walks, [key]: { ...walk, gardenId, date: day, [part]: readings } } };
+  }
+  const MEASURES = {
+    headScale: raw => number(raw, 'the head against the pictures', -2, 2),
+    headMm: raw => number(raw, 'the head in millimetres', 0, 40),
+    newClusters: raw => number(raw, 'the new flower clusters', 0, 20),
+    fruitSet: raw => word(raw, [true, false], 'whether fruit has set')
+  };
+  /** One marked plant. Only what was measured is kept on it. */
+  function plant(book, gardenId, day, fields) {
+    const row = { plantingId: need(fields.plantingId, 'the planting'), plant: word(Number(fields.plant || 1), [1, 2], 'the marked plant') };
+    if (given(fields.varietyId)) row.varietyId = String(fields.varietyId);
+    const measured = Object.keys(MEASURES).filter(key => given(fields[key]));
+    if (!measured.length) throw Error('Enter what was measured on the plant.');
+    for (const key of measured) row[key] = MEASURES[key](fields[key]);
+    return keep(book, gardenId, day, 'plants', row.plantingId + '|' + row.plant, row, fields.at);
+  }
+  /** The squeeze test: by water zone, or by bed where the zone is only proposed (a proposed zone has no lasting id). */
+  function soil(book, gardenId, day, fields) {
+    const proposed = String(fields.zoneId || '').startsWith('proposed:');
+    const row = { feel: word(fields.feel, Object.keys(F.FEEL), 'how the soil feels') };
+    if (given(fields.zoneId) && !proposed) row.zoneId = String(fields.zoneId);
+    if (given(fields.bedId)) row.bedId = String(fields.bedId);
+    const id = row.zoneId || 'bed:' + need(row.bedId, 'the water zone or the bed');
+    return keep(book, gardenId, day, 'soil', id, row, fields.at);
+  }
+  function problem(book, gardenId, day, fields) {
+    const row = { code: word(fields.code, Object.keys(F.PROBLEMS), 'the problem') };
+    for (const key of ['plantingId', 'bedId', 'varietyId', 'note', 'photo']) if (text(fields[key])) row[key] = text(fields[key]);
+    if (given(fields.severity)) row.severity = word(fields.severity, Object.keys(F.SEVERITY), 'how much of it');
+    return keep(book, gardenId, day, 'problems', row.code + '|' + (row.plantingId || row.bedId || 'house'), row, fields.at);
+  }
+  /** His answer to one suggested job. */
+  function job(book, gardenId, day, fields) {
+    const row = { id: word(fields.id, Object.keys(F.CROP_WORK), 'the job'), crop: need(fields.crop, 'the crop'), reply: word(fields.reply, Object.keys(F.REPLIES), 'an answer') };
+    if (text(fields.note)) row.note = text(fields.note);
+    if (fields.repeated) row.repeated = true;
+    return keep(book, gardenId, day, 'jobs', row.id + ':' + row.crop, row, fields.at);
+  }
+  /** A step done at this stop: how many were done in it (varieties read, jobs answered), and the seconds they took together where they were counted. */
+  function step(book, gardenId, day, name, fields = {}) {
+    const row = { seconds: given(fields.seconds) ? number(fields.seconds, 'the seconds', 0, 86400) : null, n: number(given(fields.n) ? fields.n : 1, 'how many', 1, 1000) };
+    return keep(book, gardenId, day, 'steps', word(name, Object.keys(F.STEP_MIN), 'the step'), row, fields.at);
+  }
+  /** One reading taken out: a problem marked by mistake. */
+  function remove(book, gardenId, day, part, id) {
+    const key = keyOf(gardenId, day);
+    const walks = mapOf(book && book.walks);
+    const readings = mapOf(mapOf(walks[key])[part]);
+    if (!readings[id]) return book;
+    const left = { ...readings };
+    delete left[id];
+    return { ...book, walks: { ...walks, [key]: { ...walks[key], [part]: left } } };
+  }
+
+  // ── his tasks ──
+  const BODY = ['text', 'gardenId', 'bedId', 'due', 'who', 'photo'];
+  /** A new task, or new words on one already there. `id` comes from the planner's id maker. */
+  function task(book, fields) {
+    const id = need(fields.id, 'an id for the task');
+    const tasks = mapOf(book && book.tasks);
+    const was = isObj(tasks[id]) ? tasks[id] : null;
+    const said = { ...(was ? was.body : {}), ...fields };
+    const row = F.farmerTask({ ...said, date: was ? was.created : fields.date, id });
+    const body = Object.fromEntries(BODY.filter(key => given(row[key])).map(key => [key, row[key]]));
+    body.at = A.stampAfter(was && was.body, fields.at);
+    const next = { ...(was || {}), id, source: row.source, created: row.created, body };
+    return { ...(book || {}), tasks: { ...tasks, [id]: next } };
+  }
+  /** Ticked on a day, or with no day unticked: said outright, so that the later tap stands on every device. */
+  function tick(book, id, day, at) {
+    const tasks = mapOf(book && book.tasks);
+    if (!isObj(tasks[id])) throw Error('That task is no longer there.');
+    if (given(day)) A.weekOf(day);
+    const row = { on: given(day) ? day : null, at: A.stampAfter(tasks[id].tick, at) };
+    return { ...book, tasks: { ...tasks, [id]: { ...tasks[id], tick: row } } };
+  }
+  function removeTask(book, id) {
+    const left = { ...mapOf(book && book.tasks) };
+    delete left[id];
+    return { ...(book || {}), tasks: left };
+  }
+
+  // ── read back, in the shapes js/farmcore.js reads ──
+  const untimed = row => {
+    const { at, ...rest } = row;
+    return rest;
+  };
+  const rows = map => Object.values(mapOf(map)).filter(isObj);
+  /** The walks kept, oldest first; of one house where it is named. */
+  function walks(book, gardenId) {
+    return rows(book && book.walks)
+      .filter(w => typeof w.date === 'string' && (!gardenId || w.gardenId === gardenId))
+      .sort((a, b) => a.date.localeCompare(b.date) || String(a.gardenId).localeCompare(String(b.gardenId)));
+  }
+  /** One walk as weekPlan's `checkin`. */
+  function checkinOf(walk) {
+    return { id: walk.gardenId + '|' + walk.date, date: walk.date, gardenId: walk.gardenId, entries: rows(walk.plants).map(untimed), soil: rows(walk.soil).map(untimed), problems: rows(walk.problems).map(untimed) };
+  }
+  /** One task as farmerTask made it: `done` is the day it was ticked, or null. */
+  function taskOf(row) {
+    const { at, ...body } = mapOf(row.body);
+    return { id: row.id, source: row.source, gardenId: null, bedId: null, due: null, who: 'me', photo: null, ...body, created: row.created, done: mapOf(row.tick).on || null };
+  }
+  const tasks = book => rows(book && book.tasks).filter(row => isObj(row.body)).map(taskOf);
+  /** Every counted step as walkBudget's history: the seconds one took. */
+  function stepHistory(book) {
+    const out = [];
+    for (const walk of walks(book)) {
+      for (const [name, row] of Object.entries(mapOf(walk.steps))) {
+        if (isObj(row) && Number.isFinite(row.seconds) && row.n > 0) out.push({ gardenId: walk.gardenId, date: walk.date, step: name, seconds: row.seconds / row.n });
+      }
+    }
+    return out;
+  }
+  /** The photos a walk or a task names: a plan opened over this one must not take them out (js/appsave.js). */
+  function photoIds(book) {
+    const named = walks(book).flatMap(w => rows(w.problems)).concat(rows(book && book.tasks).map(row => mapOf(row.body)));
+    return new Set(named.map(row => row.photo).filter(Boolean));
+  }
+
+  const api = { keyOf, plant, soil, problem, job, step, remove, task, tick, removeTask, walks, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  if (node) module.exports = api;
+  root.LRFWalkLog = api;
+})(typeof self !== 'undefined' ? self : globalThis);

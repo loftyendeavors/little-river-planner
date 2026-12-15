@@ -1279,11 +1279,48 @@
     const ec = number(fields?.ec, 'root zone EC reading (mS/cm)', 0, 20);
     const baseline = Boolean(fields?.baseline);
     const note = String(fields?.note || '').trim();
-    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note };
+    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note, ...runOff(fields) };
+  }
+  // #451: what the run-off check of one marked bag on the farm walk adds to a drain check. Each is kept only where it was given,
+  // so a check without them is the record it always was.
+  const CHECK_SKY = ['bright', 'mixed', 'dull'];
+  const RUN_OFF = {
+    zoneId: raw => String(raw).trim(),
+    share: raw => number(raw, 'the share of the feed that ran out, in percent', 0, 100),
+    feedEc: raw => number(raw, 'the feed EC going in (mS/cm)', 0, 20),
+    ph: raw => number(raw, 'the pH', 0, 14),
+    sky: raw => {
+      if (!CHECK_SKY.includes(raw)) throw Error('Choose the sky: ' + CHECK_SKY.join(', ') + '.');
+      return raw;
+    },
+    walk: raw => String(raw).trim(),
+    at: raw => {
+      const ms = Date.parse(raw);
+      if (!Number.isFinite(ms)) throw Error('Enter when it was read.');
+      return new Date(ms).toISOString();
+    }
+  };
+  function runOff(fields) {
+    const out = {};
+    for (const [key, read] of Object.entries(RUN_OFF)) {
+      const raw = fields?.[key];
+      if (raw !== undefined && raw !== null && raw !== '') out[key] = read(raw);
+    }
+    return out;
+  }
+  /** What an edit does not speak of stays as it was read; the time it was read goes when the edit moves it to another day. */
+  function carriedRunOff(was, fields) {
+    const out = {};
+    for (const key of Object.keys(RUN_OFF)) {
+      const moved = key === 'at' && was.date !== fields?.date;
+      if (fields?.[key] === undefined && was[key] !== undefined && !moved) out[key] = was[key];
+    }
+    return out;
   }
   function saveFertilityCheck(book, fields, plan) {
-    const row = fertilityCheck(fields?.id, fields, plan);
     const list = Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : [];
+    const was = list.find(x => x && x.id === fields?.id);
+    const row = fertilityCheck(fields?.id, was ? { ...fields, ...carriedRunOff(was, fields) } : fields, plan);
     const exists = list.some(x => x && x.id === row.id);
     const nextList = exists ? list.map(x => (x && x.id === row.id ? row : x)) : [...list, row];
     return { ...(book || {}), fertilityChecks: nextList };

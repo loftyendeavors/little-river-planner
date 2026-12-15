@@ -9,11 +9,18 @@
  *   ran      the minutes that were run                                                                           taken whole
  *   after    what the probe showed after: right (back to its full line), short, over, or unread              taken whole
  *   links    each of the four links of the house that said something that day: its status word               each taken whole
+ * Beside its days a week keeps what the farm walk led to (#451), each part with its own time (js/merge.js, joinByTime):
+ *   read     how the house read when the advice was worked out: the walk, how many plants, the score       the later stands
+ *   call     the owner's own call for the week, made before the advice is shown                            the earlier stands
+ *   intent   the week's plan: the lean, the lever, the pace, and the state it leaves for the next week     the later stands
+ *   changes  each figure: what was proposed, and apart from it what he answered and for which figure       the later of each
+ *   houses   each set point as Houses holds it, read back                                                  the later stands
  * Nothing here carries a yield or a price: no figure is attached to any advice until a season of readings backs it (owner,
  * Dec 10, 2026). The daily suggestion (#316) and the four links (#315) write here; this file only keeps and reads.
  */
 (function (root) {
   'use strict';
+  const WEEK = /^\d{4}-W\d{2}$/;
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const LIGHT = ['bright', 'mixed', 'dull'];
   const VERDICT = ['right', 'short', 'over', 'unread'];
@@ -69,15 +76,21 @@
   }
   const note = raw => (raw == null ? '' : String(raw).trim());
 
-  /** The book with one part of one day of one week's record set; every other part, day and week as it was. */
-  function keep(book, gardenId, day, set) {
+  /** The week's record with some of its parts set; the house and the week it is for always stand on it. */
+  function keepWeek(book, gardenId, day, set) {
     const key = keyOf(gardenId, day);
     const all = isObj(book && book.weeks) ? book.weeks : {};
     const was = isObj(all[key]) ? all[key] : {};
-    const days = isObj(was.days) ? was.days : {};
-    const today = isObj(days[day]) ? days[day] : {};
-    const week = { ...was, gardenId, week: weekOf(day), days: { ...days, [day]: set(today) } };
+    const week = { ...was, gardenId, week: weekOf(day), ...set(was) };
     return { ...(book || {}), weeks: { ...all, [key]: week } };
+  }
+  /** The book with one part of one day of one week's record set; every other part, day and week as it was. */
+  function keep(book, gardenId, day, set) {
+    return keepWeek(book, gardenId, day, was => {
+      const days = isObj(was.days) ? was.days : {};
+      const today = isObj(days[day]) ? days[day] : {};
+      return { days: { ...days, [day]: set(today) } };
+    });
   }
   /** What was advised: minutes on a bright, mixed or dull day. */
   function advise(book, gardenId, day, fields) {
@@ -101,6 +114,107 @@
     return keep(book, gardenId, day, today => ({ ...today, links: { ...(isObj(today.links) ? today.links : {}), [key]: row } }));
   }
 
+  // ── what the farm walk led to that week (#451) ──
+  const MODES = ['guard', 'follow', 'lean', 'hand'];
+  const LEVERS = ['climate', 'water', 'feed'];
+  const CALLS = ['leaf', 'hold', 'fruit'];
+  const ANSWERS = ['approved', 'declined', 'held'];
+  /** When a reading was taken, as an ISO time. One that replaces another is stamped after it, even where this device's clock runs behind the one that took the first. */
+  function stampAfter(was, raw) {
+    const ms = Date.parse(stamp(raw));
+    const before = isObj(was) ? Date.parse(was.at) : NaN;
+    return new Date(Number.isFinite(before) && before >= ms ? before + 1 : ms).toISOString();
+  }
+  const figure = raw => (typeof raw === 'number' && Number.isFinite(raw) ? raw : null);
+  const oneOf = (raw, list, what) => (raw == null ? null : word(raw, list, what));
+  /** How the house read when the week's advice was worked out (farmcore's readHouse): evidence for the advice. The walk's plants stay the truth. */
+  function readWeek(book, gardenId, day, fields) {
+    return keepWeek(book, gardenId, day, was => ({
+      read: {
+        walk: String(fields.walk || ''),
+        plants: figure(fields.plants) || 0,
+        score: figure(fields.score),
+        balance: oneOf(fields.balance, ['fruity', 'balanced', 'leafy'], 'how the plants look'),
+        paceScore: figure(fields.paceScore),
+        pace: oneOf(fields.pace, ['slow', 'on', 'fast'], 'the pace'),
+        at: stampAfter(was.read, fields.at)
+      }
+    }));
+  }
+  /** His own call, before the advice is shown. Its time is never moved: of two, the earlier stands. */
+  function callWeek(book, gardenId, day, fields) {
+    const row = { lean: word(fields.lean, CALLS, 'your call'), note: note(fields.note), at: new Date(stamp(fields.at)).toISOString() };
+    return keepWeek(book, gardenId, day, () => ({ call: row }));
+  }
+  /** The week's plan for the house (farmcore's weekPlan), with the state it leaves for the week after. */
+  function intendWeek(book, gardenId, day, plan) {
+    const state = isObj(plan.state) ? plan.state : {};
+    return keepWeek(book, gardenId, day, was => ({
+      intent: {
+        mode: word(plan.mode, MODES, 'the mode'),
+        lean: figure(plan.lean) || 0,
+        direction: oneOf(plan.direction, ['fruit', 'leaf'], 'the direction'),
+        lever: oneOf(plan.lever, LEVERS, 'the lever'),
+        pace: figure(plan.pace) || 0,
+        paceLever: oneOf(plan.paceLever, LEVERS, 'the lever'),
+        state: {
+          mode: word(state.mode || plan.mode, MODES, 'the mode'),
+          lean: figure(state.lean) || 0,
+          leanByCrop: { ...(isObj(state.leanByCrop) ? state.leanByCrop : {}) },
+          pace: figure(state.pace) || 0,
+          until: state.until || null,
+          lastCheckin: state.lastCheckin || null
+        },
+        at: stampAfter(was.intent, plan.at)
+      }
+    }));
+  }
+  /** The last week before this one that has a plan, or null: the one a week's plan starts from. Never this week's own, or one walk worked out twice would move the lean twice. */
+  function weekBefore(book, gardenId, day) {
+    const before = weekOf(day);
+    const kept = Object.values(isObj(book && book.weeks) ? book.weeks : {})
+      .filter(rec => isObj(rec) && rec.gardenId === gardenId && isObj(rec.intent) && WEEK.test(rec.week) && rec.week < before);
+    return kept.sort((a, b) => b.week.localeCompare(a.week))[0] || null;
+  }
+  /** One figure the week changes: "climate|night", "water|last run|<zone>". */
+  function changeKey(fields) {
+    const what = note(fields.what);
+    if (!what) throw Error('Enter what changes.');
+    return [word(fields.module, LEVERS, 'the lever'), what].concat(fields.unitId ? [String(fields.unitId)] : []).join('|');
+  }
+  function plainValue(raw) {
+    if (raw == null) return null;
+    if (typeof raw === 'string' || figure(raw) !== null) return raw;
+    throw Error('Enter the figure as a number or in words.');
+  }
+  function setChange(book, gardenId, day, fields, part, row) {
+    const key = changeKey(fields);
+    return keepWeek(book, gardenId, day, was => {
+      const changes = isObj(was.changes) ? was.changes : {};
+      const change = isObj(changes[key]) ? changes[key] : {};
+      return { changes: { ...changes, [key]: { ...change, [part]: { ...row, at: stampAfter(change[part], fields.at) } } } };
+    });
+  }
+  /** What the planner proposes for one figure. An answer already given stays beside it. */
+  const propose = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'proposal', { from: plainValue(fields.from), to: plainValue(fields.to) });
+  /** His answer, with the figure it was given for. */
+  const answerChange = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'answer', { fate: word(fields.fate, ANSWERS, 'an answer'), to: plainValue(fields.to) });
+  /** How a change stands: his answer, where it was given for the figure now proposed; else it is only proposed. */
+  function fateOf(change) {
+    if (!isObj(change) || !isObj(change.answer)) return 'proposed';
+    if (isObj(change.proposal) && change.proposal.to !== change.answer.to) return 'proposed';
+    return change.answer.fate;
+  }
+  /** A set point as Houses holds it, read back: "night", 62. */
+  function readBack(book, gardenId, day, what, fields) {
+    const key = note(what);
+    if (!key || figure(fields.value) === null) throw Error('Enter which set point, and its figure.');
+    return keepWeek(book, gardenId, day, was => {
+      const houses = isObj(was.houses) ? was.houses : {};
+      return { houses: { ...houses, [key]: { value: fields.value, at: stampAfter(houses[key], fields.at) } } };
+    });
+  }
+
   const num = x => (isObj(x) && Number.isFinite(x.minutes) ? x.minutes : null);
   /**
    * The kept weeks, newest first: for each, its days in order and what they add up to. gardenId and year narrow it (a week is
@@ -113,6 +227,7 @@
       if (!isObj(rec) || typeof rec.gardenId !== 'string') continue;
       if (opts.gardenId && rec.gardenId !== opts.gardenId) continue;
       const days = Object.entries(isObj(rec.days) ? rec.days : {}).filter(([d, x]) => dayOf(d) && isObj(x)).sort(([a], [b]) => a.localeCompare(b));
+      if (!days.length) continue;   // a week that holds only what the walk led to has no line of watering advice
       if (opts.year && !days.some(([d]) => d.startsWith(String(opts.year)))) continue;
       const sum = { key, gardenId: rec.gardenId, week: String(rec.week || key.split('|').pop()), days: [], advised: 0, advisedMinutes: 0, ranMinutes: 0, ranDays: 0, verdicts: { right: 0, short: 0, over: 0, unread: 0 }, tripped: [] };
       const tripped = new Set();
@@ -147,7 +262,8 @@
   }
   const linkName = key => (LINKS.find(l => l.key === key) || { name: key }).name;
 
-  const api = { LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName };
+  const api = { LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName,
+    CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, weekBefore, propose, answerChange, fateOf, readBack };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.LRFAdviceLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);
