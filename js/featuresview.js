@@ -18,11 +18,25 @@
   function draw() {
     if (!dlg) return;
     const list = dlg.querySelector('.ft-list');
+    const active = document.activeElement;
+    const rowEl = active && dlg.contains(active) ? active.closest('.ft-row') : null;
+    const keep = rowEl && rowEl.dataset.feature ? { feature: rowEl.dataset.feature, idx: [...rowEl.querySelectorAll('button')].indexOf(active) } : null;
     list.replaceChildren(...F.rows(App.friendsFarm()).map(row));
+    if (keep && keep.idx >= 0) {
+      const targetRow = list.querySelector(`.ft-row[data-feature="${CSS.escape(keep.feature)}"]`);
+      const target = targetRow ? targetRow.querySelectorAll('button')[keep.idx] : null;
+      if (target) target.focus({ preventScroll: true });
+    }
   }
-  function open() {
+  function open(opener) {
     if (dlg) { dlg.close(); dlg.remove(); }
-    dlg = h('dialog.dialog.ft', { id: 'featuresDlg', 'aria-label': 'Features', dataset: { hook: 'features-sheet' }, onclose: () => { dlg.remove(); dlg = null; } },
+    const back = opener && opener.isConnected ? opener : document.activeElement;
+    dlg = h('dialog.dialog.ft', { id: 'featuresDlg', 'aria-label': 'Features', dataset: { hook: 'features-sheet' },
+      onclose: () => {
+        dlg.remove();
+        dlg = null;
+        if (!document.querySelector('dialog[open]') && back && back.isConnected && back.offsetParent !== null) back.focus();
+      } },
       h('h2', 'Features'),
       h('p.dlg-lead', 'Parts of the planner, switched on or off for this farm on every device. Off hides a part; nothing it recorded is deleted.'),
       h('div.ft-list'),
@@ -34,7 +48,7 @@
   /** The menu's way in: there while this farm has a part to switch. */
   function menu() { $('featuresBtn').hidden = !F.rows(App.friendsFarm()).length; }
   function init() {
-    $('featuresBtn').addEventListener('click', () => { $('dataMenu').hidden = true; $('dataBtn').setAttribute('aria-expanded', 'false'); open(); });
+    $('featuresBtn').addEventListener('click', () => { $('dataMenu').hidden = true; $('dataBtn').setAttribute('aria-expanded', 'false'); open($('dataBtn')); });
     App.on('plan', () => { menu(); draw(); });
     App.on('sync', () => { menu(); draw(); });
     menu();

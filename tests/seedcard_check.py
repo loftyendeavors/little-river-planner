@@ -308,6 +308,15 @@ def run(pw):
     press(page, '[data-hook="seed-card-save"]', 900)
     ed = js(page, "const a = S.engine.variety(arg.v), b = JSON.parse(arg.f), keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])); return { keys, packet: a.seedsPerPacket, undo: S.undo.length, form: !!hook('seed-card-form') };", {"v": pick["short"], "f": by_form})
     check("Save changes what the variety form's Save changes and nothing else, in one step, and the rows read again", by_form != v0 and ed["keys"] == [] and ed["packet"] == 777 and ed["undo"] == u0 + 1 and not ed["form"], ed)
+
+    # #431: SeedCard redraw keeps focus on the activated control, and closing returns focus to the variety row
+    toggle_el = page.locator('[data-hook="seed-card-row"][data-row="details"] [data-hook="seed-card-row-head"]').first
+    toggle_el.focus(); page.keyboard.press("Enter"); page.wait_for_timeout(200)
+    kept_focus = js(page, "const el = document.activeElement; return !!el && el.dataset && el.dataset.hook === 'seed-card-row-head' && el.closest('[data-row]').dataset.row === 'details';")
+    press(page, '[data-hook="seed-card-close"]', 300)
+    row_focus = js(page, "const el = document.activeElement; return !!el && el.dataset && el.dataset.variety === arg;", pick["short"])
+    check("SeedCard preserves focus across redraw and closing returns focus to the variety row", kept_focus and row_focus, {"kept_focus": kept_focus, "row_focus": row_focus})
+    open_variety(page, pick["short"])
     js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
     check("Undo gives the record back", js(page, "return JSON.stringify(eng.variety(arg));", pick["short"]) == v0)
     toggle(page, "details", False)

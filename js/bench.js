@@ -313,7 +313,7 @@
         h('span.bn-count', used.length ? `${plural(used.length, 'bench', 'benches')} · ${num(used.reduce((n, b) => n + b.cap, 0))} tray spaces` : 'no bench listed'),
         h('button.btn.small', { type: 'button', id: 'bnEdit', title: 'The benches, hardening off and what stands on the unheated benches are on the Set-up tab', onclick: toSetup }, fig.benches.length ? 'Edit benches and rules' : 'Add benches')),
       poolLines(fig),
-      fig.weeks.length ? h('div.bn-legend', { 'aria-label': 'What the colours stand for' }, fig.kinds.map(([k, label]) => h('span', h('i', { 'data-kind': k }), label))) : null,
+      fig.weeks.length ? h('div.bn-legend', fig.kinds.map(([k, label]) => h('span', h('i', { 'data-kind': k }), label))) : null,
       charts.length ? h('div.bn-glance', charts) : null,
       areas.size ? h('dl.bn-facts', h('dt', 'Where the room is'), h('dd.bn-where', [...areas].map(([name, a]) => h('span', h('b', name), ` ${plural(a.benches, 'bench', 'benches')}, ${num(a.cap)} tray spaces`)))) : null);
   }

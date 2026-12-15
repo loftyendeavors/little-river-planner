@@ -1086,7 +1086,7 @@
     if (notesEl) return notesEl;
     const svg = $('map');
     if (!svg || !svg.parentElement) return null;
-    notesEl = h('div.map-notes', { id: 'mapNotes', 'aria-label': 'Short bed labels', dataset: { hook: 'call-outs' } });
+    notesEl = h('div.map-notes', { id: 'mapNotes', dataset: { hook: 'call-outs' } });
     notesEl.addEventListener('click', e => {
       const btn = e.target.closest('.note-pill[data-bed]');
       if (!btn) return;

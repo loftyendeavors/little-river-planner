@@ -244,6 +244,10 @@ def run(pw):
     over = js(page, LIGHT)
     check("a picked crop opened to its varieties keeps its name, count and triangle light on the ink, the pointer on it or away", crop and away and over and away["open"] and over["hover"] and all(away["parts"]) and all(over["parts"]) and len(away["parts"]) == 3, [crop, away, over])
     js(page, "A.arm(null); return null;"); page.wait_for_timeout(200)
+    nested = js(page, "return document.querySelectorAll('#libList button button, #libList [role=\"button\"] button').length;")
+    check("library rows have no nested buttons or nested interactive roles", nested == 0, nested)
+    legend_aria = js(page, "const lg = document.getElementById('mapLegend'), mk = document.querySelector('.map-key'), mn = document.getElementById('mapNotes'); return { legendRole: lg ? lg.getAttribute('role') : null, mapKeyAria: mk ? mk.getAttribute('aria-label') : null, mapNotesAria: mn ? mn.getAttribute('aria-label') : null };")
+    check("map legends carry a valid role or drop prohibited aria-label", legend_aria["legendRole"] == "group" and not legend_aria["mapKeyAria"] and not legend_aria["mapNotesAria"], legend_aria)
     check("no error on the page", not errors, errors[:3])
     check("the check ran to its end", True)
 

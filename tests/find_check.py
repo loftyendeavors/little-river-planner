@@ -768,6 +768,55 @@ def run_header(context):
     off = {w: room(w) for w in (1281, 1300, 1340, 1341)}
     check("with Water off and the find button in, the row of eight views fits at 1281, 1300, 1340 and 1341 with its names at 13 and the header's buttons 8 apart, as without the button: the button costs the header nothing but its own room",
           all(o["tabs"] == 8 and o["fits"] and o["size"] == "13px" and o["gap"] == 8 for o in off.values()), off)
+    # #431 keyboard: Save menu Escape restores focus to #dataBtn; modal Escape restores focus to #buildChip; Escape over Find keeps page ? hint open until Find closes first
+    page.locator("#dataBtn").click()
+    page.wait_for_timeout(150)
+    page.evaluate("document.getElementById('saveNowBtn').focus()")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    menu_esc = page.evaluate("({ closed: document.getElementById('dataMenu').hidden, focus: document.activeElement && document.activeElement.id })")
+    check("Escape closes the Save menu and returns focus to its button (#431)", menu_esc["closed"] and menu_esc["focus"] == "dataBtn", menu_esc)
+    page.locator("#buildChip").click()
+    page.wait_for_timeout(200)
+    dlg_open = page.evaluate("!!document.querySelector('dialog[open]')")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    dlg_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.id })")
+    check("Escape closes a modal dialog and returns focus to its opener button (#431)", dlg_open and dlg_esc["closed"] and dlg_esc["focus"] == "buildChip", [dlg_open, dlg_esc])
+    help_btn = page.locator("#mapView .map-tools .help-btn").first
+    help_ok = help_btn.count() > 0
+    both_open = {"find": False, "hint": False}
+    after_first = {"find": False, "hint": False}
+    after_second = True
+    chg_open = {"chg": False, "hint": False}
+    chg_first = {"chg": True, "hint": False}
+    chg_second = True
+    if help_ok:
+        help_btn.click()
+        page.wait_for_timeout(150)
+        page.keyboard.press("Control+k")
+        page.wait_for_timeout(200)
+        both_open = page.evaluate("({ find: !!(document.querySelector('[data-hook=\"find\"]') && document.querySelector('[data-hook=\"find\"]').open), hint: [...document.querySelectorAll('.hint[role=\"note\"]')].some(c => c.isConnected && c.getClientRects().length) })")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        after_first = page.evaluate("({ find: !!(document.querySelector('[data-hook=\"find\"]') && document.querySelector('[data-hook=\"find\"]').open), hint: [...document.querySelectorAll('.hint[role=\"note\"]')].some(c => c.isConnected && c.getClientRects().length) })")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(150)
+        after_second = page.evaluate("[...document.querySelectorAll('.hint[role=\"note\"]')].some(c => c.isConnected && c.getClientRects().length)")
+        help_btn.click()
+        page.wait_for_timeout(150)
+        page.evaluate("LRFChanges.open()")
+        page.wait_for_timeout(200)
+        chg_open = page.evaluate("({ chg: !!(document.getElementById('changesDlg') && document.getElementById('changesDlg').open), hint: [...document.querySelectorAll('.hint[role=\"note\"]')].some(c => c.isConnected && c.getClientRects().length) })")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        chg_first = page.evaluate("({ chg: !!(document.getElementById('changesDlg') && document.getElementById('changesDlg').open), hint: [...document.querySelectorAll('.hint[role=\"note\"]')].some(c => c.isConnected && c.getClientRects().length) })")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(150)
+        chg_second = page.evaluate("[...document.querySelectorAll('.hint[role=\"note\"]')].some(c => c.isConnected && c.getClientRects().length)")
+    check("Escape closes Find or Changes without dismissing the page ? hint behind it, and a second Escape closes the hint (#431)",
+          help_ok and both_open["find"] and both_open["hint"] and not after_first["find"] and after_first["hint"] and not after_second and chg_open["chg"] and chg_open["hint"] and not chg_first["chg"] and chg_first["hint"] and not chg_second,
+          [help_ok, both_open, after_first, after_second, chg_open, chg_first, chg_second])
     # a phone: no button, and no Find
     page.set_viewport_size({"width": 390, "height": 800})
     page.wait_for_timeout(400)
