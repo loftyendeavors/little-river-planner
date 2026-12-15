@@ -32,7 +32,7 @@
   const START = { transplant: 'Transplanting', seed: 'Seeding in trays', direct: 'Direct seeding' };
   const FROM = { transplant: 'transplanting', seed: 'seeding in trays', direct: 'direct seeding' };
   const FIXED = { sown: ['Direct seeding', 'Seeded in place: its days are counted from the day it is seeded.'], planted: ['Planting', 'Planted as a bulb or a bought plant: its days are counted from the day it goes in.'], tray: ['Seeding in trays', 'Its days are counted from the day the tray is seeded.'] };
-  const ui = { scope: 'mine', query: '', open: new Set(), dirty: true, frame: 0, mode: 'days', way: 'card' };
+  const ui = { scope: 'mine', query: '', open: new Set(), places: new Set(), dirty: true, frame: 0, mode: 'days', way: 'card' };
   const SHORT = { field: 'Field', tunnel: 'Tunnel', heated: 'Heated', tower: 'Towers' };
   /** The kinds of place drawn as columns: Towers only while Towers is on in Features (#355). Every figure behind them is kept. */
   const envs = (eng = App.state.engine) => eng.ENVS.filter(env => env !== 'tower' || App.shows(eng).towers);
@@ -54,20 +54,166 @@
   const bump = (map, key) => map.set(key, (map.get(key) || 0) + 1);
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
 
-  function cell(kind, id, env, t, name) {
-    if (t.source === 'none') return h('td.as-cell.none', { title: `Nothing on the farm is ${LABEL[env].toLowerCase()} yet` }, '—');
-    const why = { library: 'Planner default, not yet checked against a guide', guide: t.guide ? `${t.guide.sources.map(x => `${x.name} gives ${x.range[0]} to ${x.range[1]} days from ${x.basis}`).join('. ')}${t.guide.kept ? '' : `. The planner had ${t.guide.was}`}` : '', supplier: `The supplier prints ${t.printed} days${t.basis && t.basis !== 'unspecified' ? ' from ' + (FROM[t.basis] || t.basis) : ''} for this variety`, variety: 'Kept on the variety', crop: 'Same as the crop', 'crop-mine': 'Your number for the crop' }[t.source];
-    // What the number comes to in the bed, when the row's days start somewhere else.
-    const turned = t.off ? ` Counted from ${FROM[t.start]}: ${t.start === 'seed' ? `less ${t.off} nursery days` : `${t.off} days less as a transplant`}, ${t.bed} in the bed.` : '';
-    const tip = t.mine ? `Your number${t.off ? '' : ', used as it is'}.${turned} Clear it to go back to ${t.fallback}.` : `${why}: ${t.fallback} days.${turned}`;
-    const where = `${name}, ${LABEL[env].toLowerCase()}`;
-    const input = h('input', { type: 'number', min: 1, max: 730, step: 1, value: t.mine || '', placeholder: t.fallback, title: tip, 'aria-label': `${where}: days to harvest`, dataset: { key: `${kind}|${id}|${env}` },
+  /** Compute the shared modal figure across non-tower places and which place chips should appear by default. */
+  function sharedPlan(active, main, read, eq) {
+    const nonTower = active.filter(e => e !== 'tower');
+    const pool = nonTower.length ? nonTower : active;
+    const allMine = pool.length > 0 && pool.every(e => read(e).mine != null);
+    const valOf = e => allMine ? read(e).val : read(e).fallback;
+    const groups = [];
+    for (const e of pool) {
+      const v = valOf(e);
+      let g = groups.find(x => eq(x.val, v));
+      if (!g) {
+        g = { val: v, envs: [] };
+        groups.push(g);
+      }
+      g.envs.push(e);
+    }
+    groups.sort((a, b) => {
+      if (b.envs.length !== a.envs.length) return b.envs.length - a.envs.length;
+      const aMain = a.envs.includes(main) ? 1 : 0;
+      const bMain = b.envs.includes(main) ? 1 : 0;
+      return bMain - aMain;
+    });
+    const sharedVal = groups.length ? groups[0].val : null;
+    const sharedMine = allMine && pool.some(e => eq(read(e).mine, sharedVal)) ? sharedVal : null;
+    const matchPool = pool.filter(e => eq(valOf(e), sharedVal));
+    const repEnv = matchPool.find(e => e === main) || matchPool[0] || pool[0];
+    const rep = repEnv ? read(repEnv) : null;
+    const defaultEnvs = planted => active.filter(e => {
+      const r = read(e);
+      if (e === 'tower') return !!((planted && planted.has('tower')) || r.mine != null);
+      if (planted && planted.has(e)) return true;
+      if (!eq(r.val, sharedVal)) return true;
+      return r.mine != null && (sharedMine == null || !eq(r.mine, sharedMine));
+    });
+    const targetsForSet = planted => {
+      const out = [];
+      for (const e of pool) {
+        const r = read(e);
+        if (r.mine == null || (sharedMine != null && eq(r.mine, sharedMine))) out.push(e);
+      }
+      if (active.includes('tower') && pool !== active) {
+        const r = read('tower');
+        const usedTower = !!((planted && planted.has('tower')) || r.mine != null);
+        const matchesShared = r.mine == null ? eq(r.val, sharedVal) : (sharedMine != null && eq(r.mine, sharedMine));
+        if (usedTower && matchesShared) out.push('tower');
+      }
+      return out;
+    };
+    const targetsForClear = () => active.filter(e => {
+      const r = read(e);
+      return r.mine != null && sharedMine != null && eq(r.mine, sharedMine);
+    });
+    return { pool, sharedVal, sharedMine, repEnv, rep, defaultEnvs, targetsForSet, targetsForClear };
+  }
+
+  function daysWhy(t) {
+    return {
+      library: 'Planner default, not yet checked against a guide',
+      guide: t.guide ? `${t.guide.sources.map(x => `${x.name} gives ${x.range[0]} to ${x.range[1]} days from ${x.basis}`).join('. ')}${t.guide.kept ? '' : `. The planner had ${t.guide.was}`}` : '',
+      supplier: `The supplier prints ${t.printed} days${t.basis && t.basis !== 'unspecified' ? ' from ' + (FROM[t.basis] || t.basis) : ''} for this variety`,
+      variety: 'Kept on the variety',
+      crop: 'Same as the crop',
+      'crop-mine': 'Your number for the crop',
+    }[t.source];
+  }
+
+  function daysCells(eng, kind, id, row, name, planted, main) {
+    const active = envs(eng).filter(e => row[e] && row[e].source !== 'none');
+    if (!active.length) return [h('td.as-cell.none', { title: 'Nothing on the farm has a growing space yet' }, '—'), h('td.as-byplace')];
+    const sp = sharedPlan(active, main, e => ({ val: row[e].mine || row[e].fallback, mine: row[e].mine || null, fallback: row[e].fallback, t: row[e] }), (a, b) => a === b);
+    const rep = sp.rep;
+    const turned = rep.t.off ? ` Counted from ${FROM[rep.t.start]}: ${rep.t.start === 'seed' ? `less ${rep.t.off} nursery days` : `${rep.t.off} days less as a transplant`}, ${rep.t.bed} in the bed.` : '';
+    const sharedTip = sp.sharedMine ? `Your shared figure across places without one of their own.${turned} Clear it to go back to ${rep.fallback}.` : `${daysWhy(rep.t)}: ${rep.fallback} days.${turned}`;
+    const sharedCls = sp.sharedMine ? '.mine' : rep.t.source === 'supplier' || rep.t.source === 'variety' ? '.own' : rep.t.source === 'guide' ? '.guide' : '';
+    const sharedInput = h('input' + (sp.sharedMine ? '.mine' : ''), {
+      type: 'number',
+      min: 1,
+      max: 730,
+      step: 1,
+      value: sp.sharedMine || '',
+      placeholder: rep.fallback,
+      title: sharedTip,
+      'aria-label': `${name}, everywhere: days to harvest`,
+      dataset: { key: `${kind}|${id}|*` },
       onchange: async e => {
-        const n = Math.round(+e.target.value), days = n > 0 ? Math.min(730, n) : 0;
-        if (days === (t.mine || 0)) { e.target.value = t.mine || ''; return; }
-        if (!await App.setAssumption(kind, id, env, days, days ? `${where}: ${days} days` : `${where}: back to ${t.fallback} days`)) schedule();
-      } });
-    return h('td.as-cell' + (t.mine ? '.mine' : t.source === 'supplier' || t.source === 'variety' ? '.own' : t.source === 'guide' ? '.guide' : ''), input);
+        const n = Math.round(+e.target.value);
+        const days = n > 0 ? Math.min(730, n) : 0;
+        if (days === (sp.sharedMine || 0)) {
+          e.target.value = sp.sharedMine || '';
+          return;
+        }
+        const envsToChange = days ? sp.targetsForSet(planted) : sp.targetsForClear();
+        if (!envsToChange.length) {
+          e.target.value = sp.sharedMine || '';
+          return;
+        }
+        const label = days ? `${name}, everywhere: ${days} days` : `${name}, everywhere: back to ${rep.fallback} days`;
+        if (!await App.setAssumption(kind, id, envsToChange, days, label)) schedule();
+      },
+    });
+    const sharedTd = h('td.as-cell.as-shared' + sharedCls, sharedInput);
+    const def = sp.defaultEnvs(planted);
+    const rowKey = `days:${kind}:${id}`;
+    const expanded = ui.places.has(rowKey);
+    const hidden = active.length - def.length;
+    const shownEnvs = expanded ? active : def;
+    const firstNew = active.find(e => !def.includes(e));
+    const chips = shownEnvs.map(env => {
+      const t = row[env];
+      const offNote = t.off ? ` Counted from ${FROM[t.start]}: ${t.start === 'seed' ? `less ${t.off} nursery days` : `${t.off} days less as a transplant`}, ${t.bed} in the bed.` : '';
+      const tip = t.mine ? `Your number${t.off ? '' : ', used as it is'}.${offNote} Clear it to go back to ${t.fallback}.` : `${daysWhy(t)}: ${t.fallback} days.${offNote}`;
+      const where = `${name}, ${LABEL[env].toLowerCase()}`;
+      const chipCls = t.mine ? '.mine' : t.source === 'supplier' || t.source === 'variety' ? '.own' : t.source === 'guide' ? '.guide' : '';
+      const input = h('input' + (t.mine ? '.mine' : ''), {
+        type: 'number',
+        min: 1,
+        max: 730,
+        step: 1,
+        value: t.mine || '',
+        placeholder: t.fallback,
+        title: tip,
+        'aria-label': `${where}: days to harvest`,
+        dataset: { key: `${kind}|${id}|${env}` },
+        onchange: async e => {
+          const n = Math.round(+e.target.value);
+          const days = n > 0 ? Math.min(730, n) : 0;
+          if (days === (t.mine || 0)) {
+            e.target.value = t.mine || '';
+            return;
+          }
+          if (!await App.setAssumption(kind, id, env, days, days ? `${where}: ${days} days` : `${where}: back to ${t.fallback} days`)) schedule();
+        },
+      });
+      return h('label.as-pchip' + chipCls, h('span', SHORT[env]), input);
+    });
+    const addBtn = hidden > 0 ? h('button.as-addplace', {
+      type: 'button',
+      dataset: { hook: 'add-place', placeBtn: rowKey },
+      'aria-expanded': String(expanded),
+      title: expanded ? `Hide unused places for ${name}` : `Show every growing place for ${name}`,
+      onclick: () => {
+        if (expanded) {
+          ui.places.delete(rowKey);
+          render();
+          const btn = document.querySelector(`#asBody [data-place-btn="${CSS.escape(rowKey)}"]`);
+          if (btn) btn.focus();
+          return;
+        }
+        ui.places.add(rowKey);
+        render();
+        if (firstNew) {
+          const nextInput = document.querySelector(`#asBody [data-key="${CSS.escape(`${kind}|${id}|${firstNew}`)}"]`);
+          if (nextInput) {
+            nextInput.focus();
+            if (nextInput.select) nextInput.select();
+          }
+        }
+      },
+    }, expanded ? 'Less' : '+ Place') : null;
+    return [sharedTd, h('td.as-byplace', h('div.as-pstrip', ...chips, addBtn))];
   }
 
   /** "28 + 52 = 80": days in the nursery, days in the bed, and what that comes to from seed. */
@@ -415,7 +561,8 @@
       th('.ah-price', 'Price $', 'What one unit sells for. A variety can have its own.'),
       th('.ah-pick', 'Picked', 'The harvest pattern. Gradually: a week’s picking, every week. Clear: all of it the day it is ready. On demand: a total, spread evenly.'),
       th('.ah-days', 'Picked to', 'The harvest window: to the season’s end where it grows, or for a set number of days. The ground is held that long.'),
-      envs().map(env => th('.ah-y', SHORT[env], `Yield ${LABEL[env].toLowerCase()}, for a plant or a bed-foot as the row says: a total, or a week’s picking where the crop is picked each week`, 'Yield')),
+      th('.ah-y', 'Yield', 'Shared yield (a total, or a week’s picking where picked gradually). Type here to set every place that follows it.'),
+      th('.ah-byplace', 'By place', 'Shown only where a place differs from Yield, or where the crop is grown there. Press + Place to set another.'),
       th('.ah-comes', 'Comes to', 'The total and the week’s figure, where the crop mostly grows. One is yours; the other follows from the harvest window.'),
       h('th.ah-s', { title: 'The part of what is packed that is sold: what is left after the share for personal use', hidden: App.state.plan.settings.houseKeeps === false }, 'Sold %'),
       th('.ah-s', 'Keeps wk', 'Weeks the crop keeps after picking. What is picked is then counted as there to sell evenly over those weeks.'),
@@ -500,17 +647,113 @@
           onchange: async e => { const value = e.target.value; if (!await App.setSell(c.id, { pattern: value === 'unset' ? null : value }, `${c.name}: ${value === 'unset' ? 'picked as before' : PATTERN_SAY[value]}`)) schedule(); } },
           Object.entries(PATTERN).map(([value, text]) => h('option', { value, selected: hc.pattern.value === value }, text)), hc.pattern.mine ? h('option', { value: 'unset' }, 'Back to not set') : null));
       const fixed = (text, title) => h('td.as-cell.none', { title }, text);
-      // A yield is shown only for a place the crop is planted in: elsewhere the box stays, empty, for a figure that is to wait there.
-      const yields = (kind, id, x, name, planted) => envs(eng).map(env => {
-        const cell = x.cells[env];
-        if (x.micro) return fixed('—', 'A live tray is one tray.');
-        if (!cell.used) return fixed('—', `Nothing on the farm is ${LABEL[env].toLowerCase()} yet`);
-        const what = `${x.weekly ? 'picked each week from' : 'in all from'} ${fromSaid(eng, x, cell)}`, back = cell.fallback == null ? 'no yield at all' : fig(cell.fallback);
-        const away = !!planted && planted.size > 0 && !planted.has(env) && cell.mine == null;
-        return figCell({ cls: '.ah-y' + (away ? '.ah-away' : ''), key: `y|${kind}|${id}|${env}`, mine: cell.mine, fallback: away ? null : cell.fallback, open: kind === 'crops' && loose && !away, label: `${name}, ${LABEL[env].toLowerCase()}: yield`,
-          tip: away ? `Nothing of ${name} is planted in this kind of place (${LABEL[env].toLowerCase()}) this season, so no figure is shown. One typed here waits for a planting there.` : cell.mine != null ? `Your figure: ${fig(cell.mine)}${u} ${what}. Clear it to go back to ${back}.` : cell.by === 'crop-mine' ? `Your figure for the crop: ${fig(cell.fallback)}${u} ${what}.` : cell.fallback == null ? 'No yield is set for this crop.' : `${kind === 'crops' && loose ? 'A starting value nobody has checked' : 'From the crop’s record, not yet checked'}: ${fig(cell.fallback)}${u} ${what}.`,
-          save: n => App.setYield(kind, id, env, n, n == null ? `${name}, ${LABEL[env].toLowerCase()}: yield back to ${back}` : `${name}, ${LABEL[env].toLowerCase()}: ${fig(n)}${u} ${x.weekly ? 'a week' : 'in all'}`) });
-      });
+      const yieldCells = (kind, id, x, name, planted, rowMain) => {
+        if (x.micro) return [fixed('—', 'A live tray is one tray.'), fixed('—', 'A live tray is one tray.')];
+        const active = envs(eng).filter(e => x.cells[e] && x.cells[e].used);
+        if (!active.length) return [fixed('—', 'Nothing on the farm has a growing space yet'), fixed('—')];
+        const eq = (a, b) => (a == null && b == null) || (a != null && b != null && Math.abs(a - b) < 1e-6);
+        const read = e => {
+          const cell = x.cells[e];
+          return { val: cell.mine != null ? cell.mine : cell.fallback, mine: cell.mine, fallback: cell.fallback, cell };
+        };
+        const sp = sharedPlan(active, rowMain, read, eq);
+        const rep = sp.rep;
+        const what = `${x.weekly ? 'picked each week from' : 'in all from'} ${fromSaid(eng, x, rep.cell)}`;
+        const back = rep.fallback == null ? 'no yield at all' : fig(rep.fallback);
+        const sharedTip = sp.sharedMine != null
+          ? `Your shared figure: ${fig(sp.sharedMine)}${u} ${what}. Clear it to go back to ${back}.`
+          : rep.cell.by === 'crop-mine'
+            ? `Your figure for the crop: ${fig(rep.fallback)}${u} ${what}.`
+            : rep.fallback == null
+              ? 'No yield is set for this crop.'
+              : `${kind === 'crops' && loose ? 'A starting value nobody has checked' : 'From the crop’s record, not yet checked'}: ${fig(rep.fallback)}${u} ${what}.`;
+        const sharedTd = figCell({
+          cls: '.ah-y.ah-shared',
+          key: `y|${kind}|${id}|*`,
+          mine: sp.sharedMine,
+          fallback: rep.fallback,
+          open: kind === 'crops' && loose && sp.sharedMine == null,
+          label: `${name}: yield everywhere`,
+          tip: sharedTip,
+          save: n => {
+            const targets = n == null ? sp.targetsForClear() : sp.targetsForSet(planted);
+            if (!targets.length) return Promise.resolve(false);
+            const msg = n == null ? `${name}, everywhere: yield back to ${back}` : `${name}, everywhere: ${fig(n)}${u} ${x.weekly ? 'a week' : 'in all'}`;
+            return App.setYield(kind, id, targets, n, msg);
+          },
+        });
+        const def = sp.defaultEnvs(planted);
+        const rowKey = `harvest:${kind}:${id}`;
+        const expanded = ui.places.has(rowKey);
+        const hidden = active.length - def.length;
+        const shownEnvs = expanded ? active : def;
+        const firstNew = active.find(e => !def.includes(e));
+        const chips = shownEnvs.map(env => {
+          const cell = x.cells[env];
+          const placeWhat = `${x.weekly ? 'picked each week from' : 'in all from'} ${fromSaid(eng, x, cell)}`;
+          const placeBack = cell.fallback == null ? 'no yield at all' : fig(cell.fallback);
+          const tip = cell.mine != null
+            ? `Your figure: ${fig(cell.mine)}${u} ${placeWhat}. Clear it to go back to ${placeBack}.`
+            : cell.by === 'crop-mine'
+              ? `Your figure for the crop: ${fig(cell.fallback)}${u} ${placeWhat}.`
+              : cell.fallback == null
+                ? 'No yield is set for this crop.'
+                : `${kind === 'crops' && loose ? 'A starting value nobody has checked' : 'From the crop’s record, not yet checked'}: ${fig(cell.fallback)}${u} ${placeWhat}.`;
+          const shown = cell.mine != null ? fig(cell.mine) : '';
+          const isOpen = kind === 'crops' && loose && cell.mine == null;
+          const chipCls = cell.mine != null ? '.mine' : isOpen ? '.open' : '';
+          const input = h('input' + (cell.mine != null ? '.mine' : ''), {
+            type: 'number',
+            min: 0,
+            step: 'any',
+            value: shown,
+            placeholder: cell.fallback == null ? '' : fig(cell.fallback),
+            title: tip,
+            'aria-label': `${name}, ${LABEL[env].toLowerCase()}: yield`,
+            dataset: { hk: `y|${kind}|${id}|${env}` },
+            onchange: async e => {
+              const raw = e.target.value.trim();
+              const n = raw === '' ? null : +raw;
+              if (n != null && (!Number.isFinite(n) || n < 0)) {
+                e.target.value = shown;
+                return;
+              }
+              if ((n == null && cell.mine == null) || (n != null && cell.mine != null && Math.abs(n - cell.mine) < 1e-9)) {
+                e.target.value = shown;
+                return;
+              }
+              const msg = n == null ? `${name}, ${LABEL[env].toLowerCase()}: yield back to ${placeBack}` : `${name}, ${LABEL[env].toLowerCase()}: ${fig(n)}${u} ${x.weekly ? 'a week' : 'in all'}`;
+              if (!await App.setYield(kind, id, env, n, msg)) schedule();
+            },
+          });
+          return h('label.as-pchip' + chipCls, h('span', SHORT[env]), input);
+        });
+        const addBtn = hidden > 0 ? h('button.as-addplace', {
+          type: 'button',
+          dataset: { hook: 'add-place', placeBtn: rowKey },
+          'aria-expanded': String(expanded),
+          title: expanded ? `Hide unused places for ${name}` : `Show every growing place for ${name}`,
+          onclick: () => {
+            if (expanded) {
+              ui.places.delete(rowKey);
+              render();
+              const btn = document.querySelector(`#ahBody [data-place-btn="${CSS.escape(rowKey)}"]`);
+              if (btn) btn.focus();
+              return;
+            }
+            ui.places.add(rowKey);
+            render();
+            if (firstNew) {
+              const nextInput = document.querySelector(`#ahBody [data-hk="${CSS.escape(`y|${kind}|${id}|${firstNew}`)}"]`);
+              if (nextInput) {
+                nextInput.focus();
+                if (nextInput.select) nextInput.select();
+              }
+            }
+          },
+        }, expanded ? 'Less' : '+ Place') : null;
+        return [sharedTd, h('td.ah-byplace', h('div.as-pstrip', ...chips, addBtn))];
+      };
       body.append(h('tr.as-crop' + (open ? '.open' : ''), { dataset: { crop: c.id } },
         h('td', h('div.as-name',
           varieties.length ? h('button.as-more', { type: 'button', 'aria-expanded': String(!!open), 'aria-label': `${open ? 'Hide' : 'Show'} ${varieties.length} varieties of ${c.name}`, title: `${varieties.length} variet${varieties.length === 1 ? 'y' : 'ies'}`, onclick: () => { ui.open.has(c.id) ? ui.open.delete(c.id) : ui.open.add(c.id); render(); } }, open ? '▾' : '▸') : h('span.as-more'),
@@ -524,16 +767,18 @@
           save: n => App.setSell(c.id, { price: n }, n == null ? `${c.name}: price back to $${fig(hc.price.fallback)}` : `${c.name}: $${fig(n)}${unit === 'each' ? ' each' : ' a ' + unit}`) }),
         pickCell,
         hc.micro ? fixed('—', 'A live tray is ready on one day.') : harvestCell(eng, c, hc),
-        yields('crops', c.id, hc, c.name, where.get(c.id)),
+        yieldCells('crops', c.id, hc, c.name, where.get(c.id), main),
         comesTo(hc, main, unit),
         !hc.house.farm ? h('td.as-cell.none', { hidden: true }) : hc.micro ? fixed('—') : figCell({ cls: '.ah-s', key: `share|${c.id}`, mine: hc.share.mine, fallback: hc.share.fallback, max: 100, label: `${c.name}: sold percent`, tip: `Of what is packed, the part counted as sold: the rest is for personal use. ${hc.share.mine != null ? 'Yours.' : 'From the crop’s record.'}`, save: n => App.setSell(c.id, { share: n }, n == null ? `${c.name}: sold share back to ${hc.share.fallback}%` : `${c.name}: ${fig(n)}% sold`) }),
         hc.micro ? fixed('—') : figCell({ cls: '.ah-s', key: `keep|${c.id}`, mine: hc.keep.mine, fallback: 0, max: 60, label: `${c.name}: keeps, weeks`, tip: 'Weeks it keeps after picking. What is picked is counted as there to sell evenly over those weeks. Nothing set: it is sold as it is picked.', save: n => App.setSell(c.id, { keep: n }, n == null || n === 0 ? `${c.name}: sold as it is picked` : `${c.name}: keeps ${fig(n)} week${n === 1 ? '' : 's'}`) }),
         hc.micro ? fixed('—') : figCell({ cls: '.ah-s', key: `turn|${c.id}`, mine: hc.turnover.mine, fallback: hc.turnover.fallback, whole: true, max: 120, label: `${c.name}: turnover days`, tip: `Days the ground is held after the last harvest. ${hc.turnover.mine != null ? 'Yours for this crop.' : `Nothing set: the farm’s ${hc.turnover.fallback} days.`} A planting with its own number keeps it.`, save: n => App.setSell(c.id, { turnover: n }, n == null ? `${c.name}: turnover back to ${hc.turnover.fallback} days` : `${c.name}: ${n} turnover day${n === 1 ? '' : 's'}`) })));
       // a line for each other thing the crop sells: the same figures as its column on the card (js/things.js)
-      for (const line of root.LRFThings.listRows({ eng, c, hc, figCell, places: envs(eng).length, house: hc.house.farm })) body.append(line);
+      for (const line of root.LRFThings.listRows({ eng, c, hc, figCell, places: 2, house: hc.house.farm })) body.append(line);
       if (!open) continue;
       for (const v of (nameHit ? varieties : hits)) {
-        const hv = eng.harvestFor(c.id, v.id), vu = hv.unit.value;
+        const hv = eng.harvestFor(c.id, v.id);
+        const vu = hv.unit.value;
+        const vMain = mainEnv(whereV.get(v.id), hv.cells);
         body.append(h('tr.as-var', { dataset: { variety: v.id } },
           h('td', h('div.as-name', root.LRFThumbs.el({ varietyId: v.id, color: eng.cropColor(c), label: v.name, size: 22 }), h('span.as-nc', h('span.as-vname', v.name)))),
           h('td.as-start', h('select.as-from.ah-sel' + (hv.unit.mine ? '.own' : ''), { 'aria-label': `${v.name}: sold by`, dataset: { hk: `vunit|${v.id}` }, title: hv.unit.mine ? `This variety’s own unit. Its yield and price are in ${vu}; give it a yield of its own, since the crop’s is in ${unit}.` : 'Sold as the crop is.',
@@ -541,11 +786,11 @@
             h('option', { value: '', selected: !hv.unit.mine }, 'As the crop'), unitOptions(hv.unit.mine, null).map(x => h('option', { value: x, selected: hv.unit.mine === x }, x)))),
           figCell({ cls: '.ah-price', key: `vprice|${v.id}`, mine: hv.price.mine, fallback: hv.price.fallback, label: `${v.name}: price`, tip: hv.price.mine != null ? 'This variety’s own price. Clear it to use the crop’s.' : `The crop’s price: $${fig(hv.price.fallback)}.`, save: n => App.setSellV(v.id, { price: n }, n == null ? `${v.name}: priced as the crop` : `${v.name}: $${fig(n)}${vu === 'each' ? ' each' : ' a ' + vu}`) }),
           h('td'), h('td'),
-          yields('varieties', v.id, hv, v.name, whereV.get(v.id)),
-          comesTo(hv, mainEnv(whereV.get(v.id), hv.cells), vu), h('td', { hidden: !hv.house.farm }), h('td'), h('td')));
+          yieldCells('varieties', v.id, hv, v.name, whereV.get(v.id), vMain),
+          comesTo(hv, vMain, vu), h('td', { hidden: !hv.house.farm }), h('td'), h('td')));
       }
     }
-    if (!shown) body.append(h('tr', h('td.empty', { colSpan: 13 }, q ? `No crop or variety matches “${ui.query}”.` : 'No crops yet.')));
+    if (!shown) body.append(h('tr', h('td.empty', { colSpan: 11 }, q ? `No crop or variety matches “${ui.query}”.` : 'No crops yet.')));
     for (const [scope, count] of [['mine', mineCount], ['all', crops.length]]) { const el = document.querySelector(`[data-as-scope="${scope}"] small`); if (el) el.textContent = count; }
   }
   /** How many figures of the grower's own the list holds, in words. */
@@ -569,7 +814,9 @@
     const harvest = ui.mode === 'harvest', start = ui.mode === 'start', card = (harvest && ui.way === 'card') || start, view = document.getElementById('assumeView');
     $('asTitle').textContent = HEAD[ui.mode][0]; $('asLead').textContent = HEAD[harvest && card ? 'card' : ui.mode][1];
     $('asTable').hidden = harvest || start;
-    for (const th of document.querySelectorAll('#asTable th[data-env=tower]')) th.hidden = !App.shows().towers; $('ahTable').hidden = !harvest || card; $('snHost').hidden = !start; $('snFigs').hidden = !start;
+    $('ahTable').hidden = !harvest || card;
+    $('snHost').hidden = !start;
+    $('snFigs').hidden = !start;
     $('asPlaces').hidden = start; $('asKey').hidden = start;
     for (const b of document.querySelectorAll('[data-as-mode]')) b.setAttribute('aria-pressed', String(b.dataset.asMode === ui.mode));
     view.dataset.mode = ui.mode;
@@ -660,7 +907,8 @@
             h('span.as-nc', h('b', c.name),
               h('small', { title: 'Days to ready are set on the tray plan, under Nursery › Live trays.' }, trayDaysText(c.id))))),
           startCell(eng, c),
-          envs(eng).map(() => h('td.as-cell.none', { title: 'Set on the tray plan, under Nursery.' }, '—')),
+          h('td.as-cell.none', { title: 'Set on the tray plan, under Nursery.' }, '—'),
+          h('td.as-cell.none', { title: 'Set on the tray plan, under Nursery.' }, '—'),
           h('td.as-seed'),
           useCell(used.get(c.id) || 0, pins.get(c.id) || 0)));
         continue;
@@ -681,24 +929,26 @@
           h('span.as-nc', h('b', c.name),
             hint ? h('button.as-hint', { type: 'button', dataset: { hint: c.id }, title: `${hint.says}. Press to use it; what moves is shown first.`, onclick: () => App.setStart(c.id, hintChange(eng, c, hint), `${c.name}: days counted from ${hintWord(hint)}`) }, `Johnny’s: ${hintWord(hint)}`) : null))),
         startCell(eng, c),
-        envs(eng).map(env => cell('crops', c.id, env, row[env], c.name)),
+        daysCells(eng, 'crops', c.id, row, c.name, where.get(c.id), main),
         seedCell(row[main], main),
         useCell(used.get(c.id) || 0, pins.get(c.id) || 0)));
       if (!open) continue;
       for (const v of (nameHit ? varieties : hits)) {
-        const t = rowsV ? rowsV.find(x => x.v === v).t : Object.fromEntries(envs(eng).map(env => [env, eng.timingFor(c.id, v.id, env)])), guess = envs(eng).map(env => t[env]).find(x => x.startBy === 'guess');
+        const t = rowsV ? rowsV.find(x => x.v === v).t : Object.fromEntries(envs(eng).map(env => [env, eng.timingFor(c.id, v.id, env)]));
+        const guess = envs(eng).map(env => t[env]).find(x => x.startBy === 'guess');
+        const vMain = mainEnv(whereV.get(v.id), t, main);
         body.append(h('tr.as-var', { dataset: { variety: v.id } },
           h('td', h('div.as-name', root.LRFThumbs.el({ varietyId: v.id, color: eng.cropColor(c), label: v.name, size: 22 }), h('span.as-nc', h('span.as-vname', v.name),
             v.catalogDtm ? h('small', `prints ${v.catalogDtm} d`) : null,
             guess ? h('small.as-guess', { title: 'The supplier does not say what these days count from: this reads its page’s wording, a guess. Set the crop’s row or this variety.' }, `read as from ${FROM[guess.start]}: a guess`) : null,
             !guess && v.catalogMaturityBasis === 'seed' && eng.startRule(c.id).from === 'direct' ? h('small.as-guess', { title: 'Its days count from seeding in trays, so the nursery time comes off. If its supplier meant seed sown in place, set it to Direct seeding.' }, 'seeding in trays, not the crop’s direct seeding') : null))),
           varietyStartCell(eng, c, v),
-          envs(eng).map(env => cell('varieties', v.id, env, t[env], v.name)),
-          (mine => seedCell(t[mine], mine))(mainEnv(whereV.get(v.id), t, main)),
+          daysCells(eng, 'varieties', v.id, t, v.name, whereV.get(v.id), vMain),
+          seedCell(t[vMain], vMain),
           useCell(usedV.get(v.id) || 0, pinsV.get(v.id) || 0)));
       }
     }
-    if (!shown) body.append(h('tr', h('td.empty', { colSpan: 8 }, q ? `No crop or variety matches “${ui.query}”.` : 'No crops yet.')));
+    if (!shown) body.append(h('tr', h('td.empty', { colSpan: 6 }, q ? `No crop or variety matches “${ui.query}”.` : 'No crops yet.')));
     for (const [scope, count] of [['mine', mineCount], ['all', crops.length]]) { const el = document.querySelector(`[data-as-scope="${scope}"] small`); if (el) el.textContent = count; }
     // Every published starting point that differs from how the plan counts now, in one press.
     const all = $('asHints');

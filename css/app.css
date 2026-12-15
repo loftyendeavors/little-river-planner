@@ -2199,12 +2199,11 @@ table.au { width: 100%; border-collapse: collapse; font-size: var(--type-13); }
 .as-nc .as-vname { min-width: 0; }
 .as-var .as-nc { flex: 1; padding: 2px 0; }
 .view-assume table.as { table-layout: fixed; }
-.view-assume .as th:nth-child(2) { width: 196px; }
-.view-assume .as th:nth-child(3), .view-assume .as th:nth-child(6) { width: 96px; }
-.view-assume .as th:nth-child(4) { width: 132px; }
-.view-assume .as th:nth-child(5) { width: 148px; }
-.view-assume .as th:nth-child(7) { width: 128px; }
-.view-assume .as th:nth-child(8) { width: 126px; }
+.view-assume .as:not(.ah) th:nth-child(2) { width: 196px; }
+.view-assume .as:not(.ah) th:nth-child(3) { width: 92px; }
+.view-assume .as:not(.ah) th:nth-child(4) { width: 440px; text-align: left; }
+.view-assume .as:not(.ah) th:nth-child(5) { width: 112px; }
+.view-assume .as:not(.ah) th:nth-child(6) { width: 100px; }
 .view-assume .as-use { width: auto; }
 ul.moves { list-style: none; margin: 10px 0 0; display: grid; gap: 2px; max-height: 40vh; overflow: auto; font-size: var(--type-13); color: var(--ink-2); }
 ul.moves b { font-weight: 600; color: var(--ink); }
@@ -2218,6 +2217,7 @@ ul.moves b { font-weight: 600; color: var(--ink); }
 .view-assume .as.ah th.ah-pick { width: 124px; text-align: left; }
 .view-assume .as.ah th.ah-days { width: 146px; }
 .view-assume .as.ah th.ah-y { width: 64px; }
+.view-assume .as.ah th.ah-byplace { width: 210px; text-align: left; }
 .view-assume .as.ah th.ah-comes { width: 146px; }
 .view-assume .as.ah th.ah-s { width: 70px; }
 .as.ah th small { display: block; font: inherit; font-size: var(--type-11); }
@@ -2873,7 +2873,6 @@ table.as tr.as-thing td { background: var(--surface); }
 .as-thing .as-tstate { font: 600 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--warn); }
 .as-thing .as-tstate.on { color: var(--good); }
 @media (max-width: 1100px) { .yc { grid-template-columns: 1fr; } .yc-side { max-height: 240px; } .yc-facts { grid-template-columns: 1fr; } }
-.as.ah .as-cell.ah-away input:not(:focus):not(:hover) { border-color: transparent; background: transparent; }
 .sd-house { margin-top: 16px; padding-top: var(--space-12); border-top: 1px solid var(--line-soft); display: grid; gap: var(--space-8); }
 .sd-house h3 { margin: 0; font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
 .sd-house .seg { max-width: 340px; }
@@ -3860,12 +3859,10 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .view-assume table.as:not(.ah) { min-width: 920px; width: 100%; }
   .view-assume .as:not(.ah) th:first-child { width: 180px; }
   .view-assume .as:not(.ah) th:nth-child(2) { width: 156px; }
-  .view-assume .as:not(.ah) th:nth-child(3) { width: 72px; }
-  .view-assume .as:not(.ah) th:nth-child(4) { width: 120px; }
-  .view-assume .as:not(.ah) th:nth-child(5) { width: 136px; }
-  .view-assume .as:not(.ah) th:nth-child(6) { width: 72px; }
-  .view-assume .as:not(.ah) th:nth-child(7) { width: 96px; }
-  .view-assume .as:not(.ah) th:nth-child(8) { width: 88px; }
+  .view-assume .as:not(.ah) th:nth-child(3) { width: 80px; }
+  .view-assume .as:not(.ah) th:nth-child(4) { width: 380px; text-align: left; }
+  .view-assume .as:not(.ah) th:nth-child(5) { width: 96px; }
+  .view-assume .as:not(.ah) th:nth-child(6) { width: 88px; }
   .view-assume .as .as-nc b { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
   .view-assume .as-cell input { width: 60px; }
   .view-assume .as.ah { min-width: 980px; width: 100%; }
@@ -4747,7 +4744,8 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 .view-assume .as.ah th.ah-unit { width: 82px; }
 .view-assume .as.ah th.ah-price { width: 60px; }
 .view-assume .as.ah th.ah-pick { width: 118px; }
-.view-assume .as.ah th.ah-y { width: 54px; }
+.view-assume .as.ah th.ah-y { width: 60px; }
+.view-assume .as.ah th.ah-byplace { width: 224px; text-align: left; }
 .view-assume .as.ah th.ah-comes { width: 132px; }
 .view-assume .as.ah th.ah-s { width: 54px; }
 /* Water: inputs keep a control's padding and height; inner boxes separate from white cards; sticky sheet bar seals to its bottom edge */
@@ -4786,6 +4784,35 @@ body.phone .view-sow .wf-block { background: var(--raised); border-top: 0; borde
 /* Modal dialogs contain scroll gestures so scrolling a sheet does not scroll the page behind it */
 dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+/* Assumptions: shared figure and inline by-place chips with one-click reveal (#436) */
+@container page (min-width: 1400px) {
+  .view-assume .as.ah th.ah-byplace { width: 340px; }
+}
+.as-byplace, .ah-byplace { text-align: left; }
+.as-pstrip { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+#asTable .as-pstrip { flex-wrap: nowrap; }
+#ahTable .as-pstrip { flex-wrap: wrap; padding: 2px 0; }
+.as-pchip { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 2px 0 var(--space-4); border: 1px solid var(--line-soft); border-radius: var(--corner-8); background: color-mix(in srgb, var(--paper) 55%, var(--surface)); flex: none; }
+.as-var .as-pchip { height: 26px; }
+.as-pchip span { font: 500 var(--type-11) var(--body); color: var(--muted); white-space: nowrap; }
+.as td .as-pchip input { width: 44px; height: 24px; padding: 0 var(--space-4); border: 1px solid transparent; border-radius: var(--corner-4); text-align: right; font: 600 var(--type-13) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); background-color: transparent; appearance: textfield; -moz-appearance: textfield; }
+#ahTable .as-pchip input { width: 50px; }
+.as-var .as-pchip input { height: 22px; }
+.as-pchip input::-webkit-outer-spin-button, .as-pchip input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.as-pchip input::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
+.as-pchip.own { border-color: var(--ink-2); }
+.as-pchip.own input::placeholder { color: var(--ink-2); font-weight: 500; }
+.as td .as-pchip.guide input { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--good) 70%, transparent); border-radius: 0; }
+.as-pchip.guide input::placeholder { color: var(--ink-2); }
+.as-pchip.mine { background: var(--flag-soft); border-color: color-mix(in srgb, var(--flag) 55%, var(--line)); }
+.as-pchip.mine span { color: var(--ink-2); }
+.as-pchip.open input::placeholder { color: var(--warn); font-weight: 600; }
+.as-pchip:hover { border-color: var(--ink-2); }
+.as td .as-pchip input:hover { box-shadow: none; background-color: var(--raised); }
+.as td .as-pchip input:focus, .as td .as-pchip input:focus-visible { outline: 0; background-color: var(--raised); box-shadow: inset 0 0 0 2px var(--flag); }
+.as-addplace { height: 24px; padding: 0 var(--space-8); border: 1px dashed var(--line); border-radius: var(--corner-pill); background: transparent; font: 500 var(--type-11) var(--body); color: var(--muted); white-space: nowrap; flex: none; cursor: pointer; }
+.as-addplace:hover, .as-addplace[aria-expanded="true"] { border-style: solid; border-color: var(--ink-2); color: var(--ink); background: var(--paper); }
+#asTable .as-cell.mine input:not(:focus-visible), #ahTable .as-cell.mine input:not(:focus-visible) { background-color: var(--flag-soft); }
 @media (forced-colors: active) {
   :is(input, select, textarea, button, a):focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
 }

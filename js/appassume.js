@@ -114,10 +114,14 @@
       if (Object.keys(cell).length) record[env] = cell; else delete record[env];
       if (Object.keys(record).length) next[kind][id] = record; else delete next[kind][id];
     }
-    /** Set, or with no days clear, the grower's days to harvest for a crop or variety in one growing condition. */
+    /** Set, or with no days clear, the grower's days to harvest for a crop or variety in one or more growing conditions. */
     function setAssumption(kind, id, env, days, label) {
-      const ops = listStep(next => setCell(next, kind, id, env, 'dtm', days > 0 ? Math.round(days) : null));
-      return ops ? assume(label, ops, kind === 'crops' && days > 0 ? keptOwn(id, env, Math.round(days), label, ops) : {}) : Promise.resolve(false);
+      const list = Array.isArray(env) ? env : [env];
+      const val = days > 0 ? Math.round(days) : null;
+      const ops = listStep(next => {
+        for (const e of list) setCell(next, kind, id, e, 'dtm', val);
+      });
+      return ops ? assume(label, ops, kind === 'crops' && val ? keptOwn(id, list, val, label, ops) : {}) : Promise.resolve(false);
     }
     /**
      * His own days typed for a crop do not reach a planting whose variety has days of its own there (its row on the list, or the
@@ -125,30 +129,56 @@
      * a step of its own with its own Undo, and to see the plantings that differ from the list (L3). { more, offers }, or {}.
      */
     function keptOwn(cropId, env, days, label, ops) {
-      const eng = E.create(withOps(state.plan, ops, 'do'), Lib), kept = new Map();
+      const eng = E.create(withOps(state.plan, ops, 'do'), Lib);
+      const list = Array.isArray(env) ? env : [env];
+      const set = new Set(list);
+      const kept = new Map();
       let own = 0;
       for (const p of eng.plan.plantings) {
-        const b = p.cropId === cropId ? eng.bedOf(p.bedId) : null, x = b && eng.envOf(b) === env ? eng.effective(p) : null;
+        const b = p.cropId === cropId ? eng.bedOf(p.bedId) : null;
+        const pEnv = b ? eng.envOf(b) : null;
+        const x = pEnv && set.has(pEnv) ? eng.effective(p) : null;
         if (!x) continue;
-        if (eng.pinned(p)) { own++; continue; }
+        if (eng.pinned(p)) {
+          own++;
+          continue;
+        }
         const v = eng.variety(p.varietyId);
-        if (!(x.assumed && x.assumed.level === 'crop') && v && v.cropId === cropId) kept.set(v.id, v);
+        if (!(x.assumed && x.assumed.level === 'crop') && v && v.cropId === cropId) {
+          let entry = kept.get(v.id);
+          if (!entry) {
+            entry = { v, envs: new Set() };
+            kept.set(v.id, entry);
+          }
+          entry.envs.add(pEnv);
+        }
       }
       if (!kept.size && !own) return {};
-      const list = [...kept.values()], n = list.length, offers = [];
+      const rows = [...kept.values()];
+      const n = rows.length;
+      const offers = [];
       const see = root.LRFAssume && root.LRFAssume.openDiffer ? { label: 'See the plantings', run: () => root.LRFAssume.openDiffer() } : null;
       // the varieties' days are a step of their own: what it moves is shown first (`ask`), and its answer still offers the plantings (Codex on #93)
-      if (n) offers.push({ label: `Set its ${n === 1 ? 'variety' : `${n} varieties`} too`, run: () => {
-        const more = listStep(next => { for (const v of list) setCell(next, 'varieties', v.id, env, 'dtm', days); });
-        if (more) assume(`${label}, for ${names(list.map(v => v.name))} too`, more, { ask: true, offers: see ? [see] : [] });
-      } });
+      if (n) {
+        offers.push({
+          label: `Set its ${n === 1 ? 'variety' : `${n} varieties`} too`,
+          run: () => {
+            const more = listStep(next => {
+              for (const row of rows) {
+                for (const e of row.envs) setCell(next, 'varieties', row.v.id, e, 'dtm', days);
+              }
+            });
+            if (more) assume(`${label}, for ${names(rows.map(row => row.v.name))} too`, more, { ask: true, offers: see ? [see] : [] });
+          },
+        });
+      }
       if (see) offers.push(see);
-      const said = [n ? `${names(list.map(v => v.name))} keep${n === 1 ? 's' : ''} days of ${n === 1 ? 'its' : 'their'} own` : '', own ? `${UI.num(own)} planting${own === 1 ? ' keeps its' : 's keep their'} own` : ''];
+      const said = [n ? `${names(rows.map(row => row.v.name))} keep${n === 1 ? 's' : ''} days of ${n === 1 ? 'its' : 'their'} own` : '', own ? `${UI.num(own)} planting${own === 1 ? ' keeps its' : 's keep their'} own` : ''];
       return { more: said.filter(Boolean).join(' · '), offers };
     }
     // ── the second half of the list: what a crop is sold as, how it is picked, what it yields ──
     const figure3 = x => Math.round(x * 1000) / 1000;
-    /** Set, or with null clear, a yield for a crop or variety in one growing condition. It is in the crop's pattern: a total, or a week's picking. */
+    /** Set, or with null clear, a yield for a crop or variety in one or more growing conditions. It is in the crop's pattern: a total, or a week's picking. */
     function setYield(kind, id, env, value, label, how) {
       const ops = yieldOps(kind, id, env, value, how);
       return ops ? assume(label, ops, how && how.shown ? { shown: true } : {}) : Promise.resolve(false);
@@ -161,15 +191,20 @@
      */
     function yieldOps(kind, id, env, value, how) {
       if (kind !== 'crops') how = undefined;   // only a crop's own figure says rows or a spacing: a variety's is as it was (Codex on #92)
-      const none = value == null || value === '' || !(+value >= 0), whole = v => Number.isSafeInteger(v) && v >= 1 ? v : null, inches = v => typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+      const list = Array.isArray(env) ? env : [env];
+      const none = value == null || value === '' || !(+value >= 0);
+      const whole = v => Number.isSafeInteger(v) && v >= 1 ? v : null;
+      const inches = v => typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
       return listStep(next => {
-        const was = next[kind]?.[id]?.[env]?.yield;
-        const hadYield = was != null && was !== '' && Number.isFinite(+was) && +was >= 0;
-        setCell(next, kind, id, env, 'yield', none ? null : how ? Math.round(+value * 1e6) / 1e6 : figure3(+value));
-        if (none || how || !hadYield) {
-          const rows = none || !how ? null : whole(how.rows);
-          setCell(next, kind, id, env, 'rows', rows);
-          setCell(next, kind, id, env, 'inRow', none || !how || rows ? null : inches(how.inRow));
+        for (const e of list) {
+          const was = next[kind]?.[id]?.[e]?.yield;
+          const hadYield = was != null && was !== '' && Number.isFinite(+was) && +was >= 0;
+          setCell(next, kind, id, e, 'yield', none ? null : how ? Math.round(+value * 1e6) / 1e6 : figure3(+value));
+          if (none || how || !hadYield) {
+            const rows = none || !how ? null : whole(how.rows);
+            setCell(next, kind, id, e, 'rows', rows);
+            setCell(next, kind, id, e, 'inRow', none || !how || rows ? null : inches(how.inRow));
+          }
         }
       });
     }
