@@ -43,6 +43,18 @@
   const gone = inv => /^(deleted|voided?)$/i.test(text(inv.status)) || inv.voided === true;
   const goneWord = inv => (/^deleted$/i.test(text(inv.status)) ? 'deleted' : 'voided');
 
+  /** Strict YYYY-MM-DD calendar date check (rejects Feb 29 on non-leap years, Feb 30, month 13, etc.). */
+  function validDay(s) {
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s);
+    if (!m) return false;
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  }
+
   /** Which read of an invoice: its SyncToken and its LastUpdatedTime, as the books give them, onto a record. */
   function stamp(rec, inv) {
     const token = text(inv.SyncToken);
@@ -50,6 +62,12 @@
     if (token) rec.syncToken = token;
     if (when) rec.lastUpdated = when;
     return rec;
+  }
+
+  /** The read stamp of an invoice, for comparing two copies of the same invoice. */
+  function invStamp(inv) {
+    const rec = gone(inv) ? { gone: goneWord(inv) } : {};
+    return stamp(rec, inv);
   }
 
   /** The mark kept for a sale that is gone: its identity, why, and the read that saw it go. */
@@ -80,18 +98,30 @@
     return null;
   }
 
-  /** The sale lines of one invoice, a group's lines taken out of it; any other line (a subtotal, a discount) is not a sale. */
+  /** The sale lines of one invoice, a group's lines taken out with scoped sub-line ids; any other line (a subtotal, a discount) is not a sale. */
   function linesOf(inv) {
     const out = [];
-    const walk = lines => {
-      for (const l of Array.isArray(lines) ? lines : []) {
+    const walk = (lines, prefix) => {
+      const list = Array.isArray(lines) ? lines : [];
+      for (let i = 0; i < list.length; i++) {
+        const l = list[i];
         if (!l || typeof l !== 'object') continue;
-        if (l.GroupLineDetail) walk(l.GroupLineDetail.Line);
+        if (l.GroupLineDetail) {
+          const seg = text(l.Id) ? `id-${text(l.Id)}` : Number.isFinite(num(l.LineNum)) ? `ln-${num(l.LineNum)}` : `ix-${i + 1}`;
+          walk(l.GroupLineDetail.Line, prefix ? `${prefix}/${seg}` : `g/${seg}`);
+        }
         if (l.DetailType && l.DetailType !== 'SalesItemLineDetail') continue;
-        if (l.SalesItemLineDetail) out.push(l);
+        if (l.SalesItemLineDetail) {
+          if (!prefix) {
+            out.push(l);
+          } else {
+            const sub = text(l.Id) ? `id-${text(l.Id)}` : Number.isFinite(num(l.LineNum)) ? `ln-${num(l.LineNum)}` : `ix-${i + 1}`;
+            out.push({ ...l, Id: `${prefix}/${sub}` });
+          }
+        }
       }
     };
-    walk(inv.Line);
+    walk(inv.Line, '');
     return out;
   }
 
@@ -101,22 +131,30 @@
     const line = { item: text(ref.name), sku: text(d.Sku || l.Sku) };
     const amount = num(d.Qty);
     const price = num(d.UnitPrice);
-    const rec = { id: idOf(text(inv.Id), text(l.Id)), source: SOURCE, invoiceId: text(inv.Id), lineId: text(l.Id), date: text(inv.TxnDate) };
+    const rawDate = text(inv.TxnDate);
+    const hasDate = validDay(rawDate);
+    const rec = { id: idOf(text(inv.Id), text(l.Id)), source: SOURCE, invoiceId: text(inv.Id), lineId: text(l.Id) };
+    if (hasDate) rec.date = rawDate;
     stamp(rec, inv);
     if (text(inv.DocNumber)) rec.invoice = text(inv.DocNumber);
     if (Number.isFinite(num(l.LineNum))) rec.line = num(l.LineNum);
     if (text(inv.CustomerRef && inv.CustomerRef.value)) rec.customerId = text(inv.CustomerRef.value);
     if (line.item) rec.item = line.item;
     if (line.sku) rec.sku = line.sku;
-    if (Number.isFinite(amount)) rec.amount = amount;
-    if (Number.isFinite(price)) rec.price = price;
+    if (Number.isFinite(amount) && amount >= 0) rec.amount = amount === 0 ? 0 : amount;
+    if (Number.isFinite(price) && price >= 0) rec.price = price === 0 ? 0 : price;
+    const badPrice = Number.isFinite(price) && price < 0;
     const where = place(line, items, products);
     if (!where) {
       rec.held = 'unplaced';
       return rec;
     }
-    if (!(amount > 0) || !/^\d{4}-\d\d-\d\d$/.test(rec.date)) {
+    if (!(amount > 0) || !hasDate) {
       rec.held = 'no amount or day';
+      return rec;
+    }
+    if (badPrice) {
+      rec.held = 'negative price';
       return rec;
     }
     return Object.assign(rec, where);
@@ -124,15 +162,24 @@
 
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const merge = () => root.LRFMerge || (typeof module === 'object' && module.exports ? require('./merge.js') : null);
-  const versioned = rec => rec.syncToken != null || rec.lastUpdated != null;
+  const tokenOf = rec => {
+    const raw = rec && rec.syncToken != null ? String(rec.syncToken).trim() : '';
+    const n = raw === '' ? NaN : Number(raw);
+    return Number.isFinite(n) ? n : null;
+  };
+  const updatedOf = rec => {
+    const ms = rec && typeof rec.lastUpdated === 'string' ? Date.parse(rec.lastUpdated) : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const versioned = rec => tokenOf(rec) !== null || updatedOf(rec) !== null;
   /**
    * Whether this read's copy of a sale is older than the one kept, by the join's own comparison (js/merge.js laterRead): a read
    * that began before an edit or a void and lands after it is skipped, so it never undoes them. Where neither copy carries a
-   * read of its invoice, this read's copy stands, as before. Two reads that cannot be told apart: this read's copy stands,
-   * unless the kept one is a mark of a sale gone and this one is not (the join counts the mark the later).
+   * read of its invoice, this read's copy stands, as before. An unversioned copy never overwrites a versioned copy. Two reads
+   * that cannot be told apart: this read's copy stands, unless the kept one is a mark of a sale gone and this one is not.
    */
   function older(now, kept) {
-    if (!versioned(now) && !versioned(kept)) return false;
+    if (!versioned(now) && versioned(kept)) return true;
     const Merge = merge();
     if (!Merge) return false;
     return Merge.laterRead(now, kept) < 0;
@@ -147,17 +194,42 @@
     const before = Array.isArray(records) ? records.filter(r => r && typeof r === 'object' && r.id) : [];
     const products = (options && options.products) || [];
     const last = new Map();
-    for (const inv of Array.isArray(invoices) ? invoices : []) if (inv && text(inv.Id)) last.set(text(inv.Id), inv);
+    for (const inv of Array.isArray(invoices) ? invoices : []) {
+      const id = inv ? text(inv.Id) : '';
+      if (!id) continue;
+      const prev = last.get(id);
+      if (!prev || !older(invStamp(inv), invStamp(prev))) last.set(id, inv);
+    }
+    const keptByInv = new Map();
+    const realInv = new Set();
+    for (const r of before) {
+      const invId = text(r.invoiceId);
+      if (!invId) continue;
+      if (r.lineId !== '*') realInv.add(invId);
+      const cand = {};
+      if (r.syncToken != null) cand.syncToken = r.syncToken;
+      if (r.lastUpdated != null) cand.lastUpdated = r.lastUpdated;
+      if (r.gone && r.gone !== 'taken off') cand.gone = r.gone;
+      const cur = keptByInv.get(invId);
+      if (!cur || !older(cand, cur)) keptByInv.set(invId, cand);
+    }
     const fresh = new Map();
     for (const [id, inv] of last) {
-      for (const l of linesOf(inv)) {
+      const lines = linesOf(inv);
+      for (const l of lines) {
         if (!text(l.Id)) continue;
         const rec = gone(inv) ? markOf(idOf(id, text(l.Id)), id, text(l.Id), goneWord(inv), inv) : recordOf(inv, l, items, products);
         fresh.set(rec.id, rec);
       }
+      if (gone(inv) && !lines.some(l => text(l.Id)) && !realInv.has(id)) {
+        const mark = markOf(idOf(id, '*'), id, '*', goneWord(inv), inv);
+        fresh.set(mark.id, mark);
+      }
     }
     const wasHeld = new Set(before.filter(r => r.held).map(r => r.id));
-    let changed = 0, removed = 0, added = 0;
+    let changed = 0;
+    let removed = 0;
+    let added = 0;
     const out = [];
     for (const r of before) {
       const inv = last.get(text(r.invoiceId));
@@ -182,6 +254,8 @@
       out.push(now);
     }
     for (const rec of fresh.values()) {
+      const invKept = keptByInv.get(text(rec.invoiceId));
+      if (invKept && older(rec, invKept)) continue;
       if (!rec.gone) added++;
       out.push(rec);
     }
