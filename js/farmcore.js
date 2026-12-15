@@ -1204,6 +1204,36 @@
     return kc === null ? null : { date, etoMm: eto, kc: round(kc, 2), etcIn: round(kc * eto / 25.4, 3) };
   }
 
+  /* ---------- Houses (the climate module) speaks its own keys ----------
+     The planner's climate rules use the controller's flat names (daysp1, nitsp1, difsp1); the Houses Worker (0.6.4) changes
+     one stage programme, `prog1` { difsp, daysp, nitsp, difst, dayst, nitst }, and reads heat stages as h1, h2 { mode, offset }.
+     Houses refuses any change that breaks its freeze guard: every heat stage in AUTO must come on (set point minus offset) at
+     34 °F or warmer in Houses A and B and 38 °F in the Glass GH, with at least one heat stage in AUTO. The planner checks the
+     same rule before it offers a week, so it never offers what Houses would refuse. Houses stays the authority: if the two
+     ever differ, Houses' refusal stands. */
+  const HOUSES = { version: '0.6.4', heatOnFloor: { a: 34, b: 34, glass: 38 }, progKey: { daysp1: 'daysp', nitsp1: 'nitsp', difsp1: 'difsp' } };
+  function toHouses(changes) {
+    const prog = {};
+    const other = [];
+    for (const c of changes || []) {
+      const k = HOUSES.progKey[c.key];
+      if (k) prog[k] = c.to;
+      else other.push(c.key);
+    }
+    if (other.length) return { items: [], refused: `Houses takes no ${other.join(', ')} from the planner.` };
+    return { items: Object.keys(prog).length ? [{ key: 'prog1', to: prog }] : [], refused: null };
+  }
+  /* The freeze guard on a set of set points. heat: the house's heat stages as Houses reads them, [{ mode, offset }]. */
+  function freezeGuard(houseId, set, heat) {
+    const floor = HOUSES.heatOnFloor[houseId];
+    if (!finite(floor)) return `No freeze floor known for house ${houseId}.`;
+    const auto = (heat || []).filter(h => h && h.mode === 'AUTO' && finite(h.offset));
+    if (!auto.length) return 'No heat stage in AUTO: Houses refuses that.';
+    const points = ['difsp1', 'daysp1', 'nitsp1'].map(k => set[k]).filter(finite);
+    const lowest = Math.min(...points) - Math.max(...auto.map(h => h.offset));
+    return lowest < floor ? `Heat would come on at ${lowest} °F, under the ${floor} °F freeze floor.` : null;
+  }
+
   /* ---------- The advice season: a house earns sending ----------
      A house's advice is only shown and logged until it has matched his own call on `need` walks since its crop went in: he
      approved the week as offered and the next walk showed the plants answered or still on track. Then it is ready, and sends only
@@ -1230,17 +1260,23 @@
     return { gardenId, mode, matched, need, marks, refusedRun, word, warn: refusedRun >= 2 ? 'Two weeks not taken: tell it what it missed' : null };
   }
   /* The week he approved, as Houses reads it (#480). */
-  function approvedWeek(week, { approvedAt, by = 'owner', limits = null, as = 'offered' }) {
+  function approvedWeek(week, { approvedAt, by = 'owner', limits = null, as = 'offered', houseId = null, heat = null }) {
     if (!week || !week.envelope) return null;
-    return { gardenId: week.gardenId, from: week.date, to: addDays(week.date, 6), envelope: week.envelope, limits, mode: week.mode, lever: week.lever || null, approvedAt, by, as };
+    const env = week.envelope;
+    const low = { daysp1: env.daysp1 && env.daysp1[0], nitsp1: env.nitsp1 && env.nitsp1[0], difsp1: env.nitsp1 && env.nitsp1[0] };
+    const guard = houseId ? freezeGuard(houseId, low, heat) : 'Not linked to a house in Houses.';
+    return { gardenId: week.gardenId, houseId, from: week.date, to: addDays(week.date, 6), envelope: env, limits, heat, mode: week.mode, lever: week.lever || null,
+      approvedAt, by, as, usable: !guard, guard };
   }
   /* What Houses may do with one change: past a hard limit refused; in the advice season logged only; inside an approved week
      that covers the day sent; otherwise asked. */
   function judgeAgainstWeek(change, week, limits, trust) {
     const lim = limits || (week && week.limits);
     if (lim && lim[change.key] && (change.to < lim[change.key][0] || change.to > lim[change.key][1])) return 'refused';
+    if (!HOUSES.progKey[change.key]) return 'refused';
+    if (week && week.houseId && freezeGuard(week.houseId, { [change.key]: change.to }, week.heat)) return 'refused';
     if (!trust || trust.mode !== 'sending') return 'log';
-    if (!week || (change.date && (day(change.date) < day(week.from) || day(change.date) > day(week.to)))) return 'ask';
+    if (!week || !week.usable || (change.date && (day(change.date) < day(week.from) || day(change.date) > day(week.to)))) return 'ask';
     return judgeChange(change, week.envelope, lim);
   }
 
@@ -1284,6 +1320,6 @@
     climateFor, climateEnvelope, waterFor, feedFor, TRUST, probeFactor, rootZoneEC, labDue, tissueTasks, chooseLever, weekPlan, judgeChange, ledgerEntry, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, depletionP, probeFeel, soilWater, irrigationCall, feedHold, tankForecast, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
-    KC, COVER, kcOn, extraterrestrial, etoHargreaves, etcDay, ADVICE_NEED, adviceSeason, approvedWeek, judgeAgainstWeek, STEP_MIN, walkBudget };
+    KC, COVER, kcOn, extraterrestrial, etoHargreaves, etcDay, ADVICE_NEED, adviceSeason, approvedWeek, judgeAgainstWeek, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;
 })(typeof window === 'object' ? window : globalThis);

@@ -422,8 +422,9 @@ t('the advice season: a house sends nothing until its advice matched his call on
 });
 t('what Houses may do with a change: past a hard limit refused even in the advice season; logged only while learning; sent inside the approved week once sending; asked outside it', () => {
   const week = { gardenId: A, date: '2027-06-14', envelope: { daysp1: [72, 78] }, mode: 'grow', lever: 'climate' };
-  const aw = F.approvedWeek(week, { approvedAt: '2027-06-14T12:00Z', limits: { daysp1: [60, 85] } });
-  assert.deepStrictEqual([aw.from, aw.to, aw.as], ['2027-06-14', '2027-06-20', 'offered']);
+  const heat = [{ mode: 'AUTO', offset: 2 }, { mode: 'OFF', offset: 4 }];
+  const aw = F.approvedWeek(week, { approvedAt: '2027-06-14T12:00Z', limits: { daysp1: [60, 85] }, houseId: 'a', heat });
+  assert.deepStrictEqual([aw.from, aw.to, aw.as, aw.usable], ['2027-06-14', '2027-06-20', 'offered', true]);
   const learning = { mode: 'advice' }, on = { mode: 'sending' };
   assert.strictEqual(F.judgeAgainstWeek({ key: 'daysp1', to: 90, date: '2027-06-15' }, aw, null, learning), 'refused');
   assert.strictEqual(F.judgeAgainstWeek({ key: 'daysp1', to: 75, date: '2027-06-15' }, aw, null, learning), 'log');
@@ -431,6 +432,20 @@ t('what Houses may do with a change: past a hard limit refused even in the advic
   assert.strictEqual(F.judgeAgainstWeek({ key: 'daysp1', to: 80, date: '2027-06-15' }, aw, null, on), 'ask');
   assert.strictEqual(F.judgeAgainstWeek({ key: 'daysp1', to: 75, date: '2027-06-22' }, aw, null, on), 'ask', 'the week is over');
   assert.strictEqual(F.judgeAgainstWeek({ key: 'daysp1', to: 75 }, null, null, on), 'ask', 'no approved week');
+  assert.strictEqual(F.judgeAgainstWeek({ key: 'c1', to: 5 }, aw, null, on), 'refused', 'the planner sends set points only');
+  assert.strictEqual(F.judgeAgainstWeek({ key: 'nitsp1', to: 35, date: '2027-06-15' }, aw, null, learning), 'refused', 'heat on at 33 °F breaks the freeze guard, even while learning');
+});
+t('Houses compatibility (Worker 0.6.4): set points go as one prog1 change; the freeze guard is checked before a week is offered and on each change', () => {
+  assert.deepStrictEqual(F.toHouses([{ key: 'daysp1', to: 75 }, { key: 'nitsp1', to: 64 }, { key: 'difsp1', to: 64 }]), { items: [{ key: 'prog1', to: { daysp: 75, nitsp: 64, difsp: 64 } }], refused: null });
+  assert.ok(F.toHouses([{ key: 'h1t', to: 60 }]).refused);
+  assert.strictEqual(F.freezeGuard('a', { nitsp1: 38 }, [{ mode: 'AUTO', offset: 2 }]), null, 'the winter guard in force (38, heat on 36) passes');
+  assert.ok(F.freezeGuard('a', { nitsp1: 35 }, [{ mode: 'AUTO', offset: 2 }]), 'heat on at 33 in House A is refused');
+  assert.ok(F.freezeGuard('glass', { nitsp1: 39 }, [{ mode: 'AUTO', offset: 2 }]), 'the Glass GH floor is 38');
+  assert.ok(F.freezeGuard('b', { nitsp1: 60 }, [{ mode: 'OFF', offset: 2 }]), 'no heat stage in AUTO');
+  assert.ok(F.freezeGuard('a', { nitsp1: 60 }, [{ mode: 'AUTO', offset: 2 }, { mode: 'AUTO', offset: 27 }]), 'the deepest AUTO offset counts');
+  const cold = F.approvedWeek({ gardenId: A, date: '2027-01-04', envelope: { nitsp1: [35, 38], daysp1: [38, 40] }, mode: 'guard' }, { approvedAt: 'x', houseId: 'a', heat: [{ mode: 'AUTO', offset: 2 }] });
+  assert.deepStrictEqual([cold.usable, !!cold.guard], [false, true], 'a week whose low end breaks the guard is never usable');
+  assert.strictEqual(F.approvedWeek({ gardenId: A, date: '2027-06-14', envelope: { nitsp1: [62, 64], daysp1: [75, 77] } }, { approvedAt: 'x' }).usable, false, 'not linked to a house');
 });
 t('the walk\'s time: budgeted from his own walks; over 20 min, pepper and cucumber cluster counts go first, then the look where nothing was seen; plants and soil are never cut', () => {
   const route = F.walkRoute(eng, '2027-06-28');
