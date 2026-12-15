@@ -27,6 +27,7 @@ global.LRFLibrary = global.LRFLibrary || Lib;
 const F = require(path.join(APP, 'js/forecast.js')), W = require(path.join(APP, 'js/week.js'));
 const S = require(path.join(APP, 'js/sales.js')), M = require(path.join(APP, 'js/merge.js'));
 const SH = require('./plan_shape.cjs');
+const PS = require(path.join(APP, 'js/planshape.js'));
 const farm = IO.split(JSON.parse(fs.readFileSync(PLAN, 'utf8'))).core;
 const eng0 = E.create(farm, Lib), year = +farm.settings.year;
 
@@ -206,4 +207,91 @@ for (let d = new Date(year, 0, 1); d.getFullYear() === year; d = E.addDays(d, 1)
 check('records do not move the bench room', benchOff.length === 0, benchOff.slice(0, 5));
 const tasks0 = JSON.stringify(W.lines(eng0, farm, year)), tasks1 = JSON.stringify(W.lines(eng1, eng1.plan, year));
 check('records do not add, drop or move a Tasks line', tasks0 === tasks1);
+
+// 9. #426 read safety: stale first-sync resurrection, duplicate inv.Id order, unversioned over versioned, GroupLineDetail id collisions, invalid dates, negative UnitPrice
+const preDeletedLineInv0 = later(books()[0], '08:00', { SyncToken: '0' });
+const preDeletedLineInv1 = later(books()[0], '09:00', { SyncToken: '1', Line: [books()[0].Line[0]] });
+const staleBeforeFirst = S.read(S.read([], [preDeletedLineInv1], items, { products }).records, [preDeletedLineInv0], items, { products });
+check('a stale SyncToken read does not resurrect a line deleted before first sync',
+  S.live(staleBeforeFirst.records).length === 1 && S.live(staleBeforeFirst.records)[0].id === S.idOf('101', '1') && staleBeforeFirst.added === 0, staleBeforeFirst.records);
+
+const delNoLines = { Id: '109', status: 'Deleted', SyncToken: '1', MetaData: { LastUpdatedTime: `${day(6, 12)}T10:00:00-05:00` } };
+const delInitial = S.read([], [delNoLines], items, { products });
+const delIdem = S.read(delInitial.records, [delNoLines], items, { products });
+const delStale = S.read(delInitial.records, [invoice('109', '1009', day(6, 12), 'c1', [line('1', 1, 'Greens, old spelling', 5, 3)])], items, { products });
+check('a pre-deleted invoice with no lines is kept as a mark and not resurrected by a stale read',
+  delInitial.records.length === 1 && delInitial.records[0].gone === 'deleted'
+  && JSON.stringify(delIdem.records) === JSON.stringify(delInitial.records) && delIdem.added === 0
+  && S.live(delStale.records).length === 0 && delStale.added === 0, [delInitial.records, delStale.records]);
+
+const dupNewestFirst = S.read([], [sold12, sold10], items, { products });
+const dupOldestFirst = S.read([], [sold10, sold12], items, { products });
+const dupWithVoid = S.read([], [voided101, sold12], items, { products });
+const unv101 = { Id: '101', DocNumber: '1001', TxnDate: day(6, 3), Line: [line('1', 1, 'Greens, old spelling', 99, 3), line('2', 2, 'Something new', 4, 5), line('3', 3, 'Greens, old spelling', 7, 3)] };
+const dupWithUnversioned = S.read([], [sold12, unv101], items, { products });
+check('duplicate invoice ids in one read keep the later read regardless of order',
+  dupNewestFirst.records[0].amount === 12 && dupNewestFirst.records[0].syncToken === '1'
+  && dupOldestFirst.records[0].amount === 12 && dupOldestFirst.records[0].syncToken === '1'
+  && S.live(dupWithVoid.records).length === 0
+  && dupWithUnversioned.records[0].amount === 12 && dupWithUnversioned.records[0].syncToken === '1' && dupWithUnversioned.records.length === 2,
+  [dupNewestFirst.records[0], dupWithUnversioned.records]);
+
+const kept12 = S.read([], [sold12], items, { products }).records;
+const overByUnv = S.read(kept12, [unv101], items, { products });
+const bogusToken = { ...unv101, SyncToken: 'abc', MetaData: { LastUpdatedTime: 'not-a-date' } };
+const overByBogus = S.read(kept12, [bogusToken], items, { products });
+const unvVoid101 = { Id: '101', status: 'Voided' };
+const overByUnvVoid = S.read(kept12, [unvVoid101], items, { products });
+const unvLiveThenVer = S.read(S.read([], [{ Id: '108', DocNumber: '1008', TxnDate: day(6, 3), Line: [line('1', 1, 'Greens, old spelling', 5, 3)] }], items, { products }).records,
+  [{ Id: '108', DocNumber: '1008', TxnDate: day(6, 3), SyncToken: '1', Line: [line('1', 1, 'Greens, old spelling', 7, 3)] }], items, { products });
+check('an unversioned read never overwrites a versioned record or adds lines to a versioned invoice',
+  overByUnv.records.find(r => r.id === S.idOf('101', '1')).amount === 12 && overByUnv.records.length === 2 && overByUnv.changed === 0 && overByUnv.added === 0
+  && overByBogus.records.find(r => r.id === S.idOf('101', '1')).amount === 12 && overByBogus.records.length === 2 && overByBogus.changed === 0 && overByBogus.added === 0
+  && S.live(overByUnvVoid.records).length === 2 && overByUnvVoid.removed === 0
+  && unvLiveThenVer.records[0].amount === 7 && unvLiveThenVer.records[0].syncToken === '1',
+  [overByUnv, overByBogus, overByUnvVoid, unvLiveThenVer]);
+
+const grpInv = {
+  Id: '106', DocNumber: '1006', TxnDate: day(6, 5), SyncToken: '0',
+  Line: [
+    line('1', 1, 'Greens, old spelling', 5, 3),
+    { Id: '2', LineNum: 2, DetailType: 'GroupLineDetail', GroupLineDetail: { Line: [line('1', 1, 'Greens, old spelling', 2, 3), line('2', 2, 'Something new', 1, 5)] } },
+    { Id: '3', LineNum: 3, DetailType: 'GroupLineDetail', GroupLineDetail: { Line: [line('1', 1, 'Mixed box', 6, 4)] } },
+    { LineNum: 4, DetailType: 'GroupLineDetail', GroupLineDetail: { Line: [line('', 1, 'Greens, old spelling', 3, 3)] } }
+  ]
+};
+const grpBefore = JSON.stringify(grpInv);
+const grpRead = S.read([], [grpInv], items, { products });
+const grpIdem = S.read(grpRead.records, [grpInv], items, { products });
+const grpVoid = S.read(grpRead.records, [{ Id: '106', status: 'Voided', SyncToken: '1' }], items, { products });
+check('GroupLineDetail sub-line ids do not collide with outer lines or other groups',
+  grpRead.records.length === 5 && new Set(grpRead.records.map(r => r.id)).size === 5
+  && grpRead.records[0].id === S.idOf('106', '1')
+  && JSON.stringify(grpInv) === grpBefore
+  && JSON.stringify(grpIdem.records) === JSON.stringify(grpRead.records) && grpIdem.added === 0
+  && grpVoid.removed === 5 && S.live(grpVoid.records).length === 0, grpRead.records.map(r => r.id));
+
+const badDates = ['2027-02-30', '2027-02-29', '2027-13-01', '2027-04-31'];
+const badDateRes = badDates.map((d, i) => S.read([], [invoice(`bd${i}`, `BD${i}`, d, 'c1', [line('1', 1, 'Greens, old spelling', 4, 3)])], items, { products }).records[0]);
+const leapDayRes = S.read([], [invoice('lp1', 'LP1', '2028-02-29', 'c1', [line('1', 1, 'Greens, old spelling', 4, 3)])], items, { products }).records[0];
+check('invalid calendar dates are held rather than placed, while valid leap days are placed',
+  badDateRes.every(r => r && r.held && !r.product && !r.cropId && r.date === undefined)
+  && !!leapDayRes && !leapDayRes.held && leapDayRes.product === K1 && leapDayRes.date === '2028-02-29',
+  { badDateRes, leapDayRes });
+
+const negPriceRec = S.read([], [invoice('np1', 'NP1', day(6, 4), 'c1', [line('1', 1, 'Greens, old spelling', 4, -3.5)])], items, { products }).records[0];
+const zeroPriceRec = S.read([], [invoice('zp1', 'ZP1', day(6, 4), 'c1', [line('1', 1, 'Greens, old spelling', 4, 0)])], items, { products }).records[0];
+const negQtyRec = S.read([], [invoice('nq1', 'NQ1', day(6, 4), 'c1', [line('1', 1, 'Greens, old spelling', -4, 3)])], items, { products }).records[0];
+check('a negative UnitPrice or negative Qty is held rather than placed, while zero UnitPrice is allowed',
+  !!negPriceRec && negPriceRec.held === 'negative price' && !negPriceRec.product && negPriceRec.price === undefined
+  && !!zeroPriceRec && !zeroPriceRec.held && zeroPriceRec.product === K1 && zeroPriceRec.price === 0
+  && !!negQtyRec && !!negQtyRec.held && !negQtyRec.product && negQtyRec.amount === undefined,
+  { negPriceRec, zeroPriceRec, negQtyRec });
+
+const allNew = [...staleBeforeFirst.records, ...delStale.records, ...grpRead.records, ...grpVoid.records, ...badDateRes, leapDayRes, negPriceRec, zeroPriceRec, negQtyRec]
+  .map((r, idx) => ({ ...r, id: `${r.id}#${idx}` }));
+const basePsCount = PS.check(farm).length;
+check('all new sale records, group sub-lines, pre-delete marks, and held lines fit both plan_shape and planshape',
+  [withSales(farm, allNew), asFile(allNew)].every(p => { const s = SH.check(p); return !s.unknown.length && !s.wrong.length && PS.check(p).length === basePsCount; }),
+  { sh: SH.check(withSales(farm, allNew)), ps: PS.check(withSales(farm, allNew)).slice(basePsCount) });
 finished = true;
