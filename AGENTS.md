@@ -12,7 +12,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 | **T2 Contained** | A control, panel or fix inside one area | One agent (Sonnet) | Only where a break would block work | One reading by the API reviewer (`@claude review`), or by an agent that did not build it. One round: findings mended or answered on their thread, then merge. | Same session, under 2 h |
 | **T3 Critical** | Saved data, sync, planning figures, the plan's shape | One agent (Opus) | Targeted automated tests; deliberate faults (`tests/README.md`) | A reading of the exact head by an agent that did not build it or by the API reviewer, naming that commit; at most two rounds; every finding mended or answered before merge. | Under a day |
 
-- **T3 files.** `js/engine.js`, `sowing.js`, `forecast.js`, `farmdates.js`, `week.js`, `succession.js`, `trays.js`, `nursery.js`, `seedlib.js` (planning figures); `js/store.js`, `sync.js`, `merge.js`, `snapshots.js`, `planshape.js`, `planio.js`, `sales.js`, `worker/` (saved records). A screen that only shows figures is not T3.
+- **T3 files.** `js/engine.js`, `sowing.js`, `forecast.js`, `farmdates.js`, `week.js`, `succession.js`, `trays.js`, `nursery.js`, `seedlib.js`, `farmcore.js` (planning figures and controller advice; the crop-guide file of #495 joins when it merges); `js/store.js`, `sync.js`, `merge.js`, `snapshots.js`, `planshape.js`, `planio.js`, `sales.js`, `advicelog.js`, `worker/` (saved records). A screen that only shows figures is not T3.
 - **T3 owes, on the issue first,** the goal in the grower's words and one expected example in farming units; **on the pull request,** a before/after table of what it does to the owner's plan (dates moved, seed drawn, yield, projected revenue, beds booked twice), counts only. "Nothing changed" is a result.
 - **Fable** only when Opus has stalled on a decision. Batch planning (choosing, tiering and packing a week's issues) is an Opus session.
 
@@ -47,9 +47,10 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 ## 5. Water, feed and climate: one farm model
 
-- **No area is paused** (owner's word, Dec 14, 2026, 1:57 pm, lifting the pause of that morning). Water, feed and climate are built as one farm model with the weekly farm walk at its centre: one rules file (`js/farmcore.js`, from #441) reads the plan through `js/engine.js` and `js/climate.js`; screens read only what it gives them.
-- **Fable reviews the whole model on Dec 15, 2026 (morning)** before any of its screens is built; that review stands as the design note (the exception to §1's "Fable only when Opus has stalled"). Issues in these areas carry `fable-review` and wait for it: it keeps, merges or closes each.
-- `js/climate.js` may be extended for the farm model. The Houses app (its Worker and the HeadGrower link) is built outside this repository; nothing here writes to a controller, Hydrawise or a Dosatron without the owner's approval of that change.
+- **No area is paused** (owner's word, Dec 14, 2026, 1:57 pm, lifting the pause of that morning). Water, feed and climate are built as one farm model with the weekly farm walk at its centre: one rules file (`js/farmcore.js`) reads the plan through `js/engine.js` and `js/climate.js`; screens read only what it gives them. One steering move a house a week; following the light, in temperature and in water, is the baseline and is not a move.
+- **Fable reviewed the whole model on Dec 15, 2026** (`claude/fable-review-2026-12-15.md` in the project stands as the design note, the exception to §1's "Fable only when Opus has stalled"); `fable-review` is off every issue.
+- `js/climate.js` may be extended for the farm model. Houses' Worker lives in the private repository `loftyendeavors/houses-headgrower`, where a merge to `main` deploys; its code meets the T3 rule (tests, a reading of the exact head by an agent that did not build it) before it sends unattended.
+- **What sends and what asks (owner's word, Dec 15, 2026):** Houses sends the three climate set points without an approval once the commissioning test is passed; modes, alarms and any figure outside its bounds are always asked, and each house has "Ask me first" and Hold. Hydrawise keeps its schedule: the planner proposes water changes weekly and sends nothing to a valve on its own. A Dosatron is always a hand job.
 - Features (`js/features.js`) keeps water and climate off on a new farm.
 
 ## 6. Zoom Out
@@ -84,7 +85,7 @@ All app code is in `js/`, one file per area. Rules sit apart from their screens;
 | Forecast, yield, price, sales | `forecast.js`, `sales.js` | `harvestview.js`, `yieldcard.js`, `things.js` |
 | Features (what a farm shows) | `features.js` | `featuresview.js` |
 | Water and feed (farm model, §5) | `waterfeed.js`, `equipment.js`, `hydrawise.js`, `advicelog.js` | `waterview.js` |
-| Climate and the farm model (§5) | `climate.js`, `farmcore.js` (from #441) | none yet |
+| Climate and the farm model (§5) | `climate.js`, `farmcore.js` | none yet |
 | Shell | `app.js` (state, edits, undo, start-up), `main.js` (wiring), `ui.js` (helpers) | `panels.js`, `card.js`, `find.js`, `changes.js` |
 
 `built.js`, `pwa.js` and `sw.js` are written by `tools/shared.cjs` and `tools/build_site.cjs`; never edit them. `worker/` holds four Cloudflare Workers: plan sync, variety fetch, order import, and the soil-probe collector. Files over ~1,200 lines (`app.js`, `waterview.js`, `map.js`, `engine.js`, `equipment.js`, `mapedit.js`, `waterfeed.js`, `merge.js`, `card.js`, `seeds.js`, `sowview.js`, `panels.js`) are split only by a refactor issue of their own.
