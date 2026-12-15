@@ -330,4 +330,55 @@ t('approval: inside the range is sent, outside it asks, past a hard limit is ref
   assert.deepStrictEqual([F.answered(prev, { score: -0.2 }), F.answered(prev, { score: -0.5 })], [true, false]);
 });
 
+// ── what the screens show ──
+t('season series: a thin-headed week steers to leaf; heads back to normal the next week reads as "it worked"', () => {
+  const u = F.units(eng, A, DATE);
+  const heads = mm => u.climate.occupants.filter(o => o.crop === 'tomato').map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: mm }));
+  const w1 = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: heads(8) }, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
+  const w2 = F.weekPlan({ engine: eng, gardenId: A, date: '2027-05-20', checkin: { date: '2027-05-20', gardenId: A, entries: heads(11) }, state: w1.state, forecast: { sun: 0.5 } });
+  const s = F.seasonSeries([{ week: w1 }, { week: w2, answers: [{ id: 'thinClusters', reply: 'done' }, { id: 'suckers', reply: 'not' }] }]);
+  assert.deepStrictEqual(s.weeks.map(w => w.steer && w.steer.lever), ['climate', s.weeks[1].steer && s.weeks[1].steer.lever]);
+  assert.strictEqual(s.weeks[0].crops.tomato.balance, 'fruity');
+  assert.strictEqual(s.weeks[1].answered, true);
+  assert.deepStrictEqual(s.weeks[1].jobs, { done: 1, of: 2 });
+  assert.deepStrictEqual([s.summary.walks, s.summary.worked], [2, 1]);
+});
+t('house card: each row a status and a word; thin heads put plants and climate to act; late December asks about the empty house', () => {
+  const u = F.units(eng, A, DATE);
+  const w = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: thinTomatoes(u) }, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
+  const c = F.houseCard(w, { nitsp1: w.rows.climate.set.nitsp1, daysp1: w.rows.climate.set.daysp1 + 2 });
+  const row = k => c.rows.find(r => r.key === k);
+  assert.deepStrictEqual(c.rows.map(r => r.key), ['plants', 'climate', 'water', 'feed', 'tank', 'problems', 'lab', 'jobs', 'dayOut']);
+  assert.deepStrictEqual([row('plants').status, row('climate').status], ['act', 'act']);
+  assert.ok(/day \d+ → \d+ °F/.test(row('climate').word), row('climate').word);
+  assert.strictEqual(row('water').word, 'zone not set');
+  const late = F.houseCard(F.weekPlan({ engine: eng, gardenId: A, date: '2027-12-27', state: { lastCheckin: '2027-12-20' }, forecast: { sun: 0.3 } }));
+  assert.deepStrictEqual([late.rows.find(r => r.key === 'dayOut').status, late.rows.find(r => r.key === 'dayOut').word], ['needs-you', 'empties 2028-01-01']);
+});
+t('section signals: on a walk Monday Tasks gets the walk row; Out rows only for houses and tunnels within the week; a crop left in is asked about', () => {
+  const sig = F.sectionSignals(eng, '2027-06-28');
+  assert.ok(sig.tasks.walk && sig.tasks.walk.houses >= 3, JSON.stringify(sig.tasks.walk));
+  assert.ok(sig.tasks.out.some(o => o.gardenId === B && o.date === '2027-07-05'), JSON.stringify(sig.tasks.out));
+  const envs = sig.tasks.out.map(o => eng.envOf(eng.bedOf(o.bedId)));
+  assert.ok(envs.every(e => e === 'heated' || e === 'tunnel'), envs.join());
+  assert.ok(sig.map.every(m => m.status === 'cant-tell'), 'no walk given: can\'t tell, never "fine"');
+  assert.strictEqual(F.sectionSignals(eng, '2027-06-29').tasks.walk, null, 'Tuesday: no walk row');
+  const later = F.sectionSignals(eng, '2027-07-12');
+  assert.ok(later.looseEnds.minute.some(m => m.kind === 'still-in' && m.planned === '2027-07-05'));
+});
+t('section signals: an approvable week and an emptying house reach Loose ends; problems add up by variety for Seeds; the Timeline gets walks and days out', () => {
+  const u = F.units(eng, A, DATE);
+  const wA = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: thinTomatoes(u) }, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
+  const v = u.climate.occupants[0].varietyId;
+  const walks = [{ date: '2027-05-06', gardenId: A, problems: [{ code: 'leafMold', varietyId: v }] }, { date: DATE, gardenId: A, problems: [{ code: 'leafMold', varietyId: v }, { code: 'edema' }] }];
+  const sig = F.sectionSignals(eng, DATE, { weeks: { [A]: wA }, walks });
+  assert.ok(sig.looseEnds.needsYou.some(n => n.kind === 'approve-week' && n.gardenId === A));
+  assert.strictEqual(sig.map.find(m => m.gardenId === A).status, 'act');
+  assert.deepStrictEqual([sig.seeds[0].varietyId, sig.seeds[0].code, sig.seeds[0].walks], [v, 'leafMold', 2]);
+  assert.deepStrictEqual(sig.timeline.walks, ['2027-05-06', DATE]);
+  assert.ok(sig.timeline.dayOut.length > 0 && sig.forecast.some(f => f.gardenId === A && f.lastOut === '2027-12-31'));
+  const wEnd = F.weekPlan({ engine: eng, gardenId: A, date: '2027-12-27', state: { lastCheckin: '2027-12-20' }, forecast: { sun: 0.3 } });
+  assert.ok(F.sectionSignals(eng, '2027-12-27', { weeks: { [A]: wEnd } }).looseEnds.needsYou.some(n => n.kind === 'house-empties'));
+});
+
 finished = true;

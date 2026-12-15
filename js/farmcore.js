@@ -1016,9 +1016,132 @@
       why: { mode: week.mode, note: week.note, lean: week.lean, lever: week.lever, pace: week.pace, climate: c && c.status === 'ok' ? { night: c.night.layers, day: c.day.layers } : null, envelope: week.envelope, flags: week.flags } };
   }
 
+  /* ================= What the screens show (outputs) =================
+     Three functions turn the model into what a screen draws, so every screen reads the same answer:
+     - seasonSeries: a house's weeks, ready for a chart (where its crops sat, what was steered, whether it worked);
+     - houseCard: the house card's rows, each with a status dot and a word, closed; the chart data rides along for the open row;
+     - sectionSignals: for the whole farm on a date, what each part of the planner shows (Map, Timeline, Tasks, Loose ends,
+       Forecast, Seeds, crew sheet, Houses). Statuses are the digest's: act, needs-you, ok, held, cant-tell, none. */
+  const WEEK_STEER = { climate: 'thermometer', water: 'clock', feed: 'jug' };
+  /* weeks: [{ week: weekPlan(), digest: digest(week), answers: answerWork().lines }] for one house, oldest first. */
+  function seasonSeries(weeks) {
+    const rows = [];
+    let prev = null;
+    for (const w of weeks || []) {
+      const wk = w.week;
+      const d = w.digest || digest(wk, {});
+      const crops = {};
+      for (const c of (wk.read && wk.read.crops) || []) if (c.score !== null) crops[c.crop] = { score: c.score, balance: c.balance };
+      const line = ledgerEntry(wk, null, null);
+      const worked = prev && wk.read ? answered(prev, { score: wk.read.score }) : null;
+      const steer = wk.lever && wk.direction ? { lever: wk.lever, direction: wk.direction, picture: WEEK_STEER[wk.lever] } : null;
+      const ans = w.answers || [];
+      rows.push({ date: wk.date, status: d.status, score: wk.read ? wk.read.score : null, crops, lean: wk.lean, pace: wk.pace, steer,
+        answered: worked, problems: ((wk.problems || {}).tasks || []).length, jobs: { done: ans.filter(a => a.reply === 'done' || a.reply === 'some').length, of: ans.length },
+        missed: wk.missed || 0, mode: wk.mode });
+      if (wk.read && wk.read.score !== null) prev = line;
+    }
+    const steered = rows.filter(r => r.steer);
+    return { weeks: rows, summary: { walks: rows.filter(r => r.score !== null).length, missed: rows.filter(r => r.missed).length, steers: steered.length,
+      worked: rows.filter(r => r.answered === true).length, didNot: rows.filter(r => r.answered === false).length, last: rows.length ? rows[rows.length - 1].status : null } };
+  }
+  /* The house card, closed: one row per part, each a status and a word; `chart` names the series the open row draws. */
+  function houseCard(week, current = {}) {
+    const d = digest(week, current);
+    const row = (key, status, word, chart = null) => ({ key, status, word, chart });
+    const plantWord = d.plant.length ? d.plant.map(p => `${p.crop}: ${p.word}`).join(' · ') : d.status === 'cant-tell' ? "can't tell: no recent walk" : 'not read';
+    const clim = week.rows.climate;
+    const climChange = d.changes.filter(c => c.module === 'climate');
+    const climWord = clim && clim.status === 'ok' ? (climChange.length ? climChange.map(c => `${c.what} ${c.from === null ? '' : c.from + ' → '}${c.to} °F`).join(', ') : `night ${clim.set.nitsp1}, day ${clim.set.daysp1} °F`) : week.mode === 'guard' ? 'frost guard' : clim && clim.status === 'clash' ? 'crops clash: no proposal' : 'no crop';
+    const held = week.rows.water.find(z => z.call && z.call.why === 'too-wet');
+    const proposed = week.rows.water.some(z => z.proposedZone && z.status === 'ok');
+    const nextRun = week.rows.water.map(z => z.call && z.call.nextRunDays).filter(finite).sort((a, b) => a - b)[0];
+    const waterWord = held ? `too wet: held about ${held.call.nextRunDays} days` : proposed ? 'zone not set' : week.lever === 'water' ? 'watering time steered' : finite(nextRun) ? `next run in ${nextRun} days` : 'by light';
+    const dial = week.tasks.find(t => t.kind === 'dial');
+    const recipe = week.tasks.find(t => t.kind === 'recipe');
+    const feedOn = week.rows.feed.some(f => f.status === 'ok');
+    const feedWord = dial ? `dial ${dial.from} → ${dial.to}` : recipe ? `${recipe.to} mix next` : feedOn ? 'in band' : 'follows stage';
+    const refill = week.tasks.find(t => t.kind === 'refill');
+    const tankWord = refill ? `${refill.last ? 'last batch' : 'refill'} ${refill.date}: ${refill.batchGal} gal` : (week.rows.tanks || []).some(t => t.call === 'lasts-to-the-end') ? 'lasts to the day out' : 'no refill this week';
+    const probs = (week.problems || {}).tasks || [];
+    const lab = week.tasks.find(t => t.kind === 'lab' || t.kind === 'lab-review');
+    const root = week.rows.root || {};
+    const end = week.end || {};
+    const out = end.empties ? `empties ${end.empties}` : end.comingOut && end.comingOut.length ? `${end.comingOut.length} coming out by ${end.comingOut.map(c => c.out).sort().pop()}` : end.lastOut ? `out ${end.lastOut}` : 'no day out set';
+    return { gardenId: week.gardenId, date: week.date, status: d.status, headline: d.headline, say: d.say, approve: d.approve, rows: [
+      row('plants', d.status === 'cant-tell' ? 'cant-tell' : d.plant.some(p => p.word !== 'on track') ? 'act' : 'ok', plantWord, 'position'),
+      row('climate', climChange.length && d.approve ? 'act' : week.mode === 'guard' ? 'held' : 'ok', climWord, 'climate-band'),
+      row('water', held ? 'held' : proposed ? 'needs-you' : 'ok', waterWord, 'soil-account'),
+      row('feed', dial || recipe ? 'needs-you' : 'ok', feedWord, 'root-ec'),
+      row('tank', refill ? 'needs-you' : 'ok', tankWord, 'tank-level'),
+      row('problems', probs.some(t => t.urgent) ? 'act' : probs.length ? 'needs-you' : 'ok', probs.length ? probs.map(t => (PROBLEMS[t.code] || {}).label || t.code).join(', ') : 'nothing seen', 'problem-strip'),
+      row('lab', lab ? 'needs-you' : 'ok', lab ? lab.text : root.ec !== null && root.ec !== undefined ? `root zone ${root.ec} mS/cm (${root.source})` : 'no reading', 'root-ec'),
+      row('jobs', (week.jobs || []).length ? 'needs-you' : 'none', (week.jobs || []).length ? `${week.jobs.length} this week` : 'none', 'jobs'),
+      row('dayOut', end.empties && daysBetween(week.date, end.empties) <= 9 ? 'needs-you' : 'none', out, 'house-days')
+    ] };
+  }
+  /* What each part of the planner shows from the model on a date. eng: the engine; date; weeks: { [gardenId]: weekPlan() } for
+     this week (absent houses read as not walked); walks: [{ date, gardenId, problems: [{ code, varietyId }] }] for the season;
+     walkDay: 1 (Monday) by default. Out rows go on Tasks for heated houses and tunnels only (his word, Dec 14), for the days from
+     this walk to the next (7). */
+  function sectionSignals(eng, date, { weeks = {}, walks = [], walkDay = 1, links = {} } = {}) {
+    const route = walkRoute(eng, date, { links });
+    const houses = route.stops.filter(s => s.kind === 'house');
+    const map = houses.map(s => {
+      const wk = weeks[s.gardenId];
+      const d = wk ? digest(wk, {}) : null;
+      return { gardenId: s.gardenId, status: d ? d.status : 'cant-tell', word: d ? d.headline : 'No walk this week' };
+    });
+    const dow = new Date(day(date)).getUTCDay();
+    const out = [];
+    const stillIn = [];
+    for (const p of eng.plan.plantings || []) {
+      const r = eng.calc(p);
+      if (!r) continue;
+      const env = eng.envOf(r.b);
+      if (env !== 'heated' && env !== 'tunnel') continue;
+      const o = eng.removalOf(p, r);
+      if (!o || o.kind === 'never-in-ground' || o.kind === 'stand' || !o.planned || o.planned === Infinity) continue;
+      const planned = iso(o.planned);
+      const gap = daysBetween(date, planned);
+      if (!o.actual && gap >= 0 && gap <= 7) out.push({ plantingId: p.id, gardenId: r.b.gardenId, bedId: p.bedId, date: planned, follows: o.follows ? o.follows.id : null, freeUntil: iso(o.freeUntil) });
+      if (!o.actual && gap < 0 && gap >= -28) stillIn.push({ plantingId: p.id, gardenId: r.b.gardenId, planned });
+    }
+    const needs = [];
+    for (const [gid, wk] of Object.entries(weeks)) {
+      const d = digest(wk, {});
+      if (d.approve) needs.push({ kind: 'approve-week', gardenId: gid, text: d.headline });
+      for (const t of wk.tasks) if (['house-empties', 'zone-off', 'lab-review', 'mix-choice', 'refill', 'nutrient'].includes(t.kind)) needs.push({ kind: t.kind, gardenId: gid, text: t.text });
+    }
+    const timeline = { walks: [...new Set(walks.map(w => w.date))].sort(), problems: walks.flatMap(w => (w.problems || []).map(p => ({ date: w.date, gardenId: w.gardenId, code: p.code, plantingId: p.plantingId || null }))),
+      dayOut: (eng.plan.plantings || []).map(p => ({ p, o: eng.removalOf(p) })).filter(x => x.o && x.o.out && x.o.out !== Infinity).map(x => ({ plantingId: x.p.id, out: iso(x.o.out), follows: x.o.follows ? x.o.follows.id : null })) };
+    const byVariety = {};
+    for (const w of walks) {
+      for (const pr of w.problems || []) {
+        if (!pr.varietyId) continue;
+        const k = `${pr.varietyId}:${pr.code}`;
+        byVariety[k] = byVariety[k] || { varietyId: pr.varietyId, code: pr.code, label: (PROBLEMS[pr.code] || {}).label || pr.code, walks: 0 };
+        byVariety[k].walks++;
+      }
+    }
+    const forecast = houses.map(s => ({ gardenId: s.gardenId, empties: s.empties, lastOut: houseEnd(eng, s.gardenId, date, 400).lastOut }));
+    const jobs = Object.entries(weeks).flatMap(([gid, wk]) => (wk.jobs || []).map(j => ({ gardenId: gid, id: j.id, crop: j.crop, label: j.label })));
+    return {
+      date,
+      map,
+      tasks: { walk: dow === walkDay ? { stops: route.stops.length, houses: route.houses, fields: route.fields, minutes: route.houses * 5 + route.fields * 2, jobs: jobs.length } : null, out, jobs },
+      looseEnds: { needsYou: needs, minute: stillIn.map(s => ({ kind: 'still-in', ...s })) },
+      timeline,
+      forecast,
+      seeds: Object.values(byVariety).sort((a, b) => b.walks - a.walks),
+      crewSheet: { jobs, out },
+      houses: Object.entries(weeks).map(([gid, wk]) => ({ gardenId: gid, envelope: wk.envelope, mode: wk.mode, approved: null }))
+    };
+  }
+
   const api = { PROFILES, SOURCES, START, groundAge, profileOf, cropKeyOf, methodOf, occupants, units, houseEnd, eyeBias, readPlant, readHouse, modeOf, paceStep, deriveEvents, PACE_STEP,
     climateFor, climateEnvelope, waterFor, feedFor, TRUST, probeFactor, rootZoneEC, labDue, tissueTasks, chooseLever, weekPlan, judgeChange, ledgerEntry, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, depletionP, probeFeel, soilWater, irrigationCall, feedHold, tankForecast, PROBLEMS, SEVERITY, problemSignals,
-    CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary };
+    CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;
 })(typeof window === 'object' ? window : globalThis);
