@@ -163,7 +163,12 @@
 
   // Backup menu
   const menu = $('dataMenu'), menuButton = $('dataBtn');
-  const closeMenu = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
+  const closeMenu = restoreFocus => {
+    const had = menu.contains(document.activeElement);
+    menu.hidden = true;
+    menuButton.setAttribute('aria-expanded', 'false');
+    if ((restoreFocus || had) && !document.querySelector('dialog[open]')) menuButton.focus();
+  };
   menuButton.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; menuButton.setAttribute('aria-expanded', String(!menu.hidden)); });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
   $('exportBtn').addEventListener('click', () => { closeMenu(); App.exportBackup(); });
@@ -223,7 +228,7 @@
     // Escape with a sheet or dialog open closes that, and nothing behind it
     if (e.key === 'Escape' && document.querySelector('dialog[open]')) return;
     // (the series tool is a form: Escape leaves it from inside its fields too, and nothing is added)
-    if (e.key === 'Escape') { if (!menu.hidden) closeMenu(); else if (App.state.armed) App.arm(null); else if (App.state.sel && !typing) App.select(null); return; }
+    if (e.key === 'Escape') { if (!menu.hidden) closeMenu(true); else if (App.state.armed) App.arm(null); else if (App.state.sel && !typing) App.select(null); return; }
     if (typing || !App.state.ready) return;
     const removing = e.key === 'Delete' || e.key === 'Backspace';
     // the selected item is behind whatever is open over it: a sheet, a card's calendar or question, a menu, the share question, a

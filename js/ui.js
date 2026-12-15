@@ -135,13 +135,37 @@
   // put back on top (DESIGN.md, rule 3: one answer, not hidden under a window). Read by the API reviewer of #226.
   if (root.HTMLDialogElement && !root.HTMLDialogElement.prototype.showModal.__lrfToast) {
     const open = root.HTMLDialogElement.prototype.showModal;
+    const modalStack = [];
+    const topModal = () => {
+      while (modalStack.length && (!modalStack[modalStack.length - 1].isConnected || !modalStack[modalStack.length - 1].open)) modalStack.pop();
+      return modalStack[modalStack.length - 1] || null;
+    };
     const restack = function () {
+      const opener = document.activeElement;
+      const prior = modalStack.indexOf(this);
+      if (prior >= 0) modalStack.splice(prior, 1);
+      modalStack.push(this);
+      const restore = () => {
+        const pos = modalStack.indexOf(this);
+        if (pos >= 0) modalStack.splice(pos, 1);
+        if (this.classList.contains('find')) return;
+        const top = topModal() || document.querySelector('dialog[open]');
+        const active = document.activeElement;
+        if (active && active !== document.body && active !== document.documentElement && !this.contains(active)) return;
+        const menu = document.getElementById('dataMenu');
+        let target = opener && opener.isConnected && !opener.closest('[hidden]') && opener.offsetParent !== null ? opener : null;
+        if (!target && opener && menu && menu.contains(opener)) target = document.getElementById('dataBtn');
+        if (top && (!target || !top.contains(target))) return;
+        if (target && typeof target.focus === 'function') target.focus();
+      };
+      this.addEventListener('close', restore, { once: true });
       open.call(this);
       const t = document.getElementById('toast');
       try { if (t && t.classList.contains('show') && t.matches(':popover-open')) { t.hidePopover(); t.showPopover(); } } catch (_) { /* no popover: the message keeps its z-index */ }
     };
     restack.__lrfToast = true;
     root.HTMLDialogElement.prototype.showModal = restack;
+    root.__lrfTopModal = topModal;
   }
   function toast(message, action) {
     const actions = [].concat(action || []).filter(Boolean);
@@ -196,6 +220,8 @@
         return;
       }
       if (e.key === 'Escape') {
+        const topDlg = (root.__lrfTopModal && root.__lrfTopModal()) || document.querySelector('dialog[open]');
+        if (topDlg && topDlg !== mountDlg) return;
         e.preventDefault();
         e.stopPropagation();
         close();

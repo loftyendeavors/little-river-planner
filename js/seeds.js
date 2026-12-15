@@ -10,7 +10,7 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Lib = root.LRFLibrary, SL = root.LRFSeedLib, Reader = root.LRFReader, T = root.LRFThumbs;
   const { h, clear, add, num, toast, day } = UI;
   const $ = id => document.getElementById(id);
-  const ui = { tab: 'list', query: '', filter: 'all', sort: 'crop', closed: new Set(), sel: null, rev: 0, panelKey: '', stock: null, dirty: true };
+  const ui = { tab: 'list', query: '', filter: 'all', sort: 'crop', closed: new Set(), sel: null, restore: null, rev: 0, panelKey: '', stock: null, dirty: true };
   const ENV_LABEL = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers' };
   const BASIS_TEXT = { seed: 'seeding', direct: 'direct seeding', transplant: 'transplanting', unspecified: 'not stated' };
   const BASIS_OPTIONS = [['unspecified', 'As the crop'], ['seed', 'Seeding, in the nursery'], ['direct', 'Direct seeding, in place'], ['transplant', 'Transplanting into the bed']];
@@ -621,7 +621,13 @@
     for (const v of list) { if (!by.has(v.cropId)) by.set(v.cropId, []); by.get(v.cropId).push(v); }
     return [...by.entries()].map(([id, vs]) => ({ id, crop: m.eng.crop(id), list: vs.sort((a, b) => String(a.name).localeCompare(String(b.name))) })).sort((a, b) => cropName(a.crop).localeCompare(cropName(b.crop)));
   }
-  function select(sel, keepFocus) { ui.sel = sel; ui.keepFocus = !!keepFocus; schedule(); }
+  function select(sel, keepFocus) {
+    if (!sel && ui.sel && !keepFocus && $('sdPanel') && $('sdPanel').contains(document.activeElement)) ui.restore = { ...ui.sel };
+    else if (sel) ui.restore = null;
+    ui.sel = sel;
+    ui.keepFocus = !!keepFocus;
+    schedule();
+  }
   /**
    * Find (js/find.js) opens the list at one variety, its card in the panel, or with a supplier's name in the search box and its
    * varieties in sight. Only what would hide them is changed: a filter or a search they do not pass, the Crops tab, a folded group.
@@ -683,6 +689,13 @@
       const on = !!ui.sel && ((ui.sel.type === 'variety' && el.dataset.variety === ui.sel.id) || (ui.sel.type === 'crop' && el.dataset.croprow === ui.sel.id));
       el.classList.toggle('sel', on);
       if (on && ui.keepFocus) { el.focus(); el.scrollIntoView({ block: 'nearest' }); }
+    }
+    if (!ui.sel && ui.restore) {
+      const back = ui.restore;
+      ui.restore = null;
+      const sel = back.type === 'variety' ? `#seedsView [data-variety="${CSS.escape(back.id)}"]` : back.type === 'crop' ? `#seedsView [data-croprow="${CSS.escape(back.id)}"]` : '';
+      const opener = sel ? document.querySelector(sel) : null;
+      if (opener && opener.offsetParent !== null) opener.focus({ preventScroll: true });
     }
     ui.keepFocus = false;
   }
@@ -955,6 +968,7 @@
     if (!force && key === ui.panelKey) return;
     ui.panelKey = key;
     if (host) host.closed = true;
+    const prevFocus = $('sdPanel') && $('sdPanel').contains(document.activeElement) ? document.activeElement : null;
     const el = clear($('sdPanel')), body = h('div.dlg-body'), status = h('p.dlg-status', { role: 'status', 'aria-live': 'polite' });
     host = { el, body, closed: false, close() { ui.panelKey = ''; schedule(); }, say(text, kind) { status.textContent = text || ''; status.dataset.kind = kind || ''; } };
     el.classList.remove('has-card');
@@ -980,7 +994,7 @@
     }
     const v = eng.variety(ui.sel.id), crop = eng.crop(v.cropId), r = m.byV.get(v.id), n = m.used.get(v.id) || 0;
     el.classList.add('has-card');
-    root.LRFSeedCard.draw(el, cardKit(m, v, crop, r, n));
+    root.LRFSeedCard.draw(el, cardKit(m, v, crop, r, n), prevFocus);
   }
   /** What the variety's card reads and the steps it takes: the Seeds list's own row for the variety, and the page's own steps (js/seedcard.js). */
   function cardKit(m, v, crop, r, n) {

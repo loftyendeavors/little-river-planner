@@ -1159,7 +1159,12 @@
   function onKey(e) {
     if (App.state.view !== 'sow') return;
     if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.note) { e.target.blur(); ui.open = null; render(); return; }
-    if (e.key === 'Escape') { if (ui.pop) closePop(); else if (ui.open) { ui.open = null; render(); } return; }
+    if (e.key === 'Escape') {
+      if (document.querySelector('dialog[open]')) return;
+      if (ui.pop) closePop();
+      else if (ui.open) { ui.open = null; render(); }
+      return;
+    }
     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || ui.pop || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
     const by = e.key === 'ArrowLeft' ? -1 : 1;
     if (ui.day) viewDay(plus(ui.day, by)); else viewWeek(plus(ui.week, 7 * by));

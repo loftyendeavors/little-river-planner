@@ -51,4 +51,21 @@ check('a lot lists the short varieties of its crop it could stand in for, the on
 check('a lot with too little for a short variety still names it, with how much it covers', W.standsIn(eng, c.id, [row], held(c, 5)).length === 1 && !W.standsIn(eng, c.id, [row], held(c, 5))[0].offer.covers);
 check('a lot with nothing on the shelf stands in for nothing', W.standsIn(eng, c.id, shortRows, held(c, 0)).length === 0);
 check('looking changes nothing: the plan is the same, record for record', JSON.stringify(core) === text);
+
+// #431: days compared on the same basis (transplant vs seeding)
+const tpCrop = core.crops.find(c => c.gh > 0 && !c.micro && eng.startRule(c.id).from === 'transplant');
+if (tpCrop) {
+  const va = { id: 'v_431_tp', cropId: tpCrop.id, name: 'Var TP', catalogDtm: 55, catalogMaturityBasis: 'transplant' };
+  const vb = { id: 'v_431_seed', cropId: tpCrop.id, name: 'Var Seed', catalogDtm: 70, catalogMaturityBasis: 'seed' };
+  const bedF = core.beds.find(b => b.active !== false && eng.envOf(b) === 'field');
+  const modCore = { ...core, varieties: [...core.varieties, va, vb], plantings: bedF ? [...core.plantings, { id: 'p_431_tp', cropId: tpCrop.id, varietyId: va.id, bedId: bedF.id, date: `${core.settings.year}-05-15` }] : core.plantings };
+  const engMod = E.create(modCore, Lib);
+  const ta = engMod.timingFor(tpCrop.id, va.id, 'field').total;
+  const tb = engMod.timingFor(tpCrop.id, vb.id, 'field').total;
+  const diff = tb - ta;
+  const offer = W.shelf(engMod, va.id, { variety: va, short: 10, unit: 'seeds' }, { ['v:' + vb.id + '|seeds']: { onHand: 20, onOrder: 0 } })[0];
+  check('variety shelf comparison puts transplant and from-seed days on the same from-seed basis',
+    ta > 70 && diff < 0 && !!offer && offer.diff === diff && offer.text.includes('sooner'),
+    { ta, tb, diff, offer });
+}
 finished = true;

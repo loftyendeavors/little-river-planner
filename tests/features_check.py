@@ -216,6 +216,16 @@ try:
         check('Switched on again, every space is drawn, Tasks lists every row and the records are the very ones',
               map_spaces() == spaces_on and page.evaluate('LRFSowView.tasks().length') == tasks_on and page.evaluate(RECORDS) == records,
               {'spaces': [spaces_on, map_spaces()], 'tasks': [tasks_on, page.evaluate('LRFSowView.tasks().length')]})
+        page.evaluate("document.getElementById('dataBtn').click(); document.getElementById('featuresBtn').click()")
+        page.wait_for_timeout(200)
+        ft_btn = page.locator('#featuresDlg [data-hook="feature-row"] button').first
+        ft_btn.focus()
+        page.keyboard.press('Enter'); page.wait_for_timeout(200)
+        ft_kept = page.evaluate("(() => { const a = document.activeElement; return !!a && !!a.closest('#featuresDlg [data-hook=\"feature-row\"]'); })()")
+        page.locator('#featuresDlg [data-hook="features-done"]').click(); page.wait_for_timeout(200)
+        ft_back = page.evaluate("document.activeElement && document.activeElement.id === 'dataBtn'")
+        page.evaluate("LRFApp.setFeature('towers', true); LRFApp.setFeature('crates', true); while (LRFApp.state.undo.length) LRFApp.undo()")
+        check('Features sheet preserves focus across toggle redraw and returns focus to opener on close', ft_kept and ft_back, [ft_kept, ft_back])
         check('No error on the page', not errors, errors[:3])
         browser.close()
 except Exception as error:   # a check that stops says so in its result

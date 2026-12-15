@@ -55,8 +55,30 @@
     return days.length ? days[0] : null;
   }
 
-  /** The days a variety takes to harvest, as the swap sheet counts them. */
-  const daysNow = v => (v.catalogDtm > 0 ? v.catalogDtm : v.dtm > 0 ? v.dtm : null);
+  function envFor(eng, v) {
+    if (!eng || !v) return 'field';
+    for (const p of (eng.plan && eng.plan.plantings) || []) {
+      if (p.varietyId !== v.id) continue;
+      const b = eng.bedOf(p.bedId);
+      const e = b ? eng.envOf(b) : null;
+      if (e) return e;
+    }
+    return 'field';
+  }
+
+  /** The days a variety takes to harvest from seed, normalized via engine timing when available. */
+  function daysNow(eng, v, env) {
+    if (!v) return null;
+    const hasOwn = v.catalogDtm > 0 || v.dtm > 0;
+    if (eng && eng.timingFor && v.cropId) {
+      const envs = env ? [env, ...eng.ENVS.filter(e => e !== env)] : eng.ENVS;
+      for (const e of envs) {
+        const t = eng.timingFor(v.cropId, v.id, e);
+        if (t && t.total > 0 && t.source !== 'none') return hasOwn || t.mine > 0 ? t.total : null;
+      }
+    }
+    return v.catalogDtm > 0 ? v.catalogDtm : v.dtm > 0 ? v.dtm : null;
+  }
 
   /**
    * What seed already on the shelf could cover a shortfall. need: { short, unit, days }; each candidate: { id, name, unit, have, days }
@@ -79,8 +101,9 @@
   function shelf(eng, fromId, row, stock) {
     const from = eng.variety(fromId);
     if (!from || !row || !(row.short > 0)) return [];
-    const list = choices(eng, fromId).map(v => ({ id: v.id, name: v.name, unit: row.unit, have: heldOf(stock, v, row.unit), days: daysNow(v) }));
-    return offers({ short: row.short, unit: row.unit, days: daysNow(from) }, list);
+    const env = envFor(eng, from);
+    const list = choices(eng, fromId).map(v => ({ id: v.id, name: v.name, unit: row.unit, have: heldOf(stock, v, row.unit), days: daysNow(eng, v, env) }));
+    return offers({ short: row.short, unit: row.unit, days: daysNow(eng, from, env) }, list);
   }
   /** The other side: the short varieties of a variety's crop that its own seed could stand in for, each with the offer it would make. */
   function standsIn(eng, lotId, rows, stock) {
@@ -89,7 +112,8 @@
     const out = [];
     for (const row of rows || []) {
       if (!row.variety || row.variety.id === lot.id || row.variety.cropId !== lot.cropId || !(row.short > 0)) continue;
-      const hit = offers({ short: row.short, unit: row.unit, days: daysNow(row.variety) }, [{ id: lot.id, name: lot.name, unit: row.unit, have: heldOf(stock, lot, row.unit), days: daysNow(lot) }])[0];
+      const env = envFor(eng, row.variety);
+      const hit = offers({ short: row.short, unit: row.unit, days: daysNow(eng, row.variety, env) }, [{ id: lot.id, name: lot.name, unit: row.unit, have: heldOf(stock, lot, row.unit), days: daysNow(eng, lot, env) }])[0];
       if (hit) out.push({ from: row.variety, offer: hit });
     }
     return out.sort((a, b) => (b.offer.covers - a.offer.covers) || String(a.from.name).localeCompare(String(b.from.name)));

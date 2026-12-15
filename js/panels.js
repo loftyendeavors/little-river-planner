@@ -47,18 +47,22 @@
       const cropArmed = armed && armed.cropId === c.id && !armed.varietyId;
       // One line per crop. How it is grown shows on hover and when the crop is opened.
       const row = h('div.lib-crop' + (open ? '.open' : ''),
-        h('div.lib-row' + (cropArmed ? '.armed' : ''), { dataset: { crop: c.id }, role: 'button', tabindex: 0, title: `${c.name} · ${cropMeta(c)}${c.inRow && c.rowSp ? ` · ${num(c.inRow, 1)} in apart in rows ${num(c.rowSp, 1)} in apart` : ''}\nDrag onto a bed, or click it and then a bed.` },
-          root.LRFThumbs.el({ cropId: c.id, color, label: c.name, size: 24, cls: 'key' }),
-          h('b.lib-name', c.name),
-          n ? h('span.lib-count', { title: `${n} planting${n === 1 ? '' : 's'} in this plan` }, n) : null,
+        h('div.lib-row' + (cropArmed ? '.armed' : ''), { dataset: { crop: c.id }, title: `${c.name} · ${cropMeta(c)}${c.inRow && c.rowSp ? ` · ${num(c.inRow, 1)} in apart in rows ${num(c.rowSp, 1)} in apart` : ''}\nDrag onto a bed, or click it and then a bed.` },
+          h('button.lib-pick', { type: 'button', 'aria-pressed': String(!!cropArmed), 'aria-label': c.name },
+            root.LRFThumbs.el({ cropId: c.id, color, label: c.name, size: 24, cls: 'key' }),
+            h('b.lib-name', c.name),
+            n ? h('span.lib-count', { title: `${n} planting${n === 1 ? '' : 's'} in this plan` }, n) : null),
           canSeries(eng, c) ? h('button.lib-series', { type: 'button', title: `Plan a succession of ${String(c.name).toLowerCase()}: every so many days, or to an amount a week`, 'aria-label': `Plan a succession of ${c.name}`, dataset: { succession: c.id, hook: 'lib-succession' } }, 'succession') : null,
           varieties.length ? h('button.lib-more', { type: 'button', 'aria-expanded': String(!!open), title: `${varieties.length} variet${varieties.length === 1 ? 'y' : 'ies'}`, 'aria-label': `${open ? 'Hide' : 'Show'} ${varieties.length} varieties of ${c.name}`, dataset: { toggle: c.id } }, open ? '▾' : '▸') : h('span.lib-more')));
       if (open) {
         const box = h('div.lib-vars', h('p.lib-meta', cropMeta(c)));
         for (const v of (nameHit ? varieties : varietyHits)) {
           const on = armed && armed.varietyId === v.id;
-          box.append(h('div.lib-row.lib-var' + (on ? '.armed' : ''), { dataset: { crop: c.id, variety: v.id }, role: 'button', tabindex: 0, title: `${v.name}${v.catalogDtm ? ` · ${v.catalogDtm} days printed${v.catalogMaturityBasis && v.catalogMaturityBasis !== 'unspecified' ? ' from ' + ({ seed: 'sowing', direct: 'direct sowing', transplant: 'transplanting' }[v.catalogMaturityBasis] || v.catalogMaturityBasis) : ''}` : ''}` },
-            root.LRFThumbs.el({ varietyId: v.id, color, label: v.name, size: 22 }), h('span.lib-name', v.name), v.catalogDtm ? h('span.lib-count', `${v.catalogDtm} d`) : null));
+          box.append(h('div.lib-row.lib-var' + (on ? '.armed' : ''), { dataset: { crop: c.id, variety: v.id }, title: `${v.name}${v.catalogDtm ? ` · ${v.catalogDtm} days printed${v.catalogMaturityBasis && v.catalogMaturityBasis !== 'unspecified' ? ' from ' + ({ seed: 'sowing', direct: 'direct sowing', transplant: 'transplanting' }[v.catalogMaturityBasis] || v.catalogMaturityBasis) : ''}` : ''}` },
+            h('button.lib-pick', { type: 'button', 'aria-pressed': String(!!on), 'aria-label': v.name },
+              root.LRFThumbs.el({ varietyId: v.id, color, label: v.name, size: 22 }),
+              h('span.lib-name', v.name),
+              v.catalogDtm ? h('span.lib-count', `${v.catalogDtm} d`) : null)));
         }
         row.append(box);
       }
@@ -229,8 +233,19 @@
       const same = armed && armed.cropId === spec.payload.cropId && (armed.varietyId || '') === (spec.payload.varietyId || '');
       App.arm(same ? null : spec.payload);
     };
-    host.addEventListener('click', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return; activate(e); });
-    host.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.lib-row') && !e.target.closest('.lib-more, .lib-series')) { e.preventDefault(); activate(e); focusHandList(); } });
+    host.addEventListener('click', e => {
+      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return;
+      const pickBtn = e.target.closest('.lib-pick');
+      activate(e);
+      if (e.detail === 0 && pickBtn) focusHandList();
+    });
+    host.addEventListener('keydown', e => {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button') && e.target.closest('.lib-row')) {
+        e.preventDefault();
+        activate(e);
+        focusHandList();
+      }
+    });
     $('libSearch').addEventListener('input', e => { lib.query = e.target.value; renderLibrary(); });
     $('libDone').addEventListener('click', () => App.arm(null));
     // the library can be put away for more room on the map; the choice is kept in this browser only

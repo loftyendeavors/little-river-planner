@@ -138,6 +138,7 @@ body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .lib-open { displ
 .lib-row:hover { background: var(--raised); border-color: var(--line-soft); }
 .lib-row.armed { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .lib-row.armed .lib-name, .lib-row.armed .lib-count { color: var(--surface); }
+.lib-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-8); height: 100%; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: inherit; }
 .p-text { display: grid; min-width: 0; flex: 1; }
 .p-text b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-text small { color: var(--muted); font-size: var(--type-13); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

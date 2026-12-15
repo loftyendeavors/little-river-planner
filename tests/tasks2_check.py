@@ -261,6 +261,18 @@ def run(pw):
     for _ in range(recorded["undo"] - before["undo"]): js(page, "A.undo(); return null;"); page.wait_for_timeout(250)
     check("and the steps before it undo back to the plan the check began on", snap(page)["plan"] == before["plan"])
 
+    press(page, '[data-hook="tasks-more"]', 300)
+    pop_open = js(page, "return V.where().pop;")
+    js(page, "LRFChanges.open(); return null;"); page.wait_for_timeout(200)
+    dlg_open = js(page, "return !!document.querySelector('dialog[open]');")
+    page.keyboard.press("Escape"); page.wait_for_timeout(200)
+    after_dlg = js(page, "return { dlg: !!document.querySelector('dialog[open]'), pop: V.where().pop };")
+    page.keyboard.press("Escape"); page.wait_for_timeout(200)
+    after_pop = js(page, "return V.where().pop;")
+    check("Escape closes a dialog over Tasks without closing the underlying Tasks menu until the next Escape (#431)",
+          pop_open == "more" and dlg_open and not after_dlg["dlg"] and after_dlg["pop"] == "more" and after_pop is None,
+          {"pop_open": pop_open, "dlg_open": dlg_open, "after_dlg": after_dlg, "after_pop": after_pop})
+
     # ── Mark as failed, on a planting's panel ──
     subj = js(page, """const e = S.engine;
       const p = S.plan.plantings.find(p => { const r = e.calc(p); return r && !p.established && !r.rack && !r.ct && E.d2s(r.start) < plus(now, -10) && r.harvestDays > 10 && E.d2s(r.first) > now && e.occupancyThrough(p, r) !== Infinity && A.failedRange(p); });

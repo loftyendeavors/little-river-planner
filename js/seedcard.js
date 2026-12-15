@@ -20,7 +20,7 @@
   function readOpen() { try { const x = JSON.parse(root.localStorage.getItem(KEY) || '[]'); return Array.isArray(x) ? x.filter(n => ROWS.includes(n)) : []; } catch (_) { return []; } }
   function keepOpen() { try { root.localStorage.setItem(KEY, JSON.stringify([...state.open])); } catch (_) { /* a browser that keeps nothing: the rows open closed next time */ } }
   // what is open on the card: the rows (kept by this browser), and for the variety in hand its days, a day, a lot, a lot being added, its record being edited
-  const state = { open: new Set(readOpen()), vid: '', all: false, dayOpen: '', sowOpen: '', lotAt: '', adding: null, editing: false, menu: null, focus: '' };
+  const state = { open: new Set(readOpen()), vid: '', all: false, dayOpen: '', sowOpen: '', lotAt: '', adding: null, editing: false, menu: null, focus: '', focusSel: '' };
 
   // ── how a row is counted on the card: in seeds throughout, a weight turned into seeds where the variety says how many an ounce or a pound ──
   function measure(row, v) {
@@ -183,9 +183,9 @@
     const list = h('datalist', { id: 'scVendors' }, kit.vendors().map(name => h('option', { value: name })));
     const where = h('div.seg', { role: 'group', 'aria-label': 'Where it is' }, [['usable', 'On hand'], ['ordered', 'On order']].map(([id, label]) =>
       h('button', { type: 'button', 'aria-pressed': String(a.status === id), dataset: { where: id }, onclick: () => { a.status = id; for (const b of where.children) b.setAttribute('aria-pressed', String(b.dataset.where === id)); } }, label)));
-    const cancel = () => { state.adding = null; kit.redraw(); };
+    const cancel = () => { state.adding = null; state.focusSel = '[data-row="lots"] .sc-add'; kit.redraw(); };
     const form = h('form.sc-lotform', { novalidate: true, autocomplete: 'off', dataset: { hook: 'seed-lot-form' }, 'aria-label': `Add a lot of ${kit.v.name}`,
-      onsubmit: e => { e.preventDefault(); if (a.spent) return; a.spent = true; const said = kit.addLot(a); if (said) a.spent = false; if (said) { say.textContent = said; const el = document.getElementById(/year/i.test(said) ? 'scLotYear' : 'scLotAmount'); if (el) el.focus(); } else { state.adding = null; kit.redraw(); } },
+      onsubmit: e => { e.preventDefault(); if (a.spent) return; a.spent = true; const said = kit.addLot(a); if (said) a.spent = false; if (said) { say.textContent = said; const el = document.getElementById(/year/i.test(said) ? 'scLotYear' : 'scLotAmount'); if (el) el.focus(); } else { state.adding = null; state.focusSel = '[data-row="lots"] .sc-add'; kit.redraw(); } },
       onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } } },
       h('label.sc-box', h('span', 'Supplier'), h('input', { id: 'scLotSupplier', type: 'text', list: 'scVendors', value: a.supplier, spellcheck: false, oninput: keep('supplier'), dataset: { hook: 'seed-lot-supplier' } }), list),
       h('label.sc-box.sc-year', h('span', 'Year'), h('input', { id: 'scLotYear', type: 'number', min: 1900, max: 2200, step: 1, value: a.year, oninput: keep('year'), dataset: { hook: 'seed-lot-year' } })),
@@ -372,7 +372,7 @@
   }
   function detailsRow(kit) {
     return row(kit, 'details', 'Details', detailsLine(kit), () => {
-      if (state.editing) return kit.editForm(() => { state.editing = false; kit.redraw(); });
+      if (state.editing) return kit.editForm(() => { state.editing = false; state.focusSel = '[data-row="details"] .sc-acts > button'; kit.redraw(); });
       const list = detailsOf(kit);
       return [h('dl.sc-dl', { dataset: { hook: 'seed-card-details' } }, list.map(([label, mine, follows]) => [h('dt', label),
         h('dd', { dataset: { hook: 'seed-card-detail', held: mine ? 'own' : follows ? 'follows' : 'none' } }, mine ? h('b', mine) : follows || '—')])),
@@ -420,16 +420,69 @@
     if (first) first.focus({ preventScroll: true });
   }
 
+  const FOCUS_CLS = ['sc-row-head', 'sc-lot', 'sc-day-name', 'sd-pl', 'sc-add', 'sc-more', 'sc-close'];
+  function focusDesc(active) {
+    if (!active) return null;
+    if (active.id) return { id: active.id };
+    const ds = active.dataset || {};
+    const rowEl = active.closest('[data-row]');
+    const dayEl = active.closest('[data-day]');
+    const lotEl = active.closest('[data-lot]');
+    const plEl = active.closest('[data-planting]');
+    return {
+      cls: FOCUS_CLS.find(c => active.classList.contains(c)) || '',
+      to: ds.to || '',
+      sowfor: ds.sowfor || '',
+      row: rowEl ? rowEl.dataset.row : '',
+      day: dayEl ? dayEl.dataset.day : '',
+      lot: lotEl ? lotEl.dataset.lot : '',
+      planting: plEl ? plEl.dataset.planting : '',
+      inAnswer: !!active.closest('.sc-answer')
+    };
+  }
+  function findFocus(card, desc) {
+    if (!desc) return null;
+    if (desc.id) return document.getElementById(desc.id);
+    if (desc.sowfor) return card.querySelector(`[data-sowfor="${CSS.escape(desc.sowfor)}"]`);
+    let scope = card;
+    if (desc.row) scope = card.querySelector(`[data-row="${CSS.escape(desc.row)}"]`) || scope;
+    if (desc.lot) scope = scope.querySelector(`[data-lot="${CSS.escape(desc.lot)}"]`) || scope;
+    if (desc.day) scope = scope.querySelector(`[data-day="${CSS.escape(desc.day)}"]`) || scope;
+    if (desc.planting && desc.cls !== 'sd-pl') scope = scope.querySelector(`[data-planting="${CSS.escape(desc.planting)}"]`) || scope;
+    if (desc.to) return scope.querySelector(`[data-to="${CSS.escape(desc.to)}"]`);
+    if (desc.cls) {
+      const sel = desc.cls === 'sd-pl' && desc.planting ? `button.sd-pl[data-planting="${CSS.escape(desc.planting)}"]` : `.${desc.cls}`;
+      return scope.querySelector(sel) || card.querySelector(sel);
+    }
+    if (desc.inAnswer) return card.querySelector('.sc-answer button');
+    return null;
+  }
+
   /** The card of one variety, drawn into `el`. `kit` is what js/seeds.js hands over: the variety's rows and the page's own steps. */
-  function draw(el, kit) {
-    if (state.vid !== kit.v.id) Object.assign(state, { vid: kit.v.id, all: false, dayOpen: '', sowOpen: '', lotAt: '', adding: null, editing: false });
+  function draw(el, kit, prior) {
+    const same = state.vid === kit.v.id;
+    if (!same) Object.assign(state, { vid: kit.v.id, all: false, dayOpen: '', sowOpen: '', lotAt: '', adding: null, editing: false, focusSel: '' });
+    const active = prior || (el.contains(document.activeElement) ? document.activeElement : null);
+    const keep = same && !state.focus && !state.focusSel ? focusDesc(active) : null;
     closeMenu();
     const scroll = el.scrollTop;
     const card = h('article.card.sc', { dataset: { hook: 'seed-card', variety: kit.v.id } },
       head(kit), kit.swapSaid(), standIn(kit), figures(kit), answer(kit), h('div.sc-rows', lotsRow(kit), kit.n ? daysRow(kit) : null, detailsRow(kit)));
     add(clear(el), card);
     el.scrollTop = scroll;
-    if (state.focus) { const f = document.getElementById(state.focus); state.focus = ''; if (f) { f.focus({ preventScroll: true }); f.closest('form').scrollIntoView({ block: 'nearest' }); } }
+    if (state.focus) {
+      const f = document.getElementById(state.focus);
+      state.focus = '';
+      if (f) { f.focus({ preventScroll: true }); const form = f.closest('form'); if (form) form.scrollIntoView({ block: 'nearest' }); }
+    } else if (state.focusSel) {
+      const sel = state.focusSel;
+      state.focusSel = '';
+      const target = card.querySelector(sel);
+      if (target) target.focus({ preventScroll: true });
+    } else if (keep) {
+      const target = findFocus(card, keep);
+      if (target) target.focus({ preventScroll: true });
+    }
   }
   root.LRFSeedCard = { draw, dayList, close: closeMenu };
 })(window);
