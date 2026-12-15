@@ -45,7 +45,7 @@ faults = {
          "if (!where) {", "if (!where && false) {",
          "an unmapped line is held"),
         ("a sale is joined half from each device", "merge.js",
-         ", 'lrfNext.sales[]': joinSale };", " };",
+         "    'lrfNext.sales[]': joinSale,\n", "",
          "the later read of an invoice stands whole"),
         ("the join does not ask which read of an invoice is the later: the cloud's stands", "merge.js",
          "const order = laterRead(m, t);", "const order = 0;",
