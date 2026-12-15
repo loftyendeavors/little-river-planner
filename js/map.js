@@ -21,7 +21,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Rails = root.LRFRails, Geo = root.LRFMapGeo;
   const { s, h, clear, day, span, num } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   let fitIds = new Set();   // the spaces Fit farm last framed

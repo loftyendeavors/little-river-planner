@@ -241,7 +241,7 @@
     if (!from) return null;
     const crop = eng0.crop(from.cropId), others = choices(eng0, from.id);
     const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
-    const money = n => '$' + Math.round(n).toLocaleString('en-US');
+    const money = UI.dollars;
     // a supplier's days are said with where they are counted from: 45 days from seeding is a sooner harvest than 41 from planting out
     const FROM = { seed: ' from seeding', direct: ' sown in place', transplant: ' from planting out' };
     const daysOf = v => (v.catalogDtm ? `${v.catalogDtmMax && v.catalogDtmMax !== v.catalogDtm ? `${v.catalogDtm}–${v.catalogDtmMax}` : v.catalogDtm} days${FROM[v.catalogMaturityBasis] || ''}` : v.dtm > 0 ? `${v.dtm} days` : 'the crop’s days');
@@ -349,7 +349,7 @@
     const label = `${view.to.name} in place of ${view.from.name}: ${view.ticked} planting${view.ticked === 1 ? '' : 's'}`;
     if (!App.commit(label, view.ops, { unchecked: true })) return null;   // an overlap the moved harvest makes is placed, and listed to settle
     const step = App.state.undo[App.state.undo.length - 1];
-    const money = n => '$' + Math.round(n).toLocaleString('en-US'), worthMoved = Math.abs(view.worth[1] - view.worth[0]) >= 0.5;
+    const money = root.LRFUI.dollars, worthMoved = Math.abs(view.worth[1] - view.worth[0]) >= 0.5;
     const text = [`${view.to.name} is in ${view.ticked} planting${view.ticked === 1 ? '' : 's'} in place of ${view.from.name}`,
       view.moved ? `the harvest moves in ${view.moved} of them` : 'no harvest moves', 'every sowing day stays',
       worthMoved ? `projected revenue goes from ${money(view.worth[0])} to ${money(view.worth[1])}` : `projected revenue stays ${money(view.worth[0])}`,

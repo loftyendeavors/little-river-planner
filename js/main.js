@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, E = root.LRFEngine;
-  const $ = id => document.getElementById(id);
+  const $ = root.LRFUI.$;
 
   root.LRFWaterView.init();
   $('wfAssumptions').addEventListener('click', root.LRFWaterView.library);

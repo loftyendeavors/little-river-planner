@@ -15,7 +15,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
   const { h, s, num, day } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const FIRST_PAGE = 18;   // jobs listed beside the map on page 1; the rest carry on to page 2
   const PAGE_ROOM = 39;   // the list beside the map has room for about 39 printed lines; a row takes at least two (the bed's name wraps)
 

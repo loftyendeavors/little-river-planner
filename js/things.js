@@ -27,7 +27,7 @@
   const PATTERN_TIP = { spread: 'On demand: its yield is a total, spread evenly over its harvest window.', weekly: 'Gradually: its yield is a week’s picking.', once: 'Clear: its yield is a total, all of it counted the first day it is picked.' };
   const KIND = { place: 'A different thing from one place', bed: 'Two things out of one bed', harvest: 'One harvest, packed two ways' };
   const fig = n => root.LRFAssume.fig(n);
-  const money = n => '$' + Math.round(n).toLocaleString('en-US');
+  const money = UI.dollars;
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const each = unit => unit === 'each' ? ' each' : ' a ' + unit;
   const one = unit => unit === 'each' ? 'single one' : unit;

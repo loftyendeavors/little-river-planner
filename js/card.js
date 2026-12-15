@@ -55,7 +55,7 @@
   const keyOf = sel => (sel ? `${sel.type}:${sel.id}` : '');
   const inView = () => VIEWS.includes(App.state.view);
   const eng = () => App.state.engine;
-  const money = n => '$' + Math.round(n).toLocaleString('en-US');
+  const money = UI.dollars;
   /** The days a planting is picked, short: "Jun 1 – 14" within a month. */
   const picked = r => (r.first.getMonth() === r.last.getMonth() ? `${day(r.first)} – ${r.last.getDate()}` : span(r.first, r.last));
   const plural = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;

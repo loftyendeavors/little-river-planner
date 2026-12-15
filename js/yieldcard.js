@@ -34,7 +34,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, F = root.LRFForecast, E = root.LRFEngine;
   const { h, clear, num } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const PLACE = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers', tray: 'Living trays' };
   const IN = { field: 'in the field', tunnel: 'in the unheated tunnel', heated: 'in the heated greenhouse', tower: 'in the towers' };
   const FROM = { transplant: 'transplanting', seed: 'seeding in trays', direct: 'direct seeding' }, FIXED = { sown: 'direct seeding', planted: 'planting', tray: 'seeding in trays' };
@@ -45,7 +45,7 @@
   const PER_SAY = { plant: 'per plant', ft: 'of a bed', tray: 'per tray' };
   const COUNTED = ['each', 'head'];
   const fig = n => root.LRFAssume.fig(n);
-  const money = n => '$' + Math.round(n).toLocaleString('en-US');
+  const money = UI.dollars;
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const unitWord = unit => unit === 'each' ? '' : ' ' + unit;
   const each = unit => unit === 'each' ? ' each' : ' a ' + unit;

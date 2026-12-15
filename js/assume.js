@@ -27,7 +27,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI;
   const { h, clear, num } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const LABEL = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers' };
   const START = { transplant: 'Transplanting', seed: 'Seeding in trays', direct: 'Direct seeding' };
   const FROM = { transplant: 'transplanting', seed: 'seeding in trays', direct: 'direct seeding' };
@@ -50,7 +50,7 @@
   const wayKept = value => { try { if (value === undefined) return root.localStorage.getItem(WAY_KEY); root.localStorage.setItem(WAY_KEY, value); } catch (_) { /* a browser that keeps nothing: the card, each time */ } return null; };
   /** A yield or a price as it is read: no more decimals than it needs. */
   const fig = n => n == null || !Number.isFinite(+n) ? '' : String(+(+n).toFixed(Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : Math.abs(n) >= 0.1 ? 2 : 3));
-  const money = n => '$' + Math.round(n).toLocaleString('en-US');
+  const money = UI.dollars;
   const bump = (map, key) => map.set(key, (map.get(key) || 0) + 1);
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
 

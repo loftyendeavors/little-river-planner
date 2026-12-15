@@ -18,7 +18,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, SL = root.LRFSeedLib, T = root.LRFTrays, Thumbs = root.LRFThumbs, Bench = root.LRFBench, Week = root.LRFWeek;
   const { h, s, clear, add, num, day } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const d = iso => E.s2d(iso);
   const dayName = date => UI.dayLong(date).replace(/, \d{4}$/, '');
   const round6 = n => Math.round(n * 1e6) / 1e6;

@@ -5,7 +5,7 @@
   /** "Grown for", its two words, for the "?" beside it in a planting's panel and in Edit layout: each term in bold, then its meaning. */
   const USE_WORDS = [['Commercial', 'Counted in revenue and in the list you send.'], ['Personal use', 'Grown and picked like any other planting, but left out of revenue and out of the list you send.']];
   const { h, clear, add, day, span, num, toast } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
 
   // ════════════════════════════ crop library ════════════════════════════
   const lib = { query: '', scope: 'mine', open: new Set() };
@@ -696,7 +696,7 @@
 
   // ── a planting that failed: marked here, on the day it happened. Its bed is free from that day, its harvest comes off the forecast, and it stays on record, greyed ──
   let failOpen = null;   // the planting whose day of failure is being chosen
-  const dollars = n => '$' + Math.round(n).toLocaleString('en-US');
+  const dollars = UI.dollars;
   /** What marking it failed on a day would do, said before it is done. */
   function failSays(p, date) {
     const F = root.LRFForecast, x = App.previewFailed(p.id, date);

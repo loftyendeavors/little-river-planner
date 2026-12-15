@@ -9,7 +9,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, T = root.LRFTrays, Thumbs = root.LRFThumbs, Bench = root.LRFBench;
   const { h, clear, add, num, day } = UI;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const clone = x => JSON.parse(JSON.stringify(x));
   const money = n => Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: Number.isInteger(+n) ? 0 : 2 });
   const d = iso => E.s2d(iso);

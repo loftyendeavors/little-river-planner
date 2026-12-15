@@ -56,6 +56,7 @@
   const clear = el => { el.replaceChildren(); return el; };
   /** Append, skipping the nulls that conditional sections leave behind. */
   const add = (host, ...nodes) => { host.append(...nodes.flat(Infinity).filter(n => n != null && n !== false)); return host; };
+  const $ = id => document.getElementById(id);
 
   // ── dates and numbers as a grower reads them ──
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -71,6 +72,7 @@
   const numFormat = digits => { let f = numFormats.get(digits); if (!f) { f = new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }); numFormats.set(digits, f); } return f; };
   const num = (n, digits = 0) => n == null || Number.isNaN(+n) ? '—' : numFormat(digits).format(Number(n));
   const feet = n => `${num(n, 1)} ft`;
+  const dollars = n => '$' + Math.round(n).toLocaleString('en-US');
   /**
    * A date field whose date is taken when the grower has finished with it. A browser says `change` after every key that leaves
    * a whole date in the field, so a view that draws itself again on `change` took the field away in the middle of a date being
@@ -326,5 +328,5 @@
     if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
   }, true);
 
-  root.LRFUI = { h, s, clear, add, day, dayLong, plainDays, span, num, feet, dateTyped, isoWeek, inkOn, toast, toastFor, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, dateTyped, isoWeek, inkOn, toast, toastFor, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
 })(window);

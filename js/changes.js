@@ -17,7 +17,7 @@
   const BUILDS = (root.LRFBuilt && root.LRFBuilt.builds) || [];
 
   const UI = root.LRFUI, h = UI && UI.h;
-  const $ = id => document.getElementById(id);
+  const $ = UI.$;
   const SEEN_KEY = 'lrf.changes.seen';
   /** "0.53" as numbers that can be compared part by part. */
   const parts = label => String(label || '').split('.').map(n => parseInt(n, 10) || 0);
