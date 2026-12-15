@@ -19,7 +19,7 @@
   const FIRST_PAGE = 18;   // jobs listed beside the map on page 1; the rest carry on to page 2
   const PAGE_ROOM = 39;   // the list beside the map has room for about 39 printed lines; a row takes at least two (the bed's name wraps)
 
-  const nameOf = r => (r.c.vname ? `${r.c.vname} · ${r.c.name}` : r.c.name);
+  const nameOf = r => (r.c.vname ? `${r.c.vname} · ${r.c.name}` : root.LRFTrays.short(r.c.name));
   const ft = n => `${num(n, 1)} ft`;
   /** The bed's own name for the crew: its garden and its number. */
   function bedName(e, bed) {
@@ -178,10 +178,11 @@
     // a sowing's trays in ink, its own rows black, as on the week's sheet and the sowing report (js/traymapview.js)
     const trayInk = r => (r.key && root.LRFTrayMapView ? root.LRFTrayMapView.lineTrays(r.key, { print: true }) : null);
     if (Tasks) {
-      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped && Tasks.seen(l)) sow.push({ date: l.date, key: l.key, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: l.trays ? `${num(l.trays, 2)} tray${l.trays === 1 ? '' : 's'}` : l.amount ? `${num(l.amount)} ${l.unit || ''}` : '' });
+      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped && Tasks.seen(l)) sow.push({ date: l.date, key: l.key, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: Tasks.handling(l) });
       for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && Tasks.seen(j) && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
+        if (j.section === 'plant' && !j.members.some(m => m.r.plannedSow && m.r.sowing)) continue;   // bulbs, canes and bought-in plants never stood on a bench
         const where = j.section === 'plant' && j.garden ? `to ${j.garden.name}` : j.section === 'harden' ? 'harden off' : 'pot up';
-        out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [j.trays ? `${num(j.trays, 2)} trays` : '', j.plants ? `${num(j.plants)} plants` : '', where].filter(Boolean).join(' · ') });
+        out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [Tasks.handling(j), where].filter(Boolean).join(' · ') });
       }
     }
     const list = (rows, title) => h('div.crew-week', h('h2', title), rows.length ? h('table.crew-list', h('tbody', rows.sort((a, b) => a.date.localeCompare(b.date)).map(r => h('tr' + (r.date === today ? '.crew-today' : ''), { dataset: r.date === today ? { today: '1' } : {} },

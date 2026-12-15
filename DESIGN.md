@@ -111,9 +111,10 @@ Tasks was built to it. Nursery, Seeds and Assumptions stand in it: no eyebrow, n
 title at 24 with "?" beside it, and one line of figures. The Nursery's
 tabs stand on the title's line, Set-up apart from them at the right end, because it is done once and must not be hidden. Its Week page (Dec 15)
 goes from the season to the day: the benches through the season, to choose a week by; the week's bar; its jobs beside the tray of the
-one picked and what to get ready; the benches. The bar and the list are Tasks' own, drawn by Tasks' code and laid flat on the Nursery's
+one picked and what to get ready; the benches, which stand under the jobs and beside the trays where the trays run well past them. The bar and the list are Tasks' own, drawn by Tasks' code and laid flat on the Nursery's
 sheet: a job is one row with one tick wherever it is shown, and the two pages keep one day or week between them. A sowing's row, there and on
-Tasks, has its trays drawn small at the right with their number and size under them. The day's benches are ground-grey floors (corner 12) inside
+Tasks, has its trays drawn small at the right with their number and size under them. They are drawn there only: Trays to fill, at the head of Tasks' list,
+gives the totals in figures. A tray has one number wherever it is said: its place among the trays its sowings share. The day's benches are ground-grey floors (corner 12) inside
 the white sheet, one for each house and kind of bench, each bench a white top drawn to scale, and the trays on it in the chart's four colours for
 their kinds (`--tr-live`, `--tr-tray`, `--tr-rockwool`, `--tr-pot`), never a crop's hue; a house with nothing in it that day is one line. A row of
 filter pills, the ten largest crops, lights a crop's trays. On Seeds the figures are in the side panel
