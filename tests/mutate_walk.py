@@ -81,7 +81,7 @@ faults = {
     ],
     "page": [
         ("a walk's photo is dropped as no variety's", "appsave.js",
-         "for (const id of namedIn(own)) keptIds.add(id);", "", "a farm walk and its photo survive"),
+         "for (const id of namedIn(own)) keptIds.add(id);", "namedIn(own);", "a farm walk and its photo survive"),
     ],
 }
 if mode == "list":
