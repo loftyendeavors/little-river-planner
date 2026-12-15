@@ -61,6 +61,18 @@ try:
               rows.count() == 1 and ('Week %d' % int(setup['week'].split('-W')[1])) in text and '40 min' in text and 'mixed' in text
               and 'Disease weather' in text, text)
 
+        # a walk with a photo, which is no variety's (#451): the backup file is the plan only and brings no pictures
+        page.wait_for_function('LRFThumbs.count() > 0')
+        page.evaluate("""async ([gid, day]) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 8;
+          await LRFApp.keepThumb('walk-photo-1', canvas.toDataURL('image/jpeg'));
+          const book = LRFWalkLog.problem(LRFApp.state.plan.lrfNext.waterFeed, gid, day, { code: 'edema', photo: 'walk-photo-1', at: day + 'T13:00:00.000Z' });
+          LRFApp.saveWaterFeed(book, 'A walk kept for a check');
+        }""", [setup['gid'], setup['day']])
+        walk = lambda: page.evaluate("""() => ({ named: [...LRFWalkLog.photoIds(LRFApp.state.plan.lrfNext?.waterFeed)].join(), picture: !!LRFThumbs.get('walk-photo-1') })""")
+        had = walk()
+
         # a backup and a restore: the download is caught, the record cleared, the file opened again
         restored = page.evaluate("""async () => {
           let text = null;
@@ -70,6 +82,7 @@ try:
           if (!text) return 'no backup was made';
           const book = { ...(LRFApp.state.plan.lrfNext?.waterFeed || {}) };
           delete book.weeks;
+          delete book.walks;
           LRFApp.saveWaterFeed(book, 'Advice cleared for a check');
           const cleared = !LRFApp.state.plan.lrfNext?.waterFeed?.weeks;
           const ask = LRFUI.confirm;
@@ -79,6 +92,8 @@ try:
           return { ok: !!ok, cleared };
         }""")
         check('the record survives a backup and a restore', isinstance(restored, dict) and restored['ok'] and restored['cleared'] and kept() == whole, [restored, kept()])
+
+        check('a farm walk and its photo survive a backup and a restore', had == {'named': 'walk-photo-1', 'picture': True} and walk() == had, [had, walk()])
 
         # Water and feed switched off: no list; on again: the record as it was
         page.evaluate("LRFApp.setFeature('water', false)")

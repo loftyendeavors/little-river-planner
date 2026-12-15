@@ -190,9 +190,13 @@
       // A file that holds the plan only brings no pictures. The ones already here stay with the varieties they belong to, and the
       // farm photo stays while the new plan was drawn on the same one, so loading a newer plan file does not strip the app bare.
       const planOnly = !parsed.zip && !extra.thumbs, was = replacing ? state.plan : null, wasInfo = (was && was.lrfNext) || {}, sameRef = (a, b) => !!(a && b && a.sha256 && a.sha256 === b.sha256);
-      const keptIds = new Set(core.varieties.map(v => v.id));
+      const keptIds = new Set(planOnly ? core.varieties.map(v => v.id) : []);
+      // A photo the farm walk or a task names is no variety's (#451): it stays while the plan here or the one coming in names it,
+      // whatever the file brings. Taken out here it would be taken out on every device at the next sync.
+      const namedIn = own => (root.LRFWalkLog ? root.LRFWalkLog.photoIds(own && own.waterFeed) : []);
+      for (const own of [wasInfo, ownKeep]) for (const id of namedIn(own)) keptIds.add(id);
       let carriedThumbs = {};
-      if (planOnly && was) for (const [id, uri] of Object.entries(Thumbs.all())) if (keptIds.has(id)) carriedThumbs[id] = uri;
+      if (was) for (const [id, uri] of Object.entries(Thumbs.all())) if (keptIds.has(id)) carriedThumbs[id] = uri;
       carriedThumbs = Thumbs.clean(carriedThumbs);
       // The farm photo is kept on its own terms, whether or not variety photos came with the plan: a plan opened from the cloud
       // brings only the photos that changed there, and new variety photos must not cost the browser its farm photo.
