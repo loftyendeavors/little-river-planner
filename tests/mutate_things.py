@@ -64,6 +64,7 @@ NODE = [
  ("a thing is sold at the crop's price", FC, "const y = personal ? { ...part, price: 0 } : part;", "const y = personal ? { ...part, price: 0 } : { ...part, price: y0.price };"),
  ("a bouquet is counted among the stems", FC, "const inStems = row => !row.thing || /^(each|stems?)$/i.test(String(row.unit));", "const inStems = row => true;"),
  ("a crop that sells two things is two crops", FC, "const cropCount = rows => rows.filter(r => !r.thing).length + new Set(", "const cropCount = rows => rows.length + 0 * new Set("),
+ ("glance drops crops under 0.1 units a day", FC, "const list = available(model, i0, i1, { all: true });", "const list = available(model, i0, i1);"),
  # plan to a weekly amount
  ("the weekly amount is sized by the crop's own line, whatever is asked", SU, "return parts.find(x => (x.thing || '') === (o.thing || '')) || null;", "return parts[0];"),
  ("the weekly amount of a thing is read from the planting whole", SU, "    const y = eng.yieldOf(p, r), parts = y && eng.soldOf ? eng.soldOf(p, r, y) : null;\n", "    const y = eng.yieldOf(p, r), parts = null;\n"),

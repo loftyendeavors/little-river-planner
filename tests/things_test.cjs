@@ -193,5 +193,24 @@ if (placed && bedded && packed) {
     const here = IO.carry({ ...clone(plan), lrfNext: {} }, bare);
     check('this build carries them the same way, and names the list as carried', JSON.stringify(here.plan.assumptions) === JSON.stringify(plan.assumptions) && here.notes.some(n => /assumptions list/.test(n)), here.notes);
   }
+  // ── glance() counts crops under 0.1 units a day in totals while default available() omits them ──
+  {
+    const c = eng.crops().find(x => !x.micro && !eng.isPerennial(x) && !eng.isCoverCrop(x) && +x.dtm > 0 && x.harvestMode !== 'season' && F.groupOf(x, 'bunch', null) === 'produce');
+    const bed = core.beds.find(b => eng.isSoilBed(b) && b.active !== false);
+    const tinyPlan = {
+      ...clone(core),
+      crops: core.crops.map(x => (x.id === c.id ? { ...x, yBasis: 'ft', hw: 1, harvestMode: 'days' } : x)),
+      plantings: [{ id: 'p-tiny', bedId: bed.id, cropId: c.id, date: `${base.year}-07-14`, ft: 1, yield: 0.05, price: 100 }],
+      assumptions: { v: 1, crops: {}, varieties: {}, sell: { [c.id]: { unit: 'bunch', price: 100, share: 100, pattern: 'once' } } }
+    };
+    const eTiny = E.create(tinyPlan, Lib);
+    const mTiny = F.build(eTiny, { year: base.year, use: 'commercial' });
+    const idx = mTiny.index(eTiny.calc(eTiny.plan.plantings[0]).first);
+    const gl = F.glance(mTiny, idx, idx);
+    const availDef = F.available(mTiny, idx, idx);
+    check('glance keeps crops under 0.1 units a day in totals while default available omits them for the send list',
+      near(gl.worth, 5) && gl.crops === 1 && gl.produce === 1 && gl.list.length === 1 && availDef.length === 0,
+      { gl: { crops: gl.crops, produce: gl.produce, worth: gl.worth, len: gl.list.length }, availDef: availDef.length });
+  }
 }
 finished = true;

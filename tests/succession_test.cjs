@@ -216,6 +216,63 @@ if (oldDir && fs.existsSync(path.join(oldDir, 'succession.js'))) {
   check('a run by days apart or by a weekly amount gives what it gave before this build, figure for figure', asked.length >= 12 && !differ.length, { asked: asked.length, differ: differ.slice(0, 3) });
 }
 
+// ── tunnel g.open, partial-bed openings behind later plantings, and fractional tryCrop rounding (#424) ──
+{
+  const tunnel = (core.gardens || []).find(g => g.type === 'tunnel' && g.active !== false);
+  const tBed = tunnel && (core.beds || []).find(b => b.gardenId === tunnel.id && eng.isSoilBed(b) && b.active !== false);
+  if (tunnel && tBed && cold && cold > E.s2d(`${year}-02-15`)) {
+    const pOpen = { ...core, gardens: core.gardens.map(g => (g.id === tunnel.id ? { ...g, open: '02-15' } : g)) };
+    const eOpen = E.create(pOpen, Lib);
+    const opsOpen = S.openings(eOpen, { bedId: tBed.id, empty: true });
+    const opsExplicit = S.openings(eOpen, { bedId: tBed.id, empty: true, unheatedFrom: `${year}-03-01` });
+    const pShut = { ...core, gardens: core.gardens.map(g => (g.id === tunnel.id ? { ...g, open: '' } : g)) };
+    const opsShut = S.openings(E.create(pShut, Lib), { bedId: tBed.id, empty: true });
+    check('openings: an unheated tunnel with an explicit opening day opens on that day while explicit unheatedFrom and missing g.open still honor cold',
+      opsOpen.length >= 1 && iso(opsOpen[0].from) === `${year}-02-15`
+      && opsExplicit.length >= 1 && iso(opsExplicit[0].from) === `${year}-03-01`
+      && opsShut.length >= 1 && opsShut[0].from >= cold,
+      { open: opsOpen[0] && iso(opsOpen[0].from), explicit: opsExplicit[0] && iso(opsExplicit[0].from), shut: opsShut[0] && iso(opsShut[0].from), cold: iso(cold) });
+  } else {
+    check('openings: the farm has an unheated tunnel to check g.open against cold', false, { tunnel: !!tunnel, cold: cold && iso(cold) });
+  }
+
+  const allIds = open.map(o => o.id);
+  const shortBed = (core.beds || []).find(b => eng.isSoilBed(b) && b.active !== false && eng.capOf(b) >= 40 && !(eng.gardenOf(b) || {}).open);
+  const fastCrop = S.candidates(eng, true).find(c => !c.frostTender && c.dtm <= 40 && S.suits(eng, c, shortBed));
+  const synthetic = (() => {
+    if (!shortBed || !fastCrop) return null;
+    const L = eng.capOf(shortBed);
+    const pl = { ...core, plantings: [{ id: 'lat-part', bedId: shortBed.id, cropId: fastCrop.id, date: `${year}-07-01`, startFt: 0, ft: Math.floor(L / 2) }] };
+    const eS = E.create(pl, Lib);
+    const ops = S.openings(eS, { bedId: shortBed.id, unheatedFrom: `${year}-04-15` });
+    const pre = ops.find(o => o.whole && iso(o.from) === `${year}-04-15`);
+    const rem = ops.find(o => Math.abs(o.a0 - Math.floor(L / 2)) < 1e-6 && iso(o.from) === `${year}-04-15` && o.days >= 120);
+    const fitRem = rem ? S.fits(eS, rem)[0] : null;
+    const vRem = fitRem ? verdict(eS, [{ ...fitRem.p, id: 'fit-rem' }]) : null;
+    return { ops, pre, rem, fitRem, vRem, L };
+  })();
+  const lr3 = open.find(o => o.bed.id === 'long-rows-3');
+  check('openings: a later partial-bed planting leaves the free remainder open all through with unique ids and valid fits',
+    new Set(allIds).size === allIds.length
+    && (!eng.bedOf('long-rows-3') || (!!lr3 && lr3.a0 >= 59 && lr3.a1 >= 89))
+    && !!synthetic && !!synthetic.pre && !!synthetic.rem && synthetic.pre.id !== synthetic.rem.id && !!synthetic.fitRem && synthetic.vRem.ok,
+    { dupes: allIds.length - new Set(allIds).size, lr3: lr3 && [lr3.a0, lr3.a1, iso(lr3.from)], synthetic: synthetic && { n: synthetic.ops.length, pre: !!synthetic.pre, rem: synthetic.rem && [synthetic.rem.a0, synthetic.rem.a1, synthetic.rem.days], v: synthetic.vRem && synthetic.vRem.ok } });
+
+  const splitBed = (core.beds || []).find(b => eng.isSoilBed(b) && b.active !== false && eng.capOf(b) === 50);
+  const c3 = fastCrop || S.candidates(eng, true).find(c => S.suits(eng, c, splitBed));
+  const third = splitBed && c3 ? (() => {
+    const pl = { ...core, plantings: [{ id: 'mid-3', bedId: splitBed.id, cropId: c3.id, date: `${year}-06-01`, startFt: 16.666666667, ft: 16.666666667 }] };
+    const e3 = E.create(pl, Lib);
+    const op = S.openings(e3, { bedId: splitBed.id }).find(o => Math.abs(o.a0) < 1e-6 && o.a1 < 20);
+    const t3 = op ? S.tryCrop(e3, op, c3) : null;
+    const v3 = t3 && t3.ok ? verdict(e3, [{ ...t3.p, id: 'try-3' }]) : null;
+    return { op, t3, v3 };
+  })() : null;
+  check('tryCrop: partial-bed openings with repeating fractional lengths floor down and fit cleanly without colliding',
+    !!third && !!third.op && !!third.t3 && third.t3.ok && third.t3.p.ft <= third.op.length + 1e-6 && third.v3.ok,
+    third && { op: third.op && [third.op.a0, third.op.a1, third.op.length], ft: third.t3 && third.t3.p.ft, ok: third.t3 && third.t3.ok, why: third.t3 && third.t3.why, v: third.v3 && [third.v3.ok, third.v3.clashes] });
+}
+
 console.log(results.join('\n'));
 console.log(JSON.stringify({ passed: results.length - fail.length, of: results.length, failed: fail, openings: open.length, withFits, fits: fitCount }));
 process.exit(fail.length ? 1 : 0);

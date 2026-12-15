@@ -804,7 +804,11 @@
         else { delete x.holds; delete x.weighs; delete x.of; if (v != null) { x[t.way] = v; x.of = t.source; } }   // typed against the unit the crop is sold by today
       }
       if ('pattern' in change) {
-        const to = eng.PATTERNS.includes(change.pattern) ? change.pattern : null, weekly = (to || 'spread') === 'weekly', nominal = t.days || hc.nominal;
+        const to = eng.PATTERNS.includes(change.pattern) ? change.pattern : null;
+        const weekly = (to || 'spread') === 'weekly';
+        const days = 'days' in change ? x.days : t.days;
+        const before = t.from !== 'harvest' ? ('before' in change ? x.before || 0 : t.before || 0) : 0;
+        const nominal = days || (hc.nominal + before);
         if (to) x.pattern = to; else delete x.pattern;
         // as for a crop's own line: between a week's picking and a total the yield typed is turned into the other, over its harvest days
         if (weekly !== (t.pattern === 'weekly') && x.yield != null) x.yield = figure3(weekly ? x.yield * 7 / nominal : x.yield * nominal / 7);

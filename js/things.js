@@ -96,7 +96,9 @@
       if (id === 'sharepack') return td(share(t, 'harvest'));
       if (id === 'yield') {
         if (!own) return td(why('none of its own: it is packed from the harvest'));
-        const weekly = t.pattern === 'weekly', how = weekly ? 'a week' : 'in all', nominal = t.days || hc.nominal;
+        const weekly = t.pattern === 'weekly';
+        const how = weekly ? 'a week' : 'in all';
+        const nominal = t.days || (hc.nominal + (t.before || 0));
         // a thing out of each bed: its yield is of the part of the bed grown for it, not of the whole bed (the share is taken once)
         const of = t.from === 'bed' ? `${per} of its ${t.share == null ? 'share' : fig(t.share) + ' %'}` : per;
         return td(h('span.yc-line', box({ key: key(t, 'yield'), mine: t.yield, fallback: null, amber: t.yield == null, label: label(t, `yield, ${per}${weekly ? ' a week' : ''}`),

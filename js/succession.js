@@ -311,8 +311,17 @@
       if (!got) {
         if (firstMiss) return { count, sowings, unplaced: [{ n, target }], ghosts, work, missed: true };
         bare = bare || E.create({ ...eng.plan, plantings: [] }, eng.lib, PROBE);
-        const g = sowIn(bare, o, o.spaces[0].bed, target);
-        if (g.p) ghosts.push(g.p);
+        const ghostSpaces = [
+          ...o.spaces.filter(s => !F.useOfBed(eng, s.bed).personal),
+          ...o.spaces.filter(s => F.useOfBed(eng, s.bed).personal),
+        ];
+        for (const s of ghostSpaces) {
+          const g = sowIn(bare, o, s.bed, target);
+          if (g.p) {
+            ghosts.push(g.p);
+            break;
+          }
+        }
         const all = [...reasons.values()].sort((a, b) => b.spaces - a.spaces);
         unplaced.push({ n, target, why: all.slice(0, 2).map(w => ({ why: w.why, spaces: w.spaces })), held: all, ...(say ? { room: roomElse(probe, o, target) } : {}) });
         continue;
@@ -817,29 +826,86 @@
       const L = eng.capOf(bed), planted = eng.plantingsIn(bed.id).some(p => eng.calc(p));
       if (!(L > 0) || (!planted && !options.empty)) continue;
       // open ground is no use before the farm's first field date, or a house before it opens
-      const win = eng.gWindow(g, year), field = eng.fieldPlantingWindow(bed, year), opens = [lo, win.open, field.from, g.type === 'greenhouse' ? null : cold].filter(E.validDate), from = new Date(Math.max(...opens)), to = win.close && win.close < hi ? win.close : hi;
+      const win = eng.gWindow(g, year);
+      const field = eng.fieldPlantingWindow(bed, year);
+      const unheatedFloor = g.type === 'greenhouse' || (options.unheatedFrom === undefined && win.open) ? null : cold;
+      const opens = [lo, win.open, field.from, unheatedFloor].filter(E.validDate);
+      const from = new Date(Math.max(...opens));
+      const to = win.close && win.close < hi ? win.close : hi;
       if (to < from) continue;
+      const minLen = Math.min(minFt, L);
+      const dayAfterTo = E.addDays(to, 1);
       // everything that holds any of this bed at any time in the year, with the days it holds it (turnover included) and where
       const held = eng.holders(bed, new Date(year - 1, 0, 1), new Date(year + 1, 11, 31), null).filter(x => x.rect);
+      const byDay = new Map();
+      for (const x of held) {
+        if (x.from > from && x.from <= to) {
+          const k = +x.from;
+          if (!byDay.has(k)) byDay.set(k, []);
+          byDay.get(k).push(x);
+        }
+      }
+      const upcoming = [...byDay.entries()].sort((a, b) => a[0] - b[0]);
+      const subtract = (span, blockers) => {
+        let pieces = [span];
+        for (const b of blockers.slice().sort((p, q) => p.rect.a0 - q.rect.a0)) {
+          const next = [];
+          for (const q of pieces) {
+            if (b.rect.a0 >= q.a1 - EPS || b.rect.a1 <= q.a0 + EPS) {
+              next.push(q);
+              continue;
+            }
+            if (b.rect.a0 - q.a0 >= minLen - EPS) next.push({ a0: round(q.a0), a1: round(b.rect.a0), x0: 0, x1: 1 });
+            if (q.a1 - b.rect.a1 >= minLen - EPS) next.push({ a0: round(b.rect.a1), a1: round(q.a1), x0: 0, x1: 1 });
+          }
+          pieces = next;
+        }
+        return pieces;
+      };
       const starts = new Set([+from]);
       for (const x of held) if (x.through !== Infinity) { const next = E.addDays(x.through, 1); if (next > from && next <= to) starts.add(+next); }
       for (const t of [...starts].sort((a, b) => a - b)) {
-        const a = new Date(t), active = held.filter(x => x.from <= a && (x.through === Infinity || x.through >= a)), justEnded = held.filter(x => x.through !== Infinity && +E.addDays(x.through, 1) === t);
-        const free = active.length ? Rails.freeRects(L, active.map(x => x.rect)).filter(fullWidth) : [{ a0: 0, a1: L, x0: 0, x1: 1 }];
-        for (const rect of free) {
-          const length = rect.a1 - rect.a0;
-          if (length < Math.min(minFt, L) - EPS) continue;
-          if (t !== +from && !justEnded.some(x => crosses(rect, x.rect))) continue;                   // it was already open yesterday: listed from the day it opened
-          const later = held.filter(x => x.from > a && crosses(rect, x.rect)).sort((p, q) => p.from - q.from)[0] || null;
-          const z = later ? E.addDays(later.from, -1) : to, end = z > to ? to : z, days = E.dayDiff(end, a) + 1;
-          if (days < minDays) continue;
+        const a = new Date(t);
+        const active = held.filter(x => x.from <= a && (x.through === Infinity || x.through >= a));
+        const justEnded = held.filter(x => x.through !== Infinity && +E.addDays(x.through, 1) === t);
+        const emit = (rect, end, later) => {
+          const a0 = round(rect.a0);
+          const a1 = round(rect.a1);
+          const length = round(a1 - a0);
+          if (length < minLen - EPS) return;
+          if (t !== +from && !justEnded.some(x => crosses(rect, x.rect))) return;                   // it was already open yesterday: listed from the day it opened
+          const clipped = end > to ? to : end;
+          const days = E.dayDiff(clipped, a) + 1;
+          if (days < minDays) return;
           const before = held.filter(x => x.through !== Infinity && x.through < a && crosses(rect, x.rect) && !x.rest).sort((p, q) => q.through - p.through)[0] || null;
-          out.push({ id: `${bed.id}|${E.d2s(a)}|${rect.a0}`, bed, garden: g, from: a, to: end, days, a0: rect.a0, a1: rect.a1, length, whole: length >= L - EPS, cap: L,
-            after: before ? { p: before.p, r: before.r } : null, before: later && !later.rest && later.from <= E.addDays(to, 1) ? { p: later.p, r: later.r } : null, rests: !!(later && later.rest), planted });
+          const whole = length >= L - EPS;
+          const id = whole ? `${bed.id}|${E.d2s(a)}|${a0}` : `${bed.id}|${E.d2s(a)}|${a0}|${a1}`;
+          out.push({ id, bed, garden: g, from: a, to: clipped, days, a0, a1, length, whole, cap: L,
+            after: before ? { p: before.p, r: before.r } : null, before: later && !later.rest && later.from <= dayAfterTo ? { p: later.p, r: later.r } : null, rests: !!(later && later.rest && later.from <= dayAfterTo), planted });
+        };
+        let spans = (active.length ? Rails.freeRects(L, active.map(x => x.rect)).filter(fullWidth) : [{ a0: 0, a1: L, x0: 0, x1: 1 }]).filter(r => r.a1 - r.a0 >= minLen - EPS);
+        for (const [dMs, list] of upcoming) {
+          if (dMs <= t || !spans.length) continue;
+          const d = new Date(dMs);
+          const nextSpans = [];
+          for (const rect of spans) {
+            const hit = list.filter(x => crosses(rect, x.rect)).sort((p, q) => (p.rest ? 1 : 0) - (q.rest ? 1 : 0) || p.rect.a0 - q.rect.a0);
+            if (hit.length) {
+              emit(rect, E.addDays(d, -1), hit[0]);
+              nextSpans.push(...subtract(rect, hit));
+            } else {
+              nextSpans.push(rect);
+            }
+          }
+          spans = nextSpans;
+        }
+        for (const rect of spans) {
+          const afterTo = held.filter(x => x.from > to && crosses(rect, x.rect)).sort((p, q) => p.from - q.from)[0] || null;
+          emit(rect, to, afterTo);
         }
       }
     }
-    return out.sort((a, b) => a.from - b.from || natural(a.garden.name, b.garden.name) || natural(a.bed.bed, b.bed.bed) || a.a0 - b.a0);
+    return out.sort((a, b) => a.from - b.from || natural(a.garden.name, b.garden.name) || natural(a.bed.bed, b.bed.bed) || a.a0 - b.a0 || b.a1 - a.a1);
   }
   /** Crops worth offering for an opening: annual, harvested, grown in the ground. `mine` keeps to crops already in the plan or with varieties saved. */
   function candidates(eng, mine = true) {
@@ -860,7 +926,10 @@
     const ft = options.ft > 0 ? Math.min(+options.ft, opening.length) : opening.length;
     const p = { id: options.id || 'opening-probe', bedId: bed.id, cropId: crop.id, date: E.d2s(date) };
     if (options.varietyId) p.varietyId = options.varietyId;
-    if (ft < opening.cap - EPS) { p.ft = Math.round(ft * 100) / 100; if (opening.a0 > EPS) p.startFt = opening.a0; }
+    if (ft < opening.cap - EPS) {
+      p.ft = Math.floor(ft * 100 + 1e-6) / 100;
+      if (opening.a0 > EPS) p.startFt = opening.a0;
+    }
     const base = { p, earliest, latest: null, spare: null };
     if (date < opening.from) return { ...base, ok: false, why: `This ground is not free until ${day(opening.from)}` };
     if (date > opening.to) return { ...base, ok: false, why: `This ground is taken again after ${day(opening.to)}` };
