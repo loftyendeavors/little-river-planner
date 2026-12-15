@@ -103,6 +103,11 @@ check('the first advice undone on one phone does not take the day the other phon
   return bothWays(one, BARE, two, b => b.weeks[WEEK].days[DAY].ran.minutes === 30 && !b.weeks[WEEK].days['2027-05-18'] && b.weeks[WEEK].gardenId === A1 && b.weeks[WEEK].week === '2027-W20');
 });
 
+check('a joined plan that lacks a reading one phone added is refused, on the plan and in a file', () => {
+  const said = [withBook, asFile].map(form => M.verify(form(BARE), form(first), form(second), form(K.remove(second, A1, DAY, 'plants', `${P2}|1`)), { items: [] }));
+  return [said.every(x => /farm walk/.test(x)) && M.verify(withBook(BARE), withBook(first), withBook(second), withBook(second), { items: [] }) === '', said];
+});
+
 // ── 4. his tasks ──
 const made = K.task(BARE, { id: 't1', text: 'Mend the south door', gardenId: A1, due: '2027-05-22', date: DAY, at: at(9) });
 check('a task ticked on one phone and reworded on the other: both stand', () => bothWays(made, K.tick(made, 't1', DAY, at(11)), K.task(made, { id: 't1', text: 'Mend both doors', at: at(10) }), (b, said) => {

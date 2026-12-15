@@ -44,6 +44,8 @@ faults = {
          "    'lrfNext.waterFeed': joinBook,\n", "", "the first reading undone"),
         ("what was undone comes back with the other phone's reading", "merge.js",
          "t == null ? bare : t);", "t == null ? start : t);", "the first reading undone"),
+        ("a reading lost in the join is let through", "merge.js",
+         "!now.has(place)) return place;", "false) return place;", "a joined plan that lacks a reading"),
         ("the tick is joined with the words", "merge.js",
          "    'lrfNext.waterFeed.tasks.*': joinKept,\n", "    'lrfNext.waterFeed.tasks.*': joinLater,\n", "a task ticked on one phone"),
         ("the untick is a missing day", "walklog.js",
