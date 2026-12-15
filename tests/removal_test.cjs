@@ -4,7 +4,8 @@
  *   1. a crop picked over time in a heated house, with nothing after it: out on its last picking, the bed held through its
  *      turnover days, free from the day after for the rest of the plan
  *   2. a crop followed in the same bed: what follows is the first crop to go in there once this one is out, and the bed is free up
- *      to the day before it. One that goes in before the turnover days are done still follows, and the bed is crowded
+ *      to the day before it. One that goes in before the turnover days are done still follows, and so does one that went in
+ *      behind this one and still stands there; the bed is then crowded. No day is called free while another crop holds the ground
  *   3. a clear recorded early or late: it is the day out, and the plan's own last day stays what it was
  *   4. a planting marked failed: the day it failed is the day out; failed and cleared, the earlier of the two
  *   5. a crop cleared in one day reads as cleared at harvest; a stand as a stand; a tower as a tower cycle; a bench and a group of
@@ -52,20 +53,32 @@ const sameGround = (x, y) => {
 const alone = all.filter(x => !x.r.actualClear && !x.r.rack && !x.r.ct && !eng.isStandingCrop(x.p, x.r));
 // the first crop to go into the ground of x on or after the day x comes out, read off the dates and not from removalOf
 const nextIn = x => all.filter(y => sameGround(x, y) && from(y) >= x.r.last).sort((y, z) => from(y) - from(z))[0] || null;
+const idOf = q => (q ? q.id : null);
 const wrong = alone.filter(x => {
-  const y = nextIn(x), o = eng.removalOf(x.p);
-  return y ? !o.follows || D(from(y)) !== D(eng.occupancyFrom(o.follows, eng.calc(o.follows))) : o.follows !== null;
+  const y = nextIn(x), q = eng.removalOf(x.p).follows, at = q && eng.occupancyFrom(q, eng.calc(q));
+  return (y && (!q || at > from(y))) || (q && !(at > from(x)));
 });
-check('all over the farm, what follows is the first crop to go in on that ground once this one is out, turnover days done or not', wrong.length === 0, wrong.map(x => [x.p.id, nextIn(x) && nextIn(x).p.id, (eng.removalOf(x.p).follows || {}).id]));
+check('all over the farm, no crop goes in on the same ground between a day out and what is said to follow, turnover days done or not', wrong.length === 0, wrong.map(x => [x.p.id, idOf((nextIn(x) || {}).p), idOf(eng.removalOf(x.p).follows)]));
+// the other plantings that hold the ground of a planting at some point in a run of days, as the engine's own bed check (holders) finds them
+const crosses = (f, g) => !f || !g || (f.a0 < g.a1 - 1e-6 && g.a0 < f.a1 - 1e-6 && f.x0 < g.x1 - 1e-6 && g.x0 < f.x1 - 1e-6);
+const holding = (e, p, a, b) => e.holders(e.calc(p).b, a, b, p.id).filter(h => crosses(e.footprint(p, e.calc(p)), h.rect));
+// the plantings whose free days run into another crop in the same ground
+const overlapped = (e, ps) => ps.filter(p => {
+  const o = e.removalOf(p);
+  return o.freeFrom && holding(e, p, o.freeFrom, o.freeUntil || Infinity).length > 0;
+});
+const ground = plan.plantings.filter(p => eng.calc(p) && !eng.calc(p).rack && !eng.calc(p).ct && !eng.neverInGround(p));
+const held = overlapped(eng, ground);
+check('all over the farm, no day is called free while another crop holds the same ground', held.length === 0, held.map(p => [p.id, D(eng.removalOf(p).freeFrom), holding(eng, p, eng.removalOf(p).freeFrom, eng.removalOf(p).freeUntil || Infinity).map(h => h.p.id)]));
 const misread = alone.filter(x => {
-  const y = nextIn(x), o = eng.removalOf(x.p), clean = E.addDays(eng.occupancyThrough(x.p, x.r), 1);
-  const crowded = !!y && from(y) < clean, room = !y || from(y) > clean;
-  return o.crowded !== crowded || D(o.freeFrom) !== (room ? D(clean) : 'null') || D(o.freeUntil) !== (room && y ? D(E.addDays(from(y), -1)) : 'null');
+  const o = eng.removalOf(x.p), clean = E.addDays(eng.occupancyThrough(x.p, x.r), 1), y = nextIn(x);
+  const there = holding(eng, x.p, clean, clean), crowded = there.some(h => h.from < clean) || (!!y && from(y) < clean);
+  return o.crowded !== crowded || (o.freeFrom === null) !== (crowded || there.length > 0);
 });
-check('all over the farm, a bed is crowded only where the next crop goes in before the turnover days are done, and has free days only where some are left', misread.length === 0, misread.slice(0, 5).map(x => [x.p.id, eng.removalOf(x.p).crowded, D(eng.removalOf(x.p).freeFrom), D(eng.removalOf(x.p).freeUntil)]));
+check('all over the farm, a bed is crowded only where another crop is in it before the turnover days are done, and has free days wherever some are left', misread.length === 0, misread.slice(0, 5).map(x => [x.p.id, eng.removalOf(x.p).crowded, D(eng.removalOf(x.p).freeFrom), D(eng.removalOf(x.p).freeUntil)]));
 
 // a crop and the one after it, with days to spare between them, so that the second can be moved about on a copy
-const pair = alone.map(x => ({ x, y: nextIn(x) })).find(({ x, y }) => y && !x.r.tw && eng.removalOf(x.p).kind === 'pull' && x.r.harvestDays > 5 && y.p.established !== true && !eng.isStandingCrop(y.p, y.r) && from(y) > E.addDays(x.r.last, 8)
+const pair = alone.map(x => ({ x, y: nextIn(x) })).find(({ x, y }) => y && !x.r.tw && eng.removalOf(x.p).kind === 'pull' && !eng.removalOf(x.p).crowded && x.r.harvestDays > 5 && y.p.established !== true && !eng.isStandingCrop(y.p, y.r) && from(y) > E.addDays(x.r.last, 8)
   && !(y.p.done || {}).field);
 check('the plan has a crop with another planting after it on the same ground, with days between them', pair);
 // the farm with a week of turnover after the first crop, and the second going in `days` after the first one's last picking
@@ -85,10 +98,26 @@ if (pair) {
     follows(soon) && soon.o.crowded === true && soon.o.freeFrom === null && soon.o.freeUntil === null && D(soon.o.cleanUpThrough) === D(E.addDays(last, 7)), said(soon));
   const sameDay = moved(0);
   check('a crop going in on the very day of the last picking follows it, and the bed is crowded', follows(sameDay) && sameDay.o.crowded === true && sameDay.o.freeFrom === null, said(sameDay));
+  // a quick crop that goes in and is cleared again inside a long clean-up
+  const quick = days => moved(days, { turnover: 30 }, { done: { flip: E.d2s(E.addDays(last, 12)) } });
+  check('a quick crop in and out again before the turnover days are done follows, and the bed is crowded, gone in on the day out or 3 days after',
+    [0, 3].map(quick).every(m => follows(m) && m.o.crowded === true && m.o.freeFrom === null), [0, 3].map(quick).map(said));
   const tight = moved(8);
   check('a crop going in the day after the turnover days follows with no day free and nothing crowded', follows(tight) && tight.o.crowded === false && tight.o.freeFrom === null && tight.o.freeUntil === null, said(tight));
-  const early = moved(-3);
-  check('a crop that went in before this one came out is not what follows it', !follows(early), said(early));
+  const behindIt = moved(-3);
+  check('a crop that went in 3 days before the last picking and still stands after the turnover days follows, the bed is crowded and no day is free',
+    follows(behindIt) && behindIt.o.crowded === true && behindIt.o.freeFrom === null && behindIt.o.freeUntil === null, said(behindIt));
+  const start = E.d2s(E.addDays(from(pair.x), -5)), there = moved(0, {}, { date: start, harvestEnd: E.d2s(E.addDays(last, 30)) });
+  check('a crop that was in the ground first and outlasts this one does not follow it, but the bed is crowded and no day is free',
+    there.o.follows === null && there.o.crowded === true && there.o.freeFrom === null, said(there));
+  const lateClear = moved(12, { done: { ...(pair.x.p.done || {}), flip: E.d2s(E.addDays(last, 14)) } });
+  check('a clear recorded 2 days after the next crop went in still names that crop, and no day is free', follows(lateClear) && lateClear.o.crowded === true && lateClear.o.freeFrom === null, said(lateClear));
+  const gone = E.d2s(E.addDays(last, 9)), nursery = moved(12, {}, { failed: { on: gone, at: `${gone}T12:00:00.000Z` } });
+  check('a next crop that failed in the nursery does not follow', nursery.e.neverInGround(nursery.q) && !follows(nursery), said(nursery));
+  // an established stand dated in June holds its ground from January 1 of that year
+  const year = last.getFullYear(), june = y => ({ established: true, date: `${y}-06-15` });
+  const nextYear = moved(0, {}, june(year + 1));
+  check('an established stand dated next June follows from January 1, so the bed is free to December 31', follows(nextYear) && D(nextYear.o.freeUntil) === `${year}-12-31`, said(nextYear));
   const half = { ft: pair.x.r.cap / 2, bedLayout: undefined }, beside = moved(3, { ...half, startFt: 0 }, { ...half, startFt: half.ft }), behind = moved(3, { ...half, startFt: 0 }, { ...half, startFt: 0 });
   check('a crop going into the other half of the bed does not follow; one going into the same half does', !follows(beside) && follows(behind), [said(beside), said(behind)]);
   const failDay = E.d2s(E.addDays(last, -2)), replanted = moved(-2, { failed: { on: failDay, at: `${failDay}T12:00:00.000Z` } });
@@ -102,6 +131,8 @@ check('the plan has a tower replanted on the day it is cut', cycle);
 if (cycle) {
   const o = eng.removalOf(cycle.p);
   check('a tower replanted on the day it is cut: the next cycle follows, and nothing is crowded', !!o.follows && o.follows.id === nextIn(cycle).p.id && o.crowded === false, [cycle.p.id, o.follows && o.follows.id, o.crowded]);
+  const late = { ...cycle.p, done: { ...(cycle.p.done || {}), flip: E.d2s(E.addDays(cycle.r.last, 1)) } }, m = E.create(put(plan, late), Lib).removalOf(late);
+  check('a tower cleared a day late: the cycle already planted in it still follows, and no day is free', idOf(m.follows) === nextIn(cycle).p.id && m.crowded === true && m.freeFrom === null, [idOf(m.follows), m.crowded, D(m.freeFrom)]);
 }
 
 // 3. a clear recorded early, and one recorded late
@@ -120,6 +151,14 @@ if (house) {
   check('with a clear recorded early, the plan\'s own last picking is still told', D(o.planned) === D(house.r.last) && o.planned > o.actual, [D(o.planned), D(house.r.last)]);
   const lateDay = E.d2s(E.addDays(house.r.last, 5)), late = withRecord(house.p, flip(house.p, lateDay)).o;
   check('a clear recorded 5 days late is the day out, 5 days after the plan\'s', D(late.out) === lateDay && D(late.planned) === D(house.r.last), [D(late.out), D(late.planned)]);
+}
+// planted 5 days late and cleared early: the plan's day is 5 days on, as the late planting moved it
+const slipped = alone.filter(x => x.r.harvestMode === 'window' && x.r.harvestDays > 8 && !x.p.harvestEnd && !x.r.frostCut && !(x.p.done || {}).field)
+  .slice(0, 20).map(x => ({ x, done: { ...(x.p.done || {}), field: E.d2s(E.addDays(x.r.field, 5)) } })).find(({ x, done }) => D(withRecord(x.p, { done }).r.last) === D(E.addDays(x.r.last, 5)));
+check('the plan has a crop whose last picking moves with its planting day', slipped);
+if (slipped) {
+  const { x, done } = slipped, day = E.d2s(E.addDays(x.r.last, -2)), o = withRecord(x.p, { done: { ...done, flip: day } }).o;
+  check('planted 5 days late and then cleared early, the plan\'s day is 5 days later than first planned', D(o.planned) === D(E.addDays(x.r.last, 5)) && D(o.out) === day, [D(o.planned), D(x.r.last), D(o.out)]);
 }
 // the first fall frost ends a tender crop outdoors: that is the plan, and it stays so once a clear is recorded
 const frosted = all.find(x => x.r.frostCut && x.r.harvestDays > 3);
@@ -167,6 +206,13 @@ if (stand) {
   const now = { ...stand.p, standId: 'one-stand', standEnd: end }, next = { ...now, ...flip(now, day), id: 'next-record', established: true };
   const both = put(plan, now), m = E.create({ ...both, plantings: [...both.plantings, next] }, Lib).removalOf(now);
   check('a clear on another season\'s record of the same stand is the stand\'s day out', D(m.planned) === end && D(m.actual) === day && D(m.out) === day, [D(m.planned), D(m.actual), D(m.out)]);
+  // one season's record marked failed, and the record of the season after: of the same stand it is the stand itself, of another it follows
+  const lost = { ...now, ...lostOn(day) };
+  const after = standId => {
+    const q = { ...now, id: 'later-record', standId, date: E.d2s(E.addDays(stand.r.field, 350)) };
+    return idOf(E.create({ ...both, plantings: [...both.plantings.map(x => (x.id === lost.id ? lost : x)), q] }, Lib).removalOf(lost).follows);
+  };
+  check('the next season\'s record of the same stand does not follow it; another stand in its ground does', after('one-stand') !== 'later-record' && after('another-stand') === 'later-record', [after('one-stand'), after('another-stand')]);
 }
 const tower = all.find(x => x.r.tw);
 check('a tower planting reads as a tower cycle', !tower || eng.removalOf(tower.p).kind === 'tower-cycle', tower && eng.removalOf(tower.p).kind);
@@ -179,10 +225,19 @@ for (const [kind, where, shared] of [['bench', 'on a bench', all.filter(x => x.r
   check(`${where}, nothing is said to follow, and it reads as ${kind}`, off.length === 0, off.slice(0, 3).map(({ id, o }) => [id, o.kind, o.follows && o.follows.id]));
 }
 
-// 6. nothing else moves: removalOf only reads
-const before = JSON.stringify(all.map(x => [D(x.r.field), D(x.r.last), D(eng.occupancyThrough(x.p, x.r))]));
-all.forEach(x => eng.removalOf(x.p));
-const after = JSON.stringify(plan.plantings.map(p => ({ p, r: eng.calc(p) })).filter(x => x.r && !x.p.failed).map(x => [D(x.r.field), D(x.r.last), D(eng.occupancyThrough(x.p, x.r))]));
-check('asking for every day out moves no date', before === after);
+// 6. nothing else moves: removalOf only reads. The farm is frozen, so that a write to any planting of it stops the call
+const frozen = o => {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) Object.values(Object.freeze(o)).forEach(frozen);
+  return o;
+};
+const still = JSON.parse(JSON.stringify(plan));
+const recorded = house && [flip(house.p, E.d2s(house.r.last)), lostOn(E.d2s(house.r.last)), { workflow: { outcome: 'failed', failureDate: E.d2s(house.r.last) } }].map((x, i) => ({ ...still.plantings.find(p => p.id === house.p.id), ...x, id: `record-${i}` }));
+still.plantings.push(...(recorded || []));
+const ice = E.create(frozen(still), Lib);
+const figures = () => JSON.stringify(still.plantings.map(p => ({ p, r: ice.calc(p) })).filter(x => x.r).map(({ p, r }) => [r, D(ice.occupancyFrom(p, r)), D(ice.occupancyThrough(p, r))]));
+const before = figures();
+let stopped = null;
+try { still.plantings.forEach(p => ice.removalOf(p)); } catch (err) { stopped = String(err); }
+check('asking for every day out writes nothing to the plan and moves no figure', stopped === null && before === figures(), stopped);
 
 finished = true;
