@@ -93,6 +93,7 @@ placements
 farmday
 features
 first-planting
+removal
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -176,6 +177,7 @@ script() {
     farmday) SCRIPT=$T/mutate_farmday.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # farm-day soil summary bucketing (#307)
     features) SCRIPT=$T/mutate_features.py; ARGS="$APP $F $T" ;;   # #355: Towers and Crates and containers switched off (page)
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
+    removal) SCRIPT=$T/mutate_removal.py; ARGS="$APP $F $T $PLAN" ;;   # #442: a planting's day out and what follows it (node)
     *) return 1 ;;
   esac
 }
