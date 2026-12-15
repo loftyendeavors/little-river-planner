@@ -620,6 +620,21 @@
       return starts.length ? maxDate(starts) : null;
     }
     const lastFieldDate = (c, b, year) => c && c.micro ? null : fieldPlantingWindow(b, year).to;
+    /** First sound planting date for `c` in `b` on or after `date`: advances an early outdoor or closed-garden drop to the season floor. */
+    function firstSoundDate(c, b, date, options = {}) {
+      if (!c || !b || !validDate(date)) return null;
+      if (options && options.established === true) return date;
+      const year = date.getFullYear();
+      const floors = [date];
+      const first = firstFieldDate(c, b, year, options, true);
+      if (validDate(first)) floors.push(first);
+      const sheltered = shelterValid(b) && (isTower(b) || isCt(b));
+      if (!isRack(b) && !c.micro && !sheltered) {
+        const win = fieldPlantingWindow(b, year);
+        if (validDate(win.from)) floors.push(win.from);
+      }
+      return maxDate(floors);
+    }
 
     // ── harvest period ──
     const blackoutOf = c => c.blackout === null ? null : (c.blackout || lib.blackout[c.id] || null);
@@ -1257,6 +1272,27 @@
       }
       return out;
     }
+    /** Field-season, frost and garden-open/close notes for one planting, deduplicated when the frost note alone explains an early field date. */
+    function dateWarnings(p, r) {
+      r = r || calc(p);
+      if (!r) return [];
+      const all = warnings(p, r);
+      const hasFrost = all.some(w => w.k === 'frost');
+      const frostOnly = hasFrost ? fieldFrostOnly(p, r) : null;
+      const out = all.filter(w => {
+        if (w.k !== 'field' && w.k !== 'frost' && w.k !== 'closed') return false;
+        if (w.k === 'field' && frostOnly && w.t === frostOnly) return false;
+        return true;
+      });
+      if (!out.some(w => w.k === 'field') && !p.established && !isRack(r.b) && !r.c.micro) {
+        const win = fieldPlantingWindow(r.b, r.field.getFullYear());
+        const od = outDate(p, r);
+        if (validDate(win.from) && r.field < win.from && !(od && od >= win.from)) {
+          out.unshift({ k: 'field', t: `Outdoor planting starts ${d2s(win.from)} here; this goes in ${d2s(r.field)}.` });
+        }
+      }
+      return out;
+    }
 
     // ── footprints and guard rails ──
     // A planting in a soil bed covers a rectangle:
@@ -1860,9 +1896,9 @@
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
       sowingBatches, sowingOn, shareTrays, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
-      effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
+      effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts,
-      occupancyFrom, occupancyThrough, neverInGround, standsThrough, shownThrough, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
+      occupancyFrom, occupancyThrough, neverInGround, standsThrough, shownThrough, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, firstSoundDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
     };
   }
 

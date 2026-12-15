@@ -282,6 +282,30 @@
     }
     return stays ? 'Bed not free: what is in it stays all season' : until ? `Bed not free until ${shortDay(E.d2s(E.addDays(until, 1)))}` : '';
   }
+  /** Early/late planting-date flag for open sowing and planting tasks, kept brief so it stays on one line on a phone. */
+  function seasonFlag(t) {
+    if (t.id !== 'plant' && t.id !== 'direct' && t.id !== 'plugs' && t.id !== 'rockwool') return null;
+    const eng = App.state.engine;
+    for (const m of t.line.open || []) {
+      for (const w of eng.dateWarnings(m.p, m.r)) {
+        if (w.k === 'frost') {
+          const hit = /^Goes out .* last-frost planning date (\d{4}-\d{2}-\d{2})/.exec(w.t);
+          if (hit) return { text: `Before last frost ${UI.plainDays(hit[1])}`, full: UI.plainDays(w.t) };
+        }
+        if (w.k === 'field') {
+          const endHit = /^Outdoor planting ends (\d{4}-\d{2}-\d{2})/.exec(w.t);
+          if (endHit) return { text: `After outdoor end ${UI.plainDays(endHit[1])}`, full: UI.plainDays(w.t) };
+          const startHit = /starts (\d{4}-\d{2}-\d{2})/.exec(w.t);
+          if (startHit) return { text: `Before field start ${UI.plainDays(startHit[1])}`, full: UI.plainDays(w.t) };
+        }
+        if (w.k === 'closed') {
+          const openHit = /opens (\d{4}-\d{2}-\d{2})/.exec(w.t);
+          if (openHit) return { text: `Before garden opens ${UI.plainDays(openHit[1])}`, full: UI.plainDays(w.t) };
+        }
+      }
+    }
+    return null;
+  }
   const TICK = () => s('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M2.5 7.4l3 3 6-6.6' }));
   const CHEV = () => s('svg.tk-chev', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M5 2.5l4.5 4.5L5 11.5' }));
   const CARET = () => s('svg.tk-caret', { viewBox: '0 0 10 10', 'aria-hidden': 'true' }, s('path', { d: 'M2 3.5l3 3 3-3' }));
@@ -296,7 +320,10 @@
   }
 
   function rowEl(t, stock, now) {
-    const l = t.line, open = isOpen(t), late = open && t.due < now ? diff(now, t.due) : 0, shown = open && ui.open === t.key, flag = flagText(t, stock);
+    const l = t.line, open = isOpen(t), late = open && t.due < now ? diff(now, t.due) : 0, shown = open && ui.open === t.key;
+    const baseFlag = flagText(t, stock);
+    const sf = !baseFlag && open ? seasonFlag(t) : null;
+    const flag = baseFlag || (sf ? sf.text : '');
     const right = t.state === 'skipped' ? h('span.tk-when.skip', 'Skipped') : !open ? h('span.tk-when', t.on === now ? 'Done' : `Done ${shortDay(t.on)}`)
       : h('button.tk-put' + (late ? '.late' : ''), { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' }, title: 'Put it off to another day', 'aria-label': `${late ? `${days(late)} late. ` : ''}Delay ${t.title}, ${l.name}` }, late ? `${days(late)} late` : 'Delay');
     return h('div.tk-row' + (open ? '' : '.done') + (shown ? '.open' : '') + (ui.pop && ui.pop.key === t.key ? '.pending' : ''), { dataset: { line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' } },
@@ -305,7 +332,7 @@
         h('span.tk-pic', Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' }), trayPics(t)),
         h('button.tk-words', { type: 'button', 'aria-expanded': String(shown), tabIndex: open ? 0 : -1, dataset: { act: 'open', hook: 'tasks-open' } }, h('span.tk-title', t.title), h('span.tk-sub', detail(t))),
         right,
-        flag ? h('span.tk-flag', WARN(), flag) : null,
+        flag ? h('span.tk-flag', sf ? { title: sf.full } : null, WARN(), flag) : null,
         ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),
       h('div.tk-drawer', h('div', shown ? h('div.tk-inner',
         h('input.tk-note', { type: 'text', placeholder: 'Add a note', maxLength: 400, value: noteOf(t), 'aria-label': `Note for ${t.title}, ${l.name}`, dataset: { note: t.key } }),
