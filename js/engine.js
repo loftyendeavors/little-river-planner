@@ -73,7 +73,6 @@
   }
 
   // ───────────────────────────── crop colours ─────────────────────────────
-  const hashStr = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
   function hexToHsl(hex) {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
     if (!m) return [0, 0, 50];
@@ -316,7 +315,7 @@
 
     /** Layer 1 — crop numbers with variety, garden and per-planting overrides. */
     function baseEffective(p) {
-      const c = growingCrop(p), b = plantingBed(p), g = gardenOf(b);
+      const c = growingCrop(p), b = plantingBed(p);
       if (!c || !b) return null;
       const vv = growingVariety(p), v = vv && vv.cropId === p.cropId ? vv : null, profile = varietyEnvironmentProfile(v, b);
       const e = { ...c, vname: '' }, published = guideFor(c);

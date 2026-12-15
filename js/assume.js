@@ -578,7 +578,7 @@
     const useCell = (n, pinned) => h('td.as-use', n ? String(n) : '', pinned ? h('span', { title: `${pinned} of them carry their own days to harvest and do not follow this row. “See what differs…” above lets them follow it.` }, ` · ${pinned} own`) : null);
     // The condition a crop is mostly grown in: the one its "from seed" figure is worked out for.
     const mainEnv = (m, row, or) => { const best = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null; return best && row[best].source !== 'none' ? best : or || eng.ENVS.find(e => row[e].source !== 'none') || 'field'; };
-    let shown = 0, mineCount = 0, hints = 0;
+    let shown = 0, mineCount = 0;
     const offers = guidance(eng, plan);
     for (const c of crops) {
       const varieties = eng.varietiesOf(c.id), mine = root.LRFPanels.isMine(c, used, varieties, list);
@@ -586,7 +586,6 @@
       const rowsV = !eng.startFixed(c) ? varieties.map(v => ({ v, t: Object.fromEntries(eng.ENVS.map(env => [env, eng.timingFor(c.id, v.id, env)])) })) : null;
       const guessed = !!rowsV && rowsV.some(x => eng.ENVS.some(env => x.t[env].startBy === 'guess'));
       const hint = hintFor(eng, c, guessed);
-      if (hint && mine) hints++;
       if (ui.scope === 'mine' && !mine && !q) continue;
       const nameHit = !q || String(c.name).toLowerCase().includes(q), hits = q ? varieties.filter(v => String(v.name).toLowerCase().includes(q)) : varieties;
       if (!nameHit && !hits.length) continue;

@@ -601,7 +601,6 @@
   const answerActions = (closed, sowOn) => [{ label: 'Undo', run: App.undo }, closed.length ? { label: 'Take seed off stock', run: () => takeSeed(closed, sowOn) } : null].filter(Boolean);
   /** Of those, the ones whose sowing now reads as done with nothing recorded for it: what the answer after the step says. */
   const closedNow = ids => ids.filter(id => { const eng = App.state.engine, p = eng.planting(id), s = p && SL.sowing(eng, p); return !!s && !s.done && s.sown; });
-  const sownNow = ids => closedNow(ids).length;
   const sownText = (n, ahead) => (n ? `${plural(n, 'sowing')} never recorded ${ahead ? 'will count' : n === 1 ? 'now counts' : 'now count'} as done; ${n === 1 ? 'its' : 'their'} seed stays in stock` : '');
   /**
    * The sowings a step of later work closes, wherever it is recorded (Tasks, a planting's panel, its card): one reading, taken

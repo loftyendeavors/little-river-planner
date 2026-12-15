@@ -1732,7 +1732,7 @@
   // ─────────────────── placing plantings (drag, tap, move) ───────────────────
   const names = list => list.length <= 2 ? list.join(' and ') : `${list[0]} and ${list.length - 1} more`;
   function heldText(result) {
-    const eng = state.engine, first = (result.blockers || []).slice().sort((a, b) => a.from - b.from)[0];
+    const first = (result.blockers || []).slice().sort((a, b) => a.from - b.from)[0];
     if (!first) return 'No room for these dates';
     if (first.rest) return `Resting until ${day(first.through)}`;
     return `Held by ${cropLabel(first.p)} ${first.through === Infinity ? 'all season' : first.from > result.from ? 'from ' + day(first.r.field) : 'until ' + day(first.through)}`;
@@ -2021,7 +2021,7 @@
   function askShare(sh, payload) {
     if (asking) asking(null);
     return new Promise(resolve => {
-      const eng = state.engine, bed = sh.bed, lines = shareLines(sh, payload), first = sh.holders.slice().sort((a, b) => a.from - b.from)[0], n = sh.holders.length;
+      const bed = sh.bed, lines = shareLines(sh, payload), first = sh.holders.slice().sort((a, b) => a.from - b.from)[0], n = sh.holders.length;
       const done = value => { if (asking !== done) return; asking = null; root.removeEventListener('keydown', onKey, true); root.removeEventListener('pointerdown', onAway, true); box.remove(); resolve(value); };
       const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
       const onAway = e => { if (!box.contains(e.target)) done(null); };

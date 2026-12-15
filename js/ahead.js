@@ -8,9 +8,8 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, S = root.LRFSuccession, F = root.LRFForecast, Lib = root.LRFLibrary;
-  const { h, clear, num, day, span, plainDays: plain } = UI;
-  const $ = id => document.getElementById(id);
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, S = root.LRFSuccession, F = root.LRFForecast;
+  const { h, num, day, span, plainDays: plain } = UI;
   const lower = c => String((c && c.name) || 'crop').toLowerCase();
   const O = { key: '', mine: true, pick: null, all: false };
 

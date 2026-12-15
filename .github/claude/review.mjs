@@ -12,7 +12,7 @@ const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, PR, SHA, ASK = '', HEAD_DIR = '.' } =
 try { execFileSync('git', ['rev-parse', '--verify', '-q', 'refs/remotes/origin/main']); }
 catch { execFileSync('git', ['fetch', '-q', '--depth', '1', 'origin', 'main:refs/remotes/origin/main']); }
 const fromMain = (path) => execFileSync('git', ['show', `origin/main:${path}`], { encoding: 'utf8', maxBuffer: 8 << 20 });
-const T3 = /^(js\/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js|worker\/)/;
+const T3 = /^(js\/(engine|sowing|forecast|farmdates|week|succession|trays|nursery|seedlib|waterfeed|store|sync|merge|snapshots|planshape|planio|sales)\.js|worker\/)/;
 const NOTES = /^(README\.md|AGENTS\.md|CLAUDE\.md|(tests|tools|worker|\.github)\/.*\.md)$/;
 const DIFF_CAP = 150_000, FILES_CAP = 120_000;
 
@@ -72,7 +72,7 @@ if (diff.length > DIFF_CAP) diff = diff.slice(0, DIFF_CAP) + '\n\n[diff cut at t
 let whole = '';
 if (tier3) {   // a T3 reading needs the changed figure and record files whole, not only their hunks
   // The rules a T3 reading checks need these even when the pull request did not change them.
-  const saving = names.some((n) => /^(js\/(store|sync|merge|snapshots)\.js|worker\/)/.test(n));
+  const saving = names.some((n) => /^(js\/(store|sync|merge|snapshots|planshape|planio|sales)\.js|worker\/)/.test(n));
   const read = [...new Set([...names.filter((n) => T3.test(n)), 'tests/plan_shape.cjs', ...(saving ? ['js/merge.js'] : [])])];
   for (const n of read) {
     // Read as a git object at the head, never through the filesystem: a symlink in the pull request
