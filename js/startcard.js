@@ -707,8 +707,7 @@
       h('button.btn.primary', { type: 'button', dataset: { hook: 'start-next', next: next || '' }, title: `Ticks ${c.name} as looked at for ${year}${nextCrop ? `, and opens ${nextCrop.name}` : ''}. Nothing else changes.`,
         onclick: () => { ui.pending = null; ui.said = null; if (!looked) App.setStartLooked(c.id, true); if (next) ui.cur = next; ui.redraw(); } }, nextCrop ? `Looks right. Next: ${nextCrop.name}` : 'Looks right.'),
       looked ? h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'start-untick' }, onclick: () => App.setStartLooked(c.id, false) }, 'Take the tick off') : null,
-      h('span.sn-still', { dataset: { hook: 'start-still' } }, still ? [h('i.sn-dot.amber'), `Still empty: ${still}.`] : 'Nothing moves until you change a box.'),
-      h('span.yc-key.sn-key', h('i'), 'the farm’s or the library’s', h('i.mine'), 'yours'));
+      h('span.sn-still', { dataset: { hook: 'start-still' } }, still ? [h('i.sn-dot.amber'), `Still empty: ${still}.`] : 'Nothing moves until you change a box.'));
   }
   /** The farm's own figures: every crop counts by them unless it says otherwise. */
   function farmCard(eng, plan) {

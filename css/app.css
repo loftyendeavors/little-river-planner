@@ -2721,16 +2721,11 @@ body.phone .bn-line { display: none; }
 .as.ah tr.as-at td:first-child { box-shadow: inset 3px 0 0 var(--flag); }
 /* With the card on show the heading gives it its room: the title and the two halves on one line, the tools under them, and
    what belongs to the list as a whole (where things grow, the plantings that differ) below the card. */
-.view-assume[data-way="card"] .as-wrap { display: flex; flex-flow: row wrap; align-items: center; column-gap: var(--space-16); padding-top: var(--space-12); }
-.view-assume[data-way="card"] .as-wrap > * { flex: 0 0 100%; }
-.view-assume[data-way="card"] .as-wrap > .as-head { flex: 0 0 auto; }
-/* the card's page hid its eyebrow and its lead and set its title at 24 before any other: every page of the list now does (the frame, at the foot of this sheet) */
-.view-assume[data-way="card"] .as-wrap > .as-mode { flex: 0 0 330px; margin: 0; }
+.view-assume[data-way="card"] .as-wrap { display: flex; flex-direction: column; align-items: stretch; }
 .view-assume[data-way="card"] .as-tools { margin: 10px 0 6px; }
 .view-assume[data-mode="harvest"][data-way="card"] .as-tools .seg { width: auto; }
 .view-assume[data-mode="harvest"][data-way="card"] #asSearch { flex: 1 1 180px; min-width: 0; max-width: 250px; }
 .view-assume[data-way="card"] .as-places { order: 3; }
-.view-assume[data-way="card"] .as-key { display: none; }
 .yc { display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: var(--space-16); align-items: start; margin-top: 2px; }
 .yc[hidden] { display: none; }
 .yc-side { border: 1px solid var(--line); border-radius: var(--corner-12); background: var(--raised); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; max-height: max(360px, calc(100vh - 176px)); overflow: hidden; }
@@ -2829,10 +2824,6 @@ table.yc-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .yc-facts + .yc-actions { margin-top: -1px; }
 .yc-actions .btn.primary { padding: var(--space-8) var(--space-16); }
 .yc-still { font-size: var(--type-13); color: var(--warn); }
-.yc-key { margin-left: auto; display: flex; align-items: center; gap: var(--space-4); font: 500 var(--type-11) var(--mono); color: var(--muted); white-space: nowrap; }
-.yc-key i { width: 22px; height: 15px; border-radius: 4px; margin-left: 9px; border: 1px solid var(--line); background: var(--raised); }
-.yc-key i.amber { background: var(--warn-soft); border-color: var(--warn); }
-.yc-key i.mine { background: var(--flag-soft); border-color: color-mix(in srgb, var(--flag) 55%, var(--line)); }
 /* more than one thing sold from a crop: a column for each after the crop's own, and the window that adds one */
 .yc-add { flex: none; padding: var(--space-4) var(--space-12); font-size: var(--type-13); }
 .yc-grid th.yc-thing, .yc-grid td.yc-thing { border-left: 1px solid var(--line-soft); padding-left: var(--space-12); }
@@ -3064,9 +3055,7 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 
 /* ── Assumptions › Starting and nursery (N1): the list and the card of js/startcard.js, on the yield card's parts ── */
 .view-assume .as-mode { width: 480px; }
-.view-assume[data-way="card"] .as-wrap > .as-mode { flex: 0 0 480px; }
 .sn-card { gap: var(--space-12); }
-.view-assume .sn-figs { margin: var(--space-8) 0 0; }
 .sn-comes { font-size: var(--type-13); color: var(--ink-2); line-height: 1.5; }
 .sn-comes b, .sn-line b { color: var(--ink); font-weight: 600; }
 .sn-start { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-4) var(--space-12); }
@@ -3105,7 +3094,6 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .sn-own { padding: 0 0 var(--space-8) 52px; display: grid; gap: var(--space-4); }
 .sn-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12); border-top: 1px solid var(--line-soft); padding-top: var(--space-12); }
 .sn-still { font-size: var(--type-13); color: var(--muted); flex: 1; }
-.sn-key { margin-left: auto; }
 .sn-farm { background: var(--line); }
 .yc-box.off input { background: var(--surface); border-style: dashed; color: var(--muted); cursor: not-allowed; }
 .sn-own .sn-f { grid-template-columns: max-content minmax(0, 1fr); }
@@ -3284,11 +3272,24 @@ body.phone .top { padding-block: var(--space-4); }   /* the header stays one sho
 /* in the Seeds panel the room is a column, so the same figures stand one to a line */
 #sdFigs { display: grid; gap: var(--space-4); }
 .sd-arrived { margin: var(--space-16) 0 0; }
-.view-assume .as-head #asCount { display: block; flex-basis: 100%; font-size: var(--type-13); color: var(--muted); }
+.view-assume .as-head #asCount,
+.view-assume .as-head #snFigs { display: block; flex-basis: 100%; font-size: var(--type-13); color: var(--muted); margin: 0; gap: var(--space-4) var(--space-8); }
+.view-assume .as-head :is(#asCount, #snFigs)[hidden] { display: none; }
 /* what can wait, while Loose ends is not in the header: one quiet link at the end of the title's line (L3) */
 .view-assume .as-head .as-loose { margin-left: auto; }
-/* one crop at a time: the card leads with that crop's own figures, and the head gives its room to the card */
-.view-assume[data-way="card"] .as-head #asCount { display: none; }
+.as-planwide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); padding: var(--space-4) var(--space-12); margin: var(--space-8) 0 0; border-radius: var(--corner-8); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.as-planwide[hidden] { display: none; }
+.as-pw-label { font: 600 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.as-extra > td { height: auto; padding: var(--space-8) var(--space-12) var(--space-8) var(--space-24); background: color-mix(in srgb, var(--paper) 35%, transparent); }
+.ah-extra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
+.ah-extra-fld { display: inline-flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-8) 0 var(--space-8); height: 28px; border: 1px solid var(--line-soft); border-radius: var(--corner-8); background: var(--raised); }
+.ah-extra-fld.mine { background: var(--flag-soft); border-color: color-mix(in srgb, var(--flag) 55%, var(--line)); }
+.ah-extra-lab { font: 500 var(--type-11) var(--body); color: var(--ink-2); white-space: nowrap; }
+.ah-extra-unit { font: 500 var(--type-11) var(--body); color: var(--muted); white-space: nowrap; }
+.as td .ah-extra-fld input { width: 52px; height: 22px; padding: 0 var(--space-4); border: 1px solid transparent; border-radius: var(--corner-4); text-align: right; font: 600 var(--type-13) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); background-color: transparent; appearance: textfield; -moz-appearance: textfield; }
+.ah-extra-fld input::-webkit-outer-spin-button, .ah-extra-fld input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.ah-extra-fld input::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
+.as td .ah-extra-fld input:focus, .as td .ah-extra-fld input:focus-visible { outline: 0; background-color: var(--raised); box-shadow: inset 0 0 0 2px var(--flag); }
 /* the Nursery's figures: one line under the title, the values in ink and bold; each figure's second line is behind "?" */
 #trWrap { display: flex; flex-direction: column; }
 #trWrap > .nu-head { order: 0; }
@@ -3855,7 +3856,6 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .view-assume .as-wrap { padding-inline: var(--space-16); overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .view-assume .as-mode { width: auto; max-width: 100%; display: inline-flex; flex-wrap: wrap; }
   .view-assume .as-mode button { flex: 0 1 auto; white-space: nowrap; padding-inline: var(--space-12); }
-  .view-assume[data-way="card"] .as-wrap > .as-mode { flex: 0 1 auto; width: auto; margin: 0; }
   .view-assume table.as:not(.ah) { min-width: 920px; width: 100%; }
   .view-assume .as:not(.ah) th:first-child { width: 180px; }
   .view-assume .as:not(.ah) th:nth-child(2) { width: 156px; }
@@ -4256,7 +4256,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 .yc-fixed,
 .yc-grid thead th,
 .yc-item small,
-.yc-key,
 .yc-sec,
 .yc-tstate,
 .yc-where,
@@ -4706,13 +4705,31 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 /* a planting waiting for a bed keeps its picture of 40 in the library's To place list */
 .lib-row.wait-row > .thumb { width: 40px !important; height: 40px !important; }
 /* Assumptions' tools keep to one line in the frame on a laptop: the search box gives way first */
+.view-assume .as-mode { margin: var(--space-12) 0 0; }
+.view-assume .as-tools { margin: var(--space-12) 0 var(--space-8); }
 .view-assume[data-mode="harvest"][data-way="card"] #asSearch { flex-basis: 160px; }
-/* on a short window (a laptop of 840 or less) the header and the sheet stand closer to the top, so that a crop's card in
-   Assumptions shows its last row above its bar */
+/* on a short window (a laptop of 860 or less) the header and the card tighten cleanly so a crop's card shows its last row above its bar */
 @media (max-height: 860px) {
+  :root { --page-top: var(--space-12); }
   .top { margin-top: var(--space-4); }
   .view-assume, .view-seeds, .view-trays, .view-harvest, .view-succession { margin-top: var(--space-4); }
-  .view-assume[data-way="card"] .as-wrap { padding-top: var(--space-4); }
+  .view-assume .as-head { gap: var(--space-4) var(--space-12); }
+  .view-assume .as-mode { margin-top: var(--space-8); }
+  .view-assume[data-way="card"] .as-planwide { margin-top: var(--space-4); padding: 2px var(--space-12); }
+  .view-assume[data-way="card"] .as-tools { margin: var(--space-4) 0; }
+  .view-assume[data-way="card"] .yc-card { gap: var(--space-4); padding: var(--space-8) var(--space-16); }
+  .view-assume[data-way="card"] .yc-house { padding: 2px var(--space-12); }
+  .view-assume[data-way="card"] .yc-grid :is(th, td) { padding-top: 2px; padding-bottom: 2px; }
+  .view-assume[data-way="card"] .yc-grid.things tbody :is(th, td) { padding-top: 1px; padding-bottom: 1px; }
+  .view-assume[data-way="card"] .yc-grid.things td { line-height: 22px; }
+  .view-assume[data-way="card"] .yc-grid.things .yc-line { min-height: 22px; }
+  .view-assume[data-way="card"] .yc-grid.things :is(.yc-box input, .yc-sel) { height: 24px; }
+  .view-assume[data-way="card"] .yc-grid.things td.yc-thing .yc-na { padding: 0; line-height: 1.2; }
+  .view-assume[data-way="card"] .yc-grid tbody th b { line-height: 1.4; }
+  .view-assume[data-way="card"] .yc-grid tbody th small { margin-top: 0; padding-bottom: 0; }
+  .view-assume[data-way="card"] .yc-facts { padding: var(--space-4) 0 0; gap: var(--space-4) var(--space-16); }
+  .view-assume[data-way="card"] .yc-actions { padding: var(--space-4) var(--space-16); }
+  .view-assume[data-way="card"] .yc-actions .btn.primary { padding: var(--space-4) var(--space-12); }
 }
 /* ══ 13. The sweep after the look (Dec 12): what the look left awkward on the made-up farm ══ */
 /* a short piece of a task's line (a place, a count) stays whole */
@@ -4741,11 +4758,11 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 .op-crop-box:focus-within { border-color: var(--flag); box-shadow: 0 0 0 3px rgb(228 82 27 / 0.14); }
 /* Yield and price, all on one page: crop names break at words, not mid-word, and keep room at laptop widths */
 .as.ah .as-nc b { overflow-wrap: break-word; }
-.view-assume .as.ah th.ah-unit { width: 82px; }
+.view-assume .as.ah th.ah-unit { width: 108px; }
 .view-assume .as.ah th.ah-price { width: 60px; }
 .view-assume .as.ah th.ah-pick { width: 118px; }
 .view-assume .as.ah th.ah-y { width: 60px; }
-.view-assume .as.ah th.ah-byplace { width: 224px; text-align: left; }
+.view-assume .as.ah th.ah-byplace { width: 244px; text-align: left; }
 .view-assume .as.ah th.ah-comes { width: 132px; }
 .view-assume .as.ah th.ah-s { width: 54px; }
 /* Water: inputs keep a control's padding and height; inner boxes separate from white cards; sticky sheet bar seals to its bottom edge */
@@ -4786,7 +4803,7 @@ dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 /* Assumptions: shared figure and inline by-place chips with one-click reveal (#436) */
 @container page (min-width: 1400px) {
-  .view-assume .as.ah th.ah-byplace { width: 340px; }
+  .view-assume .as.ah th.ah-byplace { width: 354px; }
 }
 .as-byplace, .ah-byplace { text-align: left; }
 .as-pstrip { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
