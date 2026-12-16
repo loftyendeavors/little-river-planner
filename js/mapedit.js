@@ -1206,10 +1206,25 @@
   const cursorFor = angle => ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][Math.round((((angle % 180) + 180) % 180) / 45) % 4];
   /** The small card that follows the pointer during a drag. */
   function say(e, nodes) {
-    clear(read).append(...nodes); read.hidden = false;
-    const host = $('mapView').getBoundingClientRect(), w = read.offsetWidth, hgt = read.offsetHeight;
-    read.style.left = clamp(e.clientX - host.left + 16, 8, host.width - w - 8) + 'px';
-    read.style.top = clamp(e.clientY - host.top + 18, 8, host.height - hgt - 8) + 'px';
+    clear(read).append(...nodes);
+    read.hidden = false;
+    const host = $('mapView').getBoundingClientRect();
+    const card = document.querySelector('.stage > .lrf-card:not(.leaving)');
+    const cr = card ? card.getBoundingClientRect() : null;
+    const right = cr && cr.width > 0 && cr.left - host.left >= 160 ? Math.min(host.right, cr.left) : host.right;
+    const room = Math.max(120, right - host.left - 16);
+    read.style.left = '8px';
+    read.style.maxWidth = Math.min(360, room) + 'px';
+    read.style.whiteSpace = 'normal';
+    read.style.overflowWrap = 'anywhere';
+    const w = read.offsetWidth;
+    const hgt = read.offsetHeight;
+    const maxX = Math.max(8, right - host.left - w - 8);
+    const wantX = e.clientX - host.left + 16;
+    const flipX = e.clientX - host.left - w - 16;
+    const left = wantX <= maxX ? wantX : flipX >= 8 ? flipX : maxX;
+    read.style.left = clamp(left, 8, maxX) + 'px';
+    read.style.top = clamp(e.clientY - host.top + 18, 8, Math.max(8, host.height - hgt - 8)) + 'px';
   }
   const hush = () => { if (read) read.hidden = true; };
 
