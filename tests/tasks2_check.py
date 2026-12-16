@@ -212,7 +212,7 @@ def run(pw):
       const inv = A.inventoryNow(), stocked = t => SL.lotsToUse(inv, t.line.stockKey, t.line.stockUnit).length > 0;
       const sows = late.filter(t => t.sow && t.id === 'plugs' && stocked(t)).slice(0, 2).concat(late.filter(t => t.sow && t.id === 'plugs' && !stocked(t)).slice(0, 1)), jobs = late.filter(t => !t.sow && t.id === 'plant').slice(0, 2), later = V.tasks().filter(t => open(t) && t.due > plus(now, 3) && !t.sow);
       A.recordWork(sows.flatMap(t => t.items()), { date: now, follow: true }); A.recordWork(jobs.flatMap(t => t.items()), { date: now, follow: true });
-      const put = later.find(t => t.id === 'potup' || t.id === 'move' || t.id === 'harden'), skip = later.find(t => t !== put);
+      const put = later.find(t => t.id === 'potup' || t.id === 'move' || t.id === 'harden'), skip = later.find(t => t !== put && t.id !== 'out');
       if (put) A.delayWork(put.items(), plus(put.due, 2)); if (skip) A.skipWork(skip.items(), now);
       // a planting pushed by its late sowing, and then put off again by its hardening off: taken back, it must return to its first day, not stop at the push
       const pushed = sows.flatMap(t => t.items()).map(i => S.engine.planting(i.id)).find(p => W.pushed(p, 'sow') && W.steps(S.engine, p).some(st => st.kind === 'harden' && !st.done));

@@ -162,7 +162,7 @@ with sync_playwright() as pw:
         return { half: l.dataset.half, late: late(l.dataset.half).length, oldest: (late(l.dataset.half)[0] || {}).due, said: line ? line.textContent : '', shut: line ? line.getAttribute('aria-expanded') : null, shown: l.querySelectorAll('.tk-put.late').length,
           since: (late(l.dataset.half)[0] || {}).due ? (d => `since ${LRFUI.DAYS[d.getDay()]} ${LRFUI.day(d)}`)(E.s2d(late(l.dataset.half)[0].due)) : '', under: !!line && rows.length > 0 && rows.every(r => r.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING) }; });""")
     more()
-    first = js("""const all = V.tasks(), today = A.today(), open = t => t.state === 'open' || t.state === 'part', NUR = ['plugs', 'rockwool', 'live', 'potup', 'harden'], FLD = ['direct', 'plant', 'move'], ORD = [...NUR, ...FLD];
+    first = js("""const all = V.tasks(), today = A.today(), open = t => t.state === 'open' || t.state === 'part', NUR = ['plugs', 'rockwool', 'live', 'potup', 'harden'], FLD = ['direct', 'plant', 'move', 'out'], ORD = [...NUR, ...FLD];
       const lists = [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ half: l.dataset.half, rows: [...l.querySelectorAll('.tk-row')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), (l.dataset.half === 'nursery' ? NUR : FLD).includes(r.dataset.kind)]), count: l.querySelector('[data-hook="tasks-count"]').textContent, own: all.filter(t => t.half === l.dataset.half && t.due === today).length, ring: !!l.querySelector('header .tk-ring'),
         want: all.filter(t => t.half === l.dataset.half && open(t) && t.due <= today).length, lates: [...l.querySelectorAll('.tk-put.late')].map(b => b.textContent),
         secs: [...l.querySelectorAll('.tk-sec, [data-hook="tasks-late-group"]')].map(s => { if (s.dataset.hook === 'tasks-late-group') return ['Late', s.querySelector('[data-hook="tasks-late"] .tk-sec-n').textContent, s.querySelectorAll('[data-hook="tasks-late-rows"] .tk-row').length];
@@ -329,7 +329,7 @@ with sync_playwright() as pw:
         k = ahead["pl"]["early"]
         check("planting out recorded early keeps the plan's day as the plan and brings the harvest forward by the engine's own count", e["done"] and e["dates"] == ahead["pl"]["dates"] and e["firsts"] == [plus(f, -k) for f in ahead["pl"]["firsts"]] and e["use"], e)
         check("its sowing, never recorded, is passed over: not waiting, not assumed", all(e["sow"]), e)
-        gone = js(f"const id = {json.dumps(ahead['pl']['ids'][0])}; return {{ waiting: V.figures().list.filter(l => l.state !== 'done' && l.members.some(m => m.p.id === id && !m.s.done && !m.s.sown)).length, harden: V.jobs().filter(l => l.section === 'harden' && l.open.some(m => m.p.id === id)).length, tasks: V.tasks().filter(t => (t.state === 'open' || t.state === 'part') && t.line.open.some(m => m.p.id === id)).length }};")
+        gone = js(f"const id = {json.dumps(ahead['pl']['ids'][0])}; return {{ waiting: V.figures().list.filter(l => l.state !== 'done' && l.members.some(m => m.p.id === id && !m.s.done && !m.s.sown)).length, harden: V.jobs().filter(l => l.section === 'harden' && l.open.some(m => m.p.id === id)).length, tasks: V.tasks().filter(t => t.id !== 'out' && (t.state === 'open' || t.state === 'part') && t.line.open.some(m => m.p.id === id)).length }};")
         check("so neither its sowing nor its hardening off is listed as still to do", gone["waiting"] == 0 and gone["harden"] == 0 and gone["tasks"] == 0, gone)
         page.keyboard.press("Control+z"); wait(500)
     js("V.show(A.today())"); wait(400); more()

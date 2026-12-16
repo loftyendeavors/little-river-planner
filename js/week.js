@@ -35,18 +35,151 @@
   'use strict';
   const { s2d, d2s, addDays, dayDiff, validDate } = E;
   // In the order the jobs are done. `field` is the day a planting goes into its bed, tower or container.
-  const ORDER = ['sow', 'potup', 'harden', 'field', 'move'];
+  const ORDER = ['sow', 'potup', 'harden', 'field', 'move', 'out'];
   // What ends the wait for a job with no day of its own: work that can only have come after it.
-  const AFTER = { sow: ['potup', 'harden', 'field', 'move', 'harvest', 'flip'], potup: ['harden', 'field', 'move', 'harvest', 'flip'], harden: ['field', 'move', 'harvest', 'flip'], field: ['move', 'harvest', 'flip'], move: ['flip'] };
-  const NAME = { sow: 'Sow', potup: 'Pot up', harden: 'Harden off', field: 'Plant out', move: 'Move out' };
-  const DID = { sow: 'sown', potup: 'potted up', harden: 'hardened off', field: 'planted', move: 'moved out' };
+  const AFTER = { sow: ['potup', 'harden', 'field', 'move', 'harvest', 'flip'], potup: ['harden', 'field', 'move', 'harvest', 'flip'], harden: ['field', 'move', 'harvest', 'flip'], field: ['move', 'harvest', 'flip'], move: ['flip'], out: [] };
+  const NAME = { sow: 'Sow', potup: 'Pot up', harden: 'Harden off', field: 'Plant out', move: 'Move out', out: 'Pull out' };
+  const DID = { sow: 'sown', potup: 'potted up', harden: 'hardened off', field: 'planted', move: 'moved out', out: 'pulled out' };
   // The jobs that push the day a transplant goes out when they are done late.
   const PUSHES = ['sow', 'harden'];
   // The jobs that move their planting when they are put off on purpose: the rest of its jobs are counted from the day it goes out.
   const MOVES = ['sow', 'harden', 'field'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const monday = iso => { const d = s2d(iso); return d2s(addDays(d, -((d.getDay() + 6) % 7))); };
-  const done = (p, kind) => SL.doneDate(p, kind);
+  const doneKind = kind => (kind === 'out' ? 'flip' : kind);
+  const done = (p, kind) => SL.doneDate(p, doneKind(kind));
   const objectOr = (x, fallback) => (x && typeof x === 'object' && !Array.isArray(x) ? x : fallback);
+  const shortDay = d => (validDate(d) ? `${MONTHS[d.getMonth()]} ${d.getDate()}` : '');
+
+  /** Plain crop name without a Micro prefix or a trailing parenthetical note. */
+  function cropName(name) {
+    const bare = String(name || '').replace(/^micro\s*[·-]?\s*/i, '').trim();
+    const clean = bare.replace(/\s*\([^)]*\)\s*$/, '').trim();
+    return clean || bare;
+  }
+
+  /** Row title for a Pull out task; drops "plants" when the crop name already says it or reads badly with it. */
+  function pullOutTitle(name) {
+    const crop = cropName(name);
+    if (!crop) return 'Pull out plants';
+    if (/(?:\bplants?\b|plant\s*$)/i.test(crop) || /^cover\b/i.test(crop)) return `Pull out ${crop}`;
+    return `Pull out ${crop} plants`;
+  }
+
+  /** Garden and bed list in grower words: "House A, bed 2", "House A, beds 2 to 4", "House A, beds 1 and 3". */
+  function placeText(gardenName, bedLabels) {
+    const clean = x => String(x || '').trim().replace(/^beds?\s+/i, '');
+    const uniq = [...new Set((bedLabels || []).map(clean).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const garden = String(gardenName || '').trim();
+    if (!uniq.length) return garden;
+    if (uniq.length === 1) return garden ? `${garden}, bed ${uniq[0]}` : `Bed ${uniq[0]}`;
+    const parts = [];
+    let i = 0;
+    while (i < uniq.length) {
+      if (/^\d+$/.test(uniq[i])) {
+        const start = +uniq[i];
+        let end = start;
+        while (i + 1 < uniq.length && /^\d+$/.test(uniq[i + 1]) && +uniq[i + 1] === end + 1) {
+          i++;
+          end = +uniq[i];
+        }
+        if (end - start >= 2) {
+          parts.push(`${start} to ${end}`);
+        } else if (end === start + 1) {
+          parts.push(String(start), String(end));
+        } else {
+          parts.push(String(start));
+        }
+      } else {
+        parts.push(uniq[i]);
+      }
+      i++;
+    }
+    const beds = parts.length === 2 && !parts[0].includes(' to ') && !parts[1].includes(' to ')
+      ? `${parts[0]} and ${parts[1]}`
+      : parts.join(', ');
+    return garden ? `${garden}, beds ${beds}` : `Beds ${beds}`;
+  }
+
+  const PROPER_START = /^(Asian|French|Greek|Italian|Japanese|Persian|Roman|Russian|Spanish|Swiss|Hakurei|Salanova|Little Gem)\b/;
+  const PLURAL_CROP = /\b(beets|carrots|sprouts|shoots|plants|peas|beans|greens|herbs|tomatoes|peppers|cucumbers|radishes|onions|scallions|leeks|turnips|potatoes|berries|strawberries|raspberries|blackberries)\b$/i;
+  const COUNTABLE_TAIL = /^(.*?\b)?(tomato|potato|radish|strawberry|raspberry|blackberry|cucumber|pepper|eggplant|turnip|onion|scallion|leek|bean|pea|zinnia|sunflower|dahlia|snapdragon|tulip)$/i;
+  const IRREGULAR_PLURAL = { tomato: 'tomatoes', potato: 'potatoes', radish: 'radishes', strawberry: 'strawberries', raspberry: 'raspberries', blackberry: 'blackberries' };
+
+  /** Loose ends prompt for a crop still in a heated house or tunnel past its pull-out day. */
+  function leftInPrompt(name, place, dueDate) {
+    const base = cropName(name);
+    const worded = PROPER_START.test(base) ? base : base.charAt(0).toLowerCase() + base.slice(1);
+    const due = shortDay(dueDate);
+    if (PLURAL_CROP.test(worded)) {
+      return `Are the ${worded} still in ${place}? They were due out ${due}.`;
+    }
+    const hit = COUNTABLE_TAIL.exec(worded);
+    if (hit) {
+      const lead = hit[1] || '';
+      const tail = hit[2].toLowerCase();
+      const plural = IRREGULAR_PLURAL[tail] || `${tail}s`;
+      return `Are the ${lead}${plural} still in ${place}? They were due out ${due}.`;
+    }
+    return `Is the ${worded} still in ${place}? It was due out ${due}.`;
+  }
+
+  /**
+   * One sentence saying what is next in a planting's space after it comes out (shared by Tasks #443 and Map/Timeline/crew sheet #444).
+   * Returns '' for benches, containers, open-ended stands, or plantings that never reached the ground.
+   */
+  function nextHere(engine, p, r, options) {
+    if (!engine || !p) return '';
+    const calc = r || engine.calc(p);
+    if (!calc || calc.rack || calc.ct) return '';
+    const rem = (options && options.rem) || (engine.removalOf ? engine.removalOf(p, calc) : null);
+    if (!rem || rem.kind === 'never-in-ground' || rem.kind === 'bench' || rem.kind === 'containers') return '';
+    if (!validDate(rem.out)) return '';
+    const space = calc.tw ? 'this tower' : 'this bed';
+    if (rem.follows) {
+      const fr = engine.calc(rem.follows);
+      if (fr) {
+        const fFrom = engine.occupancyFrom(rem.follows, fr);
+        const fName = cropName(fr.c.name);
+        const turn = engine.turnoverFor(p);
+        const inBedAlready = !rem.actual && !!(SL.doneDate(rem.follows, 'field') && !SL.doneDate(rem.follows, 'flip'));
+        if (validDate(fFrom) && (fFrom <= rem.out || inBedAlready)) {
+          return `${fName} is already in ${space}`;
+        }
+        if (validDate(fFrom) && validDate(rem.cleanUpThrough) && fFrom <= rem.cleanUpThrough && turn > 0) {
+          const daysWord = turn === 1 ? '1 turnover day is' : `${turn} turnover days are`;
+          return `${fName} goes in ${shortDay(fFrom)}, before the ${daysWord} over`;
+        }
+        if (validDate(fFrom)) {
+          return `Next here: ${fName}, ${shortDay(fFrom)}`;
+        }
+      }
+    }
+    if (rem.crowded && validDate(rem.cleanUpThrough)) {
+      const clean = addDays(rem.cleanUpThrough, 1);
+      const stand = engine.standKey ? engine.standKey(p) : null;
+      const mine = engine.footprint ? engine.footprint(p, calc) : null;
+      const crosses = (a, b) => !a || !b || (a.a0 < b.a1 - 1e-9 && b.a0 < a.a1 - 1e-9 && a.x0 < b.x1 - 1e-9 && b.x0 < a.x1 - 1e-9);
+      const holders = engine.holders ? engine.holders(calc.b, rem.out, clean, p.id) : [];
+      const other = holders.find(o => !o.rest && o.p && (!stand || engine.standKey(o.p) !== stand) && crosses(mine, o.rect) && o.from < clean && o.through >= clean);
+      if (other && other.r && other.r.c) {
+        return `${cropName(other.r.c.name)} is already in ${space}`;
+      }
+      return `Another crop is already in ${space}`;
+    }
+    return 'Nothing planned here after this';
+  }
+
+  /** Planned pull-out day for a planting in a heated house or tunnel bed; null for field, towers, benches, crates or open stands. */
+  function pullOutPlanned(engine, p, r) {
+    if (!r || !engine.isSoilBed(r.b)) return null;
+    const env = engine.envOf(r.b);
+    if (env !== 'heated' && env !== 'tunnel') return null;
+    const rem = engine.removalOf ? engine.removalOf(p, r) : null;
+    if (!rem || rem.kind === 'never-in-ground' || !validDate(rem.planned)) return null;
+    return rem.planned;
+  }
 
   // ── what the Tasks page keeps on a planting: tasks: { skip: { kind: day }, delay: { kind: { from, to, own? } }, note: { kind: text } } ──
   const part = (p, name) => objectOr(objectOr(p && p.tasks, {})[name], {});
@@ -77,14 +210,18 @@
    */
   function steps(engine, p) {
     const r = engine.calc(p);
-    if (!r || p.established === true) return [];
+    if (!r) return [];
     const s = SL.sowing(engine, p), out = [], use = s ? s.kind : null;
     const push = (kind, planned) => { if (validDate(planned)) out.push({ kind, planned, seed: kind === use }); };
-    if (r.rack) push('sow', r.planned);
+    if (p.established === true) {
+      push('out', pullOutPlanned(engine, p, r));
+      if (!out.length) return [];
+    } else if (r.rack) push('sow', r.planned);
     else {
       if (r.plannedSow) { push('sow', r.plannedSow); push('potup', engine.potUpPlanned(r)); push('harden', engine.hardenPlanned(r)); }
       push('field', r.planned);
       push('move', engine.outPlanned(p, r));
+      push('out', pullOutPlanned(engine, p, r));
     }
     const chain = pushChain(p);
     const sowOrigin = chain.map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);
@@ -97,6 +234,7 @@
       if (put && own === put.to) st.delayedFrom = put.from;
       else if (put && !MOVES.includes(st.kind) && put.own === own) { st.planned = s2d(put.to); st.delayedFrom = put.from; }
       st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;
+      if (st.kind === 'out') st.skipped = null;
       st.pushed = st.done ? pushed(p, st.kind) : null;
       if (!st.done) {
         st.late = null;
@@ -114,10 +252,11 @@
   const step = (engine, p, kind) => steps(engine, p).find(st => st.kind === kind) || null;
   /** The last record of a job in a planting's history that has not been taken back since. */
   function lastRecord(p, kind) {
+    const dk = doneKind(kind);
     const history = Array.isArray(objectOr(p.workflow, {}).history) ? p.workflow.history : [];
     for (let i = history.length - 1; i >= 0; i--) {
       const x = history[i];
-      if (!x || x.kind !== kind) continue;
+      if (!x || x.kind !== dk) continue;
       return x.action === 'complete' ? x : null;
     }
     return null;
@@ -166,26 +305,34 @@
    */
   function record(engine, inventory, p, kind, input, ctx) {
     const date = String((input && input.date) || ''), st = step(engine, p, kind);
-    if (!st) throw new Error(`This planting has no ${SL.DONE_WORD[kind] || 'such work'} to record.`);
+    if (!st) throw new Error(`This planting has no ${kind === 'out' ? 'pull out' : SL.DONE_WORD[kind] || 'such work'} to record.`);
     const push = input && input.follow === false ? null : SL.realDay(date) ? pushFor(engine, p, kind, date) : null;
     let result;
     if (st.seed) result = SL.recordSowing(engine, inventory, p, input, ctx);
     else {
+      if (kind === 'out' && st.done) throw new Error(`This pull out is already recorded, on ${st.done}.`);
       if (st.done) throw new Error(`This ${SL.DONE_WORD[kind]} is already recorded, on ${st.done}.`);
       if (!SL.realDay(date)) throw new Error('Choose a real calendar date.');
       if (date > ctx.today) throw new Error('Work that has not happened yet cannot be recorded. Choose today or an earlier day.');
       const far = SL.yearAway(date, st.planned);
       if (far) throw new Error(far);
+      if (kind === 'out') {
+        const r = engine.calc(p);
+        if (r && validDate(r.field) && date < d2s(r.field)) {
+          throw new Error(`That is before it goes into the bed (${d2s(r.field)}).`);
+        }
+      }
       if (p.done != null && !objectOr(p.done, null)) throw new Error('The recorded work of this planting cannot be read. It is kept as it is; nothing was changed.');
-      const dates = { ...(p.done || {}), [kind]: date };
+      const dk = doneKind(kind);
+      const dates = { ...(p.done || {}), [dk]: date };
       for (const [a, b] of SL.DONE_ORDER) {
         const first = done({ done: dates }, a), second = done({ done: dates }, b);
-        if (first && second && first > second) throw new Error(a === kind ? `That is after the ${SL.DONE_WORD[b]} already recorded for this planting (${second}).` : `That is before the ${SL.DONE_WORD[a]} already recorded for this planting (${first}).`);
+        if (first && second && first > second) throw new Error(a === dk ? `That is after the ${SL.DONE_WORD[b]} already recorded for this planting (${second}).` : `That is before the ${SL.DONE_WORD[a]} already recorded for this planting (${first}).`);
       }
       const flow = objectOr(p.workflow, {}), history = flow.history;
       if (history != null && !Array.isArray(history)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.');
-      result = { planting: { ...p, done: dates, workflow: { ...flow, history: [...(history || []), { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind, previousActual: null }] } },
-        inventory: null, used: [], untracked: 0, quantity: 0, kind, unit: null, stockUnit: null };
+      result = { planting: { ...p, done: dates, workflow: { ...flow, history: [...(history || []), { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: dk, previousActual: null }] } },
+        inventory: null, used: [], untracked: 0, quantity: 0, kind: dk, unit: null, stockUnit: null };
     }
     result.moved = null; result.held = false;
     if (push && push.to) {
@@ -203,8 +350,9 @@
    * pushed returns to where it was, unless it has been moved since.
    */
   function takeBack(engine, inventory, p, kind, ctx) {
+    const dk = doneKind(kind);
     const st = step(engine, p, kind), was = done(p, kind);
-    if (!was) throw new Error(`No ${SL.DONE_WORD[kind] || 'work'} is recorded for this planting.`);
+    if (!was) throw new Error(`No ${kind === 'out' ? 'pull out' : SL.DONE_WORD[kind] || 'work'} is recorded for this planting.`);
     const back = pushed(p, kind);
     let result;
     if (st && st.seed) result = SL.takeBackSowing(engine, inventory, p, ctx);
@@ -212,10 +360,10 @@
       const flow = objectOr(p.workflow, {}), history = flow.history;
       if (history != null && !Array.isArray(history)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.');
       const dates = { ...p.done };
-      delete dates[kind];
-      const planting = { ...p, workflow: { ...flow, history: [...(history || []), { action: 'clear-work', kind, previousActual: was, date: ctx.today, note: '', at: ctx.now }] } };
+      delete dates[dk];
+      const planting = { ...p, workflow: { ...flow, history: [...(history || []), { action: 'clear-work', kind: dk, previousActual: was, date: ctx.today, note: '', at: ctx.now }] } };
       if (Object.keys(dates).length) planting.done = dates; else delete planting.done;
-      result = { planting, inventory: null, returned: 0, lost: 0, kind, unit: null, stockUnit: null };
+      result = { planting, inventory: null, returned: 0, lost: 0, kind: dk, unit: null, stockUnit: null };
     }
     result.restored = null;
     if (back) {
@@ -237,6 +385,30 @@
     if (!isDay(date)) throw new Error('Choose a real calendar date.');
     const was = d2s(st.planned), days = dayDiff(s2d(date), st.planned), first = st.delayedFrom || was;
     if (!days) return null;
+    if (kind === 'out') {
+      const r = engine.calc(p);
+      if (!r) throw new Error('This planting has no such work to put off.');
+      if (validDate(r.field) && date < d2s(r.field)) {
+        throw new Error('Choose a day on or after the day it goes into the bed.');
+      }
+      const planYear = +(engine.plan && engine.plan.settings && engine.plan.settings.year);
+      const maxYear = Math.max(Number.isInteger(planYear) ? planYear : 0, st.planned.getFullYear());
+      if (maxYear && +date.slice(0, 4) > maxYear) {
+        throw new Error(`That would take it out of ${maxYear}, the plan’s year.`);
+      }
+      if (engine.isStandingCrop && engine.isStandingCrop(p, r)) {
+        throw new Error('A perennial stand’s end day is not moved from Tasks.');
+      }
+      let nextP = { ...p, harvestEnd: date };
+      if (date === first) {
+        const bare = { ...p };
+        delete bare.harvestEnd;
+        const backDay = pullOutPlanned(engine, bare, engine.evaluate ? engine.evaluate(bare) : null);
+        if (backDay && d2s(backDay) === date) nextP = bare;
+      }
+      const planting = withTask(nextP, 'delay', kind, date === first ? null : { from: first, to: date });
+      return { planting, days, from: was, to: date, moves: false };
+    }
     if (!MOVES.includes(kind)) {
       const own = d2s(st.own);
       return { planting: withTask(p, 'delay', kind, date === own ? null : { from: own, to: date, own }), days, from: was, to: date, moves: false };
@@ -254,6 +426,7 @@
   }
   /** Skip a job on a day, or with no day put it back on the list. Nothing else about the planting changes. */
   function skip(p, kind, day) {
+    if (kind === 'out' && day != null) throw new Error('Pull out cannot be skipped.');
     if (day != null && !isDay(day)) throw new Error('Choose a real calendar date.');
     return withTask(p, 'skip', kind, day);
   }
@@ -269,12 +442,13 @@
   }
 
   // ── the lines of the list ──
-  const SECTIONS = [['potup', 'Pot up'], ['harden', 'Harden off'], ['plant', 'Plant out'], ['move', 'Move out']];
-  const KIND_OF = { potup: 'potup', harden: 'harden', plant: 'field', move: 'move' };
+  const SECTIONS = [['potup', 'Pot up'], ['harden', 'Harden off'], ['plant', 'Plant out'], ['move', 'Move out'], ['out', 'Pull out']];
+  const KIND_OF = { potup: 'potup', harden: 'harden', plant: 'field', move: 'move', out: 'out' };
   /**
    * Everything but sowing seed, as the acts a grower performs: one line is one variety potted up, hardened off,
-   * planted into one garden, or moved out to one garden, on one day. A line carries its plantings, and stands on the
-   * day the work was done once it is recorded.
+   * planted into one garden, or moved out to one garden, on one day (and for Pull out, one crop in one house or
+   * tunnel on one day with the same what-is-next). A line carries its plantings, and stands on the day the work
+   * was done once it is recorded.
    *
    * "Plant out" holds transplants going into their beds, towers and containers, and whatever is planted and not sown:
    * bulbs, canes and bought-in plants. Seed sown straight into the ground is a sowing, and is not listed here.
@@ -289,10 +463,12 @@
         if (st.kind === 'sow') continue;
         const seedInGround = st.kind === 'field' && st.seed && (s.unit === 'seeds' || s.unit === 'g');
         if (seedInGround) continue;
-        const section = st.kind === 'field' ? 'plant' : st.kind, iso = st.done || d2s(st.planned), there = section === 'plant' || section === 'move';
+        const section = st.kind === 'field' ? 'plant' : st.kind, iso = st.done || d2s(st.planned), there = section === 'plant' || section === 'move' || section === 'out';
         const key = [section, vkey, iso, there ? r.g.id : ''].join('|');
-        let line = map.get(key);
-        if (!line) map.set(key, line = { key, section, kind: st.kind, date: iso, week: monday(iso), crop: r.c, variety: s ? s.variety : null, garden: there ? r.g : null, members: [], stock: null });
+        const nextText = section === 'out' ? nextHere(engine, p, r) : '';
+        const lineKey = section === 'out' ? [section, 'c:' + p.cropId, iso, r.g.id, nextText].join('|') : key;
+        let line = map.get(lineKey);
+        if (!line) map.set(lineKey, line = { key: lineKey, section, kind: st.kind, date: iso, week: monday(iso), crop: r.c, variety: s ? s.variety : null, garden: there ? r.g : null, members: [], stock: null, ...(section === 'out' ? { next: nextText } : {}) });
         line.members.push({ p, r, s, st });
         if (st.seed && s) line.stock = line.stock || { unit: s.unit, stockUnit: s.stockUnit, key: s.key };
       }
@@ -307,8 +483,17 @@
       line.passed = !open.length && !dated.length;                       // later work is recorded; this job never got a day
       line.doneOn = dated.length ? dated.map(m => m.st.done).sort().pop() : null;
       line.late = dated.length ? Math.max(...dated.map(m => m.st.late)) : null;
-      line.name = line.variety ? line.variety.name : String(line.crop.name);
-      line.sub = line.variety ? String(line.crop.name) : 'no variety chosen';
+      if (line.section === 'out') {
+        const varIds = [...new Set(line.members.map(m => (m.s && m.s.variety ? m.s.variety.id : '')))];
+        line.variety = varIds.length === 1 && varIds[0] ? line.members[0].s.variety : null;
+        line.name = String(line.crop.name);
+        line.sub = '';
+        line.place = placeText(line.garden ? line.garden.name : '', line.members.map(m => m.r.b.bed));
+        line.title = pullOutTitle(line.crop.name);
+      } else {
+        line.name = line.variety ? line.variety.name : String(line.crop.name);
+        line.sub = line.variety ? String(line.crop.name) : 'no variety chosen';
+      }
       line.plants = line.members.reduce((n, m) => n + (m.r.plants || 0), 0);
       const inPots = m => {
         if (!m.r.plannedSow || !m.r.sowing || m.r.sowing.error) return false;
@@ -330,5 +515,41 @@
     return list;
   }
 
-  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, skip, fail, skipOf, delayOf, noteOf, withTask, lines };
+  /**
+   * Heated-house and tunnel crops left in past their pull-out day, grouped once per crop, house/tunnel, and due day.
+   * Shown under Loose ends -> "When you have a minute".
+   */
+  function leftIn(engine, plan, year, today) {
+    if (!isDay(today)) return [];
+    const groups = new Map();
+    for (const line of lines(engine, plan, year)) {
+      if (line.section !== 'out' || !line.open.length || !(line.date < today)) continue;
+      const gId = line.garden ? line.garden.id : '';
+      const key = `pullout:${line.crop.id}|${gId}|${line.date}`;
+      let entry = groups.get(key);
+      if (!entry) {
+        entry = { key, crop: line.crop, garden: line.garden, due: line.date, members: [] };
+        groups.set(key, entry);
+      }
+      entry.members.push(...line.open);
+    }
+    const out = [];
+    for (const entry of groups.values()) {
+      const place = placeText(entry.garden ? entry.garden.name : '', entry.members.map(m => m.r.b.bed));
+      out.push({
+        key: entry.key,
+        crop: entry.crop,
+        garden: entry.garden,
+        due: entry.due,
+        place,
+        prompt: leftInPrompt(entry.crop.name, place, s2d(entry.due)),
+        members: entry.members,
+        items: entry.members.map(m => ({ id: m.p.id, kind: 'out' }))
+      });
+    }
+    out.sort((a, b) => a.due.localeCompare(b.due) || String(a.garden ? a.garden.name : '').localeCompare(String(b.garden ? b.garden.name : '')) || String(a.crop.name).localeCompare(String(b.crop.name)));
+    return out;
+  }
+
+  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, skip, fail, skipOf, delayOf, noteOf, withTask, lines, leftIn };
 });
