@@ -8,6 +8,7 @@ node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
 node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires
 node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
+node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file
 node $T/screens_test.cjs $REPO $FONTS | named "screens and build"   # #430: offline <!-- escaping and MIME detection, sw.js updateViaCache + throttled install, and thumbnail validation + no-referrer
 # the farm kept in the repository is what its generator writes
 rm -rf $W/farm-again && mkdir -p $W/farm-again && cp $FARM/farm-map.jpg $W/farm-again/ && node $T/farm/make_farm.cjs $REPO/js $W/farm-again > /dev/null 2>&1
