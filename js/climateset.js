@@ -111,7 +111,9 @@
       if (!settings(h)) return 'This house’s settings have not been read yet, so nothing can be sent.';
       return '';
     }
-    const still = h => !offered() || !!gate(h) || !!of(h.id).busy || !!of(h.id).wait;
+    /** A change has gone out and the house has not been read again since: what is known of it is from before the change, so nothing is judged or sent by it. */
+    const stale = h => !!of(h.id).sentOn && of(h.id).sentOn === settings(h);
+    const still = h => !offered() || !!gate(h) || stale(h) || !!of(h.id).busy || !!of(h.id).wait;
     /** Whether a setting can be sent from here at all: the service says which it knows how to write. */
     const sendable = (h, key) => key === 'prog1' || (!!settings(h) && settings(h).can.includes(key));
     const follows = h => value(h, 'prog1').difsp === value(h, 'prog1').nitsp;   // before day goes with the night while the two are equal
@@ -207,6 +209,11 @@
     async function check(h) {
       const mine = of(h.id), changes = brief(h) && mine.once ? [{ key: 'temp', value: mine.d.prog1[FIELD[running(h)]] }] : changed(h).map(key => (key === 'pilot' ? { key, value: 'auto', words: mine.limits } : { key, value: key === 'temp' ? mine.d.temp : HC.moved(key, was(h, key), mine.d[key]) }));
       if (!changes.length) return;
+      if (stale(h)) {
+        mine.said = { bad: true, text: 'Not sent. The house is still being read again after the last change. Try once more in a moment.' };
+        draw(h);
+        return;
+      }
       if (cold(h)) return;
       mine.busy = 'Checking it against the controller…';
       draw(h);
@@ -230,6 +237,7 @@
       }
       const back = Object.fromEntries(changed(h).map(key => [key, was(h, key)])), runs = changed(h).some(key => ['ON', 'MAN'].includes((mine.d[key] || {}).mode));
       mine.busy = 'Sending to the controller…';
+      mine.sentOn = settings(h);
       draw(h);
       const said = await answer('/houses/approve', { id: wait.id, confirm: wait.confirm }), status = (said.change || {}).status, note = String(said.note || said.error || '');
       mine.busy = '';
@@ -344,7 +352,11 @@
       } else if (mine.said && mine.said.text) {
         line('cl-said' + (mine.said.bad ? ' bad' : ''), mine.said.text);
         const more = mine.shut ? view.alsoShut(h) : null, ok = button('OK', 'small', () => { mine.said = null; mine.shut = false; draw(h); });
-        if (mine.undo) pair(button('Put it back', 'small', () => undo(h)), ok);
+        if (mine.undo) {
+          const back = button('Put it back', 'small', () => undo(h));
+          back.disabled = still(h);
+          pair(back, ok);
+        }
         else if (more) pair(ok, more);
         else pair(el('span'), ok);
       }

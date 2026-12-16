@@ -121,7 +121,21 @@ with sync_playwright() as pw:
 
     def show(page, words):
         page.evaluate("() => (document.body.classList.contains('phone') ? LRFSowView.openPage('climate') : LRFApp.setView('climate'))")
-        return wait(page, words)
+        said = wait(page, words)
+        if said and service["changes"] and not service["hold"] and not service["hold_at"]:
+            settled(page)
+        return said
+
+    def settled(page):
+        """The houses are drawn before their settings are in, and until then nothing on them can be pressed: on a slow computer that is seen."""
+        until(page, "() => !!document.querySelector('#clDeck .cl-unit')")
+
+    def until(page, holds):
+        for _ in range(100):
+            if page.evaluate(holds):
+                return
+            page.clock.run_for(100)
+            page.wait_for_timeout(20)
 
     def wait(page, words):
         for _ in range(60):
@@ -247,6 +261,7 @@ with sync_playwright() as pw:
     wait(page, "Done. Read back.")
     check("the second press sends what the service wrote out, once, and its answer is what is shown", service["sent"][1:] == [["/houses/approve", {"id": "c1", "confirm": "a prog1=nitsp:47"}]] and "Done. Read back." in page.evaluate(TEXT), service["sent"])
     service["sent"].clear()
+    until(page, "() => [...document.querySelectorAll('.cl-set .cl-stepper button')].some(b => !b.disabled)")   # read again after the send
     page.evaluate(PRESS, "One degree lower by night")
     page.evaluate(PRESS, "Review change")
     said = wait(page, "Not sent. Freeze guard")
@@ -330,13 +345,22 @@ with sync_playwright() as pw:
     wait(page, "as the service words it")
     page.clock.run_for(2000)
     service["modes"] = {}
+    service["hold_at"] = "/houses/settings"   # the house is read again after a send: here that takes a while
     page.evaluate(PRESS, "Send to House A")
     wait(page, "Done. Read back.")
-    page.clock.run_for(1000)
     sent = len(service["sent"])
+    page.clock.run_for(1000)
+    page.wait_for_timeout(300)
+    early = page.evaluate("() => { const b = [...document.querySelectorAll('#clAsk button')].find(b => b.textContent === 'Put it back'); return !!b && b.disabled; }")
+    service["hold_at"] = ""
+    for route in service["held"]:
+        reply(route, "/houses/settings", route.request.url.partition("?")[2])
+    service["held"].clear()
+    until(page, "() => [...document.querySelectorAll('#clAsk button')].some(b => b.textContent === 'Put it back' && !b.disabled)")
     put = page.evaluate(PRESS, "Put it back")
     said = wait(page, "has to stay in Auto")
     check("undoing cannot switch off the one heat that is known to work a heater: it is refused here, and nothing is asked or sent", put and sent == 2 and said and len(service["sent"]) == sent, [put, said, service["sent"]])
+    check("after a change is sent nothing more can be changed until the house has been read again", early, early)
     context.close()
     service["run"] = True
     service["sent"].clear()

@@ -74,7 +74,7 @@
       return;
     }
     const wait = live.at + EVERY - Date.now();
-    if (busy) return;
+    if (busy && !force) return;   // one asked for outright begins anew: the one under way may have been answered before a change that has just gone out
     if (!force && live.at && wait > 0) {
       timer = setTimeout(load, wait);
       render();

@@ -49,6 +49,7 @@ faults = {
         ("the page says done on its own account", "climateset.js", "text: said.holding ? note : 'Done. ' + note", "text: 'Done.'", "the second press sends"),
         ("a reading goes on after the window is hidden", "climateview.js", "    if (!busy) return;\n", "    if (busy || !busy) return;\n", "a reading under way when the window is hidden"),
         ("undoing may switch the last known heat off", "climateset.js", "if (!why) return false;", "if (why || !why) return false;", "undoing cannot switch off"),
+        ("a change is judged by what was read before the last one", "climateset.js", "of(h.id).sentOn === settings(h);", "false;", "after a change is sent"),
         ("a held house can be stepped", "climateset.js", "if (h.hold) return 'Settings are locked: nothing can be sent to this house until you unlock them. It keeps running as it is.';", "", "a held house cannot be stepped"),
         ("on a phone the open house goes under the planner's header", "../css/app.css", "width: 100%; position: absolute; border-radius: 0; }", "width: 100%; border-radius: 0; }", "an open house can be closed there"),
     ],
