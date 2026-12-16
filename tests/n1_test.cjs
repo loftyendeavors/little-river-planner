@@ -77,7 +77,8 @@ function full(e, sl, n) {
   const rows = [];
   for (const p of e.plan.plantings) { const r = e.calc(p); rows.push(p.id + '|' + (!r ? 'none' : JSON.stringify([D2(r.plannedSow), D2(r.sow), D2(e.potUpDate(r)), D2(e.hardenStart(r)), D2(r.field), r.cells, r.trays, r.seeds, r.seedG, r.buy, r.bulbs, r.plants, r.sowing ? [r.sowing.cells, r.sowing.seeds, r.sowing.trays, r.sowing.potUpCells, r.sowing.expectedPlants, r.sowing.buffer, r.sowing.germination] : null]))); }
   const req = sl.required(e, { year }), date = (k, v) => (v instanceof Date ? D2(v) : v);
-  return { rows, bench: bench(e), orders: req.rows.map(r => JSON.stringify(r, date)).sort(), supplies: JSON.stringify(n.supplies(e, year, (e.plan.lrfNext || {}).supplies || null), date) };
+  const supText = (k, v) => (v instanceof Date ? D2(v) : k === 'text' && v === 'one under each rockwool sheet, at the most at once' ? 'in use, one under each rockwool sheet, at the most at once' : v);
+  return { rows, bench: bench(e), orders: req.rows.map(r => JSON.stringify(r, date)).sort(), supplies: JSON.stringify(n.supplies(e, year, (e.plan.lrfNext || {}).supplies || null), supText) };
 }
 {
   const used = new Set(plan.plantings.map(p => p.cropId)), libTP = Lib.crops.filter(c => c.method === 'TP' && !c.micro && used.has(c.id) && c.gh > 0).map(c => c.id);

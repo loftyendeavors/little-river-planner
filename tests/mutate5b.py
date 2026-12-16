@@ -91,6 +91,10 @@ NODE = [
  ("plug tray sharing splits varieties by per-variety germ, buffer or spc", "js/engine.js", ": [inner[0], ...inner.slice(2, 14)], outer[1]]);", ": inner.filter((_, i) => i !== 1), outer[1]]);"),
  ("equal three- and six-way bed splits miss the rounding tolerance", "js/engine.js", "rows * Math.floor((physicalLength * 12 + 1e-8) / inRow);", "rows * Math.floor(physicalLength * 12 / inRow);"),
  ("shared rockwool bench load stays fractional instead of matching traysOn", "js/engine.js", "if (!(lot.n > 0) || whole - lot.n <= 1e-9) continue;", "continue;"),
+ ("reused plug trays stay busy until field day instead of pot-up day", "js/nursery.js", "const trayTo = potUp && potUp < it.to ? potUp : it.to;", "const trayTo = it.to;"),
+ ("reused plug trays ignore a recorded pot-up day", "js/nursery.js", "const potUp = !r.tw && c.prop === 'potup' ? eng.potUpDate(r) : null;", "const potUp = !r.tw && c.prop === 'potup' ? eng.potUpPlanned(r) : null;"),
+ ("reused plug trays of a failed potting-up crop stay busy past failure", "js/nursery.js", "const trayTo = potUp && potUp < it.to ? potUp : it.to;", "const trayTo = potUp || it.to;"),
+ ("open trays under rockwool run the count into 'one'", "js/nursery.js", "text: 'in use, one under each rockwool sheet, at the most at once'", "text: 'one under each rockwool sheet, at the most at once'"),
 ]
 PAGE = [
  ("a change to the benches says nothing of the room", "js/bench.js", "UI.toast(room ? `${label} · ${room}` : label, { label: 'Undo', run: App.undo });", "UI.toast(label, { label: 'Undo', run: App.undo });"),

@@ -283,10 +283,13 @@
       if (!r.tw && c.prop === 'pot') continue;   // sown straight into pots: no tray
       const u = eng.propOf(r, r.sow);
       if (!u || u.kind === 'pot') continue;
+      const potUp = !r.tw && c.prop === 'potup' ? eng.potUpDate(r) : null;
+      const trayTo = potUp && potUp < it.to ? potUp : it.to;
+      const end = trayTo > it.from ? trayTo : plus(it.from, 1);
       const tray = plan && plan.tray, key = plan && plan.trayGroup ? plan.trayGroup : plan && plan.batchId ? plan.batchId : it.p.id;
-      const cells = tray ? tray.cells : (+c.tray > 0 ? +c.tray : 72), lot = lots.get(key) || { n: 0, wool: u.kind === 'rockwool', cells, name: tray ? tray.name : null, from: it.from, to: it.to > it.from ? it.to : plus(it.from, 1) };
+      const cells = tray ? tray.cells : (+c.tray > 0 ? +c.tray : 72);
+      const lot = lots.get(key) || { n: 0, wool: u.kind === 'rockwool', cells, name: tray ? tray.name : null, from: it.from, to: end };
       lot.n += u.n;
-      const end = it.to > it.from ? it.to : plus(it.from, 1);
       if (it.from < lot.from) lot.from = it.from;
       if (end > lot.to) lot.to = end;
       lots.set(key, lot);
@@ -331,7 +334,7 @@
         row(t.id, t.name, t.filled + t.sold, [t.filled ? { n: t.filled, text: 'filled over the season, and thrown out after' } : null, t.sold ? { n: t.sold, text: 'go out as live trays' } : null], t.filled + t.sold, { pack: CASES.tray });
       }
     }
-    if (fig.flats.carriers) row('open-holes', 'Open 10 × 20 tray, with holes', fig.flats.carriers, [{ n: fig.flats.carriers, text: 'one under each rockwool sheet, at the most at once', on: fig.flats.carriersOn }], 0);
+    if (fig.flats.carriers) row('open-holes', 'Open 10 × 20 tray, with holes', fig.flats.carriers, [{ n: fig.flats.carriers, text: 'in use, one under each rockwool sheet, at the most at once', on: fig.flats.carriersOn }], 0);
     if (liveOpen) row('open', 'Open 10 × 20 tray', liveOpen, [{ n: liveOpen, text: 'go out as live trays' }], liveOpen);
     // sown in cells, but how many cells a tray is not said yet: the kind of tray is not known
     if (liveUnsaid) row('live-unsaid', 'Celled tray, cells a tray not set', liveUnsaid, [{ n: liveUnsaid, text: 'go out as live trays; set the cells a tray under Live trays, in the Sown column' }], liveUnsaid);
