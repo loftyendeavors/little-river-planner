@@ -618,6 +618,7 @@
     // ── the Controls page ──
     /** The set point the page is drawn for: the stage's, or the temporary one while that is in force. */
     const spOf = (h, stage) => (h.temporary && stage === SET.running(h) ? h.now.setF : SET.value(h, 'prog1')[FIELD[stage]]);
+    const lowest = h => Math.min(...Object.values(FIELD).map(k => SET.value(h, 'prog1')[k]));
     const stageOf = h => of(h.id).stage || SET.running(h) || 'day';
     /** What comes on at each temperature, one under the other with the warmest at the top, and where the house stands among them. While the
      * pointer is on it the order is kept, so that a key pressed again is the same key. */
@@ -664,7 +665,7 @@
           li.appendChild(stepper({ key: 'r-' + r.id, text: '', still: SET.still(h) || !SET.sendable(h, key), low: !!bound[r.id] && r.at <= bound[r.id][0], high: !!bound[r.id] && r.at >= bound[r.id][1], down: `${r.name}, one degree lower`, up: `${r.name}, one degree higher`, by: w => {
             const hh = view.houseOf(h.id), s = SET.all(hh), sp2 = spOf(hh, stageOf(hh));
             if (!r.thing) SET.edit(hh, r.id, clamp(s[r.id] + w, ...bound[r.id]));
-            else each(hh, r.thing, HC.startFields(r.thing, s, sp2, HC.startsAt(r.thing, s, sp2) + w, SET.settings(hh)));
+            else each(hh, r.thing, HC.startFields(r.thing, s, sp2, HC.startsAt(r.thing, s, sp2) + w, { ...SET.settings(hh), least: lowest(hh) }));
           } }));
         } else if (r.id === 'other') li.appendChild(button('Equipment', 'small', () => view.equipment(h.id)));
         const s = hints.find(q => q.id === r.id && q.to !== undefined && !taken(h, q) && (!q.stage || q.stage === stage));

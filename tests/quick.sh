@@ -89,6 +89,8 @@ node $T/soil_farm_day_test.cjs $APP $PLAN | named "soil farm day"
 node $T/probe_health_test.cjs $APP $PLAN | named "probe health"
 node --test --test-reporter=tap "$T/climate_test.mjs" > "$W/climate.tap" 2>&1
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "climate tests returned no TAP summary"}' "$W/climate.tap" | named "greenhouse climate"   # a controller's log, a house's day, the light, and what to set next (js/climate.js)
+node $T/houses_test.cjs $APP | named "houses"   # #505: what is said of a greenhouse from its readings, and the night ahead
+node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
 node $T/water_feed_test.cjs | named "water and feed"
 node $T/features_test.cjs $APP $PLAN | named "features"   # #342: which parts of the planner read on for a farm, a new plan's switches, and a switch joined from two devices
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices

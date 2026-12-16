@@ -40,6 +40,10 @@ check('Autopilot may follow the light and nothing else', HC.suggest({ set: { ...
 same('and no further than the recipe: tomato nights 62 to 69, days 70 to 80, 3 a day', bounds(3), { night: [62, 69], day: [70, 80], pace: 3 });
 const aim = (lean, speed, b) => Object.values(HC.aim({ advise: advise(), over: 3, steer: { lean, speed }, bounds: b || bounds(3) }));
 same('balance moves the day alone, speed moves day and night together, and neither leaves the bounds', [aim(0, 0), aim(1, 0), aim(-1, 0), aim(0, -2), aim(0, 1), aim(3, 2), aim(0, 0, { night: [60, 64], day: [60, 70] })], [[67, 77], [67, 80], [67, 74], [65, 75], [68, 78], [69, 80], [64, 70]]);
+const heat = (h1, h2) => ({ ...set, h1: { mode: h1, offset: 2 }, h2: { mode: h2, offset: 4 } }), one = { h1: { as: 'heater' } }, both = { ...one, h2: { as: 'heater' } };
+same('heat is not switched off, by any way, unless one known to work a heater stays in Auto', [HC.coldAfter(heat('AUTO', 'AUTO'), heat('OFF', 'AUTO'), one), HC.coldAfter(heat('AUTO', 'OFF'), heat('OFF', 'OFF'), both), HC.coldAfter(heat('AUTO', 'AUTO'), heat('OFF', 'AUTO'), both), HC.coldAfter(heat('AUTO', 'AUTO'), heat('AUTO', 'OFF'), one), HC.coldAfter(heat('OFF', 'AUTO'), heat('OFF', 'AUTO'), one)].map(Boolean), [true, true, false, false, false]);
+const h1 = things.find(t => t.id === 'h1');
+same('the start of the heat is held to the freeze guard at the lowest set point of the day, not at the one on show', [HC.startFields(h1, set, 65, 20, { guardF: 34, least: 45 }).offset, HC.startFields(h1, set, 65, 20, { guardF: 34, least: 65 }).offset], [11, 31]);
 const windy = { ...set, c1: { mode: 'AUTO', offset: 8 }, c3: { mode: 'ON', offset: 14 }, dry: { mode: 'damp' } }, shut = HC.closeUp(windy);
 same('closing up takes every vent and cooling output that is not off, named or not, and the drying cycle; never the heat', shut, { vent3: { mode: 'OFF' }, vent4: { mode: 'OFF' }, c1: { mode: 'OFF' }, c3: { mode: 'OFF' }, dry: { mode: 'off' } });
 const closed = { ...windy, vent3: { ...vent, mode: 'OFF' }, vent4: { ...vent, mode: 'OFF' }, c1: { mode: 'OFF', offset: 8 }, c3: { mode: 'OFF', offset: 14 }, dry: { mode: 'off' } };

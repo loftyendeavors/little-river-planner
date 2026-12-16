@@ -101,7 +101,7 @@
   function startFields(thing, set, sp, at, settings) {
     if (thing.kind === 'vent') return { st: clamp(Math.round(at - sp), STEP[0], STEP[1]) };
     if (thing.kind === 'heat') {
-      const most = Math.min(OFFSET, sp - settings.guardF);
+      const most = Math.min(OFFSET, (settings.least === undefined ? sp : Math.min(sp, settings.least)) - settings.guardF);   // least: the lowest set point of the day, so that the night is held too
       return { offset: clamp(Math.round(sp - at), 0, Math.max(0, most)) };
     }
     const i = COOL.indexOf(thing.id), low = i ? set[COOL[i - 1]].offset : 3, high = i < 3 ? set[COOL[i + 1]].offset : OFFSET;
@@ -119,6 +119,13 @@
     const others = HEAT.filter(k => k !== thing.id && set[k].mode === 'AUTO');
     if (others.some(k => names[k] && names[k].as === 'heater')) return '';
     return others.length ? `Stays in Auto: nobody has seen ${CODE[others[0]]} work a heater, so this may be the only one.` : 'Stays in Auto: it is the only heat on this controller.';
+  }
+
+  /** Why a change may not be sent, whatever way it was made: it would switch heat off and leave none in Auto that is known to work a heater.
+   * Empty when it may. was, after: the settings as the controller has them, and as the change would leave them. */
+  function coldAfter(was, after, names) {
+    const goes = HEAT.some(k => after[k].mode === 'OFF' && was[k].mode !== 'OFF');
+    return goes && !HEAT.some(k => after[k].mode === 'AUTO' && names[k] && names[k].as === 'heater') ? 'One heat that is known to work a heater has to stay in Auto.' : '';
   }
 
   /** What does not go together, each beside the thing it is about: { [thing id]: sentence }. other: a heater on its own thermostat. */
@@ -242,6 +249,6 @@
     if (HEAT.includes(key) || COOL.includes(key)) return { mode: now.mode, offset: now.offset };
     return Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k])));
   }
-  root.LRFHouseControls = { CODE, COOL, FAST, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things };
+  root.LRFHouseControls = { CODE, COOL, FAST, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things };
   if (typeof module !== 'undefined') module.exports = root.LRFHouseControls;
 })(typeof window !== 'undefined' ? window : globalThis);

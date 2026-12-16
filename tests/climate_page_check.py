@@ -17,7 +17,7 @@ backup = sys.argv[3] if len(sys.argv) > 3 else None
 shots.mkdir(parents=True, exist_ok=True)
 NOW = datetime.fromisoformat("2027-01-12T09:30:00-05:00")
 passed, failed, errors = [], [], []
-service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False}
+service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}}
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
 
@@ -45,6 +45,7 @@ def settings(house):
     out.update({f"c{i + 1}": {"mode": "OFF", "offset": o} for i, o in enumerate((25, 28, 30, 31))})
     out.update({"dry": {"mode": "off", "at": "19:00", "repeat": 1, "rh": 85, "fan1": 5, "heat": 10, "fan2": 5, "low": 50, "high": 80}, "shade": {"mode": "off", "at": 85, "step": 25, "pause": 2, "time": 100}, "float": {"on": 0, "under": 5, "wait": 10}})
     out.update({k: {"mode": "off", "from": "08:00", "min": 30, "sec": 10, "every": 15, "twice": 0, "from2": "16:00", "min2": 30} for k in ("timer1", "timer2")})
+    out.update(service["modes"])
     if service["open"]:
         for k in ("vent3", "vent4"):
             out[k] = {**out[k], "mode": "5-STEP"}
@@ -58,6 +59,13 @@ TEMPS = {"a": 48, "b": 51, "glass": 57}
 def answer(route):
     path, _, query = route.request.url.split("/sync", 1)[1].partition("?")
     service["calls"].append([route.request.method, path])
+    if path == service["hold_at"]:   # the answer waits until the check lets it go
+        service["held"].append(route)
+        return None
+    return reply(route, path, query)
+
+
+def reply(route, path, query=""):
     if route.request.method == "POST":
         sent = route.request.post_data_json
         service["sent"].append([path, sent])
@@ -179,6 +187,19 @@ with sync_playwright() as pw:
     was = len(service["calls"])
     page.clock.run_for(20 * 60000)
     check("nothing is asked while the window is hidden", len(service["calls"]) == was, service["calls"][was:])
+    # hidden while a reading is under way: its answer comes, and nothing more is asked
+    for state in ("visible", "hidden"):
+        if state == "visible":
+            service["hold_at"] = "/houses/now"
+        page.evaluate("s => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => s === 'hidden' }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s }); document.dispatchEvent(new Event('visibilitychange')); }", state)
+        page.wait_for_timeout(300)
+    service["hold_at"] = ""
+    under_way, was = len(service["held"]), len(service["calls"])
+    for route in service["held"]:
+        reply(route, "/houses/now")
+    service["held"].clear()
+    page.wait_for_timeout(500)
+    check("a reading under way when the window is hidden asks for nothing more", under_way == 1 and len(service["calls"]) == was, [under_way, service["calls"][was:]])
     check("every call is a read, and the plan is as it was", all(c[0] == "GET" for c in service["calls"]) and page.evaluate("() => LRFApp.contentKey()") == key, service["calls"][-5:])
     context.close()
 
@@ -282,6 +303,24 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
     page.clock.run_for(500)
     check("a house said to have no backup heater has none in what comes on when, and nothing of its equipment was sent", page.evaluate(AT, "other") is None and page.evaluate(AT, "h1") == "43°" and not service["sent"], service["sent"])
+    context.close()
+    # the main heat found off is put in Auto and sent; putting it back would leave no heat that is known to work a heater
+    service["modes"] = {"h1": {"mode": "OFF", "offset": 2}}
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => document.querySelector('[data-at=decka]').click()")
+    page.evaluate("() => document.querySelector('#clDeck .cl-unit[data-id=h1] .cl-rock .auto').click()")
+    wait(page, "as the service words it")
+    page.clock.run_for(2000)
+    service["modes"] = {}
+    page.evaluate(PRESS, "Send to House A")
+    wait(page, "Done. Read back.")
+    page.clock.run_for(1000)
+    sent = len(service["sent"])
+    put = page.evaluate(PRESS, "Put it back")
+    said = wait(page, "has to stay in Auto")
+    check("undoing cannot switch off the one heat that is known to work a heater: it is refused here, and nothing is asked or sent", put and sent == 2 and said and len(service["sent"]) == sent, [put, said, service["sent"]])
     context.close()
     service["run"] = True
     service["sent"].clear()

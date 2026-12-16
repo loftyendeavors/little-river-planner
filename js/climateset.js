@@ -195,9 +195,18 @@
         return { ok: false, error: e.message, unknown: e.status !== 400 && e.status !== 409 };
       }
     };
+    /** The last look before anything leaves: the switches hold the heat back, but a change can also come by undoing, by dropping a part of it, or after the equipment was changed. */
+    function cold(h) {
+      const why = HC.coldAfter(settings(h).set, all(h), h.drives);
+      if (!why) return false;
+      Object.assign(of(h.id), { wait: null, said: { bad: true, text: 'Not sent. ' + why } });
+      draw(h);
+      return true;
+    }
     async function check(h) {
       const mine = of(h.id), changes = brief(h) && mine.once ? [{ key: 'temp', value: mine.d.prog1[FIELD[running(h)]] }] : changed(h).map(key => (key === 'pilot' ? { key, value: 'auto', words: mine.limits } : { key, value: key === 'temp' ? mine.d.temp : HC.moved(key, was(h, key), mine.d[key]) }));
       if (!changes.length) return;
+      if (cold(h)) return;
       mine.busy = 'Checking it against the controller…';
       draw(h);
       const why = mine.as === 'shut' ? 'Closed up for wind' : mine.as === 'open' ? 'Opened up again' : mine.d.steer ? 'Steering' : 'Set from the planner’s Climate page';
@@ -211,6 +220,7 @@
     async function send(h) {
       const mine = of(h.id), wait = mine.wait;
       if (!wait || mine.busy || Date.now() - wait.at < READ_IT) return;
+      if (cold(h)) return;
       mine.wait = null;
       if (Date.now() - wait.at > KEEPS) {
         mine.said = { bad: true, text: 'Not sent. Too long since it was checked: check it again.' };

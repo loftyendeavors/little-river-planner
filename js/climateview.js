@@ -1170,6 +1170,11 @@
     cancelAnimationFrame(raf);
     raf = 0;
     lastTs = 0;
+    if (!busy) return;
+    /* a reading under way asks for nothing more, and is begun anew when the page is looked at again */
+    asked += 1;
+    busy = false;
+    live.at = 0;
   }
   /** Where the page stands after the view, the plan, the sign-in or the window has changed. */
   function follow() {
