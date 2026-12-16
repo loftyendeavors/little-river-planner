@@ -6,8 +6,9 @@
  * never filled in.
  *
  * A week runs Monday to Sunday and is worked out on the day of its walk, so Saturday's answer is Monday's: the crops' ages, the
- * figures he approved and the dates given to Houses do not slide. A walk is one on which plants were read: a squeeze, a problem or
- * a job alone is passed on and counts as no walk. With no walk yet that week, it is worked out on the day asked.
+ * figures he approved and the dates given to Houses do not slide. A walk is one on which plants were read (farmcore.plantsRead, the
+ * week's own test): a squeeze, a problem, a job or a crop the model does not steer is passed on and counts as no walk. With no walk
+ * yet that week, it is worked out on the day asked.
  */
 (function (root) {
   'use strict';
@@ -35,19 +36,21 @@
   const SWING = 1.5;   // a probe's factor that changed by more than half between lab tests is not used
 
   // ── the walks ──
-  /** Whether plants of this house were read on it. */
-  const plantsRead = (eng, walk) => Object.values(walk.plants || {}).some(row => {
-    const planting = eng.planting(row.plantingId);
-    const bed = planting && eng.bedOf(planting.bedId);
-    return !!bed && bed.gardenId === walk.gardenId;
-  });
+  const isRow = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  /** A walk as it can be read: the rows that are no reading passed over, so that one stops no house and covers no good reading; and whether plants were read on it. */
+  function readable(eng, walk, links) {
+    const rowsOf = part => Object.fromEntries(Object.entries(walk[part] || {}).filter(([, row]) => isRow(row)));
+    const plants = rowsOf('plants');
+    const read = F.plantsRead(Object.values(plants), F.units(eng, walk.gardenId, walk.date, links).climate.occupants);
+    return { ...walk, plants, soil: rowsOf('soil'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
+  }
   /** The walks of one week read as one: the later reading of a plant, a zone, a problem or a job stands. Its day is the last one plants were read on; each squeeze keeps its own. */
-  function joined(eng, walks) {
+  function joined(walks) {
     if (!walks.length) return null;
     const part = name => Object.assign({}, ...walks.map(w => w[name]));
-    const read = walks.filter(w => plantsRead(eng, w));
+    const read = walks.filter(w => w.read);
     const { gardenId, date } = (read.length ? read : walks).at(-1);
-    const soil = Object.assign({}, ...walks.map(w => Object.fromEntries(Object.entries(w.soil || {}).map(([id, row]) => [id, { ...row, date: w.date }]))));
+    const soil = Object.assign({}, ...walks.map(w => Object.fromEntries(Object.entries(w.soil).map(([id, row]) => [id, { ...row, date: w.date }]))));
     return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, problems: part('problems'), jobs: part('jobs') };
   }
   /** A walk in weekPlan's shape, each plant and problem with its variety: the plan's own where the reading does not say. */
@@ -65,8 +68,8 @@
   /** Everything kept on one house up to the day asked. */
   function houseBook(eng, book, gardenId, date, links, farmDay) {
     const week = A.weekOf(date);
-    const walks = K.walks(book, gardenId).filter(w => w.date <= date);
-    const walkOf = wk => joined(eng, walks.filter(w => weekOfWalk(w) === wk));
+    const walks = K.walks(book, gardenId).filter(w => w.date <= date).map(w => readable(eng, w, links));
+    const walkOf = wk => joined(walks.filter(w => weekOfWalk(w) === wk));
     const before = wk => walks.filter(w => weekOfWalk(w) < wk);
     /** How the house read in a week: always from the walk itself, so a reading joined or corrected since counts. */
     const readOf = wk => {
@@ -90,10 +93,10 @@
   }
 
   /** Where the week starts from: the week before's plan, never this week's own, and whether its lever worked. */
-  function startOf(eng, kept, book, gardenId, day) {
+  function startOf(kept, book, gardenId, day) {
     const was = A.weekBefore(book, gardenId, day);
     const state = (was && was.intent.state) || {};
-    const walk = kept.past.filter(w => plantsRead(eng, w)).at(-1);
+    const walk = kept.past.filter(w => w.read).at(-1);
     const lastCheckin = [state.lastCheckin, walk && walk.date].filter(Boolean).sort().pop() || null;
     const { mode, missed } = F.modeOf({ ...state, lastCheckin }, day, true);
     if (mode === 'hand') return { state: { ...state, lastCheckin }, last: null };
@@ -141,18 +144,22 @@
     const area = groundOf(flow.beds, areaOf);
     return flow.gpm > 0 && area ? round(W.inchesOver(flow.gpm * 60, area), 3) : null;
   }
-  /** The week before, Monday to Sunday in farm time, as it ran: from the waterings the plan holds. None kept is not known (null), never "did not run". A run whose reports disagree is counted apart, and no sum is given over it. */
+  /** The week before, Monday to Sunday in farm time, as it ran: from the waterings the plan holds. None kept is not known (null), never "did not run". A run whose reports disagree is counted apart (`disputed`), and no sum is given over it.
+   *  So is one whose time does not read in any report of it, one turned down in review included (`noTime`): the one other date it holds is the day it was first written down, which says only that it ran no later. It is counted in each week it may belong to, all but those that began after that day; with no such day either, in every week. */
   function lastWeekOf(ctx, zoneId, areaOf) {
     const { runs, date, timeZone, farmDay } = ctx;
     const from = addDays(mondayOf(date), -7);
     const to = addDays(from, 6);
-    const dayOf = group => farmDay(group.chosen.at);
-    const mine = runs.filter(group => group.chosen.zoneId === zoneId && dayOf(group) >= from && dayOf(group) <= to);
-    if (!mine.length) return null;
+    const timeOf = group => [group.chosen, ...group.reports].map(r => r.at).find(farmDay);
+    const dayOf = group => farmDay(timeOf(group));
+    const ofValve = runs.filter(group => group.chosen.zoneId === zoneId);
+    const mine = ofValve.filter(group => dayOf(group) >= from && dayOf(group) <= to);
+    const noTime = ofValve.filter(group => !dayOf(group) && !(farmDay(group.reports[0].entered) < from)).length;
+    if (!mine.length && !noTime) return null;
     const ran = mine.filter(group => !group.workConflict && group.chosen.status !== 'Skipped');
     const sum = W.runSummary(mine);
     const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    const starts = ran.map(group => clock.format(new Date(group.chosen.at))).sort();
+    const starts = ran.map(group => clock.format(new Date(timeOf(group)))).sort();
     const inches = ran.map(group => {
       const { gallons } = W.water(group);
       const shares = W.runBeds(group);
@@ -160,9 +167,10 @@
       const area = groundOf(beds, areaOf);
       return gallons !== null && area ? W.inchesOver(gallons, area) : null;
     });
-    const whole = !sum.unknown && !sum.disputed;
-    return { from, to, runs: ran.length || !sum.disputed ? ran.length : null, days: ran.length || !sum.disputed ? new Set(ran.map(dayOf)).size : null, skipped: sum.skipped, disputed: sum.disputed,
-      minutesARun: ran.length && !sum.unknownMinutes && !sum.disputed ? round(sum.minutes / ran.length, 1) : null,
+    const apart = sum.disputed + noTime;
+    const whole = !sum.unknown && !apart;
+    return { from, to, runs: ran.length || !apart ? ran.length : null, days: ran.length || !apart ? new Set(ran.map(dayOf)).size : null, skipped: sum.skipped, disputed: sum.disputed, noTime,
+      minutesARun: ran.length && !sum.unknownMinutes && !apart ? round(sum.minutes / ran.length, 1) : null,
       first: starts[0] || null, last: starts.at(-1) || null,
       gallons: whole ? round((sum.metered || 0) + (sum.estimated || 0), 1) : null,
       inches: !whole || inches.includes(null) ? null : round(inches.reduce((total, x) => total + x, 0), 2) };
@@ -216,7 +224,7 @@
     const linesFor = (week, current) => zones.map(z => valveLine(ctx, z, { week, walk: kept.walk, day, seen, current, areaOf }));
     if (here.length && !here.some(o => o.crop)) return { season: kept.season, valves: linesFor(), notKnown: ['steered-crop'] };   // no week, and never "empty": something stands here that the model does not steer
     const current = heldNow(kept.season, date, farmDay);
-    const { state, last } = startOf(eng, kept, book, gardenId, day);
+    const { state, last } = startOf(kept, book, gardenId, day);
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const sme = lab.reports.filter(r => r.dueOn && !r.preSeason && finite(r.solubleSalts)).map(r => ({ date: r.date, ec: r.solubleSalts })).reverse();
     const probes = probesOf(eng, seen, here, day);
@@ -228,7 +236,7 @@
       if (rate) soil[z.id] = { zone: { inPerHour: rate } };
     }
     const daysIn = crop => Math.max(...here.filter(o => o.crop === crop).map(o => o.ageDays), -1);
-    const lastWalk = kept.past.length ? joined(eng, kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
+    const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: kept.walk ? checkin(eng, kept.walk) : undefined, checkins: kept.past.map(w => checkin(eng, w)),
       state, last, forecast: opts.forecast, soil, labOverdue: lab.checkDue, lastAnswers: answersOf(lastWalk), workDone,

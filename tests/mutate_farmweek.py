@@ -3,7 +3,7 @@
   python3 -I mutate_farmweek.py <app> <work> <tests> <plan.json> list | node [words…]
 
 The week gathered from the plan (js/farmweek.js) and the rules it rests on in js/farmcore.js and js/waterfeed.js, by
-farmweek_test.cjs. A fault names the first words of the line that has to fail.
+farmweek_test.cjs and, for farmcore.js's own lines, farmcore_test.cjs. A fault names the first words of the line that has to fail.
 """
 import json
 import os
@@ -24,9 +24,9 @@ faults = {
         ("a job tapped is a walk", "farmweek.js",
          "date, read: read.length > 0,", "date, read: true,", "a job tapped or a squeeze alone"),
         ("a past squeeze is a walk", "farmweek.js",
-         "kept.past.filter(w => plantsRead(eng, w)).at(-1)", "kept.past.at(-1)", "a job tapped or a squeeze alone"),
+         "kept.past.filter(w => w.read).at(-1)", "kept.past.at(-1)", "a job tapped or a squeeze alone"),
         ("a walk with no plants read counts as one in the week's plan", "farmcore.js",
-         "if (read.plants.some(p => p.crop)) state.lastCheckin", "state.lastCheckin", "a job tapped or a squeeze alone"),
+         "if (plantsRead(read.plants, u.climate.occupants)) state.lastCheckin", "state.lastCheckin", "a job tapped or a squeeze alone"),
         ("a bed of no known size is left out of the ground", "farmweek.js",
          "return areas.length && areas.every(a => a > 0) ?", "return areas.some(a => a > 0) ?", "a bed whose size is not known"),
         ("a disputed watering is counted as it was first written", "farmweek.js",
@@ -50,9 +50,9 @@ faults = {
         ("the week slides with the day asked", "farmweek.js",
          "const day = walked ? kept.walk.date : date;", "const day = date;", "asked on Saturday"),
         ("only the last walk of the week is read", "farmweek.js",
-         "const walkOf = wk => joined(eng, walks.filter(w => weekOfWalk(w) === wk));", "const walkOf = wk => joined(eng, walks.filter(w => weekOfWalk(w) === wk).slice(-1));", "a problem added two days after"),
+         "const walkOf = wk => joined(walks.filter(w => weekOfWalk(w) === wk));", "const walkOf = wk => joined(walks.filter(w => weekOfWalk(w) === wk).slice(-1));", "a problem added two days after"),
         ("a walk not made yet is read", "farmweek.js",
-         ".filter(w => w.date <= date);", ";", "a walk made after the day asked"),
+         ".filter(w => w.date <= date).map", ".map", "a walk made after the day asked"),
         ("the variety is not taken from the plan", "farmweek.js",
          "entries: c.entries.map(named)", "entries: c.entries", "a reading that does not name its variety"),
         ("a problem's variety is not taken from the plan", "farmweek.js",
@@ -94,15 +94,15 @@ faults = {
         ("a proposed zone is given a valve", "farmweek.js",
          "units.zones.filter(z => !z.proposed)", "units.zones.filter(z => z)", "each valve of House B"),
         ("a run's day is the day in London", "farmweek.js",
-         "const dayOf = group => farmDay(group.chosen.at);", "const dayOf = group => group.chosen.at.slice(0, 10);", "a valve's last week"),
+         "const dayOf = group => farmDay(timeOf(group));", "const dayOf = group => timeOf(group)?.slice(0, 10);", "a valve's last week"),
         ("a run's hour is the hour in London", "farmweek.js",
          "new Intl.DateTimeFormat('en-GB', { timeZone,", "new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC',", "a valve's last week"),
         ("another valve's runs are counted", "farmweek.js",
-         "group.chosen.zoneId === zoneId && ", "", "a valve's last week"),
+         "runs.filter(group => group.chosen.zoneId === zoneId)", "runs", "a valve's last week"),
         ("no watering kept reads as no run", "farmweek.js",
-         "    if (!mine.length) return null;\n", "", "no watering kept"),
+         "    if (!mine.length && !noTime) return null;\n", "", "no watering kept"),
         ("gallons not known are left out of the sum", "farmweek.js",
-         "const whole = !sum.unknown && !sum.disputed;", "const whole = true;", "no watering kept"),
+         "const whole = !sum.unknown && !apart;", "const whole = true;", "no watering kept"),
         ("inches not known are left out of the sum", "farmweek.js",
          "!whole || inches.includes(null) ? null", "!whole ? null", "a bed whose size is not known"),
         ("a hold is said of every valve", "farmweek.js",
@@ -125,6 +125,46 @@ faults = {
          "forecast: !opts.forecast, lab:", "forecast: false, lab:", "a forecast is used where"),
         ("a figure read back long ago stands for now", "farmweek.js",
          "on <= date && on > addDays(date, -SAME_WEEK)", "on <= date", "the air targets Houses read back"),
+        ("a row that is no reading stops every house", "farmweek.js",
+         ".filter(([, row]) => isRow(row))", "", "a row of a walk that is no reading"),
+        ("a squeeze that is no reading takes a good one's place", "farmweek.js",
+         "soil: rowsOf('soil')", "soil: walk.soil || {}", "a row of a walk that is no reading"),
+        ("a problem that is no reading takes a good one's place", "farmweek.js",
+         "problems: rowsOf('problems')", "problems: walk.problems || {}", "a row of a walk that is no reading"),
+        ("an answer that is no reading stops every house", "farmweek.js",
+         "jobs: rowsOf('jobs')", "jobs: walk.jobs || {}", "a row of a walk that is no reading"),
+        ("a crop the model does not steer makes a walk", "farmcore.js",
+         "o => o.crop && o.plantingId === e.plantingId", "o => o.plantingId === e.plantingId", "a walk on which only a crop"),
+        ("what is not known has a test of its own for a walk", "farmweek.js",
+         "const read = F.plantsRead(Object.values(plants), F.units(eng, walk.gardenId, walk.date, links).climate.occupants);", "const read = Object.keys(plants).length > 0;", "a walk on which only a crop"),
+        ("a run with no readable time is left out uncounted", "farmweek.js",
+         "!(farmDay(group.reports[0].entered) < from)).length;", "!(farmDay(group.reports[0].entered) < from)).length * 0;", "a watering whose time does not read"),
+        ("sums are given as whole over a run with no readable time", "farmweek.js",
+         "const apart = sum.disputed + noTime;", "const apart = sum.disputed;", "a watering whose time does not read"),
+        ("a run with no readable time is counted in weeks after it was written down", "farmweek.js",
+         " && !(farmDay(group.reports[0].entered) < from)", "", "a watering whose time does not read"),
+        ("a run with no readable time is put in the week it was written down", "farmweek.js",
+         "!(farmDay(group.reports[0].entered) < from)", "farmDay(group.reports[0].entered) >= from && farmDay(group.reports[0].entered) <= to", "a watering whose time does not read"),
+        ("the time another report gives is not read", "farmweek.js",
+         "[group.chosen, ...group.reports].map", "[group.chosen].map", "a watering whose first report"),
+        ("a steer held over a missed walk names no crop", "farmcore.js",
+         "named(leaning)", "named(plant)", "digest: a steer names"),
+        ("a steer names every crop of the house", "farmcore.js",
+         "named(leaning)", "named(week.leans)", "digest: a steer names"),
+        ("a pace held over a missed walk names no crop", "farmcore.js",
+         "week.leans.length === 1 ? week.leans : []", "[]", "digest: a steer names"),
+        ("a pace names every crop of the house", "farmcore.js",
+         "named(paced)", "named(week.leans)", "digest: a steer names"),
+        ("a crop read on its pace is said to be slow", "farmcore.js",
+         "paceRead.filter(x => x.pace === (week.pace > 0 ? 'slow' : 'fast'))", "paceRead", "digest: of two crops read"),
+        ("a pace names the crops that run the other way", "farmcore.js",
+         "x.pace === (week.pace > 0 ? 'slow' : 'fast')", "x.pace === (week.pace > 0 ? 'fast' : 'slow')", "digest: of two crops read"),
+        ("a pace held over a missed walk is said of every crop", "farmcore.js",
+         "week.leans.length === 1 ? week.leans : []", "week.leans", "digest: of two crops read"),
+        ("the time in a report turned down is not read", "farmweek.js",
+         "[group.chosen, ...group.reports].map", "[group.chosen, ...group.pending].map", "a watering whose first report"),
+        ("the first writing is taken from the reports still open alone", "farmweek.js",
+         "group.reports[0].entered", "group.pending[0].entered", "a watering whose first report"),
     ],
 }
 if mode == "list":
@@ -139,19 +179,20 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
     copy = Path(tmp) / "app"
     shutil.copytree(app, copy)
     (copy / "tests").mkdir()
-    check = copy / "tests/farmweek_test.cjs"
-    shutil.copy2(tests / check.name, check)
-    command = ["node", str(check), str(copy), str(plan)]
+    checks = [copy / "tests" / name for name in ("farmweek_test.cjs", "farmcore_test.cjs")]
+    for check in checks:
+        shutil.copy2(tests / check.name, check)
 
-    def run():
-        result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+    def run(check):
+        result = subprocess.run(["node", str(check), str(copy), str(plan)], capture_output=True, text=True, timeout=600)
         last = (result.stdout.strip().splitlines() or [""])[-1]
         try: return result, json.loads(last[last.index("{"):])
         except Exception: return result, None
 
-    baseline, said = run()
-    if baseline.returncode or not said or said.get("failed") or said.get("passed") != said.get("of"):
-        raise SystemExit("The unchanged check did not pass: " + (baseline.stderr or baseline.stdout)[-400:])
+    for check in checks:
+        baseline, said = run(check)
+        if baseline.returncode or not said or said.get("failed") or said.get("passed") != said.get("of"):
+            raise SystemExit("The unchanged check did not pass: " + (baseline.stderr or baseline.stdout)[-400:])
 
     for name, filename, before, after, line in selected:
         path = copy / "js" / filename
@@ -162,12 +203,12 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
             continue
         path.write_text(original.replace(before, after))
         try:
-            result, said = run()
+            ran = [run(check) for check in checks]
         finally:
             path.write_text(original)
-        found = bool(said) and any(f["name"].startswith(line) for f in said.get("failed", []))
+        found = any(f["name"].startswith(line) for _, said in ran if said for f in said.get("failed", []))
         (caught if found else missed).append(name)
         print("caught" if found else "MISSED", name, flush=True)
         if not found:
-            print((result.stderr or result.stdout)[-500:], flush=True)
+            print("".join((result.stderr or result.stdout)[-500:] for result, _ in ran), flush=True)
 print(json.dumps({"faults": len(selected), "caught": len(caught), "missed": missed, "broken": broken}))
