@@ -101,10 +101,26 @@
   }
   // Inside another page's frame (the Claude page) a download or a print is refused without a word, so those buttons are not offered there.
   const framed = (() => { try { return root.self !== root.top; } catch (_) { return true; } })();
+  /** In the list that goes to a chef, plantings with no real variety take the crop's name instead of "No variety chosen". */
+  function sendModel(eng, m) {
+    const real = v => !!v.id && !!eng.variety(v.id)?.name?.trim();
+    return {
+      ...m,
+      rows: m.rows.map(row => {
+        if (!row.varieties.some(real)) return { ...row, varieties: [] };
+        const plain = row.varieties.filter(v => !real(v)).length === 1;
+        return {
+          ...row,
+          varieties: row.varieties.map(v => (real(v) ? v : { ...v, ...(plain ? { id: '' } : {}), name: row.name })),
+        };
+      }),
+    };
+  }
   /** The list that goes to a chef: pick the stretch, look at it, then copy, print or download it. */
   function share() {
     // what is sent is what is for sale: plantings marked for personal use are not in it
     const m = model('commercial'), left = model().personal, wk = thisWeek(m), weeks = F.periods(m, 'week'), at = weeks.findIndex(c => c.key === wk.key), s = F.season(m);
+    const send = sendModel(App.seenEngine(), m);
     const ranges = [['this', `Week of ${day(wk.start)}`, () => ({ cols: [wk], grain: 'week' })], ['four', 'The next four weeks', () => ({ cols: weeks.slice(at, at + 4), grain: 'week' })],
       ['weeks', 'The whole season, week by week', () => ({ cols: s ? F.periods(m, 'week', s.i0, s.i1) : [], grain: 'week' })], ['months', 'The whole season, month by month', () => ({ cols: s ? F.periods(m, 'month', s.i0, s.i1) : [], grain: 'month' })]];
     const range = h('select', { id: 'hvShareRange', 'aria-label': 'Which stretch' }, ranges.map(([v, label]) => h('option', { value: v }, label)));
@@ -115,7 +131,7 @@
       const { cols, grain } = ranges.find(x => x[0] === range.value)[2]();
       return { cols, options: { farm: App.state.plan.settings.farm || 'Farm', grain, varieties: varieties.checked, prices: prices.checked, group: kind.value || undefined } };
     };
-    const draw = () => { const { cols, options } = current(); sheet.textContent = F.text(m, cols, options); };
+    const draw = () => { const { cols, options } = current(); sheet.textContent = F.text(send, cols, options); };
     for (const el of [range, kind, varieties, prices]) el.addEventListener('change', draw);
     const close = () => { dialog.close(); dialog.remove(); };
     const dialog = h('dialog.dialog.wide', { id: 'hvShare', oncancel: e => { e.preventDefault(); close(); } },
@@ -125,7 +141,7 @@
       sheet,
       framed ? h('p.dlg-hint', 'Here the list can be copied. Printing it or downloading a spreadsheet needs the planner opened at its own address.') : null,
       h('div.dialog-actions',
-        framed ? null : h('button.btn', { type: 'button', id: 'hvCsv', onclick: () => { const { cols, options } = current(); download(`${options.farm.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-availability-${m.year}.csv`, F.csv(m, cols, options), 'text/csv'); } }, 'Download spreadsheet'),
+        framed ? null : h('button.btn', { type: 'button', id: 'hvCsv', onclick: () => { const { cols, options } = current(); download(`${options.farm.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-availability-${m.year}.csv`, F.csv(send, cols, options), 'text/csv'); } }, 'Download spreadsheet'),
         framed ? null : h('button.btn', { type: 'button', id: 'hvPrint', onclick: () => print(sheet.textContent) }, 'Print'),
         h('span.grow'),
         h('button.btn', { type: 'button', onclick: close }, 'Close'),

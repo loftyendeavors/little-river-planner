@@ -611,10 +611,17 @@ with sync_playwright() as pw:
       A.setView('harvest'); await new Promise(r => setTimeout(r, 700));
       const empty = qa('fc-row').find(r => r.dataset.crop === crop && !r.dataset.thing)?.querySelector('[data-hook="fc-period"].zero');
       if (!empty) return null;
+      const nBefore = St.plan.plantings.length;
       const blankFrom = empty.dataset.from, blankTo = empty.dataset.to; empty.click();
       const blank = q('fc-target')?.value === ''; q('fc-succession')?.click(); await new Promise(r => setTimeout(r, 650));
-      return {exact, covered, enabled, blank: blank && D.from === blankFrom && D.to === blankTo && D.want === '' && D.by === 'amount'};""") or {}
-    check("a Forecast cell carries its sales shortfall and exact picking dates; an empty cell opens without an invented target", all(fc.get(k) for k in ["exact", "covered", "enabled", "blank"]), fc)
+      const cRows = market.rows.filter(r => r.cropId === crop && !r.thing && r.unit === eng.unitOf(eng.crop(crop)) && r.total > 0);
+      const cSeason = cRows.length ? LRFForecast.season(market, cRows) : null;
+      const avg = cSeason ? cRows.reduce((n, r) => n + LRFForecast.sum(r.days, cSeason.i0, cSeason.i1), 0) / Math.max(1, LRFForecast.periods(market, 'week', cSeason.i0, cSeason.i1).length) : 0;
+      const roundFirst = n => (!(n > 0) ? 1 : n >= 20 ? Math.round(n / 5) * 5 : n >= 2 ? Math.round(n) : Math.max(0.1, Math.round(n * 10) / 10));
+      const expectedWant = roundFirst(avg);
+      return {exact, covered, enabled, want: +D.want, expectedWant, err: txt('succ-error'), title: txt('succ-title'),
+        blank: blank && D.from === blankFrom && D.to === blankTo && D.by === 'amount' && +D.want === expectedWant && !q('succ-error') && !/: 0 /.test(txt('succ-title')) && St.plan.plantings.length === nBefore};""") or {}
+    check("a Forecast cell carries its sales shortfall and exact picking dates; an empty cell starts ready with a round amount and plants nothing", all(fc.get(k) for k in ["exact", "covered", "enabled", "blank"]), fc)
     check("the series tool is gone: no panel opens for it, and its functions are no more", ways.get("gone") == {"form": False, "series": True}, ways.get("gone"))
     words = js("""const bad = []; A.setView('succession'); await new Promise(r => setTimeout(r, 900));
       for (const el of [document.body]) { const t = el.innerText; for (const w of ['Plan a series', 'A series', 'Repeat as successions', 'Add successions', 'Plan to a weekly amount', 'Plan a longer series']) if (t.includes(w)) bad.push(w); }
