@@ -689,6 +689,88 @@ def run_card_toast(browser, width):
           setTimeout(() => { const t = document.getElementById('toast').getBoundingClientRect(), c = document.querySelector('.stage > .lrf-card'), cr = c && c.getBoundingClientRect();
             res({ shown: document.getElementById('toast').classList.contains('show'), card: !!cr && cr.width > 0, gap: cr ? cr.left - t.right : null, left: t.left }); }, 500); })""")
         check(tag + 'a message in the toast stands clear of the card, to its left, and inside the window', seen['shown'] and seen['card'] and seen['gap'] >= 8 and seen['left'] >= 0, seen)
+        # #536: while dragging a bed into a clash near the floating card in Edit layout, the pointer refusal card (.le-read) stays clear of the card
+        pair = page.evaluate("""(() => {
+            const byG = new Map();
+            for (const id of LRFMap.spaces()) {
+              const b = LRFApp.state.engine.bedOf(id);
+              if (!b || LRFApp.state.engine.spaceKind(b) !== 'bed') continue;
+              const arr = byG.get(b.gardenId) || [];
+              arr.push(id);
+              byG.set(b.gardenId, arr);
+            }
+            let best = null;
+            for (const arr of byG.values()) {
+              if (arr.length < 2) continue;
+              const s0 = LRFMap.shapeOf(arr[0]);
+              if (!best || (s0 && s0.x > best.x)) best = { x: s0 ? s0.x : -Infinity, pair: [arr[0], arr[1]] };
+            }
+            return best ? best.pair : null;
+        })()""")
+        if pair:
+            page.evaluate("LRFApp.select(null)")
+            page.wait_for_timeout(450)
+            page.evaluate("([a, b]) => { LRFMapEdit.open(); LRFMapEdit.pick([b]); LRFMap.fitSpaces([a, b], false, 0.5); }", pair)
+            page.wait_for_timeout(200)
+            pos = page.evaluate("""([a, b]) => {
+                const c = document.querySelector('.stage > .lrf-card');
+                const cr = c && c.getBoundingClientRect();
+                const m = document.getElementById('map').getBoundingClientRect();
+                const sb = LRFMap.shapeOf(b);
+                const [sbx, sby] = LRFMap.toScreen(sb.x, sb.y);
+                return { cardLeft: cr ? cr.left : null, mLeft: m.left, mTop: m.top, bx: m.left + sbx, by: m.top + sby };
+            }""", pair)
+            if pos['cardLeft'] is not None:
+                # pan the map with Space so bed b sits near the floating card's left edge; pause before mouse-up so map fling inertia stays zero
+                shift_x = (pos['cardLeft'] - 90) - pos['bx']
+                pan_x = pos['mLeft'] + 80 if shift_x >= 0 else pos['cardLeft'] - 80
+                pan_y = pos['mTop'] + 120
+                page.keyboard.down('Space')
+                page.mouse.move(pan_x, pan_y)
+                page.mouse.down()
+                page.mouse.move(pan_x + shift_x, pan_y, steps=6)
+                page.wait_for_timeout(160)
+                page.mouse.up()
+                page.keyboard.up('Space')
+                page.wait_for_timeout(500)
+                pts = page.evaluate("""([a, b]) => {
+                    const m = document.getElementById('map').getBoundingClientRect();
+                    const sa = LRFMap.shapeOf(a), sb = LRFMap.shapeOf(b);
+                    const [ax, ay] = LRFMap.toScreen(sa.x, sa.y);
+                    const [bx, by] = LRFMap.toScreen(sb.x, sb.y);
+                    return { ax: Math.round(m.left + ax), ay: Math.round(m.top + ay), bx: Math.round(m.left + bx), by: Math.round(m.top + by) };
+                }""", pair)
+                page.keyboard.down('Control')
+                page.mouse.move(pts['ax'], pts['ay'])
+                page.mouse.down()
+                page.mouse.move(pts['bx'], pts['by'], steps=6)
+                page.wait_for_timeout(100)
+                ref = page.evaluate("""(() => {
+                    const r = document.querySelector('.le-read');
+                    const c = document.querySelector('.stage > .lrf-card');
+                    const m = document.getElementById('mapView').getBoundingClientRect();
+                    const rr = r && !r.hidden ? r.getBoundingClientRect() : null;
+                    const cr = c ? c.getBoundingClientRect() : null;
+                    return {
+                      shown: !!rr,
+                      text: r ? r.textContent : '',
+                      width: rr ? rr.width : 0,
+                      cardLeft: cr ? cr.left : null,
+                      gap: rr && cr ? cr.left - rr.right : null,
+                      insideLeft: rr ? rr.left >= m.left : false,
+                      fitsBox: r ? r.scrollWidth <= r.clientWidth + 1 : false
+                    };
+                })()""")
+                page.mouse.up()
+                page.keyboard.up('Control')
+                page.evaluate("LRFMapEdit.close()")
+                would_clip = ref['cardLeft'] is not None and (pts['bx'] + 16 + ref['width'] > ref['cardLeft'])
+                check(tag + 'a drag refusal beside the floating card stays clear of the card and inside its box',
+                      ref['shown'] and 'would lie on' in ref['text'] and would_clip and ref['gap'] is not None and ref['gap'] >= 6 and ref['insideLeft'] and ref['fitsBox'], {**ref, 'pts': pts, 'would_clip': would_clip})
+            else:
+                check(tag + 'a drag refusal beside the floating card stays clear of the card and inside its box', False, 'floating card did not open')
+        else:
+            check(tag + 'a drag refusal beside the floating card stays clear of the card and inside its box', False, 'no two-bed garden found')
     except Exception as e:
         check(tag + 'the check ran to its end', False, repr(e)[:600])
     ctx.close()
