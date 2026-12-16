@@ -736,7 +736,9 @@
   /* ---------- The week's plan for one house ----------
      input: engine, gardenId, date (the walk's), links, checkin, checkins, history, state, forecast { sun, highF, dewRisk }, events,
      last, limits ({ night, day } °F), overrides, levers, soil, feedWeek, evidence ({ sme, tissue, probe, calibration, problem,
-     ranges }), labOverdue (from main's waterfeed.labReportStatus), leafCount, lastAnswers, workDone, referenceMinutes, waterEC.
+     ranges }), labOverdue (from main's waterfeed.labReportStatus), labSince (the day of a lab test taken after `date`, where the
+     week is asked for later than its walk: no sample is asked for again, and no figure of the week changes), leafCount, lastAnswers,
+     workDone, referenceMinutes, waterEC.
      Returns rows for climate, water and feed, the lever, the range to approve, the house's end, the tasks and the jobs. */
   function weekPlan(input) {
     const eng = input.engine;
@@ -830,12 +832,12 @@
       const hi = Math.min(...rootBands.map(b => b[1]));
       rootRow.band = [lo, hi];
       rootRow.status = rootRow.ec > hi ? 'high' : rootRow.ec < lo ? 'low' : 'in band';
-      if (rootRow.status !== 'in band') rootRow.act = rootRow.trust === TRUST.sensor ? 'Confirm with an SME test before acting.' : rootRow.status === 'high' ? 'Lower the feed or water to drain; the lean does not change.' : 'Raise the feed a step; the lean does not change.';
+      if (rootRow.status !== 'in band') rootRow.act = rootRow.trust === TRUST.sensor ? (input.labSince ? `Go by the SME test taken ${input.labSince} before acting.` : 'Confirm with an SME test before acting.') : rootRow.status === 'high' ? 'Lower the feed or water to drain; the lean does not change.' : 'Raise the feed a step; the lean does not change.';
     }
     const problemNoted = !!ev.problem || (rootRow.status && rootRow.status !== 'in band' && rootRow.trust === TRUST.sensor);
-    // a lab test when main's rule says one is overdue, or at once for a problem; never in a crop's last two weeks
+    // a lab test when main's rule says one is overdue, or at once for a problem; never in a crop's last two weeks, nor once one has been taken since
     const ending = end.empties && daysBetween(input.date, end.empties) <= 14;
-    const labWhy = !hasCrop || ending ? null : problemNoted ? 'a problem has been documented' : input.labOverdue ? 'the last test is overdue' : null;
+    const labWhy = !hasCrop || ending || input.labSince ? null : problemNoted ? 'a problem has been documented' : input.labOverdue ? 'the last test is overdue' : null;
     if (labWhy) tasks.push({ kind: 'lab', text: `Take an SME and tissue sample (${labWhy}).` });
     tasks.push(...tissueTasks(ev.tissue, ev.ranges));
     tasks.push(...sig.tasks);

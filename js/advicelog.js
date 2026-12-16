@@ -262,7 +262,7 @@
   }
   const linkName = key => (LINKS.find(l => l.key === key) || { name: key }).name;
 
-  const api = { LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName,
+  const api = { LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, dayOf, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName,
     CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, weekBefore, propose, answerChange, fateOf, readBack };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.LRFAdviceLog = api;

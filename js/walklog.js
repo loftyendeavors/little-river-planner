@@ -140,10 +140,10 @@
     return rest;
   };
   const rows = map => Object.values(mapOf(map)).filter(isObj);
-  /** The walks kept, oldest first; of one house where it is named. */
+  /** The walks kept, oldest first; of one house where it is named. One whose date is no real day is passed over: it belongs to no week. */
   function walks(book, gardenId) {
     return rows(book && book.walks)
-      .filter(w => typeof w.date === 'string' && (!gardenId || w.gardenId === gardenId))
+      .filter(w => typeof w.date === 'string' && A.dayOf(w.date) && (!gardenId || w.gardenId === gardenId))
       .sort((a, b) => a.date.localeCompare(b.date) || String(a.gardenId).localeCompare(String(b.gardenId)));
   }
   /** One walk as weekPlan's `checkin`. */
@@ -166,9 +166,9 @@
     }
     return out;
   }
-  /** The photos a walk or a task names: a plan opened over this one must not take them out (js/appsave.js). */
+  /** The photos a walk or a task names, a walk whose date does not read included: a plan opened over this one must not take them out (js/appsave.js). */
   function photoIds(book) {
-    const named = walks(book).flatMap(w => rows(w.problems)).concat(rows(book && book.tasks).map(row => mapOf(row.body)));
+    const named = rows(book && book.walks).flatMap(w => rows(w.problems)).concat(rows(book && book.tasks).map(row => mapOf(row.body)));
     return new Set(named.map(row => row.photo).filter(Boolean));
   }
 

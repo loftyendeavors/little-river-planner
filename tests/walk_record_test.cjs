@@ -233,4 +233,11 @@ check('what is wrong on a walk is noted and never held', () => {
   return [notes.every(x => x.level === 'note') && notes.length === ends.length && ends.every(end => notes.some(x => x.where.endsWith(end))), notes];
 });
 check('the photos a walk and a task name are known by id', () => [[...K.photoIds(full)].sort().join() === 'ph-1,ph-2' && K.photoIds(undefined).size === 0]);
+check('a walk on a day that is no day is not read as a walk, but its photos are still known: a plan opened over this one does not take them out', () => {
+  const said = ['', '0000', '2027-02-30', '2026-13-01', null].map(date => {
+    const book = { walks: { odd: { gardenId: A1, date, problems: { x: { code: 'edema', photo: 'ph-9' } } } } };
+    return [K.walks(book).length, [...K.photoIds(book)].join()].join();
+  });
+  return [said.every(x => x === '0,ph-9'), said];
+});
 finished = true;
