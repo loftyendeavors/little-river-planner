@@ -155,13 +155,15 @@ def run(pw):
         if not rs: return
         page.mouse.move(rs["x"], rs["y"])
         # close enough to drag an end, not so close that both ends run off the map: a pick moves no planting that fills the map (Dec 3)
-        # notch by notch, each let to finish (a slow runner can still be easing seconds later), until the planting is drawn large
+        # notch by notch, each let to finish (a slow runner can still be easing seconds later), until the planting is drawn large. A small
+        # notch (a quarter of the wheel's full one), so that where the start view frames the farm (its plates' gap moved it, #514) decides
+        # little: a whole notch is a doubling, and lands the planting as far as 40 px under the tools above the map, or too short for its grips
         FILL = "const m = document.getElementById('map').getBoundingClientRect(), b = document.querySelector('#mapBeds [data-planting=\"' + CSS.escape(arg) + '\"]').getBoundingClientRect(); return { long: Math.max(b.width, b.height), inside: b.top > m.top + 40 && b.bottom < m.bottom - 80 && b.left > m.left && b.right < m.right };"
-        for _ in range(4):
+        for _ in range(14):
             if js(FILL, rs["id"])["long"] >= 160: break
-            page.mouse.wheel(0, -300); wait(70); js(STEADY)
+            page.mouse.wheel(0, -75); wait(70); js(STEADY)
         if not js(FILL, rs["id"])["inside"]:   # one notch too far: both ends off the map
-            page.mouse.wheel(0, 300); wait(70); js(STEADY)
+            page.mouse.wheel(0, 75); wait(70); js(STEADY)
         # a press ends the wheel's glide and holds the view to its bounds (map.js, settle): made here with the middle button, which picks
         # nothing, so that the view the grip is found in is the one the drag starts from
         page.mouse.down(button="middle"); page.mouse.up(button="middle"); wait(300)
