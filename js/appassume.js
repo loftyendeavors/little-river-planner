@@ -95,6 +95,65 @@
       toast(label, { label: 'Undo', run: undo });
       return true;
     }
+    // Farm-wide last picking day per place (#555): off until the grower sets it, never defaulted.
+    const LAST_PICKING_PLACES = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers' };
+    const isLastPickingPlace = env => typeof env === 'string' && Object.prototype.hasOwnProperty.call(LAST_PICKING_PLACES, env);
+    const validMonthDay = md => typeof md === 'string' && /^\d{2}-\d{2}$/.test(md) && E.validDate(E.s2d('2000-' + md));
+    function lastPicking(env = 'heated', plan = state.plan) {
+      if (!isLastPickingPlace(env)) {
+        return null;
+      }
+      const setting = plan?.settings?.lastPicking;
+      if (!setting || typeof setting !== 'object' || Array.isArray(setting) || setting.v !== 1) {
+        return null;
+      }
+      return validMonthDay(setting[env]) ? setting[env] : null;
+    }
+    async function setLastPicking(env, md, options = {}) {
+      if (elsewhere()) {
+        return refuse(elsewhere());
+      }
+      if (!isLastPickingPlace(env)) {
+        return refuse('Choose a growing place.');
+      }
+      const value = md == null || md === '' ? null : md;
+      if (value !== null && !validMonthDay(value)) {
+        return refuse('Enter a month and day (MM-DD), or leave it blank.');
+      }
+      const plan = state.plan;
+      const before = plan.settings || {};
+      const setting = before.lastPicking;
+      if (setting != null && (typeof setting !== 'object' || Array.isArray(setting) || setting.v !== 1)) {
+        return refuse('Open this plan in a planner that supports its last picking setting.');
+      }
+      if (value === lastPicking(env, plan)) {
+        return false;
+      }
+      const next = { v: 1 };
+      for (const key of Object.keys(LAST_PICKING_PLACES)) {
+        const cur = key === env ? value : (setting && validMonthDay(setting[key]) ? setting[key] : null);
+        if (cur != null) {
+          next[key] = cur;
+        }
+      }
+      const after = { ...before };
+      if (Object.keys(next).length > 1) {
+        after.lastPicking = next;
+      } else {
+        delete after.lastPicking;
+      }
+      if (!setting && !isSample()) {
+        const kept = await save.snapshot('Before setting last picking', { plan, quiet: true });
+        if (!kept && save.snapsKept()) {
+          return refuse('Last picking could not be saved because the plan snapshot could not be kept.');
+        }
+        if (state.plan !== plan) {
+          return refuse('The plan changed while its snapshot was being kept. Enter the last picking day again.');
+        }
+      }
+      const label = value == null ? `${LAST_PICKING_PLACES[env]}: last picking cleared` : `${LAST_PICKING_PLACES[env]}: last picking set to ${UI.day(E.s2d('2000-' + value))}`;
+      return assume(label, [{ kind: 'settings', before, after }], options);
+    }
 
     const blankList = () => ({ v: 1, crops: {}, varieties: {} });
     const emptyList = a => !['crops', 'varieties', 'starts', 'sell', 'sellV', 'nursery'].some(k => a[k] && Object.keys(a[k]).length);
@@ -715,6 +774,8 @@
       assume,
       weeklyOverplanting,
       setWeeklyOverplanting,
+      lastPicking,
+      setLastPicking,
       setAssumption,
       setYield,
       yieldOps,

@@ -49,6 +49,8 @@ node $T/things_test.cjs $APP $PLAN $OLD | named "things, backup"
 node $T/things_test.cjs $APP $SHIP $OLD | named "things, compact"
 node $T/frost_test.cjs $APP $PLAN | named "frost, backup"   # E2c: the first fall frost in open ground, and a last picking for each place
 node $T/frost_test.cjs $APP $SHIP | named "frost, compact"
+node $T/last_picking_test.cjs $APP $PLAN $OLD | named "last picking, backup"   # #555: farm-wide last picking per place, off until set; zero movement when unset
+node $T/last_picking_test.cjs $APP $SHIP $OLD | named "last picking, compact"
 node $T/early_young_test.cjs $APP $PLAN $OLD | named "early and young, backup"   # E2c part 2: a thing first picked days before its crop's days to harvest, and a cane stand by its age; nothing moves with the boxes empty
 node $T/early_young_test.cjs $APP $SHIP $OLD | named "early and young, compact"
 node $T/e2d_test.cjs $APP $PLAN $OLD | named "rows in the figure, backup"   # E2d: a sown crop's figure says the rows it was typed for, a plant's its spacing; a row-foot holds; nothing moves with neither said; the two joined as one value
