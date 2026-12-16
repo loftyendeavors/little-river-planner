@@ -1729,7 +1729,7 @@
         fw = e.l + e.r,
         fh = e.t + e.b;
       const lab = labelSize(order[Math.round(clamp(FL.to, 0, n - 1))]);
-      const navB = phone ? 112 : 72,   // the console on the ground
+      const navB = phone ? 330 : 124,   // the stones on the ground
         marg = phone ? 4 : 24,
         gap = phone ? 8 : 28,
         topM = phone ? 6 : 10,

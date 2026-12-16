@@ -134,6 +134,7 @@
         structure: record.structure || '',
         plan: record.plan || null,
         gas: record.gas || null,
+        drives: record.drives || {},
         ownThermostatF: fin(record.ownThermostatF) ? record.ownThermostatF : null,
         sensors: { humidity: sensed },
         now: read,

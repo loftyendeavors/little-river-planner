@@ -97,10 +97,11 @@
     const on = programmeAt(h, ms);
     return on === null ? h.now.setF : on;
   }
-  /** The stages of the controller's day, earliest first: [minute it starts, its set point, which]. draft: set points not sent yet, by name. */
+  /** The stages of the controller's day, earliest first: [minute it starts, its set point, which]. draft: set points not sent yet, by name, and `start` for when a stage starts. */
   function stagesOf(h, draft) {
-    const { set, stageStart: s } = h.controller,
-      f = { ...set, ...draft };
+    const { set, stageStart } = h.controller,
+      f = { ...set, ...draft },
+      s = { ...stageStart, ...(draft && draft.start) };
     return ['dif', 'day', 'nite'].map(k => [minutesOf(s[k]), f[k], k]).filter(q => q[0] != null && isNum(q[1])).sort((a, b) => a[0] - b[0]);
   }
   /** What the programme asks for at a time of day; null when the reading carried none. */

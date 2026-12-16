@@ -1,7 +1,8 @@
 /* The Climate page: the greenhouses as they stand, read through the farm's sync service (#505). It is the owner's Houses page moved
  * into the planner, its look kept as far as the planner's scale allows (his word, Dec 16, 2026): the flat scene, the dials, the charts.
- * It asks the service five things (/houses/status, /now, /hours, /night, /weather) and writes nothing to the plan. Its one control that
- * changes a house is the set point (js/climateset.js), and that only where the service says it takes changes. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
+ * It asks the service five things (/houses/status, /now, /hours, /night, /weather), and a sixth, /settings, where the service says it takes
+ * changes; it writes nothing to the plan. What changes a house is in js/climateset.js (the set points, and the two presses that send) and
+ * js/climateboard.js (the switches on the ground and the board of temperatures). What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
  * It asks every 5 minutes while the page is on screen and not at all when it is hidden, behind another tab, or switched off.
  * It stands on the planner's own parts and scale (DESIGN.md); what is its own is under "Climate" in css/app.css.
  */
@@ -25,7 +26,7 @@
   const $ = selector => R.querySelector(selector);
 
   // ── what was read ──
-  const blank = () => ({ status: null, statusAt: 0, now: null, hours: {}, hoursAt: {}, night: {}, weather: null, weatherAt: 0, error: null, at: 0 });
+  const blank = () => ({ status: null, statusAt: 0, now: null, hours: {}, hoursAt: {}, night: {}, settings: {}, weather: null, weatherAt: 0, error: null, at: 0 });
   let live = blank(), asked = 0, busy = false, signIn = '', timer = 0, tick = 0;
   const records = () => (live.status && live.status.configured === true ? root.LRFHousesData : null);
   const get = path => Service.ask(path, { what: WHAT });
@@ -50,6 +51,7 @@
           (live.hoursAt[id] = live.hoursAt[id] || {})[date] = now;
         });
       }
+      if (live.status.changes === true) part(`/houses/settings?house=${encodeURIComponent(id)}`, answer => { live.settings[id] = answer; });
       const night = live.night[id];
       if (!night || night.date !== today || night.complete === false) part(`/houses/night${q}${today}`, answer => { live.night[id] = answer; });
     }
@@ -165,6 +167,7 @@
   const HELP = [
     ['The picture', 'The greenhouses at the time shown at the foot of the page. Press one to open it, and press it again to see inside.'],
     ['Set point', 'The controller’s heat keeps the house from falling below this temperature. A backup heater, or the boiler’s own thermostat, can keep it warmer.'],
+    ['Switches', 'Auto: the controller starts and stops it by temperature. Off stays off until you turn it back on. A run ends by itself.'],
     ['Lock settings', 'Blocks every change sent from here to that house. The house keeps running on the settings it has.'],
     ['Dew point', 'Water condenses on anything at or below this temperature: leaves, fruit, the covering. The closer the air is to it, the wetter the house. Over 85% humidity is marked in blue.'],
     ['Lowest tonight', 'Estimated from the forecast, the set points and the heaters, not yet checked against the houses’ own readings.'],
@@ -186,11 +189,33 @@
       status: () => live.status,
       ask: (path, more) => Service.ask(path, { ...more, what: WHAT }),
       reload: () => load(true),
+      words: (h, key, was, is) => BOARD.words(h, key, was, is),
+      elsewhere: () => !!CD.id && CD.tab === 'controls' && !!houseOf(CD.id).settings,   // the board has the change's button at its foot
       /* a set point stepped and not sent is drawn on the day's chart, which is brought into sight at the first step */
       changed(h, first) {
-        if (CD.id !== h.id) return;
+        if (CD.id !== h.id || CD.tab === 'controls') return;
         fillDay(h);
         if (first) CD.dBox.closest('.cl-blk').scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' });
+      }
+    });
+    BOARD = root.LRFClimateBoard.start({
+      set: SET,
+      ground: $('#clGround'),
+      houseOf,
+      opened: () => CD.id,
+      reload: () => load(true),
+      open: id => openHouse(id, true),
+      names: id => NAMED.at(id),
+      name: (id, output, what) => {
+        NAMED.put(id, output, what);
+        SET.draw(houseOf(id));
+        dirty = true;
+        kick();
+      },
+      kept: id => LEFT.at(id),
+      keep: (id, output, at) => {
+        LEFT.put(id, output, at);
+        setTimeout(render);   // what needs the grower may be one fewer
       }
     });
     $('#clWx').addEventListener('click', WEATHER.open);
@@ -210,7 +235,29 @@
 
   // ── drawing everything again: after a reading, and each minute while the page is watched (ages, "now") ──
   let WEATHER = null;       // the weather's tiles, bar and sheet, once the frame stands (js/climateweather.js)
-  let SET = null;           // a house's set point, in its block (js/climateset.js)
+  let SET = null;           // what is changed and not yet sent, and a house's set points in their block (js/climateset.js)
+  let BOARD = null;         // the switches on the ground and the board of temperatures (js/climateboard.js)
+  /* two small notes by house and output, kept in this browser until they have a place in the plan: what an output moves, and the day to be reminded of one left off */
+  const notes = key => {
+    let mem = {};
+    try {
+      mem = JSON.parse(localStorage.getItem(key) || '{}') || {};
+    } catch {
+      mem = {};
+    }
+    return {
+      at: id => mem[id] || {},
+      put(id, output, what) {
+        mem = { ...mem, [id]: { ...mem[id], [output]: what } };
+        try {
+          localStorage.setItem(key, JSON.stringify(mem));
+        } catch {
+          /* a browser that keeps nothing: known until the page is closed */
+        }
+      }
+    };
+  };
+  const NAMED = notes('lrf-next:climate-names'), LEFT = notes('lrf-next:climate-left-off');
   let SCN = null;           // the scene, once there is a house to draw
   const MN = {}, LB = {};   // each house's card, and its label in the scene
   const houseOf = id => K.S.houses[id];
@@ -237,6 +284,13 @@
     }
     K.set(H.shape(records(), live, Date.now()), live.weather);
     const hs = sortedHouses();
+    for (const h of hs) {
+      const w = live.now[h.id], s = live.settings[h.id];
+      h.settings = h.now && s && s.set && s.set.h1 ? s : null;
+      h.crop = (s && s.crop) || null;   // { key, name, sun, sky }: what grows there and the light ahead. The farm model gives it once it is joined (js/farmcore.js)
+      h.outputs = w ? { h1: !!w.heat1, h2: !!w.heat2, ...Object.fromEntries((w.cool || []).map((on, i) => ['c' + (i + 1), !!on])) } : {};
+      SET.read(h);
+    }
     for (const id of Object.keys(MN)) {
       if (houseOf(id)) continue;
       if (CD.id === id) closeHouse(true);
@@ -250,7 +304,7 @@
       if (!MN[h.id]) MN[h.id] = buildCard(h);
       if (!LB[h.id]) LB[h.id] = buildLabel(h);
     }
-    NEEDS.list = weatherNeeds().concat(H.needs(K.S.houses, live.status.notices, Date.now()));
+    NEEDS.list = weatherNeeds().concat(H.needs(K.S.houses, live.status.notices, Date.now()), offNeeds());
     fillRead();
     fillViews();
     fillNeeds();
@@ -319,6 +373,12 @@
     const frost = flags.find(f => f.k === 'frost' && f.a < now + 24 * HOUR);
     if (frost) out.push({ id: 'frost', level: 'watch', house: null, wx: true, title: frost.text, text: 'By the forecast for outside.' });
     return out;
+  }
+  /** What has been left off with nobody to be reminded, or past the day of the reminder: the controller never ends an Off. */
+  function offNeeds() {
+    return sortedHouses().filter(h => h.settings).flatMap(h => BOARD.things(h).map(t => ({ t, s: BOARD.standing(h, t) })).filter(({ s }) => s.look === 'off').map(({ t }) => {
+      return { id: `off-${h.id}-${t.id}`, level: 'watch', house: h.id, title: `${t.name} still switched off`, text: 'Off does not end by itself. Turn it back to Auto, or open it and pick a day to be reminded.' };
+    }));
   }
   /** What was ticked or put away today: kept in this browser for the day, and back if what an item says changes. */
   function needState() {
@@ -577,75 +637,46 @@
   }
   /** The set point stands under the picture, always in sight; where there is no room beside the page it follows the page's head. */
   function placeSet() {
-    const beside = !matchMedia('(max-width: 860px)').matches, home = beside ? CD.side : CD.lead.parentElement;
+    const beside = !matchMedia('(max-width: 860px)').matches, home = beside ? CD.side : CD.tab === 'controls' ? CD.ctl : CD.lead.parentElement;
     if (CD.setBox.parentElement === home) return;
     if (beside) home.appendChild(CD.setBox);
+    else if (CD.tab === 'controls') home.prepend(CD.setBox);
     else CD.lead.after(CD.setBox);
   }
-  // ── the console on the ground: the house in the middle, or the one that is open ──
-  const G = { id: null, parts: null, key: '' };
-  /** Built once for a house and for whether it can be stepped; its figures follow the hour. */
-  function buildGround(h, live) {
-    const box = clr($('#clGround'));
-    box.setAttribute('aria-label', h.name);
-    G.parts = {};
-    const part = (key, ic, word) => {
-      const d = box.appendChild(el('div', 'cl-gp ' + key)), says = el('b');
-      d.append(ico(ic, 18), el('span', null, word), says);
-      G.parts[key] = { d, says };
-      return d;
-    };
-    const set = part('set', 'sun', viewName(h) + ' set point');
-    set.querySelector('svg').remove();
-    if (live) {
-      const press = (sign, words, by) => {
-        const b = el('button', 'icon-btn', sign);
-        b.type = 'button';
-        b.setAttribute('aria-label', words);
-        b.addEventListener('click', () => {
-          const now = houseOf(G.id);
-          openHouse(now.id, true);
-          SET.nudge(now, by);   // opened first, so that the chart it changes is there to be shown
-        });
-        return b;
-      };
-      const row = el('span', 'cl-gs');
-      row.append(press('−', 'Lower the set point one degree', -1), G.parts.set.says, press('+', 'Raise the set point one degree', 1));
-      set.appendChild(row);
-    }
-    part('heat', 'flame', 'Heat');
-    part('vent', 'vent', 'Vents');
-    part('fans', 'fan', 'Fans');
-    const open = box.appendChild(el('button', 'btn main', live ? 'Controls' : 'Settings'));
-    open.type = 'button';
-    open.dataset.hook = 'climate-controls';
-    open.addEventListener('click', () => openHouse(G.id, true));
-  }
+  /** The stones on the ground, for the house in the middle or the one that is open: drawn again only when what they say has changed. */
+  const G = { key: '' };
   function groundAt(ms) {
     const h = houseOf(CD.id || FOCUS.id);
     if (!h) return;
-    const live = SET.ready(h), key = h.id + live;
-    if (G.key !== key) {
-      Object.assign(G, { key, id: h.id });
-      buildGround(h, live);
-    }
-    const e = eqNow(h, ms), set = setAt(h, ms), say = (name, words, on) => {
-      setText(G.parts[name].says, words);
-      G.parts[name].d.classList.toggle('on', !!on);
-    };
-    say('set', set === null ? '–' : Math.round(set) + '°F');
-    say('heat', e.unk ? '–' : e.heat ? 'On' : 'Off', e.heat);
-    say('vent', e.vent === null ? '–' : e.vent > 0 ? e.vent + '% open' : 'Closed', e.vent > 0);
-    say('fans', e.fans === null ? '–' : e.fans ? 'On' : 'Off', e.fans);
-    $('#clGround').classList.toggle('est', e.est || e.stale);
+    const near = nearNow(ms), e = eqNow(h, ms), key = JSON.stringify([h.id, CD.id, near, near || setAt(h, ms), e.heat, e.vent, e.fans, e.est, e.stale, SET.ready(h), h.now && h.now.setF, h.settings, NAMED.at(h.id)]);
+    if (G.key === key) return;
+    G.key = key;
+    BOARD.ground(h, ms);
   }
   const behind = yes => { for (const id of ['#clCards', '#clAside']) $(id).inert = yes; };
-  /** controls: come to its set point, which on a phone stands below the page's head. */
+  /** Which of the house's two pages is in front: its readings, or its controls. */
+  function turnTo(tab) {
+    const B = CD;
+    B.tab = tab;
+    for (const b of B.tabs.children) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+    B.reads.hidden = tab === 'controls';
+    B.ctl.hidden = tab !== 'controls';
+    B.card.classList.toggle('ctl', tab === 'controls');
+    R.classList.toggle('ctl-open', tab === 'controls');
+    placeSet();
+    SET.draw(houseOf(B.id));
+    if (tab !== 'controls') fillDay(houseOf(B.id));
+  }
+  /** controls: come to its controls, not its readings. */
   function openHouse(id, controls) {
     const h = houseOf(id);
     if (!h) return;
     if (FOCUS.id !== id) setFocus(id);
-    if (CD.id === id) return;
+    if (CD.id === id) {
+      if (controls) turnTo('controls');
+      return;
+    }
+    if (keepTab(id)) controls = true;
     const stage = !!SCN && SCN.ok(), keep = stage && !!CD.id;
     if (CD.id) closeHouse(true, keep);
     CD.id = id;
@@ -665,16 +696,31 @@
     CD.title = title.appendChild(el('h3'));
     CD.title.id = 'clHouseT';
     CD.sub = title.appendChild(el('p'));
+    CD.tabs = head.appendChild(el('div', 'seg cl-tabs'));
+    CD.tabs.setAttribute('role', 'group');
+    CD.tabs.setAttribute('aria-label', 'What to show of this house');
+    for (const [tab, word] of [['reads', 'Readings'], ['controls', 'Controls']]) {
+      const b = CD.tabs.appendChild(el('button', null, word));
+      b.type = 'button';
+      b.dataset.tab = tab;
+      b.dataset.hook = 'climate-tab-' + tab;
+      b.addEventListener('click', () => turnTo(tab));
+    }
     const x = head.appendChild(el('button', 'icon-btn'));
     x.type = 'button';
     x.dataset.hook = 'climate-close';
     x.setAttribute('aria-label', 'Close, back to all houses');
     sv('path', { d: 'M4 4l8 8M12 4l-8 8' }, sv('svg', { viewBox: '0 0 16 16' }, x));
     x.addEventListener('click', () => closeHouse());
-    const grid = card.appendChild(el('div', 'cl-scroll')).appendChild(el('div', 'cl-grid'));
-    buildHouse(grid, id);
-    placeSet();
+    CD.reads = card.appendChild(el('div', 'cl-scroll'));
+    CD.ctl = card.appendChild(el('div', 'cl-scroll'));
+    buildHouse(CD.reads.appendChild(el('div', 'cl-grid')), id);
+    const board = BOARD.mount(CD.ctl);
+    CD.boxes.push(board);
+    observe(board, () => { if (CD.id && CD.tab === 'controls') SET.draw(houseOf(CD.id)); });
     R.appendChild(card);
+    SET.fill(h, CD.set);   // before the picture is placed, which takes the room this leaves
+    turnTo(controls ? 'controls' : 'reads');
     if (keep) scrim.classList.add('on');
     else requestAnimationFrame(() => scrim.classList.add('on'));
     if (stage) {
@@ -688,11 +734,9 @@
     dirty = true;
     kick();
     card.focus({ preventScroll: true });
-    if (controls) {
-      CD.setBox.scrollIntoView({ block: 'start' });
-      CD.setBox.classList.add('here');
-    }
   }
+  /** Going from one open house to the next keeps the page that was in front. */
+  const keepTab = id => !!CD.id && CD.id !== id && CD.tab === 'controls';
   function closeHouse(instant, keepScene) {
     if (!CD.id) return;
     const { id, card, scrim, pic } = CD;
@@ -700,10 +744,13 @@
     for (const key of Object.keys(CD)) delete CD[key];
     CD.id = null;
     if (!keepScene) {
-      R.classList.remove('opened', 'house-open');
+      R.classList.remove('opened', 'house-open', 'ctl-open');
       if (pic) SCN.close(!!instant);
     }
     behind(false);
+    G.key = '';
+    dirty = true;
+    kick();
     const gone = () => {
       card.remove();
       scrim.remove();
@@ -768,7 +815,7 @@
     }
     {
       const p = el('section', 'cl-blk cl-set'), head = p.appendChild(el('header', 'cl-panel-h'));
-      head.appendChild(el('h4', null, 'Set point'));
+      head.appendChild(el('h4', null, 'Set points'));
       B.setBox = p;
       B.set = { now: head.appendChild(el('small')), body: p.appendChild(el('div', 'cl-set-b')), note: p.appendChild(el('p', 'cl-cap')) };
     }
