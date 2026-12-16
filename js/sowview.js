@@ -326,6 +326,8 @@
   const CHEV = () => s('svg.tk-chev', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M5 2.5l4.5 4.5L5 11.5' }));
   const CARET = () => s('svg.tk-caret', { viewBox: '0 0 10 10', 'aria-hidden': 'true' }, s('path', { d: 'M2 3.5l3 3 3-3' }));
   const WARN = () => s('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, s('path.a', { d: 'M8 1.5c.52 0 1 .28 1.26.73l5.86 10.2c.5.9-.13 2.02-1.26 2.02H2.14c-1.13 0-1.77-1.12-1.26-2.02l5.86-10.2C7 1.78 7.48 1.5 8 1.5z' }), s('path.b', { d: 'M8 6.1v3.5' }), s('circle.c', { cx: 8, cy: 11.9, r: 0.95 }));
+  /** A tray with its rows in three bands: the mark of trays that are shared. */
+  const TRAY = () => s('svg', { viewBox: '0 0 12 16', 'aria-hidden': 'true' }, s('rect.a', { width: 12, height: 16, rx: 2 }), s('path.b', { d: 'M2.5 4h7M2.5 8h7M2.5 12h7' }));
   const RING = (r, size) => s('svg.tk-ring', { viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true' }, s('circle.track', { cx: size / 2, cy: size / 2, r }), s('circle.fill', { cx: size / 2, cy: size / 2, r }));
   /** A ring filled to a share. It is drawn at the share it last showed and moved to the new one, so a tick is seen to fill it. */
   const ringShares = new Map();
@@ -381,26 +383,39 @@
   /** How much a group holds: its tasks, and the trays its sowings fill. */
   /** Figures said in a row, each kept whole: "5 rockwool sheets" never breaks inside itself. */
   const wholeFigures = list => list.filter(Boolean).flatMap((x, i) => (i ? [' · ', h('span.tk-fig', x)] : [h('span.tk-fig', x)]));
+  /** How many jobs a group holds. The Nursery names them, because a bare number beside a date reads as part of the date. */
+  const jobCount = n => (onNursery() ? plural(n, 'job') : num(n));
   // counted as Trays to fill counts them: trays shared by several sowings once, rockwool sheets as sheets (one way everywhere)
-  const tally = rows => { const f = fillFigures(rows); return [num(rows.length), f && f.trays ? plural(f.trays, 'tray') : '', f && f.sheets ? plural(f.sheets, 'rockwool sheet') : ''].filter(Boolean).join(' · '); };
+  const tally = rows => { const f = fillFigures(rows); return [jobCount(rows.length), f && f.trays ? plural(f.trays, 'tray') : '', f && f.sheets ? plural(f.sheets, 'rockwool sheet') : ''].filter(Boolean).join(' · '); };
   /** "Mark all done" on Late and on Today, once a group has three tasks or more. Late ones are asked one day for all of them. */
   const ALL_FROM = 3;
   const allButton = (rows, all) => all && rows.length >= ALL_FROM && rows.every(isOpen)
     ? h('button.tk-all', { type: 'button', dataset: { act: 'all', keys: JSON.stringify(rows.map(t => t.key)), hook: 'tasks-mark-all' } }, 'Mark all done') : null;
   function group(label, cls, rows, stock, now, all, bare) {
     if (!rows.length) return null;
-    const kids = [label ? h('div.tk-sec' + (cls ? '.' + cls : ''), h('span.tk-sec-name', label), h('span.tk-sec-n', bare ? num(rows.length) : tally(rows)), allButton(rows, all)) : h('div.tk-lead'), withShares(rows, stock, now)];
+    const kids = [label ? h('div.tk-sec' + (cls ? '.' + cls : ''), h('span.tk-sec-name', label), h('span.tk-sec-n', bare ? jobCount(rows.length) : tally(rows)), allButton(rows, all)) : h('div.tk-lead'), withShares(rows, stock, now)];
     return onNursery() ? h('div.tk-day-jobs', kids) : kids;   // a day stays whole where the days stand in two columns
   }
   /** The line above sowings that share trays: how many trays there are, and how they are filled. Each row then says its own tray and rows. */
   function shareLine(line) {
     const g = line.group, list = line.groupLines, wool = g.medium === 'rockwool', crops = [...new Set(list.map(l => T.short(l.crop.name)))];
+    const crop = wool && crops.length > 1 ? crops.join(' and ') : crops[0];
+    const lead = wool ? `${crop}: ${plural(list.length, 'sowing')} share ${plural(g.trays, 'sheet')}, on ${plural(g.carriers || g.trays, 'open 1020 tray')}`
+      : `${crop}: ${plural(list.length, 'variety', 'varieties')} share ${plural(g.trays, 'tray')}`;
+    const how = `${num(g.cells / g.tray.columns)} rows of ${num(g.tray.columns)} in ${num(g.tray.cells)}-cell ${wool ? 'sheets' : 'trays'}, filled in the order listed`;
     return h('div.tk-share', { dataset: { group: line.key } },
-      h('b', wool ? `${crops.length > 1 ? crops.join(' and ') : crops[0]}: ${plural(list.length, 'sowing')} share ${plural(g.trays, 'sheet')}, on ${plural(g.carriers || g.trays, 'open 1020 tray')}` : `${T.short(line.crop.name)}: ${plural(list.length, 'variety', 'varieties')} share ${plural(g.trays, 'tray')}`),
-      h('span.tk-share-more', ` · ${num(g.cells / g.tray.columns)} rows of ${num(g.tray.columns)} in ${num(g.tray.cells)}-cell ${wool ? 'sheets' : 'trays'}, filled in the order listed`));   // on a phone each row's own tray and rows say it
+      h('b', TRAY(), h('span', lead)),
+      ' ',
+      h('span.tk-share-more', how));   // on a phone each row's own tray and rows say it
   }
   const shares = t => t.sow && isOpen(t) && t.line.group && t.line.groupLines.length > 1 ? t.line.group : null;
-  const withShares = (rows, stock, now) => rows.flatMap((t, i) => (shares(t) && (!i || shares(rows[i - 1]) !== shares(t)) ? [shareLine(t.line), rowEl(t, stock, now)] : [rowEl(t, stock, now)]));
+  /** The rows, with the line above each set that shares trays; a set's own rows are marked, so a rail can hold them together. */
+  const withShares = (rows, stock, now) => rows.flatMap((t, i) => {
+    const group = shares(t), el = rowEl(t, stock, now);
+    if (!group) return [el];
+    el.classList.add('shared');
+    return !i || shares(rows[i - 1]) !== group ? [shareLine(t.line), el] : [el];
+  });
   /**
    * What is late stands under today's work as one line that opens: the word Late, how much it holds (as a group's line says it)
    * and how far back it goes. A press opens its rows in place, oldest first, with "Mark all done"; another folds them. Each half
@@ -410,7 +425,7 @@
   /** The Late line's figures: how many, its trays, since when. On a phone the trays and the weekday are left off, so the line, pinned at the top, is one line. */
   function lateFigures(rows) {
     const f = fillFigures(rows), wd0 = d(rows[0].due);
-    return [h('span.tk-fig', num(rows.length)), f && f.trays ? [h('span.tk-late-trays', ' · ', h('span.tk-fig', plural(f.trays, 'tray')))] : null, f && f.sheets ? [h('span.tk-late-trays', ' · ', h('span.tk-fig', plural(f.sheets, 'rockwool sheet')))] : null,
+    return [h('span.tk-fig', jobCount(rows.length)), f && f.trays ? [h('span.tk-late-trays', ' · ', h('span.tk-fig', plural(f.trays, 'tray')))] : null, f && f.sheets ? [h('span.tk-late-trays', ' · ', h('span.tk-fig', plural(f.sheets, 'rockwool sheet')))] : null,
       ' · ', h('span.tk-fig', 'since ', h('span.tk-wd', `${UI.DAYS[wd0.getDay()]} `), day(wd0))];
   }
   function lateLine(id, rows, stock, now) {
