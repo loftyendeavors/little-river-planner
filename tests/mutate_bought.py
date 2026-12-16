@@ -9,7 +9,7 @@ import json, os, shutil, subprocess, sys
 from pathlib import Path
 app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
-EN, SW, SL, PI, SD, SC = "js/engine.js", "js/sowing.js", "js/seedlib.js", "js/planio.js", "js/seeds.js", "js/seedcard.js"
+EN, SW, SL, PI, SD, SC, LB = "js/engine.js", "js/sowing.js", "js/seedlib.js", "js/planio.js", "js/seeds.js", "js/seedcard.js", "js/library.js"
 NODE = [
  ("a planting's own word is not read", EN, "return SOURCES.includes(p.startedFrom) ? p.startedFrom : said;", "return said;"),
  ("a planting's word is read over a bulb crop's", EN, "if (!SOURCES.includes(said)) return said;", ""),
@@ -40,6 +40,16 @@ NODE = [
  ("the seed house's product code is given for plugs from a grower", SL, "sku: house ? v.sku || '' : '', unit: r.unit,", "sku: v.sku || '', unit: r.unit,"),
  ("stock in a variety's second unit is said not to count", SL, "if (isLive(v)) { if (unit && !list.includes(lot.unit)) out.push(", "if (isLive(v)) { if (unit && unit !== lot.unit) out.push("),
  ("the compact plan drops the lot", PI, "'buyFrom', 'buyLot',\n", "'buyFrom',\n"),
+ ("potato has no plantingMaterial (counted as seed with germination)", LB, '"plantingMaterial": "piece", "fieldSeason": "cool"', '"fieldSeason": "cool"'),
+ ("garlic has no plantingMaterial (counted as seed with germination)", LB, '"plantingMaterial": "clove", "fieldSeason": "none"', '"fieldSeason": "none"'),
+ ("tulip has no plantingMaterial (counted as seed with germination)", LB, '"plantingMaterial": "bulb", "fieldSeason": "none"', '"fieldSeason": "none"'),
+ ("seed pieces add germination instead of exact plant count", SL, "unit === 'plants' && r.boughtIn ? r.buy : (r.bulbs || Math.ceil(r.plants))", "unit === 'plants' && r.boughtIn ? r.buy : unit === 'pieces' ? r.seeds : (r.bulbs || Math.ceil(r.plants))"),
+ ("stockUnit splits pieces off from seeds, orphaning older potato lots", SL, "const stockUnit = unit => (unit === 'g' || unit === 'plants' ? unit : 'seeds');", "const stockUnit = unit => (unit === 'g' || unit === 'plants' || unit === 'pieces' ? unit : 'seeds');"),
+ ("unlisted does not normalize display units through stockUnit, orphaning older seed lots", SL, "const list = (Array.isArray(said) ? said : said ? [said] : []).map(stockUnit);", "const list = Array.isArray(said) ? said : said ? [said] : [];"),
+ ("setOnHand does not normalize display units through stockUnit, duplicating an older seed lot", SL, "const held = lotsFor(inventory, key).filter(l => l.unit === su && l.life === 'usable' && l.usable === true);", "const held = lotsFor(inventory, key).filter(l => l.unit === unit && l.life === 'usable' && l.usable === true);"),
+ ("lotsToUse does not normalize display units through stockUnit, missing older seed lots", SL, "return lotsFor(inventory, key).filter(l => l.unit === su && l.life === 'usable' && l.usable === true && Number(l.quantity) > 0)", "return lotsFor(inventory, key).filter(l => l.unit === unit && l.life === 'usable' && l.usable === true && Number(l.quantity) > 0)"),
+ ("seedUsed does not normalize display units through stockUnit, ignoring recorded seed use", SL, "const uses = Array.isArray(flow.seedUse) ? flow.seedUse.filter(u => u && u.unit === su && Number(u.quantity) > 0) : [];", "const uses = Array.isArray(flow.seedUse) ? flow.seedUse.filter(u => u && u.unit === unit && Number(u.quantity) > 0) : [];"),
+ ("toCover invents seed packs or pounds for seed pieces", SL, "if (unit !== 'seeds' && unit !== 'g') return lotsOf(amount, unit, v);", "if (unit !== 'seeds' && unit !== 'g' && unit !== 'pieces') return lotsOf(amount, unit, v);"),
 ]
 PAGE = [
  ("the switch is not drawn", SC, "      sw.el, sw.note),", "      null, sw.note),"),

@@ -225,6 +225,312 @@ tryCase('two devices: a variety\'s lot on one and its grower on the other are bo
   return [got.buyLot === 72 && got.buyFrom === 'A grower', [got.buyLot, got.buyFrom]];
 });
 
+// ── 6. seed pieces, cloves and bulbs (#556): exact counts, older stock in seeds, grower overrides, old/new device joins ──
+{
+  const libById = id => (Lib.crops || []).find(c => c.id === id);
+  const soilBed = plan.beds.find(b => eng.isSoilBed(b) && b.active !== false && (eng.gardenOf(b) || {}).active !== false);
+  const potPlantings = plan.plantings.filter(p => p.cropId === 'potato' && live(p));
+  check('library crops planted from pieces, cloves or bulbs carry their own plantingMaterial',
+    libById('potato')?.plantingMaterial === 'piece'
+    && libById('garlic')?.plantingMaterial === 'clove'
+    && libById('tulip')?.plantingMaterial === 'bulb'
+    && !!soilBed && potPlantings.length > 0,
+    {
+      potato: libById('potato')?.plantingMaterial,
+      garlic: libById('garlic')?.plantingMaterial,
+      tulip: libById('tulip')?.plantingMaterial,
+      potPlantings: potPlantings.length
+    });
+
+  if (soilBed && potPlantings.length > 0) {
+    const mkCtx = (prefix, todayStr) => {
+      let n = 0;
+      return {
+        now: `${todayStr}T12:00:00.000Z`,
+        uid: () => `${prefix}-${++n}`,
+        year,
+        name: '',
+        today: todayStr
+      };
+    };
+    const deep = x => JSON.parse(JSON.stringify(x));
+    const potDay = `${year}-04-20`;
+    const bed128 = { ...soilBed, id: 'b_t556_128', w: 3, l: 128, active: true };
+    const vPot = {
+      id: 'v_t556_pot',
+      cropId: 'potato',
+      name: 'Test Yukon',
+      supplier: 'Fedco Seeds',
+      active: true,
+      seedsPerLb: 1000,
+      seedsPerPacket: 50,
+      supplierPacks: [{ label: '1 lb', price: 6 }, { label: '250 seeds', price: 10 }]
+    };
+    const p128 = {
+      id: 'p_t556_128',
+      cropId: 'potato',
+      varietyId: vPot.id,
+      bedId: bed128.id,
+      date: potDay,
+      ft: 128,
+      inRow: 12,
+      rowsPerBed: 1
+    };
+    const basePotPlan = {
+      ...deep(plan),
+      settings: { ...deep(plan.settings), germ: 85 },
+      beds: [...deep(plan.beds), bed128],
+      varieties: [...deep(plan.varieties), vPot],
+      plantings: [...deep(plan.plantings), p128]
+    };
+
+    tryCase('potatoes on the made-up farm count exact seed pieces with no germination, and stand under Plant out on Tasks', () => {
+      const rows = need.rows.filter(r => r.crop && r.crop.id === 'potato');
+      const exact = rows.length > 0 && rows.every(r => {
+        const expected = potPlantings
+          .filter(p => (r.variety ? p.varietyId === r.variety.id : !p.varietyId))
+          .reduce((n, p) => n + Math.ceil(eng.calc(p).plants), 0);
+        return r.unit === 'pieces' && r.toSow === expected && r.total === expected && r.planned === expected;
+      });
+      const potLines = W.lines(eng, plan, year).filter(l => l.crop && l.crop.id === 'potato');
+      const onTasks = potLines.length > 0 && potLines.every(l => l.section === 'plant' && l.stock && l.stock.unit === 'pieces' && l.stock.stockUnit === 'seeds');
+      return [exact && onTasks, { rows: rows.map(r => [r.unit, r.toSow]), potLines: potLines.map(l => [l.section, l.stock]) }];
+    });
+
+    tryCase('expected example: a 128-ft potato planting at 12 in asks for 128 seed pieces with no germination added (at 85% and 50% germ)', () => {
+      const e85 = E.create(basePotPlan, Lib);
+      const r85 = SL.required(e85, { today: `${year - 1}-11-19` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+      const s85 = SL.sowing(e85, p128);
+      const e50 = E.create({ ...basePotPlan, settings: { ...basePotPlan.settings, germ: 50 } }, Lib);
+      const r50 = SL.required(e50, { today: `${year - 1}-11-19` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+      const ok = !!r85 && r85.unit === 'pieces' && r85.toSow === 128 && r85.total === 128 && r85.planned === 128
+        && !!s85 && s85.unit === 'pieces' && s85.stockUnit === 'seeds' && s85.amount === 128 && s85.kind === 'field'
+        && !!r50 && r50.unit === 'pieces' && r50.toSow === 128;
+      return [ok, { r85: r85 && [r85.unit, r85.toSow], r50: r50 && [r50.unit, r50.toSow], s85: s85 && [s85.unit, s85.stockUnit, s85.amount] }];
+    });
+
+    tryCase('garlic counts cloves and tulip counts bulbs with no germination added, and older seed stock counts for both', () => {
+      const vGar = { id: 'v_t556_gar', cropId: 'garlic', name: 'Test Music', supplier: 'Fedco Seeds', active: true };
+      const vTul = { id: 'v_t556_tul', cropId: 'tulip', name: 'Test Apeldoorn', supplier: 'Made-up Bulb & Plant', active: true };
+      const pGar = { id: 'p_t556_gar', cropId: 'garlic', varietyId: vGar.id, bedId: bed128.id, date: `${year}-04-10`, ft: 20, inRow: 6, rowsPerBed: 1 };
+      const pTul = { id: 'p_t556_tul', cropId: 'tulip', varietyId: vTul.id, bedId: bed128.id, date: `${year}-04-10`, ft: 20, inRow: 4, rowsPerBed: 1 };
+      const ctxG = mkCtx('gt', `${year}-03-01`);
+      let invG = SL.addLot(SL.emptyInventory(), { key: 'v:' + vGar.id, unit: 'seeds', quantity: 50, status: 'usable' }, ctxG);
+      invG = SL.addLot(invG, { key: 'v:' + vTul.id, unit: 'seeds', quantity: 80, status: 'usable' }, ctxG);
+      const plG = {
+        ...basePotPlan,
+        varieties: [...basePotPlan.varieties, vGar, vTul],
+        plantings: [...basePotPlan.plantings, pGar, pTul],
+        seedInventory: invG
+      };
+      const eG = E.create(plG, Lib);
+      const reqG = SL.required(eG, { today: `${year - 1}-11-19` });
+      const rowG = reqG.rows.find(r => r.variety && r.variety.id === vGar.id);
+      const rowT = reqG.rows.find(r => r.variety && r.variety.id === vTul.id);
+      const stG = SL.stock(invG);
+      const odd = SL.unlisted(invG, plG, new Map([['v:' + vGar.id, 'cloves'], ['v:' + vTul.id, 'bulbs']]));
+      const ok = !!rowG && rowG.unit === 'cloves' && rowG.toSow === 40 && SL.stockUnit('cloves') === 'seeds'
+        && !!rowT && rowT.unit === 'bulbs' && rowT.toSow === 60 && SL.stockUnit('bulbs') === 'seeds'
+        && (stG['v:' + vGar.id + '|seeds'] || {}).onHand === 50
+        && (stG['v:' + vTul.id + '|seeds'] || {}).onHand === 80
+        && odd.length === 0;
+      return [ok, { rowG: rowG && [rowG.unit, rowG.toSow], rowT: rowT && [rowT.unit, rowT.toSow], odd: odd.length }];
+    });
+
+    tryCase('a potato crop the grower set to another material stays as set; editing other crop fields still inherits seed pieces', () => {
+      const asSeedPlan = { ...basePotPlan, crops: [...(basePotPlan.crops || []).filter(c => c.id !== 'potato'), { id: 'potato', plantingMaterial: 'seed' }] };
+      const asPlantPlan = { ...basePotPlan, crops: [...(basePotPlan.crops || []).filter(c => c.id !== 'potato'), { id: 'potato', plantingMaterial: 'plant' }] };
+      const otherEditPlan = { ...basePotPlan, crops: [...(basePotPlan.crops || []).filter(c => c.id !== 'potato'), { id: 'potato', price: 3.5 }] };
+      const rSeed = SL.required(E.create(asSeedPlan, Lib), { today: `${year - 1}-11-19` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+      const ePlant = E.create(asPlantPlan, Lib);
+      const rPlant = SL.required(ePlant, { today: `${year - 1}-11-19` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+      const rOther = SL.required(E.create(otherEditPlan, Lib), { today: `${year - 1}-11-19` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+      const ok = !!rSeed && rSeed.unit === 'seeds' && rSeed.toSow === Math.ceil(128 / 0.85)
+        && !!rPlant && rPlant.unit === 'plants' && ePlant.calc(p128).boughtIn === true
+        && !!rOther && rOther.unit === 'pieces' && rOther.toSow === 128;
+      return [ok, { seed: rSeed && [rSeed.unit, rSeed.toSow], plant: rPlant && [rPlant.unit, rPlant.toSow], other: rOther && [rOther.unit, rOther.toSow] }];
+    });
+
+    tryCase('older plan potato stock and orders in seeds count once with nothing typed again: not short, not doubled, not orphaned, across backup and compact', () => {
+      const ctxO = mkCtx('old', `${year}-03-01`);
+      let inv = SL.addLot(SL.emptyInventory(), { key: 'v:' + vPot.id, unit: 'seeds', quantity: 200, status: 'usable', year: year - 1 }, ctxO);
+      inv = SL.addLot(inv, { key: 'v:' + vPot.id, unit: 'seeds', quantity: 50, status: 'ordered', year }, ctxO);
+      const orderLot = inv.lots.find(l => l.status === 'ordered');
+      const fullPlan = { ...basePotPlan, seedInventory: inv };
+      const backupRound = IO.split(JSON.parse(JSON.stringify(IO.join(fullPlan, {})))).core;
+      const compactRound = IO.unpack(JSON.parse(JSON.stringify(IO.pack(fullPlan))));
+      compactRound.seedInventory = deep(inv);
+
+      for (const pl of [fullPlan, backupRound, compactRound]) {
+        const e = E.create(pl, Lib);
+        const row = SL.required(e, { today: `${year - 1}-11-19` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+        const su = SL.stockUnit(row.unit);
+        const st = SL.stock(pl.seedInventory)['v:' + vPot.id + '|' + su] || { onHand: 0, onOrder: 0, lots: 0 };
+        const short = Math.max(0, Math.ceil(row.toSow - st.onHand - st.onOrder));
+        const oddDisplay = SL.unlisted(pl.seedInventory, pl, new Map([['v:' + vPot.id, row.unit]]));
+        const oddStock = SL.unlisted(pl.seedInventory, pl, new Map([['v:' + vPot.id, su]]));
+        if (!(row.unit === 'pieces' && su === 'seeds' && st.onHand === 200 && st.onOrder === 50 && st.lots === 2 && short === 0 && oddDisplay.length === 0 && oddStock.length === 0)) {
+          return [false, { row: [row.unit, row.toSow], su, st, short, oddDisplay: oddDisplay.length, oddStock: oddStock.length }];
+        }
+      }
+
+      // Recounting via setOnHand with display unit updates the existing seeds lot instead of duplicating it
+      const recounted = SL.setOnHand(inv, 'v:' + vPot.id, 'pieces', 175, ctxO);
+      const usableAfter = SL.lotsFor(recounted, 'v:' + vPot.id).filter(l => l.life === 'usable' && l.usable === true);
+      const stRecount = SL.stock(recounted)['v:' + vPot.id + '|seeds'];
+
+      // Receiving the older seeds order turns it into on-hand seed pieces
+      const received = SL.receiveLot(inv, orderLot.id, ctxO);
+      const stRecv = SL.stock(received)['v:' + vPot.id + '|seeds'];
+
+      // lotsToUse, recordSowing and takeBackSowing draw and return exact pieces against the older seeds lot
+      const foundLots = SL.lotsToUse(inv, 'v:' + vPot.id, 'pieces');
+      const eNow = E.create(fullPlan, Lib);
+      const rec = SL.recordSowing(eNow, inv, p128, { date: potDay }, mkCtx('rec', `${year}-05-01`));
+      const stAfterUse = SL.stock(rec.inventory)['v:' + vPot.id + '|seeds'];
+      const back = SL.takeBackSowing(E.create({ ...put(fullPlan, rec.planting), seedInventory: rec.inventory }, Lib), rec.inventory, rec.planting, mkCtx('bk', `${year}-05-02`));
+      const stAfterBack = SL.stock(back.inventory)['v:' + vPot.id + '|seeds'];
+
+      const ok = usableAfter.length === 1 && stRecount.onHand === 175
+        && stRecv.onHand === 250 && stRecv.onOrder === 0
+        && foundLots.length === 1 && foundLots[0].quantity === 200
+        && rec.unit === 'pieces' && rec.stockUnit === 'seeds' && rec.quantity === 128 && stAfterUse.onHand === 72
+        && back.returned === 128 && stAfterBack.onHand === 200;
+      return [ok, { usableAfter: usableAfter.length, stRecount, stRecv, found: foundLots.length, used: rec.quantity, afterUse: stAfterUse, afterBack: stAfterBack }];
+    });
+
+    tryCase('no pounds invented for seed pieces: seed packs and seedsPerLb are ignored, order sheet and text say seed pieces, buyLot still rounds', () => {
+      const eNow = E.create(basePotPlan, Lib);
+      const row = SL.required(eNow, { today: `${year - 1}-11-19` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+      const noLot = SL.toCover(128, 'pieces', vPot);
+      const withLot = SL.toCover(128, 'pieces', { ...vPot, buyLot: 25 });
+      const sheet = SL.orderSheet([{ ...row, short: row.toSow, onHand: 0, onOrder: 0 }], (a, u, v) => SL.toCover(a, u, v));
+      const grp = sheet.groups.find(g => g.lines.some(l => l.variety.id === vPot.id));
+      const line = grp && grp.lines.find(l => l.variety.id === vPot.id);
+      const text = SL.orderText(sheet, { farm: 'Farm', year });
+      const csv = SL.orderCsv(sheet);
+      const ok = noLot === null
+        && !!withLot && withLot.how === 'lots' && withLot.total === 150 && withLot.text === '6 × 25 seed pieces'
+        && !!line && line.unit === 'pieces' && line.amount === 128 && line.buy === 128 && line.sized === false
+        && /Test Yukon: 128 seed pieces/.test(text) && !/\blb\b/.test(text)
+        && /,128,pieces,/.test(csv);
+      return [ok, { noLot, withLot, line: line && [line.unit, line.amount, line.buy], text }];
+    });
+
+    tryCase('a potato planting already recorded by the older build in seeds keeps its recorded count and takes back cleanly', () => {
+      const oldLib = {
+        ...Lib,
+        crops: Lib.crops.map(c => {
+          if (!['potato', 'garlic', 'tulip'].includes(c.id)) return c;
+          const copyCrop = { ...c };
+          delete copyCrop.plantingMaterial;
+          return copyCrop;
+        })
+      };
+      const ctx0 = mkCtx('oldrec', `${year}-05-01`);
+      const inv0 = SL.addLot(SL.emptyInventory(), { key: 'v:' + vPot.id, unit: 'seeds', quantity: 200, status: 'usable' }, ctx0);
+      const oldEng = E.create({ ...basePotPlan, seedInventory: inv0 }, oldLib);
+      const oldRec = SL.recordSowing(oldEng, inv0, p128, { date: potDay }, ctx0);
+      const planAfterOld = { ...put(basePotPlan, oldRec.planting), seedInventory: oldRec.inventory };
+      const newEng = E.create(planAfterOld, Lib);
+      const usedPieces = SL.seedUsed(oldRec.planting, 'pieces');
+      const usedSeeds = SL.seedUsed(oldRec.planting, 'seeds');
+      const row = SL.required(newEng, { today: `${year}-05-02` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+      const back = SL.takeBackSowing(newEng, planAfterOld.seedInventory, oldRec.planting, mkCtx('newbk', `${year}-05-03`));
+      const stBack = SL.stock(back.inventory)['v:' + vPot.id + '|seeds'];
+      const oldWant = Math.ceil(128 / 0.85);
+      const ok = oldRec.quantity === oldWant
+        && usedPieces === oldWant && usedSeeds === oldWant
+        && !!row && row.unit === 'pieces' && row.toSow === 0 && row.total === oldWant && row.planned === 128
+        && back.returned === oldWant && stBack.onHand === 200;
+      return [ok, { oldWant, usedPieces, usedSeeds, row: row && [row.unit, row.toSow, row.total, row.planned], stBack }];
+    });
+
+    tryCase('older and newer devices join cleanly: older stock/orders count once, concurrent recordings never double-draw, and separate plantings both stand', () => {
+      const oldLib = {
+        ...Lib,
+        crops: Lib.crops.map(c => {
+          if (!['potato', 'garlic', 'tulip'].includes(c.id)) return c;
+          const copyCrop = { ...c };
+          delete copyCrop.plantingMaterial;
+          return copyCrop;
+        })
+      };
+      const p128b = { ...p128, id: 'p_t556_128b', date: `${year}-05-15` };
+      const ctxInit = mkCtx('j0', `${year}-03-01`);
+      let startInv = SL.addLot(SL.emptyInventory(), { key: 'v:' + vPot.id, unit: 'seeds', quantity: 200, status: 'usable', year: year - 1 }, ctxInit);
+      startInv = SL.addLot(startInv, { key: 'v:' + vPot.id, unit: 'seeds', quantity: 50, status: 'ordered', year }, ctxInit);
+      const lotHId = startInv.lots[0].id;
+      const lotOId = startInv.lots[1].id;
+      const startPlan = { ...basePotPlan, plantings: [...basePotPlan.plantings, p128b], seedInventory: startInv };
+
+      // Case A: older device receives the 50-seed order while newer device records p128 (128 pieces)
+      const oldRecvPlan = { ...deep(startPlan), seedInventory: SL.receiveLot(startInv, lotOId, mkCtx('jo', `${year}-04-21`)) };
+      const newRecA = SL.recordSowing(E.create(startPlan, Lib), startInv, p128, { date: potDay }, mkCtx('jn', `${year}-04-21`));
+      const newRecPlan = { ...put(deep(startPlan), newRecA.planting), seedInventory: newRecA.inventory };
+      for (const [mine, theirs] of [[newRecPlan, oldRecvPlan], [oldRecvPlan, newRecPlan]]) {
+        const res = M.merge(startPlan, mine, theirs);
+        const st = SL.stock(res.plan.seedInventory)['v:' + vPot.id + '|seeds'];
+        const eJ = E.create(res.plan, Lib);
+        const row = SL.required(eJ, { today: `${year}-04-22` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+        const odd = SL.unlisted(res.plan.seedInventory, res.plan, new Map([['v:' + vPot.id, row.unit]]));
+        if (!res.ok || res.report.items.length !== 0 || st.onHand !== 122 || st.onOrder !== 0 || row.unit !== 'pieces' || row.toSow !== 128 || odd.length !== 0) {
+          return [false, { case: 'A', ok: res.ok, items: res.report.items, st, row: row && [row.unit, row.toSow], odd: odd.length }];
+        }
+      }
+
+      // Case B: both devices record the SAME planting offline (older draws 151, newer draws 128) — draws once, never 279
+      const oldRecSame = SL.recordSowing(E.create(startPlan, oldLib), startInv, p128, { date: potDay }, mkCtx('jos', `${year}-04-21`));
+      const oldSamePlan = { ...put(deep(startPlan), oldRecSame.planting), seedInventory: oldRecSame.inventory };
+      const oldWant = Math.ceil(128 / 0.85);
+      for (const [mine, theirs, wantQty] of [[oldSamePlan, newRecPlan, 128], [newRecPlan, oldSamePlan, oldWant]]) {
+        const res = M.merge(startPlan, mine, theirs);
+        const lotH = res.plan.seedInventory.lots.find(l => l.id === lotHId);
+        const pJoined = res.plan.plantings.find(x => x.id === p128.id);
+        const eJ = E.create(res.plan, Lib);
+        const back = SL.takeBackSowing(eJ, res.plan.seedInventory, pJoined, mkCtx('jbk', `${year}-04-23`));
+        const restoredH = back.inventory.lots.find(l => l.id === lotHId);
+        if (!res.ok || lotH.quantity !== 200 - wantQty || SL.seedUsed(pJoined, 'pieces') !== wantQty || restoredH.quantity !== 200) {
+          return [false, { case: 'B', ok: res.ok, wantQty, lotH: lotH && lotH.quantity, used: SL.seedUsed(pJoined, 'pieces'), restored: restoredH && restoredH.quantity }];
+        }
+      }
+
+      // Case C: older device records p128 (151) while newer device records p128b (128) against a 300-seed lot — both stand
+      const inv300 = SL.addLot(SL.emptyInventory(), { key: 'v:' + vPot.id, unit: 'seeds', quantity: 300, status: 'usable' }, mkCtx('j3', `${year}-03-01`));
+      const start300 = { ...basePotPlan, plantings: [...basePotPlan.plantings, p128b], seedInventory: inv300 };
+      const oldRecC = SL.recordSowing(E.create(start300, oldLib), inv300, p128, { date: potDay }, mkCtx('joc', `${year}-05-16`));
+      const newRecC = SL.recordSowing(E.create(start300, Lib), inv300, p128b, { date: `${year}-05-15` }, mkCtx('jnc', `${year}-05-16`));
+      const pOldC = { ...put(deep(start300), oldRecC.planting), seedInventory: oldRecC.inventory };
+      const pNewC = { ...put(deep(start300), newRecC.planting), seedInventory: newRecC.inventory };
+      for (const [mine, theirs] of [[pNewC, pOldC], [pOldC, pNewC]]) {
+        const res = M.merge(start300, mine, theirs);
+        const st = SL.stock(res.plan.seedInventory)['v:' + vPot.id + '|seeds'];
+        const row = SL.required(E.create(res.plan, Lib), { today: `${year}-05-17` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+        if (!res.ok || st.onHand !== 300 - oldWant - 128 || row.toSow !== 0 || row.total !== oldWant + 128) {
+          return [false, { case: 'C', ok: res.ok, st, row: row && [row.toSow, row.total] }];
+        }
+      }
+      // Case D: older device adds new potato stock (150) and order (120) in seeds while newer device adds p128b (256 pieces total)
+      const emptyStart = { ...basePotPlan, seedInventory: SL.emptyInventory() };
+      let oldAddedInv = SL.addLot(SL.emptyInventory(), { key: 'v:' + vPot.id, unit: 'seeds', quantity: 150, status: 'usable', year }, mkCtx('jd1', `${year}-03-10`));
+      oldAddedInv = SL.addLot(oldAddedInv, { key: 'v:' + vPot.id, unit: 'seeds', quantity: 120, status: 'ordered', year }, mkCtx('jd2', `${year}-03-10`));
+      const oldAddedPlan = { ...deep(emptyStart), seedInventory: oldAddedInv };
+      const newAddedPlan = { ...deep(emptyStart), plantings: [...deep(emptyStart.plantings), p128b] };
+      for (const [mine, theirs] of [[newAddedPlan, oldAddedPlan], [oldAddedPlan, newAddedPlan]]) {
+        const res = M.merge(emptyStart, mine, theirs);
+        const st = SL.stock(res.plan.seedInventory)['v:' + vPot.id + '|seeds'];
+        const row = SL.required(E.create(res.plan, Lib), { today: `${year}-03-11` }).rows.find(r => r.variety && r.variety.id === vPot.id);
+        const short = Math.max(0, Math.ceil(row.toSow - st.onHand - st.onOrder));
+        const odd = SL.unlisted(res.plan.seedInventory, res.plan, new Map([['v:' + vPot.id, row.unit]]));
+        if (!res.ok || res.report.items.length !== 0 || st.onHand !== 150 || st.onOrder !== 120 || row.unit !== 'pieces' || row.toSow !== 256 || short !== 0 || odd.length !== 0) {
+          return [false, { case: 'D', ok: res.ok, items: res.report.items, st, row: row && [row.unit, row.toSow], short, odd: odd.length }];
+        }
+      }
+      return [true];
+    });
+  }
+}
+
 // ── the comparisons with the build before leave out what N2 changes, and only that ──
 tryCase('the plantings left out of the comparisons with the build before are exactly those bought in', () => {
   const ids = new Set(Held.bought(eng, plan)), want = plan.plantings.filter(p => { const r = eng.calc(p); return r && r.boughtIn; }).map(p => p.id);
