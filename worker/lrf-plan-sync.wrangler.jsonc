@@ -1,0 +1,38 @@
+// How Cloudflare puts up the plan sync service (worker/lrf-plan-sync.js), through its Git connection to this repository (Workers Builds).
+// Once that is connected, a merge to main that touches this file or lrf-plan-sync.js goes live on the service that holds the plan.
+//
+// A deploy replaces the service's settings with this file, so every binding it has is listed here: one left out is taken away.
+// Matched to the live service as read in the Cloudflare dashboard on Dec 15, 2026; HOUSES is the one addition.
+// Secrets are never in this file. They are set in the dashboard and a deploy leaves them as they are: SYNC_KEY, HYDRAWISE_KEY, SYNC_FARMS.
+//
+// In the dashboard (the Worker, Settings, Builds):
+//   Branch            main, with builds for other branches off
+//   Build command     node tools/sync_worker_test.mjs && node tools/hydrawise_worker_test.mjs && node tools/houses_worker_test.mjs
+//   Deploy command    npx wrangler@4.173.1 deploy -c worker/lrf-plan-sync.wrangler.jsonc
+//   Root directory    /
+//   Watch paths       worker/lrf-plan-sync.js, worker/lrf-plan-sync.wrangler.jsonc
+{
+  "name": "lrf-plan-sync",
+  "main": "lrf-plan-sync.js",
+  "compatibility_date": "2026-11-12",
+  // the file goes up exactly as it is, so the live script's sha256 can be compared with the one that was read
+  "no_bundle": true,
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  // a plain variable set in the dashboard (LRF_SITES) is kept; none is declared here
+  "keep_vars": true,
+  // the plan itself
+  "r2_buckets": [{ "binding": "PLAN", "bucket_name": "lrf-plan" }],
+  // the greenhouse readings: an entrypoint of the Houses Worker that can only read
+  "services": [{ "binding": "HOUSES", "service": "houses-headgrower", "entrypoint": "PlannerReads" }],
+  // each minute: the runs the irrigation controllers make by their own schedule
+  "triggers": { "crons": ["* * * * *"] },
+  // traces stay off: a trace records the whole address of each call, and Hydrawise takes its key in the address
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true },
+    "traces": { "enabled": false }
+  }
+}

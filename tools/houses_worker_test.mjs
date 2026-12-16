@@ -2,6 +2,7 @@
 // No controller, account or key of any grower is used or named here.
 import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
+import { readFileSync } from 'node:fs';
 
 const KEY = 'correct horse battery', FRIEND = 'meadow green radish four', SITE = 'https://loftyendeavors.github.io', base = 'https://sync.example/';
 const results = [];
@@ -100,4 +101,14 @@ w = await make(false);
 r = await w.ask('houses/status', { token: w.token });
 check('with no Houses Worker joined the service says so, and the rest of it works as before', r.status === 200 && r.data.configured === false && (await w.ask('houses/now', { token: w.token })).status === 503 && (await w.ask('state', { token: w.token })).status === 200, r);
 check('its front page says which it is', /HOUSES: no/.test((await w.ask('', { origin: '' })).text) && /HOUSES: yes/.test((await (await make()).ask('', { origin: '' })).text));
+
+// ── the file it is put up with ──
+// A deploy replaces the live service's settings with this file: a binding missing here is taken off the service that holds the plan.
+const file = readFileSync(new URL('../worker/lrf-plan-sync.wrangler.jsonc', import.meta.url), 'utf8');
+const set = JSON.parse(file.replace(/^\s*\/\/.*$/gm, ''));
+check('the deploy file keeps the plan\'s bucket, the greenhouse link that only reads, and the minute\'s read',
+  set.name === 'lrf-plan-sync' && set.main === 'lrf-plan-sync.js' && JSON.stringify(set.r2_buckets) === '[{"binding":"PLAN","bucket_name":"lrf-plan"}]'
+  && JSON.stringify(set.services) === '[{"binding":"HOUSES","service":"houses-headgrower","entrypoint":"PlannerReads"}]' && JSON.stringify(set.triggers) === '{"crons":["* * * * *"]}', set);
+check('and declares no variable, so a deploy changes none set in the dashboard', set.keep_vars === true && !('vars' in set), set);
+check('and keeps traces off: a trace would record the Hydrawise key, which goes in an address', set.observability.traces.enabled === false, set.observability);
 finished = true;
