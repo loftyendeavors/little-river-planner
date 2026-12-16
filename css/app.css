@@ -1307,9 +1307,14 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-sec-name i { font-style: normal; font-weight: 500; color: var(--muted); margin-left: 3px; }
 .tk-sec-n { font-size: var(--type-13); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tk-lead { height: 8px; }
-.tk-share { padding: var(--space-8) var(--space-16) 0 112px; font-size: var(--type-13); color: var(--muted); }
-.tk-share b { font-weight: 600; color: var(--ink-2); }
+/* sowings that share trays: a tag with a tray on it says so, and a rail down the left holds the rows it speaks for. Neutral: it is how the trays are filled, not a fault */
+.tk-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); padding: var(--space-8) var(--space-16); font-size: var(--type-13); line-height: 1.35; color: var(--muted); }
+.tk-share b { display: inline-flex; align-items: center; gap: var(--space-8); padding: var(--space-4) var(--space-12) var(--space-4) var(--space-8); border-radius: var(--corner-8); background: var(--tk-soft); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tk-share svg { flex: none; width: 12px; height: 16px; }
+.tk-share .a { fill: var(--ink); }
+.tk-share .b { fill: none; stroke: var(--raised); stroke-width: 1.5; }
 .tk-share + .tk-row::before { display: none; }
+.tk-row.shared::after { content: ''; position: absolute; left: var(--space-4); top: 0; bottom: 0; width: 3px; background: var(--muted); pointer-events: none; }
 .tk-more { display: block; margin: 2px 20px 2px; border: 0; background: none; padding: var(--space-4) 0; font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; }
 .tk-more:hover { color: var(--ink) !important; }
 /* Late, under today's work: one line that opens its rows in place (owner, Nov 30). The orange is the one for what is late. */
@@ -2315,7 +2320,8 @@ body.phone .tk-lists { grid-template-columns: minmax(0, 1fr); }
 body.phone .tk-list.off { display: none; }
 body.phone .tk-list > header { padding: var(--space-12) var(--space-16) var(--space-4); }
 body.phone .tk-sec { padding: var(--space-12) var(--space-16) var(--space-4); }
-body.phone .tk-share { padding: var(--space-4) var(--space-16) 0; }
+body.phone .tk-share { padding: 0 var(--space-16); }   /* a low tag: today's first row stays on the first screen of a small phone */
+body.phone .tk-share b { padding-block: 2px; line-height: 1.2; }
 body.phone .tk-more { margin-left: 16px; }
 body.phone .tk-main { grid-template-columns: 44px 42px minmax(0, 1fr) auto; padding: var(--space-12) var(--space-16) var(--space-12) var(--space-8); }
 body.phone .tk-tick { width: 44px; height: 44px; margin-top: 0; }
@@ -5037,10 +5043,17 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .nw-work:not(:has(> .tm > *)) { grid-template-columns: minmax(0, 1fr); }
   .nw-work:not(:has(> .tm > *)) > .tm { display: none; }
   .view-trays .tk-sec, .view-trays .tk-main, .view-trays .tk-late-btn { padding-left: var(--space-8); padding-right: var(--space-8); }
-  .view-trays .tk-share { padding-left: 104px; padding-right: var(--space-8); }
+  .view-trays .tk-share { padding-left: 0; padding-right: var(--space-8); }
+  /* a day's line: the day, then its jobs and trays at the right, on a rule of its own */
+  .view-trays .tk-sec { margin-bottom: var(--space-4); padding-block: var(--space-24) var(--space-8); border-bottom: 1px solid var(--line); }
+  .view-trays .tk-sec-name { font-size: var(--type-18); line-height: 1.2; }
+  .view-trays .tk-sec-n { margin-left: auto; font-weight: 600; color: var(--ink-2); }
+  .view-trays .tk-sec .tk-all { margin-left: var(--space-8); }
   .view-trays .tk-sec .tk-all { margin-block: calc(-1 * var(--space-8)); }   /* a day with the button stands level with the day beside it */
   .view-trays .tk-inner { padding-left: 104px; }
   .view-trays .tk-row { border-radius: var(--corner-8); }
+  .view-trays .tk-row.shared { border-radius: 0; }
+  .view-trays .tk-row.shared::after { left: 0; }
   .view-trays .tk-row + .tk-row::before { left: 104px; }
   .view-trays .tk-row.mapped { background: var(--look-ground); }
   .view-trays .tk-late { border-top: 0; margin-top: 0; }
