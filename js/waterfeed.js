@@ -59,9 +59,14 @@
   // never stored on the report: a device that added the run before the typed watering reached it would otherwise have stored a
   // job of its own, and the one watering would count twice once the two books met.
   const NEAR = 5 * 60000, fromController = r => r.kind === 'run' && String(r.id).startsWith('hw:');
-  function groups(book, kind) {
+  // A time as it sorts: one that is missing comes after every one that is there (letters sort after digits).
+  const timeKey = time => String(time || 'none');
+  // A row that is no record is passed over, and a report that does not say when it was written down comes after those that do.
+  // A job with no time of its own is put last only for a reader that asks for it (untimed) and counts it apart. Water does not ask:
+  // its sums by day, week and season would leave such a job out without a word, so there it still stops the sort as it did.
+  function groups(book, kind, { untimed = false } = {}) {
     const byJob = new Map();
-    const live = values(book.reports).filter(r=>r.kind===kind && !book.voids?.[r.id]);
+    const live = values(book.reports).filter(r=>r && r.kind===kind && !book.voids?.[r.id]);
     const own = r => (book.review?.[r.id] === 'separate' ? r.id : r.job);
     const typed = kind === 'run' && live.some(fromController) ? live.filter(r => !fromController(r) && !book.cancelled?.[own(r)]) : [];
     const gap = (a, b) => Math.abs(Date.parse(a.at) - Date.parse(b.at));
@@ -79,7 +84,7 @@
       if (book.review?.[r.id] === 'separate') return r.id;
       return (fromController(r) && joined.get(r.job)) || r.job;
     };
-    for (const r of live.sort((a,b) => a.entered.localeCompare(b.entered) || a.id.localeCompare(b.id))) {
+    for (const r of live.sort((a,b) => timeKey(a.entered).localeCompare(timeKey(b.entered)) || a.id.localeCompare(b.id))) {
       const groupId = jobOf(r);
       if (book.cancelled?.[groupId]) continue;
       if (!byJob.has(groupId)) byJob.set(groupId, []);
@@ -115,13 +120,14 @@
         (kind === 'delivery' || kind === 'count') && (r.items[r.productId].lb !== chosen.items[chosen.productId].lb ||
           kind === 'delivery' && r.at.slice(0,16) !== chosen.at.slice(0,16))));
       return { id, chosen, reports, unsettled, meterConflict, workConflict, rateConflict, flowConflict, shareConflict, scopeConflict, feedConflict, elapsed, planned, pending };
-    }).sort((a, b) => sortTime(a.chosen, b.chosen));
+    }).sort((a, b) => (untimed ? timeKey(a.chosen.at).localeCompare(timeKey(b.chosen.at)) || a.chosen.id.localeCompare(b.chosen.id) : sortTime(a.chosen, b.chosen)));
     if (kind === 'run') {
       const byStationTime = new Map();
       for (const group of result) {
         for (const r of group.pending) {
           const station = stationKey(r);
           if (!station) continue;
+          if (untimed && typeof r.at !== 'string') continue;
           const key = JSON.stringify([station,r.at.slice(0,16)]);
           if (!byStationTime.has(key)) byStationTime.set(key,new Set());
           byStationTime.get(key).add(group);

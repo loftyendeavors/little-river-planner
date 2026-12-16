@@ -17,6 +17,8 @@ app, work, tests, plan = map(Path, sys.argv[1:5])
 mode, *terms = sys.argv[5:]
 faults = {
     "node": [
+        ("the photos of a walk on no real day are forgotten", "walklog.js",
+         "const named = rows(book && book.walks).flatMap(", "const named = walks(book).flatMap(", "a walk on a day that is no day"),
         ("the last phone to sync wins", "merge.js",
          "return (mineAt - theirsAt) * sign > 0 ? m : t;", "return t;", "two phones offline on one walk"),
         ("times are compared as text", "merge.js",

@@ -210,6 +210,13 @@
     return { ...book, labReports: until(W.labReports(book)), fertilityChecks: until(W.fertilityChecks(book)),
       soil: rowsWhere(book.soil, row => readBy(row) <= day), soilDays: rowsWhere(book.soilDays, row => String(row.date) <= day) };
   }
+  /** The day of the last lab test of a house taken after the week's day, by the day asked; null for none. One with a salts figure, on a day that reads; a pre-season one counts, since the sample has been taken. */
+  function labSinceOf(ctx, gardenId, day) {
+    const { eng, book, date } = ctx;
+    const { reports } = W.houseLabSummary(book, gardenId, eng.plan, { asOf: date });
+    const since = reports.find(r => r.dueOn && r.date > day && r.date <= date && finite(r.solubleSalts));
+    return since ? since.date : null;
+  }
   function houseWeek(ctx, gardenId) {
     const { eng, book, date, opts, areaFor, farmDay } = ctx;
     const links = opts.links || {};
@@ -239,7 +246,7 @@
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: kept.walk ? checkin(eng, kept.walk) : undefined, checkins: kept.past.map(w => checkin(eng, w)),
-      state, last, forecast: opts.forecast, soil, labOverdue: lab.checkDue, lastAnswers: answersOf(lastWalk), workDone,
+      state, last, forecast: opts.forecast, soil, labOverdue: lab.checkDue, labSince: labSinceOf(ctx, gardenId, day), lastAnswers: answersOf(lastWalk), workDone,
       evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
@@ -274,7 +281,7 @@
         return Q.farmDayOf(stamp, timeZone);
       } catch { return null; }
     };
-    const ctx = { eng, book, date, opts, areaFor, runs: W.groups(book, 'run'), timeZone, farmDay };
+    const ctx = { eng, book, date, opts, areaFor, runs: W.groups(book, 'run', { untimed: true }), timeZone, farmDay };
     const out = { date, weeks: {}, walks: until(K.walks(book)).map(w => checkin(eng, w)), current: {}, links: opts.links || {}, stepHistory: until(K.stepHistory(book)), season: {}, valves: {}, notKnown: {} };
     for (const id of F.houseIds(eng)) {
       const house = houseWeek(ctx, id);
