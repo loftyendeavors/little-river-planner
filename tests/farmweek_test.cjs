@@ -184,11 +184,11 @@ t('once a sample taken since the walk is in the plan it is not asked for again, 
   assert.deepStrictEqual([sat.date, sat.rows, sat.read, sat.envelope], [mon.date, mon.rows, mon.read, mon.envelope]);
   assert.deepStrictEqual([mon, sat].map(w => F.digest(w).needsYou.filter(x => /SME/.test(x)).length), [1, 0]);
 });
-t('which tests answer for the sample: one of this house, on a day that reads, with a salts figure; a pre-season one is a sample taken too', () => {
+t('which tests settle an overdue one: any of this house on a day that reads, with a salts figure or without; a pre-season one is a sample taken too', () => {
   const on = report => asked(houseA(walked({ labReports: [OLD, report] }, MON, 11), SAT));
   assert.deepStrictEqual([
-    on(lab('new', WED, 2.5)), on(lab('other', WED, 2.5, { gardenId: HB })), on(lab('bare', WED, null)),
-    on(lab('bad', '2027-05-12x', 2.5)), on(lab('later', '2027-05-16', 2.5))], [0, 1, 1, 1, 1]);
+    on(lab('new', WED, 2.5)), on(lab('other', WED, 2.5, { gardenId: HB })), on(lab('nitrate', WED, null, { nitrate: 90 })),
+    on(lab('bad', '2027-05-12x', 2.5)), on(lab('later', '2027-05-16', 2.5))], [0, 1, 0, 1, 1]);
   // winter crops are walked in January, before the first planting of the year: the test is a baseline by the planner's rule
   const JAN = ['2027-01-05', '2027-01-07', '2027-01-09'];
   const early = lab('jan', JAN[1], 2.5);
@@ -212,6 +212,14 @@ t('an unchecked probe reading high asks for a sample; with one taken since neith
   const seen = reports => houseA(K.problem(walked({ ...high, labReports: reports }, MON, 11), HA, MON, { code, plantingId: tomatoes[2].plantingId, at: at(MON) }), SAT);
   const potassium = w => w.tasks.some(x => x.kind === 'lab' && /potassium/.test(x.text));
   assert.deepStrictEqual([seen([]), seen([lab('new', WED, 2.5)])].map(w => [asked(w), potassium(w)]), [[1, false], [1, true]]);
+});
+t('a test with no salts figure leaves an unchecked probe unanswered: the sample is asked for because of the probe, overdue or not, and the root-zone line still asks', () => {
+  const nitrate = lab('nitrate', WED, null, { nitrate: 90 });
+  const on = reports => houseA(walked({ ...soil([ec('a', MON, 6)]), labReports: reports }, MON, 11), SAT);
+  const why = w => w.tasks.filter(x => x.kind === 'lab').map(x => /problem/.test(x.text));
+  assert.deepStrictEqual([[nitrate], [OLD, nitrate], [OLD, nitrate, lab('salts', WED, 2.5)]].map(reports => why(on(reports))), [[true], [true], []]);
+  assert.strictEqual(on([OLD, nitrate]).rows.root.act, on([]).rows.root.act);
+  assert.ok(on([OLD, nitrate, lab('salts', '2027-05-11', 2.5)]).rows.root.act.includes('2027-05-11'));
 });
 t('a probe is corrected once three lab tests stand beside it: the middle factor; with two it is read as it is and said to be unchecked', () => {
   const days = ['2027-04-19', '2027-04-26', '2027-05-03'];
