@@ -103,9 +103,12 @@ No job runs twice for one commit of a pull request: the push run stands aside fo
 pull request run is the one that counts. The one exception is the first commit of a branch, pushed before its pull request
 is opened: that push runs the fast tier once, and the pull request's run, which starts when it is opened, runs it again with the
 rest. A pull request is checked at its own commit. A branch's pull request run and its dispatched run share one concurrency group,
-so a new push cancels the run of the commit it replaced. **On `main` nothing is cancelled and nothing is let off as notes
-only** (#296): every merge gets a full run of its own, which the site is published from. No run that is not a full one can say
-**All checks** (not even by being skipped), because a skipped required check would read as a pass.
+so a new push cancels the run of the commit it replaced. **On `main` no started run is cancelled and nothing is let off as notes
+only** (#296, #557): pushes to `main` share one concurrency group (`cancel-in-progress: false`), so the run in progress finishes,
+at most one newer push waits behind it, and a still newer push drops that waiting run before it starts — because `main` always
+runs in full, the newer commit covers every earlier merge it holds. A run started by hand on `main` (`workflow_dispatch`) keeps
+its own group, so it neither drops nor is dropped by a push. No run that is not a full one can say **All checks** (not even by
+being skipped), because a skipped required check would read as a pass.
 
 Lint reads the scripts without running them (a name used and never made, a key written twice, a branch that
 cannot be reached): its rules, and how to run it by hand, are in `tools/eslint.config.mjs`. The result named
