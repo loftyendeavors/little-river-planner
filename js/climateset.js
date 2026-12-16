@@ -112,7 +112,7 @@
       return '';
     }
     /** A change has gone out and the house has not been read again since: what is known of it is from before the change, so nothing is judged or sent by it. */
-    const stale = h => !!of(h.id).sentOn && of(h.id).sentOn === settings(h);
+    const stale = h => !!of(h.id).sentAt && !((settings(h) || {}).askedAt >= of(h.id).sentAt);   // by when it was asked for: a reading begun before the change was answered can hold what it was
     const still = h => !offered() || !!gate(h) || stale(h) || !!of(h.id).busy || !!of(h.id).wait;
     /** Whether a setting can be sent from here at all: the service says which it knows how to write. */
     const sendable = (h, key) => key === 'prog1' || (!!settings(h) && settings(h).can.includes(key));
@@ -237,10 +237,11 @@
       }
       const back = Object.fromEntries(changed(h).map(key => [key, was(h, key)])), runs = changed(h).some(key => ['ON', 'MAN'].includes((mine.d[key] || {}).mode));
       mine.busy = 'Sending to the controller…';
-      mine.sentOn = settings(h);
+      mine.sentAt = Infinity;
       draw(h);
       const said = await answer('/houses/approve', { id: wait.id, confirm: wait.confirm }), status = (said.change || {}).status, note = String(said.note || said.error || '');
       mine.busy = '';
+      mine.sentAt = Date.now();
       if (said.ok === true && status === 'done') mine.said = { bad: false, text: said.holding ? note : 'Done. ' + note };
       else if (said.ok === true && status === 'sent') mine.said = { bad: false, text: 'Sent, not yet confirmed. ' + note };
       else if (said.unknown || ['sending', 'unknown', 'unconfirmed'].includes(status)) mine.said = { bad: true, text: `Not confirmed. ${note} Look at the controller in HeadGrower before trying again.` };
@@ -350,7 +351,7 @@
         go.dataset.hook = 'climate-check';
         pair(button('Cancel', 'quiet', () => put(h)), go);
       } else if (mine.said && mine.said.text) {
-        line('cl-said' + (mine.said.bad ? ' bad' : ''), mine.said.text);
+        line('cl-said' + (mine.said.bad ? ' bad' : ''), mine.said.text + (stale(h) ? ' Reading the house again…' : ''));
         const more = mine.shut ? view.alsoShut(h) : null, ok = button('OK', 'small', () => { mine.said = null; mine.shut = false; draw(h); });
         if (mine.undo) {
           const back = button('Put it back', 'small', () => undo(h));

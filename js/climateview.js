@@ -39,6 +39,12 @@
     over.setDate(over.getDate() + 1);
     return at < over.getTime() + STATUS_EVERY;
   }
+  /** After a change has gone out. With the window hidden it waits, and is then the first thing done. */
+  function rereadAfter() {
+    live.at = 0;
+    load(true);
+  }
+
   async function readDays(gen) {
     const now = Date.now(), days = H.dates(now), today = days[days.length - 1], jobs = [];
     const part = (path, take) => jobs.push(get(path).then(answer => { if (gen === asked) take(answer); }, () => null));   // one that fails costs only itself, and is asked again
@@ -51,7 +57,7 @@
           (live.hoursAt[id] = live.hoursAt[id] || {})[date] = now;
         });
       }
-      if (live.status.changes === true) part(`/houses/settings?house=${encodeURIComponent(id)}`, answer => { live.settings[id] = answer; });
+      if (live.status.changes === true) part(`/houses/settings?house=${encodeURIComponent(id)}`, answer => { live.settings[id] = { ...answer, askedAt: now }; });
       const night = live.night[id];
       if (!night || night.date !== today || night.complete === false) part(`/houses/night${q}${today}`, answer => { live.night[id] = answer; });
     }
@@ -193,7 +199,7 @@
       oldRead,
       status: () => live.status,
       ask: (path, more) => Service.ask(path, { ...more, what: WHAT }),
-      reload: () => load(true),
+      reload: rereadAfter,
       words: (h, key, was, is) => BOARD.words(h, key, was, is),
       alsoShut: h => BOARD.alsoShut(h),
       caution: h => BOARD.caution(h),
@@ -229,7 +235,7 @@
       houses: sortedHouses,
       focus: id => setFocus(id),
       opened: () => CD.id,
-      reload: () => load(true),
+      reload: rereadAfter,
       open: openHouse,
       gear: h => h.gear,
       equipment(id, port, kind) {

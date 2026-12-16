@@ -310,8 +310,8 @@
     const MODE = { hand: 'By hand', suggest: 'Suggest', auto: 'Autopilot' };
     const pilotOf = h => (SET.settings(h) && SET.settings(h).pilot) || { mode: 'suggest', log: [] };
     const recipeOf = h => (h.crop && root.LRFClimate && root.LRFClimate.recipes[h.crop.key]) || null;
-    const overOf = h => {
-      const s = now(h), list = parts(h).things.filter(t => t.kind !== 'heat' && !HC.isOff(t, s)).map(t => (t.kind === 'vent' ? s.vent3.st : s[t.id].offset));
+    const overOf = (h, set) => {
+      const s = set || now(h), list = parts(h).things.filter(t => t.kind !== 'heat' && !HC.isOff(t, s)).map(t => (t.kind === 'vent' ? s.vent3.st : s[t.id].offset));
       return list.length ? Math.min(...list) : null;
     };
     const steerOf = (h, set) => ({ lean: 0, speed: 0, ...(set || SET.all(h)).steer });
@@ -326,8 +326,8 @@
       return recipeOf(h) && ((over, lean) => ({ ...root.LRFClimate.advise({ crop: c.key, sun: c.sun, lean, settings: { h1t: set.h1.offset, c1t: over, daysp1: prog.daysp, nitsp1: prog.nitsp, difsp1: prog.difsp, difst: prog.difst, dayst: prog.dayst, nitst: prog.nitst, alarm1l: set.alarm1l } }), sky: c.sky, crop: c.name }));
     };
     /** Where the day and the night would stand at a steering; null for a house that is not steered. */
-    const aimAt = (h, steer) => {
-      const advise = adviser(h), over = advise && overOf(h);
+    const aimAt = (h, steer, set) => {
+      const advise = adviser(h), over = advise && overOf(h, set);
       return advise && over ? HC.aim({ advise, over, steer, bounds: boundsOf(h, over) }) : null;
     };
     /** The suggestions for a house. The crop, the light of the day ahead and what the last walk asks for come with the house (h.crop). */
@@ -338,7 +338,7 @@
     }
     /** Steers: the lever, and the set points by as much as the rules would move them for it. One change, sent as one. */
     function steerTo(h, fields) {
-      const old = steerOf(h), next = { ...old, ...fields }, a = aimAt(h, old), b = aimAt(h, next), p = SET.value(h, 'prog1');
+      const old = steerOf(h), next = { ...old, ...fields }, set = SET.all(h), a = aimAt(h, old, set), b = aimAt(h, next, set), p = SET.value(h, 'prog1');   // by the vents as this same change leaves them
       if (!SET.edit(h, 'steer', fields) || !a) return;
       const night = p.nitsp + b.night - a.night, day = Math.max(p.daysp + b.day - a.day, night);
       SET.edit(h, 'prog1', { daysp: day, nitsp: night, ...(p.difsp === p.nitsp ? { difsp: night } : { difsp: p.difsp + b.night - a.night }) });

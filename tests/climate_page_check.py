@@ -344,10 +344,26 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('#clDeck .cl-unit[data-id=h1] .cl-rock .auto').click()")
     wait(page, "as the service words it")
     page.clock.run_for(2000)
+    service["hold_at"] = "/houses/approve"
+    page.evaluate(PRESS, "Send to House A")
+    for _ in range(40):
+        page.wait_for_timeout(50)
+        if service["held"]:
+            break
+    asked = len(service["calls"])
+    page.evaluate("() => document.querySelector('#clRead').click()")   # the houses are read while the change is on its way, and answer as they were
+    for _ in range(80):
+        page.wait_for_timeout(50)
+        if sum(path == "/houses/settings" for _, path in service["calls"][asked:]) >= 3:
+            break
+    page.wait_for_timeout(300)
+    meanwhile = sum(path == "/houses/settings" for _, path in service["calls"][asked:])
     service["modes"] = {}
     service["hold_at"] = "/houses/settings"   # the house is read again after a send: here that takes a while
-    page.evaluate(PRESS, "Send to House A")
-    wait(page, "Done. Read back.")
+    for route in service["held"]:
+        reply(route, "/houses/approve")
+    service["held"].clear()
+    wait(page, "Done. Read back. Reading the house again")
     sent = len(service["sent"])
     page.clock.run_for(1000)
     page.wait_for_timeout(300)
@@ -360,7 +376,7 @@ with sync_playwright() as pw:
     put = page.evaluate(PRESS, "Put it back")
     said = wait(page, "has to stay in Auto")
     check("undoing cannot switch off the one heat that is known to work a heater: it is refused here, and nothing is asked or sent", put and sent == 2 and said and len(service["sent"]) == sent, [put, said, service["sent"]])
-    check("after a change is sent nothing more can be changed until the house has been read again", early, early)
+    check("after a change is sent nothing more can be changed until the house has been read again, and a reading taken while it was on its way does not count", early and meanwhile, [early, meanwhile])
     context.close()
     service["run"] = True
     service["sent"].clear()

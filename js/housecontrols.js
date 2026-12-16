@@ -233,13 +233,14 @@
   const LEAN = 3, FAST = 2, SPEED = 1, PACE = 3;   // PACE: Alberta moves the 24-hour average 2 to 3 °F at a time (crop-steering-knowledge, section 7)
   /** The recipe's own bounds, as set points. recipe: LRFClimate.recipes[crop]. under, over: how far under the set point the heat starts, and over it the first cooling. */
   function limits(recipe, under, over) {
-    const low = recipe.night[0] + under, high = recipe.ceiling - 2 - over;
-    return { night: [low, recipe.night[1] + under + FAST * SPEED], day: [Math.min(Math.max(low, recipe.day[0] - over - FAST * SPEED), high), high], pace: PACE };
+    /* whole degrees, rounded as advise() rounds its own: a controller holds no half. The day is never held under the coolest night, however late the cooling starts. */
+    const low = Math.round(recipe.night[0] + under), high = Math.max(low, Math.floor(recipe.ceiling - 2 - over));
+    return { night: [low, Math.round(recipe.night[1] + under) + FAST * SPEED], day: [Math.min(Math.max(low, Math.round(recipe.day[0] - over) - FAST * SPEED), high), high], pace: PACE };
   }
   /** Where the rules want the day and the night for the light, at a lean and a speed. advise(over, lean): LRFClimate.advise() for the crop in the house. */
   function aim({ advise, over, steer, bounds }) {
-    const { daysp1, nitsp1 } = advise(over, steer.lean).set, by = steer.speed * SPEED, night = clamp(nitsp1 + by, ...bounds.night);
-    return { night, day: clamp(Math.max(daysp1 + by, night), ...bounds.day) };
+    const { daysp1, nitsp1 } = advise(over, steer.lean).set, by = steer.speed * SPEED, wanted = clamp(nitsp1 + by, ...bounds.night), day = clamp(Math.max(daysp1 + by, wanted), ...bounds.day);
+    return { night: Math.max(Math.min(wanted, day), bounds.night[0]), day };   // a day held low holds the night with it
   }
   const mayPilot = s => s.kind === 'light' && s.key === 'prog1';
 

@@ -28,18 +28,34 @@ const C = require(path.join(path.resolve(process.argv[2] || path.join(__dirname,
 const prog = { daysp: 70, nitsp: 62, difsp: 65, dayst: '08:00', nitst: '19:00', difst: '04:00' };
 const advise = s => (over, lean = 0) => ({ ...C.advise({ crop: 'tomato', sun: 1, lean, settings: { h1t: 2, c1t: over, daysp1: prog.daysp, nitsp1: prog.nitsp, difsp1: prog.difsp, ...s } }), sky: 'Bright', crop: 'tomatoes' });
 const ideas = HC.suggest({ set, prog, list: things, advise: advise() }), of = (list, t) => list.find(s => s.title === t);
-same('a bright day for tomatoes: nights held at 65 and days let up to 80, through the offsets the controller has', [of(ideas, 'Night set point').to, of(ideas, 'Day set point').to], [67, 77]);
-same('taken, the same rules have nothing more to say', HC.suggest({ set, prog: { ...prog, daysp: 77, nitsp: 67, difsp: 67 }, list: things, advise: advise({ daysp1: 77, nitsp1: 67, difsp1: 67 }) }), []);
+same('a bright day for tomatoes: nights held at 65 and days let up to 75, by the crop guide, through the offsets the controller has', [of(ideas, 'Night set point').to, of(ideas, 'Day set point').to], [67, 72]);
+same('taken, the same rules have nothing more to say', HC.suggest({ set, prog: { ...prog, daysp: 72, nitsp: 67, difsp: 67 }, list: things, advise: advise({ daysp1: 72, nitsp1: 67, difsp1: 67 }) }), []);
 same('a house with no crop and vents kept closed is told nothing', HC.suggest({ set: { ...set, alarm1l: 33, vent3: { ...vent, mode: 'OFF' }, vent4: { ...vent, mode: 'OFF', wind1OR: 0 } }, prog: { daysp: 38, nitsp: 45, difsp: 45 }, list: things, advise: null }).length, 0);
 const wide = HC.suggest({ set: { ...set, vent3: { ...vent, st: 6 }, vent4: { ...vent, st: 6 } }, prog: { ...prog, daysp: 75 }, list: things, advise: null })[0];
 check('vents fully open only past the hot alarm are given a step that opens them before it', wide.fields.st === 4 && 75 + 5 * wide.fields.st < set.alarm1h, wide);
 const bounds = over => HC.limits(C.recipes.tomato, 2, over), walk = { lean: 1, saw: 'x' }, at = (daysp, lean) => HC.suggest({ set, prog: { ...prog, daysp, nitsp: 67, difsp: 67 }, list: things, advise: advise(), boundsAt: bounds, steer: { lean, speed: 0 }, walk }).filter(q => q.id === 'set').map(q => [q.kind, q.from, q.to]);
-same('the walk asks for a step to fruit: it is told apart from the light', at(77, 0), [['steer', 77, 80]]);
-same('taken, it stays: the light does not take it back, and it is not asked for again', at(80, 1), []);
+same('the walk asks for a step to fruit: it is told apart from the light', at(72, 0), [['steer', 72, 75]]);
+same('taken, it stays: the light does not take it back, and it is not asked for again', at(75, 1), []);
 check('Autopilot may follow the light and nothing else', HC.suggest({ set: { ...set, vent3: { ...vent, st: 6 } }, prog, list: things, advise: advise(), boundsAt: bounds, walk }).every(q => HC.mayPilot(q) === (q.kind === 'light')), null);
-same('and no further than the recipe: tomato nights 62 to 69, days 70 to 80, 3 a day', bounds(3), { night: [62, 69], day: [70, 80], pace: 3 });
+same('and no further than the recipe, in whole degrees though the guide has halves: tomato nights 65 to 69, days 65 to 80, 3 a day', bounds(3), { night: [65, 69], day: [65, 80], pace: 3 });
 const aim = (lean, speed, b) => Object.values(HC.aim({ advise: advise(), over: 3, steer: { lean, speed }, bounds: b || bounds(3) }));
-same('balance moves the day alone, speed moves day and night together, and neither leaves the bounds', [aim(0, 0), aim(1, 0), aim(-1, 0), aim(0, -2), aim(0, 1), aim(3, 2), aim(0, 0, { night: [60, 64], day: [60, 70] })], [[67, 77], [67, 80], [67, 74], [65, 75], [68, 78], [69, 80], [64, 70]]);
+same('balance moves the day alone, speed moves day and night together, and neither leaves the bounds', [aim(0, 0), aim(1, 0), aim(-1, 0), aim(0, -2), aim(0, 1), aim(3, 2), aim(0, 0, { night: [60, 64], day: [60, 70] })], [[67, 72], [67, 75], [67, 72], [65, 70], [68, 73], [69, 80], [64, 70]]);
+const wrong = [];
+for (const [crop, recipe] of Object.entries(C.recipes)) {
+  for (const over of [0, 3, 8, 25]) {
+    const b = HC.limits(recipe, 2, over), whole = x => Number.isInteger(x);
+    for (const sun of [0, 2, 20]) {
+      for (const lean of [-3, 0, 3]) {
+        for (const speed of [-2, 0, 2]) {
+          const a = HC.aim({ advise: (o, l) => C.advise({ crop, sun, lean: l, settings: { h1t: 2, c1t: o, daysp1: 70, nitsp1: 62, difsp1: 65 } }), over, steer: { lean, speed }, bounds: b });
+          const inside = a.night >= b.night[0] && a.night <= b.night[1] && a.day >= b.day[0] && a.day <= b.day[1];
+          if (![...b.night, ...b.day, a.night, a.day].every(whole) || !inside || a.day < a.night) wrong.push([crop, over, sun, lean, speed, b, a]);
+        }
+      }
+    }
+  }
+}
+same('every crop is held to whole degrees inside its limits, the day never under the night, wherever the cooling starts', wrong.slice(0, 3), []);
 const heat = (h1, h2) => ({ ...set, h1: { mode: h1, offset: 2 }, h2: { mode: h2, offset: 4 } }), one = { h1: { as: 'heater' } }, both = { ...one, h2: { as: 'heater' } };
 same('heat is not switched off, by any way, unless one known to work a heater stays in Auto', [HC.coldAfter(heat('AUTO', 'AUTO'), heat('OFF', 'AUTO'), one), HC.coldAfter(heat('AUTO', 'OFF'), heat('OFF', 'OFF'), both), HC.coldAfter(heat('AUTO', 'AUTO'), heat('OFF', 'AUTO'), both), HC.coldAfter(heat('AUTO', 'AUTO'), heat('AUTO', 'OFF'), one), HC.coldAfter(heat('OFF', 'AUTO'), heat('OFF', 'AUTO'), one)].map(Boolean), [true, true, false, false, false]);
 const h1 = things.find(t => t.id === 'h1');
