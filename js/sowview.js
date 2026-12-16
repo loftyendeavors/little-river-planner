@@ -836,9 +836,10 @@
   function openPop(mode, t, anchor, keys) {
     const now = App.today(), year = App.planYear(), first = `${year}-01-01`, last = `${year}-12-31`;
     const earliest = keys ? keys.map(byKey).filter(Boolean).map(x => x.due).sort()[0] || now : null;
-    const at = mode === 'go' ? (ui.day || ui.week) : mode === 'delay' ? (t.due > now ? t.due : now) : now, view = d(at < first && mode === 'delay' ? first : at);
+    const bench = anchor === 'bnDate';   // the calendar of the Nursery's benches: the day picked is the day they are drawn on
+    const at = bench ? E.d2s(App.state.date) : mode === 'go' ? (ui.day || ui.week) : mode === 'delay' ? (t.due > now ? t.due : now) : now, view = d(at < first && mode === 'delay' ? first : at);
     const back = focusMark(listHost());   // where the keyboard was, given back when the answer is in
-    ui.pop = { mode, back, key: t ? t.key : null, keys: keys || null, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
+    ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
     const go = $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
@@ -873,6 +874,7 @@
     // sowings never recorded that the step will count as done, whatever the day: said beside what moves
     const sown = p.mode === 'all' || p.mode === 'done' ? sownWith(p.keys ? p.keys.map(byKey).filter(Boolean).flatMap(x => x.items()) : t ? t.items() : []).length : 0;
     if (k === 'each') return [h('b', 'Each on the day it was due'), ` · ${sown ? `nothing moves · ${sownText(sown, true)}` : 'nothing moves'}`];
+    if (p.bench) return [head, ` · ${Bench.dayWords(k)}`];
     if (p.mode === 'go') { const n = k < now ? tasks().filter(x => x.on === k).length : tasks().filter(x => isOpen(x) && (k === now ? x.due <= now : x.due === k)).length; return [head, ` · ${k < now ? `${num(n)} done` : `${num(n)} ${k === now ? 'to do' : 'planned'}`}`]; }
     if (p.mode === 'all') {
       // what one day for all of them moves: plantings pushed out later by late sowing or hardening off, and harvests counted from a later day in the ground
@@ -889,6 +891,7 @@
   }
   function restHint() {
     const p = ui.pop, t = p.key ? byKey(p.key) : null;
+    if (p.bench) return 'Pick any day to see its benches.';
     if (p.mode === 'go') return ui.day ? 'Pick any day to see what it holds.' : 'Pick any day to see its week.';
     if (p.mode === 'delay') return 'Pick the day you mean to do it.';
     if (p.mode === 'all') { const sown = sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length; return 'One day for all of them, or each on the day it was due. A sowing or hardening off recorded after its day moves planting out, and the harvest, by as many days.' + (sown ? ` Whichever day: ${sownText(sown, true)}.` : ''); }
@@ -941,7 +944,7 @@
     for (let b = 0; b < blanks; b++) cells.push(h('i'));
     for (let i = 1; i <= n; i++) {
       const k = E.d2s(new Date(p.y, p.m, i)), ok = inRange(k), due = p.mode === 'done' && !!t && k === t.due, cur = p.mode === 'delay' && k === t.due;
-      cells.push(h('button.tk-cell' + (k === now ? '.now' : '') + (due ? '.due' : '') + (cur ? '.cur' : '') + (p.mode === 'go' && k === ui.day ? '.sel' : '') + (busy && busy.has(k) ? '.has' : ''),
+      cells.push(h('button.tk-cell' + (k === now ? '.now' : '') + (due ? '.due' : '') + (cur ? '.cur' : '') + (p.mode === 'go' && k === (p.bench ? E.d2s(App.state.date) : ui.day) ? '.sel' : '') + (busy && busy.has(k) ? '.has' : ''),
         { type: 'button', disabled: !ok, dataset: ok ? { pick: k } : {}, 'aria-label': `${shortDay(k)}${due ? ', the day it was due' : cur ? ', where it is now' : k === now ? ', today' : ''}` }, String(i)));
     }
     const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length : 0;
@@ -963,6 +966,7 @@
   function answer(k) {
     const p = ui.pop, t = p.key ? byKey(p.key) : null, row = p.key ? rowOf(p.key) : null, weekly = !ui.day;
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
+    if (p.bench) { root.LRFTraysView.benchesOn(k, true); return; }
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
     if (p.mode === 'all') { ui.open = null; finishAll(p.keys, k); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }

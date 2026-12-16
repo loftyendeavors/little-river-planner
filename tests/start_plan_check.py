@@ -154,7 +154,63 @@ with sync_playwright() as pw:
         phone.set_viewport_size({"width": WIDTH, "height": 900}); phone.wait_for_timeout(500)
         wide = phone.evaluate("!document.getElementById('firstStart').hidden")
         check("on the phone's page the strip stands without it, and it is back when the window is wide again", small["phone"] and small["strip"] and not small["offered"] and wide, [small, wide])
-        c5.close(); page.set_viewport_size({"width": WIDTH, "height": 900})
+        c5.close(); page.set_viewport_size({"width": 1366, "height": 820}); page.wait_for_timeout(300)
+        # ── #487: drawing two gardens and adding a farm photo on a new plan ──
+        page.evaluate("LRFMapEdit.open(); LRFMapEdit.setTool('block');"); page.wait_for_timeout(200)
+        tool_has_line = page.evaluate("document.getElementById('layoutPanel').innerText.includes('Changes apply as you make them')")
+        mbox = page.locator("#map").bounding_box()
+        page.mouse.move(mbox["x"] + 200, mbox["y"] + 200); page.mouse.down()
+        page.mouse.move(mbox["x"] + 400, mbox["y"] + 340, steps=6); page.mouse.up(); page.wait_for_timeout(250)
+        draft_has_line = page.evaluate("document.getElementById('layoutPanel').innerText.includes('Changes apply as you make them')")
+        page.click("#leCancel"); page.wait_for_timeout(200)
+        cancel_tool = page.evaluate("LRFMapEdit.tool()")
+        check("#487: the New garden panel omits 'Changes apply as you make them', and Cancel puts the tool away",
+              not tool_has_line and not draft_has_line and cancel_tool is None,
+              {"tool_has_line": tool_has_line, "draft_has_line": draft_has_line, "cancel_tool": cancel_tool})
+        z0 = page.evaluate("LRFMap.view().z")
+        page.evaluate("LRFMapEdit.setTool('block');"); page.wait_for_timeout(150)
+        page.mouse.move(mbox["x"] + 460, mbox["y"] + 220); page.mouse.down()
+        page.mouse.move(mbox["x"] + 620, mbox["y"] + 340, steps=6); page.mouse.up(); page.wait_for_timeout(250)
+        page.click("#leCreate"); page.wait_for_timeout(350)
+        z1 = page.evaluate("LRFMap.view().z")
+        page.evaluate("LRFMapEdit.setTool('block');"); page.wait_for_timeout(150)
+        page.mouse.move(mbox["x"] + 16, mbox["y"] + 220); page.mouse.down()
+        page.mouse.move(mbox["x"] + 140, mbox["y"] + 320, steps=6); page.mouse.up(); page.wait_for_timeout(250)
+        can_make_second = page.locator("#leCreate").is_enabled()
+        if can_make_second:
+            page.click("#leCreate"); page.wait_for_timeout(300)
+        check("#487: creating the first garden does not zoom in to fill the map, leaving room to draw a second garden without zooming out",
+              abs(z1 - z0) < 0.01 and can_make_second and page.evaluate("LRFApp.state.plan.gardens.length") == 2,
+              {"z0": z0, "z1": z1, "can_make_second": can_make_second, "gardens": page.evaluate("LRFApp.state.plan.gardens.length")})
+        page.evaluate("LRFMapEdit.close()"); page.wait_for_timeout(350)
+        CLEAR = """(() => {
+          const lib = document.querySelector('.library').getBoundingClientRect();
+          const m = document.getElementById('map').getBoundingClientRect();
+          const plates = [...document.querySelectorAll('#map .plate')].map(e => {
+            const r = e.getBoundingClientRect();
+            return { left: Math.round(r.left), right: Math.round(r.right), gapToLib: Math.round(r.left - lib.right), gapToMap: Math.round(r.left - m.left) };
+          });
+          return { libRight: Math.round(lib.right), mapLeft: Math.round(m.left), plates, allClear: plates.length === 2 && plates.every(p => p.gapToLib >= 12 && p.gapToMap >= 4) };
+        })()"""
+        clear_done = page.evaluate(CLEAR)
+        page.evaluate("LRFMap.fitFarm(false)"); page.wait_for_timeout(300)
+        clear_fit = page.evaluate(CLEAR)
+        check("#487: after Done and after Fit farm, no garden plate sits under or touches the Crop library",
+              clear_done["allClear"] and clear_fit["allClear"], {"done": clear_done, "fit": clear_fit})
+        photo_res = page.evaluate("""(async () => {
+          const c = document.createElement('canvas'); c.width = 600; c.height = 400; c.getContext('2d').fillRect(0, 0, 600, 400);
+          const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+          await LRFApp.addPhotos([new File([blob], 'farm.png', { type: 'image/png' })]);
+          const t = document.getElementById('toast');
+          const act = t.querySelector('[data-hook="toast-action"]');
+          const text = t.textContent || '', label = act ? act.textContent : '';
+          if (act) act.click();
+          return { text, label, edit: LRFMapEdit.on(), tool: LRFMapEdit.tool() };
+        })()""")
+        check("#487: setting a new farm photo prompts to set its scale and Measure… opens Edit layout on the Measure tool",
+              "scale" in photo_res["text"].lower() and "Measure" in photo_res["text"] and photo_res["label"] == "Measure…"
+              and photo_res["edit"] is True and photo_res["tool"] == "tape", photo_res)
+        page.set_viewport_size({"width": WIDTH, "height": 900})
         # ── a browser that cannot write the plan: it is opened, and not said to be kept ──
         ctx2 = browser.new_context(viewport={"width": WIDTH, "height": 900}, locale="en-US"); ctx2.add_init_script(FAKE)
         ctx2.add_init_script("(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lrf-next:plan')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; })();")

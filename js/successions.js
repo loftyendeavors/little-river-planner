@@ -793,10 +793,42 @@
     return h('p.su-answer', { role: 'status', dataset: { hook: 'succ-answer' } }, h('i.dot.green'), a.text, can ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-undo' }, onclick: () => { App.undo(); UI_STATE.answer = null; UI_STATE.menu = null; UI_STATE.pick = a.kind === 'added' ? 'draft' : a.id; if (a.kind === 'added') UI_STATE.planning = true; render(); } }, 'Undo') : null);
   }
   let helpBtn = null;
+  let pendingFocus = null;
+  function focusTargetOf(node) {
+    if (!node || !node.closest) return null;
+    const ctrl = node.closest('input, select, textarea, button');
+    if (ctrl) return ctrl;
+    const lbl = node.closest('label');
+    return lbl && lbl.control ? lbl.control : null;
+  }
+  function controlKey(host, el) {
+    if (!host || !el) return null;
+    if (el.id) return { id: el.id };
+    const idx = [...host.querySelectorAll('input, select, textarea, button')].indexOf(el);
+    return idx >= 0 ? { idx, tag: el.tagName } : null;
+  }
+  function findControl(host, key) {
+    if (!host || !key) return null;
+    if (key.id) {
+      const byId = document.getElementById(key.id);
+      return byId && host.contains(byId) ? byId : null;
+    }
+    const byIdx = host.querySelectorAll('input, select, textarea, button')[key.idx];
+    return byIdx && byIdx.tagName === key.tag ? byIdx : null;
+  }
   function render() {
-    if (!App.state.ready || App.state.view !== 'succession') { dirty = true; return; }
+    if (!App.state.ready || App.state.view !== 'succession') {
+      pendingFocus = null;
+      dirty = true;
+      return;
+    }
     dirty = false;
     const host = $('suWrap'), eng = App.seenEngine(), keep = host.parentElement.scrollTop;
+    const curActive = document.activeElement;
+    const focusOutside = !!curActive && curActive !== document.body && !host.contains(curActive);
+    const active = curActive && host.contains(curActive) ? controlKey(host, curActive) : null;
+    const restoreKey = focusOutside ? null : (pendingFocus || active);
+    pendingFocus = null;
     // the page opened from its tab asks for the crop (it opened on a draft of the first crop listed, 0.97); a crop gone from the plan is asked again
     if (UI_STATE.planning && D.fresh) startDraft();
     else if (UI_STATE.planning && !eng.crop(D.cropId)) blank();
@@ -829,20 +861,48 @@
     else if (UI_STATE.planning) draftView(main, eng);
     else add(main, h('div.card.su-out', { dataset: { hook: 'succ-idle' } }, h('p.su-note', 'No succession is being planned. A succession is one crop planted again and again, kept as one.'), h('div.su-foot', h('button.btn.primary', { type: 'button', dataset: { hook: 'succ-new-main' }, onclick: newRun }, 'New succession'))));
     host.parentElement.scrollTop = keep;
-    if (UI_STATE.menu != null) placeMenu(host);
+    if (UI_STATE.menu != null) {
+      placeMenu(host);
+    } else if (restoreKey && (!document.activeElement || document.activeElement === document.body || host.contains(document.activeElement))) {
+      const again = findControl(host, restoreKey);
+      if (again && !again.disabled) again.focus({ preventScroll: true });
+    }
   }
   function init() {
     App.on('plan', () => { memo = { eng: null, key: '', result: null }; render(); });
     App.on('view', () => { if (App.state.view === 'succession') { if (UI_STATE.shown) { UI_STATE.shown = false; App.emit('ghost'); } render(); } else if (dirty) { /* drawn when it is opened */ } });
     App.on('date', () => { if (App.state.view === 'succession') render(); });
+    const clearPending = () => {
+      setTimeout(() => { pendingFocus = null; }, 0);
+    };
     // a planting's choice closes on a press anywhere else. It is closed where it stands: drawing the page again here would take away the
     // control under the press before its click, and that press (Add, Cancel, a garden) would be lost (Codex on #157)
     document.addEventListener('pointerdown', e => {
+      const host = $('suWrap');
+      if (host && host.contains(e.target)) {
+        const target = focusTargetOf(e.target);
+        pendingFocus = target && host.contains(target) && !target.disabled ? controlKey(host, target) : null;
+      } else {
+        pendingFocus = null;
+      }
       if (UI_STATE.menu == null || e.target.closest('.su-menu, .su-press')) return;
       UI_STATE.menu = null;
       for (const m of document.querySelectorAll('.su-menu')) m.remove();
       for (const b of document.querySelectorAll('.su-press[aria-expanded="true"]')) b.setAttribute('aria-expanded', 'false');
     }, true);
+    document.addEventListener('focusout', e => {
+      const host = $('suWrap');
+      if (!host || !host.contains(e.target)) return;
+      if (e.relatedTarget && host.contains(e.relatedTarget)) {
+        const target = focusTargetOf(e.relatedTarget);
+        pendingFocus = target && !target.disabled ? controlKey(host, target) : null;
+        clearPending();
+      } else {
+        pendingFocus = null;
+      }
+    }, true);
+    document.addEventListener('pointerup', clearPending, true);
+    document.addEventListener('pointercancel', clearPending, true);
   }
   root.LRFSuccessions = { init, open, ghosts, plans, canStartHere, render, current, state: { D, UI: UI_STATE } };
 })(window);

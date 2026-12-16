@@ -1,6 +1,6 @@
 /**
  * The tray map on the page and on paper. Beside the jobs on the Nursery's Week page it draws the tray of the sowing picked, to its
- * own grid with every variety's rows, each row with a tick that records the sowing as its row in the list does; and under it what
+ * own grid with every variety's rows, each row with a tick that records the sowing as its row in the list does; and above it what
  * the sowings on screen take (trays by size, potting mix, seed). "Print sowing report" prints that tray's day on letter paper in
  * ink: the list to get ready, then the trays two to a row, every sheet with the report's head and its page number. Nothing is
  * stored for it: the lines are Tasks' own (js/sowview.js), the trays and the labels' places are worked out in js/traymap.js, the
@@ -204,16 +204,30 @@
       }
       const id = `${kind}|${l.unit}`, row = seeds.get(id) || { name: l.name, amount: 0, unit: l.unit, colour: App.state.engine.cropColor(l.crop) };
       row.amount += l.amount;
+      if (l.stockKey) {
+        row.stock = l.stockKey + '|' + l.stockUnit;
+        row.stockUnit = l.stockUnit;
+      }
+      row.wants = (row.wants || 0) + (l.estimate || 0);
       seeds.set(id, row);
     }
     const mix = f ? f.mix : 0, bags = mix > 0 ? Math.ceil(mix / mat.bag - 1e-9) : 0;
-    const line = (name, value, colour) => h('div.tm-ready-line', colour ? h('i', { style: { background: colour } }) : null, h('span', name), h('b', value));
+    const line = (name, value, colour, flag) => h('div.tm-ready-line', colour ? h('i', { style: { background: colour } }) : null, h('span', name, flag ? h('small', flag) : null), h('b', value));
+    // what is on hand for a variety, said where the sowings listed take more of it
+    const stock = App.stockNow();
+    const shortOf = x => {
+      const have = x.stock && stock[x.stock] ? stock[x.stock].onHand || 0 : 0;
+      return have > 0 && have + 1e-9 < x.wants ? `Short: ${amountText(have, x.stockUnit)} on hand` : '';
+    };
+    const sizes = f ? f.sizes : [], trays = sizes.reduce((n, z) => n + z[1], 0), kinds = seeds.size + unsaid.size;
+    const lead = (n, one, many) => (n > 0 ? h('div', h('b', num(n)), h('span', n === 1 ? one : many)) : null);
     return h('section.tm-ready', { dataset: { hook: 'tray-map-ready' }, 'aria-label': 'Get ready' },
       h('h3', 'Get ready'),
-      h('div.tm-ready-part', h('h4', 'Trays'), (f ? f.sizes : []).map(([label, n]) => line(/^\d+$/.test(label) ? `${label}-cell tray` : cap(label), num(n))), mat.pots ? line('Pots', num(mat.pots)) : null),
+      h('div.tm-ready-lead', lead(trays, 'tray', 'trays'), lead(mat.pots, 'pot', 'pots'), lead(bags, 'bag of mix', 'bags of mix'), lead(kinds, 'variety of seed', 'varieties of seed')),
+      sizes.length || mat.pots ? h('div.tm-ready-part', h('h4', 'Trays'), sizes.map(([label, n]) => line(/^\d+$/.test(label) ? `${label}-cell tray` : cap(label), num(n))), mat.pots ? line('Pots', num(mat.pots)) : null) : null,
       h('div.tm-ready-part', h('h4', 'Potting mix'), mix > 0 ? line(`${num(mix, mix < 10 ? 1 : 0)} cu ft, in ${num(mat.bag, 1)} cu ft bags`, plural(bags, 'bag')) : h('p.tm-detail', 'None'),
         mat.mixUnsaid ? h('p.tm-detail', `No figure for ${plural(mat.mixUnsaid, 'tray')}: say it under Supplies.`) : null),
-      seeds.size + unsaid.size ? h('details.tm-ready-part', { open: seeds.size <= 14 }, h('summary', `Seed, ${plural(seeds.size + unsaid.size, 'variety', 'varieties')}`), [...seeds.values()].map(x => line(x.name, amountText(x.amount, x.unit), x.colour)),
+      kinds ? h('details.tm-ready-part', { open: seeds.size <= 14 }, h('summary', 'Seed'), [...seeds.values()].map(x => line(x.name, amountText(x.amount, x.unit), x.colour, shortOf(x))),
         unsaid.size ? h('p.tm-detail', { dataset: { hook: 'tray-map-seed-unsaid' } }, `No seed figure for ${plural(unsaid.size, 'live tray crop')}: say it under Live trays.`) : null) : null);
   }
   function trayCard(tray, host, step) {
@@ -268,14 +282,13 @@
   function paint(host, tasks, open) {
     if (!host.isConnected) return;
     clear(host);
-    const { list, at } = settle(tasks), stop = list[at];
+    const { list, at } = settle(tasks), stop = list[at], ready = prep(open);
+    if (ready) host.append(ready);
     if (stop) {
       const to = by => { go(list[at + by]); root.LRFTraysView.render(); };
       const m = model(), line = stop.live ? tasks.find(t => t.key === stop.live).line : null, dm = line ? null : dayModel(m, stop.day);
       trayCard(line ? { t: liveTray(line), colour: liveColour(line), day: line.date } : { t: dm.trays[stop.cur], colour: dm.colour, day: stop.day }, host, { at, of: list.length, to });
     }
-    const ready = prep(open);
-    if (ready) host.append(ready);
     // a day sown in pots alone has no tray to draw, and its report is printed from here
     const potted = stop ? null : open.find(t => t.sow && TM.inTrays(t.line));
     if (potted) host.append(h('button.btn.tm-print', { type: 'button', dataset: { hook: 'tray-map-print' }, onclick: () => printDay(potted.line.date) }, 'Print sowing report'));
