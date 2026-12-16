@@ -2061,6 +2061,14 @@
     lastTipKey = key;
     placeTip(e);
   }
+  /** When a planting comes out and what is next (via LRFWeek.nextHere; benches and containers never say what is next). */
+  function comesOutText(eng, p, r) {
+    if (!p || !r || !eng.removalOf) return '';
+    const rem = eng.removalOf(p, r);
+    if (!rem || rem.kind === 'never-in-ground' || !E.validDate(rem.out)) return '';
+    const next = root.LRFWeek && root.LRFWeek.nextHere ? root.LRFWeek.nextHere(eng, p, r, { rem }) : '';
+    return next ? `Comes out ${day(rem.out)} · ${next}` : `Comes out ${day(rem.out)}`;
+  }
   function hover(e) {
     const el = !locked && e.target.closest && e.target.closest('[data-bed]');
     if (!el) { hideTip(); return; }
@@ -2078,9 +2086,12 @@
       const runs = item.season || [], on = onCrop;
       for (const run of runs.slice(0, 8)) {
         const n = run.list.length, kinds = [...run.varieties], first = run.list[0];
+        const outs = [...new Set(run.list.map(p => comesOutText(eng, p, eng.calc(p))).filter(Boolean))];
+        const outLine = outs.length === 1 ? outs[0] : '';
         nodes.push(h('div.tip-crop' + (on && on.dataset.crop === run.c.id ? '.on' : ''), root.LRFThumbs.el({ varietyId: kinds.length === 1 ? first.varietyId : null, cropId: run.c.id, color: eng.cropColor(run.c), label: run.c.name, size: 30, cls: 'key' }),
           h('span', `${run.c.name}${kinds.length === 1 ? ' · ' + kinds[0] : kinds.length > 1 ? ` · ${kinds.length} varieties` : ''}`),
-          h('small', `${n > 1 ? `${n} plantings · ` : ''}in ${day(run.from)} · harvest ${span(run.first, run.last)}`)));
+          h('small', `${n > 1 ? `${n} plantings · ` : ''}in ${day(run.from)} · harvest ${span(run.first, run.last)}`),
+          outLine ? h('small.tip-out', { dataset: { hook: 'map-tip-out' } }, outLine) : null));
       }
       if (runs.length > 8) nodes.push(h('div.tip-free', `and ${runs.length - 8} more`));
       if (!runs.length) nodes.push(h('div.tip-free', 'Nothing planned here this season'));
@@ -2090,13 +2101,17 @@
     const listed = status.crops.length > 6 && over ? status.crops.filter(r => r.planting.id === over.dataset.planting) : status.crops.slice(0, 6);
     for (const r of listed) {
       const f = eng.footprint(r.planting, r), where = f && r.partial ? ` · ${num(f.a0, 1)}–${num(Math.min(f.a1, r.cap), 1)} ft${f.rows && f.rows.count < f.rows.total ? `, ${f.rows.count} of ${f.rows.total} rows` : ''}` : r.partial ? ` · ${num(r.len, 1)} ${unit}` : '';
+      const outLine = comesOutText(eng, r.planting, r);
       nodes.push(h('div.tip-crop' + (over && over.dataset.planting === r.planting.id ? '.on' : ''), root.LRFThumbs.el({ varietyId: r.planting.varietyId, cropId: r.planting.cropId, color: eng.cropColor(r.c), label: r.c.vname || r.c.name, size: 30, cls: 'key' }),
-        h('span', `${r.c.vname ? r.c.vname + ' · ' : ''}${r.c.name}`), h('small', `in ${day(r.field)} · harvest ${span(r.first, r.last)}${where}`)));
+        h('span', `${r.c.vname ? r.c.vname + ' · ' : ''}${r.c.name}`),
+        h('small', `in ${day(r.field)} · harvest ${span(r.first, r.last)}${where}`),
+        outLine ? h('small.tip-out', { dataset: { hook: 'map-tip-out' } }, outLine) : null));
     }
     if (status.crops.length > listed.length) nodes.push(h('div.tip-free', `${status.crops.length} plantings here`));
     if (!status.crops.length) {
-      const next = eng.nextPlanting(bed.id, date);
-      nodes.push(h('div.tip-free', status.resting ? 'Turning over' : 'Free', next ? ` · next ${next.c.name} ${day(next.field)}` : ' for the rest of the plan'));
+      const shared = eng.isRack(bed) || eng.isCt(bed);
+      const next = shared ? null : eng.nextPlanting(bed.id, date);
+      nodes.push(h('div.tip-free', status.resting ? 'Turning over' : 'Free', shared ? '' : next ? ` · next ${next.c.name} ${day(next.field)}` : ' for the rest of the plan'));
     } else if (over && e.pointerType !== 'touch') nodes.push(h('div.tip-hint', 'Drag to move · Alt-drag to copy'));
     showTip(e, nodes, tipKey);
   }

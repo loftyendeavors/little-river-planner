@@ -597,6 +597,195 @@ def run_surface(context, floating):
     second_page.locator(planting(sample["id"])).click()
     verify("a secondary window can browse the season but cannot change date, variety, or sale use", second_page.locator(hook("bed-season")).is_visible() and second_page.locator(hook("bed-planting-date")).is_disabled() and second_page.locator(hook("bed-planting-variety")).is_disabled() and second_page.locator(hook("card-sale")).is_disabled())
     verify("a secondary window has no Remove on an open row", second_page.locator(hook("bed-season")).is_visible() and second_page.locator(hook("bed-planting-remove")).count() == 0)
+    second_page.close()
+
+    if floating:
+        # ── #444: Comes out + nextHere on Map bed card & tip, Timeline bar end mark & tip, Find a crop for this bed -> Openings ──
+        subjects = page.evaluate("""() => {
+          const A = LRFApp, E = LRFEngine, W = LRFWeek, eng = A.state.engine;
+          const all = A.state.plan.plantings.map(p => {
+            const r = eng.calc(p);
+            if (!r || r.b.active === false) return null;
+            const rem = eng.removalOf(p, r);
+            if (!rem || rem.kind === 'never-in-ground' || !E.validDate(rem.out)) return null;
+            const next = W.nextHere(eng, p, r, { rem });
+            return { id: p.id, bed: r.b.id, crop: r.c.name, soil: eng.isSoilBed(r.b), env: eng.envOf(r.b), ct: !!r.ct, rack: !!r.rack,
+              onMap: !!LRFMap.element(r.b.id), out: E.d2s(rem.out), outLabel: LRFUI.day(rem.out),
+              freeFrom: E.validDate(rem.freeFrom) ? E.d2s(rem.freeFrom) : '',
+              mid: E.d2s(E.addDays(r.field, Math.max(1, Math.floor(E.dayDiff(rem.out, r.field) / 2)))),
+              hasOpen: !!(eng.isSoilBed(r.b) && !rem.follows && !rem.crowded && E.validDate(rem.freeFrom) && rem.freeUntil === null && LRFOpenings.forBed(r.b.id, rem.freeFrom).length),
+              next };
+          }).filter(Boolean);
+          const pick = fn => all.find(fn) || null;
+          return {
+            followed: pick(x => x.soil && x.onMap && x.next.startsWith('Next here:')),
+            crowded: pick(x => x.soil && x.onMap && x.next.includes('before the ')),
+            openAfter: pick(x => x.soil && x.onMap && x.env === 'heated' && /tomato/i.test(x.crop) && x.hasOpen)
+              || pick(x => x.soil && x.onMap && x.hasOpen),
+            ct: pick(x => x.ct && x.onMap),
+            rack: pick(x => x.rack)
+          };
+        }""")
+        verify("fixture has followed, crowded, open-after, container and bench subjects for #444",
+               all(subjects[k] for k in ("followed", "crowded", "openAfter", "ct", "rack")), subjects)
+        if all(subjects[k] for k in ("followed", "crowded", "openAfter", "ct", "rack")):
+            # 1. Bed card wording for followed, crowded, open-after + zero overlap
+            for kind, sub, want_btn in (("followed", subjects["followed"], False), ("crowded", subjects["crowded"], False), ("openAfter", subjects["openAfter"], True)):
+                date(sub["mid"])
+                select_bed(sub["bed"])
+                page.wait_for_timeout(200)
+                got = page.evaluate("""id => {
+                  const it = document.querySelector('[data-hook="bed-planting-item"][data-planting="' + id + '"]');
+                  if (!it) return null;
+                  const out = it.querySelector('[data-hook="bed-planting-out"]');
+                  const btn = it.querySelector('[data-hook="card-find-crop"]');
+                  const copy = it.querySelector('.bed-planting-copy');
+                  const tail = it.querySelector('.bed-planting-tail');
+                  let hit = false;
+                  if (out && tail) {
+                    const tr = tail.getBoundingClientRect();
+                    const rng = document.createRange(); rng.selectNodeContents(out);
+                    hit = [...rng.getClientRects()].some(bx => bx.right > tr.left - 0.5 && bx.left < tr.right + 0.5 && bx.bottom > tr.top + 0.5 && bx.top < tr.bottom - 0.5);
+                  }
+                  return { text: out ? out.textContent : '', btn: btn ? btn.textContent : '', from: btn ? btn.dataset.from : '',
+                    hit, spill: copy ? copy.scrollWidth > copy.clientWidth + 1 : false, bad: /nothing follows|day out/i.test(it.textContent || '') };
+                }""", sub["id"])
+                want_text = f"Comes out {sub['outLabel']} · {sub['next']}"
+                verify(f"#444 bed card ({kind}) shows exact Comes out sentence, right button state, no overlap, no retired words",
+                       bool(got) and got["text"] == want_text and (got["btn"] == "Find a crop for this bed" if want_btn else got["btn"] == "")
+                       and (not want_btn or got["from"] == sub["freeFrom"]) and not got["hit"] and not got["spill"] and not got["bad"],
+                       {"want": want_text, "got": got})
+
+            # 2. "Find a crop for this bed" opens Openings on that bed from freeFrom, and Show all beds clears the scope
+            oa = subjects["openAfter"]
+            page.locator(f'[data-hook="bed-planting-item"][data-planting={json.dumps(oa["id"])}] [data-hook="card-find-crop"]').click()
+            page.wait_for_timeout(400)
+            op_state = page.evaluate("""() => {
+              const sheet = document.querySelector('[data-hook="openings-sheet"][open]');
+              const scope = document.querySelector('[data-hook="openings-bed-scope"]');
+              const rows = [...document.querySelectorAll('[data-hook="openings-row"]')].map(r => ({ bed: r.dataset.bed, from: r.dataset.from }));
+              return { open: !!sheet, bed: scope ? scope.dataset.bed : '', from: scope ? scope.dataset.from : '', rows };
+            }""")
+            verify("#444 Find a crop for this bed opens Openings on that bed from freeFrom",
+                   op_state["open"] and op_state["bed"] == oa["bed"] and op_state["from"] == oa["freeFrom"]
+                   and len(op_state["rows"]) > 0 and all(r["bed"] == oa["bed"] and r["from"] >= oa["freeFrom"] for r in op_state["rows"]),
+                   op_state)
+            page.locator(hook("openings-bed-clear")).click()
+            page.wait_for_timeout(300)
+            cleared = page.evaluate("""bed => ({ scope: !!document.querySelector('[data-hook="openings-bed-scope"]'),
+              otherBeds: [...document.querySelectorAll('[data-hook="openings-row"]')].some(r => r.dataset.bed !== bed) })""", oa["bed"])
+            verify("#444 Show all beds clears the bed filter on Openings", not cleared["scope"] and cleared["otherBeds"], cleared)
+            page.locator(hook("openings-done")).click()
+            page.wait_for_timeout(200)
+
+            # 3. Map hover tip shows Comes out + nextHere
+            page.evaluate("LRFApp.select(null)")
+            date(oa["mid"])
+            page.evaluate("id => LRFMap.fitSpaces([id], false, .65)", oa["bed"])
+            page.wait_for_timeout(250)
+            pt = page.evaluate("""id => {
+              const b = document.querySelector('#mapBeds [data-bed="' + id + '"] .bed-base').getBoundingClientRect();
+              for (const f of [0.5, 0.35, 0.65, 0.25, 0.75]) {
+                const x = Math.round(b.left + b.width / 2), y = Math.round(b.top + b.height * f);
+                if (document.elementFromPoint(x, y)?.closest('[data-bed="' + id + '"]')) return { x, y };
+              }
+              return null;
+            }""", oa["bed"])
+            if pt:
+                page.mouse.move(pt["x"], pt["y"])
+                page.wait_for_timeout(300)
+            tip_out = page.evaluate("""() => {
+              const tip = document.querySelector('[data-hook="map-tip"]');
+              const outs = [...document.querySelectorAll('[data-hook="map-tip-out"]')].map(el => el.textContent);
+              return { visible: !!(tip && !tip.hidden), outs, bad: /nothing follows|day out/i.test((tip && tip.textContent) || '') };
+            }""")
+            want_oa = f"Comes out {oa['outLabel']} · {oa['next']}"
+            verify("#444 Map hover tip shows exact Comes out sentence",
+                   tip_out["visible"] and want_oa in tip_out["outs"] and not tip_out["bad"], {"want": want_oa, "got": tip_out})
+            page.mouse.move(5, 5)
+            page.wait_for_timeout(150)
+
+            # 4. Containers and benches never say what is next and never show Find a crop for this bed
+            for label, sub in (("container group", subjects["ct"]), ("bench", subjects["rack"])):
+                if label == "container group":
+                    select_bed(sub["bed"])
+                else:
+                    page.evaluate("id => LRFApp.select({ type: 'planting', id })", sub["id"])
+                page.wait_for_timeout(250)
+                shared = page.evaluate("""() => {
+                  const card = document.querySelector('[data-hook="card"]');
+                  const outs = [...card.querySelectorAll('[data-hook="bed-planting-out"], [data-hook="card-out"]')].map(el => el.textContent);
+                  const findBtns = card.querySelectorAll('[data-hook="card-find-crop"]').length;
+                  const leaks = outs.filter(t => /next here|nothing planned|already in|before the|nothing follows|day out/i.test(t));
+                  return { n: outs.length, findBtns, leaks, outs: outs.slice(0, 3) };
+                }""")
+                verify(f"#444 {label} never says what is next and offers no Find a crop button",
+                       shared["findBtns"] == 0 and not shared["leaks"], shared)
+
+            # 5. Timeline bar end mark, clean-up days, opening after, and Timeline hover tip (including staged Nov 24 + 2 turnover days -> Nov 27)
+            page.evaluate("LRFApp.select(null); LRFApp.setView('timeline');")
+            page.wait_for_timeout(500)
+            staged = page.evaluate("""bedId => {
+              const A = LRFApp, E = LRFEngine, eng = A.state.engine, y = A.planYear();
+              const tom = eng.crops().find(c => /^tomato$/i.test(c.name)) || eng.crops().find(c => /tomato/i.test(c.name));
+              const old = eng.plantingsIn(bedId).map(p => ({ before: p, after: null }));
+              const p = { id: 'bs444-nov24', cropId: tom.id, bedId, date: `${y}-05-01`, ft: eng.capOf(eng.bedOf(bedId)), harvestEnd: `${y}-11-24`, turnover: 2 };
+              const ok = A.commit('Stage #444 Nov 24 tomato', [...old, { before: null, after: p }], { unchecked: true });
+              return { ok, id: p.id, bedId, freeFrom: `${y}-11-27` };
+            }""", oa["bed"])
+            page.wait_for_timeout(500)
+            page.evaluate("id => { const b = document.querySelector('#tlBody .tl-bar[data-planting=\"' + id + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center' }); }", staged["id"])
+            page.wait_for_timeout(300)
+            tl_geom = page.evaluate("""({ id, bedId, freeFrom }) => {
+              const b = document.querySelector('#tlBody .tl-bar[data-planting="' + id + '"]');
+              if (!b) return null;
+              const mark = b.querySelector('[data-hook="tl-out-mark"]');
+              const turn = b.querySelector('.ph-turn');
+              const row = b.closest('.tl-row');
+              const open = row ? row.querySelector('.tl-open[data-opening^="' + bedId + '|' + freeFrom + '|"]') : null;
+              const br = b.getBoundingClientRect(), mr = mark && mark.getBoundingClientRect(), tr = turn && turn.getBoundingClientRect();
+              return {
+                x: Math.round(br.left + Math.min(24, br.width / 2)),
+                y: Math.round(br.top + br.height / 2),
+                hasMark: !!(mr && mr.width > 0),
+                hasTurn: !!(tr && tr.width > 0),
+                markBeforeTurn: !!(mr && tr && Math.abs(mr.right - tr.left) <= 2.5),
+                hasOpenAfter: !!open,
+                title: b.getAttribute('title') || ''
+              };
+            }""", staged)
+            verify("#444 Timeline bar ends with end mark, 2 clean-up days, and Nov 27 opening",
+                   bool(tl_geom) and tl_geom["hasMark"] and tl_geom["hasTurn"] and tl_geom["markBeforeTurn"] and tl_geom["hasOpenAfter"]
+                   and "Comes out Nov 24 · Nothing planned here after this" in tl_geom["title"], tl_geom)
+            if tl_geom:
+                page.mouse.move(tl_geom["x"], tl_geom["y"])
+                page.wait_for_timeout(600)
+                tl_hint = page.evaluate("""() => {
+                  const h = document.querySelector('[data-hook="card-hint"]');
+                  const out = h && h.querySelector('[data-hook="card-hint-out"]');
+                  return { visible: !!(h && h.getClientRects().length), text: out ? out.textContent : '', bad: /nothing follows|day out/i.test((h && h.textContent) || '') };
+                }""")
+                verify("#444 Timeline hover tip reads exact Comes out Nov 24 sentence",
+                       tl_hint["visible"] and tl_hint["text"] == "Comes out Nov 24 · Nothing planned here after this" and not tl_hint["bad"], tl_hint)
+                page.mouse.move(5, 5)
+                page.wait_for_timeout(150)
+            page.evaluate("id => LRFApp.select({ type: 'planting', id })", staged["id"])
+            page.wait_for_timeout(300)
+            page.locator(hook("card-find-crop")).click()
+            page.wait_for_timeout(400)
+            nov_op = page.evaluate("""() => {
+              const scope = document.querySelector('[data-hook="openings-bed-scope"]');
+              const rows = [...document.querySelectorAll('[data-hook="openings-row"]')].map(r => ({ bed: r.dataset.bed, from: r.dataset.from }));
+              return { bed: scope ? scope.dataset.bed : '', from: scope ? scope.dataset.from : '', rows };
+            }""")
+            verify("#444 Find a crop for this bed from Nov 24 planting opens on that bed from Nov 27",
+                   nov_op["bed"] == staged["bedId"] and nov_op["from"] == staged["freeFrom"]
+                   and any(r["bed"] == staged["bedId"] and r["from"] == staged["freeFrom"] for r in nov_op["rows"]), nov_op)
+            page.locator(hook("openings-done")).click()
+            page.wait_for_timeout(200)
+            page.evaluate("LRFApp.select(null); LRFApp.undo(); LRFApp.setView('map');")
+            page.wait_for_timeout(300)
+            verify("#444 Undo after staged Nov 24 check restores the plan", key() == initial)
 
 
 def run():

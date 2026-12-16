@@ -237,12 +237,36 @@
     if (end < pickEnd) out.push(['grow', end, pickEnd]);
     return out;
   }
+  /** When a planting comes out and what is next in its ground (uses LRFWeek.nextHere; benches and containers never say what is next). */
+  function comesOutInfo(e, p, r) {
+    if (!p || !r || !e.removalOf) return null;
+    const rem = e.removalOf(p, r);
+    if (!rem || rem.kind === 'never-in-ground' || !E.validDate(rem.out)) return null;
+    const next = root.LRFWeek && root.LRFWeek.nextHere ? root.LRFWeek.nextHere(e, p, r, { rem }) : '';
+    const out = `Comes out ${day(rem.out)}`;
+    return { rem, out, next, text: next ? `${out} · ${next}` : out };
+  }
+  /** Whether a soil bed stands open after this planting with nothing planned next and an opening from freeFrom. */
+  function canFindCrop(e, bed, rem) {
+    if (!bed || !e.isSoilBed(bed) || !rem || rem.follows || rem.crowded) return false;
+    if (!E.validDate(rem.freeFrom) || rem.freeUntil !== null) return false;
+    return !!(root.LRFOpenings && root.LRFOpenings.forBed(bed.id, rem.freeFrom).length > 0);
+  }
+  function findCropButton(bed, rem) {
+    return h('button.btn.small.card-find-crop', {
+      type: 'button',
+      dataset: { hook: 'card-find-crop', bed: bed.id, from: E.d2s(rem.freeFrom) },
+      onclick: () => root.LRFOpenings.open({ bedId: bed.id, from: rem.freeFrom })
+    }, 'Find a crop for this bed');
+  }
   /** A planting's life as one bar, drawn as the Timeline draws it: the nursery a thin line, growing a tint, picking in full, turnover hatched. */
   function lifeBar(p, r) {
     const e = eng(), color = e.cropColor(r.c), through = e.occupancyThrough(p, r), free = through === Infinity ? null : E.addDays(through, 1);
-    const sow = r.sow && r.sow < r.field ? r.sow : null, a = +(sow || r.field), z = +(free || E.addDays(r.last, 1)), w = Math.max(1, z - a);
+    const rem = e.removalOf ? e.removalOf(p, r) : null;
+    const outDay = rem && rem.kind !== 'never-in-ground' && E.validDate(rem.out) ? rem.out : null;
+    const sow = r.sow && r.sow < r.field ? r.sow : null, a = +(sow || r.field), z = +(free || E.addDays(outDay || r.last, 1)), w = Math.max(1, z - a);
     const at = (from, to) => ({ left: `${((+from - a) / w * 100).toFixed(2)}%`, width: `${(Math.max(0, +to - +from) / w * 100).toFixed(2)}%` });
-    const pickEnd = E.addDays(r.last, 1);
+    const pickEnd = E.addDays(outDay || r.last, 1);
     const items = [sow ? ['Sow', day(sow)] : null, [sow ? 'In' : 'Sown', day(r.field)], ['Pick', pickedSaid(p, r)], ['Free', free ? day(free) : 'stays']].filter(Boolean);
     return h('div.card-bar', { dataset: { hook: 'card-bar' }, style: { '--crop': color } },
       h('div.card-bar-track',
@@ -250,7 +274,8 @@
         // growing to the first picking, then picking in each window it is picked in (engine.pickWindows, as its Pick label says), a
         // gap between two, and any days after the last, drawn as growing; with no early product, one window, its harvest days, as before
         ...segments(e.pickWindows(p, r), r.field, pickEnd).map(([kind, from, to]) => h(`i.cb-${kind}`, { style: at(from, to), dataset: { ...BAR_PART[kind], from: E.d2s(from), to: E.d2s(E.addDays(to, -1)) } })),
-        free ? h('i.cb-turn', { style: at(pickEnd, free) }) : null),
+        free ? h('i.cb-turn', { style: at(pickEnd, free) }) : null,
+        outDay ? h('i.cb-out', { style: { left: `${((+E.addDays(outDay, 1) - a) / w * 100).toFixed(2)}%` } }) : null),
       h('div.card-bar-days', items.map(([k, v]) => h('span', { dataset: { day: k.toLowerCase() } }, k, h('b', v)))));
   }
   // each part of the life bar by its hook, written out so the checks can find who writes it (tests/hooks_test.cjs; #87)
@@ -316,6 +341,8 @@
     }
     const stand = e.isPerennial(c) && !r.rack ? h('div.card-box', h('label.card-box', h('span', 'Stand planted in'), P.standBox(e, p, r, { name: 'card-stand', onFail: draw })), h('small.card-note', { dataset: { hook: 'stand-said' } }, P.standSays(e, p, r))) : null;
     const failedOn = p.failed && p.failed.on;
+    const outInfo = comesOutInfo(e, p, r);
+    const findCrop = outInfo && canFindCrop(e, bed, outInfo.rem);
     return [
       head(c.vname || c.name, [c.vname ? `${c.name} · ` : '', backLink(bed)], root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color, label: c.vname || c.name, size: 40 }), () => plantingMenu(p)),
       failedOn ? h('div.card-failed', { dataset: { hook: 'card-failed' } }, h('p', h('b', `Failed ${UI.dayLong(E.s2d(failedOn)).replace(/, \d{4}$/, '')}`), ' · its bed is free from that day, nothing after it is picked, and its work is off Tasks.'),
@@ -325,6 +352,9 @@
         } }, 'Take the mark off')) : null,
       settlePart(bed.id),
       lifeBar(p, r),
+      outInfo ? h('div.card-out', { dataset: { hook: 'card-out' } },
+        h('p.card-out-text', outInfo.text),
+        findCrop ? findCropButton(bed, outInfo.rem) : null) : null,
       h('p.card-sums', { dataset: { hook: 'card-sums' } }, comesTo(p, r)),
       P.seasonNotes(e, p, r, 'card-warn'),
       h('div.card-boxes', box(dateLabel, date), box('Variety', variety)),
@@ -359,7 +389,7 @@
   }
 
   // ── Work: the schedule's jobs, recorded on the day they were done; the sowing with the seed it used; the failure ──
-  const JOB_WORDS = { potup: ['Pot up', 'Potted up'], harden: ['Harden off', 'Hardened off'], move: ['Move out', 'Moved out'] };
+  const JOB_WORDS = { potup: ['Pot up', 'Potted up'], harden: ['Harden off', 'Hardened off'], move: ['Move out', 'Moved out'], out: ['Pull out', 'Pulled out'] };
   const dayY = d => day(d) + (E.validDate(d) && d.getFullYear() !== App.planYear() ? `, ${d.getFullYear()}` : '');
   const qty = (n, unit) => `${num(n, unit === 'g' ? 1 : 0)} ${unit === 'g' ? 'g' : unit}`;
   function jobWords(p, r, st) {
@@ -614,6 +644,8 @@
     const state = failed ? 'failed' : here ? (e.pickingOn(p, r, date) ? 'picking' : 'growing') : turnover ? 'turnover' : '';
     const word = { failed: 'Failed', growing: 'Growing', picking: 'Picking', turnover: turnover ? `Turnover · free ${day(E.addDays(through, 1))}` : '' }[state];
     const expanded = bedRow?.id === p.id, part = r.partial && f ? ` · ${num(f.a0, 1)}–${num(Math.min(f.a1, r.cap), 1)} ft` : '';
+    const outInfo = comesOutInfo(e, p, r);
+    const findCrop = outInfo && canFindCrop(e, bed, outInfo.rem);
     let press;
     const trigger = h('button.row.card-item.bed-planting-trigger', { type: 'button', 'aria-expanded': String(expanded), dataset: { hook: 'card-planting', planting: p.id },
       onpointerdown: ev => {
@@ -627,13 +659,19 @@
         if (root.LRFTimeline && root.LRFTimeline.showPick) root.LRFTimeline.showPick();   // the Timeline rings the row opened (#88)
       } },
       root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: e.cropColor(r.c), label: r.c.vname || r.c.name, size: 40 }),
-      h('span.bed-planting-copy', h('span.row-name', r.c.vname ? `${r.c.name} · ${r.c.vname}` : r.c.name), h('span.row-detail', parts(`${day(r.field)} · pick ${pickedSaid(p, r)}${part}`))),
+      h('span.bed-planting-copy',
+        h('span.row-name', r.c.vname ? `${r.c.name} · ${r.c.vname}` : r.c.name),
+        h('span.row-detail', parts(`${day(r.field)} · pick ${pickedSaid(p, r)}${part}`)),
+        outInfo ? h('span.bed-planting-out', { dataset: { hook: 'bed-planting-out' } }, outInfo.text) : null),
       // open, the row's word moves down into it, beside the day it is said for, and the head keeps its line
       h('span.bed-planting-tail', word && !expanded ? h('span.row-word', { dataset: { hook: 'bed-planting-status', state } }, word) : null,
         h('span.bed-planting-chevron', { 'aria-hidden': 'true' }, '›')));
     const from = e.occupancyFrom(p, r);
     const stood = word ? h('span.row-word', { dataset: { hook: 'bed-planting-status', state } }, word) : h('span', { dataset: { hook: 'bed-planting-status', state: date < from ? 'ahead' : 'out' } }, date < from ? 'Not in yet' : 'Out of the bed');
-    return h('div.bed-planting', { dataset: { state, hook: 'bed-planting-item', planting: p.id } }, trigger, expanded ? bedPlantingFields(p, r, redraw, readOnly, stood) : null);
+    return h('div.bed-planting', { dataset: { state, hook: 'bed-planting-item', planting: p.id } },
+      trigger,
+      findCrop ? h('div.bed-planting-find', findCropButton(bed, outInfo.rem)) : null,
+      expanded ? bedPlantingFields(p, r, redraw, readOnly, stood) : null);
   }
 
   function bedOpeningCard(bed, item, date) {
@@ -874,7 +912,7 @@
 
   /** A bed free on the map's day and booked later: one press takes the map to that day, with the bed still picked (#252). */
   function nextChange(e, bed, status, date) {
-    if (status.crops.length) return null;
+    if (status.crops.length || e.isRack(bed) || e.isCt(bed)) return null;
     const next = e.nextPlanting(bed.id, date);
     if (!next) return null;
     const go = () => {
@@ -906,10 +944,16 @@
     const inGround = x => e.occupancyFrom(x.p, x.r) <= date && date <= x.r.last;   // growing or being picked on the map's date
     const rowOf = x => {
       const f = e.footprint(x.p, x.r), here = inGround(x), part = x.r.partial ? ` · ${f ? `${num(f.a0, 1)}–${num(Math.min(f.a1, x.r.cap), 1)} ft` : `${num(x.r.len, 1)} ${unit}`}` : '';
-      return h('button.row.card-item' + (here ? '.now' : ''), { type: 'button', dataset: { hook: 'card-planting', planting: x.p.id }, onclick: () => App.select({ type: 'planting', id: x.p.id }) },
+      const outInfo = comesOutInfo(e, x.p, x.r);
+      const findCrop = outInfo && canFindCrop(e, bed, outInfo.rem);
+      const btn = h('button.row.card-item' + (here ? '.now' : ''), { type: 'button', dataset: { hook: 'card-planting', planting: x.p.id }, onclick: () => App.select({ type: 'planting', id: x.p.id }) },
         root.LRFThumbs.el({ varietyId: x.p.varietyId, cropId: x.p.cropId, color: e.cropColor(x.r.c), label: x.r.c.vname || x.r.c.name, size: 40 }),
-        h('span', h('span.row-name', x.r.c.vname ? `${x.r.c.vname} · ${x.r.c.name}` : x.r.c.name), h('span.row-detail', `${day(x.r.field)} · pick ${pickedSaid(x.p, x.r)}${part}`)),
+        h('span.card-item-copy',
+          h('span.row-name', x.r.c.vname ? `${x.r.c.vname} · ${x.r.c.name}` : x.r.c.name),
+          h('span.row-detail', `${day(x.r.field)} · pick ${pickedSaid(x.p, x.r)}${part}`),
+          outInfo ? h('span.bed-planting-out', { dataset: { hook: 'bed-planting-out' } }, outInfo.text) : null),
         h('span.row-word', here ? 'In now' : ''));
+      return findCrop ? h('div.card-item-wrap', btn, h('div.card-item-find', findCropButton(bed, outInfo.rem))) : btn;
     };
     const openRow = o => {
       const n = S.fits(e, o).length, next = o.after ? `, after the ${nameOf(o.after)}` : o.before ? `, before the ${nameOf(o.before)}` : '';
@@ -1374,17 +1418,19 @@
     const e = eng(), p = e.planting(bar.dataset.planting), r = p && e.calc(p);
     if (!r || !bar.isConnected) return;
     const through = e.occupancyThrough(p, r), free = through === Infinity ? null : E.addDays(through, 1), v = e.variety(p.varietyId), sow = r.sow && r.sow < r.field;
+    const outInfo = comesOutInfo(e, p, r);
     hint = h('div.card-hint', { role: 'tooltip', dataset: { hook: 'card-hint' } },
       h('div.card-hint-head', root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: e.cropColor(r.c), label: r.c.vname || r.c.name, size: 40 }),
         h('span', h('b', r.c.name), h('small', `${v ? v.name + ' · ' : ''}${App.bedLabel(r.b)}`))),
       h('p', sow ? ['Sow ', h('b', day(r.sow)), ' · '] : null, 'In ', h('b', day(r.field)), r.harvestDays ? [' · Pick ', h('b', day(r.first)), ' to ', h('b', day(r.last))] : null, ' · Free ', h('b', free ? day(free) : 'stays')),
+      outInfo ? h('p.card-hint-out', { dataset: { hook: 'card-hint-out' } }, outInfo.text) : null,
       h('p', r.tw ? `${plural(r.plants, 'site')}` : r.rack ? plural(r.len, 'tray') : `${num(r.physicalLength || r.len, 1)} ${e.capUnit(r.b)} · ${plural(r.rows, 'row')} · ${plural(r.plants, 'plant')}`),
       ...e.dateWarnings(p, r).map(w => h('p.card-cal-warn', { dataset: { hook: 'card-hint-warn', kind: w.k } }, UI.plainDays(w.t))),
       h('p.card-hint-foot', 'Click to open · right-click for more'));
     document.body.append(hint);
     const b = bar.getBoundingClientRect(), w = hint.offsetWidth, below = b.bottom + 8 + hint.offsetHeight <= root.innerHeight - 8;
     hint.style.left = Math.round(Math.max(8, Math.min(b.left, root.innerWidth - w - 8))) + 'px';
-    hint.style.top = Math.round(below ? b.bottom + 8 : b.top - 8 - hint.offsetHeight) + 'px';
+    hint.style.top = Math.round(below ? b.bottom + 8 : Math.max(8, b.top - 8 - hint.offsetHeight)) + 'px';
   }
   function onOver(e) {
     if (!on || App.state.view !== 'timeline' || e.pointerType === 'touch') return;
