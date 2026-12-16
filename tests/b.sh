@@ -41,6 +41,7 @@ for n in "$@"; do
     backup-save) python3 -I $T/backup_save_check.py $APP $ZIP 2>&1 | tally backup-save ;;
     snapshot-first) python3 -I $T/snapshot_first_check.py $APP 2>&1 | tally snapshot-first ;;   # #221: nothing replaced unless the plan was kept first
     storage-room) python3 -I $T/storage_room_check.py $APP 2>&1 | tally storage-room ;;   # #223: warned once as the browser fills; a full browser named, with the way out
+    stock-load) python3 -I $T/stock_load_check.py $APP 2>&1 | tally stock-load ;;   # #520: stock not yet read, or unreadable, is never written over
     folder) python3 -I $T/folder_check.py $APP $S/folder 2>&1 | tally folder ;;
     step2a) python3 -I $T/step2a_check.py $APP $S/step2a 2>&1 | tally step2a ;;
     f018) python3 -I $T/fixes_018_check.py $APP $S/f018 2>&1 | tally fixes-0.18 ;;
