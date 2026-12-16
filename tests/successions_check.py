@@ -644,6 +644,19 @@ with sync_playwright() as pw:
           narrow.get("phone") is False and narrow.get("view") == "succession" and min(named.values()) >= 12 and narrow.get("n", 0) >= sum(named.values()) and narrow.get("covered") == []
           and all(any(k.startswith(h + ":") for k in wide.get(m) or []) for m in named for h in ("succ-crop", "succ-variety", "succ-choice", "succ-from", "succ-to", "succ-garden", "succ-bed-pick")), [named, narrow])
     page.set_viewport_size({"width": WIDTH, "height": 1000}); wait(800)
+    # #486: typing in "Wanted a week" and clicking "Picked through" keeps focus on #suTo and takes what is typed
+    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); D.by = 'amount'; SU.render(); return 1;", sub); wait(500)
+    page.locator("#suWant").click()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("42")
+    page.locator("#suTo").click(); wait(250)
+    foc = js("return { id: document.activeElement ? document.activeElement.id : '', want: ($('suWant') || {}).value || '' };") or {}
+    page.keyboard.type("10152027")
+    page.keyboard.press("Enter"); wait(300)
+    typed_to = js("return { to: ($('suTo') || {}).value || '', D_to: D.to };") or {}
+    check("#486: on Successions, clicking Picked through after typing in Wanted a week keeps focus on Picked through and takes what is typed",
+          foc.get("id") == "suTo" and foc.get("want") == "42" and typed_to.get("to") == "2027-10-15" and typed_to.get("D_to") == "2027-10-15",
+          {"focus": foc, "typed": typed_to})
     check("the plan is as it was: nothing was added by looking", js("return A.contentKey();") == plan0.get("key"))
     check("no error on the page", not [e for e in errors if "Failed to load resource" not in e], errors[:4])
     finish()

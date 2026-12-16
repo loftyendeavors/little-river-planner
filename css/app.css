@@ -3349,6 +3349,9 @@ body[data-card="on"] .stage { position: relative; }
 .card-said span.card-said-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
 .card-said .card-said-acts .btn { margin: 0; }
 .card-said[data-state="refused"] b { color: var(--bad); }
+/* floating card's answer: positioned in .stage under/over the card's foot so showing or hiding it never shifts any field inside .lrf-card (#486) */
+.stage > .card-said-float { position: absolute; right: var(--space-12); z-index: 26; width: min(384px, calc(100% - 24px));
+  background: var(--raised); border: 1px solid var(--line); box-shadow: var(--shadow-float); }
 .card-sums { margin: 0; font-size: var(--type-15); color: var(--ink); font-weight: 600; }
 /* a planting's life as one bar */
 .card-bar { display: grid; gap: var(--space-8); }
@@ -3562,7 +3565,7 @@ body[data-card="on"] .stage { position: relative; }
 /* on a phone, whatever is pressed on the card is 44 high */
 @media (max-width: 700px) {
   .lrf-card .card-head .icon-btn { width: var(--control-phone); height: var(--control-phone); }
-  .card-box select, .card-box input, .card-date, .card-row-head, .card-repeat input, .lrf-card .btn.small, .card-menu-item, .card-cal-day, .card-cal-month .icon-btn { min-height: var(--control-phone); }
+  .card-box select, .card-box input, .card-date, .card-row-head, .card-repeat input, .lrf-card .btn.small, .stage > .card-said-float .btn.small, .card-menu-item, .card-cal-day, .card-cal-month .icon-btn { min-height: var(--control-phone); }
   .card-cal-day, .card-cal-month .icon-btn { width: var(--control-phone); height: var(--control-phone); }
   .card-cal { width: min(340px, calc(100vw - 16px)); }
   .lrf-card .card-use .help-btn, .lrf-card .bed-season-use .help-btn { width: var(--control-phone); height: var(--control-phone); }   /* Codex on #85 */

@@ -793,10 +793,41 @@
     return h('p.su-answer', { role: 'status', dataset: { hook: 'succ-answer' } }, h('i.dot.green'), a.text, can ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-undo' }, onclick: () => { App.undo(); UI_STATE.answer = null; UI_STATE.menu = null; UI_STATE.pick = a.kind === 'added' ? 'draft' : a.id; if (a.kind === 'added') UI_STATE.planning = true; render(); } }, 'Undo') : null);
   }
   let helpBtn = null;
+  let pendingFocus = null;
+  function focusTargetOf(node) {
+    if (!node || !node.closest) return null;
+    const ctrl = node.closest('input, select, textarea, button');
+    if (ctrl) return ctrl;
+    const lbl = node.closest('label');
+    return lbl && lbl.control ? lbl.control : null;
+  }
+  function controlKey(el) {
+    if (!el) return null;
+    if (el.id) return { id: el.id };
+    const hook = el.dataset && el.dataset.hook;
+    if (!hook) return null;
+    return { hook, value: el.dataset.value, bed: el.dataset.bed, garden: el.dataset.garden, run: el.dataset.run };
+  }
+  function findControl(host, key) {
+    if (!host || !key) return null;
+    if (key.id) {
+      const byId = document.getElementById(key.id);
+      return byId && host.contains(byId) ? byId : null;
+    }
+    return [...host.querySelectorAll('[data-hook]')].find(el =>
+      el.dataset.hook === key.hook
+      && el.dataset.value === key.value
+      && el.dataset.bed === key.bed
+      && el.dataset.garden === key.garden
+      && el.dataset.run === key.run) || null;
+  }
   function render() {
     if (!App.state.ready || App.state.view !== 'succession') { dirty = true; return; }
     dirty = false;
     const host = $('suWrap'), eng = App.seenEngine(), keep = host.parentElement.scrollTop;
+    const active = document.activeElement && host.contains(document.activeElement) ? controlKey(document.activeElement) : null;
+    const restoreKey = pendingFocus || active;
+    pendingFocus = null;
     // the page opened from its tab asks for the crop (it opened on a draft of the first crop listed, 0.97); a crop gone from the plan is asked again
     if (UI_STATE.planning && D.fresh) startDraft();
     else if (UI_STATE.planning && !eng.crop(D.cropId)) blank();
@@ -829,7 +860,12 @@
     else if (UI_STATE.planning) draftView(main, eng);
     else add(main, h('div.card.su-out', { dataset: { hook: 'succ-idle' } }, h('p.su-note', 'No succession is being planned. A succession is one crop planted again and again, kept as one.'), h('div.su-foot', h('button.btn.primary', { type: 'button', dataset: { hook: 'succ-new-main' }, onclick: newRun }, 'New succession'))));
     host.parentElement.scrollTop = keep;
-    if (UI_STATE.menu != null) placeMenu(host);
+    if (UI_STATE.menu != null) {
+      placeMenu(host);
+    } else if (restoreKey) {
+      const again = findControl(host, restoreKey);
+      if (again && !again.disabled) again.focus({ preventScroll: true });
+    }
   }
   function init() {
     App.on('plan', () => { memo = { eng: null, key: '', result: null }; render(); });
@@ -838,11 +874,31 @@
     // a planting's choice closes on a press anywhere else. It is closed where it stands: drawing the page again here would take away the
     // control under the press before its click, and that press (Add, Cancel, a garden) would be lost (Codex on #157)
     document.addEventListener('pointerdown', e => {
+      const host = $('suWrap');
+      if (host && host.contains(e.target)) {
+        const target = focusTargetOf(e.target);
+        pendingFocus = target && host.contains(target) && !target.disabled ? controlKey(target) : null;
+      } else {
+        pendingFocus = null;
+      }
       if (UI_STATE.menu == null || e.target.closest('.su-menu, .su-press')) return;
       UI_STATE.menu = null;
       for (const m of document.querySelectorAll('.su-menu')) m.remove();
       for (const b of document.querySelectorAll('.su-press[aria-expanded="true"]')) b.setAttribute('aria-expanded', 'false');
     }, true);
+    document.addEventListener('focusout', e => {
+      const host = $('suWrap');
+      if (!host || !host.contains(e.target)) return;
+      if (e.relatedTarget && host.contains(e.relatedTarget)) {
+        const target = focusTargetOf(e.relatedTarget);
+        if (target && !target.disabled) pendingFocus = controlKey(target);
+      }
+    }, true);
+    const clearPending = () => {
+      setTimeout(() => { pendingFocus = null; }, 0);
+    };
+    document.addEventListener('pointerup', clearPending, true);
+    document.addEventListener('pointercancel', clearPending, true);
   }
   root.LRFSuccessions = { init, open, ghosts, plans, canStartHere, render, current, state: { D, UI: UI_STATE } };
 })(window);

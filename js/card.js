@@ -45,7 +45,7 @@
   let pressNo = 0;
   const pressed = () => { pressNo++; mark(); };
   const watchActs = el => { el.addEventListener('click', pressed, true); el.addEventListener('change', pressed, true); el.addEventListener('keydown', pressed, true); return el; };   // which card was open when the last change was first seen (as the panel's "Saved" line keeps it)
-  let card = null, menu = null, cal = null, hint = null, hintTimer = 0, hintBar = null;
+  let card = null, saidEl = null, menu = null, cal = null, hint = null, hintTimer = 0, hintBar = null;
   let shown = '', revealing = 0;   // the pick the card last stood for, and a reveal asked for the next frame
   const opened = new Set();   // the rows of a planting's card that are open, by name: they stay open as the card is drawn again
   let bedRow = null;
@@ -92,6 +92,38 @@
 
   // ── the answer to an action, on the card (rule 3) ──
   // A toast raised while the card is open is said on the card instead, for as long as the panel's "Saved" line would say it.
+  // Held as a sibling overlay in .stage so showing or hiding it never shifts any field inside .lrf-card (#486).
+  function ensureSaid(stage) {
+    if (saidEl && saidEl.parentElement === stage) return saidEl;
+    if (saidEl) saidEl.remove();
+    saidEl = watchActs(h('p.card-said.card-said-float', { role: 'status', dataset: { hook: 'card-said' }, hidden: true }));
+    stage.append(saidEl);
+    return saidEl;
+  }
+  function hideSaid() {
+    if (!saidEl) return;
+    clearTimeout(saidEl.lrfTimer);
+    saidEl.hidden = true;
+    saidEl.dataset.state = 'idle';
+    clear(saidEl);
+  }
+  function placeSaid() {
+    if (!saidEl || saidEl.hidden || !card || !card.isConnected || card.classList.contains('leaving')) return;
+    const stage = card.parentElement;
+    const view = document.getElementById(App.state.view === 'map' ? 'mapView' : 'timelineView');
+    if (!stage || !view) return;
+    const s = stage.getBoundingClientRect();
+    const c = card.getBoundingClientRect();
+    const v = view.getBoundingClientRect();
+    const feet = App.state.view === 'map'
+      ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height)
+      : [];
+    const foot = (NARROW.matches && bedAdd ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12) - s.top;
+    const hgt = saidEl.offsetHeight;
+    const below = Math.round(c.bottom - s.top + 8);
+    const top = Math.max(Math.round(c.top - s.top), Math.min(below, Math.round(foot - hgt)));
+    saidEl.style.top = top + 'px';
+  }
   function answer(text, actions) {
     if (!card || !card.isConnected || !standing() || !App.state.sel) return false;
     const last = App.lastChange(), refusedNow = last && last.kind === 'refused' && Date.now() - last.at < 50;   // a change the card asked for, turned down
@@ -120,8 +152,12 @@
     return !!said && ((!!last && last.at > said.at + 50) || (App.state.undo[App.state.undo.length - 1] || null) !== said.step);
   }
   function fillSaid() {
-    const el = card && card.querySelector('.card-said');
-    if (!el) return;
+    const stage = card && card.parentElement;
+    if (!stage || !card.isConnected || card.dataset.kind === 'layout') {
+      hideSaid();
+      return;
+    }
+    const el = ensureSaid(stage);
     clearTimeout(el.lrfTimer);
     clear(el);
     note();
@@ -160,6 +196,7 @@
       }
     } else { el.dataset.state = 'idle'; el.hidden = true; return; }
     el.hidden = false;
+    placeSaid();
     const at = change ? last.at : said.at;
     el.lrfTimer = setTimeout(() => { if (el.isConnected) fillSaid(); }, (change ? SAID_FOR : sayFor(said)) - (Date.now() - at) + 30);
   }
@@ -262,7 +299,6 @@
     const failedOn = p.failed && p.failed.on;
     return [
       head(c.vname || c.name, [c.vname ? `${c.name} · ` : '', backLink(bed)], root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color, label: c.vname || c.name, size: 40 }), () => plantingMenu(p)),
-      h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true }),
       failedOn ? h('div.card-failed', { dataset: { hook: 'card-failed' } }, h('p', h('b', `Failed ${UI.dayLong(E.s2d(failedOn)).replace(/, \d{4}$/, '')}`), ' · its bed is free from that day, nothing after it is picked, and its work is off Tasks.'),
         h('button.btn.small', { type: 'button', dataset: { hook: 'card-failed-back' }, onclick: () => {
           const done = App.markFailed(p.id, null);
@@ -832,12 +868,10 @@
     const all = e.plantingsIn(bed.id).map(p => ({ p, r: e.calc(p) })).filter(x => x.r).sort((x, y) => x.r.field - y.r.field);
     const kind = { bed: 'Bed', tower: 'Tower', bench: 'Bench', containers: 'Containers' }[e.spaceKind(bed)] || 'Bed';
     const size = soil ? `${num(bed.w, 2)} × ${num(bed.l, 2)} ft · ${num(bed.w * bed.l)} sq ft` : `${num(status.cap)} ${unit}`;
-    const said = () => h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true });
     if (bedAdd?.bedId === bed.id && canAddToBed(bed)) return [
-      head(`${kind} ${bed.bed}`, `${g.name || 'Garden'} · ${size}`, null, () => bedMenu(bed)), said(), bedAddForm(bed, bedAdd)];
+      head(`${kind} ${bed.bed}`, `${g.name || 'Garden'} · ${size}`, null, () => bedMenu(bed)), bedAddForm(bed, bedAdd)];
     if (bedSeasonOn(bed)) return [
       head(`${kind} ${bed.bed}`, `${g.name || 'Garden'} · ${size}`, null, () => bedMenu(bed)),
-      said(),
       bedAddButton(bed),
       settlePart(bed.id),
       root.LRFMapLens ? root.LRFMapLens.bedLine(bed) : null,   // the figure the map's colour stands for, in a lens other than Crop
@@ -865,7 +899,6 @@
     const gkind = (e.lib.gardenTypeLabels || {})[g.type] || g.type || '';
     return [
       head(`${kind} ${bed.bed}`, `${g.name || 'Garden'}${gkind ? ` (${String(gkind).toLowerCase()})` : ''} · ${size}`, null, () => bedMenu(bed)),
-      said(),
       bedAddButton(bed),
       settlePart(bed.id),
       root.LRFMapLens ? root.LRFMapLens.bedLine(bed) : null,   // the figure the map's colour stands for, in a lens other than Crop
@@ -1004,7 +1037,7 @@
     top.prepend(...back);   // the way back first in its head, as its panel has it (L2)
     if (title && title.id) top.querySelector('h2').id = title.id;
     hd.remove();
-    return [top, h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true }), body];
+    return [top, body];
   }
   function openingCard(bed) {
     const sel = App.state.sel;
@@ -1026,7 +1059,6 @@
   }
   function lostCard(p) {
     return [head(App.cropLabel(p) || 'A planting', 'It cannot be worked out', null, () => ({ title: App.cropLabel(p), sub: '', items: [['remove', 'Remove planting', () => App.removePlantings([p.id]), null, 'bad']] })),
-      h('p.card-said', { role: 'status', dataset: { hook: 'card-said' }, hidden: true }),
       h('p.card-note', 'This planting cannot be calculated. Its saved data is kept.'),
       h('div.card-foot', h('button.btn.small', { type: 'button', onclick: () => App.removePlantings([p.id]) }, 'Remove planting'))];
   }
@@ -1044,7 +1076,12 @@
     const stage = card.parentElement, view = document.getElementById(App.state.view === 'map' ? 'mapView' : 'timelineView');
     const tools = view && view.querySelector(App.state.view === 'map' ? '.map-tools' : '.tl-tools');
     if (!stage || !view) return;
-    if (docked()) { card.style.top = ''; card.style.maxHeight = ''; return; }   // docked beside the Timeline: the style sheet places it
+    if (docked()) {
+      card.style.top = '';
+      card.style.maxHeight = '';
+      placeSaid();
+      return;
+    }   // docked beside the Timeline: the style sheet places it
     // floating: under the view's tools, and on the Map above its key, so nothing of either is under it
     const s = stage.getBoundingClientRect(), v = view.getBoundingClientRect(), t = tools ? tools.getBoundingClientRect() : v;
     // what stands at the map's foot: its key, or while the layout is edited the bar with Done (the key is hidden then)
@@ -1053,6 +1090,7 @@
     const foot = NARROW.matches && bedAdd ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
     card.style.top = top + 'px';
     card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
+    placeSaid();
   }
   /** What the card is made of for what it holds: null where there is nothing to show (an opening or a waiting planting gone). */
   function partsOf(what) {
@@ -1069,18 +1107,19 @@
     const what = !standingNow ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
     if (bedAdd && (what?.kind !== 'bed' || what.bed.id !== bedAdd.bedId || !canAddToBed(what.bed))) bedAdd = null;
     homeLayout(what && what.kind);
-    if (layout) { if (!what) { if (card) { leave(card); card = null; } shown = ''; closeCardPops(); return; } }
+    if (layout) { if (!what) { if (card) { leave(card); card = null; } hideSaid(); shown = ''; closeCardPops(); return; } }
     if (what && what.kind === 'layout') {
       // Edit layout's own panel, moved into the card once and left there while it changes, so the box being typed in keeps the keyboard
       const stage = document.querySelector('.stage'), panel = layoutPanel();
       if (!card) card = freshCard(stage);
       card.dataset.kind = 'layout';
       if (card.firstChild !== panel || card.childNodes.length !== 1) { clear(card); card.append(panel); }
+      hideSaid();
       place(); shown = 'layout';
       return;
     }
     const parts = what ? partsOf(what) : null;
-    if (!parts) { if (card) { leave(card); card = null; } shown = ''; closeCardPops(); return; }
+    if (!parts) { if (card) { leave(card); card = null; } hideSaid(); shown = ''; closeCardPops(); return; }
     const stage = document.querySelector('.stage');
     if (!card) card = freshCard(stage);
     const controls = () => [...card.querySelectorAll('button, input, select')];
@@ -1121,6 +1160,7 @@
   const grown = root.ResizeObserver ? new ResizeObserver(list => {
     for (const x of list) {
       const was = sizes.get(x.target), now = Math.round(x.contentRect.height); sizes.set(x.target, now);
+      if (x.target === card && !card.classList.contains('leaving')) placeSaid();
       if (was !== undefined && Math.abs(now - was) > 1 && x.target === card && !card.classList.contains('leaving') && !docked()) revealPicked();
     }
   }) : null;
@@ -1139,6 +1179,7 @@
   /** The card goes as it came: the same short slide, then out of the page. On its way it is inert and has no hook, so no press,
    *  key or check reaches it. With reduced motion it goes at once. */
   function leave(el) {
+    hideSaid();
     const drop = () => {
       clearTimeout(el.lrfGone);
       if (el.lrfEnd) el.removeEventListener('animationend', el.lrfEnd);
