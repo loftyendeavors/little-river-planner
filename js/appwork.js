@@ -323,7 +323,11 @@
       if (!s) return null;
       const first = nothingRecorded(), before = state.plan;
       const done = sowingStep(`${cropLabel(p)}: sown ${day(E.s2d(input.date))}`, ctx => ({ before: p, ...Week.record(state.engine, inventoryNow(), p, s.kind, input, ctx) }));
-      if (done && first) keepPlanOfRecord(before);
+      if (done && first) {
+        const year = +(before.settings && before.settings.year) || planYear();
+        if (mods.save.willKeepRecord(before, year)) done.planOfRecord = true;
+        keepPlanOfRecord(before);
+      }
       return done;
     }
     /** Take a recorded sowing back: the date is cleared and the seed goes back onto its lots. One undoable step. */
@@ -375,7 +379,7 @@
     /** The plan as it stood before the first work of its year was recorded, kept by name so plan and season can be compared later. */
     function keepPlanOfRecord(plan) {
       const year = +(plan.settings && plan.settings.year) || planYear();
-      return mods.save.snapshot(`Plan of record ${year} (before the first work was recorded)`, { plan, why: 'record:' + year });
+      return mods.save.snapshot(`Plan of record ${year} (before the first work was recorded)`, { plan, why: 'record:' + year, supersede: true });
     }
     // an item may carry a day of its own ("Mark all done", each on the day it was due); otherwise the day given for all of them
     const jobWork = input => (p, item, inventory, ctx) => Week.record(state.engine, inventory, p, item.kind, { date: item.date || input.date, quantity: item.quantity, note: input.note, follow: input.follow }, ctx);
@@ -386,7 +390,11 @@
       const sowings = items.length > 0 && items.every(seedJob), word = n => `${n} ${sowings ? 'sowing' : 'task'}${n === 1 ? '' : 's'}`;
       const first = nothingRecorded(), before = state.plan;
       const done = sowingSteps(n => `${word(n)} recorded ${day(E.s2d(input.date))}`, items, jobWork(input));
-      if (done && first) { done.planOfRecord = true; keepPlanOfRecord(before); }
+      if (done && first) {
+        const year = +(before.settings && before.settings.year) || planYear();
+        if (mods.save.willKeepRecord(before, year)) done.planOfRecord = true;
+        keepPlanOfRecord(before);
+      }
       return done;
     }
     /**

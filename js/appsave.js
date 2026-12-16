@@ -413,39 +413,158 @@
     // The whole plan as it stood at a moment, kept in this browser (and, when named, in the cloud) so it can be gone back to.
     const Snaps = root.LRFSnaps || null, Sync = root.LRFSync || null;
     let sync = null, snapDay = '', flushing = false;
+    const recordKeys = new Map();
+    let snapsAvailable = null;
+    let snapQueue = Promise.resolve();
+    const isPartialKey = k => String(k || '').startsWith('partial:');
+    const bareKey = k => String(k || '').replace(/^partial:/, '');
+    /** The year a snapshot stands as Plan of record for by planner reason (`why: 'record:<year>'`), or null. */
+    function recordYearOf(s) {
+      if (!s) return null;
+      const byWhy = /^record:(\d{4})$/.exec(String(s.why || ''));
+      return byWhy ? +byWhy[1] : null;
+    }
+    /** Legacy cloud rows uploaded by older builds before `meta.why` was sent. */
+    function legacyRecordYearOf(s) {
+      if (!s || s.here || s.why) return null;
+      const byName = /^Plan of record (\d{4}) \(before the first work was recorded\)(?: \(plan only\))?$/.exec(String(s.name || ''));
+      return byName ? +byName[1] : null;
+    }
+    /** A clear non-colliding name for an earlier Plan of record kept rather than deleted (#485). */
+    function earlierRecordName(s, year) {
+      const d = s && s.at ? new Date(s.at) : null;
+      const when = d && Number.isFinite(+d) ? ` (${day(d)})` : '';
+      const planOnly = /\(plan only\)$/.test(String((s && s.name) || '')) ? ' (plan only)' : '';
+      return `Earlier plan of record ${year}${when}${planOnly}`;
+    }
+    function syncRecordKeys(list) {
+      recordKeys.clear();
+      for (const s of list || []) {
+        const yr = recordYearOf(s);
+        if (!yr) continue;
+        const k = 'record:' + yr;
+        const sk = String(s.key || '');
+        const partial = isPartialKey(sk);
+        const cur = recordKeys.get(k);
+        if (!cur || (cur.partial && !partial)) {
+          recordKeys.set(k, { key: sk, partial });
+        }
+      }
+    }
+    function refreshRecordKeys() {
+      if (!Snaps) {
+        snapsAvailable = false;
+        return Promise.resolve();
+      }
+      return Snaps.list().then(list => {
+        snapsAvailable = true;
+        syncRecordKeys(list);
+      }, () => {
+        snapsAvailable = false;
+      });
+    }
+    refreshRecordKeys();
+    /** Whether recording first work now will actually create a new Plan of record snapshot (#485). */
+    function willKeepRecord(plan, year) {
+      if (!Snaps || snapsAvailable === false || !plan || (plan.lrfNext && plan.lrfNext.sample) || state.unreadable) return false;
+      const yr = +year || +(plan.settings && plan.settings.year) || planYear();
+      const cur = recordKeys.get('record:' + yr);
+      if (!cur) return true;
+      const atticReadable = !!(state.attic || ((plan.lrfNext && plan.lrfNext.attic) || 'none') !== 'session');
+      if (!atticReadable && !cur.partial) return false;
+      const key = contentKey(plan);
+      if (cur.partial === !atticReadable && bareKey(cur.key) === key) return false;
+      return true;
+    }
     /**
      * Keep the plan as it stands now. @returns the snapshot's record, or null when there is nothing to keep or nowhere to keep it.
      * options: auto (taken by the planner, not asked for), skipSame (when the newest snapshot already holds this very plan, that one is returned),
-     * daily (a day, 'YYYY-MM-DD': one of these is kept per day, however often the page is opened), plan.
+     * daily (a day, 'YYYY-MM-DD': one of these is kept per day, however often the page is opened), supersede (for Plan of record: if an earlier
+     * snapshot for the same reason holds a different plan, keep the older one under another name and save this one), plan.
      */
-    async function snapshot(name, options = {}) {
+    function snapshot(name, options = {}) {
       const plan = options.plan || state.plan;
-      if (!Snaps || !plan || (plan.lrfNext && plan.lrfNext.sample) || state.unreadable) return null;
-      try {
-        // Whole snapshots and partial ones (kept while the records beside the plan cannot be read; key "partial:…") are looked up
-        // apart: a partial one never stands in for a whole one, and while the records stay out of reach, partial ones are not repeated.
-        // the records are read once: what the lookup is told and what the snapshot holds cannot disagree
-        let attic = null;
-        try { attic = await loadAttic(); } catch (_) { attic = null; }
-        const readable = !!attic;
-        const key = readable ? contentKey(plan) : 'partial:' + contentKey(plan);
-        if (options.skipSame || options.daily || options.why) {
-          const kept = (await Snaps.list()).filter(s => String(s.key || '').startsWith('partial:') === !readable), today = options.daily ? kept.find(s => s.why === 'day:' + options.daily) : null;
-          if (today) return today;
-          const same = options.why ? kept.find(s => s.why === options.why) : null;   // one per reason: the plan of record of a year is kept once
-          if (same) return same;
-          if (options.skipSame && kept[0] && kept[0].key === key) return kept[0];
+      if (!Snaps || !plan || (plan.lrfNext && plan.lrfNext.sample) || state.unreadable) return Promise.resolve(null);
+      if (options.supersede && options.why) {
+        const atticReadable = !!(state.attic || ((plan.lrfNext && plan.lrfNext.attic) || 'none') !== 'session');
+        const cur = recordKeys.get(options.why);
+        if (atticReadable || !cur || cur.partial) {
+          const optKey = contentKey(plan);
+          recordKeys.set(options.why, { key: atticReadable ? optKey : 'partial:' + optKey, partial: !atticReadable });
         }
-        const made = await planText(plan, { partial: true, attic });
-        const space = sync ? sync.info().url : '';
-        const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: made.partial && !key.startsWith('partial:') ? 'partial:' + key : key, device: Folder ? Folder.device() : '', at: made.savedAt, space }, made.text);
-        emit('snaps');
-        if (!record.auto && !made.partial) sendSnapshot(record, made.text);   // kept here only: a device on an older build would take its empty records in
-        return record;
-      } catch (error) {
-        if (!options.auto && !options.quiet) toast(`The snapshot could not be kept: ${(error && error.message) || 'the browser refused'}`);
-        return null;
       }
+      const run = async () => {
+        try {
+          // Whole snapshots and partial ones (kept while the records beside the plan cannot be read; key "partial:…") are looked up
+          // apart: a partial one never stands in for a whole one, and while the records stay out of reach, partial ones are not repeated.
+          // the records are read once: what the lookup is told and what the snapshot holds cannot disagree
+          let attic = null;
+          try { attic = await loadAttic(); } catch (_) { attic = null; }
+          const readable = !!attic;
+          const planKey = contentKey(plan);
+          const key = readable ? planKey : 'partial:' + planKey;
+          let superseded = [];
+          let supersedeYear = null;
+          if (options.skipSame || options.daily || options.why) {
+            const allKept = await Snaps.list();
+            snapsAvailable = true;
+            const kept = allKept.filter(s => isPartialKey(s.key) === !readable);
+            const today = options.daily ? kept.find(s => s.why === 'day:' + options.daily) : null;
+            if (today) return today;
+            if (options.why) {
+              if (!options.supersede) {
+                const same = kept.find(s => s.why === options.why);
+                if (same) return same;
+              } else {
+                // Local Plans of record are matched strictly by `why` so grower-named snapshots are never touched (#485).
+                const mine = allKept.filter(s => s.why === options.why);
+                const whole = mine.find(s => !isPartialKey(s.key));
+                // A partial (plan-only) snapshot never replaces or renames an existing whole Plan of record.
+                if (!readable && whole) {
+                  syncRecordKeys(allKept);
+                  return whole;
+                }
+                const same = mine.find(s => bareKey(s.key) === planKey && isPartialKey(s.key) === !readable);
+                if (same) {
+                  syncRecordKeys(allKept);
+                  return same;
+                }
+                supersedeYear = recordYearOf({ why: options.why }) || +(plan.settings && plan.settings.year) || planYear();
+                superseded = mine.filter(old => readable || isPartialKey(old.key));
+              }
+            }
+            if (options.skipSame && kept[0] && kept[0].key === key) return kept[0];
+          }
+          const made = await planText(plan, { partial: true, attic });
+          const space = sync ? sync.info().url : '';
+          const finalKey = made.partial && !isPartialKey(key) ? 'partial:' + key : key;
+          const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: finalKey, device: Folder ? Folder.device() : '', at: made.savedAt, space }, made.text);
+          // Rename earlier Plans of record only after the new snapshot is safely written (#485).
+          const yr = supersedeYear;
+          for (const old of superseded) {
+            if (old.id !== record.id) {
+              await Snaps.note(old.id, { name: earlierRecordName(old, yr), why: 'record-prior:' + yr });
+            }
+          }
+          const recYr = recordYearOf(record);
+          if (recYr) {
+            recordKeys.set('record:' + recYr, { key: finalKey, partial: isPartialKey(finalKey) });
+          }
+          emit('snaps');
+          if (!record.auto && !made.partial) sendSnapshot(record, made.text);   // kept here only: a device on an older build would take its empty records in
+          return record;
+        } catch (error) {
+          refreshRecordKeys();
+          if (!options.auto && !options.quiet) toast(`The snapshot could not be kept: ${(error && error.message) || 'the browser refused'}`);
+          return null;
+        }
+      };
+      if (options.supersede) {
+        const next = snapQueue.then(run, run);
+        snapQueue = next.catch(() => null);
+        return next;
+      }
+      return run();
     }
     /** A named snapshot goes to the cloud too, when there is one. One taken with no connection follows at the next sync. */
     async function sendSnapshot(record, text) {
@@ -454,7 +573,7 @@
       try {
         const body = text || await Snaps.text(record.id);
         if (!body) return false;
-        await sync.putSnap(record.id, { name: record.name, savedAt: record.at, plantings: record.plantings, waiting: record.waiting, year: record.year, bytes: record.bytes }, body);
+        await sync.putSnap(record.id, { name: record.name, savedAt: record.at, plantings: record.plantings, waiting: record.waiting, year: record.year, bytes: record.bytes, why: record.why || '' }, body);
         await Snaps.note(record.id, { cloud: true }); emit('snaps');
         return true;
       } catch (_) { return false; }
@@ -477,7 +596,9 @@
     }
     /** Every snapshot there is to go back to: the ones in this browser, and the ones the cloud holds (its named ones, its own, and a copy of each earlier day). */
     async function snapshots() {
-      const local = Snaps ? await Snaps.list().catch(() => []) : [], rows = local.map(s => ({ ...s, kind: 'snap', here: true })), byId = new Map(rows.map(r => [r.id, r]));
+      const local = Snaps ? await Snaps.list().catch(() => []) : [];
+      if (Snaps) syncRecordKeys(local);
+      const rows = local.map(s => ({ ...s, kind: 'snap', here: true })), byId = new Map(rows.map(r => [r.id, r]));
       let cloudNote = '';
       if (sync && sync.info().configured) {
         try {
@@ -486,11 +607,23 @@
           for (const c of there) {
             if (c.kind === 'snap' && byId.has(c.id)) continue;
             const m = c.meta || {}, d = c.kind === 'day' ? E.s2d(c.id) : null;
-            rows.push({ id: c.id, kind: c.kind, name: c.kind === 'day' ? `End of ${E.validDate(d) ? day(d) : c.id}` : m.name || 'Snapshot', at: m.savedAt || m.at || c.uploaded || '', auto: c.kind === 'day' || !!m.auto, plantings: m.plantings, waiting: m.waiting || 0, year: m.year || null, bytes: m.bytes || c.size, label: m.label || '', here: false, cloud: true });
+            rows.push({ id: c.id, kind: c.kind, name: c.kind === 'day' ? `End of ${E.validDate(d) ? day(d) : c.id}` : m.name || 'Snapshot', at: m.savedAt || m.at || c.uploaded || '', auto: c.kind === 'day' || !!m.auto, why: m.why || '', plantings: m.plantings, waiting: m.waiting || 0, year: m.year || null, bytes: m.bytes || c.size, label: m.label || '', here: false, cloud: true });
           }
         } catch (error) { cloudNote = error.kind === 'offline' ? 'The cloud could not be reached, so only the snapshots in this browser are listed.' : `The cloud’s snapshots could not be listed: ${error.message}`; }
       }
-      rows.sort((a, b) => (String(a.at) < String(b.at) ? 1 : String(a.at) > String(b.at) ? -1 : 0));
+      rows.sort((a, b) => (String(a.at) < String(b.at) ? 1 : String(a.at) > String(b.at) ? -1 : String(a.id) < String(b.id) ? 1 : String(a.id) > String(b.id) ? -1 : 0));
+      // Two devices can each keep a Plan of record for the same year: the newer stands on both, and any older one is shown under another name (#485).
+      const seenRecord = new Set();
+      for (const r of rows) {
+        const yr = recordYearOf(r) || legacyRecordYearOf(r);
+        if (!yr) continue;
+        if (!seenRecord.has(yr)) {
+          seenRecord.add(yr);
+        } else {
+          r.name = earlierRecordName(r, yr);
+          if (r.why === 'record:' + yr) r.why = 'record-prior:' + yr;
+        }
+      }
       return { rows, cloudNote, available: !!Snaps && await Snaps.available() };
     }
     const snapshotText = row => (row.here ? Snaps.text(row.id) : sync.getSnap(row.kind, row.id));
@@ -515,7 +648,8 @@
       try {
         if (row.here && Snaps) await Snaps.remove(row.id);
         if (row.cloud && sync && sync.info().configured) await sync.dropSnap(row.kind, row.id);
-      } catch (error) { toast(`It could not be deleted everywhere: ${(error && error.message) || 'the cloud is out of reach'}`); emit('snaps'); return false; }
+      } catch (error) { toast(`It could not be deleted everywhere: ${(error && error.message) || 'the cloud is out of reach'}`); await refreshRecordKeys(); emit('snaps'); return false; }
+      await refreshRecordKeys();
       emit('snaps');
       return true;
     }
@@ -889,6 +1023,7 @@
       overwriteFolder,
       leaveFolder,
       snapshot,
+      willKeepRecord,
       startOfDay,
       snapshots,
       restoreSnapshot,
