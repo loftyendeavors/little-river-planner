@@ -668,17 +668,18 @@
 
   // ── the jobs of one planting, each ticked on the day it was done ──
   let jobOpen = null;   // the job whose day is being typed: { id, kind }
-  const JOB_WORDS = { potup: ['Pot up', 'Potted up'], harden: ['Harden off', 'Hardened off'], move: ['Move out', 'Moved out'] };
+  const JOB_WORDS = { potup: ['Pot up', 'Potted up'], harden: ['Harden off', 'Hardened off'], move: ['Move out', 'Moved out'], out: ['Pull out', 'Pulled out'] };
   /**
-   * The schedule's first lines: sow, pot up, harden off, plant out, move out. A job done shows the day it was done and how
+   * The schedule's first lines: sow, pot up, harden off, plant out, move out (and Pull out after harvest). A job done shows the day it was done and how
    * that sat against the plan. The job that uses the seed is recorded in the box below, with what was used; the others here.
    */
-  function jobItems(p, r, c, sow) {
+  function jobItems(p, r, c, sow, onlyOut = null) {
     const Week = root.LRFWeek, eng = App.state.engine, today = App.today(), seedDirect = sow && sow.kind === 'field' && (sow.unit === 'seeds' || sow.unit === 'g');
     const words = st => st.kind === 'sow' ? ['Sow in nursery', 'Sown in nursery'] : st.kind === 'field' ? (c.method === 'TP' ? ['Transplant', 'Transplanted'] : seedDirect ? ['Direct sow', 'Direct sown'] : ['Plant', 'Planted']) : JOB_WORDS[st.kind];
-    return Week.steps(eng, p).map(st => {
+    const list = Week.steps(eng, p).filter(st => (onlyOut === true ? st.kind === 'out' : onlyOut === false ? st.kind !== 'out' : true));
+    return list.map(st => {
       const w = words(st), open = jobOpen && jobOpen.id === p.id && jobOpen.kind === st.kind && !st.done;
-      const late = st.done ? (st.late > 0 ? `${num(st.late)} d late` : st.late < 0 ? `${num(-st.late)} d early` : '') : '', pushed = !st.done && st.kind !== 'sow' && st.kind !== 'potup' && (Week.pushed(p, 'sow') || Week.pushed(p, 'harden'));
+      const late = st.done ? (st.late > 0 ? `${num(st.late)} d late` : st.late < 0 ? `${num(-st.late)} d early` : '') : '', pushed = !st.done && st.kind !== 'sow' && st.kind !== 'potup' && st.kind !== 'out' && (Week.pushed(p, 'sow') || Week.pushed(p, 'harden'));
       const save = input => {
         // a later step closes a sowing never recorded: said, and its seed offered, as Tasks does (one reading: js/sowview.js)
         const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind, date: input.value }]), done = App.recordWork([{ id: p.id, kind: st.kind }], { date: input.value });
@@ -1028,9 +1029,10 @@
       h('section.insp-section', { dataset: { hook: 'panel-schedule' } },
         h('h3', 'Schedule'),
         h('ol.schedule', { id: 'jobList' },
-          jobItems(p, r, c, sow),
+          jobItems(p, r, c, sow, false),
           earlyPicks(eng, p, r),
           harvestItems(eng, p, r),
+          jobItems(p, r, c, sow, true),
           h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),
         yieldLine(eng, p, r),
         seasonNotes(eng, p, r, 'insp-warn')),
@@ -1138,6 +1140,189 @@
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
   const LOOSE = { newer: -1, ground: 0, lots: 1, differ: 2, guide: 3, yields: 4, starts: 5, photos: 6 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
+  /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
+  function askStillPicking(item) {
+    const Week = root.LRFWeek;
+    const today = App.today();
+    const year = App.planYear();
+    const first = `${year}-01-01`;
+    const last = `${year}-12-31`;
+    const lo = today > first ? today : first;
+    const nextWeek = E.d2s(E.addDays(E.s2d(today), 7));
+    const initial = nextWeek <= last ? (nextWeek >= lo ? nextWeek : lo) : last;
+    const crop = Week.cropName(item.crop.name);
+    const input = h('input', { type: 'date', value: initial, min: lo <= last ? lo : first, max: last, dataset: { hook: 'loose-still-date' } });
+    const status = h('p.help', { role: 'status', dataset: { hook: 'loose-pull-status' } }, 'Moves the last picking day and checks the bed for overlaps.');
+    const close = () => {
+      dialog.close();
+      dialog.remove();
+    };
+    const leftNote = failed => {
+      if (!failed || !failed.length) return '';
+      const ids = new Set(failed.map(f => f.id));
+      const beds = Week.placeText('', item.members.filter(m => ids.has(m.p.id)).map(m => m.r.b.bed));
+      const who = beds || `${failed.length} planting${failed.length === 1 ? '' : 's'}`;
+      const verb = failed.length === 1 ? 'it was' : 'they were';
+      return `${who} left where ${verb}: ${failed[0].why}`;
+    };
+    const save = () => {
+      const value = input.value;
+      if (!value || !E.validDate(E.s2d(value))) {
+        status.textContent = 'Choose a real calendar date.';
+        input.focus();
+        return;
+      }
+      const done = App.delayWork(item.items, value, { quiet: true });
+      if (!done || done.refused || !(done.moved && done.moved.length)) {
+        const why = done && (done.refused || (done.failed && done.failed[0] && done.failed[0].why));
+        status.textContent = why ? (/nothing changed/i.test(why) ? why : `${why}. Nothing changed.`) : 'Nothing moved. Nothing changed.';
+        input.focus();
+        return;
+      }
+      close();
+      const parts = [
+        `${crop} kept picking until ${day(E.s2d(value))}`,
+        `last picking ${day(E.s2d(item.due))} → ${day(E.s2d(value))}`,
+        leftNote(done.failed)
+      ];
+      toast(parts.filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+      laterSettle();
+    };
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        save();
+      }
+    });
+    const dialog = h('dialog.dialog.loose-pull-dlg', { dataset: { hook: 'loose-still-dlg' }, oncancel: e => { e.preventDefault(); close(); } },
+      h('h2', 'Keep picking until'),
+      h('p', `${crop} · ${item.place} (due out ${day(E.s2d(item.due))})`),
+      h('label.field', h('span', 'Keep picking until'), input),
+      status,
+      h('div.dialog-actions',
+        h('button.btn', { type: 'button', onclick: close }, 'Cancel'),
+        h('button.btn.primary', { type: 'button', dataset: { hook: 'loose-still-save' }, onclick: save }, 'Keep picking')));
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  /** Ask which day a past-due heated-house or tunnel crop came out, recording done.flip with Undo. */
+  function askAlreadyOut(item) {
+    const Week = root.LRFWeek;
+    const V = root.LRFSowView;
+    const today = App.today();
+    const crop = Week.cropName(item.crop.name);
+    const fieldMin = item.members.map(m => (E.validDate(m.r.field) ? E.d2s(m.r.field) : '')).filter(Boolean).sort().pop() || '';
+    const yearMin = E.d2s(E.addDays(E.s2d(item.due), 1 - root.LRFSeedLib.YEAR_DAYS));
+    const min = fieldMin && fieldMin > yearMin ? fieldMin : yearMin;
+    const input = h('input', { type: 'date', value: today, min, max: today, dataset: { hook: 'loose-out-date' } });
+    const status = h('p.help', { role: 'status', dataset: { hook: 'loose-pull-status' } });
+    const describe = () => {
+      const value = input.value;
+      if (!value || !E.validDate(E.s2d(value))) {
+        status.textContent = 'Choose the day the crop came out.';
+        return;
+      }
+      const off = E.dayDiff(E.s2d(value), E.s2d(item.due));
+      if (off < 0) {
+        const drop = V && V.outDrop ? V.outDrop(item.items, value) : '';
+        const n = -off;
+        status.textContent = `${num(n)} day${n === 1 ? '' : 's'} early.${drop ? ` The forecast drops by ${drop}.` : ''}`;
+      } else if (off === 0) {
+        status.textContent = 'On the day it was due.';
+      } else {
+        status.textContent = `${num(off)} day${off === 1 ? '' : 's'} after the planned day.`;
+      }
+    };
+    describe();
+    input.addEventListener('input', describe);
+    input.addEventListener('change', describe);
+    const close = () => {
+      dialog.close();
+      dialog.remove();
+    };
+    const leftNote = failed => {
+      if (!failed || !failed.length) return '';
+      const ids = new Set(failed.map(f => f.id));
+      const beds = Week.placeText('', item.members.filter(m => ids.has(m.p.id)).map(m => m.r.b.bed));
+      const who = beds || `${failed.length} planting${failed.length === 1 ? '' : 's'}`;
+      const verb = failed.length === 1 ? 'it was' : 'they were';
+      return `${who} left as ${verb}: ${failed[0].why}`;
+    };
+    const save = () => {
+      const value = input.value;
+      if (!value || !E.validDate(E.s2d(value))) {
+        status.textContent = 'Choose a real calendar date.';
+        input.focus();
+        return;
+      }
+      if (value > today) {
+        status.textContent = 'A recorded day cannot be in the future.';
+        input.focus();
+        return;
+      }
+      if (fieldMin && value < fieldMin) {
+        status.textContent = 'Choose a day on or after the day it went into the bed.';
+        input.focus();
+        return;
+      }
+      const beforeEngine = App.state.engine;
+      const closes = V && V.closesSowings ? V.closesSowings(item.items.map(i => ({ ...i, date: value }))) : null;
+      const done = App.recordWork(item.items, { date: value, follow: true });
+      if (!done || !(done.done && done.done.length)) {
+        const why = done && done.failed && done.failed[0] ? done.failed[0].why : 'That day could not be recorded. Choose another day.';
+        status.textContent = why;
+        input.focus();
+        return;
+      }
+      const doneIds = done.done.map(x => x.id);
+      const beforeYield = V && V.yieldTotal ? V.yieldTotal(beforeEngine, doneIds) : null;
+      const afterYield = V && V.yieldTotal ? V.yieldTotal(App.state.engine, doneIds) : null;
+      const said = closes ? closes.after() : { text: '', actions: [{ label: 'Undo', run: App.undo }] };
+      const head = V && V.outRecordedText
+        ? V.outRecordedText(item.crop.name, value, item.due, beforeYield, afterYield)
+        : `${crop} recorded as out on ${day(E.s2d(value))}.`;
+      close();
+      toast([head, leftNote(done.failed), said.text].filter(Boolean).join(' · '), said.actions);
+      laterSettle();
+    };
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        save();
+      }
+    });
+    const dialog = h('dialog.dialog.loose-pull-dlg', { dataset: { hook: 'loose-out-dlg' }, oncancel: e => { e.preventDefault(); close(); } },
+      h('h2', 'Already out on'),
+      h('p', `${crop} · ${item.place} (due out ${day(E.s2d(item.due))})`),
+      h('label.field', h('span', 'Day it came out'), input),
+      status,
+      h('div.dialog-actions',
+        h('button.btn', { type: 'button', onclick: close }, 'Cancel'),
+        h('button.btn.primary', { type: 'button', dataset: { hook: 'loose-out-save' }, onclick: save }, 'Record')));
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  /** Heated-house and tunnel crops left in past their pull-out day, listed once each under "When you have a minute". */
+  function pullOutLooseRows() {
+    const Week = root.LRFWeek;
+    if (!Week || !Week.leftIn || !App.state.engine || !App.state.plan) return [];
+    const shows = App.shows();
+    return Week.leftIn(App.state.engine, App.state.plan, App.planYear(), App.today())
+      .filter(item => shows.all || item.members.some(m => shows.planting(m.p)))
+      .map(item => ({
+        key: item.key,
+        kind: 'minute',
+        order: 1.5,
+        ask: true,
+        name: item.prompt,
+        detail: item.place,
+        word: day(E.s2d(item.due)),
+        n: item.members.length,
+        still: () => askStillPicking(item),
+        alreadyOut: () => askAlreadyOut(item),
+        open: () => askAlreadyOut(item)
+      }));
+  }
   /**
    * Every loose end of the plan as it stands: { key, kind: 'needs' | 'minute', name, detail, word, n, open }. With `all` false the
    * Assumptions page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
@@ -1147,8 +1332,9 @@
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
     const pages = all ? [root.LRFSeeds, root.LRFAssume] : [root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
+    if (all) rows.push(...pullOutLooseRows());
     if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());
-    return rows.sort((a, b) => (LOOSE[a.key] ?? 99) - (LOOSE[b.key] ?? 99));
+    return rows.sort((a, b) => (a.order ?? LOOSE[a.key] ?? 99) - (b.order ?? LOOSE[b.key] ?? 99));
   }
   const needsYou = rows => rows.reduce((n, r) => n + (r.kind === 'needs' ? r.n : 0), 0);
   function pressLooseRow(r) {
@@ -1171,6 +1357,14 @@
       if (!rows.length) continue;
       add(looseBox, h('p.loose-kind', { dataset: { kind } }, h('i', { 'aria-hidden': 'true' }), title));
       for (const r of rows) {
+        if (r.ask) {
+          add(looseBox, h('div.loose-ask', { dataset: { loose: r.key, hook: 'loose-pullout' } },
+            h('p.loose-ask-text', r.name),
+            h('div.loose-ask-acts',
+              h('button.btn.small', { type: 'button', dataset: { hook: 'loose-still' }, onclick: () => { closeLoose(); r.still(); } }, 'Still picking…'),
+              h('button.btn.small', { type: 'button', dataset: { hook: 'loose-out' }, onclick: () => { closeLoose(); r.alreadyOut(); } }, 'Already out…'))));
+          continue;
+        }
         const page = phone ? looseDesktop(r) : '';
         const said = phone && looseNote === r.key && page;
         add(looseBox, h('button.row.loose-row', { type: 'button', dataset: { loose: r.key }, 'aria-expanded': page ? String(!!said) : null, onclick: () => pressLooseRow(r) },

@@ -29,7 +29,7 @@ def finish():
 def fake(y):   # the page's clock: Wednesday May 5 of the plan's year, ten in the morning
     return f"(() => {{ const R = Date, off = new R({y}, 4, 5, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; }})();"
 # The two halves, written out here and not read from the page: nursery is the raising of the plant, field is planting and seed sown in place.
-NURSERY_SOW, NURSERY_JOBS, FIELD_SOW, FIELD_JOBS = ["plugs", "rockwool", "live"], ["potup", "harden"], ["direct"], ["plant", "move"]
+NURSERY_SOW, NURSERY_JOBS, FIELD_SOW, FIELD_JOBS = ["plugs", "rockwool", "live"], ["potup", "harden"], ["direct"], ["plant", "move", "out"]
 PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, N = LRFNursery, B = LRFBench, V = LRFSowView, NV = LRFTraysView, T = LRFTrays, $ = id => document.getElementById(id), eng = S.engine, year = A.planYear(), now = T.monday(A.today());"
        f"const NS = {json.dumps(NURSERY_SOW)}, NJ = {json.dumps(NURSERY_JOBS)}, FS = {json.dumps(FIELD_SOW)}, FJ = {json.dumps(FIELD_JOBS)};"
        "const sowOf = () => V.figures().list.filter(l => l.week === now), jobsOf = () => V.jobs().filter(l => l.week === now && !l.passed);"
