@@ -54,7 +54,10 @@
   const opts = list => list.map(r => [r.id, r.name]);
   const now = () => new Date().toISOString();
   const local = (date = new Date()) => new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
-  const when = stamp => new Date(stamp).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const when = stamp => {
+    const ok = typeof stamp === 'string' ? W.hasTime(stamp) : (stamp instanceof Date || typeof stamp === 'number') && Number.isFinite(+new Date(stamp));
+    return ok ? new Date(stamp).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'No time';
+  };
   const whenInZone = (stamp, timeZone) => {
     try {
       return new Date(stamp).toLocaleString(undefined, {
@@ -1199,7 +1202,7 @@
     const kit=W.gardenKit({...book(),setups:{...book().setups,[gardenId]:setup}},gardenId);
     if(!kit.tape) return ()=>null;
     const per=W.zoneFactor(kit.tape,setup).gpm, en=App.state.engine, basis=W.flowBasis(kit);
-    return r=>W.runFlowOn(en,r,per,dayOfStamp(r.at),basis);
+    return r => (W.hasTime(r.at) ? W.runFlowOn(en, r, per, dayOfStamp(r.at), basis) : undefined);
   }
   /** Each zone's past runs before and after, as reflowRuns worked them: said before anything is kept. Then the runs it leaves as they
    *  were recorded, and why: the plan holds nothing in the ground in their beds on their day, or a recorded bed was removed (#142). */
@@ -1552,6 +1555,9 @@
         line(button('Add tank',()=>setup(id,'tank'),'wf-add-tank'),button('Add zone',()=>setup(id,'zone'),'wf-add-zone'))])], 'Done',null,'wf-garden-sheet');
   }
   function insidePeriod(r) {
+    if (!W.hasTime(r.at)) {
+      return false;
+    }
     const whenLocal=local(new Date(r.at)).slice(0,10);
     if(period==='Season') return Number(whenLocal.slice(0,4))===App.planYear();
     const start=new Date(); start.setDate(start.getDate()-6);
@@ -3014,7 +3020,8 @@
     else if(isWater) {
       if(period==='Today') content.push(todayRuns(garden?[garden]:all,groups,zones));
       content.push(hwBoard(garden));
-      const reviews=W.runSummary(groups).reviews;
+      const allRuns = W.runSummary(groups);
+      const reviews = allRuns.reviews;
       if(reviews.length || !garden) content.push(board('Needs attention',reviews.length+' to review',reviews.length ?
         [...new Set(reviews.map(r=>r.chosen.gardenId))].map(id=>{
           const own=reviews.filter(r=>r.chosen.gardenId===id), g=all.find(item=>item.id===id);
@@ -3022,7 +3029,8 @@
         }):note('No run evidence awaiting review.')));
       const span=period==='Season'?'Season · '+App.planYear():'Last 7 days';
       const summary=h('div.wf-stats',h('div',h('small','Water applied'),h('strong',volumeLine(total))),h('div',h('small','Recorded runs'),h('strong',runLine(total))));
-      const summaryBoard=board(span,null,summary,period==='Last 7 days' && records.length?weekChart(records):null,
+      const untimedNote = allRuns.noTime ? h('p.wf-note', { dataset: { hook: 'wf-untimed-runs' } }, countOf(allRuns.noTime, 'watering') + ' with no time') : null;
+      const summaryBoard=board(span,null,summary,untimedNote,period==='Last 7 days' && records.length?weekChart(records):null,
         period==='Today'?button('Season totals',()=>{period='Season';render();},'wf-season-totals'):null);
       if(period!=='Today') content.push(summaryBoard);
       if(period==='Season') content.push(adviceBoard(garden));

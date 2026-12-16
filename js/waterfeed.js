@@ -4,7 +4,33 @@
   'use strict';
   const values = map => Object.values(map || {});
   const put = (book, table, row) => ({ ...book, [table]: { ...book[table], [row.id]: row } });
-  const sortTime = (a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id);
+  const compareIds = (a, b) => {
+    const hasA = a != null && String(a) !== '';
+    const hasB = b != null && String(b) !== '';
+    if (hasA !== hasB) {
+      return hasA ? -1 : 1;
+    }
+    return String(a ?? '').localeCompare(String(b ?? ''));
+  };
+  function hasTime(raw) {
+    if (typeof raw !== 'string') {
+      return false;
+    }
+    const text = raw.trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/.exec(text);
+    if (!m) {
+      return false;
+    }
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+      return false;
+    }
+    return Number.isFinite(Date.parse(text));
+  }
+  const sortTime = (a, b) => a.at.localeCompare(b.at) || compareIds(a.id, b.id);
   const scopeKey = report => JSON.stringify([...(report.beds || [])].sort());
   const stationKey = r => r.controller && r.station ? JSON.stringify([r.controller.trim().toLowerCase(),r.station]) : '';
   function feedKey(feed) {
@@ -62,37 +88,37 @@
   // A time as it sorts: one that is missing comes after every one that is there (letters sort after digits).
   const timeKey = time => String(time || 'none');
   // A row that is no record is passed over, and a report that does not say when it was written down comes after those that do.
-  // A job with no time of its own is put last only for a reader that asks for it (untimed) and counts it apart. Water does not ask:
-  // its sums by day, week and season would leave such a job out without a word, so there it still stops the sort as it did.
-  function groups(book, kind, { untimed = false } = {}) {
+  // A watering with no readable time of its own is put last and never stops the sums; Water and a house's week each count it apart.
+  function groups(book, kind, { untimed = kind === 'run' } = {}) {
     const byJob = new Map();
-    const live = values(book.reports).filter(r=>r && r.kind===kind && !book.voids?.[r.id]);
-    const own = r => (book.review?.[r.id] === 'separate' ? r.id : r.job);
+    const live = values(book.reports).filter(r=>r && r.kind===kind && !(r.id != null && book.voids?.[r.id]));
+    const reviewOf = r => (r.id != null ? book.review?.[r.id] : undefined);
+    const own = r => (reviewOf(r) === 'separate' ? r.id : r.job);
     const typed = kind === 'run' && live.some(fromController) ? live.filter(r => !fromController(r) && !book.cancelled?.[own(r)]) : [];
     const gap = (a, b) => Math.abs(Date.parse(a.at) - Date.parse(b.at));
     // A typed watering takes one controller's run at most: the nearest to it (then by the run's own job, the same on every device). A second
     // run near it was another opening of the valve and stands as a watering of its own, never a third report of the first.
     const taken = new Map(), joined = new Map();
-    if (typed.length) for (const r of live.filter(r => fromController(r) && book.review?.[r.id] !== 'separate')) {
-      const near = typed.filter(x => x.zoneId === r.zoneId && gap(x, r) <= NEAR).sort((a, b) => gap(a, r) - gap(b, r) || a.id.localeCompare(b.id))[0];
+    if (typed.length) for (const r of live.filter(r => fromController(r) && reviewOf(r) !== 'separate')) {
+      const near = typed.filter(x => x.zoneId === r.zoneId && gap(x, r) <= NEAR).sort((a, b) => gap(a, r) - gap(b, r) || compareIds(a.id, b.id))[0];
       if (!near) continue;
       const job = own(near), d = gap(near, r), had = taken.get(job);   // r.job is the run itself: the same on every report of it, whichever device added it
-      if (!had || d < had.d || (d === had.d && r.job.localeCompare(had.run) < 0)) taken.set(job, { run: r.job, d });
+      if (!had || d < had.d || (d === had.d && compareIds(r.job, had.run) < 0)) taken.set(job, { run: r.job, d });
     }
     for (const [job, t] of taken) joined.set(t.run, job);
     const jobOf = r => {
-      if (book.review?.[r.id] === 'separate') return r.id;
+      if (reviewOf(r) === 'separate') return r.id;
       return (fromController(r) && joined.get(r.job)) || r.job;
     };
-    for (const r of live.sort((a,b) => timeKey(a.entered).localeCompare(timeKey(b.entered)) || a.id.localeCompare(b.id))) {
+    for (const r of live.sort((a,b) => timeKey(a.entered).localeCompare(timeKey(b.entered)) || compareIds(a.id, b.id))) {
       const groupId = jobOf(r);
       if (book.cancelled?.[groupId]) continue;
       if (!byJob.has(groupId)) byJob.set(groupId, []);
       byJob.get(groupId).push(r);
     }
     const result = Array.from(byJob, ([id, reports]) => {
-      const chosen = reports.find(r => r.id === book.accepted?.[id]) || reports[0];
-      const pending = reports.filter(r => r.id === chosen.id || !book.review?.[r.id]);
+      const chosen = reports.find(r => r.id != null && r.id === book.accepted?.[id]) || reports[0];
+      const pending = reports.filter(r => r === chosen || !reviewOf(r));
       const differing = key => new Set(pending.map(r=>r[key]).filter(v=>v!=null)).size > 1;
       const meterStations = new Set(pending.map(stationKey).filter(Boolean));
       const meterConflict = kind === 'run' && (differing('meter') || meterStations.size>1);
@@ -113,22 +139,24 @@
       const feedConflict=kind==='run' && (new Set(feedReports.map(r=>feedKey(r.feed))).size>1 ||
         (reportedMeter!=null && feedReports.some(r=>r.feed.mode==='part' && r.feed.treated>reportedMeter)));
       const planned = kind === 'run' && !differing('planned') ? pending.find(r => r.planned != null)?.planned ?? null : null;
-      const unsettled = pending.filter(r => r.id !== chosen.id && (
+      const unsettled = pending.filter(r => r !== chosen && (
         kind === 'refill' && (!r.reminder || !chosen.reminder || r.at.slice(0,16) !== chosen.at.slice(0,16) || JSON.stringify(r.items) !== JSON.stringify(chosen.items) || r.remainder !== chosen.remainder || r.gallons !== chosen.gallons) ||
         kind === 'run' && (workConflict || differing('planned') || meterConflict || rateConflict || flowConflict || shareConflict || scopeConflict || feedConflict) ||
         kind === 'spread' && JSON.stringify(r.items) !== JSON.stringify(chosen.items) ||
         (kind === 'delivery' || kind === 'count') && (r.items[r.productId].lb !== chosen.items[chosen.productId].lb ||
           kind === 'delivery' && r.at.slice(0,16) !== chosen.at.slice(0,16))));
       return { id, chosen, reports, unsettled, meterConflict, workConflict, rateConflict, flowConflict, shareConflict, scopeConflict, feedConflict, elapsed, planned, pending };
-    }).sort((a, b) => (untimed ? timeKey(a.chosen.at).localeCompare(timeKey(b.chosen.at)) || a.chosen.id.localeCompare(b.chosen.id) : sortTime(a.chosen, b.chosen)));
+    }).sort((a, b) => (untimed
+      ? timeKey(hasTime(a.chosen.at) ? a.chosen.at : '').localeCompare(timeKey(hasTime(b.chosen.at) ? b.chosen.at : '')) || compareIds(a.chosen.id, b.chosen.id) || compareIds(a.id, b.id)
+      : sortTime(a.chosen, b.chosen)));
     if (kind === 'run') {
       const byStationTime = new Map();
       for (const group of result) {
         for (const r of group.pending) {
           const station = stationKey(r);
           if (!station) continue;
-          if (untimed && typeof r.at !== 'string') continue;
-          const key = JSON.stringify([station,r.at.slice(0,16)]);
+          if (untimed && !hasTime(r.at)) continue;
+          const key = JSON.stringify([station,r.at.trim().slice(0,16)]);
           if (!byStationTime.has(key)) byStationTime.set(key,new Set());
           byStationTime.get(key).add(group);
         }
@@ -226,10 +254,13 @@
   }
   function runSummary(groups) {
     const total = { started: 0, skipped: 0, interrupted: 0, minutes: 0, unknownMinutes: 0, disputed: 0,
-      metered: null, estimated: null, unknown: 0, reviews: [] };
+      metered: null, estimated: null, unknown: 0, noTime: 0, reviews: [] };
     for (const group of groups) {
       const r = group.chosen;
       if (group.unsettled.length || group.overlap) total.reviews.push(group);
+      if (!hasTime(r.at)) {
+        total.noTime++;
+      }
       if (group.workConflict) {
         total.disputed++;
       } else if (r.status === 'Skipped') {
@@ -629,6 +660,7 @@
       if (!own.length) continue;
       // flowOf (as reflowRuns takes it): a run whose day the plan now holds nothing in the ground for is left as it was recorded by
       // working it again, so it is not counted as one to work again (#142)
+      if (flowOf && own.every(r => flowOf(r) === undefined)) continue;
       if (flowOf && own.some(r => idle(flowOf(r)))) continue;
       if (flowOf && own.some(r => removedFlow(flowOf(r)))) continue;
       const flows = own.map(r => r.flow).filter(Boolean);
@@ -1101,12 +1133,58 @@
     }
     return `${year}-04-01`;
   }
+  // js/waterfeed.js loads before js/equipment.js in index.html, and equipment.js never reads waterfeed.js.
+  // Look up LRFEquipment lazily at call time so there is no load-order issue in the browser and no circular require in Node.
+  const equipmentApi = () => root.LRFEquipment || (typeof module === 'object' && module.exports ? require('./equipment.js') : null);
+  function farmToday(plan, opts = {}) {
+    const instant = opts.now !== undefined ? opts.now : Date.now();
+    const equip = equipmentApi();
+    if (equip && typeof equip.farmDayOf === 'function') {
+      let tz = equip.DEFAULT_TIME_ZONE || 'America/New_York';
+      if (typeof equip.farmTimeZone === 'function') {
+        try {
+          tz = equip.farmTimeZone(opts.timeZone || plan);
+        } catch {
+          tz = equip.DEFAULT_TIME_ZONE || 'America/New_York';
+        }
+      }
+      return equip.farmDayOf(instant, tz);
+    }
+    const rawTz = typeof opts.timeZone === 'string' && opts.timeZone.trim()
+      ? opts.timeZone.trim()
+      : (typeof plan?.settings?.timeZone === 'string' && plan.settings.timeZone.trim() ? plan.settings.timeZone.trim() : 'America/New_York');
+    const ms = instant instanceof Date ? instant.getTime() : (typeof instant === 'number' ? instant : Date.parse(String(instant || '')));
+    if (!Number.isFinite(ms)) {
+      throw Error('Enter a valid timestamp with UTC or timezone offset.');
+    }
+    let fmt;
+    try {
+      fmt = new Intl.DateTimeFormat('en-US', { timeZone: rawTz, year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch {
+      fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+    }
+    let year = '';
+    let month = '';
+    let day = '';
+    for (const part of fmt.formatToParts(new Date(ms))) {
+      if (part.type === 'year') {
+        year = part.value;
+      }
+      if (part.type === 'month') {
+        month = part.value;
+      }
+      if (part.type === 'day') {
+        day = part.value;
+      }
+    }
+    return `${year}-${month}-${day}`;
+  }
   function labReportStatus(report, plan, opts = {}) {
     const cleanDate = validLabDate(report?.date);
     if (!cleanDate) {
       return { status: 'Check date', preSeason: false, overdue: false, dueOn: null, seasonStart: null };
     }
-    const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
+    const asOf = opts.asOf || farmToday(plan, opts);
     const year = Number(cleanDate.slice(0, 4));
     const seasonStart = areaSeasonStart(plan, report.gardenId, report.bedIds, year);
     const preSeason = cleanDate < seasonStart;
@@ -1232,7 +1310,6 @@
       none: false
     }
   ];
-  const equipmentApi = () => root.LRFEquipment || (typeof module === 'object' && module.exports ? require('./equipment.js') : null);
   const libraryCrops = () => (root.LRFLibrary && root.LRFLibrary.crops) || [];
   function cropTargetsMap(book) {
     const out = {};
@@ -1538,7 +1615,7 @@
     const probe = equip && typeof equip.matchProbeToChecks === 'function'
       ? equip.matchProbeToChecks(book, planting, checks, plan, opts)
       : { series: [], latest: null, matched: [], matchedCount: 0, needed: 3, calibrated: false, faint: true, meanDelta: null, verdict: null };
-    const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
+    const asOf = opts.asOf || farmToday(plan, opts);
     const judgingChecks = target ? checks.filter(c => c.method === target.judgedBy && validLabDate(c.date) && Number.isFinite(c.ec)) : [];
     const latestCheck = judgingChecks.length ? judgingChecks[judgingChecks.length - 1] : null;
     const plantDate = validLabDate(planting?.date);
@@ -1572,7 +1649,7 @@
     return { target, feedSource, checks, handChecks, judgingChecks, latestCheck, probe, status };
   }
 
-  const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
+  const api = { values, put, number, name, product, recipe, snapshot, hasTime, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
     MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings,
