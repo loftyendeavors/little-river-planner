@@ -801,12 +801,11 @@
     const lbl = node.closest('label');
     return lbl && lbl.control ? lbl.control : null;
   }
-  function controlKey(el) {
-    if (!el) return null;
+  function controlKey(host, el) {
+    if (!host || !el) return null;
     if (el.id) return { id: el.id };
-    const hook = el.dataset && el.dataset.hook;
-    if (!hook) return null;
-    return { hook, value: el.dataset.value, bed: el.dataset.bed, garden: el.dataset.garden, run: el.dataset.run };
+    const idx = [...host.querySelectorAll('input, select, textarea, button')].indexOf(el);
+    return idx >= 0 ? { idx, tag: el.tagName } : null;
   }
   function findControl(host, key) {
     if (!host || !key) return null;
@@ -814,12 +813,8 @@
       const byId = document.getElementById(key.id);
       return byId && host.contains(byId) ? byId : null;
     }
-    return [...host.querySelectorAll('[data-hook]')].find(el =>
-      el.dataset.hook === key.hook
-      && el.dataset.value === key.value
-      && el.dataset.bed === key.bed
-      && el.dataset.garden === key.garden
-      && el.dataset.run === key.run) || null;
+    const byIdx = host.querySelectorAll('input, select, textarea, button')[key.idx];
+    return byIdx && byIdx.tagName === key.tag ? byIdx : null;
   }
   function render() {
     if (!App.state.ready || App.state.view !== 'succession') {
@@ -831,7 +826,7 @@
     const host = $('suWrap'), eng = App.seenEngine(), keep = host.parentElement.scrollTop;
     const curActive = document.activeElement;
     const focusOutside = !!curActive && curActive !== document.body && !host.contains(curActive);
-    const active = curActive && host.contains(curActive) ? controlKey(curActive) : null;
+    const active = curActive && host.contains(curActive) ? controlKey(host, curActive) : null;
     const restoreKey = focusOutside ? null : (pendingFocus || active);
     pendingFocus = null;
     // the page opened from its tab asks for the crop (it opened on a draft of the first crop listed, 0.97); a crop gone from the plan is asked again
@@ -886,7 +881,7 @@
       const host = $('suWrap');
       if (host && host.contains(e.target)) {
         const target = focusTargetOf(e.target);
-        pendingFocus = target && host.contains(target) && !target.disabled ? controlKey(target) : null;
+        pendingFocus = target && host.contains(target) && !target.disabled ? controlKey(host, target) : null;
       } else {
         pendingFocus = null;
       }
@@ -900,7 +895,7 @@
       if (!host || !host.contains(e.target)) return;
       if (e.relatedTarget && host.contains(e.relatedTarget)) {
         const target = focusTargetOf(e.relatedTarget);
-        pendingFocus = target && !target.disabled ? controlKey(target) : null;
+        pendingFocus = target && !target.disabled ? controlKey(host, target) : null;
         clearPending();
       } else {
         pendingFocus = null;
