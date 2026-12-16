@@ -332,6 +332,21 @@ t('digest: a steer names the crops it is for, read this week or not: a lean or a
   const paced = F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkin: { date: DATE, gardenId: B, entries: [entry(0)] }, checkins: past, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
   assert.deepStrictEqual([paced.pace, named(F.digest(paced).say.plant)], [1, ['peppers']]);
 });
+t('digest: of two crops read, only the one growing slowly or fast is said to be; where a pace is held or easing off and no crop is known to be off its pace, none is', () => {
+  const crops = ['pepper', 'cucumber'];
+  const plants = crops.map(crop => F.units(eng, B, DATE).climate.occupants.find(o => o.crop === crop));
+  const entries = clusters => plants.map((o, i) => ({ plantingId: o.plantingId, varietyId: o.varietyId, newClusters: clusters[i] }));
+  const checkins = ['2027-04-22', '2027-04-29'].map(date => ({ date, gardenId: B, entries: entries([4, 4]) }));
+  /** The crops said to be off their pace, and the pace the house is steered by; each normally opens 4 clusters a week. */
+  const said = (clusters, pace = 0) => {
+    const w = F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkins, checkin: clusters && { date: DATE, gardenId: B, entries: entries(clusters) }, state: { lastCheckin: '2027-05-04', pace }, forecast: { sun: 0.5 } });
+    const { plant } = F.digest(w).say;
+    return [w.pace, crops.filter(crop => plant.includes(crop))];
+  };
+  assert.deepStrictEqual([said([0, 4]), said([4, 0]), said([0, 0])], [[1, ['pepper']], [1, ['cucumber']], [1, crops]]);
+  assert.deepStrictEqual([said([8, 4]), said([4, 8])], [[-1, ['pepper']], [-1, ['cucumber']]]);
+  assert.deepStrictEqual([said([4, 4], 2), said([4, 4], -2), said([8, 8], 2), said(undefined, 1)], [[1, []], [-1, []], [1, []], [1, []]]);
+});
 t('"did it work": the house moved the steered way by a quarter of the scale', () => {
   const prev = { intent: { lever: 'climate', lean: -1 }, read: { score: -0.6 } };
   assert.deepStrictEqual([F.answered(prev, { score: -0.2 }), F.answered(prev, { score: -0.5 })], [true, false]);

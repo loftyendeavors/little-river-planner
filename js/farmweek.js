@@ -145,16 +145,16 @@
     return flow.gpm > 0 && area ? round(W.inchesOver(flow.gpm * 60, area), 3) : null;
   }
   /** The week before, Monday to Sunday in farm time, as it ran: from the waterings the plan holds. None kept is not known (null), never "did not run". A run whose reports disagree is counted apart (`disputed`), and no sum is given over it.
-   *  So is one whose time does not read in any report of it (`noTime`): the one other date it holds is the day it was first written down, which says only that it ran no later. It is counted in each week it may belong to, all but those that began after that day; with no such day either, in every week. */
+   *  So is one whose time does not read in any report of it, one turned down in review included (`noTime`): the one other date it holds is the day it was first written down, which says only that it ran no later. It is counted in each week it may belong to, all but those that began after that day; with no such day either, in every week. */
   function lastWeekOf(ctx, zoneId, areaOf) {
     const { runs, date, timeZone, farmDay } = ctx;
     const from = addDays(mondayOf(date), -7);
     const to = addDays(from, 6);
-    const timeOf = group => [group.chosen, ...group.pending].map(r => r.at).find(farmDay);
+    const timeOf = group => [group.chosen, ...group.reports].map(r => r.at).find(farmDay);
     const dayOf = group => farmDay(timeOf(group));
     const ofValve = runs.filter(group => group.chosen.zoneId === zoneId);
     const mine = ofValve.filter(group => dayOf(group) >= from && dayOf(group) <= to);
-    const noTime = ofValve.filter(group => !dayOf(group) && !(farmDay(group.pending[0].entered) < from)).length;
+    const noTime = ofValve.filter(group => !dayOf(group) && !(farmDay(group.reports[0].entered) < from)).length;
     if (!mine.length && !noTime) return null;
     const ran = mine.filter(group => !group.workConflict && group.chosen.status !== 'Skipped');
     const sum = W.runSummary(mine);

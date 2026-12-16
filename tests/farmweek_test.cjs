@@ -263,6 +263,11 @@ t('a watering whose first report has no readable time takes the time of another 
   const first = { ...second, id: 'first', entered: '2027-05-05T13:30:00.000Z', at: 'noon' };
   const line = valve(reports([first, second])).lastWeek;
   assert.deepStrictEqual([line.runs, line.noTime, line.gallons, line.first], [1, 0, 40, '09:00']);
+  // the one with no readable time accepted over the other: the one turned down still says when it ran, or at least how early it was written down
+  const settled = (...list) => valve({ ...reports(list), accepted: { [second.job]: 'first' }, review: { first: 'same', second: 'same' } }).lastWeek;
+  const kept = settled({ ...first, entered: '2027-05-11T12:00:00.000Z' }, second);
+  assert.deepStrictEqual([kept.runs, kept.noTime, kept.gallons, kept.first], [1, 0, 40, '09:00']);
+  assert.strictEqual(settled({ ...first, entered: '2027-05-11T12:00:00.000Z' }, { ...second, at: 'noon', entered: '2027-05-02T12:00:00.000Z' }), null);
 });
 t('a squeeze keeps its own day where the plants were read on another', () => {
   const plants = (book, day) => here(HB, day).filter(o => o.crop).reduce((b, o) => K.plant(b, HB, day, { plantingId: o.plantingId, newClusters: 2, at: at(day) }), book);

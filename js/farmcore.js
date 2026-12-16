@@ -939,7 +939,9 @@
     const named = list => list.map(p => (p.crop === 'tomato' ? 'tomatoes' : p.crop === 'pepper' ? 'peppers' : p.crop === 'cucumber' ? 'cucumbers' : p.crop)).join(' and ');
     // a steer's sentence names the crops it is for, not those read: a missed walk holds the steer and reads none, and a crop without a head to measure has a pace alone
     const leaning = week.leans.filter(l => (week.direction === 'leaf' ? l.lean < 0 : l.lean > 0));
-    const paced = ((week.read && week.read.crops) || []).filter(x => finite(x.paceScore));
+    // a pace is the house's: the crops read that way this week, or with none read the only crop in the house; else which crop it is for is not known, or it is easing off
+    const paceRead = ((week.read && week.read.crops) || []).filter(x => finite(x.paceScore));
+    const paced = paceRead.length ? paceRead.filter(x => x.pace === (week.pace > 0 ? 'slow' : 'fast')) : week.leans.length === 1 ? week.leans : [];
     const cantTell = week.missed === 2 || week.missed === 'never' || (week.flags.some(f => f.code === 'probe-unstable') && !plant.length);
     let say;
     if (week.mode === 'guard') say = { plant: 'Nothing is growing here', action: 'Only frost protection is on' };
@@ -947,7 +949,7 @@
     else if (week.mode === 'hand') say = { plant: 'You are in charge here', action: 'Nothing changes until your date' };
     else if (split) say = { plant: `${cap(named(split.leans.filter(l => l.lean)))} want opposite things`, action: 'Each gets its own watering time' };
     else if (week.direction && week.lever) say = { plant: `Your ${named(leaning)} are ${doing[week.direction === 'leaf' ? 'fruity' : 'leafy']}`, action: plainAct[week.lever][week.direction] };
-    else if (week.pace) say = { plant: `Your ${named(paced.length ? paced : week.leans)} are growing a little ${week.pace > 0 ? 'slowly' : 'fast'}`, action: week.pace > 0 ? 'A touch warmer, day and night' : 'A touch cooler, day and night' };
+    else if (week.pace) say = { plant: paced.length ? `Your ${named(paced)} are growing a little ${week.pace > 0 ? 'slowly' : 'fast'}` : 'Carrying on from last week', action: week.pace > 0 ? 'A touch warmer, day and night' : 'A touch cooler, day and night' };
     else say = { plant: plant.length ? `Your ${named(plant)} are growing evenly` : 'All steady', action: 'Nothing to change this week' };
     const act = changes.length > 0 && !['hand', 'guard'].includes(week.mode) && !cantTell;
     const status = cantTell ? 'cant-tell' : act ? 'act' : needsYou.length ? 'needs-you' : week.mode === 'hand' ? 'held' : 'ok';
