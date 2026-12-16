@@ -106,14 +106,8 @@
     if (/bag/i.test(said)) {
       return 'bag';
     }
-    if (/container/i.test(said)) {
-      return 'container';
-    }
     if (/soil|ground|loam/i.test(said)) {
       return 'soil';
-    }
-    if (bed && bed.type === 'CT') {
-      return 'container';
     }
     const linked = link && typeof link.method === 'string' ? link.method.trim().toLowerCase() : '';
     if (BED_MEDIA.includes(linked)) {

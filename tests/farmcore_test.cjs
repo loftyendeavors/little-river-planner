@@ -518,8 +518,9 @@ t('methodOf reads bed.media first (soil, bag, container), overrides bed.use and 
   assert.strictEqual(F.methodOf({ media: 'container', use: 'grow bags' }, { method: 'bag' }), 'container');
   assert.strictEqual(F.methodOf({ id: 'b1' }, { method: 'bag' }), 'bag');
   assert.strictEqual(F.methodOf({ id: 'b1' }, { method: 'container' }), 'container');
-  assert.strictEqual(F.methodOf({ id: 'c1', type: 'CT' }), 'container');
-  assert.strictEqual(F.methodOf({ id: 'c1', type: 'CT', media: 'bag' }), 'bag');
+  assert.strictEqual(F.methodOf({ id: 'c1', type: 'CT' }, { method: 'bag' }), 'bag');
+  assert.strictEqual(F.methodOf({ id: 'c1', type: 'CT', media: 'container' }, { method: 'bag' }), 'container');
+  assert.strictEqual(F.methodOf({ id: 'b1', use: 'containers' }, { method: 'bag' }), 'bag');
   assert.strictEqual(F.methodOf({ id: 'b1' }), 'soil');
   const bBeds = new Set(['house-b-1', 'house-b-2', 'house-b-3']);
   const cPlan = { ...plan, beds: plan.beds.map(b => (bBeds.has(b.id) ? { ...b, media: 'container' } : b)) };
@@ -546,7 +547,8 @@ t('probeState (#309 carried into #450): towers and benches carry no status; unpr
   assert.deepStrictEqual(F.probeState(tower, { id: 'p1', startAt: '2027-05-01T00:00:00Z', fullDays: 5 }, { eng }), { state: 'none', label: null, method: null, ready: false });
   assert.deepStrictEqual(F.probeState({ id: 't1', type: 'tower' }, { id: 'p1', startAt: '2027-05-01T00:00:00Z', fullDays: 5 }), { state: 'none', label: null, method: null, ready: false });
   assert.deepStrictEqual(F.probeState(bench, { id: 'p1', startAt: '2027-05-01T00:00:00Z', fullDays: 5 }, { eng }), { state: 'none', label: null, method: null, ready: false });
-  assert.deepStrictEqual(F.probeState(crate, null, { eng }), { state: 'no-probe', label: 'No probe', method: 'container', ready: false });
+  assert.deepStrictEqual(F.probeState({ ...crate, media: 'container' }, null, { eng }), { state: 'no-probe', label: 'No probe', method: 'container', ready: false });
+  assert.deepStrictEqual(F.probeState(crate, null, { eng, link: { method: 'bag' } }), { state: 'no-probe', label: 'No probe', method: 'bag', ready: false });
   assert.deepStrictEqual(F.probeState(soilBed, null, { eng }), { state: 'no-probe', label: 'No probe', method: 'bag', ready: false });
   assert.deepStrictEqual(F.probeState(soilBed, { placement: null }, { eng }), { state: 'no-probe', label: 'No probe', method: 'bag', ready: false });
   assert.deepStrictEqual(F.probeState(soilBed, { id: 'p1', startAt: '2027-05-01T08:00:00Z', endAt: '2027-05-10T08:00:00Z', fullDays: 5 }, { eng, asOf: '2027-05-12T08:00:00Z' }), { state: 'no-probe', label: 'No probe', method: 'bag', ready: false });

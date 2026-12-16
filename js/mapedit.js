@@ -952,9 +952,40 @@
     ['bag', 'Grow bags', 'leMediaBag'],
     ['container', 'Containers', 'leMediaContainer'],
   ];
-  const mediaOf = bed => (bed && (bed.media === 'bag' || bed.media === 'container') ? bed.media : 'soil');
-  /** How picked beds are grown ('soil' | 'bag' | 'container'; soil clears media so absent = soil, #450). */
-  function setMedia(value) {
+  function houseLinkOf(bed) {
+    if (!bed) {
+      return null;
+    }
+    const wf = (plan().lrfNext && plan().lrfNext.waterFeed) || {};
+    const links = wf.links || null;
+    if (links && typeof links === 'object' && links[bed.gardenId]) {
+      return links[bed.gardenId];
+    }
+    const garden = gardenOf(bed);
+    return garden && garden.link && typeof garden.link === 'object' ? garden.link : null;
+  }
+  function mediaOf(bed, opts) {
+    if (!bed) {
+      return 'soil';
+    }
+    const link = opts && opts.link !== undefined ? opts.link : houseLinkOf(bed);
+    const Core = root.LRFCore;
+    if (Core && typeof Core.methodOf === 'function') {
+      return Core.methodOf(bed, link);
+    }
+    const raw = typeof bed.media === 'string' ? bed.media.trim().toLowerCase() : '';
+    if (raw === 'soil' || raw === 'bag' || raw === 'container') {
+      return raw;
+    }
+    return 'soil';
+  }
+  function fallbackMediaOf(bed, opts) {
+    const bare = { ...bed };
+    delete bare.media;
+    return mediaOf(bare, opts);
+  }
+  /** How picked beds are grown ('soil' | 'bag' | 'container'; clears media when absent already yields soil, stores 'soil' when legacy use or house link would yield otherwise, #450). */
+  function setMedia(value, opts) {
     if (!MEDIA.some(m => m[0] === value)) {
       return false;
     }
@@ -962,10 +993,10 @@
     if (!beds.length) {
       return false;
     }
-    const stored = value === 'soil' ? null : value;
     const changes = new Map();
     for (const b of beds) {
-      if (mediaOf(b) !== value) {
+      if (mediaOf(b, opts) !== value) {
+        const stored = value === 'soil' && fallbackMediaOf(b, opts) === 'soil' ? null : value;
         changes.set(b.id, { media: stored });
       }
     }
@@ -1282,7 +1313,7 @@
         h('button.btn.primary', { type: 'button', id: 'leOfferSet', onclick: () => resize('l', offer.l) }, `Set ${beds.length === 1 ? 'it' : `all ${beds.length}`} to ${num(offer.l, 1)} ft`),
         h('button.btn', { type: 'button', id: 'leOfferDrop', onclick: () => { S.propose = null; refresh(); } }, beds.length === 1 ? 'Leave it as it is' : 'Leave them as they are'))));
     if (soil.length) {
-      const mediaSet = [...new Set(soil.map(mediaOf))];
+      const mediaSet = [...new Set(soil.map(b => mediaOf(b)))];
       const mediaNow = mediaSet.length === 1 ? mediaSet[0] : '';
       const mediaSwitch = h('div.seg', {
         id: 'leMedia',

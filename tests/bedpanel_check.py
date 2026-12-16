@@ -334,6 +334,25 @@ with sync_playwright() as pw:
     check("Grow bags on a whole garden marks every soil bed as bag in one step", all_bag["count"] >= 2 and all_bag["allBag"] and all_bag["pressed"] == "bag", all_bag)
     page.evaluate("LRFApp.undo(); LRFApp.undo()"); wait(300)
     check("Undo restores the whole garden and the single bed back to the start", js("return A.contentKey()") == key0)
+    # a bed whose legacy use or house link gives bag shows Grow bags pressed and stores explicit media: 'soil' when switched to Soil
+    page.evaluate("id => { LRFApp.updateBeds([id], { use: 'grow bags' }, 'Legacy bags'); LRFMapEdit.pick([id]); }", sub["bedId"]); wait(450)
+    legacy = js("const seg = document.querySelector('[data-hook=\"bed-media\"]'); return { media: seg && seg.dataset.media, pressed: (seg && seg.querySelector('[aria-pressed=true]') || {}).dataset?.media };")
+    check("a bed whose legacy use reads as grow bags shows Grow bags pressed in Edit layout",
+          legacy["media"] == "bag" and legacy["pressed"] == "bag", legacy)
+    click("[data-hook='bed-media'] [data-media='soil']", 450)
+    override = js(f"""const b = eng.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
+      return {{ media: b.media, method: LRFCore.methodOf(b), pressed: (seg && seg.querySelector('[aria-pressed=true]') || {{}}).dataset?.media }};""")
+    check("clicking Soil on a legacy grow-bag bed stores media: soil explicitly and updates methodOf to soil",
+          override["media"] == "soil" and override["method"] == "soil" and override["pressed"] == "soil", override)
+    page.evaluate("LRFApp.undo(); LRFApp.undo()"); wait(300)
+    linked = js(f"""LRFMapEdit.pick([{json.dumps(sub['bedId'])}]);
+      const ok = LRFMapEdit.setMedia('soil', {{ link: {{ method: 'bag' }} }});
+      const b = S.engine.bedOf({json.dumps(sub['bedId'])});
+      const out = {{ ok, media: b.media, method: LRFCore.methodOf(b, {{ method: 'bag' }}) }};
+      A.undo();
+      return out;""")
+    check("choosing Soil in a bag-linked house stores media: soil explicitly so methodOf returns soil",
+          linked["ok"] and linked["media"] == "soil" and linked["method"] == "soil" and js("return A.contentKey()") == key0, linked)
     tower_id = js("const t = S.plan.beds.find(b => b.active !== false && eng.isTower(b)); return t ? t.id : null;")
     if tower_id:
         page.evaluate("id => LRFMapEdit.pick([id])", tower_id); wait(350)
