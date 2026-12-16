@@ -1,7 +1,7 @@
 /* The Climate page: the greenhouses as they stand, read through the farm's sync service (#505). It is the owner's Houses page moved
  * into the planner, its look kept as far as the planner's scale allows (his word, Dec 16, 2026): the flat scene, the dials, the charts.
- * READ ONLY. It asks the service five things (/houses/status, /now, /hours, /night, /weather), writes nothing to the plan, and has no
- * control that changes a house. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
+ * It asks the service five things (/houses/status, /now, /hours, /night, /weather) and writes nothing to the plan. Its one control that
+ * changes a house is the set point (js/climateset.js), and that only where the service says it takes changes. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
  * It asks every 5 minutes while the page is on screen and not at all when it is hidden, behind another tab, or switched off.
  * It stands on the planner's own parts and scale (DESIGN.md); what is its own is under "Climate" in css/app.css.
  */
@@ -179,7 +179,18 @@
     $('#clRead').addEventListener('click', () => load(true));
     $('#clNoteB').addEventListener('click', () => (note() && note().act === 'signin' ? root.LRFBackupUI.openSync() : load(true)));
     WEATHER = root.LRFClimateWeather.start({ $, FOCUS, T, setOff, sceneMs, observe });
-    SET = root.LRFClimateSet.start({ oldRead });
+    SET = root.LRFClimateSet.start({
+      oldRead,
+      status: () => live.status,
+      ask: (path, more) => Service.ask(path, { ...more, what: WHAT }),
+      reload: () => load(true),
+      /* a set point stepped and not sent is drawn on the day's chart, which is brought into sight at the first step */
+      changed(h, first) {
+        if (CD.id !== h.id) return;
+        fillDay(h);
+        if (first) CD.dBox.closest('.cl-blk').scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' });
+      }
+    });
     $('#clWx').addEventListener('click', WEATHER.open);
     $('#clEarlier').addEventListener('click', () => setOff(Math.round(T.off - 1), true));
     $('#clLater').addEventListener('click', () => setOff(Math.round(T.off + 1), true));
@@ -606,7 +617,11 @@
     R.appendChild(card);
     if (keep) scrim.classList.add('on');
     else requestAnimationFrame(() => scrim.classList.add('on'));
-    if (stage) SCN.open(id, CD.pic, keep);
+    if (stage) {
+      SCN.open(id, CD.pic, keep);
+      CD.boxes.push(CD.pic);
+      observe(CD.pic, kick);   // the picture gives way when the set point needs more room
+    }
     fillHouse(h);
     fillViews();
     placeCards();
@@ -751,9 +766,9 @@
   }
   /** The day's chart, and the names of its lines. */
   function fillDay(h) {
-    const B = CD, key = clr(B.key);
-    for (const [cls, name] of [['in', 'Inside'], ['out', 'Outside'], ...(hasHum(h) ? [['dew', 'Dew point']] : []), ['set', 'Set point']]) key.appendChild(el('span', cls, name));
-    B.day = drawDay(B.dBox, h);
+    const B = CD, key = clr(B.key), draft = SET.draft(h.id);
+    for (const [cls, name] of [['in', 'Inside'], ['out', 'Outside'], ...(hasHum(h) ? [['dew', 'Dew point']] : []), ['set', 'Set point'], ...(draft ? [['draft', 'Not sent yet']] : [])]) key.appendChild(el('span', cls, name));
+    B.day = drawDay(B.dBox, h, draft);
     if (B.day) B.day.setPlayhead(sceneMs());
   }
   function fillGas(h) {

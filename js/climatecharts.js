@@ -364,7 +364,7 @@
       const lx = P.X(low[0]),
         c = would.length > 2 ? 'var(--flag-deep)' : INK;
       sv('circle', { cx: P1(lx), cy: P1(P.Y(low[1])), r: 4, fill: '#fff', stroke: c, 'stroke-width': 2 }, s);
-      halo(T(s, Math.max(lx + 4, xn + 76), P.Y(low[1]) - 12, `low about ${Math.round(low[1])}°`, 11, c, 700, 'end'));
+      halo(T(s, Math.max(lx + 4, xn + 76), P.Y(low[1]) + (would.length > 2 ? 20 : -12), `low about ${Math.round(low[1])}°`, 11, c, 700, 'end'));
     }
     hourTicks(back, end, narrow ? 12 : 6).forEach(([t, word]) => T(s, clamp(P.X(t), x0 + 14, x0 + w - 18), y0 + hh + 16, word, 11, MUTED, 500, 'middle'));
     lanes.forEach(([name, of, colour], i) => {

@@ -161,7 +161,8 @@
     const doc = (S.days[h.id] || {})[dateKey(new Date(ms))];
     return doc ? { min: doc.minF, max: doc.maxF, hh: doc.heaterHours, usd: doc.usd } : { min: null, max: null, hh: null, usd: null };
   }
-  /* tonight at this house: from the controller's night stage to its day stage, or the next one when it is already day */
+  /* tonight at this house: from the controller's night stage to its day stage, or the next one when it is already day; and at least until an
+     hour past sunrise, because a house that goes back to a lower day set point in the dark is coldest then */
   function tonight(h) {
     const s = h.controller.stageStart,
       nite = minutesOf(s.nite) == null ? 18 * 60 : minutesOf(s.nite),
@@ -171,7 +172,7 @@
     const span = k => {
       const a = new Date(today.getFullYear(), today.getMonth(), today.getDate() + k, 0, nite),
         b = new Date(today.getFullYear(), today.getMonth(), today.getDate() + k + 1, 0, day);
-      return [Math.max(a.getTime(), now), b.getTime()];
+      return [Math.max(a.getTime(), now), Math.max(b.getTime(), (wxSunTimes(b.getTime()).rise || 0) + HOUR)];
     };
     return span(-1)[1] > now ? span(-1) : span(0);
   }
@@ -310,20 +311,25 @@
     const s = shortName(h);
     return /\b(gh|greenhouse|tunnel|house)\b/i.test(s) ? s : 'House ' + s;
   }
-  /** What tonight asks of a house's heat, by the estimate of the air inside: { by: 'controller' | 'other' | '', ms }; null with no forecast for it. */
-  function heatTonight(h) {
+  /**
+   * What tonight asks of a house's heat, by the estimate of the air inside: { by: 'controller' | 'other' | '', ms, lowF, lowMs }; null with no
+   * forecast for it. draft: set points not sent yet, to see what they would do.
+   */
+  function heatTonight(h, draft) {
     const [a, b] = tonight(h),
-      pts = TL[h.id].pts.filter(p => p.src === 'f' && p.ms >= a && p.ms < b);
+      ahead = draft ? (h.now && WX.rows.length ? wxInsideModel(wxHouseParams(h, draft), WX.rows) : []) : TL[h.id].pts.filter(p => p.src === 'f'),
+      pts = ahead.filter(p => p.ms >= a && p.ms < b),
+      point = ms => (draft ? programmeAt(h, ms, draft) - WXK.heatUnderSetF : heatPointAt(h, ms));
     if (!pts.length) return null;
     const other = otherHeat(h),
       low = pts.reduce((x, p) => (p.tempF < x.tempF ? p : x)),
       end = { lowF: low.tempF, lowMs: low.ms };
-    const first = other ? pts.find(p => p.outF + WXK.nightOverOutF < other.atF && !(other.atF <= heatPointAt(h, p.ms))) : null;
-    if (first) return { by: 'other', ms: first.ms, other, ...end };
+    const first = other ? pts.find(p => p.outF + WXK.nightOverOutF < other.atF && !(other.atF <= point(p.ms))) : null;
     const turn = pts.find(p => {
-      const hp = heatPointAt(h, p.ms);
+      const hp = point(p.ms);
       return hp !== null && p.tempF <= hp + 2;
     });
+    if (first && !(turn && turn.ms < first.ms)) return { by: 'other', ms: first.ms, other, ...end };   // whichever is called on first
     return turn ? { by: 'controller', ms: turn.ms, ...end } : { by: '', ...end };
   }
   /** The last day of a house, from its hours: the 24-hour average, and how many of its hours the air was damp. Null with under 12 hours read. */

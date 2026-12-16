@@ -5,7 +5,7 @@ A stand-in for the sync service answers /houses/…, so the page asks as it does
 line on a phone and not one call; with it on, each house, its temperature and its set point are what was read; a house can be opened and
 closed, on a computer and on a phone; signed out, not reached, not joined, one house missing and an old reading each say so in words; the
 page asks again after five minutes and not at all while another view is shown or the window is hidden; every call is a GET, and none of
-its buttons changes the plan. How a figure is worked out is houses_test.cjs's.
+its buttons changes the plan; and where the service says it takes changes, the set point goes in two presses, as the service words it. How a figure is worked out is houses_test.cjs's.
 """
 import functools, http.server, json, sys, threading
 from datetime import datetime, timedelta
@@ -17,7 +17,8 @@ backup = sys.argv[3] if len(sys.argv) > 3 else None
 shots.mkdir(parents=True, exist_ok=True)
 NOW = datetime.fromisoformat("2027-01-12T09:30:00-05:00")
 passed, failed, errors = [], [], []
-service = {"mode": "", "calls": [], "age": 5, "leave": None}
+service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False}
+PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -43,15 +44,22 @@ TEMPS = {"a": 48, "b": 51, "glass": 57}
 def answer(route):
     path, _, query = route.request.url.split("/sync", 1)[1].partition("?")
     service["calls"].append([route.request.method, path])
+    if route.request.method == "POST":
+        sent = route.request.post_data_json
+        service["sent"].append([path, sent])
+        if path == "/houses/propose" and sent["changes"][0]["value"].get("nitsp", 99) < 45:
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": False, "error": "Freeze guard, as the service words it."}))
+        body = {"ok": True, "say": "Night 45 to 47, as the service words it.", "confirm": "a prog1=nitsp:47", "change": {"id": "c1", "status": "proposed"}} if path == "/houses/propose" else {"ok": True, "note": "Read back.", "change": {"id": "c1", "status": "done"}}
+        return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     if service["mode"] == "down":
         return route.abort()
     ask = dict(x.split("=") for x in query.split("&") if x)
     body = {}
     if path == "/houses/status":
-        body = {"configured": service["mode"] != "apart", "notices": []}
+        body = {"configured": service["mode"] != "apart", "notices": [], "changes": service["changes"]}
     elif path == "/houses/now":
         at = (NOW - timedelta(minutes=service["age"])).isoformat()
-        body = {h: {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": 45, "heat1": False, "heat2": False, "vent": 0, "cool": [False], "alarm": "NONE"}
+        body = {h: {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": 45, "heat1": False, "heat2": False, "vent": 0, "cool": [False], "alarm": "NONE", "prog": PROG, "writes": True, "hold": service["hold"]}
                 for h, t in TEMPS.items() if h != service["leave"]}
     elif path == "/houses/hours":
         n = 10 if ask["date"] == "2027-01-12" else 24 if ask["date"] >= "2027-01-10" else 0
@@ -175,6 +183,51 @@ with sync_playwright() as pw:
             check("a farm whose service is not joined is shown no house of another's", "House A" not in page.evaluate(TEXT) and count("/houses/now") == 0, None)
         context.close()
     service.update({"mode": "", "age": 5, "leave": None})
+
+    # the set point: nothing to press until the service says it takes changes, then two presses and the service's own words
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Set point")
+    check("where the service takes no changes there is nothing to change a house with", page.evaluate("() => !document.querySelector('.cl-stepper, [data-hook=climate-hold], [data-hook=climate-check]')"), None)
+    context.close()
+    service["changes"] = True
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Hold this house")
+    for _ in range(2):
+        page.evaluate(PRESS, "One degree higher by night")
+    check("a step is drawn and not sent, and before day goes with the night while the two are equal", not service["sent"] and page.evaluate("() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join()") == "45°F,47°F,47°F" and "Not sent yet" in page.evaluate(TEXT), [service["sent"], page.evaluate("() => document.querySelector('.cl-set').innerText")])
+    page.evaluate(PRESS, "Check with the controller")
+    words = wait(page, "as the service words it")
+    page.evaluate("() => document.querySelector('[data-hook=climate-send]').click()")
+    check("the first press only asks, and the second cannot be pressed before the words can be read", words and service["sent"] == [["/houses/propose", {"house": "a", "changes": [{"key": "prog1", "value": {"nitsp": 47, "difsp": 47}}], "reason": "Set from the planner’s Climate page"}]], service["sent"])
+    page.clock.run_for(2000)
+    page.evaluate(PRESS, "Send to the controller")
+    wait(page, "Done. Read back.")
+    check("the second press sends what the service wrote out, once, and its answer is what is shown", service["sent"][1:] == [["/houses/approve", {"id": "c1", "confirm": "a prog1=nitsp:47"}]] and "Done. Read back." in page.evaluate(TEXT), service["sent"])
+    service["sent"].clear()
+    page.evaluate(PRESS, "One degree lower by night")
+    page.evaluate(PRESS, "Check with the controller")
+    said = wait(page, "Not sent. Freeze guard")
+    check("a refusal is said in the service's words, with nothing to send", said and page.evaluate("() => !document.querySelector('[data-hook=climate-send]')") and len(service["sent"]) == 1, service["sent"])
+    context.close()
+    service["hold"] = True
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Let go of the hold")
+    still = page.evaluate("() => [...document.querySelectorAll('.cl-stepper button')].every(b => b.disabled)")
+    page.evaluate(PRESS, "Let go of the hold")
+    asked = len(service["sent"])
+    page.evaluate(PRESS, "Press again to let it go")
+    page.clock.run_for(500)
+    wait(page, "Read back.")
+    check("a held house cannot be stepped, and letting it go takes two presses", still and asked == 0 and service["sent"] == [["/houses/approve", {"id": "hold", "confirm": "a off"}]], [still, asked, service["sent"]])
+    context.close()
+    service.update({"changes": False, "hold": False})
 
     # on a phone: from Tasks, a house and back
     context, page = opened(390, 844)

@@ -140,6 +140,7 @@
         controller: prog || { set: {}, stageStart: {} },
         temporary: isObj(w) && w.temp === true ? { until: w.tempUntil || null } : null,
         hold: isObj(w) && w.hold === true,
+        sends: isObj(w) && w.writes === true,
         stopped: isObj(w) && isObj(w.block) ? { why: String(w.block.why || ''), at: w.block.at || null } : null,
         night: isObj(night[id]) && fin(night[id].lowF) ? night[id] : null
       };
