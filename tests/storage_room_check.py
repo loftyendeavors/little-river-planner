@@ -96,7 +96,10 @@ with sync_playwright() as pw:
         page.reload()
         page.wait_for_function("window.LRFApp && LRFApp.state.ready")
         opened = page.evaluate("""(async () => {
+          // start-up may still be fetching the stock; loadInventory then answers at once, so wait for the stock itself
+          const stocked = () => { const i = LRFApp.state.plan.seedInventory || LRFApp.inventoryNow(); return !!(i && i.adjustments && i.adjustments.length); };
           if (LRFApp.loadInventory) await LRFApp.loadInventory();
+          for (let waited = 0; !stocked() && waited < 15000; waited += 50) await new Promise(r => setTimeout(r, 50));
           const plan = JSON.parse(JSON.stringify(LRFApp.state.plan)), inv = plan.seedInventory = JSON.parse(JSON.stringify(plan.seedInventory || LRFApp.inventoryNow()));
           if (!inv || !inv.adjustments || !inv.adjustments.length) return { none: true };
           inv.adjustments = inv.adjustments.map(e => { const lot = inv.lots.find(l => l.id === e.lotId) || {}; return { ...e, before: e.before ? { ...lot, quantity: e.before.quantity, audit: 'x'.repeat(300) } : null, after: { ...lot, quantity: (e.after || lot).quantity, audit: 'x'.repeat(300) } }; });
