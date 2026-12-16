@@ -6,7 +6,8 @@
  *   2. a crop followed in the same bed: what follows is the first crop to go in there once this one is out, and the bed is free up
  *      to the day before it. One that goes in before the turnover days are done still follows, and so does one that went in
  *      behind this one and still stands there; the bed is then crowded. No day is called free while another crop holds the ground
- *   3. a clear recorded early or late: it is the day out, and the plan's own last day stays what it was
+ *   3. a clear recorded early or late: it is the day out, the plan's own last day stays what it was, and the bed is still held
+ *      for its turnover days (an explicit turnover of 0 frees it immediately)
  *   4. a planting marked failed: the day it failed is the day out; failed and cleared, the earlier of the two
  *   5. a crop cleared in one day reads as cleared at harvest; a stand as a stand; a tower as a tower cycle; a bench and a group of
  *      containers share their space by count, so nothing is said to follow there
@@ -123,8 +124,42 @@ if (pair) {
   const failDay = E.d2s(E.addDays(last, -2)), replanted = moved(-2, { failed: { on: failDay, at: `${failDay}T12:00:00.000Z` } });
   check('a bed replanted on the day its crop failed: the new crop follows, and nothing is crowded, since a failed crop frees its bed that day',
     follows(replanted) && D(replanted.o.out) === failDay && replanted.o.crowded === false, said(replanted));
-  const clearedOn = E.d2s(E.addDays(last, -4)), clearedEarly = moved(0, { done: { ...(pair.x.p.done || {}), flip: clearedOn } });
-  check('a crop cleared 4 days early leaves the bed free for the 3 days before the next one', follows(clearedEarly) && clearedEarly.o.crowded === false && D(clearedEarly.o.freeFrom) === D(E.addDays(last, -3)) && D(clearedEarly.o.freeUntil) === D(E.addDays(last, -1)), said(clearedEarly));
+  const clearedOn = E.d2s(E.addDays(last, -4));
+  const clearedEarly = moved(0, { done: { ...(pair.x.p.done || {}), flip: clearedOn } });
+  const clearedConflicts = clearedEarly.e.conflicts(clearedEarly.p, clearedEarly.e.calc(clearedEarly.p));
+  check('a crop cleared 4 days early still holds its bed for its 7 turnover days, crowding a next crop planted on the original last day',
+    follows(clearedEarly)
+    && clearedEarly.o.crowded === true
+    && D(clearedEarly.o.cleanUpThrough) === D(E.addDays(last, 3))
+    && clearedEarly.o.freeFrom === null
+    && clearedEarly.o.freeUntil === null
+    && clearedConflicts.some(c => c.p && c.p.id === id),
+    said(clearedEarly));
+  const clearedRoom = clearedEarly.e.roomFor(clearedEarly.e.bedOf(clearedEarly.p.bedId), clearedEarly.e.occupancyFrom(clearedEarly.p, clearedEarly.e.calc(clearedEarly.p)), E.s2d(clearedOn), clearedEarly.p.id);
+  const clearedCap = clearedEarly.e.capOf(clearedEarly.e.bedOf(clearedEarly.p.bedId));
+  const clearedZero = moved(0, { turnover: 0, done: { ...(pair.x.p.done || {}), flip: clearedOn } });
+  const clearedZeroConflicts = clearedZero.e.conflicts(clearedZero.p, clearedZero.e.calc(clearedZero.p));
+  const clearedZeroRoom = clearedZero.e.roomFor(clearedZero.e.bedOf(clearedZero.p.bedId), clearedZero.e.occupancyFrom(clearedZero.p, clearedZero.e.calc(clearedZero.p)), E.s2d(clearedOn), clearedZero.p.id);
+  check('with explicit turnover 0, a crop cleared 4 days early frees the bed immediately for the 3 days before the next one',
+    follows(clearedZero)
+    && clearedZero.o.crowded === false
+    && D(clearedZero.o.cleanUpThrough) === clearedOn
+    && D(clearedZero.o.freeFrom) === D(E.addDays(last, -3))
+    && D(clearedZero.o.freeUntil) === D(E.addDays(last, -1))
+    && clearedZeroConflicts.length === 0,
+    said(clearedZero));
+  const clearedLen = clearedEarly.e.calc(clearedEarly.p).len;
+  check('roomFor with no explicit candidate turnover still counts turnover days after a recorded clear, and frees them with turnover 0',
+    clearedRoom < clearedZeroRoom && clearedZeroRoom >= clearedLen - 1e-6,
+    { clearedRoom, clearedZeroRoom, clearedLen, clearedCap });
+  const clearedSpaced = moved(6, { done: { ...(pair.x.p.done || {}), flip: clearedOn } });
+  check('a next crop going in after an early clear and its 7 turnover days is not crowded and leaves the days between free',
+    follows(clearedSpaced)
+    && clearedSpaced.o.crowded === false
+    && D(clearedSpaced.o.cleanUpThrough) === D(E.addDays(last, 3))
+    && D(clearedSpaced.o.freeFrom) === D(E.addDays(last, 4))
+    && D(clearedSpaced.o.freeUntil) === D(E.addDays(last, 5)),
+    said(clearedSpaced));
 }
 const cycle = alone.find(x => x.r.tw && eng.occupancyThrough(x.p, x.r) < x.r.last && nextIn(x) && D(from(nextIn(x))) === D(x.r.last));
 check('the plan has a tower replanted on the day it is cut', cycle);
@@ -144,13 +179,78 @@ const withRecord = (p, change) => {
 const flip = (p, day) => ({ done: { ...(p.done || {}), flip: day } });
 const lostOn = day => ({ failed: { on: day, at: `${day}T12:00:00.000Z` } });
 if (house) {
+  const turn = eng.turnoverFor(house.p);
   const day = E.d2s(E.addDays(house.r.first, Math.floor(house.r.harvestDays / 2)));
-  const { o, r } = withRecord(house.p, flip(house.p, day));
-  check('a clear recorded early is the day out, picking ends that day, and the bed is free from the next',
-    D(o.actual) === day && D(o.out) === day && D(r.last) === day && D(o.freeFrom) === D(E.addDays(E.s2d(day), 1)), [D(o.actual), D(r.last), D(o.freeFrom)]);
-  check('with a clear recorded early, the plan\'s own last picking is still told', D(o.planned) === D(house.r.last) && o.planned > o.actual, [D(o.planned), D(house.r.last)]);
-  const lateDay = E.d2s(E.addDays(house.r.last, 5)), late = withRecord(house.p, flip(house.p, lateDay)).o;
-  check('a clear recorded 5 days late is the day out, 5 days after the plan\'s', D(late.out) === lateDay && D(late.planned) === D(house.r.last), [D(late.out), D(late.planned)]);
+  const early = withRecord(house.p, flip(house.p, day));
+  const earlyEnd = E.addDays(E.s2d(day), turn);
+  const earlyFree = E.addDays(earlyEnd, 1);
+  check('a clear recorded early is the day out, picking ends that day, and the bed stays held through its turnover days',
+    turn > 0
+    && D(early.o.actual) === day
+    && D(early.o.out) === day
+    && D(early.r.last) === day
+    && D(early.e.standsThrough(early.q, early.r)) === day
+    && D(early.o.cleanUpThrough) === D(earlyEnd)
+    && D(early.o.freeFrom) === D(earlyFree)
+    && early.r.occupiedDays === E.dayDiff(E.s2d(day), early.r.field) + 1 + turn
+    && !early.e.cropsAt(early.q.bedId, earlyEnd).some(x => x.planting.id === early.q.id),
+    [turn, D(early.o.actual), D(early.r.last), D(early.o.cleanUpThrough), D(early.o.freeFrom), early.r.occupiedDays]);
+  const earlyZero = withRecord(house.p, { ...flip(house.p, day), turnover: 0 });
+  check('a clear recorded early with turnover 0 frees the bed the next day',
+    D(earlyZero.o.cleanUpThrough) === day
+    && D(earlyZero.o.freeFrom) === D(E.addDays(E.s2d(day), 1))
+    && earlyZero.r.occupiedDays === E.dayDiff(E.s2d(day), earlyZero.r.field) + 1,
+    [D(earlyZero.o.cleanUpThrough), D(earlyZero.o.freeFrom), earlyZero.r.occupiedDays]);
+  check('with a clear recorded early, the plan\'s own last picking is still told', D(early.o.planned) === D(house.r.last) && early.o.planned > early.o.actual, [D(early.o.planned), D(house.r.last)]);
+  const lateDay = E.d2s(E.addDays(house.r.last, 5));
+  const lateRec = withRecord(house.p, flip(house.p, lateDay));
+  const lateEnd = E.addDays(E.s2d(lateDay), turn);
+  check('a clear recorded 5 days late is the day out, 5 days after the plan\'s, and keeps its turnover days',
+    D(lateRec.o.out) === lateDay
+    && D(lateRec.o.planned) === D(house.r.last)
+    && D(lateRec.o.cleanUpThrough) === D(lateEnd)
+    && D(lateRec.o.freeFrom) === D(E.addDays(lateEnd, 1))
+    && lateRec.r.occupiedDays === E.dayDiff(E.s2d(lateDay), lateRec.r.field) + 1 + turn,
+    [D(lateRec.o.out), D(lateRec.o.planned), D(lateRec.o.cleanUpThrough), D(lateRec.o.freeFrom)]);
+  const beforeField = E.d2s(E.addDays(house.r.field, -3));
+  const preRec = withRecord(house.p, flip(house.p, beforeField));
+  const preEnd = E.addDays(house.r.field, turn);
+  check('a clear recorded before plant-out clamps to plant-out and still holds the bed for its turnover days',
+    !preRec.e.neverInGround(preRec.q, preRec.r)
+    && D(preRec.o.cleanUpThrough) === D(preEnd)
+    && D(preRec.o.freeFrom) === D(E.addDays(preEnd, 1))
+    && preRec.r.occupiedDays === 1 + turn,
+    [D(preRec.o.cleanUpThrough), D(preRec.o.freeFrom), preRec.r.occupiedDays]);
+  // #453 example: planned out Jul 6, recorded out Jul 1, turnover 7 -> held through Jul 8, free Jul 9; turnover 0 -> free Jul 2
+  const yr = house.r.field.getFullYear();
+  const jul1 = `${yr}-07-01`;
+  const jul6 = `${yr}-07-06`;
+  const jul8 = `${yr}-07-08`;
+  const jul9 = `${yr}-07-09`;
+  const jul2 = `${yr}-07-02`;
+  const startEx = E.d2s(E.addDays(E.s2d(jul1), -(house.r.c.dtm + 15)));
+  const solo = { ...plan, plantings: plan.plantings.filter(x => x.bedId !== house.p.bedId) };
+  const baseEx = { ...house.p, id: 'ex-453', date: startEx, harvestEnd: jul6, turnover: 7, done: {} };
+  const exPlanned = E.create({ ...solo, plantings: [...solo.plantings, baseEx] }, Lib);
+  const exEarlyP = { ...baseEx, done: { flip: jul1 } };
+  const exEarly = E.create({ ...solo, plantings: [...solo.plantings, exEarlyP] }, Lib);
+  const exEarlyOut = exEarly.removalOf(exEarlyP);
+  const exBed = exEarly.bedOf(house.p.bedId);
+  const exZeroP = { ...baseEx, turnover: 0, done: { flip: jul1 } };
+  const exZero = E.create({ ...solo, plantings: [...solo.plantings, exZeroP] }, Lib);
+  const exZeroOut = exZero.removalOf(exZeroP);
+  check('example (#453): planned out Jul 6, recorded out Jul 1, turnover 7 holds through Jul 8 and frees Jul 9; turnover 0 frees Jul 2',
+    D(exPlanned.calc(baseEx).last) === jul6
+    && D(exEarlyOut.planned) === jul6
+    && D(exEarlyOut.actual) === jul1
+    && D(exEarlyOut.cleanUpThrough) === jul8
+    && D(exEarlyOut.freeFrom) === jul9
+    && exEarly.bedStatus(exBed, E.s2d(jul8)).resting === true
+    && exEarly.bedStatus(exBed, E.s2d(jul9)).resting === false
+    && D(exZeroOut.cleanUpThrough) === jul1
+    && D(exZeroOut.freeFrom) === jul2
+    && exZero.bedStatus(exZero.bedOf(house.p.bedId), E.s2d(jul2)).resting === false,
+    { planned: D(exPlanned.calc(baseEx).last), early: [D(exEarlyOut.cleanUpThrough), D(exEarlyOut.freeFrom)], zero: [D(exZeroOut.cleanUpThrough), D(exZeroOut.freeFrom)] });
 }
 // planted 5 days late and cleared early: the plan's day is 5 days on, as the late planting moved it
 const slipped = alone.filter(x => x.r.harvestMode === 'window' && x.r.harvestDays > 8 && !x.p.harvestEnd && !x.r.frostCut && !(x.p.done || {}).field)
@@ -170,13 +270,24 @@ if (frosted) {
 
 // 4. a planting marked failed
 if (house) {
+  const turn = eng.turnoverFor(house.p);
   const day = E.d2s(E.addDays(house.r.first, 10)), later = E.d2s(E.addDays(house.r.first, 15));
   const o = withRecord(house.p, lostOn(day)).o;
   check('a planting marked failed comes out the day it failed, and the plan\'s day stays', D(o.actual) === day && D(o.out) === day && D(o.freeFrom) === day && D(o.planned) === D(house.r.last), [D(o.actual), D(o.freeFrom), D(o.planned)]);
   const both = withRecord(house.p, { ...flip(house.p, later), ...lostOn(day) }).o;
   check('failed, and cleared 5 days later: out the day it failed', D(both.actual) === day && D(both.out) === day && D(both.freeFrom) === day && D(both.planned) === D(house.r.last), [D(both.actual), D(both.freeFrom), D(both.planned)]);
   const other = withRecord(house.p, { ...flip(house.p, day), ...lostOn(later) }).o;
-  check('cleared, and marked failed 5 days later: out the day it was cleared', D(other.actual) === day && D(other.freeFrom) === D(E.addDays(E.s2d(day), 1)), [D(other.actual), D(other.freeFrom)]);
+  const failCap = turn >= 5 ? later : E.d2s(E.addDays(E.s2d(day), turn + 1));
+  check('cleared, and marked failed 5 days later: out the day it was cleared, and the failed mark still caps the bed hold',
+    D(other.actual) === day && D(other.out) === day && D(other.freeFrom) === failCap,
+    [D(other.actual), D(other.freeFrom), failCap]);
+  const afterTurnDay = E.d2s(E.addDays(E.s2d(day), turn + 5));
+  const afterTurn = withRecord(house.p, { ...flip(house.p, day), ...lostOn(afterTurnDay) }).o;
+  check('cleared, and marked failed after its turnover days: out the day it was cleared, free after turnover',
+    D(afterTurn.actual) === day
+    && D(afterTurn.cleanUpThrough) === D(E.addDays(E.s2d(day), turn))
+    && D(afterTurn.freeFrom) === D(E.addDays(E.s2d(day), turn + 1)),
+    [D(afterTurn.actual), D(afterTurn.cleanUpThrough), D(afterTurn.freeFrom)]);
   // the older record of a failure, from before a planting could be marked failed
   const old = withRecord(house.p, { workflow: { ...(house.p.workflow || {}), outcome: 'failed', failureDate: day } }).o;
   check('with the older record of a failure it comes out that day, and the plan\'s day stays', D(old.out) === day && D(old.planned) === D(house.r.last), [D(old.out), D(old.planned)]);
@@ -200,8 +311,19 @@ check('a crop cleared in one day reads as cleared at harvest', once && engOnce.r
 const stand = all.find(x => eng.isStandingCrop(x.p, x.r) && !x.r.tw);
 check('a stand reads as a stand, out at its end or never', !stand || (eng.removalOf(stand.p).kind === 'stand' && (eng.removalOf(stand.p).planned === Infinity || D(eng.removalOf(stand.p).planned) !== 'undefined')), stand && eng.removalOf(stand.p));
 if (stand) {
-  const end = E.d2s(E.addDays(stand.r.field, 400)), day = E.d2s(E.addDays(stand.r.field, 300)), o = withRecord(stand.p, { standEnd: end, ...flip(stand.p, day) }).o;
-  check('a stand taken out before the end set for it: out the day it was cleared, and the end the plan set still told', D(o.planned) === end && D(o.actual) === day && D(o.out) === day, [D(o.planned), D(o.actual), D(o.out)]);
+  const end = E.d2s(E.addDays(stand.r.field, 400));
+  const day = E.d2s(E.addDays(stand.r.field, 300));
+  const standTurn = 7;
+  const standRec = withRecord(stand.p, { standEnd: end, turnover: standTurn, ...flip(stand.p, day) });
+  const standZero = withRecord(stand.p, { standEnd: end, turnover: 0, ...flip(stand.p, day) });
+  check('a stand taken out before the end set for it: out the day it was cleared, keeps its turnover days, and the end the plan set still told',
+    D(standRec.o.planned) === end
+    && D(standRec.o.actual) === day
+    && D(standRec.o.out) === day
+    && D(standRec.e.standsThrough(standRec.q, standRec.r)) === day
+    && D(standRec.o.cleanUpThrough) === D(E.addDays(E.s2d(day), standTurn))
+    && D(standZero.o.cleanUpThrough) === day,
+    [D(standRec.o.planned), D(standRec.o.actual), D(standRec.o.cleanUpThrough), D(standZero.o.cleanUpThrough)]);
   // next year's record of the same stand: a clear recorded there clears the stand
   const now = { ...stand.p, standId: 'one-stand', standEnd: end }, next = { ...now, ...flip(now, day), id: 'next-record', established: true };
   const both = put(plan, now), m = E.create({ ...both, plantings: [...both.plantings, next] }, Lib).removalOf(now);
