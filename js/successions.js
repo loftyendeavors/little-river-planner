@@ -822,11 +822,17 @@
       && el.dataset.run === key.run) || null;
   }
   function render() {
-    if (!App.state.ready || App.state.view !== 'succession') { dirty = true; return; }
+    if (!App.state.ready || App.state.view !== 'succession') {
+      pendingFocus = null;
+      dirty = true;
+      return;
+    }
     dirty = false;
     const host = $('suWrap'), eng = App.seenEngine(), keep = host.parentElement.scrollTop;
-    const active = document.activeElement && host.contains(document.activeElement) ? controlKey(document.activeElement) : null;
-    const restoreKey = pendingFocus || active;
+    const curActive = document.activeElement;
+    const focusOutside = !!curActive && curActive !== document.body && !host.contains(curActive);
+    const active = curActive && host.contains(curActive) ? controlKey(curActive) : null;
+    const restoreKey = focusOutside ? null : (pendingFocus || active);
     pendingFocus = null;
     // the page opened from its tab asks for the crop (it opened on a draft of the first crop listed, 0.97); a crop gone from the plan is asked again
     if (UI_STATE.planning && D.fresh) startDraft();
@@ -862,7 +868,7 @@
     host.parentElement.scrollTop = keep;
     if (UI_STATE.menu != null) {
       placeMenu(host);
-    } else if (restoreKey) {
+    } else if (restoreKey && (!document.activeElement || document.activeElement === document.body || host.contains(document.activeElement))) {
       const again = findControl(host, restoreKey);
       if (again && !again.disabled) again.focus({ preventScroll: true });
     }
@@ -871,6 +877,9 @@
     App.on('plan', () => { memo = { eng: null, key: '', result: null }; render(); });
     App.on('view', () => { if (App.state.view === 'succession') { if (UI_STATE.shown) { UI_STATE.shown = false; App.emit('ghost'); } render(); } else if (dirty) { /* drawn when it is opened */ } });
     App.on('date', () => { if (App.state.view === 'succession') render(); });
+    const clearPending = () => {
+      setTimeout(() => { pendingFocus = null; }, 0);
+    };
     // a planting's choice closes on a press anywhere else. It is closed where it stands: drawing the page again here would take away the
     // control under the press before its click, and that press (Add, Cancel, a garden) would be lost (Codex on #157)
     document.addEventListener('pointerdown', e => {
@@ -891,12 +900,12 @@
       if (!host || !host.contains(e.target)) return;
       if (e.relatedTarget && host.contains(e.relatedTarget)) {
         const target = focusTargetOf(e.relatedTarget);
-        if (target && !target.disabled) pendingFocus = controlKey(target);
+        pendingFocus = target && !target.disabled ? controlKey(target) : null;
+        clearPending();
+      } else {
+        pendingFocus = null;
       }
     }, true);
-    const clearPending = () => {
-      setTimeout(() => { pendingFocus = null; }, 0);
-    };
     document.addEventListener('pointerup', clearPending, true);
     document.addEventListener('pointercancel', clearPending, true);
   }

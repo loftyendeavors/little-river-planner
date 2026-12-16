@@ -654,9 +654,15 @@ with sync_playwright() as pw:
     page.keyboard.type("10152027")
     page.keyboard.press("Enter"); wait(300)
     typed_to = js("return { to: ($('suTo') || {}).value || '', D_to: D.to };") or {}
+    # After keyboard Tab inside Successions and moving focus outside #suWrap, a redraw must not steal focus back
+    page.keyboard.press("Tab"); wait(100)
+    outside = js("""const btn = document.querySelector('[data-view-btn="succession"]');
+      if (btn) btn.focus();
+      SU.render();
+      return { kept: document.activeElement === btn };""") or {}
     check("#486: on Successions, clicking Picked through after typing in Wanted a week keeps focus on Picked through and takes what is typed",
-          foc.get("id") == "suTo" and foc.get("want") == "42" and typed_to.get("to") == "2027-10-15" and typed_to.get("D_to") == "2027-10-15",
-          {"focus": foc, "typed": typed_to})
+          foc.get("id") == "suTo" and foc.get("want") == "42" and typed_to.get("to") == "2027-10-15" and typed_to.get("D_to") == "2027-10-15" and outside.get("kept"),
+          {"focus": foc, "typed": typed_to, "outside": outside})
     check("the plan is as it was: nothing was added by looking", js("return A.contentKey();") == plan0.get("key"))
     check("no error on the page", not [e for e in errors if "Failed to load resource" not in e], errors[:4])
     finish()
