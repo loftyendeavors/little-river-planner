@@ -49,6 +49,12 @@ t('a controller silent for three hours is said, and a house the service left out
   assert.equal(H.state(house(null), NOW).word, 'No reading');
   assert.deepEqual(needs(null), ['No reading from the controller']);
 });
+t('every house gone old at once is one line, not one for each', () => {
+  const b = { ...record, id: 'b', name: 'Production House B' };
+  const titles = (x, y) => H.needs(H.shape([record, b], { now: { a: read(old(x)), b: read(old(y)) } }, NOW).houses, [], NOW).map(n => n.title);
+  assert.deepEqual(titles(50, 60), ['The readings are old']);
+  assert.deepEqual(titles(5, 60), ['The reading is old']);
+});
 t('an old reading is never read as a cold house', () => assert.deepEqual(needs(read({ ...old(60), t: 30 })), ['The reading is old']));
 t('three degrees under the set point is let be, four is said', () => {
   assert.deepEqual(needs(read({ t: 42 })), []);
@@ -106,6 +112,48 @@ t('a humidity of nought is no sensor', () => {
   assert.equal(house(read({ rh: 0 })).now.vpdKpa, null);
 });
 t('VPD is FAO-56’s: 68 °F at 50% is 1.17 kPa', () => assert.equal(Math.round(H.vpd(68, 50) * 100) / 100, 1.17));
+t('the dew point of air that is full is its own temperature, and at 68 °F and 50% it is 48.7 °F', () => {
+  assert.equal(H.dewPoint(56, 100), 56);
+  assert.equal(H.dewPoint(68, 50), 48.7);
+});
+
+// ── the figures at an hour (js/climatekit.js): the programme ahead, and what tonight asks of the heat ──
+require(path.resolve(app, 'js/climatekit.js'));
+const K = global.LRFClimateKit;
+const real = Date.now;
+/** The kit at NOW, with a steady cold forecast outside and the house as given; run inside the pinned clock. */
+function kitAt(now, outF, run, more = {}) {
+  Date.now = () => NOW;
+  try {
+    const hours = Array.from({ length: 49 }, (_, i) => [new Date(NOW - 30 * MIN + i * 60 * MIN).toISOString(), outF, 100]);
+    K.set(H.shape([{ ...record, ...more.record }], { now: { a: now }, hours: more.hours || {}, night: {} }, NOW), { cols: ['t', 'tempF', 'skyPct'], hours });
+    return run(K.S.houses.a);
+  } finally {
+    Date.now = real;
+  }
+}
+const prog = { dayst: '06:00', daysp: 68, nitst: '18:00', nitsp: 60, difst: '04:00', difsp: 64 };
+const hourOf = (day, hour) => new Date(2027, 0, day, hour).getTime();
+t('ahead, the set point is the stage the controller will be in, through midnight', () => kitAt(read({ prog }), 20, h => {
+  assert.deepEqual([hourOf(12, 12), hourOf(12, 20), hourOf(13, 2), hourOf(13, 5), hourOf(13, 7)].map(ms => K.setAt(h, ms)), [68, 60, 60, 64, 68]);
+}));
+t('a cold night is held near the night set point, not the day one', () => kitAt(read({ prog, t: 68, setF: 68 }), 20, h => {
+  const heat = K.heatTonight(h);
+  assert.equal(heat.by, 'controller');
+  assert.ok(heat.lowF >= 58 && heat.lowF <= 62, 'low ' + heat.lowF);
+}));
+t('a backup heater set over the controller is what holds the house', () => kitAt(read({ prog: { ...prog, daysp: 38, nitsp: 38, difsp: 38 }, setF: 38 }), 20, h => {
+  const heat = K.heatTonight(h);
+  assert.deepEqual([heat.by, Math.round(heat.lowF)], ['other', 40]);
+}, { record: { plan: { heaters: [{ role: 'backup', startsAtF: 40 }] } } }));
+t('a backup heater set under the controller is not what holds the house', () => kitAt(read({ prog, t: 68, setF: 68 }), 20, h => {
+  assert.equal(K.heatTonight(h).by, 'controller');
+}, { record: { plan: { heaters: [{ role: 'backup', startsAtF: 40 }] } } }));
+t('the last day: its average, and how many of its hours were damp', () => {
+  const hours = { a: { [TODAY]: Array.from({ length: 9 }, (_, i) => row(i, { t: 50, rh: i < 3 ? 90 : 70 })), '2027-01-11': Array.from({ length: 6 }, (_, i) => row(18 + i, { date: '2027-01-11', t: 60, rh: 95 })) } };
+  kitAt(read(), 20, h => assert.deepEqual(K.lastDay(h, 85), { meanF: 54, hours: 15, damp: 9 }), { hours });
+  kitAt(read(), 20, h => assert.equal(K.lastDay(h, 85), null));
+});
 t('seven days are asked for, today last, over a change of the clocks', () => {
   assert.deepEqual(H.dates(new Date(2027, 2, 16, 0, 30).getTime()), ['2027-03-10', '2027-03-11', '2027-03-12', '2027-03-13', '2027-03-14', '2027-03-15', '2027-03-16']);
 });

@@ -115,10 +115,11 @@ with sync_playwright() as pw:
     read = wait(page, "51°")
     text = page.evaluate(TEXT)
     check("each house is shown with what was read: its temperature and its set point", read and all(w in text for w in ("Production House A", "Production House B", "Glass GH", "48°", "51°", "57°", "Set to 45°F", "Read 5 min ago")), text[:900])
+    check("the air of each house is said: its dew point, and the hours of the last day it was damp", "Dew point" in text and "42°" in text and "never damp" in text, text[:1500])
     row = page.evaluate("() => { const tabs = [...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(t => !t.hidden).map(t => t.getBoundingClientRect()), top = document.querySelector('[data-hook=\"view-tab\"]').closest('header').getBoundingClientRect(); return { rows: new Set(tabs.map(r => Math.round(r.top))).size, n: tabs.length, right: Math.max(...tabs.map(r => r.right)), edge: top.right, wide: document.documentElement.scrollWidth }; }")
     check("the header keeps to one row at 1280 with Water and Climate both on", row["rows"] == 1 and row["right"] <= row["edge"] and row["wide"] <= 1280, row)
     page.screenshot(path=str(shots / "overview-1280.png"))
-    check("a house opens", page.evaluate(PRESS, "House A") and wait(page, "Last 24 hours"), None)
+    check("a house opens", page.evaluate(PRESS, "House A") and wait(page, "Yesterday to tomorrow"), None)
     wait(page, "Gas")
     text = page.evaluate(TEXT)
     check("the open house says last night, and the days the service has no reading for are not counted as nought", "Low last night 44°F" in text and "over the 3 days with readings" in text, text[:2500])
@@ -129,13 +130,13 @@ with sync_playwright() as pw:
     page.clock.run_for(1000)
     then = page.evaluate("() => document.querySelector('.cl-say').textContent")
     check("with the page on another hour the open house leads with that hour's figure, not with what was said of now", then != now and "°F at " in then, [now, then])
-    page.evaluate(PRESS, "Now")
+    page.evaluate(PRESS, "Back to now")
     page.clock.run_for(1000)
     moving = page.evaluate("() => document.querySelector('#climateView').getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations === Infinity).length")
     check("nothing in the picture moves on its own when the computer asks for reduced motion", moving == 0, moving)
     page.keyboard.press("Escape")
     page.clock.run_for(1500)
-    check("Escape closes it", "Last 24 hours" not in page.evaluate(TEXT), None)
+    check("Escape closes it", "Yesterday to tomorrow" not in page.evaluate(TEXT), None)
 
     # asking again: every five minutes while watched, never while not
     now = count("/houses/now")
@@ -163,7 +164,7 @@ with sync_playwright() as pw:
         ("the service not reached", "The sync service could not be reached.", {"mode": "down"}),
         ("the greenhouse service not joined to this farm", "The greenhouse service is not joined", {"mode": "apart"}),
         ("a house the service leaves out", "No reading from the controller", {"leave": "b"}),
-        ("a reading past 45 minutes", "The reading is old", {"age": 50}),
+        ("readings past 45 minutes", "The readings are old", {"age": 50}),
     ]:
         signed = change.pop("signed", True)
         service.update({"mode": "", "age": 5, "leave": None, **change})
@@ -181,14 +182,14 @@ with sync_playwright() as pw:
     came = wait(page, "51°")
     check("on a phone Tasks has the way in, and the page fits its width", came and page.evaluate("() => document.documentElement.scrollWidth") <= 390, page.evaluate("() => document.documentElement.scrollWidth"))
     page.evaluate(PRESS, "House A")
-    wait(page, "Last 24 hours")
+    wait(page, "Yesterday to tomorrow")
     page.clock.run_for(1000)
     shut = page.evaluate("() => { const close = document.querySelector('[data-hook=climate-close]'), b = close.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, at = document.elementFromPoint(x, y); return { x, y, seen: !!at && close.contains(at) }; }")
     page.screenshot(path=str(shots / "house-390.png"))
     if shut["seen"]:
         page.mouse.click(shut["x"], shut["y"])
     page.clock.run_for(1500)
-    check("an open house can be closed there by its button, which nothing covers", shut["seen"] and "Last 24 hours" not in page.evaluate(TEXT), shut)
+    check("an open house can be closed there by its button, which nothing covers", shut["seen"] and "Yesterday to tomorrow" not in page.evaluate(TEXT), shut)
     page.evaluate(PRESS, "Back to Tasks")
     check("and there is a way back to Tasks", page.evaluate("() => LRFApp.state.view") == "sow", page.evaluate("() => LRFApp.state.view"))
     context.close()

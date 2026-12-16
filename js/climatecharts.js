@@ -12,7 +12,6 @@
     TL,
     WXK,
     ago,
-    at,
     clamp,
     clockOf,
     clr,
@@ -29,12 +28,15 @@
     monoPath,
     nights,
     num,
+    programmeAt,
     readingAgeMin,
     setAt,
     setText,
     sv,
     txt,
     valuesAt,
+    wxHouseParams,
+    wxInsideModel,
     wxNear,
     wxSunTimes,
     wxWind
@@ -46,7 +48,6 @@
     COLDD = 'var(--frost)',
     HEATC = 'var(--warn)',
     GOODV = 'var(--good)',
-    GOODT = 'var(--good)',
     WARNT = 'var(--warn)',
     FLAGC = 'var(--bad)';
   /* ---------- how a reading is said ---------- */
@@ -244,19 +245,9 @@
       at: tl ? tl.at : now,
       ins: pts.filter(p => p.tempF != null).map(p => [p.ms, p.tempF]),
       rh: pts.filter(p => p.rh != null).map(p => [p.ms, p.rh]),
-      out: K.OUT.filter(p => !p.fc && p.ms >= a && p.ms <= now).map(p => [p.ms, p.v]),
-      heat: pts.filter(p => p.src === 'm' && p.heatOn).map(p => p.ms)
+      out: K.OUT.filter(p => !p.fc && p.ms >= a && p.ms <= now).map(p => [p.ms, p.v])
     };
   }
-  const spans = (ms, half) => {
-    const out = [];
-    ms.forEach(t => {
-      const l = out[out.length - 1];
-      if (l && t - half <= l[1] + 60000) l[1] = t + half;
-      else out.push([t - half, t + half]);
-    });
-    return out;
-  };
   const line = (P, pts) => monoPath(pts.map(p => [P.X(p[0]), P.Y(p[1])]));
   function axis(vals, step) {
     const lo = Math.floor((minOf(vals) - 3) / step) * step,
@@ -273,140 +264,160 @@
     }
     return out;
   }
-  function readWord(h, d) {
-    const t = d.ins.length ? d.ins[d.ins.length - 1] : null;
-    if (!t) return null;
-    return {
-      ms: t[0],
-      v: t[1],
-      word: Math.round(t[1]) + '° ' + (d.now - t[0] < 20 * 60000 && !oldRead(h) && h.now ? 'now' : !h.now ? 'last point' : 'at ' + hourText(new Date(t[0])))
-    };
-  }
-  /* the day's chart: inside and outside against the target range, the night shaded, the hours the heat ran marked along the foot */
-  function drawTemp(box, h) {
+  /**
+   * The house's day, a day back and a day ahead on one line of time: the air inside and outside, its dew point, and the set point as steps;
+   * ahead of now, the estimate inside, the forecast outside and the controller's own programme. Under it a lane for each thing that runs
+   * or stands in the air: heat, vents, fans, damp. draft: set points not sent yet ({ day, nite, dif }), drawn in orange with what they would do.
+   * Gives back { msAt, hover, unhover, setPlayhead } for the pointer, or null where there is too little to draw.
+   */
+  function drawDay(box, h, draft) {
     const Wd = box.clientWidth;
-    if (!Wd) return;
+    if (!Wd) return null;
+    const tipWas = box.querySelector('.cl-tip');
     clr(box);
-    const d = last24(h),
-      set = setLine(h, d.a, d.now),
+    const now = Date.now(),
+      tl = TL[h.id],
       narrow = Wd < 480,
-      Hh = narrow ? 236 : 300;
-    if (d.ins.length < 2) {
-      box.appendChild(el('p', 'cl-none', 'Not enough readings in the last 24 hours to draw the day.'));
-      return;
+      back = now - (narrow ? 12 : 24) * HOUR,
+      fc = tl ? tl.pts.filter(p => p.src === 'f' && p.ms <= now + 24 * HOUR) : [],
+      end = fc.length > 2 ? fc[fc.length - 1].ms : now + HOUR / 2,
+      read = tl ? tl.pts.filter(p => p.src !== 'f' && p.ms >= back) : [],
+      ins = read.filter(p => p.tempF != null);
+    if (ins.length < 2) {
+      box.appendChild(el('p', 'cl-none', 'Not enough readings in the last day to draw it.'));
+      return null;
     }
-    const rng = axis(
-        d.ins
-          .map(p => p[1])
-          .concat(
-            d.out.map(p => p[1]),
-            set.map(p => p[1])
-          ),
-        10
-      ),
-      x0 = 40,
-      y0 = 12,
-      w = Wd - x0 - 14,
-      hh = Hh - y0 - 44;
-    const P = { X: t => x0 + ((t - d.a) / (d.now - d.a)) * w, Y: f => y0 + ((rng[1] - f) / (rng[1] - rng[0])) * hh },
-      s = sv('svg', { viewBox: '0 0 ' + Wd + ' ' + Hh, width: Wd, height: Hh, role: 'img', class: 'cl-chart' }, box);
+    const last = ins[ins.length - 1],
+      pair = key => p => [p.ms, p[key]],
+      inLine = ins.map(pair('tempF')),
+      dew = read.filter(p => p.dewF != null).map(pair('dewF')),
+      outs = K.OUT.filter(p => p.ms >= back && p.ms <= end),
+      outBack = outs.filter(p => !p.fc).map(p => [p.ms, p.v]),
+      outAhead = outs.filter(p => p.fc).map(p => [p.ms, p.v]),
+      est = [[last.ms, last.tempF]].concat(fc.map(pair('tempF'))),
+      set = setLine(h, back, now);
+    if (outBack.length) outAhead.unshift(outBack[outBack.length - 1]);
+    const ahead = d => {
+      const out = [];
+      for (let t = now; t <= end; t += HOUR / 4) {
+        const v = programmeAt(h, t, d);
+        if (v !== null) out.push([t, v]);
+      }
+      return out;
+    };
+    const plan = fc.length ? ahead() : [],
+      want = draft && fc.length ? ahead(draft) : [],
+      would = draft && fc.length && h.now ? [[last.ms, last.tempF]].concat(wxInsideModel(wxHouseParams(h, draft), WX.rows).filter(p => p.ms > now && p.ms <= end).map(pair('tempF'))) : [];
+    const lanes = [
+      ['Heat', p => (p.heatOn ? 1 : 0), HEATC],
+      ['Vents', p => (p.ventPct || 0) / 100, INK2],
+      ['Fans', p => (p.coolOn ? 1 : 0), INK2]
+    ];
+    if (h.sensors.humidity) lanes.push(['Damp', p => (p.rh > DAMP ? 1 : 0), COLD]);
+    const vals = [inLine, dew, outBack, outAhead, est, set, plan, want, would].flat().map(p => p[1]),
+      rng = axis(vals, 10),
+      x0 = 44,
+      y0 = 24,
+      laneH = 20,
+      hh = narrow ? 190 : 232,
+      w = Wd - x0 - 8,
+      foot = y0 + hh + 24,
+      Hh = foot + 8 + lanes.length * laneH;
+    const P = { X: t => x0 + ((t - back) / (end - back)) * w, Y: f => y0 + ((rng[1] - f) / (rng[1] - rng[0])) * hh },
+      s = sv('svg', { viewBox: `0 0 ${Wd} ${Hh}`, width: Wd, height: Hh, role: 'img', class: 'cl-chart' }, box),
+      stroke = (d, colour, width, more) => sv('path', { d, fill: 'none', stroke: colour, 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...more }, s),
+      xn = P.X(now);
     sv('rect', { x: x0, y: y0, width: P1(w), height: P1(hh), rx: 8, fill: 'rgb(19 36 28 / 0.025)' }, s);
-    const ng = nights(d.a, d.now);
-    ng.forEach(n => sv('rect', { x: P1(P.X(n[0])), y: y0, width: P1(Math.max(0, P.X(n[1]) - P.X(n[0]))), height: P1(hh), fill: 'rgb(19 36 28 / 0.035)' }, s));
+    for (const [a, b] of nights(back, end)) {
+      sv('rect', { x: P1(P.X(a)), y: y0, width: P1(P.X(b) - P.X(a)), height: P1(hh), fill: 'rgb(19 36 28 / 0.045)' }, s);
+      if (P.X(b) - P.X(a) > 64) T(s, (P.X(a) + P.X(b)) / 2, y0 + 16, 'Night', 11, MUTED, 600, 'middle');
+    }
     for (let f = Math.ceil(rng[0] / 10) * 10; f <= rng[1]; f += 10) {
       if (f > rng[0] && f < rng[1]) sv('line', { x1: x0, x2: P1(x0 + w), y1: P1(P.Y(f)), y2: P1(P.Y(f)), stroke: 'rgb(19 36 28 / 0.07)' }, s);
       T(s, x0 - 8, P.Y(f) + 4, f + '°', 11, MUTED, 500, 'end');
     }
-    if (ng.length) {
-      const n = ng.reduce((x, y) => (y[1] - y[0] > x[1] - x[0] ? y : x));
-      if (P.X(n[1]) - P.X(n[0]) > 70) T(s, (P.X(n[0]) + P.X(n[1])) / 2, y0 + 15, 'Night', 11, MUTED, 600, 'middle');
+    if (rng[0] < 32 && rng[1] > 32) {
+      sv('line', { x1: x0, x2: P1(x0 + w), y1: P1(P.Y(32)), y2: P1(P.Y(32)), stroke: COLD, 'stroke-width': 1 }, s);
+      halo(T(s, x0 + w - 6, P.Y(32) - 5, 'Frost, 32°', 11, COLD, 600, 'end'));
     }
-    if (set.length > 1) {
-      sv('path', { d: steps(P, set), fill: 'none', stroke: GOODV, 'stroke-width': 2, 'stroke-linejoin': 'round' }, s);
-      const last = set[set.length - 1][1];
-      halo(T(s, x0 + w - 8, P.Y(last) - 8, 'Set to ' + Math.round(last) + '°', 11, GOODT, 700, 'end'));
+    if (dew.length > 1) stroke(line(P, dew), COLD, 2);
+    if (outBack.length > 1) stroke(line(P, outBack), MUTED, 1.5);
+    if (outAhead.length > 1) stroke(line(P, outAhead), MUTED, 1.5, { 'stroke-dasharray': '2 5' });
+    if (set.length > 1) stroke(steps(P, set) + 'H' + P1(xn), GOODV, 2);
+    if (plan.length > 1) stroke(steps(P, plan), GOODV, 2, { 'stroke-dasharray': '2 5' });
+    if (est.length > 2) stroke(line(P, est), INK, 2.5, { 'stroke-dasharray': '1 6' });
+    if (want.length > 1) stroke(steps(P, want), 'var(--flag)', 2.5);
+    if (would.length > 2) stroke(line(P, would), 'var(--flag)', 2.5, { 'stroke-dasharray': '1 6' });
+    stroke(line(P, inLine), INK, 3);
+    /* now: where what was read stops and what is expected starts */
+    sv('line', { x1: P1(xn), x2: P1(xn), y1: y0 - 4, y2: Hh - 4, stroke: 'rgb(19 36 28 / 0.3)', 'stroke-width': 1 }, s);
+    const tag = `${hourText(new Date(now))}`,
+      tagW = tag.length * 6.3 + 16;
+    sv('rect', { x: P1(xn - tagW / 2), y: 0, width: P1(tagW), height: 20, rx: 10, fill: INK }, s);
+    T(s, xn, 14, tag, 11, '#fff', 700, 'middle');
+    if (!narrow || xn - x0 > 120) T(s, xn - tagW / 2 - 8, 14, 'as read', 11, MUTED, 500, 'end');
+    if (fc.length && x0 + w - xn > 120) T(s, xn + tagW / 2 + 8, 14, 'estimate', 11, MUTED, 500, 'start');
+    sv('circle', { cx: P1(P.X(last.ms)), cy: P1(P.Y(last.tempF)), r: 6, fill: oldRead(h) ? MUTED : INK, stroke: '#fff', 'stroke-width': 2.5 }, s);
+    /* the estimate's low, said where it falls */
+    const low = (would.length > 2 ? would : est).slice(1).reduce((x, p) => (!x || p[1] < x[1] ? p : x), null);
+    if (low && fc.length > 4) {
+      const lx = P.X(low[0]),
+        c = would.length > 2 ? 'var(--flag-deep)' : INK;
+      sv('circle', { cx: P1(lx), cy: P1(P.Y(low[1])), r: 4, fill: '#fff', stroke: c, 'stroke-width': 2 }, s);
+      halo(T(s, Math.max(lx + 4, xn + 76), P.Y(low[1]) - 12, `low about ${Math.round(low[1])}°`, 11, c, 700, 'end'));
     }
-    if (d.out.length > 1) sv('path', { d: line(P, d.out), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 2, 'stroke-linejoin': 'round' }, s);
-    sv(
-      'path',
-      {
-        d: line(P, d.ins),
-        fill: 'none',
-        stroke: INK,
-        'stroke-width': 3,
-        'stroke-linejoin': 'round',
-        'stroke-linecap': 'round'
-      },
-      s
-    );
-    /* the two lines carry their names where they stand furthest apart in the later half of the day */
-    {
-      const half = d.a + 12 * HOUR;
-      let best = null;
-      d.ins.forEach(p => {
-        if (p[0] < half || p[0] > d.now - 3 * HOUR) return;
-        const o = at(
-          d.out.map(q => ({ ms: q[0], v: q[1] })),
-          p[0],
-          'v'
-        );
-        if (o != null && (!best || Math.abs(p[1] - o) > best.g)) best = { t: p[0], i: p[1], o, g: Math.abs(p[1] - o) };
-      });
-      if (best && best.g >= 6) {
-        const up = best.i >= best.o,
-          low = up && P.Y(best.o) + 18 > y0 + hh - 30;
-        halo(T(s, P.X(best.t), P.Y(best.i) + (up ? -10 : 18), 'Inside', 11, INK, 700, 'middle'));
-        halo(T(s, P.X(best.t), P.Y(best.o) + (up && !low ? 18 : -10), 'Outside', 11, MUTED, 700, 'middle'));
-      }
-    }
-    const hs = spans(d.heat, HOUR / 2),
-      yb = y0 + hh - 9;
-    let lab = null;
-    hs.forEach(q =>
-      sv(
-        'rect',
-        {
-          x: P1(P.X(Math.max(q[0], d.a))),
-          y: yb,
-          width: P1(Math.max(3, P.X(Math.min(q[1], d.now)) - P.X(Math.max(q[0], d.a)))),
-          height: 6,
-          rx: 3,
-          fill: HEATC
-        },
-        s
-      )
-    );
-    if (hs.length) lab = { x: P.X(Math.max(hs[0][0], d.a)), t: 'Heat on in ' + d.heat.length + (d.heat.length === 1 ? ' hour' : ' of these hours'), c: WARNT };
-    if (lab) {
-      const tw0 = lab.t.length * 6.1;
-      halo(T(s, clamp(lab.x + 4, x0 + 6, Math.max(x0 + 6, x0 + w - tw0 - 4)), yb - 6, lab.t, 11, lab.c, 700));
-    }
-    hourTicks(d.a, d.now, narrow ? 12 : 6).forEach(q => {
-      const x = P.X(q[0]),
-        end = x > x0 + w - 30;
-      T(s, end ? x0 + w : x, y0 + hh + 20, q[1], 11, MUTED, 500, end ? 'end' : 'middle');
+    hourTicks(back, end, narrow ? 12 : 6).forEach(([t, word]) => T(s, clamp(P.X(t), x0 + 14, x0 + w - 18), y0 + hh + 16, word, 11, MUTED, 500, 'middle'));
+    lanes.forEach(([name, of, colour], i) => {
+      const y = foot + 8 + i * laneH;
+      T(s, x0 - 8, y + 8, name, 11, MUTED, 500, 'end');
+      sv('rect', { x: x0, y: y + 1, width: P1(xn - x0), height: 6, rx: 3, fill: 'rgb(19 36 28 / 0.06)' }, s);
+      for (const [a, b, v] of runs(read, of)) sv('rect', { x: P1(P.X(Math.max(a, back))), y: y + 1, width: P1(Math.max(4, P.X(Math.min(b, now)) - P.X(Math.max(a, back)))), height: 6, rx: 3, fill: colour, opacity: P1(0.35 + 0.65 * v) }, s);
     });
-    const rw = readWord(h, d);
-    if (rw) {
-      const nx = P.X(rw.ms),
-        ny = P.Y(rw.v),
-        bw = rw.word.length * 6.3 + 18,
-        bx = Math.min(nx + 8, x0 + w + 8) - bw,
-        by = ny - 38 > y0 ? ny - 38 : ny + 14;   // over the line's end, not on the line
-      sv('circle', { cx: P1(nx), cy: P1(ny), r: 6, fill: INK, stroke: '#fff', 'stroke-width': 2.5 }, s);
-      sv('rect', { x: P1(bx), y: P1(by), width: P1(bw), height: 24, rx: 12, fill: INK }, s);
-      T(s, bx + bw / 2, by + 16, rw.word, 11, '#fff', 700, 'middle');
+    const head = sv('line', { y1: y0 - 4, y2: Hh - 4, stroke: 'var(--flag)', 'stroke-width': 2, opacity: 0 }, s),
+      tip = box.appendChild(tipWas || el('div', 'cl-tip'));
+    tip.setAttribute('aria-hidden', 'true');
+    tip.classList.remove('on');
+    s.setAttribute('aria-label', `Inside ${Math.round(minOf(inLine.map(p => p[1])))} to ${Math.round(maxOf(inLine.map(p => p[1])))} degrees as read${low && fc.length > 4 ? `, and by the estimate a low of about ${Math.round(low[1])} in the next day` : ''}.`);
+    const api = {
+      msAt: x => clamp(back + ((x - x0) / w) * (end - back), back, end),
+      setPlayhead(ms) {
+        const on = Math.abs(ms - Date.now()) > 3 * 60000 && ms >= back && ms <= end;
+        head.setAttribute('opacity', on ? 1 : 0);
+        if (on) for (const k of ['x1', 'x2']) head.setAttribute(k, P1(P.X(ms)));
+      },
+      hover(x) {
+        const ms = api.msAt(x),
+          v = valuesAt(h, ms) || {},
+          o = K.outAt(ms),
+          goal = setAt(h, ms);
+        clr(tip).append(el('b', null, v.temp == null ? '–' : `${v.fc ? 'About ' : ''}${Math.round(v.temp)}°F`), el('span', null, clockOf(ms) + (v.fc ? ', estimate' : '')));
+        const rows = [['Outside', o === null ? '' : Math.round(o) + '°'], ['Set to', goal == null ? '' : Math.round(goal) + '°'], ['Humidity', v.rh == null ? '' : Math.round(v.rh) + '%'], ['Dew point', v.dew == null ? '' : Math.round(v.dew) + '°']];
+        for (const [word, figure] of rows) if (figure) tip.appendChild(el('i', null, word + ' ' + figure));
+        tip.classList.add('on');
+        const at = P.X(ms),
+          tw = tip.offsetWidth;
+        tip.style.left = P1(clamp(at + 12 + tw > Wd ? at - 12 - tw : at + 12, 0, Wd - tw)) + 'px';
+        tip.style.top = y0 + 8 + 'px';
+      },
+      unhover: () => tip.classList.remove('on')
+    };
+    return api;
+  }
+  /** Stretches of hours in which something ran, each with how much at most: [from, to, 0 to 1]. */
+  function runs(pts, of) {
+    const out = [];
+    for (const p of pts) {
+      const v = clamp(of(p) || 0, 0, 1);
+      if (!v) continue;
+      const a = p.src === 'm' ? p.ms : p.ms - 15 * 60000,
+        b = p.src === 'm' ? p.ms + HOUR : p.ms,
+        l = out[out.length - 1];
+      if (l && a - l[1] < 10 * 60000) {
+        l[1] = Math.max(l[1], b);
+        l[2] = Math.max(l[2], v);
+      } else out.push([a, b, v]);
     }
-    s.setAttribute(
-      'aria-label',
-      'Inside and outside temperature, last 24 hours. Inside ' +
-        Math.round(minOf(d.ins.map(p => p[1]))) +
-        ' to ' +
-        Math.round(maxOf(d.ins.map(p => p[1]))) +
-        ' degrees' +
-        (set.length ? ', set to ' + Math.round(set[set.length - 1][1]) + ' at the last reading' : '') +
-        '.'
-    );
+    return out;
   }
   function drawRh(box, h) {
     const Wd = box.clientWidth;
@@ -560,6 +571,7 @@
     });
     s.setAttribute('aria-label', (gk ? 'Gas by day: ' : 'Heater hours by day: ') + have.map(d => d.day + ' ' + say(d.v)).join(', ') + '.');
   }
+  /** The last day on a house's card: inside, outside and the set point, with the damp hours as a ribbon along the foot. */
   function drawSpark(box, h) {
     const Wd = box.clientWidth;
     if (!Wd) return;
@@ -568,22 +580,47 @@
       set = setLine(h, d.a, d.now),
       Hh = 64;
     if (d.ins.length < 2) return;
-    const rng = axis(
-        d.ins
-          .map(p => p[1])
-          .concat(
-            d.out.map(p => p[1]),
-            set.map(p => p[1])
-          ),
-        5
-      ),
-      P = { X: t => ((t - d.a) / (d.now - d.a)) * (Wd - 6), Y: f => 5 + ((rng[1] - f) / (rng[1] - rng[0])) * (Hh - 10) },
-      s = sv('svg', { viewBox: '0 0 ' + Wd + ' ' + Hh, width: Wd, height: Hh, 'aria-hidden': 'true', class: 'cl-chart' }, box);
-    if (set.length > 1) sv('path', { d: steps(P, set), fill: 'none', stroke: GOODV, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, s);
+    const rng = axis([d.ins, d.out, set].flat().map(p => p[1]), 5),
+      plot = Hh - 14,
+      P = { X: t => ((t - d.a) / (d.now - d.a)) * (Wd - 6), Y: f => 4 + ((rng[1] - f) / (rng[1] - rng[0])) * (plot - 8) },
+      s = sv('svg', { viewBox: `0 0 ${Wd} ${Hh}`, width: Wd, height: Hh, 'aria-hidden': 'true', class: 'cl-chart' }, box);
+    for (const [a, b] of nights(d.a, d.now)) sv('rect', { x: P1(P.X(a)), y: 0, width: P1(P.X(b) - P.X(a)), height: plot, fill: 'rgb(19 36 28 / 0.04)' }, s);
+    if (set.length > 1) sv('path', { d: steps(P, set) + 'H' + P1(P.X(d.now)), fill: 'none', stroke: GOODV, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, s);
     if (d.out.length > 1) sv('path', { d: line(P, d.out), fill: 'none', stroke: 'rgb(19 36 28 / 0.34)', 'stroke-width': 1.5 }, s);
     sv('path', { d: line(P, d.ins), fill: 'none', stroke: INK, 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, s);
     const l = d.ins[d.ins.length - 1];
     sv('circle', { cx: P1(P.X(l[0])), cy: P1(P.Y(l[1])), r: 4.5, fill: INK, stroke: '#fff', 'stroke-width': 2 }, s);
+    if (!d.rh.length) return;
+    sv('rect', { x: 0, y: Hh - 7, width: Wd - 6, height: 5, rx: 2.5, fill: 'rgb(19 36 28 / 0.07)' }, s);
+    for (const [a, b] of runs(TL[h.id].pts.filter(p => p.src !== 'f' && p.ms >= d.a), p => (p.rh > DAMP ? 1 : 0))) {
+      const x = P.X(Math.max(a, d.a));
+      sv('rect', { x: P1(x), y: Hh - 7, width: P1(Math.max(4, P.X(Math.min(b, d.now)) - x)), height: 5, rx: 2.5, fill: COLD }, s);
+    }
+  }
+  /**
+   * Tonight, the farm's houses on one scale: where each is expected to bottom out beside how cold it gets outside, with the frost marked.
+   * rows: [{ name, v, note, out, press }]; one without a figure says so.
+   */
+  function drawNight(box, rows) {
+    clr(box);
+    const known = rows.map(r => r.v).filter(isNum);
+    if (!known.length) return;
+    const lo = Math.min(20, Math.floor((minOf(known) - 4) / 10) * 10),
+      hi = Math.max(60, Math.ceil((maxOf(known) + 4) / 10) * 10),
+      at100 = v => (((v - lo) / (hi - lo)) * 100).toFixed(1) + '%';
+    box.style.setProperty('--frost-w', at100(32));
+    for (const r of rows) {
+      const line = box.appendChild(el(r.press ? 'button' : 'div', 'cl-nr' + (r.out ? ' out' : '')));
+      if (r.press) {
+        line.type = 'button';
+        line.addEventListener('click', r.press);
+      }
+      const track = el('span', 'cl-nr-t');
+      if (isNum(r.v)) {
+        track.appendChild(el('i', r.v <= 32 ? 'cold' : null)).style.left = at100(r.v);
+      }
+      line.append(el('b', 'cl-nr-n', r.name), track, el('b', 'cl-nr-v', isNum(r.v) ? Math.round(r.v) + '°' : '–'), el('span', 'cl-nr-w', r.note));
+    }
   }
 
   /* ---------- stacked panels on one time axis: one question a panel, names on the lines ---------- */
@@ -980,7 +1017,8 @@
     nearNow,
     eqNow,
     chipRow,
-    drawTemp,
+    drawDay,
+    drawNight,
     drawRh,
     drawWeek,
     drawGas,

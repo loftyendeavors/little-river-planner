@@ -35,6 +35,12 @@
     const es = 0.6108 * Math.exp((17.27 * c) / (c + 237.3));
     return Math.round(es * (1 - rh / 100) * 100) / 100;
   }
+  /** Dew point in °F: the air's temperature at which what it holds is all it can hold (FAO-56, equation 11 turned round). */
+  function dewPoint(tempF, rh) {
+    const c = (tempF - 32) / 1.8;
+    const x = (17.27 * c) / (c + 237.3) + Math.log(rh / 100);
+    return one(((237.3 * x) / (17.27 - x)) * 1.8 + 32);
+  }
   const humidity = rh => (fin(rh) && rh > 0 ? rh : null);
   /** Hours the controller's first heat stage ran: each hour's share of its reads. Only the hour under way counts for the part of it that was
    *  read (30 reads is a whole one); a past hour with fewer reads was read less often, not for less of the hour. */
@@ -177,6 +183,8 @@
       const since = Number.isFinite(last) ? `The last reading is ${span(last)} old. ` : '';
       out.push({ id: 'all-silent', level: 'alert', house: null, title: 'No reading from any house', text: `${since}Check that the controllers are online in HeadGrower.` });
     }
+    const aged = list.filter(h => !isSilent(h, now) && isOld(h, now)), allOld = list.length > 1 && aged.length === list.length;
+    if (allOld) out.push({ id: 'all-old', level: 'watch', house: null, title: 'The readings are old', text: `The newest is ${span(Math.min(...aged.map(h => age(h, now))))} old. The controllers are read every 15 minutes.` });
     for (const h of list) {
       if (isSilent(h, now)) {
         if (!all) add(h, 'silent', 'alert', 'No reading from the controller', `${h.now ? `The last reading is ${span(age(h, now))} old. ` : ''}Check that the controller is online in HeadGrower.`);
@@ -186,7 +194,7 @@
       if (n.alarm) add(h, 'alarm', 'alert', `Alarm at the controller: ${n.alarm}`, `Read at ${Math.round(n.tempF)}°F.`);
       if (h.stopped) add(h, 'stopped', 'alert', 'A change did not go through', `${h.stopped.why} Nothing more is sent to this house until you allow it on the Houses page.`.trim());
       if (isOld(h, now)) {
-        add(h, 'old', 'watch', 'The reading is old', `The last one is ${span(age(h, now))} old. The controllers are read every 15 minutes.`);
+        if (!allOld) add(h, 'old', 'watch', 'The reading is old', `The last one is ${span(age(h, now))} old. The controllers are read every 15 minutes.`);
         continue;
       }
       if (under(h) > UNDER) add(h, 'under', 'alert', `${Math.round(under(h))}°F under its set point`, `${Math.round(n.tempF)}°F inside, set to ${n.setF}°F, with the heat ${n.heatOn ? 'on' : 'off'}.`);
@@ -211,5 +219,5 @@
     const other = isObj(n.otherHeat) && fin(n.otherHeat.estBurnerHours) && n.otherHeat.estBurnerHours > 0 ? ` Heat it does not run was on for about ${hoursWord(n.otherHeat.estBurnerHours)}, estimate.` : '';
     return `${low} ${heat}${other}`;
   }
-  root.LRFHouses = { OLD, SILENT, UNDER, dateKey, dates, vpd, day, shape, age, isOld, isSilent, state, needs, nightWords, short };
+  root.LRFHouses = { OLD, SILENT, UNDER, dateKey, dates, vpd, dewPoint, day, shape, age, isOld, isSilent, state, needs, nightWords, short };
 })(typeof window !== 'undefined' ? window : globalThis);

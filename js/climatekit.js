@@ -47,7 +47,7 @@
   function measured(h) {
     const out = [];
     for (const day of Object.values(S.days[h.id] || {})) {
-      for (const p of day.points) out.push({ ...p, ms: pointMs(day.date, p.t), vpdKpa: p.rh == null ? null : H.vpd(p.tempF, p.rh) });
+      for (const p of day.points) out.push({ ...p, ms: pointMs(day.date, p.t), vpdKpa: p.rh == null ? null : H.vpd(p.tempF, p.rh), dewF: p.rh == null ? null : H.dewPoint(p.tempF, p.rh) });
     }
     return out.sort((a, b) => a.ms - b.ms);
   }
@@ -66,7 +66,7 @@
       const pts = measured(h)
         .filter(p => p.ms >= now - 25 * HOUR && p.ms < at - 10 * 60000)
         .map(p => ({ src: 'm', ...p }));
-      pts.push({ ms: at, tempF: n.tempF, rh: n.rh, vpdKpa: n.vpdKpa, setF: n.setF, heatOn: n.heatOn, outF: WX.out ? WX.out.v : null, src: 'n' });
+      pts.push({ ms: at, tempF: n.tempF, rh: n.rh, vpdKpa: n.vpdKpa, dewF: n.rh == null ? null : H.dewPoint(n.tempF, n.rh), setF: n.setF, heatOn: n.heatOn, ventPct: n.ventPct, coolOn: n.coolOn, outF: WX.out ? WX.out.v : null, src: 'n' });
       const ahead = (WX.fc[h.id] || []).filter(p => p.ms > Math.max(at + 10 * 60000, now - 30 * 60000));
       for (const p of ahead) pts.push({ src: 'f', ...p });
       TL[h.id] = { pts, at, hasFc: ahead.length > 0 };
@@ -94,21 +94,30 @@
       return last ? last.setF : h.now.setF;
     }
     if (ms <= Date.now() + 5 * 60000) return h.now.setF;
-    const { set: f, stageStart: s } = h.controller,
-      stages = [
-        [minutesOf(s.dif), f.dif],
-        [minutesOf(s.day), f.day],
-        [minutesOf(s.nite), f.nite]
-      ].filter(q => q[0] != null && isNum(q[1]));
-    if (!stages.length) return h.now.setF;
-    stages.sort((a, b) => a[0] - b[0]);
+    const on = programmeAt(h, ms);
+    return on === null ? h.now.setF : on;
+  }
+  /** The stages of the controller's day, earliest first: [minute it starts, its set point, which]. draft: set points not sent yet, by name. */
+  function stagesOf(h, draft) {
+    const { set, stageStart: s } = h.controller,
+      f = { ...set, ...draft };
+    return ['dif', 'day', 'nite'].map(k => [minutesOf(s[k]), f[k], k]).filter(q => q[0] != null && isNum(q[1])).sort((a, b) => a[0] - b[0]);
+  }
+  /** What the programme asks for at a time of day; null when the reading carried none. */
+  function programmeAt(h, ms, draft) {
+    const stages = stagesOf(h, draft);
+    if (!stages.length) return null;
     const d = new Date(ms),
       m = d.getHours() * 60 + d.getMinutes();
-    const on = stages.filter(q => q[0] <= m).pop() || stages[stages.length - 1];
-    return on[1];
+    return (stages.filter(q => q[0] <= m).pop() || stages[stages.length - 1])[1];
   }
   /* where the controller brings its heat on. It is an offset the readings do not carry, so the model's own figure: 2 °F under */
   const heatPoint = h => (h.now && isNum(h.now.setF) ? h.now.setF - WXK.heatUnderSetF : null);
+  /* and at an hour ahead, by the stage the programme will be in */
+  const heatPointAt = (h, ms) => {
+    const set = setAt(h, ms);
+    return isNum(set) ? set - WXK.heatUnderSetF : null;
+  };
   /** A heater on a thermostat of its own, from the house's record: what it starts or holds at, and what to call it. */
   function otherHeat(h) {
     const backup = ((h.plan && h.plan.heaters) || []).find(x => x.role === 'backup' && isNum(x.startsAtF));
@@ -123,7 +132,6 @@
       held = ms > tl.at && ms <= Date.now() + 3 * 60000,
       near = held || Math.abs(ms - tl.at) < 12 * 60000;
     const v = { temp: at(tl.pts, ms, 'tempF'), rh: at(tl.pts, ms, 'rh'), fc: !held && ms > tl.at + 5 * 60000 };
-    const hp = heatPoint(h);
     if (near) {
       v.temp = n.tempF;
       v.rh = n.rh;
@@ -136,7 +144,8 @@
       v.cool = last ? last.coolOn : null;
     } else {
       /* ahead, the heat is worked out from the estimate of the air; what the vents and fans will do is not */
-      v.heat = v.temp != null && hp != null && v.temp <= hp + 2;
+      const hpt = heatPointAt(h, ms);
+      v.heat = v.temp != null && hpt != null && v.temp <= hpt + 2;
       v.vent = null;
       v.cool = null;
     }
@@ -144,6 +153,7 @@
       v.vent = n.ventPct ?? null;
       v.cool = n.coolOn ?? null;
     }
+    v.dew = v.temp == null || v.rh == null ? null : H.dewPoint(v.temp, v.rh);
     return v;
   }
   /* a day's low, high and heat, from its hours; nothing for a day the service has no hours of */
@@ -182,11 +192,14 @@
     rainPct: 60
   };
   /* what the model needs to know about a house */
-  function wxHouseParams(h) {
-    const other = otherHeat(h);
+  function wxHouseParams(h, draft) {
+    const other = otherHeat(h),
+      setF = ms => {
+        const on = programmeAt(h, ms, draft);
+        return on === null ? h.now.setF : on;
+      };
     return {
-      heatF: heatPoint(h),
-      setF: h.now.setF,
+      setF,
       glass: /glass/i.test((h.plan && h.plan.cover) || h.structure),
       startMs: Date.parse(h.now.at),
       startT: h.now.tempF,
@@ -204,7 +217,8 @@
       const sky = r.skyPct == null ? 50 : r.skyPct;
       let to = r.tempF + WXK.nightOverOutF;
       if (!wxIsNight(r.ms)) to = Math.max(to, r.tempF + gain * wxSunFactor(r.ms) * (1 - (WXK.skyCut * sky) / 100));
-      if (p.heatF != null) to = Math.max(to, (p.heatF + p.setF) / 2); // the heater cycles between coming on and the set point
+      const set = p.setF(r.ms);
+      if (isNum(set)) to = Math.max(to, set - WXK.heatUnderSetF / 2); // the heater cycles between coming on and the set point
       if (p.backupF != null) to = Math.max(to, p.backupF); // a heater on its own thermostat holds the house there whatever the controller does
       ema = ema == null ? to : ema + (to - ema) * (1 - Math.exp(-(r.ms - prev) / HOUR / WXK.lagH));
       prev = r.ms;
@@ -253,7 +267,7 @@
       slope: T3 == null ? null : (n.tempF - T3) / 3,
       T2: tl.hasFc ? at(tl.pts, tl.at + 2 * HOUR, 'tempF') : null,
       night: isNightAt(tl.at),
-      hp: heatPoint(h),
+      hpAt: ms => heatPointAt(h, ms),
       heatOn: n.heatOn,
       f24: tl.pts.filter(p => p.src === 'f' && p.ms > Date.now() && p.ms <= tl.at + 24 * HOUR)
     };
@@ -277,8 +291,11 @@
   }
   /* the next notable thing in the coming 24 hours, by the estimate of the air inside and the forecast outside */
   function eventOf(F) {
-    if (F.hp != null && F.f24.length) {
-      const turn = F.f24.find(p => (F.heatOn ? p.tempF > F.hp + 2 : p.tempF <= F.hp + 2));
+    if (F.f24.length) {
+      const turn = F.f24.find(p => {
+        const hp = F.hpAt(p.ms);
+        return hp !== null && (F.heatOn ? p.tempF > hp + 2 : p.tempF <= hp + 2);
+      });
       if (turn) return 'The heater should ' + (F.heatOn ? 'stop ' : 'start ') + whenWords(turn.ms) + '.';
     }
     const frost = F.f24.filter(p => p.outF <= 32);
@@ -299,11 +316,27 @@
       pts = TL[h.id].pts.filter(p => p.src === 'f' && p.ms >= a && p.ms < b);
     if (!pts.length) return null;
     const other = otherHeat(h),
-      hp = heatPoint(h);
-    const first = other && other.atF > hp ? pts.find(p => p.outF + WXK.nightOverOutF < other.atF) : null;
-    if (first) return { by: 'other', ms: first.ms, other };
-    const turn = hp === null ? null : pts.find(p => p.tempF <= hp + 2);
-    return turn ? { by: 'controller', ms: turn.ms } : { by: '' };
+      low = pts.reduce((x, p) => (p.tempF < x.tempF ? p : x)),
+      end = { lowF: low.tempF, lowMs: low.ms };
+    const first = other ? pts.find(p => p.outF + WXK.nightOverOutF < other.atF && !(other.atF <= heatPointAt(h, p.ms))) : null;
+    if (first) return { by: 'other', ms: first.ms, other, ...end };
+    const turn = pts.find(p => {
+      const hp = heatPointAt(h, p.ms);
+      return hp !== null && p.tempF <= hp + 2;
+    });
+    return turn ? { by: 'controller', ms: turn.ms, ...end } : { by: '', ...end };
+  }
+  /** The last day of a house, from its hours: the 24-hour average, and how many of its hours the air was damp. Null with under 12 hours read. */
+  function lastDay(h, damp) {
+    const now = Date.now(),
+      pts = measured(h).filter(p => p.ms > now - 25 * HOUR && p.ms <= now).slice(-24);
+    if (pts.length < 12) return null;
+    const wet = pts.filter(p => p.rh != null);
+    return {
+      meanF: pts.reduce((x, p) => x + p.tempF, 0) / pts.length,
+      hours: wet.length,
+      damp: wet.filter(p => p.rh > damp).length
+    };
   }
 
   function el(tag, cls, text) {
@@ -512,7 +545,8 @@
         k: 'alert',
         warn: true,
         text: String(a.event) + (s && b ? ', ' + wxSpan(Math.max(s, nowMs), b, nowMs) : ''),
-        sub: a.text ? String(a.text) : ''
+        sub: a.text ? String(a.text) : '',
+        gust: wxGust(a)
       });
     });
     wxRuns(H, r => r.tempF != null && r.tempF <= WXK.nearFrostF).forEach(run => {
@@ -600,8 +634,8 @@
     return (dir ? dir + ' ' : '') + Math.round(mph) + ' mph' + (gust ? ', gusts ' + Math.round(gust) : '');
   }
   function wxGust(a) {
-    const m = /gusts?\s+(?:to\s+)?(\d+)\s*mph/i.exec(String((a && a.text) || ''));
-    return m ? +m[1] : null;
+    const said = [...String((a && a.text) || '').matchAll(/(\d+)\s*mph/gi)].map(m => +m[1]);   // a wind's own words give the strongest last or not: the largest
+    return /gust/i.test(String((a && a.text) || '')) && said.length ? Math.max(...said) : null;
   }
   function wxSkyWord(p) {
     return p == null ? '' : p <= 10 ? 'Clear' : p <= 35 ? 'Mostly clear' : p <= 65 ? 'Partly cloudy' : p <= 85 ? 'Mostly cloudy' : 'Overcast';
@@ -772,10 +806,12 @@
     headline,
     heatOnNow,
     heatPoint,
+    heatPointAt,
     heatTonight,
     hourText,
     isNightAt,
     isNum,
+    lastDay,
     leadOf,
     lerp,
     maxOf,
@@ -793,11 +829,13 @@
     outsideRead,
     pad2,
     pointMs,
+    programmeAt,
     readingAgeMin,
     setAt,
     setText,
     shortName,
     sortedHouses,
+    stagesOf,
     sun,
     sv,
     tonight,

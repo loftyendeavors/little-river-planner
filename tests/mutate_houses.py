@@ -30,6 +30,11 @@ faults = {
         ("the hour under way counts whole", "houses.js", "p.hour === running ?", "false ?", "an hour read 8 times"),
         ("the low is the coldest hour's average", "houses.js", "Math.min(...of('t'), ...of('tmin'))", "Math.min(...of('t'))", "the low and the high"),
         ("a humidity of nought is bone dry", "houses.js", "fin(rh) && rh > 0", "fin(rh)", "a humidity of nought"),
+        ("three old houses are three lines", "houses.js", "aged.length === list.length", "false", "every house gone old at once"),
+        ("the night is held at the day's set point", "climatekit.js", "const set = p.setF(r.ms);", "const set = p.setF(p.startMs);", "a cold night is held near"),
+        ("the hours before the first stage belong to it", "climatekit.js", "|| stages[stages.length - 1])[1]", "|| stages[0])[1]", "ahead, the set point is the stage"),
+        ("a backup heater under the controller's is said to hold the house", "climatekit.js", "&& !(other.atF <= heatPointAt(h, p.ms))", "", "a backup heater set under"),
+        ("a day is judged damp from its average", "climatekit.js", "wet.filter(p => p.rh > damp)", "wet.filter(p => p.rh >= 70)", "the last day"),
     ],
     "page": [
         ("the page asks with Climate off", "climateview.js", "if (!yes && App.state.view === 'climate') {", "if (false) {", "with Climate off"),

@@ -1,6 +1,6 @@
 /* The Climate page's weather: the bar of hours at the foot of the page, and the sheet with all of it (#505). The forecast is the
  * National Weather Service's, as the greenhouse service last read it (/houses/weather).
- * start(view) works in the page's own frame and gives back { bar, barAt, open }.
+ * start(view) works in the page's own frame and gives back { bar, barAt, open, scrub }: scrub(box, api) lets a chart be dragged across.
  * view: $ (find in the page), FOCUS, T (the hour: js/climateview.js), setOff, sceneMs, observe.
  */
 (function (root) {
@@ -283,7 +283,7 @@
         now = Date.now(),
         rows = WX.rows.filter(r => r.ms >= now - 30 * 60000 && r.tempF != null),
         on = !!W && rows.length > 1;
-      $('#clSky').hidden = !on;
+      $('#clSky').hidden = $('#clSky2').hidden = !on;
       host.hidden = !on;
       if (!on) {
         WT.key = '';
@@ -479,29 +479,15 @@
           left: Math.max(0, on.b.getBoundingClientRect().left - host.getBoundingClientRect().left + host.scrollLeft - host.clientWidth / 2 + 40),
           behavior: view.T.drag ? 'auto' : 'smooth'
         });
-      /* the read-out's weather line for the hour shown */
-      const dw = $('#clSky');
-      if (dw) {
-        const r = wxRowAt(ms),
-          sn = wxSunTimes(ms);
-        const nxt = sn.rise && ms < sn.rise ? 'sunrise ' + hourText(new Date(sn.rise)) : sn.set && ms < sn.set ? 'sunset ' + hourText(new Date(sn.set)) : '';
-        setText(
-          dw,
-          !r
-            ? ''
-            : [
-                wxSkyWord(r.skyPct),
-                r.windMph != null ? 'wind ' + wxWind(r.windMph, r.windDir, r.gustMph) : '',
-                (r.popPct || 0) >= 10 ? 'rain ' + Math.round(r.popPct) + '%' : '',
-                nxt
-              ]
-                .filter(Boolean)
-                .join(' · ')
-        );
-      }
+      /* the read-out's two lines of weather for the hour shown */
+      const r = wxRowAt(ms),
+        sn = wxSunTimes(ms),
+        nxt = sn.rise && ms < sn.rise ? 'sunrise ' + hourText(new Date(sn.rise)) : sn.set && ms < sn.set ? 'sunset ' + hourText(new Date(sn.set)) : '';
+      setText($('#clSky'), !r ? '' : [wxSkyWord(r.skyPct), r.windMph != null ? 'wind ' + wxWind(r.windMph, r.windDir, r.gustMph) : ''].filter(Boolean).join(', '));
+      setText($('#clSky2'), !r ? '' : [(r.popPct || 0) >= 10 ? 'rain ' + Math.round(r.popPct) + '%' : '', nxt].filter(Boolean).join(' · ').replace(/^./, c => c.toUpperCase()));
     }
 
-    return { bar, barAt, open };
+    return { bar, barAt, open, scrub: wireScrub };
   }
   root.LRFClimateWeather = { start };
 })(typeof window !== 'undefined' ? window : globalThis);
