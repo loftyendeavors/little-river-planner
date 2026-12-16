@@ -105,7 +105,8 @@ t('pace: clusters below a variety\'s normal warm day and night by a step', () =>
   const entry = n => u.climate.occupants.map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: 11, newClusters: n }));
   const past = ['2027-04-29', '2027-05-06'].map(d => ({ date: d, gardenId: A, entries: entry(1) }));
   const w = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: entry(0) }, checkins: past, forecast: { sun: 0.5 } });
-  assert.deepStrictEqual([w.read.pace, w.pace, w.rows.climate.night.layers.pace], ['slow', 1, 1]);
+  assert.deepStrictEqual([w.read.pace, w.pace, w.rows.climate.night.layers.pace], ['slow', 1, 2.5]);
+  assert.strictEqual(F.climateFor(F.units(eng, B, DATE).climate, { sun: 0.5, lean: 0, pace: 1 }).night.layers.pace, 1);
   assert.deepStrictEqual([F.paceStep(2, 'slow'), F.paceStep(2, 'on')], [2, 1]);
 });
 
