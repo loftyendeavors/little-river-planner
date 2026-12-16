@@ -188,6 +188,12 @@ NODE = [
   ('assumptions.starts.* is joined key by key', "'assumptions.starts.*', ", "", 'where a crop\'s days start and how many days less are one rule taken whole'),
   ('settings.cropTypeList is joined key by key', "'settings.cropTypeList', ", "", 'settings.cropTypeList is taken whole'),
   ('variety catalogDtm fields are joined apart', "    'varieties[]': [['catalogDtm', 'catalogDtmMax', 'catalogDtmText', 'catalogMaturityBasis', 'catalogHarvestStage']],\n", "", 'variety catalogDtm fields stay together'),
+  # #531: a corrected day of water advice is kept when the other phone removes it
+  ('a corrected advice day part is lost when the cloud removes it', "    'lrfNext.waterFeed.weeks.*.days.*': joinDayParts,\n", "    'lrfNext.waterFeed.weeks.*.days.*': joinMissing,\n", 'a day of water advice corrected on one phone and removed on the other'),
+  ('a corrected advice day link is lost when the cloud removes it', "    'lrfNext.waterFeed.weeks.*.days.*.links': joinDayParts,\n", "    'lrfNext.waterFeed.weeks.*.days.*.links': joinMissing,\n", 'a day of water advice corrected on one phone and removed on the other'),
+  ('an advice day part removed while unchanged on the other phone comes back', "      if (same(sv, mv) || same(sv, tv)) {\n        continue;\n      }", "      if (false) {\n        continue;\n      }", 'removing a whole advice day or week still keeps a part corrected'),
+  ('a links map stays whole instead of joining link by link when one phone removes it', "      if (starredRule(ctx, childPat)) {\n        continue;\n      }", "      if (false) {\n        continue;\n      }", 'removing a whole advice day or week still keeps a part corrected'),
+  ('test 3 lets a dropped advice day part slip through', "      for (const [day, rec] of mapOf(week, 'days')) {", "      for (const [day, rec] of []) {", 'the five tests refuse a joined plan that drops a corrected advice day part'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE)})); sys.exit(0)
 

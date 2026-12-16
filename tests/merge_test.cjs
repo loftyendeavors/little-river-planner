@@ -1451,6 +1451,134 @@ tryCase('beds[].media joins across devices: kept with an unrelated bed edit, cle
     && ok(rAdd) && gotAdd && gotAdd.media === 'bag',
   { gotApart, gotClear, gotClash, clashItems, gotAdd }];
 });
+tryCase('a day of water advice corrected on one phone and removed on the other is kept in both join orders', () => {
+  const AL = require(path.join(APP, 'js/advicelog.js'));
+  const house = FARM.gardens.find(g => g.type === 'greenhouse' && FARM.beds.some(b => b.gardenId === g.id));
+  if (!house) {
+    return [false, 'the farm has no greenhouse with beds'];
+  }
+  const G = house.id;
+  const WED = '2027-06-02';
+  const wk = G + '|2027-W22';
+  const at = h => `${WED}T${h}:00:00.000Z`;
+  const withBook = b => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: b } });
+  const asFile = b => JSON.stringify({ ...FARM, lrfNextKeep: { v: 1, savedAt: at('12'), device: 'dev', keep: { waterFeed: b } } });
+  let base = AL.advise({}, G, WED, { minutes: 40, light: 'mixed', at: at('06') });
+  base = AL.ran(base, G, WED, { minutes: 40, at: at('07') });
+  base = AL.after(base, G, WED, { verdict: 'right', note: 'back to line', at: at('12') });
+  base = AL.link(base, G, WED, 'disease', { status: 'look', note: 'humid', at: at('18') });
+  base = AL.link(base, G, WED, 'salt', { status: 'fine', note: 'steady', at: at('18') });
+  const cases = [
+    ['advised',
+      b => { const c = clone(b); delete c.weeks[wk].days[WED].advised; return c; },
+      b => AL.advise(b, G, WED, { minutes: 55, light: 'bright', at: at('06') }),
+      d => d && d.advised && d.advised.minutes === 55 && d.advised.light === 'bright' && d.ran && d.ran.minutes === 40],
+    ['ran',
+      b => { const c = clone(b); delete c.weeks[wk].days[WED].ran; return c; },
+      b => AL.ran(b, G, WED, { minutes: 35, at: at('08') }),
+      d => d && d.ran && d.ran.minutes === 35 && d.advised && d.advised.minutes === 40],
+    ['after',
+      b => { const c = clone(b); delete c.weeks[wk].days[WED].after; return c; },
+      b => AL.after(b, G, WED, { verdict: 'short', note: 'dry', at: at('13') }),
+      d => d && d.after && d.after.verdict === 'short' && d.after.note === 'dry'],
+    ['disease',
+      b => { const c = clone(b); delete c.weeks[wk].days[WED].links.disease; return c; },
+      b => AL.link(b, G, WED, 'disease', { status: 'fine', note: 'aired out', at: at('19') }),
+      d => d && d.links && d.links.disease && d.links.disease.status === 'fine' && d.links.salt && d.links.salt.status === 'fine']
+  ];
+  const bad = [];
+  for (const [id, delFn, editFn, checkDay] of cases) {
+    const removed = delFn(base);
+    const edited = editFn(base);
+    const rMineDel = M.merge(withBook(base), withBook(removed), withBook(edited));
+    const rCloudDel = M.merge(withBook(base), withBook(edited), withBook(removed));
+    const d1 = rMineDel.ok && rMineDel.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+    const d2 = rCloudDel.ok && rCloudDel.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+    const k1 = items(rMineDel, 'kept');
+    const k2 = items(rCloudDel, 'kept');
+    const f1 = M.joinTexts(asFile(base), asFile(removed), asFile(edited));
+    const f2 = M.joinTexts(asFile(base), asFile(edited), asFile(removed));
+    const fd1 = f1.ok && f1.plan.lrfNextKeep.keep.waterFeed.weeks[wk].days[WED];
+    const fd2 = f2.ok && f2.plan.lrfNextKeep.keep.waterFeed.weeks[wk].days[WED];
+    if (!ok(rMineDel) || !ok(rCloudDel) || !checkDay(d1) || !checkDay(d2) || !same(d1, d2)
+      || k1.length !== 1 || k1[0].id !== id || k1[0].removedBy !== 'mine'
+      || k2.length !== 1 || k2[0].id !== id || k2[0].removedBy !== 'theirs'
+      || !ok(f1) || !ok(f2) || !checkDay(fd1) || !checkDay(fd2)) {
+      bad.push({ id, d1, d2, k1, k2, why1: rMineDel.why, why2: rCloudDel.why });
+    }
+  }
+  return [bad.length === 0, bad];
+});
+tryCase('removing a whole advice day or week still keeps a part corrected on the other phone and drops unchanged parts', () => {
+  const AL = require(path.join(APP, 'js/advicelog.js'));
+  const house = FARM.gardens.find(g => g.type === 'greenhouse' && FARM.beds.some(b => b.gardenId === g.id));
+  if (!house) {
+    return [false, 'the farm has no greenhouse with beds'];
+  }
+  const G = house.id;
+  const WED = '2027-06-02';
+  const wk = G + '|2027-W22';
+  const at = h => `${WED}T${h}:00:00.000Z`;
+  const withBook = b => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: b } });
+  let base = AL.advise({}, G, WED, { minutes: 40, light: 'mixed', at: at('06') });
+  base = AL.ran(base, G, WED, { minutes: 40, at: at('07') });
+  base = AL.link(base, G, WED, 'disease', { status: 'look', note: 'humid', at: at('18') });
+  base = AL.link(base, G, WED, 'salt', { status: 'fine', note: 'steady', at: at('18') });
+  // Whole day removed vs advised corrected: advised stays, unchanged ran and links stay removed
+  const noDay = clone(base);
+  delete noDay.weeks[wk].days[WED];
+  const editAdv = AL.advise(base, G, WED, { minutes: 55, light: 'bright', at: at('06') });
+  const dayA = M.merge(withBook(base), withBook(noDay), withBook(editAdv));
+  const dayB = M.merge(withBook(base), withBook(editAdv), withBook(noDay));
+  const dA = dayA.ok && dayA.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  const dB = dayB.ok && dayB.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  // Whole week removed vs one link corrected: only that link stays, unchanged salt and advised stay removed
+  const noWeek = clone(base);
+  delete noWeek.weeks[wk];
+  const editLink = AL.link(base, G, WED, 'disease', { status: 'fine', note: 'clear', at: at('19') });
+  const wkA = M.merge(withBook(base), withBook(noWeek), withBook(editLink));
+  const wkB = M.merge(withBook(base), withBook(editLink), withBook(noWeek));
+  const wA = wkA.ok && wkA.plan.lrfNext.waterFeed.weeks[wk];
+  const wB = wkB.ok && wkB.plan.lrfNext.waterFeed.weeks[wk];
+  // Unchanged part removed on one phone while the other edits another part: removed part stays gone
+  const noRan = clone(base);
+  delete noRan.weeks[wk].days[WED].ran;
+  const rmA = M.merge(withBook(base), withBook(noRan), withBook(editAdv));
+  const rmB = M.merge(withBook(base), withBook(editAdv), withBook(noRan));
+  const rA = rmA.ok && rmA.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  const rB = rmB.ok && rmB.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  // Both phones edit advised to different values: cloud stands whole, never mixed, same-box reported
+  const clash = M.merge(withBook(base), withBook(AL.advise(base, G, WED, { minutes: 60, light: 'mixed', at: at('06') })), withBook(AL.advise(base, G, WED, { minutes: 40, light: 'bright', at: at('06') })));
+  const cDay = clash.ok && clash.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  return [ok(dayA) && ok(dayB) && same(dA, dB) && dA.advised && dA.advised.minutes === 55 && dA.ran === undefined && dA.links === undefined
+    && ok(wkA) && ok(wkB) && same(wA, wB) && wA.gardenId === G && wA.week === '2027-W22'
+    && wA.days[WED].links && wA.days[WED].links.disease && wA.days[WED].links.disease.status === 'fine'
+    && wA.days[WED].links.salt === undefined && wA.days[WED].advised === undefined
+    && ok(rmA) && ok(rmB) && same(rA, rB) && rA.ran === undefined && rA.advised.minutes === 55 && !rmA.report.items.length && !rmB.report.items.length
+    && ok(clash) && cDay.advised.minutes === 40 && cDay.advised.light === 'bright' && items(clash, 'same-box').length === 1,
+  { dA, dB, wA, wB, rA, rB, cDay, why: [dayA.why, dayB.why, wkA.why, wkB.why] }];
+});
+tryCase('the five tests refuse a joined plan that drops a corrected advice day part', () => {
+  const AL = require(path.join(APP, 'js/advicelog.js'));
+  const house = FARM.gardens.find(g => g.type === 'greenhouse' && FARM.beds.some(b => b.gardenId === g.id));
+  if (!house) {
+    return [false, 'the farm has no greenhouse with beds'];
+  }
+  const G = house.id;
+  const WED = '2027-06-02';
+  const wk = G + '|2027-W22';
+  const at = h => `${WED}T${h}:00:00.000Z`;
+  const withBook = b => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: b } });
+  const asFile = b => ({ ...FARM, lrfNextKeep: { v: 1, savedAt: at('12'), device: 'dev', keep: { waterFeed: b } } });
+  const base = AL.advise({}, G, WED, { minutes: 40, light: 'mixed', at: at('06') });
+  const edited = AL.advise(base, G, WED, { minutes: 55, light: 'bright', at: at('06') });
+  const removed = clone(base);
+  delete removed.weeks[wk].days[WED].advised;
+  const badPlan = M.verify(withBook(base), withBook(edited), withBook(removed), withBook(removed), { items: [] });
+  const badFile = M.verify(asFile(base), asFile(edited), asFile(removed), asFile(removed), { items: [] });
+  const goodPlan = M.verify(withBook(base), withBook(edited), withBook(removed), withBook(edited), { items: [] });
+  return [Boolean(badPlan) && Boolean(badFile) && goodPlan === '', { badPlan, badFile, goodPlan }];
+});
 
 // ───────────────────────────── 3. lists the merge does not know ─────────────────────────────
 {
