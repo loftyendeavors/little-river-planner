@@ -383,6 +383,45 @@ with sync_playwright() as pw:
         && !!head && head.length === 4 + cols.length * 2 && head.slice(4).every((h, i) => i % 2 === 0 || h.endsWith(' unit price (USD)')) };""", download_rows())
     check("with varieties and prices on, the Flowers-only download names the varieties in the preview and prices the same periods", detailed["named"] > 0 and detailed["priced"] > 0 and detailed["ok"], detailed)
 
+    page.select_option("#hvShareKind", ""); page.uncheck("#hvSharePrice"); wait(200)
+    real_vars = js("""const m = HV.model('commercial'), s = F.season(m), cols = F.periods(m, 'month', s.i0, s.i1), [, ...rows] = arg, text = $('hvSheet').textContent;
+      const rawText = F.text(m, cols, { farm: A.state.plan.settings.farm || 'Farm', grain: 'month', varieties: true, prices: false });
+      const rawCsv = F.csv(m, cols, { farm: A.state.plan.settings.farm || 'Farm', grain: 'month', varieties: true, prices: false });
+      const mixed = m.rows.filter(r => r.varieties.some(v => v.id) && r.varieties.some(v => !v.id) && cols.some(c => F.sendShown(F.sum(r.varieties.find(v => !v.id).days, c.i0, c.i1), r.unit) > 0));
+      const sameTotals = rows.filter(r => r[2] === 'All').every(r => {
+        const cropRows = rows.filter(x => x[0] === r[0] && x[1] === r[1] && x[3] === r[3] && x[2] !== 'All');
+        const row = m.rows.find(x => x.name === r[1] && x.unit === r[3]);
+        if (!row) return false;
+        return cols.every((c, i) => {
+          const allAmt = Number(r[4 + i]);
+          if (allAmt !== F.sendShown(F.sum(row.days, c.i0, c.i1), row.unit)) return false;
+          if (!cropRows.length) return true;
+          const shownSum = cropRows.reduce((n, cr) => n + (cr[4 + i] === '' ? 0 : Number(cr[4 + i])), 0);
+          const rawListed = row.varieties.map(v => ({ id: v.id, q: F.sum(v.days, c.i0, c.i1) })).filter(v => F.shown(v.q) > 0);
+          const breakdown = rawListed.length > 1 || (rawListed.length === 1 && rawListed[0].id);
+          const rawSum = breakdown ? rawListed.reduce((n, v) => n + F.sendShown(v.q, row.unit), 0) : 0;
+          return Math.abs(shownSum - rawSum) < 1e-6;
+        });
+      });
+      const textAmountsSame = (() => {
+        const a = text.split('\\n'), b = rawText.split('\\n');
+        if (a.length !== b.length) return false;
+        let crop = '';
+        for (let i = 0; i < a.length; i++) {
+          if (/^    \\S/.test(b[i])) crop = b[i].slice(4, b[i].lastIndexOf(': '));
+          const want = b[i].startsWith('      No variety chosen: ') ? '      ' + crop + b[i].slice('      No variety chosen'.length) : b[i];
+          if (a[i] !== want) return false;
+        }
+        return true;
+      })();
+      const cropNamed = mixed.every(r => rows.some(x => x[1] === r.name && x[2] === r.name && x[3] === r.unit) && text.includes('      ' + r.name + ': '));
+      return { rawHad: rawText.includes('No variety chosen') && rawCsv.includes('No variety chosen'),
+        mixed: mixed.map(r => r.name), textClean: !text.includes('No variety chosen'),
+        csvClean: rows.every(r => !r.some(c => c.includes('No variety chosen'))),
+        sameTotals, textAmountsSame, cropNamed };""", download_rows())
+    check("the list to send and its spreadsheet never say “No variety chosen”, name the crop for unnamed shares, and add up to the same totals",
+          real_vars["rawHad"] and len(real_vars["mixed"]) >= 1 and real_vars["textClean"] and real_vars["csvClean"] and real_vars["sameTotals"] and real_vars["textAmountsSame"] and real_vars["cropNamed"], real_vars)
+
     # A selection containing zero rounded whole items, and a genuine harvest outside the selection.
     tiny = js("""const at = (qty, i = 200) => { const d = new Float64Array(365); d[i] = qty; return d; };
       const v = (id, name, qty) => ({ id, name, days: at(qty) });
