@@ -173,14 +173,210 @@
     out[list] = group;
     return FACT_LISTS.some(k => Object.keys(out[k] || {}).length) ? out : null;
   }
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function hasContent(value) {
+    if (value == null) return false;
+    if (typeof value === 'string') return value.trim().length > 0;
+    if (Array.isArray(value)) return value.length > 0;
+    if (typeof value === 'object') return Object.values(value).some(hasContent);
+    return true;
+  }
+
+  function hasNamedEntries(obj, skipKeys) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+    for (const [key, value] of Object.entries(obj)) {
+      if (skipKeys.includes(key)) continue;
+      if (hasContent(value)) return true;
+    }
+    return false;
+  }
+
+  /** Whether a water and feed book holds any real records or setup (not absent, empty {}, or empty shells). */
+  function hasWaterFeed(book) {
+    if (!book || typeof book !== 'object' || Array.isArray(book)) return false;
+    for (const [key, value] of Object.entries(book)) {
+      if (key === 'walks') {
+        if (value && typeof value === 'object' && !Array.isArray(value)
+            && Object.values(value).some(w => hasNamedEntries(w, ['gardenId', 'date']))) {
+          return true;
+        }
+        continue;
+      }
+      if (key === 'weeks') {
+        if (value && typeof value === 'object' && !Array.isArray(value)
+            && Object.values(value).some(w => hasNamedEntries(w, ['gardenId', 'week']))) {
+          return true;
+        }
+        continue;
+      }
+      if (hasContent(value)) return true;
+    }
+    return false;
+  }
+
+  function bookDay(raw) {
+    if (typeof raw !== 'string') return '';
+    const text = raw.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+      return Engine.validDate(Engine.s2d(text)) ? text : '';
+    }
+    const m = /^(\d{4}-\d{2}-\d{2})[T\s]/.exec(text);
+    if (!m || !Engine.validDate(Engine.s2d(m[1]))) return '';
+    const d = new Date(text);
+    return Engine.validDate(d) ? Engine.d2s(d) : '';
+  }
+
+  function formatDay(iso) {
+    const d = Engine.s2d(iso);
+    return Engine.validDate(d) ? `${MONTHS[d.getMonth()]} ${d.getDate()}` : '';
+  }
+
+  function countMap(obj) {
+    return obj && typeof obj === 'object' && !Array.isArray(obj) ? Object.keys(obj).length : 0;
+  }
+
+  function countList(arr) {
+    return Array.isArray(arr) ? arr.length : 0;
+  }
+
+  function plural(n, one, many) {
+    return `${n} ${n === 1 ? one : many}`;
+  }
+
+  function liveReportGroups(book, kind) {
+    const reports = book && book.reports && typeof book.reports === 'object' && !Array.isArray(book.reports) ? book.reports : null;
+    if (!reports) return { count: 0, earliest: '' };
+    const voids = book.voids && typeof book.voids === 'object' ? book.voids : {};
+    const cancelled = book.cancelled && typeof book.cancelled === 'object' ? book.cancelled : {};
+    const review = book.review && typeof book.review === 'object' ? book.review : {};
+    const live = [];
+    for (const [k, r] of Object.entries(reports)) {
+      if (!r || typeof r !== 'object' || r.kind !== kind) continue;
+      const id = r.id != null ? r.id : k;
+      if (voids[id]) continue;
+      live.push({ r, id });
+    }
+    const ownJob = x => {
+      if (review[x.id] === 'separate') return String(x.id);
+      return String(x.r.job != null && x.r.job !== '' ? x.r.job : x.id);
+    };
+    const NEAR = 5 * 60000;
+    const fromController = x => kind === 'run' && String(x.id).startsWith('hw:');
+    const joined = new Map();
+    if (kind === 'run' && live.some(fromController)) {
+      const typed = live.filter(x => !fromController(x) && !cancelled[ownJob(x)]);
+      const taken = new Map();
+      const gap = (a, b) => Math.abs(Date.parse(a.at) - Date.parse(b.at));
+      for (const x of live.filter(x => fromController(x) && review[x.id] !== 'separate')) {
+        const near = typed
+          .filter(t => t.r.zoneId === x.r.zoneId && gap(t.r, x.r) <= NEAR)
+          .sort((a, b) => gap(a.r, x.r) - gap(b.r, x.r) || String(a.id).localeCompare(String(b.id)))[0];
+        if (!near) continue;
+        const job = ownJob(near);
+        const d = gap(near.r, x.r);
+        const had = taken.get(job);
+        const xJob = String(x.r.job != null && x.r.job !== '' ? x.r.job : x.id);
+        if (!had || d < had.d || (d === had.d && xJob.localeCompare(had.run) < 0)) {
+          taken.set(job, { run: xJob, d });
+        }
+      }
+      for (const [job, t] of taken) joined.set(t.run, job);
+    }
+    const groups = new Set();
+    let earliest = '';
+    for (const x of live) {
+      const rawJob = String(x.r.job != null && x.r.job !== '' ? x.r.job : x.id);
+      const groupId = review[x.id] === 'separate'
+        ? String(x.id)
+        : ((fromController(x) && joined.get(rawJob)) || rawJob);
+      if (cancelled[groupId]) continue;
+      groups.add(groupId);
+      const day = bookDay(x.r.at);
+      if (day && (!earliest || day < earliest)) earliest = day;
+    }
+    return { count: groups.size, earliest };
+  }
+
+  /** Plain-English count of what a water and feed book holds (for backup keep/replace messages), or null if empty. */
+  function waterFeedSummary(book) {
+    if (!hasWaterFeed(book)) return null;
+    const runs = liveReportGroups(book, 'run');
+    const refills = liveReportGroups(book, 'refill').count;
+    const spreads = liveReportGroups(book, 'spread').count;
+    const stock = liveReportGroups(book, 'delivery').count
+      + liveReportGroups(book, 'count').count
+      + countMap(book.receipts);
+    const walks = book.walks && typeof book.walks === 'object' && !Array.isArray(book.walks)
+      ? Object.values(book.walks).filter(w => hasNamedEntries(w, ['gardenId', 'date'])).length
+      : 0;
+    const checks = countList(book.fertilityChecks);
+    const labs = countList(book.labReports) + countMap(book.labs);
+    let adviceDays = 0;
+    let adviceWeeks = 0;
+    if (book.weeks && typeof book.weeks === 'object' && !Array.isArray(book.weeks)) {
+      for (const w of Object.values(book.weeks)) {
+        if (!hasNamedEntries(w, ['gardenId', 'week'])) continue;
+        const days = w.days && typeof w.days === 'object' && !Array.isArray(w.days)
+          ? Object.values(w.days).filter(hasContent).length
+          : 0;
+        if (days) adviceDays += days;
+        else adviceWeeks += 1;
+      }
+    }
+    const tasks = countMap(book.tasks);
+    const soilDays = countMap(book.soilDays);
+    const soil = countMap(book.soil);
+    const since = runs.earliest ? formatDay(runs.earliest) : '';
+    const parts = [];
+    if (runs.count) {
+      parts.push(since
+        ? `${plural(runs.count, 'watering', 'waterings')} ${runs.count === 1 ? 'on' : 'since'} ${since}`
+        : plural(runs.count, 'watering', 'waterings'));
+    }
+    if (refills) parts.push(plural(refills, 'tank refill', 'tank refills'));
+    if (spreads) parts.push(plural(spreads, 'feed application', 'feed applications'));
+    if (stock) parts.push(plural(stock, 'feed stock entry', 'feed stock entries'));
+    if (walks) parts.push(plural(walks, 'farm walk', 'farm walks'));
+    if (checks) parts.push(plural(checks, 'fertility check', 'fertility checks'));
+    if (labs) parts.push(plural(labs, 'lab report', 'lab reports'));
+    if (adviceDays) parts.push(`${plural(adviceDays, 'day', 'days')} of watering advice`);
+    else if (adviceWeeks) parts.push(`${plural(adviceWeeks, 'week', 'weeks')} of watering advice`);
+    if (tasks) parts.push(plural(tasks, 'walk task', 'walk tasks'));
+    if (soilDays) parts.push(`${plural(soilDays, 'day', 'days')} of soil probe readings`);
+    else if (soil) parts.push(plural(soil, 'soil probe reading', 'soil probe readings'));
+    if (!parts.length) {
+      const zones = countMap(book.zones);
+      const tanks = countMap(book.tanks);
+      const injectors = countList(book.feedInjectors);
+      const recipes = countMap(book.recipes);
+      const products = countMap(book.products);
+      const setups = countMap(book.setups);
+      const placements = countMap(book.probePlacements);
+      const targets = countMap(book.targets) + countMap(book.cropTargets);
+      if (zones) parts.push(plural(zones, 'water zone', 'water zones'));
+      if (tanks) parts.push(plural(tanks, 'feed tank', 'feed tanks'));
+      if (injectors) parts.push(plural(injectors, 'feed injector', 'feed injectors'));
+      if (recipes) parts.push(plural(recipes, 'feed recipe', 'feed recipes'));
+      if (products) parts.push(plural(products, 'fertilizer product', 'fertilizer products'));
+      if (setups) parts.push(plural(setups, 'garden drip setup', 'garden drip setups'));
+      if (placements) parts.push(plural(placements, 'probe placement', 'probe placements'));
+      if (targets) parts.push(plural(targets, 'fertility target', 'fertility targets'));
+    }
+    return { summary: parts.join(', '), waterings: runs.count, since };
+  }
+
   /**
-   * prev: the plan being replaced. next: the core plan read from a backup. Returns { plan, keep, notes, gone }:
+   * prev: the plan being replaced. next: the core plan read from a backup.
+   * incomingKeep: optional app-saved keep map (parsed.plan.lrfNextKeep.keep) when the backup came from this app.
+   * Returns { plan, keep, notes, gone, replacedWater }:
    * plan is next with what carries applied, keep goes into its lrfNext, notes say in words what was kept,
-   * gone lists varieties that exist here and not in the backup.
+   * gone lists varieties that exist here and not in the backup, and replacedWater summarizes this device's
+   * water and feed book when the backup's own non-empty book replaces it.
    */
-  function carry(prev, next) {
+  function carry(prev, next, incomingKeep) {
     const mine = (prev && prev.lrfNext) || {}, plan = { ...next }, keep = {}, notes = [];
-    if (!prev || mine.sample) return { plan, keep, notes, gone: [] };
+    if (!prev || mine.sample) return { plan, keep, notes, gone: [], replacedWater: null };
     if ((figures(prev.assumptions) || marks(prev.assumptions)) && !figures(next.assumptions) && !marks(next.assumptions)) {
       plan.assumptions = prev.assumptions; const n = figures(prev.assumptions);
       notes.push(n ? `your assumptions list (${n} figure${n === 1 ? '' : 's'})` : 'your ticks and marks on the assumptions list');
@@ -188,7 +384,10 @@
       if (prev.settings && prev.settings.houseKeeps === false && !(next.settings && 'houseKeeps' in next.settings)) { plan.settings = { ...(next.settings || {}), houseKeeps: false }; notes.push('the farm’s switch: everything it packs is sold'); }
     }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies']) if (mine[key]) keep[key] = mine[key];
-    const nextOwn = (next && next.lrfNext) || {};
+    const nextOwn = {
+      ...((next && next.lrfNext) || {}),
+      ...(incomingKeep && typeof incomingKeep === 'object' ? incomingKeep : {})
+    };
     for (const key of ['sales', 'saleItems']) {
       const local = mine[key];
       const incoming = nextOwn[key];
@@ -220,6 +419,23 @@
         keep[key] = { ...local, ...incoming };
       } else {
         keep[key] = incoming;
+      }
+    }
+    // Option A (#531): keep this device's water and feed book when the backup has none;
+    // when the backup carries its own book, it replaces this device's (never combined) and the dialog warns with counts.
+    const localWater = mine.waterFeed;
+    const incomingWater = nextOwn.waterFeed;
+    const hasLocalWater = hasWaterFeed(localWater);
+    const hasIncomingWater = hasWaterFeed(incomingWater);
+    let replacedWater = null;
+    if (hasLocalWater && !hasIncomingWater) {
+      keep.waterFeed = localWater;
+      const info = waterFeedSummary(localWater);
+      notes.push(info && info.summary ? `your water and feed records (${info.summary})` : 'your water and feed records');
+    } else if (hasIncomingWater) {
+      keep.waterFeed = incomingWater;
+      if (hasLocalWater) {
+        replacedWater = waterFeedSummary(localWater);
       }
     }
     // Benches changed here are a statement about the farm: they stay as they were set, whatever the backup holds.
@@ -269,7 +485,7 @@
     if (Object.keys(facts).length) keep.facts = facts;
     const have = new Set((next.varieties || []).map(v => v.id));
     const gone = (prev.varieties || []).filter(v => v && !v.deleted && v.active !== false && !have.has(v.id)).map(v => v.name || v.id);
-    return { plan, keep, notes, gone };
+    return { plan, keep, notes, gone, replacedWater };
   }
 
   /** What the page shows before a plan is loaded: a made-up layout with a few example plantings. */
@@ -319,5 +535,5 @@
     return { gardens: core.gardens.length, beds: core.beds.length, plantings: core.plantings.length, varieties: core.varieties.length, year: core.settings && core.settings.year };
   }
 
-  return { split, join, pack, unpack, sample, blank, seasonYear, summary, assertPlan, note, carry, CORE_KEYS, HEAVY_VARIETY_FIELDS };
+  return { split, join, pack, unpack, sample, blank, seasonYear, summary, assertPlan, note, carry, hasWaterFeed, waterFeedSummary, CORE_KEYS, HEAVY_VARIETY_FIELDS };
 });

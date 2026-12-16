@@ -161,7 +161,7 @@
     if (engine.startedFrom) return engine.startedFrom(p, r.c);
     return r.c.plantingMaterial || (r.c.material === 'bulb' ? 'bulb' : 'seed');
   }
-  /** What one planting needs in its row's unit: seed by weight or by count, plants bought in with their spare, or bulbs. */
+  /** What one planting needs in its row's unit: seed by weight or by count, plants bought in with their spare, or bulbs, cloves and seed pieces. */
   const needOf = (r, unit) => (unit === 'g' ? r.seedG : unit === 'seeds' ? r.seeds : unit === 'plants' && r.boughtIn ? r.buy : (r.bulbs || Math.ceil(r.plants)));
   // ───────────────────────────── the season a planting is for ─────────────────────────────
   /** The year a planting is dated in (its own date: a transplant's planting out, a sowing in the ground, a tray batch's sowing), or null. */
@@ -198,12 +198,15 @@
    * uses. Null when nothing says it, or when it was recorded in another unit: the plan's own count stands then.
    */
   function seedUsed(p, unit) {
-    const flow = p && p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, uses = Array.isArray(flow.seedUse) ? flow.seedUse.filter(u => u && u.unit === unit && Number(u.quantity) > 0) : [];
+    const su = stockUnit(unit);
+    const flow = p && p.workflow && typeof p.workflow === 'object' ? p.workflow : {};
+    const uses = Array.isArray(flow.seedUse) ? flow.seedUse.filter(u => u && u.unit === su && Number(u.quantity) > 0) : [];
     const sum = list => trim6(list.reduce((n, u) => n + Number(u.quantity), 0));
     // the latest reviewed sowing, unless it was taken back after (a clear-work of its kind): planting out may still say it was sown
-    const history = Array.isArray(flow.history) ? flow.history : [], at = history.map(x => !!(x && x.action === 'complete' && x.sowingReview && x.sowingReview.batchId)).lastIndexOf(true);
+    const history = Array.isArray(flow.history) ? flow.history : [];
+    const at = history.map(x => !!(x && x.action === 'complete' && x.sowingReview && x.sowingReview.batchId)).lastIndexOf(true);
     const last = at >= 0 && !history.slice(at + 1).some(x => x && x.action === 'clear-work' && x.kind === history[at].kind) ? history[at] : null;
-    if (last) return last.sowingReview.unit && last.sowingReview.unit !== unit ? null : sum(uses.filter(u => u.batchId === last.sowingReview.batchId));
+    if (last) return last.sowingReview.unit && stockUnit(last.sowingReview.unit) !== su ? null : sum(uses.filter(u => u.batchId === last.sowingReview.batchId));
     return uses.length ? sum(uses) : null;
   }
   const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -411,7 +414,10 @@
       const life = lifeOf(lot);
       if ((life !== 'ordered' && !(life === 'usable' && lot.usable === true)) || !(Number(lot.quantity) > 0)) continue;
       // a variety may be counted in more than one unit (seed for one planting, plants bought in for another): units holds a list then
-      const v = byId.get(lot.key.slice(2)), said = units.get(lot.key), list = Array.isArray(said) ? said : said ? [said] : [], unit = list[0];
+      const v = byId.get(lot.key.slice(2));
+      const said = units.get(lot.key);
+      const list = (Array.isArray(said) ? said : said ? [said] : []).map(stockUnit);
+      const unit = list[0];
       if (isLive(v)) { if (unit && !list.includes(lot.unit)) out.push({ lot, life, why: 'unit', variety: v, unit }); continue; }
       const same = v ? all.filter(x => isLive(x) && varietyKey(x.name) === varietyKey(v.name)) : [];
       out.push({ lot, life, why: 'removed', variety: v || null, twin: same.find(x => x.cropId === v.cropId) || (same.length === 1 ? same[0] : null) });
@@ -423,9 +429,10 @@
    * recounts it; with several it cannot know which was meant, and says so.
    */
   function setOnHand(inventory, key, unit, quantity, ctx) {
-    const held = lotsFor(inventory, key).filter(l => l.unit === unit && l.life === 'usable' && l.usable === true);
+    const su = stockUnit(unit);
+    const held = lotsFor(inventory, key).filter(l => l.unit === su && l.life === 'usable' && l.usable === true);
     if (held.length > 1) throw new Error('This variety has several lots on hand. Count each one in the panel beside the list.');
-    if (!held.length) return addLot(inventory, { key, unit, quantity, status: 'usable' }, ctx);
+    if (!held.length) return addLot(inventory, { key, unit: su, quantity, status: 'usable' }, ctx);
     return updateLot(inventory, held[0].id, { quantity, reviewedForYear: ctx.year }, 'count', ctx);
   }
 
@@ -726,8 +733,11 @@
       planned: kind === 'sow' && !r.rack ? r.plannedSow : r.planned, done: doneDate(p, kind), sown: SOWN_KINDS.some(k => doneDate(p, k)), uses, r };
   }
   /** Lots on hand for a sowing, in the order they are drawn from: oldest packed-for year first, then oldest record. */
-  const lotsToUse = (inventory, key, unit) => lotsFor(inventory, key).filter(l => l.unit === unit && l.life === 'usable' && l.usable === true && Number(l.quantity) > 0)
-    .sort((a, b) => (a.year || 9999) - (b.year || 9999) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  const lotsToUse = (inventory, key, unit) => {
+    const su = stockUnit(unit);
+    return lotsFor(inventory, key).filter(l => l.unit === su && l.life === 'usable' && l.usable === true && Number(l.quantity) > 0)
+      .sort((a, b) => (a.year || 9999) - (b.year || 9999) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  };
   /**
    * Record a sowing. input: { date: 'YYYY-MM-DD', quantity?: what was used (the plan's own count when left out), note? }.
    * ctx adds today: 'YYYY-MM-DD'. Seed comes off the lots on hand, oldest first; whatever was used beyond them is

@@ -62,17 +62,72 @@ FAULTS = [
     ("sync: concurrent map update from another device is ignored on photo sync", "js/sync.js",
      "} else if (!mapChangedHere && mapChangedRemote && remote && remote.map) {",
      "} else if (false) {"),
+    ("planio: carry drops waterFeed when backup has none", "js/planio.js",
+     "if (hasLocalWater && !hasIncomingWater) {",
+     "if (false && hasLocalWater && !hasIncomingWater) {"),
+    ("planio: carry omits waterFeed note when keeping local book", "js/planio.js",
+     "notes.push(info && info.summary ? `your water and feed records (${info.summary})` : 'your water and feed records');",
+     "void info;"),
+    ("planio: carry lets empty backup waterFeed replace local book", "js/planio.js",
+     "const hasIncomingWater = hasWaterFeed(incomingWater);",
+     "const hasIncomingWater = !!incomingWater;"),
+    ("planio: carry drops replacedWater warning when backup has its own waterFeed", "js/planio.js",
+     "replacedWater = waterFeedSummary(localWater);",
+     "replacedWater = null;"),
+    ("planio: carry combines local and backup waterFeed instead of replacing", "js/planio.js",
+     "keep.waterFeed = incomingWater;",
+     "keep.waterFeed = { ...(localWater || {}), ...incomingWater, reports: { ...((localWater && localWater.reports) || {}), ...(incomingWater.reports || {}) } };"),
+    ("planio: waterFeedSummary counts voided waterings", "js/planio.js",
+     "if (voids[id]) continue;",
+     "if (false && voids[id]) continue;"),
+    ("planio: carry ignores incomingKeep for sales and waterFeed", "js/planio.js",
+     "...(incomingKeep && typeof incomingKeep === 'object' ? incomingKeep : {})",
+     "...{}"),
+]
+
+PAGE_FAULTS = [
+    ("appsave: importBackup strips ownKeep before IO.carry", "js/appsave.js",
+     "IO.carry(state.plan, split.core, ownKeep);",
+     "IO.carry(state.plan, split.core);"),
+    ("appsave: ownKeep overwrites carried waterFeed and sales", "js/appsave.js",
+     "if (!extra.exact && replacing) {",
+     "if (false && !extra.exact && replacing) {"),
+    ("appsave: water replacement warning omitted from confirmation dialog", "js/appsave.js",
+     "if (carried.replacedWater && !extra.fresh) {",
+     "if (false && carried.replacedWater && !extra.fresh) {"),
+    ("appsave: snapshot note still shown when snapshots are unavailable", "js/appsave.js",
+     "const canSnap = !!(Snaps && typeof Snaps.available === 'function' && await Snaps.available().catch(() => false));",
+     "const canSnap = true;"),
+    ("appsave: exact restore wipes snapshot waterFeed via carried.keep", "js/appsave.js",
+     "if (!extra.exact && replacing) {",
+     "if (replacing) {"),
 ]
 
 if mode == "list":
-    print(json.dumps({"node": len(FAULTS)}))
+    print(json.dumps({"node": len(FAULTS), "page": len(PAGE_FAULTS)}))
     sys.exit(0)
 
-selected = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]
+pool = PAGE_FAULTS if mode == "page" else FAULTS
+selected = [f for f in pool if not words or any(w in f[0].lower() for w in words)]
 selected = selected[int(os.environ.get("FROM", "0")):int(os.environ.get("TO", "999"))]
 
 
 def run_check(target, rel):
+    if mode == "page":
+        shots = scratch / "mut-backup-io-shots"
+        cmd = [sys.executable, "-I", str(repo / "tests/carry_check.py"), str(target), str(app.parent / "backup.zip"), str(shots)]
+        proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=240)
+        out = proc.stdout + proc.stderr
+        idx = out.rfind('{\n "passed"')
+        if idx < 0:
+            idx = out.rfind('{"passed"')
+        if idx < 0:
+            return proc.returncode, [], False
+        try:
+            data = json.loads(out[idx:])
+            return proc.returncode, list(data.get("failed") or []), data.get("of", 0) > 0
+        except Exception:
+            return proc.returncode, [], False
     if rel in ("js/zip.js", "js/planio.js"):
         cmd = ["node", str(repo / "tests/backup_io_test.cjs"), str(target)]
     elif rel == "js/store.js":
@@ -86,15 +141,16 @@ def run_check(target, rel):
     return proc.returncode, failed, ran
 
 
-work = scratch / "mut-backup-io"
+work = scratch / f"mut-backup-io-{mode}"
 caught, missed, broken = [], [], []
+copy_ignore = shutil.ignore_patterns(".git", "dev", "data") if mode == "page" else shutil.ignore_patterns(".git", "dev")
 
 # Clean baseline verify per distinct target suite
 baselines = set(f[1] for f in selected)
 for rel in baselines:
     if work.exists():
         shutil.rmtree(work)
-    shutil.copytree(app, work, ignore=shutil.ignore_patterns(".git", "dev"))
+    shutil.copytree(app, work, ignore=copy_ignore)
     code, fails, ran = run_check(work, rel)
     if code != 0 or not ran or fails:
         print(f"with no fault in it the check for {rel} already fails: {fails}", flush=True)
@@ -103,7 +159,7 @@ for rel in baselines:
 for name, rel, old_s, new_s in selected:
     if work.exists():
         shutil.rmtree(work)
-    shutil.copytree(app, work, ignore=shutil.ignore_patterns(".git", "dev"))
+    shutil.copytree(app, work, ignore=copy_ignore)
     path = work / rel
     src = path.read_text(encoding="utf-8")
     if src.count(old_s) != 1:

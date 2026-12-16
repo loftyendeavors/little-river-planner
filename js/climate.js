@@ -2,60 +2,124 @@
    Temperatures are °F as the controller logs them. Light is mol/m²/day. Every published figure names its source. */
 (function (root) {
   'use strict';
-  const STAGES = ['DIF', 'DAY', 'NITE'], LEAN = 3, TRIM = 3;
+  const node = typeof module === 'object' && module.exports;
+  const G = node ? require('./cropguide.js') : root.LRFCropGuide;
+  if (!G) {
+    throw Error('climate needs js/cropguide.js loaded first.');
+  }
+  const STAGES = ['DIF', 'DAY', 'NITE'];
+  const LEAN = 3;
+  const TRIM = 3;
   /* Starting values with no page behind them, each the grower's to change once a season has been read: a night set point
      moved by 3 °F at most (TRIM); a day counted from overcast at a quarter of a clear day's light to cloudless at 85% of it
      (sunniness); wet air flagged at 2 hours a day at the crop's limit; an alarm at 6 hours a day; a clock at 10 minutes out;
      cooling counted against the heater within 20 minutes of it and flagged at an hour a day; a low alarm wanted 3 °F under
-     the heater. The crops' own temperatures are not among these: each names its page in recipes. */
-  const SOURCES = {
-    tomato: 'https://nevegetable.org/crops/tomato-greenhouse-and-high-tunnel',
-    tomatoBalance: 'https://www.alberta.ca/tomato-plant-propagation-in-commercial-greenhouse-tomato-production',
-    pepper: 'https://www.alberta.ca/production-of-sweet-bell-peppers',
-    pepperSet: 'https://nevegetable.org/crops/pepper',
-    cucumber: 'https://ag.purdue.edu/department/hla/extension/extension-publications-library/ext-pubs/id-521-w.html',
-    cucumberSet: 'https://extension.psu.edu/growing-cucumbers-in-high-tunnels',
-    cucumberSettle: 'https://ag.missouristate.edu/StateFruit/_Files/GHHT_HTCucumber_PatrickByers.pdf',
-    heat: 'https://blog.uvm.edu/commhort/high-and-hot-managing-heat-stress-in-high-tunnels/',
-    sky: 'https://www.fao.org/4/x0490e/x0490e07.htm'
-  };
-  /* Starting values, each from the page named; one with no page behind it says so. The grower's own figure stands over any of them.
-     night: after a dull day, after a bright one. day: the same. step: °F of day temperature for one step of lean, and 0
-     where no page gives one. settle: the temperature a planting roots in at. drop: the night average under which, and the
-     reading over which, flowers or fruit are lost. ceiling: the reading over which the day is too warm, under drop's own. */
-  const recipes = {
-    tomato: {
-      night: [60, 65],              // 60 to 62 after cloudy days, 62 to 65 after sunny days (SOURCES.tomato)
-      day: [75, 80], ceiling: 85,   // 75 to 80 is ideal; keep below 85 (SOURCES.tomato)
-      step: 3,                      // toward fruit, the day-night difference raised by up to 9 °F: three steps of 3. Toward leaf,
-                                    // the day lowered and the night left alone; no amount is given, so never under the ideal day (SOURCES.tomato)
-      settle: { days: 7, temp: 68 },// 20 °C day and night until a week after planting (SOURCES.tomatoBalance)
-      drop: [55, 95],               // flowers drop below 55 or over 95 (SOURCES.tomato)
-      humid: 90,                    // keep relative humidity below 90% (SOURCES.tomato)
-      stem: [10, 12],               // a balanced plant's stem is about 1 cm thick 6 inches below the tip (SOURCES.tomato)
-      sources: [SOURCES.tomato, SOURCES.tomatoBalance]
-    },
-    pepper: {
-      night: [61, 63],              // nights reaching 16 to 17 °C (SOURCES.pepper)
-      day: [70, 75], ceiling: 80,   // a day of 21 °C; most greenhouse vegetables grow best at 20 to 24 °C by day; fruit set falls above 27 °C (SOURCES.pepper)
-      step: 0,                      // no page gives a step: the source steers peppers by fruit left on the stem and by the 24-hour average
-      settle: { days: 7, temp: 69 },// a constant 20 to 21 °C for the first week in the house (SOURCES.pepper)
-      drop: [60, 85],               // poor set under 60 at night or over 85 by day (SOURCES.pepperSet)
-      humid: 90,                    // a starting value with no pepper page behind it: the tomato guide's limit
-      stem: null,
-      sources: [SOURCES.pepper, SOURCES.pepperSet]
-    },
-    cucumber: {
-      night: [65, 71],              // nights of 64 to 71 (SOURCES.cucumber), begun at 65: fruit is misshapen under that (SOURCES.cucumberSet, which owns drop)
-      day: [77, 84], ceiling: 85,   // days of 77 to 84 (SOURCES.cucumber); above 85 growth slows and fruit set may fall (SOURCES.heat)
-      step: 0,                      // no page gives a step
-      settle: { days: 7, temp: 75 },// 73 to 77 day and night for the first week after transplanting (SOURCES.cucumberSettle)
-      drop: [65, 90],               // misshapen fruit under 65; set fails over about 90 (SOURCES.cucumberSet)
-      humid: 90,                    // a starting value with no cucumber page behind it: the tomato guide's limit
-      stem: null,
-      sources: [SOURCES.cucumber, SOURCES.cucumberSet, SOURCES.cucumberSettle, SOURCES.heat]
+     the heater. Every crop figure lives in js/cropguide.js with its source, date and kind. */
+  const SKY_SOURCE = 'https://www.fao.org/4/x0490e/x0490e07.htm';
+  const SOURCES = { sky: SKY_SOURCE };
+  for (const [key, meta] of Object.entries(G.SOURCES)) {
+    if (meta && meta.url) {
+      SOURCES[key] = meta.url;
     }
-  };
+  }
+
+  const mid = v => (Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
+  const bandOf = v => (Array.isArray(v) ? [v[0], v[1]] : [v, v]);
+  function settleDays(settle) {
+    if (!settle) {
+      return 0;
+    }
+    if (typeof settle.days === 'number' && Number.isFinite(settle.days)) {
+      return settle.days;
+    }
+    const start = mid(settle.start);
+    const hold = Array.isArray(settle.holdDays) ? settle.holdDays[1] : settle.holdDays;
+    return hold + Math.ceil((start - settle.endTemp) / settle.stepDownPerDay);
+  }
+  function settleTemp(settle, daysIn) {
+    if (!settle || typeof daysIn !== 'number' || !Number.isFinite(daysIn) || daysIn < 0) {
+      return null;
+    }
+    if (typeof settle.temp === 'number' && Number.isFinite(settle.temp)) {
+      return daysIn < settle.days ? settle.temp : null;
+    }
+    const start = mid(settle.start);
+    const hold = Array.isArray(settle.holdDays) ? settle.holdDays[1] : settle.holdDays;
+    const step = settle.stepDownPerDay;
+    const total = hold + Math.ceil((start - settle.endTemp) / step);
+    const dayIndex = Math.floor(daysIn);
+    if (dayIndex >= total) {
+      return null;
+    }
+    if (dayIndex < hold) {
+      return start;
+    }
+    return Math.max(settle.endTemp, start - step * (dayIndex - hold + 1));
+  }
+  function sendBlocker(crop, path, entry) {
+    if (!entry) {
+      return { crop, path, kind: null, opened: null, reason: 'missing' };
+    }
+    if (entry.kind === 'starting') {
+      return { crop, path, kind: entry.kind, opened: null, reason: 'starting value' };
+    }
+    if (entry.kind === 'sourced' && entry.opened !== true) {
+      return { crop, path, kind: entry.kind, opened: entry.opened ?? false, reason: 'source not opened' };
+    }
+    return null;
+  }
+  function urlsOf(entries) {
+    const seen = new Set();
+    for (const entry of entries) {
+      if (!entry || !Array.isArray(entry.source)) {
+        continue;
+      }
+      for (const key of entry.source) {
+        const url = G.SOURCES[key] && G.SOURCES[key].url;
+        if (url) {
+          seen.add(url);
+        }
+      }
+    }
+    return [...seen];
+  }
+
+  const recipes = {};
+  for (const [crop, entry] of Object.entries(G.crops)) {
+    const c = entry.climate;
+    const b = entry.bounds;
+    const h = entry.humidity;
+    const st = entry.stages;
+    const pl = entry.plant;
+    const climateEntries = [
+      c.mean24, c.night, c.dayHeat, c.dayVent, c.dayAir, c.leanStep, c.paceStep,
+      b.flowerFloor, b.dayFloweringMin, b.flowerDrop, b.blossomSunInjury, b.dayCeiling, b.rootZone,
+      h.aimRh, h.aimHd, h.minHd, h.maxRh,
+      st.settle, pl && pl.stem
+    ];
+    recipes[crop] = {
+      night: [mid(c.night.value.dull), mid(c.night.value.bright)],
+      nightBand: { dull: bandOf(c.night.value.dull), bright: bandOf(c.night.value.bright) },
+      day: [mid(c.dayVent.value.dull), mid(c.dayVent.value.bright)],
+      dayHeat: c.dayHeat ? [mid(c.dayHeat.value.dull), mid(c.dayHeat.value.bright)] : null,
+      mean24: c.mean24 ? { dull: bandOf(c.mean24.value.dull), bright: bandOf(c.mean24.value.bright) } : null,
+      dayAir: c.dayAir ? { dull: bandOf(c.dayAir.value.dull), bright: bandOf(c.dayAir.value.bright) } : null,
+      ceiling: b.dayCeiling.value,
+      floor: b.flowerFloor ? b.flowerFloor.value : b.flowerDrop.value[0],
+      dayFloor: b.dayFloweringMin ? b.dayFloweringMin.value : null,
+      step: c.leanStep.value,
+      paceStep: mid(c.paceStep.value),
+      settle: st.settle.value,
+      settleDays: settleDays(st.settle.value),
+      drop: b.flowerDrop.value,
+      humid: h.maxRh.value,
+      humidAim: h.aimRh ? h.aimRh.value : null,
+      hdAim: h.aimHd ? h.aimHd.value : null,
+      hdMin: h.minHd ? h.minHd.value : null,
+      stem: pl && pl.stem ? pl.stem.value : null,
+      sources: urlsOf(climateEntries)
+    };
+  }
 
   const finite = v => typeof v === 'number' && Number.isFinite(v);
   const round = (v, places = 1) => Number(v.toFixed(places));
@@ -278,7 +342,9 @@
      to within 2 °F of the ceiling; a lean toward leaf lowers the day, never under the recipe's own day, and neither moves
      the night. A recipe with no step is not moved: levers names what its source steers by instead.
      A heater comes on at its stage's set point less its offset, so the night's set point is the night target plus that
-     offset; cooling starts at the set point plus its offset, so the day's set point is the day target less that.
+     offset; cooling starts at the set point plus its offset, so the day's set point is the day target less that, floored
+     at the crop's day heat target and day flowering floor plus the heater offset. Where holding that day floor pushes
+     cooling start past the day vent target, day-band is flagged.
      Where a week was measured and its nights ran under where the set point in hand should have held them (that set
      point less the heater's offset), the night's set point is raised by that, by 3 °F at most: the same nights give the
      same advice whatever was set, and a heater that ran 3 °F or more short is flagged, not chased. Nights that ran over
@@ -288,32 +354,72 @@
      the crop's limit is flagged too-cold; one reading over its upper limit too-hot, and over its ceiling vent-late.
      Nothing here writes to a controller. */
   function advise(input) {
-    const recipe = recipes[input && input.crop];
-    if (!recipe) throw Error('There is no climate recipe for this crop yet.');
-    const lit = finite(input.sun), sun = lit ? clamp(input.sun, 0, 1) : 0.5, asked = clamp(Math.round(num(input.lean) || 0), -LEAN, LEAN);
+    const cropKey = input && input.crop;
+    const recipe = recipes[cropKey];
+    const guideCrop = G.crops[cropKey];
+    if (!recipe || !guideCrop) {
+      throw Error('There is no climate recipe for this crop yet.');
+    }
+    const lit = finite(input.sun);
+    const sun = lit ? clamp(input.sun, 0, 1) : 0.5;
+    const asked = clamp(Math.round(num(input.lean) || 0), -LEAN, LEAN);
     const tilt = recipe.step ? asked : 0;
-    const settling = finite(input.daysIn) && input.daysIn >= 0 && input.daysIn < recipe.settle.days;
-    const night = settling ? recipe.settle.temp : recipe.night[0] + (recipe.night[1] - recipe.night[0]) * sun;
+    const settled = settleTemp(recipe.settle, input.daysIn);
+    const settling = settled !== null;
+    const night = settling ? settled : recipe.night[0] + (recipe.night[1] - recipe.night[0]) * sun;
     const plain = recipe.day[0] + (recipe.day[1] - recipe.day[0]) * sun;
-    const day = settling ? recipe.settle.temp : clamp(plain + recipe.step * tilt, Math.max(night + 2, Math.min(plain, recipe.day[0])), Math.max(plain, recipe.ceiling - 2));
-    const s = input.settings || {}, heat = clamp(num(s.h1t) ?? 0, 0, 20), cool = clamp(num(s.c1t) ?? 0, 0, 20), m = input.measured || null;
-    const lightHours = dayHours(s) ?? 12, base = Math.round(night + heat);
-    const set = { daysp1: settling ? base : Math.round(Math.max(day - cool, night + heat)), nitsp1: base };
+    const dayLow = Math.max(night + 2, recipe.dayFloor ?? -Infinity, Math.min(plain, recipe.day[0]));
+    const day = settling ? settled : clamp(plain + recipe.step * tilt, dayLow, Math.max(plain, recipe.ceiling - 2));
+    const plainHeat = recipe.dayHeat ? recipe.dayHeat[0] + (recipe.dayHeat[1] - recipe.dayHeat[0]) * sun : null;
+    const dayHeat = plainHeat === null ? null : settling ? settled : clamp(plainHeat, recipe.dayFloor ?? -Infinity, day);
+    const s = input.settings || {};
+    const heat = clamp(num(s.h1t) ?? 0, 0, 20);
+    const cool = clamp(num(s.c1t) ?? 0, 0, 20);
+    const m = input.measured || null;
+    const lightHours = dayHours(s) ?? 12;
+    const base = Math.round(night + heat);
+    const ventSet = Math.round(day - cool);
+    const dayHeatFloor = Math.max(dayHeat ?? -Infinity, recipe.dayFloor ?? -Infinity);
+    const heatSet = finite(dayHeatFloor)
+      ? Math.max(Math.round(dayHeatFloor + heat), recipe.dayFloor !== null ? Math.ceil(recipe.dayFloor + heat) : -Infinity)
+      : -Infinity;
+    const set = { daysp1: settling ? base : Math.max(ventSet, base, heatSet), nitsp1: base };
     const why = { daysp1: settling ? 'settle' : tilt ? 'balance' : 'light', nitsp1: settling ? 'settle' : 'light' };
-    const held = num(s.nitsp1), flags = [];
+    const held = num(s.nitsp1);
+    const flags = [];
     if (!settling && m && m.days >= 3 && finite(m.night) && held !== null) {
       const short = held - heat - m.night;
-      if (short >= 1) { set.nitsp1 = Math.round(night + heat + Math.min(short, TRIM)); why.nitsp1 = 'trim'; }
-      if (short >= TRIM) flags.push({ code: 'heater-short', night: m.night, expected: held - heat, set: held });
+      if (short >= 1) {
+        set.nitsp1 = Math.round(night + heat + Math.min(short, TRIM));
+        why.nitsp1 = 'trim';
+      }
+      if (short >= TRIM) {
+        flags.push({ code: 'heater-short', night: m.night, expected: held - heat, set: held });
+      }
     }
-    set.nitsp1 = clamp(set.nitsp1, 45, 90); set.daysp1 = clamp(Math.max(set.daysp1, set.nitsp1), 45, 90); set.difsp1 = set.nitsp1; why.difsp1 = why.nitsp1;
+    set.nitsp1 = clamp(set.nitsp1, 45, 90);
+    set.daysp1 = clamp(Math.max(set.daysp1, set.nitsp1), 45, 90);
+    set.difsp1 = set.nitsp1;
+    why.difsp1 = why.nitsp1;
     const changes = ['daysp1', 'nitsp1', 'difsp1'].filter(key => num(s[key]) !== set[key]).map(key => ({ key, from: num(s[key]), to: set[key], why: why[key] }));
 
-    const alarm = num(s.alarm1l), heatOn = set.nitsp1 - heat;
-    if (!lit) flags.push({ code: 'no-light' });
-    if (settling && heat + cool > 3) flags.push({ code: 'settle-band', low: recipe.settle.temp, high: recipe.settle.temp + heat + cool });
-    if (alarm !== null && held !== null && held - heat - alarm < 3) flags.push({ code: 'alarm-at-heat-now', heatOn: held - heat, alarm });
-    if (alarm !== null && heatOn - alarm < 3) flags.push({ code: 'alarm-at-heat', heatOn, alarm, suggest: heatOn - 3 });
+    const alarm = num(s.alarm1l);
+    const heatOn = set.nitsp1 - heat;
+    if (!lit) {
+      flags.push({ code: 'no-light' });
+    }
+    if (settling && heat + cool > 3) {
+      flags.push({ code: 'settle-band', low: settled, high: settled + heat + cool });
+    }
+    if (!settling && finite(dayHeatFloor) && set.daysp1 > ventSet && set.daysp1 + cool > day) {
+      flags.push({ code: 'day-band', low: round(set.daysp1 - heat), high: round(set.daysp1 + cool), vent: round(day) });
+    }
+    if (alarm !== null && held !== null && held - heat - alarm < 3) {
+      flags.push({ code: 'alarm-at-heat-now', heatOn: held - heat, alarm });
+    }
+    if (alarm !== null && heatOn - alarm < 3) {
+      flags.push({ code: 'alarm-at-heat', heatOn, alarm, suggest: heatOn - 3 });
+    }
     if (m) {
       if (finite(m.night) && m.night < recipe.drop[0]) flags.push({ code: 'too-cold', night: m.night, low: m.low ?? null, limit: recipe.drop[0] });
       if (finite(m.high) && m.high > recipe.drop[1]) flags.push({ code: 'too-hot', high: m.high, limit: recipe.drop[1] });
@@ -329,14 +435,57 @@
     }
     const levers = settling ? [] : !recipe.step ? (asked ? ['fruit-load', 'average'] : [])
       : asked > 0 ? ['spread-wider', 'evening-drop', 'drier-air', 'vent-more'] : asked < 0 ? ['day-lower', 'night-hold', 'damper-air', 'vent-less'] : [];
+
+    const used = settling
+      ? [['stages.settle', guideCrop.stages.settle]]
+      : [
+          ['climate.night', guideCrop.climate.night],
+          ['climate.dayVent', guideCrop.climate.dayVent],
+          ...(guideCrop.climate.dayHeat ? [['climate.dayHeat', guideCrop.climate.dayHeat]] : []),
+          ['bounds.dayCeiling', guideCrop.bounds.dayCeiling],
+          ...(guideCrop.bounds.dayFloweringMin ? [['bounds.dayFloweringMin', guideCrop.bounds.dayFloweringMin]] : []),
+          ...(tilt ? [['climate.leanStep', guideCrop.climate.leanStep]] : [])
+        ];
+    const blockedBy = used.map(([path, entry]) => sendBlocker(cropKey, path, entry)).filter(Boolean);
+    const canSend = blockedBy.length === 0;
+
+    const targets = {
+      night: round(night),
+      day: round(day),
+      mean: round((day * lightHours + night * (24 - lightHours)) / 24),
+      spread: round(day - night),
+      humid: recipe.humid
+    };
+    if (dayHeat !== null) {
+      targets.dayHeat = round(dayHeat);
+    }
+    if (!settling && recipe.nightBand && recipe.nightBand.dull[0] !== recipe.nightBand.dull[1]) {
+      targets.nightBand = [
+        round(recipe.nightBand.dull[0] + (recipe.nightBand.bright[0] - recipe.nightBand.dull[0]) * sun),
+        round(recipe.nightBand.dull[1] + (recipe.nightBand.bright[1] - recipe.nightBand.dull[1]) * sun)
+      ];
+    }
+    if (!settling && recipe.mean24) {
+      targets.mean24 = [
+        round(recipe.mean24.dull[0] + (recipe.mean24.bright[0] - recipe.mean24.dull[0]) * sun),
+        round(recipe.mean24.dull[1] + (recipe.mean24.bright[1] - recipe.mean24.dull[1]) * sun)
+      ];
+    }
+    if (!settling && recipe.dayAir) {
+      targets.dayAir = [
+        round(recipe.dayAir.dull[0] + (recipe.dayAir.bright[0] - recipe.dayAir.dull[0]) * sun),
+        round(recipe.dayAir.dull[1] + (recipe.dayAir.bright[1] - recipe.dayAir.dull[1]) * sun)
+      ];
+    }
+
     return {
-      crop: input.crop, settling, sun, lean: tilt,
-      targets: { night: round(night), day: round(day), mean: round((day * lightHours + night * (24 - lightHours)) / 24), spread: round(day - night), humid: recipe.humid },
+      crop: cropKey, settling, sun, lean: tilt,
+      targets,
       set, starts: { day: { heat: set.daysp1 - heat, cool: set.daysp1 + cool }, night: { heat: set.nitsp1 - heat, cool: set.nitsp1 + cool } },
-      changes, flags, levers, sources: recipe.sources
+      changes, flags, levers, sources: recipe.sources, canSend, blockedBy
     };
   }
 
-  const api = { vpd, dewPoint, readLog, days, week, clearSky, sunniness, skyShare, lightFactor, lean, balanceFromStem, advise, recipes, SOURCES };
+  const api = { vpd, dewPoint, readLog, days, week, clearSky, sunniness, skyShare, lightFactor, lean, balanceFromStem, advise, sendBlocker, settleTemp, recipes, SOURCES };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFClimate = api;
 })(typeof window === 'object' ? window : globalThis);

@@ -415,8 +415,17 @@
     const list = row.plantings.map(x => ({ ...x, here: F.share(x, col.i0, col.i1, picked, part) })).filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9) && shows.planting(x.p)).sort((a, b) => b.here - a.here), total = list.reduce((n, x) => n + x.here, 0);
     const worth = list.reduce((n, x) => n + x.here * (x.price || 0), 0);
     const close = () => { dialog.close(); dialog.remove(); };
-    // to the day it is first picked: a thing's own first picking, where it has one (E2c part 2: it may be days before its crop's)
-    const go = x => { const first = x.from || x.r.first; close(); App.setDate(first > App.state.date ? first : App.state.date); App.setView('map'); App.select({ type: 'planting', id: x.p.id }); };
+    // Keep the Map's day when the planting is being picked on it; otherwise go to its first picking (a thing's own, where it has one).
+    const go = x => {
+      const first = x.from || x.r.first;
+      const last = x.pattern === 'once' ? first : (x.to || x.r.last);
+      const cur = App.state.date;
+      const picking = E.dayDiff(cur, first) >= 0 && E.dayDiff(cur, last) <= 0;
+      close();
+      App.setDate(picking ? cur : first);
+      App.setView('map');
+      App.select({ type: 'planting', id: x.p.id });
+    };
     const when = x => x.pattern === 'once' ? `all of it ${day(x.from || x.r.first)}` : `picked ${UI.span(x.from || x.r.first, x.to || x.r.last)}`;   // a thing picked on days of its own says those
     const tag = (kind, text, title) => h('span.fc-tag', { dataset: { hook: 'fc-tag', tag: kind }, title: title || null }, text);
     const tags = x => {
@@ -652,7 +661,18 @@
     const seg = (value, label) => h('button', { type: 'button', 'aria-pressed': String(!fit && grain === value), dataset: { hvGrain: value, hook: 'fc-by-choice' }, onclick: () => { grain = value; fit = false; render(); } }, label);
     const chip = (value, label, n) => h('button.chip', { type: 'button', 'aria-pressed': String(group === value), dataset: { hvGroup: value, hook: 'fc-filter' }, onclick: () => { group = value; render(); } }, label, h('small', num(n)));
     const search = h('input', { type: 'search', id: 'hvSearch', placeholder: 'Find a crop', value: query, autocomplete: 'off', 'aria-label': 'Find a crop or variety' });
-    search.addEventListener('input', () => { query = search.value; render(); const again = $('hvSearch'); again.focus(); again.setSelectionRange(query.length, query.length); });
+    search.addEventListener('input', () => {
+      const start = search.selectionStart;
+      const end = search.selectionEnd;
+      const dir = search.selectionDirection || 'none';
+      query = search.value;
+      render();
+      const again = $('hvSearch');
+      if (!again) return;
+      again.focus({ preventScroll: true });
+      if (start != null && end != null) again.setSelectionRange(start, end, dir);
+      else again.setSelectionRange(query.length, query.length);
+    });
     const noYield = m.unset.filter(u => u.why.startsWith('no yield'));
     if (!helpBtn) helpBtn = UI.help(helpText, () => $('hvWrap'), () => figNotes, { id: 'hvHelp', label: 'How the forecast is worked out' });
     helpBtn.dataset.hook = 'fc-help';
