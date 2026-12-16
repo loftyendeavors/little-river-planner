@@ -45,6 +45,14 @@ NODE = [
  # the kinds
  ("containers read as pull", EN, "r.rack ? 'bench' : r.ct ? 'containers' : stand", "r.rack ? 'bench' : stand"),
  ("clears-at-harvest not told", EN, "sellRule(p.cropId).pattern === 'once' ? 'clears-at-harvest' : 'pull'", "'pull'"),
+ # turnover kept on recorded clears (#453)
+ ("early clear drops turnover days", EN, "const end = new Date(Math.max(r.field, cleared || r.last));\n      return addDays(end, turnoverFor(p));", "return cleared ? new Date(Math.max(r.field, cleared)) : addDays(new Date(Math.max(r.field, r.last)), turnoverFor(p));"),
+ ("cleared bed ignores clear date and uses r.last", EN, "const end = new Date(Math.max(r.field, cleared || r.last));", "const end = new Date(Math.max(r.field, r.last));"),
+ ("clear before field date is not clamped to field", EN, "const end = new Date(Math.max(r.field, cleared || r.last));", "const end = cleared || r.last;"),
+ ("cleared bed ignores explicit turnover 0", EN, "const end = new Date(Math.max(r.field, cleared || r.last));\n      return addDays(end, turnoverFor(p));", "const end = new Date(Math.max(r.field, cleared || r.last));\n      return addDays(end, cleared ? turnoverDays() : turnoverFor(p));"),
+ ("cleared stand drops turnover days", EN, "      if (isStandingCrop(p, r)) {\n        const end = standEndDate(p);\n        if (!end) return Infinity;\n        return addDays(end, turnoverFor(p));\n      }", "      if (isStandingCrop(p, r)) {\n        const end = standEndDate(p);\n        if (!end) return Infinity;\n        const cleared = standMates(p).some(q => doneOf(q, 'flip') === d2s(end));\n        return cleared ? end : addDays(end, turnoverFor(p));\n      }"),
+ ("occupiedDays drops turnover on a recorded clear", EN, "occupiedDays: actualClear ? Math.max(1, dayDiff(actualClear, field) + 1) + turnoverFor(p) : days + turnoverFor(p)", "occupiedDays: actualClear ? Math.max(1, dayDiff(actualClear, field) + 1) : days + turnoverFor(p)"),
+ ("roomFor drops turnover when a clear is recorded", EN, "const proposed = candidateTurnover == null ? turnoverFor(ignore) : Math.max(0, Math.round(finite(candidateTurnover)));", "const proposed = candidateTurnover == null ? (doneOf(ignore, 'flip') ? 0 : turnoverFor(ignore)) : Math.max(0, Math.round(finite(candidateTurnover)));"),
 ]
 if mode == "list":
     print(json.dumps({"node": len(NODE)}))

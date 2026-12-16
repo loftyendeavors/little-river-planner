@@ -269,6 +269,37 @@ if (oldDir && fs.existsSync(path.join(oldDir, 'succession.js'))) {
   check('tryCrop: partial-bed openings with repeating fractional lengths floor down and fit cleanly without colliding',
     !!third && !!third.op && !!third.t3 && third.t3.ok && third.t3.p.ft <= third.op.length + 1e-6 && third.v3.ok,
     third && { op: third.op && [third.op.a0, third.op.a1, third.op.length], ft: third.t3 && third.t3.p.ft, ok: third.t3 && third.t3.ok, why: third.t3 && third.t3.why, v: third.v3 && [third.v3.ok, third.v3.clashes] });
+
+  // #453: a crop cleared early still holds its bed for its turnover days in openings(), while turnover: 0 frees it the next day
+  const turnBed = shortBed || splitBed;
+  const turnCrop = fastCrop || c3;
+  const earlyOpen = turnBed && turnCrop ? (() => {
+    const jul1 = `${year}-07-01`;
+    const jul2 = `${year}-07-02`;
+    const jul6 = `${year}-07-06`;
+    const jul9 = `${year}-07-09`;
+    const baseP = { id: 'early-clear-453', bedId: turnBed.id, cropId: turnCrop.id, date: `${year}-05-01`, harvestEnd: jul6, turnover: 7, done: { flip: jul1 } };
+    const eTurn = E.create({ ...core, plantings: [baseP] }, Lib);
+    const opTurn = S.openings(eTurn, { bedId: turnBed.id }).find(o => o.after && o.after.p.id === baseP.id);
+    const fitTurn = opTurn ? S.fits(eTurn, opTurn)[0] : null;
+    const vTurn = fitTurn ? verdict(eTurn, [{ ...fitTurn.p, id: 'fit-after-turn' }]) : null;
+    const blockedNextDay = eTurn.fit({ id: 'too-soon-453', bedId: turnBed.id, cropId: turnCrop.id, date: jul2 });
+    const zeroP = { ...baseP, turnover: 0 };
+    const eZero = E.create({ ...core, plantings: [zeroP] }, Lib);
+    const opZero = S.openings(eZero, { bedId: turnBed.id }).find(o => o.after && o.after.p.id === zeroP.id);
+    return { jul2, jul9, opTurn, fitTurn, vTurn, blockedNextDay, opZero };
+  })() : null;
+  check('openings: an early-cleared crop holds its bed through its turnover days before the next opening starts, while turnover 0 frees it the next day',
+    !!earlyOpen
+    && !!earlyOpen.opTurn
+    && iso(earlyOpen.opTurn.from) === earlyOpen.jul9
+    && !!earlyOpen.fitTurn
+    && !!earlyOpen.vTurn
+    && earlyOpen.vTurn.ok
+    && earlyOpen.blockedNextDay.ok === false
+    && !!earlyOpen.opZero
+    && iso(earlyOpen.opZero.from) === earlyOpen.jul2,
+    earlyOpen && { turnFrom: earlyOpen.opTurn && iso(earlyOpen.opTurn.from), zeroFrom: earlyOpen.opZero && iso(earlyOpen.opZero.from), blockedOk: earlyOpen.blockedNextDay.ok, vTurn: earlyOpen.vTurn && earlyOpen.vTurn.ok });
 }
 
 console.log(results.join('\n'));
