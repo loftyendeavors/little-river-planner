@@ -730,6 +730,8 @@
   function saveLotRow(v, say) {
     const fail = (text, id) => { say.textContent = text; const el = $(id || 'lrAmount'); if (el) el.focus(); };
     if (App.isSample()) { fail('This is the sample plan. Load your own first.'); return; }
+    const block = App.stockBlock();
+    if (block) { fail(block); return; }
     const ctx = { now: new Date().toISOString(), uid: App.uid, year: App.planYear(), name: '' }, before = App.state.plan.seedInventory || null, unit = stockUnitOf(v);
     let done;
     try { done = SL.quickLot(App.state.plan, App.inventoryNow(), { varietyId: v.id, name: v.name, cropId: '', vendor: lotRow.vendor, year: lotRow.year, quantity: lotRow.amount, unit, status: lotRow.status }, ctx); }
@@ -1044,6 +1046,8 @@
   /** A lot added from the card: supplier, year, amount, on hand or on order, in one step with Undo. An empty string when it is added, or what stopped it. */
   function addLot(v, a) {
     if (App.isSample()) return 'This is the sample plan. Load your own first.';
+    const block = App.stockBlock();
+    if (block) return block;
     const ctx = { now: new Date().toISOString(), uid: App.uid, year: App.planYear(), name: '' }, before = App.state.plan.seedInventory || null, unit = stockUnitOf(v);
     let done;
     try { done = SL.quickLot(App.state.plan, App.inventoryNow(), { varietyId: v.id, name: v.name, cropId: '', vendor: a.supplier, year: a.year, quantity: a.amount, lotNumber: a.lotNumber || '', storageNote: a.storageNote || '', unit, status: a.status }, ctx); }
@@ -1331,6 +1335,8 @@
     function save() {
       say.classList.remove('is-done');
       if (App.isSample()) { say.textContent = 'This is the sample plan. Load your own first.'; return; }
+      const block = App.stockBlock();
+      if (block) { say.textContent = block; return; }
       if (quick.open && quick.hits.length && !quick.varietyId) { choose(quick.at); return; }
       if (!quick.varietyId) { const same = typedMatch(); if (same.length === 1) quick.varietyId = same[0].id; else if (same.length > 1) { say.textContent = `${same.length} varieties are called ${name.value.trim()}. Choose one from the list.`; name.focus(); show(); return; } }
       const ctx = { now: new Date().toISOString(), uid: App.uid, year: App.planYear(), name: '' }, before = App.state.plan.seedInventory || null;

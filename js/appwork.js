@@ -266,18 +266,60 @@
     // Seed stock. A plan loaded from a full backup carries its lots and their change log. A plan saved before stock
     // could be edited here does not, so its records are fetched once from where they were set aside (the page's own
     // copy, or the stored backup records) and join the plan with the first change made to them.
+    const NO_LRFNEXT = {};
+    /** What the page was shipped with, else its file. A fetch that fails or answers not ok throws: that read can be tried again. */
+    async function bundledStock() {
+      if (root.LRF_BUNDLED && root.LRF_BUNDLED.inventory) return root.LRF_BUNDLED.inventory;
+      if (!(state.bundled && state.bundled.inventory)) return null;
+      const reply = await fetch(state.bundled.inventory);
+      if (!reply.ok) throw new Error('The stock file could not be fetched.');
+      return reply.json();
+    }
+    /** The stored backup records. A plan that kept none (held for the session, or never had any) has no stock: that is not a failed read. */
+    async function storedStock(asked) {
+      let attic = state.attic;
+      if (!attic && asked.attic === 'cloud') {
+        const text = await shared.store.loadBlob('attic');
+        attic = text ? JSON.parse(text) : null;
+      }
+      return (attic && attic.rest && attic.rest.seedInventory) || null;
+    }
+    /** Resolves true only when stock was found. state.inventoryRead: 'loading', 'ready' (even with none) or 'failed' (a read that could succeed later). */
     function loadInventory() {
-      if (state.plan.seedInventory || state.inventoryAsked === state.plan.lrfNext) return Promise.resolve(false);
-      const asked = (state.inventoryAsked = state.plan.lrfNext || {});
-      const from = asked.source === 'bundled'
-        ? Promise.resolve((root.LRF_BUNDLED && root.LRF_BUNDLED.inventory) || (state.bundled && state.bundled.inventory ? fetch(state.bundled.inventory).then(r => (r.ok ? r.json() : null)) : null))
-        : mods.save.loadAttic().then(attic => (attic.rest && attic.rest.seedInventory) || null);
-      return from.catch(() => null).then(found => { if (state.inventoryAsked !== asked) return false; state.inventoryBase = found && Array.isArray(found.lots) ? found : null; return !!state.inventoryBase; });
+      if (state.plan.seedInventory) return Promise.resolve(false);
+      const asked = state.plan.lrfNext || NO_LRFNEXT;
+      if (state.inventoryAsked === asked && state.inventoryLoad && state.inventoryRead === 'loading') return state.inventoryLoad;
+      if (state.inventoryAsked === asked && state.inventoryRead !== 'failed') return Promise.resolve(false);
+      state.inventoryAsked = asked;
+      if (state.inventoryRead !== 'ready') state.inventoryRead = 'loading';
+      let load = null;
+      const stale = () => state.inventoryLoad !== load;
+      load = (asked.source === 'bundled' ? bundledStock() : storedStock(asked)).then(found => {
+        if (stale()) return false;
+        state.inventoryBase = found && Array.isArray(found.lots) ? found : null;
+        state.inventoryRead = 'ready';
+        return !!state.inventoryBase;
+      }, () => {
+        if (stale()) return false;
+        if (state.inventoryRead !== 'ready') state.inventoryRead = 'failed';
+        return false;
+      });
+      state.inventoryLoad = load;
+      return load;
+    }
+    /** Why stock cannot be changed now, or an empty string. A failed read is started again, so a later press works. */
+    function stockBlock() {
+      if (state.plan.seedInventory || state.inventoryRead === 'ready') return '';
+      const failed = state.inventoryRead === 'failed';
+      if (state.inventoryRead !== 'loading') loadInventory().then(found => { if (found) emit('plan'); }).catch(() => {});
+      return failed ? 'Seed stock could not be read, so nothing was changed. Trying again now.' : 'Seed stock is still loading. Try again in a moment.';
     }
     const inventoryNow = () => state.plan.seedInventory || state.inventoryBase || SL.emptyInventory();
     const stockNow = () => SL.stock(inventoryNow());
     /** Change seed stock: `change(inventory, ctx)` returns the changed copy, or null for no change. One undoable step. */
     function editStock(label, change, name) {
+      const block = stockBlock();
+      if (block) { toast(block); return false; }
       const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: name || '' };
       let after = null;
       try { after = change(inventoryNow(), ctx); } catch (error) { toast(error.message || 'That stock change could not be made.'); return false; }
@@ -325,6 +367,8 @@
     // rails do not refuse it: if a late direct sowing now runs into the next crop, the overview lists the pair to settle.
     const sowingOf = p => SL.sowing(state.engine, p);
     function sowingStep(label, work) {
+      const block = stockBlock();
+      if (block) { toast(block); return null; }
       const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() };
       let result;
       try { result = work(ctx); } catch (error) { toast(error.message || 'That could not be recorded.'); return null; }
@@ -378,6 +422,8 @@
       return { ops, done, failed };
     }
     function sowingSteps(label, items, work) {
+      const block = (items || []).some(item => { const p = state.engine.planting(item.id); return !!p && !!sowingOf(p); }) ? stockBlock() : '';
+      if (block) { toast(block); return null; }
       const { ops, done, failed } = workOps(items, work);
       if (!ops.length) { toast(failed.length ? failed[0].why : 'Nothing to record.'); return null; }
       const was = state.engine;
@@ -786,6 +832,7 @@
       addPhotos,
       loadInventory,
       inventoryNow,
+      stockBlock,
       stockNow,
       editStock,
       loadPacks,
