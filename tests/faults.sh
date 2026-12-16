@@ -48,6 +48,7 @@ room
 start
 harvest
 frost
+last-picking
 frostrule
 forecast
 trycard
@@ -147,6 +148,7 @@ script() {
     start) SCRIPT=$T/mutate_start.py; ARGS="$APP $F $T" ;;
     harvest) SCRIPT=$T/mutate_harvest.py; ARGS="$APP $F $T" ;;
     frost) SCRIPT=$T/mutate_frost.py; ARGS="$APP $F $T $PLAN" ;;
+    last-picking) SCRIPT=$T/mutate_last_picking.py; ARGS="$APP $F $T $PLAN $W/weekly-0.112" ;;
     frostrule) SCRIPT=$T/mutate_frostrule.py; ARGS="$APP $F $T $PLAN" ;;
     forecast) SCRIPT=$T/mutate_forecast.py; ARGS="$APP $F $T" ;;
     trycard) SCRIPT=$T/mutate_trycard.py; ARGS="$APP $F $T" ;;

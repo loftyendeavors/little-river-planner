@@ -1150,6 +1150,12 @@
     'settings.weeklyOverplanting': 'object whole',
     'settings.weeklyOverplanting.v': 'number',
     'settings.weeklyOverplanting.pct': 'null|number',
+    'settings.lastPicking': 'object whole',
+    'settings.lastPicking.field': 'null|text',
+    'settings.lastPicking.heated': 'null|text',
+    'settings.lastPicking.tower': 'null|text',
+    'settings.lastPicking.tunnel': 'null|text',
+    'settings.lastPicking.v': 'number',
     'settings.year': 'number',
 
     'v': 'number',

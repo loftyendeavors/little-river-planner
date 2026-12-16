@@ -669,7 +669,7 @@
       if (win.close) ends.push(win.close);
       // his own last picking for the place stands for the season's end there, in place of the frost's and the crop record's; the
       // garden's close still bounds it, since nothing is picked in a closed garden (the card says so beside the date)
-      const mine = p ? lineEnd(p, b, year) : null;
+      const mine = p ? lineEnd(p, b, year, first) : null;
       if (mine) ends.push(mine);
       else {
         if (c.frostTender && g.frost) ends.push(fallFrostFor(g, exposed, first));
@@ -678,13 +678,31 @@
       }
       return minDate(ends);
     }
-    /** The crop line's own last picking for the place a planting is in, as a date of the year; null where none is set, or where
-     *  the planting or its variety carries a harvest window of its own (it does not follow the line). */
-    function lineEnd(p, b, year) {
-      const rule = sellRule(p.cropId), until = rule.until, env = b && !isRack(b) ? envOf(b) : '';
-      if (!until || !env || !until[env] || ownHarvest(p) || rule.pattern === 'once') return null;   // a crop cleared in one day has no last picking
+    /** The farm's own last picking for a place, as a month and day; null until the grower sets it. */
+    function farmLastPicking(env) {
+      const lp = settings.lastPicking;
+      if (!lp || typeof lp !== 'object' || Array.isArray(lp) || lp.v !== 1 || !ENVS.includes(env)) {
+        return null;
+      }
+      return typeof lp[env] === 'string' && validMonthDay(lp[env]) ? lp[env] : null;
+    }
+    /** The crop line's own last picking for the place a planting is in, or the farm's where the crop sets none, as a date of the
+     *  year; null where neither is set, or where the planting or its variety carries a harvest window of its own (it does not follow the line).
+     *  Where the date is the farm's and falls before the planting's first picking, it does not stand in. */
+    function lineEnd(p, b, year, first) {
+      const rule = sellRule(p.cropId);
+      const until = rule.until;
+      const env = b && !isRack(b) ? envOf(b) : '';
+      const own = until && env ? until[env] : null;
+      const md = own || (env ? farmLastPicking(env) : null);
+      if (!md || ownHarvest(p) || rule.pattern === 'once') return null;   // a crop cleared in one day has no last picking
       const v = growingVariety(p);
-      return v && v.cropId === p.cropId && ownHarvest(v) ? null : monthDayDate(year, until[env]);
+      if (v && v.cropId === p.cropId && ownHarvest(v)) return null;
+      const day = monthDayDate(year, md);
+      if (!own && day && validDate(first) && dayDiff(day, first) < 0) {
+        return null;
+      }
+      return day;
     }
     // ── the first fall frost, in open ground ──
     /** Is a garden open ground, where a frost-tender crop dies at the first fall frost? Not under cover, whatever its frost days. */
@@ -694,21 +712,27 @@
       return kind ? kind === 'outdoor' : g.type === 'field' || g.type === 'towers';
     }
     /**
-     * Where a crop picked to the season's end stops in a place when its line sets no date there: { date, by, frost }. by: 'frost'
-     * (the first fall frost), 'cover' (the frost and the days a covered garden keeps it off), 'close' (the garden closes), 'record'
-     * (the crop record's own "picked until") or 'year' (the plan's year ends). frost: in open ground, the day the first fall frost
-     * cuts short a date set past it; null under cover. close: the day the garden closes, which ends a date set past it too (nothing
-     * is picked in a closed garden); null when it sets none. Read from the place's first space, as timingFor reads days; null with none.
+     * Where a crop picked to the season's end stops in a place when its line sets no date there: { date, by, frost, close }. by: 'frost'
+     * (the first fall frost), 'cover' (the frost and the days a covered garden keeps it off), 'close' (the garden closes), 'farm'
+     * (the farm's own last picking for the place), 'record' (the crop record's own "picked until") or 'year' (the plan's year ends).
+     * frost: in open ground, the day the first fall frost cuts short a date set past it; null under cover. close: the day the garden
+     * closes, which ends a date set past it too (nothing is picked in a closed garden); null when it sets none. Read from the place's
+     * first space, as timingFor reads days; null with none.
      */
     function seasonEndOf(cropId, env, year) {
       const c = crop(cropId), here = b => b.active !== false && (gardenOf(b) || {}).active !== false && envOf(b) === env && !isRack(b);
       const bed = (S.beds || []).find(b => here(b) && !isCt(b)) || (S.beds || []).find(here);
       if (!c || !bed || !Number.isInteger(year)) return null;
-      const g = gardenOf(bed) || {}, win = gWindow(g, year), ends = [[new Date(year, 11, 31), 'year']], frost = c.frostTender && g.frost ? addDays(frostDates(year).first, finite(g.frostOffset)) : null;
+      const g = gardenOf(bed) || {}, win = gWindow(g, year), ends = [], frost = c.frostTender && g.frost ? addDays(frostDates(year).first, finite(g.frostOffset)) : null;
+      const farm = sellRule(cropId).pattern === 'once' ? null : monthDayDate(year, farmLastPicking(env));
       if (win.close) ends.push([win.close, 'close']);
-      if (frost) ends.push([frost, openGround(g) ? 'frost' : 'cover']);
-      const custom = monthDayDate(year, c.harvestUntil);
-      if (custom) ends.push([custom, 'record']);
+      if (farm) ends.push([farm, 'farm']);
+      else {
+        if (frost) ends.push([frost, openGround(g) ? 'frost' : 'cover']);
+        const custom = monthDayDate(year, c.harvestUntil);
+        if (custom) ends.push([custom, 'record']);
+      }
+      ends.push([new Date(year, 11, 31), 'year']);
       ends.sort((a, b) => a[0] - b[0]);
       return { date: ends[0][0], by: ends[0][1], frost: frost && openGround(g) ? frost : null, close: win.close || null };
     }
