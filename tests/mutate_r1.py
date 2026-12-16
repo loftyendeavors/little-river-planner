@@ -28,7 +28,7 @@ def alone(cmd, timeout, env=None, cwd=None):
 BN, TV, SV, PN, HV, TL, SE, IX, CSS = "js/bench.js", "js/traysview.js", "js/sowview.js", "js/panels.js", "js/harvestview.js", "js/timeline.js", "js/seeds.js", "index.html", "css/app.css"
 PAGE = [
  ("the view is still called Trays", IX, ">Nursery</button>", ">Trays</button>"),
- ("the rule before Assumptions is missing", IX, '<i class="views-sep" aria-hidden="true"></i>\n    <button type="button" data-view-btn="assume"', '<button type="button" data-view-btn="assume"'),
+ ("the rule before Crop data is missing", IX, '<i class="views-sep" aria-hidden="true"></i>\n    <button type="button" data-view-btn="assume"', '<button type="button" data-view-btn="assume"'),
  ("Forecast has no tooltip", IX, ' title="What the plan gives and earns, week by week, and over the season">Forecast', '>Forecast'),
  ("the count to settle leaves out plantings longer than their bed", PN, "return todo.count ? longSets(todo).size + todo.groups.length : 0; }", "return todo.count ? todo.groups.length : 0; }"),
  ("the count to settle is in the colour of a warning", CSS, ".settle-badge { border: 1px solid var(--line); background: var(--raised);", ".settle-badge { border: 1px solid var(--line); background: var(--flag-soft);"),

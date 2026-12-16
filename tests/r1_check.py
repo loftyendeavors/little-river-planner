@@ -66,7 +66,7 @@ with sync_playwright() as pw:
       const top = document.querySelector('header.top'), btns = [...nav.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden);
       return { kids, ids: btns.map(b => b.dataset.viewBtn), titles: btns.every(b => (b.title || '').length > 10), clipped: btns.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent),
         seps: [...nav.querySelectorAll('.views-sep')].map(e => { const r = e.getBoundingClientRect(); return r.width >= 1 && r.height >= 8; }), side: top.scrollWidth > top.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1, high: top.getBoundingClientRect().height };""")
-    check("the top bar reads Map, Timeline, Successions, Forecast | Tasks, Nursery, Seeds | Assumptions: three groups with a rule between them", [k for k in bar["kids"] if k != "Water"] == ["Map", "Timeline", "Successions", "Forecast", "|", "Tasks", "Nursery", "Seeds", "|", "Assumptions"] and all(bar["seps"]) and len(bar["seps"]) == 2, bar)
+    check("the top bar reads Map, Timeline, Successions, Forecast | Tasks, Nursery, Seeds | Crop data: three groups with a rule between them", [k for k in bar["kids"] if k != "Water"] == ["Map", "Timeline", "Successions", "Forecast", "|", "Tasks", "Nursery", "Seeds", "|", "Crop data"] and all(bar["seps"]) and len(bar["seps"]) == 2, bar)
     check("the views keep their ids (the Nursery is still the view 'trays', Tasks still 'sow'), and each says in a tooltip what it is for", [i for i in bar["ids"] if i != "water"] == ["map", "timeline", "succession", "harvest", "sow", "trays", "seeds", "assume"] and bar["titles"], bar)
     wait(400)
     crowd = js("""const w = $('waitBadge'), wasHidden = w.hidden, wasHtml = w.innerHTML, s = $('saveState'), wasText = s.textContent;
@@ -351,7 +351,7 @@ with sync_playwright() as pw:
         seen_text[name] = js("return [document.querySelector('header.top').innerText, document.querySelector('main.work').innerText, ...[...document.querySelectorAll('main.work [title], header.top [title]')].map(e => e.title), ...[...document.querySelectorAll('main.work [aria-label]')].map(e => e.getAttribute('aria-label'))].join(' ⏎ ');")
     for view in ("map", "timeline", "harvest", "sow", "assume", "seeds"):
         page.click(f'[data-view-btn="{view}"]'); wait(700 if view != "seeds" else 1300); sweep(view)
-    js("LRFAssume.setMode('harvest');"); wait(500); sweep("assume-yield"); js("LRFAssume.setMode('days');")
+    js("LRFCropView.open('farm');"); wait(500); sweep("crop-data-every-crop"); js("LRFCropView.check();"); wait(500); sweep("crop-data-check")
     page.click('[data-view-btn="trays"]'); wait(500)
     for tabname in ("week", "live", "supplies", "setup"):
         js(f"NV.setTab('{tabname}');"); wait(350); sweep("nursery-" + tabname)

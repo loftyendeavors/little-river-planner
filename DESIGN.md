@@ -10,7 +10,7 @@ and what it leaves alone.
 ## The five rules
 
 1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
-   tab to tab; Forecast and Seeds may run wider (`--frame-wide`). Where a page is wide its parts stand side by side (Tasks'
+   tab to tab; Forecast, Seeds and Crop data may run wider (`--frame-wide`). Where a page is wide its parts stand side by side (Tasks'
    lists beside the coming weeks, Water's boards in two columns, Nursery supplies beside fertilizer, Nursery set-up two-up). A
    title that says what is on screen ("Today", "Forecast"). One line of figures; one of them
    may lead, at the largest size. A lead may stand on a line of its own above that line, with a small chart of its own
@@ -37,7 +37,7 @@ and what it leaves alone.
   sizes in points.
 - **Two densities on those steps.**
 
-| | Roomy: a list that is ticked (Tasks, Loose ends, a card's rows) | Dense: a table or a chart (Timeline, Forecast, Seeds, Successions, Assumptions) |
+| | Roomy: a list that is ticked (Tasks, Loose ends, a card's rows) | Dense: a table or a chart (Timeline, Forecast, Seeds, Successions) |
 |---|---|---|
 | Page title | 24 | 24 |
 | Card or section title | 24 | 18 |
@@ -60,8 +60,8 @@ and what it leaves alone.
 - **Depth**: what the planner draws on the ground is a white plate with a soft fall and a hairline ring, never a border. The
   farm (Map, Timeline) runs to the window's edges, with the header, the library, the tools and the season as plates over it,
   12 in from the window (`--gap-plate`); the Map's sheet runs under them, never over them, stops at the side panel where that
-  stands beside the map, and the page never scrolls sideways. Tasks and Water are cards on the ground; Forecast, Nursery, Seeds, Successions and Assumptions are one white
-  sheet. A floating thing has the strong shadow.
+  stands beside the map, and the page never scrolls sideways. Tasks and Water are cards on the ground; Forecast, Nursery, Seeds and Successions are one white
+  sheet; Crop data is two, side by side. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion.
 
@@ -107,7 +107,7 @@ The tabs stand centred over the page on a window 1500 wide or more. Where room i
 cut: once the brand steps down (`js/main.js`, `fitHeader`) the tabs stand in the row and draw closer; on a phone, and on a window
 860 high or less, the plates stand closer to the edge.
 
-Tasks was built to it. Nursery, Seeds and Assumptions stand in it: no eyebrow, no standing paragraph, no standing notice, the
+Tasks was built to it. Nursery and Seeds stand in it: no eyebrow, no standing paragraph, no standing notice, the
 title at 24 with "?" beside it, and one line of figures. The Nursery's
 tabs stand on the title's line, Set-up apart from them at the right end, because it is done once and must not be hidden. Its Week page (Dec 15)
 goes from the season to the day: how full the benches are through the season, to choose a week by; the week's bar; its jobs beside what to
@@ -126,6 +126,22 @@ while nothing is picked, one to a line, because that panel still stands there. A
 (`js/seedcard.js`): the first of the side panels to become it. The Forecast page (once Harvest) stands in it too: projected revenue leads at 32 with revenue by week drawn beside it,
 the week in hand at the right of that line, and the season's own figures on the line under it (0.80; the grower kept the
 chart, Nov 20).
+
+## Crop data
+
+The one home of a crop's figures (`js/cropview.js`, Dec 16, 2026; the grower's design). Two plates: the list of crops with the figures a
+grower looks for most, price and revenue, and the sheet of the one picked. On a phone one plate shows at a time.
+
+- **A figure is plain type until the pointer or the keyboard is on it**, then it is a box, in the same place. Grey is a default, ink and bold is
+  the grower's; that line stands once, under the days. No amber box and no "not set yet" beside a figure.
+- **The days of a crop are drawn to length**, one strip for each place it grows in: nursery, growing, harvest, turnover, in four tones of the
+  crop's own colour. It is the one place but the crops themselves where a crop's hue is laid down as a band: it says whose days they are.
+- **The strip always says days in the bed.** Where the figure typed is counted from is a menu under it, changed by that menu alone.
+- **What a crop wants is a question on its own sheet, with its answers as buttons.** An amber dot asks; an empty ring can be left. The same crops are
+  gathered under **Check**, where one press answers for all of them at once. Nothing stands over the page.
+- **What a step did is said on the page, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
+- **All figures** is the list grown wide: the same rows, with every figure in its column. From 2,200 px the list is always wide, beside the sheet.
+- A planting's card leads here ("Crop data", at its foot) and the sheet leads back to the planting.
 
 ## Words
 
@@ -146,11 +162,11 @@ first kind.
 |---|---|---|
 | Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, at its list of fixes |
 | | Seed no row can count | Seeds, with the lots shown in the panel as the thing picked |
-| When you have a minute (not counted) | Plantings that differ from the list | The Assumptions list, with a sheet: one press for what changes nothing, and the window of what differs |
-| | Published guidance not yet used | The Assumptions list on Days to harvest, with a sheet naming the crops |
+| When you have a minute (not counted) | Plantings with figures of their own | Crop data, at Check: one press for what changes nothing, and the window of what differs |
+| | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crop data, at Check |
 | | Supplier days that do not say where they are counted from | Seeds, filtered to them |
 
-A page hands its rows over with a function named `loose` (`LRFSeeds.loose`, `LRFAssume.loose`); the header asks each page and
+A page hands its rows over with a function named `loose` (`LRFSeeds.loose`, `LRFCropView.loose`); the header asks each page and
 sorts what comes back. A state of things is not a loose end: seed on order is a filter of the Seeds list, and late work is on
 Tasks. A new notice is never the way to say that something needs the grower: it is a row here, or a flag on the row it blocks.
 

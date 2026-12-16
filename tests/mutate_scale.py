@@ -39,7 +39,6 @@ NODE = [
  ("the easing is another curve", CSS, "--ease: cubic-bezier(0.22, 0.9, 0.3, 1);", "--ease: ease-in-out;", NAMED),
  ("a step is named a second time, lower down", CSS, None, ".view-seeds { --corner-8: 6px; }", NAMED),
  ("a step is no longer named", CSS, " --corner-pill: 999px;", "", NAMED),
- ("a mark that is listed has lost its corner", CSS, ".yc-meter i { display: block; height: 100%; background: var(--good); border-radius: 3px; }", ".yc-meter i { display: block; height: 100%; background: var(--good); }", LEFT),
  ("a wait that is listed is gone", CSS, "animation: insp-said 8s linear", "animation: insp-said var(--speed-move) var(--ease)", LEFT),
  ("a script sets a size", UI, None, "document.documentElement.style.fontSize = '12px';", SCRIPT),
  ("a script writes a corner into a style", UI, None, "const oneMore = '<i style=\"border-radius: 3px\"></i>';", SCRIPT),

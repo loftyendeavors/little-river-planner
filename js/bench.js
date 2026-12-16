@@ -755,7 +755,7 @@
     const how = r => {
       const lines = r.how.map(x => h(x.aside ? 'small' : 'span', `${num(x.n)} ${x.text}${x.on ? ` (${day(x.on)})` : ''}`));
       if (r.pockets) {
-        lines.push(h('small.bn-pick', `${r.pockets} pots per tray · `, h('button.link', { type: 'button', dataset: { hook: 'supply-carrier-setting' }, onclick: () => { App.setView('assume'); root.LRFAssume.setMode('start', null, '(farm)'); } }, 'Set carrier size…')));
+        lines.push(h('small.bn-pick', `${r.pockets} pots per tray · `, h('button.link', { type: 'button', dataset: { hook: 'supply-carrier-setting' }, onclick: () => root.LRFCropView.open('farm', { focus: 'farm|carrier' }) }, 'Set carrier size…')));
       }
       return lines;
     };

@@ -363,23 +363,22 @@ with sync_playwright() as pw:
     check('a tower shows its sites the same way, with nothing to type in', held['label'] == 'Sites' and held['n'] == str(tower) and held['inputs'] == 0 and not held['form'], held)
     page.evaluate('LRFApp.select(null)')
 
-    # the garden retyped: one choice on the Assumptions view, shown before it lands, one undo
-    view(page, 'assume')
-    page.evaluate("document.querySelector('#asPlaces') && (document.querySelector('#asPlaces').open = true)")
+    # the garden retyped: one choice under Every crop on Crop data, shown before it lands, one undo
+    page.evaluate("LRFCropView.open('farm')")
+    page.wait_for_timeout(300)
     # a garden of the plan typed as a greenhouse, whose conditions can be chosen (beds, not towers or living trays) and which has plantings: the first as the list shows them
-    garden = page.evaluate("""(() => { const eng = LRFApp.state.engine, plan = LRFApp.state.plan, offered = new Set([...document.querySelectorAll('#asPlacesBody select')].map(s => s.getAttribute('aria-label')));
-      const g = [...plan.gardens].sort((a, b) => String(a.name).localeCompare(String(b.name))).find(g => g.type === 'greenhouse' && g.active !== false && offered.has('Growing conditions in ' + g.name) && plan.beds.some(b => b.gardenId === g.id && b.active !== false && eng.plantingsIn(b.id).length));
+    garden = page.evaluate("""(() => { const eng = LRFApp.state.engine, plan = LRFApp.state.plan, offered = new Set([...document.querySelectorAll('#cdSheet select[data-key^="garden|"]')].map(s => s.dataset.key.slice(7)));
+      const g = [...plan.gardens].sort((a, b) => String(a.name).localeCompare(String(b.name))).find(g => g.type === 'greenhouse' && g.active !== false && offered.has(g.id) && plan.beds.some(b => b.gardenId === g.id && b.active !== false && eng.plantingsIn(b.id).length));
       return g ? { id: g.id, name: g.name, type: g.type } : null; })()""")
     check('the plan has a garden typed as a greenhouse, with plantings in it, to retype', garden is not None, garden)
     if garden:
-        page.evaluate("(() => { for (const d of document.querySelectorAll('details')) d.open = true; })()")
-        sel = 'select[aria-label="Growing conditions in %s"]' % garden['name']
+        sel = '#cdSheet select[data-key="garden|%s"]' % garden['id']
         page.select_option(sel, 'field')
         page.wait_for_timeout(500)
         asked_first = confirm(page)
         page.wait_for_timeout(400)
         now = page.evaluate("(() => { const g = LRFApp.state.plan.gardens.find(x => x.id === '%s'); return { type: g.type, frost: g.frost, env: LRFApp.state.engine.envOf(LRFApp.state.plan.beds.find(b => b.gardenId === g.id)), undo: LRFApp.state.undo[LRFApp.state.undo.length - 1].label }; })()" % garden['id'])
-        said = toast(page)
+        said = page.evaluate("(document.querySelector('[data-hook=cd-said]') || {}).textContent || ''")
         check('“%s” becomes open field in one choice (asked first when it books ground twice: %s)' % (garden['name'], asked_first), now['type'] == 'field' and now['frost'] is True and now['env'] == 'field', now)
         check('and it says what that did to the plan, not that nothing grows there', 'uses it yet' not in said and ('dates change' in said or 'harvest' in said or 'shift' in said), said)
         page.evaluate('LRFApp.undo()')

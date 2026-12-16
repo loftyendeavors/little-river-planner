@@ -591,7 +591,7 @@
     add(host, out);
     if (!ok) {
       add(out, h('h3', 'What it would plant'), h('p.su-error', { dataset: { hook: 'succ-error', unchecked: result && result.unchecked ? '1' : '' } }, h('i.dot.red'), (result && result.error) || 'Choose a crop.'),
-        result && result.unchecked && root.LRFAssume ? h('button.btn', { type: 'button', dataset: { hook: 'succ-to-yield' }, onclick: () => { App.setView('assume'); root.LRFAssume.setMode('harvest'); } }, 'Open Yield and price') : null);
+        result && result.unchecked && crop ? h('button.btn', { type: 'button', dataset: { hook: 'succ-to-yield' }, onclick: () => root.LRFCropView.open(crop.id) }, `Open ${crop.name} in Crop data`) : null);
       return;
     }
     const t = result.totals, n = result.sowings.length;

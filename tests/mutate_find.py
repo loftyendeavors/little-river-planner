@@ -31,10 +31,11 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-FD, SD, CSS, AS, EN = "js/find.js", "js/seeds.js", "css/app.css", "js/assume.js", "js/engine.js"
+FD, SD, CSS, EN = "js/find.js", "js/seeds.js", "css/app.css", "js/engine.js"
 PAGE = [
  ("the header's control loses its hint", FD, "button.title = `Find  ${mac ? '⌘K' : 'Ctrl K'}`;", "button.title = 'Search';"),
  ("the header's control is square", CSS, ".find-btn { border-radius: var(--corner-pill); color: var(--ink-2); }", ".find-btn { color: var(--ink-2); }"),
+ ("a crop opens Crop data on no crop", FD, "root.LRFCropView.open(id);", "App.setView('assume');"),
  ("Ctrl+K opens nothing", FD, "!e.shiftKey && e.key.toLowerCase() === 'k') { if (open())", "!e.shiftKey && e.key.toLowerCase() === 'j') { if (open())"),
  ("“/” opens Find from inside a box", FD, "if (e.key === '/' && !typing && ", "if (e.key === '/' && "),
  ("“/” on Seeds opens Find, not the page's search", FD, " && App.state.view !== 'seeds') { if (open())", ") { if (open())"),
@@ -92,9 +93,6 @@ PAGE = [
  ("review of #128: a bench opens on the Map, which does not draw it", FD, "go: () => (bench ? goNursery(null) : goBed(b.id))", "go: () => goBed(b.id)"),
  ("review of #128: a planting on a bench opens on the Map", FD, "go: () => (bench ? goNursery(p) : goPlanting(p.id))", "go: () => goPlanting(p.id)"),
  ("a garden is not framed", FD, "requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMap.fitGarden(id, true)));", ""),
- ("a crop opens the Assumptions list at its head, not its row", FD, "root.LRFAssume.setMode('harvest', 'list', id);", "root.LRFAssume.setMode('harvest', 'list');"),
- ("review 2 of #128: the list turns to all crops without a word", AS, "        UI.toast(`All crops shown: ${c.name} is not in the plan.`);", ""),
- ("review of #128: a crop not in the plan stays hidden under “My crops”", AS, "const listed = ui.mode === 'start' || (ui.mode === 'harvest' && way === 'list');", "const listed = ui.mode === 'start';"),
  ("a search on Seeds that hides the variety is kept", SD, "    else if (v && ui.query.trim() && !text(v).includes(ui.query.trim().toLowerCase())) { ui.query = ''; $('sdSearch').value = ''; }\n", ""),
  ("review of #128: a filter on Seeds that hides the variety is kept", SD, "    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';\n", ""),
  ("review of #128: a filter on Seeds is cleared though it hides nothing", SD, "    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';", "    ui.filter = 'all';"),

@@ -43,7 +43,7 @@ PAGE = [
  ("the arrows step the box", MN, KEYS, KEYS.replace("e.preventDefault();", "void 0;")),
  ("ArrowDown steps the box: only ArrowUp is refused", MN, KEYS, KEYS.replace("(e.key === 'ArrowUp' || e.key === 'ArrowDown')", "e.key === 'ArrowUp'")),
  ("the arrows are kept from every other handler", MN, KEYS, "if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); }"),
- ("the rule holds only for the boxes of the Assumptions list", MN, WHICH, WHICH.replace("el.type === 'number'", "el.type === 'number' && !!el.dataset.hk")),
+ ("the rule holds only for the boxes that carry a key", MN, WHICH, WHICH.replace("el.type === 'number'", "el.type === 'number' && !!el.dataset.hk")),
  ("the wheel makes a box that cannot be edited into one to type in", MN, GUARD, GUARD.replace("box.readOnly || ", "")),
  ("Ctrl+Z in a box takes back the plan's last change", MN, UNDO, UNDO.replace("!writing && ", "")),
  ("Ctrl+Y in a box redoes the plan", MN, REDO, REDO.replace("!writing && ", "")),

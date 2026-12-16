@@ -41,12 +41,11 @@
   const $ = root.LRFUI.$;
 
   root.LRFWaterView.init();
-  $('wfAssumptions').addEventListener('click', root.LRFWaterView.library);
   root.LRFMap.init();
   root.LRFSeason.init();
   root.LRFTimeline.init();
   root.LRFPanels.init();
-  root.LRFAssume.init();
+  root.LRFCropView.init();
   root.LRFSeeds.init();
   root.LRFTraysView.init();
   root.LRFSowView.init();

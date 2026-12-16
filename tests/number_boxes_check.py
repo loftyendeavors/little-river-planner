@@ -2,7 +2,7 @@
 A box that has been clicked used to take the mouse wheel and the Up and Down arrows: one notch changed the figure, the page did
 not scroll, and the changed figure was saved when the box was left. One rule now holds for every number box (js/main.js): the
 wheel never changes its figure and the page scrolls under it, the two arrows do not step it, and what is typed is saved as before.
-This check turns a real wheel and presses real keys: on the Assumptions list, in a planting's side panel, then over every number
+This check turns a real wheel and presses real keys: in a planting's side panel, then over every number
 box each main screen draws; and it tries the handlers that use the arrow keys for something else, which must still work.
 A recorder on the window writes down each wheel and key as it arrives and each change of the box that is being tried, so a
 line cannot pass because the wheel fell beside the box.
@@ -59,9 +59,7 @@ SCREENS = [
     ("the Nursery’s supplies", "A.setView('trays'); LRFTraysView.setTab('supplies');", True),
     ("the Nursery’s set-up", "A.setView('trays'); LRFTraysView.setTab('setup');", True),
     ("Seeds", "A.setView('seeds');", True),
-    ("the Assumptions list, days to harvest", "A.setView('assume'); document.querySelector('[data-as-mode=days]').click();", True),
-    ("the Assumptions list, yield and price", "A.setView('assume'); document.querySelector('[data-as-mode=harvest]').click(); { const w = document.querySelector('[data-ah-way=list]'); if (w && w.getClientRects().length) w.click(); }", True),
-    ("yield and price, one crop at a time", "A.setView('assume'); LRFAssume.setMode('harvest', 'card');", True),
+    ("Crop data", "LRFCropView.open('farm');", False),
 ]
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -107,61 +105,6 @@ with sync_playwright() as pw:
     start = js("return { n: S.plan.plantings.length, ...saved(), view: S.view, today: E.d2s(new Date()), year: A.planYear(), recorder: !!N }")
     key0 = start["key"]
     check("a plan is open with nothing to undo, on a day of its own year, and the recorder is listening", start["n"] > 300 and start["undo"] == [] and start["recorder"] and start["today"].startswith(str(start["year"])), start)
-
-    # ══ (a) the Assumptions list, yield and price, all on one page (the page opens one crop at a time; the list is its other way): a price box and a yield box ══
-    js("A.setView('assume'); document.querySelector('[data-as-mode=harvest]').click(); { const w = document.querySelector('[data-ah-way=list]'); if (w && w.getClientRects().length) w.click(); }"); wait(700)
-    # a crop a third of the way down the list, so that the list has room to scroll both ways: its price box and its first yield box, both as drawn
-    pick = js("""const rows = [...document.querySelectorAll('#ahBody tr')].filter(tr => { const p = tr.querySelector('input[data-hk^="price|"]'), y = tr.querySelector('input[data-hk^="y|"]'); return p && y && drawn(p) && drawn(y) && !p.disabled && !y.disabled && p.value === '' && y.value === ''; });
-      const tr = rows[Math.floor(rows.length / 3)]; if (!tr) return { rows: rows.length };
-      return { rows: rows.length, price: tr.querySelector('input[data-hk^="price|"]').dataset.hk, yield: tr.querySelector('input[data-hk^="y|"]').dataset.hk };""")
-    P = '[data-hk="%s"]' % pick.get("price", "none"); Y = '[data-hk="%s"]' % pick.get("yield", "none")
-    w = watch(P)
-    check("the yield and price list draws a price box and a yield box to try, on a list long enough to scroll", bool(w) and w["under"] and bool(watch(Y)) and w["room"] > 300, {"pick": pick, "box": w})
-    if w:
-        w = watch(P); click_box(w); was = notch(100); a = seen()
-        check("a price box that has been clicked, one notch of the wheel over it: the wheel reaches the box, and its figure is what it was", a["log"] == ["wheel"] and a["value"] == w["value"], {"before": w, "after": a})
-        check("the list scrolls under that notch as it does anywhere else, and the box is still the one to type in", a["scroll"] is not None and a["scroll"] > was and a["focus"] and not a["readOnly"], {"scrolled from": was, "after": a})
-        away(); b = seen()
-        check("a click elsewhere, and nothing is saved: the figure, the plan and the undo list are what they were, and no line is shown", b["value"] == w["value"] and b["key"] == key0 and b["undo"] == [] and b["toast"] == "", b)
-        undo_all()
-        # (d) a typed figure is saved as before: Tab, a decimal point and Enter, Backspace, a minus. No wheel and no arrow in these lines.
-        w = watch(P); click_box(w); page.keyboard.type("6"); page.keyboard.press("Tab"); wait(700)
-        box = lambda: js("const el = document.querySelector(arg); return { value: el ? el.value : null, mine: !!el && el.closest('td').classList.contains('mine'), ...saved() }", P)
-        t = box()
-        check("a figure typed in the box and left with Tab is saved as before: the box shows it as the grower’s own, with one step to undo that says it", t["value"] == "6" and t["mine"] and len(t["undo"]) == 1 and "$6 " in t["undo"][0] and t["key"] != key0, t)
-        w = watch(P); click_box(w); page.keyboard.press("End"); page.keyboard.type(".25"); a = seen(); page.keyboard.press("Enter"); wait(700); e = box()
-        check("a decimal point and two digits typed after it, then Enter: the figure is saved, as before", bool(w) and a["value"] == "6.25" and e["value"] == "6.25" and len(e["undo"]) == 2 and "$6.25 " in e["undo"][-1], {"typed": a, "saved": e})
-        w = watch(P); click_box(w); page.keyboard.press("End"); [page.keyboard.press("Backspace") for _ in range(3)]; a = seen(); page.keyboard.press("Tab"); wait(700); k = box()
-        check("Backspace takes the last characters off, and what is left is saved when the box is left, as before", bool(w) and a["value"] == "6" and k["value"] == "6" and len(k["undo"]) == 3 and "$6 " in k["undo"][-1], {"typed": a, "saved": k})
-        w = watch(P); click_box(w); page.keyboard.press("Control+a"); page.keyboard.type("-3"); a = seen(); page.keyboard.press("Tab"); wait(700); m = box()
-        check("a minus can be typed and is refused when the box is left, as before: the box goes back to its figure and nothing is saved", bool(w) and a["value"] == "-3" and m["value"] == "6" and same(m, k), {"typed": a, "after": m})
-        # the box now holds a figure of its own: the wheel, the arrows, and typing in the same moment as the wheel
-        def held():   # back to the figure typed, whatever a line that failed left behind
-            js("let n = 0; while (S.undo.length > 3 && n++ < 50) A.undo(); $('toast').classList.remove('show');"); wait(500)
-        w = watch(P); click_box(w); notch(100); notch(-100); a = seen(); away(); b = seen()
-        check("with a figure of its own in the box, a notch down and a notch up leave that figure, and leaving the box saves nothing more", bool(w) and w["value"] == "6" and a["log"] == ["wheel", "wheel"] and a["value"] == "6" and b["value"] == "6" and same(b, k), {"at the wheel": a, "after": b})
-        held()
-        # (c) the arrows
-        w = watch(P); click_box(w); page.keyboard.press("ArrowDown"); page.keyboard.press("ArrowDown"); page.keyboard.press("ArrowUp"); wait(300); a = seen(); away(); b = seen()
-        check("ArrowDown and ArrowUp in the price box do not step it: the figure is what it was at once and after the box is left, and nothing more is saved", bool(w) and a["log"] == ["ArrowDown", "ArrowDown", "ArrowUp"] and a["value"] == "6" and same(a, k) and b["value"] == "6" and same(b, k), {"at the keys": a, "after": b})
-        held()
-        # A key can arrive before the box has been let go after the wheel. Whether it does is a matter of a millisecond, so the
-        # moment is stretched here: every timer the page sets while the wheel turns runs half a second late, and the keys come first.
-        w = watch(P); click_box(w); page.keyboard.press("End"); p = js("return at(N.box)"); page.mouse.move(p["x"], p["y"])
-        js("N.timer = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => N.timer.call(window, fn, Math.max(+ms || 0, 500), ...rest);")
-        page.mouse.wheel(0, 100); page.keyboard.type(".5"); a = seen()
-        js("window.setTimeout = N.timer;"); wait(700); z = seen()
-        check("a decimal point and a digit typed before the box has been let go after a notch of the wheel are both typed, after the figure that was there", bool(w) and a["log"][:2] == ["End", "wheel"] and a["value"] == "6.5" and z["value"] == "6.5" and not z["readOnly"], {"at the keys": a, "a moment later": z})
-        page.keyboard.press("Control+a"); page.keyboard.type("6"); page.keyboard.press("Tab"); wait(500)   # the figure it had: nothing to save
-        undo_all()
-        back = box()
-        check("undone, the price box is empty again and the plan is the one the check started from", back["value"] == "" and back["key"] == key0 and back["undo"] == [], back)
-        # the yield box, as drawn: the wheel both ways and the arrows
-        w = watch(Y)
-        if w:
-            click_box(w); notch(-100); notch(100); page.keyboard.press("ArrowUp"); page.keyboard.press("ArrowDown"); wait(300); a = seen(); away(); b = seen()
-        check("a yield box that has been clicked keeps its figure under a notch up, a notch down, ArrowUp and ArrowDown, and nothing is saved when it is left", bool(w) and a["log"] == ["wheel", "wheel", "ArrowUp", "ArrowDown"] and a["value"] == w["value"] and b["value"] == w["value"] and b["key"] == key0 and b["undo"] == [] and b["toast"] == "", {"box": w, "at the keys": a if w else None, "after": b if w else None})
-        shot("assumptions"); undo_all()
 
     # ══ (b) a planting's side panel: Harvest days ══
     js("A.setView('map'); A.select(null);"); wait(500)
@@ -301,14 +244,14 @@ with sync_playwright() as pw:
     again = js("return { ...saved(), redo: S.redo.length }")
     check("outside a box Ctrl+Y redoes it", same(again, one) and again["redo"] == 0, again)
     # a list box has no typing to take back: with one in focus the key is the planner's, as it is on a button or on the page
-    js("A.setView('assume'); document.querySelector('[data-as-mode=days]').click();"); wait(700)
-    on_list = js("const s = [...document.querySelectorAll('#asBody select')].find(drawn); if (!s) return false; s.focus(); return document.activeElement === s && s.tagName === 'SELECT';")
+    js("LRFCropView.open(LRFCropView.crops().list[0].id);"); wait(700)
+    on_list = js("const s = [...document.querySelectorAll('#cdSheet select')].find(drawn); if (!s) return false; s.focus(); return document.activeElement === s && s.tagName === 'SELECT';")
     page.keyboard.press("Control+z"); wait(700)
     lst = js("return { ...saved(), redo: S.redo.length }")
     check("with a list box in focus, which has no typing to take back, Ctrl+Z is the planner's", on_list and lst["key"] == key0 and lst["undo"] == [] and lst["redo"] == 1, [on_list, lst])
     js("if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); S.redo.length = 0;")
     # a figure typed and taken is the plan's: Ctrl+Z undoes it with the cursor still in its box, as it always did
-    cell = js("const el = [...document.querySelectorAll('#asBody input[data-key]')].find(drawn); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), key: el.dataset.key, was: el.value || el.placeholder };")
+    cell = js("const el = [...document.querySelectorAll('#cdSheet input.cd-f[data-key$=yield]')].find(drawn); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), key: el.dataset.key, was: el.value || el.placeholder };")
     taken = None
     if cell:
         page.mouse.click(cell["x"], cell["y"]); page.keyboard.press("Control+a"); page.keyboard.type(str(int(float(cell["was"] or 50)) + 3)); page.keyboard.press("Enter"); wait(900)

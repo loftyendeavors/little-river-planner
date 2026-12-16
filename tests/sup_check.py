@@ -91,10 +91,9 @@ with sync_playwright() as pw:
     check("the legacy stock row shows its 15-pot capacity and opens the farm carrier setting", bool(car) and car["pockets"] == 15 and car["link"] and car["need"] > 0, car)
     if car and car.get("link"):
         page.locator('[data-hook=supply-carrier-setting]').first.click(); wait()
-        page.locator('[data-hook=start-pockets] [data-side="10"]').click(); wait()
-        page.locator('[data-hook=start-moves][data-key=pockets] [data-hook=start-use]').click(); wait()
+        page.locator('[data-key="farm|carrier"]').select_option("10"); wait()
     e = js("const r = sup().rows.find(r => r.pockets === 10); return r ? { need: r.need, own: S.plan.lrfNext.supplies, bench: S.engine.potsPerCarrier({}) } : null")
-    check("choosing 10 on the linked card changes both bench and stock capacity and takes no fewer trays", bool(e) and car and e["need"] >= car["need"] and e["own"].get("carrierSize") == 10 and e["bench"] == 10, e)
+    check("choosing 10 on Crop data, where the link leads, changes both bench and stock capacity and takes no fewer trays", bool(e) and car and e["need"] >= car["need"] and e["own"].get("carrierSize") == 10 and e["bench"] == 10, e)
     if e: undo()
     check("at the end the plan is as it was found", js("return A.contentKey()") == key0 and js("return (S.plan.lrfNext || {}).supplies || null") is None)
     check("the page raised no error", not errors, errors[:3])

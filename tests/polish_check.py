@@ -88,10 +88,11 @@ def run(pw):
     tf = js(EVERY, ['#timelineView .tl-label small', '#timelineView .tl-month', '#timelineView .tl-group-name small'])
     check("1. the Timeline's lengths, months and counts are in the text typeface, with tabular figures", tf == [], tf)
     view("assume")
-    af = js(EVERY, ['#asTable .as-cell input', '#asTable th', '#asTable .as-use', '#asTable .as-seed'])
-    check("1. the Assumptions list is in the text typeface, with tabular figures in every column of figures", af == [], af)
-    arows = js("return [...document.querySelectorAll('#asTable tbody tr')].filter(r => vis(r) && r.querySelector('.as-cell input')).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
-    check("1. and the Assumptions list keeps its rows, a crop's row with figures is 36 high, or 54 with a second line, as before", arows.count(36) > 20 and set(arows) <= {36, 54}, sorted(set(arows)))
+    js("LRFCropView.open(LRFCropView.crops().list[0].id); return 1;"); page.wait_for_timeout(500)
+    af = js(EVERY, ['#cdList .c-price', '#cdSheet input.cd-f:not(.cd-tn)'])
+    check("1. Crop data is in the text typeface, with tabular figures in every column of figures", af == [], af)
+    arows = js("return [...document.querySelectorAll('#cdList .cd-r')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
+    check("1. and its list keeps one height to a crop", len(arows) > 8 and len(set(arows)) == 1, sorted(set(arows)))
 
     # ══ 2. a Timeline bar's name on a light plate ══
     view("timeline")
@@ -110,7 +111,7 @@ def run(pw):
 
     # ══ 3. the pages that are read stand in one frame ══
     TITLE = """const v = document.querySelector('.view-' + arg); const t = [...v.querySelectorAll('h2')].filter(vis).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
-      const w = v.querySelector('.as-wrap, .sd-main'), wr = w && w.getBoundingClientRect(), r = t && t.getBoundingClientRect();
+      const w = v.querySelector('.as-wrap, .sd-main, #cdWrap'), wr = w && w.getBoundingClientRect(), r = t && t.getBoundingClientRect();
       return t ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, wrapLeft: Math.round(wr.left), wrapRight: Math.round(innerWidth - wr.right) } : null;"""
     js("document.querySelector('[data-view-btn=\"water\"]').hidden = false; return 1;")
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
@@ -122,13 +123,13 @@ def run(pw):
         # the look of Dec 11 (DESIGN.md, "One frame"): a page that is read has one width in one place, so its name does not move from
         # tab to tab; the sheets' names stand at one height, Tasks' and Water's (cards on the ground) at one of their own; Forecast and
         # Seeds may run wider, never narrower
-        framed = {k: at[k] for k in ("succession", "trays", "supplies", "assume", "sow", "water")}
+        framed = {k: at[k] for k in ("succession", "trays", "supplies", "sow", "water")}
         edge = framed["succession"] and framed["succession"]["left"]
-        check(f"3. at {width} wide the pages in the frame (Successions, Nursery and its supplies, Assumptions, Tasks, Water) put their name at one edge", all(x and abs(x["left"] - edge) <= 1 for x in framed.values()), framed)
+        check(f"3. at {width} wide the pages in the frame (Successions, Nursery and its supplies, Tasks, Water) put their name at one edge", all(x and abs(x["left"] - edge) <= 1 for x in framed.values()), framed)
         sheets, desk = [at[k] for k in ("succession", "trays", "supplies", "assume")], [at[k] for k in ("sow", "water")]
         check(f"3. at {width} wide the sheets' names stand at one height, and Tasks' and Water's at one of their own", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets) and all(x and abs(x["top"] - desk[0]["top"]) <= 1 for x in desk), {"sheets": [x and x["top"] for x in sheets], "desk": [x and x["top"] for x in desk]})
-        wide = {k: at[k] for k in ("harvest", "seeds")}
-        check(f"3. at {width} wide Forecast and Seeds run at least as wide as the frame", all(x and x["left"] <= edge + 1 for x in wide.values()), [wide, edge])
+        wide = {k: at[k] for k in ("harvest", "seeds", "assume")}
+        check(f"3. at {width} wide Forecast, Seeds and Crop data run at least as wide as the frame", all(x and x["left"] <= edge + 1 for x in wide.values()), [wide, edge])
     js("document.querySelector('[data-view-btn=\"water\"]').hidden = true; return 1;")
     page.set_viewport_size({"width": 1280, "height": 720}); page.wait_for_timeout(300)
 
@@ -247,7 +248,7 @@ def run(pw):
         on = js(TIP)
         page.mouse.move(2, 715); page.wait_for_timeout(150)
         hovers[v] = {"want": want, "said": on, "back": el.get_attribute("title") == want, "gone": js("return !document.querySelector('[data-hook=\"tip\"]');"), "same": same}
-    check("7. on the Map, Timeline, Forecast and Assumptions a control's title is said by the planner's hint, and put back after", all(x.get("said") == x.get("want") and x.get("back") and x.get("gone") for x in hovers.values()), hovers)
+    check("7. on the Map, Timeline, Forecast and Crop data a control's title is said by the planner's hint, and put back after", all(x.get("said") == x.get("want") and x.get("back") and x.get("gone") for x in hovers.values()), hovers)
     check("7. no title there only repeats its own label", all(not x.get("same") for x in hovers.values()), {v: x.get("same") for v, x in hovers.items()})
     view("harvest")
     page.locator("#hvWrap button[title]").filter(visible=True).first.focus(); page.keyboard.press("Shift+Tab"); page.keyboard.press("Tab"); page.wait_for_timeout(100)
@@ -272,9 +273,9 @@ def run(pw):
         want = tk.get_attribute("title"); tb = tk.bounding_box(); page.mouse.move(round(tb["x"] + min(6, tb["width"] / 2)), round(tb["y"] + tb["height"] / 2)); page.wait_for_timeout(450)
         tasks.update({"tip": js(TIP), "title": tk.get_attribute("title") == want}); page.mouse.move(2, 715)
     check("7. on Tasks no hint stands over the rows and a title stays where it is", tasks.get("subject") and tasks.get("tip") is None and tasks.get("title"), tasks)
-    # a press into a figure box of Assumptions brings no hint; a box reached by the keyboard does, and the first key typed takes it away
-    view("assume")
-    box = page.locator("#asTable .as-cell input[title]").filter(visible=True).first
+    # a press into a figure box of Crop data brings no hint; a box reached by the keyboard does, and the first key typed takes it away
+    js("LRFCropView.open(LRFCropView.crops().list.find(m => m.worth && !m.hc.micro).id); return 1;"); page.wait_for_timeout(500)
+    box = page.locator("#cdSheet input.cd-f[title]").filter(visible=True).first
     typed = {"subject": box.count() > 0}
     if box.count():
         box.click(); page.wait_for_timeout(350); typed["pressed"] = js(TIP)
@@ -284,12 +285,12 @@ def run(pw):
         # down a column: Tab into a box, a figure typed and Enter; the box drawn again and given focus back brings no hint
         undo0 = js("return S.undo.length;")
         page.mouse.move(2, 715); box.focus(); page.keyboard.press("Shift+Tab"); page.keyboard.press("Tab"); page.wait_for_timeout(150)
-        page.keyboard.press("Control+a"); page.keyboard.type("71"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
+        page.keyboard.press("Control+a"); page.keyboard.type("30"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
         typed["entered"] = js(TIP); typed["changed"] = js("return S.undo.length;") > undo0; typed["focus"] = js("return !!(document.activeElement && document.activeElement.matches('input'));")
         if typed["changed"]: js("A.undo(); return 1;"); page.wait_for_timeout(300)
         js("document.activeElement && document.activeElement.blur(); return 1;")
     # an arrow in a drop-down changes its value; the table drawn again gives the new drop-down the focus: no hint
-    pick = page.locator("#asTable select.as-from[title]").filter(visible=True).first
+    pick = page.locator("#cdSheet select.cd-f[title]").filter(visible=True).first
     arrow = {"subject": pick.count() > 0}
     if pick.count():
         u0 = js("return S.undo.length;")
@@ -309,12 +310,9 @@ def run(pw):
     at_rest = row.locator(".sd-from select").evaluate(LOOK)
     row.hover(position={"x": 60, "y": 10}); page.wait_for_timeout(150)
     under = row.locator(".sd-from select").evaluate(LOOK)
-    view("assume"); page.mouse.move(2, 715)
-    sel = page.locator("#asTable .as-from").first
-    as_rest = sel.evaluate(LOOK); sel.hover(); page.wait_for_timeout(150); as_under = sel.evaluate(LOOK); page.mouse.move(2, 715)
     # the look of Dec 11 draws every box's arrow, at rest too; what is quiet at rest in a row is the box's ring (DESIGN.md, "Quiet until wanted")
-    check("8. Seeds and Assumptions draw a box's arrow in a room kept for it, so the box is as wide at rest as under the pointer",
-          not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and not as_rest["native"] and as_under["arrow"] and as_under["w"] == as_rest["w"] and all(x["room"] for x in (at_rest, under, as_rest, as_under)), [at_rest, under, as_rest, as_under])
+    check("8. Seeds draws a box's arrow in a room kept for it, so the box is as wide at rest as under the pointer",
+          not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and all(x["room"] for x in (at_rest, under)), [at_rest, under])
 
     # ══ 11. Successions opens on no crop, and asks for one ══
     js("LRFSuccessions.state.UI.planning = true; LRFSuccessions.state.D.fresh = true; A.setView('succession'); return 1;"); page.wait_for_timeout(800)

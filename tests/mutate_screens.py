@@ -25,10 +25,10 @@ def both(*changes):
         for c in changes: c(site, said)
     return put
 
-NARROW = ".view-assume .as-wrap { max-width: 1100px !important; }"
+NARROW = ".view-assume .cd { max-width: 1100px !important; }"
 FAULTS = [
  # (name, what is done, the screen and width it is run on, words of the line that must fail)
- ("the Assumptions list is made narrower and the build does not say so", rule(NARROW), "assumptions-days", 1707, "assumptions-days at 1707 px looks as it did"),
+ ("Crop data is made narrower and the build does not say so", rule(NARROW), "crop-data", 1707, "crop-data at 1707 px looks as it did"),
  ("the small grey text is made darker everywhere and the build does not say so", rule(":root { --muted: #2f3a33 !important; }"), "timeline", 1707, "timeline at 1707 px looks as it did"),
  ("a line of Tasks is made taller on a phone and the build does not say so", rule("body.phone .tk-row { padding-block: 14px !important; }"), "tasks", 390, "tasks at 390 px looks as it did"),
  # the row of views moved 7 px for another reason than the build's number (the chip's own room), and the build does not say so (#130)

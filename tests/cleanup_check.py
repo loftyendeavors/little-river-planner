@@ -127,7 +127,7 @@ with sync_playwright() as pw:
     # ── Harvest ──
     js("A.setView('harvest'); return 1;"); wait(1100)
     hv = js("return { lead: (document.querySelector('[data-hook=\"fc-lead\"]') || {}).textContent || '', at: harvest() };") or {}
-    check("Forecast says, behind “?”, how a crop is picked in the Assumptions list's own three words", all(w in hv.get("lead", "") for w in ("Gradually:", "Clear:", "On demand:")) and "a week at a time" not in hv.get("lead", ""), hv.get("lead"))
+    check("Forecast says, behind “?”, how a crop is picked in Crop data's own three words", all(w in hv.get("lead", "") for w in ("Gradually:", "Clear:", "On demand:")) and "a week at a time" not in hv.get("lead", ""), hv.get("lead"))
     at = hv.get("at") or {}
     check("the Forecast table opens scrolled, with this week in view and up to three weeks before it (or, where the whole season fits, not scrolled at all)", at.get("nowSeen") and ((at.get("scroll", 0) > 0 and at.get("before") in (1, 2, 3)) or (at.get("scroll") == 0 and at.get("room", 9) <= 1)), at)
     check("and with a whole column against the crop names, not part of one", at.get("off") is not None and abs(at["off"]) <= 1, at)
@@ -182,21 +182,14 @@ with sync_playwright() as pw:
     title = js("const d = document.querySelector('dialog[open] h2'); return d ? d.textContent : null;")
     check("“Add from a link” opens a window with that name", title == "Add a variety from a link", title)
     look("Add from a link"); page.keyboard.press("Escape"); wait(300)
-    for tab in ("gallery", "crops", "list"):
+    for tab in ("gallery", "list"):
         page.click(f"[data-sd-tab={tab}]"); wait(600); look("Seeds, " + tab)
 
-    # ── Assumptions ──
-    js("A.setView('assume'); return 1;"); wait(1000)
-    fixed = js("return [...new Set([...document.querySelectorAll('#asBody .as-start .as-fixed')].map(x => x.textContent))];") or []
-    check("a crop with no choice of where its days are counted from says so in the list's own words", len(fixed) > 0 and all(w in ("Direct seeding", "Seeding in trays", "Planting") for w in fixed), fixed)
-    lead = js("return { lead: $('asLead').textContent, diff: ($('asDiffLine') || {}).textContent || '' };") or {}
-    check("the list's first line speaks of what days are counted from", "what its days are counted from" in lead.get("lead", "") and "where its days start" not in lead.get("lead", ""), lead)
-    js("const d = $('asAuditMore'); if (d) d.open = true; return 1;"); look("Assumptions, days")
-    page.click("[data-as-mode=harvest]"); wait(700); look("Assumptions, yield and price")
-    if page.locator("[data-ah-way=list]").count() and page.locator("[data-ah-way=list]").first.is_visible(): page.click("[data-ah-way=list]"); wait(600); look("Assumptions, yield and price, all on one page")
-    if page.locator("[data-as-mode=start]").count(): page.click("[data-as-mode=start]"); wait(700); look("Assumptions, starting and nursery")   # N1
-    page.click("[data-as-mode=days]"); wait(300)
-    opened = js("const b = $('asReview'); if (!b || b.disabled) return false; LRFAssume.auditView({ by: 'kind', all: true }); LRFAssume.openAudit(); return true;")
+    # ── Crop data ──
+    js("LRFCropView.open('farm'); return 1;"); wait(900); look("Crop data, every crop")
+    js("LRFCropView.open(LRFCropView.crops().list[0].id); return 1;"); wait(700); look("Crop data, a crop")
+    js("LRFCropView.check(); return 1;"); wait(700); look("Crop data, check")
+    opened = js("LRFCropCheck.view({ by: 'kind', all: true }); LRFCropCheck.open(); return !!$('auditDlg');")
     if opened:
         wait(1000)
         kinds = js("const d = $('auditDlg'); return d && d.open ? { text: d.innerText } : null;") or {}
@@ -219,18 +212,8 @@ with sync_playwright() as pw:
         got = js("const b = document.querySelectorAll('[data-hook=%s]')[%d]; if (!b || !b.offsetWidth) return null; b.scrollIntoView({ block: 'center' }); b.click();"
                  " const c = document.querySelector('[data-hook=%s-card]'), out = c ? { text: c.innerText, rows: [...c.querySelectorAll('dt')].map(d => d.textContent.trim()) } : { text: '', rows: [] }; b.click(); return out;" % (hook, n, hook))
         wait(wait_ms); return got
-    js("A.setView('assume'); LRFAssume.setMode('days'); return 1;"); wait(800)
-    days = card("assume-help") or {}
-    js("LRFAssume.setMode('harvest'); const way = document.querySelector('[data-ah-way=card]'); if (way) way.click(); return 1;"); wait(800)   # the card, where the crops are a list of buttons
-    yields = card("assume-help") or {}
-    crops = set(js("return eng.crops().map(c => c.name);") or [])
-    titled = js("return $('asTitle').title;")
-    check("the Assumptions “?” gives each half's terms: what days are counted from, and marketable yield, the harvest patterns and the harvest window; it lists no crop as a control",
-          all(w in (days.get("rows") or []) for w in ("Transplanting", "Seeding in trays", "Direct seeding", "Seed to harvest")) and all(w in (yields.get("rows") or []) for w in ("Marketable yield", "Gradually", "Clear", "On demand", "Harvest window"))
-          and not any(r.startswith(c) for r in (days.get("rows") or []) + (yields.get("rows") or []) for c in crops) and not titled, {"days": days.get("rows"), "yield": yields.get("rows"), "title": titled})
-    # hovers the build cut to their point: the two lists' heads, the personal-use switch, a crop's unit and harvest pattern on the card, Seeds' “All orders arrived”, Loose ends
-    long = js("const t = [...document.querySelectorAll('#asTable thead th[title], #ahHead th[title], [data-yk=pick], [data-yk=unit]')].map(e => e.title).concat([$('ahHouseFarm').title, ($('settleBadge') || {}).title || '']);"
-              " return t.filter(x => x.length >= 140);")
+    # hovers stay to their point: every one on Crop data, Seeds' “All orders arrived”, Loose ends
+    long = js("const out = []; for (const id of ['farm', ...LRFCropView.crops().list.slice(0, 6).map(m => m.id)]) { LRFCropView.open(id); for (const e of document.querySelectorAll('#cdWrap [title]')) if (e.title.length >= 140) out.push(e.title); } const b = $('settleBadge'); if (b && b.title.length >= 140) out.push(b.title); return out;")
     js("A.setView('seeds'); return 1;"); wait(800)
     long = (long or []) + (js("const b = $('sdReceiveAll'); return b && b.title.length >= 140 ? [b.title] : [];") or [])
     check("the long hovers are cut to their point: none of those the build rewrote is 140 characters or more", long == [], long)
@@ -269,7 +252,7 @@ with sync_playwright() as pw:
     check("the words of the old sentences with a link are gone where they stood: the Nursery's Set-up, the Map's “?” and a planting's panel (L3)", len(old_words) == 3 and all(v == [] for v in old_words.values()), old_words)
     dtm = {}
     for where, how in [("map", "A.setView('map'); A.select(null);"), ("timeline", "A.setView('timeline');"), ("forecast", "A.setView('harvest');"), ("tasks", "A.setView('sow');"), ("nursery", "A.setView('trays'); LRFTraysView.setTab('week');"),
-                       ("seeds", "A.setView('seeds');"), ("days to harvest", "A.setView('assume'); LRFAssume.setMode('days');"), ("yield and price, one crop at a time", "A.setView('assume'); LRFAssume.setMode('harvest'); document.querySelector('[data-ah-way=card]').click();")]:
+                       ("seeds", "A.setView('seeds');"), ("crop data", "LRFCropView.open('farm');"), ("a crop's data", "LRFCropView.open(LRFCropView.crops().list[0].id);")]:
         js(how + " return 1;"); wait(700)
         got = js("const t = [document.body.innerText, ...[...document.querySelectorAll('[title], [aria-label]')].map(e => (e.getAttribute('title') || '') + ' ' + (e.getAttribute('aria-label') || ''))].join(' '); return t.match(/.{0,30}\\bDTM\\b.{0,30}/g) || [];")
         if got is None or got: dtm[where] = got

@@ -371,7 +371,7 @@
           h('small.card-note', split ? `Uses ${f.rows.count} of ${f.rows.total} rows. The others are free for another crop.` : 'Uses every row. Release some to grow another crop alongside.')) : null,
         e.isSoilBed(bed) ? P.matesBox(e, p) : null,
         P.severalPart(e, p, r, draw)]),
-      fold('days', `${p.dtm > 0 ? 'Its own' : 'Your list'}: ${num(c.dtm)} days · pick ${r.harvestMode === 'season' && !(p.hw > 0) ? 'to the season’s end' : plural(r.harvestDays, 'day')}`, () => [
+      fold('days', `${p.dtm > 0 ? 'Its own' : 'Crop data'}: ${num(c.dtm)} days · pick ${r.harvestMode === 'season' && !(p.hw > 0) ? 'to the season’s end' : plural(r.harvestDays, 'day')}`, () => [
         h('div.card-boxes',
           box('Days to harvest', h('input', { type: 'number', min: 1, max: 730, dataset: { hook: 'card-dtm' }, value: p.dtm > 0 ? p.dtm : '', placeholder: String(c.dtm), onchange: ev => set(Ed.dtm(p, ev.target.value)) })),
           box('Harvest days', h('input', { type: 'number', min: 0, max: 400, dataset: { hook: 'card-hw' }, value: p.hw != null && p.hw !== '' ? p.hw : '', placeholder: r.harvestMode === 'season' ? 'To season end' : String(c.hw), onchange: ev => set(Ed.hw(ev.target.value)) }))),
@@ -385,7 +385,14 @@
         P.sowingNote(r, p) || h('p.card-note', 'Nothing to sow in trays.')]),
       canSeries ? fold('succession', 'A succession, on its own page', () => [h('p.card-note', 'Plan the next plantings of this crop and variety from this planting.'),
         h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'card-succession' }, onclick: () => App.openAhead({ mode: 'succession', sourceId: p.id }) }, 'Plan a succession of this…')]) : null,
-      h('div.card-foot', h('button.link', { type: 'button', dataset: { hook: 'card-full' }, title: 'Every box and record of this planting, as rows of this card', onclick: () => openFull() }, 'Planting details'))];
+      h('div.card-foot', h('button.link', { type: 'button', dataset: { hook: 'card-full' }, title: 'Every box and record of this planting, as rows of this card', onclick: () => openFull() }, 'Planting details'),
+        h('button.link', { type: 'button', dataset: { hook: 'card-crop-data' }, title: `${r.c.name}: its price, days, yield and the rest, for every planting`, onclick: () => toCropData(p, r) }, 'Crop data'))];
+  }
+
+  /** The crop of a planting on Crop data, at the place it grows in; the way back there is this card. */
+  function toCropData(p, r) {
+    const e = eng();
+    root.LRFCropView.open(p.cropId, { from: { env: e.isRack(r.b) ? 'tray' : e.envOf(r.b), label: App.bedLabel(r.b), view: App.state.view, sel: { ...App.state.sel } } });
   }
 
   // ── Work: the schedule's jobs, recorded on the day they were done; the sowing with the seed it used; the failure ──

@@ -1,0 +1,47 @@
+"""Deliberate faults for the Crop data page (js/cropdata.js, js/cropview.js, js/things.js, js/appassume.js, js/card.js): each is put
+into a copy of the app folder, and a line of cropdata_check.py that passed with no fault in it must fail.
+usage: python3 -I mutate_cropdata.py <app> <scratch> <tests-dir> [page | list] [words…]     env FROM=, TO= to run a part, WIDTH=
+page: one to three minutes a fault, less where the check stops early. list: how many faults there are, and nothing else.
+"""
+import json, os, shutil, subprocess, sys
+from pathlib import Path
+app, scratch, tests = [Path(x).resolve() for x in sys.argv[1:4]]
+mode = sys.argv[4] if len(sys.argv) > 4 else "page"; words = [w.lower() for w in sys.argv[5:]]
+scratch.mkdir(parents=True, exist_ok=True)
+CD, CV, TH, AA, KD = "js/cropdata.js", "js/cropview.js", "js/things.js", "js/appassume.js", "js/card.js"
+PAGE = [
+ ("days typed are kept as if every crop counted from transplanting", CD, "let keep = Math.max(1, Math.round(bed + (eng.timingFor(cropId, vId, env).off || 0)));", "return bed; let keep = 1;"),
+ ("opening a crop ticks its price", CV, "    if (ui.cur !== id) { ui.every = false;", "    if (id !== 'farm') App.setLooked(id, true, 'looked at');\n    if (ui.cur !== id) { ui.every = false;"),
+ ("a price typed is not confirmed", CV, "{ price: n, looked: n != null }", "{ price: n }"),
+ ("a range typed is read as its first figure", CD, "const numberTyped = text => (", "const numberTyped = text => /^[\\d.]+\\s*-/.test(text) ? parseFloat(text) : ("),
+ ("a step is answered in a toast as well as on the page", "js/ui.js", "    if (answerers.some(answer => answer(message, actions))) return;", "    answerers.some(answer => answer(message, actions));"),
+ ("the way back from a planting's crop forgets the planting", CV, "    App.setView(view);\n    App.select(sel);", "    App.setView(view);\n    App.select(null);"),
+ ("a product with figures missing is said to be in the forecast", TH, "h('p', t.counts ?", "h('p', t.counts || t.waits.length ?"),
+ ("another unit leaves the price confirmed", AA, "record.unit || before.unit.fallback)) delete record.looked;", "record.unit || before.unit.fallback)) record.looked = record.looked;"),
+]
+if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
+faults = [f for f in PAGE if not words or any(w in f[0].lower() for w in words)]
+faults = faults[int(os.environ.get("FROM", "0")):int(os.environ.get("TO", "999"))]
+copy = scratch / "mutant-cropdata"; caught, missed, broken = [], [], []
+already = None
+for name, rel, was, new in ([(None, None, None, None)] if faults else []) + faults:
+    if copy.exists(): shutil.rmtree(copy)
+    shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
+    if name is not None:
+        f = copy / rel; s = f.read_text(encoding="utf-8")
+        if s.count(was) != 1 or was == new: broken.append(name); print(f"BROKEN {name} :: the text to change is there {s.count(was)} times", flush=True); continue
+        f.write_text(s.replace(was, new), encoding="utf-8")
+    env = {**os.environ, **({"STOP_AT_FAIL": "1"} if name is not None else {})}
+    try: out = subprocess.run(["python3", "-I", str(tests / "cropdata_check.py"), str(copy), str(scratch / "shots-cropdata")], capture_output=True, text=True, timeout=600, env=env).stdout
+    except subprocess.TimeoutExpired: out = "timed out"
+    try: names = [str(x) for x in json.loads(out[out.rfind('{"passed"'):].splitlines()[0])["failed"]]; ran = True
+    except Exception: names = []; ran = False; print("   no result: " + out[-300:].replace("\n", " "), flush=True)
+    if name is None:
+        if not ran: print("with no fault in it the check gives no result: nothing can be shown to be caught", flush=True)
+        elif names: print("with no fault in it the check already fails, so these lines catch nothing: " + "; ".join(names)[:700], flush=True)
+        already = set(names) if ran else None
+        continue
+    names = [n for n in names if already is not None and n not in already]
+    (caught if names else missed).append(name)
+    print(("caught " if names else "MISSED ") + name + " :: " + "; ".join(names[:2])[:200], flush=True)
+print(json.dumps({"mode": mode, "faults": len(faults), "caught": len(caught), "missed": missed, "broken": broken}))

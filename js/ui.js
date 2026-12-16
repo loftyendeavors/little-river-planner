@@ -131,7 +131,7 @@
   let toastStep = undefined;
   let toastSeq = 0;
   // While the card is open (card.js, behind its tick) the answer to an action is said on the card: the one answer (DESIGN.md, rule 3)
-  let answerTo = null;
+  const answerers = [];
   function topStep() {
     const app = root.LRFApp;
     const list = app && app.state && app.state.undo;
@@ -198,7 +198,7 @@
   }
   function toast(message, action) {
     const actions = [].concat(action || []).filter(Boolean);
-    if (answerTo && answerTo(message, actions)) return;
+    if (answerers.some(answer => answer(message, actions))) return;
     const host = document.getElementById('toast');
     if (!host) return;
     if ('showPopover' in host && !host.hasAttribute('popover')) host.setAttribute('popover', 'manual');
@@ -374,5 +374,5 @@
     if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
   }, true);
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerTo = fn; }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);

@@ -3,7 +3,7 @@ The header's button says "Loose ends". Its count alone is orange, and counts onl
 longer than its bed, and seed no row can count. What can wait (plantings that differ from the list, published guidance not yet
 used, yields nobody has checked and crops with no price, supplier days that do not say where they are counted from) is listed
 under it and not counted. Each row opens where the thing is mended. The button is in the header only while something needs the
-grower (0.53); a lot whose variety record is wholly gone can be removed from where it is shown. The notices that stood on the Assumptions list and in the Seeds panel are gone from those pages: two are
+grower (0.53); a lot whose variety record is wholly gone can be removed from where it is shown. The notices that stood on the old list and in the Seeds panel are gone from those pages: two are
 sheets opened from the list, seed on order is a filter of the Seeds list, and each page has one line of figures.
 Every count is read from the plan the page was given; nothing here names a crop, a bed or a number of any plan.
 usage: python3 -I loose_check.py <app-dir-or-built-site> <shots-dir> <backup.zip>     env: WIDTH=1480, STOP_AT_FAIL=1
@@ -133,51 +133,23 @@ with sync_playwright() as pw:
     check("ground booked twice opens the Map from another view with its list of fixes, one for each counted, and changes nothing", bool(went) and went["view"] == "map" and went["sel"] is None and went["there"] and went["head"] == f"To settle · {st['raw']}" and went["fixes"] == st["raw"] and not went["list"] and went["key"] == key0 and went["undo"] == 0, went)
 
     js("A.setView('map')"); wait(300)
-    d = row("differ") and js("""const dlg = $('asDifferDlg'), s = A.auditSurvey(), hv = s.harvest; if (!dlg) return { view: S.view, open: false, ...saved() }; return { view: S.view, open: dlg.open, head: (dlg.querySelector('.au-head b') || {}).textContent, line: txt('asDiffLine'), tidy: drawn($('asTidy')), review: drawn($('asReview')) && !$('asReview').disabled, more: !!$('asAuditMore') && !$('asAuditMore').open,
-      figures: s.days.own + s.days.waiting + s.nursery.differ + hv.yield + hv.window + hv.turnover + hv.copy, done: txt('asDifferDone'), dark: dlg.querySelectorAll('.btn.primary').length, onPage: !!document.querySelector('#assumeView #asAudit, #assumeView #asHints, #assumeView .as-audit'), ...saved() };""")
-    check("plantings that differ from the list opens the Assumptions list with a sheet: its title, one sentence, the two actions, the count kind by kind closed, and Done as its one dark button",
-          bool(d) and d["view"] == "assume" and d["open"] and d.get("head") == "Plantings that differ from your list" and "figures of their own" in d["line"] and d["tidy"] and d["review"] and d["more"] and d["done"] == "Done" and d["dark"] == 1 and d["key"] == key0, d)
-    check("its row counts the figures the sheet speaks of", bool(d) and "figures" in d and rows.get("differ", {}).get("word") == f"{d['figures']:,} figure{'' if d['figures'] == 1 else 's'}", [rows.get("differ"), d])
-    shot("loose-differ")
-    press("#asReview", 900)
-    rv = js("return { review: !!$('auditDlg') && $('auditDlg').open, sheet: !!$('asDifferDlg') }")
+    n = js("const c = LRFCropCheck.count(); return c.figures")
+    d = row("differ", 700) and js("return { view: S.view, show: LRFCropView.state.show, tidy: drawn($('cdTidy')), review: drawn($('cdDiffer')), list: !!$('looseList'), ...saved() };")
+    check("plantings with figures of their own opens Crop data at Check, where the two ways to let them follow stand, and changes nothing", bool(d) and d["view"] == "assume" and d["show"] == "check" and d["tidy"] and d["review"] and not d["list"] and d["key"] == key0 and d["undo"] == 0, d)
+    check("its row counts the figures kept on plantings", rows.get("differ", {}).get("word") == f"{n:,} figure{'' if n == 1 else 's'}", [rows.get("differ"), n])
+    press("#cdDiffer", 900)
+    rv = js("return !!$('auditDlg') && $('auditDlg').open")
     page.keyboard.press("Escape"); wait(400)
-    check("“See what differs…” closes the sheet and opens the review window, one over nothing", rv["review"] and not rv["sheet"] and not js("return !!$('auditDlg')"), rv)
-    row("differ"); press("#asDifferDone")
-    frame = js("""const head = document.querySelector('#assumeView .as-head'), t = $('asTitle').getBoundingClientRect(), c = $('asCount'), cr = c.getBoundingClientRect(), mode = document.querySelector('#assumeView .as-mode').getBoundingClientRect(), first = [...document.querySelectorAll('#asBody tr')].find(drawn);
-      return { sheet: !!$('asDifferDlg'), kept: !!document.querySelector('#asKept[hidden] #asAudit'), notices: [...document.querySelectorAll('#assumeView .as-audit, #assumeView #asAudit, #assumeView #asHints')].filter(drawn).length, count: c.textContent.trim().length > 0 && drawn(c), under: cr.top >= t.bottom - 2 && cr.bottom <= mode.top + 1, inHead: head.contains(c), one: Math.round(cr.height / parseFloat(getComputedStyle(c).lineHeight)), first: first ? Math.round(first.getBoundingClientRect().top) : null, ...saved() };""")
-    check("Done closes it; on the Assumptions list no notice stands, and one line of figures is under the title, over the page's controls", not frame["sheet"] and frame["kept"] and frame["notices"] == 0 and frame["count"] and frame["under"] and frame["inHead"] and frame["one"] == 1 and frame["key"] == key0 and frame["undo"] == 0, frame)
-    # 340 before the look of Dec 11, whose header and library stand as plates 12 px in from the window's edge: 24 px more
-    check("the list of crops starts within 364 px of the top of a window 900 high", frame["first"] is not None and frame["first"] <= 364, frame)
-    shot("loose-assumptions")
+    check("“See what differs…” opens the review window, and Escape closes it", rv and not js("return !!$('auditDlg')") and js("return saved()") == {"key": key0, "undo": 0}, rv)
+    shot("loose-check")
 
-    # ══ yields nobody has checked, and crops with no price: the notice that stood above "All on one page" is a row here ══
-    js("A.setView('map')"); wait(300)
-    u = js("const u = LRFAssume.unchecked(eng, S.plan); return { yields: u.yields, prices: u.prices, crops: u.crops }")
-    y = row("yields", 900) and js("""const tr = arg ? [...document.querySelectorAll('#ahBody tr.as-crop')].find(r => r.dataset.crop === arg) : null, r = tr ? tr.getBoundingClientRect() : null, head = $('ahTable').querySelector('thead').getBoundingClientRect();
-      return { view: S.view, mode: $('assumeView').dataset.mode, way: LRFAssume.way(), table: drawn($('ahTable')), row: !!tr, at: [...document.querySelectorAll('#ahBody tr.as-at')].map(r => r.dataset.crop), inView: !!r && r.top >= head.bottom - 2 && r.bottom <= innerHeight, marks: tr ? [...tr.querySelectorAll('small.as-guess')].map(x => x.textContent) : [],
-        notices: [...document.querySelectorAll('#assumeView .as-hints, #assumeView .ah-open, #ahOpen')].filter(drawn).length, list: !!$('looseList'), ...saved() };""", u["crops"][0] if u["crops"] else None)
-    n_open = len(u["crops"])
-    check("yields nobody has checked, and crops with no price, are one row that can wait, counting the crops and saying how many of each",
-          n_open > 0 and rows.get("yields", {}).get("word") == f"{n_open} crop{'' if n_open == 1 else 's'}" and (u["yields"] == 0 or f"{u['yields']} yield" in rows["yields"]["detail"]) and (u["prices"] == 0 or f"{u['prices']} price" in rows["yields"]["detail"]) and max(u["yields"], u["prices"]) <= n_open <= u["yields"] + u["prices"], [u, rows.get("yields")])
-    check("it opens Yield and price, all on one page, at the first of those crops, whose row is lit and in view and says what it lacks; no notice stands above the list, and nothing has changed",
-          bool(y) and y["view"] == "assume" and y["mode"] == "harvest" and y["way"] == "list" and y["table"] and y["row"] and y["at"] == [u["crops"][0]] and y["inView"] and len(y["marks"]) > 0 and y["notices"] == 0 and not y["list"] and y["key"] == key0 and y["undo"] == 0, y)
-    shot("loose-yields")
-
-    js("A.setView('map'); LRFAssume.setMode('harvest', 'list');"); wait(300)
-    g = row("guide") and js("""const dlg = $('asGuideDlg'), h = $('asHints'); return { view: S.view, mode: document.getElementById('assumeView').dataset.mode, open: !!dlg && dlg.open && dlg.contains(h), head: (h.querySelector('h2') || {}).textContent || '', names: (h.querySelector('small') || {}).textContent || '', chips: new Set([...document.querySelectorAll('#asBody .as-hint')].map(b => b.dataset.hint)).size,
-      foot: [...h.querySelectorAll('.sheet-foot .btn')].map(b => [b.textContent, b.classList.contains('primary')]), ...saved() };""")
-    n_guide = len(g["names"].split(", ")) if g and g["names"] else 0
-    check("published guidance not yet used opens the Assumptions list on Days to harvest with a sheet naming the crops, as many as its row says; Cancel, and “Use them all…” as its one dark button",
-          bool(g) and g["view"] == "assume" and g["mode"] == "days" and g["open"] and n_guide > 0 and g["head"].startswith(f"{n_guide} crop") and rows.get("guide", {}).get("word") == f"{n_guide} crop{'' if n_guide == 1 else 's'}" and g["foot"] == [["Cancel", False], ["Use them all…", True]] and g["key"] == key0, [g, rows.get("guide")])
-    shot("loose-guide")
-    press("#asGuideCancel")
-    check("Cancel closes it and nothing has changed", not js("return !!$('asGuideDlg')") and js("return saved()") == {"key": key0, "undo": 0})
-    if row("guide") and press("#asHintsAll", 900):
-        ask = js("const a = document.querySelector('dialog[open]'); return { sheet: !!$('asGuideDlg'), ask: !!a && a.id !== 'asGuideDlg', text: a ? a.textContent.slice(0, 160) : '', ...saved() }")
-        page.keyboard.press("Escape"); wait(400)
-        check("“Use them all…” closes the sheet and asks first, showing what would move: nothing has changed until that is answered", not ask["sheet"] and ask["ask"] and ask["key"] == key0 and ask["undo"] == 0 and js("return saved()") == {"key": key0, "undo": 0}, ask)
-    else: check("“Use them all…” closes the sheet and asks first, showing what would move: nothing has changed until that is answered", False, "no row for guidance, or no button in its sheet")
+    # each of the other rows counts the crops under Check that want that, and opens them there
+    kinds = js("const L = LRFCropView.crops().list, n = ks => L.filter(m => m.issues.some(i => ks.includes(i.kind))).length; return { look: n(['end', 'nursery', 'early', 'held']), yields: n(['price', 'yield', 'product']), guide: n(['from', 'raise']) };")
+    for key, want_n in kinds.items():
+        if not want_n: continue
+        js("A.setView('map')"); wait(300)
+        g = row(key, 700) and js("return { view: S.view, show: LRFCropView.state.show, crops: document.querySelectorAll('#cdList .cd-r').length, said: document.querySelectorAll('#cdSheet [data-issue]').length, ...saved() };")
+        check(f"the row “{key}” counts its crops and opens Crop data at Check, where each says what it wants, and changes nothing", bool(g) and g["view"] == "assume" and g["show"] == "check" and g["crops"] >= want_n and rows.get(key, {}).get("word") == f"{want_n} crop{'' if want_n == 1 else 's'}" and g["key"] == key0 and g["undo"] == 0, [g, rows.get(key), want_n])
 
     js("A.setView('map')"); wait(300)
     s1 = row("starts", 900) and js("""const chips = [...document.querySelectorAll('#sdFilters .chip')].map(c => ({ label: c.firstChild.textContent, n: +c.querySelector('small').textContent, on: c.getAttribute('aria-pressed') === 'true' }));
