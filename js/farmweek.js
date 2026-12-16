@@ -216,6 +216,12 @@
     const { reports } = W.houseLabSummary(book, gardenId, eng.plan, { asOf: date });
     return reports.filter(r => r.dueOn && r.date > day && r.date <= date);
   }
+  /** Whether a lab test was of ground not planted yet: pre-season, of beds it names, with nothing standing in any of them on the day it was sampled. It says nothing of a probe among the crops. A winter crop's bed is pre-season too, and is no such ground. */
+  function ofBareGround(eng, gardenId, report, links) {
+    const beds = Array.isArray(report.bedIds) ? report.bedIds : [];
+    if (!report.preSeason || !beds.length) return false;
+    return !F.units(eng, gardenId, report.date, links).climate.occupants.some(o => beds.includes(o.bedId));
+  }
   function houseWeek(ctx, gardenId) {
     const { eng, book, date, opts, areaFor, farmDay } = ctx;
     const links = opts.links || {};
@@ -233,7 +239,8 @@
     const { state, last } = startOf(kept, book, gardenId, day);
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
-    const saltsSince = since.find(r => finite(r.solubleSalts));   // any test since settles an overdue one; only a salts figure settles an unchecked probe
+    // any test since settles an overdue one; only a salts figure, and not one of ground still unplanted, settles an unchecked probe
+    const saltsSince = since.find(r => finite(r.solubleSalts) && !ofBareGround(eng, gardenId, r, links));
     const sme = lab.reports.filter(r => r.dueOn && !r.preSeason && finite(r.solubleSalts)).map(r => ({ date: r.date, ec: r.solubleSalts })).reverse();
     const probes = probesOf(eng, seen, here, day);
     const probe = probes.length === 1 ? probes[0] : null;   // two probes in a house: neither stands for it; each valve's line has its own
