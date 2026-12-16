@@ -319,6 +319,19 @@ t('digest: nothing to change says so; two missed walks say "can\'t tell" and off
   const stale = F.digest(F.weekPlan({ engine: eng, gardenId: A, date: DATE, state: { lastCheckin: '2027-04-20' }, forecast: { sun: 0.5 } }), {});
   assert.deepStrictEqual([stale.status, stale.approve], ['cant-tell', false]);
 });
+t('digest: a steer names the crops it is for, read this week or not: a lean or a pace held over a missed walk, and a pace read on a crop whose heads are not measured', () => {
+  const say = (gardenId, state, checkin) => F.digest(F.weekPlan({ engine: eng, gardenId, date: DATE, checkin, state: { lastCheckin: '2027-05-04', ...state }, forecast: { sun: 0.5 } })).say.plant;
+  const named = text => ['tomatoes', 'cucumbers', 'peppers'].filter(crop => text.includes(crop));
+  assert.deepStrictEqual(named(say(A, { mode: 'lean', lean: -1, leanByCrop: { tomato: -1 } })), ['tomatoes']);
+  assert.deepStrictEqual(named(say(A, { mode: 'follow', lean: 0, pace: 1 })), ['tomatoes']);
+  assert.deepStrictEqual(named(say(B, { mode: 'lean', lean: 1, leanByCrop: { pepper: 2, cucumber: 0 } })), ['peppers']);
+  const pepper = F.units(eng, B, DATE).climate.occupants.find(o => o.crop === 'pepper');
+  const key = F.profileOf('pepper').plant.pace;
+  const entry = n => ({ plantingId: pepper.plantingId, varietyId: pepper.varietyId, [key]: n });
+  const past = ['2027-04-22', '2027-04-29'].map(date => ({ date, gardenId: B, entries: [entry(9)] }));
+  const paced = F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkin: { date: DATE, gardenId: B, entries: [entry(0)] }, checkins: past, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
+  assert.deepStrictEqual([paced.pace, named(F.digest(paced).say.plant)], [1, ['peppers']]);
+});
 t('"did it work": the house moved the steered way by a quarter of the scale', () => {
   const prev = { intent: { lever: 'climate', lean: -1 }, read: { score: -0.6 } };
   assert.deepStrictEqual([F.answered(prev, { score: -0.2 }), F.answered(prev, { score: -0.5 })], [true, false]);

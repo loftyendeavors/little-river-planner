@@ -230,6 +230,8 @@
     const band = p.band;
     return { balance: value < band[0] ? 'fruity' : value > band[1] ? 'leafy' : 'balanced', basis: 'crop band', normal: (band[0] + band[1]) / 2, value, ...pace };
   }
+  /* Whether a walk read the house: a plant of a crop the model steers, standing in it. A squeeze, a job or a plant of another crop alone says nothing to steer by. */
+  const plantsRead = (entries, occupantsHere) => entries.some(e => occupantsHere.some(o => o.crop && o.plantingId === e.plantingId));
   /* A house's crops, each weighted by the ground it holds. Score -1 (fruity) to 1 (leafy). */
   function readHouse(checkin, history, occupantsHere, overrides) {
     const byPlanting = new Map(occupantsHere.map(o => [o.plantingId, o]));
@@ -760,7 +762,7 @@
       }
       for (const c of read.crops) if (c.balance) state.leanByCrop[c.crop] = C.lean(state.leanByCrop[c.crop] || 0, c.balance);
       state.pace = paceStep(state.pace, read.pace);
-      if (read.plants.some(p => p.crop)) state.lastCheckin = input.checkin.date;   // a squeeze or a job alone is no walk: the plants were not read
+      if (plantsRead(read.plants, u.climate.occupants)) state.lastCheckin = input.checkin.date;
     }
     const weights = new Map();
     for (const o of u.climate.occupants) if (o.crop) weights.set(o.crop, (weights.get(o.crop) || 0) + o.weight);
@@ -775,6 +777,7 @@
       state.pace = 0;
     }
     const cropLean = crop => (fallBack || mode.mode === 'guard' ? 0 : state.leanByCrop[crop] || 0);
+    const leans = cropLeans.map(c => ({ crop: c.crop, lean: cropLean(c.crop) }));
     const enabled = input.levers || [...new Set(u.climate.occupants.flatMap(o => (o.crop ? PROFILES[o.crop].levers[o.method] : [])))];
     const direction = Math.sign(mode.lean) > 0 ? 'fruit' : Math.sign(mode.lean) < 0 ? 'leaf' : null;
     const waterOn = enabled.includes('water') || enabled.includes('water-timing');
@@ -855,7 +858,7 @@
     if (unread) tasks.push({ kind: 'lab-review', count: unread, text: `Check the ${unread === 1 ? 'lab result' : unread + ' lab results'} read from the PDF; until then ${unread === 1 ? 'it changes' : 'they change'} nothing.` });
     const flags = [];
     if (climate.status === 'clash') flags.push({ code: 'climate-clash', ...climate });
-    if (!agree) flags.push({ code: 'crops-disagree', leans: cropLeans.map(c => ({ crop: c.crop, lean: c.v })), note: 'Climate and a shared Dosatron hold; each crop is steered through its own water zone.' });
+    if (!agree) flags.push({ code: 'crops-disagree', leans, note: 'Climate and a shared Dosatron hold; each crop is steered through its own water zone.' });
     if (calibration && calibration.unstable) flags.push({ code: 'probe-unstable', factor: calibration.factor });
     if (sig.airDrier) flags.push({ code: 'keep-air-drier', note: 'A problem seen points to damp air: heat-and-vent at dusk and dawn.' });
     if (sig.steadier) flags.push({ code: 'water-steadier', note: 'Keep watering even: no long dry-downs this week.' });
@@ -871,7 +874,7 @@
     const jobs = mode.mode === 'guard' ? [] : cropWork({ read, state, flags, problems: sig }, { leafCount: input.leafCount, lastAnswers: input.lastAnswers, daysToOut, done: input.workDone });
     const paceLever = pace ? 'climate' : null;   // a pace step moves day and night: the record judges it as the climate's
     const measured = crops.length ? crops.some(c => PROFILES[c].plant.measure) : null;
-    return { jobs, gardenId: input.gardenId, date: input.date, mode: mode.mode, note: mode.note, missed: mode.missed || 0, lean: mode.lean, pace, paceLever, measured, agree, events, direction, lever, read, end,
+    return { jobs, gardenId: input.gardenId, date: input.date, mode: mode.mode, note: mode.note, missed: mode.missed || 0, lean: mode.lean, leans, pace, paceLever, measured, agree, events, direction, lever, read, end,
       rows: { climate, water, feed, root: rootRow }, problems: sig, envelope: limited, tasks, flags, state: { ...state, mode: mode.mode, lean: mode.lean, pace, followUps: sig.followUps } };
   }
 
@@ -934,14 +937,17 @@
       water: { leaf: 'Water a little later in the day, so they grow more leaf', fruit: 'Stop watering a little earlier, so they set more fruit' },
       feed: { leaf: 'A slightly weaker feed, so they grow more leaf', fruit: 'A slightly stronger feed, so they set more fruit' } };
     const named = list => list.map(p => (p.crop === 'tomato' ? 'tomatoes' : p.crop === 'pepper' ? 'peppers' : p.crop === 'cucumber' ? 'cucumbers' : p.crop)).join(' and ');
+    // a steer's sentence names the crops it is for, not those read: a missed walk holds the steer and reads none, and a crop without a head to measure has a pace alone
+    const leaning = week.leans.filter(l => (week.direction === 'leaf' ? l.lean < 0 : l.lean > 0));
+    const paced = ((week.read && week.read.crops) || []).filter(x => finite(x.paceScore));
     const cantTell = week.missed === 2 || week.missed === 'never' || (week.flags.some(f => f.code === 'probe-unstable') && !plant.length);
     let say;
     if (week.mode === 'guard') say = { plant: 'Nothing is growing here', action: 'Only frost protection is on' };
     else if (cantTell) say = { plant: "We can't tell how they're doing", action: week.missed === 'never' ? 'Do a first farm walk to get advice' : 'No farm walk for two weeks. Do one to get advice again' };
     else if (week.mode === 'hand') say = { plant: 'You are in charge here', action: 'Nothing changes until your date' };
     else if (split) say = { plant: `${cap(named(split.leans.filter(l => l.lean)))} want opposite things`, action: 'Each gets its own watering time' };
-    else if (week.direction && week.lever) say = { plant: `Your ${named(plant)} are ${doing[week.direction === 'leaf' ? 'fruity' : 'leafy']}`, action: plainAct[week.lever][week.direction] };
-    else if (week.pace) say = { plant: `Your ${named(plant)} are growing a little ${week.pace > 0 ? 'slowly' : 'fast'}`, action: week.pace > 0 ? 'A touch warmer, day and night' : 'A touch cooler, day and night' };
+    else if (week.direction && week.lever) say = { plant: `Your ${named(leaning)} are ${doing[week.direction === 'leaf' ? 'fruity' : 'leafy']}`, action: plainAct[week.lever][week.direction] };
+    else if (week.pace) say = { plant: `Your ${named(paced.length ? paced : week.leans)} are growing a little ${week.pace > 0 ? 'slowly' : 'fast'}`, action: week.pace > 0 ? 'A touch warmer, day and night' : 'A touch cooler, day and night' };
     else say = { plant: plant.length ? `Your ${named(plant)} are growing evenly` : 'All steady', action: 'Nothing to change this week' };
     const act = changes.length > 0 && !['hand', 'guard'].includes(week.mode) && !cantTell;
     const status = cantTell ? 'cant-tell' : act ? 'act' : needsYou.length ? 'needs-you' : week.mode === 'hand' ? 'held' : 'ok';
@@ -1190,7 +1196,7 @@
     return { minutes, target, over: minutes > target, cut, stops: stops.map(s => ({ gardenId: s.gardenId, name: s.name, minutes: Math.round(s.parts.reduce((a, p) => a + (p.cut ? 0 : p.min), 0)) })) };
   }
 
-  const api = { PROFILES, SOURCES, START, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, modeOf, paceStep, deriveEvents, PACE_STEP,
+  const api = { PROFILES, SOURCES, START, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn, weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, depletionP, probeFeel, soilWater, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
