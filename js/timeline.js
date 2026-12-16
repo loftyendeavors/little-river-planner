@@ -178,10 +178,17 @@
     // growing runs to the day before the first picking; with nothing picked (the frost first, #153) to its last day, and never past
     // the bar's own end, so that neither its tint nor where it takes a click runs beyond the days it holds the ground
     const beforePick = E.addDays(x.first, -1), grownTo = x.last < beforePick ? x.last : beforePick;
+    const outDay = E.validDate(x.out) ? x.out : null;
+    const turnBase = outDay || x.last;
+    const outMark = outDay && outDay >= from && outDay <= to
+      ? h('i.ph-out', { style: at(idx(outDay) - a + 1), dataset: { hook: 'tl-out-mark' } })
+      : null;
     const el = h('div.tl-bar' + (x.cls || ''), { style: { ...at(a, n), top: (x.lane * LANE_H + 3) + 'px', '--crop': x.color, color: UI.inkOn(x.color) }, dataset: x.dataset || {}, title: x.title || '' },
       seg('ph-grow', x.field, grownTo > to ? to : grownTo),
       x.last >= x.first ? seg('ph-pick', x.first, x.last) : null,
-      x.through !== Infinity && x.through > x.last ? seg('ph-turn', E.addDays(x.last < x.field ? x.field : x.last, 1), x.through) : null,
+      outDay && x.last >= x.first && outDay > x.last ? seg('ph-grow', E.addDays(x.last, 1), outDay > to ? to : outDay) : null,
+      x.through !== Infinity && x.through > turnBase ? seg('ph-turn', E.addDays(turnBase < x.field ? x.field : turnBase, 1), x.through) : null,
+      outMark,
       name);
     // Nursery time happens off the bed, so it is a lead-in line rather than part of the bar.
     if (x.sow && x.sow < x.field) { const s = clampDay(x.sow), lead = a - idx(s); if (lead > 0) el.append(h('i.ph-nursery', { style: at(-lead, lead), title: `Sow ${day(x.sow)}` })); }
@@ -207,9 +214,13 @@
     const from = eng.occupancyFrom(p, r), held = through === Infinity ? yearEnd() : through, failed = r.failed ? `Failed ${day(E.s2d(r.failed))} · ` : '';
     const warns = tray ? [] : eng.dateWarnings(p, r);
     const warnNote = warns.length ? ' · ' + warns.map(w => UI.plainDays(w.t)).join(' ') : '';
-    return barEl({ from, to: held < from ? from : held, through, field: r.field, first: r.first, last: r.last, sow: r.sow, lane, color: eng.cropColor(r.c),
+    const rem = eng.removalOf ? eng.removalOf(p, r) : null;
+    const outDay = rem && rem.kind !== 'never-in-ground' && E.validDate(rem.out) ? rem.out : null;
+    const nextText = outDay && root.LRFWeek && root.LRFWeek.nextHere ? root.LRFWeek.nextHere(eng, p, r, { rem }) : '';
+    const outNote = outDay ? ` · Comes out ${day(outDay)}${nextText ? ` · ${nextText}` : ''}` : '';
+    return barEl({ from, to: held < from ? from : held, through, field: r.field, first: r.first, last: r.last, out: tray ? null : outDay, sow: r.sow, lane, color: eng.cropColor(r.c),
       cls: (sel ? '.sel' : '') + (r.failed ? '.tl-failed' : ''), dataset: { hook: 'tl-planting', planting: p.id, ...(warns.length ? { warn: warns[0].k } : {}) }, kind: tray ? 'tray' : 'bar', fixed: tray ? num(r.len) : null, tries: tray ? null : namesOf(r.c), pictured: tray ? null : pictureOf(p), alt: r.c.name,
-      title: failed + (tray ? `${root.LRFTrays.short(r.c.name)} · ${num(r.len)} tray${r.len === 1 ? '' : 's'} · sow ${day(r.field)} · ready ${day(r.first)}` : `${App.cropLabel(p)} · in ${day(r.field)} · ${!(r.harvestDays > 0) ? 'no harvest' : 'harvest ' + span(r.first, r.last)}${warnNote}`) });
+      title: failed + (tray ? `${root.LRFTrays.short(r.c.name)} · ${num(r.len)} tray${r.len === 1 ? '' : 's'} · sow ${day(r.field)} · ready ${day(r.first)}${outNote}` : `${App.cropLabel(p)} · in ${day(r.field)} · ${!(r.harvestDays > 0) ? 'no harvest' : 'harvest ' + span(r.first, r.last)}${outNote}${warnNote}`) });
   }
   /** Several plantings drawn as one bar: the same crop going in on the same day. It is not dragged; a click opens it to its plantings. */
   function summaryBar(g, lane, words) {

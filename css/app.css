@@ -297,9 +297,10 @@ body.armed #map, body.armed #map * { cursor: crosshair; }
 .map-key .k-turn { background: repeating-linear-gradient(135deg, var(--ink-2) 0 2px, transparent 2px 5px); }
 .tip { position: absolute; z-index: 20; max-width: 300px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-8); box-shadow: var(--shadow); padding: var(--space-8) var(--space-12); pointer-events: none; display: grid; gap: var(--space-4); font-size: var(--type-13); }
 .tip-spec, .tip small, .tip-free { color: var(--muted); font-size: var(--type-13); }
-.tip-crop { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-8); align-items: center; }
+.tip-crop { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-8); align-items: start; }
 .tip-crop i { width: 10px; height: 10px; border-radius: var(--corner-pill); }
 .tip-crop small { grid-column: 2; }
+.tip-crop .tip-out { color: var(--ink-2); line-height: 1.35; overflow-wrap: break-word; }
 .tip-crop.on span { font-weight: 700; }
 .tip-hint { font: 500 var(--type-11) var(--mono); color: var(--muted); border-top: 1px solid var(--line-soft); padding-top: var(--space-4); margin-top: 3px; }
 
@@ -1782,6 +1783,8 @@ body.print-landscape #printSheet { page: crewland; }
 .tl-lane { width: calc(var(--ppd) * var(--days) * 1px); }
 .tl-bar { left: calc(var(--a) * var(--ppd) * 1px); width: max(4px, calc(var(--n) * var(--ppd) * 1px)); }
 .tl-bar i { left: calc(var(--a) * var(--ppd) * 1px); width: max(1px, calc(var(--n) * var(--ppd) * 1px)); }
+.tl-bar .ph-turn { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crop) 45%, transparent); }
+.tl-bar .ph-out { left: calc(var(--a) * var(--ppd) * 1px - 2px); width: 2px; background: var(--ink); box-shadow: -1px 0 0 rgba(255, 255, 255, 0.65); pointer-events: none; }
 .tl-name .thumb[hidden] { display: none; }
 /* zoomed in, a bar is wider than the page: its name rides at the left edge of what can be seen, and leaves with the bar */
 .tl-name { position: sticky; left: 148px; display: inline-block; max-width: 100%; vertical-align: top; }
@@ -1861,6 +1864,10 @@ body.print-landscape #printSheet { page: crewland; }
 .op-head { display: flex; align-items: center; gap: var(--space-8); }
 .dialog.op-sheet .op-head h2 { margin: 0; font: 700 var(--type-24) var(--display); font-stretch: 80%; }
 .dialog.op-sheet .op-figs { margin-top: var(--space-8); color: var(--muted); }
+.op-scope { margin: var(--space-8) 0 0; font-size: var(--type-13); line-height: 1.45; color: var(--muted); }
+.op-scope b { color: var(--ink); }
+.op-scope .link { margin-left: var(--space-4); }
+body.phone .op-scope .link { min-height: var(--control-phone); display: inline-flex; align-items: center; }
 .op-tools { display: grid; gap: var(--space-12); margin-top: var(--space-16); }
 .op-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
 .op-tools .sd-filters { margin: 0; flex-wrap: nowrap; }
@@ -3359,9 +3366,12 @@ body[data-card="on"] .stage { position: relative; }
 .card-bar-track .cb-grow { background: color-mix(in srgb, var(--crop) 40%, var(--raised)); border-radius: var(--corner-4) 0 0 var(--corner-4); }
 .card-bar-track .cb-pick { background: var(--crop); }
 .card-bar-track .cb-turn { background: repeating-linear-gradient(135deg, var(--crop) 0 2px, transparent 2px 6px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crop) 50%, transparent); border-radius: 0 var(--corner-4) var(--corner-4) 0; }
+.card-bar-track .cb-out { width: 2px; margin-left: -2px; background: var(--ink); box-shadow: -1px 0 0 rgba(255, 255, 255, 0.65); pointer-events: none; }
 .card-bar-days { display: flex; justify-content: space-between; gap: var(--space-8); }
 .card-bar-days span { display: grid; font-size: var(--type-11); color: var(--muted); white-space: nowrap; }
 .card-bar-days b { font: 600 var(--type-13) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); }
+.card-out { display: grid; gap: var(--space-8); justify-items: start; }
+.card-out-text { margin: 0; font-size: var(--type-13); line-height: 1.35; color: var(--ink-2); overflow-wrap: break-word; }
 /* the boxes changed most, side by side */
 .card-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); }
 .card-box { display: grid; gap: var(--space-4); min-width: 0; }
@@ -3425,6 +3435,8 @@ body[data-card="on"] .stage { position: relative; }
 .card-item { width: 100%; padding: var(--space-8) var(--space-16); border: 0; border-top: 1px solid var(--line-soft); background: none; text-align: left; color: var(--ink); }
 .card-item:hover, .card-open:hover { background: var(--paper); }
 .card-item .row-name, .card-item .row-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-item-copy { min-width: 0; display: grid; gap: 2px; }
+.card-item-find { padding: 0 var(--space-16) var(--space-8) 68px; }
 .card-item.now .row-word { color: var(--flag-deep); }
 .card-open { display: grid; gap: 2px; width: 100%; padding: var(--space-8) var(--space-16); border: 0; border-top: 1px solid var(--line-soft); background: none; text-align: left; font-size: var(--type-13); color: var(--ink); }
 .card-open small { font-size: var(--type-11); color: var(--muted); }
@@ -3448,6 +3460,11 @@ body[data-card="on"] .stage { position: relative; }
 .bed-planting .row-detail, .bed-opening .row-detail { white-space: normal; overflow: visible; text-overflow: clip; }
 .bed-planting-trigger:focus-visible { outline: 2px solid var(--flag-deep); outline-offset: -2px; }
 .bed-planting-copy { min-width: 0; }
+.bed-planting-out { display: block; margin-top: 2px; font-size: var(--type-13); line-height: 1.35; color: var(--ink-2); white-space: normal; overflow-wrap: break-word; }
+.bed-planting-find { padding: 0 var(--space-8) var(--space-8) 56px; }
+.bed-planting:has(> .bed-planting-trigger[aria-expanded="true"]) .bed-planting-find { background: var(--raised); }
+@media (max-width: 700px) { .card-find-crop { min-height: var(--control-phone); } }
+body.phone .card-find-crop { min-height: var(--control-phone); }
 .bed-planting-tail { display: flex; align-items: center; gap: var(--space-4); }
 /* how a row stands: a dot and a word; the orange dot is the map's date, as the orange line is */
 .bed-planting-tail .row-word { max-width: 11ch; display: inline-flex; align-items: center; gap: var(--space-4); color: var(--ink-2); font-weight: 600; white-space: normal; text-align: left; }
@@ -3525,6 +3542,7 @@ body[data-card="on"] .stage { position: relative; }
 .card-hint-head .thumb { border-radius: var(--corner-12); }
 .card-hint-head span { display: grid; }
 .card-hint-head span b { font-size: var(--type-15); color: var(--ink); }
+.card-hint-out { color: var(--ink-2); line-height: 1.35; overflow-wrap: break-word; }
 .card-hint-foot { font: var(--type-11) var(--mono); }
 /* the tick in the Map's "?" */
 .card-try { display: flex; align-items: flex-start; gap: var(--space-8); }
