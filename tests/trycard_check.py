@@ -1459,6 +1459,34 @@ def run(pw):
         tk = js("return { view: S.view, kind: card() && card().dataset.kind, sel: S.sel && S.sel.type, panel: panel() };")
     check("on Tasks, “Show on the map” opens the planting in the docked card on the Map, with no side panel (tick on)",
           bool(tk) and tk["view"] == "map" and tk["kind"] == "planting" and tk["sel"] == "planting" and not tk["panel"], tk)
+    # #486: showing or hiding the card's message never shifts any field inside the card
+    steady = {}
+    js(f"A.setView('map'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(400)
+    for w in (1280, 1707):
+        page.set_viewport_size({"width": w, "height": 960}); wait(300)
+        before_y = js("""const d = hook('card-date'), v = hook('card-variety'), s = hook('card-said');
+          return d && v ? { date: d.getBoundingClientRect().top, variety: v.getBoundingClientRect().top, said: drawn(s) } : null;""")
+        page.select_option("[data-hook='card-variety']", pick["other"]); wait(350)
+        during_y = js("""const d = hook('card-date'), v = hook('card-variety'), s = hook('card-said'), mb = $('mapBar');
+          return d && v ? { date: d.getBoundingClientRect().top, variety: v.getBoundingClientRect().top,
+            said: drawn(s), clearBar: !mb || mb.hidden || !drawn(s) || s.getBoundingClientRect().bottom <= mb.getBoundingClientRect().top + 0.5 } : null;""")
+        if w == 1707:
+            page.wait_for_function("() => { const s = document.querySelector('[data-hook=\"card-said\"]'); return !s || s.hidden; }", timeout=12000)
+            gone_y = js("""const d = hook('card-date'), v = hook('card-variety'), s = hook('card-said');
+              return d && v ? { date: d.getBoundingClientRect().top, variety: v.getBoundingClientRect().top, said: drawn(s) } : null;""")
+        else:
+            gone_y = None
+        js("A.undo(); return null;"); wait(350)
+        steady[w] = {"before": before_y, "during": during_y, "gone": gone_y}
+    page.set_viewport_size({"width": WIDTH, "height": 960}); wait(300)
+    check("#486: the card's fields do not move when its message comes or goes at 1280 and 1707",
+          all(x["before"] and x["during"] and x["during"]["said"] and x["during"]["clearBar"]
+              and abs(x["during"]["date"] - x["before"]["date"]) <= 0.5
+              and abs(x["during"]["variety"] - x["before"]["variety"]) <= 0.5
+              for x in steady.values())
+          and steady[1707]["gone"] and not steady[1707]["gone"]["said"]
+          and abs(steady[1707]["gone"]["date"] - steady[1707]["before"]["date"]) <= 0.5
+          and abs(steady[1707]["gone"]["variety"] - steady[1707]["before"]["variety"]) <= 0.5, steady)
     browser.close()
 
 with sync_playwright() as pw:
