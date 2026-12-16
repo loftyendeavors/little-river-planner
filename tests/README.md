@@ -127,11 +127,12 @@ week, and the run's last job lists its ten slowest checks. Each part writes the 
 browser and the drawing library are installed at versions said outright in the workflow; the browser is the runner's own.
 
 `.github/workflows/pages.yml` puts the site up each time a "Checks" run of a push to `main` ends: the newest commit of main
-whose run passed, unless a newer commit's run is still going (its end decides), and never one older than what is live. A commit
-whose run failed or was cancelled is passed over, so a build that passed is still put up when the one after it fails. The site
-carries `deployed-commit.txt`, the commit it was put up from, which is how the next run knows what is live. Before it uploads,
-it writes `js/built.js` and `sw.js` with `tools/shared.cjs` ("Two builds side by side"). Pages has been set to "GitHub Actions"
-since Dec 10, 2026: nothing reaches the site without passing its checks.
+whose run passed, and never one older than what is live. A newer commit whose run failed, was cancelled, is still going or
+waiting, or has no run listed yet is passed over (#576), so finished work reaches the live planner even while newer merges wait
+to be tested (and that newer run's end starts the job again). The walk reads main's last 50 commits against the last 100 runs of
+Checks. The site carries `deployed-commit.txt`, the commit it was put up from, which is how the next run knows what is live.
+Before it uploads, it writes `js/built.js` and `sw.js` with `tools/shared.cjs` ("Two builds side by side"). Pages has been set
+to "GitHub Actions" since Dec 10, 2026: nothing reaches the site without passing its checks.
 
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:
 it is started by hand from the Actions page ("Faults", "Run workflow", and the branch to run it on). It is for the build that
