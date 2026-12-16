@@ -90,6 +90,7 @@ orders
 controller
 snapfirst
 fullroom
+stockload
 ecowitt
 placements
 farmday
@@ -135,6 +136,7 @@ script() {
     backup-io) SCRIPT=$T/mutate_backup_io.py; ARGS="$APP $REPO $F $OLD" ;;
     snapfirst) SCRIPT=$T/mutate_snapshot_first.py; ARGS="$APP $F $T" ;;   # nothing replaced or rewritten unless the plan was kept first (#221)
     fullroom) SCRIPT=$T/mutate_storage_room.py; ARGS="$APP $F $T" ;;   # browser storage running out (#223)
+    stockload) SCRIPT=$T/mutate_stock_load.py; ARGS="$APP $F $T" ;;   # seed stock changed before it is read, or when it could not be read (#520)
     scale) SCRIPT=$T/mutate_scale.py; ARGS="$REPO $F" ;;
     loose) SCRIPT=$T/mutate_loose.py; ARGS="$APP $F $T" ;;
     f053) SCRIPT=$T/mutate_f053.py; ARGS="$APP $F $T" ;;

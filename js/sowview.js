@@ -679,14 +679,14 @@
   }
   /**
    * Ground a record or a delay left booked twice, said in its one answer, next to what was done: what now overlaps what, and that
-   * it waits under Loose ends (the header's list; on a phone, in the full planner). Never a notice of its own.
+   * it waits under Loose ends (the header's list). Never a notice of its own.
    */
   function groundText(was, ids, n) {
     if (!n) return '';
-    const fresh = [...groundPairs(ids)].filter(([k]) => !was.has(k)).map(([, v]) => v), where = isPhone() ? 'under Loose ends in the full planner' : 'under Loose ends';
+    const fresh = [...groundPairs(ids)].filter(([k]) => !was.has(k)).map(([, v]) => v);
     const one = n === 1 && fresh.length === 1 ? fresh[0] : null, a = one && App.cropLabel(one.p), b = one && App.cropLabel(one.other);
     const what = one ? `${a} now overlaps ${a === b ? 'another planting of it' : b} in ${App.bedLabel(one.bed)}` : `${plural(n, 'pair')} of plantings now share ground`;
-    return `${what}: ${n === 1 ? 'one thing' : `${num(n)} things`} to settle, ${where}`;
+    return `${what}: ${n === 1 ? 'one thing' : `${num(n)} things`} to settle, under Loose ends`;
   }
   const stockUnitOf = t => t.sow ? t.line.stockUnit : t.line.stock ? t.line.stock.stockUnit : null;
   /** Record a task as done on a day, and say what that did. */

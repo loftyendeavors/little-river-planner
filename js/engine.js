@@ -1026,7 +1026,7 @@
         // bought in as plants or plugs (startedFrom): how many to buy, the spare in it. Only such a planting carries the keys.
         ...(boughtIn ? { boughtIn: true, buy } : {}),
         area: tw || rack || ct ? 0 : (+b.w || 0) * len, days, blackoutDays,
-        occupiedDays: actualClear ? Math.max(1, dayDiff(actualClear, field) + 1) : days + turnoverFor(p)
+        occupiedDays: actualClear ? Math.max(1, dayDiff(actualClear, field) + 1) + turnoverFor(p) : days + turnoverFor(p)
       };
       result.out = outDate(p, result);
       if (sameDayTowerCycle(p, result) && (!actualClear || actualClear <= last)) result.occupiedDays = Math.max(1, dayDiff(last, field));
@@ -1068,12 +1068,12 @@
       if (isStandingCrop(p, r)) {
         const end = standEndDate(p);
         if (!end) return Infinity;
-        const cleared = standMates(p).some(q => doneOf(q, 'flip') === d2s(end));
-        return cleared ? end : addDays(end, turnoverFor(p));
+        return addDays(end, turnoverFor(p));
       }
       const cleared = clearDateOf(p);
       if (sameDayTowerCycle(p, r) && (!cleared || cleared <= r.last)) return new Date(Math.max(r.field, addDays(r.last, -1)));
-      return cleared ? new Date(Math.max(r.field, cleared)) : addDays(new Date(Math.max(r.field, r.last)), turnoverFor(p));
+      const end = new Date(Math.max(r.field, cleared || r.last));
+      return addDays(end, turnoverFor(p));
     }
     /** The last day a planting stands in its bed as crop (turnover days are not crop): Infinity for a stand that stays planted. */
     function standsThrough(p, r) {
@@ -1147,7 +1147,7 @@
     function roomFor(b, from, to, ignoreId, extra, candidateTurnover) {
       if (!b || !validDate(from) || (to !== Infinity && !validDate(to)) || to < from) return 0;
       const ignore = plantingById.get(ignoreId);
-      const proposed = candidateTurnover == null ? (doneOf(ignore, 'flip') ? 0 : turnoverFor(ignore)) : Math.max(0, Math.round(finite(candidateTurnover)));
+      const proposed = candidateTurnover == null ? turnoverFor(ignore) : Math.max(0, Math.round(finite(candidateTurnover)));
       const through = to === Infinity ? Infinity : addDays(to, proposed);
       const oc = occupants(b, ignoreId, extra).filter(x => x.field <= through && x.last >= from);
       if (isTower(b)) return oc.length ? 0 : capOf(b);
@@ -1915,6 +1915,7 @@
      *                  follows null, one that was there first and holds it still. A crop that frees its bed on the very day it comes
      *                  out (it failed, or a tower is replanted the day it is cut) crowds nothing that goes in that day; a bed
      *                  cleared and replanted on one day does read as crowded, since a cleared bed is held through that day
+     *                  and its turnover days
      *   freeFrom       the first free day, the day after cleanUpThrough; null when there is none: a stand that stays, a crowded
      *                  bed, or a planting that follows on that very day
      *   freeUntil      the last free day, the day before what follows goes in. With freeFrom set, null means free for the rest of the

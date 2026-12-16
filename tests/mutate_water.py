@@ -17,6 +17,8 @@ app, work, tests = map(Path, sys.argv[1:4])
 mode, *terms = sys.argv[4:]
 faults = {
     "node": [
+        ("a watering with no time is left out of Water's sums in silence", "waterfeed.js",
+         "{ untimed = false } = {}", "{ untimed = true } = {}", "assert.throws(()=>W.groups(untimed,'run'));"),
         ("a controller's report chosen in a review takes the watering's fertilizer away", "waterfeed.js",
          "const others=group.reports.filter(r=>r.feed);", "const others=(group.pending || group.reports).filter(r=>r.feed);",
          "assert.ok(Math.abs((W.feedDelivery(settled)?.totals?.n ?? NaN)-0.1728)<1e-12);"),

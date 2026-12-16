@@ -64,6 +64,15 @@ const skipped=sampleRun('skip','09:00',{status:'Skipped',elapsed:''});
 const flow=sampleRun('actual','09:00',{status:'Interrupted',elapsed:8,meter:15});
 const later=sampleRun('later','10:00',{meter:0});
 const runs=(...items)=>W.groups(items.reduce(add,{}),'run');
+check('A row that is no record, or a watering or a refill with no note of when it was written down, leaves every sum as it was; a watering with no time is never left out in silence',()=>{
+  const all=[flow,later].reduce(add,first), sums=b=>[W.runSummary(W.groups(b,'run')).metered,W.runSummary(W.groups(b,'run')).started,W.stock(b,'p').used,W.lastMix(b,'t').id];
+  const was=sums(all);
+  for(const odd of [null,'x',7,[]]) assert.deepEqual(sums({...all,reports:{...all.reports,odd}}),was);
+  for(const entered of [undefined,null,'']) for(const id of ['actual','A']) assert.deepEqual(sums(add(all,{...all.reports[id],entered})),was);
+  const untimed=add(all,{...later,id:'zz',job:'zz',entered:clock('23:00'),at:undefined});
+  assert.throws(()=>W.groups(untimed,'run'));
+  assert.deepEqual(W.groups(untimed,'run',{untimed:true}).map(g=>g.id),[flow.job,later.job,'zz']);
+});
 check('Skipped runs contribute no starts; zero metered, estimated and unknown stay distinct',()=>{
   const estimates={...sampleRun('rating','11:00',{}),rate:2};
   const unknown=sampleRun('unknown','12:00',{elapsed:4,planned:10,status:'Interrupted'});

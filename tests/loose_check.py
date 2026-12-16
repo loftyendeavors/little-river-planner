@@ -283,11 +283,30 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape"); js("A.undo(); window.__looseBack()"); settled()
     check("the list opened at once after an edit is worked out first, and the button with it: both count the plan as it is now, not as it was", quick["word"] == f"{quick['ground']:,}" and quick["ground"] < ground0 and quick["said"] == quick["needs"], [quick, ground0])
 
-    # ══ a phone shows Tasks and nothing else: no loose ends there ══
+    # ══ on a phone, Loose ends is in the header and opens as a sheet (#449) ══
     page.set_viewport_size({"width": 390, "height": 800}); wait(700)
-    phone = js("return { phone: document.body.classList.contains('phone'), badge: drawn($('settleBadge')), list: !!$('looseList') }")
+    phone = js("""const b = $('settleBadge'), br = b.getBoundingClientRect(), top = document.querySelector('header.top').getBoundingClientRect();
+      return { phone: document.body.classList.contains('phone'), badge: drawn(b), text: b.textContent, high: Math.round(br.height),
+        topHigh: Math.round(top.height), side: document.documentElement.scrollWidth > innerWidth + 1, list: !!$('looseList') };""")
+    check("on a phone Loose ends is in the header with its count, 44 high, on one line with nothing running off sideways",
+          phone["phone"] and phone["badge"] and phone["text"] == before["text"] and phone["high"] >= 44 and phone["topHigh"] <= 60 and not phone["side"] and not phone["list"], phone)
+    press("#settleBadge", 300)
+    psheet = js("""const l = $('looseList'); if (!l) return null; const r = l.getBoundingClientRect(), rows = [...l.querySelectorAll('.loose-row')];
+      return { sheet: l.classList.contains('loose-sheet'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom),
+        inView: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= $('settleBadge').getBoundingClientRect().bottom && r.bottom <= innerHeight + 1,
+        wide: r.width >= innerWidth - 24, count: rows.length, minRow: Math.min(...rows.map(x => Math.round(x.getBoundingClientRect().height))) };""")
+    check("pressing it opens the list as a sheet inside the screen with 44 px rows",
+          bool(psheet) and psheet["sheet"] and psheet["inView"] and psheet["wide"] and psheet["count"] >= 5 and psheet["minRow"] >= 44, psheet)
+    press('#looseList [data-loose="ground"]', 250)
+    pdesk = js("""const n = document.querySelector('#looseList [data-loose-note="ground"]'), b = document.querySelector('#looseList [data-loose="ground"]');
+      return { open: !!$('looseList'), view: S.view, note: n ? n.textContent : '', expanded: b ? b.getAttribute('aria-expanded') : '', ...saved() };""")
+    check("pressing a desktop-page row on a phone keeps the sheet open and says so in one line rather than failing",
+          pdesk["open"] and pdesk["view"] == "sow" and "Map" in pdesk["note"] and "Full planner" in pdesk["note"] and pdesk["expanded"] == "true" and pdesk["key"] == key0 and pdesk["undo"] == undo0, pdesk)
+    shot("loose-phone-sheet")
+    page.keyboard.press("Escape"); wait(250)
+    pclose = js("return { open: !!$('looseList'), expanded: $('settleBadge').getAttribute('aria-expanded') }")
+    check("Escape closes the phone sheet", not pclose["open"] and pclose["expanded"] == "false", pclose)
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
-    check("on a phone the button is not shown", phone["phone"] and not phone["badge"] and not phone["list"], phone)
 
     if undo0: js("A.undo()"); wait(700)
     js("A.select(null); A.setView('map')"); wait(400)
