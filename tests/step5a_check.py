@@ -246,10 +246,41 @@ with sync_playwright() as pw:
     page.hover(f'#tkPop [data-pick="{pk["due"]}"]'); wait(250); onday = page.inner_text("#tkHint")
     check("the day it was due is offered, and says nothing moves", "on its day" in onday and "nothing moves" in onday, onday)
     pick(pk["due"]); wait(1200)   # the plan of record is written after the record: give a second one time to land before counting
-    kept = ajs(f"const ps = {json.dumps(pk['ids'])}.map(id => S.engine.planting(id)); return {{ done: ps.every(p => p.done && p.done.harden === '{pk['due']}'), dates: ps.map(p => p.date), toast: (document.querySelector('.toast') || {{}}).textContent || '', snaps: (await A.snapshots()).rows.filter(s => /^Plan of record/.test(s.name)).length, today: [...document.querySelectorAll('.tk-row')].some(r => r.dataset.line === {json.dumps(pk['key'])}) }};")
+    kept = ajs(f"const ps = {json.dumps(pk['ids'])}.map(id => S.engine.planting(id)); const rows = (await A.snapshots()).rows; return {{ done: ps.every(p => p.done && p.done.harden === '{pk['due']}'), dates: ps.map(p => p.date), toast: (document.querySelector('.toast') || {{}}).textContent || '', snaps: rows.filter(s => /^Plan of record/.test(s.name)).length, earlier: rows.filter(s => /^Earlier plan of record/.test(s.name)).length, today: [...document.querySelectorAll('.tk-row')].some(r => r.dataset.line === {json.dumps(pk['key'])}) }};")
     check("then the job is dated on that day, nothing moves, and it leaves today's list for the day it was done", kept["done"] and kept["dates"] == pk["dates"] and "→" not in kept["toast"] and "later" not in kept["toast"] and not kept["today"], kept)
-    check("the plan of record is not taken a second time", kept["snaps"] == 1, kept)
+    check("the plan of record is not taken a second time", kept["snaps"] == 1 and kept["earlier"] == 0, kept)
+    check("#485: the message does not claim a plan of record was kept when no new snapshot was made", "plan of record" not in kept["toast"], kept["toast"])
     page.keyboard.press("Control+z"); wait(500)
+
+    # #485: after an undone tick, edit the plan and record work again — the new plan becomes Plan of record and the older is renamed, never deleted
+    n_before_edit = js(f"const ids = new Set({json.dumps(pk['ids'])}); const drop = S.plan.plantings.find(p => !ids.has(p.id)); const n0 = S.plan.plantings.length; if (drop) A.commit('Edit before real work', [{{ before: drop, after: null }}]); return {{ n0, n1: S.plan.plantings.length, dropped: !!drop }};")
+    wait(300); more(); tick(pk["key"]); pick(pk["due"]); wait(1200)
+    updated = ajs("""const rows = (await A.snapshots()).rows;
+      return {
+        toast: (document.querySelector('.toast') || {}).textContent || '',
+        por: rows.filter(s => /^Plan of record/.test(s.name)).map(s => ({ id: s.id, name: s.name, plantings: s.plantings, auto: !!s.auto })),
+        earlier: rows.filter(s => /^Earlier plan of record/.test(s.name)).map(s => ({ id: s.id, name: s.name, plantings: s.plantings, auto: !!s.auto }))
+      };""")
+    check("#485: after an undone tick and a plan change, first real work keeps the changed plan as Plan of record and renames the older one without deleting it",
+          n_before_edit["dropped"] and len(updated["por"]) == 1 and updated["por"][0]["plantings"] == n_before_edit["n1"]
+          and len(updated["earlier"]) == 1 and updated["earlier"][0]["plantings"] == n_before_edit["n0"]
+          and not updated["earlier"][0]["auto"] and "plan of record" in updated["toast"],
+          {"edit": n_before_edit, **updated})
+    # #485: two devices each holding a Plan of record for the same year — the newer stands and the older is listed under another name
+    two_dev = ajs(f"""const oldId = 's-nov15-other-device';
+      await LRFSnaps.add({{ id: oldId, name: 'Plan of record 2027 (before the first work was recorded)', at: '2026-11-15T12:00:00.000Z', auto: false, why: '', plantings: {n_before_edit["n0"] + 5}, waiting: 0, year: 2027, key: 'legacy-nov15' }}, '{{}}');
+      const rows = (await A.snapshots()).rows;
+      const out = {{
+        por: rows.filter(s => /^Plan of record/.test(s.name)).map(s => ({{ id: s.id, name: s.name, plantings: s.plantings }})),
+        older: rows.find(s => s.id === oldId)
+      }};
+      await LRFSnaps.remove(oldId);
+      return out;""")
+    check("#485: when two devices each hold a Plan of record for the same year, the newer stands and the older is kept under another name",
+          len(two_dev["por"]) == 1 and two_dev["por"][0]["plantings"] == n_before_edit["n1"]
+          and bool(two_dev["older"]) and two_dev["older"]["name"].startswith("Earlier plan of record 2027"),
+          two_dev)
+    page.keyboard.press("Control+z"); wait(500); page.keyboard.press("Control+z"); wait(500)
 
     # ── early work pulls nothing; planting out is a fact the harvest is counted from ──
     ahead = js("""const j = V.jobs().filter(l => l.week === now && l.state === 'open'), today = A.today();

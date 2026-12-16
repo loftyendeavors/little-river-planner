@@ -384,6 +384,46 @@ with sync_playwright() as pw:
         asked = answer(A, True); A.wait_for_timeout(1200)
         check('deleting one asks first and removes it here and in the cloud; the plan is not touched', asked and 'Delete “Before releasing pins”?' in asked and not any(s['name'] == 'Before releasing pins' for s in snaps(A)) and not any('s-' in k and k.startswith('snap/s-') for k in dev()['keys']) and A.evaluate("LRFApp.state.plan.plantings.length") == n0 - 9, [asked, dev()['keys']])
         A.click('#snapClose')
+        # #485: two synced devices each recording first work — the newer Plan of record stands on both and the earlier stays under another name
+        rec_js = """(() => {
+          const eng = LRFApp.state.engine, today = LRFApp.today();
+          const p = LRFApp.state.plan.plantings.find(x => !x.established && x.date && x.date < '2027-06-01' && LRFSeedLib.sowing(eng, x));
+          if (!p) return null;
+          const s = LRFSeedLib.sowing(eng, p);
+          const done = LRFApp.recordWork([{ id: p.id, kind: s.kind }], { date: today });
+          return done ? { id: p.id, por: !!done.planOfRecord } : null;
+        })()"""
+        rA = A.evaluate(rec_js)
+        A.wait_for_function("async () => (await LRFApp.snapshots()).rows.some(r => /^Plan of record /.test(r.name) && r.plantings === %d && r.cloud)" % (n0 - 9), timeout=20000)
+        A.evaluate("LRFApp.undo()")
+        A.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d" % (n0 - 9), timeout=40000)
+        B.evaluate("LRFApp.sync().run('focus')"); settled(B); B.evaluate("document.getElementById('stripOpen') && document.getElementById('stripOpen').click()"); settled(B, 'in-step')
+        rB = B.evaluate("""(() => {
+          const eng = LRFApp.state.engine, today = LRFApp.today();
+          const p = LRFApp.state.plan.plantings.find(x => !x.established && x.date && x.date < '2027-06-01' && LRFSeedLib.sowing(eng, x));
+          const drop = p && LRFApp.state.plan.plantings.find(x => x.id !== p.id);
+          if (!p || !drop) return null;
+          LRFApp.removePlantings([drop.id]);
+          const s = LRFSeedLib.sowing(LRFApp.state.engine, p);
+          const done = LRFApp.recordWork([{ id: p.id, kind: s.kind }], { date: today });
+          return done ? { id: p.id, por: !!done.planOfRecord } : null;
+        })()""")
+        B.wait_for_function("async () => (await LRFApp.snapshots()).rows.some(r => /^Plan of record /.test(r.name) && r.plantings === %d && r.cloud)" % (n0 - 10), timeout=20000)
+        B.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d" % (n0 - 10), timeout=40000)
+        snA = snaps(A); snB = snaps(B)
+        porA = [s for s in snA if s['name'].startswith('Plan of record ')]
+        porB = [s for s in snB if s['name'].startswith('Plan of record ')]
+        oldA = [s for s in snA if s['name'].startswith('Earlier plan of record ')]
+        oldB = [s for s in snB if s['name'].startswith('Earlier plan of record ')]
+        check('#485: across two synced devices, the newer Plan of record stands on both and the earlier one is kept under another name',
+              bool(rA) and rA['por'] and bool(rB) and rB['por']
+              and len(porA) == 1 and porA[0]['n'] == n0 - 10 and len(porB) == 1 and porB[0]['n'] == n0 - 10
+              and any(s['n'] == n0 - 9 for s in oldA) and any(s['n'] == n0 - 9 for s in oldB),
+              {'n0': n0, 'rA': rA, 'rB': rB, 'porA': porA, 'porB': porB, 'oldA': oldA, 'oldB': oldB})
+        # put B and A back in step at n0 - 9 for the rest of the check
+        B.evaluate("LRFApp.undo(); LRFApp.undo()")
+        B.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d" % (n0 - 9), timeout=40000)
+        A.evaluate("LRFApp.sync().run('focus')"); settled(A); A.evaluate("document.getElementById('stripOpen') && document.getElementById('stripOpen').click()"); settled(A, 'in-step')
         # a backup file loaded over the plan
         change(A, 2); A.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d" % (n0 - 11), timeout=40000)
         autos_before = len([k for k in dev()['keys'] if k.startswith('snap/auto-')])
