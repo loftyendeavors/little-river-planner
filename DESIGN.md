@@ -110,14 +110,16 @@ cut: once the brand steps down (`js/main.js`, `fitHeader`) the tabs stand in the
 Tasks was built to it. Nursery, Seeds and Assumptions stand in it: no eyebrow, no standing paragraph, no standing notice, the
 title at 24 with "?" beside it, and one line of figures. The Nursery's
 tabs stand on the title's line, Set-up apart from them at the right end, because it is done once and must not be hidden. Its Week page (Dec 15)
-goes from the season to the day: the benches through the season, to choose a week by; the week's bar; its jobs beside the tray of the
-one picked and what to get ready; the benches, which stand under the jobs and beside the trays where the trays run well past them. The bar and the list are Tasks' own, drawn by Tasks' code and laid flat on the Nursery's
+goes from the season to the day: how full the benches are through the season, to choose a week by; the week's bar; its jobs beside what to
+get ready and the tray of the one picked; the benches, which stand under the jobs and beside the trays where the trays run well past them. The bar and the list are Tasks' own, drawn by Tasks' code and laid flat on the Nursery's
 sheet: a job is one row with one tick wherever it is shown, and the two pages keep one day or week between them. A sowing's row, there and on
 Tasks, has its trays drawn small at the right with their number and size under them. They are drawn there only: Trays to fill, at the head of Tasks' list,
 gives the totals in figures. A tray has one number wherever it is said: its place among the trays its sowings share. The day's benches are ground-grey floors (corner 12) inside
-the white sheet, one for each house and kind of bench, each bench a white top drawn to scale, and the trays on it in the chart's four colours for
-their kinds (`--tr-live`, `--tr-tray`, `--tr-rockwool`, `--tr-pot`), never a crop's hue; a house with nothing in it that day is one line. A row of
-filter pills, the ten largest crops, lights a crop's trays. On Seeds the figures are in the side panel
+the white sheet, one for each house and kind of bench, each bench a white top drawn to scale, and the trays on it in four colours for
+their kinds (`--tr-live`, `--tr-tray`, `--tr-rockwool`, `--tr-pot`), never a crop's hue; a house with nothing in it that day is one line. A line of
+filter pills, never two, lights a crop's trays; the crops with no room on it are in a menu at its end. The day stands over the benches with an arrow at each
+side and the calendar under it: past the week's end the jobs go with it. How full the benches are is a row for each kind, a column a week: the top of a column is
+all the room that kind has, the fuller the darker, the week in hand in orange and a week over its room in red, with the day in hand at the left and the fullest day at the right. On Seeds the figures are in the side panel
 while nothing is picked, one to a line, because that panel still stands there. A variety picked there opens the card of rule 2
 (`js/seedcard.js`): the first of the side panels to become it. The Forecast page (once Harvest) stands in it too: projected revenue leads at 32 with revenue by week drawn beside it,
 the week in hand at the right of that line, and the season's own figures on the line under it (0.80; the grower kept the

@@ -136,7 +136,7 @@ with sync_playwright() as pw:
       for(const k of ['heated','unheated','outside']) if (Math.abs(day.items.reduce((n,i)=>n+i.space[k],0)-day.pools[k].used)>1e-6) throw Error('Contributions do not reconcile');
       return {week:week.week, day:LRFEngine.d2s(p.date), used:LRFUI.num(p.used,1), cap:LRFUI.num(p.cap,1)};
     }""")
-    col = page.locator('[data-pool="heated"] [data-hook="bench-week"][data-week="'+peak["week"]+'"]').first
+    col = page.locator('[data-hook="bench-week"][data-week="'+peak["week"]+'"]').first
     col.press("Enter")
     assert page.evaluate("LRFSowView.where().week") == peak["week"]   # a week pressed is the week the page shows
     page.evaluate("d => LRFTraysView.benchesOn(d)", peak["day"])

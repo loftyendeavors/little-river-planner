@@ -117,9 +117,9 @@ with sync_playwright() as pw:
     room = js("""const f = B.figures(), t = f.tightest, rows = [...document.querySelectorAll('#trWrap .tk-row')], open = x => x.state === 'open' || x.state === 'part', end = T.add(now, 6);
       const mine = V.tasks().filter(x => x.half === 'nursery' && ((open(x) && x.due >= A.today() && x.due <= end) || (!open(x) && x.on && x.on >= now && x.on <= end))).map(x => x.key).sort();
       return { where: V.where(), reading: document.querySelector('[data-hook="bench-reading"]').textContent, t: t && { used: Math.round(t.used), cap: t.cap }, got: rows.map(r => r.dataset.line).sort(), mine,
-        kinds: [...new Set(rows.map(r => r.dataset.kind))], charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(x => x.dataset.pool), shown: f.shown, editor: !!$('bnEditor'), supplies: !!$('bnSupplies'), demand: !!document.querySelector('.tr-demand'),
-        now: document.querySelector('#bnRoom .bn-now') ? (document.querySelector('#bnRoom .bn-col.now') || { dataset: {} }).dataset.week : null, floor: !!$('bnFloor'), dates: document.querySelectorAll('#trWrap .tk-step').length, side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
-    check("Week reads how the season stands from the engine's own figure, with a chart for each kind of bench and the week in hand marked on it", room["t"] and f"{room['t']['used']} of {room['t']['cap']}" in room["reading"] and room["charts"] == room["shown"] and room["now"] == js("return now") == room["where"]["week"], room)
+        kinds: [...new Set(rows.map(r => r.dataset.kind))], charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(x => x.dataset.pool), shown: f.shown, editor: !!$('bnEditor'), supplies: !!$('bnSupplies'), demand: !!document.querySelector('.tr-demand'),
+        now: (document.querySelector('#bnRoom .bn-col.now') || { dataset: {} }).dataset.week || null, floor: !!$('bnFloor'), dates: document.querySelectorAll('#trWrap .tk-step').length, side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
+    check("Week reads how the season stands from the engine's own figure, with a row for each kind of bench and the week in hand marked on it", room["t"] and f"{room['t']['used']} of {room['t']['cap']}" in room["reading"] and room["charts"] == room["shown"] and room["now"] == js("return now") == room["where"]["week"], room)
     check("under it stand that week's nursery jobs, every one Tasks has and no other: sowings in trays and rockwool, potting up, hardening off", room["got"] == room["mine"] and len(room["mine"]) > 0 and set(room["kinds"]) <= set(NURSERY_SOW + NURSERY_JOBS), [room["got"], room["mine"]])
     check("then the benches; one bar changes the week, and there is no bench to edit, no demand and no supplies here", room["floor"] and room["dates"] == 1 and not room["editor"] and not room["supplies"] and not room["demand"] and not room["side"], room)
     page.screenshot(path=str(shots / f"r1-room-{WIDTH}.png"))
@@ -148,7 +148,7 @@ with sync_playwright() as pw:
     su = js("""const list = eng.benchList(), rows = [...document.querySelectorAll('#bnEditor tbody tr')];
       return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), rows: rows.length, list: list.length, boxes: [...document.querySelectorAll('#bnSetup .bn-edit')].map(b => [b.id, (b.querySelector('.bn-edit-head h3') || {}).textContent]), lines: [...document.querySelectorAll('#bnSetup .bn-pools li')].map(l => l.dataset.pool),
         order: (() => { const a = document.querySelector('#bnSetup .bn-pools'), b = $('bnEditor'), c = $('bnRules'); return !!a && !!b && !!c && !!(a.compareDocumentPosition(b) & 4) && !!(b.compareDocumentPosition(c) & 4); })(), harden: $('bnHarden') && $('bnHarden').closest('#bnRules') ? $('bnHarden').value : null, cool: !!($('bnCool') && $('bnCool').closest('#bnRules')), packing: !!($('bnPacking') && $('bnPacking').closest('#bnEditor')),
-        counted: [...document.querySelectorAll('#bnCount .bn-facts dt')].map(e => e.textContent), close: !!$('bnEditClose'), toggle: !!$('bnEdit'), charts: document.querySelectorAll('#bnSetup .bn-chart').length, key: A.contentKey(), undo: S.undo.length, days: String(eng.hardenDays()),
+        counted: [...document.querySelectorAll('#bnCount .bn-facts dt')].map(e => e.textContent), close: !!$('bnEditClose'), toggle: !!$('bnEdit'), charts: document.querySelectorAll('#bnSetup .bn-weeks').length, key: A.contentKey(), undo: S.undo.length, days: String(eng.hardenDays()),
         wide: !$('bnEditor') || !$('bnEditor').querySelector('table') || $('bnEditor').querySelector('table').scrollWidth > $('bnEditor').querySelector('.tr-scroll').clientWidth + 1, side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
     tops["setup"] = su["top"]
     check("Set-up is always open: every bench in a table with no button to press first and nothing to close", su["tab"] == "setup" and su["rows"] == su["list"] and su["rows"] > 0 and not su["close"] and not su["toggle"] and not su["wide"] and not su["side"], su)
@@ -163,10 +163,10 @@ with sync_playwright() as pw:
     moved = js("return { lines: [...document.querySelectorAll('#bnSetup .bn-pools li')].map(l => l.dataset.pool), toast: $('toast').firstChild ? $('toast').firstChild.textContent : '', focus: document.activeElement && document.activeElement.getAttribute('aria-label'), tab: NV.tab(), undo: S.undo.length, kind: eng.benchList().pop().kind };")
     check("a bench set outside there is one step: the toast says what it does to the room, the line above gains the benches outside, and the cursor stays in the field", moved["kind"] == "outside" and "outside 0 →" in moved["toast"] and "outside" in moved["lines"] and moved["focus"] == f"Bench {n}: kind" and moved["tab"] == "setup" and moved["undo"] == 1, moved)
     click('#nuTabs [data-tab="week"]')
-    two = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(x => x.dataset.pool) };")
+    two = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(x => x.dataset.pool) };")
     js("A.undo()"); wait(500)
-    one = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(x => x.dataset.pool), key: A.contentKey() };")
-    check("Week then draws a chart for the benches outside, and undoing takes it away again", two["charts"] == ["heated", "outside"] and one["charts"] == ["heated"] and one["key"] == key0, [two, one])
+    one = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(x => x.dataset.pool), key: A.contentKey() };")
+    check("Week then has a row for the benches outside, and undoing takes it away again", two["charts"] == ["heated", "outside"] and one["charts"] == ["heated"] and one["key"] == key0, [two, one])
     click('#nuTabs [data-tab="setup"]')
     page.screenshot(path=str(shots / f"r1-setup-{WIDTH}.png"))
     js("B.openEditor(false);"); wait(300)

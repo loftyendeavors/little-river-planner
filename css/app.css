@@ -1163,30 +1163,13 @@ td.sd-size.soft { color: var(--muted); }
 .tr-more small { color: var(--muted); font-size: var(--type-13); }
 .tr-empty .tr-window { margin-top: 10px; }
 .tr-empty .tr-name { flex: 0 1 240px; border-color: var(--line); background: var(--surface); font: 600 var(--type-15) var(--body); }
-.bn-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 2px; font-size: var(--type-13); color: var(--ink-2); }
-.bn-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.bn-legend i, .bn-tip-row i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 i[data-kind="live"] { background: var(--tr-live); } i[data-kind="tray"] { background: var(--tr-tray); } i[data-kind="rockwool"] { background: var(--tr-rockwool); } i[data-kind="pot"] { background: var(--tr-pot); } i[data-kind="crate"] { background: var(--tr-crate); }
-.bn-chart-wrap { position: relative; }
-.bn-chart { display: block; max-width: 100%; height: auto; }
-.bn-seg[data-kind="live"] { fill: var(--tr-live); } .bn-seg[data-kind="tray"] { fill: var(--tr-tray); } .bn-seg[data-kind="rockwool"] { fill: var(--tr-rockwool); } .bn-seg[data-kind="pot"] { fill: var(--tr-pot); } .bn-seg[data-kind="crate"] { fill: var(--tr-crate); }
-.bn-grid { stroke: var(--line-soft); stroke-width: 1; }
-.bn-tick { font: 500 var(--type-11) var(--mono); fill: var(--muted); }
-.bn-cap { stroke: var(--ink); stroke-width: 1.5; }
-.bn-cap-label { font: 700 var(--type-11) var(--mono); fill: var(--ink); }
-.bn-over { font-size: var(--type-11); fill: var(--bad); }
-.bn-hit { fill: transparent; cursor: pointer; }
-.bn-col { outline: none; }
-.bn-col:hover .bn-seg, .bn-col:focus-visible .bn-seg { filter: brightness(1.12) saturate(1.1); }
-.bn-col:focus-visible .bn-hit { stroke: var(--flag); stroke-width: 1.5; }
-.bn-col:hover .bn-hit, .bn-col:focus-visible .bn-hit { fill: color-mix(in srgb, var(--ink) 6%, transparent); }
-.bn-now { fill: color-mix(in srgb, var(--flag) 12%, transparent); }
 .bn-tip { position: absolute; z-index: 5; display: grid; gap: 2px; min-width: 190px; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); box-shadow: var(--shadow); font-size: var(--type-13); color: var(--ink-2); pointer-events: none; }
 .bn-tip[hidden] { display: none; }
 .bn-tip b { color: var(--ink); font-size: var(--type-13); }
 .bn-tip small { color: var(--muted); font: 500 var(--type-11) var(--mono); margin-bottom: 4px; }
 .bn-tip-row { display: flex; align-items: center; gap: 7px; }
-.bn-tip-row i { width: 12px; height: 3px; border-radius: 2px; }
+.bn-tip-row i { flex: none; width: 12px; height: 3px; border-radius: 2px; }
 .bn-tip-row strong { min-width: 40px; text-align: right; font: 700 var(--type-13) var(--mono); color: var(--ink); }
 .bn-tip-row.total { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line-soft); }
 .bn-tip-over { color: var(--bad); font-weight: 600; } .bn-tip-room { color: var(--muted); }
@@ -2441,10 +2424,7 @@ body.phone .tr-stepper { flex: 1 0 100%; }
 .bn-pools li[data-state="ok"] { border-left-color: var(--good); }
 .bn-pools li[data-pool="harden"] { border-left-color: var(--frost); }
 .bn-pool-room { font: 500 var(--type-13) var(--mono); color: var(--muted); }
-.bn-pool { margin-top: 6px; min-width: 0; }
 /* Bench room charts are an at-a-glance strip, never wider than the lines above them; with several kinds of bench they sit side by side */
-.bn-glance { display: grid; gap: var(--space-8); max-width: 1100px; }
-.bn-pool h4 { margin: 12px 0 0; font: 700 var(--type-13) var(--body); color: var(--ink-2); }
 .bn-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 14px 0 0; max-width: 1100px; font-size: var(--type-13); color: var(--ink-2); }
 .bn-facts dt { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 2px; }
 .bn-facts dd { margin: 0; }
@@ -4111,13 +4091,11 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 .bk-facts,
 .bk-label,
 .bk-mono,
-.bn-cap-label,
 .bn-count,
 .bn-facts dt,
 .bn-holds small,
 .bn-pockets,
 .bn-pool-room,
-.bn-tick,
 .bn-tip small,
 .bn-tip-row strong,
 .brand-sub,
@@ -4493,7 +4471,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: none; margin-inline: 0; }
 .hv-scroll, .hv-wrap .hv-scroll.fit { width: auto; max-width: 100%; margin-inline: 0; }
 .view-assume .as-mode { width: fit-content; max-width: 100%; }
-.bn-pools, .bn-facts, .bn-glance { max-width: none; }
+.bn-pools, .bn-facts { max-width: none; }
 
 /* the tabs stand over the page they open */
 @media (min-width: 1500px) {
@@ -4946,21 +4924,22 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 /* ── On the benches (Bench room): each house a floor seen from above, each bench to scale, with the trays the day's count puts on it ── */
 @media screen {
   .bnf { margin-top: var(--space-32); padding-top: var(--space-32); border-top: 1px solid var(--line-soft); }
-  .bnf-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-24); min-height: var(--control); }
+  .bnf-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-16); margin-bottom: var(--space-16); min-height: var(--control); }
   .bnf-head h3 { margin: 0; font: 600 var(--type-18) var(--body); color: var(--ink); }
   .bnf-head .help-btn { margin-left: auto; }
-  .bnf-figs span { display: inline-flex; align-items: baseline; gap: var(--space-4); white-space: pre; }
-  .bnf-figs i, .bnf-over i { align-self: center; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--line); flex: none; }
-  .bnf-figs [data-state="ok"] i { background: var(--good); }
-  .bnf-figs [data-state="full"] i { background: var(--warn); }
-  .bnf-figs [data-state="over"] i, .bnf-over i { background: var(--bad); }
+  .bnf-over i { align-self: center; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--bad); flex: none; }
   .bnf-defs { position: absolute; }
-  .bnf-lots { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-16); }
-  .bnf-more { padding: 0 var(--space-4); font-size: var(--type-13); color: var(--muted); }
+  .bnf-lots { display: flex; align-items: center; gap: var(--space-8); overflow: hidden; padding: 2px; margin: -2px; }
+  .bnf-lots .chip { flex: none; display: inline-flex; align-items: center; white-space: nowrap; }
+  .bnf-lot i { flex: none; width: 8px; height: 8px; margin-right: var(--space-8); border-radius: var(--corner-pill); }
+  .bnf-rest:not(:popover-open) { display: none; }
+  .bnf-rest:popover-open { position: fixed; inset: auto; width: max-content; max-width: 320px; margin: 0; display: grid; gap: 0; }
+  .bnf-rest .chip { box-shadow: none; border-radius: var(--corner-8); padding: 0 var(--space-12); }
+  .bnf-rest .chip small { margin-left: auto; padding-left: var(--space-16); }
   .bnf-floors { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-16); margin-top: var(--space-16); }
-  /* a floor's padding is FLOOR_PAD / 2, the gap between benches BENCH_GAP and a bench top's padding BENCH_PAD / 2 in js/bench.js (fitFloors): change them together */
-  .bnf-house { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: var(--space-24); border-radius: var(--corner-12); background: var(--look-ground); }
-  .bnf-house-head { display: flex; align-items: baseline; gap: var(--space-12); margin-bottom: var(--space-24); }
+  /* a floor's side padding is FLOOR_PAD / 2, the gap between benches BENCH_GAP and a bench top's padding BENCH_PAD / 2 in js/bench.js (fitFloors): change them together */
+  .bnf-house { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: var(--space-16) var(--space-24); border-radius: var(--corner-12); background: var(--look-ground); }
+  .bnf-house-head { display: flex; align-items: baseline; gap: var(--space-12); margin-bottom: var(--space-12); }
   .bnf-house-head h4 { margin: 0; font: 600 var(--type-15) var(--body); color: var(--ink); white-space: nowrap; }
   .bnf-kind { font-size: var(--type-13); color: var(--muted); white-space: nowrap; }
   .bnf-room { display: inline-flex; align-items: center; gap: var(--space-8); margin-left: auto; padding-left: var(--space-24); font-size: var(--type-13); color: var(--muted); font-variant-numeric: tabular-nums; white-space: pre; }
@@ -5003,10 +4982,34 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .nu-tabs .nu-setup { margin-left: auto; }
   .nu-tabs .crew-print + .nu-setup { margin-left: 0; }
   #bnRoom { margin-top: var(--space-24); }
-  #bnRoom .bn-head { align-items: baseline; gap: var(--space-4) var(--space-16); }
-  #bnRoom .bn-legend { margin: 0 0 0 auto; }
-  #bnRoom .bn-glance { gap: var(--space-4); margin-top: var(--space-12); }
-  #bnRoom .bn-pool h4 { margin: 0; font: 400 var(--type-11)/1.3 var(--body); color: var(--muted); }
+  #bnRoom .bn-head { gap: var(--space-8) var(--space-16); }
+  #bnRoom .bn-head small { font-size: var(--type-13); color: var(--muted); }
+  .bn-date { display: inline-flex; align-items: center; gap: var(--space-4); }
+  .bn-date .btn { min-width: 124px; justify-content: center; font-variant-numeric: tabular-nums; }
+  /* the season: a row for each kind of bench, its day at the left, its weeks, and its fullest day at the right, level across */
+  .bn-glance { --bn-row: 40px; --bn-gap: 8px; display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: var(--space-24); margin-top: var(--space-12); }
+  .bn-kinds, .bn-peaks { display: grid; grid-auto-rows: var(--bn-row); row-gap: var(--bn-gap); align-content: start; align-items: center; font-size: var(--type-13); line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bn-kind-day h4 { margin: 0; font: 600 var(--type-13)/1.35 var(--body); color: var(--ink); }
+  .bn-kind-day p { margin: 0; }
+  .bn-kind-day b { font-weight: 600; color: var(--ink); }
+  .bn-kind-day i, .bn-peak > i { display: inline-block; width: 8px; height: 8px; margin-right: var(--space-8); border-radius: var(--corner-pill); background: var(--line); }
+  .bn-peak { display: flex; align-items: baseline; }
+  .bn-peak small { display: block; font-size: var(--type-13); }
+  .bn-glance [data-state="ok"] i { background: var(--good); }
+  .bn-glance [data-state="full"] i { background: var(--warn); }
+  .bn-glance [data-state="over"] i { background: var(--bad); }
+  .bn-weeks { position: relative; display: flex; }
+  .bn-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--bn-gap); padding: 0 1px; border: 0; background: none; cursor: pointer; }
+  .bn-cell { flex: none; display: flex; align-items: flex-end; height: var(--bn-row); border-radius: var(--corner-4); background: rgb(var(--ink-a) / 0.05); overflow: hidden; transition: background-color var(--speed-press) var(--ease); }
+  .bn-col:hover .bn-cell { background: rgb(var(--ink-a) / 0.12); }
+  .bn-col .bn-cell i { display: block; width: 100%; background: rgb(var(--ink-a) / calc(0.3 + 0.5 * var(--full))); }
+  .bn-col.now .bn-cell { background: color-mix(in srgb, var(--flag) 16%, transparent); }
+  .bn-col.now .bn-cell i { background: var(--flag); }
+  .bn-col .bn-cell[data-state="over"] i { background: var(--bad); }
+  .bn-col small { height: 16px; margin-top: calc(-1 * var(--space-4)); overflow: visible; white-space: nowrap; text-align: left; font-size: var(--type-11); line-height: 16px; color: var(--muted); }
+  .bn-weeks .bn-tip { top: 100%; }
+  .bn-tip-row.total { color: var(--ink); font-weight: 600; }
+  .bn-tip-row strong { margin-left: auto; }
   .bn-reading { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-4) var(--space-8); font-size: var(--type-13); color: var(--muted); font-variant-numeric: tabular-nums; }
   .bn-reading i { width: 8px; height: 8px; border-radius: var(--corner-pill); background: var(--muted); align-self: center; flex: none; }
   .bn-reading b { font-weight: 600; color: var(--ink); }
@@ -5038,6 +5041,11 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .bnf-house:not(:has(.bnf-benches)) { padding-block: var(--space-12); }
   .bnf-house:not(:has(.bnf-benches)) .bnf-house-head { margin: 0; }
   .nw-next { margin: 0; padding: 0 var(--space-8) var(--space-16); text-align: center; font-size: var(--type-13); color: var(--muted); }
+  .tm-ready-lead { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-24); margin-top: var(--space-12); }
+  .tm-ready-lead > div { display: grid; }
+  .tm-ready-lead b { font: 700 var(--type-24)/1.15 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .tm-ready-lead span { font-size: var(--type-13); color: var(--muted); }
+  .tm-ready-line small { display: block; font-size: var(--type-11); font-weight: 600; line-height: 1.3; color: var(--warn); }
   .tm-ready-part { display: grid; gap: 2px; margin-top: var(--space-12); }
   .tm-ready summary { cursor: pointer; }
   .tm-ready :is(h4, summary) { margin: 0; font: 400 var(--type-13)/1.4 var(--body); color: var(--muted); }
@@ -5046,7 +5054,6 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .tm-ready-line span { min-width: 0; }
   .tm-ready-line b { margin-left: auto; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .tm-ready p { margin: 0; }
-  .bnf-days button { flex: none; padding: 0 var(--space-12); white-space: nowrap; }
 }
 /* where the page is wide the days stand in two columns, each day whole */
 @container page (min-width: 1400px) {

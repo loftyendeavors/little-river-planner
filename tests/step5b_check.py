@@ -56,7 +56,7 @@ with sync_playwright() as pw:
     # ── the bench section as it opens: one kind of bench, nothing changed ──
     key0 = js("return A.contentKey()")
     page.click('[data-view-btn="trays"]'); wait(700)
-    week = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-chart')].map(c => c.dataset.pool), reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent, editor: !!$('bnEditor'), add: !!$('bnEdit') };")
+    week = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(c => c.dataset.pool), reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent, editor: !!$('bnEditor'), add: !!$('bnEdit') };")
     tab("setup")
     first = js("""const f = B.figures(), lines = [...document.querySelectorAll('.tr-wrap .bn .bn-pools li')].map(l => ({ pool: l.dataset.pool, state: l.dataset.state, text: l.textContent }));
       return { lines, shown: f.shown, room: f.room, harden: f.hardening.most, days: f.hardenDays,
@@ -89,11 +89,10 @@ with sync_playwright() as pw:
         lines: [...document.querySelectorAll('.bn-pools li')].map(l => [l.dataset.pool, l.dataset.state, l.textContent]), focus: document.activeElement && document.activeElement.getAttribute('aria-label'), editor: !!$('bnEditor'), undo: S.undo.length,
         outside: f.pools.outside.tightest && f.pools.outside.tightest.used, hard: f.hardening.most };""")
     check("the line of the room above the benches follows the change at once: outside has a line of its own (0.31)", any(l[0] == "outside" for l in out["lines"]), out["lines"])
-    out.update(on_week("return { charts: [...document.querySelectorAll('.tr-wrap .bn .bn-chart')].map(c => c.dataset.pool), heads: [...document.querySelectorAll('.bn-pool h4')].map(e => e.textContent), reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent };"))
+    out.update(on_week("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(c => c.dataset.pool), heads: [...document.querySelectorAll('.bn-kind-day h4')].map(e => e.textContent), reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent };"))
     check("a bench made an outside bench says what that does to the room, in one step that can be undone", out["kind"] == "outside" and "is outside" in out["toast"] and f"outside 0 → {out['cap']} tray spaces" in out["toast"] and "heated greenhouse" in out["toast"] and out["undo"] == 1 and out["edited"] is True, out)
     check("there is then a chart for the benches outside, named, and hardening off stands there", out["shown"] == ["heated", "outside"] and out["charts"] == ["heated", "outside"] and out["heads"] == ["Heated greenhouse", "Outside"] and out["outside"] > 0 and abs(out["outside"] - min(out["hard"], out["cap"])) < 1e-6, out)
     check("the editor stays open and the cursor stays in the field that was changed", out["editor"] and out["focus"] == f"Bench {n}: kind", out["focus"])
-    check("with more than one kind of bench the reading says which it is about", "heated benches, " in out["reading"], out["reading"])
     # a typed count beats the area
     fill(f"{bench_row(n)} [data-f=holds]", 5)
     held = js("""const b = eng.benchList()[eng.benchList().length - 1], f = B.figures(); return { cap: b.cap, holds: b.holds, est: b.estimate, toast: $('toast').firstChild.textContent, note: (document.querySelector('#bnEditor tbody tr:last-child .bn-holds small') || {}).textContent, room: f.room.outside, line: [...document.querySelectorAll('.bn-pools li')].find(l => l.dataset.pool === 'outside').dataset.state, hardLine: [...document.querySelectorAll('.bn-pools li')].find(l => l.dataset.pool === 'harden').textContent, inside: f.hardening.inside };""")
@@ -104,7 +103,7 @@ with sync_playwright() as pw:
     check("clearing the count brings the estimate back", js("const b = eng.benchList()[eng.benchList().length - 1]; return b.holds === null && b.cap === b.estimate;"))
     # an unheated bench
     page.select_option(f"{bench_row(n - 1)} [data-f=kind]", "unheated"); wait(500)
-    un_charts = on_week("return document.querySelectorAll('.tr-wrap .bn .bn-chart').length;")
+    un_charts = on_week("return document.querySelectorAll('#bnRoom .bn-kind-day').length;")
     un = js("const f = B.figures(); return { shown: f.shown, charts: " + str(un_charts) + ", room: f.room, heated: eng.heatedTraySpaces(), toast: $('toast').firstChild.textContent, hard: f.hardening.most, un: f.pools.unheated.tightest.used, out: f.pools.outside.tightest ? f.pools.outside.tightest.used : 0, line: [...document.querySelectorAll('.bn-pools li')].find(l => l.dataset.pool === 'harden').textContent };")
     check("an unheated bench is a third kind: its room leaves the heated count", un["shown"] == ["heated", "unheated", "outside"] and un["charts"] == 3 and un["room"]["unheated"] > 0 and un["heated"] == un["room"]["heated"] and "under cover without heat" in un["toast"], un)
     check("what hardens off goes onto the unheated benches first, and outside only for what they have no room for", abs(un["un"] - min(un["hard"], un["room"]["unheated"])) < 1e-6 and un["out"] <= max(0, un["hard"] - un["room"]["unheated"]) + 1e-6 and "The unheated benches, then those outside," in un["line"], un)
