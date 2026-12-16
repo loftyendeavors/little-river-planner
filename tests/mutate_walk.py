@@ -83,7 +83,7 @@ faults = {
     ],
     "page": [
         ("a walk's photo is dropped as no variety's", "appsave.js",
-         "for (const id of named) keptIds.add(id);", "named.size;", "a farm walk and its photo survive"),
+         "for (const id of named) keptIds.add(id);", "", "a farm walk and its photo survive"),
         ("a file of pictures without a walk's photo takes it out", "appsave.js",
          "const kept = { ...unsentThumbs, ", "const kept = { ", "a walk's photo not sent yet"),
         ("a walk's photo deleted on another device comes back", "appsave.js",

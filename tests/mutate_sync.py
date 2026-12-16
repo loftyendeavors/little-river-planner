@@ -70,6 +70,7 @@ NODE = [
   ('client: a whole plan loaded over the open one is sent like any change', 'js/sync.js', "const whole = !!replace || host.loads() !== st.loads, line", "const whole = !!replace, line", 'client'),
   ('client: "keep this plan" does not ask the cloud to keep the other', 'js/sync.js', "return solo(() => push(st.cloud.etag, true));", "return solo(() => push(st.cloud.etag, false));", 'client'),
   ('client: photos are sent every time', 'js/sync.js', "      if (mine === cfg.extrasKey) {\n", "      if (false) {\n", 'client'),
+  ('client: a photo kept here as the cloud\'s plan opened is never sent', 'js/sync.js', "extrasKey: opened.unsentPhotos ? null : await host.extrasKey()", "extrasKey: await host.extrasKey()", 'client'),
   ('client: photos added on another device are not fetched', 'js/sync.js', "? photosDown(remote) : false;", "? false : false;", 'client'),
   # the service's version 3, and the plan kept to compare with
   ('worker: an older planner writes over a newer one\'s plan', 'worker/lrf-plan-sync.js', "if (there && (metaOf(there).m || 0) > (meta.m || 0)) return json(409,", "if (false) return json(409,", 'worker'),
