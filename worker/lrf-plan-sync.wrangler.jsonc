@@ -1,5 +1,5 @@
 // How Cloudflare puts up the plan sync service (worker/lrf-plan-sync.js), through its Git connection to this repository (Workers Builds).
-// Once that is connected, a merge to main that touches this file or lrf-plan-sync.js goes live on the service that holds the plan.
+// Connected on Dec 16, 2026: a merge to main that touches this file or lrf-plan-sync.js goes live on the service that holds the plan.
 //
 // A deploy replaces the service's settings with this file, so every binding it has is listed here: one left out is taken away.
 // Matched to the live service as read in the Cloudflare dashboard on Dec 15, 2026; HOUSES is the one addition.
