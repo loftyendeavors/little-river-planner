@@ -361,6 +361,89 @@ def run(pw):
     open_page()
     resize("card")
     keys["docked"] = js("""A.setView('map'); await sleep(400); const b = S.plan.beds.find(x => x.active !== false && eng().isSoilBed(x) && LRFCard.bedSeasonOn(x)); A.select({ type: 'bed', id: b.id }); await sleep(800); """ + KEY.replace("A.select(null); ", ""))
+
+    # ══ 14. a message's Undo takes back only its own step, never a newer one (#483) ══
+    stale = js("""const out = {};
+      const countPlantings = () => S.plan.plantings.length;
+      const lotsCount = () => ((A.inventoryNow() && A.inventoryNow().lots) || []).length;
+      // 14a: Seeds adds a lot (9 s toast with Undo), then Map plants into an open bed (answered on the card)
+      A.select(null); A.setView('seeds'); await sleep(500); hush();
+      const v0 = S.plan.varieties.find(v => v.active !== false && !v.deleted);
+      const beforeP = countPlantings(), beforeL = lotsCount(), baseUndo = S.undo.length;
+      const addedLot = v0 && A.editStock('Add 500 seeds of ' + v0.name, (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:' + v0.id, unit: 'seeds', quantity: 500, status: 'usable' }, ctx), v0.name);
+      if (addedLot) UI.toast('500 seeds of ' + v0.name + ' on hand', { label: 'Undo', run: A.undo });
+      await sleep(100);
+      const staleToastBtn = document.querySelector('#toast [data-hook="toast-action"]');
+      const hadSeedToast = !!staleToastBtn && document.getElementById('toast').classList.contains('show');
+      // find a soil bed and open date where a crop fits on the Map
+      A.setView('map'); await sleep(400);
+      let placed = false, plantedId = null;
+      for (const b of S.plan.beds) {
+        if (b.active === false || !eng().isSoilBed(b)) continue;
+        for (const c of eng().crops()) {
+          if (c.micro || !LRFSuccession.suits(eng(), c, b)) continue;
+          const d = new Date(A.planYear(), 5, 15);
+          const res = A.preview({ cropId: c.id }, { bedId: b.id, date: d });
+          if (res.state !== 'ok') continue;
+          const p = A.place({ cropId: c.id }, b.id, d);
+          if (p) { placed = true; plantedId = p.id; break; }
+        }
+        if (placed) break;
+      }
+      await sleep(250);
+      const toastAfterPlant = { show: document.getElementById('toast').classList.contains('show'), text: said(), acts: offers() };
+      const cardBtn = document.querySelector('[data-hook="card-said"] [data-hook="card-undo"]');
+      if (staleToastBtn) staleToastBtn.click();
+      await sleep(250);
+      out.seedAndPlant = {
+        addedLot: !!addedLot, hadSeedToast, placed, toastAfterPlant,
+        plantingStays: !!plantedId && !!eng().planting(plantedId),
+        plantings: countPlantings() - beforeP, lots: lotsCount() - beforeL,
+        hadCardUndo: !!cardBtn
+      };
+      // 14b: card's own Undo button held while another step is committed on another view (Seeds)
+      A.setView('seeds'); await sleep(300);
+      const addedLot2 = v0 && A.editStock('Add 250 seeds of ' + v0.name, (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:' + v0.id, unit: 'seeds', quantity: 250, status: 'usable' }, ctx), v0.name);
+      await sleep(200);
+      if (cardBtn) cardBtn.click();
+      await sleep(200);
+      A.setView('map'); await sleep(350);
+      const cardAfterLot2 = { drawn: drawn(hook('card-said')), undo: drawn(hook('card-undo')) };
+      out.cardStale = { addedLot2: !!addedLot2, cardAfterLot2, lots: lotsCount() - beforeL, plantingStays: !!plantedId && !!eng().planting(plantedId) };
+      // 14c: multi-button (14 s) toast closes and its stale Undo does nothing once a newer step is committed
+      const multiCommit = A.editStock('Multi-action step', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:' + v0.id, unit: 'seeds', quantity: 100, status: 'usable' }, ctx), v0.name);
+      if (multiCommit) UI.toast('Multi-button answer', [{ label: 'Undo', run: A.undo }, { label: 'Extra action', run: () => {} }]);
+      await sleep(100);
+      const staleMultiBtn = [...document.querySelectorAll('#toast [data-hook="toast-action"]')].find(b => b.textContent === 'Undo');
+      const hadMulti = document.getElementById('toast').classList.contains('show') && offers().length === 2;
+      const afterMulti = A.editStock('Newer step after 14s toast', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:' + v0.id, unit: 'seeds', quantity: 50, status: 'usable' }, ctx), v0.name);
+      await sleep(150);
+      const multiToastAfter = { show: document.getElementById('toast').classList.contains('show'), text: said(), acts: offers() };
+      if (staleMultiBtn) staleMultiBtn.click();
+      await sleep(200);
+      out.multi = { hadMulti, afterMulti: !!afterMulti, multiToastAfter, lots: lotsCount() - beforeL };
+      // Ctrl+Z / App.undo() still unwinds every committed step in order
+      while (S.undo.length > baseUndo) { A.undo(); await sleep(120); }
+      out.restored = { plantings: countPlantings() === beforeP, lots: lotsCount() === beforeL, undo: S.undo.length === baseUndo };
+      return out;""")
+    sp = stale.get("seedAndPlant") or {}
+    cs = stale.get("cardStale") or {}
+    mu = stale.get("multi") or {}
+    check("a seed toast with Undo closes as soon as a newer planting is committed on the Map, and pressing its stale Undo leaves the planting in the bed (#483)",
+          sp.get("addedLot") and sp.get("hadSeedToast") and sp.get("placed")
+          and not sp.get("toastAfterPlant", {}).get("show") and sp.get("toastAfterPlant", {}).get("acts") == []
+          and sp.get("plantingStays") and sp.get("plantings") == 1 and sp.get("lots") == 1, sp)
+    check("a card's own Undo line clears once another step is committed, and pressing its stale Undo never undoes that newer step (#483)",
+          sp.get("hadCardUndo") and cs.get("addedLot2")
+          and not cs.get("cardAfterLot2", {}).get("undo")
+          and cs.get("lots") == 2 and cs.get("plantingStays"), cs)
+    check("a multi-button (14 s) toast closes once another step is committed, and pressing its stale Undo never undoes the newer step (#483)",
+          mu.get("hadMulti") and mu.get("afterMulti")
+          and not mu.get("multiToastAfter", {}).get("show") and mu.get("multiToastAfter", {}).get("acts") == []
+          and mu.get("lots") == 4, mu)
+    check("plain Undo still unwinds each committed step cleanly after stale Undo attempts (#483)",
+          bool((stale.get("restored") or {}).get("plantings")) and bool((stale.get("restored") or {}).get("lots")) and bool((stale.get("restored") or {}).get("undo")), stale.get("restored"))
+
     page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
     ok_lines = lambda k: k["lines"] <= 2 and (k["hidden"] == 0 or k["lines"] == 2) and k["more"] == ("+%d" % k["hidden"] if k["hidden"] else "Key")
     check("at 1480 the key's groups stand on two lines rather than hide: more show than one line holds, and “+n” counts only what two lines cannot", ok_lines(keys[1480]) and keys[1480]["lines"] == 2 and keys[1480]["shown"] > keys[1480]["first"], keys)

@@ -152,6 +152,7 @@
     // options.page: the change is answered by the page's own answer (a drop on the map or the timeline), so the panel that shows
     // what it changed does not say it again (L3, DESIGN.md rule 3)
     state.last = { kind: 'saved', label, at: Date.now(), step, page: !!options.page };
+    UI.syncToast();
     adopt(plan, engine);
     return true;
   }
@@ -213,27 +214,32 @@
     else if (state.sel.type === 'waiting' && !placeMod.waitingOne(state.sel.id)) select(null);
     else if ((state.sel.type === 'bed' || state.sel.type === 'opening') && !state.engine.bedOf(state.sel.bedId || state.sel.id)) select(null);
   }
-  /** Take the last step back. `options.quiet`: the page that offered the Undo says so where it was pressed (N1), so no message. */
+  /** Take the last step back. `options.quiet`: the page that offered the Undo says so where it was pressed (N1), so no message.
+   *  `options.forStep`: take back only that step, never a newer one (a message's Undo, #483). */
   function undo(options) {
     const quiet = !!options && options.quiet === true;
-    if (elsewhere()) { refuse(elsewhere()); return; }
+    const scoped = !!options && typeof options === 'object' && 'forStep' in options;
+    if (scoped && (!options.forStep || state.undo[state.undo.length - 1] !== options.forStep)) return false;
+    if (elsewhere()) { refuse(elsewhere()); return false; }
     const step = state.undo.pop();
-    if (!step) return;
+    if (!step) return false;
     const harvests = placeMod.harvestEntries();
     if (harvests.length && step.ops.some(op => !op.kind && op.after && (!op.before || op.before.date !== op.after.date || op.before.bedId !== op.after.bedId) && harvests.some(x => x.plantingId === op.after.id))) {
       state.undo.push(step);
       return refuse('A harvest is recorded on this planting. Take back the harvest before undoing its dates or place.');
     }
     const way = undoWay(step);
-    if (!way) { state.undo.push(step); refuse(`“${step.label}” cannot be undone by itself: it recorded work or seed, and another device has changed the same records since. Take the work back where it was recorded.`); return; }
+    if (!way) { state.undo.push(step); refuse(`“${step.label}” cannot be undone by itself: it recorded work or seed, and another device has changed the same records since. Take the work back where it was recorded.`); return false; }
     state.last = null;
     if (way.ops === step.ops) state.redo.push(step); else state.redo.length = 0;   // a step taken out part by part is not one to do again whole
+    UI.syncToast();
     const twiceWas = state.joined ? save.bookedTwice(state.engine) : 0;   // counted only once another device's changes are in: before that a step cannot undo into taken ground
     if (way.ops.length) adopt(withOps(state.plan, way.ops, 'undo'));
     clearGoneSelection();
     const more = state.joined ? Math.max(0, save.bookedTwice(state.engine) - twiceWas) : 0;
-    if (more) { toast(`Undid: ${step.label}. Another device has planted that ground since: ${UI.num(more)} more to settle.`); return; }
+    if (more) { toast(`Undid: ${step.label}. Another device has planted that ground since: ${UI.num(more)} more to settle.`); return true; }
     if (!quiet) toast(way.kept ? `Undid: ${step.label}. ${way.kept} part${way.kept === 1 ? '' : 's'} of it stay${way.kept === 1 ? 's' : ''} as another device changed ${way.kept === 1 ? 'it' : 'them'}.` : `Undid: ${step.label}`);
+    return true;
   }
   function redo() {
     if (elsewhere()) { refuse(elsewhere()); return; }
@@ -244,7 +250,9 @@
       state.redo.push(step);
       return refuse('A harvest is recorded on this planting. Its date and bed cannot be redone.');
     }
-    state.undo.push(step); adopt(withOps(state.plan, step.ops, 'do'));
+    state.undo.push(step);
+    UI.syncToast();
+    adopt(withOps(state.plan, step.ops, 'do'));
     clearGoneSelection();
     toast(`Redid: ${step.label}`);
   }
@@ -696,7 +704,10 @@
     adopt({ ...state.plan, lrfNext: { ...(state.plan.lrfNext || {}), passedOver } }, state.engine);
   }
 
-  on('plan', () => Thumbs.index(state.plan));   // first listener: views drawn after it see the right crop pictures
+  on('plan', () => {
+    Thumbs.index(state.plan);
+    UI.syncToast();
+  });   // first listener: views drawn after it see the right crop pictures
 
   root.LRFApp = {
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
