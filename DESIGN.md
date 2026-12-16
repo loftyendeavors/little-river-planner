@@ -10,7 +10,7 @@ and what it leaves alone.
 ## The five rules
 
 1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
-   tab to tab; Forecast and Seeds may run wider (`--frame-wide`). Where a page is wide its parts stand side by side (Tasks'
+   tab to tab; Forecast and Seeds may run wider (`--frame-wide`). Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Tasks'
    lists beside the coming weeks, Water's boards in two columns, Nursery supplies beside fertilizer, Nursery set-up two-up). A
    title that says what is on screen ("Today", "Forecast"). One line of figures; one of them
    may lead, at the largest size. A lead may stand on a line of its own above that line, with a small chart of its own

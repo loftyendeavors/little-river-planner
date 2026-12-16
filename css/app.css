@@ -5086,7 +5086,8 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cl { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; color: var(--ink); font: 500 var(--type-13)/1.4 var(--body); font-variant-numeric: tabular-nums; position: relative; isolation: isolate; }
 .cl [hidden] { display: none !important; }
 .cl :is(h2, h3, h4, p) { margin: 0; }
-.cl-head, .cl-all, .cl-note { width: min(100% - 2 * var(--gap-plate), var(--frame)); margin-inline: auto; }
+/* as wide as the header's plate over it (the grower, Dec 16, 2026) */
+.cl-head, .cl-all, .cl-note { width: calc(100% - 2 * var(--gap-plate)); margin-inline: auto; }
 .cl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-16); padding-top: var(--space-12); }
 .cl-head .frame-figs { grid-column: 1 / -1; }
 .cl-figs { display: contents; }
@@ -5145,7 +5146,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cl-deck-b > .cl-cap { grid-column: 2 / -1; align-self: center; max-width: 48ch; font-size: var(--type-15); }
 /* what is changed and not sent: it takes the place of the bar of hours, so that it lies over none of the switches. The one orange edge of the page */
 .cl > :is(.cl-time, .cl-ask) { grid-area: 3 / 1; }
-.cl .cl-ask { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: var(--space-8) var(--space-16); width: min(100% - 2 * var(--gap-plate), var(--frame)); margin: 0 auto var(--gap-plate); padding: var(--space-12) var(--space-16); }
+.cl .cl-ask { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: var(--space-8) var(--space-16); width: calc(100% - 2 * var(--gap-plate)); margin: 0 auto var(--gap-plate); padding: var(--space-12) var(--space-16); }
 .cl-ask:has(.cl-moves, .cl-words) { box-shadow: var(--shadow-card), inset 0 0 0 1.5px var(--flag); }
 .cl-ask:not([hidden]) + .cl-time { visibility: hidden; }
 .cl-ask-h { font-size: var(--type-18); letter-spacing: -0.022em; }
@@ -5474,7 +5475,7 @@ button.cl-nr:hover { background: var(--tint); }
 .cl-air dd { margin: 0; font-size: var(--type-15); font-weight: 700; }
 .cl-card.damp .cl-air div:first-child dd { color: color-mix(in srgb, var(--frost) 70%, var(--ink)); }
 .cl-card.old .cl-air { opacity: 0.5; }
-.cl-card-tx > b { font-size: var(--type-15); }
+.cl-card-tx > b { font-size: var(--type-15); text-wrap: balance; }
 .cl-spark { height: 72px; min-width: 0; }
 .cl-ends { display: flex; justify-content: space-between; margin-top: -4px; font-size: var(--type-11); }
 .cl-damp { color: color-mix(in srgb, var(--frost) 70%, var(--ink)); font-weight: 600; }
@@ -5701,7 +5702,7 @@ button.cl-nr:hover { background: var(--tint); }
 .cl-tabs button { padding-inline: var(--space-16); }
 
 /* the hour the page stands at, and the hours ahead */
-.cl-time { width: min(100% - 2 * var(--gap-plate), var(--frame)); margin: 0 auto var(--gap-plate); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-16); padding: var(--space-8) var(--space-12); }
+.cl-time { width: calc(100% - 2 * var(--gap-plate)); margin: 0 auto var(--gap-plate); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-16); padding: var(--space-8) var(--space-12); }
 .cl-when { display: flex; align-items: center; gap: var(--space-4); }
 .cl-sun { width: 30px; height: 30px; flex: none; }
 .cl-date { display: grid; width: 232px; margin-left: var(--space-8); }
