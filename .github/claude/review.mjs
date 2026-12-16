@@ -12,7 +12,7 @@ const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, PR, SHA, ASK = '', HEAD_DIR = '.' } =
 try { execFileSync('git', ['rev-parse', '--verify', '-q', 'refs/remotes/origin/main']); }
 catch { execFileSync('git', ['fetch', '-q', '--depth', '1', 'origin', 'main:refs/remotes/origin/main']); }
 const fromMain = (path) => execFileSync('git', ['show', `origin/main:${path}`], { encoding: 'utf8', maxBuffer: 8 << 20 });
-const T3 = /^(js\/(engine|sowing|forecast|farmdates|week|succession|trays|nursery|seedlib|waterfeed|store|sync|merge|snapshots|planshape|planio|sales)\.js|worker\/)/;
+const T3 = /^(js\/(engine|sowing|forecast|farmdates|week|succession|trays|nursery|seedlib|farmcore|farmweek|cropguide|waterfeed|store|sync|merge|snapshots|planshape|planio|sales|advicelog|walklog)\.js|worker\/)/;
 const NOTES = /^(README\.md|AGENTS\.md|CLAUDE\.md|(tests|tools|worker|\.github)\/.*\.md)$/;
 const DIFF_CAP = 150_000, FILES_CAP = 120_000;
 
