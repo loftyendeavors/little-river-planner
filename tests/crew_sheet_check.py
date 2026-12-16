@@ -108,6 +108,90 @@ with sync_playwright() as pw:
           return { sow: sow.length, own: own.length, unsaid: own.filter(l => !sow.some(t => t.includes(l.name) && t.includes(V.handling(l)))).map(l => l.key), bulbs: bulbs.length, listed: bulbs.filter(j => out.some(t => t.includes(j.name))).map(j => j.name) }; }''')
         check("it says how much of each sowing in the list's own words, and nothing that never stood on a bench", words["sow"] == words["own"] > 0 and not words["unsaid"] and not words["listed"], words)
         check("today's rows are marked, and only today's", bench and bench["marked"] >= bench["sowToday"] and bench["marked"] < bench["rows"], bench)
+
+        # #444: crew sheet lists one Pull out line per crop per bed on removalOf().out, keeps Clear X for clears-at-harvest,
+        # includes LRFWeek.nextHere on soil beds, never says what is next on container groups, and never prints retired words.
+        out_check = page.evaluate("""() => {
+          const A = LRFApp, E = LRFEngine, W = LRFWeek, eng = A.state.engine, key0 = A.contentKey();
+          const soilPull = A.state.plan.plantings.map(p => {
+            const r = eng.calc(p);
+            if (!r || !eng.isSoilBed(r.b) || r.b.active === false) return null;
+            const rem = eng.removalOf(p, r);
+            if (!rem || rem.kind !== 'pull' || !E.validDate(rem.out)) return null;
+            const next = W.nextHere(eng, p, r, { rem });
+            return next === 'Nothing planned here after this' ? { p, r, rem, next } : null;
+          }).filter(Boolean)[0];
+          const realBed = soilPull ? LRFCrewSheet.fieldWork(soilPull.rem.out).beds.find(x => x.bed.id === soilPull.r.b.id) : null;
+          const realTitle = soilPull ? W.pullOutTitle(soilPull.r.c.name) : '';
+          const realHits = realBed ? realBed.jobs.filter(j => j.what === realTitle) : [];
+
+          const ctPull = A.state.plan.plantings.map(p => {
+            const r = eng.calc(p);
+            if (!r || !r.ct || r.b.active === false) return null;
+            const rem = eng.removalOf(p, r);
+            return rem && rem.kind === 'containers' && E.validDate(rem.out) ? { p, r, rem } : null;
+          }).filter(Boolean)[0];
+          const ctBed = ctPull ? LRFCrewSheet.fieldWork(ctPull.rem.out).beds.find(x => x.bed.id === ctPull.r.b.id) : null;
+          const ctTitle = ctPull ? W.pullOutTitle(ctPull.r.c.name) : '';
+          const ctHits = ctBed ? ctBed.jobs.filter(j => j.what === ctTitle) : [];
+
+          // Staged Nov 24 scenario: two Tomato plantings on one bed -> one Pull out line; followed bed; crowded bed; Clear crop (pattern once).
+          const y = A.planYear();
+          const tom = eng.crops().find(c => /^tomato$/i.test(c.name)) || eng.crops().find(c => /tomato/i.test(c.name));
+          const letC = eng.crops().find(c => /^lettuce$/i.test(c.name)) || eng.crops().find(c => /lettuce/i.test(c.name) && c.id !== tom.id);
+          const onceCrop = eng.crops().find(c => c.id !== tom.id && c.id !== letC.id && !c.micro && !eng.isPerennial(c) && !eng.isCoverCrop(c) && c.material !== 'bulb');
+          const house = A.state.plan.gardens.find(g => g.active !== false && A.state.plan.beds.some(b => b.gardenId === g.id && eng.isSoilBed(b)));
+          const mkBed = (id, n) => ({ id, gardenId: house.id, bed: String(n), type: 'RB', l: 50, w: 3, active: true });
+          const beds = [mkBed('cs444-1', 96), mkBed('cs444-2', 97), mkBed('cs444-3', 98), mkBed('cs444-4', 99)];
+          const ps = [
+            { id: 'cs444-t1', cropId: tom.id, bedId: 'cs444-1', date: `${y}-05-01`, ft: 25, harvestEnd: `${y}-11-24`, turnover: 2 },
+            { id: 'cs444-t2', cropId: tom.id, bedId: 'cs444-1', date: `${y}-05-01`, ft: 25, harvestEnd: `${y}-11-24`, turnover: 2 },
+            { id: 'cs444-f1', cropId: tom.id, bedId: 'cs444-2', date: `${y}-05-01`, ft: 50, harvestEnd: `${y}-11-24`, turnover: 7 },
+            { id: 'cs444-f2', cropId: letC.id, bedId: 'cs444-2', date: `${y}-12-02`, ft: 50, harvestEnd: `${y}-12-30` },
+            { id: 'cs444-c1', cropId: tom.id, bedId: 'cs444-3', date: `${y}-05-01`, ft: 50, harvestEnd: `${y}-11-24`, turnover: 7 },
+            { id: 'cs444-c2', cropId: letC.id, bedId: 'cs444-3', date: `${y}-11-26`, ft: 50, harvestEnd: `${y}-12-30` },
+            { id: 'cs444-o1', cropId: onceCrop.id, bedId: 'cs444-4', date: `${y}-09-01`, ft: 50, harvestEnd: `${y}-11-24`, turnover: 2 }
+          ];
+          const ok = A.commit('Stage #444 crew sheet check', [
+            ...A.sellOps(onceCrop.id, { pattern: 'once' }),
+            ...beds.map(b => ({ kind: 'bed', before: null, after: b })),
+            ...ps.map(p => ({ before: null, after: p }))
+          ], { unchecked: true });
+          const dNov = E.s2d(`${y}-11-24`);
+          const wNov = LRFCrewSheet.fieldWork(dNov);
+          const sheetEl = LRFCrewSheet.mapSheet(dNov);
+          const sheetText = sheetEl.textContent || '';
+          const jobsOf = id => (wNov.beds.find(b => b.bed.id === id) || { jobs: [] }).jobs;
+          const res = {
+            realOk: realHits.length === 1 && realHits[0].amount === 'Nothing planned here after this',
+            realHits,
+            ctOk: ctHits.length === 1 && !/next here|nothing planned|already in|before the|nothing follows|day out/i.test(ctHits[0].amount || ''),
+            ctHits,
+            ok,
+            tomTitle: W.pullOutTitle(tom.name),
+            letName: W.cropName(letC.name),
+            onceName: onceCrop.name,
+            b1: jobsOf('cs444-1'),
+            b2: jobsOf('cs444-2'),
+            b3: jobsOf('cs444-3'),
+            b4: jobsOf('cs444-4'),
+            badWords: /nothing follows|day out/i.test(sheetText)
+          };
+          A.undo();
+          res.undone = A.contentKey() === key0;
+          return res;
+        }""")
+        check("crew sheet lists a soil crop on its day out once as Pull out <Crop> plants with Nothing planned here after this",
+              out_check["realOk"], out_check["realHits"])
+        check("crew sheet never prints what is next on a container group",
+              out_check["ctOk"], out_check["ctHits"])
+        check("crew sheet deduplicates two plantings of the same crop in one bed to one Pull out line, prints exact nextHere sentences, keeps Clear X for clears-at-harvest, and uses no retired words",
+              out_check["ok"] and out_check["undone"] and not out_check["badWords"]
+              and len(out_check["b1"]) == 1 and out_check["b1"][0] == {"what": out_check["tomTitle"], "amount": "Nothing planned here after this"}
+              and len(out_check["b2"]) == 1 and out_check["b2"][0] == {"what": out_check["tomTitle"], "amount": f"Next here: {out_check['letName']}, Dec 2"}
+              and len(out_check["b3"]) == 1 and out_check["b3"][0] == {"what": out_check["tomTitle"], "amount": f"{out_check['letName']} goes in Nov 26, before the 7 turnover days are over"}
+              and len(out_check["b4"]) == 1 and out_check["b4"][0]["what"] == f"Clear {out_check['onceName']}",
+              out_check)
     except Exception as error:
         failed.append(f"stopped: {error}")
         print(error, file=sys.stderr)

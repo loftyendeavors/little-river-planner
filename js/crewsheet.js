@@ -55,22 +55,56 @@
         }
       }
     }
-    // picking (the owner's word, Dec 10): a disc only where picking starts that day or the bed is cleared; the beds picked as
-    // on other days are one line under the list, by garden, so a midsummer day does not fill the map with numbers
-    const picking = new Map(), ongoing = new Map();
+    // picking and removals (Dec 10, #269; Dec 16, #444): a disc where picking starts or a crop comes out (Pull out X plants,
+    // or Clear X when cleared in one day at harvest); beds picked as on other days stay one line under the list
+    const picking = new Map(), pulls = new Map(), ongoing = new Map();
+    const Week = root.LRFWeek;
     for (const p of App.state.plan.plantings) {
       if (!App.shows(e).planting(p)) continue;   // #355: a part switched off in Features is not on the sheet
       const r = e.calc(p);
-      if (!r || !(r.harvestDays > 0) || !e.pickingOn(p, r, date)) continue;
-      const windows = e.pickWindows(p, r), starts = windows.some(([a]) => E.d2s(a) === key), clears = windows.length && E.d2s(windows[windows.length - 1][1]) === key;
-      if (!starts && !clears) { ongoing.set(p.bedId, true); continue; }
-      const what = starts ? `Start picking ${r.c.name}` : `Clear ${r.c.name}`, k = `${p.bedId}|${what}`;
-      if (!picking.has(k)) picking.set(k, { bedId: p.bedId, what, kinds: new Set() });
+      if (!r) continue;
+      const rem = e.removalOf ? e.removalOf(p, r) : null;
+      const outOnDay = !!(rem && rem.kind !== 'never-in-ground' && rem.kind !== 'bench' && E.validDate(rem.out) && E.d2s(rem.out) === key);
+      const hasPick = r.harvestDays > 0 && e.pickingOn(p, r, date);
+      const windows = hasPick ? e.pickWindows(p, r) : [];
+      const starts = windows.some(([a]) => E.d2s(a) === key);
+      if (outOnDay) {
+        const next = Week && Week.nextHere ? Week.nextHere(e, p, r, { rem }) : '';
+        if (rem.kind === 'clears-at-harvest') {
+          const what = `Clear ${r.c.name}`;
+          const k = `${p.bedId}|${what}`;
+          if (!picking.has(k)) picking.set(k, { bedId: p.bedId, what, kinds: new Set(), nexts: new Set() });
+          picking.get(k).kinds.add(r.c.vname || '');
+          if (next) picking.get(k).nexts.add(next);
+        } else {
+          const what = Week && Week.pullOutTitle ? Week.pullOutTitle(r.c.name) : `Pull out ${r.c.name} plants`;
+          const k = `${p.bedId}|${what}`;
+          if (!pulls.has(k)) pulls.set(k, { bedId: p.bedId, what, nexts: new Set() });
+          if (next) pulls.get(k).nexts.add(next);
+          if (starts) {
+            const pickWhat = `Start picking ${r.c.name}`;
+            const pk = `${p.bedId}|${pickWhat}`;
+            if (!picking.has(pk)) picking.set(pk, { bedId: p.bedId, what: pickWhat, kinds: new Set(), nexts: new Set() });
+            picking.get(pk).kinds.add(r.c.vname || '');
+          }
+        }
+        continue;
+      }
+      if (!hasPick) continue;
+      if (!starts) { ongoing.set(p.bedId, true); continue; }
+      const what = `Start picking ${r.c.name}`;
+      const k = `${p.bedId}|${what}`;
+      if (!picking.has(k)) picking.set(k, { bedId: p.bedId, what, kinds: new Set(), nexts: new Set() });
       picking.get(k).kinds.add(r.c.vname || '');
     }
     for (const x of picking.values()) {
       const named = [...x.kinds].filter(Boolean);
-      add(x.bedId, x.what, named.length > 2 ? `${named.length} varieties` : named.join(', '));
+      const kindsText = named.length > 2 ? `${named.length} varieties` : named.join(', ');
+      const nextText = [...x.nexts].join('; ');
+      add(x.bedId, x.what, [kindsText, nextText].filter(Boolean).join(' · '));
+    }
+    for (const x of pulls.values()) {
+      add(x.bedId, x.what, [...x.nexts].join('; '));
     }
     const still = new Map();
     for (const bedId of ongoing.keys()) {
