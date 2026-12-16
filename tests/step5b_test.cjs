@@ -236,6 +236,77 @@ if (micro.length) {
     check('reused, pots of one size used at different times are bought once, for the most in use at once; filled, every one counts', potted.length >= 2 && once && reused && reused.need < once.need && reused.need > 0 && reused.how[0].n === once.need && reused.fills === once.fills, { potted: potted.length, once: once && once.need, reused: reused && reused.need });
   }
   check('reused, rockwool, the open trays under it and crates are counted as before', sR.rows.filter(r => !/^(tray|pot)-/.test(r.id)).every(r => r.need === row(r.id).need));
+  // #549: reused plug trays are free again on pot-up day (recorded where there is one), and open trays under rockwool read as a sentence
+  {
+    const openHoles = row('open-holes');
+    const openText = openHoles && openHoles.how && openHoles.how[0] ? openHoles.how[0].text : '';
+    check('#549: open trays under rockwool read as a sentence with no count running into the words',
+      !!openHoles && openText.startsWith('in use') && openText.includes('one under each rockwool sheet') && !/^one\b/.test(openText),
+      openText);
+    const potupTrayIds = new Set(eng.benchItems().filter(it => it.kind === 'prop' && !it.r.tw && it.r.c.prop === 'potup' && it.r.sowing && it.r.sowing.tray).map(it => it.r.sowing.tray.id));
+    const peakDaysMatch = [...potupTrayIds].every(id => {
+      const aside = (rowR(id).how || []).find(x => x.aside && x.on);
+      const onDay = aside && eng.traysOn(aside.on).plug.find(t => t.id === id);
+      return !!(aside && onDay && onDay.n === aside.n);
+    });
+    check('#549: on the farm, a reused plug-tray row names a busiest day that matches trays in use on that day',
+      potupTrayIds.size > 0 && peakDaysMatch,
+      [...potupTrayIds].map(id => {
+        const aside = (rowR(id).how || []).find(x => x.aside && x.on);
+        const onDay = aside && eng.traysOn(aside.on).plug.find(t => t.id === id);
+        return { id, need: rowR(id).need, on: aside && iso(aside.on), traysOnThatDay: onDay && onDay.n };
+      }));
+    const soilBed = plan.beds.find(b => eng.isSoilBed(b) && b.active !== false && b.l >= 20);
+    const baseCrop = Lib.crops.find(c => c.method === 'TP' && !c.micro && c.plantingMaterial !== 'plant' && (c.plantingMaterial || c.material) !== 'bulb');
+    const potupCrop = { ...baseCrop, id: 'c549-potup', name: 'Test 549 Potup', prop: 'potup', tray: 50, gh: 6, startDays: 42, potUpWk: 2, potSize: 4.5, inRow: 12, rowSp: 12 };
+    const directPotCrop = { ...baseCrop, id: 'c549-pot', name: 'Test 549 Direct Pot', prop: 'pot', potSize: 4.5, gh: 4, startDays: 28, inRow: 12, rowSp: 12 };
+    const makeEng = plantings => E.create({ ...plan, crops: [...(plan.crops || []), potupCrop, directPotCrop], plantings }, Lib);
+    const mk = (id, cropId, date, extra = {}) => ({ id, cropId, bedId: soilBed.id, date: `${year}-${date}`, ft: 20, startFt: 0, rowsPerBed: 4, inRow: 12, rowSp: 12, ...extra });
+    // p1: sow Apr 1, planned pot-up Apr 15, field May 13; p2: sow Apr 15 (on p1's pot-up day), field May 27
+    const p1 = mk('p549-1', potupCrop.id, '05-13');
+    const p2OnPotUp = mk('p549-2', potupCrop.id, '05-27');
+    const p2DayBefore = mk('p549-2b', potupCrop.id, '05-26');
+    const eSeq = makeEng([p1, p2OnPotUp]);
+    const eDayBefore = makeEng([p1, p2DayBefore]);
+    const sSeqOff = N.supplies(eSeq, year, null);
+    const sSeqOn = N.supplies(eSeq, year, reuse);
+    const sBeforeOn = N.supplies(eDayBefore, year, reuse);
+    const tOff = sSeqOff.rows.find(r => r.id === 'tray-50');
+    const tOn = sSeqOn.rows.find(r => r.id === 'tray-50');
+    const tBefore = sBeforeOn.rows.find(r => r.id === 'tray-50');
+    const oneBatch = N.supplies(makeEng([p1]), year, reuse).rows.find(r => r.id === 'tray-50').need;
+    check('#549: with reuse on, a potted-up crop frees its plug trays on pot-up day (peak falls, day before still overlaps); reuse off and mix/fills count every fill',
+      oneBatch > 0 && tOff.need === oneBatch * 2 && tOn.need === oneBatch && tBefore.need === oneBatch * 2
+      && tOn.fills === tOff.fills && near(tOn.mixCuFt, tOff.mixCuFt) && near(sSeqOn.mix.need, sSeqOff.mix.need) && sSeqOn.mix.bags === sSeqOff.mix.bags,
+      { oneBatch, off: tOff && tOff.need, on: tOn && tOn.need, dayBefore: tBefore && tBefore.need, fills: [tOff && tOff.fills, tOn && tOn.fills] });
+    // recorded pot-up day beats planned pot-up day (both early and late)
+    const p2Apr10 = mk('p549-3', potupCrop.id, '05-22');
+    const eUnrec = makeEng([p1, p2Apr10]);
+    const eEarly = makeEng([{ ...p1, done: { sow: `${year}-04-01`, potup: `${year}-04-10` } }, p2Apr10]);
+    const eLate = makeEng([{ ...p1, done: { sow: `${year}-04-01`, potup: `${year}-04-20` } }, p2OnPotUp]);
+    const nUnrec = N.supplies(eUnrec, year, reuse).rows.find(r => r.id === 'tray-50').need;
+    const nEarly = N.supplies(eEarly, year, reuse).rows.find(r => r.id === 'tray-50').need;
+    const nLate = N.supplies(eLate, year, reuse).rows.find(r => r.id === 'tray-50').need;
+    check('#549: a recorded pot-up day frees reused plug trays earlier when potted early, and holds them later when potted late',
+      nUnrec === oneBatch * 2 && nEarly === oneBatch && nLate === oneBatch * 2,
+      { oneBatch, nUnrec, nEarly, nLate });
+    // failed before planned pot-up day frees plug trays on failure day, not planned pot-up day
+    const p2Apr12 = mk('p549-4', potupCrop.id, '05-24');
+    const eFailEarly = makeEng([{ ...p1, done: { sow: `${year}-04-01` }, failed: { on: `${year}-04-10` } }, p2Apr12]);
+    const tFailOn = N.supplies(eFailEarly, year, reuse).rows.find(r => r.id === 'tray-50');
+    check('#549: a potting-up crop that fails before pot-up frees its reused plug trays on failure day, not planned pot-up day',
+      tFailOn && tFailOn.need === oneBatch && tFailOn.fills === oneBatch * 2,
+      tFailOn && { need: tFailOn.need, fills: tFailOn.fills, oneBatch });
+    // direct pots are untouched (no plug tray row; pot span still runs from sow to field)
+    const ePot = makeEng([mk('p549-dp1', directPotCrop.id, '04-29'), mk('p549-dp2', directPotCrop.id, '05-13')]);
+    const sPotOff = N.supplies(ePot, year, null);
+    const sPotOn = N.supplies(ePot, year, reuse);
+    const dpOff = sPotOff.rows.find(r => r.id === 'pot-4.5');
+    const dpOn = sPotOn.rows.find(r => r.id === 'pot-4.5');
+    check('#549: direct-pot crops still take no plug trays and keep their pot spans through field day',
+      !sPotOn.rows.some(r => /^tray-/.test(r.id)) && dpOff && dpOn && dpOn.need === dpOff.need && dpOn.fills === dpOff.fills,
+      { trays: sPotOn.rows.filter(r => /^tray-/.test(r.id)), dpOff: dpOff && dpOff.need, dpOn: dpOn && dpOn.need });
+  }
   const big = N.setSupply(N.setSupply(null, 'bagCuFt', null, '3.8'), 'bagName', null, '  A blend  '), sB = N.supplies(eng, year, big, fig);
   check('a bag of his own size counts the bags by it, and every "about so many a bag" with it; the mix itself does not move', JSON.stringify(big) === '{"bagCuFt":3.8,"bagName":"A blend"}' && sB.mix.bag === 3.8 && sB.mix.bagOwn === true && near(sB.mix.need, sup.mix.need) && sB.mix.bags === Math.ceil(sup.mix.need / 3.8 - 1e-9) && sB.mix.bags < sup.mix.bags
     && sB.rows.every(r => { const was = row(r.id), p = Math.pow(10, Math.max(0, Math.floor(Math.log10(3.8 / r.mixEach)) - 1)); return r.perBag == null ? was.perBag == null : r.perBag === Math.round(3.8 / r.mixEach / p) * p && r.perBag >= was.perBag; }) && sB.rows.some(r => r.perBag > (row(r.id).perBag || 0)), { bags: [sup.mix.bags, sB.mix.bags], need: sup.mix.need });
