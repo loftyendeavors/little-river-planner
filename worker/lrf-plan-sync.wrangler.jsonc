@@ -28,5 +28,11 @@
   "services": [{ "binding": "HOUSES", "service": "houses-headgrower", "entrypoint": "PlannerReads" }],
   // each minute: the runs the irrigation controllers make by their own schedule
   "triggers": { "crons": ["* * * * *"] },
-  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true } }
+  // traces stay off: a trace records the whole address of each call, and Hydrawise takes its key in the address
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true },
+    "traces": { "enabled": false }
+  }
 }
