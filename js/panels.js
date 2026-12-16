@@ -1120,7 +1120,15 @@
   // Two kinds. "Needs you" is counted, and its count alone is in orange on the button; "when you have a minute" is listed and
   // not counted, so the count stays worth looking at. Each row opens where the thing is mended. Ground booked twice is this
   // file's own row; the others are handed over by the pages that own them (LRFSeeds.loose, LRFAssume.loose).
-  let looseRows = [], looseBox = null, looseWhole = false;
+  let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
+  const isPhone = () => document.body.classList.contains('phone');
+  // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
+  const LOOSE_DESKTOP = { ground: 'the Map', lots: 'Seeds', starts: 'Seeds', differ: 'Assumptions', guide: 'Assumptions', yields: 'Assumptions' };
+  function looseDesktop(r) {
+    if (r.desktop === true) return 'a computer';
+    if (typeof r.desktop === 'string' && r.desktop) return r.desktop;
+    return LOOSE_DESKTOP[r.key] || '';
+  }
   // After the click, the list is held at the top of the panel until the panel is touched: a box above it can come or go
   // (pictures still being read after a backup is loaded), and the list must not slide out of sight with it.
   let holdSettle = false;
@@ -1140,28 +1148,72 @@
     const pages = all ? [root.LRFSeeds, root.LRFAssume] : [root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());
-    return rows.sort((a, b) => LOOSE[a.key] - LOOSE[b.key]);
+    return rows.sort((a, b) => (LOOSE[a.key] ?? 99) - (LOOSE[b.key] ?? 99));
   }
   const needsYou = rows => rows.reduce((n, r) => n + (r.kind === 'needs' ? r.n : 0), 0);
+  function pressLooseRow(r) {
+    const page = isPhone() ? looseDesktop(r) : '';
+    if (page) {
+      looseNote = looseNote === r.key ? null : r.key;
+      fillLoose();
+      const again = looseBox && looseBox.querySelector(`[data-loose="${r.key}"]`);
+      if (again) again.focus();
+      return;
+    }
+    closeLoose();
+    r.open();
+  }
   function fillLoose() {
     clear(looseBox);
+    const phone = isPhone();
     for (const [kind, title] of KINDS) {
       const rows = looseRows.filter(r => r.kind === kind);
       if (!rows.length) continue;
-      add(looseBox, h('p.loose-kind', { dataset: { kind } }, h('i', { 'aria-hidden': 'true' }), title),
-        rows.map(r => h('button.row.loose-row', { type: 'button', dataset: { loose: r.key }, onclick: () => { closeLoose(); r.open(); } },
-          h('span', h('span.row-name', r.name), h('span.row-detail', r.detail)), h('span.row-word', r.word, h('i', { 'aria-hidden': 'true' }, '›')))));
+      add(looseBox, h('p.loose-kind', { dataset: { kind } }, h('i', { 'aria-hidden': 'true' }), title));
+      for (const r of rows) {
+        const page = phone ? looseDesktop(r) : '';
+        const said = phone && looseNote === r.key && page;
+        add(looseBox, h('button.row.loose-row', { type: 'button', dataset: { loose: r.key }, 'aria-expanded': page ? String(!!said) : null, onclick: () => pressLooseRow(r) },
+          h('span', h('span.row-name', r.name), h('span.row-detail', r.detail)), h('span.row-word', r.word, h('i', { 'aria-hidden': 'true' }, '›'))));
+        if (said) {
+          const msg = page === 'a computer'
+            ? 'Open Full planner or a computer to fix this.'
+            : `Needs ${page} — open Full planner or a computer.`;
+          add(looseBox, h('p.loose-note', { role: 'status', dataset: { looseNote: r.key } }, msg));
+        }
+      }
     }
   }
   // the list opens under what was pressed: the header's button, or the Assumptions page's quiet link while nothing is counted (L3)
   let looseFrom = null;
+  function placeLoose() {
+    if (!looseBox || !looseFrom) return;
+    const phone = isPhone();
+    looseBox.classList.toggle('loose-sheet', phone);
+    if (phone) {
+      looseBox.style.removeProperty('left');
+      looseBox.style.removeProperty('top');
+      looseBox.style.removeProperty('max-height');
+      return;
+    }
+    if (looseNote) {
+      looseNote = null;
+      fillLoose();
+    }
+    const r = looseFrom.getBoundingClientRect();
+    looseBox.style.left = Math.round(Math.max(12, Math.min(r.right - looseBox.offsetWidth, root.innerWidth - looseBox.offsetWidth - 12))) + 'px';
+    looseBox.style.top = Math.round(r.bottom + 8) + 'px';
+    looseBox.style.maxHeight = Math.round(Math.max(160, root.innerHeight - r.bottom - 24)) + 'px';
+  }
   const looseAway = e => { if (looseBox && !looseBox.contains(e.target) && !(looseFrom && looseFrom.contains(e.target))) closeLoose(); };
   const looseKey = e => { if (e.key === 'Escape' && looseBox) { const from = looseFrom; closeLoose(); if (from) from.focus(); } };
   function closeLoose() {
     if (!looseBox) return;
     looseBox.remove(); looseBox = null;
+    looseNote = null;
     if (looseFrom) looseFrom.setAttribute('aria-expanded', 'false');
     looseFrom = null;
+    root.removeEventListener('resize', placeLoose);
     document.removeEventListener('pointerdown', looseAway, true); document.removeEventListener('keydown', looseKey, true);
   }
   function openLoose(from = $('settleBadge')) {
@@ -1173,15 +1225,14 @@
       looseWhole = true;
     }
     if (from === $('settleBadge') ? !needsYou(looseRows) : !looseRows.length) return;
+    looseNote = null;
     looseBox = h('div.loose', { id: 'looseList', role: 'group', 'aria-label': 'Loose ends' });
     looseFrom = from;
     fillLoose();
     document.body.append(looseBox);
-    const r = from.getBoundingClientRect();
-    looseBox.style.left = Math.round(Math.max(12, Math.min(r.right - looseBox.offsetWidth, root.innerWidth - looseBox.offsetWidth - 12))) + 'px';
-    looseBox.style.top = Math.round(r.bottom + 8) + 'px';
-    looseBox.style.maxHeight = Math.round(Math.max(160, root.innerHeight - r.bottom - 24)) + 'px';
+    placeLoose();
     from.setAttribute('aria-expanded', 'true');
+    root.addEventListener('resize', placeLoose);
     document.addEventListener('pointerdown', looseAway, true); document.addEventListener('keydown', looseKey, true);
   }
   function drawSettle() {

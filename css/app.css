@@ -2279,15 +2279,16 @@ table.od { width: 100%; border-collapse: collapse; table-layout: fixed; }
 
 /* ── a phone: the week is the whole page ── */
 body.phone .views, body.phone .library, body.phone .inspector, body.phone .season, body.phone #redoBtn, body.phone #waitBadge, body.phone .brand-sub, body.phone .build-chip, body.phone .bn { display: none !important; }
-body.phone .wk-full { display: inline-block; padding: var(--space-4) var(--space-8); font-size: var(--type-13); white-space: nowrap; }
-body.phone .top { gap: var(--space-8); padding: var(--space-8) var(--space-8); flex-wrap: wrap; }
-body.phone .top .btn { font-size: var(--type-13); }   /* a control's own step: at the body's 15 the header's four things no longer fit one line of a phone */
+body.phone .wk-full { display: inline-block; padding: var(--space-4) var(--space-8); font-size: var(--type-13); white-space: nowrap; flex-shrink: 0; }
+body.phone .top { gap: var(--space-4); padding: var(--space-4) var(--space-4); flex-wrap: nowrap; }
+body.phone .top .btn { font-size: var(--type-13); }   /* a control's own step: at the body's 15 the header's things no longer fit one line of a phone */
 body.phone .brand-name { display: none; }
-body.phone .brand { display: flex; }   /* only its mark is left: the columns the build's number stands in at narrow widths would hold the header's one line open */
-body.phone .save-state { display: inline-block; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; padding: var(--space-4) 0; }
-body.phone .save-menu { height: calc(var(--control-phone) - 2px); }   /* the one save control is pressed on a phone: 44 high, as the header's other buttons */
-body.phone .save-menu .save-state { display: flex; align-items: center; padding: 0 var(--space-4) 0 var(--space-8); }
-body.phone .top-actions { gap: var(--space-4); }
+body.phone .brand { display: flex; flex-shrink: 0; }   /* only its mark is left: the columns the build's number stands in at narrow widths would hold the header's one line open */
+body.phone .save-state { display: inline-block; min-width: 0; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; padding: var(--space-4) 0; }
+body.phone .save-menu { height: calc(var(--control-phone) - 2px); min-width: 0; flex: 0 1 auto; }   /* the one save control is pressed on a phone: 44 high, as the header's other buttons */
+body.phone .save-menu .save-state { display: flex; align-items: center; padding: 0 0 0 var(--space-8); }
+body.phone .save-menu .save-state::before { flex: none; }
+body.phone .top-actions { gap: var(--space-4); min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
 body.phone .menu-pop { position: fixed; left: 8px; right: 8px; top: 52px; width: auto; max-height: calc(100vh - 64px); overflow: auto; }
 body.phone .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 body.phone .stage { grid-row: 1; grid-template-rows: minmax(0, 1fr); }
@@ -2544,7 +2545,10 @@ body.phone .views-sep { display: none; }
 .row.loose-row:hover, .row.loose-row:focus-visible { background: var(--paper); }
 .loose-row .row-word { color: var(--ink-2); font-family: var(--mono); display: inline-flex; align-items: center; gap: var(--space-8); }
 .loose-row .row-word i { font-style: normal; color: var(--muted); }
-body.phone #settleBadge { display: none !important; }
+.loose-note { margin: 0; padding: var(--space-4) var(--space-16) var(--space-8); font-size: var(--type-13); color: var(--muted); }
+body.phone #settleBadge { min-height: var(--control-phone); padding-inline: var(--space-8); flex-shrink: 0; }
+body.phone .loose { left: 8px; right: 8px; top: 60px; width: auto; max-height: calc(100vh - 72px); border-radius: var(--corner-20); overscroll-behavior: contain; }
+body.phone .row.loose-row { min-height: var(--control-phone); }
 .cleanup.flash { animation: wait-flash 0.9s ease-out; }
 @media (max-width: 1400px) { .views-sep { margin: 0 3px; } .settle-badge, .wait-badge { padding-inline: var(--space-8); } }
 /* at the narrowest desktop width the button gives back what its word added, so the year beside the name keeps clear of the tabs */

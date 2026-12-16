@@ -38,7 +38,6 @@ PAGE = [
  ("the list slides out of sight when a box above it goes", PN, "if (!overview) holdSettle = false; else if (holdSettle) settleInView(host);", "if (!overview) holdSettle = false;"),
  ("the list is never held where the click put it", PN, "    cleanupOpen = true; holdSettle = true;\n", "    cleanupOpen = true;\n"),
  ("the list is still held after the panel is scrolled by hand", PN, "for (const kind of ['wheel', 'touchmove', 'keydown']) host.addEventListener(kind, () => { holdSettle = false; }, { passive: true });", ""),
- ("the count to settle shows on a phone", CSS, "body.phone #settleBadge { display: none !important; }", ""),
  ("the Nursery opens on Live trays", TV, "let tab = 'week', drawn = null;", "let tab = 'live', drawn = null;"),
  ("the Supplies tab is missing", TV, "    ['supplies', 'Supplies', 'What the season uses of trays, rockwool, pots and mix, less what is on the shelf.'],\n", ""),
  ("the tabs move down on Live trays", TV, "h('header.as-head.nu-head', h('h2', { id: 'nuTitle' }, 'Nursery'),", "tab === 'live' ? h('p', lead) : null, h('header.as-head.nu-head', h('h2', { id: 'nuTitle' }, 'Nursery'),"),
