@@ -1729,7 +1729,7 @@
         fw = e.l + e.r,
         fh = e.t + e.b;
       const lab = labelSize(order[Math.round(clamp(FL.to, 0, n - 1))]);
-      const navB = phone ? 330 : 124,   // the stones on the ground
+      const navB = phone ? 28 : 32,
         marg = phone ? 4 : 24,
         gap = phone ? 8 : 28,
         topM = phone ? 6 : 10,
@@ -1759,9 +1759,9 @@
         e = o.ext,
         fw = e.l + e.r,
         fh = e.t + e.b;
-      const k = Math.min((w * (phone ? 0.96 : 0.88)) / fw, (h * 0.64) / fh, (h - 92) / fh, 26),
+      const k = Math.min((w * (phone ? 0.96 : 0.88)) / fw, (h * (phone ? 0.8 : 0.7)) / fh, 26),
         bh = fh * k,
-        top = clamp((h - bh) * 0.4, 8, Math.max(8, h - bh - 76));
+        top = clamp((h - bh) * 0.5, 8, Math.max(8, h - bh - 28));
       return { k, x: 0, y: top + e.t * k - h / 2 };
     }
     let MODE = { open: null },

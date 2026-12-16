@@ -10,7 +10,9 @@
  * settings: the sync service's /houses/settings for one house:
  *   { set: { h1, h2, c1..c4: { mode, offset }, vent3, vent4: { mode, st, p1..p5, threshold, openTime, rainOR, wind1OR, wind2OR }, alarm1l,
  *     alarm1h, hc_delay, on2auto, dry, timer1, timer2, shade }, can: [keys it will send], run: may it start a run, guardF: the coldest
- *     the heat may come on at, runs: { key: { until, then } }, kept: { key: the day to be reminded of an output left off } }
+ *     the heat may come on at, runs: { key: { until, then } }, kept: { key: the day to be reminded of an output left off },
+ *     shut: { at, was: { key: mode } } while the house is closed up for wind, strayed: { key: when } for a run whose switching off did not
+ *     go through, pilot: { mode: 'hand' | 'suggest' | 'auto', log: [{ at, say, back }] } }
  */
 (function (root) {
   'use strict';
@@ -26,6 +28,40 @@
     heater: { name: 'Heater', icon: 'flame' },
     none: { name: 'Nothing joined', icon: 'none' }
   };
+  /* Everything the controller has a terminal for (Bartlett's ClimateBoss manual for louver and fan houses, 2025, pages 3, 8 to 9, 17 and 24 to 30),
+   * with what it does there, in the order they stand on the panel. `page`: may it be worked from this page */
+  const PORTS = [
+    { key: 'h1', name: 'Heat 1', page: true, takes: ['heater', 'boiler'], does: 'Comes on first when the house falls under the set point.' },
+    { key: 'h2', name: 'Heat 2', page: true, takes: ['heater', 'backup'], does: 'Comes on when Heat 1 is not keeping up.' },
+    { key: 'c1', name: 'Cool 1', page: true, takes: ['louvers', 'exhaust', 'shutter'], does: 'Comes on first as the house warms. Cool 2, 3 and 4 wait 30 seconds for it, so that louvers are open before a fan pulls on them.' },
+    { key: 'c2', name: 'Cool 2', page: true, takes: ['exhaust', 'shutter', 'louvers'], does: 'Starts 30 seconds after Cool 1, once the louvers are open. The place for a first exhaust fan.' },
+    { key: 'c3', name: 'Cool 3', page: true, takes: ['exhaust', 'shutter', 'louvers'], does: 'A second fan, or a faster speed of the first.' },
+    { key: 'c4', name: 'Cool 4', page: true, takes: ['exhaust', 'shutter', 'louvers'], does: 'The last cooling to come on.' },
+    { key: 'vent3', name: 'Vent C', page: true, takes: ['ridge', 'sides'], does: 'Opens and closes a motor in five steps.' },
+    { key: 'vent4', name: 'Vent D', page: true, takes: ['ridge', 'sides'], does: 'A second motor in five steps: the other half of the roof, or motorized sides.' },
+    { key: 'haf1', name: 'HAF 1', page: false, takes: ['haf', 'paddle'], does: 'Circulation fans. It can stop them while the vents are open. Set at the keypad.' },
+    { key: 'haf2', name: 'HAF 2', page: false, takes: ['haf', 'paddle'], does: 'A second set of circulation fans. Set at the keypad.' },
+    { key: 'timer1', name: 'Timer 1', page: true, takes: ['shade', 'lights', 'mist'], does: 'A shade curtain, lights or mist, by the clock.' },
+    { key: 'timer2', name: 'Timer 2', page: true, takes: ['lights', 'mist'], does: 'Lights or mist, by the clock.' },
+    { key: 'alarm', name: 'Alarm', page: false, takes: ['siren'], does: 'A siren or a phone dialer: too hot, too cold, or the power is out. Not free while Timer 1 draws a shade.' }
+  ];
+  /* what can stand in a house. many: counted. own: can hang on a thermostat of its own. as: what it is to things(), where an output works it */
+  const GEAR = {
+    heater: { name: 'Main heater', as: 'heater' },
+    backup: { name: 'Backup heater', as: 'heater', own: true },
+    boiler: { name: 'Boiler', as: 'heater', own: true },
+    ridge: { name: 'Roof vent' },
+    sides: { name: 'Roll-up sides' },
+    louvers: { name: 'Louvers', as: 'louvers', many: true },
+    exhaust: { name: 'Exhaust fan', as: 'exhaust', many: true },
+    shutter: { name: 'Shutter fan', as: 'shutter', many: true },
+    haf: { name: 'Circulation fans', many: true },
+    paddle: { name: 'Ceiling fans', many: true, own: true },
+    shade: { name: 'Shade curtain' },
+    mist: { name: 'Misting' },
+    lights: { name: 'Grow lights', many: true },
+    siren: { name: 'Alarm siren' }
+  };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -37,15 +73,15 @@
     for (const key of HEAT) {
       const n = named(key), on = set[key].mode !== 'OFF';
       if (n && n.as === 'none') continue;
-      if (n || on) out.push({ id: key, kind: 'heat', keys: [key], icon: 'flame', name: n ? n.name : CODE[key], code: CODE[key], known: !!n });
+      if (n || on) out.push({ id: key, kind: 'heat', as: 'heater', keys: [key], icon: 'flame', name: n ? n.name : CODE[key], code: CODE[key], known: !!n });
       else lost.push(key);
     }
-    out.push({ id: 'vent', kind: 'vent', keys: VENT, icon: 'vent', name: 'Vents', code: 'Vent C and D', known: true });
+    out.push({ id: 'vent', kind: 'vent', as: 'ridge', keys: VENT, icon: 'vent', name: 'Vents', code: 'Vent C and D', known: true });
     for (const key of COOL) {
       const n = named(key);
       if (n && n.as === 'none') continue;
-      if (n) out.push({ id: key, kind: 'cool', keys: [key], icon: MOVES[n.as].icon, name: n.name, code: CODE[key], known: true });
-      else if (set[key].mode !== 'OFF') out.push({ id: key, kind: 'cool', keys: [key], icon: 'fan', name: CODE[key], code: CODE[key], known: false });
+      if (n) out.push({ id: key, kind: 'cool', as: n.as, keys: [key], icon: MOVES[n.as].icon, name: n.name, code: CODE[key], known: true });
+      else if (set[key].mode !== 'OFF') out.push({ id: key, kind: 'cool', as: 'exhaust', keys: [key], icon: 'fan', name: CODE[key], code: CODE[key], known: false });
       else lost.push(key);
     }
     return { things: out, lost };
@@ -88,7 +124,9 @@
   function clashes(list, set, sp, other) {
     const out = {}, put = (id, text) => { out[id] = out[id] || text; };
     const heat = list.filter(t => t.kind === 'heat' && !isOff(t, set)).map(t => startsAt(t, set, sp)), first = heat.length ? Math.max(...heat) : null;
+    const inlets = list.filter(t => t.as === 'louvers'), roof = list.find(t => t.kind === 'vent'), noAir = inlets.length && inlets.every(t => isOff(t, set)) && (!roof || isOff(roof, set));
     for (const t of list) {
+      if (noAir && ['exhaust', 'shutter'].includes(t.as) && !isOff(t, set)) put(t.id, 'The louvers and the vents are off, so this fan would pull on a closed house.');
       const at = startsAt(t, set, sp);
       if (t.kind === 'heat') {
         if (other && at < other.atF && t === list[0]) put(t.id, `The ${other.name.toLowerCase()} comes on first, at ${other.atF}°F. This heat only runs if the house still falls to ${at}°F.`);
@@ -108,43 +146,93 @@
    * first, and empty when there is nothing. Written rules, each with its reason; nothing here is guessed and nothing is sent.
    * set, prog: as the controller has them. list: things(). advise(over): LRFClimate.advise() for the crop in the house, where `over` is how far
    * over the set point the first cooling comes on, with `sky` (how the day ahead is said) and `crop`; null for a house with no crop or no
-   * recipe, which is then not steered at all.
+   * recipe, which is then not steered at all. Each is of one kind:
+   *   light   the set points following the day's light: the baseline, and the one kind Autopilot may do by itself
+   *   steer   the week's one steering move, from how the plants looked on the walk. steer: { by, saw, on }: `by` the °F the day moves, after
+   *           the light's; `on` the °F of a move already made, which stays until the next walk and which the light's day is worked out with
+   *   mend    settings that work against each other, whatever is growing
    */
-  function suggest({ set, prog, list, advise }) {
+  function suggest({ set, prog, list, advise, steer }) {
     const out = [], after = { ...prog }, vents = list.find(t => t.kind === 'vent'), open = vents && !isOff(vents, set);
     let over = open ? set.vent3.st : Math.min(...list.filter(t => t.kind === 'cool' && !isOff(t, set)).map(t => set[t.id].offset), 99);
     if (open) {
       const v = set.vent3, sp = prog.daysp, top = sp + v.st * 5, st = Math.max(STEP[0], Math.floor((set.alarm1h - 2 - sp) / 5));
       if (top > set.alarm1h && st < v.st) {
         over = st;   // the day's set point is worked out for the vents as they would be
-        out.push({ id: 'vent', key: 'vent3', twin: 'vent4', fields: { st }, from: sp + v.st, to: sp + st, stage: 'day', title: 'Vents open sooner', why: `They are fully open only at ${top}°F, after the hot alarm at ${set.alarm1h}°F. This opens them fully by ${sp + st * 5}°F` });
+        out.push({ kind: 'mend', id: 'vent', key: 'vent3', twin: 'vent4', fields: { st }, from: sp + v.st, to: sp + st, stage: 'day', title: 'Vents open sooner', brief: 'Vents', why: `They are fully open only at ${top}°F, after the hot alarm at ${set.alarm1h}°F. This opens them fully by ${sp + st * 5}°F` });
       }
-      for (const [k, other] of [VENT, [...VENT].reverse()]) if (!set[k].wind1OR && set[other].wind1OR) out.push({ id: 'vent', key: k, fields: { wind1OR: 1 }, title: `${CODE[k]} pulls back in wind`, why: `${CODE[other]} already does, and the two should match`, tune: true });
+      for (const [k, other] of [VENT, [...VENT].reverse()]) if (!set[k].wind1OR && set[other].wind1OR) out.push({ kind: 'mend', id: 'vent', key: k, fields: { wind1OR: 1 }, title: `${CODE[k]} pulls back in wind`, why: `${CODE[other]} already does, and the two should match`, tune: true });
     }
     const advice = advise && over < 99 ? advise(over) : null, under = set.h1.offset;
-    for (const c of advice ? advice.changes : []) {
-      if (c.key === 'nitsp1') {
-        const fields = { nitsp: c.to, ...(prog.difsp !== c.to && { difsp: c.to }) };   // the pre-dawn stage is night to the rules
+    if (advice) {
+      const { nitsp1: night, daysp1: light } = advice.set, day = light + ((steer && steer.on) || 0);
+      if (prog.nitsp !== night) {
+        const fields = { nitsp: night, ...(prog.difsp !== night && { difsp: night }) };   // the pre-dawn stage is night to the rules
         Object.assign(after, fields);
-        out.push({ id: 'set', key: 'prog1', fields, from: c.from, to: c.to, stage: 'nite', title: 'Night set point', why: `${advice.sky}: the ${advice.crop} want nights of ${c.to - under}°F. The heat starts ${under}° under the set point` });
-      } else if (c.key === 'daysp1') {
-        after.daysp = c.to;
-        out.push({ id: 'set', key: 'prog1', fields: { daysp: c.to }, from: c.from, to: c.to, stage: 'day', title: 'Day set point', why: `${advice.sky}: the ${advice.crop} want days of ${c.to + over}°F. Cooling starts ${over}° over the set point` });
+        out.push({ kind: 'light', id: 'set', key: 'prog1', fields, from: prog.nitsp, to: night, stage: 'nite', title: 'Night set point', brief: 'Night', why: `${advice.sky}: the ${advice.crop} want nights of ${night - under}°F. The heat starts ${under}° under the set point` });
       }
+      if (prog.daysp !== day) {
+        after.daysp = day;
+        out.push({ kind: 'light', id: 'set', key: 'prog1', fields: { daysp: day }, from: prog.daysp, to: day, stage: 'day', title: 'Day set point', brief: 'Day', why: `${advice.sky}: the ${advice.crop} want days of ${day + over}°F${day === light ? '' : ', this week’s steering counted'}. Cooling starts ${over}° over the set point` });
+      }
+    }
+    if (advice && steer && steer.by) {
+      const from = after.daysp, to = Math.max(from + steer.by, after.nitsp);
+      if (to !== from) out.push({ kind: 'steer', id: 'set', key: 'prog1', fields: { daysp: to }, from, to, stage: 'day', title: steer.by > 0 ? 'Warmer days, toward fruit' : 'Cooler days, toward leaf', brief: steer.by > 0 ? 'Day, toward fruit' : 'Day, toward leaf', why: `${steer.saw}. This is the week’s one steering move. Look again on the next walk before making another` });
+      after.daysp = to;
     }
     const heat = list.filter(t => t.kind === 'heat' && !isOff(t, set)).map(t => set[t.id].offset), least = Math.min(after.daysp, after.nitsp, after.difsp);
     if (heat.length && set.alarm1l >= least - Math.min(...heat)) {
       const to = least - Math.min(...heat) - 3;
-      out.push({ id: 'alarm', key: 'alarm1l', fields: to, from: set.alarm1l, to, title: 'Cold alarm', why: `It would go before the heat has started, at ${least - Math.min(...heat)}°F` });
+      out.push({ kind: 'mend', id: 'alarm1l', key: 'alarm1l', fields: to, from: set.alarm1l, to, title: 'Cold alarm', why: `It would go before the heat has started, at ${least - Math.min(...heat)}°F` });
     }
     return out;
   }
+  /** What it takes to close a house up for wind: { [key]: fields } for every vent and every cooling output that is not off already, named or
+   * not, and the drying cycle, which would open them again by the clock. Heat is never in it. Empty when the house is closed up. */
+  function closeUp(set) {
+    const out = Object.fromEntries([...VENT, ...COOL].filter(k => set[k].mode !== 'OFF').map(k => [k, { mode: 'OFF' }]));
+    if (set.dry && set.dry.mode !== 'off') out.dry = { mode: 'off' };
+    return out;
+  }
+  /** And to open it again: what was moved goes back as it was, unless somebody has set it otherwise since. was: { [key]: mode } */
+  const openUp = (set, was) => Object.fromEntries(Object.entries(was || {}).filter(([k, mode]) => set[k] && mode !== set[k].mode && ['OFF', 'off'].includes(set[k].mode)).map(([k, mode]) => [k, { mode }]));
+
+  /**
+   * What happens at each temperature, the warmest first: [{ id, at, kind, name, says, thing, key }]. What is switched off has no place in it.
+   * kind: alarm, vent, cool, now, set, heat, other (a heater on a thermostat of its own).
+   */
+  function ladder({ list, set, sp, other, now }) {
+    const out = [{ id: 'alarm1h', at: set.alarm1h, kind: 'alarm', name: 'Hot alarm', says: 'tells you' }, { id: 'alarm1l', at: set.alarm1l, kind: 'alarm cold', name: 'Cold alarm', says: 'tells you' }, { id: 'set', at: sp, kind: 'set', name: 'Set point' }];
+    for (const t of list) {
+      if (isOff(t, set)) continue;
+      const at = startsAt(t, set, sp);
+      if (t.kind === 'vent') {
+        const v = set[t.keys[0]];
+        out.push({ id: 'vent', at, kind: 'vent', name: 'Vents start to open', says: `${v.p1}% first`, thing: t }, { id: 'ventfull', at: sp + v.st * 5, kind: 'vent', name: 'Vents fully open', says: `a step every ${v.st}°` });
+      } else out.push({ id: t.id, at, kind: t.kind, name: `${t.name} ${t.as === 'louvers' ? 'open' : 'starts'}`, says: t.code, thing: t });
+    }
+    if (other) out.push({ id: 'other', at: other.atF, kind: 'other', name: `${other.name} starts`, says: 'its own thermostat' });
+    if (now !== null && now !== undefined) out.push({ id: 'now', at: now, kind: 'now', name: 'Inside now' });
+    const rank = { alarm: 0, vent: 1, cool: 2, now: 3, set: 4, other: 5, heat: 6, 'alarm cold': 7 };
+    return out.sort((a, b) => b.at - a.at || rank[a.kind] - rank[b.kind]);
+  }
+
+  /** What Autopilot may do by itself: the three set points, as far as the crop's recipe goes, and so many degrees a day. Everything else it asks.
+   * recipe: LRFClimate.recipes[crop]. under, over: how far under the set point the heat starts, and over it the first cooling. */
+  const PACE = 3;   // °F a day. Alberta moves the 24-hour average 2 to 3 °F at a time (crop-steering-knowledge, section 7)
+  function limits(recipe, under, over) {
+    const night = [recipe.night[0] + under, recipe.night[1] + under], high = recipe.ceiling - 2 - over;
+    return { night, day: [Math.min(Math.max(night[0], recipe.day[0] - over), high), high], pace: PACE };
+  }
+  const mayPilot = s => s.kind === 'light' && s.key === 'prog1';
+
   /** The fields of a value that a change moves, as the greenhouse service takes them: an output's mode and offset go together. */
   function moved(key, was, now) {
     if (typeof was !== 'object') return now;
     if (HEAT.includes(key) || COOL.includes(key)) return { mode: now.mode, offset: now.offset };
     return Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k])));
   }
-  root.LRFHouseControls = { CODE, COOL, HEAT, MOVES, OFFSET, OPENS, STEP, VENT, WIDEST, autoOf, clamp, clashes, isOff, mayOff, moved, openFields, same, startFields, startsAt, steps, suggest, things };
+  root.LRFHouseControls = { CODE, COOL, GEAR, HEAT, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, autoOf, clamp, clashes, closeUp, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things };
   if (typeof module !== 'undefined') module.exports = root.LRFHouseControls;
 })(typeof window !== 'undefined' ? window : globalThis);

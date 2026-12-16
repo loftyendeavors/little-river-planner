@@ -2,7 +2,7 @@
  * into the planner, its look kept as far as the planner's scale allows (his word, Dec 16, 2026): the flat scene, the dials, the charts.
  * It asks the service five things (/houses/status, /now, /hours, /night, /weather), and a sixth, /settings, where the service says it takes
  * changes; it writes nothing to the plan. What changes a house is in js/climateset.js (the set points, and the two presses that send) and
- * js/climateboard.js (the switches on the ground and the board of temperatures). What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
+ * js/climateboard.js (the panel of switches under the picture and an open house's controls); what stands in a house is js/climategear.js. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
  * It asks every 5 minutes while the page is on screen and not at all when it is hidden, behind another tab, or switched off.
  * It stands on the planner's own parts and scale (DESIGN.md); what is its own is under "Climate" in css/app.css.
  */
@@ -139,7 +139,6 @@
             <div class="labs" id="clLabs"></div>
             <p class="scene-cap" id="clCap"></p>
             <nav class="flow-nav prev">${arrow('clPrev', 'back', 'Previous house')}</nav><nav class="flow-nav next">${arrow('clNext', 'on', 'Next house')}</nav>
-            <div class="cl-ground" id="clGround" role="group"></div>
           </div>
         </div>
         <div class="cl-aside" id="clAside">
@@ -152,6 +151,7 @@
             <div class="cl-nrs" id="clNights"></div>
           </section>
         </div>
+        <section class="card cl-deck" id="clDeck" aria-label="Controls"></section>
         <section class="cl-cards" id="clCards" aria-label="The greenhouses"></section>
       </div>
     </div>
@@ -167,7 +167,10 @@
   const HELP = [
     ['The picture', 'The greenhouses at the time shown at the foot of the page. Press one to open it, and press it again to see inside.'],
     ['Set point', 'The controller’s heat keeps the house from falling below this temperature. A backup heater, or the boiler’s own thermostat, can keep it warmer.'],
-    ['Switches', 'Auto: the controller starts and stops it by temperature. Off stays off until you turn it back on. A run ends by itself.'],
+    ['Switches', 'Auto: the controller starts and stops it by temperature. Off stays off until you turn it back on. A run ends by itself, and goes back to what it was.'],
+    ['Close up the house', 'For wind: vents, louvers and fans off in one press, and a drying cycle with them. The heat is not touched. It stays closed until you open it up again.'],
+    ['Autopilot', 'Suggest: what the rules would set, for you to use or leave. Autopilot: the set points follow the light by themselves, inside limits; everything else still asks you.'],
+    ['Equipment', 'What stands in each house and what works it. The controls follow it.'],
     ['Lock settings', 'Blocks every change sent from here to that house. The house keeps running on the settings it has.'],
     ['Dew point', 'Water condenses on anything at or below this temperature: leaves, fruit, the covering. The closer the air is to it, the wetter the house. Over 85% humidity is marked in blue.'],
     ['Lowest tonight', 'Estimated from the forecast, the set points and the heaters, not yet checked against the houses’ own readings.'],
@@ -190,28 +193,48 @@
       ask: (path, more) => Service.ask(path, { ...more, what: WHAT }),
       reload: () => load(true),
       words: (h, key, was, is) => BOARD.words(h, key, was, is),
-      elsewhere: () => !!CD.id && CD.tab === 'controls' && !!houseOf(CD.id).settings,   // the board has the change's button at its foot
+      alsoShut: h => BOARD.alsoShut(h),
+      caution: h => BOARD.caution(h),
+      piloted: h => BOARD.piloted(h),
+      elsewhere: () => !!CD.id && CD.tab === 'controls' && !!houseOf(CD.id).settings,   // that page has the change's button at its foot
       /* a set point stepped and not sent is drawn on the day's chart, which is brought into sight at the first step */
       changed(h, first) {
-        if (CD.id !== h.id || CD.tab === 'controls') return;
+        if (CD.id !== h.id || CD.tab !== 'reads') return;
         fillDay(h);
         if (first) CD.dBox.closest('.cl-blk').scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' });
       }
     });
+    /* what is said of a house's equipment is read by everything that draws it, at once */
+    const heed = () => setTimeout(render);
+    GEAR = root.LRFClimateGear.start({
+      houseOf,
+      gear: h => h.gear,
+      put(id, kind, fields) {
+        OWNED.put(id, kind, { ...OWNED.at(id)[kind], ...fields });
+        heed();
+      },
+      free(id, output) {
+        FREED.put(id, output, true);
+        heed();
+      },
+      runner: (h, key) => (h.settings ? BOARD.runner(h, { id: key, kind: key[0] === 'h' ? 'heat' : 'cool', keys: [key], name: root.LRFHouseControls.CODE[key] }, () => turnTo('controls')) : null)
+    });
     BOARD = root.LRFClimateBoard.start({
       set: SET,
-      ground: $('#clGround'),
+      deck: $('#clDeck'),
       houseOf,
+      houses: sortedHouses,
+      focus: id => setFocus(id),
       opened: () => CD.id,
       reload: () => load(true),
-      open: id => openHouse(id, true),
-      names: id => NAMED.at(id),
-      name: (id, output, what) => {
-        NAMED.put(id, output, what);
-        SET.draw(houseOf(id));
-        dirty = true;
-        kick();
+      open: openHouse,
+      gear: h => h.gear,
+      equipment(id, port, kind) {
+        if (port) GEAR.port(port === 'vent' ? 'vent3' : port);
+        else GEAR.pick(kind);
+        openHouse(id, 'gear');
       },
+      wind: windAhead,
       kept: id => LEFT.at(id),
       keep: (id, output, at) => {
         LEFT.put(id, output, at);
@@ -236,8 +259,9 @@
   // ── drawing everything again: after a reading, and each minute while the page is watched (ages, "now") ──
   let WEATHER = null;       // the weather's tiles, bar and sheet, once the frame stands (js/climateweather.js)
   let SET = null;           // what is changed and not yet sent, and a house's set points in their block (js/climateset.js)
-  let BOARD = null;         // the switches on the ground and the board of temperatures (js/climateboard.js)
-  /* two small notes by house and output, kept in this browser until they have a place in the plan: what an output moves, and the day to be reminded of one left off */
+  let BOARD = null;         // the panel of switches, and an open house's controls (js/climateboard.js)
+  let GEAR = null;          // what stands in a house, on its Equipment page (js/climategear.js)
+  /* small notes by house, kept in this browser until they have a place in the plan: what stands in it, what is joined to nothing, and the day to be reminded of an output left off */
   const notes = key => {
     let mem = {};
     try {
@@ -257,7 +281,34 @@
       }
     };
   };
-  const NAMED = notes('lrf-next:climate-names'), LEFT = notes('lrf-next:climate-left-off');
+  const OWNED = notes('lrf-next:climate-equipment'), FREED = notes('lrf-next:climate-free-outputs'), LEFT = notes('lrf-next:climate-left-off');
+  /** What the grower has said of a house's equipment, over the record it came with: which output moves what, and where the other thermostats stand. */
+  function equip(h) {
+    const HC = root.LRFHouseControls, said = OWNED.at(h.id);
+    h.gear = { ...h.gear };
+    for (const [kind, g] of Object.entries(said)) h.gear[kind] = { by: 'none', ...h.gear[kind], ...g };
+    const drives = { ...h.drives };
+    for (const key of Object.keys(FREED.at(h.id))) drives[key] = { as: 'none' };
+    for (const kind of Object.keys(said)) {
+      const t = HC.GEAR[kind], g = h.gear[kind];
+      if (!t.as) continue;
+      for (const [key, d] of Object.entries(drives)) if (d.as === t.as && (kind !== 'backup' || key === 'h2') && (kind !== 'heater' || key === 'h1') && key !== g.by) drives[key] = { as: 'none' };
+      if (HC.CODE[g.by]) drives[g.by] = { as: t.as, name: kind === 'heater' ? 'Main heat' : t.name };
+    }
+    h.drives = drives;
+    if (said.backup && h.plan) {
+      const there = h.gear.backup.by === 'own' && h.gear.backup.atF, rest = (h.plan.heaters || []).filter(x => x.role !== 'backup'), old = (h.plan.heaters || []).find(x => x.role === 'backup');
+      h.plan = { ...h.plan, heaters: there ? [...rest, { corner: 'se', ...old, role: 'backup', startsAtF: h.gear.backup.atF }] : rest };
+    }
+    if (said.boiler) h.ownThermostatF = h.gear.boiler.by === 'own' ? h.gear.boiler.atF : null;
+  }
+  /** The strongest gust of the next day, and the hour the wind has dropped for good after it; null with no forecast. */
+  function windAhead() {
+    const now = Date.now(), rows = WX.rows.filter(r => r.ms >= now - HOUR && r.gustMph != null), day = rows.filter(r => r.ms < now + 24 * HOUR);
+    if (!day.length) return null;
+    const top = day.reduce((a, r) => (r.gustMph > a.gustMph ? r : a)), i = rows.findIndex((r, n) => r.ms > top.ms && rows.slice(n, n + 3).every(q => q.gustMph < 25));
+    return { gust: Math.round(top.gustMph), at: top.ms, calm: i < 0 ? 0 : rows[i].ms };
+  }
   let SCN = null;           // the scene, once there is a house to draw
   const MN = {}, LB = {};   // each house's card, and its label in the scene
   const houseOf = id => K.S.houses[id];
@@ -282,7 +333,9 @@
       $('#clWx').hidden = true;
       return;
     }
-    K.set(H.shape(records(), live, Date.now()), live.weather);
+    const shaped = H.shape(records(), live, Date.now());
+    for (const h of Object.values(shaped.houses)) equip(h);
+    K.set(shaped, live.weather);
     const hs = sortedHouses();
     for (const h of hs) {
       const w = live.now[h.id], s = live.settings[h.id];
@@ -320,10 +373,17 @@
       SCN = root.LRFClimateScene.start({ host: $('#clScene'), slot: $('#clSlot'), cap: $('#clCap'), LB, MN, FOCUS, kick, setFocus, openHouse, closeHouse });
       placeCards();
     } else SCN.sync();
-    if (CD.id) fillHouse(houseOf(CD.id));
+    if (CD.id) {
+      fillHouse(houseOf(CD.id));
+      if (CD.tab === 'gear') GEAR.page(houseOf(CD.id));
+    }
+    drawDeck();
     dirty = true;
     kick();
   }
+  const drawDeck = () => {
+    if (houseOf(FOCUS.id)) BOARD.deck(houseOf(FOCUS.id));
+  };
   const stateOf = h => H.state(h, Date.now());
   function fillRead() {
     const ages = sortedHouses().map(readingAgeMin).filter(a => a !== null), age = ages.length ? Math.min(...ages) : null;
@@ -363,7 +423,7 @@
     const hs = sortedHouses().filter(h => h.now && h.now.ventPct !== null && !oldRead(h)), open = hs.filter(h => h.now.ventPct > 0);
     if (!hs.length) return 'Check that the vents are shut and the doors are latched.';
     const left = hs.length < sortedHouses().length ? ' The other vents are not known.' : '';
-    if (open.length) return `Vents are open in ${listed(open.map(h => `${viewName(h)} (${Math.round(h.now.ventPct)}%)`))}. Shut them and latch the doors.${left}`;
+    if (open.length) return `Vents are open in ${listed(open.map(h => `${viewName(h)} (${Math.round(h.now.ventPct)}%)`))}. ${SET.offered() ? 'Press Close up the house for each' : 'Shut them'}, and latch the doors.${left}`;
     return `The controllers have the vents shut${left ? ' in ' + listed(hs.map(viewName)) : ''}.${left} Check that the doors are latched.`;
   }
   function weatherNeeds() {
@@ -376,7 +436,8 @@
   }
   /** What has been left off with nobody to be reminded, or past the day of the reminder: the controller never ends an Off. */
   function offNeeds() {
-    return sortedHouses().filter(h => h.settings).flatMap(h => BOARD.things(h).map(t => ({ t, s: BOARD.standing(h, t) })).filter(({ s }) => s.look === 'off').map(({ t }) => {
+    return sortedHouses().filter(h => h.settings).flatMap(h => BOARD.things(h).map(t => ({ t, s: BOARD.standing(h, t) })).filter(({ s }) => s.look === 'off' || s.look === 'stray').map(({ t, s }) => {
+      if (s.look === 'stray') return { id: `stray-${h.id}-${t.id}`, level: 'alert', house: h.id, controls: true, title: `${t.name} did not switch off again`, text: 'The run ended, and the switching off after it did not go through. The controller has it in Auto, so it can come on by itself.' };
       return { id: `off-${h.id}-${t.id}`, level: 'watch', house: h.id, title: `${t.name} still switched off`, text: 'Off does not end by itself. Turn it back to Auto, or open it and pick a day to be reminded.' };
     }));
   }
@@ -437,7 +498,7 @@
     name.append(el('i', 'cl-dot ' + item.level), (item.wx ? '' : (house ? shortName(house) : 'Farm') + ': ') + item.title);
     if (!done) m.appendChild(el('span', 'row-detail', item.text));
     m.disabled = done || (house && CD.id === item.house) || (!item.wx && !house);
-    m.addEventListener('click', () => (item.wx ? WEATHER.open() : openHouse(item.house)));
+    m.addEventListener('click', () => (item.wx ? WEATHER.open() : openHouse(item.house, item.controls && 'controls')));
     if (done) return r;
     const x = r.appendChild(el('button', 'icon-btn', '×'));
     x.type = 'button';
@@ -611,7 +672,7 @@
     setText(L.nm, shortName(h));
     L.dot.className = 'cl-dot ' + st.level;
     setText(L.wd, st.word);
-    L.st.hidden = st.level === 'ok';   // in order: the console on the ground has its set point
+    L.st.hidden = st.level === 'ok';   // in order: the panel has its set point
     L.dirty = true;
     L.lab.setAttribute('aria-label', (FOCUS.id === h.id ? 'Open ' : 'Show ') + h.name + ', ' + st.word);
   }
@@ -643,40 +704,32 @@
     else if (CD.tab === 'controls') home.prepend(CD.setBox);
     else CD.lead.after(CD.setBox);
   }
-  /** The stones on the ground, for the house in the middle or the one that is open: drawn again only when what they say has changed. */
-  const G = { key: '' };
-  function groundAt(ms) {
-    const h = houseOf(CD.id || FOCUS.id);
-    if (!h) return;
-    const near = nearNow(ms), e = eqNow(h, ms), key = JSON.stringify([h.id, CD.id, near, near || setAt(h, ms), e.heat, e.vent, e.fans, e.est, e.stale, SET.ready(h), h.now && h.now.setF, h.settings, NAMED.at(h.id)]);
-    if (G.key === key) return;
-    G.key = key;
-    BOARD.ground(h, ms);
-  }
-  const behind = yes => { for (const id of ['#clCards', '#clAside']) $(id).inert = yes; };
-  /** Which of the house's two pages is in front: its readings, or its controls. */
+  const behind = yes => { for (const id of ['#clCards', '#clAside', '#clDeck']) $(id).inert = yes; };
+  /** Which of the house's three pages is in front: its readings, its controls, or what stands in it. */
   function turnTo(tab) {
     const B = CD;
     B.tab = tab;
     for (const b of B.tabs.children) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
-    B.reads.hidden = tab === 'controls';
+    B.reads.hidden = tab !== 'reads';
     B.ctl.hidden = tab !== 'controls';
+    B.gear.hidden = tab !== 'gear';
     B.card.classList.toggle('ctl', tab === 'controls');
     R.classList.toggle('ctl-open', tab === 'controls');
     placeSet();
     SET.draw(houseOf(B.id));
-    if (tab !== 'controls') fillDay(houseOf(B.id));
+    if (tab === 'reads') fillDay(houseOf(B.id));
+    if (tab === 'gear') GEAR.page(houseOf(B.id));
   }
-  /** controls: come to its controls, not its readings. */
-  function openHouse(id, controls) {
+  /** page: reads, controls or gear; without one, its readings, or the page that was in front of the house before it. */
+  function openHouse(id, page) {
     const h = houseOf(id);
     if (!h) return;
     if (FOCUS.id !== id) setFocus(id);
     if (CD.id === id) {
-      if (controls) turnTo('controls');
+      if (page) turnTo(page);
       return;
     }
-    if (keepTab(id)) controls = true;
+    page = page || (CD.id ? CD.tab : 'reads');
     const stage = !!SCN && SCN.ok(), keep = stage && !!CD.id;
     if (CD.id) closeHouse(true, keep);
     CD.id = id;
@@ -699,7 +752,7 @@
     CD.tabs = head.appendChild(el('div', 'seg cl-tabs'));
     CD.tabs.setAttribute('role', 'group');
     CD.tabs.setAttribute('aria-label', 'What to show of this house');
-    for (const [tab, word] of [['reads', 'Readings'], ['controls', 'Controls']]) {
+    for (const [tab, word] of [['reads', 'Readings'], ['controls', 'Controls'], ['gear', 'Equipment']]) {
       const b = CD.tabs.appendChild(el('button', null, word));
       b.type = 'button';
       b.dataset.tab = tab;
@@ -714,13 +767,13 @@
     x.addEventListener('click', () => closeHouse());
     CD.reads = card.appendChild(el('div', 'cl-scroll'));
     CD.ctl = card.appendChild(el('div', 'cl-scroll'));
+    CD.gear = card.appendChild(el('div', 'cl-scroll'));
     buildHouse(CD.reads.appendChild(el('div', 'cl-grid')), id);
-    const board = BOARD.mount(CD.ctl);
-    CD.boxes.push(board);
-    observe(board, () => { if (CD.id && CD.tab === 'controls') SET.draw(houseOf(CD.id)); });
+    BOARD.mount(CD.ctl);
+    GEAR.mount(CD.gear);
     R.appendChild(card);
     SET.fill(h, CD.set);   // before the picture is placed, which takes the room this leaves
-    turnTo(controls ? 'controls' : 'reads');
+    turnTo(page);
     if (keep) scrim.classList.add('on');
     else requestAnimationFrame(() => scrim.classList.add('on'));
     if (stage) {
@@ -735,8 +788,6 @@
     kick();
     card.focus({ preventScroll: true });
   }
-  /** Going from one open house to the next keeps the page that was in front. */
-  const keepTab = id => !!CD.id && CD.id !== id && CD.tab === 'controls';
   function closeHouse(instant, keepScene) {
     if (!CD.id) return;
     const { id, card, scrim, pic } = CD;
@@ -748,7 +799,7 @@
       if (pic) SCN.close(!!instant);
     }
     behind(false);
-    G.key = '';
+    drawDeck();
     dirty = true;
     kick();
     const gone = () => {
@@ -927,7 +978,6 @@
     B.more.hidden = !near || !B.now.sub;
     for (const dial of [B.gT, B.gH]) dial.d.classList.toggle('old', old || none);
     if (B.day) B.day.setPlayhead(ms);
-    SET.at(ms);
     const rh = hum ? v.rh : null, air = rh == null ? '' : rh > DAMP ? 'High' : rh < 35 ? 'Low' : 'Normal', noSensor = h.now && !hum;
     B.gH.g.set({ v: rh, lo: 0, hi: 100, zone: hum ? [0, DAMP] : null, zc: COLD, kc: COLDD, big: rh == null ? '–' : Math.round(rh) + '%', label: rh == null ? (noSensor ? 'No humidity sensor' : 'Humidity, no reading') : 'Humidity ' + Math.round(rh) + ' percent, damp over ' + DAMP });
     said(B.gH, noSensor ? 'No sensor' : rh == null ? (v.fc ? 'Not estimated' : 'No reading') : old ? ReadAgo(h) : air, noSensor ? 'none in this house' : v.dew == null ? 'high over ' + DAMP + '%' : 'dew point ' + Math.round(v.dew) + '°');
@@ -1026,7 +1076,6 @@
     if (CD.id) houseAt(houseOf(CD.id), ms);
     if (WX.strip) WX.strip.setPlayhead(ms);
     WEATHER.barAt(ms);
-    groundAt(ms);
     SCN.setTime(ms);
   }
   function renderDate() {
@@ -1066,6 +1115,7 @@
     if (was === id) return;
     FOCUS.id = id;
     placeCards();
+    drawDeck();
     WEATHER.bar();
     for (const h of sortedHouses()) fillLabel(LB[h.id], h);
     dirty = true;
