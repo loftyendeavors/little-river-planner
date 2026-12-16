@@ -112,20 +112,41 @@ test('the lean moves a step a week, comes home when the plants are balanced, and
 
 const held = { difst: '6:00', dayst: '8:00', nitst: '17:00', difsp1: 60, daysp1: 60, nitsp1: 60, h1t: 5, c1t: 3, alarm1l: 55 };
 
-test('tomato nights follow the light inside the published band, and day carries heat-to and vent-at targets', () => {
+test('tomato nights follow the light inside the published band, and day carries heat-to and vent-at targets without falling under the day floor', () => {
   const dull = C.advise({ crop: 'tomato', daysIn: 30, sun: 0, settings: held }), bright = C.advise({ crop: 'tomato', daysIn: 30, sun: 1, settings: held });
   assert.deepEqual([dull.targets.night, dull.targets.dayHeat, dull.targets.day, bright.targets.night, bright.targets.dayHeat, bright.targets.day], [62.5, 66, 70, 64.5, 70, 75]);
   assert.deepEqual([dull.targets.nightBand, dull.targets.mean24, dull.targets.dayAir], [[62, 63], [64, 65], [66, 70]]);
   assert.deepEqual([bright.targets.nightBand, bright.targets.mean24, bright.targets.dayAir], [[64, 65], [72, 75], [75, 80]]);
-  assert.deepEqual(dull.set, { daysp1: 68, nitsp1: 68, difsp1: 68 });       // deadband 8 °F > 7.5 °F spread: daysp1 holds at nitsp1
-  assert.deepEqual(dull.starts, { day: { heat: 63, cool: 71 }, night: { heat: 63, cool: 71 } });
+  // with h1t 5, c1t 3 (8 °F deadband > 4 °F dull day band), daysp1 holds 66 °F heat-to and flags day-band at 74 vs 70 vent
+  assert.deepEqual(dull.set, { daysp1: 71, nitsp1: 68, difsp1: 68 });
+  assert.deepEqual(dull.starts, { day: { heat: 66, cool: 74 }, night: { heat: 63, cool: 71 } });
+  assert.deepEqual(dull.flags.find(f => f.code === 'day-band'), { code: 'day-band', low: 66, high: 74, vent: 70 });
   const tight = C.advise({ crop: 'tomato', daysIn: 30, sun: 0, settings: { ...held, h1t: 2, c1t: 2 } });
   assert.deepEqual(tight.starts.day, { heat: 66, cool: 70 });               // with 2 °F offsets, day heats to 66 and vents at 70
-  assert.deepEqual(bright.set, { daysp1: 72, nitsp1: 70, difsp1: 70 });     // cooling starts 3 over 72: 75; heater 5 under 70: 65
-  assert.deepEqual(dull.changes.map(c => [c.key, c.from, c.to, c.why]), [['daysp1', 60, 68, 'light'], ['nitsp1', 60, 68, 'light'], ['difsp1', 60, 68, 'light']]);
+  assert.equal(tight.flags.some(f => f.code === 'day-band'), false);
+  // bright day with 8 °F deadband > 5 °F band (70..75): daysp1 holds 70 °F heat-to and flags day-band
+  assert.deepEqual(bright.set, { daysp1: 75, nitsp1: 70, difsp1: 70 });
+  assert.deepEqual(bright.starts.day, { heat: 70, cool: 78 });
+  assert.deepEqual(bright.flags.find(f => f.code === 'day-band'), { code: 'day-band', low: 70, high: 78, vent: 75 });
+  const brightTight = C.advise({ crop: 'tomato', daysIn: 30, sun: 1, settings: { ...held, h1t: 2, c1t: 2 } });
+  assert.deepEqual(brightTight.starts.day, { heat: 71, cool: 75 });
+  assert.equal(brightTight.flags.some(f => f.code === 'day-band'), false);
+  assert.deepEqual(dull.changes.map(c => [c.key, c.from, c.to, c.why]), [['daysp1', 60, 71, 'light'], ['nitsp1', 60, 68, 'light'], ['difsp1', 60, 68, 'light']]);
   assert.equal(dull.targets.mean, 65.3);                                    // 9 hours of day at 70, 15 of night at 62.5
   assert.equal(dull.canSend, false);                                        // opened: false tomato figures cannot send unattended
   assert.ok(dull.sources.every(url => url.startsWith('https://')));
+  // across light, lean and offsets, tomato day heat start never drops under dayFloor (64 °F) or dayHeat
+  for (const sun of [0, 0.5, 1]) {
+    for (const tilt of [-3, 0, 3]) {
+      for (const [h1t, c1t] of [[0, 0], [2, 2], [2.4, 3], [5, 3], [8, 4]]) {
+        const a = C.advise({ crop: 'tomato', daysIn: 30, sun, lean: tilt, settings: { ...held, h1t, c1t } });
+        assert.ok(a.starts.day.heat >= C.recipes.tomato.dayFloor, `sun=${sun} lean=${tilt} h1t=${h1t} heat=${a.starts.day.heat}`);
+        if (Number.isInteger(h1t)) {
+          assert.ok(a.starts.day.heat >= a.targets.dayHeat, `sun=${sun} lean=${tilt} h1t=${h1t} heat=${a.starts.day.heat} < dayHeat=${a.targets.dayHeat}`);
+        }
+      }
+    }
+  }
 });
 
 test('a lean to fruit raises the day, to 9 °F at most; a lean to leaf lowers it, never under the published day; neither moves the night', () => {
@@ -186,17 +207,18 @@ test('nights that ran under where the set point should have held them raise it, 
 test('what needs the grower is flagged: a heater at its alarm, cold, heat, wet nights, a wrong clock, no light reading', () => {
   const codes = a => a.flags.map(f => f.code);
   const now = C.advise({ crop: 'tomato', daysIn: 30, sun: 0.5, settings: held });
-  assert.deepEqual(codes(now), ['alarm-at-heat-now']);
-  assert.deepEqual(now.flags[0], { code: 'alarm-at-heat-now', heatOn: 55, alarm: 55 });
+  assert.deepEqual(codes(now), ['day-band', 'alarm-at-heat-now']);
+  assert.deepEqual(now.flags.find(f => f.code === 'alarm-at-heat-now'), { code: 'alarm-at-heat-now', heatOn: 55, alarm: 55 });
   const high = C.advise({ crop: 'tomato', daysIn: 30, sun: 0, settings: { ...held, nitsp1: 70, alarm1l: 62 } });
-  assert.deepEqual(high.flags, [{ code: 'alarm-at-heat', heatOn: 63, alarm: 62, suggest: 60 }]);
+  assert.deepEqual(high.flags, [{ code: 'day-band', low: 66, high: 74, vent: 70 }, { code: 'alarm-at-heat', heatOn: 63, alarm: 62, suggest: 60 }]);
   const week = { days: 4, night: 54, low: 53, high: 97, wetHours: 9, drift: 39 };
-  assert.deepEqual(codes(C.advise({ crop: 'tomato', daysIn: 30, settings: { ...held, alarm1l: 50 }, measured: week })), ['no-light', 'too-cold', 'too-hot', 'humid', 'clock']);
-  assert.deepEqual(codes(C.advise({ crop: 'tomato', daysIn: 30, sun: 1, settings: { ...held, alarm1l: 50 }, measured: { ...week, night: 61, low: 53, high: 88, wetHours: 7, drift: -8 } })), ['vent-late']);   // one cold reading is not a cold night
+  assert.deepEqual(codes(C.advise({ crop: 'tomato', daysIn: 30, settings: { ...held, alarm1l: 50 }, measured: week })), ['no-light', 'day-band', 'too-cold', 'too-hot', 'humid', 'clock']);
+  assert.deepEqual(codes(C.advise({ crop: 'tomato', daysIn: 30, sun: 1, settings: { ...held, alarm1l: 50 }, measured: { ...week, night: 61, low: 53, high: 88, wetHours: 7, drift: -8 } })), ['day-band', 'vent-late']);   // one cold reading is not a cold night
   // a house that holds what it was advised is not flagged cold, whatever its lowest reading; a night average under the limit is
   for (const crop of ['tomato', 'pepper', 'cucumber']) {
-    const a = C.advise({ crop, daysIn: 30, sun: 0, settings: { ...held, alarm1l: 40 } });
-    const kept = C.advise({ crop, daysIn: 30, sun: 0, settings: { ...held, alarm1l: 40, nitsp1: a.set.nitsp1 }, measured: { days: 7, night: a.targets.night, low: a.targets.night - 4, high: a.targets.day, wetHours: 0, drift: 0 } });
+    const off = crop === 'tomato' ? { ...held, h1t: 2, c1t: 2, alarm1l: 40 } : { ...held, alarm1l: 40 };
+    const a = C.advise({ crop, daysIn: 30, sun: 0, settings: off });
+    const kept = C.advise({ crop, daysIn: 30, sun: 0, settings: { ...off, nitsp1: a.set.nitsp1 }, measured: { days: 7, night: a.targets.night, low: a.targets.night - 4, high: a.targets.day, wetHours: 0, drift: 0 } });
     assert.deepEqual(codes(kept), [], crop);
   }
   const pepper = high => codes(C.advise({ crop: 'pepper', daysIn: 30, sun: 0, settings: { ...held, alarm1l: 40, nitsp1: 66 }, measured: { days: 7, night: 59, low: 55, high, wetHours: 0, drift: 0 } }));

@@ -342,7 +342,9 @@
      to within 2 °F of the ceiling; a lean toward leaf lowers the day, never under the recipe's own day, and neither moves
      the night. A recipe with no step is not moved: levers names what its source steers by instead.
      A heater comes on at its stage's set point less its offset, so the night's set point is the night target plus that
-     offset; cooling starts at the set point plus its offset, so the day's set point is the day target less that.
+     offset; cooling starts at the set point plus its offset, so the day's set point is the day target less that, floored
+     at the crop's day heat target and day flowering floor plus the heater offset. Where holding that day floor pushes
+     cooling start past the day vent target, day-band is flagged.
      Where a week was measured and its nights ran under where the set point in hand should have held them (that set
      point less the heater's offset), the night's set point is raised by that, by 3 °F at most: the same nights give the
      same advice whatever was set, and a heater that ran 3 °F or more short is flagged, not chased. Nights that ran over
@@ -376,7 +378,12 @@
     const m = input.measured || null;
     const lightHours = dayHours(s) ?? 12;
     const base = Math.round(night + heat);
-    const set = { daysp1: settling ? base : Math.round(Math.max(day - cool, night + heat)), nitsp1: base };
+    const ventSet = Math.round(day - cool);
+    const dayHeatFloor = Math.max(dayHeat ?? -Infinity, recipe.dayFloor ?? -Infinity);
+    const heatSet = finite(dayHeatFloor)
+      ? Math.max(Math.round(dayHeatFloor + heat), recipe.dayFloor !== null ? Math.ceil(recipe.dayFloor + heat) : -Infinity)
+      : -Infinity;
+    const set = { daysp1: settling ? base : Math.max(ventSet, base, heatSet), nitsp1: base };
     const why = { daysp1: settling ? 'settle' : tilt ? 'balance' : 'light', nitsp1: settling ? 'settle' : 'light' };
     const held = num(s.nitsp1);
     const flags = [];
@@ -403,6 +410,9 @@
     }
     if (settling && heat + cool > 3) {
       flags.push({ code: 'settle-band', low: settled, high: settled + heat + cool });
+    }
+    if (!settling && finite(dayHeatFloor) && set.daysp1 > ventSet && set.daysp1 + cool > day) {
+      flags.push({ code: 'day-band', low: round(set.daysp1 - heat), high: round(set.daysp1 + cool), vent: round(day) });
     }
     if (alarm !== null && held !== null && held - heat - alarm < 3) {
       flags.push({ code: 'alarm-at-heat-now', heatOn: held - heat, alarm });

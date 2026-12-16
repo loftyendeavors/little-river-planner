@@ -468,6 +468,19 @@ t('tomato advice matches the Dec 16 guide on dull, mixed and bright days, settli
   assert.deepEqual(ramp, [75, 75, 73, 71, 69, 67, 66]);
   assert.equal(C.advise({ crop: 'tomato', daysIn: 7, sun: 1 }).settling, false);
 
+  // Advised set point never lets day air drop under dayHeat or dayFloor (64 °F); wide offsets flag day-band
+  const wideDull = C.advise({ crop: 'tomato', daysIn: 30, sun: 0, settings: { h1t: 5, c1t: 3 } });
+  assert.equal(wideDull.set.daysp1, 71);
+  assert.ok(wideDull.starts.day.heat >= C.recipes.tomato.dayFloor && wideDull.starts.day.heat >= wideDull.targets.dayHeat);
+  assert.deepEqual(wideDull.flags.find(f => f.code === 'day-band'), { code: 'day-band', low: 66, high: 74, vent: 70 });
+  const wideBright = C.advise({ crop: 'tomato', daysIn: 30, sun: 1, settings: { h1t: 5, c1t: 3 } });
+  assert.equal(wideBright.set.daysp1, 75);
+  assert.deepEqual(wideBright.starts.day, { heat: 70, cool: 78 });
+  assert.deepEqual(wideBright.flags.find(f => f.code === 'day-band'), { code: 'day-band', low: 70, high: 78, vent: 75 });
+  const tightDull = C.advise({ crop: 'tomato', daysIn: 30, sun: 0, settings: { h1t: 2, c1t: 2 } });
+  assert.deepEqual(tightDull.starts.day, { heat: 66, cool: 70 });
+  assert.equal(tightDull.flags.some(f => f.code === 'day-band'), false);
+
   // Farmcore pace step (2.5 °F = middle of 2–3 °F) and flower/flowering floors (60 / 64 °F)
   const tomUnit = { id: 'climate:t', occupants: [{ plantingId: 'p1', crop: 'tomato', weight: 100, ageDays: 30, method: 'soil' }] };
   const pPlus = F.climateFor(tomUnit, { sun: 0, lean: 0, pace: 1 });
