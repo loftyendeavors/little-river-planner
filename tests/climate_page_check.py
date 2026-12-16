@@ -315,7 +315,10 @@ with sync_playwright() as pw:
     early = page.evaluate("() => [[...document.querySelectorAll('.cl-set .cl-stepper button')].every(b => b.disabled), document.querySelector('.cl-set').innerText.includes('46°F')]")
     check("a set point cannot be stepped before the house's settings are read", early == [True, False] and not errors, [early, errors[:2]])
     service["hold_at"] = ""
+    for route in service["held"]:
+        route.abort()
     service["held"].clear()
+    page.wait_for_timeout(200)
     context.close()
     # the main heat found off is put in Auto and sent; putting it back would leave no heat that is known to work a heater
     service["modes"] = {"h1": {"mode": "OFF", "offset": 2}}
