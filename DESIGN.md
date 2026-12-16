@@ -10,7 +10,7 @@ and what it leaves alone.
 ## The five rules
 
 1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
-   tab to tab; Forecast and Seeds may run wider (`--frame-wide`). Where a page is wide its parts stand side by side (Tasks'
+   tab to tab; Forecast and Seeds may run wider (`--frame-wide`). Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Tasks'
    lists beside the coming weeks, Water's boards in two columns, Nursery supplies beside fertilizer, Nursery set-up two-up). A
    title that says what is on screen ("Today", "Forecast"). One line of figures; one of them
    may lead, at the largest size. A lead may stand on a line of its own above that line, with a small chart of its own
@@ -63,7 +63,9 @@ and what it leaves alone.
   stands beside the map, and the page never scrolls sideways. Tasks and Water are cards on the ground; Forecast, Nursery, Seeds, Successions and Assumptions are one white
   sheet. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
-  asks for reduced motion.
+  asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
+  stars, mist, a fan that is on, a heater that is on. It moves at the thing's own pace, it says nothing that the words beside it do
+  not, and it stays in the picture: never a control, a figure, a chart or a notice.
 
 ## Parts, made once
 
@@ -80,6 +82,8 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A tick | `.tick.round`; any checkbox | The round one finishes a job; the square one sets a yes or a no, in ink |
 | A button | `.btn`; `.btn.primary` (or `.btn.main`); `.btn.quiet`; `.btn.small` | Standard is bounded, main is ink, quiet has no edge. 13 px, weight 600, corner 8 |
 | A switch | `.seg` | A track, the chosen side raised in white |
+| A switch that works a thing in a greenhouse (Climate only) | `.cl-rock`, `.cl-lever`, `.cl-run`, `.cl-key` | The switch above, 44 high, its track sunk and its key standing on a lip; a run is a round key with its minutes round it. The grower asked for controls that feel like controls (Dec 16, 2026). Never for a choice of view |
+| What is changed and not sent (Climate only) | `.cl-ask`; in an open house `.cl-foot` | The one orange edge of the page. On the page of all houses it takes the place of the bar of hours while it waits, so it lies over no switch. On that page orange is kept for this, for what is wrong or not known, and for the hour in hand: a suggestion is a white key in ink, the air now a filled dot, a set point a ring that can be moved |
 | A filter pill | `.chip` | A pill; the chosen one a tint, its count at 4.5:1 |
 | A box to type in or choose from | `.field`, `.fld` | As high as a button beside it |
 | A menu | `.menu-pop` | Floating, corner 12 |
@@ -183,6 +187,8 @@ check on the day it no longer matches anything:
   set in under a photograph, a column kept for a label). A placement that follows a padding has to be kept in step by hand.
 - **Four animations that are not an arrival or a press**: a message that waits before it fades, a flash that draws the eye,
   the flourish of a tick.
+- **Loops in a picture**, listed by name: the sky, the weather, the fans and the heaters of the Climate page's picture. The check
+  fails on a loop that is not listed, on one outside a picture, and on the day nothing stops them for reduced motion.
 
 What the check does not hold yet: margins, the heights of controls (no check measures them: the parts above give them, and
 a page's own rule can still say otherwise), colour, and which step a thing takes (it sees that a title is on a step, not that it is on the right one).

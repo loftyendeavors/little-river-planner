@@ -206,7 +206,7 @@ def run(pw):
                 js(TAKE, extra); page.wait_for_timeout(250); whole[(k, extra, width)] = js(FIT)
             js(TAKE, 0)
     js(TAKE, 0); js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["short"])
-    bad5 = {f"{k} +{e} @{w}": f for (k, e, w), f in whole.items() if not (f["tabs"] == 9 and f["whole"] and f["size"] == "13px" and f["high"] <= 52)}
+    bad5 = {f"{k} +{e} @{w}": f for (k, e, w), f in whole.items() if not (f["tabs"] == 10 and f["whole"] and f["size"] == "13px" and f["high"] <= 52)}
     check("5. with Water on, for a farm's name of 12, 30 and 60 letters, every tab is whole on one line at every laptop's width, and still with 90 px more taken", not bad5, bad5)
     forms = {w: whole[("short", 0, w)]["form"] for w in (1280, 1707)}
     check("5. the brand steps down only as far as the room asks, in full on a wide window and shorter on a small laptop", forms == {1280: "short", 1707: "long"} and whole[("60", 90, 1280)]["form"] == "cut", [forms, whole[("60", 90, 1280)]])

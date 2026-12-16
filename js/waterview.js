@@ -1843,11 +1843,7 @@
   // Hydrawise itself. A station is started only from a sheet that says which station and for how long.
   const H = root.LRFHydrawise;
   const hw = { status: null, runs: [], error: '', at: 0, busy: false, sending: false, timer: null, off: false, serviceKey: '', year: 0, gen: 0 };
-  const hwService = () => (App.linkService ? App.linkService() : null);
-  const hwServiceKey = () => {
-    const service = hwService();
-    return service ? service.base + '\0' + service.key : '';
-  };
+  const hwService = root.LRFService.service, hwServiceKey = root.LRFService.signIn;
   function hwResetIfChanged() {
     const key = hwServiceKey();
     const year = App.planYear();
@@ -1865,17 +1861,7 @@
     hw.year = year;
     return true;
   }
-  async function hwAsk(path, body) {
-    const service = hwService();
-    if (!service) throw Error('Sign in to Cloud sync to reach the controllers.');
-    let res, data = null;
-    try { res = await fetch(service.base + path, { method: body ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(25000), body: body ? JSON.stringify(body) : undefined,
-      headers: { authorization: 'Bearer ' + service.key, ...(body ? { 'content-type': 'application/json' } : {}) } }); }
-    catch { throw Error('The sync service could not be reached.'); }
-    try { data = await res.json(); } catch { data = null; }
-    if (!res.ok) throw Object.assign(Error(data?.error === 'signin' ? 'Sign in to Cloud sync again to reach the controllers.' : data?.error || 'The sync service did not answer.'), { status: res.status });
-    return data || {};
-  }
+  const hwAsk = (path, body) => root.LRFService.ask(path, { body });
   const hwShown = () => App.state.ready && App.state.view === 'water' && lens === 'Irrigation';
   /** Read the controllers and their runs, at most twice a minute; again each minute while Irrigation is on screen. */
   async function hwLoad(force) {
