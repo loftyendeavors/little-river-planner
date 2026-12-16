@@ -725,6 +725,12 @@
     return on[Math.min(on.indexOf(last.lever) + 1, on.length - 1)];
   }
 
+  /* What he felt in a zone's soil on the walk, oldest first: each on its own day where it was not the day the plants were read. */
+  const feltIn = (zoneId, bedIds, checkin) => ((checkin && checkin.soil) || [])
+    .filter(x => x.zoneId === zoneId || (x.bedId && (bedIds || []).includes(x.bedId)))
+    .map(x => ({ ...x, date: x.date || checkin.date }))
+    .sort((a, b) => day(a.date) - day(b.date));
+
   /* ---------- The week's plan for one house ----------
      input: engine, gardenId, date (the walk's), links, checkin, checkins, history, state, forecast { sun, highF, dewRisk }, events,
      last, limits ({ night, day } °F), overrides, levers, soil, feedWeek, evidence ({ sme, tissue, probe, calibration, problem,
@@ -754,7 +760,7 @@
       }
       for (const c of read.crops) if (c.balance) state.leanByCrop[c.crop] = C.lean(state.leanByCrop[c.crop] || 0, c.balance);
       state.pace = paceStep(state.pace, read.pace);
-      state.lastCheckin = input.checkin.date;
+      if (read.plants.some(p => p.crop)) state.lastCheckin = input.checkin.date;   // a squeeze or a job alone is no walk: the plants were not read
     }
     const weights = new Map();
     for (const o of u.climate.occupants) if (o.crop) weights.set(o.crop, (weights.get(o.crop) || 0) + o.weight);
@@ -788,15 +794,14 @@
     const limited = envelope && input.limits ? Object.fromEntries(Object.entries(envelope).map(([k, [lo, hi]]) => [k, input.limits[k] ? [Math.max(lo, input.limits[k][0]), Math.min(hi, input.limits[k][1])] : [lo, hi]])) : envelope;
     const water = u.zones.map(z => waterFor({ ...z, referenceMinutes: (input.referenceMinutes || {})[z.id] }, { sun: f.sun, highF: f.highF, dewRisk: f.dewRisk, noLater: sig.noLater, lean: unitLean('water', z.occupants), enabled }));
     // the soil account per zone: the days given plus what he felt on the walk (or a probe) on the walk's date
-    const felt = ((input.checkin || {}).soil || []).map(x => ({ ...x, date: input.checkin.date }));
     for (const row of water) {
       const z = u.zones.find(q => q.id === row.unitId) || {};
       const acct = (input.soil || {})[row.unitId] || {};
-      const obs = (acct.obs || []).concat(felt.filter(x => x.zoneId === row.unitId || (x.bedId && (z.bedIds || []).includes(x.bedId))));
+      const obs = (acct.obs || []).concat(feltIn(row.unitId, z.bedIds, input.checkin));
       if (!(acct.days || []).length && !obs.length) continue;
       const crop = (z.occupants || []).map(o => o.crop).find(Boolean);
       const method = ((z.occupants || [])[0] || {}).method || 'soil';
-      const days = (acct.days || []).length ? acct.days : [{ date: (input.checkin || {}).date || input.date, etcIn: 0, appliedIn: 0 }];
+      const days = (acct.days || []).length ? acct.days : [{ date: obs.at(-1).date, etcIn: 0, appliedIn: 0 }];
       row.soil = soilWater({ ...acct.zone, crop, method }, days, obs);
       const zoneLean = sig.soilDrier ? Math.max(1, unitLean('water', z.occupants)) : unitLean('water', z.occupants);
       row.call = irrigationCall({ id: row.unitId, method, inPerHour: (acct.zone || {}).inPerHour }, row.soil, { lean: zoneLean, etcIn: (acct.days || []).slice(-1).map(d => d.etcIn)[0] });
@@ -1186,7 +1191,7 @@
   }
 
   const api = { PROFILES, SOURCES, START, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, modeOf, paceStep, deriveEvents, PACE_STEP,
-    climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, weekPlan, removalRecord, answered, digest,
+    climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn, weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, depletionP, probeFeel, soilWater, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, extraterrestrial, etoHargreaves, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };

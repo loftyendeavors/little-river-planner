@@ -99,6 +99,21 @@ t('after two missed walks the next walk starts afresh, not from the old lean', (
   const w = houseA(walked(old, DAY, 8), DAY);
   assert.deepStrictEqual([w.lean, w.pace, w.lever], [-1, 0, 'climate']);
 });
+const APRIL = A.intendWeek({}, HA, '2027-04-15', { mode: 'lean', lean: -2, direction: 'leaf', lever: 'climate', state: { mode: 'lean', lean: -2, leanByCrop: { tomato: -2 }, pace: 2, lastCheckin: '2027-04-15' }, at: at('2027-04-15') });
+t('a plan kept weeks ago does not steer on past a walk made since whose own plan was not kept; a house set by hand stays so until its day', () => {
+  const w = houseA(walked(walked(APRIL, LAST, 11), DAY, 8), DAY);
+  assert.deepStrictEqual([w.lean, w.pace, w.lever], [-1, 0, 'climate']);
+  const byHand = A.intendWeek({}, HA, '2027-04-15', { mode: 'hand', lean: 1, state: { mode: 'hand', lean: 1, until: '2027-05-20', lastCheckin: '2027-04-15' }, at: at('2027-04-15') });
+  assert.deepStrictEqual([DAY, '2027-05-21'].map(day => houseA(walked(byHand, LAST, 11), day).mode), ['hand', 'follow']);
+});
+t('a job tapped or a squeeze alone is no walk: the house still says it was missed, and an old lean runs out; the squeeze is passed on', () => {
+  const tapped = week(K.job({}, HA, DAY, { id: 'suckers', crop: 'tomato', reply: 'done', at: at(DAY) }));
+  assert.deepStrictEqual([F.digest(tapped.weeks[HA]).status, tapped.weeks[HA].missed, tapped.notKnown[HA].includes('walk')], ['cant-tell', 'never', true]);
+  let book = APRIL;
+  for (const day of ['2027-04-22', BEFORE, LAST]) book = K.soil(book, HA, day, { bedId: tomatoes[2].bedId, feel: 'soggy', at: at(day) });
+  const w = houseA(book, LAST);
+  assert.deepStrictEqual([w.missed, w.lean, w.rows.water[0].call.why], [2, 0, 'too-wet']);
+});
 t('a walk whose plan was never kept still counts as a walk', () => {
   const w = houseA(walked({}, LAST, 11), '2027-05-12');
   assert.deepStrictEqual([w.missed, F.digest(w).status === 'cant-tell'], [0, false]);
@@ -137,6 +152,17 @@ t('a lab test of the week stands for the root zone; one over a year old asks for
   const dayIn = n => E.d2s(E.addDays(E.s2d(W.areaSeasonStart(plan, HA, [], 2027)), n));
   const rootOf = sampled => houseA({ labReports: [lab('a', sampled, 4.6)] }, dayIn(5)).rows.root.source;
   assert.deepStrictEqual([rootOf(dayIn(-1)), rootOf(dayIn(1))], [null, 'lab']);
+});
+t('a lab test sampled after the walk changes next week, not this one: asked Monday or Saturday the house, its root zone and its valve rest on the same readings', () => {
+  const sampled = ['2027-04-19', '2027-04-26', '2027-05-12'];
+  const zone = { za: { id: 'za', gardenId: HA, name: 'Tomato valve', beds: [tomatoes[2].bedId], rate: 2 } };
+  const book = walked({ zones: zone, labReports: sampled.map((d, i) => lab('l' + i, d, 3)), ...soil([ec('a', sampled[0], 2), ec('b', sampled[1], 2), ec('c', MON, 2.4), ec('d', sampled[2], 2)]) }, MON, 11);
+  const [mon, sat] = [MON, SAT].map(day => week(book, day));
+  assert.deepStrictEqual(sat.weeks[HA], mon.weeks[HA]);
+  assert.deepStrictEqual([sat.valves[HA][0].restsOn, sat.notKnown[HA]], [mon.valves[HA][0].restsOn, mon.notKnown[HA]]);
+  assert.deepStrictEqual([mon.weeks[HA].rows.root.ec, mon.valves[HA][0].restsOn.rootZone[0].date], [2.4, '2027-04-26']);
+  const overdue = walked({ labReports: [lab('old', '2026-05-01', 2.5), lab('new', '2027-05-12', 2.5)] }, MON, 11);
+  assert.ok([MON, SAT].every(day => houseA(overdue, day).tasks.some(x => x.kind === 'lab')));
 });
 t('a probe is corrected once three lab tests stand beside it: the middle factor; with two it is read as it is and said to be unchecked', () => {
   const days = ['2027-04-19', '2027-04-26', '2027-05-03'];
@@ -187,10 +213,36 @@ t('no watering kept is not known, never "did not run"; a run of unknown flow lea
   const odd = valve(reports([ran('zc', '2027-05-04T12:00:00.000Z', 20), ran('zc', '2027-05-05T12:00:00.000Z', 20, { zone: { rate: null } }), ran('zc', '2027-05-06T12:00:00.000Z', 0, { status: 'Skipped' })])).lastWeek;
   assert.deepStrictEqual([odd.runs, odd.skipped, odd.gallons, odd.inches, odd.minutesARun], [2, 1, null, null, 20]);
 });
+t('a bed whose size is not known, or that is out of use now, leaves the inches and the minutes unknown, never counted over the other beds alone', () => {
+  const both = { ...ZONES.zc, beds: [...ZONES.zc.beds, ...ZONES.zp.beds] };
+  const book = K.soil({ zones: { zc: both }, reports: reports([ran('zc', '2027-05-04T12:00:00.000Z', 60, { zone: both })]).reports }, HB, DAY, { zoneId: 'zc', feel: 'dry', at: at(DAY) });
+  const said = change => {
+    const w = FW.farmWeek(engOf(book, { beds: plan.beds.map(b => (b.id === ZONES.zp.beds[0] ? { ...b, ...change } : b)) }), DAY);
+    return [w.valves[HB][0].lastWeek.gallons, w.valves[HB][0].lastWeek.inches !== null, w.weeks[HB].rows.water[0].call.minutes !== null];
+  };
+  assert.deepStrictEqual([{}, { w: null }, { l: null }, { active: false }].map(said), [[120, true, true], [120, false, false], [120, false, false], [120, false, false]]);
+});
+t('one watering said to be skipped by one report and run by another is disputed, whichever was written first: no run is claimed and no inches are given', () => {
+  const stamp = '2027-05-04T12:00:00.000Z';
+  const skipped = entered => ran('zc', stamp, 0, { id: 'skipped', status: 'Skipped', entered });
+  const done = ran('zc', stamp, 60);
+  const said = list => ['runs', 'disputed', 'gallons', 'inches', 'first'].map(k => valve(reports(list)).lastWeek[k]);
+  for (const entered of ['2027-05-04T11:00:00.000Z', '2027-05-04T15:00:00.000Z']) assert.deepStrictEqual(said([skipped(entered), done]), [null, 1, null, null, null]);
+  assert.deepStrictEqual(said([skipped(stamp), done, ran('zc', '2027-05-05T13:00:00.000Z', 60)]), [1, 1, null, null, '09:00']);
+});
+t('a squeeze keeps its own day where the plants were read on another', () => {
+  const plants = (book, day) => here(HB, day).filter(o => o.crop).reduce((b, o) => K.plant(b, HB, day, { plantingId: o.plantingId, newClusters: 2, at: at(day) }), book);
+  const squeezed = day => K.soil({ zones: ZONES }, HB, day, { zoneId: 'zc', feel: 'soggy', at: at(day) });
+  for (const [felt, read] of [[DAY, MON], [MON, DAY]]) {
+    const w = week(plants(squeezed(felt), read), SAT);
+    const row = w.weeks[HB].rows.water.find(x => x.unitId === 'zc');
+    assert.deepStrictEqual([w.weeks[HB].date, row.soil.observed, row.call.why, w.valves[HB][0].restsOn.squeeze], [read, felt, 'too-wet', { date: felt, feel: 'soggy' }]);
+  }
+});
 t('a soggy squeeze on the walk proposes a hold on that valve alone; the line and the house card say it alike', () => {
   const w = week(K.soil({ zones: ZONES }, HB, DAY, { zoneId: 'zc', feel: 'soggy', at: at(DAY) }));
   const [zc, zp] = w.valves[HB];
-  assert.deepStrictEqual([zc.thisWeek.state, zc.thisWeek.changes[0].what, zc.restsOn.squeeze.state, zp.thisWeek.state, zp.restsOn.squeeze], ['proposed', 'hold', 'saturated', 'as scheduled', null]);
+  assert.deepStrictEqual([zc.thisWeek.state, zc.thisWeek.changes[0].what, zc.restsOn.squeeze.feel, zp.thisWeek.state, zp.restsOn.squeeze], ['proposed', 'hold', 'soggy', 'as scheduled', null]);
   assert.ok(F.digest(w.weeks[HB]).changes.some(c => c.what === 'hold' && c.unitId === 'zc'));
 });
 t('a dry squeeze is said in minutes of that valve, from its own flow over its own beds', () => {
@@ -226,11 +278,16 @@ t('where a house has a tape chosen, a valve\'s water goes to its planted beds al
 });
 
 // ── what is said where the plan does not know ──
-t('a house of crops the model does not steer is given no week, never "empty"; a house with nothing in it is on frost guard', () => {
+t('a house of crops the model does not steer is given no week, never "empty", and keeps its valves\' lines; a house with nothing in it is on frost guard', () => {
   const w = week({});
   const full = F.houseIds(bare).filter(id => here(id).length && !here(id).some(o => o.crop));
   assert.ok(full.length, 'the farm has a house of other crops');
   for (const id of full) assert.deepStrictEqual([w.weeks[id], w.notKnown[id]], [undefined, ['steered-crop']]);
+  const zone = { id: 'zg', gardenId: full[0], name: 'Greens valve', beds: [here(full[0])[0].bedId], rate: 2 };
+  const run = ran('zc', '2027-05-04T12:00:00.000Z', 20, { id: 'g', zone });
+  const own = week({ zones: { ...ZONES, zg: zone }, reports: { g: { ...run, zoneId: 'zg' } }, feedInjectors: [{ id: 'i1', name: 'One feed', strength: 2, plantingIds: [], gardenIds: [HB, full[0]] }] });
+  const [line] = own.valves[full[0]];
+  assert.deepStrictEqual([line.thisWeek.state, line.lastWeek.runs, line.lastWeek.gallons, line.feed.sharedWith, own.weeks[full[0]]], ['as scheduled', 1, 40, ['zc', 'zp'], undefined]);
   assert.strictEqual(week({}, '2027-01-05').weeks[HA].mode, 'guard');
 });
 t('a forecast is used where it is given and named as not known where it is not', () => {
@@ -250,6 +307,19 @@ t('what it gives is what the map, Tasks and Loose ends read; nothing in the plan
   const signals = F.sectionSignals(eng, MON, FW.farmWeek(eng, MON));
   assert.deepStrictEqual([signals.map.find(m => m.gardenId === HA).status, signals.tasks.walk.houses >= 3, signals.timeline.walks, signals.seeds.map(s => s.varietyId)], ['act', true, [MON], [tomatoes[2].varietyId]]);
   assert.strictEqual(JSON.stringify(eng.plan), was);
+});
+t('one record that does not read stops no house: a plan kept without its state, a watering at no readable time', () => {
+  const book = { ...reports([ran('zc', '2027-05-04T12:00:00.000Z', 20), { ...ran('zc', '2027-05-05T12:00:00.000Z', 20), at: 'noon' }]), weeks: { [`${HA}|2027-W18`]: { gardenId: HA, week: '2027-W18', intent: { mode: 'lean', lean: -1 } } } };
+  const w = week(book);
+  assert.deepStrictEqual([w.weeks[HA].lean, w.valves[HB][0].lastWeek.runs], [0, 1]);
+});
+t('a tank named late in the evening is known that day by the farm\'s clock, wherever the plan is opened', () => {
+  const named = since => week({ zones: ZONES, recipes: { r: { id: 'r', name: 'Grow', items: {} } }, tanks: { t: { id: 't', name: 'Stock', gardenId: HB, recipeId: 'r', ratio: 100, beds: [] } }, constantFeed: { [HB]: { tankId: 't', since } } }, '2027-05-12').valves[HB][0].feed.ratio;
+  assert.deepStrictEqual([named('2027-05-13T03:30:00.000Z'), named('2027-05-13T04:30:00.000Z')], [100, null]);
+});
+t('a plan kept later in the week is not in the season\'s lines as asked on Monday', () => {
+  const book = kept(walked({}, DAY, 8), DAY);
+  assert.deepStrictEqual([MON, DAY].map(day => !!week(book, day).season[HA][0].intent), [false, true]);
 });
 t('a day that does not read is refused', () => assert.throws(() => week({}, '2027-02-30')));
 
