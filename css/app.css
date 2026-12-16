@@ -4548,6 +4548,23 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .sd-card:hover { translate: 0 -2px; box-shadow: var(--shadow-card); }
 .sd-bar { padding-top: calc(var(--page-top) - 8px); }
 .sd-panel { border-left: 0; box-shadow: inset 1px 0 0 var(--line-soft); }
+.sd-stock { width: 100%; font-size: var(--type-13); }
+.sd-row2 .sd-filters .chip { flex: none; padding-inline: var(--space-8); white-space: nowrap; }
+.sd-row2 .sd-filters .chip small { margin-left: var(--space-4); }
+.sd-row2 .sd-filters .grow { display: none; }
+.sd-row2 .sd-filters select { flex: none; margin-left: auto; }
+@media (max-width: 1760px) {
+  .sd-row2 { flex-wrap: wrap; row-gap: var(--space-8); }
+  .sd-row2 #sdOrder { margin-left: auto; }
+  .sd-row2 .sd-filters { order: 3; flex: 1 1 100%; flex-wrap: nowrap; }
+}
+@media (min-width: 1121px) and (max-width: 1360px) {
+  .sd-row2 .sd-filters { gap: 2px; }
+  .sd-row2 .sd-filters .chip { padding-inline: var(--space-4); }
+}
+@media (max-width: 1120px) {
+  .sd-row2 .sd-filters { overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+}
 
 /* ── 11.8 what opens over the page ── */
 dialog, .dialog { border-radius: var(--corner-20); }
