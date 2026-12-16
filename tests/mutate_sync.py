@@ -70,7 +70,7 @@ NODE = [
   ('client: a whole plan loaded over the open one is sent like any change', 'js/sync.js', "const whole = !!replace || host.loads() !== st.loads, line", "const whole = !!replace, line", 'client'),
   ('client: "keep this plan" does not ask the cloud to keep the other', 'js/sync.js', "return solo(() => push(st.cloud.etag, true));", "return solo(() => push(st.cloud.etag, false));", 'client'),
   ('client: photos are sent every time', 'js/sync.js', "      if (mine === cfg.extrasKey) {\n", "      if (false) {\n", 'client'),
-  ('client: a photo kept here as the cloud\'s plan opened is never sent', 'js/sync.js', "extrasKey: opened.unsentPhotos ? null : await host.extrasKey()", "extrasKey: await host.extrasKey()", 'client'),
+  ('client: a photo kept here as the cloud\'s plan opened is never sent', 'js/sync.js', "const extrasKey = opened.unsentPhotos ? null : await syncedExtrasKey({ ...cfg, ...photos.etags });", "const extrasKey = await host.extrasKey();", 'client'),
   ('client: photos added on another device are not fetched', 'js/sync.js', "? photosDown(remote) : false;", "? false : false;", 'client'),
   # the service's version 3, and the plan kept to compare with
   ('worker: an older planner writes over a newer one\'s plan', 'worker/lrf-plan-sync.js', "if (there && (metaOf(there).m || 0) > (meta.m || 0)) return json(409,", "if (false) return json(409,", 'worker'),
@@ -115,6 +115,13 @@ NODE = [
   ('worker: stale day copy still proceeds to putIf instead of returning 412', 'worker/lrf-plan-sync.js', "if (copied === 'stale') {", "if (false) {", 'worker'),
   ('worker: failed next-day write leaves behind premature day/ copy when same-day edit won', 'worker/lrf-plan-sync.js', "if (current && dayOf(metaOf(current).savedAt) === wasDay) await dropStale(bucket, dayBefore);", "if (false) await dropStale(bucket, dayBefore);", 'worker'),
   ('worker: failed next-day write deletes day/ copy that concurrent next-day winner relied on', 'worker/lrf-plan-sync.js', "if (current && dayOf(metaOf(current).savedAt) === wasDay) await dropStale(bucket, dayBefore);", "if (true) await dropStale(bucket, dayBefore);", 'worker'),
+  ('client: #530 syncedExtrasKey treats missing thumbsKey as matching any local thumbs', 'js/sync.js', "const cloudThumbsKey = 'thumbsKey' in next ? next.thumbsKey : (next.thumbsEtag ? null : thumbsDigest({}));", "const cloudThumbsKey = 'thumbsKey' in next ? next.thumbsKey : thumbsDigest(parseThumbs(ex && ex.thumbs));", 'client'),
+  ('client: #530 pull overwrites unsent local variety photos when cloud thumbnails also changed', 'js/sync.js', "openThumbs = JSON.stringify(mergeThumbs(cfg.thumbBase || null, localThumbs, parseThumbs(photos.thumbs)));", "openThumbs = photos.thumbs;", 'client'),
+  ('client: #530 photosDown overwrites a variety photo added while cloud thumbnails were fetching', 'js/sync.js', "if ((await host.extrasKey()) !== before) return false;", "if (false) return false;", 'client'),
+  ('client: #530 photosDown marks a photo added during host.photos as already sent', 'js/sync.js', "const extrasKey = await syncedExtrasKey({ ...cfg, ...got.etags });", "const extrasKey = await host.extrasKey();", 'client'),
+  ('client: #530 photosUp overwrites a variety photo added while merged thumbnails were uploading', 'js/sync.js', "if (applyThumbs != null && (exBefore !== exAfter || (await host.extrasKey()) !== exAfter)) {", "if (false) {", 'client'),
+  ('client: #530 photosUp marks a photo added during host.photos as already sent', 'js/sync.js', "change.extrasKey = await syncedExtrasKey({ ...cfg, ...change });", "change.extrasKey = await host.extrasKey();", 'client'),
+  ('client: #530 photosUp marks a photo added during host.extras read as already sent', 'js/sync.js', "change.extrasKey = exBefore === exAfter && matchesNext(ex, { ...cfg, ...change }) ? exAfter : null;", "change.extrasKey = exAfter;", 'client'),
 ]
 PAGE = [
   ('app: a stored plan held at start-up is not held from sync', 'js/app.js', "mode: () => (state.unreadable || elsewhere() ? 'held'", "mode: () => (elsewhere() ? 'held'"),

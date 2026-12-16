@@ -285,6 +285,26 @@
       return merged;
     }
 
+    function matchesNext(ex, next) {
+      const cloudThumbsKey = 'thumbsKey' in next ? next.thumbsKey : (next.thumbsEtag ? null : thumbsDigest({}));
+      if (thumbsDigest(parseThumbs(ex && ex.thumbs)) !== cloudThumbsKey) return false;
+      const localMapKey = mapDigest(ex && ex.map);
+      if (localMapKey && (!('mapKey' in next) || localMapKey !== next.mapKey)) return false;
+      return true;
+    }
+    /** The host's current extrasKey when its photos match what `next` says the cloud holds; otherwise null so the next look sends them. */
+    async function syncedExtrasKey(next) {
+      try {
+        const before = await host.extrasKey();
+        const ex = await host.extras();
+        const after = await host.extrasKey();
+        if (before !== after) return null;
+        return matchesNext(ex, next) ? after : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
     /** The photos travel beside the plan: the farm photo and the small variety photos. Sent when they have changed here. */
     async function photosUp(remote) {
       const mine = await host.extrasKey(), stampOf = f => (f ? f.etag : null);
@@ -302,8 +322,10 @@
           remote = st.files || null;
         }
       }
+      const exBefore = await host.extrasKey();
       const ex = await host.extras();
-      const change = { extrasKey: mine };
+      const exAfter = await host.extrasKey();
+      const change = {};
       const remoteMap = stampOf(remote && remote.map);
       const remoteThumbs = stampOf(remote && remote.thumbs);
       const localMapKey = mapDigest(ex && ex.map);
@@ -363,8 +385,19 @@
       }
 
       if (pullMap || applyThumbs != null) {
-        await host.photos({ image: pullMap, thumbs: applyThumbs });
-        change.extrasKey = await host.extrasKey();
+        if (applyThumbs != null && (exBefore !== exAfter || (await host.extrasKey()) !== exAfter)) {
+          delete change.thumbsEtag;
+          delete change.thumbsKey;
+          delete change.thumbBase;
+          applyThumbs = null;
+          if (pullMap) await host.photos({ image: pullMap, thumbs: null });
+          change.extrasKey = null;
+        } else {
+          await host.photos({ image: pullMap, thumbs: applyThumbs });
+          change.extrasKey = await syncedExtrasKey({ ...cfg, ...change });
+        }
+      } else {
+        change.extrasKey = exBefore === exAfter && matchesNext(ex, { ...cfg, ...change }) ? exAfter : null;
       }
       keep(change);
       st.photoNote = '';
@@ -390,10 +423,13 @@
       return out;
     }
     async function photosDown(files) {
+      const before = cfg.extrasKey;
       const got = await fetchPhotos(files);
       if (!got.image && got.thumbs == null) return false;
+      if ((await host.extrasKey()) !== before) return false;
       await host.photos({ image: got.image, thumbs: got.thumbs });
-      keep({ ...got.etags, extrasKey: await host.extrasKey() });
+      const extrasKey = await syncedExtrasKey({ ...cfg, ...got.etags });
+      keep({ ...got.etags, extrasKey });
       return true;
     }
     /** Open the cloud's plan here. The plan open here is kept as a snapshot first (the app sees to that). */
@@ -403,10 +439,27 @@
       const text = await unpack(new Uint8Array(await res.arrayBuffer()), meta.enc);
       let photos = { image: null, thumbs: null, etags: {} };
       try { photos = await fetchPhotos(st.files); } catch (error) { st.photoNote = error.message; }
-      const opened = await host.open(text, { image: photos.image, thumbs: photos.thumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), why: why || 'Before opening the plan from the cloud', from: 'the cloud' });
+      let openThumbs = photos.thumbs;
+      if (photos.thumbs != null && cfg.base && host.mode() === 'plan') {
+        try {
+          if ((await host.extrasKey()) !== cfg.extrasKey) {
+            const ex = await host.extras();
+            const localThumbs = parseThumbs(ex && ex.thumbs);
+            const localThumbsKey = thumbsDigest(localThumbs);
+            const thumbsChangedHere = 'thumbsKey' in cfg ? localThumbsKey !== cfg.thumbsKey : Object.keys(localThumbs).length > 0;
+            if (thumbsChangedHere) {
+              openThumbs = JSON.stringify(mergeThumbs(cfg.thumbBase || null, localThumbs, parseThumbs(photos.thumbs)));
+            }
+          }
+        } catch (error) {
+          st.photoNote = error.message;
+        }
+      }
+      const opened = await host.open(text, { image: photos.image, thumbs: openThumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), why: why || 'Before opening the plan from the cloud', from: 'the cloud' });
       if (!opened) return false;
       // The cloud has the plan that opened, even if an edit was made in this browser while its photos were being stored.
-      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, extrasKey: opened.unsentPhotos ? null : await host.extrasKey() });   // a photo kept here that the cloud has not: sent at the next look
+      const extrasKey = opened.unsentPhotos ? null : await syncedExtrasKey({ ...cfg, ...photos.etags });
+      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
       if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();
       keep(words(now, now && now.ok)); noted = true; behind = false;

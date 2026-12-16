@@ -313,6 +313,228 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
     d1.map.bytes[3] === 9 && d2.map.bytes[3] === 9 && same(sortedObj(JSON.parse(d1.thumbs || '{}')), expectedMapEnd) && same(sortedObj(JSON.parse(d2.thumbs || '{}')), expectedMapEnd),
     { d1Map: Array.from(d1.map.bytes), d2Map: Array.from(d2.map.bytes), d1T: Object.keys(JSON.parse(d1.thumbs || '{}')), d2T: Object.keys(JSON.parse(d2.thumbs || '{}')) });
 }
+{ // #530: an unsent variety photo (or deletion) is not lost when a device opens the cloud's plan or finishes a photo sync
+  const sortedObj = o => Object.fromEntries(Object.keys(o || {}).sort().map(k => [k, o[k]]));
+  const thumbsOf = dev => sortedObj(JSON.parse(dev.thumbs || '{}'));
+
+  // phone A adds a variety photo, opens the cloud's plan before sending (with prior photos), B gets it at next look, then B adds another
+  const u1 = world();
+  const laptop = browser(u1, 'laptop', planOf(2, 'p'));
+  const phone = browser(u1, 'phone');
+  laptop.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE' });
+  await laptop.sync.connect(URL_, KEY, 'Laptop');
+  await phone.sync.connect(URL_, KEY, 'Phone');
+  phone.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', tomato: 'data:image/jpeg;base64,TOMATO' });
+  await laptop.change('laptop-edit');
+  await phone.sync.run('poll');
+  await phone.sync.openCloud();
+  await phone.sync.run('poll');
+  await laptop.sync.run('poll');
+  const laptopGotTomato = thumbsOf(laptop).tomato === 'data:image/jpeg;base64,TOMATO';
+  laptop.thumbs = JSON.stringify({ ...thumbsOf(laptop), basil: 'data:image/jpeg;base64,BASIL' });
+  await laptop.sync.run('poll');
+  await phone.sync.run('poll');
+  const expectedBoth = { basil: 'data:image/jpeg;base64,BASIL', tomato: 'data:image/jpeg;base64,TOMATO', v1: 'data:image/jpeg;base64,ONE' };
+  const quietCalls = u1.calls.filter(c => c.includes('/file')).length;
+  await phone.sync.run('poll');
+  await laptop.sync.run('poll');
+  check('an unsent variety photo reaches the other device after opening the cloud\'s plan, and a later photo keeps both',
+    laptopGotTomato && same(thumbsOf(phone), expectedBoth) && same(thumbsOf(laptop), expectedBoth) && u1.calls.filter(c => c.includes('/file')).length === quietCalls,
+    { laptopGotTomato, phone: thumbsOf(phone), laptop: thumbsOf(laptop), extraCalls: u1.calls.filter(c => c.includes('/file')).length - quietCalls });
+
+  // starting from zero prior photos (no thumbsKey in sync note yet) and auto-pulling at start-up
+  const u2 = world();
+  const l2 = browser(u2, 'l2', planOf(2, 'p'));
+  const p2 = browser(u2, 'p2');
+  await l2.sync.connect(URL_, KEY, 'L2');
+  await p2.sync.connect(URL_, KEY, 'P2');
+  p2.thumbs = JSON.stringify({ tomato: 'data:image/jpeg;base64,TOMATO' });
+  await l2.change('l2-edit');
+  await p2.sync.run('start');
+  await p2.sync.run('poll');
+  await l2.sync.run('poll');
+  const l2GotTomato = thumbsOf(l2).tomato === 'data:image/jpeg;base64,TOMATO';
+  l2.thumbs = JSON.stringify({ ...thumbsOf(l2), basil: 'data:image/jpeg;base64,BASIL' });
+  await l2.sync.run('poll');
+  await p2.sync.run('poll');
+  const expectedFromEmpty = { basil: 'data:image/jpeg;base64,BASIL', tomato: 'data:image/jpeg;base64,TOMATO' };
+  check('an unsent variety photo on a farm with no prior cloud photos still syncs after auto-pulling the cloud\'s plan',
+    l2GotTomato && same(thumbsOf(p2), expectedFromEmpty) && same(thumbsOf(l2), expectedFromEmpty),
+    { l2GotTomato, p2: thumbsOf(p2), l2: thumbsOf(l2) });
+
+  // phone A adds a photo unsent while laptop B edits the plan, deletes v1, and adds another photo; A opens cloud's plan
+  const u3 = world();
+  const l3 = browser(u3, 'l3', planOf(2, 'p'));
+  const p3 = browser(u3, 'p3');
+  l3.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO' });
+  await l3.sync.connect(URL_, KEY, 'L3');
+  await p3.sync.connect(URL_, KEY, 'P3');
+  p3.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO', tomato: 'data:image/jpeg;base64,TOMATO' });
+  l3.thumbs = JSON.stringify({ v2: 'data:image/jpeg;base64,TWO', basil: 'data:image/jpeg;base64,BASIL' });
+  await l3.change('l3-edit-and-photos');
+  await p3.sync.run('poll');
+  await p3.sync.openCloud();
+  await p3.sync.run('poll');
+  await l3.sync.run('poll');
+  const expectedMergedPull = { basil: 'data:image/jpeg;base64,BASIL', tomato: 'data:image/jpeg;base64,TOMATO', v2: 'data:image/jpeg;base64,TWO' };
+  check('opening a cloud plan that also changed photos keeps an unsent local photo and still applies the other device\'s deletion',
+    same(thumbsOf(p3), expectedMergedPull) && same(thumbsOf(l3), expectedMergedPull),
+    { p3: thumbsOf(p3), l3: thumbsOf(l3) });
+
+  // deletions on one device still propagate across opening the cloud's plan (cloud photos unchanged, cloud photos changed, or remote deletion only)
+  const u4 = world();
+  const l4 = browser(u4, 'l4', planOf(2, 'p'));
+  const p4 = browser(u4, 'p4');
+  l4.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO' });
+  await l4.sync.connect(URL_, KEY, 'L4');
+  await p4.sync.connect(URL_, KEY, 'P4');
+  p4.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE' });
+  await l4.change('l4-edit-1');
+  await p4.sync.run('poll');
+  await p4.sync.openCloud();
+  await p4.sync.run('poll');
+  await l4.sync.run('poll');
+  const unsentDelPropagated = same(thumbsOf(l4), { v1: 'data:image/jpeg;base64,ONE' }) && same(thumbsOf(p4), { v1: 'data:image/jpeg;base64,ONE' });
+  l4.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v3: 'data:image/jpeg;base64,THREE' });
+  await l4.sync.run('poll');
+  await p4.sync.run('poll');
+  const noResurrectAfterDel = same(thumbsOf(p4), { v1: 'data:image/jpeg;base64,ONE', v3: 'data:image/jpeg;base64,THREE' });
+  p4.thumbs = JSON.stringify({ v3: 'data:image/jpeg;base64,THREE' });
+  l4.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v3: 'data:image/jpeg;base64,THREE', v4: 'data:image/jpeg;base64,FOUR' });
+  await l4.change('l4-edit-2');
+  await p4.sync.run('poll');
+  await p4.sync.openCloud();
+  await p4.sync.run('poll');
+  await l4.sync.run('poll');
+  const expectedDelAndAdd = { v3: 'data:image/jpeg;base64,THREE', v4: 'data:image/jpeg;base64,FOUR' };
+  const concurrentDelAndAdd = same(thumbsOf(p4), expectedDelAndAdd) && same(thumbsOf(l4), expectedDelAndAdd);
+  l4.thumbs = JSON.stringify({ v4: 'data:image/jpeg;base64,FOUR' });
+  await l4.change('l4-edit-3');
+  await p4.sync.run('poll');
+  await p4.sync.openCloud();
+  const remoteDelApplied = same(thumbsOf(p4), { v4: 'data:image/jpeg;base64,FOUR' });
+  check('a photo deleted on one device still goes on the other even when the cloud\'s plan is opened in between',
+    unsentDelPropagated && noResurrectAfterDel && concurrentDelAndAdd && remoteDelApplied,
+    { unsentDelPropagated, noResurrectAfterDel, concurrentDelAndAdd, remoteDelApplied, p4: thumbsOf(p4), l4: thumbsOf(l4) });
+
+  // photos added mid-flight during photosDown (during fetch or during host.photos) are never overwritten or marked sent
+  const u5 = world();
+  const l5 = browser(u5, 'l5', planOf(2, 'p'));
+  const p5 = browser(u5, 'p5');
+  l5.map = { bytes: new Uint8Array([1, 2, 3, 4]), mime: 'image/jpeg' };
+  l5.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE' });
+  await l5.sync.connect(URL_, KEY, 'L5');
+  await p5.sync.connect(URL_, KEY, 'P5');
+  l5.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v3: 'data:image/jpeg;base64,THREE' });
+  await l5.sync.run('poll');
+  const realFetch5 = u5.fetch;
+  let injectedDownFetch = false;
+  u5.fetch = async (url, init) => {
+    const res = await realFetch5(url, init);
+    if (!injectedDownFetch && String(url).endsWith('/file/thumbs') && (init?.method || 'GET') === 'GET') {
+      injectedDownFetch = true;
+      p5.thumbs = JSON.stringify({ ...thumbsOf(p5), v2: 'data:image/jpeg;base64,TWO' });
+    }
+    return res;
+  };
+  await p5.sync.run('poll');
+  u5.fetch = realFetch5;
+  await p5.sync.run('poll');
+  await l5.sync.run('poll');
+  const expectedDownFetch = { v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO', v3: 'data:image/jpeg;base64,THREE' };
+  const downFetchOk = injectedDownFetch && same(thumbsOf(p5), expectedDownFetch) && same(thumbsOf(l5), expectedDownFetch);
+
+  l5.map = { bytes: new Uint8Array([9, 9, 9, 9]), mime: 'image/jpeg' };
+  await l5.sync.run('poll');
+  const origPhotos5 = p5.host.photos;
+  let injectedDownApply = false;
+  p5.host.photos = async args => {
+    await origPhotos5(args);
+    if (!injectedDownApply) {
+      injectedDownApply = true;
+      p5.thumbs = JSON.stringify({ ...thumbsOf(p5), v4: 'data:image/jpeg;base64,FOUR' });
+    }
+  };
+  await p5.sync.run('poll');
+  p5.host.photos = origPhotos5;
+  await p5.sync.run('poll');
+  await l5.sync.run('poll');
+  const expectedDownApply = { ...expectedDownFetch, v4: 'data:image/jpeg;base64,FOUR' };
+  const downApplyOk = injectedDownApply && same(thumbsOf(p5), expectedDownApply) && same(thumbsOf(l5), expectedDownApply);
+  check('a variety photo added while another device\'s photos are downloading or applying is not lost or marked sent',
+    downFetchOk && downApplyOk,
+    { downFetchOk, downApplyOk, p5: thumbsOf(p5), l5: thumbsOf(l5) });
+
+  // photos added mid-flight during photosUp (during PUT /file/thumbs, during host.photos, or during host.extras read) are never overwritten or marked sent
+  const u6 = world();
+  const l6 = browser(u6, 'l6', planOf(2, 'p'));
+  const p6 = browser(u6, 'p6');
+  l6.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE' });
+  await l6.sync.connect(URL_, KEY, 'L6');
+  await p6.sync.connect(URL_, KEY, 'P6');
+  // 1) added while merged thumbnails are uploading (before host.photos applies applyThumbs)
+  l6.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v3: 'data:image/jpeg;base64,THREE' });
+  await l6.sync.run('poll');
+  p6.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO' });
+  const realFetch6 = u6.fetch;
+  let injectedUpPut = false;
+  u6.fetch = async (url, init) => {
+    const res = await realFetch6(url, init);
+    if (!injectedUpPut && String(url).endsWith('/file/thumbs') && init?.method === 'PUT') {
+      injectedUpPut = true;
+      p6.thumbs = JSON.stringify({ ...thumbsOf(p6), v4: 'data:image/jpeg;base64,FOUR' });
+    }
+    return res;
+  };
+  await p6.sync.run('poll');
+  u6.fetch = realFetch6;
+  await p6.sync.run('poll');
+  await l6.sync.run('poll');
+  const expectedUpPut = { v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO', v3: 'data:image/jpeg;base64,THREE', v4: 'data:image/jpeg;base64,FOUR' };
+  const upPutOk = injectedUpPut && same(thumbsOf(p6), expectedUpPut) && same(thumbsOf(l6), expectedUpPut);
+
+  // 2) added while host.photos is applying merged thumbnails in photosUp
+  l6.thumbs = JSON.stringify({ ...expectedUpPut, v5: 'data:image/jpeg;base64,FIVE' });
+  await l6.sync.run('poll');
+  p6.thumbs = JSON.stringify({ ...expectedUpPut, v6: 'data:image/jpeg;base64,SIX' });
+  const origPhotos6 = p6.host.photos;
+  let injectedUpApply = false;
+  p6.host.photos = async args => {
+    await origPhotos6(args);
+    if (!injectedUpApply) {
+      injectedUpApply = true;
+      p6.thumbs = JSON.stringify({ ...thumbsOf(p6), v7: 'data:image/jpeg;base64,SEVEN' });
+    }
+  };
+  await p6.sync.run('poll');
+  p6.host.photos = origPhotos6;
+  await p6.sync.run('poll');
+  await l6.sync.run('poll');
+  const expectedUpApply = { ...expectedUpPut, v5: 'data:image/jpeg;base64,FIVE', v6: 'data:image/jpeg;base64,SIX', v7: 'data:image/jpeg;base64,SEVEN' };
+  const upApplyOk = injectedUpApply && same(thumbsOf(p6), expectedUpApply) && same(thumbsOf(l6), expectedUpApply);
+
+  // 3) added while host.extras() is reading on a plain upload (no applyThumbs / pullMap)
+  p6.thumbs = JSON.stringify({ ...expectedUpApply, v8: 'data:image/jpeg;base64,EIGHT' });
+  const origExtras6 = p6.host.extras;
+  let injectedUpRead = false;
+  p6.host.extras = async () => {
+    const out = await origExtras6();
+    if (!injectedUpRead) {
+      injectedUpRead = true;
+      p6.thumbs = JSON.stringify({ ...thumbsOf(p6), v9: 'data:image/jpeg;base64,NINE' });
+    }
+    return out;
+  };
+  await p6.sync.run('poll');
+  p6.host.extras = origExtras6;
+  await p6.sync.run('poll');
+  await l6.sync.run('poll');
+  const expectedUpRead = { ...expectedUpApply, v8: 'data:image/jpeg;base64,EIGHT', v9: 'data:image/jpeg;base64,NINE' };
+  const upReadOk = injectedUpRead && same(thumbsOf(p6), expectedUpRead) && same(thumbsOf(l6), expectedUpRead);
+  check('a variety photo added while photosUp is reading, uploading or applying is not lost or marked sent',
+    upPutOk && upApplyOk && upReadOk,
+    { upPutOk, upApplyOk, upReadOk, p6: thumbsOf(p6), l6: thumbsOf(l6) });
+}
 
 // ── a whole plan loaded over the open one ──
 const beforeLoad = await w.text('plan'), autosBefore = [...w.store.keys()].filter(k => k.startsWith('snap/auto-')).length;
