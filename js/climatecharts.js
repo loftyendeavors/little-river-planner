@@ -1,0 +1,1005 @@
+/* The Climate page's dials and charts, and what they say of a reading: moved from the owner's Houses page with its look kept (#505).
+ * Each draws one house's figures from js/climatekit.js into a box. A colour here is a mark's; the page's own are in js/climatecss.js.
+ */
+(function (root) {
+  'use strict';
+  const H = root.LRFHouses,
+    K = root.LRFClimateKit;
+  const {
+    P1,
+    WX,
+    HOUR,
+    TL,
+    WXK,
+    ago,
+    at,
+    clamp,
+    clockOf,
+    clr,
+    dayLabel,
+    dayStart,
+    dayStats,
+    el,
+    hourText,
+    isNum,
+    lerp,
+    maxOf,
+    minOf,
+    money,
+    monoPath,
+    nights,
+    num,
+    readingAgeMin,
+    setAt,
+    setText,
+    sv,
+    txt,
+    valuesAt,
+    wxNear,
+    wxSunTimes,
+    wxWind
+  } = K;
+  const INK = '#13241c',
+    INK2 = '#36453d',
+    MUTED = '#5d6962',
+    COLD = '#2389d0',
+    COLDD = '#2c5f7e',
+    HEATC = '#f5a623',
+    GOODV = '#1f9d63',
+    GOODT = '#276e44',
+    WARNT = '#855806',
+    FLAGC = '#e4521b';
+  /* ---------- how a reading is said ---------- */
+  const DAMP = 85; // % humidity from which the air is called damp: the Houses page's own line, with no crop in the house to set another
+  const oldRead = h => H.isOld(h, Date.now());
+  const readAgo = h => (h.now ? 'read ' + ago(readingAgeMin(h)) : 'no reading');
+  const ReadAgo = h => (h.now ? 'Read ' + ago(readingAgeMin(h)) : 'No reading');
+  /** Where the air stands against what the house is set to. The set point is where the heat holds it: over it is no fault. */
+  function verdict(h, t, ms) {
+    const set = setAt(h, ms);
+    if (t == null) return { w: 'No reading', k: 'na' };
+    if (nearNow(ms) && h.now && h.now.alarm) return { w: 'Alarm: ' + h.now.alarm, k: 'bad' };
+    if (set == null) return { w: '', k: '' };
+    const off = Math.round(t - set);
+    if (t < set - H.UNDER) return { w: -off + '° under its set point', k: 'cold' };
+    return off > H.UNDER ? { w: off + '° over its set point', k: 'in' } : { w: 'At its set point', k: 'in' };
+  }
+  function tempRing(g, h, t, ms, quiet) {
+    const set = setAt(h, ms),
+      vals = [t, set].filter(x => x != null),
+      lo = Math.min(20, Math.floor(((minOf(vals) == null ? 40 : minOf(vals)) - 10) / 10) * 10),
+      hi = Math.max(90, Math.ceil(((maxOf(vals) == null ? 60 : maxOf(vals)) + 10) / 10) * 10),
+      vd = verdict(h, t, ms);
+    const when = nearNow(ms) && oldRead(h) ? ', ' + readAgo(h) : '';
+    g.set({
+      v: quiet ? null : t,
+      lo,
+      hi,
+      zone: set == null ? null : [set, hi],
+      zc: GOODV,
+      kc: KNOB[vd.k],
+      big: t == null || quiet ? '–' : Math.round(t) + '°',
+      label: h.name + (t == null ? ', no reading' : ' ' + Math.round(t) + ' degrees' + when + (set == null ? '' : ', set to ' + set))
+    });
+    return vd;
+  }
+  /** What the equipment is doing: as last read, as read during a past hour, or (the heat only) as estimated for an hour ahead. */
+  function eqNow(h, ms) {
+    const near = nearNow(ms),
+      n = h.now,
+      past = !near && ms < Date.now(),
+      stale = near && oldRead(h),
+      v = valuesAt(h, ms) || {};
+    return {
+      heat: !!v.heat,
+      vent: v.vent == null ? null : Math.round(v.vent),
+      fans: v.cool == null ? null : v.cool,
+      past,
+      est: !near && !past,
+      stale,
+      unk: !n,
+      asOf: stale && n ? 'as of ' + hourText(new Date(n.at)) : past ? 'that hour' : '',
+      alarm: near && n ? n.alarm : null,
+      alarmUnk: near && !!n && !n.alarmKnown
+    };
+  }
+  /** The set point through a stretch of time: [ms, °F], a point wherever an hour has one. */
+  const setLine = (h, a, b) => (TL[h.id] ? TL[h.id].pts.filter(p => p.src !== 'f' && p.setF != null && p.ms >= a && p.ms <= b).map(p => [p.ms, p.setF]) : []);
+  /* a set point holds until it is changed: drawn as steps, not as a slope between two hours */
+  const steps = (P, pts) => pts.map((p, i) => (i ? 'H' + P1(P.X(p[0])) + 'V' + P1(P.Y(p[1])) : 'M' + P1(P.X(p[0])) + ',' + P1(P.Y(p[1])))).join('');
+
+  const ICONS = {
+    flame: 'M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z',
+    vent: 'M4 8l16-2M4 13l16-2M4 18l16-2',
+    fan: 'M12 10c-1-4 1-7 4-6 1 2-1 5-4 6zM14 12c4-1 7 1 6 4-2 1-5-1-6-4zM12 14c1 4-1 7-4 6-1-2 1-5 4-6zM10 12c-4 1-7-1-6-4 2-1 5 1 6 4z',
+    bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 20a2 2 0 0 0 4 0',
+    sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4',
+    moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+    drop: 'M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z',
+    wind: 'M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h7',
+    cloud: 'M7 18a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 9.5a4.25 4.25 0 0 1 0 8.5z',
+    rain: 'M7 15a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 6.5a4.25 4.25 0 0 1 0 8.5zM8 18v3M12 18v3M16 18v3',
+    fwd: 'M9 5l7 7-7 7'
+  };
+  function ico(name, size) {
+    const s = sv('svg', { viewBox: '0 0 24 24', width: size || 20, height: size || 20, 'aria-hidden': 'true', class: 'svi' });
+    sv('path', { d: ICONS[name] }, s);
+    return s;
+  }
+  const T = (p, x, y, s, size, fill, weight, anchor) => {
+    const t = sv('text', { x: P1(x), y: P1(y), 'font-size': size, 'font-weight': weight || 500, fill: fill || MUTED }, p);
+    if (anchor) t.setAttribute('text-anchor', anchor);
+    t.textContent = s;
+    return t;
+  };
+  const halo = t => {
+    t.setAttribute('class', 'sv-halo');
+    return t;
+  };
+  const nearNow = ms => Math.abs(ms - Date.now()) < 6 * 60000;
+  /* ---------- the ring: one shape for every reading. A track, the target as a zone, a knob where the reading is ---------- */
+  function ring(size) {
+    const cx = 85,
+      cy = 78,
+      r = 58,
+      A0 = 135,
+      A1 = 405,
+      s = sv('svg', { viewBox: '0 0 170 140', width: size, height: Math.round((size * 140) / 170), role: 'img', class: 'svr' });
+    const pol = (a, rr) => [cx + rr * Math.cos((a * Math.PI) / 180), cy + rr * Math.sin((a * Math.PI) / 180)];
+    const arc = (a0, a1) => {
+      const p0 = pol(a0, r),
+        p1 = pol(a1, r);
+      return 'M' + P1(p0[0]) + ' ' + P1(p0[1]) + ' A' + r + ' ' + r + ' 0 ' + (a1 - a0 > 180 ? 1 : 0) + ' 1 ' + P1(p1[0]) + ' ' + P1(p1[1]);
+    };
+    sv('path', { d: arc(A0, A1), class: 'svr-tr' }, s);
+    const zone = sv('path', { class: 'svr-z', d: '' }, s),
+      zl = [0, 1].map(() => sv('text', { class: 'svr-zl', 'text-anchor': 'middle' }, s));
+    const kg = sv('g', { class: 'svr-kg' }, s),
+      knob = sv('circle', { cx: cx + r, cy: cy, r: 9.5, class: 'svr-k' }, kg),
+      big = sv('text', { x: cx, y: cy + 10, class: 'svr-n', 'text-anchor': 'middle' }, s);
+    let fresh = true;
+    return {
+      el: s,
+      set(o) {
+        const lo = o.lo,
+          hi = o.hi,
+          ang = x => A0 + ((clamp(x, lo, hi) - lo) / (hi - lo)) * (A1 - A0),
+          has = o.v != null && isFinite(o.v);
+        if (o.zone && o.zone[1] > o.zone[0]) {
+          const a = ang(o.zone[0]),
+            b = ang(o.zone[1]);
+          zone.setAttribute('d', b - a > 0.5 ? arc(a, b) : '');
+          zone.style.stroke = o.zc || '';
+          o.zone.forEach((z, i) => {
+            const t = zl[i];
+            if (z > lo && z < hi) {
+              const p = pol(ang(z), r + 15);
+              t.setAttribute('x', P1(p[0]));
+              t.setAttribute('y', P1(p[1] + 4));
+              setText(t, String(Math.round(z)));
+            } else setText(t, '');
+          });
+        } else {
+          zone.setAttribute('d', '');
+          zl.forEach(t => setText(t, ''));
+        }
+        kg.style.display = has ? '' : 'none';
+        if (has) {
+          kg.style.transform = 'rotate(' + P1(ang(o.v)) + 'deg)';
+          knob.style.stroke = o.kc || '';
+          if (fresh) {
+            fresh = false;
+            knob.classList.add('sv-pop');
+          }
+        }
+        setText(big, o.big);
+        big.classList.toggle('long', o.big.length >= 5);
+        big.classList.toggle('na', !has);
+        s.setAttribute('aria-label', o.label || o.big);
+      }
+    };
+  }
+  const KNOB = { in: INK, cold: COLDD, warm: WARNT, bad: FLAGC, na: MUTED, '': INK };
+  /* the page's outside figure, with what it is: a forecast row, a reading with its time, or a reading under 20 minutes old (tag "") */
+  function outNow() {
+    const o = WX.out;
+    if (!o || !isNum(o.v)) return null;
+    const at = (typeof o.at === 'number' ? o.at : Date.parse(o.at)) || 0,
+      fc = o.src === 'forecast',
+      age = at ? (Date.now() - at) / 60000 : null;
+    return {
+      v: o.v,
+      fc,
+      age,
+      live: !fc && age != null && age <= 180,
+      tag: fc ? 'forecast' : !at ? 'time not known' : age > 20 ? 'at ' + hourText(new Date(at)) : ''
+    };
+  }
+  function chipRow(host, h, ms) {
+    const e = eqNow(h, ms),
+      key = [e.heat, e.vent, e.fans, e.alarm, e.est, e.asOf, e.unk].join('|');
+    if (host._k === key) return;
+    host._k = key;
+    clr(host);
+    if (e.unk) {
+      host.appendChild(el('span', 'sv-chip note', 'Equipment not known, no reading'));
+      host.classList.add('est');
+      return;
+    }
+    const c = (ic, word, on, tone) => {
+      const s = host.appendChild(el('span', 'sv-chip' + (on ? ' on ' + tone : '')));
+      s.appendChild(ico(ic, 18));
+      s.appendChild(document.createTextNode(word));
+    };
+    if (e.alarm && !e.stale) c('bell', 'Alarm: ' + String(e.alarm), true, 'bad');
+    c('flame', e.heat ? 'Heat on' : 'Heat off', e.heat, 'heat');
+    if (e.vent !== null) c('vent', e.vent > 0 ? 'Vents ' + e.vent + '%' : 'Vents closed', e.vent > 0, 'air');
+    if (!e.est) c('fan', e.fans === null ? 'Fans not known' : e.fans ? 'Fans on' : 'Fans off', e.fans === true, 'air');
+    if (e.asOf || e.est) host.appendChild(el('span', 'sv-chip note', e.asOf || 'estimate'));
+    host.classList.toggle('est', e.est || e.stale);
+  }
+  /* ---------- what the last 24 hours hold, from the page's own timeline ---------- */
+  function last24(h) {
+    const now = Date.now(),
+      a = now - 24 * HOUR,
+      tl = TL[h.id],
+      pts = tl ? tl.pts.filter(p => p.src !== 'f' && p.ms >= a && p.ms <= now + 5 * 60000) : [];
+    return {
+      a,
+      now,
+      at: tl ? tl.at : now,
+      ins: pts.filter(p => p.tempF != null).map(p => [p.ms, p.tempF]),
+      rh: pts.filter(p => p.rh != null).map(p => [p.ms, p.rh]),
+      out: K.OUT.filter(p => !p.fc && p.ms >= a && p.ms <= now).map(p => [p.ms, p.v]),
+      heat: pts.filter(p => p.src === 'm' && p.heatOn).map(p => p.ms)
+    };
+  }
+  const spans = (ms, half) => {
+    const out = [];
+    ms.forEach(t => {
+      const l = out[out.length - 1];
+      if (l && t - half <= l[1] + 60000) l[1] = t + half;
+      else out.push([t - half, t + half]);
+    });
+    return out;
+  };
+  const line = (P, pts) => monoPath(pts.map(p => [P.X(p[0]), P.Y(p[1])]));
+  function axis(vals, step) {
+    const lo = Math.floor((minOf(vals) - 3) / step) * step,
+      hi = Math.ceil((maxOf(vals) + 3) / step) * step;
+    return [lo, Math.max(hi, lo + step * 2)];
+  }
+  function hourTicks(a, b, every) {
+    const out = [],
+      d = new Date(a);
+    d.setMinutes(0, 0, 0);
+    for (let t = d.getTime(); t <= b; t += HOUR) {
+      const hr = new Date(t).getHours();
+      if (t >= a + 40 * 60000 && t <= b - 40 * 60000 && hr % every === 0) out.push([t, hr === 0 ? 'Midnight' : hr === 12 ? 'Noon' : hourText(new Date(t))]);
+    }
+    return out;
+  }
+  function readWord(h, d) {
+    const t = d.ins.length ? d.ins[d.ins.length - 1] : null;
+    if (!t) return null;
+    return {
+      ms: t[0],
+      v: t[1],
+      word: Math.round(t[1]) + '° ' + (d.now - t[0] < 20 * 60000 && !oldRead(h) && h.now ? 'now' : !h.now ? 'last point' : 'at ' + hourText(new Date(t[0])))
+    };
+  }
+  /* the day's chart: inside and outside against the target range, the night shaded, the hours the heat ran marked along the foot */
+  function drawTemp(box, h) {
+    const Wd = box.clientWidth;
+    if (!Wd) return;
+    clr(box);
+    box.classList.toggle('sv-anim', !box._drawn);
+    box._drawn = 1;
+    const d = last24(h),
+      set = setLine(h, d.a, d.now),
+      narrow = Wd < 480,
+      Hh = narrow ? 236 : 300;
+    if (d.ins.length < 2) {
+      box.appendChild(el('p', 'sv-none', 'Not enough readings in the last 24 hours to draw the day.'));
+      return;
+    }
+    const rng = axis(
+        d.ins
+          .map(p => p[1])
+          .concat(
+            d.out.map(p => p[1]),
+            set.map(p => p[1])
+          ),
+        10
+      ),
+      x0 = 40,
+      y0 = 12,
+      w = Wd - x0 - 14,
+      hh = Hh - y0 - 44;
+    const P = { X: t => x0 + ((t - d.a) / (d.now - d.a)) * w, Y: f => y0 + ((rng[1] - f) / (rng[1] - rng[0])) * hh },
+      s = sv('svg', { viewBox: '0 0 ' + Wd + ' ' + Hh, width: Wd, height: Hh, role: 'img', class: 'sv-ch' }, box);
+    sv('rect', { x: x0, y: y0, width: P1(w), height: P1(hh), rx: 8, fill: '#fafbfa' }, s);
+    const ng = nights(d.a, d.now);
+    ng.forEach(n => sv('rect', { x: P1(P.X(n[0])), y: y0, width: P1(Math.max(0, P.X(n[1]) - P.X(n[0]))), height: P1(hh), fill: 'rgb(19 36 28 / 0.035)' }, s));
+    for (let f = Math.ceil(rng[0] / 10) * 10; f <= rng[1]; f += 10) {
+      if (f > rng[0] && f < rng[1]) sv('line', { x1: x0, x2: P1(x0 + w), y1: P1(P.Y(f)), y2: P1(P.Y(f)), stroke: 'rgb(19 36 28 / 0.07)' }, s);
+      T(s, x0 - 8, P.Y(f) + 4, f + '°', 11, MUTED, 500, 'end');
+    }
+    if (ng.length) {
+      const n = ng.reduce((x, y) => (y[1] - y[0] > x[1] - x[0] ? y : x));
+      if (P.X(n[1]) - P.X(n[0]) > 70) T(s, (P.X(n[0]) + P.X(n[1])) / 2, y0 + 15, 'Night', 11, MUTED, 600, 'middle');
+    }
+    if (set.length > 1) {
+      sv('path', { d: steps(P, set), fill: 'none', stroke: GOODV, 'stroke-width': 2, 'stroke-linejoin': 'round' }, s);
+      halo(T(s, x0 + 10, P.Y(set[0][1]) - 7, 'Set to ' + Math.round(set[0][1]) + '°', 11, GOODT, 700));
+    }
+    if (d.out.length > 1) sv('path', { d: line(P, d.out), fill: 'none', stroke: '#868f8a', 'stroke-width': 2, 'stroke-linejoin': 'round' }, s);
+    sv(
+      'path',
+      {
+        d: line(P, d.ins),
+        fill: 'none',
+        stroke: INK,
+        'stroke-width': 3,
+        'stroke-linejoin': 'round',
+        'stroke-linecap': 'round',
+        class: 'sv-draw',
+        pathLength: 1
+      },
+      s
+    );
+    /* the two lines carry their names where they stand furthest apart in the later half of the day */
+    {
+      const half = d.a + 12 * HOUR;
+      let best = null;
+      d.ins.forEach(p => {
+        if (p[0] < half || p[0] > d.now - 3 * HOUR) return;
+        const o = at(
+          d.out.map(q => ({ ms: q[0], v: q[1] })),
+          p[0],
+          'v'
+        );
+        if (o != null && (!best || Math.abs(p[1] - o) > best.g)) best = { t: p[0], i: p[1], o, g: Math.abs(p[1] - o) };
+      });
+      if (best && best.g >= 6) {
+        const up = best.i >= best.o,
+          low = up && P.Y(best.o) + 18 > y0 + hh - 30;
+        halo(T(s, P.X(best.t), P.Y(best.i) + (up ? -10 : 18), 'Inside', 12, INK, 700, 'middle'));
+        halo(T(s, P.X(best.t), P.Y(best.o) + (up && !low ? 18 : -10), 'Outside', 12, MUTED, 700, 'middle'));
+      }
+    }
+    const hs = spans(d.heat, HOUR / 2),
+      yb = y0 + hh - 9;
+    let lab = null;
+    hs.forEach(q =>
+      sv(
+        'rect',
+        {
+          x: P1(P.X(Math.max(q[0], d.a))),
+          y: yb,
+          width: P1(Math.max(3, P.X(Math.min(q[1], d.now)) - P.X(Math.max(q[0], d.a)))),
+          height: 6,
+          rx: 3,
+          fill: HEATC,
+          class: 'sv-growx'
+        },
+        s
+      )
+    );
+    if (hs.length) lab = { x: P.X(Math.max(hs[0][0], d.a)), t: 'Heat on in ' + d.heat.length + (d.heat.length === 1 ? ' hour' : ' of these hours'), c: WARNT };
+    if (lab) {
+      const tw0 = lab.t.length * 6.1;
+      halo(T(s, clamp(lab.x + 4, x0 + 6, Math.max(x0 + 6, x0 + w - tw0 - 4)), yb - 6, lab.t, 11, lab.c, 700));
+    }
+    hourTicks(d.a, d.now, narrow ? 12 : 6).forEach(q => {
+      const x = P.X(q[0]),
+        end = x > x0 + w - 30;
+      T(s, end ? x0 + w : x, y0 + hh + 20, q[1], 12, MUTED, 500, end ? 'end' : 'middle');
+    });
+    const rw = readWord(h, d);
+    if (rw) {
+      const nx = P.X(rw.ms),
+        ny = P.Y(rw.v),
+        bw = rw.word.length * 6.3 + 18,
+        left = nx - bw - 10 > x0;
+      sv('circle', { cx: P1(nx), cy: P1(ny), r: 6, fill: INK, stroke: '#fff', 'stroke-width': 2.5, class: 'sv-pop' }, s);
+      sv('rect', { x: P1(left ? nx - bw - 10 : nx + 10), y: P1(ny - 12), width: P1(bw), height: 24, rx: 12, fill: INK }, s);
+      T(s, (left ? nx - bw - 10 : nx + 10) + bw / 2, ny + 4.5, rw.word, 11, '#fff', 700, 'middle');
+    }
+    s.setAttribute(
+      'aria-label',
+      'Inside and outside temperature, last 24 hours. Inside ' +
+        Math.round(minOf(d.ins.map(p => p[1]))) +
+        ' to ' +
+        Math.round(maxOf(d.ins.map(p => p[1]))) +
+        ' degrees' +
+        (set.length ? ', set to ' + Math.round(set[set.length - 1][1]) + ' at the last reading' : '') +
+        '.'
+    );
+  }
+  function drawRh(box, h) {
+    const Wd = box.clientWidth;
+    if (!Wd) return;
+    clr(box);
+    box.classList.toggle('sv-anim', !box._drawn);
+    box._drawn = 1;
+    const d = last24(h),
+      ceil = DAMP,
+      Hh = 150;
+    if (d.rh.length < 2) {
+      box.appendChild(el('p', 'sv-none', 'No humidity readings in the last 24 hours.'));
+      return;
+    }
+    const lo = Math.min(40, Math.floor((minOf(d.rh.map(p => p[1])) - 5) / 10) * 10),
+      x0 = 34,
+      y0 = 8,
+      w = Wd - x0 - 10,
+      hh = Hh - y0 - 28,
+      P = { X: t => x0 + ((t - d.a) / (d.now - d.a)) * w, Y: f => y0 + ((100 - f) / (100 - lo)) * hh };
+    const s = sv('svg', { viewBox: '0 0 ' + Wd + ' ' + Hh, width: Wd, height: Hh, role: 'img', class: 'sv-ch' }, box);
+    sv('rect', { x: x0, y: y0, width: P1(w), height: P1(hh), rx: 6, fill: '#fafbfa' }, s);
+    sv('rect', { x: x0, y: y0, width: P1(w), height: P1(P.Y(ceil) - y0), fill: 'rgb(45 155 224 / 0.16)' }, s);
+    [60, 80].forEach(f => {
+      if (f > lo) {
+        sv('line', { x1: x0, x2: P1(x0 + w), y1: P1(P.Y(f)), y2: P1(P.Y(f)), stroke: 'rgb(19 36 28 / 0.07)' }, s);
+        T(s, x0 - 6, P.Y(f) + 4, f + '%', 10.5, MUTED, 500, 'end');
+      }
+    });
+    const pts = d.rh.map(p => [P.X(p[0]), P.Y(p[1])]),
+      ln = monoPath(pts);
+    sv(
+      'path',
+      {
+        d: ln + ' L' + P1(pts[pts.length - 1][0]) + ',' + P1(y0 + hh) + ' L' + P1(pts[0][0]) + ',' + P1(y0 + hh) + ' Z',
+        fill: 'rgb(45 155 224 / 0.12)'
+      },
+      s
+    );
+    sv(
+      'path',
+      {
+        d: ln,
+        fill: 'none',
+        stroke: COLD,
+        'stroke-width': 2.5,
+        'stroke-linejoin': 'round',
+        'stroke-linecap': 'round',
+        class: 'sv-draw',
+        pathLength: 1
+      },
+      s
+    );
+    /* the band's name sits at whichever end the line is lower, so a damp night does not run through it */
+    {
+      const q = Math.max(1, d.rh.length >> 2),
+        mean = a => a.reduce((x, p) => x + p[1], 0) / a.length,
+        right = mean(d.rh.slice(-q)) < mean(d.rh.slice(0, q));
+      T(s, right ? x0 + w - 8 : x0 + 8, y0 + 14, 'Damp, over ' + ceil + '%', 10.5, COLDD, 700, right ? 'end' : 'start');
+    }
+    sv('circle', { cx: P1(pts[pts.length - 1][0]), cy: P1(pts[pts.length - 1][1]), r: 5, fill: COLD, stroke: '#fff', 'stroke-width': 2, class: 'sv-pop' }, s);
+    hourTicks(d.a, d.now, Wd < 300 ? 12 : 6).forEach(q => {
+      const x = P.X(q[0]),
+        end = x > x0 + w - 26;
+      T(s, end ? x0 + w : x, y0 + hh + 16, q[1], 10.5, MUTED, 500, end ? 'end' : 'middle');
+    });
+    s.setAttribute(
+      'aria-label',
+      'Humidity, last 24 hours, ' +
+        Math.round(minOf(d.rh.map(p => p[1]))) +
+        ' to ' +
+        Math.round(maxOf(d.rh.map(p => p[1]))) +
+        ' percent. Damp is over ' +
+        ceil +
+        '.'
+    );
+  }
+  function week(h, f) {
+    const out = [];
+    for (let i = 6; i >= 0; i--) {
+      const t = dayStart(Date.now()) - i * 864e5,
+        st = dayStats(h, t + HOUR);
+      out.push({ t, today: i === 0, v: f(st), day: new Date(t).toLocaleDateString([], { weekday: 'short' }) });
+    }
+    return out;
+  }
+  function drawWeek(box, h) {
+    const Wd = box.clientWidth;
+    if (!Wd) return;
+    clr(box);
+    box.classList.toggle('sv-anim', !box._drawn);
+    box._drawn = 1;
+    const days = week(h, st => (st.min != null && st.max != null ? [Math.round(st.min), Math.round(st.max)] : null)).filter(d => d.v),
+      Hh = 150;
+    if (!days.length) {
+      box.appendChild(el('p', 'sv-none', 'No daily highs and lows recorded yet.'));
+      return;
+    }
+    const rng = axis(
+        days.flatMap(d => d.v),
+        10
+      ),
+      x0 = 34,
+      y0 = 8,
+      w = Wd - x0 - 10,
+      hh = Hh - y0 - 28,
+      Y = f => y0 + ((rng[1] - f) / (rng[1] - rng[0])) * hh,
+      s = sv('svg', { viewBox: '0 0 ' + Wd + ' ' + Hh, width: Wd, height: Hh, role: 'img', class: 'sv-ch' }, box);
+    sv('rect', { x: x0, y: y0, width: P1(w), height: P1(hh), rx: 6, fill: '#fafbfa' }, s);
+    for (let f = Math.ceil(rng[0] / 20) * 20; f < rng[1]; f += 20)
+      if (f > rng[0]) {
+        sv('line', { x1: x0, x2: P1(x0 + w), y1: P1(Y(f)), y2: P1(Y(f)), stroke: 'rgb(19 36 28 / 0.07)' }, s);
+        T(s, x0 - 6, Y(f) + 4, f + '°', 10.5, MUTED, 500, 'end');
+      }
+    days.forEach((d, i) => {
+      const x = x0 + ((i + 0.5) / days.length) * w,
+        top = Y(d.v[1]),
+        bot = Y(d.v[0]);
+      sv('rect', { x: P1(x - 7), y: P1(top), width: 14, height: P1(Math.max(6, bot - top)), rx: 7, fill: d.today ? INK : '#7d8a83', class: 'sv-grow' }, s);
+      T(s, x, top - 4, String(d.v[1]), 10.5, INK, 700, 'middle');
+      if (d.v[1] - d.v[0] >= 4) T(s, x, Math.min(bot + 12, y0 + hh - 2), String(d.v[0]), 10.5, INK2, 600, 'middle');
+      T(s, x, y0 + hh + 16, d.today ? 'Today' : d.day, 10.5, d.today ? INK : MUTED, d.today ? 700 : 500, 'middle');
+    });
+    s.setAttribute(
+      'aria-label',
+      'Daily high and low, last ' + days.length + ' days: ' + days.map(d => d.day + ' ' + d.v[0] + ' to ' + d.v[1]).join(', ') + '.'
+    );
+  }
+  function drawGas(box, h) {
+    const Wd = box.clientWidth;
+    if (!Wd) return;
+    clr(box);
+    box.classList.toggle('sv-anim', !box._drawn);
+    box._drawn = 1;
+    const gk = !!h.gas,
+      days = week(h, st => (gk ? st.usd : st.hh)),
+      have = days.filter(d => d.v != null),
+      Hh = 124;
+    if (!have.length) {
+      box.appendChild(el('p', 'sv-none', gk ? 'No gas recorded this week.' : 'No heater hours recorded this week.'));
+      return;
+    }
+    const mx = Math.max(maxOf(have.map(d => d.v)), gk ? 4 : 0.5),
+      bw = Wd / days.length,
+      s = sv('svg', { viewBox: '0 0 ' + Wd + ' ' + Hh, width: Wd, height: Hh, role: 'img', class: 'sv-ch' }, box),
+      say = v => (gk ? money(v) : num(v, 1) + ' h');
+    days.forEach((d, i) => {
+      const x = i * bw + bw * 0.2,
+        w = bw * 0.6,
+        bh = d.v == null ? 0 : Math.max(3, ((Hh - 46) * d.v) / mx);
+      if (d.v != null) {
+        const r = sv('rect', { x: P1(x), y: P1(Hh - 22 - bh), width: P1(w), height: P1(bh), rx: 5, fill: HEATC, class: 'sv-grow' }, s);
+        if (!d.today) r.setAttribute('opacity', '.62');
+        T(s, x + w / 2, Hh - 28 - bh, say(d.v), 11.5, INK, 700, 'middle');
+      } else T(s, x + w / 2, Hh - 28, '–', 11.5, MUTED, 500, 'middle');
+      T(s, x + w / 2, Hh - 5, d.today ? 'Today' : d.day, 11.5, d.today ? INK : MUTED, d.today ? 700 : 500, 'middle');
+    });
+    s.setAttribute('aria-label', (gk ? 'Gas by day: ' : 'Heater hours by day: ') + have.map(d => d.day + ' ' + say(d.v)).join(', ') + '.');
+  }
+  function drawSpark(box, h) {
+    const Wd = box.clientWidth;
+    if (!Wd) return;
+    clr(box);
+    const d = last24(h),
+      set = setLine(h, d.a, d.now),
+      Hh = 64;
+    if (d.ins.length < 2) return;
+    const rng = axis(
+        d.ins
+          .map(p => p[1])
+          .concat(
+            d.out.map(p => p[1]),
+            set.map(p => p[1])
+          ),
+        5
+      ),
+      P = { X: t => ((t - d.a) / (d.now - d.a)) * (Wd - 6), Y: f => 5 + ((rng[1] - f) / (rng[1] - rng[0])) * (Hh - 10) },
+      s = sv('svg', { viewBox: '0 0 ' + Wd + ' ' + Hh, width: Wd, height: Hh, 'aria-hidden': 'true', class: 'sv-ch' }, box);
+    if (set.length > 1) sv('path', { d: steps(P, set), fill: 'none', stroke: GOODV, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, s);
+    if (d.out.length > 1) sv('path', { d: line(P, d.out), fill: 'none', stroke: '#a9b1ad', 'stroke-width': 1.5 }, s);
+    sv('path', { d: line(P, d.ins), fill: 'none', stroke: INK, 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, s);
+    const l = d.ins[d.ins.length - 1];
+    sv('circle', { cx: P1(P.X(l[0])), cy: P1(P.Y(l[1])), r: 4.5, fill: INK, stroke: '#fff', 'stroke-width': 2 }, s);
+  }
+
+  /* ---------- stacked panels on one time axis: one question a panel, names on the lines ---------- */
+  function wxRange(vals, span) {
+    let lo = minOf(vals),
+      hi = maxOf(vals);
+    if (hi - lo < span) {
+      const c = (hi + lo) / 2;
+      lo = c - span / 2;
+      hi = c + span / 2;
+    }
+    lo -= 3;
+    hi += 3;
+    const step = hi - lo > 34 ? 20 : 10,
+      ticks = [];
+    for (let v = Math.ceil((lo + 2) / step) * step; v <= hi - 2; v += step) ticks.push(v);
+    return { lo, hi, ticks: ticks.slice(0, 3) };
+  }
+  function chartEmpty(box, text) {
+    const old = box.querySelector('svg');
+    if (old) old.remove();
+    const Wd = box.clientWidth || 300;
+    box.style.height = '72px';
+    const s = sv('svg', { width: Wd, height: 72 }, null);
+    box.insertBefore(s, box.firstChild);
+    txt(s, Wd / 2, 40, text, 'middle', 'ax');
+    return null;
+  }
+  function stackChart(box, o) {
+    const old = box.querySelector('svg');
+    if (old) old.remove();
+    const Wd = box.clientWidth;
+    if (!Wd) return null;
+    const gl = 32,
+      gr = o.gr != null ? o.gr : 78,
+      tH = 22,
+      gap = 14,
+      foot = 22,
+      xr = Wd - gr;
+    let y = 0;
+    o.panels.forEach(p => {
+      p.y0 = y + tH;
+      p.y1 = p.y0 + p.h;
+      y = p.y1 + gap;
+    });
+    const Hh = y - gap + foot;
+    if (box.style.height !== Hh + 'px') box.style.height = Hh + 'px';
+    const X = ms => gl + ((ms - o.x0) / (o.x1 - o.x0 || 1)) * (xr - gl);
+    const svg = sv('svg', { width: Wd, height: Hh, viewBox: '0 0 ' + Wd + ' ' + Hh, role: 'img' }, null);
+    box.insertBefore(svg, box.firstChild);
+    svg.setAttribute('aria-label', o.aria || '');
+    const P0 = o.panels[0],
+      PN = o.panels[o.panels.length - 1];
+    const halo = t => {
+      t.setAttribute('paint-order', 'stroke');
+      t.setAttribute('stroke', '#fff');
+      t.setAttribute('stroke-width', '3.5');
+      t.setAttribute('stroke-linejoin', 'round');
+      return t;
+    };
+    /* night, sunset to sunrise, through every panel */
+    for (let d = dayStart(o.x0) - 864e5; d < o.x1 + 864e5; d += 864e5) {
+      const a = wxSunTimes(d + 12 * HOUR),
+        b = wxSunTimes(d + 36 * HOUR);
+      if (!a.set || !b.rise) continue;
+      const s = Math.max(o.x0, a.set),
+        e = Math.min(o.x1, b.rise);
+      if (e > s) o.panels.forEach(p => sv('rect', { x: P1(X(s)), y: p.y0, width: P1(X(e) - X(s)), height: p.h, fill: 'rgb(19 36 28 / 0.045)' }, svg));
+    }
+    /* the days */
+    for (let t = dayStart(o.x0); t < o.x1; t += 864e5) {
+      const a = Math.max(o.x0, t),
+        b = Math.min(o.x1, t + 864e5);
+      if (t > o.x0) o.panels.forEach(p => sv('line', { x1: P1(X(t)), x2: P1(X(t)), y1: p.y0, y2: p.y1, stroke: 'rgb(19 36 28 / 0.12)' }, svg));
+      if (X(b) - X(a) >= 44) txt(svg, clamp(X(t + 12 * HOUR), X(a) + 24, X(b) - 24), Hh - 5, dayLabel(t), 'middle', 'dy');
+      if (X(t + 864e5) - X(t) >= 200)
+        [6, 18].forEach(hr => {
+          const m = t + hr * HOUR;
+          if (m > o.x0 + 2 * HOUR && m < o.x1 - 2 * HOUR) txt(svg, X(m), Hh - 5, hr === 6 ? '6 am' : '6 pm', 'middle', 'ax');
+        });
+    }
+    o.panels.forEach(p => {
+      const pad = p.pad != null ? p.pad : 10,
+        Y = v => p.y0 + pad + ((p.hi - v) / (p.hi - p.lo || 1)) * (p.h - 2 * pad);
+      {
+        const tt = txt(svg, 0, p.y0 - 8, p.title, 'start', 'pt');
+        if (p.note) {
+          const nt = txt(svg, Wd, p.y0 - 8, p.note, 'end', 'ax'),
+            clash = () => {
+              try {
+                return tt.getComputedTextLength() + nt.getComputedTextLength() + 12 > Wd;
+              } catch (e) {
+                return false;
+              }
+            };
+          if (clash() && p.short) setText(tt, p.short);
+          if (clash()) nt.remove();
+        }
+      }
+      (p.ticks || []).forEach(v => {
+        const yy = Y(v);
+        sv('line', { x1: gl, x2: xr, y1: P1(yy), y2: P1(yy), stroke: 'rgb(19 36 28 / 0.06)' }, svg);
+        txt(svg, gl - 6, yy + 4, (p.fmt || (q => q + '°'))(v), 'end', 'ax');
+      });
+      sv('line', { x1: gl, x2: xr, y1: p.y1 + 0.5, y2: p.y1 + 0.5, stroke: 'rgb(19 36 28 / 0.14)' }, svg);
+      const ends = [];
+      p.draw({
+        svg,
+        X,
+        Y,
+        gl,
+        xr,
+        p,
+        halo,
+        line(pts, attrs, name) {
+          const P = pts.filter(q => q[1] != null).map(q => [X(q[0]), Y(q[1])]);
+          if (P.length < 2) return;
+          sv('path', Object.assign({ d: monoPath(P), fill: 'none', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, attrs), svg);
+          if (name) ends.push({ y: P[P.length - 1][1], name, col: attrs.stroke });
+        },
+        end(v, name, col) {
+          ends.push({ y: Y(v), name, col });
+        },
+        shade(ms, half, fill, op) {
+          const a = Math.max(gl, X(ms) - half),
+            b = Math.min(xr, X(ms) + half);
+          if (b > a) sv('rect', { x: P1(a), y: p.y0, width: P1(b - a), height: p.h, fill, opacity: op }, svg);
+        },
+        mark(ms, v, s, below) {
+          return halo(txt(svg, clamp(X(ms), gl + 14, xr - 14), Y(v) + (below ? 16 : -8), s, 'middle', 's'));
+        }
+      });
+      ends.sort((a, b) => a.y - b.y);
+      ends.forEach(e => {
+        e.y = clamp(e.y, p.y0 + 6, p.y1 - 4);
+      });
+      for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+      const over = ends.length ? ends[ends.length - 1].y - (p.y1 - 3) : 0;
+      if (over > 0)
+        ends.forEach(e => {
+          e.y -= over;
+        });
+      ends.forEach(e => {
+        const t = txt(svg, xr + 7, e.y + 4, e.name, 'start', 'el');
+        if (e.col) t.style.fill = e.col;
+      });
+    });
+    const api = { msAt: x => clamp(o.x0 + ((x - gl) / (xr - gl || 1)) * (o.x1 - o.x0), o.x0, o.x1) },
+      pg = sv('g', { opacity: 0 }, svg);
+    const pl = sv('line', { x1: 0, x2: 0, y1: P0.y0, y2: PN.y1, stroke: 'var(--flag)', 'stroke-width': 1.5 }, pg);
+    api.setPlayhead = ms => {
+      const on = Math.abs(ms - Date.now()) > 3 * 60000 && ms >= o.x0 && ms <= o.x1;
+      pg.setAttribute('opacity', on ? 1 : 0);
+      if (on) {
+        pl.setAttribute('x1', P1(X(ms)));
+        pl.setAttribute('x2', P1(X(ms)));
+      }
+    };
+    let tip = box.querySelector('.ctip');
+    if (!tip) {
+      tip = box.appendChild(el('div', 'ctip'));
+      tip.setAttribute('aria-hidden', 'true');
+    }
+    tip.classList.remove('on');
+    api.hover = x => {
+      const ms = api.msAt(x);
+      clr(tip);
+      o.tip(tip, ms);
+      tip.classList.add('on');
+      const tw2 = tip.offsetWidth,
+        xx = X(ms);
+      let tx = xx + 12;
+      if (tx + tw2 > Wd - 2) tx = xx - 12 - tw2;
+      tip.style.left = P1(Math.max(2, tx)) + 'px';
+      tip.style.top = '0px';
+    };
+    api.unhover = () => tip.classList.remove('on');
+    return api;
+  }
+  /* the 48 hours outside, three rows on one axis: temperature and dew point, wind, cloud */
+  function drawWxStrip(box) {
+    const now = Date.now(),
+      rows = WX.rows.filter(r => r.ms >= now - 2 * HOUR);
+    if (!box.clientWidth) return null;
+    if (rows.length < 2) return chartEmpty(box, 'No forecast yet');
+    const x0 = Math.max(rows[0].ms, now - HOUR),
+      x1 = rows[rows.length - 1].ms,
+      phone = box.clientWidth < 440,
+      half = (box.clientWidth - 110) / Math.max(1, (x1 - x0) / HOUR) / 2;
+    const tv = [32];
+    rows.forEach(r => {
+      if (r.tempF != null) tv.push(r.tempF);
+      if (r.dewF != null) tv.push(r.dewF);
+    });
+    const R = wxRange(tv, 18);
+    const tr = rows.filter(r => r.tempF != null && r.ms >= x0),
+      mx = tr.length ? tr.reduce((a, b) => (b.tempF > a.tempF ? b : a)) : null,
+      mn = tr.length ? tr.reduce((a, b) => (b.tempF < a.tempF ? b : a)) : null;
+    const pkOf = r => Math.max(r.windMph || 0, r.gustMph || 0),
+      wr = rows.filter(r => r.windMph != null),
+      pk = wr.length ? wr.reduce((a, b) => (pkOf(b) > pkOf(a) ? b : a)) : null,
+      wmax = Math.max(20, Math.ceil((pk ? pkOf(pk) : 0) / 10) * 10);
+    const sk = rows.filter(r => r.skyPct != null);
+    const at = (ms, k) => {
+      const r = WX.rows.filter(q => q[k] != null);
+      for (let i = 0; i < r.length - 1; i++)
+        if (r[i].ms <= ms && r[i + 1].ms >= ms) return lerp(r[i][k], r[i + 1][k], (ms - r[i].ms) / (r[i + 1].ms - r[i].ms || 1));
+      return null;
+    };
+    const panels = [
+      {
+        title: 'Temperature and dew point',
+        h: phone ? 156 : 176,
+        lo: R.lo,
+        hi: R.hi,
+        ticks: R.ticks,
+        draw(c) {
+          if (R.lo < 32 && R.hi > 32) {
+            const fy = c.Y(32);
+            sv(
+              'line',
+              { x1: c.gl, x2: c.xr, y1: P1(fy), y2: P1(fy), stroke: 'var(--frost)', 'stroke-width': 1, 'stroke-dasharray': '3 3', opacity: 0.85 },
+              c.svg
+            );
+            c.end(32, 'frost 32°', 'var(--frost)');
+          }
+          c.line(
+            rows.map(r => [r.ms, r.dewF]),
+            { stroke: 'var(--frost)', 'stroke-width': 1.75, 'stroke-dasharray': '5 3' },
+            'dew point'
+          );
+          c.line(
+            rows.map(r => [r.ms, r.tempF]),
+            { stroke: 'var(--ink)', 'stroke-width': 2.25 },
+            'outside'
+          );
+          if (mx) c.mark(mx.ms, mx.tempF, Math.round(mx.tempF) + '°');
+          if (mn && mn !== mx) c.mark(mn.ms, mn.tempF, Math.round(mn.tempF) + '°', true);
+        }
+      }
+    ];
+    if (wr.length > 1)
+      panels.push({
+        title: 'Wind',
+        note: pk
+          ? 'peaks ' +
+            Math.round(pk.windMph) +
+            ' mph' +
+            (pk.gustMph ? ', gusts ' + Math.round(pk.gustMph) : '') +
+            ', ' +
+            hourText(new Date(pk.ms)) +
+            ' ' +
+            dayLabel(pk.ms)
+          : '',
+        h: 50,
+        pad: 4,
+        lo: 0,
+        hi: wmax,
+        ticks: [wmax],
+        fmt: v => v + '',
+        draw(c) {
+          const bw = Math.max(1.5, half * 2 - 1.5),
+            base = c.Y(0);
+          rows.forEach(r => {
+            if (r.windMph == null || r.ms < x0) return;
+            const x = c.X(r.ms) - bw / 2;
+            sv(
+              'rect',
+              {
+                x: P1(Math.max(c.gl, x)),
+                y: P1(c.Y(r.windMph)),
+                width: P1(bw),
+                height: P1(Math.max(1, base - c.Y(r.windMph))),
+                rx: 1,
+                fill: 'var(--good)',
+                opacity: 0.6
+              },
+              c.svg
+            );
+            if (r.gustMph != null)
+              sv(
+                'rect',
+                {
+                  x: P1(Math.max(c.gl, x)),
+                  y: P1(c.Y(r.gustMph) - 1),
+                  width: P1(bw),
+                  height: 2,
+                  fill: r.gustMph >= WXK.gustMph ? 'var(--warn)' : 'var(--ink-2)',
+                  opacity: r.gustMph >= WXK.gustMph ? 1 : 0.55
+                },
+                c.svg
+              );
+          });
+          c.end(wmax * 0.5, 'mph', 'var(--muted)');
+        }
+      });
+    if (rows.some(r => r.rh != null))
+      panels.push({
+        title: 'Humidity and chance of rain',
+        h: 64,
+        pad: 5,
+        lo: 0,
+        hi: 100,
+        ticks: [50],
+        fmt: v => v + '%',
+        draw(c) {
+          const bw = Math.max(1.5, half * 2 - 1.5),
+            base = c.Y(0);
+          rows.forEach(r => {
+            if (!r.popPct || r.ms < x0) return;
+            sv(
+              'rect',
+              {
+                x: P1(Math.max(c.gl, c.X(r.ms) - bw / 2)),
+                y: P1(c.Y(r.popPct)),
+                width: P1(bw),
+                height: P1(Math.max(1, base - c.Y(r.popPct))),
+                rx: 1,
+                fill: 'var(--frost)',
+                opacity: 0.55
+              },
+              c.svg
+            );
+          });
+          c.line(
+            rows.map(r => [r.ms, r.rh]),
+            { stroke: 'var(--ink-2)', 'stroke-width': 1.75 },
+            'humidity'
+          );
+          if (rows.some(r => (r.popPct || 0) > 0)) c.end(8, 'rain', 'var(--frost)');
+        }
+      });
+    if (sk.length > 1)
+      panels.push({
+        title: 'Cloud cover',
+        h: 30,
+        pad: 3,
+        lo: 0,
+        hi: 100,
+        ticks: [],
+        draw(c) {
+          const P = sk.filter(r => r.ms >= x0 - HOUR).map(r => [Math.max(c.gl, c.X(r.ms)), c.Y(r.skyPct)]);
+          if (P.length < 2) return;
+          sv(
+            'path',
+            {
+              d: monoPath(P) + 'L' + P1(P[P.length - 1][0]) + ',' + P1(c.Y(0)) + 'L' + P1(P[0][0]) + ',' + P1(c.Y(0)) + 'Z',
+              fill: '#8a948f',
+              opacity: 0.38
+            },
+            c.svg
+          );
+          const l = sk[sk.length - 1];
+          c.end(50, Math.round(l.skyPct) + '%', 'var(--muted)');
+        }
+      });
+    return stackChart(box, {
+      x0,
+      x1,
+      aria: 'Outside temperature and dew point, wind and cloud, the next 48 hours, forecast',
+      panels,
+      tip(tip, ms) {
+        const r = wxNear(ms),
+          v = at(ms, 'tempF');
+        tip.appendChild(el('b', null, v == null ? '–' : Math.round(v) + '°F'));
+        tip.appendChild(el('span', 'fc-w', 'forecast'));
+        tip.appendChild(el('span', null, clockOf(ms)));
+        if (r) {
+          if (r.dewF != null) tip.appendChild(el('span', null, 'dew point ' + Math.round(r.dewF) + '°F'));
+          const wd = wxWind(r.windMph, r.windDir, r.gustMph);
+          if (wd) tip.appendChild(el('span', null, 'wind ' + wd));
+          if (r.rh != null) tip.appendChild(el('span', null, 'humidity ' + Math.round(r.rh) + '%'));
+          if (r.skyPct != null) tip.appendChild(el('span', null, 'cloud ' + Math.round(r.skyPct) + '%'));
+          if (r.popPct) tip.appendChild(el('span', null, 'rain ' + r.popPct + '%'));
+        }
+      }
+    });
+  }
+
+  root.LRFClimateCharts = {
+    DAMP,
+    COLD,
+    COLDD,
+    INK,
+    MUTED,
+    ico,
+    ring,
+    verdict,
+    tempRing,
+    outNow,
+    oldRead,
+    readAgo,
+    ReadAgo,
+    nearNow,
+    eqNow,
+    chipRow,
+    drawTemp,
+    drawRh,
+    drawWeek,
+    drawGas,
+    drawSpark,
+    drawWxStrip
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

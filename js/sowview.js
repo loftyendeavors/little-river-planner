@@ -1223,6 +1223,7 @@
           name, h('small', !isNow && !soon ? `${num(s.done.length)} done` : left ? `${num(left)}${isNow ? ' left' : ''}` : isNow ? (lead.done ? (skippedToday(id, now) ? 'nothing left' : 'done') : 'none due') : '0'), lead && lead.late ? h('i.tk-late-dot', { dataset: { hook: 'tasks-tab-late' }, 'aria-hidden': 'true' }) : null);
       })),
       h('div.tk-lists', { id: 'tkLists' }, lists),
+      isNow ? root.LRFClimateView.phoneLine() : null,
       isNow ? root.LRFWaterView.tasks() : null,   // after the day's own rows: with Water on for everyone, Today stays on a phone's first screen
       upcoming(now),
       phone ? null : Bench.line(ui.week));
@@ -1445,15 +1446,18 @@
   // Narrower than a small tablet, the planner is this view and nothing else: no map, no library, no other views to stray into.
   // "Full planner" leaves that for the visit, for a narrow window on a computer.
   const narrow = root.matchMedia ? root.matchMedia('(max-width: 700px)') : null;
-  let fullHere = false, phoneWater = false;
+  let fullHere = false, phonePage = '';   // phonePage: the one other page a phone has been sent to from this one (water, climate)
   function fitPhone() {
     const phone = !!(narrow && narrow.matches) && !fullHere, was = isPhone();
     document.body.classList.toggle('phone', phone);
-    if (!phone || App.state.view !== 'water') phoneWater = false;
-    if (phone && App.state.ready && !phoneWater && App.state.view !== 'sow') { App.setView('sow'); return; }
+    if (!phone || App.state.view !== phonePage) phonePage = '';
+    if (phone && App.state.ready && !phonePage && App.state.view !== 'sow') { App.setView('sow'); return; }
     if (phone !== was && App.state.ready) render();
   }
-  function openWater() { phoneWater = true; App.setView('water'); }
+  function openPage(view) {
+    phonePage = view;
+    App.setView(view);
+  }
   function leavePhone() { fullHere = true; fitPhone(); }
 
   /**
@@ -1519,5 +1523,5 @@
   const tickKeys = (keys, el) => markAll(keys.filter(k => { const t = byKey(k); return t && t.sow; }), el);
   root.LRFSowView = { init, render, figures, jobs, seen, tasks, setScope, open, place, samePlanYear, nurseryParts, fillFigures, handling, isFar: date => diff(date, App.today()) >= AHEAD_ASK, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
-    fitPhone, leavePhone, openWater, get dirty() { return dirty; } };
+    fitPhone, leavePhone, openPage, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);

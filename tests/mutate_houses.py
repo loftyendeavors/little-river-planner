@@ -1,0 +1,83 @@
+"""Deliberate faults of the Climate page (#505): each is put into a copy of the app, and the line named for it has to fail.
+
+  python3 -I mutate_houses.py <app> <work> <tests> list | node [words…] | page [words…]
+
+node: what is said of a house (js/houses.js), by houses_test.cjs. page: when the service is asked and what the page says when it
+cannot show a house (js/climateview.js), by climate_page_check.py. A fault names the first words of the line that has to fail.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+app, work, tests = map(Path, sys.argv[1:4])
+mode, *terms = sys.argv[4:]
+faults = {
+    "node": [
+        ("a reading is new for an hour", "houses.js", "OLD = 45", "OLD = 60", "a reading 44 minutes old"),
+        ("an old reading is judged as if it were new", "houses.js", "The controllers are read every 15 minutes.`);\n        continue;", "The controllers are read every 15 minutes.`);", "an old reading is never read"),
+        ("a house the service leaves out is dropped", "houses.js", "[...known.keys(), ...Object.keys(now)", "[...Object.keys(now)", "a controller silent"),
+        ("the set point is judged to the degree", "houses.js", "if (under(h) > UNDER) add", "if (under(h) > 0) add", "three degrees under"),
+        ("NONE is an alarm", "houses.js", "said && w.alarm !== 'NONE'", "said", "an alarm comes before"),
+        ("the worst is not first", "houses.js", "rank[a.level] - rank[b.level]", "rank[b.level] - rank[a.level]", "an alarm comes before"),
+        ("a stopped change is said twice", "houses.js", " || key.startsWith('block:')", "", "a change the service stopped"),
+        ("a notice stays for a week", "houses.js", "< 24 * HOUR)", "< 168 * HOUR)", "a service notice is shown for a day"),
+        ("a day with no reading is a day of noughts", "houses.js", "if (!hours.length) return null;", "", "a day with no reading"),
+        ("a past hour counts by how often it was read", "houses.js", "p.hour === running ?", "true ?", "an hour read 8 times"),
+        ("the hour under way counts whole", "houses.js", "p.hour === running ?", "false ?", "an hour read 8 times"),
+        ("the low is the coldest hour's average", "houses.js", "Math.min(...of('t'), ...of('tmin'))", "Math.min(...of('t'))", "the low and the high"),
+        ("a humidity of nought is bone dry", "houses.js", "fin(rh) && rh > 0", "fin(rh)", "a humidity of nought"),
+    ],
+    "page": [
+        ("the page asks with Climate off", "climateview.js", "if (!yes && App.state.view === 'climate') {", "if (false) {", "with Climate off"),
+        ("the houses are asked for every minute", "climateview.js", "EVERY = 5 * 60000", "EVERY = 60000", "the houses are asked for again"),
+        ("a hidden window goes on asking", "climateview.js", " && !document.hidden", "", "nothing is asked while the window"),
+        ("a farm whose service is not joined is asked for houses", "climateview.js", "if (live.status.configured === true) {", "if (live.status) {", "a farm whose service is not joined"),
+        ("a failure is not said", "climateview.js", "if (e) return { text: e.message + kept, act: 'again' };", "", "said in words: the service not reached"),
+        ("on a phone the open house goes under the planner's header", "climatecss.js", "top: var(--stage-t, 0) !important", "top: 0 !important", "an open house can be closed there"),
+    ],
+}
+CHECK = {"node": ["node", "houses_test.cjs"], "page": ["python3", "-I", "climate_page_check.py"]}
+if mode == "list":
+    print(json.dumps({k: len(v) for k, v in faults.items()}))
+    sys.exit()
+
+selected = [f for f in faults[mode] if not terms or any(t.lower() in f[0] for t in terms)]
+selected = selected[int(os.environ.get("FROM", 0)):int(os.environ.get("TO", len(selected)))]
+missed, broken, caught = [], [], []
+work.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(dir=work) as tmp:
+    copy = Path(tmp) / "app"
+    shutil.copytree(app, copy)
+    *how, script = CHECK[mode]
+
+    def run():
+        result = subprocess.run([*how, str(tests / script), str(copy), str(Path(tmp) / "shots")], capture_output=True, text=True, timeout=600)
+        last = (result.stdout.strip().splitlines() or [""])[-1]
+        try: return json.loads(last[last.index("{"):])
+        except Exception: return {"failed": [{"name": "no result: " + (result.stderr or result.stdout)[-300:]}]}
+
+    baseline = run()
+    if baseline["failed"]:
+        raise SystemExit("The unchanged check did not pass: " + json.dumps(baseline["failed"])[:600])
+    for name, filename, before, after, line in selected:
+        path = copy / "js" / filename
+        original = path.read_text()
+        if original.count(before) != 1:
+            broken.append(name)
+            print("BROKEN", name, flush=True)
+            continue
+        path.write_text(original.replace(before, after))
+        try:
+            said = run()
+        finally:
+            path.write_text(original)
+        found = any(f["name"].startswith(line) for f in said["failed"])
+        (caught if found else missed).append(name)
+        print("caught" if found else "MISSED", name, flush=True)
+        if not found:
+            print(json.dumps(said["failed"])[:500], flush=True)
+print(json.dumps({"faults": len(selected), "caught": len(caught), "missed": missed, "broken": broken}))

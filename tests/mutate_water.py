@@ -182,7 +182,7 @@ faults = {
          "Unticked, a bed’s panel has no way in"),
         ("with Water on, the brand never steps down, and the ninth tab is out of sight on a small laptop", "main.js",
          "    top.dataset.brand = 'short';\n    if (whole()) return;\n", "    return;\n",
-         "With Water on the row of nine views fits"),
+         "With Water on the row of ten views fits"),
         ("the brand is never in full, even where there is room", "main.js",
          "    if (whole()) return;\n    top.dataset.brand = 'short';\n", "    top.dataset.brand = 'short';\n",
          "The brand steps down only where the room asks"),

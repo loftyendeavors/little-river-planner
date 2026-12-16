@@ -60,7 +60,7 @@ try:
         # a plan that holds no switch (every plan made before #342): Water and feed is on, and its tab is there
         check('On a plan that holds no switch, Water and feed is on: its tab is there, and its row in Features says so',
               shown('[data-view-btn=water]') and page.evaluate("LRFApp.feature('water')") is True
-              and page.evaluate("[...document.querySelectorAll('.views [data-view-btn]')].filter(b => !b.hidden).length") == 9)
+              and page.evaluate("[...document.querySelectorAll('.views [data-view-btn]')].filter(b => !b.hidden).length") == 10)
         switch('water', 'off')
         check('Switched off in Features, for the farm: no tab, no button on Assumptions, nothing on Tasks or Supplies, and the plan says off',
               water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate("LRFApp.state.plan.settings.features.water") is False)
@@ -358,7 +358,7 @@ try:
             page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
             return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect();
                 const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
-                return { fit: tabs.length === 9 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left,
+                return { fit: tabs.length === 10 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left,
                          long: getComputedStyle(document.querySelector('.brand-sub')).fontSize !== '0px' }; }""")
         # the header at its fullest: Loose ends counted and the save line at its longest, as a grower's page stands a moment after it opens
         page.wait_for_function("!document.getElementById('settleBadge').hidden && /^Saved/.test(document.getElementById('saveState').textContent.trim())")
@@ -372,7 +372,7 @@ try:
         # one typeface on screen (DESIGN.md, the look of Dec 11): the other two are declared for the printed sheets and load only there
         check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
               own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
-        check('With Water on the row of nine views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
+        check('With Water on the row of ten views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
         # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.99): asserted outright at both
         # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)
         check('The brand steps down only where the room asks: in full on a wide window, shorter on a small laptop', fits[1761]['long'] and not fits[1280]['long'], {w: f['long'] for w, f in fits.items()})

@@ -3606,6 +3606,11 @@ body[data-view="water"] .view-water { display: block; overflow: auto; }
 body[data-view="water"] .library, body[data-view="water"] .inspector, body[data-view="water"] .season { display: none; }
 body[data-view="water"] .work { grid-template-columns: minmax(0, 1fr); }
 body[data-view="water"] .stage { grid-template-rows: minmax(0, 1fr); }
+/* Climate fills the stage; what stands in it is styled in its own shadow root (js/climatecss.js) */
+body[data-view="climate"] .view-climate { display: block; min-height: 0; }
+body[data-view="climate"] :is(.library, .inspector, .season, .view-sow) { display: none; }
+body[data-view="climate"] .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+body[data-view="climate"] .stage { grid-template-rows: minmax(0, 1fr); }
 #wfWrap { max-width: 960px; }
 .wf-line, .wf-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
 .wf-line { margin: var(--space-8) 0; }
@@ -4651,6 +4656,7 @@ body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(3
 .top:is([data-brand="short"], [data-brand="cut"]) .views { position: static; translate: none; gap: 0; }
 .top:is([data-brand="short"], [data-brand="cut"]) .views button { padding-inline: var(--space-8); }
 .top[data-brand="cut"] { gap: var(--space-8); }
+.top[data-brand="cut"][data-tight] .views button { padding-inline: var(--space-4); }
 /* Water's page stands in the same frame as Tasks: its own padding is the page's */
 @media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
 /* figures stand in columns in a table's head too: a head's own font does not undo them */
