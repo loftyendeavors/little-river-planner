@@ -559,6 +559,85 @@ with sync_playwright() as pw:
     check("coming back to the page with nothing changed draws nothing; a date changed on another page is drawn on coming back", rd["back"]["kept"] is True and rd["back"]["now"] == rd["week"] and rd["away"]["kept"] is False and rd["away"]["now"] == rd["away"]["want"], {"back": rd["back"], "away": rd["away"]})
     check("before the season the columns begin at the planning week, and follow it a week further back", rd["outside"]["isOutside"] is True and rd["outside"]["first"] == rd["outside"]["want"] == rd["outside"]["now"] and rd["outside2"]["first"] == rd["outside2"]["want"] == rd["outside2"]["now"] and rd["restored"]["date"] is True, {"first": rd["outside"], "then": rd["outside2"]})
 
+    # Show on the map (#550): opens on a day the planting is there when the Map was on a later or earlier day, and keeps the Map's day when it is being picked on it
+    map_subj = js("""const m = HV.model(), eng = S.engine, shows = A.shows(eng), t = table(), at = new Map(F.periods(m, 'week').map(c => [c.key, c]));
+      const dec1 = new Date(A.planYear(), 11, 1);
+      for (let ri = 0; ri < t.rows.length; ri++) {
+        const r = t.rows[ri], row = m.rows.find(x => x.cropId === r.crop && (x.thing || '') === r.thing);
+        if (!row) continue;
+        for (let ci = 0; ci < t.cols.length; ci++) {
+          const c = at.get(t.cols[ci]);
+          if (!c) continue;
+          const x = row.plantings.find(p => {
+            if (!shows.planting(p.p) || !(F.share(p, c.i0, c.i1) > 1e-9)) return false;
+            const first = p.from || p.r.first, last = p.pattern === 'once' ? first : (p.to || p.r.last);
+            return E.dayDiff(last, first) >= 3 && E.dayDiff(last, dec1) < 0 && E.dayDiff(first, new Date(A.planYear(), 0, 1)) > 0;
+          });
+          if (x) {
+            const first = x.from || x.r.first, last = x.to || x.r.last, mid = E.addDays(first, 2);
+            return { ri, ci, crop: row.cropId, thing: row.thing || '', id: x.p.id, bedId: x.p.bedId, first: E.d2s(first), mid: E.d2s(mid), last: E.d2s(last), dec1: E.d2s(dec1), jan1: E.d2s(new Date(A.planYear(), 0, 1)), col: t.cols[ci] };
+          }
+        }
+      }
+      return null;""")
+    check("a subject for Show on the map: a planting picked over several days before Dec 1", bool(map_subj and map_subj["id"]), map_subj)
+    if map_subj:
+        was_date = js("return E.d2s(S.date);")
+        def show_on_map_from(date_str):
+            js("A.setView('map'); A.setDate(E.s2d(arg)); A.setView('harvest'); return 1;", date_str); wait(400)
+            # Scroll the target cell clear of the sticky crop-name and season columns before clicking
+            js("""const sc = hook('fc-scroll'), tbl = hook('fc-table'), tr = [...tbl.querySelectorAll('tbody tr.hv-row')].find(r => r.dataset.crop === arg.crop && (r.dataset.thing || '') === arg.thing);
+              const cols = [...tbl.querySelectorAll('thead th[data-col]')].map(th => th.dataset.col), ci = cols.indexOf(arg.col);
+              if (!sc || !tr || ci < 0) return false;
+              const td = tr.querySelectorAll('td.hv-c')[ci], edge = tbl.querySelector('thead .hv-total').getBoundingClientRect().right;
+              if (td) sc.scrollLeft = Math.max(0, sc.scrollLeft + td.getBoundingClientRect().left - edge - 12);
+              return true;""", map_subj); wait(200)
+            thing_sel = f'[data-thing="{map_subj["thing"]}"]' if map_subj["thing"] else ':not([data-thing])'
+            row_loc = page.locator(f'[data-hook="fc-table"] tbody tr.hv-row[data-crop="{map_subj["crop"]}"]{thing_sel}').first
+            ci_now = js("return table().cols.indexOf(arg.col);", map_subj)
+            if isinstance(ci_now, int) and ci_now >= 0:
+                row_loc.locator("td.hv-c").nth(ci_now).click(); wait(400)
+            btn_sel = f'[data-hook="fc-from"] [data-hook="fc-from-row"][data-planting="{map_subj["id"]}"] [data-hook="fc-from-map"]'
+            if has(btn_sel):
+                page.locator(btn_sel).first.click(); wait(400)
+            return js("""const here = S.engine.cropsAt(arg.bedId, S.date).map(r => r.planting.id);
+              return { view: S.view, date: E.d2s(S.date), sel: S.sel, inBed: here.includes(arg.id) };""", map_subj)
+        after_dec = show_on_map_from(map_subj["dec1"])
+        check("with the Map on Dec 1, Show on the map for an earlier planting moves to its first picking with it selected and in its bed",
+              after_dec["view"] == "map" and after_dec["date"] == map_subj["first"] and after_dec["sel"] == {"type": "planting", "id": map_subj["id"]} and after_dec["inBed"] is True,
+              {"subj": map_subj, "got": after_dec})
+        during_pick = show_on_map_from(map_subj["mid"])
+        check("when the planting is already being picked on the Map's day, Show on the map keeps that day with it selected and in its bed",
+              during_pick["view"] == "map" and during_pick["date"] == map_subj["mid"] and during_pick["sel"] == {"type": "planting", "id": map_subj["id"]} and during_pick["inBed"] is True,
+              {"subj": map_subj, "got": during_pick})
+        before_pick = show_on_map_from(map_subj["jan1"])
+        check("with the Map on a day before the planting is picked, Show on the map moves forward to its first picking",
+              before_pick["view"] == "map" and before_pick["date"] == map_subj["first"] and before_pick["sel"] == {"type": "planting", "id": map_subj["id"]} and before_pick["inBed"] is True,
+              {"subj": map_subj, "got": before_pick})
+        js("A.setDate(E.s2d(arg)); A.setView('harvest'); return 1;", was_date); wait(400)
+
+    # Search input (#550): editing in the middle keeps the cursor where it is, so multi-letter corrections work
+    search_subj = js("""const m = HV.model(), row = m.rows.find(r => r.total > 0 && /^[a-z]{6,}$/i.test(r.name));
+      return row ? { crop: row.cropId, word: row.name.toLowerCase() } : null;""")
+    check("a subject for the search check: a crop with a name of at least six letters", bool(search_subj and search_subj["word"]), search_subj)
+    if search_subj:
+        word = search_subj["word"]
+        typo = word[:2] + word[4:]
+        page.focus("#hvSearch"); wait(100)
+        page.keyboard.type(typo); wait(200)
+        for _ in range(len(word) - 4):
+            page.keyboard.press("ArrowLeft")
+        page.keyboard.type(word[2]); wait(150)
+        mid_edit = js("const el = $('hvSearch'); return { val: el ? el.value : null, start: el ? el.selectionStart : -1, end: el ? el.selectionEnd : -1, focused: document.activeElement === el };")
+        page.keyboard.type(word[3]); wait(200)
+        done_edit = js("""const el = $('hvSearch'), rows = [...document.querySelectorAll('[data-hook="fc-table"] tbody tr.hv-row')].map(tr => tr.dataset.crop);
+          return { val: el ? el.value : null, start: el ? el.selectionStart : -1, end: el ? el.selectionEnd : -1, focused: document.activeElement === el, matched: rows.includes(arg.crop) };""", search_subj)
+        check("typing in the middle of the search keeps the cursor in place across letters and finds the crop",
+              mid_edit["val"] == word[:3] + word[4:] and mid_edit["start"] == 3 and mid_edit["end"] == 3 and mid_edit["focused"] is True
+              and done_edit["val"] == word and done_edit["start"] == 4 and done_edit["end"] == 4 and done_edit["focused"] is True and done_edit["matched"] is True,
+              {"word": word, "typo": typo, "mid": mid_edit, "done": done_edit})
+        page.fill("#hvSearch", ""); wait(300)
+
     # a narrow window with the full planner (Codex on #94): the weekly bars shrink with their line and stay inside it. A year of
     # weeks is 362 px of bars, the made-up farm's season about 240, so the window is made narrower than the farm's bars need
     page.set_viewport_size({"width": 260, "height": 800}); wait(400)
