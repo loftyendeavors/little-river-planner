@@ -1406,7 +1406,18 @@ def run(pw):
         item = page.locator("[data-hook='card-menu-item'][data-act='fail']")
         hasitem = item.count() > 0
         if hasitem: item.first.click(); wait(500)
-        cal = js("const c = document.querySelector('[data-hook=\"card-cal\"][data-use=\"card-fail-cal\"]'); return { cal: !!c, off: c ? [...c.querySelectorAll('[data-hook=\"card-cal-day\"]')].filter(b => b.disabled && b.dataset.day > arg).length : 0 };", fail["hi"])
+        cal = js("""const c = document.querySelector('[data-hook="card-cal"][data-use="card-fail-cal"]');
+          if (!c) return { cal: false, off: 0 };
+          const en = c.querySelector('[data-hook="card-cal-day"]:not(:disabled)');
+          const dis = c.querySelector('[data-hook="card-cal-day"]:disabled');
+          const es = en && getComputedStyle(en), ds = dis && getComputedStyle(dis);
+          return { cal: true, off: [...c.querySelectorAll('[data-hook="card-cal-day"]')].filter(b => b.disabled && b.dataset.day > arg).length,
+            distinct: !!(es && ds && es.color !== ds.color && ds.cursor === 'default'), enBg: es ? es.backgroundColor : '' };""", fail["hi"])
+        dis_hover_bg = ""
+        dis_day = page.locator("[data-hook='card-cal'][data-use='card-fail-cal'] [data-hook='card-cal-day']:disabled")
+        if dis_day.count():
+            dis_day.first.hover(); wait(100)
+            dis_hover_bg = dis_day.first.evaluate("el => getComputedStyle(el).backgroundColor")
         dayb = page.locator(f"[data-hook='card-cal-day'][data-day='{fail['hi']}']")
         says = ""
         if dayb.count(): dayb.first.hover(); wait(200); says = js("const s = hook('card-fail-says'); return s ? s.textContent : '';"); dayb.first.click(); wait(500)
@@ -1414,9 +1425,11 @@ def run(pw):
         press(page, "[data-hook='card-failed-back']", 500)
         off = js(f"const p = eng.planting('{fail['id']}'); return !p.failed;")
         js("A.undo(); A.undo(); return null;"); wait(300)
-        fr = {"item": hasitem, "cal": cal, "says": says, "got": got, "off": off, "plan": js("return all();") == before}
+        fr = {"item": hasitem, "cal": cal, "dis_hover_bg": dis_hover_bg, "says": says, "got": got, "off": off, "plan": js("return all();") == before}
     check("“Mark as failed…” in the card's “⋯” opens the calendar on the days it can have failed, which says what that day would do before it is picked; picked, the card says it failed under its head, with its way back, and Undo",
           bool(fr) and fr["item"] and fr["cal"]["cal"] and "Its bed is free from" in fr["says"] and fr["got"]["on"] == fail["hi"] and "Failed" in fr["got"]["line"] and fr["got"]["back"] and fr["got"]["undo"] and not fr["got"]["toast"], [fail, fr])
+    check("disabled days in the failure calendar look off and do not fill dark when pointed at",
+          bool(fr) and (fr["cal"]["off"] == 0 or (fr["cal"]["distinct"] and fr["dis_hover_bg"] == fr["cal"]["enBg"])), fr and {"cal": fr["cal"], "hover": fr["dis_hover_bg"]})
     check("“Take the mark off” on a failed planting's card takes it off, and Undo gives the plan back", bool(fr) and fr["off"] and fr["plan"], fr)
     if fail:
         open_work(fail["id"])
@@ -1487,6 +1500,44 @@ def run(pw):
           and steady[1707]["gone"] and not steady[1707]["gone"]["said"]
           and abs(steady[1707]["gone"]["date"] - steady[1707]["before"]["date"]) <= 0.5
           and abs(steady[1707]["gone"]["variety"] - steady[1707]["before"]["variety"]) <= 0.5, steady)
+    # #533: multi-line single-Undo card message never overlaps its text at 1366, and card-sums amount × price agrees with shown dollars
+    page.set_viewport_size({"width": 1366, "height": 900}); wait(250)
+    js(f"A.setView('map'); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(300)
+    press(page, "[data-hook='card-sale']", 300)
+    one_said = js("""const s = hook('card-said'), t = hook('card-said-text'), u = hook('card-undo');
+      if (!drawn(s) || !t || !u) return null;
+      const r = document.createRange(); r.selectNodeContents(t);
+      const lines = [...r.getClientRects()], ub = u.getBoundingClientRect();
+      const over = lines.filter(l => l.left < ub.right - 0.5 && ub.left < l.right - 0.5 && l.top < ub.bottom - 0.5 && ub.top < l.bottom - 0.5).length;
+      return { lines: lines.length, over };""")
+    js("A.undo(); return null;"); wait(250)
+    page.set_viewport_size({"width": WIDTH, "height": 960}); wait(200)
+    check("a multi-line card message with Undo never covers its text at 1366",
+          bool(one_said) and one_said["lines"] >= 2 and one_said["over"] == 0, one_said)
+    sums_agree = js("""const F = LRFForecast; let tested = 0; const bad = [];
+      for (const p of S.plan.plantings) {
+        const r = eng.calc(p); if (!r || eng.isPool(r.b)) continue;
+        const y = eng.yieldOf(p, r); if (!y || F.useOf(eng, p).personal) continue;
+        const parts = eng.soldOf(p, r, y) || [y];
+        if (!parts.some(x => x.price > 0 && x.units > 0 && Math.round(F.shown(x.units) * x.price) !== Math.round(x.units * x.price))) continue;
+        A.select({ type: 'planting', id: p.id });
+        const txt = (hook('card-sums') || {}).textContent || '';
+        const segs = txt.split('; ');
+        tested++;
+        for (let i = 0; i < parts.length; i++) {
+          const x = parts[i]; if (!(x.price > 0) || !(x.units > 0)) continue;
+          const m = (segs[i] || '').match(/([\\d,.]+)(?:\\s+[^$]+?)?\\s+at\\s+\\$([\\d,.]+)\\s+·\\s+\\$([\\d,.]+)/);
+          const amt = m ? parseFloat(m[1].replace(/,/g, '')) : NaN;
+          const pr = m ? parseFloat(m[2].replace(/,/g, '')) : NaN;
+          const dol = m ? parseFloat(m[3].replace(/,/g, '')) : NaN;
+          if (!m || Math.round(amt * pr) !== dol || dol !== Math.round(x.units * x.price)) bad.push({ id: p.id, seg: segs[i], want: Math.round(x.units * x.price) });
+        }
+        if (tested >= 12) break;
+      }
+      A.select(null);
+      return { tested, bad };""")
+    check("the planting card's shown amount × price agrees with its rounded dollars without changing the figure",
+          sums_agree["tested"] >= 5 and not sums_agree["bad"], sums_agree)
     browser.close()
 
 with sync_playwright() as pw:

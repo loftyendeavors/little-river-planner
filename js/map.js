@@ -905,8 +905,8 @@
         const potted = potting && !!geo.cells;
         for (const part of parts) {
           const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z;
-          const show = !potted && layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
-          if (!show) {
+          const room = layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
+          if (!room) {
             part._shown = false; part._varShown = false; part._canClip = false; part._fallback = false;
             if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
             continue;
@@ -916,6 +916,20 @@
           const px = twoLine ? clamp(across * 0.36, 9.8, 12.0) : across < 8.2 ? clamp(across * 0.78, 6.4, 7.2) : clamp(across * 0.60, 8.0, 12.5);
           const minPx = across < 8.2 ? 6.4 : 8.0;
           const avail = Math.max(0, along - (geo.shape === 'circle' ? 6 : 8));
+          if (potted) {
+            part._shown = false;
+            part._varShown = false;
+            part._canClip = true;
+            part._clipPx = minPx;
+            part._clipAvail = avail;
+            part._clipCrop = shortCrop || crop;
+            part._fallback = false;
+            if (part._k !== '0') {
+              part.el.style.display = 'none';
+              part._k = '0';
+            }
+            continue;
+          }
           let modeKey = '', line1 = '', line2 = '', usePx = px, varShown = false;
           if (twoLine) {
             const cPx = fitPxFor(crop, px, minPx, avail, 600);
@@ -1100,13 +1114,14 @@
     svg.after(notesEl);
     return notesEl;
   }
-  function syncClipFallback(allowBeds, notedBeds) {
+  function syncClipFallback(allowBeds, noted) {
     const z = view.z;
     for (const { bed, parts } of beds.values()) {
-      const want = allowBeds && allowBeds.has(bed.id) && !notedBeds.has(bed.id);
+      const wantBed = allowBeds && allowBeds.has(bed.id);
       for (const part of parts) {
         if (part._shown) continue;
-        if (want && part._canClip && part._clipCrop) {
+        const cropKey = `${bed.id}|${part.shortCrop || part.crop || ''}`;
+        if (wantBed && !noted.has(cropKey) && part._canClip && part._clipCrop) {
           const chars = Math.max(2, Math.floor(part._clipAvail / (part._clipPx * 0.56)));
           const text = fitStr(part._clipCrop, chars);
           const k = `clip|${Math.round(part._clipPx * 4)}|${text}`;
@@ -1519,8 +1534,11 @@
         }
       }
     }
-    const notedBeds = new Set(items.map(it => it.bedId));
-    syncClipFallback(far ? null : visibleIds, notedBeds);
+    const noted = new Set();
+    for (const it of items) {
+      for (const crop of it.crops || []) noted.add(`${it.bedId}|${crop}`);
+    }
+    syncClipFallback(far ? null : visibleIds, noted);
     if (!items.length) { hide(false); return; }
     const key = items.map(it => `${it.bedId}:${it.text}:${Math.round(it.box.l)},${Math.round(it.box.t)}:${Math.round(it.sx)},${Math.round(it.sy)}:${Math.round(it.ex)},${Math.round(it.ey)}:${it.side}`).join('|');
     host.hidden = false;

@@ -252,6 +252,35 @@ with sync_playwright() as pw:
     check("while the layout is being edited the window still opens, and closing it leaves the layout as it was", inlay and onl["layout"] and onl["open"] and js("return LRFMapEdit.on()") and js("return snap()") == snap0, onl)
     page.evaluate("LRFMapEdit.close()"); wait(300)
 
+    # ── #533: at 1366 with Whole season on Map and a card open on Timeline, the season strip stacks without overlapping months or clipping first frost ──
+    page.set_viewport_size({"width": 1707, "height": 900}); wait(250)
+    page.evaluate("""() => {
+      const b = LRFApp.state.plan.beds.find(x => LRFApp.state.engine.isSoilBed(x) && x.active !== false);
+      LRFApp.setView('map');
+      if (window.LRFMap && LRFMap.wholeSeason) LRFMap.wholeSeason(true);
+      if (b) LRFApp.select({ type: 'bed', id: b.id });
+    }""")
+    wait(250)
+    page.set_viewport_size({"width": 1366, "height": 900})
+    page.evaluate("LRFApp.setView('timeline')")
+    wait(400)
+    strip1366 = js("""const foot = document.querySelector('footer.season'), marks = $('seasonMarks');
+      const mr = marks.getBoundingClientRect(), fr = foot.getBoundingClientRect();
+      const months = [...marks.querySelectorAll('.season-month')].map(el => {
+        const r = document.createRange(); r.selectNodeContents(el);
+        return { l: el.getBoundingClientRect().left, tr: r.getBoundingClientRect().right };
+      });
+      const overlaps = months.slice(0, -1).filter((m, i) => m.tr > months[i + 1].l - 0.5).length;
+      const frostOut = [...marks.querySelectorAll('.season-frost')].filter(el => {
+        const r = (el.querySelector('b') || el).getBoundingClientRect();
+        return r.left < mr.left - 0.5 || r.right > mr.right + 0.5;
+      }).length;
+      return { hasSeasonRect: !!document.querySelector('#mapBeds .season'), w: Math.round(fr.width), marksW: Math.round(mr.width), cls: foot.className, overlaps, frostOut };""")
+    page.evaluate("LRFApp.select(null); LRFApp.setView('map')")
+    page.set_viewport_size({"width": WIDTH, "height": 900}); wait(300)
+    check("at 1366 on the Timeline with a card open, the season strip keeps month names apart and frost labels inside the track",
+          strip1366["hasSeasonRect"] and strip1366["overlaps"] == 0 and strip1366["frostOut"] == 0, strip1366)
+
     # ── a phone has no season bar ──
     page.set_viewport_size({"width": 390, "height": 800}); wait(600)
     check("on a phone there is no season bar and so no “Season…”", js("return document.body.classList.contains('phone') && !($('seasonEdit') && $('seasonEdit').offsetParent)"))

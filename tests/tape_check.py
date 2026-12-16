@@ -145,6 +145,23 @@ try:
         narrow = page.locator('[data-hook=card] [data-hook=card-lines]')
         check('A bed\'s card in a narrow window (Full planner) has them too', narrow.count() == 1 and narrow.locator('button[aria-pressed=true]').inner_text() == '4', narrow.count())
         page.set_viewport_size({'width': 1480, 'height': 900})
+        unset_p = js("""(() => { const e = LRFApp.state.engine, W = LRFWaterFeed;
+          for (const p of LRFApp.state.plan.plantings) { const r = e.calc(p); if (!r || !e.isSoilBed(r.b) || e.isPool(r.b)) continue;
+            if (!W.linesOf(e, p, r.field).from) return { pid: p.id, bedId: r.b.id, date: LRFEngine.d2s(r.field) }; } return null; })()""")
+        water_off = None
+        if unset_p:
+            js(f"LRFApp.setFeature('water', false); LRFApp.setDate(LRFEngine.s2d({json.dumps(unset_p['date'])})); LRFApp.select({{ type: 'planting', id: {json.dumps(unset_p['pid'])} }})")
+            page.wait_for_timeout(150)
+            p_note = page.locator('[data-hook=card] [data-hook=card-lines]').inner_text()
+            js(f"LRFApp.select({{ type: 'bed', id: {json.dumps(unset_p['bedId'])} }})")
+            page.wait_for_timeout(150)
+            b_note = page.locator('[data-hook=card] [data-hook=card-lines]').inner_text()
+            js("LRFApp.undo()")
+            page.wait_for_timeout(150)
+            on_note = page.locator('[data-hook=card] [data-hook=card-lines]').inner_text()
+            water_off = {'planting': p_note, 'bed': b_note, 'on': on_note}
+        check('With Water off, unset tape lines on a planting or bed card do not speak of the bed\'s water',
+              bool(water_off) and 'water' not in water_off['planting'].lower() and 'water' not in water_off['bed'].lower() and 'water' in water_off['on'].lower(), water_off)
         js('LRFApp.select(null)')
 
         # ── the crop's usual count on Seeds ──
