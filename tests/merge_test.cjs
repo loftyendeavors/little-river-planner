@@ -1418,6 +1418,39 @@ tryCase('settings.cropTypeList is taken whole so added, removed and deleted cann
     && said.length === 1 && said[0].path.join('.') === 'settings.cropTypeList',
   { ctl, report: r.report, why: r.why }];
 });
+tryCase('beds[].media joins across devices: kept with an unrelated bed edit, cleared back to soil, reported on same-box conflict, and kept on an added bed', () => {
+  const b0 = FARM.beds[0];
+  const editBed = (plan, patch) => ({
+    ...plan,
+    beds: plan.beds.map(b => {
+      if (b.id !== b0.id) {
+        return b;
+      }
+      const next = { ...b, ...patch };
+      if ('media' in patch && patch.media == null) {
+        delete next.media;
+      }
+      return next;
+    })
+  });
+  const bedIn = (plan, id) => plan.beds.find(b => b.id === id);
+  const rApart = M.merge(FARM, editBed(FARM, { media: 'bag' }), editBed(FARM, { note: 'north side' }));
+  const gotApart = rApart.ok && bedIn(rApart.plan, b0.id);
+  const startBag = editBed(FARM, { media: 'bag' });
+  const rClear = M.merge(startBag, editBed(startBag, { media: null }), editBed(startBag, { note: 'drip checked' }));
+  const gotClear = rClear.ok && bedIn(rClear.plan, b0.id);
+  const rClash = M.merge(FARM, editBed(FARM, { media: 'container' }), editBed(FARM, { media: 'bag' }));
+  const gotClash = rClash.ok && bedIn(rClash.plan, b0.id);
+  const clashItems = items(rClash, 'same-box');
+  const addedBed = { ...b0, id: 'bed-media-added', bed: '99', media: 'bag' };
+  const rAdd = M.merge(FARM, FARM, { ...FARM, beds: [...FARM.beds, addedBed] });
+  const gotAdd = rAdd.ok && bedIn(rAdd.plan, 'bed-media-added');
+  return [ok(rApart) && gotApart && gotApart.media === 'bag' && gotApart.note === 'north side' && !rApart.report.items.length
+    && ok(rClear) && gotClear && !('media' in gotClear) && gotClear.note === 'drip checked' && !rClear.report.items.length
+    && ok(rClash) && gotClash && gotClash.media === 'bag' && clashItems.length === 1 && clashItems[0].path.at(-1) === 'media'
+    && ok(rAdd) && gotAdd && gotAdd.media === 'bag',
+  { gotApart, gotClear, gotClash, clashItems, gotAdd }];
+});
 
 // ───────────────────────────── 3. lists the merge does not know ─────────────────────────────
 {

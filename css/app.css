@@ -3872,11 +3872,11 @@ body.phone .save-open { min-width: var(--control-phone); }
 body.phone .as-wrap { padding-top: var(--space-8); }
 body.phone .tk-pick { z-index: 2; }
 body.phone .tk-date { min-height: var(--control-phone); margin-block: calc(-1 * var(--space-8)); }
-body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboard-head .seg button, body.phone .wf-more .btn { min-height: var(--control-phone); }
+body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboard-head .seg button, body.phone .wf-more .btn, body.phone #leForm .seg button { min-height: var(--control-phone); }
 @media (pointer: coarse) {
   .icon-btn, .tk-step button, .tk-x, .tk-calhead button, .card-cal-month .icon-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
   .tk-cell, .card-cal-day { width: var(--control-phone); height: var(--control-phone); }
-  .tk-mode button, .tk-today, .tk-date, .wf-board .btn, .wf-dashboard-head .seg button { min-height: var(--control-phone); }
+  .tk-mode button, .tk-today, .tk-date, .wf-board .btn, .wf-dashboard-head .seg button, #leForm .seg button { min-height: var(--control-phone); }
 }
 
 /* The whole season, tidied (Dec 9 2026): the page's head lines up with the wider table under it; the crop column wide enough
