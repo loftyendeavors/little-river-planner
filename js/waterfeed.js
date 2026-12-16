@@ -1320,7 +1320,7 @@
   function saveFertilityCheck(book, fields, plan) {
     const list = Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : [];
     const was = list.find(x => x && x.id === fields?.id);
-    const row = fertilityCheck(fields?.id, was ? { ...fields, ...carriedRunOff(was, fields) } : fields, plan);
+    const row = { ...fertilityCheck(fields?.id, fields, plan), ...(was ? carriedRunOff(was, fields) : {}) };   // carried as it was kept, never judged again: the sheet may not show it
     const exists = list.some(x => x && x.id === row.id);
     const nextList = exists ? list.map(x => (x && x.id === row.id ? row : x)) : [...list, row];
     return { ...(book || {}), fertilityChecks: nextList };

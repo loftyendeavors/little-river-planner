@@ -95,6 +95,29 @@ try:
 
         check('a farm walk and its photo survive a backup and a restore', had == {'named': 'walk-photo-1', 'picture': True} and walk() == had, [had, walk()])
 
+        # the same plan opened with a file of pictures that lacks the walk's photo (the folder, the cloud): it stays where it was never
+        # sent, and goes where both held it when last in step, since another device has deleted it
+        reopened = page.evaluate("""async () => {
+          let text = null;
+          window.claude = { use: async () => ({ save: async ({ data }) => { text = await data.text(); } }) };
+          await LRFApp.exportBackup();
+          delete window.claude;
+          const [id, uri] = Object.entries(LRFThumbs.all()).find(([key]) => key !== 'walk-photo-1');
+          const ask = LRFUI.confirm;
+          LRFUI.confirm = async () => true;
+          const open = sentThumbs => LRFApp.importBackup(new File([text], 'pictures-check.json', { type: 'application/json' }), { asked: true, exact: true, quiet: true, thumbs: JSON.stringify({ [id]: uri }), sentThumbs });
+          const has = () => [!!LRFThumbs.get('walk-photo-1'), !!LRFThumbs.get(id)];
+          const out = [];
+          try {
+            await open(undefined);
+            out.push(has());
+            await open(['walk-photo-1']);
+            out.push(has());
+          } finally { LRFUI.confirm = ask; }
+          return out;
+        }""")
+        check("a walk's photo not sent yet stays when the plan is opened with pictures that lack it, and one deleted on another device goes", reopened == [[True, True], [False, True]], reopened)
+
         # Water and feed switched off: no list; on again: the record as it was
         page.evaluate("LRFApp.setFeature('water', false)")
         page.evaluate("LRFApp.setView('water')")

@@ -69,9 +69,11 @@ faults = {
         ("the time is left out of the same-check test", "merge.js",
          "['zoneId', 'sky', 'walk', 'at']", "['zoneId', 'sky', 'walk']", "and that differ only in the time"),
         ("a check read again on both is the cloud's", "merge.js",
-         "    'lrfNext.waterFeed.fertilityChecks[]': joinLater,\n", "", "one check read again"),
+         "    'lrfNext.waterFeed.fertilityChecks[]': joinCheck,\n", "", "one check read again"),
+        ("a check that kept its time wins over one moved to another day", "merge.js",
+         "'lrfNext.waterFeed.fertilityChecks[]': joinCheck,", "'lrfNext.waterFeed.fertilityChecks[]': joinLater,", "a check moved to another day"),
         ("today's sheet wipes the share", "waterfeed.js",
-         "was ? { ...fields, ...carriedRunOff(was, fields) } : fields", "fields", "an edit in today's check sheet"),
+         "...(was ? carriedRunOff(was, fields) : {}) };", "};", "an edit in today's check sheet"),
         ("a head past its range is not noted", "planshape.js",
          "row.headMm, 0, 40,", "row.headMm, 0, 400,", "what is wrong on a walk"),
         ("a time that does not read is not noted", "planshape.js",
@@ -81,7 +83,11 @@ faults = {
     ],
     "page": [
         ("a walk's photo is dropped as no variety's", "appsave.js",
-         "for (const id of namedIn(own)) keptIds.add(id);", "namedIn(own);", "a farm walk and its photo survive"),
+         "for (const id of named) keptIds.add(id);", "named.size;", "a farm walk and its photo survive"),
+        ("a file of pictures without a walk's photo takes it out", "appsave.js",
+         "const kept = { ...unsentThumbs, ", "const kept = { ", "a walk's photo not sent yet"),
+        ("a walk's photo deleted on another device comes back", "appsave.js",
+         "&& !sentThumbs.has(id)", "", "a walk's photo not sent yet"),
     ],
 }
 if mode == "list":

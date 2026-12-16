@@ -187,6 +187,22 @@ check('an edit in today\'s check sheet, which does not know the share, keeps it;
   const [row] = W.saveFertilityCheck(was, sheet, farm).fertilityChecks, [moved] = W.saveFertilityCheck(was, { ...sheet, date: '2027-05-21' }, farm).fertilityChecks;
   return [row.ec === 2.9 && row.share === 20 && row.ph === 6.1 && row.at === at(9) && moved.share === 20 && moved.at === undefined, { row, moved }];
 });
+const sheetEdit = (book, more) => W.saveFertilityCheck(book, { id: 'a', plantingId: P1, date: DAY, method: 'drain', ec: 2.8, baseline: false, note: '', ...more }, farm);
+check('a check moved to another day on one phone and given a note on the other: the cloud\'s stands and it is reported, and undoing the move keeps the note', () => {
+  const was = bag('a', { share: 20, at: at(13) }), moved = sheetEdit(was, { date: '2027-05-19', ec: 3.4 }), noted = sheetEdit(was, { note: 'half the bag was dry' });
+  const toNote = join(was, moved, noted), toMove = join(was, noted, moved);
+  const [a, b] = [toNote, toMove].map(r => r.book.fertilityChecks[0]);
+  const both = sheetEdit(moved, { date: '2027-05-19', ec: 3.4, note: 'half the bag was dry' });
+  const undone = M.joinOne('lrfNext.waterFeed', moved, was, both), c = undone.value.fertilityChecks[0];
+  return [a.note === 'half the bag was dry' && a.ec === 2.8 && b.date === '2027-05-19' && b.ec === 3.4 && [toNote, toMove].every(r => r.ok && r.said.join() === 'same-box')
+    && c.note === 'half the bag was dry' && undone.items.length === 1, { toNote, toMove, undone }];
+});
+check('a share, pH or feed EC already kept out of its range does not block an edit in today\'s sheet, which does not show it', () => {
+  const was = bag('a', { share: 20 });
+  Object.assign(was.fertilityChecks[0], { share: 120, ph: 15, feedEc: 40 });
+  const [row] = sheetEdit(was, { ec: 3 }).fertilityChecks;
+  return [row.ec === 3 && row.share === 120 && row.ph === 15 && row.feedEc === 40, row];
+});
 check('a check without a run-off is the record it always was', () => {
   const [row] = W.saveFertilityCheck(BARE, { id: 'a', plantingId: P1, date: DAY, method: 'drain', ec: 2.8 }, farm).fertilityChecks;
   return [Object.keys(row).join() === 'id,plantingId,cropId,bedId,gardenId,date,method,ec,baseline,note' && refused(() => bag('a', { share: 101 })) && refused(() => bag('a', { ph: 15 })) && refused(() => bag('a', { sky: 'sunny' })), row];

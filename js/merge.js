@@ -1386,6 +1386,16 @@
   }
   const joinLater = joinByTime(1);
   const joinEarlier = joinByTime(-1);
+  /**
+   * One fertility check changed on both sides: two readings that each say when, the later. A check is also edited in its own
+   * sheet, and one moved to another day has lost its time (js/waterfeed.js), so a time on one side alone says nothing of which
+   * change came last: the cloud's stands and this device's is reported.
+   */
+  function joinCheck(ctx, pat, path, s, m, t) {
+    if (takenAt(m) !== null && takenAt(t) !== null) return joinLater(ctx, pat, path, s, m, t);
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return t;
+  }
   /** A record of two parts, each with its own time (a task's words and its tick, a change's proposal and its answer): joined part by part, and kept whole where one side took it out. */
   function joinKept(ctx, pat, path, s, m, t) {
     if (m == null || t == null) return keepChanged(ctx, path, m, t);
@@ -1427,7 +1437,7 @@
     'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t,   // a lot's count is worked out afterwards, from all three plans
     'lrfNext.sales[]': joinSale,
     'lrfNext.waterFeed': joinBook,
-    'lrfNext.waterFeed.fertilityChecks[]': joinLater,
+    'lrfNext.waterFeed.fertilityChecks[]': joinCheck,
     'lrfNext.waterFeed.weeks': joinMissing,
     'lrfNext.waterFeed.weeks.*': joinMissing,
     'lrfNext.waterFeed.weeks.*.days': joinMissing,
