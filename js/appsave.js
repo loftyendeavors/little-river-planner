@@ -155,7 +155,7 @@
       const split = IO.split(parsed.plan), attic = split.attic, info = IO.summary(split.core), replacing = !isSample();
       // The plan comes from the backup. What was established here about the farm is put back on it.
       // (Not for a snapshot or the cloud's plan: those are this app's own plan at another moment, and are opened exactly as they were.)
-      const carried = extra.exact ? { plan: split.core, keep: {}, notes: [], gone: [] } : IO.carry(state.plan, split.core);
+      const carried = extra.exact ? { plan: split.core, keep: {}, notes: [], gone: [], replacedWater: null } : IO.carry(state.plan, split.core, ownKeep);
       // A file this app saved says for itself what was waiting to be placed, even when that is nothing: the list open here does not ride over it.
       const leftBehind = own && carried.keep.waiting && !ownKeep.waiting ? carried.keep.waiting.length : 0;
       if (own && carried.keep.waiting) { delete carried.keep.waiting; carried.notes = carried.notes.filter(n => !/waiting to be placed$/.test(n)); }
@@ -170,9 +170,16 @@
         if (!ok) return false;
         shared.store.release(); state.unreadable = null;
       } else if (replacing && !extra.asked) {
+        let waterWarning = '';
+        if (carried.replacedWater && !extra.fresh) {
+          const canSnap = !!(Snaps && typeof Snaps.available === 'function' && await Snaps.available().catch(() => false));
+          const detail = carried.replacedWater.summary ? `: ${carried.replacedWater.summary}` : '';
+          const snapNote = canSnap ? ' A snapshot of this plan is kept first, so you can go back.' : '';
+          waterWarning = `This backup has its own water and feed records. They replace the ones on this device${detail}.${snapNote} `;
+        }
         const ok = await UI.confirm({
           title: 'Replace the plan in this app?',
-          body: `The backup holds ${info.plantings} plantings in ${info.beds} growing spaces across ${info.gardens} gardens for ${info.year || 'an unknown year'}. Plantings, tray demand and seed stock are replaced by the backup’s, including what was changed here. ${kept.length ? `Kept from this copy: ${kept.join('; ')}. ` : ''}${leftBehind ? `The ${leftBehind} planting${leftBehind === 1 ? '' : 's'} still to place here ${leftBehind === 1 ? 'is' : 'are'} not in that file and will be gone. ` : ''}${carried.gone.length ? `${carried.gone.length} variet${carried.gone.length === 1 ? 'y' : 'ies'} here ${carried.gone.length === 1 ? 'is' : 'are'} not in the backup and will be gone (${carried.gone.slice(0, 3).join(', ')}${carried.gone.length > 3 ? '…' : ''}). ` : ''}The backup file itself is not changed.`,
+          body: `The backup holds ${info.plantings} plantings in ${info.beds} growing spaces across ${info.gardens} gardens for ${info.year || 'an unknown year'}. Plantings, tray demand and seed stock are replaced by the backup’s, including what was changed here. ${kept.length ? `Kept from this copy: ${kept.join('; ')}. ` : ''}${waterWarning}${leftBehind ? `The ${leftBehind} planting${leftBehind === 1 ? '' : 's'} still to place here ${leftBehind === 1 ? 'is' : 'are'} not in that file and will be gone. ` : ''}${carried.gone.length ? `${carried.gone.length} variet${carried.gone.length === 1 ? 'y' : 'ies'} here ${carried.gone.length === 1 ? 'is' : 'are'} not in the backup and will be gone (${carried.gone.slice(0, 3).join(', ')}${carried.gone.length > 3 ? '…' : ''}). ` : ''}The backup file itself is not changed.`,
           confirmLabel: 'Replace plan', danger: true
         });
         if (!ok) return false;
@@ -191,10 +198,20 @@
       // farm photo stays while the new plan was drawn on the same one, so loading a newer plan file does not strip the app bare.
       const planOnly = !parsed.zip && !extra.thumbs, was = replacing ? state.plan : null, wasInfo = (was && was.lrfNext) || {}, sameRef = (a, b) => !!(a && b && a.sha256 && a.sha256 === b.sha256);
       const keptIds = new Set(planOnly ? core.varieties.map(v => v.id) : []);
+      const resolvedKeep = { ...carried.keep, ...ownKeep };
+      if (!extra.exact && replacing) {
+        for (const key of ['sales', 'saleItems', 'waterFeed']) {
+          if (key in carried.keep) {
+            resolvedKeep[key] = carried.keep[key];
+          } else {
+            delete resolvedKeep[key];
+          }
+        }
+      }
       // A photo the farm walk or a task names is no variety's (#451): it stays while the plan here or the one coming in names it,
       // whatever the file brings. Taken out here it would be taken out on every device at the next sync.
       const namedIn = own => (root.LRFWalkLog ? root.LRFWalkLog.photoIds(own && own.waterFeed) : []);
-      const named = new Set([wasInfo, ownKeep].flatMap(own => [...namedIn(own)]));
+      const named = new Set([wasInfo, resolvedKeep].flatMap(own => [...namedIn(own)]));
       for (const id of named) keptIds.add(id);
       let carriedThumbs = {};
       if (was) for (const [id, uri] of Object.entries(Thumbs.all())) if (keptIds.has(id)) carriedThumbs[id] = uri;
@@ -207,7 +224,7 @@
       // brings only the photos that changed there, and new variety photos must not cost the browser its farm photo.
       const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && sameRef(core.map && core.map.imageFile, was && was.map && was.map.imageFile);
       core.lrfNext = extra.fresh ? { attic: cloud ? 'cloud' : 'session', source: 'new', startedAt: new Date().toISOString() }   // a plan started here from nothing (startPlan): it came from no file
-        : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...carried.keep, ...ownKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
+        : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...resolvedKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
       if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
       core = tidy(core);
       const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
