@@ -1,0 +1,141 @@
+"""Deliberate faults of the farm walk's records (#451): each is put into a copy of the app, and the line named for it has to fail.
+
+  python3 -I mutate_walk.py <app> <work> <tests> <plan.json> list | node | page [words…]
+
+node: the writers, the week, the run-off check, the shape, the notes and the join (walk_record_test.cjs). page: a walk's photo
+through a backup and a restore (advice_record_check.py). A fault names the first words of the line that has to fail.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+app, work, tests, plan = map(Path, sys.argv[1:5])
+mode, *terms = sys.argv[5:]
+faults = {
+    "node": [
+        ("the last phone to sync wins", "merge.js",
+         "return (mineAt - theirsAt) * sign > 0 ? m : t;", "return t;", "two phones offline on one walk"),
+        ("times are compared as text", "merge.js",
+         "const ms = isObj(rec) && typeof rec.at === 'string' ? Date.parse(rec.at) : NaN;\n    return Number.isFinite(ms) ? ms : null;",
+         "return isObj(rec) && typeof rec.at === 'string' ? Number(rec.at.replace(/\\D/g, '').slice(0, 14)) : null;", "times are compared as times"),
+        ("a time that does not read wins", "merge.js",
+         "if (mineAt === null && theirsAt !== null) return t;", "if (mineAt === null && theirsAt !== null) return m;", "a time that does not read"),
+        ("one time for two readings is not reported", "merge.js",
+         "if (mineAt === null && theirsAt !== null) return t;\n      said(", "if (mineAt === null && theirsAt !== null) return t;\n      if (false) said(", "one time for two readings"),
+        ("a reading is joined in halves", "merge.js",
+         "    'lrfNext.waterFeed.walks.*.plants.*': joinLater,\n", "", "two phones offline on one walk"),
+        ("the rules are not held to in a saved file", "merge.js",
+         "for (const p of alike(pat)) {\n      const place = parts(p);", "for (const p of [pat]) {\n      const place = parts(p);", "the same in the file a phone saves"),
+        ("the second plant is written over the first", "walklog.js",
+         "row.plantingId + '|' + row.plant, row", "row.plantingId + '|1', row", "a second marked plant"),
+        ("a correction keeps a slow clock's time", "advicelog.js",
+         "before >= ms ? before + 1 : ms", "false ? before + 1 : ms", "a correction is stamped after"),
+        ("what one phone took out and the other changed is gone", "merge.js",
+         "return m == null ? t : m;", "return t;", "taken out on one and changed on the other"),
+        ("a missing map of walks drops the other phone's readings", "merge.js",
+         "    'lrfNext.waterFeed.walks': joinMissing,\n", "", "the first reading undone"),
+        ("a missing map of weeks drops the other phone's day", "merge.js",
+         "    'lrfNext.waterFeed.weeks': joinMissing,\n", "", "the first advice undone"),
+        ("a missing book drops the other phone's readings", "merge.js",
+         "    'lrfNext.waterFeed': joinBook,\n", "", "the first reading undone"),
+        ("what was undone comes back with the other phone's reading", "merge.js",
+         "t == null ? bare : t);", "t == null ? start : t);", "the first reading undone"),
+        ("a reading lost in the join is let through", "merge.js",
+         "!now.has(place)) return place;", "false) return place;", "a joined plan that lacks a reading"),
+        ("the tick is joined with the words", "merge.js",
+         "    'lrfNext.waterFeed.tasks.*': joinKept,\n", "    'lrfNext.waterFeed.tasks.*': joinLater,\n", "a task ticked on one phone"),
+        ("the untick is a missing day", "walklog.js",
+         "const row = { on: given(day) ? day : null, at: A.stampAfter(tasks[id].tick, at) };", "const row = given(day) ? { on: day, at: A.stampAfter(tasks[id].tick, at) } : undefined;", "ticked on one and then unticked"),
+        ("a figure proposed again wipes the approval", "advicelog.js",
+         "[key]: { ...change, [part]:", "[key]: { [part]:", "an approval is for the figure"),
+        ("proposal and answer are joined as one", "merge.js",
+         "    'lrfNext.waterFeed.weeks.*.changes.*': joinKept,\n", "    'lrfNext.waterFeed.weeks.*.changes.*': joinByTime(1),\n", "a figure proposed again on one phone"),
+        ("an approval stands for any figure", "advicelog.js",
+         "change.proposal.to !== change.answer.to", "false", "an approval is for the figure"),
+        ("the later call wins", "merge.js",
+         "const joinEarlier = joinByTime(-1);", "const joinEarlier = joinByTime(1);", "his own call"),
+        ("the week starts from its own plan", "advicelog.js",
+         "rec.week < before", "rec.week <= before", "a week starts from the week before"),
+        ("a week without advice draws a line", "advicelog.js",
+         "if (!days.length) continue;", "", "a week with only what the walk led to"),
+        ("the seconds are not shared among what was done", "walklog.js",
+         "row.seconds / row.n", "row.seconds", "a step's seconds"),
+        ("the share is left out of the same-check test", "merge.js",
+         "['ec', 'share', 'feedEc', 'ph']", "['ec', 'feedEc', 'ph']", "two run-off checks of one bag"),
+        ("the time is left out of the same-check test", "merge.js",
+         "['zoneId', 'sky', 'walk', 'at']", "['zoneId', 'sky', 'walk']", "and that differ only in the time"),
+        ("a check read again on both is the cloud's", "merge.js",
+         "    'lrfNext.waterFeed.fertilityChecks[]': joinCheck,\n", "", "one check read again"),
+        ("a check that kept its time wins over one moved to another day", "merge.js",
+         "'lrfNext.waterFeed.fertilityChecks[]': joinCheck,", "'lrfNext.waterFeed.fertilityChecks[]': joinLater,", "a check moved to another day"),
+        ("today's sheet wipes the share", "waterfeed.js",
+         "...(was ? carriedRunOff(was, fields) : {}) };", "};", "an edit in today's check sheet"),
+        ("a head past its range is not noted", "planshape.js",
+         "row.headMm, 0, 40,", "row.headMm, 0, 400,", "what is wrong on a walk"),
+        ("a time that does not read is not noted", "planshape.js",
+         "if (!Number.isFinite(ms)) note(`${where}.at`", "if (false) note(`${where}.at`", "what is wrong on a walk"),
+        ("a task's photo is not known", "walklog.js",
+         ".concat(rows(book && book.tasks).map(row => mapOf(row.body)))", "", "the photos a walk and a task name"),
+    ],
+    "page": [
+        ("a walk's photo is dropped as no variety's", "appsave.js",
+         "for (const id of named) keptIds.add(id);", "", "a farm walk and its photo survive"),
+        ("a file of pictures without a walk's photo takes it out", "appsave.js",
+         "const kept = { ...unsentThumbs, ", "const kept = { ", "a walk's photo not sent yet"),
+        ("a walk's photo deleted on another device comes back", "appsave.js",
+         "&& !sentThumbs.has(id)", "", "a walk's photo not sent yet"),
+    ],
+}
+if mode == "list":
+    print(json.dumps({k: len(v) for k, v in faults.items()}))
+    sys.exit()
+
+selected = [f for f in faults[mode] if not terms or any(t.lower() in f[0] for t in terms)]
+selected = selected[int(os.environ.get("FROM", 0)):int(os.environ.get("TO", len(selected)))]
+missed, broken, caught = [], [], []
+work.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(dir=work) as tmp:
+    copy = Path(tmp) / "app"
+    shutil.copytree(app, copy)
+    if mode == "node":
+        (copy / "tests").mkdir()
+        check = copy / "tests/walk_record_test.cjs"
+        shutil.copy2(tests / check.name, check)
+        shutil.copy2(tests / "plan_shape.cjs", copy / "tests/plan_shape.cjs")
+        command = ["node", str(check), str(copy), str(plan)]
+    else:
+        check = tests / "advice_record_check.py"
+        command = ["python3", "-I", str(check), str(copy)]
+
+    def run():
+        result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        last = (result.stdout.strip().splitlines() or [""])[-1]
+        try: return result, json.loads(last[last.index("{"):])
+        except Exception: return result, None
+
+    baseline, said = run()
+    if baseline.returncode or not said or said.get("failed") or said.get("passed") != said.get("of"):
+        raise SystemExit("The unchanged check did not pass: " + (baseline.stderr or baseline.stdout)[-400:])
+
+    for name, filename, before, after, line in selected:
+        path = copy / "js" / filename
+        original = path.read_text()
+        if original.count(before) != 1:
+            broken.append(name)
+            print("BROKEN", name, flush=True)
+            continue
+        path.write_text(original.replace(before, after))
+        try:
+            result, said = run()
+        finally:
+            path.write_text(original)
+        found = bool(said) and any(label.startswith(line) for label in said.get("failed", []))
+        (caught if found else missed).append(name)
+        print("caught" if found else "MISSED", name, flush=True)
+        if not found:
+            print((result.stderr or result.stdout)[-500:], flush=True)
+print(json.dumps({"faults": len(selected), "caught": len(caught), "missed": missed, "broken": broken}))

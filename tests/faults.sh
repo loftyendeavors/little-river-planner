@@ -1,6 +1,6 @@
 #!/bin/sh
 # The deliberate faults: each puts one fault into a copy of the app and requires that the check then fails where it passed before
-# (ten sets name the line that has to fail: cleanup, guard, join, look, map, merge, scale, screens, shape, windows). They prove that the checks can fail. One way in for all of them:
+# (eleven sets name the line that has to fail: cleanup, guard, join, look, map, merge, scale, screens, shape, walk, windows). They prove that the checks can fail. One way in for all of them:
 #   sh tests/faults.sh <set> [mode] [words…]      FROM=0 TO=12 in front runs a part; WIDTH= reaches the page checks
 #   sh tests/faults.sh list                        every set, its modes and the number of faults in each
 # With no mode a set runs its first one, which is its fast one where it has one (node, worker: seconds a fault; the page modes
@@ -71,6 +71,7 @@ e2d
 season-work
 water
 advice
+walk
 sales
 tape
 lenses
@@ -157,6 +158,7 @@ script() {
     season-work) SCRIPT=$T/mutate_season_work.py; ARGS="$APP $F $T" ;;
     water) SCRIPT=$T/mutate_water.py; ARGS="$APP $F $T" ;;   # Water and feed: its arithmetic (node) and its page (page)
     advice) SCRIPT=$T/mutate_advice.py; ARGS="$APP $F $T $PLAN" ;;   # #317: the season's record of advice: its rules, shape, notes and join (node); its list, a backup and Water and feed off (page)
+    walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
     sales) SCRIPT=$T/mutate_sales.py; ARGS="$APP $F $T $PLAN" ;;   # #347: sales read from invoice lines: the read's rules, the join, and no figure of the plan moved (node)
     tape) SCRIPT=$T/mutate_tape.py; ARGS="$APP $F $T $PLAN" ;;   # H0: drip tape, a planting's lines and the ledger by bed (node)
     lenses) SCRIPT=$T/mutate_lenses.py; ARGS="$APP $F $T" ;;   # The map's lenses and the year (page)

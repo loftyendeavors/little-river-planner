@@ -1,0 +1,236 @@
+'use strict';
+// The farm walk's records (#451), without a browser: each reading, the week it feeds and the grower's own tasks (js/walklog.js,
+// js/advicelog.js), the run-off check (js/waterfeed.js), held to the plan's shape (plan_shape.cjs) and the plan guard
+// (js/planshape.js), and joined from two phones that were both offline (js/merge.js).
+// That a backup and a restore keep a walk and its photo is checked in a browser (advice_record_check.py).
+// usage: node walk_record_test.cjs <app-dir> <plan.json: a backup's>
+const path = require('path'), fs = require('fs');
+const [APP, PLAN] = process.argv.slice(2);
+const results = [], failed = [];
+let finished = false, stopped = '';
+process.on('uncaughtException', e => { stopped = String((e && e.stack) || e).split('\n').slice(0, 4).join(' | '); process.exit(1); });
+process.on('exit', () => {
+  if (!finished) {
+    results.push(`FAIL (the test stopped before its end) ${stopped}`);
+    failed.push('(the test stopped before its end)');
+  }
+  console.log(results.join('\n'));
+  console.log(JSON.stringify({ passed: results.length - failed.length, of: results.length, failed }));
+});
+function check(name, run) {
+  let ok = false, detail;
+  try { [ok, detail] = [].concat(run()); } catch (e) { detail = String(e && e.stack).split('\n').slice(0, 3).join(' | '); }
+  results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || detail === undefined ? '' : ' ' + JSON.stringify(detail).slice(0, 900)}`);
+  if (!ok) failed.push(name);
+}
+const refused = run => { try { run(); return false; } catch (e) { return /^(Enter|Choose|A task needs)/.test(e.message); } };
+global.window = global;
+const req = f => require(path.join(path.resolve(APP), 'js', f));
+const Lib = req('library.js'), E = req('engine.js'), IO = req('planio.js');
+global.LRFLibrary = global.LRFLibrary || Lib;
+const F = req('farmcore.js'), A = req('advicelog.js'), K = req('walklog.js'), W = req('waterfeed.js'), Shape = req('planshape.js'), M = req('merge.js');
+const SH = require('./plan_shape.cjs');
+
+const farm = IO.split(JSON.parse(fs.readFileSync(PLAN, 'utf8'))).core, eng = E.create(farm, Lib);
+const A1 = 'g-house-a', DAY = '2027-05-20', WEEK = `${A1}|2027-W20`, WALK = `${A1}|${DAY}`;
+const tomatoes = F.units(eng, A1, DAY).climate.occupants.filter(o => o.crop === 'tomato');
+const [P1, P2] = tomatoes.map(o => o.plantingId);
+const at = (h, m = 0) => `${DAY}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;
+const EMPTY = { ...farm, lrfNext: { ...(farm.lrfNext || {}) } };
+delete EMPTY.lrfNext.waterFeed;
+const withBook = book => (book === undefined ? EMPTY : { ...EMPTY, lrfNext: { ...EMPTY.lrfNext, waterFeed: book } });
+const asFile = book => ({ ...farm, lrfNextKeep: { v: 1, keep: book === undefined ? {} : { waterFeed: book } } });
+const bookOf = r => (r.ok ? (r.plan.lrfNextKeep ? r.plan.lrfNextKeep.keep : r.plan.lrfNext).waterFeed : { refused: r.why });
+const join = (start, mine, theirs, form = withBook) => {
+  const r = M.merge(form(start), form(mine), form(theirs));
+  return { book: bookOf(r), said: r.report.items.map(x => x.kind), ok: r.ok, why: r.why };
+};
+/** The same two phones, whichever syncs first. */
+const bothWays = (start, one, two, test, form) => {
+  const runs = [join(start, one, two, form), join(start, two, one, form)];
+  return [runs.every(r => r.ok && test(r.book, r.said)), runs];
+};
+const plant = (book, plantingId, fields) => K.plant(book, A1, DAY, { plantingId, ...fields });
+const plants = book => book.walks[WALK].plants;
+const BARE = { zones: {} };
+
+check('the made-up farm has two plantings of tomatoes in House A to read', () => [!!P1 && !!P2 && P1 !== P2, tomatoes]);
+
+// ── 1. the expected example ──
+const first = plant(BARE, P1, { headMm: 11, at: at(9, 10) });
+const second = plant(plant(BARE, P1, { headScale: -1, at: at(9, 20) }), P2, { headMm: 10, at: at(9, 25) });
+check('two phones offline on one walk: one walk, two plants, the later reading of the same plant whole, whichever synced first', () => bothWays(BARE, first, second, (b, said) =>
+  Object.keys(b.walks).length === 1 && Object.keys(plants(b)).length === 2 && plants(b)[`${P1}|1`].headScale === -1 && plants(b)[`${P1}|1`].headMm === undefined && plants(b)[`${P2}|1`].headMm === 10 && !said.length));
+check('the same in the file a phone saves', () => bothWays(BARE, first, second, b => plants(b)[`${P1}|1`].headScale === -1 && plants(b)[`${P1}|1`].headMm === undefined && !!plants(b)[`${P2}|1`], asFile));
+check('the same where neither phone had kept anything on the farm before', () => bothWays(undefined, plant(undefined, P1, { headMm: 11, at: at(9, 10) }), plant(undefined, P1, { headMm: 9, at: at(9, 20) }), b => plants(b)[`${P1}|1`].headMm === 9));
+check('a second marked plant of a planting is a reading of its own', () => {
+  const b = plant(first, P1, { plant: 2, headMm: 8, at: at(9, 12) });
+  return [plants(b)[`${P1}|1`].headMm === 11 && plants(b)[`${P1}|2`].headMm === 8, plants(b)];
+});
+
+// ── 2. when the times cannot say ──
+const timed = (when, headMm) => ({ ...BARE, walks: { [WALK]: { gardenId: A1, date: DAY, plants: { [`${P1}|1`]: { plantingId: P1, plant: 1, headMm, ...(when === undefined ? {} : { at: when }) } } } } });
+const mm = b => plants(b)[`${P1}|1`].headMm;
+check('times are compared as times, not as text', () => bothWays(BARE, timed('2027-05-20T09:30:00-04:00', 9), timed('2027-05-20T13:10:00.000Z', 11), b => mm(b) === 9));
+check('a time that does not read, or is missing, gives way to one that does', () => {
+  const runs = ['yesterday', undefined, ''].map(bad => bothWays(BARE, timed(bad, 11), timed(at(9), 9), b => mm(b) === 9));
+  return [runs.every(([ok]) => ok), runs];
+});
+check('one time for two readings, or none that reads: the cloud\'s stands and it is reported', () => {
+  const runs = [[at(9), at(9)], [undefined, undefined], ['x', 'y']].map(([a, b]) => join(BARE, timed(a, 11), timed(b, 9)));
+  return [runs.every(r => r.ok && mm(r.book) === 9 && r.said.join() === 'same-box'), runs];
+});
+check('a correction is stamped after the reading it replaces, even where this phone\'s clock runs behind', () => {
+  const b = plant(first, P1, { headMm: 10, at: at(8) });
+  return [mm(b) === 10 && Date.parse(plants(b)[`${P1}|1`].at) > Date.parse(at(9, 10)), plants(b)];
+});
+
+// ── 3. taken out ──
+const seen = K.problem(first, A1, DAY, { code: 'edema', bedId: 'x', photo: 'ph-1', at: at(9) });
+const gone = K.remove(seen, A1, DAY, 'problems', 'edema|x');
+const worse = K.problem(seen, A1, DAY, { code: 'edema', bedId: 'x', severity: 'widespread', at: at(10) });
+check('a problem taken out on one phone and left alone on the other is gone', () => bothWays(seen, gone, plant(seen, P2, { headMm: 9, at: at(10) }), b => !b.walks[WALK].problems['edema|x'] && !!plants(b)[`${P2}|1`]));
+check('taken out on one and changed on the other: it stays, as changed, and it is reported', () => bothWays(seen, gone, worse, (b, said) => b.walks[WALK].problems['edema|x'].severity === 'widespread' && said.join() === 'kept'));
+check('the first reading undone on one phone does not take the other phone\'s readings with it', () => {
+  const more = plant(first, P2, { headMm: 9, at: at(10) });
+  const runs = [bothWays(first, BARE, more, b => !plants(b)[`${P1}|1`] && plants(b)[`${P2}|1`].headMm === 9 && b.walks[WALK].gardenId === A1),
+    bothWays(undefined, undefined, more, b => !!plants(b)[`${P2}|1`])];
+  const whole = join(plant(undefined, P1, { headMm: 11, at: at(9) }), plant(plant(undefined, P1, { headMm: 11, at: at(9) }), P2, { headMm: 9, at: at(10) }), undefined);
+  return [runs.every(([ok]) => ok) && whole.ok && plants(whole.book)[`${P2}|1`].headMm === 9, { runs, whole }];
+});
+check('the first advice undone on one phone does not take the day the other phone added with it', () => {
+  const one = A.ran(BARE, A1, '2027-05-18', { minutes: 40, at: '2027-05-18T10:00:00.000Z' }), two = A.ran(one, A1, DAY, { minutes: 30, at: at(10) });
+  return bothWays(one, BARE, two, b => b.weeks[WEEK].days[DAY].ran.minutes === 30 && !b.weeks[WEEK].days['2027-05-18'] && b.weeks[WEEK].gardenId === A1 && b.weeks[WEEK].week === '2027-W20');
+});
+
+check('a joined plan that lacks a reading one phone added is refused, on the plan and in a file', () => {
+  const said = [withBook, asFile].map(form => M.verify(form(BARE), form(first), form(second), form(K.remove(second, A1, DAY, 'plants', `${P2}|1`)), { items: [] }));
+  return [said.every(x => /farm walk/.test(x)) && M.verify(withBook(BARE), withBook(first), withBook(second), withBook(second), { items: [] }) === '', said];
+});
+
+// ── 4. his tasks ──
+const made = K.task(BARE, { id: 't1', text: 'Mend the south door', gardenId: A1, due: '2027-05-22', date: DAY, at: at(9) });
+check('a task ticked on one phone and reworded on the other: both stand', () => bothWays(made, K.tick(made, 't1', DAY, at(11)), K.task(made, { id: 't1', text: 'Mend both doors', at: at(10) }), (b, said) => {
+  const [t] = K.tasks(b);
+  return t.text === 'Mend both doors' && t.done === DAY && t.due === '2027-05-22' && !said.length;
+}));
+check('ticked on one and then unticked on the other: the later tap stands', () => {
+  const ticked = K.tick(made, 't1', DAY, at(11));
+  return bothWays(ticked, K.tick(ticked, 't1', '2027-05-21', at(12)), K.tick(ticked, 't1', null, at(13)), b => K.tasks(b)[0].done === null && b.tasks.t1.tick.on === null);
+});
+check('a task taken out on one phone and ticked on the other stays, with its words', () => bothWays(made, K.removeTask(made, 't1'), K.tick(made, 't1', DAY, at(11)), (b, said) => K.tasks(b)[0].text === 'Mend the south door' && K.tasks(b)[0].done === DAY && said.join() === 'kept'));
+check('a task reads back as the farm model makes one', () => {
+  const plain = F.farmerTask({ id: 't1', text: 'Mend the south door', gardenId: A1, due: '2027-05-22', date: DAY });
+  return [M.same(K.tasks(made)[0], plain) && refused(() => K.task(BARE, { id: 't2', text: ' ', date: DAY })) && refused(() => K.task(BARE, { text: 'x', date: DAY })), K.tasks(made)];
+});
+
+// ── 5. the week the walk feeds ──
+const night = { module: 'climate', what: 'night' };
+const proposed = A.propose(BARE, A1, DAY, { ...night, from: 64, to: 62, at: at(9) });
+const change = b => b.weeks[WEEK].changes['climate|night'];
+check('a figure proposed again on one phone does not wipe the approval given on the other', () => bothWays(proposed, A.answerChange(proposed, A1, DAY, { ...night, fate: 'approved', to: 62, at: at(10) }), A.propose(proposed, A1, DAY, { ...night, from: 64, to: 62, at: at(11) }),
+  b => change(b).answer.fate === 'approved' && A.fateOf(change(b)) === 'approved'));
+check('an approval is for the figure it was given for: another figure is only proposed', () => {
+  const b = A.propose(A.answerChange(proposed, A1, DAY, { ...night, fate: 'approved', to: 62, at: at(10) }), A1, DAY, { ...night, from: 64, to: 60, at: at(11) });
+  return [A.fateOf(change(b)) === 'proposed' && change(b).answer.to === 62, change(b)];
+});
+check('his own call: of two, the earlier stands, since the later may follow the advice', () => bothWays(BARE, A.callWeek(BARE, A1, DAY, { lean: 'leaf', at: at(9) }), A.callWeek(BARE, A1, DAY, { lean: 'fruit', at: at(10) }), b => b.weeks[WEEK].call.lean === 'leaf'));
+check('how the house read, the week\'s plan and a set point read back are each taken whole from the later', () => {
+  const side = (n, when) => {
+    let b = A.readWeek(BARE, A1, DAY, { walk: WALK, plants: n, score: -n / 10, balance: 'fruity', at: when });
+    b = A.intendWeek(b, A1, DAY, { mode: 'lean', lean: -n, lever: 'climate', direction: 'leaf', state: { lean: -n, leanByCrop: { tomato: -n } }, at: when });
+    return A.readBack(b, A1, DAY, 'night', { value: 60 + n, at: when });
+  };
+  return bothWays(BARE, side(1, at(9)), side(2, at(10)), b => b.weeks[WEEK].read.plants === 2 && b.weeks[WEEK].intent.state.leanByCrop.tomato === -2 && b.weeks[WEEK].houses.night.value === 62);
+});
+check('a week with only what the walk led to draws no empty line of watering advice', () => [A.weeks(proposed).length === 0 && A.weeks(A.ran(proposed, A1, DAY, { minutes: 5, at: at(7) })).length === 1]);
+
+// ── 6. the walk read back by the farm model ──
+const thin = day => tomatoes.reduce((b, o) => K.plant(b, A1, day, { plantingId: o.plantingId, varietyId: o.varietyId, headMm: 8, at: `${day}T13:00:00.000Z` }), BARE);
+check('a walk kept gives the same week as the readings built by hand', () => {
+  const book = K.soil(thin(DAY), A1, DAY, { bedId: tomatoes[0].bedId, feel: 'moist', at: at(13) });
+  const byHand = { id: WALK, date: DAY, gardenId: A1, entries: tomatoes.map(o => ({ plantingId: o.plantingId, plant: 1, ...(o.varietyId ? { varietyId: o.varietyId } : {}), headMm: 8 })), soil: [{ bedId: tomatoes[0].bedId, feel: 'moist' }], problems: [] };
+  const plan = checkin => F.weekPlan({ engine: eng, gardenId: A1, date: DAY, checkin, forecast: { sun: 0.5 } });
+  const kept = plan(K.checkinOf(K.walks(book, A1)[0])), hand = plan(byHand);
+  return [kept.lean === -1 && JSON.stringify(kept) === JSON.stringify(hand), { lean: kept.lean }];
+});
+check('a week starts from the week before, so one walk worked out twice moves the lean once', () => {
+  let book = thin(DAY);
+  const work = day => {
+    const before = A.weekBefore(book, A1, day);
+    const w = F.weekPlan({ engine: eng, gardenId: A1, date: day, checkin: K.checkinOf(K.walks(thin(day), A1)[0]), state: before ? before.intent.state : {}, forecast: { sun: 0.5 } });
+    book = A.intendWeek(book, A1, day, w);
+    return w.lean;
+  };
+  const leans = [work(DAY), work(DAY), work('2027-05-27'), work('2027-05-27')];
+  return [leans.join() === '-1,-1,-2,-2', leans];
+});
+check('a step\'s seconds are a count, read as the seconds one took', () => {
+  const b = K.step(K.step(BARE, A1, DAY, 'plants', { seconds: 300, n: 5, at: at(9) }), A1, DAY, 'look', { at: at(9, 5) });
+  const history = K.stepHistory(b), steps = b.walks[WALK].steps;
+  return [history.length === 1 && history[0].seconds === 60 && steps.look.seconds === null && !JSON.stringify(steps).includes('start'), b.walks];
+});
+check('a reading that is out of its range, names no plant, or a word the farm model does not know is refused', () => [
+  refused(() => plant(BARE, P1, { headMm: 41 })) && refused(() => plant(BARE, P1, { headScale: -3 })) && refused(() => plant(BARE, P1, {})) && refused(() => plant(BARE, '', { headMm: 9 }))
+  && refused(() => plant(BARE, P1, { plant: 3, headMm: 9 })) && refused(() => K.soil(BARE, A1, DAY, { zoneId: 'z', feel: 'damp' })) && refused(() => K.soil(BARE, A1, DAY, { zoneId: `proposed:${A1}:tomato`, feel: 'dry' }))
+  && refused(() => K.problem(BARE, A1, DAY, { code: 'rust' })) && refused(() => K.job(BARE, A1, DAY, { id: 'suckers', crop: 'tomato', reply: 'maybe' })) && refused(() => K.step(BARE, A1, DAY, 'sing')) && refused(() => K.plant(BARE, A1, '2027-02-30', { plantingId: P1, headMm: 9 }))]);
+
+// ── 7. the run-off check of one marked bag ──
+const bag = (id, more) => W.saveFertilityCheck(BARE, { id, plantingId: P1, date: DAY, method: 'drain', ec: 2.8, feedEc: 2.2, ph: 6.1, sky: 'bright', walk: WALK, ...more }, farm);
+check('two run-off checks of one bag that differ only in the share run out are two readings', () => bothWays(BARE, bag('a', { share: 20 }), bag('b', { share: 35 }), b => b.fertilityChecks.length === 2));
+check('and that differ only in the time', () => bothWays(BARE, bag('a', { share: 20, at: at(9) }), bag('b', { share: 20, at: at(15) }), b => b.fertilityChecks.length === 2));
+check('one run-off check entered on both phones is still one', () => bothWays(BARE, bag('a', { share: 20, at: at(9) }), bag('b', { share: 20, at: at(9) }), b => b.fertilityChecks.length === 1));
+check('one check read again on both phones: the later reading stands', () => bothWays(bag('a', { share: 20, at: at(9) }), bag('a', { share: 25, at: at(10) }), bag('a', { share: 30, at: at(11) }), b => b.fertilityChecks[0].share === 30));
+check('an edit in today\'s check sheet, which does not know the share, keeps it; moved to another day, its time goes', () => {
+  const was = bag('a', { share: 20, at: at(9) });
+  const sheet = { id: 'a', plantingId: P1, date: DAY, method: 'drain', ec: 2.9, baseline: false, note: '' };
+  const [row] = W.saveFertilityCheck(was, sheet, farm).fertilityChecks, [moved] = W.saveFertilityCheck(was, { ...sheet, date: '2027-05-21' }, farm).fertilityChecks;
+  return [row.ec === 2.9 && row.share === 20 && row.ph === 6.1 && row.at === at(9) && moved.share === 20 && moved.at === undefined, { row, moved }];
+});
+const sheetEdit = (book, more) => W.saveFertilityCheck(book, { id: 'a', plantingId: P1, date: DAY, method: 'drain', ec: 2.8, baseline: false, note: '', ...more }, farm);
+check('a check moved to another day on one phone and given a note on the other: the cloud\'s stands and it is reported, and undoing the move keeps the note', () => {
+  const was = bag('a', { share: 20, at: at(13) }), moved = sheetEdit(was, { date: '2027-05-19', ec: 3.4 }), noted = sheetEdit(was, { note: 'half the bag was dry' });
+  const toNote = join(was, moved, noted), toMove = join(was, noted, moved);
+  const [a, b] = [toNote, toMove].map(r => r.book.fertilityChecks[0]);
+  const both = sheetEdit(moved, { date: '2027-05-19', ec: 3.4, note: 'half the bag was dry' });
+  const undone = M.joinOne('lrfNext.waterFeed', moved, was, both), c = undone.value.fertilityChecks[0];
+  return [a.note === 'half the bag was dry' && a.ec === 2.8 && b.date === '2027-05-19' && b.ec === 3.4 && [toNote, toMove].every(r => r.ok && r.said.join() === 'same-box')
+    && c.note === 'half the bag was dry' && undone.items.length === 1, { toNote, toMove, undone }];
+});
+check('a share, pH or feed EC already kept out of its range does not block an edit in today\'s sheet, which does not show it', () => {
+  const was = bag('a', { share: 20 });
+  Object.assign(was.fertilityChecks[0], { share: 120, ph: 15, feedEc: 40 });
+  const [row] = sheetEdit(was, { ec: 3 }).fertilityChecks;
+  return [row.ec === 3 && row.share === 120 && row.ph === 15 && row.feedEc === 40, row];
+});
+check('a check without a run-off is the record it always was', () => {
+  const [row] = W.saveFertilityCheck(BARE, { id: 'a', plantingId: P1, date: DAY, method: 'drain', ec: 2.8 }, farm).fertilityChecks;
+  return [Object.keys(row).join() === 'id,plantingId,cropId,bedId,gardenId,date,method,ec,baseline,note' && refused(() => bag('a', { share: 101 })) && refused(() => bag('a', { ph: 15 })) && refused(() => bag('a', { sky: 'sunny' })), row];
+});
+
+// ── 8. the shape and the plan guard ──
+let full = K.problem(bag('a', { share: 20, at: at(9) }), A1, DAY, { code: 'edema', plantingId: P1, varietyId: 'v', severity: 'few', note: 'n', photo: 'ph-1', at: at(9) });
+full = K.plant(full, A1, DAY, { plantingId: P1, varietyId: 'v', headScale: 1, headMm: 9, newClusters: 1, fruitSet: true, at: at(9) });
+full = K.soil(K.soil(full, A1, DAY, { zoneId: 'z1', feel: 'dry', at: at(9) }), A1, DAY, { bedId: 'b', feel: 'wet', at: at(9) });
+full = K.job(K.step(full, A1, DAY, 'plants', { seconds: 90, n: 2, at: at(9) }), A1, DAY, { id: 'suckers', crop: 'tomato', reply: 'other', note: 'n', repeated: true, at: at(9) });
+full = K.tick(K.task(full, { id: 't1', text: 'x', gardenId: A1, bedId: 'b', due: DAY, photo: 'ph-2', date: DAY, at: at(9) }), 't1', DAY, at(10));
+full = A.readWeek(A.callWeek(full, A1, DAY, { lean: 'hold', note: 'n', at: at(9) }), A1, DAY, { walk: WALK, plants: 1, score: 1, balance: 'leafy', paceScore: 0, pace: 'on', at: at(9) });
+full = A.intendWeek(full, A1, DAY, F.weekPlan({ engine: eng, gardenId: A1, date: DAY, checkin: K.checkinOf(K.walks(thin(DAY), A1)[0]), forecast: { sun: 0.5 } }));
+full = A.answerChange(A.propose(full, A1, DAY, { module: 'water', what: 'last run', unitId: 'z1', from: null, to: 3, at: at(9) }), A1, DAY, { module: 'water', what: 'last run', unitId: 'z1', fate: 'held', to: 3, at: at(10) });
+full = A.readBack(full, A1, DAY, 'night', { value: 62, at: at(9) });
+check('every field the walk writes is in the plan\'s shape, on the plan and in a saved file', () => {
+  const found = [withBook(full), asFile(full)].map(p => SH.check(p));
+  return [found.every(r => !r.unknown.length && !r.wrong.length), found];
+});
+const guard = p => Shape.check(p).filter(x => /\.(walks|tasks|weeks|fertilityChecks)\./.test(x.where));
+check('a walk kept well is neither held nor noted', () => [guard(withBook(plant(made, P1, { headMm: 9, at: at(13) }))).length === 0 && guard(asFile(first)).length === 0, guard(withBook(first))]);
+check('what is wrong on a walk is noted and never held', () => {
+  const bad = timed('2027-05-28T09:00:00.000Z', 55);
+  Object.assign(bad.walks[WALK], { steps: { look: { seconds: -1, n: 1, at: 'noon' } } });
+  bad.walks['nowhere|soon'] = { gardenId: 'nowhere', date: 'soon', plants: { x: { plantingId: 'nobody', plant: 1, headScale: 3, at: at(9) } } };
+  bad.fertilityChecks = [{ ...bag('a').fertilityChecks[0], share: 120, ph: 15 }];
+  const notes = guard(asFile(bad)), ends = ['headMm', 'plants.' + P1 + '|1.at', 'steps.look.seconds', 'steps.look.at', 'soon.date', 'soon.gardenId', 'x.plantingId', 'x.headScale', 'share', 'ph'];
+  return [notes.every(x => x.level === 'note') && notes.length === ends.length && ends.every(end => notes.some(x => x.where.endsWith(end))), notes];
+});
+check('the photos a walk and a task name are known by id', () => [[...K.photoIds(full)].sort().join() === 'ph-1,ph-2' && K.photoIds(undefined).size === 0]);
+finished = true;

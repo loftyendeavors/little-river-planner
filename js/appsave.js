@@ -190,10 +190,19 @@
       // A file that holds the plan only brings no pictures. The ones already here stay with the varieties they belong to, and the
       // farm photo stays while the new plan was drawn on the same one, so loading a newer plan file does not strip the app bare.
       const planOnly = !parsed.zip && !extra.thumbs, was = replacing ? state.plan : null, wasInfo = (was && was.lrfNext) || {}, sameRef = (a, b) => !!(a && b && a.sha256 && a.sha256 === b.sha256);
-      const keptIds = new Set(core.varieties.map(v => v.id));
+      const keptIds = new Set(planOnly ? core.varieties.map(v => v.id) : []);
+      // A photo the farm walk or a task names is no variety's (#451): it stays while the plan here or the one coming in names it,
+      // whatever the file brings. Taken out here it would be taken out on every device at the next sync.
+      const namedIn = own => (root.LRFWalkLog ? root.LRFWalkLog.photoIds(own && own.waterFeed) : []);
+      const named = new Set([wasInfo, ownKeep].flatMap(own => [...namedIn(own)]));
+      for (const id of named) keptIds.add(id);
       let carriedThumbs = {};
-      if (planOnly && was) for (const [id, uri] of Object.entries(Thumbs.all())) if (keptIds.has(id)) carriedThumbs[id] = uri;
+      if (was) for (const [id, uri] of Object.entries(Thumbs.all())) if (keptIds.has(id)) carriedThumbs[id] = uri;
       carriedThumbs = Thumbs.clean(carriedThumbs);
+      // A file of pictures that lacks one of those: it has not been sent yet, and stays; or it was in the cloud's when the two were
+      // last in step (extra.sentThumbs, js/sync.js) and was deleted on another device since, and goes.
+      const sentThumbs = new Set(extra.sentThumbs || []);
+      const unsentThumbs = Object.fromEntries(Object.entries(carriedThumbs).filter(([id]) => named.has(id) && !sentThumbs.has(id)));
       // The farm photo is kept on its own terms, whether or not variety photos came with the plan: a plan opened from the cloud
       // brings only the photos that changed there, and new variety photos must not cost the browser its farm photo.
       const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && sameRef(core.map && core.map.imageFile, was && was.map && was.map.imageFile);
@@ -201,7 +210,7 @@
         : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...carried.keep, ...ownKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
       if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
       core = tidy(core);
-      const opened = { key: contentKey(core), loads: ++shared.planLoads };
+      const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
       backupApplying = cloud;
       if (backupApplying) showStatus({ backend: shared.store.backend, state: 'saving' });
       state.plan = core; state.attic = partial ? state.attic : attic; state.extras = partial ? state.extras : emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); shared.thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
@@ -213,7 +222,7 @@
       const ownThumbs = async () => {
         if (!extra.thumbs) return;
         try {
-          const kept = Thumbs.clean(JSON.parse(extra.thumbs));
+          const kept = { ...unsentThumbs, ...Thumbs.clean(JSON.parse(extra.thumbs)) };
           state.keptThumbs = kept;
           Thumbs.set(kept);
           Thumbs.index(state.plan);
@@ -880,7 +889,7 @@
         key: () => contentKey(),
         payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
         extrasKey, extras: () => photoFiles(), photos: takePhotos,
-        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, image: o.image, thumbs: o.thumbs, entry: 'cloud' }),
+        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, entry: 'cloud' }),
         loads: () => shared.planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message)
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });

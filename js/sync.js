@@ -47,7 +47,7 @@
  *   key()           a fingerprint of the plan's content
  *   payload()       -> { text, savedAt, key, plantings, waiting, year }
  *   extrasKey()     -> a fingerprint of the photos        extras() -> { map: { bytes, mime } | null, thumbs: text | null }
- *   open(text, { image, thumbs, why, from })  -> true once the plan is open here          photos({ image, thumbs })
+ *   open(text, { image, thumbs, sentThumbs, why, from })  -> { key, loads, unsentPhotos } once the plan is open here (sentThumbs: the small photos both held when last in step)          photos({ image, thumbs })
  *   loads()         how many whole plans have been loaded over the open one       device()   say(message)
  *   stored()        -> { n, ok }: the count beside the stored plan, and whether the plan open here is in the browser's storage;
  *                   null where that is not known. A host without it is one where it is not known.
@@ -403,10 +403,10 @@
       const text = await unpack(new Uint8Array(await res.arrayBuffer()), meta.enc);
       let photos = { image: null, thumbs: null, etags: {} };
       try { photos = await fetchPhotos(st.files); } catch (error) { st.photoNote = error.message; }
-      const opened = await host.open(text, { image: photos.image, thumbs: photos.thumbs, why: why || 'Before opening the plan from the cloud', from: 'the cloud' });
+      const opened = await host.open(text, { image: photos.image, thumbs: photos.thumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), why: why || 'Before opening the plan from the cloud', from: 'the cloud' });
       if (!opened) return false;
       // The cloud has the plan that opened, even if an edit was made in this browser while its photos were being stored.
-      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, extrasKey: await host.extrasKey() });
+      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, extrasKey: opened.unsentPhotos ? null : await host.extrasKey() });   // a photo kept here that the cloud has not: sent at the next look
       if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();
       keep(words(now, now && now.ok)); noted = true; behind = false;

@@ -246,6 +246,26 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
     oneDeleted && same(clearedCloud, {}) && same(clearedB, {}) && same(clearedThird, {}),
     { oneDeleted, clearedCloud, clearedB, clearedThird });
 }
+{ // #451: a walk's photo the page keeps when it opens the cloud's plan is sent at the next look; the page is told which photos both held
+  const kw = world(), k1 = browser(kw, 'k1', planOf(2, 'p')), k2 = browser(kw, 'k2');
+  k1.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE' });
+  await k1.sync.connect(URL_, KEY, 'K1');
+  await k2.sync.connect(URL_, KEY, 'K2');
+  const open = k2.host.open;
+  k2.host.open = async (text, o) => {
+    const out = await open(text, o);
+    k2.thumbs = JSON.stringify({ ...JSON.parse(k2.thumbs), walk: 'data:image/jpeg;base64,WALK' });
+    return { ...out, unsentPhotos: 1 };
+  };
+  await k1.change('later');
+  await k2.sync.run('poll');
+  await k2.sync.openCloud();
+  const told = k2.opened[k2.opened.length - 1].sentThumbs;
+  await k2.sync.run('poll');
+  await k1.sync.run('poll');
+  check('a photo kept here that the cloud lacks is sent at the next look after its plan was opened, and the page is told which photos both held',
+    same(told, ['v1']) && JSON.parse(k1.thumbs).walk === 'data:image/jpeg;base64,WALK' && JSON.parse(k1.thumbs).v1 === 'data:image/jpeg;base64,ONE', { told, k1: k1.thumbs });
+}
 { // concurrent thumbnail additions on two devices merge without clobbering (both on poll and on push)
   const sortedObj = o => Object.fromEntries(Object.keys(o || {}).sort().map(k => [k, o[k]]));
   const pw = world(), d1 = browser(pw, 'd1', planOf(2, 'p')), d2 = browser(pw, 'd2');

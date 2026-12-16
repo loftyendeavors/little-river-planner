@@ -35,6 +35,8 @@
  *                           back gives its seed back once, and a planting removed after it was sown keeps its seed used.
  *                           A count never goes below zero: what a lot could not cover is kept as seed used without a
  *                           counted lot.
+ *   a reading on a walk     and the week it feeds, taken whole by the time it was taken, not by which device synced last
+ *                           (joinByTime, #451). A map of them missing on one side is joined as an empty one (joinMissing).
  *
  * Before the joined plan is given back it is put through five tests (verify). If one fails nothing is joined: the answer is
  * { ok: false, why }, and whoever asked does what the planner did before there was a merge, which is to ask which plan to keep.
@@ -151,6 +153,8 @@
   const STARRED = [...WHOLE].filter(p => p.includes('*')).map(p => p.split('.'));
   /** What a file keeps of the planner's own record is that record, and a planting waiting to be placed is a planting: each is held to the other's rules. */
   const alike = pat => { const out = [pat]; let p = pat; if (p === 'lrfNextKeep.keep' || p.startsWith('lrfNextKeep.keep.')) { p = 'lrfNext' + p.slice('lrfNextKeep.keep'.length); out.push(p); } if (p === 'lrfNext.waiting[]' || p.startsWith('lrfNext.waiting[].')) out.push('plantings[]' + p.slice('lrfNext.waiting[]'.length)); return out; };
+  /** Is a place, cut at its dots, the one written with * for a key the data chose? */
+  const fitsStars = (written, place) => written.length === place.length && written.every((x, i) => (x === '*' ? !place[i].endsWith('[]') : x === place[i]));
   /** Is the thing at this place taken whole? By its place as written, or by one written with * for a key the data chose. */
   function wholeAt(pat) {
     for (const p of alike(pat)) {
@@ -181,6 +185,16 @@
     }
     return special;
   }
+  /** The rule of its own for a place written with * for a key the data chose (#451: the farm walk's records). */
+  function starredRule(ctx, pat) {
+    if (!pat.includes('waterFeed.')) return null;
+    for (const p of alike(pat)) {
+      const place = parts(p);
+      const hit = STARRED_RULES.find(([written]) => fitsStars(written, place));
+      if (hit) return ctx.rules[hit[1]];
+    }
+    return null;
+  }
   function join(ctx, pat, path, s, m, t) {
     if (same(m, t) || same(s, m)) return t;
     if (same(s, t)) return m;
@@ -192,6 +206,7 @@
         break;
       }
     }
+    if (!rule) rule = starredRule(ctx, pat);
     if (rule) return rule(ctx, pat, path, s, m, t);
     const key = path[path.length - 1];
     if (STAMPS.has(key) && typeof m === 'string' && typeof t === 'string') return m > t ? m : t;
@@ -954,7 +969,10 @@
     if (clean(a.date) !== clean(b.date) || normLabText(a.method) !== normLabText(b.method) || Boolean(a.baseline) !== Boolean(b.baseline) || normLabText(a.note) !== normLabText(b.note)) {
       return false;
     }
-    return sameOptNum(a.ec, b.ec);
+    if (['zoneId', 'sky', 'walk', 'at'].some(key => clean(a[key]) !== clean(b[key]))) {
+      return false;
+    }
+    return ['ec', 'share', 'feedEc', 'ph'].every(key => sameOptNum(a[key], b[key]));
   }
   function settleFertilityChecks(ctx, start, mine, theirs, plan) {
     const wfOf = p => (isObj(p) && isObj(p.lrfNext) && isObj(p.lrfNext.waterFeed) ? p.lrfNext.waterFeed : null);
@@ -1115,6 +1133,37 @@
     })('', plan);
     return [...out.values()];
   }
+  /** The walk's readings, the week's parts and his tasks in one water and feed book, each under its place: { 'walks.<key>.plants.<key>': record }. */
+  function walkRecords(book) {
+    const out = new Map();
+    const mapOf = (rec, key) => (isObj(rec) && isObj(rec[key]) ? Object.entries(rec[key]) : []);
+    const add = (place, rec) => { if (isObj(rec)) out.set(place, rec); };
+    for (const [key, walk] of mapOf(book, 'walks')) {
+      for (const part of ['plants', 'soil', 'problems', 'jobs', 'steps']) {
+        for (const [id, rec] of mapOf(walk, part)) add(['walks', key, part, id].join('.'), rec);
+      }
+    }
+    for (const [key, week] of mapOf(book, 'weeks')) {
+      for (const part of ['read', 'call', 'intent']) add(['weeks', key, part].join('.'), isObj(week) ? week[part] : undefined);
+      for (const part of ['changes', 'houses']) {
+        for (const [id, rec] of mapOf(week, part)) add(['weeks', key, part, id].join('.'), rec);
+      }
+    }
+    for (const [id, rec] of mapOf(book, 'tasks')) add(['tasks', id].join('.'), rec);
+    return out;
+  }
+  /** The place of a walk's record one side added or changed that the joined plan has not, or ''. */
+  function walkLost(start, mine, theirs, plan) {
+    for (const own of [p => p.lrfNext, p => (isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : undefined)]) {
+      const read = p => walkRecords(isObj(own(p)) ? own(p).waterFeed : undefined);
+      const was = read(start);
+      const now = read(plan);
+      for (const side of [read(mine), read(theirs)]) {
+        for (const [place, rec] of side) if (!same(was.get(place), rec) && !now.has(place)) return place;
+      }
+    }
+    return '';
+  }
   /**
    * The five tests a joined plan must pass before it is used. Returns '' when it passes, or the reason it does not.
    *   1. it opens as a plan
@@ -1217,6 +1266,8 @@
       });
       if (why) return why;
     }
+    const lost = walkLost(start, mine, theirs, plan);
+    if (lost) return `A farm walk's record one side added or changed is not in the joined plan (${lost}).`;
     // 4
     const twice = new Set(items.filter(x => x.kind === 'recorded-twice' || (x.kind === 'failed-before-work' && x.whose === 'theirs')).map(x => `${x.id}|${x.job}`));   // dropped from this device, and said
     const S = new Map(listOf(start, 'plantings').map(p => [p.id, p])), P = new Map(listOf(plan, 'plantings').map(p => [p.id, p]));
@@ -1304,8 +1355,121 @@
     return t;
   }
 
+  // ───────────────────────────── the farm walk and the week it feeds (#451) ─────────────────────────────
+  /** When a reading says it was taken, in milliseconds, or null. Times are compared as times, never as text. */
+  function takenAt(rec) {
+    const ms = isObj(rec) && typeof rec.at === 'string' ? Date.parse(rec.at) : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  }
+  /** One side took it out and the other changed it: it stays, as changed, whichever side that is. */
+  function keepChanged(ctx, path, m, t) {
+    const removedBy = m == null ? 'mine' : 'theirs';
+    said(ctx, { kind: 'kept', path, id: String(path[path.length - 1]).replace(/^#/, ''), removedBy });
+    return m == null ? t : m;
+  }
+  /**
+   * One reading both sides changed, taken whole by the time it was taken and not by which device synced last: the later stands
+   * (sign 1) or the earlier (sign -1), and nothing is said. One time that does not read gives way to one that does. Where the
+   * times cannot tell, the cloud's stands and this device's is reported, as for a sale (joinSale).
+   */
+  function joinByTime(sign) {
+    return function (ctx, pat, path, s, m, t) {
+      if (m == null || t == null) return keepChanged(ctx, path, m, t);
+      const mineAt = takenAt(m);
+      const theirsAt = takenAt(t);
+      if (mineAt !== null && theirsAt !== null && mineAt !== theirsAt) return (mineAt - theirsAt) * sign > 0 ? m : t;
+      if (mineAt !== null && theirsAt === null) return m;
+      if (mineAt === null && theirsAt !== null) return t;
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      return t;
+    };
+  }
+  const joinLater = joinByTime(1);
+  const joinEarlier = joinByTime(-1);
+  /**
+   * One fertility check changed on both sides: two readings that each say when, the later. A check is also edited in its own
+   * sheet, and one moved to another day has lost its time (js/waterfeed.js), so a time on one side alone says nothing of which
+   * change came last: the cloud's stands and this device's is reported.
+   */
+  function joinCheck(ctx, pat, path, s, m, t) {
+    if (takenAt(m) !== null && takenAt(t) !== null) return joinLater(ctx, pat, path, s, m, t);
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return t;
+  }
+  /** A record of two parts, each with its own time (a task's words and its tick, a change's proposal and its answer): joined part by part, and kept whole where one side took it out. */
+  function joinKept(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) return keepChanged(ctx, path, m, t);
+    if (!isObj(m) || !isObj(t)) {
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      return t;
+    }
+    return joinObject(ctx, pat, path, isObj(s) ? s : {}, m, t);
+  }
+  /**
+   * A map of records, or a record that holds maps, that one side no longer has at all (its first entry was undone there) while
+   * the other side changed it: joined as a map with nothing in it, so that what the other side added stays and what was taken
+   * out stays out. A record keeps its own plain keys (its garden, its day). Nothing left in it: it is gone.
+   */
+  function joinMissing(ctx, pat, path, s, m, t) {
+    if ((m == null) === (t == null) || !isObj(m == null ? t : m)) return joinKept(ctx, pat, path, s, m, t);
+    const start = isObj(s) ? s : {};
+    const bare = Object.fromEntries(Object.entries(start).filter(([, value]) => !isObj(value)));
+    const out = joinObject(ctx, pat, path, start, m == null ? bare : m, t == null ? bare : t);
+    return Object.values(out).some(isObj) ? out : undefined;
+  }
+  /** The whole water and feed book gone in the cloud, and changed here: gone, as ever, but for the walk's and the week's records. */
+  function joinBook(ctx, pat, path, s, m, t) {
+    if (isObj(m) && isObj(t) && (s == null || isObj(s))) return joinObject(ctx, pat, path, s || {}, m, t);
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    if (!isObj(m) || t != null) return t;
+    const out = {};
+    for (const key of WALK_MAPS) {
+      const value = join(ctx, pat + '.' + key, path.concat(key), isObj(s) ? s[key] : undefined, m[key], undefined);
+      if (value !== undefined) out[key] = value;
+    }
+    return Object.keys(out).length ? out : t;
+  }
+  const WALK_MAPS = ['weeks', 'walks', 'tasks'];
+
   // ───────────────────────────── the merge ─────────────────────────────
-  const RULES = { 'plantings[]': joinPlanting, 'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t, 'lrfNext.sales[]': joinSale };   // a lot's count is worked out afterwards, from all three plans
+  const RULES = {
+    'plantings[]': joinPlanting,
+    'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t,   // a lot's count is worked out afterwards, from all three plans
+    'lrfNext.sales[]': joinSale,
+    'lrfNext.waterFeed': joinBook,
+    'lrfNext.waterFeed.fertilityChecks[]': joinCheck,
+    'lrfNext.waterFeed.weeks': joinMissing,
+    'lrfNext.waterFeed.weeks.*': joinMissing,
+    'lrfNext.waterFeed.weeks.*.days': joinMissing,
+    'lrfNext.waterFeed.weeks.*.days.*': joinMissing,
+    'lrfNext.waterFeed.weeks.*.days.*.links': joinMissing,
+    'lrfNext.waterFeed.weeks.*.read': joinLater,
+    'lrfNext.waterFeed.weeks.*.call': joinEarlier,
+    'lrfNext.waterFeed.weeks.*.intent': joinLater,
+    'lrfNext.waterFeed.weeks.*.changes': joinMissing,
+    'lrfNext.waterFeed.weeks.*.changes.*': joinKept,
+    'lrfNext.waterFeed.weeks.*.changes.*.proposal': joinLater,
+    'lrfNext.waterFeed.weeks.*.changes.*.answer': joinLater,
+    'lrfNext.waterFeed.weeks.*.houses': joinMissing,
+    'lrfNext.waterFeed.weeks.*.houses.*': joinLater,
+    'lrfNext.waterFeed.walks': joinMissing,
+    'lrfNext.waterFeed.walks.*': joinMissing,
+    'lrfNext.waterFeed.walks.*.plants': joinMissing,
+    'lrfNext.waterFeed.walks.*.plants.*': joinLater,
+    'lrfNext.waterFeed.walks.*.soil': joinMissing,
+    'lrfNext.waterFeed.walks.*.soil.*': joinLater,
+    'lrfNext.waterFeed.walks.*.problems': joinMissing,
+    'lrfNext.waterFeed.walks.*.problems.*': joinLater,
+    'lrfNext.waterFeed.walks.*.jobs': joinMissing,
+    'lrfNext.waterFeed.walks.*.jobs.*': joinLater,
+    'lrfNext.waterFeed.walks.*.steps': joinMissing,
+    'lrfNext.waterFeed.walks.*.steps.*': joinLater,
+    'lrfNext.waterFeed.tasks': joinMissing,
+    'lrfNext.waterFeed.tasks.*': joinKept,
+    'lrfNext.waterFeed.tasks.*.body': joinLater,
+    'lrfNext.waterFeed.tasks.*.tick': joinLater
+  };
+  const STARRED_RULES = Object.keys(RULES).filter(p => p.includes('*')).map(p => [p.split('.'), p]);
   /**
    * Why a plan cannot be joined, or '' when it can: the hold rules of js/planshape.js (its gardens, beds and plantings, and its
    * crops, varieties and seed lots where it has them, must each be a list of records that have ids, none twice). A plan with a

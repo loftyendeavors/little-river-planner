@@ -22,7 +22,7 @@ NODE = [
   ('the merge takes a new key for a stamp', 'js/merge.js', "const STAMPS = new Set(['updatedAt', 'savedAt']);", "const STAMPS = new Set(['updatedAt', 'savedAt', 'at']);", 'stamp: every place whose key'),
   ('a planting\'s containers are no longer part of its place', 'js/merge.js', "const PLACE = ['bedId', 'ft', 'startFt', 'bedLayout', 'seat']", "const PLACE = ['bedId', 'ft', 'startFt', 'bedLayout']", 'place: where a planting is'),
   ('a sowing day set by hand is no longer part of a planting\'s time', 'js/merge.js', "TIME = ['date', 'sowOn'];", "TIME = ['date'];", 'time: when a planting is'),
-  ('the merge has a rule for a place the shape does not mark', 'js/merge.js', "'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t };", "'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t, 'settings.year': (ctx, pat, path, s, m, t) => t };", 'rule: what js/merge.js joins'),
+  ('the merge has a rule for a place the shape does not mark', 'js/merge.js', "'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t,", "'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t, 'settings.year': (ctx, pat, path, s, m, t) => t,", 'rule: what js/merge.js joins'),
   ('a planting\'s tasks are joined as part of a recording', 'js/merge.js', "const special = { done: Object.keys(done).length ? done : undefined };", "const special = { done: Object.keys(done).length ? done : undefined, tasks: m.tasks };", 'recording: what joinPlanting joins'),
   ('the planner keeps something new beside the plan', 'js/app.js', "const OWN_KEYS = ['crates', ", "const OWN_KEYS = ['extra', 'crates', ", 'the planner\'s own collections'),
   # the planner's own functions writing a field named nowhere
@@ -51,7 +51,7 @@ NODE = [
   ('the shape loses a soil lab report\'s soluble salts field', SHAPE, "    'lrfNext.waterFeed.labReports[].solubleSalts': 'null|number',\n", "", 'a soil lab report saved by the planner'),
   ('saving a soil lab report writes a field named nowhere', 'js/waterfeed.js', "    return { id: rowId, gardenId, bedIds, sampleName, labNumber, date, solubleSalts, nitrate, ammonium, ph, organicMatter };", "    return { id: rowId, gardenId, bedIds, sampleName, labNumber, date, solubleSalts, nitrate, ammonium, ph, organicMatter, madeOn: 'device' };", 'a soil lab report saved by the planner'),
   ('the shape loses a fertility check ec field', SHAPE, "    'lrfNext.waterFeed.fertilityChecks[].ec': 'number',\n", "", 'crop EC targets and fertility checks saved by the planner'),
-  ('saving a fertility check writes a field named nowhere', 'js/waterfeed.js', "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note };", "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note, madeOn: 'device' };", 'crop EC targets and fertility checks saved by the planner'),
+  ('saving a fertility check writes a field named nowhere', 'js/waterfeed.js', "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note, ...runOff(fields) };", "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note, madeOn: 'device', ...runOff(fields) };", 'crop EC targets and fertility checks saved by the planner'),
 ]
 PAGE = [
   ('a planting edited by the page takes a field named nowhere', 'js/app.js', "  const changed = (record, change) => { const after = { ...record };", "  const changed = (record, change) => { const after = { ...record, touched: true };", 'every record each step of the tour wrote'),

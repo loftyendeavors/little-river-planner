@@ -367,6 +367,17 @@
   function notes(plan, options) {
     const out = [], note = (where, what) => out.push({ level: 'note', where, what });
     const gardens = idSet(plan.gardens), beds = idSet(plan.beds), crops = cropIds(plan, options), varieties = idSet(plan.varieties);
+    const entriesOf = (rec, key) => Object.entries(isObj(rec) && isObj(rec[key]) ? rec[key] : {}).filter(([, value]) => isObj(value));
+    const outside = (where, value, lo, hi, what) => {
+      if (!given(value) || Number.isNaN(value)) return;
+      if (typeof value !== 'number' || value < lo || value > hi) note(where, `${what} outside ${lo} to ${hi} (${value})`);
+    };
+    /** The time a reading was taken: one that does not read, or (where its walk's day is given) is over a day from it, cannot say which of two stands. */
+    const timed = (where, row, day) => {
+      const ms = typeof row.at === 'string' ? Date.parse(row.at) : NaN;
+      if (!Number.isFinite(ms)) note(`${where}.at`, `a reading whose time does not read as one (${row.at})`);
+      else if (day && Math.abs(ms - Date.parse(`${day}T12:00:00Z`)) > 48 * 3600000) note(`${where}.at`, `a reading taken over a day from its walk (${row.at})`);
+    };
     for (const b of plan.beds) if (isObj(b) && given(b.gardenId) && !gardens.has(b.gardenId)) note(`beds.${b.id}.gardenId`, `a bed is in a garden that is not there (${b.gardenId})`);
     for (const p of plan.plantings) {
       if (!isObj(p)) continue;
@@ -579,6 +590,10 @@
         if (c.ec !== undefined && c.ec !== null && (typeof c.ec !== 'number' || (Number.isFinite(c.ec) && (c.ec < 0 || c.ec > 20)))) {
           note(`${at}.ec`, `a fertility check EC reading outside 0 to 20 mS/cm (${c.ec})`);
         }
+        outside(`${at}.share`, c.share, 0, 100, 'a share of the feed run out');
+        outside(`${at}.feedEc`, c.feedEc, 0, 20, 'a feed EC');
+        outside(`${at}.ph`, c.ph, 0, 14, 'a pH');
+        if (c.at !== undefined) timed(at, c, null);
       }
     }
     // #317: the season's record of advice (js/advicelog.js): noted, a day that does not read as one, and minutes outside a day's length
@@ -595,6 +610,32 @@
             if (m !== undefined && !(typeof m === 'number' && m >= 0 && m <= 1440)) note(`${at}.${part}.minutes`, `minutes of watering outside 0 to 1440 (${m})`);
           }
         }
+      }
+    }
+    // #451: the farm walk's readings and his tasks (js/walklog.js), and the week they feed
+    for (const [where, of] of WATER_FEED) {
+      const book = of(plan);
+      for (const [key, walk] of entriesOf(book, 'walks')) {
+        const at = `${where}.walks.${key}`;
+        const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
+        if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
+        if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
+        for (const part of ['plants', 'soil', 'problems', 'jobs', 'steps']) {
+          for (const [id, row] of entriesOf(walk, part)) {
+            const here = `${at}.${part}.${id}`;
+            timed(here, row, dated ? walk.date : null);
+            if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);
+            outside(`${here}.headMm`, row.headMm, 0, 40, 'a head in millimetres');
+            outside(`${here}.headScale`, row.headScale, -2, 2, 'a head against the pictures');
+            outside(`${here}.seconds`, row.seconds, 0, 86400, 'a step’s seconds');
+          }
+        }
+      }
+      for (const [id, row] of entriesOf(book, 'tasks')) {
+        for (const part of ['body', 'tick']) if (isObj(row[part])) timed(`${where}.tasks.${id}.${part}`, row[part], null);
+      }
+      for (const [key, week] of entriesOf(book, 'weeks')) {
+        for (const part of ['read', 'call', 'intent']) if (isObj(week[part])) timed(`${where}.weeks.${key}.${part}`, week[part], null);
       }
     }
     for (const [where, of] of SALES) {
