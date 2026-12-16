@@ -290,6 +290,32 @@ if (heatedTomato) {
   check('a cross-year heated seasonal planting applies the farm’s last picking in its first harvest year',
     rCross.first.getFullYear() === year && iso(rCross.last) === `${year}-11-25`,
     { first: iso(rCross.first), last: iso(rCross.last) });
+
+  // Late winter crop first picked after the farm's day is not emptied; picked on the day itself is still reached; crop's own until still applies
+  const lateAfter = { ...heatedTomato.p, date: `${year}-09-20`, timingMode: 'manual', dtm: 71, harvestEnd: undefined, harvestMode: undefined, hw: undefined, done: undefined, workflow: undefined, failed: undefined };
+  const eLateUnset = withPlanting(core, id, lateAfter);
+  const eLateFarm = withPlanting(eNov25.plan, id, lateAfter);
+  const rLateUnset = eLateUnset.calc(eLateUnset.planting(id));
+  const rLateFarm = eLateFarm.calc(eLateFarm.planting(id));
+  const yLateUnset = eLateUnset.yieldOf(eLateUnset.planting(id), rLateUnset);
+  const yLateFarm = eLateFarm.yieldOf(eLateFarm.planting(id), rLateFarm);
+  check('a heated crop first picked after the farm’s last picking is not emptied and ends as when unset',
+    iso(rLateFarm.first) === `${year}-11-30` && +rLateFarm.last === +rLateUnset.last && iso(rLateFarm.last) === `${year}-12-31`
+    && rLateFarm.harvestDays === rLateUnset.harvestDays && rLateFarm.harvestDays > 0 && near(yLateFarm.units, yLateUnset.units),
+    { first: iso(rLateFarm.first), unset: iso(rLateUnset.last), set: iso(rLateFarm.last), days: rLateFarm.harvestDays });
+
+  const onTheDay = { ...lateAfter, dtm: 66 };
+  const eOnDay = withPlanting(eNov25.plan, id, onTheDay);
+  const rOnDay = eOnDay.calc(eOnDay.planting(id));
+  check('a heated crop first picked on the farm’s last picking day itself is still reached (1 harvest day)',
+    iso(rOnDay.first) === `${year}-11-25` && iso(rOnDay.last) === `${year}-11-25` && rOnDay.harvestDays === 1,
+    { first: iso(rOnDay.first), last: iso(rOnDay.last), days: rOnDay.harvestDays });
+
+  const eLateOwn = withSell(eLateUnset.plan, cid, { until: { heated: '11-25' } });
+  const rLateOwn = eLateOwn.calc(eLateOwn.planting(id));
+  check('a crop’s own last picking before first harvest still applies as before',
+    iso(rLateOwn.first) === `${year}-11-30` && iso(rLateOwn.last) === `${year}-11-25` && rLateOwn.harvestDays === 0,
+    { first: iso(rLateOwn.first), last: iso(rLateOwn.last), days: rLateOwn.harvestDays });
 }
 
 // ── 4. seasonEndOf reason ('farm') and multi-place support ──

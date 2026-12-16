@@ -669,7 +669,7 @@
       if (win.close) ends.push(win.close);
       // his own last picking for the place stands for the season's end there, in place of the frost's and the crop record's; the
       // garden's close still bounds it, since nothing is picked in a closed garden (the card says so beside the date)
-      const mine = p ? lineEnd(p, b, year) : null;
+      const mine = p ? lineEnd(p, b, year, first) : null;
       if (mine) ends.push(mine);
       else {
         if (c.frostTender && g.frost) ends.push(fallFrostFor(g, exposed, first));
@@ -687,15 +687,22 @@
       return typeof lp[env] === 'string' && validMonthDay(lp[env]) ? lp[env] : null;
     }
     /** The crop line's own last picking for the place a planting is in, or the farm's where the crop sets none, as a date of the
-     *  year; null where neither is set, or where the planting or its variety carries a harvest window of its own (it does not follow the line). */
-    function lineEnd(p, b, year) {
+     *  year; null where neither is set, or where the planting or its variety carries a harvest window of its own (it does not follow the line).
+     *  Where the date is the farm's and falls before the planting's first picking, it does not stand in. */
+    function lineEnd(p, b, year, first) {
       const rule = sellRule(p.cropId);
       const until = rule.until;
       const env = b && !isRack(b) ? envOf(b) : '';
-      const md = (until && env && until[env]) || (env ? farmLastPicking(env) : null);
+      const own = until && env ? until[env] : null;
+      const md = own || (env ? farmLastPicking(env) : null);
       if (!md || ownHarvest(p) || rule.pattern === 'once') return null;   // a crop cleared in one day has no last picking
       const v = growingVariety(p);
-      return v && v.cropId === p.cropId && ownHarvest(v) ? null : monthDayDate(year, md);
+      if (v && v.cropId === p.cropId && ownHarvest(v)) return null;
+      const day = monthDayDate(year, md);
+      if (!own && day && validDate(first) && dayDiff(day, first) < 0) {
+        return null;
+      }
+      return day;
     }
     // ── the first fall frost, in open ground ──
     /** Is a garden open ground, where a frost-tender crop dies at the first fall frost? Not under cover, whatever its frost days. */

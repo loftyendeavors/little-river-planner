@@ -21,14 +21,14 @@ NODE = [
     (
         "farm last picking is never read in lineEnd",
         EN,
-        "const md = (until && env && until[env]) || (env ? farmLastPicking(env) : null);",
-        "const md = until && env ? until[env] : null;",
+        "const md = own || (env ? farmLastPicking(env) : null);",
+        "const md = own;",
     ),
     (
         "farm last picking overrides a crop's own last picking",
         EN,
-        "const md = (until && env && until[env]) || (env ? farmLastPicking(env) : null);",
-        "const md = (env ? farmLastPicking(env) : null) || (until && env && until[env]);",
+        "const md = own || (env ? farmLastPicking(env) : null);",
+        "const md = (env ? farmLastPicking(env) : null) || own;",
     ),
     (
         "farm last picking defaults heated to Thanksgiving when unset",
@@ -63,8 +63,26 @@ NODE = [
     (
         "farm last picking reaches a variety with harvest days of its own",
         EN,
-        "return v && v.cropId === p.cropId && ownHarvest(v) ? null : monthDayDate(year, md);",
-        "return monthDayDate(year, md);",
+        "if (v && v.cropId === p.cropId && ownHarvest(v)) return null;",
+        "if (false) return null;",
+    ),
+    (
+        "farm last picking empties a winter crop first picked after it",
+        EN,
+        "if (!own && day && validDate(first) && dayDiff(day, first) < 0) {",
+        "if (false) {",
+    ),
+    (
+        "farm last picking skips a crop first picked on the farm's day itself",
+        EN,
+        "if (!own && day && validDate(first) && dayDiff(day, first) < 0) {",
+        "if (!own && day && validDate(first) && dayDiff(day, first) <= 0) {",
+    ),
+    (
+        "a crop's own last picking before first harvest is ignored like the farm's",
+        EN,
+        "if (!own && day && validDate(first) && dayDiff(day, first) < 0) {",
+        "if (day && validDate(first) && dayDiff(day, first) < 0) {",
     ),
     (
         "seasonEndOf does not report farm as its own reason",
