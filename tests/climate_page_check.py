@@ -183,6 +183,7 @@ with sync_playwright() as pw:
     check("nothing is asked while another view is shown", len(service["calls"]) == was, service["calls"][was:])
     show(page, "Updated")
     page.clock.run_for(2000)
+    page.wait_for_timeout(500)   # what was asked before the window is hidden has reached the service, and is not counted after it
     page.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }")
     was = len(service["calls"])
     page.clock.run_for(20 * 60000)
@@ -303,6 +304,18 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
     page.clock.run_for(500)
     check("a house said to have no backup heater has none in what comes on when, and nothing of its equipment was sent", page.evaluate(AT, "other") is None and page.evaluate(AT, "h1") == "43°" and not service["sent"], service["sent"])
+    context.close()
+    # the houses are drawn before their settings are in: until then nothing can be stepped
+    service["hold_at"] = "/houses/settings"
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Set points")
+    page.evaluate(PRESS, "One degree higher by night")
+    early = page.evaluate("() => [[...document.querySelectorAll('.cl-set .cl-stepper button')].every(b => b.disabled), document.querySelector('.cl-set').innerText.includes('46°F')]")
+    check("a set point cannot be stepped before the house's settings are read", early == [True, False] and not errors, [early, errors[:2]])
+    service["hold_at"] = ""
+    service["held"].clear()
     context.close()
     # the main heat found off is put in Auto and sent; putting it back would leave no heat that is known to work a heater
     service["modes"] = {"h1": {"mode": "OFF", "offset": 2}}

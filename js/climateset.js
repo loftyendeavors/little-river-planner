@@ -108,6 +108,7 @@
       if (h.stopped) return `Changes to this house are stopped. ${h.stopped.why}`.trim();
       if (h.hold) return 'Settings are locked: nothing can be sent to this house until you unlock them. It keeps running as it is.';
       if (view.oldRead(h)) return 'The reading is old, so nothing is sent until the house is read again.';
+      if (!settings(h)) return 'This house’s settings have not been read yet, so nothing can be sent.';
       return '';
     }
     const still = h => !offered() || !!gate(h) || !!of(h.id).busy || !!of(h.id).wait;
