@@ -59,8 +59,8 @@ PAGE = [
   ('the page learns a kind of step the tour does not make', 'js/app.js', "      if (op.kind === 'settings') { next.settings = to; continue; }", "      if (op.kind === 'settings') { next.settings = to; continue; }\n      if (op.kind === 'notes') { next.notes = to; continue; }", 'every kind of step withOps applies'),
   ('a planting waiting to be placed is no longer read as a planting', SHAPE, "'lrfNext.waiting[]': 'plantings[]' };", "};", 'the plan as the page holds it fits'),
   ('the shape loses the margin of a run to an amount', SHAPE, "    'lrfNext.runs[].margin': 'number',\n", "", 'every record each step of the tour wrote'),
-  ('the step that adds a run marks it with a field named nowhere', 'js/app.js', "runsOp([...runs(), result.run])]);\n  }", "runsOp([...runs(), { ...result.run, addedOn: 'device' }])]);\n  }", 'every record each step of the tour wrote'),
-  ('the benches, when changed, carry a field named nowhere', 'js/app.js', "    const after = { ...changed, lrfEdited: true };", "    const after = { ...changed, lrfEdited: true, editedOn: 'device' };", 'the plan as the page holds it fits'),
+  ('the step that adds a run marks it with a field named nowhere', 'js/appplace.js', "runsOp([...runs(), result.run])]);\n    }", "runsOp([...runs(), { ...result.run, addedOn: 'device' }])]);\n    }", 'every record each step of the tour wrote'),
+  ('the benches, when changed, carry a field named nowhere', 'js/appwork.js', "    const after = { ...changed, lrfEdited: true };", "    const after = { ...changed, lrfEdited: true, editedOn: 'device' };", 'the plan as the page holds it fits'),
   ('the shape loses a bed\'s growing medium on the page tour', SHAPE, "    'beds[].media': 'text',                      // #450: how the bed is grown ('soil' | 'bag' | 'container'); absent = soil\n", "", 'every record each step of the tour wrote'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE)})); sys.exit(0)

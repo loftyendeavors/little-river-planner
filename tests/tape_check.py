@@ -104,6 +104,19 @@ try:
               traded and js("LRFApp.lastChange().label").startswith('Trade') and field('h0-a') == 2 and field('h0-a', 'tapeLinesAt') and js("LRFApp.state.plan.plantings.find(p => p.id === 'h0-a').bedId") == 'h0-bed-5'
               and field('h0-e') == 6 and resolved('h0-b') == 2, [traded, js("LRFApp.lastChange()"), field('h0-a'), field('h0-e')])
         js('LRFApp.undo()')
+        cross_bed = js("""(() => {
+          const pa = LRFApp.state.plan.plantings.find(p => p.id === 'h0-a');
+          const pc = LRFApp.state.plan.plantings.find(p => p.id === 'h0-c');
+          return LRFApp.commit('Move from two beds into one', [
+            { before: pa, after: { ...pa, bedId: 'h0-bed-4', startFt: 0 } },
+            { before: pc, after: { ...pc, bedId: 'h0-bed-4', startFt: 20 } },
+          ]);
+        })()""")
+        check('Two plantings moved from different beds into one bed in the same step both drop their own counts (#142 item 7)',
+              cross_bed is True and field('h0-a') is None and field('h0-a', 'tapeLinesAt') is None
+              and field('h0-c') is None and field('h0-c', 'tapeLinesAt') is None,
+              [cross_bed, field('h0-a'), field('h0-c')])
+        js('LRFApp.undo()')
         sent = js("LRFApp.sendToWait('h0-c')")
         waiting = js("((LRFApp.state.plan.lrfNext || {}).waiting || []).find(w => w.id === 'h0-c') || null")
         check('A planting sent to wait drops its count and when it was set', bool(sent) and bool(waiting) and 'tapeLines' not in waiting and 'tapeLinesAt' not in waiting, waiting)

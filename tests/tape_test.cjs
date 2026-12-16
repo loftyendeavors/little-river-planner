@@ -473,4 +473,13 @@ check('joined: device B selects a custom tape while device A undoes adding it â€
     && kitNone.missingTape === false
     && kitOk.missingTape === false;
 });
+check('working past waterings again gives every report of a metered run a flow, even a second report carrying no meter or rate (#142 item 7)', () => {
+  const rMeter = runOf({ id: 'rm1', job: 'jm', gardenId: garden.id, zoneId: 'z', label: 'Z', beds: ['h0-bed-2'], at: `${year}-05-21T12:00:00.000Z`, entered: T1, source: 'Grower observation', meter: 50, rate: null });
+  const rPlain = runOf({ id: 'rm2', job: 'jm', gardenId: garden.id, zoneId: 'z', label: 'Z', beds: ['h0-bed-2'], at: `${year}-05-21T12:00:00.000Z`, entered: T2, source: 'Grower observation', meter: null, rate: null });
+  const re = W.reflowRuns({ reports: { rm1: rMeter, rm2: rPlain } }, garden.id, flowOf());
+  return re.zones.length === 1
+    && re.zones[0].runs === 1
+    && near(re.book.reports.rm1.flow?.beds?.['h0-bed-2'], 0.272, 1e-9)
+    && near(re.book.reports.rm2.flow?.beds?.['h0-bed-2'], 0.272, 1e-9);
+});
 finished = true;
