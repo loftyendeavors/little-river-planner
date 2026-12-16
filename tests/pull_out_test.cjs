@@ -36,6 +36,7 @@ const R = req('rails.js');
 const W = req('week.js');
 const M = req('merge.js');
 const IO = req('planio.js');
+const SH = require('./plan_shape.cjs');
 
 const raw = JSON.parse(fs.readFileSync(planFile, 'utf8'));
 const plan = raw.format ? IO.unpack(raw) : IO.split(raw).core;
@@ -304,7 +305,7 @@ check('Pull out lines are generated for the plan with place, title, next and emp
 const badWords = /\b(remove|nothing follows|day out|flip)\b/i;
 check('no Pull out line title, place or next sentence contains retired words (Remove, Nothing follows, day out, flip)',
   outLines.every(l => !badWords.test(`${l.title} ${l.place} ${l.next}`)),
-  outLines.filter(l => badWords.test(`${l.title} ${l.place} ${l.next}`)).slice(0, 3));
+  outLines.filter(l => badWords.test(`${l.title} ${l.place} ${l.next}`)).slice(0, 3).map(l => ({ title: l.title, place: l.place, next: l.next })));
 
 // Mixed varieties of the same crop in the same house on the same day with the same next merge into one line;
 // different nextHere sentences stay separate lines!
@@ -434,11 +435,35 @@ if (pickSubject) {
       dBack && { harvestEnd: dBack.planting.harvestEnd, delay: W.delayOf(dBack.planting, 'out') });
   }
 
-  // Stand with standEnd moves standEnd (not harvestEnd)
-  const dStand = W.delay(eStand, endingStand, 'out', `${year}-10-25`);
-  check('delaying an established stand Pull out moves standEnd instead of harvestEnd',
-    dStand && dStand.planting.standEnd === `${year}-10-25` && !dStand.planting.harvestEnd,
-    dStand && { standEnd: dStand.planting.standEnd, harvestEnd: dStand.planting.harvestEnd });
+  // Established stand: delaying Pull out is refused (never writes unshaped standEnd)
+  let standErr = '';
+  try {
+    W.delay(eStand, endingStand, 'out', `${year}-10-25`);
+  } catch (err) {
+    standErr = err.message;
+  }
+  check('delaying an established stand Pull out is refused instead of writing unshaped standEnd',
+    /perennial stand/i.test(standErr), standErr);
+
+  // Every field written by Week.delay, Week.record, and Week.takeBack matches tests/plan_shape.cjs
+  const shDelay = SH.check(ext.planting, 'plantings[]');
+  const recShape = W.record(eDl, inv0, p1, 'out', { date: `${year}-09-01`, follow: true }, ctx(`${year}-09-01`)).planting;
+  const shRec = SH.check(recShape, 'plantings[]');
+  const backShape = W.takeBack(E.create(put(plDl, recShape), Lib), inv0, recShape, 'out', ctx(`${year}-09-01`)).planting;
+  const shBack = SH.check(backShape, 'plantings[]');
+  check('every planting written by Pull out delay, record, and takeBack has zero unknown or wrong fields in plan_shape',
+    !shDelay.unknown.length && !shDelay.wrong.length && !shRec.unknown.length && !shRec.wrong.length && !shBack.unknown.length && !shBack.wrong.length,
+    { shDelay, shRec, shBack });
+
+  // Two devices: Device A delays harvestEnd (Sep 10 -> Sep 15) while Device B edits harvestEnd directly (Sep 10 -> Sep 18)
+  const devA = put(clone(plDl), ext.planting);
+  const devB = put(clone(plDl), { ...p1, harvestEnd: `${year}-09-18` });
+  const mergedDl = M.merge(clone(plDl), devA, devB);
+  const joinedP = mergedDl.plan.plantings.find(q => q.id === p1.id);
+  const stJoined = W.step(E.create(mergedDl.plan, Lib), joinedP, 'out');
+  check('merging concurrent harvestEnd delay and direct harvestEnd edit never shows a mismatched delayedFrom',
+    joinedP && stJoined && iso(stJoined.planned) === joinedP.harvestEnd && (!stJoined.delayedFrom || iso(stJoined.planned) === W.delayOf(joinedP, 'out').to),
+    { joinedP: joinedP && { harvestEnd: joinedP.harvestEnd, tasks: joinedP.tasks }, stJoined });
 
   // Refuses before field or past plan year
   let beforeErr = '';

@@ -449,6 +449,90 @@ with sync_playwright() as pw:
     check("Undo after Already out… puts both beds back identically",
           js(page2, "return A.contentKey();") == key_li)
 
+    # Partial failure on Already out… (bed 82 already has harvest recorded Nov 12; saving Nov 10 records bed 81 and reports bed 82 left as it was)
+    js(page2, """
+      const p2 = S.engine.planting('li-p2');
+      A.commit('Record harvest on bed 82', [{ before: p2, after: { ...p2, done: { ...(p2.done || {}), harvest: '2027-11-12' } } }], { unchecked: true });
+    """)
+    page2.wait_for_timeout(300)
+    page2.click("#settleBadge")
+    page2.wait_for_timeout(350)
+    page2.locator(f'#looseList [data-loose="{li_stage["key"]}"] [data-hook="loose-out"]').click()
+    page2.wait_for_timeout(350)
+    page2.fill('[data-hook="loose-out-date"]', "2027-11-10")
+    page2.click('[data-hook="loose-out-save"]')
+    page2.wait_for_timeout(450)
+    part_out = js(page2, """
+      const p1 = S.engine.planting('li-p1'), p2 = S.engine.planting('li-p2');
+      const t = document.querySelector('#toast span');
+      return {
+        closed: !hook('loose-out-dlg'),
+        flip1: p1.done && p1.done.flip,
+        flip2: p2.done && p2.done.flip,
+        toast: t ? t.textContent : ''
+      };
+    """)
+    check("Already out… on partial failure records the valid bed and names the skipped bed in the toast",
+          part_out["closed"] and part_out["flip1"] == "2027-11-10" and not part_out["flip2"] and
+          "Bed 82 left as it was:" in part_out["toast"], part_out)
+    js(page2, "A.undo();")
+    page2.wait_for_timeout(350)
+
+    # Total failure on Already out… (both beds have later harvest recorded Nov 12 -> dialog stays open, no Undo step added)
+    js(page2, """
+      const p1 = S.engine.planting('li-p1');
+      A.commit('Record harvest on bed 81', [{ before: p1, after: { ...p1, done: { ...(p1.done || {}), harvest: '2027-11-12' } } }], { unchecked: true });
+    """)
+    page2.wait_for_timeout(300)
+    undo_before_fail = js(page2, "return S.undo.length;")
+    page2.click("#settleBadge")
+    page2.wait_for_timeout(350)
+    page2.locator(f'#looseList [data-loose="{li_stage["key"]}"] [data-hook="loose-out"]').click()
+    page2.wait_for_timeout(350)
+    page2.fill('[data-hook="loose-out-date"]', "2027-11-10")
+    page2.click('[data-hook="loose-out-save"]')
+    page2.wait_for_timeout(350)
+    all_fail_out = js(page2, """
+      const d = hook('loose-out-dlg');
+      const st = d && hook('loose-pull-status', d);
+      return { open: !!d && d.open, status: st ? st.textContent : '', undo: S.undo.length };
+    """)
+    check("Already out… when every bed fails keeps the dialog open with inline status and commits nothing",
+          all_fail_out["open"] and bool(all_fail_out["status"]) and all_fail_out["undo"] == undo_before_fail, all_fail_out)
+    page2.keyboard.press("Escape")
+    page2.wait_for_timeout(250)
+    js(page2, "A.undo(); A.undo();")
+    page2.wait_for_timeout(400)
+
+    # Partial failure on Still picking… (bed 82 is an established stand due Nov 24 -> bed 81 moves, bed 82 is named as left where it was)
+    js(page2, """
+      const p2 = S.engine.planting('li-p2');
+      A.commit('Make bed 82 a stand', [{ before: p2, after: { ...p2, established: true, standEnd: '2027-11-24' } }], { unchecked: true });
+    """)
+    page2.wait_for_timeout(300)
+    page2.click("#settleBadge")
+    page2.wait_for_timeout(350)
+    page2.locator(f'#looseList [data-loose="{li_stage["key"]}"] [data-hook="loose-still"]').click()
+    page2.wait_for_timeout(350)
+    page2.fill('[data-hook="loose-still-date"]', "2027-12-02")
+    page2.click('[data-hook="loose-still-save"]')
+    page2.wait_for_timeout(450)
+    part_still = js(page2, """
+      const p1 = S.engine.planting('li-p1'), p2 = S.engine.planting('li-p2');
+      const t = document.querySelector('#toast span');
+      return {
+        closed: !hook('loose-still-dlg'),
+        end1: p1.harvestEnd,
+        end2: p2.standEnd,
+        toast: t ? t.textContent : ''
+      };
+    """)
+    check("Still picking… on partial failure moves the valid bed and names the skipped bed in the toast",
+          part_still["closed"] and part_still["end1"] == "2027-12-02" and part_still["end2"] == "2027-11-24" and
+          "Bed 82 left where it was:" in part_still["toast"], part_still)
+    js(page2, "A.undo(); A.undo();")
+    page2.wait_for_timeout(400)
+
     # Test Loose ends Pull out row on a 390px phone sheet
     page2.set_viewport_size({"width": 390, "height": 844})
     page2.wait_for_timeout(500)

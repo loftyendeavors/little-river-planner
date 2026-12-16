@@ -62,9 +62,9 @@ NODE = [
     # recording as done.flip
     ("record writes done.out instead of done.flip", WK, "const doneKind = kind => (kind === 'out' ? 'flip' : kind);", "const doneKind = kind => kind;"),
     ("record allows Pull out before field date", WK, "if (r && validDate(r.field) && date < d2s(r.field)) {", "if (false) {"),
-    # delaying harvestEnd / standEnd
-    ("delay sets harvestEnd instead of standEnd on a stand", WK, "const isStand = !!(engine.isStandingCrop && engine.isStandingCrop(p, r) && p.standEnd);", "const isStand = false;"),
-    ("delay leaves synthetic harvestEnd when returned to first day", WK, "if (!isStand && date === first) {", "if (false) {"),
+    # delaying harvestEnd (and refusing perennial stands)
+    ("delay writes unshaped standEnd on a stand instead of refusing", WK, "if (engine.isStandingCrop && engine.isStandingCrop(p, r)) {\n        throw new Error('A perennial stand’s end day is not moved from Tasks.');\n      }", "if (false) {\n        throw new Error('A perennial stand’s end day is not moved from Tasks.');\n      }"),
+    ("delay leaves synthetic harvestEnd when returned to first day", WK, "if (date === first) {", "if (false) {"),
     ("delay allows Pull out past plan year", WK, "if (maxYear && +date.slice(0, 4) > maxYear) {", "if (false) {"),
     ("delay allows Pull out before field date", WK, "if (kind === 'out') {\n      const r = engine.calc(p);\n      if (!r) throw new Error('This planting has no such work to put off.');\n      if (validDate(r.field) && date < d2s(r.field)) {", "if (kind === 'out') {\n      const r = engine.calc(p);\n      if (!r) throw new Error('This planting has no such work to put off.');\n      if (false) {"),
     # no Skip
@@ -85,8 +85,10 @@ PAGE = [
     ("ahead confirm drops forecast drop preview", SV, "Ticked now, picking ends today${dropText ? ` and the forecast drops by ${dropText}` : ''}", "Ticked now, picking ends today"),
     ("overdue Pull out row raises orange Needs you badge count", PN, "kind: 'minute',\n        order: 1.5,", "kind: 'needs',\n        order: 1.5,"),
     ("Loose ends omits pullOutLooseRows", PN, "if (all) rows.push(...pullOutLooseRows());", "if (false) rows.push(...pullOutLooseRows());"),
-    ("Still picking dialog hides inline overlap refusal", PN, "status.textContent = `${done.refused}. Nothing changed.`;", "status.textContent = 'Saved.';"),
+    ("Still picking dialog hides inline overlap refusal", PN, "status.textContent = why ? (/nothing changed/i.test(why) ? why : `${why}. Nothing changed.`) : 'Nothing moved. Nothing changed.';", "status.textContent = 'Saved.';"),
+    ("Still picking dialog hides partial failure beds", PN, "return `${who} left where ${verb}: ${failed[0].why}`;", "return '';"),
     ("Already out dialog skips early forecast drop preview", PN, "status.textContent = `${num(n)} day${n === 1 ? '' : 's'} early.${drop ? ` The forecast drops by ${drop}.` : ''}`;", "status.textContent = 'Early.';"),
+    ("Already out dialog hides partial failure beds", PN, "return `${who} left as ${verb}: ${failed[0].why}`;", "return '';"),
     ("Yield card confirm omits Pull out row count", YC, "m.pullOuts ? h('p', { dataset: { hook: 'harvest-pullouts', n: String(m.pullOuts) } }, `${plural(m.pullOuts, 'Pull out row')} on Tasks ${m.pullOuts === 1 ? 'moves' : 'move'} with it.`) : null,", "null,"),
     ("phone Loose ends pull out buttons lose 44px touch height", CSS, "body.phone .loose-ask-acts .btn { min-height: var(--control-phone); }", "body.phone .loose-ask-acts .btn { min-height: 0; }"),
 ]

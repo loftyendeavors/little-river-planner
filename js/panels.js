@@ -1157,22 +1157,35 @@
       dialog.close();
       dialog.remove();
     };
+    const leftNote = failed => {
+      if (!failed || !failed.length) return '';
+      const ids = new Set(failed.map(f => f.id));
+      const beds = Week.placeText('', item.members.filter(m => ids.has(m.p.id)).map(m => m.r.b.bed));
+      const who = beds || `${failed.length} planting${failed.length === 1 ? '' : 's'}`;
+      const verb = failed.length === 1 ? 'it was' : 'they were';
+      return `${who} left where ${verb}: ${failed[0].why}`;
+    };
     const save = () => {
       const value = input.value;
-      if (!value) {
+      if (!value || !E.validDate(E.s2d(value))) {
         status.textContent = 'Choose a real calendar date.';
         input.focus();
         return;
       }
       const done = App.delayWork(item.items, value, { quiet: true });
-      if (!done) return;
-      if (done.refused) {
-        status.textContent = `${done.refused}. Nothing changed.`;
+      if (!done || done.refused || !(done.moved && done.moved.length)) {
+        const why = done && (done.refused || (done.failed && done.failed[0] && done.failed[0].why));
+        status.textContent = why ? (/nothing changed/i.test(why) ? why : `${why}. Nothing changed.`) : 'Nothing moved. Nothing changed.';
         input.focus();
         return;
       }
       close();
-      toast(`${crop} kept picking until ${day(E.s2d(value))} · last picking ${day(E.s2d(item.due))} → ${day(E.s2d(value))}`, { label: 'Undo', run: App.undo });
+      const parts = [
+        `${crop} kept picking until ${day(E.s2d(value))}`,
+        `last picking ${day(E.s2d(item.due))} → ${day(E.s2d(value))}`,
+        leftNote(done.failed)
+      ];
+      toast(parts.filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
       laterSettle();
     };
     input.addEventListener('keydown', e => {
@@ -1227,6 +1240,14 @@
       dialog.close();
       dialog.remove();
     };
+    const leftNote = failed => {
+      if (!failed || !failed.length) return '';
+      const ids = new Set(failed.map(f => f.id));
+      const beds = Week.placeText('', item.members.filter(m => ids.has(m.p.id)).map(m => m.r.b.bed));
+      const who = beds || `${failed.length} planting${failed.length === 1 ? '' : 's'}`;
+      const verb = failed.length === 1 ? 'it was' : 'they were';
+      return `${who} left as ${verb}: ${failed[0].why}`;
+    };
     const save = () => {
       const value = input.value;
       if (!value || !E.validDate(E.s2d(value))) {
@@ -1244,21 +1265,24 @@
         input.focus();
         return;
       }
-      const ids = item.items.map(i => i.id);
-      const beforeYield = V && V.yieldTotal ? V.yieldTotal(App.state.engine, ids) : null;
+      const beforeEngine = App.state.engine;
       const closes = V && V.closesSowings ? V.closesSowings(item.items.map(i => ({ ...i, date: value }))) : null;
       const done = App.recordWork(item.items, { date: value, follow: true });
-      if (!done) {
-        status.textContent = 'That day could not be recorded. Choose another day.';
+      if (!done || !(done.done && done.done.length)) {
+        const why = done && done.failed && done.failed[0] ? done.failed[0].why : 'That day could not be recorded. Choose another day.';
+        status.textContent = why;
         input.focus();
         return;
       }
+      const doneIds = done.done.map(x => x.id);
+      const beforeYield = V && V.yieldTotal ? V.yieldTotal(beforeEngine, doneIds) : null;
+      const afterYield = V && V.yieldTotal ? V.yieldTotal(App.state.engine, doneIds) : null;
       const said = closes ? closes.after() : { text: '', actions: [{ label: 'Undo', run: App.undo }] };
       const head = V && V.outRecordedText
-        ? V.outRecordedText(item.crop.name, value, item.due, beforeYield, V.yieldTotal(App.state.engine, ids))
+        ? V.outRecordedText(item.crop.name, value, item.due, beforeYield, afterYield)
         : `${crop} recorded as out on ${day(E.s2d(value))}.`;
       close();
-      toast([head, said.text].filter(Boolean).join(' · '), said.actions);
+      toast([head, leftNote(done.failed), said.text].filter(Boolean).join(' · '), said.actions);
       laterSettle();
     };
     input.addEventListener('keydown', e => {

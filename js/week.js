@@ -396,9 +396,11 @@
       if (maxYear && +date.slice(0, 4) > maxYear) {
         throw new Error(`That would take it out of ${maxYear}, the plan’s year.`);
       }
-      const isStand = !!(engine.isStandingCrop && engine.isStandingCrop(p, r) && p.standEnd);
-      let nextP = isStand ? { ...p, standEnd: date } : { ...p, harvestEnd: date };
-      if (!isStand && date === first) {
+      if (engine.isStandingCrop && engine.isStandingCrop(p, r)) {
+        throw new Error('A perennial stand’s end day is not moved from Tasks.');
+      }
+      let nextP = { ...p, harvestEnd: date };
+      if (date === first) {
         const bare = { ...p };
         delete bare.harvestEnd;
         const backDay = pullOutPlanned(engine, bare, engine.evaluate ? engine.evaluate(bare) : null);

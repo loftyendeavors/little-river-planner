@@ -757,12 +757,14 @@
   /** Record a task as done on a day, and say what that did. */
   function finishTick(t, date) {
     const items = t.items(), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t), ids = items.map(i => i.id), was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date })));
-    const beforeYield = t.id === 'out' ? yieldTotal(App.state.engine, ids) : null;
+    const beforeEngine = App.state.engine;
     const done = App.recordWork(items, { date, follow: true });
     if (!done) return false;
     const moved = movedText(before, t.id === 'plant' || t.id === 'direct'), said = closes.after(), sown = said.n;
     if (t.id === 'out') {
-      const head = outRecordedText(t.line.crop.name, date, t.due, beforeYield, yieldTotal(App.state.engine, ids));
+      if (!(done.done && done.done.length)) return false;
+      const doneIds = done.done.map(x => x.id);
+      const head = outRecordedText(t.line.crop.name, date, t.due, yieldTotal(beforeEngine, doneIds), yieldTotal(App.state.engine, doneIds));
       UI.toast([head, groundText(was, ids, done.overlaps), said.text,
         done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
         done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), said.actions);
