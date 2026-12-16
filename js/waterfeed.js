@@ -384,7 +384,7 @@
   function gardenKit(book, gardenId) {
     const own = book?.setups?.[gardenId] || null;
     return { setup: own, tape: own ? piece(book, 'tapes', own.tape) : null, regulator: piece(book, 'regulators', own?.regulator) || standard(book, 'regulators'),
-      injector: piece(book, 'injectors', own?.injector) || standard(book, 'injectors') };
+      injector: piece(book, 'injectors', own?.injector) || standard(book, 'injectors'), missingTape: Boolean(own?.tape && !piece(book, 'tapes', own.tape)) };
   }
   /** A tape, regulator or injector typed in by the grower ("Other…"). */
   function equipmentItem(kind, id, f) {
@@ -557,6 +557,68 @@
   const reflowable = (group, r) => group.reports.some(x => x.meter != null) || r.rate != null || !!r.flow || r.estimated === true;
   /** A flow worked for a day on which the plan holds nothing in the ground in a run's beds. */
   const idle = flow => !!flow && flow.gpm == null && flow.why === NOTHING;
+  const REMOVED = 'A bed in this zone was removed';
+  const REMOVED_BED = '__removed__';
+  /** A flow that cannot be worked again because a recorded bed was removed and had no stored share. */
+  const removedFlow = flow => !!flow && flow.gpm == null && flow.why === REMOVED;
+  /** A run's flow worked again from the plantings on its day. Where a recorded bed has since been removed from the plan, its stored
+   *  share is carried forward (scaled if the tape or pressure changed) so the remaining beds still stand (#142). If a removed bed
+   *  has no stored share, returns a REMOVED flow so reflowRuns leaves the run as recorded instead of turning its beds Unknown. */
+  function runFlowOn(eng, report, perHundred, date, basis = {}) {
+    const ids = report?.beds || [];
+    if (!ids.length) {
+      return undefined;
+    }
+    const liveIds = [];
+    const goneIds = [];
+    for (const id of ids) {
+      if (eng.bedOf(id)) {
+        liveIds.push(id);
+      } else {
+        goneIds.push(id);
+      }
+    }
+    if (!goneIds.length) {
+      return storedFlow(zoneFlowOn(eng, { beds: liveIds }, perHundred, date), basis);
+    }
+    const prev = report.flow;
+    const prevBeds = prev?.beds;
+    const oldPer = prev && prev.rated > 0 && Number.isFinite(prev.factor) && prev.factor > 0 ? prev.rated * prev.factor : null;
+    const carried = {};
+    let missing = false;
+    let goneSum = 0;
+    for (const id of goneIds) {
+      const oldGpm = prevBeds && id in prevBeds ? prevBeds[id] : null;
+      if (!Number.isFinite(oldGpm)) {
+        carried[id] = null;
+        missing = true;
+        continue;
+      }
+      let nextGpm = oldGpm;
+      if (oldGpm > 0 && oldPer && Math.abs(perHundred - oldPer) >= 1e-12) {
+        nextGpm = oldGpm * perHundred / oldPer;
+      }
+      carried[id] = nextGpm;
+      goneSum += nextGpm;
+    }
+    const on = liveIds.length ? zoneFlowOn(eng, { beds: liveIds }, perHundred, date) : { gpm: null, beds: [], why: 'No served beds' };
+    const bedsMap = Object.fromEntries(on.beds.map(x => [x.bed.id, x.gpm]));
+    for (const id of goneIds) {
+      bedsMap[id] = carried[id];
+    }
+    if (missing) {
+      return { gpm: null, beds: bedsMap, why: REMOVED, ...basis };
+    }
+    const liveError = on.gpm == null && on.why !== NOTHING && on.why !== 'No served beds';
+    if (liveError) {
+      return { gpm: null, beds: bedsMap, why: on.why, ...basis };
+    }
+    const total = (on.gpm || 0) + goneSum;
+    if (total > 0) {
+      return { gpm: total, beds: bedsMap, ...basis };
+    }
+    return { gpm: null, beds: bedsMap, why: NOTHING, ...basis };
+  }
   /** A garden's runs whose flow is not what its tape gives now: worked with another tape or pressure (or with one it no longer has),
    *  and those that could carry a flow and carry none. Counted, never changed: only the grower works them again. */
   function flowStatus(book, gardenId, basis, flowOf) {
@@ -568,6 +630,7 @@
       // flowOf (as reflowRuns takes it): a run whose day the plan now holds nothing in the ground for is left as it was recorded by
       // working it again, so it is not counted as one to work again (#142)
       if (flowOf && own.some(r => idle(flowOf(r)))) continue;
+      if (flowOf && own.some(r => removedFlow(flowOf(r)))) continue;
       const flows = own.map(r => r.flow).filter(Boolean);
       if (!flows.length) { if (basis && group.chosen.beds?.length) none++; continue; }
       if (flows.some(f => !sameBasis(f, basis))) other++;
@@ -579,11 +642,11 @@
    * stored flow off (back to the run's own typed rate), or undefined to leave it. Unmetered runs that were estimated are touched (see
    * reflowable), and metered runs too: their flow only shares their metered gallons among their beds. A rework never puts Unknown in
    * place of what a run was recorded with: where the plan holds nothing in the ground in a run's beds on its day (a planting since
-   * deleted or moved, or a run of another year), the run is left as it was and counted as left (#142).
-   * Returns { book, zones: [{ zoneId, label, runs, before, after, unknownBefore, unknownAfter, left }] }: what changes, before anything is kept.
+   * deleted or moved, or a run of another year), or a recorded bed was removed with no stored share, the run is left as it was (#142).
+   * Returns { book, zones: [{ zoneId, label, runs, before, after, unknownBefore, unknownAfter, left, leftRemoved }] }: what changes, before anything is kept.
    */
   function reflowRuns(book, gardenId, flowOf) {
-    const reports = { ...book.reports }, touched = new Map(), kept = new Map();
+    const reports = { ...book.reports }, touched = new Map(), kept = new Map(), keptRemoved = new Map();
     for (const group of groups(book, 'run')) {
       if (group.chosen.gardenId !== gardenId) continue;
       const metered = group.reports.some(r => r.meter != null);
@@ -592,11 +655,13 @@
         if (!reflowable(group, r)) continue;
         const flow = flowOf(r);
         if (flow === undefined) continue;
+        if (!flow && !r.flow) continue;
         const next = { ...r };
         if (flow) next.flow = flow;
         else { delete next.flow; if (!metered) next.estimated = true; }   // a tape taken off: it stays an estimated run, for a later tape
         if (JSON.stringify(next) === JSON.stringify(r)) continue;
         if (idle(flow)) { kept.set(group.id, group); continue; }
+        if (removedFlow(flow)) { keptRemoved.set(group.id, group); continue; }
         reports[r.id] = next; changed = true;
       }
       if (changed) touched.set(group.id, group);
@@ -604,7 +669,7 @@
     const next = { ...book, reports }, after = new Map(groups(next, 'run').map(g => [g.id, g])), zones = new Map();
     const zoneOf = group => {
       const key = group.chosen.zoneId || '';
-      if (!zones.has(key)) zones.set(key, { zoneId: key, label: group.chosen.label, runs: 0, before: 0, after: 0, unknownBefore: 0, unknownAfter: 0, left: 0 });
+      if (!zones.has(key)) zones.set(key, { zoneId: key, label: group.chosen.label, runs: 0, before: 0, after: 0, unknownBefore: 0, unknownAfter: 0, left: 0, leftRemoved: 0 });
       return zones.get(key);
     };
     for (const [id, group] of touched) {
@@ -614,6 +679,7 @@
       if (now == null) z.unknownAfter++; else z.after += now;
     }
     for (const group of kept.values()) zoneOf(group).left++;
+    for (const group of keptRemoved.values()) zoneOf(group).leftRemoved++;
     return { book: next, zones: [...zones.values()] };
   }
   /** What a garden's flow says, never refuses: under the regulator's floor, over the injector's top, a regulator above the tape. */
@@ -629,31 +695,64 @@
   }
   /** The ledger by bed and week. runs: [{ week, gallons, totals: { n, p, k } | null, beds: [{ id, gpm }] }] with each bed's stored gpm
    *  (null: not known); areaOf(id): a bed's basis in sq ft; gardenArea: the garden's (its floor under cover, else its beds' bases),
-   *  which its figures are over. Each run's water and feed go to its beds by their share of its flow. A run whose gallons, or any of
-   *  whose beds' flow, is not known gives each of its beds an unknown: its water is never handed to the beds that are known. */
-  function ledger(runs, areaOf, gardenArea) {
+   *  which its figures are over; isRemoved(id): optional predicate marking beds deleted from the plan so their shares stand in a
+   *  removed-bed row instead of showing raw IDs. Each run's water and feed go to its beds by their share of its flow. A run whose
+   *  gallons, or any of whose beds' flow, is not known gives each of its beds an unknown: its water is never handed to the beds that are known. */
+  function ledger(runs, areaOf, gardenArea, isRemoved) {
     const blank = () => ({ gallons: 0, n: 0, p: 0, k: 0, unknown: { water: 0, n: 0, p: 0, k: 0 } });
-    const cells = new Map(), add = (key, part) => {
+    const cells = new Map();
+    const removedIds = new Set();
+    const weekRemoved = new Map();
+    const add = (key, part) => {
       const c = cells.get(key) || blank();
       if (part.gallons == null) c.unknown.water++; else c.gallons += part.gallons;
       for (const x of ['n', 'p', 'k']) { if (part[x] == null) c.unknown[x]++; else c[x] += part[x]; }
       cells.set(key, c);
     };
+    let unplantedRuns = 0;
+    let unplantedGallons = 0;
     for (const run of runs) {
       const watered = run.beds.filter(b => b.gpm !== 0), flow = watered.reduce((s, b) => s + (b.gpm || 0), 0);
+      if (run.beds.length && !watered.length && run.gallons != null && run.gallons > 0) {
+        unplantedRuns++;
+        unplantedGallons += run.gallons;
+      }
       const known = run.gallons != null && watered.every(b => Number.isFinite(b.gpm)) && flow > 0;
+      const seenRemoved = new Set();
       for (const b of watered) {
+        const gone = typeof isRemoved === 'function' && isRemoved(b.id);
+        const bedKey = gone ? REMOVED_BED : b.id;
+        if (gone) {
+          removedIds.add(b.id);
+          if (!weekRemoved.has(run.week)) {
+            weekRemoved.set(run.week, new Set());
+          }
+          weekRemoved.get(run.week).add(b.id);
+        }
         const share = known ? b.gpm / flow : null, part = { gallons: known ? run.gallons * share : null };
         // a watering with no fertilizer gives none, known or not; a fed one's share is known only where its water's share is
         for (const x of ['n', 'p', 'k']) part[x] = !run.totals ? 0 : known && run.totals[x] != null ? run.totals[x] * share : null;
-        add(JSON.stringify([b.id, run.week]), part); add(JSON.stringify([b.id, '']), part);
+        if (gone && !known) {
+          if (seenRemoved.has(run.week)) {
+            continue;
+          }
+          seenRemoved.add(run.week);
+        }
+        add(JSON.stringify([bedKey, run.week]), part); add(JSON.stringify([bedKey, '']), part);
       }
     }
     const rate = (c, area) => ({ gallons: c.unknown.water ? null : c.gallons, inches: c.unknown.water || !(area > 0) ? null : inchesOver(c.gallons, area),
       ...Object.fromEntries(['n', 'p', 'k'].map(x => [x, c.unknown[x] || !(area > 0) ? null : perAcre(c[x], area)])), pounds: { n: c.n, p: c.p, k: c.k }, unknown: c.unknown });
     const raw = [...cells].map(([key, c]) => { const [bed, week] = JSON.parse(key); return { bed, week, c }; });
-    const rows = raw.map(x => ({ bed: x.bed, week: x.week, area: areaOf(x.bed), ...rate(x.c, areaOf(x.bed)) }));
-    const season = rows.filter(x => !x.week), weeks = rows.filter(x => x.week).sort((a, b) => a.week.localeCompare(b.week) || String(a.bed).localeCompare(String(b.bed)));
+    const rows = raw.map(x => {
+      const removed = x.bed === REMOVED_BED;
+      const area = removed ? 0 : areaOf(x.bed);
+      const extra = removed ? { removed: true, removedCount: x.week ? (weekRemoved.get(x.week)?.size || 1) : removedIds.size } : {};
+      return { bed: x.bed, week: x.week, area, ...rate(x.c, area), ...extra };
+    });
+    const byRemovedLast = (a, b) => Number(Boolean(a.removed)) - Number(Boolean(b.removed));
+    const season = rows.filter(x => !x.week).sort(byRemovedLast);
+    const weeks = rows.filter(x => x.week).sort((a, b) => a.week.localeCompare(b.week) || byRemovedLast(a, b) || String(a.bed).localeCompare(String(b.bed)));
     // the garden's row adds what it knows: every run whose gallons are known, though a bed's share of it is not; the rest are counted
     const sum = blank();
     let notCounted = 0, feedUnknown = 0;
@@ -665,7 +764,7 @@
       if (unsure) feedUnknown++;
     }
     const area = gardenArea > 0 ? gardenArea : season.reduce((s, x) => s + (x.area || 0), 0), known = runs.length - notCounted;
-    const garden = runs.length ? { area, notCounted, feedUnknown, gallons: sum.gallons, inches: known && area > 0 ? inchesOver(sum.gallons, area) : null,
+    const garden = runs.length ? { area, notCounted, feedUnknown, unplantedRuns, unplantedGallons, gallons: sum.gallons, inches: known && area > 0 ? inchesOver(sum.gallons, area) : null,
       // a nutrient is a figure only where no counted run's amount of it is unknown: a sum short of a run would read too low
       ...Object.fromEntries(['n', 'p', 'k'].map(x => [x, known && area > 0 && !sum.unknown[x] ? perAcre(sum[x], area) : null])), pounds: { n: sum.n, p: sum.p, k: sum.k }, unknown: sum.unknown } : null;
     return { season, weeks, garden };
@@ -1475,7 +1574,7 @@
 
   const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
-    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING,
+    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
     MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings,
     LAB_TUNNEL_TARGET, labReports, labSamples, labSampleKey, rememberedLabArea, labDate, labFigure, labReport, saveLabReport, removeLabReport, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,
     FERTILITY_METHODS, FERTILITY_METHOD_LABELS, DEFAULT_CROP_TARGETS, cropTargetsMap, cropTargetsList, cropTargetKey, cropTargetFor, cropTarget, saveCropTarget, resetCropTarget, fertilityChecks, fertilityCheck, saveFertilityCheck, removeFertilityCheck, plantingChecks, plantingFertility };
