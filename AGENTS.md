@@ -12,7 +12,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 | **T2 Contained** | A control, panel or fix inside one area | One agent (Sonnet) | Only where a break would block work | One reading by the API reviewer (`@claude review`), or by an agent that did not build it. One round: findings mended or answered on their thread, then merge. | Same session, under 2 h |
 | **T3 Critical** | Saved data, sync, planning figures, the plan's shape | One agent (Opus) | Targeted automated tests; deliberate faults (`tests/README.md`) | A reading of the exact head by an agent that did not build it or by the API reviewer, naming that commit; at most two rounds; every finding mended or answered before merge. | Under a day |
 
-- **T3 files.** `js/engine.js`, `sowing.js`, `forecast.js`, `farmdates.js`, `week.js`, `succession.js`, `trays.js`, `nursery.js`, `seedlib.js`, `farmcore.js` (planning figures and controller advice; the crop-guide file of #495 joins when it merges); `js/store.js`, `sync.js`, `merge.js`, `snapshots.js`, `planshape.js`, `planio.js`, `sales.js`, `advicelog.js`, `worker/` (saved records). A screen that only shows figures is not T3.
+- **T3 files.** `js/engine.js`, `sowing.js`, `forecast.js`, `farmdates.js`, `week.js`, `succession.js`, `trays.js`, `nursery.js`, `seedlib.js`, `farmcore.js`, `farmweek.js`, `cropguide.js` (planning figures and controller advice); `js/store.js`, `sync.js`, `merge.js`, `snapshots.js`, `planshape.js`, `planio.js`, `sales.js`, `advicelog.js`, `walklog.js`, `worker/` (saved records). A screen that only shows figures is not T3.
 - **T3 owes, on the issue first,** the goal in the grower's words and one expected example in farming units; **on the pull request,** a before/after table of what it does to the owner's plan (dates moved, seed drawn, yield, projected revenue, beds booked twice), counts only. "Nothing changed" is a result.
 - **Fable** only when Opus has stalled on a decision. Batch planning (choosing, tiering and packing a week's issues) is an Opus session.
 
@@ -86,7 +86,7 @@ All app code is in `js/`, one file per area. Rules sit apart from their screens;
 | Forecast, yield, price, sales | `forecast.js`, `sales.js` | `harvestview.js`, `yieldcard.js`, `things.js` |
 | Features (what a farm shows) | `features.js` | `featuresview.js` |
 | Water and feed (farm model, §5) | `waterfeed.js`, `equipment.js`, `hydrawise.js`, `advicelog.js` | `waterview.js` |
-| Climate and the farm model (§5) | `climate.js`, `farmcore.js` | none yet |
+| Climate and the farm model (§5) | `climate.js`, `farmcore.js`, `farmweek.js`, `walklog.js`, `cropguide.js` | none yet |
 | Shell | `app.js` (state, edits, undo, start-up), `main.js` (wiring), `ui.js` (helpers) | `panels.js`, `card.js`, `find.js`, `changes.js` |
 
 `built.js`, `pwa.js` and `sw.js` are written by `tools/shared.cjs` and `tools/build_site.cjs`; never edit them. `worker/` holds four Cloudflare Workers: plan sync, variety fetch, order import, and the soil-probe collector. Files over ~1,200 lines (`app.js`, `waterview.js`, `map.js`, `engine.js`, `equipment.js`, `mapedit.js`, `waterfeed.js`, `merge.js`, `card.js`, `seeds.js`, `sowview.js`, `panels.js`) are split only by a refactor issue of their own.
