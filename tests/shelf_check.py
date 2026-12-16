@@ -59,22 +59,46 @@ def run(pw):
     pick = js(page, """
       const stock = A.stockNow(), used = new Set(S.plan.plantings.map(p => p.varietyId).filter(Boolean));
       const empty = v => !['seeds', 'g', 'plants'].some(u => { const s = stock['v:' + v.id + '|' + u]; return s && (s.onHand || s.onOrder); });
-      for (const r of SL.required(eng, { today: A.today() }).rows) {
+      const reqRows = SL.required(eng, { today: A.today() }).rows;
+      for (const r of reqRows) {
         if (!r.variety || r.unit !== 'seeds' || !(r.toSow >= 8) || r.variety.deleted) continue;
         const others = W.choices(eng, r.variety.id).filter(v => !used.has(v.id) && empty(v)).sort((a, b) => (a.catalogDtm || a.dtm || 0) - (b.catalogDtm || b.dtm || 0));
         if (others.length < 2 || !W.choices(eng, r.variety.id).every(empty)) continue;
-        return { from: r.variety.id, name: r.variety.name, crop: r.variety.cropId, toSow: Math.ceil(r.toSow), full: others[0].id, part: others[1].id, rest: W.choices(eng, r.variety.id).map(v => v.id) };
+        const otherPlanted = reqRows.filter(x => x.variety && x.variety.cropId === r.variety.cropId && x.variety.id !== r.variety.id && SL.stockUnit(x.unit) === 'seeds' && x.toSow > 0)
+          .map(x => ({ id: x.variety.id, name: x.variety.name, toSow: Math.ceil(x.toSow) }));
+        return { from: r.variety.id, name: r.variety.name, crop: r.variety.cropId, toSow: Math.ceil(r.toSow), full: others[0].id, part: others[1].id, otherPlanted, rest: W.choices(eng, r.variety.id).map(v => v.id) };
       }
       return null;""")
     check("the plan has a planted variety counted in seeds, with two unused varieties of its crop and no seed on any variety of the crop, for the check to work on", pick)
     if not pick: finish()
     SET = """const [id, qty] = arg; return !!A.editStock('Stock, set by the check', (lib, ctx) => SL.setOnHand(lib, 'v:' + id, 'seeds', qty, ctx), 'check');"""
     def stock(id, qty): return js(page, SET, [id, qty])
-    # the variety is short of all it needs; one other holds more than that, one holds a part of it
-    stock(pick["from"], 0); stock(pick["full"], pick["toSow"] + 40); stock(pick["part"], max(1, pick["toSow"] // 4)); page.wait_for_timeout(300)
     row = '#sdBody .sd-var[data-variety="%s"]' % pick["from"]
     def show(vid=None):
         js(page, "A.setView('seeds'); await wait(300); LRFSeeds.select({ type: 'variety', id: arg }); await wait(600); return null;", vid or pick["from"])
+    # cover other planted varieties of the crop so only pick["from"] is short, and test #484 spare-only rules on a planted candidate
+    stock(pick["from"], 0)
+    for op in pick["otherPlanted"]:
+        stock(op["id"], op["toSow"])
+    if pick["otherPlanted"]:
+        op0 = pick["otherPlanted"][0]
+        # holding its own exact need (0 spare): never offered as cover
+        show()
+        exact = js(page, "const b = document.querySelector('#sdBody .sd-var[data-variety=\"' + arg.from + '\"] [data-hook=\"shelf-offer\"]'); return { has: !!b, text: b ? b.textContent : '' };", pick)
+        check("#484: a planted variety holding only its own need (0 spare) is not offered on Seeds", not exact["has"], exact)
+        # holding less than its own need (short itself): never offered
+        stock(op0["id"], max(1, op0["toSow"] - 5)); page.wait_for_timeout(200); show()
+        short_cand = js(page, "const b = document.querySelector('#sdBody .sd-var[data-variety=\"' + arg.from + '\"] [data-hook=\"shelf-offer\"]'); return { has: !!b, text: b ? b.textContent : '' };", pick)
+        check("#484: a candidate that is short itself is not offered on Seeds", not short_cand["has"], short_cand)
+        # holding own need + small spare (< from's shortfall): offers only the spare, never "covers it"
+        spare_n = max(1, min(10, pick["toSow"] - 1))
+        stock(op0["id"], op0["toSow"] + spare_n); page.wait_for_timeout(200); show()
+        part_planted = js(page, "const b = document.querySelector('#sdBody .sd-var[data-variety=\"' + arg.from + '\"] [data-hook=\"shelf-offer\"]'); return { offer: b ? b.dataset.offer : '', text: b ? b.textContent : '' };", pick)
+        check("#484: a planted candidate offers only its spare beyond its own need on Seeds",
+              part_planted["offer"] == op0["id"] and f"covers {spare_n} of {pick['toSow']}" in part_planted["text"] and "covers it" not in part_planted["text"], part_planted)
+        stock(op0["id"], op0["toSow"])
+    # the variety is short of all it needs; one other holds more than that, one holds a part of it
+    stock(pick["full"], pick["toSow"] + 40); stock(pick["part"], max(1, pick["toSow"] // 4)); page.wait_for_timeout(300)
     show()
     offer = js(page, """const tr = document.querySelector('#sdBody .sd-var[data-variety="' + arg.from + '"]'), b = tr && tr.querySelector('[data-hook="shelf-offer"]');
       const short = SL.required(eng, { today: A.today() }).rows.find(r => r.variety && r.variety.id === arg.from);
@@ -118,6 +142,20 @@ def run(pw):
     from_lot = js(page, "const d = hook('swap-sheet'); return { open: !!(d && d.open), on: hooks('swap-pick').filter(p => p.querySelector('input').checked).map(p => p.dataset.variety), head: d ? d.querySelector('header .row-name').textContent : '', key: A.contentKey(), undo: S.undo.length };")
     check("clicking it opens the sheet for the short variety with this lot's variety chosen, and changes nothing", from_lot["open"] and from_lot["on"] == [pick["full"]] and from_lot["head"] == pick["name"] and from_lot["key"] == before["key"] and from_lot["undo"] == before["undo"], from_lot)
     press(page, '[data-hook="swap-cancel"]', 400)
+    # #484: shared spare across two short varieties of the same crop is clearly marked shared on row and stand-in panel
+    if pick["otherPlanted"]:
+        op0 = pick["otherPlanted"][0]
+        stock(op0["id"], 0)
+        stock(pick["full"], pick["toSow"] + max(1, min(20, op0["toSow"] - 1)))
+        page.wait_for_timeout(300); show()
+        sh_row = js(page, "const b = document.querySelector('#sdBody .sd-var[data-variety=\"' + arg.from + '\"] [data-hook=\"shelf-offer\"]'); return { offer: b ? b.dataset.offer : '', text: b ? b.textContent : '' };", pick)
+        show(pick["full"])
+        sh_stand = js(page, "return hooks('shelf-standin-item').map(i => ({ v: i.dataset.variety, text: i.textContent }));")
+        check("#484: spare offered to several short varieties says it is shared on both the row and Could stand in for",
+              sh_row["offer"] == pick["full"] and "shared" in sh_row["text"] and "covers it" not in sh_row["text"]
+              and len(sh_stand) >= 2 and all("shared" in i["text"] and "covers it" not in i["text"] for i in sh_stand),
+              {"row": sh_row, "stand": sh_stand})
+        stock(op0["id"], op0["toSow"])
     # a variety that is not short, and a lot in front of a variety that is not short, show nothing
     stock(pick["from"], pick["toSow"] + 100); page.wait_for_timeout(300); show(pick["full"])
     notshort = js(page, "return { standin: hooks('shelf-standin-item').filter(i => i.dataset.variety === arg).length, offers: hooks('shelf-offer').filter(b => b.closest('tr').dataset.variety === arg).length };", pick["from"])

@@ -80,43 +80,135 @@
     return v.catalogDtm > 0 ? v.catalogDtm : v.dtm > 0 ? v.dtm : null;
   }
 
+  const reqCache = new WeakMap();
+  /** Required rows for this engine and day, cached on the engine instance (each plan change builds a new engine). */
+  function requiredRows(eng) {
+    const today = E.d2s(new Date());
+    const hit = reqCache.get(eng);
+    if (hit && hit.today === today) return hit.rows;
+    const rows = SL.required(eng, { today }).rows;
+    reqCache.set(eng, { today, rows });
+    return rows;
+  }
+
   /**
-   * What seed already on the shelf could cover a shortfall. need: { short, unit, days }; each candidate: { id, name, unit, have, days }
-   * (have: on hand and on order, in the candidate's own unit). A candidate in another unit, or with nothing, is left out. Best first:
-   * one that covers the whole shortfall before one that covers part, then nearest in days, then by name.
+   * What spare seed already on the shelf could cover a shortfall. need: { short, unit, days }; each candidate:
+   * { id, name, unit, have, days, shared? } (have: spare on hand and on order beyond the candidate's own plantings, in the
+   * candidate's unit; shared: { count, total } when multiple short varieties of the crop compete for the same spare).
+   * A candidate in another unit, or with nothing spare, is left out. Best first: unshared full cover, then shared full cover,
+   * then partial cover, then nearest in days, then by name.
    */
   function offers(need, candidates) {
     const gap = d => (d == null || need.days == null ? null : d - need.days);
     const out = (candidates || []).filter(c => c.unit === need.unit && c.have > 0).map(c => {
-      const covers = c.have >= need.short, diff = gap(c.days);
-      const how = covers ? 'covers it' : `covers ${c.have} of ${need.short}`;
+      const covers = c.have >= need.short;
+      const sharedCount = c.shared && c.shared.count > 1 && c.have + 1e-9 < c.shared.total ? c.shared.count : 0;
+      const shared = sharedCount > 0;
+      const diff = gap(c.days);
+      let how;
+      if (covers && !shared) how = 'covers it';
+      else if (covers && shared) how = `covers this one · ${c.have} spare shared by ${sharedCount}`;
+      else if (shared) how = `covers ${c.have} of ${need.short} · shared by ${sharedCount}`;
+      else how = `covers ${c.have} of ${need.short}`;
       const when = diff == null ? '' : diff === 0 ? ' · the same days' : ` · ${Math.abs(diff)} day${Math.abs(diff) === 1 ? '' : 's'} ${diff > 0 ? 'later' : 'sooner'}`;
-      return { id: c.id, name: c.name, have: c.have, covers, diff, text: how + when };
+      return { id: c.id, name: c.name, have: c.have, covers, shared, diff, text: how + when };
     });
+    const tier = o => (o.covers ? (o.shared ? 2 : 3) : (o.shared ? 0 : 1));
     const rank = o => (o.diff == null ? Infinity : Math.abs(o.diff));
-    return out.sort((a, b) => (b.covers - a.covers) || (rank(a) - rank(b)) || String(a.name).localeCompare(String(b.name)));
+    return out.sort((a, b) => (tier(b) - tier(a)) || (rank(a) - rank(b)) || String(a.name).localeCompare(String(b.name)));
   }
-  const heldOf = (stock, v, unit) => { const s = (stock || {})['v:' + v.id + '|' + SL.stockUnit(unit)]; return s ? (s.onHand || 0) + (s.onOrder || 0) : 0; };
-  /** The offers for one short row of the Seeds list ({ short, unit, variety }): the crop's other varieties, from the shelf. */
+
+  const heldOf = (stock, v, unit) => {
+    const s = (stock || {})['v:' + v.id + '|' + SL.stockUnit(unit)];
+    return s ? (s.onHand || 0) + (s.onOrder || 0) : 0;
+  };
+
+  /** What a variety's own plantings still need to sow, in the stock unit of `unit`. */
+  function ownNeedOf(eng, varietyId, unit) {
+    const su = SL.stockUnit(unit);
+    let total = 0;
+    for (const r of requiredRows(eng)) {
+      if (r.variety && r.variety.id === varietyId && SL.stockUnit(r.unit) === su) total += Number(r.toSow) || 0;
+    }
+    return total;
+  }
+
+  /** Seed a variety holds beyond what its own plantings still need (0 if short or none spare). */
+  function spareOf(eng, stock, v, unit) {
+    const held = heldOf(stock, v, unit);
+    const need = ownNeedOf(eng, v.id, unit);
+    if (!(held > need + 1e-9)) return 0;
+    const su = SL.stockUnit(unit);
+    return su === 'g' ? Math.round((held - need) * 10) / 10 : Math.floor(held - need + 1e-9);
+  }
+
+  /** Shortfall for one variety in `unit`, matching Seeds' own rounding. */
+  function shortAmount(need, held, unit) {
+    if (!(need > held + 1e-9)) return 0;
+    const su = SL.stockUnit(unit);
+    return su === 'g' ? Math.round((need - held) * 10) / 10 : Math.ceil(need - held - 1e-9);
+  }
+
+  /** All short varieties of `from`'s crop in the same stock unit (including `from` itself). */
+  function cropShort(eng, stock, from, row) {
+    let count = 1;
+    let total = Number(row.short) || 0;
+    for (const v of choices(eng, from.id)) {
+      const sh = shortAmount(ownNeedOf(eng, v.id, row.unit), heldOf(stock, v, row.unit), row.unit);
+      if (sh > 0) {
+        count++;
+        total += sh;
+      }
+    }
+    const su = SL.stockUnit(row.unit);
+    return { count, total: su === 'g' ? Math.round(total * 10) / 10 : total };
+  }
+
+  /** The offers for one short row of the Seeds list ({ short, unit, variety }): the crop's other varieties, from spare seed only. */
   function shelf(eng, fromId, row, stock) {
     const from = eng.variety(fromId);
     if (!from || !row || !(row.short > 0)) return [];
     const env = envFor(eng, from);
-    const list = choices(eng, fromId).map(v => ({ id: v.id, name: v.name, unit: row.unit, have: heldOf(stock, v, row.unit), days: daysNow(eng, v, env) }));
+    const shared = cropShort(eng, stock, from, row);
+    const list = choices(eng, fromId).map(v => ({
+      id: v.id,
+      name: v.name,
+      unit: row.unit,
+      have: spareOf(eng, stock, v, row.unit),
+      days: daysNow(eng, v, env),
+      shared
+    }));
     return offers({ short: row.short, unit: row.unit, days: daysNow(eng, from, env) }, list);
   }
-  /** The other side: the short varieties of a variety's crop that its own seed could stand in for, each with the offer it would make. */
+
+  /** The other side: the short varieties of a variety's crop that its spare seed could stand in for, each with the offer it would make. */
   function standsIn(eng, lotId, rows, stock) {
     const lot = eng.variety(lotId);
     if (!lot) return [];
+    const matching = (rows || []).filter(row => row && row.variety && row.variety.id !== lot.id && row.variety.cropId === lot.cropId && row.short > 0);
+    const byUnit = new Map();
+    for (const row of matching) {
+      const su = SL.stockUnit(row.unit);
+      const cur = byUnit.get(su) || { count: 0, total: 0 };
+      cur.count++;
+      cur.total += Number(row.short) || 0;
+      byUnit.set(su, cur);
+    }
+    for (const [su, cur] of byUnit) {
+      if (su === 'g') cur.total = Math.round(cur.total * 10) / 10;
+    }
     const out = [];
-    for (const row of rows || []) {
-      if (!row.variety || row.variety.id === lot.id || row.variety.cropId !== lot.cropId || !(row.short > 0)) continue;
+    for (const row of matching) {
       const env = envFor(eng, row.variety);
-      const hit = offers({ short: row.short, unit: row.unit, days: daysNow(eng, row.variety, env) }, [{ id: lot.id, name: lot.name, unit: row.unit, have: heldOf(stock, lot, row.unit), days: daysNow(eng, lot, env) }])[0];
+      const su = SL.stockUnit(row.unit);
+      const have = spareOf(eng, stock, lot, row.unit);
+      const hit = offers(
+        { short: row.short, unit: row.unit, days: daysNow(eng, row.variety, env) },
+        [{ id: lot.id, name: lot.name, unit: row.unit, have, days: daysNow(eng, lot, env), shared: byUnit.get(su) }]
+      )[0];
       if (hit) out.push({ from: row.variety, offer: hit });
     }
-    return out.sort((a, b) => (b.offer.covers - a.offer.covers) || String(a.from.name).localeCompare(String(b.from.name)));
+    return out.sort((a, b) => (b.offer.covers - a.offer.covers) || (Number(!!a.offer.shared) - Number(!!b.offer.shared)) || String(a.from.name).localeCompare(String(b.from.name)));
   }
 
   function choices(eng, fromId) {

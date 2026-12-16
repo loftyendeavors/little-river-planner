@@ -70,8 +70,17 @@ PAGE = [
  ("words: the swap sheet's figure says season’s worth again", "js/swap.js", "fig('projected revenue',", "fig('season’s worth',"),
  ("words: the swap's answer says the season’s worth again", "js/swap.js", "worthMoved ? `projected revenue goes from ${money(view.worth[0])}", "worthMoved ? `the season’s worth goes from ${money(view.worth[0])}"),
 ]
-if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
-faults = NODE if mode == "node" else PAGE
+SHELF = [
+ ("shelf counts total held seed instead of spare after own need (#484)", SW, "      have: spareOf(eng, stock, v, row.unit),", "      have: heldOf(stock, v, row.unit),"),
+ ("standsIn counts total held seed instead of spare after own need (#484)", SW, "      const have = spareOf(eng, stock, lot, row.unit);", "      const have = heldOf(stock, lot, row.unit);"),
+ ("short or zero-spare candidate is still offered with its held seed (#484)", SW, "    if (!(held > need + 1e-9)) return 0;", "    if (!(held > need + 1e-9)) return held;"),
+ ("shared spare across several short varieties still says covers it (#484)", SW, "      const sharedCount = c.shared && c.shared.count > 1 && c.have + 1e-9 < c.shared.total ? c.shared.count : 0;", "      const sharedCount = 0;"),
+ ("cropShort ignores other short varieties of the same crop (#484)", SW, "      if (sh > 0) {\n        count++;\n        total += sh;\n      }", "      if (false && sh > 0) {\n        count++;\n        total += sh;\n      }"),
+ ("shared full cover ranks equal to unshared full cover (#484)", SW, "    const tier = o => (o.covers ? (o.shared ? 2 : 3) : (o.shared ? 0 : 1));", "    const tier = o => (o.covers ? 2 : 1);"),
+ ("standsIn ignores shared shortfall across multiple short varieties (#484)", SW, "        [{ id: lot.id, name: lot.name, unit: row.unit, have, days: daysNow(eng, lot, env), shared: byUnit.get(su) }]", "        [{ id: lot.id, name: lot.name, unit: row.unit, have, days: daysNow(eng, lot, env) }]"),
+]
+if mode == "list": print(json.dumps({"node": len(NODE), "shelf": len(SHELF), "page": len(PAGE)})); sys.exit(0)
+faults = NODE if mode == "node" else SHELF if mode == "shelf" else PAGE
 if words: faults = [f for f in faults if any(w in f[0].lower() for w in words)]
 faults = faults[int(os.environ.get("FROM", "0")):int(os.environ.get("TO", "999"))]
 def unfaulted(names, ran):
@@ -87,7 +96,10 @@ for name, rel, was, new in ([(None, None, None, None)] if faults else []) + faul
         f = copy / rel; s = f.read_text(encoding="utf-8")
         if s.count(was) != 1 or was == new: broken.append((name, s.count(was))); print(f"BROKEN {name} :: the text to change is there {s.count(was)} times", flush=True); continue
         f.write_text(s.replace(was, new), encoding="utf-8")
-    out = alone(["node", str(tests / "swap_test.cjs"), str(copy), str(plan)], 120)[0] if mode == "node" else alone([sys.executable, "-I", str(tests / "swap_check.py"), str(copy), str(scratch / "mutant-swap-shots")], 600)[0]
+    if mode == "node": cmd, limit = ["node", str(tests / "swap_test.cjs"), str(copy), str(plan)], 120
+    elif mode == "shelf": cmd, limit = ["node", str(tests / "shelf_test.cjs"), str(copy), str(plan)], 120
+    else: cmd, limit = [sys.executable, "-I", str(tests / "swap_check.py"), str(copy), str(scratch / "mutant-swap-shots")], 600
+    out = alone(cmd, limit)[0]
     try: d = json.loads(out[out.rfind('{"passed"'):]); names = [x["name"] if isinstance(x, dict) else str(x) for x in d["failed"]]; ran = True
     except Exception: names = []; ran = False; print("   no result: " + out[-300:].replace("\n", " "), flush=True)
     if name is None: already = unfaulted(names, ran); continue
