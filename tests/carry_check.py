@@ -87,6 +87,181 @@ with sync_playwright() as pw:
     # a backup downloaded from here carries none of this app's own record, and the plan's own fields as changed
     exported = page.evaluate("""(async () => { const A = LRFApp, IO = LRFPlanIO; const plan = IO.join(A.state.plan, { v: 1, rest: {}, varieties: {} }); return { own: 'lrfNext' in plan, list: !!plan.assumptions, from: plan.liveTrayPlans[0].from }; })()""")
     check("a backup made here does not carry this app's own record", not exported["own"] and exported["list"] and exported["from"] == made["from"], exported)
+
+    # #531: opening a backup and the water and feed book (Option A), plus the sales/saleItems carry seam
+    def open_json_backup(payload_expr, filename, confirm_action="accept", extra_expr="{}"):
+        page.evaluate(f"""(() => {{
+          window.__importDone = undefined;
+          const payload = {payload_expr};
+          const file = new File([JSON.stringify(payload)], {json.dumps(filename)}, {{ type: 'application/json' }});
+          void LRFApp.importBackup(file, {extra_expr}).then(ok => {{ window.__importDone = ok; }});
+        }})()""")
+        said_text = None
+        if confirm_action in ("accept", "cancel"):
+            page.wait_for_selector("dialog.dialog", timeout=60000)
+            said_text = page.locator("dialog.dialog p").inner_text()
+            if confirm_action == "accept":
+                page.locator("dialog.dialog .btn.danger").click()
+            else:
+                page.locator("dialog.dialog button", has_text="Cancel").click()
+        page.wait_for_function("window.__importDone !== undefined", timeout=60000)
+        page.wait_for_timeout(400)
+        return page.evaluate("window.__importDone"), said_text
+
+    # Seed 42 waterings since Apr 3 in a greenhouse found on this plan
+    house_id = page.evaluate("""() => {
+      const A = LRFApp, plan = A.state.plan;
+      const house = plan.gardens.find(g => g.type === 'greenhouse') || plan.gardens[0];
+      const reports = {};
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(Date.UTC(2027, 3, 3 + i));
+        const iso = d.toISOString().slice(0, 10) + 'T12:00:00.000Z';
+        const id = 'loc-' + (i + 1);
+        reports[id] = { id, job: JSON.stringify(['z1', iso]), kind: 'run', gardenId: house.id, zoneId: 'z1', beds: [], label: 'Zone 1', at: iso, entered: iso, status: 'Completed', elapsed: 15, planned: 15, meter: null, rate: 2, source: 'manual' };
+      }
+      A.saveWaterFeed({ reports }, '42 waterings for backup check');
+      return house.id;
+    }""")
+    water_state = lambda: js("({ ids: Object.keys(((S.plan.lrfNext || {}).waterFeed || {}).reports || {}).sort(), toast: (document.querySelector('#toast span') || {}).textContent || '' })")
+
+    # 1. Opening an external backup with no water records keeps all 42 waterings and says so
+    said_ext = load(True)
+    after_ext = water_state()
+    check("opening a backup with no water records keeps all 42 waterings and says so",
+          "Kept from this copy" in said_ext and "42 waterings since Apr 3" in said_ext
+          and "42 waterings since Apr 3" in after_ext["toast"]
+          and len(after_ext["ids"]) == 42 and all(i.startswith("loc-") for i in after_ext["ids"]),
+          {"said": said_ext, "count": len(after_ext["ids"]), "toast": after_ext["toast"]})
+
+    # 2. Opening an app backup with an empty waterFeed: {} still keeps all 42 waterings (ownKeep must not wipe carried.keep)
+    ok_empty, said_empty = open_json_backup("""(() => {
+      const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });
+      plan.lrfNextKeep = { v: 1, savedAt: '2027-05-01T00:00:00.000Z', keep: { waterFeed: {} } };
+      return plan;
+    })()""", "empty-water-backup.json", "accept")
+    after_empty = water_state()
+    check("opening an app backup with empty waterFeed keeps all 42 waterings in the opened plan",
+          ok_empty is True and "Kept from this copy" in said_empty and "42 waterings since Apr 3" in said_empty
+          and "42 waterings since Apr 3" in after_empty["toast"]
+          and len(after_empty["ids"]) == 42 and all(i.startswith("loc-") for i in after_empty["ids"]),
+          {"ok": ok_empty, "said": said_empty, "count": len(after_empty["ids"]), "toast": after_empty["toast"]})
+
+    # 3. Opening a backup with 10 own waterings when snapshots are unavailable omits the snapshot promise, and Cancel keeps all 42
+    backup10_expr = f"""(() => {{
+      const plan = LRFPlanIO.join(LRFApp.state.plan, {{ v: 1, rest: {{}}, varieties: {{}} }});
+      const reports = {{}};
+      for (let i = 0; i < 10; i++) {{
+        const d = new Date(Date.UTC(2027, 4, 1 + i));
+        const iso = d.toISOString().slice(0, 10) + 'T12:00:00.000Z';
+        const id = 'bak-' + (i + 1);
+        reports[id] = {{ id, job: JSON.stringify(['z1', iso]), kind: 'run', gardenId: {json.dumps(house_id)}, zoneId: 'z1', beds: [], label: 'Zone 1', at: iso, entered: iso, status: 'Completed', elapsed: 10, planned: 10, meter: null, rate: 2, source: 'manual' }};
+      }}
+      plan.lrfNextKeep = {{ v: 1, savedAt: '2027-05-15T00:00:00.000Z', keep: {{ waterFeed: {{ reports }} }} }};
+      return plan;
+    }})()"""
+    page.evaluate("() => { window.__origSnapsAvail = LRFSnaps.available; LRFSnaps.available = async () => false; }")
+    ok_cancel, said_nosnap = open_json_backup(backup10_expr, "ten-water-backup.json", "cancel")
+    page.evaluate("() => { LRFSnaps.available = window.__origSnapsAvail; }")
+    after_cancel = water_state()
+    check("when snapshots cannot be kept the water-replacement warning counts what goes and omits the snapshot claim",
+          ok_cancel is False and "This backup has its own water and feed records" in said_nosnap
+          and "42 waterings since Apr 3" in said_nosnap
+          and "snapshot of this plan is kept first" not in said_nosnap
+          and "Kept from this copy: your water and feed" not in said_nosnap
+          and len(after_cancel["ids"]) == 42 and all(i.startswith("loc-") for i in after_cancel["ids"]),
+          {"ok": ok_cancel, "said": said_nosnap, "count": len(after_cancel["ids"])})
+
+    # 4. Opening the 10-watering backup with snapshots working warns with the snapshot note, replaces with 10 (never combined), and restoring the auto snapshot brings all 42 back
+    ok_rep, said_rep = open_json_backup(backup10_expr, "ten-water-backup.json", "accept")
+    after_rep = water_state()
+    check("replacing with a backup that has 10 waterings warns with count and snapshot note and leaves only those 10",
+          ok_rep is True and "This backup has its own water and feed records" in said_rep
+          and "42 waterings since Apr 3" in said_rep
+          and "A snapshot of this plan is kept first, so you can go back." in said_rep
+          and "your water and feed records" not in after_rep["toast"]
+          and len(after_rep["ids"]) == 10 and all(i.startswith("bak-") for i in after_rep["ids"]),
+          {"ok": ok_rep, "said": said_rep, "count": len(after_rep["ids"]), "toast": after_rep["toast"]})
+
+    # Restore the automatic pre-load snapshot (exact: true): must restore all 42 local waterings
+    restored_snap = page.evaluate("""async () => {
+      const snaps = await LRFApp.snapshots();
+      const row = snaps.rows.find(r => r.name.startsWith('Before loading ten-water-backup.json'));
+      if (!row) return { found: false };
+      const ok = await LRFApp.restoreSnapshot(row, { asked: true });
+      const ids = Object.keys(((LRFApp.state.plan.lrfNext || {}).waterFeed || {}).reports || {});
+      return { found: true, ok, count: ids.length, allLocal: ids.every(i => i.startsWith('loc-')) };
+    }""")
+    check("restoring the pre-load snapshot brings all 42 waterings back verbatim",
+          restored_snap.get("found") and restored_snap.get("ok") and restored_snap.get("count") == 42 and restored_snap.get("allLocal"),
+          restored_snap)
+
+    # 5. Exact (cloud/snapshot) open with no waterFeed replaces verbatim without carrying local waterFeed
+    ok_exact, _ = open_json_backup("""(() => {
+      return LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });
+    })()""", "cloud-plan.json", "none", "{ exact: true, asked: true, quiet: true, entry: 'cloud' }")
+    after_exact = water_state()
+    check("opening a cloud or snapshot plan (exact) with no waterFeed opens it verbatim without carrying local waterings",
+          ok_exact is True and len(after_exact["ids"]) == 0,
+          {"ok": ok_exact, "count": len(after_exact["ids"])})
+
+    # 6. Sales and saleItems carry seam through importBackup: app backups merge by id and empty arrays do not wipe local records
+    page.evaluate("""async () => {
+      const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });
+      plan.lrfNextKeep = {
+        v: 1,
+        savedAt: '2027-06-01T00:00:00.000Z',
+        keep: {
+          sales: [{ id: 's1', cropId: 'lettuce_head', amount: 5 }, { id: 's2', cropId: 'kale', amount: 8 }],
+          saleItems: [{ id: 'i1', name: 'Old item', product: 'lettuce_head|head' }, { id: 'i2', name: 'Local item', product: 'kale|bunch' }]
+        }
+      };
+      await LRFApp.importBackup(new File([JSON.stringify(plan)], 'seed-sales.json', { type: 'application/json' }), { exact: true, asked: true, quiet: true });
+    }""")
+    ok_sales_merge, _ = open_json_backup("""(() => {
+      const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });
+      plan.lrfNextKeep = {
+        v: 1,
+        savedAt: '2027-06-02T00:00:00.000Z',
+        keep: {
+          sales: [{ id: 's1', cropId: 'lettuce_head', amount: 12 }, { id: 's3', cropId: 'carrot', amount: 9 }],
+          saleItems: [{ id: 'i1', name: 'Backup item', product: 'lettuce_head|head' }, { id: 'i3', name: 'Backup carrot', product: 'carrot|bunch' }]
+        }
+      };
+      return plan;
+    })()""", "sales-backup.json", "none", "{ asked: true, quiet: true }")
+    after_sales_merge = js("""({
+      sales: Object.fromEntries(((S.plan.lrfNext || {}).sales || []).map(x => [x.id, x.amount])),
+      items: Object.fromEntries(((S.plan.lrfNext || {}).saleItems || []).map(x => [x.id, x.name]))
+    })""")
+    ok_sales_empty, _ = open_json_backup("""(() => {
+      const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });
+      plan.lrfNextKeep = { v: 1, savedAt: '2027-06-03T00:00:00.000Z', keep: { sales: [], saleItems: [] } };
+      return plan;
+    })()""", "sales-empty-backup.json", "none", "{ asked: true, quiet: true }")
+    after_sales_empty = js("""({
+      sales: Object.fromEntries(((S.plan.lrfNext || {}).sales || []).map(x => [x.id, x.amount])),
+      items: Object.fromEntries(((S.plan.lrfNext || {}).saleItems || []).map(x => [x.id, x.name]))
+    })""")
+    check("opening an app backup applies the existing sales and saleItems merge rule and keeps them when backup lists are empty",
+          ok_sales_merge is True and ok_sales_empty is True
+          and after_sales_merge["sales"] == {"s1": 12, "s2": 8, "s3": 9}
+          and after_sales_merge["items"] == {"i1": "Backup item", "i2": "Local item", "i3": "Backup carrot"}
+          and after_sales_empty == after_sales_merge,
+          {"merge": after_sales_merge, "afterEmpty": after_sales_empty})
+
+    # 7. A plan started fresh (fresh: true) is untouched and does not inherit the old plan's waterFeed
+    page.evaluate(f"""() => {{
+      const id = 'loc-fresh-1';
+      LRFApp.saveWaterFeed({{ reports: {{ [id]: {{ id, job: 'jf', kind: 'run', gardenId: {json.dumps(house_id)}, zoneId: 'z1', at: '2027-04-03T12:00:00.000Z', status: 'Completed', elapsed: 10 }} }} }}, 'Before fresh plan');
+    }}""")
+    ok_fresh, _ = open_json_backup("""(() => {
+      return LRFPlanIO.blank(LRFLibrary, { farm: 'Fresh Farm', year: 2027, dates: { frostLast: '2027-05-01', frostFirst: '2027-10-01', firstCoolField: '2027-04-01', firstWarmField: '2027-05-15', lastOutdoorField: '2027-09-15' } });
+    })()""", "a new plan", "none", "{ quiet: true, fresh: true, asked: true, entry: 'new plan' }")
+    after_fresh = js("({ source: (S.plan.lrfNext || {}).source, hasWater: 'waterFeed' in (S.plan.lrfNext || {}), hasSales: 'sales' in (S.plan.lrfNext || {}) })")
+    check("starting a new plan (fresh) opens clean with no carried waterFeed or sales",
+          ok_fresh is True and after_fresh == {"source": "new", "hasWater": False, "hasSales": False},
+          after_fresh)
+
     browser.close()
 server.shutdown()
 check("no errors on the page", not errors, errors[:6])

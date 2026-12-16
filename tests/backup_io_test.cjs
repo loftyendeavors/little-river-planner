@@ -337,5 +337,120 @@ async function thrown(fn) {
     && mergedItemById.get('i3')?.name === 'Backup carrot',
     carriedMerged.keep);
 
+  // 14. Option A (#531): backup with no waterFeed (absent, {}, empty containers, or empty shells) keeps local waterFeed and notes it
+  function makeWaterings(prefix, count, startDay = 3) {
+    const reports = {};
+    for (let i = 0; i < count; i++) {
+      const d = new Date(Date.UTC(2027, 3, startDay + i));
+      const iso = d.toISOString().slice(0, 10) + 'T12:00:00.000Z';
+      const id = `${prefix}-${i + 1}`;
+      reports[id] = { id, job: JSON.stringify(['z1', iso]), kind: 'run', gardenId: 'g-house-a', zoneId: 'z1', at: iso, status: 'Completed', elapsed: 15 };
+    }
+    return { reports };
+  }
+  const local42 = makeWaterings('loc', 42, 3);
+  const backup10 = makeWaterings('bak', 10, 1);
+  const prevWithWater = { ...nextPlan, lrfNext: { waterFeed: local42 } };
+  const carriedNoWater = PlanIO.carry(prevWithWater, nextPlan);
+  const carriedEmptyWaterObj = PlanIO.carry(prevWithWater, nextPlan, { waterFeed: {} });
+  const carriedEmptyWaterContainers = PlanIO.carry(prevWithWater, nextPlan, {
+    waterFeed: { reports: {}, zones: {}, feedInjectors: [], walks: { 'g-house-a|2027-06-01': { gardenId: 'g-house-a', date: '2027-06-01', problems: {} } }, weeks: { 'g-house-a|2027-W22': { gardenId: 'g-house-a', week: '2027-W22', days: {} } } }
+  });
+  check('PlanIO.carry keeps local waterFeed and notes count when backup has none or empty book',
+    Object.keys((carriedNoWater.keep.waterFeed || {}).reports || {}).length === 42
+    && carriedNoWater.replacedWater === null
+    && carriedNoWater.notes.some(n => n.includes('42 waterings since Apr 3'))
+    && Object.keys((carriedEmptyWaterObj.keep.waterFeed || {}).reports || {}).length === 42
+    && carriedEmptyWaterObj.replacedWater === null
+    && carriedEmptyWaterObj.notes.some(n => n.includes('42 waterings since Apr 3'))
+    && Object.keys((carriedEmptyWaterContainers.keep.waterFeed || {}).reports || {}).length === 42
+    && carriedEmptyWaterContainers.replacedWater === null,
+    { noNotes: carriedNoWater.notes, emptyObj: Object.keys((carriedEmptyWaterObj.keep.waterFeed || {}).reports || {}).length, emptyShells: Object.keys((carriedEmptyWaterContainers.keep.waterFeed || {}).reports || {}).length });
+
+  // 15. Option A (#531): backup with its own non-empty waterFeed replaces local book (never combined) and reports replacedWater counts
+  const carriedReplaceWater = PlanIO.carry(prevWithWater, nextPlan, { waterFeed: backup10 });
+  const replacedIds = Object.keys((carriedReplaceWater.keep.waterFeed || {}).reports || {});
+  check('PlanIO.carry replaces local waterFeed with backup book without combining and reports what goes',
+    replacedIds.length === 10
+    && replacedIds.every(id => id.startsWith('bak-'))
+    && !carriedReplaceWater.notes.some(n => /water and feed/i.test(n))
+    && carriedReplaceWater.replacedWater !== null
+    && carriedReplaceWater.replacedWater.waterings === 42
+    && carriedReplaceWater.replacedWater.since === 'Apr 3'
+    && carriedReplaceWater.replacedWater.summary === '42 waterings since Apr 3',
+    { count: replacedIds.length, notes: carriedReplaceWater.notes, replacedWater: carriedReplaceWater.replacedWater });
+
+  // 16. Backup waterFeed loads without warning when local has none; empty both omits waterFeed; sample carries nothing
+  const carriedOnlyBackupWater = PlanIO.carry({ ...nextPlan, lrfNext: { waterFeed: {} } }, nextPlan, { waterFeed: backup10 });
+  const carriedBothEmptyWater = PlanIO.carry({ ...nextPlan, lrfNext: {} }, nextPlan, { waterFeed: {} });
+  const carriedSampleWater = PlanIO.carry({ ...nextPlan, lrfNext: { sample: true, waterFeed: local42 } }, nextPlan);
+  check('PlanIO.carry warns only when local waterFeed is replaced and omits empty books',
+    Object.keys((carriedOnlyBackupWater.keep.waterFeed || {}).reports || {}).length === 10
+    && carriedOnlyBackupWater.replacedWater === null
+    && !carriedOnlyBackupWater.notes.some(n => /water and feed/i.test(n))
+    && !('waterFeed' in carriedBothEmptyWater.keep)
+    && carriedBothEmptyWater.replacedWater === null
+    && !('waterFeed' in carriedSampleWater.keep)
+    && carriedSampleWater.replacedWater === null,
+    { onlyBackup: carriedOnlyBackupWater.replacedWater, bothEmpty: carriedBothEmptyWater.keep, sample: carriedSampleWater.keep });
+
+  // 17. waterFeedSummary ignores voided/cancelled runs, groups same-job reports, and describes non-watering records and setup
+  const mixedBook = {
+    reports: {
+      r0: { id: 'r0', job: 'j0', kind: 'run', at: '2027-04-01T12:00:00.000Z' },
+      r1: { id: 'r1', job: 'j1', kind: 'run', at: '2027-04-02T12:00:00.000Z' },
+      r2a: { id: 'r2a', job: 'j2', kind: 'run', at: '2027-04-05T12:00:00.000Z' },
+      r2b: { id: 'r2b', job: 'j2', kind: 'run', at: '2027-04-05T12:02:00.000Z' },
+      r3: { id: 'r3', job: 'j3', kind: 'run', at: '2027-04-09T12:00:00.000Z' },
+      m1: { id: 'm1', job: 'mix1', kind: 'refill', at: '2027-04-06T12:00:00.000Z' }
+    },
+    voids: { r0: true },
+    cancelled: { j1: true },
+    walks: { 'g-house-a|2027-04-07': { gardenId: 'g-house-a', date: '2027-04-07', plants: { p1: { plantingId: 'p1', plant: 1, headScale: 0, at: '2027-04-07T12:00:00.000Z' } } } },
+    labReports: [{ id: 'lab1', date: '2027-04-04' }]
+  };
+  const mixedSummary = PlanIO.waterFeedSummary(mixedBook);
+  const setupOnlySummary = PlanIO.waterFeedSummary({ zones: { z1: { id: 'z1' }, z2: { id: 'z2' } }, tanks: { t1: { id: 't1' } } });
+  const emptyBookSummary = PlanIO.waterFeedSummary({ reports: {}, walks: { 'g|2027-04-07': { gardenId: 'g', date: '2027-04-07', problems: {} } } });
+  check('PlanIO.waterFeedSummary excludes voided/cancelled runs, deduplicates jobs, and summarizes setup-only books',
+    mixedSummary !== null
+    && mixedSummary.waterings === 2
+    && mixedSummary.since === 'Apr 5'
+    && mixedSummary.summary.includes('2 waterings since Apr 5')
+    && mixedSummary.summary.includes('1 tank refill')
+    && mixedSummary.summary.includes('1 farm walk')
+    && mixedSummary.summary.includes('1 lab report')
+    && setupOnlySummary !== null
+    && setupOnlySummary.waterings === 0
+    && setupOnlySummary.summary === '2 water zones, 1 feed tank'
+    && emptyBookSummary === null,
+    { mixedSummary, setupOnlySummary, emptyBookSummary });
+
+  // 18. PlanIO.carry applies the existing sales/saleItems rule when backup records arrive via incomingKeep
+  const carriedSalesKeep = PlanIO.carry(
+    { ...nextPlan, lrfNext: { sales: localSales, saleItems: localItems } },
+    nextPlan,
+    { sales: backupMoreSales, saleItems: backupMoreItems }
+  );
+  const keepSaleById = new Map((carriedSalesKeep.keep.sales || []).map(x => [x.id, x]));
+  const keepItemById = new Map((carriedSalesKeep.keep.saleItems || []).map(x => [x.id, x]));
+  const carriedSalesEmptyIncoming = PlanIO.carry(
+    { ...nextPlan, lrfNext: { sales: localSales, saleItems: localItems } },
+    nextPlan,
+    { sales: [], saleItems: [] }
+  );
+  check('PlanIO.carry merges sales and saleItems passed through incomingKeep and keeps local when incoming is empty',
+    (carriedSalesKeep.keep.sales || []).length === 3
+    && keepSaleById.get('s1')?.amount === 12
+    && keepSaleById.get('s2')?.amount === 8
+    && keepSaleById.get('s3')?.amount === 9
+    && (carriedSalesKeep.keep.saleItems || []).length === 3
+    && keepItemById.get('i1')?.name === 'Backup item'
+    && keepItemById.get('i2')?.name === 'Local item'
+    && keepItemById.get('i3')?.name === 'Backup carrot'
+    && (carriedSalesEmptyIncoming.keep.sales || []).length === 2
+    && (carriedSalesEmptyIncoming.keep.saleItems || []).length === 2,
+    { merged: carriedSalesKeep.keep, emptyIncoming: carriedSalesEmptyIncoming.keep });
+
   ended = true;
 })();
