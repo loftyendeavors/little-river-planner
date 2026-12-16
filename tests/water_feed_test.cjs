@@ -64,14 +64,21 @@ const skipped=sampleRun('skip','09:00',{status:'Skipped',elapsed:''});
 const flow=sampleRun('actual','09:00',{status:'Interrupted',elapsed:8,meter:15});
 const later=sampleRun('later','10:00',{meter:0});
 const runs=(...items)=>W.groups(items.reduce(add,{}),'run');
-check('A row that is no record, or a watering or a refill with no note of when it was written down, leaves every sum as it was; a watering with no time is never left out in silence',()=>{
+check('A row that is no record, or a watering or a refill with no note of when it was written down, leaves every sum as it was; a watering with no time never stops groups and is counted in noTime',()=>{
   const all=[flow,later].reduce(add,first), sums=b=>[W.runSummary(W.groups(b,'run')).metered,W.runSummary(W.groups(b,'run')).started,W.stock(b,'p').used,W.lastMix(b,'t').id];
   const was=sums(all);
   for(const odd of [null,'x',7,[]]) assert.deepEqual(sums({...all,reports:{...all.reports,odd}}),was);
   for(const entered of [undefined,null,'']) for(const id of ['actual','A']) assert.deepEqual(sums(add(all,{...all.reports[id],entered})),was);
   const untimed=add(all,{...later,id:'zz',job:'zz',entered:clock('23:00'),at:undefined});
-  assert.throws(()=>W.groups(untimed,'run'));
+  let defaultGroups;
+  assert.doesNotThrow(()=>{ defaultGroups = W.groups(untimed,'run'); },'Untimed watering beside others must not throw in groups');
+  assert.deepEqual(defaultGroups.map(g=>g.id),[flow.job,later.job,'zz']);
+  assert.equal(W.runSummary(defaultGroups).noTime,1);
   assert.deepEqual(W.groups(untimed,'run',{untimed:true}).map(g=>g.id),[flow.job,later.job,'zz']);
+  const alone = add({}, {...later, id: 'solo', job: 'solo', entered: clock('23:00'), at: undefined});
+  const aloneGroups = W.groups(alone, 'run');
+  assert.equal(aloneGroups.length, 1);
+  assert.equal(W.runSummary(aloneGroups).noTime, 1);
 });
 check('Skipped runs contribute no starts; zero metered, estimated and unknown stay distinct',()=>{
   const estimates={...sampleRun('rating','11:00',{}),rate:2};
@@ -524,5 +531,133 @@ check('#406: unplanted and failed plantings do not trigger Check due, lab nitrat
   assert.equal(W.labReportStatus(midLab,plan,{asOf:'2027-07-20'}).status,'Below target');
   assert.equal(W.labReportStatus({...midLab,nitrate:260},plan,{asOf:'2027-07-20'}).status,'Above target');
   assert.equal(W.labReportStatus({...midLab,nitrate:150},plan,{asOf:'2027-07-20'}).status,'In range');
+});
+check('#535: labReportStatus and plantingFertility judge default day by farm timezone instead of UTC', () => {
+  const realDate = Date;
+  function withClock(iso, fn) {
+    const ms = realDate.parse(iso);
+    class FakeDate extends realDate {
+      constructor(...a) {
+        super(...(a.length ? a : [ms]));
+      }
+      static now() {
+        return ms;
+      }
+    }
+    global.Date = FakeDate;
+    try {
+      return fn();
+    } finally {
+      global.Date = realDate;
+    }
+  }
+  const nyPlan = {
+    settings: { year: 2026, frostLast: '05-08', frostFirst: '10-18', timeZone: 'America/New_York' },
+    gardens: [{ id: 'g-house', name: 'House A', type: 'greenhouse' }],
+    beds: [{ id: 'b-1', gardenId: 'g-house', bed: '1', type: 'IG' }],
+    plantings: [
+      { id: 'p-tom', bedId: 'b-1', cropId: 'tomato', date: '2026-04-10' },
+      { id: 'p-dec17', bedId: 'b-1', cropId: 'tomato', date: '2026-12-17' },
+      { id: 'p-pep', bedId: 'b-1', cropId: 'pepper', date: '2026-04-10' },
+    ],
+  };
+  const noTzPlan = { ...nyPlan, settings: { year: 2026, frostLast: '05-08', frostFirst: '10-18' } };
+  const laPlan = { ...nyPlan, settings: { ...nyPlan.settings, timeZone: 'America/Los_Angeles' } };
+  const dec16Lab = { id: 'lab-dec16', gardenId: 'g-house', bedIds: ['b-1'], date: '2025-12-16', solubleSalts: 2.5 };
+  const labBook = { labReports: [dec16Lab] };
+  const handLabBook = {
+    fertilityChecks: [{ id: 'hand-dec16', plantingId: 'p-tom', cropId: 'tomato', bedId: 'b-1', gardenId: 'g-house', date: '2025-12-16', method: 'lab', ec: 2.5, baseline: false, note: '' }],
+  };
+  const staleDrainBook = {
+    fertilityChecks: [{ id: 'drain-dec9', plantingId: 'p-pep', cropId: 'pepper', bedId: 'b-1', gardenId: 'g-house', date: '2026-12-09', method: 'drain', ec: 3.7, baseline: false, note: '' }],
+  };
+  // Dec 16 at 8:00 PM EST = 2026-12-17T01:00:00Z (UTC is already Dec 17, farm day is still Dec 16)
+  withClock('2026-12-17T01:00:00.000Z', () => {
+    const nyStatus = W.labReportStatus(dec16Lab, nyPlan);
+    assert.equal(nyStatus.overdue, false, 'Dec 16 8pm ET lab test must not be overdue');
+    assert.equal(nyStatus.status, 'In range');
+    assert.equal(W.labReportStatus(dec16Lab, noTzPlan).overdue, false);
+    assert.equal(W.houseLabSummary(labBook, 'g-house', nyPlan).checkDue, false);
+    assert.equal(W.plantingFertility(handLabBook, nyPlan.plantings[0], nyPlan).status, 'In range', 'Dec 16 8pm ET plantingFertility hand lab check must not be overdue');
+    assert.equal(W.plantingFertility(labBook, nyPlan.plantings[0], nyPlan).status, 'In range');
+    assert.equal(W.plantingFertility({}, nyPlan.plantings[1], nyPlan).status, 'Not planted', 'Dec 16 8pm ET plantingFertility Dec 17 planting must read Not planted');
+    assert.equal(W.plantingFertility(staleDrainBook, nyPlan.plantings[2], nyPlan, { staleDays: 7 }).status, 'In range');
+  });
+  // Dec 17 at 12:05 AM EST = 2026-12-17T05:05:00Z (now Dec 17 in America/New_York -> overdue)
+  withClock('2026-12-17T05:05:00.000Z', () => {
+    const nextDay = W.labReportStatus(dec16Lab, nyPlan);
+    assert.equal(nextDay.overdue, true, 'Dec 17 12:05am ET lab test must be overdue');
+    assert.equal(nextDay.status, 'Check due');
+    assert.equal(W.houseLabSummary(labBook, 'g-house', nyPlan).checkDue, true);
+    assert.equal(W.plantingFertility(labBook, nyPlan.plantings[0], nyPlan).status, 'Check due');
+    assert.equal(W.plantingFertility(handLabBook, nyPlan.plantings[0], nyPlan).status, 'Check due');
+    assert.equal(W.plantingFertility({}, nyPlan.plantings[1], nyPlan).status, 'Check due');
+    assert.equal(W.plantingFertility(staleDrainBook, nyPlan.plantings[2], nyPlan, { staleDays: 7 }).status, 'Check due');
+  });
+  // Dec 16 at 10:00 PM PST = 2026-12-17T06:00:00Z (Dec 17 in NY/UTC, still Dec 16 in America/Los_Angeles)
+  withClock('2026-12-17T06:00:00.000Z', () => {
+    const laStatus = W.labReportStatus(dec16Lab, laPlan);
+    assert.equal(laStatus.overdue, false, 'Dec 16 10pm PT lab test must respect plan timeZone');
+    assert.equal(W.plantingFertility(handLabBook, laPlan.plantings[0], laPlan).status, 'In range');
+  });
+});
+check('#535: untimed station waterings and missing report IDs at the same instant never stop groups or farmWeek', () => {
+  const E = require('../js/engine.js');
+  const L = require('../js/library.js');
+  const FW = require('../js/farmweek.js');
+  assert.equal(W.hasTime('2027-05-04T10:00:00.000Z'), true);
+  assert.equal(W.hasTime('2027-05-04T10:00'), true);
+  for (const bad of [undefined, null, '', 'noon', '2027-02-30T10:00:00.000Z', 123]) {
+    assert.equal(W.hasTime(bad), false, 'Bad time must fail hasTime: ' + String(bad));
+  }
+  // Station runs with missing or empty at never throw or falsely collide as overlapping runs
+  const st1 = { ...flow, id: 'st-no-at-1', job: 'st-job-1', controller: 'Main', station: 1, at: undefined };
+  const st2 = { ...flow, id: 'st-no-at-2', job: 'st-job-2', controller: 'Main', station: 1, at: '' };
+  const st3 = { ...flow, id: 'st-no-at-3', job: 'st-job-3', controller: 'Main', station: 1, at: '' };
+  let stationGroups;
+  assert.doesNotThrow(() => { stationGroups = W.groups({ reports: { r1: flow, st1, st2, st3 } }, 'run'); }, 'Untimed station waterings must not throw in groups');
+  assert.equal(stationGroups.length, 4);
+  assert.equal(stationGroups.filter(g => g.workConflict).length, 0, 'Empty-time station runs must not collide');
+  assert.equal(W.runSummary(stationGroups).noTime, 3);
+  // Two waterings written at the same instant, one with no id, never stop groups or farmWeek
+  const sameEntered = { ...flow, id: undefined, job: 'no-id-job', entered: flow.entered, at: later.at };
+  let sameInstantGroups;
+  assert.doesNotThrow(() => { sameInstantGroups = W.groups({ reports: { r1: flow, r2: sameEntered } }, 'run'); }, 'Same-instant waterings with missing id must not throw in groups');
+  assert.equal(sameInstantGroups.length, 2);
+  // Same job, same entered instant: report with a real id stays chosen ahead of one without id
+  const sameJobMissingId = { ...flow, id: undefined, elapsed: 99 };
+  const mergedJob = W.groups({ reports: { bad: sameJobMissingId, good: flow } }, 'run');
+  assert.equal(mergedJob.length, 1);
+  assert.equal(mergedJob[0].chosen.id, flow.id, 'Real report id must stay chosen ahead of missing id');
+  // Two waterings at the exact same at and entered, one missing id, never stop groups
+  const sameAtMissingId = { ...flow, id: undefined, job: 'same-at-no-id' };
+  let sameAtGroups;
+  assert.doesNotThrow(() => { sameAtGroups = W.groups({ reports: { a: flow, b: sameAtMissingId } }, 'run'); }, 'Same-at waterings with missing id must not throw in groups');
+  assert.equal(sameAtGroups.length, 2);
+  // Controller run equidistant from two typed waterings, one missing id
+  const hwRun = { ...flow, id: 'hw:1:1:1:1', job: 'hw:1:1:1:1', source: 'Controller' };
+  let hwGroups;
+  assert.doesNotThrow(() => { hwGroups = W.groups({ reports: { a: flow, b: sameAtMissingId, c: hwRun } }, 'run'); }, 'Controller join with missing-id watering must not throw');
+  assert.equal(hwGroups.length, 2);
+  // farmWeek also succeeds when two waterings share the same entered instant and one has no id
+  const minPlan = {
+    settings: { year: 2027, frostLast: '05-08', frostFirst: '10-18', timeZone: 'America/New_York' },
+    gardens: [{ id: 'g-ha', name: 'House A', type: 'greenhouse', measuredSize: { v: 1, widthFt: 30, lengthFt: 100 } }],
+    beds: [{ id: 'b-ha1', gardenId: 'g-ha', bed: '1', type: 'IG', w: 3, l: 80 }],
+    plantings: [{ id: 'p-ha1', bedId: 'b-ha1', cropId: 'tomato', date: '2027-04-10', w: 3, l: 80 }],
+    lrfNext: {
+      waterFeed: {
+        zones: { z1: { id: 'z1', gardenId: 'g-ha', name: 'House A drip', beds: ['b-ha1'], rate: 2 } },
+        reports: {
+          r1: { id: 'r1', job: 'j1', kind: 'run', gardenId: 'g-ha', zoneId: 'z1', beds: ['b-ha1'], label: 'House A drip', at: '2027-05-04T12:00:00.000Z', entered: '2027-05-04T12:00:00.000Z', status: 'Completed', elapsed: 15, meter: 30, rate: 2, source: 'Observation' },
+          r2: { id: undefined, job: 'j2', kind: 'run', gardenId: 'g-ha', zoneId: 'z1', beds: ['b-ha1'], label: 'House A drip', at: '2027-05-05T12:00:00.000Z', entered: '2027-05-04T12:00:00.000Z', status: 'Completed', elapsed: 10, meter: 20, rate: 2, source: 'Observation' },
+        },
+      },
+    },
+  };
+  const eng = E.create(minPlan, L);
+  let weekOut;
+  assert.doesNotThrow(() => { weekOut = FW.farmWeek(eng, '2027-05-12'); }, 'farmWeek must not throw when two waterings share entered and one has no id');
+  assert.equal(weekOut.valves['g-ha'][0].lastWeek.runs, 2);
 });
 console.log(JSON.stringify({passed,of:passed,failed:[]}));
