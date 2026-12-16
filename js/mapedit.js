@@ -30,7 +30,7 @@
   // on: the mode. picked: ids of the spaces picked, the first being the one the others are lined up to.
   // tool: null | 'block' | 'tape'. drag: the gesture in hand. draft: a garden drawn and not yet made. tape: a measured line.
   // propose: a length offered and not yet set ({ l, why, ids }), when the layout is opened from a fix that wants beds another length
-  const S = { on: false, picked: [], tool: null, drag: null, draft: null, tape: null, nudge: null, propose: null, returnBed: null, shortening: null };
+  const S = { on: false, picked: [], tool: null, drag: null, draft: null, tape: null, nudge: null, propose: null, returnBed: null, shortening: null, addedGarden: false };
   let layer = null, ghosts = null, read = null, pill = null, side = null, panel = null, button = null;
 
   // ── the plan, read as ground ──
@@ -395,7 +395,7 @@
       S.on = true;
       App.arm(null); App.select(null);
       const season = M.wholeSeason();   // Through the season, if chosen, is put away while the layout is edited and comes back after it (js/map.js, seasonOn)
-      S.picked = []; S.tool = null; S.draft = null; S.tape = null;
+      S.picked = []; S.tool = null; S.draft = null; S.tape = null; S.addedGarden = false;
       S.returnBed = focus.returnToBed ? focus.bedId : null;
       document.body.dataset.layout = 'on';
       if (season) M.repaint();
@@ -418,13 +418,17 @@
     if (!S.on) return;
     settleNudge(); dropDrag();
     const bedId = returnToBed === true && S.returnBed;
+    const addedGarden = S.addedGarden;
     S.on = false; S.picked = []; S.tool = null; S.draft = null; S.tape = null; S.propose = null;
-    S.returnBed = null; S.shortening = null;
+    S.returnBed = null; S.shortening = null; S.addedGarden = false;
     delete document.body.dataset.layout;
     if (M.wholeSeason()) M.repaint();
     M.lock(false);
     button.setAttribute('aria-pressed', 'false');
     refresh();
+    if (!bedId && M.spaces().length && (!M.isFitted() || (addedGarden && !M.allInView()))) {
+      M.fit();
+    }
     if (bedId && bedOf(bedId)) App.select({ type: 'bed', id: bedId });
   }
   function setTool(tool) {
@@ -817,7 +821,7 @@
       ? { id: App.uid(), bed: '1', gardenId: garden.id, type: 'CT', orient: orient(b.rot), note: '', active: true, ct: D.ct, count: b.count, w: 0, l: 0, potLayout: { columns: b.columns, gapFt: 0 }, px: spot(b.x, b.y, b.rot) }
       : { id: App.uid(), bed: String(i + 1), gardenId: garden.id, type: 'IG', orient: orient(b.rot), w: b.w, l: b.l, note: '', active: true, px: spot(b.x, b.y, b.rot) });
     if (!App.commit(`New garden: ${name}`, [{ kind: 'garden', before: null, after: garden }, ...beds.map(after => ({ kind: 'bed', before: null, after }))])) return;
-    S.tool = null; S.draft = null;
+    S.tool = null; S.draft = null; S.addedGarden = true;
     pick(beds.map(b => b.id));
     undoable(`${name} made: ${made.text}. It is picked: drag it, or turn it with the round handle.`);
   }
@@ -1178,17 +1182,19 @@
     else panelPicked();
     const headEl = panel.querySelector('header.insp-head');
     if (headEl && root.LRFPanels && root.LRFPanels.savedLine) {
-      const saved = root.LRFPanels.savedLine(), impact = S.shortening;
-      if (impact && impact.step === App.state.undo[App.state.undo.length - 1] && saved.dataset.state === 'saved') {
-        const undo = saved.querySelector('button');
-        if (undo) {
-          const dollars = value => '$' + num(Math.round(value));
-          const from = dollars(impact.before), to = dollars(impact.after);
-          undo.before(h('span', { dataset: { hook: 'layout-shorten-impact' } }, from === to ? ` · projected revenue stays ${to}` : ` · projected revenue goes from ${from} to ${to}`));
-          undo.dataset.hook = 'layout-shorten-undo';
+      if (!S.draft && S.tool !== 'block') {
+        const saved = root.LRFPanels.savedLine(), impact = S.shortening;
+        if (impact && impact.step === App.state.undo[App.state.undo.length - 1] && saved.dataset.state === 'saved') {
+          const undo = saved.querySelector('button');
+          if (undo) {
+            const dollars = value => '$' + num(Math.round(value));
+            const from = dollars(impact.before), to = dollars(impact.after);
+            undo.before(h('span', { dataset: { hook: 'layout-shorten-impact' } }, from === to ? ` · projected revenue stays ${to}` : ` · projected revenue goes from ${from} to ${to}`));
+            undo.dataset.hook = 'layout-shorten-undo';
+          }
         }
+        headEl.after(saved);
       }
-      headEl.after(saved);
     }
     panel.scrollTop = keep;
     const again = focused && $(focused);
@@ -1486,7 +1492,7 @@
     const D = S.draft, made = drafted(), set = patch => { Object.assign(D, patch); paint(); renderPanel(); };
     // with Crates and containers off (#355) a new garden is of beds only; the container types are kept, not offered
     const kinds = { field: 'Field', tunnel: 'Unheated tunnel', greenhouse: 'Heated greenhouse' }, pots = App.shows().crates ? (plan().containers || []) : [];
-    panel.append(head('New ground', 'New garden', () => { S.draft = null; refresh(); }, 'Leave without making it'),
+    panel.append(head('New ground', 'New garden', () => { S.tool = null; S.draft = null; refresh(); }, 'Leave without making it'),
       h('section.insp-section.form', { id: 'leDraft' },
         field('Name', h('input', { type: 'text', id: 'leName', value: D.name, maxLength: 60, oninput: e => { D.name = e.target.value; } })),
         field('Kind of place', h('select', { id: 'leKind', onchange: e => set({ type: e.target.value }) }, Object.entries(kinds).map(([v, text]) => h('option', { value: v, selected: D.type === v }, text)))),
@@ -1501,7 +1507,7 @@
               h('button', { type: 'button', id: 'leRunShort', 'aria-pressed': String(D.runs === 'short'), onclick: () => set({ runs: 'short' }) }, 'The short way')))],
         h('p.le-made' + (made.on || !made.beds.length ? '.bad' : ''), { id: 'leMade' }, made.on ? `This block lies on ${made.on}. Draw it on open ground.` : made.text),
         h('div.dialog-actions',
-          h('button.btn', { type: 'button', id: 'leCancel', onclick: () => { S.draft = null; refresh(); } }, 'Cancel'),
+          h('button.btn', { type: 'button', id: 'leCancel', onclick: () => { S.tool = null; S.draft = null; refresh(); } }, 'Cancel'),
           h('button.btn.primary', { type: 'button', id: 'leCreate', disabled: !made.beds.length || !!made.on, onclick: createGarden }, D.what === 'pots' ? 'Make the garden' : `Make ${made.beds.length ? plural(made.beds.length, 'bed') : 'the garden'}`)),
         h('p.help', 'Drag on the map again to draw the block afresh. Once made it is picked, ready to move or turn.')));
   }

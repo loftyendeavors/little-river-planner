@@ -235,13 +235,31 @@
       }
       mods.save.showStatus({ backend: shared.store.backend, state: 'saved' });
       const said = [];
-      if (out.map) said.push(out.map.shape ? `The farm photo is set, but it is ${out.map.shape.w} × ${out.map.shape.h} and the plan was drawn on one ${out.map.shape.planW} × ${out.map.shape.planH}: beds may not sit where they should`
-        : `The farm photo is set${out.map.known && !out.map.same ? ' (it is not the same file the plan was drawn on)' : ''}`);
+      let action;
+      if (out.map) {
+        if (out.map.shape) {
+          said.push(`The farm photo is set, but it is ${out.map.shape.w} × ${out.map.shape.h} and the plan was drawn on one ${out.map.shape.planW} × ${out.map.shape.planH}: beds may not sit where they should`);
+        } else {
+          said.push(`The farm photo is set${out.map.known && !out.map.same ? ' (it is not the same file the plan was drawn on)' : ''}`);
+        }
+        if (!out.map.same) {
+          said.push('Set its scale with Measure in Edit layout so beds match the photo');
+          action = {
+            label: 'Measure…',
+            run: () => {
+              if (!root.LRFMapEdit) return;
+              if (root.LRFApp && state.view !== 'map') root.LRFApp.setView('map');
+              root.LRFMapEdit.open();
+              if (root.LRFMapEdit.tool() !== 'tape') root.LRFMapEdit.setTool('tape');
+            }
+          };
+        }
+      }
       if (out.added) said.push(`${out.added} variety photo${out.added === 1 ? '' : 's'} added`);
       if (out.had && !out.added) said.push(`all ${out.had} variety photo${out.had === 1 ? ' was' : 's were'} here already`);
       if (out.strange) said.push(`${out.strange} belong${out.strange === 1 ? 's' : ''} to varieties that are not in this plan`);
       if (!out.map && !out.added && !out.had && !out.strange && !out.problems.length) said.push('No photos were found in that');
-      toast([...said, ...out.problems].join('. ') + '.');
+      toast([...said, ...out.problems].join('. ') + '.', action);
       if (out.map || out.added) mods.save.folderSoon();
       return out;
     }
