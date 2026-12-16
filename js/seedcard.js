@@ -149,12 +149,16 @@
   const lifeOf = l => (l.life === 'ordered' ? 'on order' : l.life === 'usable' && l.usable === true ? 'on hand' : 'set aside');
   function lotsRow(kit) {
     const { v } = kit, lots = SL.lotsFor(App.inventoryNow(), 'v:' + v.id), odd = new Map(((kit.rows[0] && kit.rows.flatMap(r => r.odd || [])) || []).map(u => [u.lot.id, u]));
-    const amount = l => `${num(l.quantity)}${l.unit === 'seeds' ? '' : ' ' + (l.unit === 'g' ? 'g' : l.unit)}`;
+    const cropUnit = kit.crop ? (kit.crop.plantingMaterial || (kit.crop.material === 'bulb' ? 'bulb' : 'seed')) : 'seed';
+    const seedLabel = cropUnit === 'bulb' ? ' bulbs' : cropUnit === 'clove' ? ' cloves' : cropUnit === 'piece' ? ' seed pieces' : '';
+    const lotQty = (q, unit) => num(q, unit === 'g' && Number(q) > 0 ? (Number(q) < 1 ? 2 : Number(q) < 10 ? 1 : 0) : 0);
+    const word = unit => (unit === 'seeds' ? seedLabel : ' ' + (unit === 'g' ? 'g' : unit));
+    const amount = l => `${lotQty(l.quantity, l.unit)}${word(l.unit)}`;
     // totals are kept by unit: seeds, grams and plants are never added together
     const counted = lots.filter(l => !odd.has(l.id)), stray = lots.filter(l => odd.has(l.id));
-    const units = [...new Set(counted.map(l => l.unit))], word = unit => (unit === 'seeds' ? '' : ' ' + (unit === 'g' ? 'g' : unit));
+    const units = [...new Set(counted.map(l => l.unit))];
     const sum = (life, unit) => counted.filter(l => lifeOf(l) === life && l.unit === unit).reduce((n, l) => n + (Number(l.quantity) || 0), 0);
-    const said = life => units.filter(unit => sum(life, unit)).map(unit => `${num(sum(life, unit))}${word(unit)}`).join(' + ');
+    const said = life => units.filter(unit => sum(life, unit)).map(unit => `${lotQty(sum(life, unit), unit)}${word(unit)}`).join(' + ');
     const base = !counted.length ? (stray.length ? 'None counted' : 'None yet') : counted.length === 1 ? `${amount(counted[0])} ${lifeOf(counted[0])}${counted[0].year ? ', ' + counted[0].year : ''}`
       : [`${counted.length} lots`, said('on hand') ? `${said('on hand')} on hand` : '', said('on order') ? `${said('on order')} on order` : ''].filter(Boolean).join(' · ');
     const figs = stray.length ? `${base} · ${stray.length === 1 ? `1 lot of ${amount(stray[0])}` : `${stray.length} lots`} not counted` : base;
@@ -180,6 +184,7 @@
   function lotForm(kit) {
     const a = state.adding, keep = key => e => { a[key] = e.target.value; say.textContent = ''; };
     const say = h('p.sc-say', { role: 'status', 'aria-live': 'polite', dataset: { hook: 'seed-lot-say' } }), unit = kit.lotUnit;
+    const amountLabel = kit.lotUnitLabel || (unit === 'g' ? 'Grams' : unit === 'plants' ? 'Plants' : 'Seeds');
     const list = h('datalist', { id: 'scVendors' }, kit.vendors().map(name => h('option', { value: name })));
     const where = h('div.seg', { role: 'group', 'aria-label': 'Where it is' }, [['usable', 'On hand'], ['ordered', 'On order']].map(([id, label]) =>
       h('button', { type: 'button', 'aria-pressed': String(a.status === id), dataset: { where: id }, onclick: () => { a.status = id; for (const b of where.children) b.setAttribute('aria-pressed', String(b.dataset.where === id)); } }, label)));
@@ -189,7 +194,7 @@
       onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } } },
       h('label.sc-box', h('span', 'Supplier'), h('input', { id: 'scLotSupplier', type: 'text', list: 'scVendors', value: a.supplier, spellcheck: false, oninput: keep('supplier'), dataset: { hook: 'seed-lot-supplier' } }), list),
       h('label.sc-box.sc-year', h('span', 'Year'), h('input', { id: 'scLotYear', type: 'number', min: 1900, max: 2200, step: 1, value: a.year, oninput: keep('year'), dataset: { hook: 'seed-lot-year' } })),
-      h('label.sc-box.sc-amount', h('span', unit === 'g' ? 'Grams' : unit === 'plants' ? 'Plants' : 'Seeds'), h('input', { id: 'scLotAmount', type: 'number', min: 0, step: unit === 'g' ? 'any' : 1, value: a.amount, oninput: keep('amount'), dataset: { hook: 'seed-lot-amount' } })),
+      h('label.sc-box.sc-amount', h('span', amountLabel), h('input', { id: 'scLotAmount', type: 'number', min: 0, step: unit === 'g' ? 'any' : 1, value: a.amount, oninput: keep('amount'), dataset: { hook: 'seed-lot-amount' } })),
       h('div.sc-lot-meta',
         h('label.sc-box', h('span', 'Lot #'), h('input', { id: 'scLotNum', type: 'text', maxLength: 60, value: a.lotNumber || '', placeholder: 'Optional', oninput: keep('lotNumber') })),
         h('label.sc-box', h('span', 'Bin / storage'), h('input', { id: 'scLotBin', type: 'text', maxLength: 80, value: a.storageNote || '', placeholder: 'e.g. Fridge B2', oninput: keep('storageNote') }))),

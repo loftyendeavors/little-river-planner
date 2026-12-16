@@ -194,7 +194,7 @@ with sync_playwright() as pw:
             wait(900); undo0 = 1; key0 = js("return A.contentKey()")
     labels = [c["label"] for c in (s1 or {}).get("chips", [])]
     orders = js("return { stock: Object.values(A.stockNow()).filter(x => x.onOrder > 0).length, top: Math.round($('sdScroll').getBoundingClientRect().top) }")
-    check("seed on order is a filter of the Seeds list, beside “Short of seed”", "On order" in labels and labels.index("On order") == labels.index("Short of seed") + 1, labels)
+    check("seed on order is a filter of the Seeds list, beside “Short of seed or plant material”", "On order" in labels and "Short of seed or plant material" in labels and labels.index("On order") == labels.index("Short of seed or plant material") + 1, labels)
     press("#sdFilters .chip:has-text('On order')", 700)
     o = js("""const c = [...document.querySelectorAll('#sdFilters .chip')].find(c => c.getAttribute('aria-pressed') === 'true'), rows = [...document.querySelectorAll('#sdBody .sd-var')];
       return { label: c ? c.firstChild.textContent : '', n: c ? +c.querySelector('small').textContent : -1, shown: rows.length, ordered: rows.filter(r => /ordered/.test(r.textContent)).length, top: Math.round($('sdScroll').getBoundingClientRect().top), ...saved() };""")
@@ -204,7 +204,7 @@ with sync_playwright() as pw:
       lines: f ? [...f.querySelectorAll('span')].map(s => Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight))) : [], all: all ? { text: all.textContent, button: all.classList.contains('btn') && !all.classList.contains('primary'), bg: getComputedStyle(all.parentElement).backgroundColor } : null };""")
     # plants bought in (N2) add their own figure after the seeds to sow, where the plan has any
     plants = 1 if any(f.endswith(" plants to buy") for f in panel["figs"]) else 0
-    check("with nothing picked the Seeds panel holds no notice and no tiles: its figures in words (varieties and planted, seeds to sow, short of seed, on order), each number in bold, none wrapped", not panel["sel"] and panel["notices"] == 0 and len(panel["figs"]) == 4 + plants and panel["bold"] == 5 + plants and panel["figs"][-1] == f"{o['n']} on order" and (not plants or panel["figs"][2].endswith(" plants to buy")) and panel["lines"] == [1] * (4 + plants), panel)
+    check("with nothing picked the Seeds panel holds no notice and no tiles: its figures in words (varieties and planted, seeds to sow, short of seed, on order), each number in bold, none wrapped", not panel["sel"] and panel["notices"] == 0 and len(panel["figs"]) == 4 + plants and panel["bold"] == 5 + plants and any(f.endswith(" short of seed") for f in panel["figs"]) and panel["figs"][-1] == f"{o['n']} on order" and (not plants or panel["figs"][2].endswith(" plants to buy")) and panel["lines"] == [1] * (4 + plants), panel)
     check("the day the box comes still has its one press there, as a plain button: “All orders arrived…” asks before anything changes", bool(panel["all"]) and panel["all"]["text"] == "All orders arrived…" and panel["all"]["button"], panel)
     if panel["all"] and press("#sdReceiveAll", 500):
         asked = js("const a = document.querySelector('dialog[open]'); return { title: a ? a.querySelector('h2').textContent : '', ...saved() }")

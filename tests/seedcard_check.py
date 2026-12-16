@@ -347,6 +347,72 @@ def run(pw):
               return { places: hooks('seed-day-place').length, plantings: hooks('seed-planting-place').length, cut: els.filter(el => el.scrollWidth > el.clientWidth + 0.5).map(el => el.textContent).slice(0, 4) };""")
     check("with a day of several plantings open, at 1280 and 1707, no place on a day's line or a planting's row is cut", target_day and all(c["places"] > 1 and c["plantings"] > 1 and not c["cut"] for c in cut.values()) and len(cut) == 2, cut)
     page.set_viewport_size({"width": WIDTH, "height": 948}); page.wait_for_timeout(300)
+
+    # ── #534: On hand formatted as a person writes it, no-variety rows counted in filters, filter row fits at 1366 & 390, loose() right with Seeds closed ──
+    js(page, "LRFSeeds.select(null); await frame(); return null;")
+    fmt = js(page, """const u0 = S.undo.length, stock = A.stockNow();
+      const plainVar = S.plan.varieties.find(x => x.active !== false && !x.deleted && !S.plan.plantings.some(p => p.varietyId === x.id) && !SL.STOCK_UNITS.some(u => stock['v:' + x.id + '|' + u]));
+      A.editStock('Set 50000 seeds', (lib, ctx) => SL.setOnHand(lib, 'v:' + arg.short, 'seeds', 50000, ctx));
+      if (plainVar) A.editStock('Set 113.3980 g', (lib, ctx) => SL.setOnHand(lib, 'v:' + plainVar.id, 'g', 113.3980, ctx));
+      await frame(); await frame();
+      const inpS = document.querySelector('#sdBody tr.sd-var[data-variety="' + arg.short + '"] input.sd-stock');
+      const seedRest = inpS ? inpS.value : '', seedClip = inpS ? inpS.scrollWidth > inpS.clientWidth + 1 : true;
+      inpS.focus(); const seedFocus = inpS.value;
+      inpS.value = '25,000 seeds'; inpS.dispatchEvent(new Event('change', { bubbles: true })); inpS.blur();
+      await frame(); await frame();
+      const seedEdited = (document.querySelector('#sdBody tr.sd-var[data-variety="' + arg.short + '"] input.sd-stock') || {}).value || '';
+      const seedRaw = (A.stockNow()['v:' + arg.short + '|seeds'] || {}).onHand;
+      let gramRest = '', gramFocus = '', gramBlur = '', gramNoop = -1, gramRaw = null;
+      if (plainVar) {
+        const inpG = document.querySelector('#sdBody tr.sd-var[data-variety="' + plainVar.id + '"] input.sd-stock');
+        gramRest = inpG ? inpG.value : '';
+        const uG = S.undo.length;
+        inpG.focus(); gramFocus = inpG.value; inpG.blur(); await frame();
+        gramBlur = inpG.value; gramNoop = S.undo.length - uG;
+        gramRaw = (A.stockNow()['v:' + plainVar.id + '|g'] || {}).onHand;
+      }
+      while (S.undo.length > u0) A.undo();
+      await frame(); await frame();
+      return { seedRest, seedClip, seedFocus, seedEdited, seedRaw, hasGram: !!plainVar, gramRest, gramFocus, gramBlur, gramNoop, gramRaw };""", pick)
+    check("On hand shows formatted figures with units (50,000 seeds, 113 g), reveals raw values on focus, keeps unchanged floats with no undo step, and parses edited figures", fmt["seedRest"] == "50,000 seeds" and not fmt["seedClip"] and fmt["seedFocus"] == "50000" and fmt["seedEdited"] == "25,000 seeds" and fmt["seedRaw"] == 25000 and (not fmt["hasGram"] or (fmt["gramRest"] == "113 g" and fmt["gramFocus"] == "113.398" and fmt["gramBlur"] == "113 g" and fmt["gramNoop"] == 0 and fmt["gramRaw"] == 113.398)), fmt)
+
+    nv = js(page, """const need = SL.required(S.engine, { today: A.today() }).rows, stock = A.stockNow();
+      const plainShort = need.filter(r => { if (r.variety || !(r.toSow > 0)) return false; const s = stock['c:' + (r.crop && r.crop.id) + '|' + SL.stockUnit(r.unit)] || { onHand: 0, onOrder: 0 }; return r.toSow - s.onHand - s.onOrder > 0; });
+      const shortBtn = [...document.querySelectorAll('#sdFilters .chip')].find(b => b.firstChild.textContent === 'Short of seed or plant material');
+      const panelFigs = [...document.querySelectorAll('#sdFigs span')].map(s => s.textContent);
+      if (shortBtn) shortBtn.click();
+      await frame(); await frame();
+      const groupedNeed = document.querySelectorAll('#sdBody tr.sd-need').length;
+      const sort = $('sdSort'); sort.value = 'tosow'; sort.dispatchEvent(new Event('change', { bubbles: true }));
+      await frame(); await frame();
+      const flatNeed = document.querySelectorAll('#sdBody tr.sd-need').length;
+      sort.value = 'crop'; sort.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#sdFilters .chip').click();
+      await frame(); await frame();
+      return { want: plainShort.length, chip: shortBtn ? shortBtn.textContent : '', groupedNeed, flatNeed, panelShort: panelFigs.some(x => x.endsWith(' short of seed')) };""")
+    check("no-variety rows that are short appear under “Short of seed or plant material” (grouped and flat) while the panel keeps “short of seed”", nv["want"] > 0 and nv["chip"].startswith("Short of seed or plant material") and nv["groupedNeed"] == nv["want"] and nv["flatNeed"] == nv["want"] and nv["panelShort"], nv)
+
+    fit = {}
+    for w, h in ((1366, 900), (390, 844)):
+        page.set_viewport_size({"width": w, "height": h}); page.wait_for_timeout(350)
+        if w <= 700 and page.locator('#wkFull').is_visible():
+            page.locator('#wkFull').click(); page.wait_for_timeout(350)
+        js(page, "A.setView('seeds'); await frame(); await frame(); return null;")
+        fit[w] = js(page, """const f = $('sdFilters'), items = [...f.querySelectorAll('button, select')];
+          return { rows: new Set(items.map(el => Math.round(el.getBoundingClientRect().top))).size, wide: f.scrollWidth > f.clientWidth + 1, clipped: [...f.querySelectorAll('button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent), side: document.documentElement.scrollWidth > innerWidth + 1 };""")
+    page.set_viewport_size({"width": WIDTH, "height": 948}); page.wait_for_timeout(300)
+    check("the Seeds filter row stays on one line with no clipped button at 1366 and 390", fit[1366]["rows"] == 1 and not fit[1366]["wide"] and not fit[1366]["clipped"] and not fit[1366]["side"] and fit[390]["rows"] == 1 and not fit[390]["clipped"] and not fit[390]["side"], fit)
+
+    loose_off = js(page, """A.setView('map'); await frame();
+      const u0 = S.undo.length;
+      const before = LRFSeeds.loose().filter(x => x.key === 'lots').map(x => x.n);
+      A.editStock('Stray gram lot while Seeds closed', (lib, ctx) => SL.addLot(lib, { key: 'v:' + arg.short, unit: 'g', quantity: 5, status: 'usable', year: 2027 }, ctx));
+      const during = LRFSeeds.loose().filter(x => x.key === 'lots').map(x => x.n);
+      while (S.undo.length > u0) A.undo();
+      const after = LRFSeeds.loose().filter(x => x.key === 'lots').map(x => x.n);
+      return { before, during, after };""", pick)
+    check("LRFSeeds.loose() spots an unlisted lot added while Seeds is closed and clears it on Undo", loose_off["before"] == [] and loose_off["during"] == [1] and loose_off["after"] == [], loose_off)
+
     check("nothing the card did is left in the plan", js(page, "return A.contentKey();") == pick["plan"])
     check("no error on the page", not errors, errors[:4])
     finish()
