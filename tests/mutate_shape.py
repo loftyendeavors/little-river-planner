@@ -22,7 +22,7 @@ NODE = [
   ('the merge takes a new key for a stamp', 'js/merge.js', "const STAMPS = new Set(['updatedAt', 'savedAt']);", "const STAMPS = new Set(['updatedAt', 'savedAt', 'at']);", 'stamp: every place whose key'),
   ('a planting\'s containers are no longer part of its place', 'js/merge.js', "const PLACE = ['bedId', 'ft', 'startFt', 'bedLayout', 'seat']", "const PLACE = ['bedId', 'ft', 'startFt', 'bedLayout']", 'place: where a planting is'),
   ('a sowing day set by hand is no longer part of a planting\'s time', 'js/merge.js', "TIME = ['date', 'sowOn'];", "TIME = ['date'];", 'time: when a planting is'),
-  ('the merge has a rule for a place the shape does not mark', 'js/merge.js', "'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t };", "'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t, 'settings.year': (ctx, pat, path, s, m, t) => t };", 'rule: what js/merge.js joins'),
+  ('the merge has a rule for a place the shape does not mark', 'js/merge.js', "'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t,", "'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t, 'settings.year': (ctx, pat, path, s, m, t) => t,", 'rule: what js/merge.js joins'),
   ('a planting\'s tasks are joined as part of a recording', 'js/merge.js', "const special = { done: Object.keys(done).length ? done : undefined };", "const special = { done: Object.keys(done).length ? done : undefined, tasks: m.tasks };", 'recording: what joinPlanting joins'),
   ('the planner keeps something new beside the plan', 'js/app.js', "const OWN_KEYS = ['crates', ", "const OWN_KEYS = ['extra', 'crates', ", 'the planner\'s own collections'),
   # the planner's own functions writing a field named nowhere
