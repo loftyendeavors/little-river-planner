@@ -79,7 +79,7 @@
 
   function start(view) {
     const KEPT = {};         // by house: { d: { [key]: what it would be }, wait, busy, arm, said, undo }
-    const of = id => (KEPT[id] = KEPT[id] || { d: {}, wait: null, busy: '', arm: '', said: null, undo: null, as: '', steer: false, hours: '' });
+    const of = id => (KEPT[id] = KEPT[id] || { d: {}, wait: null, busy: '', arm: '', said: null, undo: null, as: '', hours: '' });
     const DRAWN = { box: null, house: null }, AFTER = [];
 
     // ── what a house is set to, and what it would be ──
@@ -138,7 +138,6 @@
       if (mine.busy || mine.wait || gate(h) || old === undefined || !sendable(h, key)) return false;
       const first = !changed(h).length;
       mine.as = '';
-      if (first) mine.steer = false;
       const now = fields !== null && typeof fields === 'object' ? { ...value(h, key), ...fields } : fields;
       if (HC.same(now, old)) delete mine.d[key];
       else mine.d[key] = now;
@@ -166,13 +165,14 @@
       const d = of(h.id).d, twin = { vent3: 'vent4', vent4: 'vent3' }[key];
       if (twin in d && HC.same(HC.moved(key, was(h, key), d[key]), HC.moved(twin, was(h, twin), d[twin]))) delete d[twin];   // both vents, said as one
       delete d[key];
+      if (key === 'steer') delete d.prog1;   // the set points moved with the lever
       of(h.id).wait = null;
       draw(h);
       if (key === 'prog1') view.changed(h);
     }
     function put(h) {
       const mine = of(h.id);
-      Object.assign(mine, { d: {}, wait: null, as: '', steer: false });
+      Object.assign(mine, { d: {}, wait: null, as: '' });
       draw(h);
       view.changed(h);
     }
@@ -200,7 +200,7 @@
       if (!changes.length) return;
       mine.busy = 'Checking it against the controller…';
       draw(h);
-      const why = mine.as === 'shut' ? 'Closed up for wind' : mine.as === 'open' ? 'Opened up again' : mine.steer ? 'This week’s steering move' : 'Set from the planner’s Climate page';
+      const why = mine.as === 'shut' ? 'Closed up for wind' : mine.as === 'open' ? 'Opened up again' : mine.d.steer ? 'Steering' : 'Set from the planner’s Climate page';
       const said = await answer('/houses/propose', { house: h.id, changes, reason: why, ...(mine.as && { [mine.as]: true }) });
       mine.busy = '';
       if (said.ok === true && said.confirm && said.change) mine.wait = { id: said.change.id, confirm: said.confirm, words: String(said.say || said.confirm), at: Date.now() };
@@ -228,7 +228,7 @@
       else mine.said = { bad: true, text: 'Not sent. ' + (note || 'The greenhouse service refused it.') };
       const as = mine.as;
       mine.undo = status === 'done' && !runs && !mine.once && !as && !('pilot' in back) ? back : null;
-      Object.assign(mine, { once: false, d: {}, as: '', steer: false, shut: as === 'shut' && status === 'done' });
+      Object.assign(mine, { once: false, d: {}, as: '', shut: as === 'shut' && status === 'done' });
       draw(h);
       view.changed(h);
       view.reload();
@@ -326,7 +326,7 @@
           }
         }
         if (mine.d.prog1 && !(brief(h) && mine.once)) line('cl-cap', effect(h, draft(h.id)));
-        if (mine.d.prog1 && view.piloted(h)) line('cl-cap', 'Autopilot leaves the set points alone until tomorrow after a change of yours.');
+        if (mine.d.prog1 && !mine.d.steer && view.piloted(h)) line('cl-cap', 'Autopilot leaves the set points alone until tomorrow after a change of yours.');
         if (mine.said) line('cl-said' + (mine.said.bad ? ' bad' : ''), mine.said.text);
         const go = button('Review change' + (list.length > 1 ? 's' : ''), 'main', () => check(h));
         go.dataset.hook = 'climate-check';

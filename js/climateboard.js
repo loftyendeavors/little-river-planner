@@ -85,6 +85,13 @@
         if (was.offset !== v.offset) say(name + ' from', (t.kind === 'heat' ? sp - was.offset : sp + was.offset) + '°', (t.kind === 'heat' ? sp - v.offset : sp + v.offset) + '°F');
         return out;
       }
+      if (key === 'steer') {
+        const a = { lean: 0, speed: 0, ...was }, b = { lean: 0, speed: 0, ...v }, at = (n, x, y) => (n ? `${Math.abs(n)} ${n < 0 ? x : y}` : 'middle');
+        if (a.lean !== b.lean) say('Balance', at(a.lean, 'to leaf', 'to fruit'), at(b.lean, 'to leaf', 'to fruit'));
+        if (a.speed !== b.speed) say('Speed', at(a.speed, 'slower', 'faster'), at(b.speed, 'slower', 'faster'));
+        if (!HC.same([a.night, a.day, a.pace], [b.night, b.day, b.pace])) out.push('Limits changed');
+        return out;
+      }
       const plain = { alarm1l: ['Cold alarm', '°F'], alarm1h: ['Hot alarm', '°F'], hc_delay: ['Wait between heat and cooling', ' min'], on2auto: ['A run lasts', ' min'] }[key];
       if (plain) say(plain[0], was + '', v + plain[1]);
       else out.push({ float: 'Second cold alarm', temp: 'Set point', dry: 'Drying cycle', timer1: 'Timer 1', timer2: 'Timer 2', shade: 'Shade', clock: 'Controller clock set right', pilot: 'Autopilot on' }[key] + (['clock', 'pilot'].includes(key) ? '' : ' changed'));
@@ -213,6 +220,8 @@
     function caution(h) {
       const as = SET.state(h.id).as, wind = view.wind(), set = now(h);
       if (as === 'shut') return `Nothing cools the house while it is closed. The hot alarm tells you at ${set.alarm1h}°F.`;
+      const moved = SET.changed(h).includes('steer') && steerOf(h), old = steerOf(h, set);
+      if (moved && old.at && (moved.lean !== old.lean || moved.speed !== old.speed) && Date.now() - Date.parse(old.at) < 6.5 * 864e5) return `You steered this house on ${new Date(old.at).toLocaleDateString([], { weekday: 'long' })}. Two moves in a week make it hard to tell which one worked.`;
       if (as === 'open' && wind && wind.gust >= 35) return `Gusts to ${wind.gust} mph are still forecast${wind.calm ? `, easing about ${new Date(wind.calm).toLocaleDateString([], { weekday: 'long' })} ${hourText(new Date(wind.calm))}` : ''}.`;
       return '';
     }
@@ -236,29 +245,46 @@
       const s = now(h), list = parts(h).things.filter(t => t.kind !== 'heat' && !HC.isOff(t, s)).map(t => (t.kind === 'vent' ? s.vent3.st : s[t.id].offset));
       return list.length ? Math.min(...list) : null;
     };
-    /** The suggestions for a house that the draft does not already hold. The crop, the light of the day ahead and the week's steering move come with the house (h.crop). */
+    const steerOf = (h, set) => ({ lean: 0, speed: 0, ...(set || SET.all(h)).steer });
+    /** The bounds in force: the recipe's, with what the grower has set over them. */
+    const boundsOf = (h, over, set) => {
+      const s = steerOf(h, set), own = HC.limits(recipeOf(h), now(h).h1.offset, over);
+      return { night: s.night || own.night, day: s.day || own.day, pace: s.pace || own.pace };
+    };
+    /** LRFClimate.advise() for the crop in this house: (over, lean). */
+    const adviser = h => {
+      const c = h.crop, set = now(h), prog = SET.was(h, 'prog1');
+      return recipeOf(h) && ((over, lean) => ({ ...root.LRFClimate.advise({ crop: c.key, sun: c.sun, lean, settings: { h1t: set.h1.offset, c1t: over, daysp1: prog.daysp, nitsp1: prog.nitsp, difsp1: prog.difsp, difst: prog.difst, dayst: prog.dayst, nitst: prog.nitst, alarm1l: set.alarm1l } }), sky: c.sky, crop: c.name }));
+    };
+    /** Where the day and the night would stand at a steering; null for a house that is not steered. */
+    const aimAt = (h, steer) => {
+      const advise = adviser(h), over = advise && overOf(h);
+      return advise && over ? HC.aim({ advise, over, steer, bounds: boundsOf(h, over) }) : null;
+    };
+    /** The suggestions for a house. The crop, the light of the day ahead and what the last walk asks for come with the house (h.crop). */
     function ideas(h) {
       if (!SET.settings(h) || !SET.ready(h) || pilotOf(h).mode === 'hand') return [];
-      const set = now(h), prog = SET.was(h, 'prog1'), c = h.crop;
-      const advise = recipeOf(h) ? over => {
-        const s = { h1t: set.h1.offset, c1t: over, daysp1: prog.daysp, nitsp1: prog.nitsp, difsp1: prog.difsp, difst: prog.difst, dayst: prog.dayst, nitst: prog.nitst, alarm1l: set.alarm1l };
-        return { ...root.LRFClimate.advise({ crop: c.key, sun: c.sun, settings: s }), sky: c.sky, crop: c.name };
-      } : null;
-      const list = HC.suggest({ set, prog, list: parts(h).things, advise, steer: c && c.steer });
+      const set = now(h), list = HC.suggest({ set, prog: SET.was(h, 'prog1'), list: parts(h).things, advise: adviser(h), steer: steerOf(h, set), boundsAt: over => boundsOf(h, over, set), walk: h.crop && h.crop.walk });
       return pilotOf(h).mode === 'auto' ? list.filter(s => !HC.mayPilot(s)) : list;
+    }
+    /** Steers: the lever, and the set points by as much as the rules would move them for it. One change, sent as one. */
+    function steerTo(h, fields) {
+      const old = steerOf(h), next = { ...old, ...fields }, a = aimAt(h, old), b = aimAt(h, next), p = SET.value(h, 'prog1');
+      if (!SET.edit(h, 'steer', fields) || !a) return;
+      const night = p.nitsp + b.night - a.night, day = Math.max(p.daysp + b.day - a.day, night);
+      SET.edit(h, 'prog1', { daysp: day, nitsp: night, ...(p.difsp === p.nitsp ? { difsp: night } : { difsp: p.difsp + b.night - a.night }) });
     }
     const taken = (h, s) => {
       const v = SET.value(h, s.key);
       return typeof s.fields !== 'object' ? v === s.fields : Object.entries(s.fields).every(([k, x]) => v[k] === x);
     };
     function take(h, s) {
-      if (s.kind === 'steer') SET.state(h.id).steer = true;
+      if (s.kind === 'steer') return steerTo(h, s.fields);
       for (const key of s.twin ? [s.key, s.twin] : [s.key]) SET.edit(h, key, s.fields);
-      if (s.kind === 'steer') SET.state(h.id).steer = true;
     }
     /** The lever: by hand, suggest, Autopilot. Autopilot on is approved like any change; off takes one press. */
     function lever(h) {
-      const p = pilotOf(h), seg = el('div', 'cl-lever ' + p.mode), r = recipeOf(h), over = r && overOf(h), lim = r && over ? HC.limits(r, now(h).h1.offset, over) : null;
+      const p = pilotOf(h), seg = el('div', 'cl-lever ' + p.mode), r = recipeOf(h), over = r && overOf(h), lim = r && over ? boundsOf(h, over) : null;
       seg.setAttribute('role', 'group');
       seg.setAttribute('aria-label', 'Autopilot');
       seg.appendChild(el('i'));
@@ -288,7 +314,7 @@
         const k = box.appendChild(el('p', 'cl-pilot-on'));
         k.append(el('i', 'cl-dot ok'), `Nights ${lim.night[0]} to ${lim.night[1]}°, days ${lim.day[0]} to ${lim.day[1]}°`);
         if (log[0]) box.appendChild(logged(h, log[0], true));
-      } else if (!list.length) say(box, c ? 'Nothing to change today.' : 'No crop in this house, so there is nothing to steer.');
+      } else if (!list.length) say(box, c && recipeOf(h) && !lim ? 'Vents, louvers and fans are all off, so the days cannot be steered.' : c ? 'Nothing to change today.' : 'No crop in this house, so there is nothing to steer.');
       for (const s of list) {
         const b = box.appendChild(el('button', 'cl-sug' + (taken(h, s) ? ' taken' : '')));
         b.type = 'button';
@@ -313,6 +339,7 @@
         all.dataset.hook = 'climate-use-all';
         all.disabled = SET.still(h);
       }
+      if (lim && SET.sendable(h, 'steer')) d.appendChild(steering(h, lim));
       if (!mine.why) return d;
       const full = d.appendChild(el('div', 'cl-why'));
       for (const s of list) {
@@ -323,7 +350,74 @@
       const rule = text => full.appendChild(el('p', 'cl-cap', text));
       if (lim) rule(`On Autopilot the day, night and pre-dawn set points follow the light by themselves: nights ${lim.night[0]} to ${lim.night[1]}°F, days ${lim.day[0]} to ${lim.day[1]}°F, ${lim.pace}° a day at most. The week’s steering move, the switches, the vents and the alarms always ask you.`);
       else if (!c) rule('With no crop, only settings that work against each other are looked for.');
-      if (c && c.byFruit) rule(`The ${c.name} are steered by the fruit left on the plant, not by the air, so no steering move is suggested here.`);
+      if (c && c.walk && lim && !list.some(s => s.kind === 'steer') && c.walk.lean !== steerOf(h).lean) rule('The walk asks for a steering move, but in this light the days are already at their limit. There is no room to steer by air.');
+      return d;
+    }
+    /** A lever with stops: press one, or the arrows. o: name, ends, lo, hi, v, was, want (what the walk asks for), word, put(n), room(n): does a stop change anything */
+    function stops(h, o) {
+      const d = el('div', 'cl-stops'), head = d.appendChild(el('header')), track = d.appendChild(el('div', 'cl-stops-t'));
+      head.append(el('b', null, o.name), el('span', o.v !== o.was ? 'moved' : '', o.word(o.v)));
+      track.setAttribute('role', 'group');
+      track.setAttribute('aria-label', o.name);
+      track.style.setProperty('--n', o.hi - o.lo + 1);
+      track.style.setProperty('--at', o.v - o.lo);
+      track.appendChild(el('i'));
+      for (let n = o.lo; n <= o.hi; n += 1) {
+        const b = track.appendChild(el('button', (n === 0 ? 'mid' : '') + (n === o.want && n !== o.v ? ' want' : '')));
+        b.type = 'button';
+        b.dataset.at = o.at + n;
+        b.setAttribute('aria-label', `${o.name}: ${o.word(n)}${n === o.want ? ', as the walk asks' : ''}`);
+        b.setAttribute('aria-pressed', String(n === o.v));
+        b.disabled = SET.still(h) || !!o.no || (n !== o.v && !o.room(n));
+        b.title = o.no || (n !== o.v && !o.room(n) ? 'Nothing more to gain in this light: the limit is reached.' : o.word(n));
+        b.addEventListener('click', () => { if (n !== o.v) o.put(n); });
+      }
+      const ends = d.appendChild(el('footer'));
+      ends.append(el('small', null, o.ends[0]), el('small', null, o.no ? o.no : ''), el('small', null, o.ends[1]));
+      return d;
+    }
+    /** The crop's steering, always in reach: balance, speed, where they put the day and the night, and the bounds behind one press. */
+    function steering(h, lim) {
+      const s = steerOf(h), was = steerOf(h, now(h)), r = recipeOf(h), c = h.crop, mine = of(h.id), d = el('div', 'cl-steer'), set = el('b'), p = SET.value(h, 'prog1'), old = SET.was(h, 'prog1'), steps = (n, a, b) => `${Math.abs(n)} step${Math.abs(n) > 1 ? 's' : ''} ${n < 0 ? a : b}`;
+      const differs = key => n => {
+        const way = Math.sign(n - s[key]), last = aimAt(h, { ...s, [key]: n - way }), at = aimAt(h, { ...s, [key]: n });   // a stop beyond the last that moves anything is not offered
+        return at.day !== last.day || at.night !== last.night || (key === 'lean' && n === 0) || (key === 'speed' && n === 0);
+      };
+      d.dataset.hook = 'climate-steering';
+      d.appendChild(stops(h, { at: 'lean', name: 'Balance', ends: ['Leaf', 'Fruit'], lo: -HC.LEAN, hi: HC.LEAN, v: s.lean, was: was.lean, want: c.walk ? c.walk.lean : null, room: differs('lean'), no: r.step ? '' : `${c.name} steer by fruit left on`, word: n => (n ? steps(n, 'to leaf', 'to fruit') : 'Balanced'), put: n => steerTo(view.houseOf(h.id), { lean: n }) }));
+      d.appendChild(stops(h, { at: 'speed', name: 'Speed', ends: ['Slower, cooler', 'Faster, warmer'], lo: -HC.FAST, hi: HC.FAST, v: s.speed, was: was.speed, want: null, room: differs('speed'), word: n => (n ? steps(n, 'slower', 'faster') : 'Follows the light'), put: n => steerTo(view.houseOf(h.id), { speed: n }) }));
+      for (const [word, key] of [['Day ', 'daysp'], ['  Night ', 'nitsp']]) set.append(word, el('span', p[key] === old[key] ? '' : 'moved', p[key] + '°'));
+      const x = d.appendChild(el('div', 'cl-steer-to'));
+      x.append(el('small', null, `${c.name[0].toUpperCase() + c.name.slice(1)}. ${c.sky}`), set);
+      const b = x.appendChild(button('Limits', 'small', () => {
+        mine.limits = !mine.limits;
+        SET.draw(view.houseOf(h.id));
+      }));
+      b.dataset.at = 'limits';
+      b.dataset.hook = 'climate-limits';
+      b.setAttribute('aria-expanded', String(!!mine.limits));
+      if (mine.limits) d.appendChild(limitBox(h, lim, r));
+      return d;
+    }
+    /** How far the set points may go, by the rules or by Autopilot; and back to the recipe's own. */
+    function limitBox(h, lim, r) {
+      const d = el('div', 'cl-limits'), s = steerOf(h), old = boundsOf(h, overOf(h), now(h)), floor = Math.round(r.drop[0] + now(h).h1.offset), top = Math.round(r.drop[1] - overOf(h)), put = fields => SET.edit(view.houseOf(h.id), 'steer', fields);
+      const pair = (name, key) => {
+        const g = d.appendChild(el('div'));
+        g.append(el('b', null, name));
+        [['no lower than', 0, floor, lim[key][1] - 1], ['no higher than', 1, lim[key][0] + 1, top]].forEach(([word, i, low, high]) => {
+          g.append(el('span', null, word), stepper({ key: key + i, text: lim[key][i] + '°', still: SET.still(h), low: lim[key][i] <= low, high: lim[key][i] >= high, moved: lim[key][i] !== old[key][i] && `was ${old[key][i]}°`, down: `${name}, ${word}: one degree less`, up: `${name}, ${word}: one degree more`, by: w => {
+            const at = boundsOf(view.houseOf(h.id), overOf(h))[key], next = [...at];
+            next[i] = clamp(at[i] + w, low, high);
+            put({ [key]: next });
+          } }));
+        });
+      };
+      pair('Nights', 'night');
+      pair('Days', 'day');
+      const g = d.appendChild(el('div'));
+      g.append(el('b', null, 'Autopilot'), el('span', null, 'moves at most'), stepper({ key: 'pace', text: lim.pace + '° a day', still: SET.still(h), low: lim.pace <= 1, high: lim.pace >= 5, moved: lim.pace !== old.pace && `was ${old.pace}°`, down: 'One degree a day less', up: 'One degree a day more', by: w => put({ pace: clamp(boundsOf(view.houseOf(h.id), overOf(h)).pace + w, 1, 5) }) }));
+      if (s.night || s.day || s.pace) g.appendChild(button('The recipe’s own', 'small', () => put({ night: null, day: null, pace: null }))).disabled = SET.still(h);
       return d;
     }
     /** One move Autopilot made, and a way to take today's back. */

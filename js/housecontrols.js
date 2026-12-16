@@ -9,7 +9,8 @@
  *   - alarms and the thermostats that hang in a house are plain temperatures: they do not follow the set point.
  * settings: the sync service's /houses/settings for one house:
  *   { set: { h1, h2, c1..c4: { mode, offset }, vent3, vent4: { mode, st, p1..p5, threshold, openTime, rainOR, wind1OR, wind2OR }, alarm1l,
- *     alarm1h, hc_delay, on2auto, dry, timer1, timer2, shade }, can: [keys it will send], run: may it start a run, guardF: the coldest
+ *     alarm1h, hc_delay, on2auto, dry, timer1, timer2, shade, steer: { lean, speed, at, night, day, pace } (the planner's, not the
+ *     controller's: `at` the day it was last moved, the bounds only where they are not the recipe's) }, can: [keys it will send], run: may it start a run, guardF: the coldest
  *     the heat may come on at, runs: { key: { until, then } }, kept: { key: the day to be reminded of an output left off },
  *     shut: { at, was: { key: mode } } while the house is closed up for wind, strayed: { key: when } for a run whose switching off did not
  *     go through, pilot: { mode: 'hand' | 'suggest' | 'auto', log: [{ at, say, back }] } }
@@ -142,17 +143,17 @@
   }
 
   /**
-   * What the rules would set differently, each as a change like any other: [{ id, key, fields, from, to, stage, title, why }], most worth doing
-   * first, and empty when there is nothing. Written rules, each with its reason; nothing here is guessed and nothing is sent.
-   * set, prog: as the controller has them. list: things(). advise(over): LRFClimate.advise() for the crop in the house, where `over` is how far
-   * over the set point the first cooling comes on, with `sky` (how the day ahead is said) and `crop`; null for a house with no crop or no
-   * recipe, which is then not steered at all. Each is of one kind:
-   *   light   the set points following the day's light: the baseline, and the one kind Autopilot may do by itself
-   *   steer   the week's one steering move, from how the plants looked on the walk. steer: { by, saw, on }: `by` the °F the day moves, after
-   *           the light's; `on` the °F of a move already made, which stays until the next walk and which the light's day is worked out with
+   * What the rules would set differently, each as a change like any other: [{ kind, id, key, fields, from, to, stage, title, why }], most worth
+   * doing first, and empty when there is nothing. Written rules, each with its reason; nothing here is guessed and nothing is sent.
+   * set, prog: as the controller has them. list: things(). advise(over, lean): LRFClimate.advise() for the crop in the house, where `over` is how
+   * far over the set point the first cooling comes on, with `sky` (how the day ahead is said) and `crop`; null for a house with no crop or no
+   * recipe, which is then not steered at all. steer: { lean, speed } in force; boundsAt(over): the bounds in force; walk: { lean, saw }, what the
+   * last farm walk asks for. Each is of one kind:
+   *   light   the set points following the day's light, at the steering in force: the baseline, and the one kind Autopilot may do by itself
+   *   steer   the week's one steering move, from how the plants looked on the walk
    *   mend    settings that work against each other, whatever is growing
    */
-  function suggest({ set, prog, list, advise, steer }) {
+  function suggest({ set, prog, list, advise, steer, boundsAt, walk }) {
     const out = [], after = { ...prog }, vents = list.find(t => t.kind === 'vent'), open = vents && !isOff(vents, set);
     let over = open ? set.vent3.st : Math.min(...list.filter(t => t.kind === 'cool' && !isOff(t, set)).map(t => set[t.id].offset), 99);
     if (open) {
@@ -163,23 +164,22 @@
       }
       for (const [k, other] of [VENT, [...VENT].reverse()]) if (!set[k].wind1OR && set[other].wind1OR) out.push({ kind: 'mend', id: 'vent', key: k, fields: { wind1OR: 1 }, title: `${CODE[k]} pulls back in wind`, why: `${CODE[other]} already does, and the two should match`, tune: true });
     }
-    const advice = advise && over < 99 ? advise(over) : null, under = set.h1.offset;
-    if (advice) {
-      const { nitsp1: night, daysp1: light } = advice.set, day = light + ((steer && steer.on) || 0);
+    if (advise && over < 99) {
+      const now = steer || { lean: 0, speed: 0 }, told = advise(over, now.lean), bounds = boundsAt ? boundsAt(over) : { night: [0, 199], day: [0, 199] }, { night, day } = aim({ advise, over, steer: now, bounds }), under = set.h1.offset;
+      const counted = now.lean || now.speed ? ', your steering counted' : '';
       if (prog.nitsp !== night) {
         const fields = { nitsp: night, ...(prog.difsp !== night && { difsp: night }) };   // the pre-dawn stage is night to the rules
         Object.assign(after, fields);
-        out.push({ kind: 'light', id: 'set', key: 'prog1', fields, from: prog.nitsp, to: night, stage: 'nite', title: 'Night set point', brief: 'Night', why: `${advice.sky}: the ${advice.crop} want nights of ${night - under}°F. The heat starts ${under}° under the set point` });
+        out.push({ kind: 'light', id: 'set', key: 'prog1', fields, from: prog.nitsp, to: night, stage: 'nite', title: 'Night set point', brief: 'Night', why: `${told.sky}: the ${told.crop} want nights of ${night - under}°F${counted}. The heat starts ${under}° under the set point` });
       }
       if (prog.daysp !== day) {
         after.daysp = day;
-        out.push({ kind: 'light', id: 'set', key: 'prog1', fields: { daysp: day }, from: prog.daysp, to: day, stage: 'day', title: 'Day set point', brief: 'Day', why: `${advice.sky}: the ${advice.crop} want days of ${day + over}°F${day === light ? '' : ', this week’s steering counted'}. Cooling starts ${over}° over the set point` });
+        out.push({ kind: 'light', id: 'set', key: 'prog1', fields: { daysp: day }, from: prog.daysp, to: day, stage: 'day', title: 'Day set point', brief: 'Day', why: `${told.sky}: the ${told.crop} want days of ${day + over}°F${counted}. Cooling starts ${over}° over the set point` });
       }
-    }
-    if (advice && steer && steer.by) {
-      const from = after.daysp, to = Math.max(from + steer.by, after.nitsp);
-      if (to !== from) out.push({ kind: 'steer', id: 'set', key: 'prog1', fields: { daysp: to }, from, to, stage: 'day', title: steer.by > 0 ? 'Warmer days, toward fruit' : 'Cooler days, toward leaf', brief: steer.by > 0 ? 'Day, toward fruit' : 'Day, toward leaf', why: `${steer.saw}. This is the week’s one steering move. Look again on the next walk before making another` });
-      after.daysp = to;
+      if (walk && walk.lean !== now.lean) {
+        const to = aim({ advise, over, steer: { ...now, lean: walk.lean }, bounds }).day, fruit = walk.lean > now.lean;
+        if (to !== day) out.push({ kind: 'steer', id: 'set', key: 'steer', fields: { lean: walk.lean }, from: day, to, stage: 'day', title: fruit ? 'Steer to fruit, warmer days' : 'Steer to leaf, cooler days', brief: fruit ? 'Day, toward fruit' : 'Day, toward leaf', why: `${walk.saw}. This is the week’s one steering move. Look again on the next walk before making another` });
+      }
     }
     const heat = list.filter(t => t.kind === 'heat' && !isOff(t, set)).map(t => set[t.id].offset), least = Math.min(after.daysp, after.nitsp, after.difsp);
     if (heat.length && set.alarm1l >= least - Math.min(...heat)) {
@@ -218,12 +218,20 @@
     return out.sort((a, b) => b.at - a.at || rank[a.kind] - rank[b.kind]);
   }
 
-  /** What Autopilot may do by itself: the three set points, as far as the crop's recipe goes, and so many degrees a day. Everything else it asks.
-   * recipe: LRFClimate.recipes[crop]. under, over: how far under the set point the heat starts, and over it the first cooling. */
-  const PACE = 3;   // °F a day. Alberta moves the 24-hour average 2 to 3 °F at a time (crop-steering-knowledge, section 7)
+  /* How a crop is steered by the air, on the planner's two levers (js/farmcore.js, the week's plan):
+   *   lean   balance, -3 (leaf) to 3 (fruit): the day by the recipe's own step, inside the recipe's bounds. No step in the recipe, no lever.
+   *   speed  the 24-hour average, -2 (slower) to 2 (faster): day and night together, SPEED °F a step, a starting value as it is there
+   * and the bounds the set points stay inside, with the °F a day Autopilot may go: night and day [lowest, highest], pace. */
+  const LEAN = 3, FAST = 2, SPEED = 1, PACE = 3;   // PACE: Alberta moves the 24-hour average 2 to 3 °F at a time (crop-steering-knowledge, section 7)
+  /** The recipe's own bounds, as set points. recipe: LRFClimate.recipes[crop]. under, over: how far under the set point the heat starts, and over it the first cooling. */
   function limits(recipe, under, over) {
-    const night = [recipe.night[0] + under, recipe.night[1] + under], high = recipe.ceiling - 2 - over;
-    return { night, day: [Math.min(Math.max(night[0], recipe.day[0] - over), high), high], pace: PACE };
+    const low = recipe.night[0] + under, high = recipe.ceiling - 2 - over;
+    return { night: [low, recipe.night[1] + under + FAST * SPEED], day: [Math.min(Math.max(low, recipe.day[0] - over - FAST * SPEED), high), high], pace: PACE };
+  }
+  /** Where the rules want the day and the night for the light, at a lean and a speed. advise(over, lean): LRFClimate.advise() for the crop in the house. */
+  function aim({ advise, over, steer, bounds }) {
+    const { daysp1, nitsp1 } = advise(over, steer.lean).set, by = steer.speed * SPEED, night = clamp(nitsp1 + by, ...bounds.night);
+    return { night, day: clamp(Math.max(daysp1 + by, night), ...bounds.day) };
   }
   const mayPilot = s => s.kind === 'light' && s.key === 'prog1';
 
@@ -233,6 +241,6 @@
     if (HEAT.includes(key) || COOL.includes(key)) return { mode: now.mode, offset: now.offset };
     return Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k])));
   }
-  root.LRFHouseControls = { CODE, COOL, GEAR, HEAT, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, autoOf, clamp, clashes, closeUp, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things };
+  root.LRFHouseControls = { CODE, COOL, FAST, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things };
   if (typeof module !== 'undefined') module.exports = root.LRFHouseControls;
 })(typeof window !== 'undefined' ? window : globalThis);
