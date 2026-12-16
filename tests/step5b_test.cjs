@@ -239,10 +239,19 @@ if (micro.length) {
   // #549: reused plug trays are free again on pot-up day (recorded where there is one), and open trays under rockwool read as a sentence
   {
     const openHoles = row('open-holes');
-    const openText = openHoles && openHoles.how && openHoles.how[0] ? openHoles.how[0].text : '';
-    check('#549: open trays under rockwool read as a sentence with no count running into the words',
-      !!openHoles && openText.startsWith('in use') && openText.includes('one under each rockwool sheet') && !/^one\b/.test(openText),
-      openText);
+    const openHow = openHoles && Array.isArray(openHoles.how) ? openHoles.how : [];
+    const openText = openHow[0] ? openHow[0].text : '';
+    const openNote = openHow[1] || null;
+    check('#572: open trays under rockwool state peak in-use count cleanly with date, and note 1 under each rockwool sheet separately',
+      !!openHoles
+        && openText === 'in use at once, at the most'
+        && !!openHow[0].on
+        && !openText.includes('rockwool')
+        && !!openNote
+        && openNote.n === 1
+        && openNote.text === 'under each rockwool sheet'
+        && openNote.aside === true,
+      openHow);
     const potupTrayIds = new Set(eng.benchItems().filter(it => it.kind === 'prop' && !it.r.tw && it.r.c.prop === 'potup' && it.r.sowing && it.r.sowing.tray).map(it => it.r.sowing.tray.id));
     const peakDaysMatch = [...potupTrayIds].every(id => {
       const aside = (rowR(id).how || []).find(x => x.aside && x.on);

@@ -130,6 +130,8 @@ PAGE = [
  ("a planting picked on one day only reads No harvest", PN, "    if (!(r.harvestDays > 0)) return h('li'", "    if (!(r.harvestDays > 1)) return h('li'"),
  # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
  ("words: Mark as failed says the season’s worth again", "js/panels.js", ", ${dollars(x.worth)} of projected revenue` : ''}", ", ${dollars(x.worth)} of the season’s worth` : ''}"),
+ # #572: Take back everything recorded also takes back a recorded pull-out
+ ("Take back everything leaves a recorded pull-out behind", "js/appwork.js", "const UNDO_ORDER = ['out', 'move', 'field', 'harden', 'potup', 'sow'];", "const UNDO_ORDER = ['move', 'field', 'harden', 'potup', 'sow'];"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE
