@@ -2546,9 +2546,16 @@ body.phone .views-sep { display: none; }
 .loose-row .row-word { color: var(--ink-2); font-family: var(--mono); display: inline-flex; align-items: center; gap: var(--space-8); }
 .loose-row .row-word i { font-style: normal; color: var(--muted); }
 .loose-note { margin: 0; padding: var(--space-4) var(--space-16) var(--space-8); font-size: var(--type-13); color: var(--muted); }
+.loose-ask { padding: var(--space-8) var(--space-16) var(--space-12); border-bottom: 1px solid var(--line-soft); }
+.loose-ask-text { margin: 0 0 var(--space-8); font-size: var(--type-13); line-height: 1.4; color: var(--ink); }
+.loose-ask-acts { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.loose-pull-dlg .field { margin-top: var(--space-12); }
+.loose-pull-dlg .help { margin: var(--space-8) 0 0; }
+.tk-row[data-kind="out"] .tk-put:not(.late) { max-width: 102px; white-space: normal; text-align: right; line-height: 1.2; }
 body.phone #settleBadge { min-height: var(--control-phone); padding-inline: var(--space-8); flex-shrink: 0; }
 body.phone .loose { left: 8px; right: 8px; top: 60px; width: auto; max-height: calc(100vh - 72px); border-radius: var(--corner-20); overscroll-behavior: contain; }
 body.phone .row.loose-row { min-height: var(--control-phone); }
+body.phone .loose-ask-acts .btn { min-height: var(--control-phone); }
 .cleanup.flash { animation: wait-flash 0.9s ease-out; }
 @media (max-width: 1400px) { .views-sep { margin: 0 3px; } .settle-badge, .wait-badge { padding-inline: var(--space-8); } }
 /* at the narrowest desktop width the button gives back what its word added, so the year beside the name keeps clear of the tabs */

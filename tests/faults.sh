@@ -97,6 +97,7 @@ farmday
 features
 first-planting
 removal
+pull-out
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -184,6 +185,7 @@ script() {
     features) SCRIPT=$T/mutate_features.py; ARGS="$APP $F $T" ;;   # #355: Towers and Crates and containers switched off (page)
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
     removal) SCRIPT=$T/mutate_removal.py; ARGS="$APP $F $T $PLAN" ;;   # #442: a planting's day out and what follows it (node)
+    pull-out) SCRIPT=$T/mutate_pull_out.py; ARGS="$APP $F $T $PLAN" ;;   # #443: Pull out rows on Tasks, Loose ends and Yield card (node, page)
     *) return 1 ;;
   esac
 }

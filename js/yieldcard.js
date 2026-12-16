@@ -261,7 +261,31 @@
     }
     const was = pairs(eng), then = pairs(next), beds = [...new Set([...then].filter(([k]) => !was.has(k)).map(([, bedId]) => bedId))].map(id => App.bedLabel(next.bedOf(id), next));
     const worth = [study(eng).worth, F.build(next).rows.reduce((t, r) => t + r.worth, 0)];
-    return { n, own, places: envsOf(eng).filter(env => places.has(env)).map(env => ({ env, ...places.get(env) })), worth, beds, things: App.thingsAfter(c.id, ops) };
+    const W = root.LRFWeek;
+    const year = study(eng).year;
+    let pullOuts = 0;
+    if (W && W.lines && W.step) {
+      const outDateOf = (e, id) => {
+        const p = e.planting(id);
+        const st = p && W.step(e, p, 'out');
+        return st && !st.done ? iso(st.planned) : null;
+      };
+      const beforeOut = W.lines(eng, eng.plan, year).filter(l => l.section === 'out' && l.crop.id === c.id && l.open.length);
+      const seenIds = new Set();
+      for (const line of beforeOut) {
+        let changed = false;
+        for (const m of line.open) {
+          seenIds.add(m.p.id);
+          if (outDateOf(next, m.p.id) !== line.date) changed = true;
+        }
+        if (changed) pullOuts++;
+      }
+      const afterOut = W.lines(next, next.plan, year).filter(l => l.section === 'out' && l.crop.id === c.id && l.open.length);
+      for (const line of afterOut) {
+        if (line.open.some(m => !seenIds.has(m.p.id))) pullOuts++;
+      }
+    }
+    return { n, own, pullOuts, places: envsOf(eng).filter(env => places.has(env)).map(env => ({ env, ...places.get(env) })), worth, beds, things: App.thingsAfter(c.id, ops) };
   }
   /**
    * Set the harvest window: `to` is 'season', a number of days, or null (back to the crop's own record). What it moves is shown
@@ -323,6 +347,7 @@
       const detail = h('div.yc-moves', { dataset: { hook: 'harvest-moves' } },
         m.places.length ? h('ul.moves', m.places.map(x => h('li', { dataset: { hook: 'harvest-move', place: x.env, wasFrom: x.was.lo ? iso(x.was.lo) : '', wasTo: x.was.hi ? iso(x.was.hi) : '', wasNone: String(x.was.none), nowFrom: x.now.lo ? iso(x.now.lo) : '', nowTo: x.now.hi ? iso(x.now.hi) : '', nowNone: String(x.now.none), n: String(x.n) } },
           h('b', PLACE[x.env]), ` ${plural(x.n, 'planting')}: last picking ${sideSaid(x.was)} → ${sideSaid(x.now)}`))) : null,
+        m.pullOuts ? h('p', { dataset: { hook: 'harvest-pullouts', n: String(m.pullOuts) } }, `${plural(m.pullOuts, 'Pull out row')} on Tasks ${m.pullOuts === 1 ? 'moves' : 'move'} with it.`) : null,
         h('p.yc-moves-worth', { dataset: { hook: 'harvest-worth', was: String(m.worth[0]), now: String(m.worth[1]) } }, worth.charAt(0).toUpperCase() + worth.slice(1), '.'),
         h('p', { dataset: { hook: 'harvest-twice', beds: m.beds.join('|') } }, m.beds.length ? `Ground booked twice then: ${m.beds.join(', ')}. Not refused: ${m.beds.length === 1 ? 'it waits' : 'they wait'} under “To settle”.` : 'No ground ends up booked twice.'),
         m.own ? h('p', { dataset: { hook: 'harvest-own', n: String(m.own) } }, `${plural(m.own, 'planting')} ${m.own === 1 ? 'keeps its' : 'keep their'} own harvest days or last picking, and ${m.own === 1 ? 'does' : 'do'} not move.`) : null,
