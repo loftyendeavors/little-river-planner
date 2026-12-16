@@ -63,7 +63,9 @@ and what it leaves alone.
   stands beside the map, and the page never scrolls sideways. Tasks and Water are cards on the ground; Forecast, Nursery, Seeds, Successions and Assumptions are one white
   sheet. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
-  asks for reduced motion.
+  asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
+  stars, mist, a fan that is on, a heater that is on. It moves at the thing's own pace, it says nothing that the words beside it do
+  not, and it stays in the picture: never a control, a figure, a chart or a notice.
 
 ## Parts, made once
 
@@ -181,6 +183,8 @@ check on the day it no longer matches anything:
   set in under a photograph, a column kept for a label). A placement that follows a padding has to be kept in step by hand.
 - **Four animations that are not an arrival or a press**: a message that waits before it fades, a flash that draws the eye,
   the flourish of a tick.
+- **Loops in a picture**, listed by name: the sky, the weather, the fans and the heaters of the Climate page's picture. The check
+  fails on a loop that is not listed, on one outside a picture, and on the day nothing stops them for reduced motion.
 
 What the check does not hold yet: margins, the heights of controls (no check measures them: the parts above give them, and
 a page's own rule can still say otherwise), colour, and which step a thing takes (it sees that a title is on a step, not that it is on the right one).

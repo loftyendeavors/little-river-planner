@@ -421,7 +421,6 @@
     c.v = tx.appendChild(el('b'));
     c.hl = tx.appendChild(el('span'));
     c.rh = tx.appendChild(el('span'));
-    c.line = tx.appendChild(el('span'));
     c.spark = a.appendChild(el('div', 'cl-spark'));
     const ends = a.appendChild(el('div', 'cl-ends'));
     ends.append(el('span', null, '24 hours ago'), el('span', null, 'now'));
@@ -439,7 +438,7 @@
     c.name.setAttribute('aria-label', 'Open ' + h.name + ', ' + st.word);
     c.dot.className = 'cl-dot ' + st.level;
     setText(c.word, st.word);
-    setText(c.line, headline(h).text);
+    c.now = headline(h).text;
     const heat = heatWord(h);
     c.ton.hidden = !heat;
     clr(c.ton).append(ico('moon', 18), 'Tonight ', el('b', null, heat));
@@ -455,14 +454,13 @@
   function cardAt(c, h, ms) {
     const v = valuesAt(h, ms) || {}, near = nearNow(ms), old = near && oldRead(h), none = v.temp == null;
     const vd = tempRing(c.ring, h, v.temp, ms, none);
-    setText(c.v, none ? 'No reading' : old ? ReadAgo(h) : vd.w);
+    setText(c.v, none ? 'No reading' : old ? ReadAgo(h) : near ? c.now : vd.w);
     c.card.classList.toggle('old', old || none);
     const day = dayStats(h, Date.now());
     if (!near) setText(c.hl, clockOf(ms) + (v.fc ? ', estimate' : ''));
     else if (day.min === null) setText(c.hl, '');
     else boldPair(c.hl, [['High', Math.round(day.max) + '°'], ['Low', Math.round(day.min) + '°']]);
     setText(c.rh, !h.now ? 'Humidity –' : !hasHum(h) ? 'No humidity sensor' : v.rh == null ? 'Humidity –' : (old ? 'Last humidity ' : 'Humidity ') + Math.round(v.rh) + '%');
-    c.line.hidden = !near;   // it is about now
     chipRow(c.chips, h, ms);
   }
   function placeCards() {
@@ -718,7 +716,7 @@
     setText(B.gasCap, !today ? 'none read today' : `${say(today[key])} ${oldRead(h) && h.now ? 'today, up to ' + hourText(new Date(h.now.at)) : 'today so far'}`);
     drawGas(B.gasBox, h);
     clr(B.gasFoot);
-    if (read.length) B.gasFoot.append(el('b', null, say(sum)), read.length < days.length ? ` over the ${read.length === 1 ? 'one day' : read.length + ' days'} with readings. ` : ' over 7 days. ');
+    if (sum) B.gasFoot.append(el('b', null, say(sum)), read.length < days.length ? ` over the ${read.length === 1 ? 'one day' : read.length + ' days'} with readings. ` : ' over 7 days. ');
     B.gasFoot.append(h.gas ? 'The controller’s first heater only, at ' + h.gas.thermsPerHour + ' therms an hour.' : 'The controller’s heat only. No dollars: what this house’s heat burns is not known.');
   }
   function fillTonight(h) {

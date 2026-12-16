@@ -5186,6 +5186,37 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .fs-mistb i { background: radial-gradient(closest-side, rgb(246 249 248 / 0.5), rgb(246 249 248 / 0.2) 60%, rgb(246 249 248 / 0)); }
 .fs-h.h0 .k0, .fs-h.h1 .k1, .fs-h.h2 .k2, .fs-h.mist .fs-mistb { opacity: 1; }
 .cl .scene.fs.open .scene-cap { text-shadow: 0 1px 3px rgb(0 0 0 / 0.45); }
+/* the things in the picture that move as they do outside (DESIGN.md, Motion; each is listed in tools/scale.mjs) */
+.cl .fs-tw i { animation: fs-twinkle 5s ease-in-out infinite alternate; }
+.cl .fs-glints i { animation: fs-twinkle 3.2s ease-in-out infinite alternate; }
+.cl .fs-cl { animation: fs-drift 620s steps(7440) infinite; will-change: transform; }
+.cl .fs-stage.windy .fs-cl { animation: fs-drift 240s steps(5760) infinite; }
+.cl .fs-pre.snow b { animation: fs-sway 9s ease-in-out infinite alternate; }
+.cl .fs-pre.snow b:nth-child(2) { animation: fs-sway 12s ease-in-out -5s infinite alternate; }
+.cl .fs-pre.snow b:nth-child(3) { animation: fs-sway 7s ease-in-out -2s infinite alternate; }
+.cl .fs-pre.snow b:nth-child(1) i { animation: fs-fall 14s linear infinite; }
+.cl .fs-pre.snow b:nth-child(2) i { animation: fs-fall 8.5s linear infinite; }
+.cl .fs-pre.snow b:nth-child(3) i { animation: fs-fall 5.4s linear infinite; }
+.cl .fs-pre.rain b:nth-child(1) i { animation: fs-fall 0.66s linear infinite; }
+.cl .fs-pre.rain b:nth-child(2) i { animation: fs-fall 0.46s linear infinite; }
+.cl .fs-h.cool .fs-fo .fs-rot, .cl .fs-h.cool.cut .fs-fi .fs-rot { animation: fs-spin 2s linear infinite; }
+.cl .fs-h.cool.cut .fs-fi .fs-rot.q { animation: fs-spin 1s linear infinite; }
+.cl .fs-h.h0 .fs-halo.k0 i, .cl .fs-h.h1 .fs-halo.k1 i, .cl .fs-h.h2 .fs-halo.k2 i { animation: fs-breathe 4.4s ease-in-out infinite alternate; }
+.cl .fs-h.h0 .fs-puff.k0 i, .cl .fs-h.h1 .fs-puff.k1 i, .cl .fs-h.h2 .fs-puff.k2 i { animation: fs-puff 6s cubic-bezier(0.25, 0.5, 0.45, 1) infinite; }
+.cl .fs-h .fs-puff i:nth-child(2) { animation-delay: -2s !important; }
+.cl .fs-h .fs-puff i:nth-child(3) { animation-delay: -4s !important; }
+.cl .fs-h.mist .fs-mistb i { animation: fs-mist 12s ease-in-out infinite alternate; }
+.cl .fs-h.mist .fs-mistb.m1 i { animation: fs-mist 16s ease-in-out -6s infinite alternate; }
+.cl .fs-h.mist .fs-mistb.m2 i { animation: fs-mist 14s ease-in-out -9s infinite alternate; }
+@keyframes fs-twinkle { from { opacity: 0.25; } to { opacity: 1; } }
+@keyframes fs-drift { to { transform: translate3d(-1680px, 0, 0); } }
+@keyframes fs-sway { from { transform: translate3d(-16px, 0, 0); } to { transform: translate3d(16px, 0, 0); } }
+@keyframes fs-fall { to { transform: translate3d(0, 320px, 0); } }
+@keyframes fs-spin { to { transform: rotate(360deg); } }
+@keyframes fs-breathe { from { opacity: calc(var(--halo, 0.5) * 0.74); } to { opacity: var(--halo, 0.5); } }
+@keyframes fs-puff { 0% { opacity: 0; transform: scale(0.45); } 16% { opacity: 0.8; } 100% { opacity: 0; transform: translate3d(40%, -430%, 0) scale(1.9); } }
+@keyframes fs-mist { from { transform: translate3d(-7%, 0, 0); } to { transform: translate3d(8%, -3%, 0); } }
+
 /* what needs the grower */
 .cl-panel { display: grid; align-content: start; gap: var(--space-8); padding: var(--space-16) var(--space-24); min-width: 0; }
 .cl-panel-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-8); }
@@ -5202,7 +5233,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cl-need .tick:hover svg { stroke: var(--muted); }
 .cl-need.done .tick { background: var(--good); border-color: var(--good); }
 .cl-need.done .tick svg { stroke: #fff; }
-.cl-need .icon-btn { box-shadow: none; background: none; font-size: var(--type-18); color: var(--muted); }
+.cl-need .icon-btn { margin-right: -8px; box-shadow: none; background: none; font-size: var(--type-18); color: var(--muted); }
 .cl-need-m { display: grid; gap: 2px; padding: var(--space-4) var(--space-8); margin-inline: -8px; border: 0; border-radius: var(--corner-8); background: none; color: inherit; text-align: left; }
 .cl-need-m:not(:disabled):hover { background: var(--tint); }
 .cl-need-m:disabled { cursor: default; color: inherit; }

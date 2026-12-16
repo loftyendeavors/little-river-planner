@@ -131,6 +131,8 @@ with sync_playwright() as pw:
     check("with the page on another hour the open house leads with that hour's figure, not with what was said of now", then != now and "°F at " in then, [now, then])
     page.evaluate(PRESS, "Now")
     page.clock.run_for(1000)
+    moving = page.evaluate("() => document.querySelector('#climateView').getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations === Infinity).length")
+    check("nothing in the picture moves on its own when the computer asks for reduced motion", moving == 0, moving)
     page.keyboard.press("Escape")
     page.clock.run_for(1500)
     check("Escape closes it", "Last 24 hours" not in page.evaluate(TEXT), None)

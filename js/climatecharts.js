@@ -391,10 +391,11 @@
       const nx = P.X(rw.ms),
         ny = P.Y(rw.v),
         bw = rw.word.length * 6.3 + 18,
-        left = nx - bw - 10 > x0;
+        bx = Math.min(nx + 8, x0 + w + 8) - bw,
+        by = ny - 38 > y0 ? ny - 38 : ny + 14;   // over the line's end, not on the line
       sv('circle', { cx: P1(nx), cy: P1(ny), r: 6, fill: INK, stroke: '#fff', 'stroke-width': 2.5 }, s);
-      sv('rect', { x: P1(left ? nx - bw - 10 : nx + 10), y: P1(ny - 12), width: P1(bw), height: 24, rx: 12, fill: INK }, s);
-      T(s, (left ? nx - bw - 10 : nx + 10) + bw / 2, ny + 4.5, rw.word, 11, '#fff', 700, 'middle');
+      sv('rect', { x: P1(bx), y: P1(by), width: P1(bw), height: 24, rx: 12, fill: INK }, s);
+      T(s, bx + bw / 2, by + 16, rw.word, 11, '#fff', 700, 'middle');
     }
     s.setAttribute(
       'aria-label',
@@ -536,6 +537,10 @@
       Hh = 124;
     if (!have.length) {
       box.appendChild(el('p', 'cl-none', gk ? 'No gas recorded this week.' : 'No heater hours recorded this week.'));
+      return;
+    }
+    if (!maxOf(have.map(d => d.v))) {
+      box.appendChild(el('p', 'cl-none', `Under ${gk ? '$1' : '0.1 h'} ${have.length === 1 ? 'on the one day' : `on each of the ${have.length} days`} with readings.`));
       return;
     }
     const mx = Math.max(maxOf(have.map(d => d.v)), gk ? 4 : 0.5),
