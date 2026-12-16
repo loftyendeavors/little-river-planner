@@ -509,6 +509,33 @@
     const gpm = rows.reduce((s, x) => s + x.gpm, 0);
     return gpm > 0 ? { gpm, beds: rows, why: '' } : { gpm: null, beds: rows, why: NOTHING };
   }
+  /** A garden's flow per 100 ft, once a tape is chosen for it; null until then (its zones keep their typed flow). */
+  function gardenFlow(book, gardenId) {
+    const kit = gardenKit(book, gardenId);
+    return kit.tape ? { kit, ...zoneFactor(kit.tape, kit.setup) } : null;
+  }
+  /** A zone's flow on a day and the beds it goes to: from its garden's tape and the plantings in the ground, or its typed figures where no tape is chosen. */
+  function zoneRateOn(book, eng, zone, date) {
+    const flow = zone.gardenId && gardenFlow(book, zone.gardenId);
+    if (!flow) return { gpm: zoneRate(zone, eng.plan.beds), beds: zone.beds || [] };
+    const on = zoneFlowOn(eng, zone, flow.gpm, date);
+    return { gpm: on.gpm, beds: on.beds.filter(x => x.gpm > 0).map(x => x.bed.id) };
+  }
+  /** The ground each bed's water is counted over: its share of the house's floor under cover, else its length by its spacing. */
+  function bedBasis(eng, garden) {
+    const beds = eng.plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && eng.isSoilBed(b));
+    const floor = (garden.measuredSize?.widthFt || 0) * (garden.measuredSize?.lengthFt || 0);
+    const onFloor = ['tunnel', 'greenhouse'].includes(garden.type) && floor > 0;
+    const tops = beds.reduce((s, b) => s + b.w * b.l, 0);
+    const path = garden.mapLayout?.pathFt > 0 ? garden.mapLayout.pathFt : 0;
+    const areaOf = id => {
+      const b = beds.find(x => x.id === id);
+      if (!b || !(b.l > 0) || !(b.w > 0)) return 0;
+      return onFloor && tops > 0 ? floor * b.w * b.l / tops : b.l * (b.w + path);
+    };
+    const label = onFloor ? 'its share of the floor' : path ? 'bed length × centre-to-centre spacing' : 'bed length × bed width (no path set)';
+    return { beds, areaOf, area: onFloor ? floor : beds.reduce((s, b) => s + areaOf(b.id), 0), label };
+  }
   /** What a run stores of its flow (design A): worked once from the plantings on its day, then read and never worked again. */
   // basis: what the flow was worked with (flowBasis): the tape, its rated gpm per 100 ft, and the factor of a pressure or a catch test.
   const storedFlow = (on, basis = {}) => ({ gpm: on.gpm, beds: Object.fromEntries(on.beds.map(x => [x.bed.id, x.gpm])), ...(on.gpm == null ? { why: on.why } : {}), ...basis });
@@ -1442,7 +1469,7 @@
 
   const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
-    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING,
+    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING,
     MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings,
     LAB_TUNNEL_TARGET, labReports, labSamples, labSampleKey, rememberedLabArea, labDate, labFigure, labReport, saveLabReport, removeLabReport, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,
     FERTILITY_METHODS, FERTILITY_METHOD_LABELS, DEFAULT_CROP_TARGETS, cropTargetsMap, cropTargetsList, cropTargetKey, cropTargetFor, cropTarget, saveCropTarget, resetCropTarget, fertilityChecks, fertilityCheck, saveFertilityCheck, removeFertilityCheck, plantingChecks, plantingFertility };

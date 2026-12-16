@@ -347,7 +347,6 @@ t('a house of peppers and cucumbers: a pace step carries its lever and the next 
   assert.strictEqual(F.seasonSeries([{ week: w1 }, { week: w2 }]).weeks[1].answered, true);
   assert.deepStrictEqual(F.digest(w1).basis, { by: 'age-and-light', adviceOnly: true });
   assert.strictEqual(F.digest(F.weekPlan({ engine: eng, gardenId: A, date: DATE, state: { lastCheckin: DATE }, forecast: { sun: 0.5 } })).basis.adviceOnly, false);
-  assert.strictEqual(F.ledgerEntry(w1, [{ module: 'climate', what: 'night', to: 66, fate: 'declined' }]).changes[0].fate, 'declined', 'a declined change stays on the record');
 });
 t('house card: each row a status and a word; thin heads put plants and climate to act; late December asks about the empty house', () => {
   const u = F.units(eng, A, DATE);

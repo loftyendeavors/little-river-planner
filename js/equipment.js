@@ -1733,6 +1733,7 @@
     attributeReadings,
     placementBoundaries,
     describePlacement,
+    sameProbeSource,
     pairLabWithProbe,
     labProbePairs,
     MIN_PROBE_MATCH_CHECKS,

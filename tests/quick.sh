@@ -65,6 +65,10 @@ node $T/farmcore_test.cjs $APP $PLAN | named "farm model, backup"   # #441: the 
 node $T/farmcore_test.cjs $APP $SHIP | named "farm model, compact"
 TZ=Europe/Berlin node $T/farmcore_test.cjs $APP $PLAN | named "farm model, backup, Berlin"   # farm days are local days in any time zone (the engine's s2d, d2s, dayDiff)
 TZ=Pacific/Auckland node $T/farmcore_test.cjs $APP $SHIP | named "farm model, compact, Auckland"
+node $T/farmweek_test.cjs $APP $PLAN | named "house week, backup"   # #493: a house's week gathered from the plan alone (js/farmweek.js): the walk, the week before, lab tests, probes, each valve's week, and what is not known
+node $T/farmweek_test.cjs $APP $SHIP | named "house week, compact"
+TZ=Europe/Berlin node $T/farmweek_test.cjs $APP $PLAN | named "house week, backup, Berlin"
+TZ=Pacific/Auckland node $T/farmweek_test.cjs $APP $SHIP | named "house week, compact, Auckland"
 node $T/year_edge_test.cjs $APP $PLAN $OLD | named "year edge, backup"   # the year's edge: a December sowing for January's trays counted once in Seeds and on Tasks, stock carried in across Jan 1, the plan's own end; nothing else moves
 node $T/year_edge_test.cjs $APP $SHIP $OLD | named "year edge, compact"
 node $T/bought_test.cjs $APP $PLAN | named "bought in, backup"   # N2: a planting bought in as plants or plugs (no sowing, tray or mix, its plants and spare to buy, rounded to its lot on the order sheet), a variety counted both ways, two devices

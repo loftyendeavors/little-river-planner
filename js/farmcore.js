@@ -119,6 +119,10 @@
     return out;
   }
   const gardenBeds = (eng, gardenId) => (eng.plan.beds || []).filter(b => b.gardenId === gardenId && b.active !== false).map(b => b.id);
+  /* A garden's beds stand under one roof, so its first bed says which; a house is a garden under cover. */
+  const COVERED = ['heated', 'tunnel'];
+  const gardenEnv = (eng, gardenId) => gardenBeds(eng, gardenId).slice(0, 1).map(id => eng.envOf(eng.bedOf(id)))[0] || null;
+  const houseIds = eng => (eng.plan.gardens || []).map(g => g.id).filter(id => COVERED.includes(gardenEnv(eng, id)));
   const waterFeedOf = eng => (eng.plan.lrfNext && eng.plan.lrfNext.waterFeed) || {};
   /* Main's crop target for each planting standing here (waterfeed.cropTargetFor); a crop's band is its first planting's. */
   const targetsOf = (eng, occ) => Object.fromEntries(occ.map(o => [o.plantingId, W.cropTargetFor(waterFeedOf(eng), eng.planting(o.plantingId), eng.plan)]));
@@ -237,21 +241,22 @@
       const r = readPlant(e, history, profileOf(o.crop, overrides));
       if (r.balance) {
         const g = groups.get(o.crop) || [];
-        g.push({ v: r.balance === 'fruity' ? -1 : r.balance === 'leafy' ? 1 : 0, w: o.weight });
+        g.push({ id: o.plantingId, v: r.balance === 'fruity' ? -1 : r.balance === 'leafy' ? 1 : 0, w: o.weight });
         groups.set(o.crop, g);
       }
       if (r.pace) {
         const g = paces.get(o.crop) || [];
-        g.push({ v: r.pace === 'slow' ? -1 : r.pace === 'fast' ? 1 : 0, w: o.weight });
+        g.push({ id: o.plantingId, v: r.pace === 'slow' ? -1 : r.pace === 'fast' ? 1 : 0, w: o.weight });
         paces.set(o.crop, g);
       }
       return { ...e, crop: o.crop, ...r };
     });
     const word = (v, lo, mid, hi) => (v === null ? null : v <= -0.34 ? lo : v >= 0.34 ? hi : mid);
+    const shared = list => weightedMean(list.map(x => ({ v: x.v, w: x.w / list.filter(y => y.id === x.id).length })));   // two marked plants of one planting share its ground
     const cropNames = [...new Set([...groups.keys(), ...paces.keys()])];
     const crops = cropNames.map(crop => {
-      const score = groups.has(crop) ? weightedMean(groups.get(crop)) : null;
-      const pace = paces.has(crop) ? weightedMean(paces.get(crop)) : null;
+      const score = groups.has(crop) ? shared(groups.get(crop)) : null;
+      const pace = paces.has(crop) ? shared(paces.get(crop)) : null;
       return { crop, score: score === null ? null : round(score, 2), balance: word(score, 'fruity', 'balanced', 'leafy'),
         paceScore: pace === null ? null : round(pace, 2), pace: word(pace, 'slow', 'on', 'fast'), weight: occupantsHere.filter(o => o.crop === crop).reduce((a, o) => a + o.weight, 0) };
     });
@@ -659,13 +664,11 @@
     const named = new Map((eng.plan.gardens || []).map(g => [g.id, g]));
     const stops = [];
     for (const gid of order) {
-      const bedIds = gardenBeds(eng, gid);
-      if (!bedIds.length) continue;
-      const env = eng.envOf(eng.bedOf(bedIds[0]));
-      if (env !== 'heated' && env !== 'tunnel' && env !== 'field') continue;
+      const env = gardenEnv(eng, gid);
+      const covered = COVERED.includes(env);
+      if (!covered && env !== 'field') continue;
       const u = units(eng, gid, date, opts.links || {});
       if (!u.climate.occupants.length) continue;
-      const covered = env === 'heated' || env === 'tunnel';
       const managed = u.zones.some(z => !z.proposed) || u.feeds.some(f => !f.unknown);
       if (!covered && !managed) continue;
       const crops = [...new Set(u.climate.occupants.map(o => o.crop || o.cropId).filter(Boolean))];
@@ -718,9 +721,15 @@
     const on = ORDER.filter(l => enabled.includes(l) || (l === 'water' && enabled.includes('water-timing')));
     if (!on.length) return null;
     if (!last || last.direction !== direction || !on.includes(last.lever)) return on[0];
-    if (last.answered) return last.lever;
+    if (last.answered !== false) return last.lever;   // not known (a walk missed) is no reason to move on
     return on[Math.min(on.indexOf(last.lever) + 1, on.length - 1)];
   }
+
+  /* What he felt in a zone's soil on the walk, oldest first: each on its own day where it was not the day the plants were read. */
+  const feltIn = (zoneId, bedIds, checkin) => ((checkin && checkin.soil) || [])
+    .filter(x => x.zoneId === zoneId || (x.bedId && (bedIds || []).includes(x.bedId)))
+    .map(x => ({ ...x, date: x.date || checkin.date }))
+    .sort((a, b) => day(a.date) - day(b.date));
 
   /* ---------- The week's plan for one house ----------
      input: engine, gardenId, date (the walk's), links, checkin, checkins, history, state, forecast { sun, highF, dewRisk }, events,
@@ -751,7 +760,7 @@
       }
       for (const c of read.crops) if (c.balance) state.leanByCrop[c.crop] = C.lean(state.leanByCrop[c.crop] || 0, c.balance);
       state.pace = paceStep(state.pace, read.pace);
-      state.lastCheckin = input.checkin.date;
+      if (read.plants.some(p => p.crop)) state.lastCheckin = input.checkin.date;   // a squeeze or a job alone is no walk: the plants were not read
     }
     const weights = new Map();
     for (const o of u.climate.occupants) if (o.crop) weights.set(o.crop, (weights.get(o.crop) || 0) + o.weight);
@@ -785,15 +794,14 @@
     const limited = envelope && input.limits ? Object.fromEntries(Object.entries(envelope).map(([k, [lo, hi]]) => [k, input.limits[k] ? [Math.max(lo, input.limits[k][0]), Math.min(hi, input.limits[k][1])] : [lo, hi]])) : envelope;
     const water = u.zones.map(z => waterFor({ ...z, referenceMinutes: (input.referenceMinutes || {})[z.id] }, { sun: f.sun, highF: f.highF, dewRisk: f.dewRisk, noLater: sig.noLater, lean: unitLean('water', z.occupants), enabled }));
     // the soil account per zone: the days given plus what he felt on the walk (or a probe) on the walk's date
-    const felt = ((input.checkin || {}).soil || []).map(x => ({ ...x, date: input.checkin.date }));
     for (const row of water) {
       const z = u.zones.find(q => q.id === row.unitId) || {};
       const acct = (input.soil || {})[row.unitId] || {};
-      const obs = (acct.obs || []).concat(felt.filter(x => x.zoneId === row.unitId || (x.bedId && (z.bedIds || []).includes(x.bedId))));
+      const obs = (acct.obs || []).concat(feltIn(row.unitId, z.bedIds, input.checkin));
       if (!(acct.days || []).length && !obs.length) continue;
       const crop = (z.occupants || []).map(o => o.crop).find(Boolean);
       const method = ((z.occupants || [])[0] || {}).method || 'soil';
-      const days = (acct.days || []).length ? acct.days : [{ date: (input.checkin || {}).date || input.date, etcIn: 0, appliedIn: 0 }];
+      const days = (acct.days || []).length ? acct.days : [{ date: obs.at(-1).date, etcIn: 0, appliedIn: 0 }];
       row.soil = soilWater({ ...acct.zone, crop, method }, days, obs);
       const zoneLean = sig.soilDrier ? Math.max(1, unitLean('water', z.occupants)) : unitLean('water', z.occupants);
       row.call = irrigationCall({ id: row.unitId, method, inPerHour: (acct.zone || {}).inPerHour }, row.soil, { lean: zoneLean, etcIn: (acct.days || []).slice(-1).map(d => d.etcIn)[0] });
@@ -868,15 +876,8 @@
   }
 
   /* ---------- The season record ----------
-     One line per house per week, joined key by key across devices: what was read, intended, done and seen, and for each change
-     whether it was proposed, approved, declined or held (a declined change is what he would have done otherwise: the learning);
-     whether it was answered is read from the next walk (answered). */
-  const FATES = ['proposed', 'approved', 'declined', 'held'];
-  function ledgerEntry(week, changes = [], done = []) {
-    return { key: `${week.gardenId}:${week.date}`, gardenId: week.gardenId, date: week.date, read: week.read && { score: week.read.score, balance: week.read.balance, paceScore: week.read.paceScore },
-      intent: { mode: week.mode, lean: week.lean, lever: week.lever, pace: week.pace || 0, paceLever: week.paceLever || null },
-      changes: (changes || []).map(c => ({ module: c.module, what: c.what, to: c.to, fate: FATES.includes(c.fate) ? c.fate : 'proposed' })), done: done || [], seen: null };
-  }
+     One record a house a week, kept by js/advicelog.js: what was read, intended, proposed and answered, and what Houses read
+     back. Whether a week's steer worked is read from the next walk (answered). */
   /* A crop's day out against the plan's, for learning each place's season length. */
   const removalRecord = (eng, p) => {
     const o = eng.removalOf(p);
@@ -967,14 +968,13 @@
       const d = w.digest || digest(wk, {});
       const crops = {};
       for (const c of (wk.read && wk.read.crops) || []) if (c.score !== null) crops[c.crop] = { score: c.score, balance: c.balance };
-      const line = ledgerEntry(wk, d.changes);
       const worked = prev && wk.read ? answered(prev, { score: wk.read.score, paceScore: wk.read.paceScore }) : null;
       const steer = wk.lever && wk.direction ? { lever: wk.lever, direction: wk.direction, picture: WEEK_STEER[wk.lever] } : null;
       const ans = w.answers || [];
       rows.push({ date: wk.date, status: d.status, score: wk.read ? wk.read.score : null, crops, lean: wk.lean, pace: wk.pace, paceLever: wk.paceLever || null, steer,
         answered: worked, problems: ((wk.problems || {}).tasks || []).length, jobs: { done: ans.filter(a => a.reply === 'done' || a.reply === 'some').length, of: ans.length },
         missed: wk.missed || 0, mode: wk.mode });
-      if (wk.read && (wk.read.score !== null || wk.read.paceScore !== null)) prev = line;
+      if (wk.read && (wk.read.score !== null || wk.read.paceScore !== null)) prev = { intent: wk, read: wk.read };
     }
     const steered = rows.filter(r => r.steer);
     return { weeks: rows, summary: { walks: rows.filter(r => r.score !== null).length, missed: rows.filter(r => r.missed).length, steers: steered.length,
@@ -1190,8 +1190,8 @@
     return { minutes, target, over: minutes > target, cut, stops: stops.map(s => ({ gardenId: s.gardenId, name: s.name, minutes: Math.round(s.parts.reduce((a, p) => a + (p.cut ? 0 : p.min), 0)) })) };
   }
 
-  const api = { PROFILES, SOURCES, START, groundAge, profileOf, cropKeyOf, methodOf, occupants, units, houseEnd, eyeBias, readPlant, readHouse, modeOf, paceStep, deriveEvents, PACE_STEP,
-    climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, weekPlan, FATES, ledgerEntry, removalRecord, answered, digest,
+  const api = { PROFILES, SOURCES, START, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, modeOf, paceStep, deriveEvents, PACE_STEP,
+    climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn, weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, depletionP, probeFeel, soilWater, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, extraterrestrial, etoHargreaves, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };

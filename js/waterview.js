@@ -1189,17 +1189,8 @@
   // ── H0: drip tape, regulators and injectors; a garden's tape; flow from the plantings in the ground ──
   const KINDS = [['tapes','Drip tape','tape'],['regulators','Pressure regulators','regulator'],['injectors','Injectors','injector']];
   const dayOfStamp = stamp => root.LRFEngine.s2d(local(new Date(stamp)).slice(0,10));
-  /** A garden's flow per 100 ft, once a tape is chosen for it; null until then (its zones keep their typed flow). */
-  function gardenFlow(gardenId) {
-    const kit=W.gardenKit(book(),gardenId);
-    return kit.tape ? {kit,...W.zoneFactor(kit.tape,kit.setup)} : null;
-  }
-  /** A zone's flow on a day: from its garden's tape and the plantings in the ground, or its typed figures where no tape is chosen. */
-  function zoneRateOn(zone, date) {
-    const flow=zone && zone.gardenId && gardenFlow(zone.gardenId);
-    if(!flow) return zone?W.zoneRate(zone,App.state.plan.beds):null;
-    return W.zoneFlowOn(App.state.engine,zone,flow.gpm,date).gpm;
-  }
+  const gardenFlow = gardenId => W.gardenFlow(book(),gardenId);
+  const zoneRateOn = (zone, date) => (zone ? W.zoneRateOn(book(),App.state.engine,zone,date).gpm : null);
   /** The runs as they were recorded: a run's flow is stored when it is recorded (or worked again on the grower's word), never on reading. */
   const runGroups = (b=book()) => W.groups(b,'run');
   /** The flow a garden's tape gives a run, worked from the plantings in its own served beds on its own day: what is stored on it. */
@@ -1304,14 +1295,6 @@
     sheet('Work past waterings again · '+g.name,[note(PAST_RUNS),...reflowLines(re.zones)],
       'Work them again',()=>{ if(re.zones.some(z=>z.runs) && !save(re.book,'Past waterings worked again · '+g.name)) return false; gardenCard(id); },'',()=>gardenCard(id));
   }
-  /** The ledger by bed and week, from logged waterings, beside the garden's own figures. */
-  function bedBasis(g) {
-    const beds=App.state.plan.beds.filter(b=>b.gardenId===g.id && b.active!==false && App.state.engine.isSoilBed(b));
-    const floor=(g.measuredSize?.widthFt||0)*(g.measuredSize?.lengthFt||0), cover=['tunnel','greenhouse'].includes(g.type), tops=beds.reduce((s,b)=>s+b.w*b.l,0);
-    const path=g.mapLayout?.pathFt>0?g.mapLayout.pathFt:0;
-    const areaOf=id=>{const b=beds.find(x=>x.id===id); if(!b || !(b.l>0) || !(b.w>0)) return 0; return cover && floor>0 && tops>0?floor*b.w*b.l/tops:b.l*(b.w+path);};
-    return {beds,areaOf,area:cover && floor>0?floor:beds.reduce((s,b)=>s+areaOf(b.id),0),label:cover && floor>0?'its share of the floor':path?'bed length × centre-to-centre spacing':'bed length × bed width (no path set)'};
-  }
   /** What a garden's past runs were worked with, against its tape now: said, never changed (only Work past waterings again changes them). */
   const PAST_RUNS='Past runs, worked again from the plantings in the ground on the day each ran. A metered run keeps its metered gallons and only gains its shares by bed:';
   function flowSaid(status, hook='wf-flow-status') {
@@ -1319,11 +1302,11 @@
       status.none?countOf(status.none,'past run')+' with no flow by bed':''].filter(Boolean);
     return parts.length?h('p.wf-note',{dataset:{hook}},'In all years: '+parts.join(' · ')+'. Work past waterings again to work them with this tape.'):null;
   }
-  /** Each run is shared among the beds it recorded (r.beds) by the flow stored on it; a run with no stored flow has no share by bed. */
+  /** The ledger by bed and week, from logged waterings, beside the garden's own figures. Each run is shared among the beds it recorded (r.beds) by the flow stored on it; a run with no stored flow has no share by bed. */
   function bedLedger(id) {
     const g=gardens().find(x=>x.id===id);
     if(!g || !book().setups?.[id]) return h('details.wf-section',{dataset:{hook:'wf-ledger'}},h('summary','By bed and week'),note('Choose this garden’s drip tape to see water and feed by bed.'));
-    const year=App.planYear(), basis=bedBasis(g), runs=[];
+    const year=App.planYear(), basis=W.bedBasis(App.state.engine,g), runs=[];
     const status=W.flowStatus(book(),id,W.flowBasis(W.gardenKit(book(),id)),flowFor(book().setups[id],id));
     for(const group of runGroups()) {
       const r=group.chosen;
