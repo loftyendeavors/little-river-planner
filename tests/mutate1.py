@@ -20,7 +20,7 @@ NODE = [
  ('a quick lot makes a second variety of the same name', 'js/seedlib.js', 'variety = all.find(v => isLive(v) && v.cropId === cropId && varietyKey(v.name) === varietyKey(name)) || null;', 'variety = null;'),
  ('a quick lot of nothing is taken', 'js/seedlib.js', 'if (!(quantity > 0)) throw new Error', 'if (quantity < 0) throw new Error'),
  ('an ordered quick lot is saved as on hand', 'js/seedlib.js', "const status = input.status === 'ordered' ? 'ordered' : 'usable';", "const status = 'usable';"),
- ('the typed vendor is dropped', 'js/seedlib.js', "supplier: vendor || variety.supplier || '' }", "supplier: variety.supplier || '' }"),
+ ('the typed vendor is dropped', 'js/seedlib.js', "supplier: vendor || variety.supplier || '',", "supplier: variety.supplier || '',"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE)})); sys.exit(0)
 faults = NODE

@@ -223,6 +223,11 @@ faults = {
         ("gardenKit fails to flag a setup naming a missing tape", "waterfeed.js",
          "missingTape: Boolean(own?.tape && !piece(book, 'tapes', own.tape))", "missingTape: false",
          "joined: device B selects a custom tape while device A undoes"),
+        # #142 item 7
+        ("only the reports carrying the meter get a flow when working past waterings again", "waterfeed.js",
+         "const reflowable = (group, r) => group.reports.some(x => x.meter != null) ||",
+         "const reflowable = (group, r) => r.meter != null ||",
+         "working past waterings again gives every report of a metered run a flow"),
     ],
     "page": [
         ("a planting's panel has no lines", "panels.js",
@@ -258,7 +263,7 @@ faults = {
         ("a pair moved together strips each other's counts", "app.js",
          "return c <= b && a <= d && cameFrom.get(q.id) !== op.before.bedId;", "return c <= b && a <= d;",
          "A trade: the pair that shared a bed"),
-        ("a planting sent to wait keeps its count", "app.js",
+        ("a planting sent to wait keeps its count", "appplace.js",
          "'shelter', 'out', 'seat', 'tapeLines', 'tapeLinesAt']) delete w[key];", "'shelter', 'out', 'seat']) delete w[key];",
          "A planting sent to wait drops its count"),
         ("the garden's Setup does not say runs worked with another tape", "waterview.js",
@@ -356,6 +361,11 @@ faults = {
         ("Setup and the ledger treat a missing saved tape as another tape", "waterview.js",
          "if(mode==='missing') {", "if(false) {",
          "A setup naming a missing tape says so in Setup and the ledger"),
+        # #142 item 7
+        ("any planting moved in the same step counts as having come from the same bed", "app.js",
+         "return c <= b && a <= d && cameFrom.get(q.id) !== op.before.bedId;",
+         "return c <= b && a <= d && !cameFrom.has(q.id);",
+         "Two plantings moved from different beds into one bed in the same step"),
     ],
 }
 if mode == "list":
