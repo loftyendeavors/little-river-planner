@@ -36,7 +36,7 @@ const old = minutes => ({ at: new Date(NOW - minutes * MIN).toISOString() });
 
 t('a house in order needs nothing', () => {
   assert.deepEqual(needs(read()), []);
-  assert.deepEqual(H.state(house(read()), NOW), { level: 'ok', word: 'Set to 45°F' });
+  assert.deepEqual(H.state(house(read()), NOW), { level: 'ok', word: 'Set point 45°F' });
 });
 t('a reading 44 minutes old is new, one of 46 is said to be old', () => {
   assert.deepEqual(needs(read(old(44))), []);
@@ -58,7 +58,7 @@ t('every house gone old at once is one line, not one for each', () => {
 t('an old reading is never read as a cold house', () => assert.deepEqual(needs(read({ ...old(60), t: 30 })), ['The reading is old']));
 t('three degrees under the set point is let be, four is said', () => {
   assert.deepEqual(needs(read({ t: 42 })), []);
-  assert.deepEqual(needs(read({ t: 41 })), ['4°F under its set point']);
+  assert.deepEqual(needs(read({ t: 41 })), ['4°F below set point']);
 });
 t('an alarm comes before everything else, and NONE is no alarm', () => {
   assert.equal(needs(read({ alarm: 'LOW TEMP', t: 40, heat1: true, vent: 20 }))[0], 'Alarm at the controller: LOW TEMP');
@@ -82,7 +82,7 @@ t('heat the controller does not run is told with the night, and is no fault', ()
   const night = { date: TODAY, complete: true, lowF: 43.6, outLowF: 25, heaterHours: 0, otherHeat: { hours: 10, estBurnerHours: 0.9, peakF: 52 } };
   const answers = { night: { a: night } };
   assert.deepEqual(needs(read(), answers), []);
-  assert.equal(H.nightWords(house(read(), answers), NOW), "Low last night 44°F, with 25°F outside. The controller's heat did not run. Heat it does not run was on for about 54 minutes, estimate.");
+  assert.equal(H.nightWords(house(read(), answers), NOW), "Low last night 44°F, with 25°F outside. The main heat did not run. Other heat ran about 54 minutes, estimated.");
   assert.equal(H.nightWords(house(read(), { night: { a: { ...night, date: '2027-01-11' } } }), NOW), '');
 });
 t('a day with no reading has no figures, not zeros', () => {

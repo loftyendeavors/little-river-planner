@@ -121,7 +121,7 @@
   /** A heater on a thermostat of its own, from the house's record: what it starts or holds at, and what to call it. */
   function otherHeat(h) {
     const backup = ((h.plan && h.plan.heaters) || []).find(x => x.role === 'backup' && isNum(x.startsAtF));
-    if (h.ownThermostatF != null) return { atF: h.ownThermostatF, name: 'Own thermostat', says: 'Held ' + h.ownThermostatF + '°F' };
+    if (h.ownThermostatF != null) return { atF: h.ownThermostatF, name: 'Boiler thermostat', says: 'Keeps it at about ' + h.ownThermostatF + '°F' };
     return backup ? { atF: backup.startsAtF, name: 'Backup heater', says: 'Starts at ' + backup.startsAtF + '°F' } : null;
   }
   function valuesAt(h, ms) {

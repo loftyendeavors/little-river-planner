@@ -47,7 +47,7 @@ faults = {
         ("the first press sends", "climateset.js", "    async function check(h) {\n", "    async function check(h) {\n      setTimeout(() => answer('/houses/approve', { id: 'c1', confirm: 'a prog1=nitsp:47' }), 0);\n", "the first press only asks"),
         ("the second press can follow at once", "climateset.js", "READ_IT = 1500", "READ_IT = 0", "the first press only asks"),
         ("the page says done on its own account", "climateset.js", "text: said.holding ? note : 'Done. ' + note", "text: 'Done.'", "the second press sends"),
-        ("a held house can be stepped", "climateset.js", "if (h.hold) return 'Hold is on: nothing is sent to this house.';", "", "a held house cannot be stepped"),
+        ("a held house can be stepped", "climateset.js", "if (h.hold) return 'Settings are locked: nothing can be sent to this house until you unlock them. It keeps running as it is.';", "", "a held house cannot be stepped"),
         ("on a phone the open house goes under the planner's header", "../css/app.css", "width: 100%; position: absolute; border-radius: 0; }", "width: 100%; border-radius: 0; }", "an open house can be closed there"),
     ],
 }

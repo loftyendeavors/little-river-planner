@@ -62,8 +62,8 @@
     if (nearNow(ms) && h.now && h.now.alarm) return { w: 'Alarm: ' + h.now.alarm, k: 'bad' };
     if (set == null) return { w: '', k: '' };
     const off = Math.round(t - set);
-    if (t < set - H.UNDER) return { w: -off + '° under its set point', k: 'cold' };
-    return off > H.UNDER ? { w: off + '° over its set point', k: 'in' } : { w: 'At its set point', k: 'in' };
+    if (t < set - H.UNDER) return { w: -off + '° below set point', k: 'cold' };
+    return off > H.UNDER ? { w: off + '° above set point', k: 'in' } : { w: 'At set point', k: 'in' };
   }
   function tempRing(g, h, t, ms, quiet) {
     const set = setAt(h, ms),
@@ -231,7 +231,7 @@
     c('flame', e.heat ? 'Heat on' : 'Heat off', e.heat);
     if (e.vent !== null) c('vent', e.vent > 0 ? 'Vents ' + e.vent + '%' : 'Vents closed', e.vent > 0);
     if (!e.est) c('fan', e.fans === null ? 'Fans not known' : e.fans ? 'Fans on' : 'Fans off', e.fans === true);
-    if (e.asOf || e.est) c('', e.asOf || 'estimate');
+    if (e.asOf || e.est) c('', e.asOf || 'estimated');
   }
   /* ---------- what the last 24 hours hold, from the page's own timeline ---------- */
   function last24(h) {
@@ -313,7 +313,7 @@
       ['Vents', p => (p.ventPct || 0) / 100, INK2],
       ['Fans', p => (p.coolOn ? 1 : 0), INK2]
     ];
-    if (h.sensors.humidity) lanes.push(['Damp', p => (p.rh > DAMP ? 1 : 0), COLD]);
+    if (h.sensors.humidity) lanes.push(['>85%', p => (p.rh > DAMP ? 1 : 0), COLD]);
     const vals = [inLine, dew, outBack, outAhead, est, set, plan, want, would].flat().map(p => p[1]),
       rng = axis(vals, 10),
       x0 = 44,
@@ -355,8 +355,8 @@
       tagW = tag.length * 6.3 + 16;
     sv('rect', { x: P1(xn - tagW / 2), y: 0, width: P1(tagW), height: 20, rx: 10, fill: INK }, s);
     T(s, xn, 14, tag, 11, '#fff', 700, 'middle');
-    if (!narrow || xn - x0 > 120) T(s, xn - tagW / 2 - 8, 14, 'as read', 11, MUTED, 500, 'end');
-    if (fc.length && x0 + w - xn > 120) T(s, xn + tagW / 2 + 8, 14, 'estimate', 11, MUTED, 500, 'start');
+    if (!narrow || xn - x0 > 120) T(s, xn - tagW / 2 - 8, 14, 'measured', 11, MUTED, 500, 'end');
+    if (fc.length && x0 + w - xn > 120) T(s, xn + tagW / 2 + 8, 14, 'estimated', 11, MUTED, 500, 'start');
     sv('circle', { cx: P1(P.X(last.ms)), cy: P1(P.Y(last.tempF)), r: 6, fill: oldRead(h) ? MUTED : INK, stroke: '#fff', 'stroke-width': 2.5 }, s);
     /* the estimate's low, said where it falls */
     const low = (would.length > 2 ? would : est).slice(1).reduce((x, p) => (!x || p[1] < x[1] ? p : x), null);
@@ -364,7 +364,7 @@
       const lx = P.X(low[0]),
         c = would.length > 2 ? 'var(--flag-deep)' : INK;
       sv('circle', { cx: P1(lx), cy: P1(P.Y(low[1])), r: 4, fill: '#fff', stroke: c, 'stroke-width': 2 }, s);
-      halo(T(s, Math.max(lx + 4, xn + 76), P.Y(low[1]) + (would.length > 2 ? 20 : -12), `low about ${Math.round(low[1])}°`, 11, c, 700, 'end'));
+      halo(T(s, Math.max(lx + 4, xn + 76), P.Y(low[1]) + (would.length > 2 ? 20 : -12), `lowest, about ${Math.round(low[1])}°`, 11, c, 700, 'end'));
     }
     hourTicks(back, end, narrow ? 12 : 6).forEach(([t, word]) => T(s, clamp(P.X(t), x0 + 14, x0 + w - 18), y0 + hh + 16, word, 11, MUTED, 500, 'middle'));
     lanes.forEach(([name, of, colour], i) => {
@@ -377,7 +377,7 @@
       tip = box.appendChild(tipWas || el('div', 'cl-tip'));
     tip.setAttribute('aria-hidden', 'true');
     tip.classList.remove('on');
-    s.setAttribute('aria-label', `Inside ${Math.round(minOf(inLine.map(p => p[1])))} to ${Math.round(maxOf(inLine.map(p => p[1])))} degrees as read${low && fc.length > 4 ? `, and by the estimate a low of about ${Math.round(low[1])} in the next day` : ''}.`);
+    s.setAttribute('aria-label', `Inside ${Math.round(minOf(inLine.map(p => p[1])))} to ${Math.round(maxOf(inLine.map(p => p[1])))} degrees measured${low && fc.length > 4 ? `, and by the estimate a low of about ${Math.round(low[1])} in the next day` : ''}.`);
     const api = {
       msAt: x => clamp(back + ((x - x0) / w) * (end - back), back, end),
       setPlayhead(ms) {
@@ -390,8 +390,8 @@
           v = valuesAt(h, ms) || {},
           o = K.outAt(ms),
           goal = setAt(h, ms);
-        clr(tip).append(el('b', null, v.temp == null ? '–' : `${v.fc ? 'About ' : ''}${Math.round(v.temp)}°F`), el('span', null, clockOf(ms) + (v.fc ? ', estimate' : '')));
-        const rows = [['Outside', o === null ? '' : Math.round(o) + '°'], ['Set to', goal == null ? '' : Math.round(goal) + '°'], ['Humidity', v.rh == null ? '' : Math.round(v.rh) + '%'], ['Dew point', v.dew == null ? '' : Math.round(v.dew) + '°']];
+        clr(tip).append(el('b', null, v.temp == null ? '–' : `${v.fc ? 'About ' : ''}${Math.round(v.temp)}°F`), el('span', null, clockOf(ms) + (v.fc ? ', estimated' : '')));
+        const rows = [['Outside', o === null ? '' : Math.round(o) + '°'], ['Set point', goal == null ? '' : Math.round(goal) + '°'], ['Humidity', v.rh == null ? '' : Math.round(v.rh) + '%'], ['Dew point', v.dew == null ? '' : Math.round(v.dew) + '°']];
         for (const [word, figure] of rows) if (figure) tip.appendChild(el('i', null, word + ' ' + figure));
         tip.classList.add('on');
         const at = P.X(ms),
@@ -470,7 +470,7 @@
     /* the band's name stands under its edge on a damp day, when the line runs through the band, and inside it on a dry one */
     {
       const damp = d.rh.filter(p => p[1] > ceil).length > d.rh.length / 2;
-      halo(T(s, x0 + 8, P.Y(ceil) + (damp ? 16 : -6), 'Damp, over ' + ceil + '%', 11, COLDD, 700));
+      halo(T(s, x0 + 8, P.Y(ceil) + (damp ? 16 : -6), 'High, over ' + ceil + '%', 11, COLDD, 700));
     }
     sv('circle', { cx: P1(pts[pts.length - 1][0]), cy: P1(pts[pts.length - 1][1]), r: 5, fill: COLD, stroke: '#fff', 'stroke-width': 2 }, s);
     hourTicks(d.a, d.now, Wd < 300 ? 12 : 6).forEach(q => {
@@ -484,7 +484,7 @@
         Math.round(minOf(d.rh.map(p => p[1]))) +
         ' to ' +
         Math.round(maxOf(d.rh.map(p => p[1]))) +
-        ' percent. Damp is over ' +
+        ' percent. High is over ' +
         ceil +
         '.'
     );

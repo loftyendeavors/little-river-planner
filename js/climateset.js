@@ -8,7 +8,8 @@
  *   POST /houses/approve { id, confirm }              -> { ok, note, holding, change: { status } }; Hold is id "hold", allowing changes again "clear"
  * Neither route is served yet. Until /houses/status says { changes: true } nothing here can be pressed and neither is asked.
  *
- * start(view) gives back { fill(h, box), at(ms), draft(id) }: fill draws a house into its block, at() puts the mark at the hour the page
+ * start(view) gives back { fill(h, box), at(ms), draft(id), nudge(h, by), ready(h) }: nudge steps the set point in force now, ready says whether
+ * that can be pressed, fill draws a house into its block, at() puts the mark at the hour the page
  * stands at, draft() is what has been stepped and not sent ({ day, nite, dif }, or null).
  * view: oldRead (is a house's reading old), status (the service's last word on itself), ask (js/service.js), changed (draw what a draft
  * changes elsewhere on the page), reload (read the houses again).
@@ -21,7 +22,7 @@
   const READ_IT = 1500;                      // ms the second button waits, so that the words are read
   const KEEPS = 14 * 60000;                  // how long the service keeps what it wrote out
   /* a stage of the controller's day, as it is called here, in the order it is listed */
-  const STAGE = { day: 'Day', nite: 'Night', dif: 'Before day' };
+  const STAGE = { day: 'Day', nite: 'Night', dif: 'Pre-dawn (DIF)' };
   const ORDER = Object.keys(STAGE);
   const FIELD = { day: 'daysp', nite: 'nitsp', dif: 'difsp' };
   const clock = minutes => hourText(new Date(2000, 0, 1, 0, minutes));
@@ -42,22 +43,23 @@
     let mark = null, hour = Date.now();
     const DRAWN = { box: null, key: '', values: {} };
 
-    /** Midnight to midnight, each stage as long as it lasts. */
-    function strip(stages, was) {
-      const box = el('div', 'cl-stages');
-      box.setAttribute('aria-hidden', 'true');
-      stages.forEach(([from, value, key], i) => {
-        const to = stages[(i + 1) % stages.length][0], moved = was[key] !== value;
+    /** When each set point is in force, midnight to midnight, named and with the hours under it. The figures are in the rows below. */
+    function strip(stages) {
+      const whole = el('div', 'cl-sched'), box = whole.appendChild(el('div', 'cl-stages')), hours = whole.appendChild(el('div', 'cl-hoursline'));
+      whole.setAttribute('aria-hidden', 'true');
+      stages.forEach(([from, , key], i) => {
+        const to = stages[(i + 1) % stages.length][0];
         for (const [a, b] of to > from ? [[from, to]] : [[from, DAY], [0, to]]) {
           if (b <= a) continue;
-          const seg = box.appendChild(el('i', key + (moved ? ' moved' : ''), b - a > 200 ? value + '°' : ''));
+          const seg = box.appendChild(el('i', key, b - a > 200 ? STAGE[key] : ''));
           seg.style.left = (a / DAY) * 100 + '%';
           seg.style.width = ((b - a) / DAY) * 100 + '%';
         }
       });
+      for (const word of ['Midnight', '6 am', 'Noon', '6 pm', 'Midnight']) hours.appendChild(el('span', null, word));
       mark = box.appendChild(el('b'));
       at(hour);
-      return box;
+      return whole;
     }
     function at(ms) {
       hour = ms;
@@ -71,14 +73,23 @@
     /** Why nothing can be sent to a house just now; empty when it can. */
     function gate(h) {
       if (!h.now) return 'No reading from this house, so nothing can be sent.';
-      if (!h.sends) return 'Sending is off at the greenhouse service.';
+      if (!h.sends) return 'Changes are switched off at the greenhouse service.';
       if (h.stopped) return `Changes to this house are stopped. ${h.stopped.why}`.trim();
-      if (h.hold) return 'Hold is on: nothing is sent to this house.';
+      if (h.hold) return 'Settings are locked: nothing can be sent to this house until you unlock them. It keeps running as it is.';
       if (view.oldRead(h)) return 'The reading is old, so nothing is sent until the house is read again.';
       return '';
     }
     const follows = h => h.controller.set.dif === h.controller.set.nite;   // before day goes with the night while the two are equal
     const draft = id => of(id).draft;
+    /** The stage in force now; the pre-dawn one counts as the night while the two go together. */
+    function running(h) {
+      const stages = stagesOf(h), d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+      if (!stages.length) return '';
+      return (stages.filter(q => q[0] <= m).pop() || stages[stages.length - 1])[2];
+    }
+    /** One degree on the set point in force now, pressed on the picture's ground. */
+    const nudge = (h, by) => step(h, running(h) === 'day' ? 'day' : 'nite', by);
+    const ready = h => offered() && stagesOf(h).length === 3 && !gate(h);
     function step(h, key, by) {
       const mine = of(h.id), set = h.controller.set;
       if (mine.busy || mine.wait || gate(h)) return;
@@ -109,7 +120,7 @@
     async function check(h) {
       const mine = of(h.id), set = h.controller.set, value = {};
       for (const k of ORDER) if (mine.draft[k] !== set[k]) value[FIELD[k]] = mine.draft[k];
-      mine.busy = 'Checking with the controller…';
+      mine.busy = 'Checking it against the controller…';
       draw(h);
       const said = await answer('/houses/propose', { house: h.id, changes: [{ key: 'prog1', value }], reason: 'Set from the planner’s Climate page' });
       mine.busy = '';
@@ -168,9 +179,9 @@
     function effect(h, d) {
       const was = heatTonight(h), now = heatTonight(h, d);
       if (!was || !now) return 'No forecast covers tonight, so what it would do is not estimated.';
-      const a = Math.round(was.lowF), b = Math.round(now.lowF), low = a === b ? `Tonight’s low stays about ${b}°F` : `Tonight’s low goes from about ${a}°F to ${b}°F`;
-      const by = now.by === 'controller' ? `, with the controller’s heat from ${whenWords(now.ms).replace(/^(tonight )?around /, 'about ')}` : now.other ? `: ${h.ownThermostatF !== null ? 'its own thermostat' : 'the backup heater'} holds ${now.other.atF}°F` : ', with no heat needed';
-      return `${low}${by}. An estimate.`;
+      const a = Math.round(was.lowF), b = Math.round(now.lowF), low = a === b ? `Lowest tonight stays about ${b}°F` : `Lowest tonight: about ${b}°F instead of ${a}°F`;
+      const by = now.by === 'controller' ? `Main heat from ${whenWords(now.ms).replace(/^(tonight )?around /, 'about ')}.` : !now.other ? 'No heat needed.' : h.ownThermostatF !== null ? `The boiler’s own thermostat keeps it at ${now.other.atF}°F.` : `The backup heater starts at ${now.other.atF}°F, before the main heat.`;
+      return `${low} (estimated). ${by}`;
     }
     function stepper(h, key) {
       const box = el('span', 'cl-stepper'), name = STAGE[key].toLowerCase();
@@ -201,9 +212,11 @@
       clr(body);
       DRAWN.values = {};
       DRAWN.strip = body.appendChild(el('div'));
+      const ends = Object.fromEntries(stages.map(([, , key], i) => [key, stages[(i + 1) % stages.length][0]]));
       for (const [from, , key] of [...stages].sort((a, b) => ORDER.indexOf(a[2]) - ORDER.indexOf(b[2]))) {
         const r = body.appendChild(el('div', 'cl-set-r')), x = r.appendChild(el('span'));
-        x.append(el('b', 'row-name', STAGE[key]), el('span', 'row-detail', 'from ' + clock(from) + (live && key === 'dif' && follows(h) ? ', with the night' : '')));
+        x.append(el('b', 'row-name', STAGE[key]), el('span', 'row-detail', clock(from) + ' to ' + clock(ends[key]) + (live && key === 'dif' && follows(h) ? ', same as Night' : '')));
+        if (key === running(h)) x.appendChild(el('em', 'cl-now', 'now'));
         if (live && key !== 'dif') r.appendChild(stepper(h, key));
         else DRAWN.values[key] = { value: r.appendChild(el('output', 'cl-set-v')) };
       }
@@ -222,7 +235,7 @@
       }
       if (!h.now) return ['No reading from this house.'];
       if (live) return gate(h) ? [...out, gate(h)] : out;
-      if (h.hold) out.push('Hold is on: nothing is sent to this house.');
+      if (h.hold) out.push('Settings are locked: nothing can be sent to this house.');
       if (h.stopped) out.push('Changes to this house are stopped until you allow them on the Houses page.');
       return [...out, 'Set points are changed on the Houses page or in HeadGrower.'];
     }
@@ -236,23 +249,24 @@
       const pair = (...buttons) => box.appendChild(el('div', 'cl-set-go')).append(...buttons);
       if (mine.busy) line('cl-cap', mine.busy);
       else if (mine.wait) {
+        line('cl-cap', 'This is what will be sent:');
         line('cl-words', mine.wait.words);
-        const go = button('Send to the controller', 'main', () => send(h));
+        const go = button(`Send to ${root.LRFHouses.short(h)}`, 'main', () => send(h));
         go.disabled = Date.now() - mine.wait.at < READ_IT - 50;
         go.dataset.hook = 'climate-send';
-        pair(button('Back', 'quiet', () => { mine.wait = null; draw(h); }), go);
+        pair(button('Go back', 'quiet', () => { mine.wait = null; draw(h); }), go);
       } else if (mine.draft) {
         line('cl-cap', effect(h, mine.draft));
         if (mine.said) line('cl-said' + (mine.said.bad ? ' bad' : ''), mine.said.text);
-        const go = button('Check with the controller', 'main', () => check(h));
+        const go = button('Review change', 'main', () => check(h));
         go.dataset.hook = 'climate-check';
-        pair(button('Undo', 'quiet', () => put(h)), go);
+        pair(button('Cancel', 'quiet', () => put(h)), go);
       } else {
         if (mine.said && mine.said.text) line('cl-said' + (mine.said.bad ? ' bad' : ''), mine.said.text);
         if (h.stopped) box.appendChild(button(mine.arm === 'clear' ? 'Press again to allow changes' : 'I have checked HeadGrower. Allow changes again', 'small', () => guard(h, 'clear', h.id, true)));
         else if (h.sends) {
-          const b = box.appendChild(button(!h.hold ? 'Hold this house' : mine.arm === 'hold' ? 'Press again to let it go' : 'Let go of the hold', 'small', () => guard(h, 'hold', h.id + (h.hold ? ' off' : ' on'), h.hold)));
-          b.title = 'While a house is held, nothing is sent to it.';
+          const b = box.appendChild(button(!h.hold ? 'Lock settings' : mine.arm === 'hold' ? 'Press again to unlock' : 'Unlock settings', 'small', () => guard(h, 'hold', h.id + (h.hold ? ' off' : ' on'), h.hold)));
+          b.title = 'Blocks every change sent from here. The house keeps running on the settings it has.';
           b.dataset.hook = 'climate-hold';
         }
       }
@@ -260,7 +274,7 @@
     function draw(h) {
       if (DRAWN.house === undefined || DRAWN.house.id !== h.id || !DRAWN.box.body.isConnected) return;
       const live = offered(), mine = of(h.id), set = h.controller.set, shows = { ...set, ...mine.draft }, stages = stagesOf(h, mine.draft);
-      if (stages.length) clr(DRAWN.strip).appendChild(strip(stages, set));
+      if (stages.length) clr(DRAWN.strip).appendChild(strip(stages));
       const still = !live || !!gate(h) || !!mine.busy || !!mine.wait;
       for (const [key, { value, down, up }] of Object.entries(DRAWN.values)) {
         setText(value, shows[key] + '°F');
@@ -276,8 +290,8 @@
       DRAWN.box.note.hidden = !words;
     }
     function fill(h, box) {
-      const live = offered() && stagesOf(h).length === 3, key = [h.id, live, JSON.stringify(h.controller), h.ownThermostatF].join(), mine = of(h.id);
-      setText(box.now, h.now && h.now.setF !== null ? `${view.oldRead(h) ? 'was' : 'running'} ${h.now.setF}°F` : '');
+      const live = offered() && stagesOf(h).length === 3, key = [h.id, live, JSON.stringify(h.controller), running(h)].join(), mine = of(h.id);
+      setText(box.now, h.now && h.now.setF !== null ? `${view.oldRead(h) ? 'was' : 'now'} ${h.now.setF}°F` : '');
       /* the programme was read anew and is not what the draft was stepped from: the draft is let go, and never sent as something else */
       const was = DRAWN.sets && DRAWN.sets[h.id];
       if (was && was !== JSON.stringify(h.controller.set) && !mine.busy) mine.draft = mine.wait = null;
@@ -291,7 +305,7 @@
       if (box.body.isConnected) draw(h);
       else requestAnimationFrame(() => draw(h));
     }
-    return { fill, at, draft };
+    return { fill, at, draft, nudge, ready };
   }
   root.LRFClimateSet = { start };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -127,7 +127,7 @@
     <header class="cl-head" id="clHead">
       <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Greenhouse"></div></div>
       <button type="button" class="btn quiet cl-read" id="clRead" data-hook="climate-read" title="When the greenhouses were last read. Press to look again."><i class="cl-dot" id="clReadDot"></i><span id="clReadT" role="status"></span></button>
-      <div class="frame-figs"><span class="cl-figs" id="clFigs"></span><button type="button" class="cl-link" id="clWx" data-hook="climate-weather" hidden>Weather in full…</button></div>
+      <div class="frame-figs"><span class="cl-figs" id="clFigs"></span><button type="button" class="cl-link" id="clWx" data-hook="climate-weather" hidden>Full forecast</button></div>
     </header>
     <div class="cl-desk" id="clDesk">
       <div class="card cl-note" id="clNote" role="status" data-hook="climate-note" hidden><span id="clNoteT"></span><button type="button" class="btn" id="clNoteB" hidden></button></div>
@@ -136,7 +136,8 @@
           <div class="scene" id="clScene" role="group" aria-label="The greenhouses, drawn at the hour the page stands at">
             <div class="labs" id="clLabs"></div>
             <p class="scene-cap" id="clCap"></p>
-            <nav class="flow-nav" aria-label="House in the middle">${arrow('clPrev', 'back', 'Previous house')}<span class="flow-dots" id="clDots"></span>${arrow('clNext', 'on', 'Next house')}</nav>
+            <nav class="flow-nav prev">${arrow('clPrev', 'back', 'Previous house')}</nav><nav class="flow-nav next">${arrow('clNext', 'on', 'Next house')}</nav>
+            <div class="cl-ground" id="clGround" role="group"></div>
           </div>
         </div>
         <div class="cl-aside" id="clAside">
@@ -145,7 +146,7 @@
             <div id="clNeeds"></div>
           </section>
           <section class="card cl-panel cl-night" id="clNight" aria-labelledby="clNightH">
-            <header class="cl-panel-h"><h3 id="clNightH">Tonight’s lows</h3><small>estimate</small></header>
+            <header class="cl-panel-h"><h3 id="clNightH">Lowest tonight</h3><small>estimated</small></header>
             <div class="cl-nrs" id="clNights"></div>
           </section>
         </div>
@@ -162,17 +163,18 @@
       <div class="cl-hours" id="clHours" role="group" aria-label="Weather every three hours. Choose an hour to see the greenhouses at that hour." hidden></div>
     </footer>`;
   const HELP = [
-    ['The picture', 'The greenhouses at the hour the page stands at. Press one to open it; its covering lifts when it is pressed again.'],
-    ['Set point', 'What the controller heats to. A backup heater or a thermostat of its own can hold a house warmer than that.'],
-    ['Damp', 'Humidity over 85%. Dew forms on anything in the house that is at the dew point or colder: leaves, fruit, the covering.'],
-    ['Tonight’s lows', 'Estimated from the forecast, the set points and the heaters, not yet checked against the houses’ own readings.'],
+    ['The picture', 'The greenhouses at the time shown at the foot of the page. Press one to open it, and press it again to see inside.'],
+    ['Set point', 'The controller’s heat keeps the house from falling below this temperature. A backup heater, or the boiler’s own thermostat, can keep it warmer.'],
+    ['Lock settings', 'Blocks every change sent from here to that house. The house keeps running on the settings it has.'],
+    ['Dew point', 'Water condenses on anything at or below this temperature: leaves, fruit, the covering. The closer the air is to it, the wetter the house. Over 85% humidity is marked in blue.'],
+    ['Lowest tonight', 'Estimated from the forecast, the set points and the heaters, not yet checked against the houses’ own readings.'],
     ['The hours', 'Press one to move the whole page to that hour, up to a day back and two days ahead. The play button runs through the next 24.']
   ];
   function build() {
     R = el('div', 'cl');
     R.innerHTML = FRAME;
     document.getElementById('climateView').append(R);
-    $('#clHelp').replaceWith(UI.help('The greenhouses as their controllers were last read, every 15 minutes. Nothing here changes a house.', null, HELP, { label: 'What this page shows' }));
+    $('#clHelp').replaceWith(UI.help('The greenhouses as their controllers were last read, every 15 minutes. Times ahead of now are estimated from the forecast.', null, HELP, { label: 'What this page shows' }));
     $('#clPrev').addEventListener('click', () => stepFocus(-1));
     $('#clNext').addEventListener('click', () => stepFocus(1));
     $('#clBack').addEventListener('click', () => App.setView('sow'));
@@ -255,7 +257,6 @@
     fillTop();
     fillNight();
     placeCards();
-    renderFocusNav();
     for (const h of hs) {
       fillCard(MN[h.id], h);
       fillLabel(LB[h.id], h);
@@ -274,7 +275,7 @@
     const ages = sortedHouses().map(readingAgeMin).filter(a => a !== null), age = ages.length ? Math.min(...ages) : null;
     const quiet = age === null || age > H.SILENT;
     $('#clReadDot').className = 'cl-dot ' + (quiet ? 'silent' : age > H.OLD ? 'watch' : 'ok');
-    setText($('#clReadT'), quiet ? 'No signal' : 'Read ' + ago(age));
+    setText($('#clReadT'), quiet ? 'No signal' : 'Updated ' + ago(age));
   }
   /** The switch of houses: all of them, or the one that is open. One that needs something says so with a dot. */
   function fillViews() {
@@ -380,8 +381,8 @@
     if (done) return r;
     const x = r.appendChild(el('button', 'icon-btn', '×'));
     x.type = 'button';
-    x.title = 'Put away for today';
-    x.setAttribute('aria-label', 'Put away for today: ' + item.title);
+    x.title = 'Hide until tomorrow';
+    x.setAttribute('aria-label', 'Hide until tomorrow: ' + item.title);
     x.addEventListener('click', () => go('gone', 'gone'));
     return r;
   }
@@ -424,7 +425,7 @@
     $('#clNight').hidden = !low;
     if (low) drawNight(box, [{ name: 'Outside', v: low.v, note: low.when.replace(/^(tomorrow )?around /, 'about '), out: true }, ...rows]);
   }
-  const nightNote = (h, heat) => (heat.by === 'controller' ? 'heat ' + whenWords(heat.ms).replace(/^(tonight |tomorrow )?around /, 'from ') : !heat.other ? 'no heat needed' : h.ownThermostatF !== null ? 'own thermostat' : 'backup heater');
+  const nightNote = (h, heat) => (heat.by === 'controller' ? 'heat ' + whenWords(heat.ms).replace(/^(tonight |tomorrow )?around /, 'from ') : !heat.other ? 'no heat needed' : h.ownThermostatF !== null ? 'boiler' : 'backup heater');
   /** The line of figures under the title. */
   function fillTop() {
     const figs = clr($('#clFigs')), hs = sortedHouses(), fig = (word, value, after) => {
@@ -435,7 +436,7 @@
     if (out) fig(out.fc ? 'Outside, forecast' : 'Outside', Math.round(out.v) + '°F', out.fc ? '' : out.tag);
     if (low) fig('Low tonight', low.v + '°F');
     if (gust >= 25) fig('Gusts to', Math.round(gust) + ' mph', 'in the next day');
-    if (ran.length) fig('Gas today', money(ran.reduce((a, b) => a + b, 0)), ran.length < hs.length ? `in ${ran.length} of ${hs.length} houses` : '');
+    if (ran.length) fig('Gas today', money(ran.reduce((a, b) => a + b, 0)), ran.length < hs.length ? `in ${listed(hs.filter(h => dayStats(h, Date.now()).usd !== null).map(viewName))}` : '');
     $('#clWx').hidden = !K.W;
   }
 
@@ -485,7 +486,7 @@
     c.now = headline(h).text;
     const day = h.now ? lastDay(h, DAMP) : null;
     setText(c.avg, day ? Math.round(day.meanF) + '°' : '–');
-    setText(c.damp, !day || !day.hours ? '' : day.damp ? `damp in ${day.damp} of ${day.hours} hours` : 'never damp');
+    setText(c.damp, !day || !day.hours ? '' : day.damp ? `over 85% humidity ${day.damp} of ${day.hours} h` : 'never over 85% humidity');
     drawSpark(c.spark, h);
   }
   const boldPair = (host, pairs) => {
@@ -499,7 +500,7 @@
   function dewWords(v) {
     if (v.temp == null || v.dew == null) return '';
     const gap = Math.max(1, Math.ceil(v.temp - v.dew));
-    return gap > 5 ? '' : `Within ${gap}° of dew`;
+    return gap > 5 ? '' : `Air ${gap}° above dew point`;
   }
   function cardAt(c, h, ms) {
     const v = valuesAt(h, ms) || {}, near = nearNow(ms), old = near && oldRead(h), none = v.temp == null;
@@ -507,7 +508,7 @@
     setText(c.v, none ? 'No reading' : old ? ReadAgo(h) : near ? c.now : vd.w);
     c.card.classList.toggle('old', old || none);
     const day = dayStats(h, Date.now());
-    if (!near) setText(c.hl, clockOf(ms) + (v.fc ? ', estimate' : ''));
+    if (!near) setText(c.hl, clockOf(ms) + (v.fc ? ', estimated' : ''));
     else if (day.min === null) setText(c.hl, '');
     else boldPair(c.hl, [['High', Math.round(day.max) + '°'], ['Low', Math.round(day.min) + '°']]);
     const blind = h.now && !hasHum(h);   // no sensor: there is no dew point to say either
@@ -550,6 +551,7 @@
     setText(L.nm, shortName(h));
     L.dot.className = 'cl-dot ' + st.level;
     setText(L.wd, st.word);
+    L.st.hidden = st.level === 'ok';   // in order: the console on the ground has its set point
     L.dirty = true;
     L.lab.setAttribute('aria-label', (FOCUS.id === h.id ? 'Open ' : 'Show ') + h.name + ', ' + st.word);
   }
@@ -580,8 +582,66 @@
     if (beside) home.appendChild(CD.setBox);
     else CD.lead.after(CD.setBox);
   }
+  // ── the console on the ground: the house in the middle, or the one that is open ──
+  const G = { id: null, parts: null, key: '' };
+  /** Built once for a house and for whether it can be stepped; its figures follow the hour. */
+  function buildGround(h, live) {
+    const box = clr($('#clGround'));
+    box.setAttribute('aria-label', h.name);
+    G.parts = {};
+    const part = (key, ic, word) => {
+      const d = box.appendChild(el('div', 'cl-gp ' + key)), says = el('b');
+      d.append(ico(ic, 18), el('span', null, word), says);
+      G.parts[key] = { d, says };
+      return d;
+    };
+    const set = part('set', 'sun', viewName(h) + ' set point');
+    set.querySelector('svg').remove();
+    if (live) {
+      const press = (sign, words, by) => {
+        const b = el('button', 'icon-btn', sign);
+        b.type = 'button';
+        b.setAttribute('aria-label', words);
+        b.addEventListener('click', () => {
+          const now = houseOf(G.id);
+          openHouse(now.id, true);
+          SET.nudge(now, by);   // opened first, so that the chart it changes is there to be shown
+        });
+        return b;
+      };
+      const row = el('span', 'cl-gs');
+      row.append(press('−', 'Lower the set point one degree', -1), G.parts.set.says, press('+', 'Raise the set point one degree', 1));
+      set.appendChild(row);
+    }
+    part('heat', 'flame', 'Heat');
+    part('vent', 'vent', 'Vents');
+    part('fans', 'fan', 'Fans');
+    const open = box.appendChild(el('button', 'btn main', live ? 'Controls' : 'Settings'));
+    open.type = 'button';
+    open.dataset.hook = 'climate-controls';
+    open.addEventListener('click', () => openHouse(G.id, true));
+  }
+  function groundAt(ms) {
+    const h = houseOf(CD.id || FOCUS.id);
+    if (!h) return;
+    const live = SET.ready(h), key = h.id + live;
+    if (G.key !== key) {
+      Object.assign(G, { key, id: h.id });
+      buildGround(h, live);
+    }
+    const e = eqNow(h, ms), set = setAt(h, ms), say = (name, words, on) => {
+      setText(G.parts[name].says, words);
+      G.parts[name].d.classList.toggle('on', !!on);
+    };
+    say('set', set === null ? '–' : Math.round(set) + '°F');
+    say('heat', e.unk ? '–' : e.heat ? 'On' : 'Off', e.heat);
+    say('vent', e.vent === null ? '–' : e.vent > 0 ? e.vent + '% open' : 'Closed', e.vent > 0);
+    say('fans', e.fans === null ? '–' : e.fans ? 'On' : 'Off', e.fans);
+    $('#clGround').classList.toggle('est', e.est || e.stale);
+  }
   const behind = yes => { for (const id of ['#clCards', '#clAside']) $(id).inert = yes; };
-  function openHouse(id) {
+  /** controls: come to its set point, which on a phone stands below the page's head. */
+  function openHouse(id, controls) {
     const h = houseOf(id);
     if (!h) return;
     if (FOCUS.id !== id) setFocus(id);
@@ -628,6 +688,10 @@
     dirty = true;
     kick();
     card.focus({ preventScroll: true });
+    if (controls) {
+      CD.setBox.scrollIntoView({ block: 'start' });
+      CD.setBox.classList.add('here');
+    }
   }
   function closeHouse(instant, keepScene) {
     if (!CD.id) return;
@@ -693,7 +757,7 @@
     }
     B.todo = block('cl-todo', 'Needs you').p.appendChild(el('div'));
     {
-      const { p, note: key } = block('cl-day', 'Yesterday to tomorrow');
+      const { p, note: key } = block('cl-day', 'Temperature, yesterday to tomorrow');
       key.className = 'cl-key';
       B.key = key;
       const box = p.appendChild(el('div', 'cl-box cl-scrub'));
@@ -709,7 +773,7 @@
       B.set = { now: head.appendChild(el('small')), body: p.appendChild(el('div', 'cl-set-b')), note: p.appendChild(el('p', 'cl-cap')) };
     }
     {
-      const { p } = block('cl-half cl-ton', 'Tonight', 'estimate');
+      const { p } = block('cl-half cl-ton', 'Tonight', 'estimated');
       B.low = p.appendChild(el('div', 'cl-low'));
       B.tonSay = p.appendChild(el('p'));
       B.tonWx = p.appendChild(el('button', 'cl-link'));
@@ -756,7 +820,7 @@
     if (full) stat('24-hour average', Math.round(full.meanF) + '°');
     if (n && n.vpdKpa !== null) stat(old ? 'Last VPD' : 'VPD', num(n.vpdKpa, n.vpdKpa < 0.2 ? 2 : 1) + ' kPa');
     fillDay(h);
-    setText(B.rh.cap, !n ? '' : !hum ? 'no sensor' : full && full.hours ? (full.damp ? `damp in ${full.damp} of ${full.hours} hours` : `never damp in ${full.hours} hours`) : '');
+    setText(B.rh.cap, !n ? '' : !hum ? 'no sensor' : full && full.hours ? (full.damp ? `over 85% for ${full.damp} of ${full.hours} hours` : `never over 85% in ${full.hours} hours`) : '');
     drawHumidity(B.rh.box, h);
     drawWeek(B.wk.box, h);
     SET.fill(h, B.set);
@@ -767,7 +831,7 @@
   /** The day's chart, and the names of its lines. */
   function fillDay(h) {
     const B = CD, key = clr(B.key), draft = SET.draft(h.id);
-    for (const [cls, name] of [['in', 'Inside'], ['out', 'Outside'], ...(hasHum(h) ? [['dew', 'Dew point']] : []), ['set', 'Set point'], ...(draft ? [['draft', 'Not sent yet']] : [])]) key.appendChild(el('span', cls, name));
+    for (const [cls, name] of [['in', 'Inside'], ['out', 'Outside'], ...(hasHum(h) ? [['dew', 'Dew point']] : []), ['set', 'Set point'], ...(draft ? [['draft', 'Your change']] : [])]) key.appendChild(el('span', cls, name));
     B.day = drawDay(B.dBox, h, draft);
     if (B.day) B.day.setPlayhead(sceneMs());
   }
@@ -779,7 +843,7 @@
     drawGas(B.gasBox, h);
     clr(B.gasFoot);
     if (sum) B.gasFoot.append(el('b', null, say(sum)), read.length < days.length ? ` over the ${read.length === 1 ? 'one day' : read.length + ' days'} with readings. ` : ' over 7 days. ');
-    B.gasFoot.append(h.gas ? 'The controller’s first heater only, at ' + h.gas.thermsPerHour + ' therms an hour.' : 'The controller’s heat only. No dollars: what this house’s heat burns is not known.');
+    B.gasFoot.append(h.gas ? 'Main heater only, at ' + h.gas.thermsPerHour + ' therms an hour. The backup heater is not counted.' : 'The controller’s heat only. Its gas use is not known, so there is no cost.');
   }
   function fillTonight(h) {
     const B = CD, heat = heatTonight(h);
@@ -787,8 +851,8 @@
     const other = heat && heat.other;
     setText(B.tonSay, !heat ? '' : heat.by === 'controller' ? 'Heat expected from ' + whenWords(heat.ms).replace(/^around /, 'about ') + '.'
       : !other ? 'No heat expected.'
-        : h.ownThermostatF !== null ? `Heat likely. A thermostat of its own was last measured holding this house at ${other.atF}°F.`
-          : `Heat likely. The backup heater starts at ${other.atF}°F, over the controller’s set point, and its gas is not counted.`);
+        : h.ownThermostatF !== null ? `The boiler’s own thermostat should keep the house at about ${other.atF}°F.`
+          : `The backup heater will probably run. It starts at ${other.atF}°F, before the controller’s heat does.`);
     B.tonSay.hidden = !heat;
     const warned = NEEDS.list.find(i => i.id.startsWith('wx-alert'));
     B.tonWx.hidden = !warned;
@@ -805,25 +869,25 @@
   function houseAt(h, ms) {
     const B = CD, v = valuesAt(h, ms) || {}, near = nearNow(ms), old = near && oldRead(h), none = v.temp == null, hum = hasHum(h), vd = tempRing(B.gT.g, h, v.temp, ms, none), set = setAt(h, ms);
     const word = none ? 'No reading' : old ? ReadAgo(h) : vd.w;
-    setText(B.cap, !near ? 'Inside, ' + clockOf(ms) + (v.fc ? ', estimate' : '') : none ? 'Inside, no reading' : old ? 'Inside, ' + readAgo(h) : 'Inside now');
+    setText(B.cap, !near ? 'Inside, ' + clockOf(ms) + (v.fc ? ', estimated' : '') : none ? 'Inside, no reading' : old ? 'Inside, ' + readAgo(h) : 'Inside now');
     const said = (dial, text, under) => {
       setText(dial.v, text);
       setText(dial.s, under);
     };
-    said(B.gT, word.replace(/(over|under) its set point$/, '$1'), set === null ? '' : 'set to ' + Math.round(set) + '°');
+    said(B.gT, word.replace(/(above|below) set point$/, '$1'), set === null ? '' : 'set point ' + Math.round(set) + '°');
     setText(B.say, near ? B.now.text : none ? 'No figure for this hour.' : `${v.fc ? 'About ' : ''}${Math.round(v.temp)}°F at ${hourText(new Date(ms))}.`);
     setText(B.more, near ? B.now.sub : '');
     B.more.hidden = !near || !B.now.sub;
     for (const dial of [B.gT, B.gH]) dial.d.classList.toggle('old', old || none);
     if (B.day) B.day.setPlayhead(ms);
     SET.at(ms);
-    const rh = hum ? v.rh : null, air = rh == null ? '' : rh > DAMP ? 'Damp' : rh < 35 ? 'Dry air' : 'Fine', noSensor = h.now && !hum;
+    const rh = hum ? v.rh : null, air = rh == null ? '' : rh > DAMP ? 'High' : rh < 35 ? 'Low' : 'Normal', noSensor = h.now && !hum;
     B.gH.g.set({ v: rh, lo: 0, hi: 100, zone: hum ? [0, DAMP] : null, zc: COLD, kc: COLDD, big: rh == null ? '–' : Math.round(rh) + '%', label: rh == null ? (noSensor ? 'No humidity sensor' : 'Humidity, no reading') : 'Humidity ' + Math.round(rh) + ' percent, damp over ' + DAMP });
-    said(B.gH, noSensor ? 'No sensor' : rh == null ? (v.fc ? 'Not estimated' : 'No reading') : old ? ReadAgo(h) : air, noSensor ? 'none in this house' : v.dew == null ? 'damp over ' + DAMP + '%' : 'dew point ' + Math.round(v.dew) + '°');
+    said(B.gH, noSensor ? 'No sensor' : rh == null ? (v.fc ? 'Not estimated' : 'No reading') : old ? ReadAgo(h) : air, noSensor ? 'none in this house' : v.dew == null ? 'high over ' + DAMP + '%' : 'dew point ' + Math.round(v.dew) + '°');
     const read = near ? outNow() : null, isRead = !!read && !read.fc, o = read ? read.v : outAt(ms), frost = o !== null && o <= 32, lo = Math.min(0, o === null ? 0 : Math.floor(o / 10) * 10);
     B.gO.g.set({ v: o, lo, hi: 90, zone: [lo, 32], zc: COLD, kc: near && !isRead ? MUTED : frost ? COLDD : INK, big: o === null ? '–' : Math.round(o) + '°', label: o === null ? 'Outside, no reading' : 'Outside ' + Math.round(o) + ' degrees, frost under 32' });
     const calc = near && o !== null && !isRead;
-    said(B.gO, o === null ? 'No reading' : calc ? 'Forecast, not read' : frost ? 'Frost' : 'No frost', !near && ms > Date.now() ? 'forecast for this hour' : isRead && read.tag ? 'read ' + read.tag : '');
+    said(B.gO, o === null ? 'No reading' : calc ? 'Forecast' : frost ? 'Frost' : 'No frost', !near && ms > Date.now() ? 'forecast for this hour' : isRead && read.tag ? 'read ' + read.tag : '');
     B.gO.d.classList.toggle('old', calc);
     const e = eqNow(h, ms), other = e.unk ? null : otherHeat(h);
     setText(B.tcap, e.unk ? 'No reading from this house, so its equipment is not known.' : e.stale ? 'Equipment ' + e.asOf + ', the last reading. It may have changed since.' : e.past ? 'Equipment as read during this hour.' : e.est ? 'The heat is an estimate for this hour. Vents and fans are not estimated.' : '');
@@ -838,7 +902,7 @@
       d.append(bad ? el('i', 'cl-dot alert') : ico(ic, 18), name + ' ', el('b', null, state));
     };
     if (e.unk) return;
-    part(other ? 'Controller’s heat' : 'Heat', 'flame', (e.heat ? 'on' : 'off') + (e.est ? ', estimate' : ''), e.heat);
+    part(other ? 'Main heat' : 'Heat', 'flame', (e.heat ? 'on' : 'off') + (e.est ? ', estimated' : ''), e.heat);
     if (other) part(other.name, 'flame', other.says.toLowerCase().replace('°f', '°F'));
     if (e.vent !== null) part('Vents', 'vent', e.vent > 0 ? e.vent + '% asked' : 'closed', e.vent > 0);
     if (!e.est) part('Fans', 'fan', e.fans === null ? 'not known' : e.fans ? 'on' : 'off', e.fans);
@@ -915,6 +979,7 @@
     if (CD.id) houseAt(houseOf(CD.id), ms);
     if (WX.strip) WX.strip.setPlayhead(ms);
     WEATHER.barAt(ms);
+    groundAt(ms);
     SCN.setTime(ms);
   }
   function renderDate() {
@@ -945,26 +1010,6 @@
     else sv('circle', { cx: 15, cy: 26, r: 2.5, fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.2 }, s);
     s.setAttribute('aria-label', up ? 'The sun is up' : 'The sun is down');
   }
-  /* the dots under the picture */
-  function renderFocusNav() {
-    const hs = sortedHouses(),
-      dots = $('#clDots');
-    if (dots.children.length !== hs.length || Array.from(dots.children).some((b, i) => b.dataset.id !== hs[i].id)) {
-      clr(dots);
-      hs.forEach(h => {
-        const b = dots.appendChild(el('button'));
-        b.dataset.id = h.id;
-        b.appendChild(el('i'));
-        b.addEventListener('click', () => setFocus(h.id));
-      });
-    }
-    Array.from(dots.children).forEach(b => {
-      const h = houseOf(b.dataset.id);
-      b.setAttribute('aria-label', 'Show ' + (h ? h.name : b.dataset.id));
-      b.setAttribute('aria-current', String(b.dataset.id === FOCUS.id));
-    });
-  }
-
   // ── the house in the middle of the picture ──
   const FOCUS = { id: null };
   function setFocus(id, opt = {}) {
@@ -974,7 +1019,6 @@
     if (was === id) return;
     FOCUS.id = id;
     placeCards();
-    renderFocusNav();
     WEATHER.bar();
     for (const h of sortedHouses()) fillLabel(LB[h.id], h);
     dirty = true;

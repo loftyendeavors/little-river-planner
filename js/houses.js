@@ -159,12 +159,12 @@
     if (isSilent(h, now)) return { level: 'silent', word: 'No signal' };
     if (h.now.alarm) return { level: 'alert', word: 'Alarm' };
     if (isOld(h, now)) return { level: 'watch', word: 'Old reading' };
-    if (under(h) > UNDER) return { level: 'alert', word: 'Under its set point' };
+    if (under(h) > UNDER) return { level: 'alert', word: 'Below set point' };
     if (h.stopped) return { level: 'alert', word: 'Changes stopped' };
     if (h.temporary) return { level: 'watch', word: 'Temporary set point' };
-    if (h.hold) return { level: 'watch', word: 'On hold' };
+    if (h.hold) return { level: 'watch', word: 'Settings locked' };
     if (h.now.heatOn) return { level: 'ok', word: 'Heating' };
-    return { level: 'ok', word: fin(h.now.setF) ? `Set to ${h.now.setF}°F` : 'Read' };
+    return { level: 'ok', word: fin(h.now.setF) ? `Set point ${h.now.setF}°F` : 'Read' };
   }
 
   const span = minutes => (minutes < 90 ? `${Math.round(minutes)} minutes` : `${Math.round(minutes / 60)} hours`);
@@ -198,7 +198,7 @@
         if (!allOld) add(h, 'old', 'watch', 'The reading is old', `The last one is ${span(age(h, now))} old. The controllers are read every 15 minutes.`);
         continue;
       }
-      if (under(h) > UNDER) add(h, 'under', 'alert', `${Math.round(under(h))}°F under its set point`, `${Math.round(n.tempF)}°F inside, set to ${n.setF}°F, with the heat ${n.heatOn ? 'on' : 'off'}.`);
+      if (under(h) > UNDER) add(h, 'under', 'alert', `${Math.round(under(h))}°F below set point`, `${Math.round(n.tempF)}°F inside, set point ${n.setF}°F, heat ${n.heatOn ? 'on' : 'off'}.`);
       const open = [n.ventPct > 0 ? `the vents ${Math.round(n.ventPct)}% open` : '', n.coolOn ? 'the fans on' : ''].filter(Boolean);
       if (n.heatOn && open.length) add(h, 'heatvent', 'watch', 'Heat on while vents or fans run', `The controller is asking for the heat and for ${open.join(' and ')}.`);
     }
@@ -216,8 +216,8 @@
     const n = h.night;
     if (!n || n.date !== dateKey(now)) return '';
     const low = `${n.complete === false ? 'Low so far tonight' : 'Low last night'} ${Math.round(n.lowF)}°F${fin(n.outLowF) ? `, with ${Math.round(n.outLowF)}°F outside` : ''}.`;
-    const heat = fin(n.heaterHours) && n.heaterHours > 0 ? `The controller's heat ran ${hoursWord(n.heaterHours)}.` : "The controller's heat did not run.";
-    const other = isObj(n.otherHeat) && fin(n.otherHeat.estBurnerHours) && n.otherHeat.estBurnerHours > 0 ? ` Heat it does not run was on for about ${hoursWord(n.otherHeat.estBurnerHours)}, estimate.` : '';
+    const heat = fin(n.heaterHours) && n.heaterHours > 0 ? `The main heat ran ${hoursWord(n.heaterHours)}.` : "The main heat did not run.";
+    const other = isObj(n.otherHeat) && fin(n.otherHeat.estBurnerHours) && n.otherHeat.estBurnerHours > 0 ? ` Other heat ran about ${hoursWord(n.otherHeat.estBurnerHours)}, estimated.` : '';
     return `${low} ${heat}${other}`;
   }
   root.LRFHouses = { OLD, SILENT, UNDER, dateKey, dates, vpd, dewPoint, day, shape, age, isOld, isSilent, state, needs, nightWords, short };
