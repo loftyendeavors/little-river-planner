@@ -1,8 +1,7 @@
-/* The Climate page's weather: the four tiles beside "Needs you", the bar of hours at the foot of the page, and the sheet with all of
- * it. Moved from the owner's Houses page with its look kept (#505). The forecast is the National Weather Service's, as the greenhouse
- * service last read it (/houses/weather).
- * start(view) works in the page's own frame and gives back { fill, bar, barAt, open }.
- * view: R (the page's root), $ (find in it), FOCUS, T (the hour: js/climateview.js), setOff, sceneMs, observe.
+/* The Climate page's weather: the bar of hours at the foot of the page, and the sheet with all of it (#505). The forecast is the
+ * National Weather Service's, as the greenhouse service last read it (/houses/weather).
+ * start(view) works in the page's own frame and gives back { bar, barAt, open }.
+ * view: $ (find in the page), FOCUS, T (the hour: js/climateview.js), setOff, sceneMs, observe.
  */
 (function (root) {
   'use strict';
@@ -15,7 +14,6 @@
     WXK,
     clockOf,
     clr,
-    dayLabel,
     dayStart,
     dayWord,
     el,
@@ -25,111 +23,30 @@
     minOf,
     num,
     setText,
-    sortedHouses,
     sv,
     wxFlags,
     wxGust,
-    wxIsNight,
     wxNear,
     wxPhase,
     wxRowAt,
     wxSkyWord,
     wxSource,
     wxSunTimes,
-    wxWeekday,
     wxWind
   } = K;
-  const { drawWxStrip, ico, outNow } = C;
+  const { drawWxStrip } = C;
   function start(view) {
-    const { R, $ } = view;
-    // ── the weather: four tiles, and the sheet with all of it ──
-    let wxSig = '';
-    function whenTxt(t) {
-      const day = dayLabel(t);
-      return 'at ' + hourText(new Date(t)) + (day === 'Today' ? '' : day === 'Yesterday' ? ' yesterday' : ' ' + wxWeekday(t));
-    }
-    function fill() {
-      const W = K.W,
-        rows = WX.rows,
-        now = Date.now();
-      $('#wx').hidden = !W || rows.length < 6;
-      if ($('#wx').hidden) return;
-      const night = wxIsNight(now),
-        hour = new Date(now).getHours(),
-        station = W.now || {},
-        row = wxRowAt(now),
-        out = outNow(),
-        tiles = [];
-      const read = Date.parse(station.at),
-        old = now - read > 90 * 60000 ? ', ' + whenTxt(read) : '';
-      const sky = station.sky || (row ? wxSkyWord(row.skyPct) : ''),
-        wind = wxWind(station.windMph ?? (row && row.windMph), station.windDir || (row && row.windDir));
-      const wet = /rain|drizzle|shower|snow|sleet/i.test(sky),
-        grey = wet || /overcast|cloudy|fog|mist/i.test(sky) || (!station.sky && row && row.skyPct > 65);
-      tiles.push({
-        ic: wet ? 'rain' : night ? 'moon' : grey ? 'cloud' : 'sun',
-        dark: night,
-        when: 'Outside' + (!out ? '' : out.fc ? ', forecast' : out.tag ? ' ' + out.tag : ' now'),
-        big: out ? Math.round(out.v) + '°F' : '–',
-        small: [sky, wind].filter(Boolean).join(', ') + old
-      });
-      /* the three half-days ahead, by the clock: a night runs 6 pm to 6 am */
-      const d0 = new Date(now),
-        start = hour < 6 ? -6 : 18,
-        heat = sortedHouses().map(heatTonight).filter(Boolean);
-      for (let i = 0; i < 3; i++) {
-        const a = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), start + i * 12).getTime(),
-          b = a + 12 * HOUR,
-          isNight = new Date(a).getHours() >= 18;
-        const hrs = rows.filter(r => r.ms >= Math.max(a, now - HOUR) && r.ms < b && r.tempF != null);
-        if (hrs.length < 3) continue;
-        const temps = hrs.map(r => r.tempF),
-          gust = maxOf(hrs.map(r => r.gustMph || 0)),
-          rain = maxOf(hrs.map(r => r.popPct || 0));
-        const cloud = hrs.reduce((x, r) => x + (r.skyPct == null ? 50 : r.skyPct), 0) / hrs.length;
-        const alert = (W.alerts || []).find(x => Date.parse(x.from) < b && Date.parse(x.to) > a),
-          warn = !!alert || gust >= 40;
-        const word = wxSkyWord(cloud) + (rain >= 55 ? ', rain' : rain >= 30 ? ', chance of rain' : ''),
-          low = Math.round(minOf(temps)),
-          high = Math.round(maxOf(temps));
-        const heatWord = i === 0 && heat.length ? (heat.some(x => x.by) ? 'Heat likely, estimate' : 'No heat expected, estimate') : word;
-        tiles.push({
-          ic: warn ? 'wind' : isNight ? 'moon' : rain >= 55 ? 'rain' : cloud > 65 ? 'cloud' : 'sun',
-          dark: isNight && !warn,
-          warn,
-          when: i === 0 ? 'Tonight' : wxWeekday(a) + (isNight ? ' night' : ''),
-          big: warn && gust ? 'Gusts ' + Math.round(gust) + ' mph' : (isNight ? 'Low ' + low : 'High ' + high) + '°F',
-          small: warn ? (alert ? alert.event : word) + (gust ? ', ' + (isNight ? 'low ' + low : 'high ' + high) + '°' : '') : heatWord
-        });
-      }
-      const sig = JSON.stringify(tiles),
-        box = $('#wxTiles');
-      if (sig === wxSig) return;
-      wxSig = sig;
-      clr(box);
-      for (const t of tiles) {
-        const d = box.appendChild(el('div', 'sv-wxt' + (t.warn ? ' warn' : ''))),
-          x = el('div');
-        d.appendChild(el('span', 'sv-wxi' + (t.warn ? ' warn' : t.dark ? ' dark' : ''))).appendChild(ico(t.ic, 24));
-        d.appendChild(x);
-        x.appendChild(el('small', null, t.when));
-        x.appendChild(el('b', null, t.big));
-        x.appendChild(el('span', null, t.small));
-      }
-    }
+    const { $ } = view;
     /** A sheet over everything: the browser's own dialog, so that Tab, Escape and what lies behind are its to keep. */
-    function openSheet(title, lead, width) {
-      const sh = el('dialog', 'sheet'),
-        head = sh.appendChild(el('div', 'sheet-head'));
-      sh.style.setProperty('--w', width + 'px');
+    function openSheet(title, lead) {
+      const sh = el('dialog', 'dialog cl-sheet');
       sh.setAttribute('aria-label', title);
-      head.appendChild(el('h2', null, title));
-      if (lead) head.appendChild(el('p', null, lead));
-      const body = sh.appendChild(el('div', 'sheet-body')),
-        foot = sh.appendChild(el('div', 'sheet-foot')),
-        done = el('button', 'btn main', 'Done');
+      sh.dataset.hook = 'climate-sheet';
+      sh.appendChild(el('h2', null, title));
+      if (lead) sh.appendChild(el('p', 'cl-cap', lead));
+      const body = sh.appendChild(el('div', 'cl-sheet-b')),
+        done = sh.appendChild(el('div', 'dialog-actions')).appendChild(el('button', 'btn main', 'Done'));
       done.type = 'button';
-      foot.append(el('span', 'sp'), done);
       done.addEventListener('click', () => sh.close());
       sh.addEventListener('click', e => {
         if (e.target === sh) sh.close();
@@ -138,9 +55,8 @@
         WX.strip = null;
         sh.remove();
       });
-      R.appendChild(sh);
+      document.body.appendChild(sh);
       sh.showModal();
-      requestAnimationFrame(() => sh.classList.add('on'));
       return { body, close: () => sh.close() };
     }
     /** The fuller Weather sheet. */
@@ -148,19 +64,19 @@
       const W = K.W;
       if (!W) return;
       const s0 = wxSource(),
-        sh = openSheet('Weather', s0 ? s0.text + (s0.old ? '. This forecast is old.' : '.') : '', 760),
+        sh = openSheet('Weather', s0 ? s0.text + (s0.old ? '. This forecast is old.' : '.') : ''),
         body = sh.body;
       const sec = t => {
-        const q = body.appendChild(el('div', 'qrow'));
-        q.appendChild(el('h5', null, t));
+        const q = body.appendChild(el('section'));
+        q.appendChild(el('h3', null, t));
         return q;
       };
       const now = Date.now(),
         flags = wxFlags(W, WX.rows, now),
         al = flags.filter(f => f.k === 'alert');
       al.forEach(a => {
-        const d = body.appendChild(el('div', 'wx-alert'));
-        d.appendChild(el('b', null, a.text + '.'));
+        const d = body.appendChild(el('div', 'cl-alert'));
+        d.appendChild(el('b', 'row-name', a.text + '.'));
         if (a.sub) d.appendChild(el('span', null, a.sub));
         const g = wxGust((W.alerts || []).find(x => a.text.indexOf(x.event) === 0));
         d.appendChild(
@@ -170,7 +86,7 @@
       /* now */
       const st = W.now || {},
         nw = sec('Now'),
-        dl = nw.appendChild(el('dl', 'ctrl')),
+        dl = nw.appendChild(el('dl')),
         add = (k, v) => {
           if (v == null || v === '') return;
           dl.appendChild(el('dt', null, k));
@@ -230,7 +146,7 @@
         );
       /* sun */
       const sn = sec('Sun'),
-        t = sn.appendChild(el('table', 'tbl wx-tbl')),
+        t = sn.appendChild(el('table', null)),
         hd = t.appendChild(el('thead')).appendChild(el('tr'));
       ['', 'Sunrise', 'Sunset', 'Day length'].forEach(c => {
         const th = hd.appendChild(el('th', null, c));
@@ -247,7 +163,7 @@
       });
       /* the strip */
       const sp = sec('Next 48 hours');
-      const box = sp.appendChild(el('div', 'mchart wx-strip')),
+      const box = sp.appendChild(el('div', 'cl-strip')),
         draw = () => {
           if (!box.isConnected) {
             WX.strip = null;
@@ -262,17 +178,17 @@
       sp.appendChild(
         el(
           'p',
-          'cap',
+          'cl-cap',
           'Shaded hours are night, sunset to sunrise. Wind bars are the steady wind; the marks above them are gusts. Blue bars are the chance of rain. Drag across to move the page to another hour.'
         )
       );
       /* flags */
       const fl = sec('What to watch');
       const rest = flags.filter(f => f.k !== 'alert');
-      if (!rest.length) fl.appendChild(el('p', 'none', 'No frost, high wind or likely rain in the forecast hours.'));
+      if (!rest.length) fl.appendChild(el('p', 'cl-cap', 'No frost, high wind or likely rain in the forecast hours.'));
       rest.forEach(f => {
-        const l = fl.appendChild(el('p', 'wx-l' + (f.warn ? ' warn' : '')));
-        if (f.frost) l.appendChild(el('i', 'k fr'));
+        const l = fl.appendChild(el('p', f.warn ? 'cl-watch' : null));
+        if (f.frost) l.appendChild(el('i', 'cl-dot frost'));
         l.appendChild(document.createTextNode(f.text + '.'));
       });
       /* the forecaster's words */
@@ -280,7 +196,7 @@
         const pw = sec("In the forecaster's words");
         W.periods.slice(0, 6).forEach(p => {
           if (!p) return;
-          const l = pw.appendChild(el('p', 'wx-l'));
+          const l = pw.appendChild(el('p'));
           l.appendChild(
             el('b', null, String(p.name || '') + (p.lowF != null ? ', low ' + p.lowF + '°F' : p.highF != null ? ', high ' + p.highF + '°F' : '') + '. ')
           );
@@ -293,15 +209,15 @@
       how.appendChild(
         el(
           'p',
-          'tt-m',
+          'cl-cap',
           'At night a house sits at the temperature its heat comes on at or 3°F over outside, whichever is higher.' +
             days +
             ' It starts from the last reading and follows with a 2-hour lag.'
         )
       );
-      how.appendChild(el('p', 'tt-m', 'An estimate, not yet checked against the houses’ own readings.'));
+      how.appendChild(el('p', 'cl-cap', 'An estimate, not yet checked against the houses’ own readings.'));
       if (W.sourceUrl && /^https:\/\//.test(String(W.sourceUrl))) {
-        const a = how.appendChild(el('a', 'link', 'The forecast at the National Weather Service'));
+        const a = how.appendChild(el('a', 'cl-link', 'The forecast at the National Weather Service'));
         a.href = String(W.sourceUrl);
         a.target = '_blank';
         a.rel = 'noopener';
@@ -354,7 +270,7 @@
     const WT = { key: '', tiles: [], touch: 0 };
     /* pressed or scrolled: for a moment the bar is not scrolled to the hour by itself */
     for (const event of ['pointerdown', 'wheel', 'touchstart'])
-      $('#tiles').addEventListener(
+      $('#clHours').addEventListener(
         event,
         () => {
           WT.touch = Date.now();
@@ -362,13 +278,12 @@
         { passive: true }
       );
     function bar() {
-      const host = $('#tiles'),
+      const host = $('#clHours'),
         W = K.W,
         now = Date.now(),
         rows = WX.rows.filter(r => r.ms >= now - 30 * 60000 && r.tempF != null),
         on = !!W && rows.length > 1;
-      $('#time').classList.toggle('has-tiles', on);
-      R.classList.toggle('wx-bar', on);
+      $('#clSky').hidden = !on;
       host.hidden = !on;
       if (!on) {
         WT.key = '';
@@ -398,15 +313,15 @@
           day = dayStart(r.ms);
           group = wtDay(host, day, now);
         }
-        const b = group.appendChild(el('button', 'wt' + (frost ? ' fr' : windy ? ' al' : '') + (i === 0 ? ' now' : '') + (wxPhase(r.ms).isDay ? '' : ' nt')));
+        const b = group.appendChild(el('button', 'cl-hr' + (wxPhase(r.ms).isDay ? '' : ' night')));
         b.type = 'button';
-        b.appendChild(el('span', 'wt-t', i === 0 ? 'Now' : hourText(new Date(r.ms))));
+        b.appendChild(el('span', null, i === 0 ? 'Now' : hourText(new Date(r.ms))));
         wtIcon(b, r.ms, r, frost, rain);
         const shows = Math.round(i === 0 && WX.out ? WX.out.v : frost ? low : r.tempF);
-        b.appendChild(el('b', 'wt-v', shows + '°'));
+        b.appendChild(el('b', null, shows + '°'));
         const plain = r.windMph == null ? '' : r.windMph < 1 ? 'Calm' : 'Wind ' + Math.round(r.windMph);
         const flag = frost ? 'Frost' : windy && gust >= 30 ? 'Gust ' + Math.round(gust) : rain >= 50 ? 'Rain ' + Math.round(rain) + '%' : '';
-        b.appendChild(el('span', 'wt-w' + (flag ? ' flag' : ''), flag || plain));
+        b.appendChild(el('span', flag ? (frost ? 'frost' : 'warn') : null, flag || plain));
         const wind = r.windMph == null ? '' : ', wind ' + wxWind(r.windMph, r.windDir, r.gustMph);
         b.setAttribute(
           'aria-label',
@@ -426,7 +341,7 @@
     }
     /* the hour's icon: sun or moon by the hour, cloud by cover, rain at 50% or more, frost at 32°F */
     function wtIcon(b, ms, r, frost, pop) {
-      const s = sv('svg', { viewBox: '0 0 24 24', width: 22, height: 22, 'aria-hidden': 'true' }, b.appendChild(el('span', 'wt-i'))),
+      const s = sv('svg', { viewBox: '0 0 24 24', width: 22, height: 22, 'aria-hidden': 'true' }, b.appendChild(el('i'))),
         sky = r && r.skyPct != null ? r.skyPct : 30,
         day = wxPhase(ms).isDay;
       const sun = (x, y, rr) => {
@@ -516,8 +431,8 @@
     }
     /* a day's group: its name, high and low over the hours still ahead, and the one thing to watch */
     function wtDay(host, d0, now) {
-      const g = host.appendChild(el('div', 'wt-day')),
-        hd = g.appendChild(el('div', 'wt-day-h')),
+      const g = host.appendChild(el('div', 'cl-hday')),
+        hd = g.appendChild(el('div', 'cl-hday-h')),
         t0 = dayStart(now);
       const rs = (WX.long || WX.rows).filter(q => dayStart(q.ms) === d0 && q.ms >= now - 30 * 60000 && q.tempF != null),
         ts = rs.map(q => q.tempF);
@@ -538,13 +453,13 @@
           : rs.some(q => (q.popPct || 0) >= 50)
             ? 'Rain'
             : '';
-      if (note) hd.appendChild(el('span', 'wt-day-n', note));
-      return g.appendChild(el('div', 'wt-day-r'));
+      if (note) hd.appendChild(el('span', 'cl-watch', note));
+      return g.appendChild(el('div', 'cl-hday-r'));
     }
     /** The bar at an hour: the tile it falls in, and the read-out's line of weather. */
     function barAt(ms) {
       if (!WT.tiles.length) return;
-      const host = $('#tiles'),
+      const host = $('#clHours'),
         atN = Math.abs(ms - Date.now()) < 3 * 60000;
       let on = atN ? WT.tiles[0] : null;
       if (!on)
@@ -565,7 +480,7 @@
           behavior: view.T.drag ? 'auto' : 'smooth'
         });
       /* the read-out's weather line for the hour shown */
-      const dw = $('#dateWx');
+      const dw = $('#clSky');
       if (dw) {
         const r = wxRowAt(ms),
           sn = wxSunTimes(ms);
@@ -586,7 +501,7 @@
       }
     }
 
-    return { fill, bar, barAt, open };
+    return { bar, barAt, open };
   }
   root.LRFClimateWeather = { start };
 })(typeof window !== 'undefined' ? window : globalThis);

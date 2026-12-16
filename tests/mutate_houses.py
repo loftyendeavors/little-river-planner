@@ -3,7 +3,7 @@
   python3 -I mutate_houses.py <app> <work> <tests> list | node [words…] | page [words…]
 
 node: what is said of a house (js/houses.js), by houses_test.cjs. page: when the service is asked and what the page says when it
-cannot show a house (js/climateview.js), by climate_page_check.py. A fault names the first words of the line that has to fail.
+cannot show a house (js/climateview.js, css/app.css), by climate_page_check.py. A fault names the first words of the line that has to fail.
 """
 import json
 import os
@@ -36,8 +36,9 @@ faults = {
         ("the houses are asked for every minute", "climateview.js", "EVERY = 5 * 60000", "EVERY = 60000", "the houses are asked for again"),
         ("a hidden window goes on asking", "climateview.js", " && !document.hidden", "", "nothing is asked while the window"),
         ("a farm whose service is not joined is asked for houses", "climateview.js", "if (live.status.configured === true) {", "if (live.status) {", "a farm whose service is not joined"),
+        ("another hour is led by the sentence about now", "climateview.js", "setText(B.say, near ?", "setText(B.say, true ?", "with the page on another hour"),
         ("a failure is not said", "climateview.js", "if (e) return { text: e.message + kept, act: 'again' };", "", "said in words: the service not reached"),
-        ("on a phone the open house goes under the planner's header", "climatecss.js", "top: var(--stage-t, 0) !important", "top: 0 !important", "an open house can be closed there"),
+        ("on a phone the open house goes under the planner's header", "../css/app.css", "width: 100%; position: absolute; border-radius: 0; }", "width: 100%; border-radius: 0; }", "an open house can be closed there"),
     ],
 }
 CHECK = {"node": ["node", "houses_test.cjs"], "page": ["python3", "-I", "climate_page_check.py"]}

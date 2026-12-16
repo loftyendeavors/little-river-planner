@@ -63,8 +63,8 @@ def answer(route):
     route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
 
-TEXT = "() => { const r = document.querySelector('#climateView').shadowRoot; return r ? [...r.querySelectorAll('.cl')].map(e => e.innerText).join('\\n') : ''; }"
-PRESS = "name => { const r = document.querySelector('#climateView').shadowRoot; const b = [...r.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent).trim() === name && b.getClientRects().length); if (b) b.click(); return !!b; }"
+TEXT = "() => document.querySelector('#climateView').innerText"
+PRESS = "name => { const b = [...document.querySelectorAll('#climateView button')].find(b => (b.getAttribute('aria-label') || b.textContent).trim() === name && b.getClientRects().length); if (b) b.click(); return !!b; }"
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -119,10 +119,18 @@ with sync_playwright() as pw:
     check("the header keeps to one row at 1280 with Water and Climate both on", row["rows"] == 1 and row["right"] <= row["edge"] and row["wide"] <= 1280, row)
     page.screenshot(path=str(shots / "overview-1280.png"))
     check("a house opens", page.evaluate(PRESS, "House A") and wait(page, "Last 24 hours"), None)
-    wait(page, "Heater hours")
+    wait(page, "Gas")
     text = page.evaluate(TEXT)
     check("the open house says last night, and the days the service has no reading for are not counted as nought", "Low last night 44°F" in text and "over the 3 days with readings" in text, text[:2500])
     page.screenshot(path=str(shots / "house-1280.png"))
+    now = page.evaluate("() => document.querySelector('.cl-say').textContent")
+    for _ in range(6):
+        page.evaluate(PRESS, "An hour earlier")
+    page.clock.run_for(1000)
+    then = page.evaluate("() => document.querySelector('.cl-say').textContent")
+    check("with the page on another hour the open house leads with that hour's figure, not with what was said of now", then != now and "°F at " in then, [now, then])
+    page.evaluate(PRESS, "Now")
+    page.clock.run_for(1000)
     page.keyboard.press("Escape")
     page.clock.run_for(1500)
     check("Escape closes it", "Last 24 hours" not in page.evaluate(TEXT), None)
@@ -173,7 +181,7 @@ with sync_playwright() as pw:
     page.evaluate(PRESS, "House A")
     wait(page, "Last 24 hours")
     page.clock.run_for(1000)
-    shut = page.evaluate("() => { const r = document.querySelector('#climateView').shadowRoot, b = r.querySelector('.hv-close').getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, at = document.elementFromPoint(x, y); return { x, y, seen: !!at && at.id === 'climateView' }; }")
+    shut = page.evaluate("() => { const close = document.querySelector('[data-hook=climate-close]'), b = close.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, at = document.elementFromPoint(x, y); return { x, y, seen: !!at && close.contains(at) }; }")
     page.screenshot(path=str(shots / "house-390.png"))
     if shut["seen"]:
         page.mouse.click(shut["x"], shut["y"])

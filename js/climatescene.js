@@ -1597,15 +1597,10 @@
           o = HS[h.id] = buildHouse(h, i);
           o.sig = sig;
           housesB.appendChild(o.root);
-          if (!entered && !RM.matches) enter(o, i);
         } else buildContents(o, h);
       });
       if (hs.length && !entered) {
         entered = true;
-        if (!RM.matches) {
-          host.classList.add('fs-entering');
-          setTimeout(() => host.classList.remove('fs-entering'), 500 + hs.length * 130);
-        }
       }
       const was = order[Math.round(FL.to)];
       order = hs.map(h => h.id);
@@ -1621,15 +1616,6 @@
       setTime(TIME);
       need = true;
       wake();
-    }
-    function enter(o, i) {
-      o.root.style.setProperty('--i', String(i));
-      o.root.classList.add('fs-enter');
-      const done = () => o.root.classList.remove('fs-enter');
-      o.up.addEventListener('animationend', e => {
-        if (e.animationName === 'fs-in-up' && e.target === o.up) done();
-      });
-      setTimeout(done, 4000 + i * 130);
     }
     function focus(id, idx, instant) {
       const k = order.indexOf(id);
@@ -2361,7 +2347,7 @@
         setSize(to.w, to.h);
         OPENK = 1;
       } else {
-        FLY = { from, to: () => rectOf(pic), t0: performance.now(), d: 700, end: null };
+        FLY = { from, to: () => rectOf(pic), t0: performance.now(), d: 240, end: null };
         setRect(from);
       }
       PIC = pic;
@@ -2393,7 +2379,7 @@
       }
       host.classList.remove('open');
       host.classList.add('flying');
-      FLY = { from, to: () => rectOf(slot), t0: performance.now(), d: 640, end: done };
+      FLY = { from, to: () => rectOf(slot), t0: performance.now(), d: 240, end: done };
       need = true;
       wake();
     }
