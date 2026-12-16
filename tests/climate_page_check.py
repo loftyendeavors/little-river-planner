@@ -1,0 +1,441 @@
+"""The Climate page (#505, js/climateview.js) on the made-up farm and made-up readings, in a real browser.
+usage: python3 -I climate_page_check.py <app-or-site-dir> <shots-dir> [backup.zip]
+
+A stand-in for the sync service answers /houses/…, so the page asks as it does in use. Held here: with Climate off there is no tab, no
+line on a phone and not one call; with it on, each house, its temperature and its set point are what was read; a house can be opened and
+closed, on a computer and on a phone; signed out, not reached, not joined, one house missing and an old reading each say so in words; the
+page asks again after five minutes and not at all while another view is shown or the window is hidden; every call is a GET, and none of
+its buttons changes the plan; and where the service says it takes changes, the set point goes in two presses, as the service words it. How a figure is worked out is houses_test.cjs's.
+"""
+import functools, http.server, json, sys, threading
+from datetime import datetime, timedelta
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+target, shots = Path(sys.argv[1]), Path(sys.argv[2])
+backup = sys.argv[3] if len(sys.argv) > 3 else None
+shots.mkdir(parents=True, exist_ok=True)
+NOW = datetime.fromisoformat("2027-01-12T09:30:00-05:00")
+passed, failed, errors = [], [], []
+service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}}
+PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(target)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+origin = f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def check(name, ok, detail=None):
+    if ok:
+        passed.append(name)
+    else:
+        failed.append({"name": name, "detail": json.loads(json.dumps(detail, default=str)) if detail is not None else None})
+
+
+def settings(house):
+    """One house as /houses/settings gives it: heat 1 known to work a heater, heat 2 in Auto and not known, the louvers off for winter."""
+    vent = {"mode": "OFF", "man": 0, "st": 12, "p1": 7, "p2": 15, "p3": 25, "p4": 50, "p5": 99, "threshold": 1, "openTime": 90, "rainOR": 1, "wind1OR": 1, "wind2OR": 0}
+    out = {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": 4}, "vent3": vent, "vent4": {**vent, "openTime": 200}, "alarm1l": 33, "alarm1h": 95, "hc_delay": 5, "on2auto": 10, "clock": "9:30 am"}
+    out.update({f"c{i + 1}": {"mode": "OFF", "offset": o} for i, o in enumerate((25, 28, 30, 31))})
+    out.update({"dry": {"mode": "off", "at": "19:00", "repeat": 1, "rh": 85, "fan1": 5, "heat": 10, "fan2": 5, "low": 50, "high": 80}, "shade": {"mode": "off", "at": 85, "step": 25, "pause": 2, "time": 100}, "float": {"on": 0, "under": 5, "wait": 10}})
+    out.update({k: {"mode": "off", "from": "08:00", "min": 30, "sec": 10, "every": 15, "twice": 0, "from2": "16:00", "min2": 30} for k in ("timer1", "timer2")})
+    out.update(service["modes"])
+    if service["open"]:
+        for k in ("vent3", "vent4"):
+            out[k] = {**out[k], "mode": "5-STEP"}
+        out["c1"] = {"mode": "AUTO", "offset": 25}
+    return {"house": house, "set": out, "can": ["h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h"], "run": service["run"], "guardF": 34, "runs": {}, "kept": {"vent3": "2027-03-15", "c1": "2027-03-15"}}
+
+
+TEMPS = {"a": 48, "b": 51, "glass": 57}
+
+
+def answer(route):
+    path, _, query = route.request.url.split("/sync", 1)[1].partition("?")
+    service["calls"].append([route.request.method, path])
+    if path == service["hold_at"]:   # the answer waits until the check lets it go
+        service["held"].append(route)
+        return None
+    return reply(route, path, query)
+
+
+def reply(route, path, query=""):
+    if route.request.method == "POST":
+        sent = route.request.post_data_json
+        service["sent"].append([path, sent])
+        if path == "/houses/propose" and sent["changes"][0]["key"] == "prog1" and sent["changes"][0]["value"].get("nitsp", 99) < 45:
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": False, "error": "Freeze guard, as the service words it."}))
+        body = {"ok": True, "say": "Night 45 to 47, as the service words it.", "confirm": "a prog1=nitsp:47", "change": {"id": "c1", "status": "proposed"}} if path == "/houses/propose" else {"ok": True, "note": "Read back.", "change": {"id": "c1", "status": "done"}}
+        return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+    if service["mode"] == "down":
+        return route.abort()
+    ask = dict(x.split("=") for x in query.split("&") if x)
+    body = {}
+    if path == "/houses/status":
+        body = {"configured": service["mode"] != "apart", "notices": [], "changes": service["changes"]}
+    elif path == "/houses/now":
+        at = (NOW - timedelta(minutes=service["age"])).isoformat()
+        body = {h: {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": 45, "heat1": False, "heat2": False, "vent": 0, "cool": [False], "alarm": "NONE", "prog": PROG, "writes": True, "hold": service["hold"]}
+                for h, t in TEMPS.items() if h != service["leave"]}
+    elif path == "/houses/hours":
+        n = 10 if ask["date"] == "2027-01-12" else 24 if ask["date"] >= "2027-01-10" else 0
+        body = [{"date": ask["date"], "hour": i, "n": 30, "t": TEMPS[ask["house"]] - 2, "tmin": 40, "tmax": 60, "rh": 80, "setF": 45, "heatPct": 50 if i < 4 else 0, "heat2Pct": 0, "vent": 0, "coolPct": 0, "outF": 30} for i in range(n)]
+    elif path == "/houses/night":
+        body = {"date": ask["date"], "complete": True, "lowF": 44, "outLowF": 25, "heaterHours": 2}
+    elif path == "/houses/settings":
+        body = settings(ask["house"])
+    elif path == "/houses/weather":
+        body = None
+    route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+
+
+TEXT = "() => document.querySelector('#climateView').innerText"
+PRESS = "name => { const b = [...document.querySelectorAll('#climateView button')].find(b => (b.getAttribute('aria-label') || b.textContent).trim() === name && b.getClientRects().length); if (b) b.click(); return !!b; }"
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+
+    def opened(width=1280, height=800, on=True, signed=True):
+        context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", timezone_id="America/New_York", service_workers="block")
+        page = context.new_page()
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        # the built site's own worker would stand between the page and the stand-in service
+        page.add_init_script("if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {});")
+        page.route("**/sync/houses/**", answer)
+        page.route("https://**", lambda route: route.abort())
+        page.clock.install(time=NOW)
+        page.goto(origin + "/index.html")
+        page.wait_for_function("() => window.LRFApp && LRFApp.state")
+        if backup and not page.evaluate("() => LRFApp.state.ready"):
+            page.set_input_files("input[type=file]", backup)
+        page.wait_for_function("() => LRFApp.state.ready", timeout=60000)
+        page.evaluate("([on, signed]) => { window.signed = signed; LRFApp.linkService = () => (window.signed ? { base: location.origin + '/sync', key: 'made-up', v: 1 } : null); LRFApp.setFeature('climate', on); LRFApp.setFeature('water', true); }", [on, signed])
+        service["calls"].clear()
+        return context, page
+
+    def show(page, words):
+        page.evaluate("() => (document.body.classList.contains('phone') ? LRFSowView.openPage('climate') : LRFApp.setView('climate'))")
+        said = wait(page, words)
+        if said and service["changes"] and not service["hold"] and not service["hold_at"]:
+            settled(page)
+        return said
+
+    def settled(page):
+        """The houses are drawn before their settings are in, and until then nothing on them can be pressed: on a slow computer that is seen."""
+        until(page, "() => !!document.querySelector('#clDeck .cl-unit')")
+
+    def until(page, holds):
+        for _ in range(100):
+            if page.evaluate(holds):
+                return
+            page.clock.run_for(100)
+            page.wait_for_timeout(20)
+
+    def wait(page, words):
+        for _ in range(60):
+            if words in page.evaluate(TEXT):
+                return True
+            page.clock.run_for(100)
+            page.wait_for_timeout(20)
+        return False
+
+    count = lambda path: sum(1 for c in service["calls"] if c[1] == path)
+
+    # off: nothing of it
+    context, page = opened(on=False)
+    page.evaluate("() => LRFApp.setView('climate')")
+    page.clock.run_for(2000)
+    check("with Climate off there is no tab, the view is not reached and the service is not asked", page.evaluate("() => document.querySelector('[data-view-btn=\"climate\"]').hidden && LRFApp.state.view !== 'climate'") and not service["calls"], service["calls"])
+    context.close()
+
+    # on, as read
+    context, page = opened()
+    key = page.evaluate("() => LRFApp.contentKey()")
+    page.evaluate("() => document.querySelector('[data-view-btn=\"climate\"]').click()")
+    read = wait(page, "51°")
+    text = page.evaluate(TEXT)
+    check("each house is shown with what was read: its temperature and its set point", read and all(w in text for w in ("Production House A", "Production House B", "Glass GH", "48°", "51°", "57°", "Set point 45°F", "Updated 5 min ago")), text[:900])
+    check("the air of each house is said: its dew point, and the hours of the last day it was damp", "Dew point" in text and "42°" in text and "never over 85% humidity" in text, text[:1500])
+    row = page.evaluate("() => { const tabs = [...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(t => !t.hidden).map(t => t.getBoundingClientRect()), top = document.querySelector('[data-hook=\"view-tab\"]').closest('header').getBoundingClientRect(); return { rows: new Set(tabs.map(r => Math.round(r.top))).size, n: tabs.length, right: Math.max(...tabs.map(r => r.right)), edge: top.right, wide: document.documentElement.scrollWidth }; }")
+    check("the header keeps to one row at 1280 with Water and Climate both on", row["rows"] == 1 and row["right"] <= row["edge"] and row["wide"] <= 1280, row)
+    page.screenshot(path=str(shots / "overview-1280.png"))
+    check("a house opens", page.evaluate(PRESS, "House A") and wait(page, "Temperature, yesterday to tomorrow"), None)
+    wait(page, "Gas")
+    text = page.evaluate(TEXT)
+    check("the open house says last night, and the days the service has no reading for are not counted as nought", "Low last night 44°F" in text and "over the 3 days with readings" in text, text[:2500])
+    page.screenshot(path=str(shots / "house-1280.png"))
+    now = page.evaluate("() => document.querySelector('.cl-say').textContent")
+    for _ in range(6):
+        page.evaluate(PRESS, "An hour earlier")
+    page.clock.run_for(1000)
+    then = page.evaluate("() => document.querySelector('.cl-say').textContent")
+    check("with the page on another hour the open house leads with that hour's figure, not with what was said of now", then != now and "°F at " in then, [now, then])
+    page.evaluate(PRESS, "Back to now")
+    page.clock.run_for(1000)
+    moving = page.evaluate("() => document.querySelector('#climateView').getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations === Infinity).length")
+    check("nothing in the picture moves on its own when the computer asks for reduced motion", moving == 0, moving)
+    page.keyboard.press("Escape")
+    page.clock.run_for(1500)
+    check("Escape closes it", "Temperature, yesterday to tomorrow" not in page.evaluate(TEXT), None)
+
+    # asking again: every five minutes while watched, never while not
+    now = count("/houses/now")
+    page.clock.run_for(4 * 60000)
+    early = count("/houses/now")
+    page.clock.run_for(70000)
+    wait(page, "Updated")
+    check("the houses are asked for again after five minutes, not before", now == 1 and early == 1 and count("/houses/now") == 2, [now, early, count("/houses/now")])
+    page.evaluate("() => LRFApp.setView('map')")
+    was = len(service["calls"])
+    page.clock.run_for(20 * 60000)
+    check("nothing is asked while another view is shown", len(service["calls"]) == was, service["calls"][was:])
+    show(page, "Updated")
+    page.clock.run_for(2000)
+    page.wait_for_timeout(500)   # what was asked before the window is hidden has reached the service, and is not counted after it
+    page.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }")
+    was = len(service["calls"])
+    page.clock.run_for(20 * 60000)
+    check("nothing is asked while the window is hidden", len(service["calls"]) == was, service["calls"][was:])
+    # hidden while a reading is under way: its answer comes, and nothing more is asked
+    for state in ("visible", "hidden"):
+        if state == "visible":
+            service["hold_at"] = "/houses/now"
+        page.evaluate("s => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => s === 'hidden' }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s }); document.dispatchEvent(new Event('visibilitychange')); }", state)
+        page.wait_for_timeout(300)
+    service["hold_at"] = ""
+    under_way, was = len(service["held"]), len(service["calls"])
+    for route in service["held"]:
+        reply(route, "/houses/now")
+    service["held"].clear()
+    page.wait_for_timeout(500)
+    check("a reading under way when the window is hidden asks for nothing more", under_way == 1 and len(service["calls"]) == was, [under_way, service["calls"][was:]])
+    check("every call is a read, and the plan is as it was", all(c[0] == "GET" for c in service["calls"]) and page.evaluate("() => LRFApp.contentKey()") == key, service["calls"][-5:])
+    context.close()
+
+    # what cannot be shown is said
+    for name, words, change in [
+        ("signed out", "Sign in to Cloud sync to see the greenhouses.", {"signed": False}),
+        ("the service not reached", "The sync service could not be reached.", {"mode": "down"}),
+        ("the greenhouse service not joined to this farm", "The greenhouse service is not joined", {"mode": "apart"}),
+        ("a house the service leaves out", "No reading from the controller", {"leave": "b"}),
+        ("readings past 45 minutes", "The readings are old", {"age": 50}),
+    ]:
+        signed = change.pop("signed", True)
+        service.update({"mode": "", "age": 5, "leave": None, **change})
+        context, page = opened(signed=signed)
+        said = show(page, words)
+        check(f"said in words: {name}", said and (signed or not service["calls"]), page.evaluate(TEXT)[:600])
+        if name.startswith("the greenhouse service"):
+            check("a farm whose service is not joined is shown no house of another's", "House A" not in page.evaluate(TEXT) and count("/houses/now") == 0, None)
+        context.close()
+    service.update({"mode": "", "age": 5, "leave": None})
+
+    # the set point: nothing to press until the service says it takes changes, then two presses and the service's own words
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Set point")
+    check("where the service takes no changes there is nothing to change a house with", page.evaluate("() => !document.querySelector('.cl-stepper, [data-hook=climate-hold], [data-hook=climate-check]')"), None)
+    context.close()
+    service["changes"] = True
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Lock settings")
+    for _ in range(2):
+        page.evaluate(PRESS, "One degree higher by night")
+    check("the picture has no controls in it: they are in a panel of their own, with the set point, a switch for each thing, and the ways to the rest", page.evaluate("() => { const d = document.querySelector('#clDeck'); return !document.querySelector('#clScene .cl-rock, #clScene .cl-stepper') && !!d.querySelector('.cl-turn') && ['climate-controls', 'climate-equipment', 'climate-shut'].every(k => d.querySelector(`[data-hook=${k}]`)) && ['Main heat', 'Vents', 'Louvers'].every(w => d.textContent.includes(w)); }"), None)
+    check("a step is drawn and not sent, and before day goes with the night while the two are equal", not service["sent"] and page.evaluate("() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join()") == "45°F,47°F,47°F" and "Your change" in page.evaluate(TEXT), [service["sent"], page.evaluate("() => document.querySelector('.cl-set').innerText")])
+    page.evaluate(PRESS, "Review change")
+    words = wait(page, "as the service words it")
+    page.evaluate("() => document.querySelector('[data-hook=climate-send]').click()")
+    check("the first press only asks, and the second cannot be pressed before the words can be read", words and service["sent"] == [["/houses/propose", {"house": "a", "changes": [{"key": "prog1", "value": {"nitsp": 47, "difsp": 47}}], "reason": "Set from the planner’s Climate page"}]], service["sent"])
+    page.clock.run_for(2000)
+    page.evaluate(PRESS, "Send to House A")
+    wait(page, "Done. Read back.")
+    check("the second press sends what the service wrote out, once, and its answer is what is shown", service["sent"][1:] == [["/houses/approve", {"id": "c1", "confirm": "a prog1=nitsp:47"}]] and "Done. Read back." in page.evaluate(TEXT), service["sent"])
+    service["sent"].clear()
+    until(page, "() => [...document.querySelectorAll('.cl-set .cl-stepper button')].some(b => !b.disabled)")   # read again after the send
+    page.evaluate(PRESS, "One degree lower by night")
+    page.evaluate(PRESS, "Review change")
+    said = wait(page, "Not sent. Freeze guard")
+    check("a refusal is said in the service's words, with nothing to send", said and page.evaluate("() => !document.querySelector('[data-hook=climate-send]')") and len(service["sent"]) == 1, service["sent"])
+    context.close()
+    # the controls: the panel, an open house's switches and the order things come on in
+    AT = "k => { const r = document.querySelector(`.cl-ladder [data-rung=${k}] > b`); return r ? r.textContent : null; }"
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes('House A')).click()")
+    wait(page, "Controls")
+    page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
+    wait(page, "What comes on when")
+    text = page.evaluate(TEXT)
+    check("what comes on is said in temperatures, the warmest first, where the controller keeps offsets: heat at 43 and 41, the alarms at 95 and 33, the backup at 40", [page.evaluate(AT, k) for k in ("alarm1h", "h1", "h2", "other", "alarm1l")] == ["95°", "43°", "41°", "40°", "33°"] and page.evaluate("() => { const v = [...document.querySelectorAll('.cl-rung > b')].map(b => parseInt(b.textContent)); return v.every((x, i) => !i || v[i - 1] >= x); }"), text[-2500:])
+    check("what is off has no place among them, and says why it is off", page.evaluate(AT, "vent") is None and page.evaluate(AT, "c1") is None and "Off, so not in the list" in text and "Kept closed" in text and "for winter" in text, text[-2500:])
+    check("the heat that is known cannot be switched off while the other is not known to work a heater", page.evaluate("() => document.querySelector('.cl-house .cl-unit[data-id=h1] .cl-rock .off').disabled && !document.querySelector('.cl-house .cl-unit[data-id=h2] .cl-rock .off').disabled"), None)
+    check("where the service starts no runs none can be pressed", page.evaluate("() => [...document.querySelectorAll('.cl-run')].every(b => b.disabled)"), None)
+    check("an output joined to nothing has no switch", page.evaluate("() => !document.querySelector('.cl-unit[data-id=c2]')"), None)
+    for _ in range(60):
+        page.evaluate("() => document.querySelector('[data-at=\"r-h1-1\"]').click()")
+    check("the heat's start stops where the freeze guard does", page.evaluate(AT, "h1") == "34°", page.evaluate(AT, "h1"))
+    page.evaluate(PRESS, "Cancel")
+    page.evaluate("() => document.querySelector('.cl-house .cl-unit[data-id=vent] .cl-rock .auto').click()")
+    page.evaluate("() => document.querySelector('[data-at=\"r-vent-1\"]').click()")
+    check("nothing is sent by moving a temperature or a switch on that page", not service["sent"], service["sent"])
+    page.evaluate(PRESS, "Review changes")
+    wait(page, "as the service words it")
+    check("the two vents go together, each with its own changed fields, in the controller's terms", service["sent"] and service["sent"][0][1]["changes"] == [{"key": "vent3", "value": {"mode": "5-STEP", "st": 11}}, {"key": "vent4", "value": {"mode": "5-STEP", "st": 11}}], service["sent"])
+    context.close()
+    # what stands in the house: a record, nothing of it sent
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => document.querySelector('[data-at=decka]').click()")
+    page.evaluate("() => document.querySelector('[data-hook=climate-equipment]').click()")
+    wait(page, "The controller’s terminals")
+    said = page.evaluate("() => ['c1', 'c2', 'c3', 'timer1'].map(k => document.querySelector(`[data-port=${k}] b`)).filter(Boolean).map(b => b.textContent).join()")
+    check("what the house does not have, and the terminals that are free, stay out of sight until they are asked for", said == "Louvers,Exhaust fan to come" and page.evaluate("() => !document.querySelector('[data-kind=boiler]') && (document.querySelector('[data-hook=climate-more-all]').click(), document.querySelector('[data-hook=climate-more-ports]').click(), !!document.querySelector('[data-kind=boiler]') && !!document.querySelector('[data-port=c3]'))"), said)
+    at = "() => document.querySelector('[data-hook=climate-safety]').innerText"
+    before = page.evaluate(at)
+    page.evaluate("() => document.querySelector('[data-hook=climate-safety] [data-at=gear-f1]').dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }))")
+    page.clock.run_for(500)
+    check("the backup heater's thermostat stands at the top of the equipment at 40°, and one press writes down another", "40°F" in before and "41°F" in page.evaluate(at), before)
+    page.evaluate("() => document.querySelector('[data-port=c2]').click()")
+    page.evaluate(PRESS, "It is wired now")
+    page.clock.run_for(500)
+    page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
+    page.clock.run_for(500)
+    check("the louvers are on Cool 1, Cool 2 waits for its fan, and once that is wired the fan has a switch", said == "Louvers,Exhaust fan to come" and page.evaluate("() => !!document.querySelector('.cl-house .cl-unit[data-id=c2]')"), said)
+    page.evaluate("() => document.querySelector('[data-hook=climate-tab-gear]').click()")
+    page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-safety] .seg button')].find(b => b.textContent === 'No').click()")
+    page.clock.run_for(500)
+    page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
+    page.clock.run_for(500)
+    check("a house said to have no backup heater has none in what comes on when, and nothing of its equipment was sent", page.evaluate(AT, "other") is None and page.evaluate(AT, "h1") == "43°" and not service["sent"], service["sent"])
+    context.close()
+    # the houses are drawn before their settings are in: until then nothing can be stepped
+    service["hold_at"] = "/houses/settings"
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Set points")
+    page.evaluate(PRESS, "One degree higher by night")
+    early = page.evaluate("() => [[...document.querySelectorAll('.cl-set .cl-stepper button')].every(b => b.disabled), document.querySelector('.cl-set').innerText.includes('46°F')]")
+    check("a set point cannot be stepped before the house's settings are read", early == [True, False] and not errors, [early, errors[:2]])
+    service["hold_at"] = ""
+    for route in service["held"]:
+        route.abort()
+    service["held"].clear()
+    page.wait_for_timeout(200)
+    context.close()
+    # the main heat found off is put in Auto and sent; putting it back would leave no heat that is known to work a heater
+    service["modes"] = {"h1": {"mode": "OFF", "offset": 2}}
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => document.querySelector('[data-at=decka]').click()")
+    page.evaluate("() => document.querySelector('#clDeck .cl-unit[data-id=h1] .cl-rock .auto').click()")
+    wait(page, "as the service words it")
+    page.clock.run_for(2000)
+    service["hold_at"] = "/houses/approve"
+    page.evaluate(PRESS, "Send to House A")
+    for _ in range(40):
+        page.wait_for_timeout(50)
+        if service["held"]:
+            break
+    asked = len(service["calls"])
+    page.evaluate("() => document.querySelector('#clRead').click()")   # the houses are read while the change is on its way, and answer as they were
+    for _ in range(80):
+        page.wait_for_timeout(50)
+        if sum(path == "/houses/settings" for _, path in service["calls"][asked:]) >= 3:
+            break
+    page.wait_for_timeout(300)
+    meanwhile = sum(path == "/houses/settings" for _, path in service["calls"][asked:])
+    service["modes"] = {}
+    service["hold_at"] = "/houses/settings"   # the house is read again after a send: here that takes a while
+    for route in service["held"]:
+        reply(route, "/houses/approve")
+    service["held"].clear()
+    wait(page, "Done. Read back. Reading the house again")
+    sent = len(service["sent"])
+    page.clock.run_for(1000)
+    page.wait_for_timeout(300)
+    early = page.evaluate("() => { const b = [...document.querySelectorAll('#clAsk button')].find(b => b.textContent === 'Put it back'); return !!b && b.disabled; }")
+    service["hold_at"] = ""
+    for route in service["held"]:
+        reply(route, "/houses/settings", route.request.url.partition("?")[2])
+    service["held"].clear()
+    until(page, "() => [...document.querySelectorAll('#clAsk button')].some(b => b.textContent === 'Put it back' && !b.disabled)")
+    put = page.evaluate(PRESS, "Put it back")
+    said = wait(page, "has to stay in Auto")
+    check("undoing cannot switch off the one heat that is known to work a heater: it is refused here, and nothing is asked or sent", put and sent == 2 and said and len(service["sent"]) == sent, [put, said, service["sent"]])
+    check("after a change is sent nothing more can be changed until the house has been read again, and a reading taken while it was on its way does not count", early and meanwhile, [early, meanwhile])
+    context.close()
+    service["run"] = True
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => document.querySelector('[data-at=decka]').click()")
+    page.evaluate("() => document.querySelector('#clDeck .cl-unit[data-id=c1] .cl-run').click()")
+    wait(page, "as the service words it")
+    check("what waits to be sent is in sight, and lies over nothing that can be pressed on the panel", page.evaluate("() => { const a = document.querySelector('#clAsk').getBoundingClientRect(), desk = document.querySelector('#clDesk').getBoundingClientRect(); return a.height > 0 && a.bottom <= innerHeight && a.top >= desk.bottom - 1; }"), None)
+    check("a run pressed on the panel is checked, and not sent until the second press; what is shown says one Send covers the switching off too", service["sent"] == [["/houses/propose", {"house": "a", "changes": [{"key": "c1", "value": {"mode": "ON", "offset": 25}}], "reason": "Set from the planner’s Climate page"}]] and "One Send covers both" in page.evaluate(TEXT), service["sent"])
+    check("with every vent and fan off the house is said to be closed up, and there is nothing to press", page.evaluate("() => { const b = document.querySelector('#clDeck [data-hook=climate-shut]'); return b.disabled && b.textContent.includes('Closed up'); }"), None)
+    context.close()
+    service["open"] = True
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => document.querySelector('[data-at=decka]').click()")
+    page.evaluate("() => document.querySelector('#clDeck [data-hook=climate-choose]').click()")
+    page.evaluate("() => document.querySelector('#clDeck [data-at=showc1]').click()")
+    check("a switch can be put away, the main heat's cannot, and the panel says how many are", page.evaluate("() => !document.querySelector('#clDeck .cl-unit[data-id=c1]') && document.querySelector('#clDeck [data-at=showh1]').disabled && document.querySelector('#clDeck [data-hook=climate-choose]').textContent === '1 hidden'"), None)
+    page.evaluate("() => document.querySelector('#clDeck [data-hook=climate-shut]').click()")
+    wait(page, "as the service words it")
+    check("closing up for wind is one change: both vents and the louvers off, though their switch is put away, and the heat not in it", service["sent"] == [["/houses/propose", {"house": "a", "changes": [{"key": "vent3", "value": {"mode": "OFF"}}, {"key": "vent4", "value": {"mode": "OFF"}}, {"key": "c1", "value": {"mode": "OFF", "offset": 25}}], "reason": "Closed up for wind", "shut": True}]], service["sent"])
+    context.close()
+    service["open"] = False
+    service["run"] = False
+    service["hold"] = True
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Unlock settings")
+    still = page.evaluate("() => [...document.querySelectorAll('.cl-stepper button')].every(b => b.disabled)")
+    page.evaluate(PRESS, "Unlock settings")
+    asked = len(service["sent"])
+    page.evaluate(PRESS, "Press again to unlock")
+    page.clock.run_for(500)
+    wait(page, "Read back.")
+    check("a held house cannot be stepped, and letting it go takes two presses", still and asked == 0 and service["sent"] == [["/houses/approve", {"id": "hold", "confirm": "a off"}]], [still, asked, service["sent"]])
+    context.close()
+    service.update({"changes": False, "hold": False})
+
+    # on a phone: from Tasks, a house and back
+    context, page = opened(390, 844)
+    page.evaluate("() => document.querySelector('[data-hook=\"climate-phone-open\"]').click()")
+    came = wait(page, "51°")
+    check("on a phone Tasks has the way in, and the page fits its width", came and page.evaluate("() => document.documentElement.scrollWidth") <= 390, page.evaluate("() => document.documentElement.scrollWidth"))
+    page.evaluate(PRESS, "House A")
+    wait(page, "Temperature, yesterday to tomorrow")
+    page.clock.run_for(1000)
+    shut = page.evaluate("() => { const close = document.querySelector('[data-hook=climate-close]'), b = close.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, at = document.elementFromPoint(x, y); return { x, y, seen: !!at && close.contains(at) }; }")
+    page.screenshot(path=str(shots / "house-390.png"))
+    if shut["seen"]:
+        page.mouse.click(shut["x"], shut["y"])
+    page.clock.run_for(1500)
+    check("an open house can be closed there by its button, which nothing covers", shut["seen"] and "Temperature, yesterday to tomorrow" not in page.evaluate(TEXT), shut)
+    page.evaluate(PRESS, "Back to Tasks")
+    check("and there is a way back to Tasks", page.evaluate("() => LRFApp.state.view") == "sow", page.evaluate("() => LRFApp.state.view"))
+    context.close()
+    check("no script error", not errors, errors[:4])
+    browser.close()
+print(json.dumps({"passed": len(passed), "of": len(passed) + len(failed), "failed": failed}, ensure_ascii=False, default=str))

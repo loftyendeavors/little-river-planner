@@ -39,6 +39,18 @@ const MARKS = [
 const SIZED = ['.garden-label', '.bed-label', '.bed-tag', '.lens-fig', '.thumb.none span', '.thumb.fill.none span'];
 // Animations that are not an arrival or a press: a wait, a flash that draws the eye, the flourish of a tick. Left as they were.
 const WAITS = ['insp-said 8s', 'wait-flash 0.9s', 'tk-pop 0.5s', 'tk-rise 0.5s'];
+// Loops: what moves without end in a picture, because the thing itself does (the owner's word, Dec 16, 2026). Each is listed by the name
+// of its keyframes, moves only in a part of a picture (LOOP_IN), never on a control, a figure or a chart, and stops when the computer
+// asks for reduced motion. Its speed is the thing's own.
+const LOOPS = [
+  'fs-drift',                             // clouds cross the sky, faster in a wind
+  'fs-fall', 'fs-sway',                   // rain and snow
+  'fs-twinkle',                           // stars, and frost on the grass
+  'fs-mist',                              // the air of a damp house
+  'fs-spin',                              // a fan that the controller has on
+  'fs-breathe', 'fs-puff',                // a heater that is on: its glow, its warm air
+];
+const LOOP_IN = /^\.cl \.fs-/;
 // Sizes in points are the printed sheets' and are left: paper is not a screen.
 // Space inside the parts DESIGN.md says to leave alone: the Timeline, the Harvest table, the bench chart and the supplies table,
 // the seed gallery, the printed week. Their density is their own.
@@ -145,6 +157,7 @@ function read(rule, d) {
     let left = null;
     const parts = split(v, ',').map(part => {
       const words = split(part, ' ');
+      if (d.prop === 'animation' && words.includes('infinite')) { left = 'loop'; return part; }   // held by a line of its own
       if (d.prop === 'animation' && WAITS.some(w => part.startsWith(w))) { left = 'wait'; return part; }
       const times = words.map((w, i) => (ms(w) !== null || /^var\(--speed-(press|move)\)$/.test(w) ? i : -1)).filter(i => i >= 0);
       if (!times.length) { moved.push(null); return part; }
@@ -207,11 +220,18 @@ export function check(folder) {
   line('every padding and gap from 3 px to 32 is a step of the scale (4 8 12 16 24 32), written by its name, outside the parts whose density is left alone', seen.filter(s => SPACE.test(s.d.prop) && s.off).map(where));
   line('every transition and every animation runs at one of the two speeds (120 ms, 240 ms) on the one easing, or is a wait that is listed', of(['transition', 'animation', 'transition-duration', 'animation-duration']));
   line('the steps are named once, in :root, with the values DESIGN.md gives', named(css));
+  const loops = seen.filter(s => s.left === 'loop'), nameOf = s => split(bare(s.d.value), ' ')[0];
+  const still = rules(css).some(r => r.within.some(w => /prefers-reduced-motion: reduce/.test(w)) && split(r.sel, ',').includes('.cl *') && /animation:\s*none\s*!important/.test(r.body));
+  line('what moves without end is listed, stands in a picture and nowhere else, and stops when the computer asks for reduced motion', [
+    ...loops.filter(s => !LOOPS.includes(nameOf(s))).map(s => `${s.rule.sel.slice(0, 70)} loops "${nameOf(s)}", which is not listed`),
+    ...loops.filter(s => split(s.rule.sel, ',').some(sel => !LOOP_IN.test(sel))).map(s => `${s.rule.sel.slice(0, 70)} loops outside a picture`),
+    ...rules(css).filter(r => /animation-iteration-count\s*:/.test(r.body)).map(r => `${r.sel.slice(0, 70)} gives a count apart from its animation, where this check cannot hold it`),
+    ...(loops.length && !still ? ['nothing stops the loops under prefers-reduced-motion'] : [])]);
   // a list of what is left alone that names something no longer there would hide a new fault behind an old excuse
   const sels = new Set(rules(css).map(r => r.sel)), waits = seen.filter(s => s.d.prop === 'animation').map(s => s.d.value).join(' , ');
   const used = (list, prop) => list.filter(sel => !seen.some(s => s.rule.sel === sel && prop.includes(s.d.prop)));
   line('everything listed as left alone is still in the style sheet: each mark, each label sized to its drawing, each wait',
-    [...used(MARKS, ['border-radius']).map(s => `the mark ${s} has no corner`), ...used(SIZED, ['font', 'font-size']).map(s => `${s} has no size`), ...WAITS.filter(w => !waits.includes(w)).map(w => `no animation "${w}"`), ...MARKS.concat(SIZED).filter(s => !sels.has(s)).map(s => `${s} is not a rule`)]);
+    [...used(MARKS, ['border-radius']).map(s => `the mark ${s} has no corner`), ...used(SIZED, ['font', 'font-size']).map(s => `${s} has no size`), ...WAITS.filter(w => !waits.includes(w)).map(w => `no animation "${w}"`), ...LOOPS.filter(n => !loops.some(s => nameOf(s) === n)).map(n => `no loop "${n}"`), ...MARKS.concat(SIZED).filter(s => !sels.has(s)).map(s => `${s} is not a rule`)]);
   // sizes belong to the style sheet: a size set by a script is one this check cannot see
   const js = path.join(folder, 'js'), scripted = [];
   for (const f of fs.existsSync(js) ? fs.readdirSync(js).filter(f => f.endsWith('.js')).sort() : []) {
@@ -228,7 +248,7 @@ export function check(folder) {
   const failed = lines.filter(l => l.bad.length);
   for (const l of lines) console.log(`${l.bad.length ? 'FAIL' : 'ok  '} ${l.name}${l.bad.length ? '\n     ' + l.bad.slice(0, 12).join('\n     ') + (l.bad.length > 12 ? `\n     … and ${l.bad.length - 12} more` : '') : ''}`);
   const left = k => seen.filter(s => s.left === k).length;
-  console.log(`left alone: ${left('dense')} paddings and gaps of the dense parts, ${left('mark')} corners of marks, ${left('sized')} labels sized to their drawing, ${left('print')} sizes in points, ${left('wait')} waits`);
+  console.log(`left alone: ${left('dense')} paddings and gaps of the dense parts, ${left('mark')} corners of marks, ${left('sized')} labels sized to their drawing, ${left('print')} sizes in points, ${left('wait')} waits, ${left('loop')} loops in a picture`);
   console.log(JSON.stringify({ passed: lines.length - failed.length, of: lines.length, failed: failed.map(l => l.name) }));
   return !failed.length;
 }

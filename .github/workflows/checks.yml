@@ -98,7 +98,10 @@ jobs:
                 # a file renamed is read under both names, so a T3 file moved away is still seen (reviewer on #283). Under tests/,
                 # every file but notes (*.md) and the kept pictures of past builds (tests/builds/): the checks, their
                 # running, and the made-up farm they read (tests/farm/; reviewer on #283)
-                why=$(printf '%s\n' "$files" | grep -E '^js/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js$|^worker/|^tools/(build_site|shared|app_folder)\.cjs$|^tests/|^\.github/workflows/checks\.yml$' | grep -vE '^tests/.*\.md$' | head -3 | tr '\n' ' ' || true)
+                # T3 lists (AGENTS.md section 1, plus waterfeed per #553); .github/claude/review.mjs reads these two lines from main.
+                T3_FIGURES='engine|sowing|forecast|farmdates|week|succession|trays|nursery|seedlib|farmcore|farmweek|cropguide|waterfeed'
+                T3_SAVING='store|sync|merge|snapshots|planshape|planio|sales|advicelog|walklog'
+                why=$(printf '%s\n' "$files" | grep -E '^js/('"$T3_FIGURES"'|'"$T3_SAVING"')\.js$|^worker/|^tools/(build_site|shared|app_folder)\.cjs$|^tests/|^\.github/workflows/checks\.yml$' | grep -vE '^tests/.*\.md$' | head -3 | tr '\n' ' ' || true)
                 if [ -z "$why" ]; then whole=""; else whole="#$number changes $why"; fi
               else whole="the files of #$number could not be read"; fi
             fi

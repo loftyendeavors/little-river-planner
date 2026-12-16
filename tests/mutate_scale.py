@@ -14,6 +14,7 @@ BTN = ".btn { border: 1px solid var(--line); background: var(--raised); border-r
 SAVE = ".save-state { border: 0; background: none; font: 500 var(--type-13) var(--mono);"
 PHONE = "body.phone .top .btn { font-size: var(--type-13); }"
 TYPE, CORNER, SPACE, SPEED, NAMED, LEFT, SCRIPT, PAGE = "every type size", "every corner", "every padding and gap", "every transition and every animation", "the steps are named once", "everything listed as left alone", "no script sets a size", "DESIGN.md names the same steps"
+LOOP = "what moves without end"
 NODE = [
  ("a size off the scale", CSS, None, ".one-more { font-size: 12.5px; }", TYPE),
  ("a size on the scale, written as a number and not by its name", CSS, PHONE, PHONE.replace("var(--type-13)", "13px"), TYPE),
@@ -39,6 +40,12 @@ NODE = [
  ("the easing is another curve", CSS, "--ease: cubic-bezier(0.22, 0.9, 0.3, 1);", "--ease: ease-in-out;", NAMED),
  ("a step is named a second time, lower down", CSS, None, ".view-seeds { --corner-8: 6px; }", NAMED),
  ("a step is no longer named", CSS, " --corner-pill: 999px;", "", NAMED),
+ ("a loop that is not listed", CSS, None, ".cl .fs-tree { animation: fs-wave 4s linear infinite; }", LOOP),
+ ("a control that loops", CSS, None, ".btn.hot { animation: fs-twinkle 2s linear infinite; }", LOOP),
+ ("a loop in the picture and on a figure at once", CSS, None, ".cl .fs-sun, .cl-dial b { animation: fs-breathe 2s linear infinite; }", LOOP),
+ ("the loops go on under reduced motion", CSS, "  .cl *, .cl *::before { transition: none !important; animation: none !important; }", "  .cl *, .cl *::before { transition: none !important; }", LOOP),
+ ("a loop that is listed is gone", CSS, "animation: fs-breathe 4.4s", "animation: fs-mist 4.4s", LEFT),
+ ("a loop by its count, apart from its animation", CSS, None, ".btn.hot { animation-iteration-count: infinite; }", LOOP),
  ("a wait that is listed is gone", CSS, "animation: insp-said 8s linear", "animation: insp-said var(--speed-move) var(--ease)", LEFT),
  ("a script sets a size", UI, None, "document.documentElement.style.fontSize = '12px';", SCRIPT),
  ("a script writes a corner into a style", UI, None, "const oneMore = '<i style=\"border-radius: 3px\"></i>';", SCRIPT),

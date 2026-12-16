@@ -1,4 +1,4 @@
-"""Tablet and phone responsive layouts (#246): nine tabs on one row at 1280 and 1024 px, What changed reachable when the chip hides, Seeds horizontal scroll at 1024 px, and phone 390 px no horizontal overflow + >= 44 px touch targets.
+"""Tablet and phone responsive layouts (#246): ten tabs on one row at 1280 and 1024 px, What changed reachable when the chip hides, Seeds horizontal scroll at 1024 px, and phone 390 px no horizontal overflow + >= 44 px touch targets.
 
 usage: python3 -I layout_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: STOP_AT_FAIL=1
 """
@@ -82,7 +82,7 @@ with sync_playwright() as pw:
           const nr = nav.getBoundingClientRect(), tr = top.getBoundingClientRect();
           const boxes = tabs.map(b => { const r = b.getBoundingClientRect(); return { text: b.textContent.trim(), top: r.top, left: r.left, right: r.right, lines: b.getClientRects().length, clip: b.scrollWidth > b.clientWidth + 1 }; });
           const tops = boxes.map(b => b.top);
-          const oneRow = boxes.length === 9 && (Math.max(...tops) - Math.min(...tops) <= 2);
+          const oneRow = boxes.length === 10 && (Math.max(...tops) - Math.min(...tops) <= 2);
           const allWhole = boxes.every(b => b.lines === 1 && !b.clip && b.left >= nr.left - 0.5 && b.right <= nr.right + 0.5 && b.left >= 0 && b.right <= innerWidth + 0.5);
           const cr = chip ? chip.getBoundingClientRect() : null;
           return {
@@ -100,13 +100,13 @@ with sync_playwright() as pw:
     # ── 1280 and 1024 wide (desktop/tablet) ──
     ctx, page = open_page(1280, 900)
     fit1280 = tab_fit(page, 1280)
-    check("at 1280 px all nine view tabs fit on one row inside the viewport with the build chip visible",
-          fit1280["count"] == 9 and fit1280["oneRow"] and fit1280["allWhole"] and fit1280["navFit"] and fit1280["topFit"] and fit1280["chipVisible"] and fit1280["chipClear"], fit1280)
+    check("at 1280 px all ten view tabs fit on one row inside the viewport with the build chip visible",
+          fit1280["count"] == 10 and fit1280["oneRow"] and fit1280["allWhole"] and fit1280["navFit"] and fit1280["topFit"] and fit1280["chipVisible"] and fit1280["chipClear"], fit1280)
     page.screenshot(path=str(shots / "layout-1280.png"))
 
     fit1024 = tab_fit(page, 1024)
-    check("at 1024 px all nine view tabs fit on one row inside the viewport without wrapping or clipping",
-          fit1024["count"] == 9 and fit1024["oneRow"] and fit1024["allWhole"] and fit1024["navFit"] and fit1024["topFit"], fit1024)
+    check("at 1024 px all ten view tabs fit on one row inside the viewport without wrapping or clipping",
+          fit1024["count"] == 10 and fit1024["oneRow"] and fit1024["allWhole"] and fit1024["navFit"] and fit1024["topFit"], fit1024)
 
     # What changed remains reachable via Save menu when build chip hides at <= 1180 px
     chip_hidden = not fit1024["chipVisible"]

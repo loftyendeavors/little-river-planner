@@ -58,6 +58,7 @@
   root.LRFFind.init();
   root.LRFCrewSheet.init();
   root.LRFInvite.init();
+  root.LRFClimateView.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
   // tests/env.sh). The header's chip says it from the first moment; the line at the foot of the Backup menu says it with the
   // plan's own facts.
@@ -163,7 +164,7 @@
   function fitHeader() {
     const top = document.querySelector('header.top'), nav = top && top.querySelector('nav.views'), name = top && top.querySelector('.brand-name');
     if (!nav || !name) return;
-    delete top.dataset.brand; name.style.removeProperty('--brand-cut');
+    delete top.dataset.brand; delete top.dataset.tight; name.style.removeProperty('--brand-cut');
     if (document.body.classList.contains('phone')) return;
     const whole = () => {
       const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), r = nav.getBoundingClientRect(), last = tabs.length ? tabs[tabs.length - 1].getBoundingClientRect() : r;
@@ -176,9 +177,20 @@
     top.dataset.brand = 'short';
     if (whole()) return;
     top.dataset.brand = 'cut';
-    for (let w = Math.floor(name.getBoundingClientRect().width) - 8; w >= 40; w -= 8) { name.style.setProperty('--brand-cut', w + 'px'); if (whole()) return; }
-    // and where even its last few letters leave a tab cut (the longest failure line on a small laptop), the name gives way altogether
-    name.style.setProperty('--brand-cut', '0px');
+    const from = Math.floor(name.getBoundingClientRect().width) - 8;
+    const cut = () => {
+      for (let w = from; w >= 40; w -= 8) {
+        name.style.setProperty('--brand-cut', w + 'px');
+        if (whole()) return true;
+      }
+      // and where even its last few letters leave a tab cut (the longest failure line on a small laptop), the name gives way altogether
+      name.style.setProperty('--brand-cut', '0px');
+      return whole();
+    };
+    if (cut()) return;
+    // ten views on a tablet, or on a small laptop beside the longest failure line: the tabs stand closer, and the name takes what that frees
+    top.dataset.tight = 'yes';
+    cut();
   }
   // the header's own parts changing size, or changing at all, measure it again (coalesced per animation frame)
   let fitQueued = 0;

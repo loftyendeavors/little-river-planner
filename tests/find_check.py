@@ -735,7 +735,7 @@ def run_header(context):
         page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
         return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect(), f = document.querySelector('[data-hook="find-open"]').getBoundingClientRect();
           const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
-          return tabs.length === 9 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left && f.width === 32 && f.left >= box.right && f.right <= innerWidth && f.top >= 0; }""")
+          return tabs.length === 10 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left && f.width === 32 && f.left >= box.right && f.right <= innerWidth && f.top >= 0; }""")
     widths = {w: fits(w) for w in (1281, 1340, 1341, 1401, 1681, 1761, 1920)}
     page.set_viewport_size({"width": 1281, "height": 840})
     page.wait_for_timeout(200)
@@ -744,9 +744,9 @@ def run_header(context):
         return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(), tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
                  brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
     check("the header is measured in the planner's own typeface", own["tab"] and own["brand"] and "Instrument Sans loaded" in own["faces"], own)
-    check("with Water on and the find button in, the row of nine views fits at 1281, 1340, 1341, 1401, 1681, 1761 and 1920: its last tab in sight, the build's number not covered, the button whole beside it",
+    check("with Water on and the find button in, the row of ten views fits at 1281, 1340, 1341, 1401, 1681, 1761 and 1920: its last tab in sight, the build's number not covered, the button whole beside it",
           all(widths.values()), widths)
-    # Water turned off (on by default on a plan that holds no switch, #342): eight views, their names at the size the header gives them without the button
+    # Water turned off (on by default on a plan that holds no switch, #342): nine views, their names at the size the header gives them without the button
     page.evaluate("LRFApp.setFeature('water', false)")   # the farm's switch (#342)
     page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
 
@@ -758,8 +758,8 @@ def run_header(context):
           return { tabs: tabs.length, fits: nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left && f.width === 32 && f.left >= box.right && f.right <= innerWidth,
                    size: getComputedStyle(tabs[0]).fontSize, gap: acts.length > 1 ? Math.round(acts[1].left - acts[0].right) : -1 }; }""")
     off = {w: room(w) for w in (1281, 1300, 1340, 1341)}
-    check("with Water off and the find button in, the row of eight views fits at 1281, 1300, 1340 and 1341 with its names at 13 and the header's buttons 8 apart, as without the button: the button costs the header nothing but its own room",
-          all(o["tabs"] == 8 and o["fits"] and o["size"] == "13px" and o["gap"] == 8 for o in off.values()), off)
+    check("with Water off and the find button in, the row of nine views fits at 1281, 1300, 1340 and 1341 with its names at 13 and the header's buttons 8 apart, as without the button: the button costs the header nothing but its own room",
+          all(o["tabs"] == 9 and o["fits"] and o["size"] == "13px" and o["gap"] == 8 for o in off.values()), off)
     # #431 keyboard: Save menu Escape restores focus to #dataBtn; modal Escape restores focus to #buildChip; Escape over Find keeps page ? hint open until Find closes first
     page.locator("#dataBtn").click()
     page.wait_for_timeout(150)
