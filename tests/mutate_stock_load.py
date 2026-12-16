@@ -15,11 +15,17 @@ faults = [
      "      if (state.plan.seedInventory || state.inventoryRead === 'ready') return '';", "      if (state.plan.seedInventory || state.inventoryRead === 'ready' || state.inventoryRead === 'failed') return '';",
      "b) a change after the read failed is refused and not written"),
     ("page", "stock held for the session is treated as a failed read", "appwork.js",
-     "      let attic = state.attic;\n", "      let attic = state.attic;\n      if (!attic && asked.attic === 'session') throw new Error('held');\n",
-     "d) after a reload a new farm still takes its first lot"),
+     "      } else if (state.attic) found = (state.attic.rest && state.attic.rest.seedInventory) || null;", "      } else if (state.attic && asked.attic === 'session') { state.inventoryRead = 'failed'; return null; } else if (state.attic) found = (state.attic.rest && state.attic.rest.seedInventory) || null;",
+     "d) the first lot goes in and gives 1"),
     ("page", "a failed read is not tried again", "appwork.js",
      "      if (state.inventoryRead !== 'loading') loadInventory()", "      if (false) loadInventory()",
      "b) the retry loads the 52 lots"),
+    ("page", "the stock at hand is ignored", "appwork.js",
+     "      } else if (state.attic) found = (state.attic.rest && state.attic.rest.seedInventory) || null;", "      } else if (state.attic) found = null;",
+     "f) the first press starts from the 3 lots at hand"),
+    ("page", "stock at hand is treated as still loading", "appwork.js",
+     "      } else if (state.attic) found = (state.attic.rest && state.attic.rest.seedInventory) || null;", "      } else if (state.attic) return null;",
+     "e) the first press goes in"),
 ]
 mode = sys.argv[4]
 if mode == "list":

@@ -213,7 +213,7 @@
       const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
       backupApplying = cloud;
       if (backupApplying) showStatus({ backend: shared.store.backend, state: 'saving' });
-      state.plan = core; state.attic = partial ? state.attic : attic; state.extras = partial ? state.extras : emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.inventoryRead = core.lrfNext && core.lrfNext.source === 'new' ? 'ready' : null; state.inventoryLoad = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); shared.thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
+      state.plan = core; state.attic = partial ? state.attic : attic; state.extras = partial ? state.extras : emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.inventoryRead = null; state.inventoryLoad = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); shared.thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
       if (!keepMap) showMapImage(parsed.image && parsed.image.bytes, parsed.image && parsed.image.mime);
       rebuild(); state.date = defaultDate(); root.LRFMap.fit(true);
       emit('plan'); emit('date'); emit('sel');

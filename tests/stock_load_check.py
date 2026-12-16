@@ -61,6 +61,12 @@ SOWING = """() => {
   return null;
 }"""
 RECORD = "(s) => { const key = LRFApp.contentKey(), steps = LRFApp.state.undo.length, out = LRFApp.recordSowing(s.id, { date: s.day }); return { out: !!out, same: LRFApp.contentKey() === key, steps: LRFApp.state.undo.length - steps }; }"
+OPEN = """async () => {
+  const plan = JSON.parse(JSON.stringify(LRFApp.state.plan));
+  delete plan.seedInventory;
+  delete plan.lrfNext;
+  return LRFApp.importBackup(new File([JSON.stringify(plan)], 'a plan', { type: 'application/json' }), { quiet: true, asked: true });
+}"""
 STATE = "() => LRFApp.state.inventoryRead"
 HOLD = "**/inventory.json"
 
@@ -174,6 +180,32 @@ with sync_playwright() as pw:
         page.wait_for_function("() => ['ready', 'failed'].includes(LRFApp.state.inventoryRead)")
         reopened = page.evaluate(ADD)
         check("d) after a reload a new farm still takes its first lot", reopened["done"] and reopened["lots"] == 1, reopened)
+        page.context.close()
+
+        # e) a plan opened from a file, with no stock in it: nothing to wait for, so the first press goes in
+        page = fresh(browser)
+        ready(page)
+        page.evaluate(OPEN)
+        check("e) the plan opened from a file has no stock in it", page.evaluate("!LRFApp.state.plan.seedInventory"))
+        first = page.evaluate(ADD)
+        check("e) the first press goes in and gives 1", first["done"] and first["lots"] == 1, first)
+        check("e) with no message", not said(page, "Seed stock"), page.evaluate("window.said"))
+        page.context.close()
+
+        # f) the same, the records of that file at hand: the first press starts from them
+        page = fresh(browser)
+        ready(page)
+        page.evaluate(OPEN)
+        page.evaluate("""() => {
+          const A = LRFApp, SL = LRFSeedLib, ctx = { now: new Date().toISOString(), uid: A.uid, year: A.planYear(), name: '' };
+          let inv = SL.emptyInventory();
+          for (const k of ['a', 'b', 'c']) inv = SL.addLot(inv, { key: 'v:set-aside-' + k, unit: 'seeds', quantity: 5, status: 'usable' }, ctx);
+          A.state.attic = { v: 1, rest: { seedInventory: inv }, varieties: {} };
+          A.state.inventoryRead = null; A.state.inventoryAsked = null; A.state.inventoryBase = null; A.state.inventoryLoad = null;
+        }""")
+        first = page.evaluate(ADD)
+        check("f) the first press starts from the 3 lots at hand and gives 4", first["done"] and first["lots"] == 4, first)
+        check("f) with no message", not said(page, "Seed stock"), page.evaluate("window.said"))
         page.context.close()
     except Exception as error:
         failed.append(f"stopped: {error}")

@@ -284,12 +284,29 @@
       }
       return (attic && attic.rest && attic.rest.seedInventory) || null;
     }
+    /** The stock where nothing has to be waited for (inlined, held in memory, or none to read): settled at once. null when a read is needed. */
+    function settleStock(asked) {
+      let found;
+      if (asked.source === 'bundled') {
+        if (root.LRF_BUNDLED && root.LRF_BUNDLED.inventory) found = root.LRF_BUNDLED.inventory;
+        else if (!(state.bundled && state.bundled.inventory)) found = null;
+        else return null;
+      } else if (state.attic) found = (state.attic.rest && state.attic.rest.seedInventory) || null;
+      else if (asked.attic !== 'cloud') found = null;
+      else return null;
+      state.inventoryAsked = asked;
+      state.inventoryBase = found && Array.isArray(found.lots) ? found : null;
+      state.inventoryRead = 'ready';
+      return !!state.inventoryBase;
+    }
     /** Resolves true only when stock was found. state.inventoryRead: 'loading', 'ready' (even with none) or 'failed' (a read that could succeed later). */
     function loadInventory() {
       if (state.plan.seedInventory) return Promise.resolve(false);
       const asked = state.plan.lrfNext || NO_LRFNEXT;
       if (state.inventoryAsked === asked && state.inventoryLoad && state.inventoryRead === 'loading') return state.inventoryLoad;
       if (state.inventoryAsked === asked && state.inventoryRead !== 'failed') return Promise.resolve(false);
+      const known = settleStock(asked);
+      if (known !== null) return Promise.resolve(known);
       state.inventoryAsked = asked;
       if (state.inventoryRead !== 'ready') state.inventoryRead = 'loading';
       let load = null;
@@ -312,6 +329,7 @@
       if (state.plan.seedInventory || state.inventoryRead === 'ready') return '';
       const failed = state.inventoryRead === 'failed';
       if (state.inventoryRead !== 'loading') loadInventory().then(found => { if (found) emit('plan'); }).catch(() => {});
+      if (state.inventoryRead === 'ready') return '';
       return failed ? 'Seed stock could not be read, so nothing was changed. Trying again now.' : 'Seed stock is still loading. Try again in a moment.';
     }
     const inventoryNow = () => state.plan.seedInventory || state.inventoryBase || SL.emptyInventory();
