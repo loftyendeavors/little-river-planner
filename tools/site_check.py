@@ -1,11 +1,13 @@
-"""The installable site: starts empty, takes a backup, keeps plan and photo, and opens with no connection.
-usage: python3 -I site_check.py <site-dir> <backup.zip> [screenshot.png]
+"""The installable site: starts empty, takes a backup, keeps plan and photo, opens with no connection,
+and reloads straight to the newest build across A -> B -> C deploys (or at once when offline).
+usage:
+  python3 -I site_check.py <site-dir> <backup.zip> [screenshot.png]
+  python3 -I site_check.py --faults <site-dir>
 """
-import functools, http.server, json, sys, threading
+import functools, http.server, json, re, shutil, sys, tempfile, threading, time
 from pathlib import Path
+from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
-
-site, backup = Path(sys.argv[1]), sys.argv[2]
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -13,6 +15,456 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+def make_abc_server(site_dir, delay_c_sw=0.0, delay_c_built=0.0, hang_c=False):
+    """Serves three distinct builds (A, B, C) behind one address using <site-dir>'s own built scripts and sw.js."""
+    orig_built = (site_dir / "js/built.js").read_text(encoding="utf-8")
+    orig_sw = (site_dir / "sw.js").read_text(encoding="utf-8")
+    m_ver = re.search(r"const CACHE = 'lrf-([0-9a-f]+)';", orig_sw)
+    m_lbl = re.search(r'label:\s*"([^"]+)"', orig_built)
+    if not m_ver or not m_lbl:
+        raise RuntimeError("site_check: could not read version or label from sw.js / js/built.js")
+    orig_ver = m_ver.group(1)
+    orig_label = m_lbl.group(1)
+    builds = {}
+    for tag, label, ver in (
+        ("A", "0.901", "aaaaaaaa0001"),
+        ("B", "0.902", "bbbbbbbb0002"),
+        ("C", "0.903", "cccccccc0003"),
+    ):
+        builds[tag] = {
+            "label": label,
+            "ver": ver,
+            "built": orig_built.replace(f'label: "{orig_label}"', f'label: "{label}"', 1).encode("utf-8"),
+            "sw": orig_sw.replace(orig_ver, ver).encode("utf-8"),
+        }
+    state = {"build": "A", "release": threading.Event()}
+
+    class AbcHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(site_dir), **kwargs)
+
+        def log_message(self, *args):
+            pass
+
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
+        def do_GET(self):
+            p = urlparse(self.path).path
+            tag = state["build"]
+            cur = builds[tag]
+            if tag == "C" and p == "/sw.js":
+                if hang_c:
+                    state["release"].wait(timeout=15)
+                    return
+                if delay_c_sw > 0:
+                    time.sleep(delay_c_sw)
+            if tag == "C" and p == "/js/built.js" and delay_c_built > 0:
+                time.sleep(delay_c_built)
+            if p == "/js/built.js":
+                data = cur["built"]
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                except OSError:
+                    pass
+                return
+            if p == "/sw.js":
+                data = cur["sw"]
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                except OSError:
+                    pass
+                return
+            try:
+                super().do_GET()
+            except OSError:
+                pass
+
+    class QuietServer(http.server.ThreadingHTTPServer):
+        def handle_error(self, request, client_address):
+            exc = sys.exc_info()[1]
+            if isinstance(exc, OSError):
+                return
+            super().handle_error(request, client_address)
+
+    srv = QuietServer(("127.0.0.1", 0), AbcHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, state, f"http://127.0.0.1:{srv.server_address[1]}/index.html"
+
+
+def stop_abc_server(srv, state):
+    state["release"].set()
+    srv.shutdown()
+    srv.server_close()
+
+
+def wait_app_ready(page, timeout=20000):
+    page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=timeout)
+    page.wait_for_timeout(400)
+
+
+def install_update_spy(page):
+    """Counts ServiceWorkerRegistration.prototype.update calls in sessionStorage without changing its behaviour."""
+    page.evaluate(
+        """() => {
+          sessionStorage.setItem('__lrf_upd', '0');
+          if (!ServiceWorkerRegistration.prototype.__lrfSpied) {
+            const orig = ServiceWorkerRegistration.prototype.update;
+            ServiceWorkerRegistration.prototype.update = function () {
+              const n = Number(sessionStorage.getItem('__lrf_upd') || '0') + 1;
+              sessionStorage.setItem('__lrf_upd', String(n));
+              return orig.apply(this, arguments);
+            };
+            ServiceWorkerRegistration.prototype.__lrfSpied = true;
+          }
+        }"""
+    )
+
+
+def prime_a_then_b(page, url, state, navs):
+    """Opens build A, lets A take control, deploys B, and waits for the update notice without reloading."""
+    page.goto(url)
+    wait_app_ready(page)
+    page.wait_for_function(
+        "navigator.serviceWorker.controller && navigator.serviceWorker.controller.state === 'activated'",
+        timeout=20000,
+    )
+    start_label = page.evaluate("LRFBuilt.label")
+    navs.clear()
+    state["build"] = "B"
+    page.evaluate("navigator.serviceWorker.getRegistration().then(r => r.update())")
+    page.wait_for_function(
+        "(document.getElementById('buildChip') && document.getElementById('buildChip').dataset.newer === '1'"
+        " && navigator.serviceWorker.controller && navigator.serviceWorker.controller.state === 'activated')"
+        " || (window.LRFBuilt && LRFBuilt.label === '0.902')",
+        timeout=20000,
+    )
+    page.wait_for_timeout(300)
+    still_a = page.evaluate("LRFBuilt.label")
+    bg_navs = len(navs)
+    return start_label, still_a, bg_navs
+
+
+def run_reload_checks(browser, site_dir, errors):
+    """Verifies #501: A -> B -> C reload via both buttons, double-press/loop guards, offline reload, and hung-update cap."""
+    out = {}
+
+    # 1. A -> B -> C via toast Reload button
+    srv, state, url = make_abc_server(site_dir, delay_c_built=0.2)
+    ctx = browser.new_context(viewport={"width": 1480, "height": 900})
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: errors.append(f"toast_abc: {e}"))
+    navs = []
+    page.on("framenavigated", lambda f: navs.append(f.url) if f == page.main_frame else None)
+    try:
+        start_lbl, still_a, bg_navs = prime_a_then_b(page, url, state, navs)
+        if still_a != "0.901" or bg_navs != 0:
+            out["toast_abc"] = {"start": start_lbl, "stillA": still_a, "bgNavs": bg_navs, "ok": False}
+        else:
+            state["build"] = "C"
+            navs.clear()
+            btn = page.locator('#toast [data-hook="toast-action"]')
+            btn.wait_for(state="visible", timeout=5000)
+            with page.expect_navigation(timeout=15000):
+                btn.click()
+            wait_app_ready(page)
+            page.wait_for_timeout(800)
+            after_lbl = page.evaluate("LRFBuilt.label")
+            newer_dot = page.evaluate("!!(document.getElementById('buildChip') && document.getElementById('buildChip').dataset.newer)")
+            caches_now = page.evaluate("caches.keys()")
+            out["toast_abc"] = {
+                "start": start_lbl,
+                "stillA": still_a,
+                "bgNavs": bg_navs,
+                "after": after_lbl,
+                "navs": len(navs),
+                "newerDot": newer_dot,
+                "caches": caches_now,
+                "ok": (
+                    start_lbl == "0.901"
+                    and still_a == "0.901"
+                    and bg_navs == 0
+                    and after_lbl == "0.903"
+                    and len(navs) == 1
+                    and not newer_dot
+                    and caches_now == ["lrf-cccccccc0003"]
+                ),
+            }
+    except Exception as exc:
+        out["toast_abc"] = {"error": str(exc), "ok": False}
+    finally:
+        ctx.close()
+        stop_abc_server(srv, state)
+
+    # 2. A -> B -> C via What changed Reload button + pressing twice + no reload loop
+    srv, state, url = make_abc_server(site_dir, delay_c_sw=0.35, delay_c_built=0.15)
+    ctx = browser.new_context(viewport={"width": 1480, "height": 900})
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: errors.append(f"changes_abc: {e}"))
+    navs = []
+    page.on("framenavigated", lambda f: navs.append(f.url) if f == page.main_frame else None)
+    try:
+        start_lbl, still_a, bg_navs = prime_a_then_b(page, url, state, navs)
+        if still_a != "0.901" or bg_navs != 0:
+            out["changes_abc"] = {"start": start_lbl, "stillA": still_a, "bgNavs": bg_navs, "ok": False, "once": False}
+        else:
+            state["build"] = "C"
+            install_update_spy(page)
+            page.click("#buildChip")
+            btn = page.locator('[data-hook="changes-newer"] button')
+            btn.wait_for(state="visible", timeout=5000)
+            navs.clear()
+            with page.expect_navigation(timeout=15000):
+                btn.click()
+                disabled_after = btn.is_disabled()
+                page.evaluate("() => { if (window.LRFPwa && window.LRFPwa.reload) window.LRFPwa.reload(); }")
+            wait_app_ready(page)
+            page.wait_for_timeout(800)
+            after_lbl = page.evaluate("LRFBuilt.label")
+            upd_calls = int(page.evaluate("sessionStorage.getItem('__lrf_upd') || '0'"))
+            newer_dot = page.evaluate("!!(document.getElementById('buildChip') && document.getElementById('buildChip').dataset.newer)")
+            out["changes_abc"] = {
+                "start": start_lbl,
+                "stillA": still_a,
+                "bgNavs": bg_navs,
+                "after": after_lbl,
+                "disabledAfterClick": disabled_after,
+                "updateCalls": upd_calls,
+                "navs": len(navs),
+                "newerDot": newer_dot,
+                "ok": (
+                    start_lbl == "0.901"
+                    and still_a == "0.901"
+                    and bg_navs == 0
+                    and after_lbl == "0.903"
+                    and len(navs) == 1
+                    and not newer_dot
+                ),
+                "once": disabled_after and upd_calls == 1 and len(navs) == 1,
+            }
+    except Exception as exc:
+        out["changes_abc"] = {"error": str(exc), "ok": False, "once": False}
+    finally:
+        ctx.close()
+        stop_abc_server(srv, state)
+
+    # 3. Offline Reload: with no connection, reloads at once onto the cached copy (B) without calling reg.update()
+    srv, state, url = make_abc_server(site_dir)
+    ctx = browser.new_context(viewport={"width": 1480, "height": 900})
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: errors.append(f"offline_reload: {e}"))
+    navs = []
+    page.on("framenavigated", lambda f: navs.append(f.url) if f == page.main_frame else None)
+    try:
+        start_lbl, still_a, bg_navs = prime_a_then_b(page, url, state, navs)
+        if still_a != "0.901" or bg_navs != 0:
+            out["offline_reload"] = {"start": start_lbl, "stillA": still_a, "bgNavs": bg_navs, "ok": False}
+        else:
+            state["build"] = "C"
+            ctx.set_offline(True)
+            online_flag = page.evaluate("navigator.onLine")
+            install_update_spy(page)
+            btn = page.locator('#toast [data-hook="toast-action"]')
+            btn.wait_for(state="visible", timeout=5000)
+            navs.clear()
+            t0 = time.monotonic()
+            with page.expect_navigation(timeout=10000):
+                btn.click()
+            wait_app_ready(page)
+            elapsed = round(time.monotonic() - t0, 3)
+            page.wait_for_timeout(500)
+            after_lbl = page.evaluate("LRFBuilt.label")
+            upd_calls = int(page.evaluate("sessionStorage.getItem('__lrf_upd') || '0'"))
+            out["offline_reload"] = {
+                "start": start_lbl,
+                "stillA": still_a,
+                "bgNavs": bg_navs,
+                "online": online_flag,
+                "after": after_lbl,
+                "elapsed": elapsed,
+                "updateCalls": upd_calls,
+                "navs": len(navs),
+                "ok": (
+                    start_lbl == "0.901"
+                    and still_a == "0.901"
+                    and bg_navs == 0
+                    and online_flag is False
+                    and after_lbl == "0.902"
+                    and elapsed < 3.0
+                    and upd_calls == 0
+                    and len(navs) == 1
+                ),
+            }
+    except Exception as exc:
+        out["offline_reload"] = {"error": str(exc), "ok": False}
+    finally:
+        ctx.close()
+        stop_abc_server(srv, state)
+
+    # 4. Hung update: online, /sw.js never answers -> still reloads onto cached B within a few seconds
+    srv, state, url = make_abc_server(site_dir, hang_c=True)
+    ctx = browser.new_context(viewport={"width": 1480, "height": 900})
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: errors.append(f"hung_update: {e}"))
+    navs = []
+    page.on("framenavigated", lambda f: navs.append(f.url) if f == page.main_frame else None)
+    try:
+        start_lbl, still_a, bg_navs = prime_a_then_b(page, url, state, navs)
+        if still_a != "0.901" or bg_navs != 0:
+            out["hung_update"] = {"start": start_lbl, "stillA": still_a, "bgNavs": bg_navs, "ok": False}
+        else:
+            state["build"] = "C"
+            btn = page.locator('#toast [data-hook="toast-action"]')
+            btn.wait_for(state="visible", timeout=5000)
+            navs.clear()
+            t0 = time.monotonic()
+            with page.expect_navigation(timeout=10000):
+                btn.click()
+            wait_app_ready(page)
+            elapsed = round(time.monotonic() - t0, 3)
+            page.wait_for_timeout(500)
+            after_lbl = page.evaluate("LRFBuilt.label")
+            out["hung_update"] = {
+                "start": start_lbl,
+                "stillA": still_a,
+                "bgNavs": bg_navs,
+                "after": after_lbl,
+                "elapsed": elapsed,
+                "navs": len(navs),
+                "ok": (
+                    start_lbl == "0.901"
+                    and still_a == "0.901"
+                    and bg_navs == 0
+                    and after_lbl == "0.902"
+                    and 4.5 <= elapsed <= 9.5
+                    and len(navs) == 1
+                ),
+            }
+    except Exception as exc:
+        out["hung_update"] = {"error": str(exc), "ok": False}
+    finally:
+        ctx.close()
+        stop_abc_server(srv, state)
+
+    return out
+
+
+def reload_summary(res):
+    return {
+        "toast Reload on A-B-C opens C": bool(res.get("toast_abc", {}).get("ok")),
+        "What changed Reload on A-B-C opens C": bool(res.get("changes_abc", {}).get("ok")),
+        "pressing Reload twice runs one update and one reload": bool(res.get("changes_abc", {}).get("once")),
+        "offline Reload opens cached copy at once": bool(res.get("offline_reload", {}).get("ok")),
+        "hung update still reloads within cap": bool(res.get("hung_update", {}).get("ok")),
+    }
+
+
+def run_faults(site_dir):
+    """Deliberate faults proving each reload-update check catches the fault it guards against."""
+    faults = [
+        (
+            "toast Reload skips update check",
+            "js/pwa.js",
+            "{ label: 'Reload', run: reloadNewest }",
+            "{ label: 'Reload', run: () => location.reload() }",
+            "toast Reload on A-B-C opens C",
+        ),
+        (
+            "What changed Reload skips update check",
+            "js/changes.js",
+            "onclick: reloadNow",
+            "onclick: () => root.location.reload()",
+            "What changed Reload on A-B-C opens C",
+        ),
+        (
+            "pressing Reload twice runs update twice",
+            "js/pwa.js",
+            "    if (reloading) return;\n    reloading = true;",
+            "    reloading = true;",
+            "pressing Reload twice runs one update and one reload",
+        ),
+        (
+            "What changed Reload stays enabled after press",
+            "js/changes.js",
+            "    if (ev && ev.currentTarget) ev.currentTarget.disabled = true;",
+            "    /* disabled guard dropped */",
+            "pressing Reload twice runs one update and one reload",
+        ),
+        (
+            "offline Reload still asks for an update",
+            "js/pwa.js",
+            "    if (navigator.onLine === false) {",
+            "    if (false) {",
+            "offline Reload opens cached copy at once",
+        ),
+        (
+            "background controllerchange reloads unasked (loop guard dropped)",
+            "js/pwa.js",
+            "    if (reloading) {",
+            "    if (hadCopy) {",
+            "toast Reload on A-B-C opens C",
+        ),
+        (
+            "hung update has no wait cap",
+            "js/pwa.js",
+            "    reloadTimer = setTimeout(finishReload, WAIT_MS);",
+            "    /* wait cap dropped */",
+            "hung update still reloads within cap",
+        ),
+    ]
+    caught, missed, broken = [], [], []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+        try:
+            base_errors = []
+            base = reload_summary(run_reload_checks(browser, site_dir, base_errors))
+            base_bad = [k for k, v in base.items() if not v]
+            if base_bad or base_errors:
+                print(json.dumps({"faults": len(faults), "caught": 0, "missed": [f[0] for f in faults], "broken": [f"unfaulted failed: {base_bad} {base_errors}"]}))
+                sys.exit(1)
+            for name, rel, was, new, must_fail in faults:
+                with tempfile.TemporaryDirectory(prefix="lrf-site-fault-") as td:
+                    copy = Path(td) / "site"
+                    shutil.copytree(
+                        site_dir,
+                        copy,
+                        ignore=shutil.ignore_patterns(".git", "tests", "tools", "worker", "node_modules", ".github", ".agents"),
+                    )
+                    target = copy / rel
+                    text = target.read_text(encoding="utf-8")
+                    if text.count(was) != 1 or was == new:
+                        broken.append(name)
+                        print(f"BROKEN {name} :: matched {text.count(was)} times", flush=True)
+                        continue
+                    target.write_text(text.replace(was, new, 1), encoding="utf-8")
+                    f_errors = []
+                    res = reload_summary(run_reload_checks(browser, copy, f_errors))
+                    if not res.get(must_fail):
+                        caught.append(name)
+                        print(f"caught {name} :: {must_fail}", flush=True)
+                    else:
+                        missed.append(name)
+                        print(f"MISSED {name} :: {must_fail} still passed ({res})", flush=True)
+        finally:
+            browser.close()
+    result = {"faults": len(faults), "caught": len(caught), "missed": missed, "broken": broken}
+    print(json.dumps(result))
+    sys.exit(0 if len(caught) == len(faults) and not missed and not broken else 1)
+
+
+if len(sys.argv) >= 3 and sys.argv[1] == "--faults":
+    run_faults(Path(sys.argv[2]))
+
+site, backup = Path(sys.argv[1]), sys.argv[2]
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
@@ -66,8 +518,16 @@ with sync_playwright() as pw:
     out["sowing_kept_offline"] = js(f"(() => {{ const p = S.plan.plantings.find(p => p.done && p.workflow && p.workflow.seedUse), lot = S.plan.seedInventory.lots.find(l => l.key === 'v:{row}' && !l.deleted); return {{used: {used}, offStock: p ? p.workflow.seedUse.filter(u => u.lotId).reduce((n, u) => n + u.quantity, 0) : null, lotNow: lot.quantity, useLines: S.plan.seedInventory.adjustments.filter(a => a.kind === 'use').length}}; }})()")
     if len(sys.argv) > 3:
         page.screenshot(path=sys.argv[3])
+    context.close()
+    out["reload"] = run_reload_checks(browser, site, errors)
     browser.close()
 server.shutdown()
 out["errors"] = errors
 print(json.dumps(out, indent=1))
-print(json.dumps({"no-plan strip at first sight": out["first"].get("strip"), "gone once a plan is loaded": out["imported"].get("stripGone"), "errors": len(errors)}))
+summary = {
+    "no-plan strip at first sight": out["first"].get("strip"),
+    "gone once a plan is loaded": out["imported"].get("stripGone"),
+    **reload_summary(out["reload"]),
+    "errors": len(errors),
+}
+print(json.dumps(summary))

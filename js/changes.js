@@ -28,7 +28,20 @@
   const keep = label => { try { root.localStorage.setItem(SEEN_KEY, label); } catch (_) { /* a browser that keeps nothing still works */ } };
 
   let running = '', newer = false, dlg = null, opener = null;
+  let reloader = null;
+  let reloading = false;
   const when = iso => { const [y, m, d] = String(iso).split('-').map(Number); return UI.day(new Date(y, m - 1, d)); };
+  function reloadNow(ev) {
+    if (reloading) return;
+    reloading = true;
+    if (ev && ev.currentTarget) ev.currentTarget.disabled = true;
+    const run = reloader || (root.LRFPwa && root.LRFPwa.reload);
+    if (typeof run === 'function') {
+      run();
+    } else {
+      root.location.reload();
+    }
+  }
   /** Focus goes back to whatever opened the sheet if it can still be seen: the chip, or at a width where the chip is hidden, the Save menu's button. */
   function close() {
     if (!dlg) return;
@@ -36,6 +49,9 @@
     const back = [opener, $('buildChip'), $('dataBtn')].find(el => el && el.isConnected && el.getClientRects().length);
     if (back) back.focus();
     opener = null;
+  }
+  function isReloading() {
+    return reloading || !!(root.LRFPwa && typeof root.LRFPwa.reloading === 'function' && root.LRFPwa.reloading());
   }
   /** The sheet: every build, latest first. Builds this browser has not opened the list for are marked. It changes nothing. */
   function open() {
@@ -45,7 +61,7 @@
     dlg = h('dialog.dialog.wc', { id: 'changesDlg', oncancel: e => { e.preventDefault(); close(); } },
       h('h2', 'What changed'),
       h('p.wc-lead', { dataset: { hook: 'changes-lead' } }, 'Every build, latest first: what it did, and for some, things to try on your own plan.'),
-      newer ? h('p.wc-newer', { id: 'changesNewer', dataset: { hook: 'changes-newer' } }, h('span', 'A newer build than this one is ready.'), h('button.btn', { type: 'button', onclick: () => root.location.reload() }, 'Reload')) : null,
+      newer ? h('p.wc-newer', { id: 'changesNewer', dataset: { hook: 'changes-newer' } }, h('span', 'A newer build than this one is ready.'), h('button.btn', { type: 'button', disabled: isReloading(), onclick: reloadNow }, 'Reload')) : null,
       h('div.wc-list', { id: 'changesList' }, BUILDS.map(b => h('section.wc-build', { dataset: { hook: 'changes-build', build: b.label, fresh: later(b.label, last) ? '1' : '' } },
         h('h3', { dataset: { hook: 'changes-head' } }, `Preview ${b.label}`, later(b.label, last) ? h('span.wc-new', { dataset: { hook: 'changes-new' } }, 'New') : null, h('small', { dataset: { hook: 'changes-when' } }, b.label === running ? `${when(b.on)} · this build` : when(b.on))),
         h('p', { dataset: { hook: 'changes-did' } }, b.did),
@@ -77,8 +93,9 @@
     }
   }
   /** A newer build has been fetched and waits for a reload: the chip carries a dot, and the sheet says so with the one press. */
-  function ready() {
+  function ready(onReload) {
     newer = true;
+    if (typeof onReload === 'function') reloader = onReload;
     const chip = $('buildChip');
     if (chip) { chip.dataset.newer = '1'; chip.title = 'A newer build is ready: reload the page to use it. Press for what changed.'; }
     // where the chip is hidden (a tablet, a phone) the Save menu's button and its "What changed" line carry the same dot
