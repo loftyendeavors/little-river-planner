@@ -252,13 +252,18 @@ with sync_playwright() as pw:
     check("#485: the message does not claim a plan of record was kept when no new snapshot was made", "plan of record" not in kept["toast"], kept["toast"])
     page.keyboard.press("Control+z"); wait(500)
 
-    # #485: after an undone tick, edit the plan and record work again — the new plan becomes Plan of record and the older is renamed, never deleted
-    n_before_edit = js(f"const ids = new Set({json.dumps(pk['ids'])}); const drop = S.plan.plantings.find(p => !ids.has(p.id)); const n0 = S.plan.plantings.length; if (drop) A.commit('Edit before real work', [{{ before: drop, after: null }}]); return {{ n0, n1: S.plan.plantings.length, dropped: !!drop }};")
+    # #485: after an undone tick, edit the plan and record work again — the new plan becomes Plan of record and the older is renamed, never deleted.
+    # Also verify a grower's own manual snapshot named "Plan of record 2027 draft" (why: '') is never matched or renamed.
+    n_before_edit = js(f"const ids = new Set({json.dumps(pk['ids'])}); const drop = S.plan.plantings.find(p => !ids.has(p.id)); const n0 = S.plan.plantings.length; if (drop) A.commit('Edit before real work', [{{ before: drop, after: null }}]); return {{ n0, n1: S.plan.plantings.length, dropped: !!drop, key1: A.contentKey() }};")
+    ajs(f"await LRFSnaps.add({{ id: 's-manual-por', name: 'Plan of record 2027 draft', at: '2026-11-20T12:00:00.000Z', auto: false, why: '', plantings: {n_before_edit['n1']}, waiting: 0, year: 2027, key: {json.dumps(n_before_edit['key1'])} }}, '{{}}'); return true;")
     wait(300); more(); tick(pk["key"]); pick(pk["due"]); wait(1200)
     updated = ajs("""const rows = (await A.snapshots()).rows;
+      const manual = rows.find(s => s.id === 's-manual-por');
+      await LRFSnaps.remove('s-manual-por');
       return {
         toast: (document.querySelector('.toast') || {}).textContent || '',
-        por: rows.filter(s => /^Plan of record/.test(s.name)).map(s => ({ id: s.id, name: s.name, plantings: s.plantings, auto: !!s.auto })),
+        manual: manual ? { name: manual.name, why: manual.why } : null,
+        por: rows.filter(s => /^Plan of record 2027 \\(/.test(s.name)).map(s => ({ id: s.id, name: s.name, plantings: s.plantings, auto: !!s.auto })),
         earlier: rows.filter(s => /^Earlier plan of record/.test(s.name)).map(s => ({ id: s.id, name: s.name, plantings: s.plantings, auto: !!s.auto }))
       };""")
     check("#485: after an undone tick and a plan change, first real work keeps the changed plan as Plan of record and renames the older one without deleting it",
@@ -266,9 +271,28 @@ with sync_playwright() as pw:
           and len(updated["earlier"]) == 1 and updated["earlier"][0]["plantings"] == n_before_edit["n0"]
           and not updated["earlier"][0]["auto"] and "plan of record" in updated["toast"],
           {"edit": n_before_edit, **updated})
+    check("#485: a grower's manual snapshot starting with 'Plan of record 2027' is never renamed or treated as the planner's record",
+          updated["manual"] == {"name": "Plan of record 2027 draft", "why": ""}, updated["manual"])
+    # #485: when a whole Plan of record exists and the backup attic is temporarily unreadable, a plan-only copy must never replace or rename the whole record
+    page.keyboard.press("Control+z"); wait(500)
+    js("window.__porAttic = S.attic; window.__porAtticSrc = S.plan.lrfNext && S.plan.lrfNext.attic; S.attic = null; S.plan.lrfNext = { ...(S.plan.lrfNext || {}), attic: 'session' }; return true;")
+    more(); tick(pk["key"]); pick(pk["due"]); wait(1200)
+    no_partial = ajs("""const rows = (await A.snapshots()).rows;
+      S.attic = window.__porAttic;
+      if (window.__porAtticSrc !== undefined) S.plan.lrfNext.attic = window.__porAtticSrc;
+      else delete S.plan.lrfNext.attic;
+      delete window.__porAttic; delete window.__porAtticSrc;
+      return {
+        toast: (document.querySelector('.toast') || {}).textContent || '',
+        por: rows.filter(s => /^Plan of record 2027 \\(/.test(s.name)).map(s => ({ id: s.id, name: s.name, plantings: s.plantings })),
+        partial: rows.filter(s => /\\(plan only\\)/.test(s.name)).length
+      };""")
+    check("#485: a partial (plan only) snapshot never replaces or renames an existing whole Plan of record",
+          len(no_partial["por"]) == 1 and no_partial["por"][0]["plantings"] == n_before_edit["n1"]
+          and no_partial["partial"] == 0 and "plan of record" not in no_partial["toast"], no_partial)
     # #485: two devices each holding a Plan of record for the same year — the newer stands and the older is listed under another name
     two_dev = ajs(f"""const oldId = 's-nov15-other-device';
-      await LRFSnaps.add({{ id: oldId, name: 'Plan of record 2027 (before the first work was recorded)', at: '2026-11-15T12:00:00.000Z', auto: false, why: '', plantings: {n_before_edit["n0"] + 5}, waiting: 0, year: 2027, key: 'legacy-nov15' }}, '{{}}');
+      await LRFSnaps.add({{ id: oldId, name: 'Plan of record 2027 (before the first work was recorded)', at: '2026-11-15T12:00:00.000Z', auto: false, why: 'record:2027', plantings: {n_before_edit["n0"] + 5}, waiting: 0, year: 2027, key: 'other-nov15' }}, '{{}}');
       const rows = (await A.snapshots()).rows;
       const out = {{
         por: rows.filter(s => /^Plan of record/.test(s.name)).map(s => ({{ id: s.id, name: s.name, plantings: s.plantings }})),
