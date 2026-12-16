@@ -465,4 +465,57 @@ tryCase('non-text objects in settings.farm, buyFrom, nursery, liveTrayPlans, cro
   }
   return [wrong.length === 0, wrong];
 });
+// ── 7. #450: bed growing media ──
+tryCase('beds[].media accepts soil, bag, container, absent, null and empty with nothing held or noted', () => {
+  const p = edited(FARM, q => {
+    q.beds[0] = { ...q.beds[0], media: 'soil' };
+    q.beds[1] = { ...q.beds[1], media: 'bag' };
+    q.beds[2] = { ...q.beds[2], media: 'container' };
+    q.beds[3] = { ...q.beds[3], media: null };
+    q.beds[4] = { ...q.beds[4], media: '' };
+  });
+  const got = Shape.check(p, opt);
+  return [got.length === 0, got];
+});
+tryCase('unknown bed growing medium is noted, not held, joined with a note, and NaN is noted once', () => {
+  const b0 = FARM.beds[0].id;
+  const badWord = edited(FARM, q => {
+    q.beds[0] = { ...q.beds[0], media: 'hydro' };
+  });
+  const badNum = edited(FARM, q => {
+    q.beds[0] = { ...q.beds[0], media: 7 };
+  });
+  const badNaN = edited(FARM, q => {
+    q.beds[0] = { ...q.beds[0], media: NaN };
+  });
+  const g1 = Shape.check(badWord, opt);
+  const g2 = Shape.check(badNum, opt);
+  const g3 = Shape.check(badNaN, opt);
+  const was = (Shape.counts().join || { notes: 0, holds: 0 });
+  const joined = M.joinTexts(text(FARM), text(badWord), text(theirs));
+  const now = Shape.counts().join || { notes: 0, holds: 0 };
+  return [g1.length === 1 && g1[0].level === 'note' && g1[0].where === `beds.${b0}.media`
+    && g2.length === 1 && g2[0].level === 'note' && g2[0].where === `beds.${b0}.media`
+    && g3.length === 1 && g3[0].level === 'note' && g3[0].where === `beds.${b0}.media`
+    && joined.ok && now.notes - was.notes === 1 && now.holds === was.holds,
+  { g1, g2, g3, joined: [joined.ok, joined.why], was, now }];
+});
+tryCase('a bed growing medium that is an object or list is held and refused by join', () => {
+  const b0 = FARM.beds[0].id;
+  const objMedia = edited(FARM, q => {
+    q.beds[0] = { ...q.beds[0], media: { innerHTML: 'x' } };
+  });
+  const arrMedia = edited(FARM, q => {
+    q.beds[0] = { ...q.beds[0], media: ['bag'] };
+  });
+  const h1 = holdsOf(objMedia);
+  const h2 = holdsOf(arrMedia);
+  const j1 = M.joinTexts(text(FARM), text(mine), text(objMedia));
+  const j2 = M.joinTexts(text(FARM), text(mine), text(arrMedia));
+  return [h1.length === 1 && h1[0].where === `beds.${b0}.media` && h1[0].what === 'has beds with a growing medium that is not text'
+    && h2.length === 1 && h2[0].where === `beds.${b0}.media`
+    && !j1.ok && j1.why === 'The plan in the cloud has beds with a growing medium that is not text.'
+    && !j2.ok,
+  { h1, h2, j1: [j1.ok, j1.why], j2: [j2.ok, j2.why] }];
+});
 finished = true;

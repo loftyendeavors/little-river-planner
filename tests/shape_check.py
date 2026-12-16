@@ -52,6 +52,7 @@ TOUR = r"""
   await step('a planting given its own sowing day', () => { const p = plain.find(q => LRFSeedLib.sowing(eng(), q)); return p ? A.updatePlanting(p.id, { sowOn: year + '-03-03' }, 'Sow on') : 'no subject'; });
   await step('a planting, a bed and a garden marked for personal use', async () => { must(await A.setUse('planting', [plain[3].id], 'personal')); must(await A.setUse('bed', [plain[4].bedId], 'personal')); return A.setUse('garden', [S.plan.gardens[1].id], 'personal'); });
   await step('a bed edited', () => A.updateBeds([S.plan.beds[2].id], { note: 'a note' }, 'A note'));
+  await step('a bed marked as grow bags', () => { const b = S.plan.beds.find(x => eng().isSoilBed(x)); return b ? A.updateBeds([b.id], { media: 'bag' }, 'Grow bags') : 'no subject'; });
   await step('the farm\'s dates changed', () => { const d = A.farmDates().dates; return A.setFarmDates({ ...d, frostLast: d.frostLast === '05-12' ? '05-13' : '05-12' }); });
   await step('a garden\'s kind changed', () => { const g = S.plan.gardens[2]; return A.setGardenType(g.id, g.type === 'field' ? 'tunnel' : 'field'); });
   await step('days to harvest set for a crop and a variety', async () => { if (!sold) return 'no subject'; must(await A.setAssumption('crops', sold.id, 'field', 55, 'Days')); return A.setAssumption('varieties', vOf(sold).id, 'field', 57, 'Days'); });

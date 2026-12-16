@@ -947,6 +947,38 @@
     if (plan().beds.some(b => b.id !== bed.id && b.gardenId === bed.gardenId && String(b.bed) === text)) { toast(`${gardenOf(bed).name} already has a ${text}.`); refresh(); return; }
     change(`Rename ${describe([bed.id])}`, new Map([[bed.id, { bed: text }]]));
   }
+  const MEDIA = [
+    ['soil', 'Soil', 'leMediaSoil'],
+    ['bag', 'Grow bags', 'leMediaBag'],
+    ['container', 'Containers', 'leMediaContainer'],
+  ];
+  const mediaOf = bed => (bed && (bed.media === 'bag' || bed.media === 'container') ? bed.media : 'soil');
+  /** How picked beds are grown ('soil' | 'bag' | 'container'; soil clears media so absent = soil, #450). */
+  function setMedia(value) {
+    if (!MEDIA.some(m => m[0] === value)) {
+      return false;
+    }
+    const beds = S.picked.map(bedOf).filter(b => b && kindOf(b) === 'bed');
+    if (!beds.length) {
+      return false;
+    }
+    const stored = value === 'soil' ? null : value;
+    const changes = new Map();
+    for (const b of beds) {
+      if (mediaOf(b) !== value) {
+        changes.set(b.id, { media: stored });
+      }
+    }
+    if (!changes.size) {
+      return false;
+    }
+    const word = MEDIA.find(m => m[0] === value)[1].toLowerCase();
+    const ok = change(`Set ${describe([...changes.keys()])} to ${word}`, changes);
+    if (!ok) {
+      refresh();
+    }
+    return ok;
+  }
   /** Pots and crates: how many, of what kind, how many side by side, how far apart. */
   function setGroup(bed, patch) {
     const layout = { ...(bed.potLayout || {}) }, next = {};
@@ -1249,6 +1281,26 @@
       h('div.le-offer-acts',
         h('button.btn.primary', { type: 'button', id: 'leOfferSet', onclick: () => resize('l', offer.l) }, `Set ${beds.length === 1 ? 'it' : `all ${beds.length}`} to ${num(offer.l, 1)} ft`),
         h('button.btn', { type: 'button', id: 'leOfferDrop', onclick: () => { S.propose = null; refresh(); } }, beds.length === 1 ? 'Leave it as it is' : 'Leave them as they are'))));
+    if (soil.length) {
+      const mediaSet = [...new Set(soil.map(mediaOf))];
+      const mediaNow = mediaSet.length === 1 ? mediaSet[0] : '';
+      const mediaSwitch = h('div.seg', {
+        id: 'leMedia',
+        role: 'group',
+        'aria-labelledby': 'leMediaLabel',
+        dataset: { hook: 'bed-media', media: mediaNow },
+      }, MEDIA.map(([value, text, id]) => h('button', {
+        type: 'button',
+        id,
+        'aria-pressed': String(mediaNow === value),
+        dataset: { media: value },
+        onclick: () => setMedia(value),
+      }, text)));
+      form.append(h('div.field', { id: 'leMediaField' },
+        h('span', { id: 'leMediaLabel' }, 'Grown in'),
+        mediaSwitch,
+        mediaNow ? null : h('small', 'Mixed across picked beds.')));
+    }
     if (x && !x.round) {
       // turned a step at a press: a quarter turn for containers, 15° for beds; the box stays for an exact angle (owner's word, Dec 9)
       const step = beds.every(b => kindOf(b) === 'containers') ? 90 : 15;
@@ -1636,5 +1688,5 @@
   }
   init();
 
-  root.LRFMapEdit = { open, close, on: () => S.on, boxes, redrawBar: () => renderPill(), picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, turnTo, drawAt, setScale, clash };
+  root.LRFMapEdit = { open, close, on: () => S.on, boxes, redrawBar: () => renderPill(), picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, turnTo, drawAt, setScale, setMedia, clash };
 })(window);

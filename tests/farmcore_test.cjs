@@ -476,4 +476,98 @@ t('section signals carry the walk\'s budget', () => {
   assert.strictEqual(sig.tasks.walk.minutes, F.walkBudget(F.walkRoute(eng, '2027-06-28')).minutes);
 });
 
+// ── #450: bed growing media (soil | bag | container) and #309 probe states ──
+t('House B beds 1–3 marked as grow bags: units() gives method bag, cucumber base last run is 2 h before sunset, feed lever turns on, and leaching share applies', () => {
+  const bBeds = new Set(['house-b-1', 'house-b-2', 'house-b-3']);
+  const bagPlan = {
+    ...plan,
+    beds: plan.beds.map(b => (bBeds.has(b.id) ? { ...b, media: 'bag' } : b)),
+    lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), ...ZONES_B() } },
+  };
+  const eBag = E.create(bagPlan, Lib);
+  const eSoil = withWater(ZONES_B());
+  const uBag = F.units(eBag, B, DATE);
+  const uSoil = F.units(eSoil, B, DATE);
+  assert.ok(uBag.climate.occupants.length >= 3);
+  assert.ok(uBag.climate.occupants.every(o => o.method === 'bag'));
+  assert.ok(uSoil.climate.occupants.every(o => o.method === 'soil'));
+  const zcBag = uBag.zones.find(z => z.id === 'zc');
+  const zcSoil = uSoil.zones.find(z => z.id === 'zc');
+  assert.strictEqual(F.waterFor(zcBag, { sun: 0.5, lean: 0 }).lastRunHoursBeforeSunset, 2);
+  assert.strictEqual(F.waterFor(zcSoil, { sun: 0.5, lean: 0 }).lastRunHoursBeforeSunset, 4);
+  const wBag = F.weekPlan({
+    engine: eBag,
+    gardenId: B,
+    date: DATE,
+    state: { leanByCrop: { pepper: 1, cucumber: 1 }, lastCheckin: '2027-05-06' },
+    forecast: { sun: 0.5 },
+    last: { lever: 'water', direction: 'fruit', answered: false },
+  });
+  assert.strictEqual(wBag.lever, 'feed');
+  assert.strictEqual(wBag.rows.water.find(z => z.unitId === 'zc').lastRunHoursBeforeSunset, 2);
+  const readySoil = F.soilWater({ id: 'zc', crop: 'cucumber', method: 'bag' }, [{ etcIn: 0.08 }], []);
+  const callBag = F.irrigationCall({ id: 'zc', method: 'bag', inPerHour: 0.2 }, readySoil, { etcIn: 0.08 });
+  const callSoil = F.irrigationCall({ id: 'zc', method: 'soil', inPerHour: 0.2 }, readySoil, { etcIn: 0.08 });
+  assert.strictEqual(callBag.leach, F.SOIL_DEFAULTS.bag.leach);
+  assert.strictEqual(callSoil.leach, 0);
+  assert.ok(callBag.inches > callSoil.inches);
+});
+t('methodOf reads bed.media first (soil, bag, container), overrides bed.use and house link, and container beds work in weekPlan', () => {
+  assert.strictEqual(F.methodOf({ media: 'bag', use: 'soil' }, { method: 'soil' }), 'bag');
+  assert.strictEqual(F.methodOf({ media: 'soil', use: 'grow bags' }, { method: 'bag' }), 'soil');
+  assert.strictEqual(F.methodOf({ media: 'container', use: 'grow bags' }, { method: 'bag' }), 'container');
+  assert.strictEqual(F.methodOf({ id: 'b1' }, { method: 'bag' }), 'bag');
+  assert.strictEqual(F.methodOf({ id: 'b1' }, { method: 'container' }), 'container');
+  assert.strictEqual(F.methodOf({ id: 'c1', type: 'CT' }), 'container');
+  assert.strictEqual(F.methodOf({ id: 'c1', type: 'CT', media: 'bag' }), 'bag');
+  assert.strictEqual(F.methodOf({ id: 'b1' }), 'soil');
+  const bBeds = new Set(['house-b-1', 'house-b-2', 'house-b-3']);
+  const cPlan = { ...plan, beds: plan.beds.map(b => (bBeds.has(b.id) ? { ...b, media: 'container' } : b)) };
+  const eCon = E.create(cPlan, Lib);
+  const uCon = F.units(eCon, B, DATE);
+  assert.ok(uCon.climate.occupants.every(o => o.method === 'container'));
+  const wCon = F.weekPlan({
+    engine: eCon,
+    gardenId: B,
+    date: DATE,
+    state: { leanByCrop: { pepper: 1, cucumber: 1 }, lastCheckin: '2027-05-06' },
+    forecast: { sun: 0.5 },
+  });
+  assert.strictEqual(wCon.lever, 'climate');
+  assert.strictEqual(wCon.rows.water[0].lastRunHoursBeforeSunset, 4);
+});
+t('probeState (#309 carried into #450): towers and benches carry no status; unprobed or ended beds say No probe; under 24 h says Learning; full day is ready', () => {
+  assert.deepStrictEqual(F.PROBE_STATES, { none: null, 'no-probe': 'No probe', learning: 'Learning', ready: null });
+  const tower = plan.beds.find(b => eng.isTower(b));
+  const bench = plan.beds.find(b => eng.isRack(b));
+  const crate = plan.beds.find(b => eng.isCt(b));
+  const soilBed = { ...plan.beds.find(b => eng.isSoilBed(b)), media: 'bag' };
+  assert.ok(tower && bench && crate && soilBed);
+  assert.deepStrictEqual(F.probeState(tower, { id: 'p1', startAt: '2027-05-01T00:00:00Z', fullDays: 5 }, { eng }), { state: 'none', label: null, method: null, ready: false });
+  assert.deepStrictEqual(F.probeState({ id: 't1', type: 'tower' }, { id: 'p1', startAt: '2027-05-01T00:00:00Z', fullDays: 5 }), { state: 'none', label: null, method: null, ready: false });
+  assert.deepStrictEqual(F.probeState(bench, { id: 'p1', startAt: '2027-05-01T00:00:00Z', fullDays: 5 }, { eng }), { state: 'none', label: null, method: null, ready: false });
+  assert.deepStrictEqual(F.probeState(crate, null, { eng }), { state: 'no-probe', label: 'No probe', method: 'container', ready: false });
+  assert.deepStrictEqual(F.probeState(soilBed, null, { eng }), { state: 'no-probe', label: 'No probe', method: 'bag', ready: false });
+  assert.deepStrictEqual(F.probeState(soilBed, { placement: null }, { eng }), { state: 'no-probe', label: 'No probe', method: 'bag', ready: false });
+  assert.deepStrictEqual(F.probeState(soilBed, { id: 'p1', startAt: '2027-05-01T08:00:00Z', endAt: '2027-05-10T08:00:00Z', fullDays: 5 }, { eng, asOf: '2027-05-12T08:00:00Z' }), { state: 'no-probe', label: 'No probe', method: 'bag', ready: false });
+  assert.deepStrictEqual(F.probeState(soilBed, { id: 'p1', startAt: '2027-05-15T08:00:00Z', fullDays: 5 }, { eng, asOf: '2027-05-12T08:00:00Z' }), { state: 'no-probe', label: 'No probe', method: 'bag', ready: false });
+  assert.deepStrictEqual(F.probeState(soilBed, { id: 'p1', startAt: '2027-05-12T08:00:00Z', readings: [] }, { eng }), { state: 'learning', label: 'Learning', method: 'bag', ready: false });
+  const shortSpan = {
+    id: 'p1',
+    startAt: '2027-05-12T08:00:00Z',
+    readings: ['2027-05-11T00:00:00Z', '2027-05-12T08:30:00Z', '2027-05-13T07:00:00Z'],
+  };
+  assert.deepStrictEqual(F.probeState(soilBed, shortSpan, { eng }), { state: 'learning', label: 'Learning', method: 'bag', ready: false });
+  const fullSpan = {
+    id: 'p1',
+    startAt: '2027-05-12T08:00:00Z',
+    readings: [{ observedAt: null, at: '2027-05-12T08:00:00Z' }, new Date('2027-05-13T08:00:00Z')],
+    ratio: 0.85,
+  };
+  assert.deepStrictEqual(F.probeState(soilBed, fullSpan, { eng }), { state: 'ready', label: null, method: 'bag', ready: true, feel: 'moist' });
+  assert.strictEqual(F.probeState(soilBed, { id: 'p1', startAt: '2027-05-12T08:00:00Z', days: ['2027-05-12'] }, { eng }).state, 'learning');
+  assert.strictEqual(F.probeState(soilBed, { id: 'p1', startAt: '2027-05-12T08:00:00Z', days: ['2027-05-12', '2027-05-13'] }, { eng, asOf: '2027-05-13T04:00:00Z' }).state, 'learning');
+  assert.strictEqual(F.probeState(soilBed, { id: 'p1', startAt: '2027-05-12T08:00:00Z', days: ['2027-05-12', '2027-05-13'] }, { eng }).state, 'ready');
+});
+
 finished = true;

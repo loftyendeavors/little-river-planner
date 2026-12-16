@@ -348,6 +348,15 @@ tryCase('crop EC targets and fertility checks saved by the planner fit the plan 
   return [a[0] && b[0], { plan: a[1], file: b[1] }];
 });
 
+tryCase('beds marked soil, grow bags or containers fit the plan shape, in memory and in a file; non-text media fails', () => {
+  const beds = FARM.beds.map((b, i) => (i === 0 ? { ...b, media: 'bag' } : i === 1 ? { ...b, media: 'container' } : i === 2 ? { ...b, media: 'soil' } : b));
+  const plan = { ...FARM, beds };
+  const a = fitsPlan(plan);
+  const b = fitsFile(plan);
+  const bad = SH.check({ ...FARM, beds: [{ ...FARM.beds[0], media: 3 }, ...FARM.beds.slice(1)] });
+  return [a[0] && b[0] && bad.wrong.length === 1 && bad.wrong[0].place === 'beds[].media', { plan: a[1], file: b[1], bad: bad.wrong }];
+});
+
 // ── the check itself finds what it is there for ──
 const P0 = FARM.plantings[0];
 const withPlanting = change => ({ ...FARM, plantings: [{ ...P0, ...change }, ...FARM.plantings.slice(1)] });

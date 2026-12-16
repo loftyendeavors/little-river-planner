@@ -58,6 +58,7 @@
   }
   const stockOf = plan => (isObj(plan) && isObj(plan.seedInventory) ? plan.seedInventory : null);
   const REQUIRED = ['gardens', 'beds', 'plantings'];
+  const BED_MEDIA = ['soil', 'bag', 'container'];
   // the words of each list that the plan's shape types as text (tests/plan_shape.cjs), and no others: a key it names on one list
   // and not another (a planting's "name") is not this rule's to judge. tests/plan_guard_test.cjs holds the two lists to each other
   const TEXT = { gardens: ['name', 'notes'], beds: ['bed', 'note'], plantings: ['note'], crops: ['name', 'note'], varieties: ['name', 'notes', 'supplier', 'sku'], 'seedInventory.lots': ['name', 'note', 'supplier', 'unit', 'lotNumber', 'storageNote'] };
@@ -248,6 +249,12 @@
         out.push({ level: 'hold', where: `varieties.${usable(badBuy.id) ? badBuy.id : plan.varieties.indexOf(badBuy)}.buyFrom`, what: 'has varieties with a name or a note that is not text' });
       }
     }
+    if (Array.isArray(plan.beds)) {
+      const badMedia = plan.beds.find(x => isObj(x) && isNonTextObj(x.media));
+      if (badMedia) {
+        out.push({ level: 'hold', where: `beds.${usable(badMedia.id) ? badMedia.id : plan.beds.indexOf(badMedia)}.media`, what: 'has beds with a growing medium that is not text' });
+      }
+    }
     for (const [where, name, list, keys] of [
       ['customers', 'customers', plan.customers, ['name']],
       ['containers', 'containers', plan.containers, ['name']],
@@ -378,7 +385,17 @@
       if (!Number.isFinite(ms)) note(`${where}.at`, `a reading whose time does not read as one (${row.at})`);
       else if (day && Math.abs(ms - Date.parse(`${day}T12:00:00Z`)) > 48 * 3600000) note(`${where}.at`, `a reading taken over a day from its walk (${row.at})`);
     };
-    for (const b of plan.beds) if (isObj(b) && given(b.gardenId) && !gardens.has(b.gardenId)) note(`beds.${b.id}.gardenId`, `a bed is in a garden that is not there (${b.gardenId})`);
+    for (const b of plan.beds) {
+      if (!isObj(b)) {
+        continue;
+      }
+      if (given(b.gardenId) && !gardens.has(b.gardenId)) {
+        note(`beds.${b.id}.gardenId`, `a bed is in a garden that is not there (${b.gardenId})`);
+      }
+      if (given(b.media) && !(typeof b.media === 'number' && !Number.isFinite(b.media)) && !BED_MEDIA.includes(b.media)) {
+        note(`beds.${b.id}.media`, `a bed names an unknown growing medium (${b.media})`);
+      }
+    }
     for (const p of plan.plantings) {
       if (!isObj(p)) continue;
       const at = `plantings.${p.id}`;

@@ -285,6 +285,62 @@ with sync_playwright() as pw:
     plainh = js("return { seg: !!$('hvUse'), note: !!$('hvOwnNote'), tiles: [...document.querySelectorAll('[data-hook=fc-fig]')].map(x => x.textContent).join(' '), foot: (document.querySelector('[data-hook=fc-revenue-label]') || {}).textContent }")
     check("with nothing marked, Harvest is as it was: no choice of whom it is grown for, no note, and no figure says commercial or personal", not plainh["seg"] and not plainh["note"] and "commercial" not in plainh["tiles"] and "personal" not in plainh["tiles"] and plainh["foot"] == "Revenue", plainh)
     page.evaluate("LRFApp.setView('map')"); wait(300)
+
+    # ══ bed growing medium: soil, grow bags or containers (Edit layout only, #450) ══
+    page.evaluate("LRFApp.state.undo.length = 0; LRFApp.state.redo.length = 0")
+    pick_bed(sub["bedId"])
+    check("a normal bed panel outside Edit layout has no growing medium switch", not has("[data-hook='bed-media']"))
+    click("[data-hook='card-layout']", 700)
+    media0 = js("""const seg = document.querySelector('[data-hook="bed-media"]');
+      return {
+        there: !!seg,
+        media: seg && seg.dataset.media,
+        btns: seg ? [...seg.querySelectorAll('button')].map(b => [b.dataset.media, b.textContent, b.getAttribute('aria-pressed'), b.getBoundingClientRect().height, b.scrollWidth <= b.clientWidth + 1]) : [],
+        key: A.contentKey(),
+      };""")
+    check("Edit layout shows Grown in (Soil, Grow bags, Containers) on a soil bed, defaulting to Soil without clipping",
+          media0["there"] and media0["media"] == "soil"
+          and [b[:3] for b in media0["btns"]] == [["soil", "Soil", "true"], ["bag", "Grow bags", "false"], ["container", "Containers", "false"]]
+          and all(b[3] < 40 and b[4] for b in media0["btns"]) and media0["key"] == key0, media0)
+    click("[data-hook='bed-media'] [data-media='bag']", 450)
+    media_bag = js(f"""const b = eng.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
+      return {{ media: b.media, method: LRFCore.methodOf(b), pressed: seg && seg.querySelector('[aria-pressed=true]').dataset.media, undo: S.undo.length, key: A.contentKey(), line: line('#layoutPanel') }};""")
+    check("Grow bags sets bed.media to bag, updates LRFCore.methodOf, marks Saved with Undo",
+          media_bag["media"] == "bag" and media_bag["method"] == "bag" and media_bag["pressed"] == "bag"
+          and media_bag["undo"] == 1 and media_bag["key"] != key0
+          and bool(media_bag["line"]) and media_bag["line"]["state"] == "saved" and media_bag["line"]["undo"], media_bag)
+    click("[data-hook='bed-media'] [data-media='container']", 450)
+    media_con = js(f"""const b = eng.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
+      return {{ media: b.media, method: LRFCore.methodOf(b), pressed: seg && seg.querySelector('[aria-pressed=true]').dataset.media, undo: S.undo.length }};""")
+    check("Containers sets bed.media to container in one more step",
+          media_con["media"] == "container" and media_con["method"] == "container" and media_con["pressed"] == "container" and media_con["undo"] == 2, media_con)
+    click("[data-hook='bed-media'] [data-media='soil']", 450)
+    media_soil = js(f"""const b = eng.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
+      return {{ has: 'media' in b, method: LRFCore.methodOf(b), pressed: seg && seg.querySelector('[aria-pressed=true]').dataset.media, key: A.contentKey(), undo: S.undo.length }};""")
+    check("Soil clears bed.media (absent = soil) so the plan matches what it started from",
+          not media_soil["has"] and media_soil["method"] == "soil" and media_soil["pressed"] == "soil" and media_soil["key"] == key0 and media_soil["undo"] == 3, media_soil)
+    page.evaluate("LRFApp.undo()"); wait(250)
+    check("Undo steps back from Soil to Containers", js(f"return eng.bedOf({json.dumps(sub['bedId'])}).media") == "container")
+    page.evaluate("LRFApp.undo()"); wait(250)
+    check("a second Undo steps back to Grow bags", js(f"return eng.bedOf({json.dumps(sub['bedId'])}).media") == "bag")
+    # pick the whole garden while one bed is in grow bags and the rest are in soil -> mixed state, then mark all as grow bags in one step
+    page.evaluate("id => LRFMapEdit.pickGarden(id)", sub["gardenId"]); wait(450)
+    mixed = js("const seg = document.querySelector('[data-hook=\"bed-media\"]'); return { media: seg && seg.dataset.media, pressed: seg ? [...seg.querySelectorAll('[aria-pressed=true]')].length : -1, note: txt('leMediaField') };")
+    check("picking a garden with mixed media shows neither pressed and notes Mixed across picked beds",
+          mixed["media"] == "" and mixed["pressed"] == 0 and "Mixed across picked beds" in mixed["note"], mixed)
+    click("[data-hook='bed-media'] [data-media='bag']", 450)
+    all_bag = js(f"""const beds = S.plan.beds.filter(b => b.gardenId === {json.dumps(sub['gardenId'])} && b.active !== false && eng.isSoilBed(b));
+      return {{ count: beds.length, allBag: beds.every(b => b.media === 'bag' && LRFCore.methodOf(b) === 'bag'), pressed: (document.querySelector('[data-hook="bed-media"] [aria-pressed=true]') || {{}}).dataset?.media }};""")
+    check("Grow bags on a whole garden marks every soil bed as bag in one step", all_bag["count"] >= 2 and all_bag["allBag"] and all_bag["pressed"] == "bag", all_bag)
+    page.evaluate("LRFApp.undo(); LRFApp.undo()"); wait(300)
+    check("Undo restores the whole garden and the single bed back to the start", js("return A.contentKey()") == key0)
+    tower_id = js("const t = S.plan.beds.find(b => b.active !== false && eng.isTower(b)); return t ? t.id : null;")
+    if tower_id:
+        page.evaluate("id => LRFMapEdit.pick([id])", tower_id); wait(350)
+        check("a tower in Edit layout does not show the growing medium switch", not has("[data-hook='bed-media']"))
+    page.evaluate("LRFMapEdit.close()"); wait(250)
+    check("after bed media checks, the plan is unchanged", js("return A.contentKey()") == key0 and js("return S.undo.length") == 0)
+
     check("the page raised no error", not errors, errors[:4])
     browser.close()
 finish()
