@@ -73,6 +73,7 @@ water
 advice
 walk
 farmweek
+cropguide
 sales
 tape
 lenses
@@ -164,6 +165,7 @@ script() {
     advice) SCRIPT=$T/mutate_advice.py; ARGS="$APP $F $T $PLAN" ;;   # #317: the season's record of advice: its rules, shape, notes and join (node); its list, a backup and Water and feed off (page)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
     farmweek) SCRIPT=$T/mutate_farmweek.py; ARGS="$APP $F $T $PLAN" ;;   # #493: a house's week gathered from the plan (js/farmweek.js), and the rules of farmcore.js it rests on
+    cropguide) SCRIPT=$T/mutate_cropguide.py; ARGS="$REPO $F $T $PLAN" ;;   # #495: the crop guide (js/cropguide.js), controller send gate, climate/farmcore wiring, no duplicate crop tables, docs sync
     sales) SCRIPT=$T/mutate_sales.py; ARGS="$APP $F $T $PLAN" ;;   # #347: sales read from invoice lines: the read's rules, the join, and no figure of the plan moved (node)
     tape) SCRIPT=$T/mutate_tape.py; ARGS="$APP $F $T $PLAN" ;;   # H0: drip tape, a planting's lines and the ledger by bed (node)
     lenses) SCRIPT=$T/mutate_lenses.py; ARGS="$APP $F $T" ;;   # The map's lenses and the year (page)

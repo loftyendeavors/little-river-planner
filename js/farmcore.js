@@ -20,10 +20,13 @@
 (function (root) {
   'use strict';
   const node = typeof module === 'object' && module.exports;
+  const G = node ? require('./cropguide.js') : root.LRFCropGuide;
   const C = node ? require('./climate.js') : root.LRFClimate;
   const E = node ? require('./engine.js') : root.LRFEngine;
   const W = node ? require('./waterfeed.js') : root.LRFWaterFeed;
-  if (!C || !E || !W) throw Error('farmcore needs js/engine.js, js/waterfeed.js and js/climate.js loaded first.');
+  if (!G || !C || !E || !W) {
+    throw Error('farmcore needs js/cropguide.js, js/engine.js, js/waterfeed.js and js/climate.js loaded first.');
+  }
 
   const finite = v => typeof v === 'number' && Number.isFinite(v);
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -46,35 +49,30 @@
   };
 
   /* ---------- Knowledge: crop profiles ----------
-     Climate figures live in js/climate.js recipes and are not copied here. START marks a starting value with no source. */
+     All crop figures live in js/cropguide.js with their source, review date and kind. */
   const START = 'starting value, no source';
-  const PROFILES = {
-    tomato: {
-      climate: 'tomato',
-      plant: { measure: 'headMm', band: C.recipes.tomato.stem, tolerance: 1, matureLeaves: 18, pace: 'newClusters', paceTolerance: 0.5 },   // band: climate.js SOURCES.tomato; tolerance, pace tolerance START
-      water: { lastRunHours: { soil: 4, bag: 2 }, leanShiftHours: 1, heat: [[85, 0.2], [95, 0.3]], fullSizeDays: 56 },   // 4 h / 2 h: Orisha, Grodan (#316); heat: Orisha (trial figure); shift, fullSizeDays START
-      feed: { schedule: [{ from: 'planting', recipe: 'grow' }, { from: 'firstFruitSet', recipe: 'fruit' }] },
-      levers: { soil: ['climate', 'water-timing'], bag: ['climate', 'water', 'feed'] },
-      end: { topDays: 42 }   // top the plants 4 to 6 weeks before the crop ends (Produce Grower, "Tomatoes 101, part II"; CropKing: six weeks)
+  const PROFILES = Object.fromEntries(Object.entries(G.crops).map(([crop, entry]) => [crop, {
+    climate: crop,
+    plant: {
+      measure: entry.plant.measure,
+      band: entry.plant.stem ? entry.plant.stem.value : null,
+      tolerance: entry.plant.tolerance ? entry.plant.tolerance.value : null,
+      matureLeaves: entry.plant.matureLeaves ? entry.plant.matureLeaves.value : null,
+      pace: entry.plant.paceField,
+      paceTarget: entry.plant.paceTarget ? entry.plant.paceTarget.value : null,
+      paceTolerance: entry.plant.paceTolerance ? entry.plant.paceTolerance.value : null
     },
-    pepper: {
-      climate: 'pepper',
-      plant: { measure: null, band: null, tolerance: null, matureLeaves: null, pace: 'newClusters', paceTolerance: 0.5 },
-      water: { lastRunHours: { soil: 4, bag: 2 }, leanShiftHours: 1, heat: [[85, 0.2], [95, 0.3]], fullSizeDays: 60 },
-      feed: { schedule: [{ from: 'planting', recipe: 'grow' }, { from: 'firstFruitSet', recipe: 'fruit' }] },
-      levers: { soil: ['climate', 'water-timing'], bag: ['climate', 'water', 'feed'] },
-      end: { topDays: null }   // no topping job until the grower says he tops peppers
+    water: {
+      lastRunHours: entry.water.lastRunHours.value,
+      leanShiftHours: entry.water.leanShiftHours.value,
+      heat: entry.water.heat.value,
+      fullSizeDays: entry.water.fullSizeDays.value
     },
-    cucumber: {
-      climate: 'cucumber',
-      plant: { measure: null, band: null, tolerance: null, matureLeaves: 20, pace: 'newClusters', paceTolerance: 0.5 },
-      water: { lastRunHours: { soil: 4, bag: 2 }, leanShiftHours: 1, heat: [[85, 0.2], [95, 0.3]], fullSizeDays: 35 },
-      feed: { schedule: [{ from: 'planting', recipe: 'grow' }] },
-      levers: { soil: ['climate', 'water-timing'], bag: ['climate', 'water', 'feed'] },
-      end: { topDays: null }
-    }
-  };
-  const SOURCES = { profile: START, water316: 'https://github.com/loftyendeavors/little-river-planner/issues/316', climate: C.SOURCES };
+    feed: { schedule: entry.feed.schedule.value },
+    levers: entry.levers.byMethod.value,
+    end: { topDays: entry.end && entry.end.topDays ? entry.end.topDays.value : null }
+  }]));
+  const SOURCES = { profile: START, water316: G.SOURCES.water316.url, climate: C.SOURCES, guide: G.SOURCES };
   const profileOf = (cropKey, overrides) => {
     const base = PROFILES[cropKey];
     if (!base) return null;
@@ -296,7 +294,7 @@
     if (since > 7) return { mode: s.mode === 'lean' ? 'lean' : 'follow', lean: s.lean || 0, missed: 1, note: 'Farm walk missed: last week\'s plan holds one more week.', held: true };
     return { mode: (s.lean || 0) ? 'lean' : 'follow', lean: s.lean || 0, note: null };
   }
-  const PACE_STEP = 1;   // °F on day and night together for one step of pace, two steps at most: START
+  const PACE_STEP = Object.fromEntries(Object.entries(C.recipes).map(([crop, recipe]) => [crop, recipe.paceStep]));
   function paceStep(previous, pace) {
     const was = clamp(Math.round(previous || 0), -2, 2);
     if (pace === 'slow') return Math.min(2, was + 1);
@@ -335,43 +333,105 @@
   }
   function climateFor(unit, input) {
     const groups = new Map();
-    for (const o of unit.occupants) if (o.crop) groups.set(o.crop, (groups.get(o.crop) || []).concat(o));
-    if (!groups.size) return { lever: 'climate', unitId: unit.id, status: 'no-crop' };
+    for (const o of unit.occupants) {
+      if (o.crop) {
+        groups.set(o.crop, (groups.get(o.crop) || []).concat(o));
+      }
+    }
+    if (!groups.size) {
+      return { lever: 'climate', unitId: unit.id, status: 'no-crop' };
+    }
     const sun = finite(input.sun) ? clamp(input.sun, 0, 1) : 0.5;
     const lean = input.lean || 0;
-    const pace = clamp(Math.round(input.pace || 0), -2, 2) * PACE_STEP;
+    const paceSteps = clamp(Math.round(input.pace || 0), -2, 2);
+    const blockedBy = [];
     const per = [...groups].map(([crop, occ]) => {
-      const r = C.recipes[PROFILES[crop].climate];
+      const climateKey = PROFILES[crop].climate;
+      const r = C.recipes[climateKey];
+      const guideCrop = G.crops[climateKey];
       const ageDays = groundAge(occ);
       const w = occ.reduce((a, o) => a + o.weight, 0);
-      const at = (s, l) => C.advise({ crop: PROFILES[crop].climate, daysIn: ageDays, sun: s, lean: l }).targets;
-      return { crop, w, floor: r.drop[0], ceiling: Math.min(r.ceiling, r.drop[1]), stage: at(0.5, 0), lit: at(sun, 0), leaned: at(sun, lean), settling: ageDays < r.settle.days };
+      const at = (s, l) => C.advise({ crop: climateKey, daysIn: ageDays, sun: s, lean: l });
+      const stageAdv = at(0.5, 0);
+      const litAdv = at(sun, 0);
+      const leanedAdv = at(sun, lean);
+      const blockers = [...leanedAdv.blockedBy];
+      const floorEntry = guideCrop.bounds.flowerFloor || guideCrop.bounds.flowerDrop;
+      const floorPath = guideCrop.bounds.flowerFloor ? 'bounds.flowerFloor' : 'bounds.flowerDrop';
+      const floorBlock = C.sendBlocker(crop, floorPath, floorEntry);
+      if (floorBlock) {
+        blockers.push(floorBlock);
+      }
+      const dropBlock = C.sendBlocker(crop, 'bounds.flowerDrop', guideCrop.bounds.flowerDrop);
+      if (dropBlock) {
+        blockers.push(dropBlock);
+      }
+      if (paceSteps) {
+        const paceBlock = C.sendBlocker(crop, 'climate.paceStep', guideCrop.climate.paceStep);
+        if (paceBlock) {
+          blockers.push(paceBlock);
+        }
+      }
+      for (const b of blockers) {
+        if (!blockedBy.some(x => x.crop === b.crop && x.path === b.path)) {
+          blockedBy.push(b);
+        }
+      }
+      return {
+        crop, w, floor: r.floor, dayFloor: r.dayFloor, ceiling: Math.min(r.ceiling, r.drop[1]),
+        paceStep: r.paceStep,
+        stage: stageAdv.targets, lit: litAdv.targets, leaned: leanedAdv.targets, settling: leanedAdv.settling
+      };
     });
     const floor = Math.max(...per.map(p => p.floor));
+    const dayFloors = per.map(p => p.dayFloor).filter(finite);
+    const dayFloor = dayFloors.length ? Math.max(floor, ...dayFloors) : floor;
     const ceiling = Math.min(...per.map(p => p.ceiling));
-    if (floor > ceiling) return { lever: 'climate', unitId: unit.id, status: 'clash', floor, ceiling, crops: per.map(p => ({ crop: p.crop, floor: p.floor, ceiling: p.ceiling })) };
+    if (floor > ceiling || dayFloor > ceiling) {
+      return { lever: 'climate', unitId: unit.id, status: 'clash', floor, ceiling, crops: per.map(p => ({ crop: p.crop, floor: p.floor, ceiling: p.ceiling })) };
+    }
+    const pace = paceSteps * weightedMean(per.map(p => ({ v: p.paceStep, w: p.w })));
     const mix = (key, part) => weightedMean(per.map(p => ({ v: p[part][key], w: p.w })));
-    const stack = key => {
+    const stack = (key, lo, hi) => {
       const stage = mix(key, 'stage');
       const lit = mix(key, 'lit');
       const leaned = mix(key, 'leaned');
       const raw = leaned + pace;
-      const kept = clamp(raw, floor, ceiling);
+      const kept = clamp(raw, lo, hi);
       const layers = { stage: round(stage), light: round(lit - stage), lean: round(leaned - lit), pace: round(pace), protection: round(kept - raw) };
       return { target: round(kept), layers };
     };
-    const night = stack('night');
-    const dayT = stack('day');
+    const night = stack('night', floor, ceiling);
+    const dayT = stack('day', dayFloor, ceiling);
+    const hasHeat = per.every(p => finite(p.leaned.dayHeat));
+    const dayHeat = hasHeat ? stack('dayHeat', dayFloor, dayT.target) : null;
     const cost = per.map(p => ({ crop: p.crop, nightOff: round(night.target - p.leaned.night), dayOff: round(dayT.target - p.leaned.day) }));
-    return { lever: 'climate', unitId: unit.id, status: 'ok', sun, lean, pace: input.pace || 0, night, day: dayT, floor, ceiling, compromise: per.length > 1 ? cost : null, settling: per.some(p => p.settling) };
+    const out = {
+      lever: 'climate', unitId: unit.id, status: 'ok', sun, lean, pace: input.pace || 0,
+      night, day: dayT, floor, ceiling, compromise: per.length > 1 ? cost : null,
+      settling: per.some(p => p.settling), canSend: blockedBy.length === 0, blockedBy
+    };
+    if (dayHeat) {
+      out.dayHeat = dayHeat;
+    }
+    if (dayFloors.length) {
+      out.dayFloor = dayFloor;
+    }
+    return out;
   }
   /* The week's range for a house: the air targets (°F) the daily light step may reach, dull day to bright, at the week's lean. */
   function climateEnvelope(unit, input) {
     const dull = climateFor(unit, { ...input, sun: 0 });
     const bright = climateFor(unit, { ...input, sun: 1 });
-    if (dull.status !== 'ok') return null;
+    if (dull.status !== 'ok') {
+      return null;
+    }
     const span = key => [Math.min(dull[key].target, bright[key].target), Math.max(dull[key].target, bright[key].target)];
-    return { night: span('night'), day: span('day') };
+    const env = { night: span('night'), day: span('day') };
+    if (dull.dayHeat && bright.dayHeat) {
+      env.dayHeat = span('dayHeat');
+    }
+    return env;
   }
 
   /* ---------- Lever: water ----------
@@ -492,12 +552,15 @@
      3. Feed rides on water. A dull week that needs less water also needs less feed: nothing to make up. Water held back for
         another reason raises the strength to keep the dose, within a salt ceiling and the dial; a week owed at most.
      4. Tanks and their refills are main's (waterfeed.refill, reminder). */
-  const DEPLETION_P = { tomato: 0.40, pepper: 0.30, cucumber: 0.50 };   // FAO-56 Table 22 at ETc about 5 mm/day
+  const DEPLETION_P = Object.fromEntries(Object.entries(G.crops).map(([crop, entry]) => [crop, entry.water.depletionP.value.p]));
   const SOIL_DEFAULTS = { soil: { tawIn: 1.7 }, bag: { tawIn: 0.4, leach: 0.15 } };   // START: loam ~0.14 in/in over a 12 in drip root zone (FAO-56 Table 19: 0.11-0.20)
   const FEEL = { soggy: 0, wet: 0.15, moist: 0.5, dry: 1.1 };   // where each squeeze answer puts the account, as a share of RAW: START
   function depletionP(crop, etcMm) {
-    const p0 = DEPLETION_P[crop] ?? 0.5;
-    return round(clamp(p0 + 0.04 * (5 - (finite(etcMm) ? etcMm : 5)), 0.1, 0.8), 2);
+    const rule = G.crops[crop] && G.crops[crop].water && G.crops[crop].water.depletionP && G.crops[crop].water.depletionP.value;
+    const p0 = rule ? rule.p : 0.5;
+    const ref = rule ? rule.refEtcMm : 5;
+    const slope = rule ? rule.slope : 0.04;
+    return round(clamp(p0 + slope * (ref - (finite(etcMm) ? etcMm : ref)), 0.1, 0.8), 2);
   }
   /* A probe read against itself: today's dawn reading over the level it settles to a day after a soaking. START cut-offs. */
   function probeFeel(ratio) {
@@ -718,26 +781,21 @@
   }
 
   /* ================= Plant problems seen on the walk =================
-     Each problem says what it points to, in the levers' terms. Signals never set a figure by themselves: they hold a lever back,
-     add a protection, or become a task; a bullish plant also counts as a leafy reading. Sources: UConn EXT035 and UMD (edema),
-     USU and INRAE ephytia (roots on stems), MSU P2364 (bullish), MSU P2975 and UF/IFAS (catfacing), UMass and NCSU (blotchy
-     ripening), UMD (blossom-end rot), UF/IFAS (cracking), UMass and UGA (leaf roll), #349 (diseases). */
-  const PROBLEMS = {
-    edema:        { kind: 'disorder', label: 'Blisters under the leaves', also: 'edema', picture: 'edema', signals: { soil: 'drier', air: 'drier' } },
-    aerialRoots:  { kind: 'disorder', label: 'Roots growing on the stems', picture: 'aerial-roots', signals: { soil: 'drier', air: 'drier', task: 'Check roots and drainage in the bed.' } },
-    bullish:      { kind: 'disorder', label: 'Thick, dark, curled tops, few flowers', also: 'bullish', picture: 'bullish', crops: ['tomato'], balance: 'leafy', signals: { task: 'Hold back on nitrogen at the next mix.' } },
-    leafRoll:     { kind: 'disorder', label: 'Leaves rolling up', picture: 'leaf-roll', signals: { task: 'Check heat and watering; often harmless.' } },
-    blossomEndRot:{ kind: 'disorder', label: 'Dark, sunken fruit bottoms', also: 'blossom-end rot', picture: 'ber', signals: { soil: 'steadier', task: 'Keep watering even; check the salt level at the next test.' } },
-    cracking:     { kind: 'disorder', label: 'Split fruit', picture: 'cracking', signals: { soil: 'steadier' } },
-    catface:      { kind: 'disorder', label: 'Scarred, misshapen fruit bottoms', also: 'catfacing', picture: 'catface', signals: { task: 'Check night lows while flowering; raise the night floor a degree if they dip.' } },
-    blotchy:      { kind: 'disorder', label: 'Patchy ripening', also: 'blotchy ripening', picture: 'blotchy', signals: { task: 'Ask the next leaf test for potassium.', lab: true } },
-    grayMold:     { kind: 'disease', label: 'Grey fuzzy mould', also: 'botrytis', picture: 'gray-mold', signals: { air: 'drier', soil: 'no-later', task: 'Remove affected leaves; scout again in 3 days.' } },
-    leafMold:     { kind: 'disease', label: 'Yellow spots on top, olive fuzz below', also: 'leaf mould', picture: 'leaf-mold', crops: ['tomato'], signals: { air: 'drier', soil: 'no-later', task: 'Scout the whole house; note varieties hit.' } },
-    powderyMildew:{ kind: 'disease', label: 'White powder on leaves', also: 'powdery mildew', picture: 'powdery', signals: { task: 'Scout weekly; treat if it spreads.' } },
-    downyMildew:  { kind: 'disease', label: 'Angular yellow patches, grey underneath', also: 'downy mildew', picture: 'downy', crops: ['cucumber'], signals: { air: 'drier', soil: 'no-later', task: 'Act today: it spreads in days.' } },
-    pests:        { kind: 'pest', label: 'Insects or mites', picture: 'pests', signals: { task: 'Note which, and where; check traps.' } },
-    other:        { kind: 'other', label: 'Something else', picture: 'camera', signals: { task: 'Add a photo; it goes to the season record.' } }
-  };
+     Each problem and its sources live in js/cropguide.js. Signals never set a figure by themselves: they hold a lever back,
+     add a protection, or become a task; a bullish plant also counts as a leafy reading. */
+  const PROBLEMS = Object.fromEntries(Object.entries(G.problems).map(([code, entry]) => {
+    const row = { kind: entry.problemKind, label: entry.label, picture: entry.picture, signals: entry.signals };
+    if (entry.also) {
+      row.also = entry.also;
+    }
+    if (entry.crops) {
+      row.crops = entry.crops;
+    }
+    if (entry.balance) {
+      row.balance = entry.balance;
+    }
+    return [code, row];
+  }));
   const SEVERITY = { few: 1, patches: 2, widespread: 3 };
   function problemSignals(problems = []) {
     const out = { leafy: new Set(), soilDrier: false, noLater: false, steadier: false, airDrier: false, tasks: [], followUps: [], lab: false };
@@ -761,16 +819,19 @@
   }
 
   /* ================= Crop work: suggested, answered in one tap =================
-     A few jobs with the hands each week. He answers each: done, some, not yet, or something else (a short note). The answer
-     goes to the season record, because hand work changes the plant too; a job not done comes back once, then drops. */
-  const CROP_WORK = {
-    thinClusters:   { label: 'Thin new flower clusters', picture: 'cluster', how: 'Leave 4 to 5 flowers on each new cluster.', why: 'Lighter fruit load lets the plant grow more leaf.', steer: 'leaf', crops: ['tomato'] },
-    lowerLeaves:    { label: 'Strip the lower leaves', picture: 'leaves', how: 'Take leaves off below the lowest ripening cluster.', why: 'More air through the bottom of the plant; fewer leaves to feed.', crops: ['tomato', 'cucumber', 'pepper'] },
-    keepLeaves:     { label: 'Leave the leaves on this week', picture: 'leaves-keep', how: 'Skip the usual leaf stripping.', why: 'More leaf to pull the plant back toward growing.', steer: 'leaf', crops: ['tomato'] },
-    suckers:        { label: 'Take off side shoots', picture: 'sucker', how: 'Snap off shoots in the leaf joints while small.', why: 'Keeps the plant to one head.', crops: ['tomato'] },
-    removeAffected: { label: 'Remove affected leaves', picture: 'bag', how: 'Bag them and take them out of the house.', why: 'Fewer spores left in the house.', crops: ['tomato', 'cucumber', 'pepper'] },
-    topPlants:      { label: 'Top the plants', picture: 'top', how: 'Pinch out each head above the last cluster, and the flowers that have not set.', why: 'The crop comes out soon: what is on the plant ripens instead of new growth that would not.', end: true, crops: ['tomato'] }
-  };
+     A few jobs with the hands each week (definitions and sources live in js/cropguide.js). He answers each: done, some,
+     not yet, or something else (a short note). The answer goes to the season record, because hand work changes the plant too;
+     a job not done comes back once, then drops. */
+  const CROP_WORK = Object.fromEntries(Object.entries(G.work).map(([id, entry]) => {
+    const row = { label: entry.label, picture: entry.picture, how: entry.how, why: entry.why, crops: entry.crops };
+    if (entry.steer) {
+      row.steer = entry.steer;
+    }
+    if (entry.end) {
+      row.end = entry.end;
+    }
+    return [id, row];
+  }));
   const REPLIES = { done: 'Done', some: 'Some of it', not: 'Not yet', other: 'Did something else' };
   /* Which jobs to suggest for a house this week, from its steer, the problems seen, the leaf count and each crop's day out.
      input.daysToOut: { crop: days to its earliest day out }; input.done: ids answered done earlier this season ('topPlants:tomato'). */
@@ -1082,6 +1143,9 @@
         const from = finite(current[what]) ? current[what] : null;
         if (from === null ? steered : from !== c[what].target) changes.push({ module: 'climate', what, from, to: c[what].target, picture: 'thermometer' });
       }
+      if (c.dayHeat && finite(current.dayHeat) && current.dayHeat !== c.dayHeat.target) {
+        changes.push({ module: 'climate', what: 'dayHeat', from: current.dayHeat, to: c.dayHeat.target, picture: 'thermometer' });
+      }
     }
     for (const z of week.rows.water) if (z.status === 'ok' && week.lever === 'water' && z.timing && z.timing.lean) changes.push({ module: 'water', what: 'last run', unitId: z.unitId, to: z.lastRunHoursBeforeSunset, shift: z.timing.lean, picture: 'clock' });
     for (const t of week.tasks) if (t.kind === 'dial' || t.kind === 'recipe') changes.push({ module: 'feed', what: t.kind, from: t.from, to: t.to, picture: 'jug' });
@@ -1123,7 +1187,7 @@
     const ending = week.end ? { comingOut: week.end.comingOut, empties: week.end.empties, refills: week.end.refills } : null;
     const basis = { by: week.measured === false ? 'age-and-light' : week.measured ? 'heads' : null, adviceOnly: week.measured === false };
     return { gardenId: week.gardenId, date: week.date, status, headline, say, plant, changes, needsYou, approve: act, jobs, ending, basis,
-      why: { mode: week.mode, note: week.note, lean: week.lean, lever: week.lever, pace: week.pace, climate: c && c.status === 'ok' ? { night: c.night.layers, day: c.day.layers } : null, envelope: week.envelope, flags: week.flags } };
+      why: { mode: week.mode, note: week.note, lean: week.lean, lever: week.lever, pace: week.pace, climate: c && c.status === 'ok' ? { night: c.night.layers, day: c.day.layers, ...(c.dayHeat ? { dayHeat: c.dayHeat.layers } : {}) } : null, envelope: week.envelope, flags: week.flags } };
   }
 
   /* ================= What the screens show (outputs) =================
@@ -1254,12 +1318,10 @@
      radiation (eqs. 21-25), the FAO-56 method when only temperatures are measured. Under cover FAO-56 gives no method: the house's
      own temperatures are used and the light reaching the crop is scaled by the cover's transmission (START 0.65), which the soil
      account corrects whenever a squeeze or a probe is read. */
-  const KC = {
-    tomato: { ini: 0.6, mid: 1.15, end: 0.8, stages: [30, 40, 40, 25] },   // FAO-56 Table 12 (end 0.70-0.90: middle); Table 11
-    pepper: { ini: 0.6, mid: 1.05, end: 0.9, stages: [25, 35, 40, 20] },
-    cucumber: { ini: 0.6, mid: 1.0, end: 0.75, stages: [20, 30, 40, 15] },
-    lettuce: { ini: 0.7, mid: 1.0, end: 0.95, stages: [20, 30, 15, 10] }
-  };
+  const KC = Object.fromEntries([
+    ...Object.entries(G.crops),
+    ...Object.entries(G.kcOnly || {})
+  ].filter(([, entry]) => entry.water && entry.water.kc).map(([crop, entry]) => [crop, entry.water.kc.value]));
   const COVER = { transmission: 0.65 };   // START: share of outside light reaching the crop under the houses' film
   function kcOn(crop, planted, out, date) {
     const k = KC[crop];
@@ -1313,9 +1375,30 @@
      floor and ceiling. Nothing without a climate proposal. */
   function toHouses(week) {
     const c = week && week.rows && week.rows.climate;
-    if (!c || c.status !== 'ok') return null;
-    return { gardenId: week.gardenId, from: week.date, to: addDays(week.date, 6), night: c.night.target, day: c.day.target, range: week.envelope,
-      lean: c.lean, pace: c.pace, limits: { floor: c.floor, ceiling: c.ceiling } };
+    if (!c || c.status !== 'ok') {
+      return null;
+    }
+    const limits = { floor: c.floor, ceiling: c.ceiling };
+    if (finite(c.dayFloor)) {
+      limits.dayFloor = c.dayFloor;
+    }
+    const out = {
+      gardenId: week.gardenId,
+      from: week.date,
+      to: addDays(week.date, 6),
+      night: c.night.target,
+      day: c.day.target,
+      range: week.envelope,
+      lean: c.lean,
+      pace: c.pace,
+      limits,
+      canSend: !!c.canSend,
+      blockedBy: c.blockedBy || []
+    };
+    if (c.dayHeat) {
+      out.dayHeat = c.dayHeat.target;
+    }
+    return out;
   }
   /* The freeze guard on a set of set points. heat: the house's heat stages as Houses reads them, [{ mode, offset }]. */
   function freezeGuard(houseId, set, heat) {
