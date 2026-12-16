@@ -1729,7 +1729,7 @@
         fw = e.l + e.r,
         fh = e.t + e.b;
       const lab = labelSize(order[Math.round(clamp(FL.to, 0, n - 1))]);
-      const navB = phone ? 28 : 32,
+      const navB = phone ? 12 : 16,   // the grass kept under the houses: no more than lets them stand
         marg = phone ? 4 : 24,
         gap = phone ? 8 : 28,
         topM = phone ? 6 : 10,

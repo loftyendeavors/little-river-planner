@@ -553,6 +553,7 @@
         warn: true,
         text: String(a.event) + (s && b ? ', ' + wxSpan(Math.max(s, nowMs), b, nowMs) : ''),
         sub: a.text ? String(a.text) : '',
+        b,
         gust: wxGust(a)
       });
     });

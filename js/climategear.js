@@ -154,17 +154,16 @@
     };
     /** One kind of thing, opened: is it there, how many, what works it, its thermostat, its make. */
     function editor(h, kind) {
-      const t = GEAR[kind], g = view.gear(h)[kind] || { by: 'none' }, d = el('section', 'cl-gear-e'), there = has(g), ports = PORTS.filter(p => p.takes.includes(kind));
-      const head = d.appendChild(el('header'));
-      head.append(pic(kind, { on: there, open: there ? 40 : 0 }, 96), el('b', 'cl-gear-t', t.name));
+      const t = GEAR[kind], g = view.gear(h)[kind] || { by: 'none' }, d = el('section', 'cl-gear-e'), there = has(g), ports = PORTS.filter(p => p.takes.includes(kind)), top = kind === safest(h);
       const first = g.next || (t.own && kind !== 'paddle' ? 'own' : ports.length ? 'ask' : 'hand');
-      line2(d, 'In this house', '', seg(t.name + ', in this house', [[true, 'Yes'], [false, 'No']], there, v => put(h, kind, v ? { by: first, next: '', ...(first === 'own' && t.atF && !g.atF && { atF: t.atF }), ...(t.many && !g.n && { n: 1 }) } : { by: 'none' })));
+      /* the heat with a thermostat of its own has its name, its yes or no and its thermostat in the row above */
+      if (!top) d.appendChild(el('b', 'cl-gear-t', t.name));   // its picture is in the tile it opened from
+      if (!top) line2(d, 'In this house', '', seg(t.name + ', in this house', [[true, 'Yes'], [false, 'No']], there, v => put(h, kind, v ? { by: first, next: '', ...(first === 'own' && t.atF && !g.atF && { atF: t.atF }), ...(t.many && !g.n && { n: 1 }) } : { by: 'none' })));
       if (there) {
         if (t.many) line2(d, 'How many', '', stepper({ key: 'gear-n', text: String(g.n || '–'), low: (g.n || 1) <= 1, high: g.n >= 24, down: 'One fewer', up: 'One more', by: w => put(h, kind, { n: Math.max(1, (g.n || 0) + w) }) }));
         const ways = [...ports.map(p => [p.key, p.name]), ...(t.own ? [['own', 'Own thermostat']] : []), ...(kind !== 'heater' ? [['always', 'Always on'], ['hand', 'By hand']] : [])];
         line2(d, 'Worked by', g.by === 'ask' ? 'not said yet' : '', seg(t.name + ', worked by', ways, g.by, v => put(h, kind, { by: v, next: '' })));
-        if (g.by === 'own' && SAFE.includes(kind)) d.appendChild(el('p', 'cl-cap', 'Its thermostat is at the top of this page.'));
-        else if (portOf(g.by)) d.appendChild(el('p', 'cl-cap', portOf(g.by).does));
+        if (portOf(g.by)) d.appendChild(el('p', 'cl-cap', portOf(g.by).does));
         const make = el('input', 'field');
         make.value = g.make || '';
         make.placeholder = 'Make and model';
@@ -176,17 +175,29 @@
       } else if (ports.length) d.appendChild(el('p', 'cl-cap', `It would go on ${ports.map(p => p.name).join(' or ')}.`));
       return d;
     }
+    const safest = h => SAFE.find(k => has(view.gear(h)[k]) && view.gear(h)[k].by === 'own') || 'backup';
     /** The heat that works without the controller, where nobody has to look for it: is there any, and where its thermostat is set. */
     function safety(h) {
-      const gear = view.gear(h), kind = SAFE.find(k => has(gear[k]) && gear[k].by === 'own') || 'backup', t = GEAR[kind], g = gear[kind] || { by: 'none' }, there = has(g) && g.by === 'own';
+      const kind = safest(h), t = GEAR[kind], g = view.gear(h)[kind] || { by: 'none' }, there = has(g) && g.by === 'own';
       const row = el('section', 'cl-blk cl-safe'), x = row.appendChild(el('span', 'cl-safe-t')), set = fields => put(h, kind, fields);
       row.dataset.hook = 'climate-safety';
-      row.prepend(pic(kind, { on: there }, 64));
+      row.prepend(pic(kind, { on: there }, 72));
       x.append(el('b', null, t.name), el('small', null, has(g) && !there ? `On ${portOf(g.by) ? portOf(g.by).name : 'the controller'}, so it has no thermostat here` : there ? 'Works even if the controller fails' : 'None: nothing heats this house if the controller fails'));
       row.appendChild(seg(`${t.name} on its own thermostat`, [[true, 'Yes'], [false, 'No']], there, v => set(v ? { by: 'own', next: '', atF: g.atF || t.atF } : { by: 'none' })));
       if (there) {
         const f = row.appendChild(el('span', 'cl-safe-f'));
         f.append(el('span', null, 'Thermostat set at'), stepper({ key: 'gear-f', text: `${g.atF || t.atF}°F`, low: g.atF <= 32, high: g.atF >= 90, down: 'One degree lower', up: 'One degree higher', by: w => set({ atF: (g.atF || t.atF) + w }) }));
+      }
+      if (has(g)) {
+        const b = row.appendChild(button('Details', 'small', () => {
+          Object.assign(AT, { pick: AT.pick === kind ? '' : kind, port: '' });
+          draw(true);
+        }));
+        b.dataset.kind = kind;
+        b.dataset.at = 'gear' + kind;
+        b.setAttribute('aria-expanded', String(AT.pick === kind));
+      }
+      if (there) {
         row.appendChild(el('p', 'cl-cap', `Write here what the thermostat in the house says. It is not moved from here.${kind === 'backup' ? warn(h, g.atF) : g.over ? ` With it at ${g.atF}° this house’s sensor has stayed near ${g.atF + g.over}° at night, so the night’s estimate goes by that.` : ''}`));
       }
       return row;
@@ -198,8 +209,8 @@
     }
     /** One terminal, opened: what it does, what is on it, and what could be. */
     function socket(h, key) {
-      const p = portOf(key), on = joined(h, key), d = el('section', 'cl-gear-e'), head = d.appendChild(el('header')), real = on && !on.ask && !on.next;
-      head.append(real ? pic(on.kind, { on: true, open: 40 }, 96) : el('i', 'cl-hole'), el('b', 'cl-gear-t', p.name));
+      const p = portOf(key), on = joined(h, key), d = el('section', 'cl-gear-e'), real = on && !on.ask && !on.next;
+      d.appendChild(el('b', 'cl-gear-t', p.name));
       d.appendChild(el('p', null, p.does));
       const run = ['h', 'c'].includes(key[0]) && view.runner(h, key);
       if (on && on.ask) line2(d, 'Nobody has said what is on it', key === 'vent4' ? 'it moves together with Vent C from here. Watch the house when the vents open, then press it below' : 'run it, look what moves, then press that below', run || el('span'));
@@ -230,7 +241,7 @@
       if (!box || !box.isConnected || !h) return;
       const held = document.activeElement && document.activeElement.dataset.at, top = box.parentElement.scrollTop, gear = view.gear(h);
       clr(box);
-      box.appendChild(safety(h));
+      const safe = box.appendChild(safety(h));
       const a = box.appendChild(el('section', 'cl-blk')), ha = a.appendChild(el('header', 'cl-panel-h'));
       const spareKinds = Object.keys(GEAR).filter(k => !has(gear[k]) && !(gear[k] || {}).next), more = (at, open, words) => {
         const b = button(open ? 'Hide unused' : words, 'small cl-more', () => {
@@ -243,18 +254,18 @@
         b.setAttribute('aria-expanded', String(open));
         return b;
       };
-      ha.append(el('h4', null, 'In this house'), el('small', null, 'Press one to change it'), more('all', AT.all, `Add equipment`));
+      ha.append(el('h4', null, 'In this house'), el('small', null, 'press one to change it'), more('all', AT.all, `Add equipment`));
       const grid = a.appendChild(el('div', 'cl-gear'));
       const order = Object.keys(GEAR).sort((x, y) => (has(gear[y]) - has(gear[x])) || (!!(gear[y] || {}).next - !!(gear[x] || {}).next));
       for (const kind of order) {
-        if (!AT.all && spareKinds.includes(kind) && AT.pick !== kind) continue;
+        if (kind === safest(h) || (!AT.all && spareKinds.includes(kind) && AT.pick !== kind)) continue;
         const g = gear[kind], there = has(g), b = grid.appendChild(el('button', 'cl-gear-b' + (there ? '' : g && g.next ? ' next' : ' none') + (there && g.by === 'ask' ? ' ask' : '')));
         b.type = 'button';
         b.dataset.hook = 'climate-gear';
         b.dataset.at = 'gear' + kind;
         b.dataset.kind = kind;
         b.setAttribute('aria-expanded', String(AT.pick === kind));
-        b.append(pic(kind, { on: there, open: there ? 40 : 0 }, 72), el('b', null, GEAR[kind].name + (there && g.n ? ` × ${g.n}` : '')), el('small', null, workedBy(kind, g)));
+        b.append(pic(kind, { on: there, open: there ? 40 : 0 }, 72), el('b', null, GEAR[kind].name + (there && g.n > 1 ? ` × ${g.n}` : '')), el('small', null, workedBy(kind, g)));
         b.addEventListener('click', () => {
           AT.pick = AT.pick === kind ? '' : kind;
           AT.port = '';
@@ -280,8 +291,10 @@
           draw(true);
         });
       }
-      if (AT.pick) grid.after(editor(h, AT.pick));
-      if (AT.port) board.after(socket(h, AT.port));
+      /* what is pressed opens right under its own row: the tiles after it close up around it (grid-auto-flow: dense) */
+      const tile = AT.pick ? grid.querySelector(`[data-kind=${AT.pick}]`) : board.querySelector(`[data-port=${AT.port || 'none'}]`), e = AT.pick ? editor(h, AT.pick) : AT.port ? socket(h, AT.port) : null;
+      if (e) (tile || safe).after(e);
+      if (e && opened) e.classList.add('arrive');
       box.appendChild(el('p', 'cl-cap', 'This is the planner’s own record of the house. Nothing here is sent to the controller; the switches, the temperatures and the night’s estimate follow it.'));
       box.parentElement.scrollTop = top;
       const again = held && box.querySelector(`[data-at="${held}"]`);
@@ -292,7 +305,7 @@
     }
     return {
       mount(host) {
-        AT.box = host.appendChild(el('div', 'cl-board'));
+        AT.box = host.appendChild(el('div', 'cl-board cl-gear-board'));
         return AT.box;
       },
       page(h) {

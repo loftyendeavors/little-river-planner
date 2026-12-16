@@ -12,7 +12,7 @@
   const { WX, HOUR, P1, RM, ago, clamp, clockOf, clr, dayLabel, dayStats, el, hasHum, headline, heatTonight, hourText, lastDay, lerp,
     money, num, otherHeat, outAge, outAt, readingAgeMin, setAt, setText, shortName, sortedHouses, sun, sv,
     valuesAt, viewName, whenWords, wxFlags, wxSunTimes } = K;
-  const { COLD, COLDD, DAMP, INK, MUTED, ReadAgo, chipRow, drawGas, drawRh, drawDay, drawNight, drawSpark, drawWeek, eqNow, ico, nearNow, oldRead, outNow, readAgo, ring, tempRing } = C;
+  const { COLD, COLDD, DAMP, INK, MUTED, ReadAgo, chipRow, drawGas, drawRh, drawDay, drawNight, drawSpark, drawWeek, eqNow, ico, nearNow, oldRead, outNow, readAgo, ring, tempRing, verdict } = C;
   const WHAT = 'the greenhouses', EVERY = 5 * 60000, STATUS_EVERY = 15 * 60000, WEATHER_EVERY = 30 * 60000;
 
   // ── the switch, and where the page stands ──
@@ -155,6 +155,7 @@
         <section class="cl-cards" id="clCards" aria-label="The greenhouses"></section>
       </div>
     </div>
+    <section class="card cl-set-act cl-ask" id="clAsk" aria-label="Changed and not sent" hidden></section>
     <footer class="card cl-time" id="clTime" aria-label="The hour the page stands at" hidden>
       <div class="cl-when">
         <svg class="cl-sun" id="clSun" role="img"></svg>
@@ -170,7 +171,7 @@
     ['Switches', 'Auto: the controller starts and stops it by temperature. Off stays off until you turn it back on. A run ends by itself, and goes back to what it was.'],
     ['Close up the house', 'For wind: vents, louvers and fans off in one press, and a drying cycle with them. The heat is not touched. It stays closed until you open it up again.'],
     ['Autopilot', 'Suggest: what the rules would set, for you to use or leave. Autopilot: the set points follow the light by themselves, inside limits; everything else still asks you.'],
-    ['Hide…', 'Puts switches you do not use out of sight. A hidden one still works, and shows itself while it runs or if something is wrong.'],
+    ['Choose switches', 'Puts the ones you do not use out of sight. A hidden one still works, and shows itself while it runs or if something is wrong.'],
     ['Equipment', 'What stands in each house and what works it. The controls follow it.'],
     ['Lock settings', 'Blocks every change sent from here to that house. The house keeps running on the settings it has.'],
     ['Dew point', 'Water condenses on anything at or below this temperature: leaves, fruit, the covering. The closer the air is to it, the wetter the house. Over 85% humidity is marked in blue.'],
@@ -223,6 +224,7 @@
     BOARD = root.LRFClimateBoard.start({
       set: SET,
       deck: $('#clDeck'),
+      ask: $('#clAsk'),
       houseOf,
       houses: sortedHouses,
       focus: id => setFocus(id),
@@ -426,13 +428,13 @@
     const hs = sortedHouses().filter(h => h.now && h.now.ventPct !== null && !oldRead(h)), open = hs.filter(h => h.now.ventPct > 0);
     if (!hs.length) return 'Check that the vents are shut and the doors are latched.';
     const left = hs.length < sortedHouses().length ? ' The other vents are not known.' : '';
-    if (open.length) return `Vents are open in ${listed(open.map(h => `${viewName(h)} (${Math.round(h.now.ventPct)}%)`))}. ${SET.offered() ? 'Press Close up the house for each' : 'Shut them'}, and latch the doors.${left}`;
+    if (open.length) return `Vents are open in ${open.length > 1 && open.length === sortedHouses().length ? 'every house' : listed(open.map(viewName))}. ${SET.offered() ? (open.length > 1 ? 'Close each one up' : 'Close it up') : 'Shut them'}, and latch the doors.${left}`;
     return `The controllers have the vents shut${left ? ' in ' + listed(hs.map(viewName)) : ''}.${left} Check that the doors are latched.`;
   }
   function weatherNeeds() {
     if (!K.W) return [];
     const now = Date.now(), flags = wxFlags(K.W, WX.rows, now);
-    const out = flags.filter(f => f.k === 'alert').map((f, i) => ({ id: 'wx-alert-' + i, level: 'alert', house: null, wx: true, title: f.text, text: [f.gust ? `Gusts to ${f.gust} mph.` : f.sub, ventWords()].filter(Boolean).join(' ') }));
+    const out = flags.filter(f => f.k === 'alert').map((f, i) => ({ id: 'wx-alert-' + i, level: 'alert', house: null, wx: true, title: f.b && f.b < now + 24 * HOUR ? f.text.replace(' today', '').replace(/ \w+day$/, '') : f.text, text: [f.gust ? `Gusts to ${f.gust} mph.` : f.sub, ventWords()].filter(Boolean).join(' ') }));
     const frost = flags.find(f => f.k === 'frost' && f.a < now + 24 * HOUR);
     if (frost) out.push({ id: 'frost', level: 'watch', house: null, wx: true, title: frost.text, text: 'By the forecast for outside.' });
     return out;
@@ -576,8 +578,9 @@
     c.dot = state.appendChild(el('i', 'cl-dot'));
     c.word = state.appendChild(el('span'));
     const row = a.appendChild(el('div', 'cl-card-row'));
-    c.ring = ring(116);
-    row.appendChild(c.ring.el);
+    const big = row.appendChild(el('p', 'cl-card-t'));
+    c.t = big.appendChild(el('b'));
+    big.appendChild(el('span', null, 'inside'));
     const tx = row.appendChild(el('div', 'cl-card-tx'));
     c.v = tx.appendChild(el('b'));
     c.hl = tx.appendChild(el('span'));
@@ -628,7 +631,8 @@
   }
   function cardAt(c, h, ms) {
     const v = valuesAt(h, ms) || {}, near = nearNow(ms), old = near && oldRead(h), none = v.temp == null;
-    const vd = tempRing(c.ring, h, v.temp, ms, none);
+    const vd = verdict(h, v.temp, ms);
+    setText(c.t, none ? '–' : Math.round(v.temp) + '°');
     setText(c.v, none ? 'No reading' : old ? ReadAgo(h) : near ? c.now : vd.w);
     c.card.classList.toggle('old', old || none);
     const day = dayStats(h, Date.now());
@@ -859,7 +863,7 @@
     B.todo = block('cl-todo', 'Needs you').p.appendChild(el('div'));
     {
       const { p, note: key } = block('cl-day', 'Temperature, yesterday to tomorrow');
-      key.className = 'cl-key';
+      key.className = 'cl-legend';
       B.key = key;
       const box = p.appendChild(el('div', 'cl-box cl-scrub'));
       B.boxes.push(box);

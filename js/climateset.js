@@ -290,7 +290,6 @@
       };
       const pair = (...buttons) => box.appendChild(el('div', 'cl-set-go')).append(...buttons);
       clr(box);
-      box.classList.toggle('asks', !!mine.wait);
       if (mine.busy) line('cl-cap', mine.busy);
       else if (mine.wait) {
         line('cl-cap', 'This is what will be sent:');
@@ -373,6 +372,7 @@
         const r = body.appendChild(el('div', 'cl-stage ' + key + (key === running(h) ? ' now' : ''))), x = r.appendChild(el('span', 'cl-stage-n')), name = STAGE[key].toLowerCase(), tied = key === 'dif' && follows(h), hours = `${clock(from)} to ${clock(ends[key])}`;
         r.prepend(ico(FACE[key], 24));
         x.appendChild(el('b', 'row-name', STAGE[key]));
+        if (key === running(h)) x.lastChild.append(' ', el('i', 'cl-now', 'now'));
         if (live) {
           const t = x.appendChild(el('button', 'cl-hoursb' + (p[START[key]] !== old[START[key]] ? ' moved' : ''), hours));
           t.type = 'button';

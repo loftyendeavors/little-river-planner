@@ -8,7 +8,7 @@
  *
  * A switch has two sides, Auto and Off, because the controller keeps only those. A run is a button with its minutes on it: it ends by itself,
  * and one approval covers the switching off after it.
- * start(view): set (js/climateset.js), deck (element), houseOf, houses, focus (show a house in the panel), opened (the open house), open(id,
+ * start(view): set (js/climateset.js), deck and ask (elements: the panel, and the place of what is changed on it), houseOf, houses, focus (show a house in the panel), opened (the open house), open(id,
  * page), hidden(id) and hide(id, thing, yes) (switches put away), keep and kept (an output left off, and the day to be reminded), wind() (the gusts ahead),
  * gear(h), reload.
  */
@@ -18,7 +18,7 @@
   const { clamp, clr, el, hourText, otherHeat, setText, sv, viewName } = K, { ico } = C, { button, stepper, holding, STAGE, FIELD } = S, { pic } = GR;
 
   function start(view) {
-    const SET = view.set, AT = {};            // by house: { stage, name: the output to look at, man: how far a run opens the vents, rest: rows unfolded, was: what each switch stood at, took: suggestions taken }
+    const SET = view.set, AT = {};            // by house: { stage, name: the output to look at, man: how far a run opens the vents, rest: rows unfolded, was: where each key stood and since when, took: suggestions taken }
     const of = id => (AT[id] = AT[id] || { stage: '', man: 25, rest: new Set(), was: {}, took: new Set() });
     const D = { id: null }, B = { box: null, order: null };
     const namesOf = h => h.drives;
@@ -97,17 +97,27 @@
       else out.push({ float: 'Second cold alarm', temp: 'Set point', dry: 'Drying cycle', timer1: 'Timer 1', timer2: 'Timer 2', shade: 'Shade', clock: 'Controller clock set right', pilot: 'Autopilot on' }[key] + (['clock', 'pilot'].includes(key) ? '' : ' changed'));
       return out;
     }
+    /** A key that stands elsewhere than when it was last drawn slides there. A press draws the panel more than once, so a slide goes on from
+     * where it was. by: how many of its own widths it came from, to the right being more */
+    const SLIDE = 120;
+    function slides(h, at, now, key) {
+      const was = of(h.id).was, old = was[at] || { now, from: now, t: -SLIDE }, t = performance.now();
+      if (old.now !== now) Object.assign(old, { from: old.now, now, t });
+      was[at] = old;
+      if (t - old.t >= SLIDE || old.from === now) return;
+      key.classList.add('slid');
+      key.style.setProperty('--from', old.from - now);
+      key.style.animationDelay = Math.round(old.t - t) + 'ms';
+    }
     const modeWord = (m, vent) => (m === 'OFF' ? (vent ? 'Closed' : 'Off') : m === 'ON' ? 'On' : m === 'MAN' ? 'By hand' : 'Auto');
 
     // ── the parts both places use ──
     /** Auto or Off: the two a controller keeps, as one switch whose key slides. */
     function rocker(h, t, after) {
-      const set = SET.all(h), off = restsOff(h, t, set), no = HC.mayOff(t, set, namesOf(h)), seg = el('div', 'cl-rock' + (off ? ' off' : '')), mine = of(h.id);
+      const set = SET.all(h), off = restsOff(h, t, set), no = HC.mayOff(t, set, namesOf(h)), seg = el('div', 'cl-rock' + (off ? ' off' : ''));
       seg.setAttribute('role', 'group');
       seg.setAttribute('aria-label', t.name);
-      if (mine.was[t.id] !== undefined && mine.was[t.id] !== off) seg.classList.add('slid');
-      mine.was[t.id] = off;
-      seg.appendChild(el('i', 'cl-rock-k'));
+      slides(h, t.id, off ? 1 : 0, seg.appendChild(el('i', 'cl-rock-k')));
       for (const [word, yes, mode] of [['Auto', !off, HC.autoOf(t)], [t.kind === 'vent' || t.as === 'louvers' ? 'Closed' : 'Off', off, 'OFF']]) {
         const b = seg.appendChild(el('button', mode === 'OFF' ? 'off' : 'auto'));
         b.type = 'button';
@@ -175,28 +185,52 @@
     const keeps = (h, t) => t.kind === 'heat' && t.id === 'h1';
     const away = (h, t) => !!view.hidden(h.id)[t.id] && !keeps(h, t);
     const shownOf = h => parts(h).things.filter(t => !away(h, t) || ['on', 'run', 'stray', 'off'].includes(standing(h, t).look));
+    /** A switch for each thing shown. On a phone they stand two abreast: the vents, with their two keys more, take the width, and so does the first where it would leave a gap. */
+    function fill(units, h, o) {
+      const list = shownOf(h), odd = list.filter(t => t.kind !== 'vent').length % 2;
+      list.forEach((t, i) => {
+        const u = units.appendChild(unit(h, t, o));
+        u.classList.toggle('wide', t.kind === 'vent' || (i === 0 && !!odd));
+      });
+    }
     /** The way to put switches away and to bring them back: how many are, and a key for each. */
     function chooser(h) {
-      const n = parts(h).things.filter(t => away(h, t)).length, mine = of(h.id), b = button(n ? `${n} hidden` : 'Hide…', '', () => {
+      const n = parts(h).things.filter(t => away(h, t)).length, mine = of(h.id), d = el('span', 'cl-chooser'), b = d.appendChild(button(n ? `${n} hidden` : 'Choose switches', '', () => {
         mine.choose = !mine.choose;
+        mine.chosen = performance.now();
         SET.draw(h);
-      });
+      }));
       b.dataset.at = 'choose';
       b.dataset.hook = 'climate-choose';
       b.title = 'Choose which switches to show';
       b.setAttribute('aria-expanded', String(!!mine.choose));
-      return b;
+      if (mine.choose) d.appendChild(choices(h));
+      return d;
+    }
+    /** The menu of switches is put away by Escape, or by a press anywhere beside it. */
+    for (const event of ['keydown', 'pointerdown']) {
+      document.addEventListener(event, e => {
+        const menu = document.querySelector('.cl .cl-choose'), h = menu && view.houseOf(view.opened() || D.id);
+        if (!h || (event === 'keydown' ? e.key !== 'Escape' : menu.parentElement.contains(e.target))) return;
+        const b = menu.parentElement.querySelector('[data-at=choose]');
+        of(h.id).choose = false;
+        menu.remove();   // not drawn anew: what is pressed beside it is pressed
+        b.setAttribute('aria-expanded', 'false');
+        if (event !== 'keydown') return;
+        e.stopPropagation();
+        b.focus({ preventScroll: true });
+      }, true);
     }
     function choices(h) {
-      const d = el('div', 'cl-choose');
-      d.append(el('b', null, 'Show'));
+      const d = el('div', 'cl-choose menu-pop' + (performance.now() - of(h.id).chosen < 60 ? ' arrive' : ''));
+      d.append(el('b', null, 'Switches to show'));
       for (const t of parts(h).things) {
         const gone = away(h, t), b = d.appendChild(el('button', 'cl-choice'));
         b.type = 'button';
         b.dataset.at = 'show' + t.id;
         b.disabled = keeps(h, t);
         b.setAttribute('aria-pressed', String(!gone));
-        b.append(el('i', 'cl-lamp'), t.name, ...(gone ? [el('small', null, standing(h, t).look === 'kept' ? 'off' : 'still in Auto')] : keeps(h, t) ? [el('small', null, 'always')] : []));
+        b.append(ico('done', 15), el('span', null, t.name), ...(gone ? [el('small', null, standing(h, t).look === 'kept' ? 'off' : 'still in Auto')] : keeps(h, t) ? [el('small', null, 'always')] : []));
         b.addEventListener('click', () => {
           view.hide(h.id, t.id, !gone);
           SET.draw(h);
@@ -322,7 +356,7 @@
       const p = pilotOf(h), seg = el('div', 'cl-lever ' + p.mode), r = recipeOf(h), over = r && overOf(h), lim = r && over ? boundsOf(h, over) : null;
       seg.setAttribute('role', 'group');
       seg.setAttribute('aria-label', 'Autopilot');
-      seg.appendChild(el('i'));
+      slides(h, 'pilot', Object.keys(MODE).indexOf(p.mode), seg.appendChild(el('i')));
       for (const [m, word] of Object.entries(MODE)) {
         const b = seg.appendChild(el('button', m, word));
         b.type = 'button';
@@ -339,7 +373,7 @@
       return { seg, lim };
     }
     /** Autopilot on one line: its lever, what would change, one press for all of it, and the reasons under it when they are asked for. */
-    function pilot(h) {
+    function pilot(h, fold) {
       const p = pilotOf(h), d = el('section', 'cl-pilot ' + p.mode), head = d.appendChild(el('header')), list = ideas(h), rest = list.filter(s => !taken(h, s)), { seg, lim } = lever(h), c = h.crop, mine = of(h.id);
       head.append(ico('spark', 24), el('b', 'cl-unit-n', 'Autopilot'), seg);
       const box = d.appendChild(el('div', 'cl-pilot-b')), go = d.appendChild(el('div', 'cl-pilot-go')), log = p.mode === 'auto' ? p.log : [];
@@ -353,19 +387,23 @@
       for (const s of list) {
         const b = box.appendChild(el('button', 'cl-sug' + (taken(h, s) ? ' taken' : '')));
         b.type = 'button';
-        b.append(el('span', null, s.brief || s.title), el('b', null, s.from === undefined ? '' : `${s.from}° → ${s.to}°`));
+        b.append(...(taken(h, s) ? [ico('done', 15)] : []), el('span', null, s.brief || s.title), el('b', null, s.from === undefined ? '' : `${s.from}° → ${s.to}°`));
         b.title = `Add it to your changes. ${s.why}.`;
         b.dataset.hook = 'climate-suggestion';
         b.disabled = SET.still(h) || taken(h, s);
         b.addEventListener('click', () => take(view.houseOf(h.id), s));
       }
-      const why = button('Why', 'quiet', () => {
-        mine.why = !mine.why;
-        SET.draw(h);
-      });
-      why.dataset.at = 'why';
-      why.setAttribute('aria-expanded', String(!!mine.why));
-      go.appendChild(why);
+      const opens = (word, key) => {
+        const b = go.appendChild(button(word, 'quiet', () => {
+          mine[key] = !mine[key];
+          SET.draw(h);
+        }));
+        b.dataset.at = key;
+        b.setAttribute('aria-expanded', String(!!mine[key]));
+      }, steers = lim && SET.sendable(h, 'steer');
+      d.classList.toggle('brief', !list.length && !log.length);
+      opens('Why', 'why');
+      if (fold && steers) opens('Steer', 'steer');
       if (rest.length) {
         const all = go.appendChild(button(rest.length > 1 ? `Use all ${rest.length}` : 'Use it', 'main', () => {
           rest.forEach(s => take(view.houseOf(h.id), s));
@@ -374,7 +412,7 @@
         all.dataset.hook = 'climate-use-all';
         all.disabled = SET.still(h);
       }
-      if (lim && SET.sendable(h, 'steer')) d.appendChild(steering(h, lim));
+      if (steers && (!fold || mine.steer)) d.appendChild(steering(h, lim));
       if (!mine.why) return d;
       const full = d.appendChild(el('div', 'cl-why'));
       for (const s of list) {
@@ -390,13 +428,16 @@
     }
     /** A lever with stops: press one, or the arrows. o: name, ends, lo, hi, v, was, want (what the walk asks for), word, put(n), room(n): does a stop change anything */
     function stops(h, o) {
-      const d = el('div', 'cl-stops'), head = d.appendChild(el('header')), track = d.appendChild(el('div', 'cl-stops-t'));
-      head.append(el('b', null, o.name), el('span', o.v !== o.was ? 'moved' : '', o.word(o.v)));
+      const d = el('div', 'cl-stops ' + o.at), head = d.appendChild(el('header')), end = word => d.appendChild(el('small', null, word));
+      head.append(el('b', null, o.name), el('span', o.v !== o.was ? 'moved' : '', o.no || o.word(o.v)));
+      end(o.ends[0]);
+      const track = d.appendChild(el('div', 'cl-stops-t' + (o.no ? ' shut' : '')));
+      end(o.ends[1]);
       track.setAttribute('role', 'group');
       track.setAttribute('aria-label', o.name);
       track.style.setProperty('--n', o.hi - o.lo + 1);
       track.style.setProperty('--at', o.v - o.lo);
-      track.appendChild(el('i'));
+      slides(h, o.at, o.v, track.appendChild(el('i')));
       for (let n = o.lo; n <= o.hi; n += 1) {
         const b = track.appendChild(el('button', (n === 0 ? 'mid' : '') + (n === o.want && n !== o.v ? ' want' : '')));
         b.type = 'button';
@@ -407,8 +448,6 @@
         b.title = o.no || (n !== o.v && !o.room(n) ? 'Nothing more to gain in this light: the limit is reached.' : o.word(n));
         b.addEventListener('click', () => { if (n !== o.v) o.put(n); });
       }
-      const ends = d.appendChild(el('footer'));
-      ends.append(el('small', null, o.ends[0]), el('small', null, o.no ? o.no : ''), el('small', null, o.ends[1]));
       return d;
     }
     /** The crop's steering, always in reach: balance, speed, where they put the day and the night, and the bounds behind one press. */
@@ -420,10 +459,11 @@
       };
       d.dataset.hook = 'climate-steering';
       d.appendChild(stops(h, { at: 'lean', name: 'Balance', ends: ['Leaf', 'Fruit'], lo: -HC.LEAN, hi: HC.LEAN, v: s.lean, was: was.lean, want: c.walk ? c.walk.lean : null, room: differs('lean'), no: r.step ? '' : `${c.name} steer by fruit left on`, word: n => (n ? steps(n, 'to leaf', 'to fruit') : 'Balanced'), put: n => steerTo(view.houseOf(h.id), { lean: n }) }));
-      d.appendChild(stops(h, { at: 'speed', name: 'Speed', ends: ['Slower, cooler', 'Faster, warmer'], lo: -HC.FAST, hi: HC.FAST, v: s.speed, was: was.speed, want: null, room: differs('speed'), word: n => (n ? steps(n, 'slower', 'faster') : 'Follows the light'), put: n => steerTo(view.houseOf(h.id), { speed: n }) }));
+      d.appendChild(stops(h, { at: 'speed', name: 'Speed', ends: ['Cooler', 'Warmer'], lo: -HC.FAST, hi: HC.FAST, v: s.speed, was: was.speed, want: null, room: differs('speed'), word: n => (n ? steps(n, 'slower', 'faster') : 'Follows the light'), put: n => steerTo(view.houseOf(h.id), { speed: n }) }));
       for (const [word, key] of [['Day ', 'daysp'], ['  Night ', 'nitsp']]) set.append(word, el('span', p[key] === old[key] ? '' : 'moved', p[key] + '°'));
       const x = d.appendChild(el('div', 'cl-steer-to'));
-      x.append(el('small', null, `${c.name[0].toUpperCase() + c.name.slice(1)}. ${c.sky}`), set);
+      set.title = `${c.name[0].toUpperCase() + c.name.slice(1)}. ${c.sky}`;
+      x.append(set);
       const b = x.appendChild(button('Limits', 'small', () => {
         mine.limits = !mine.limits;
         SET.draw(view.houseOf(h.id));
@@ -481,18 +521,17 @@
         if (heat.length && Math.max(...heat) > LO) sv('path', { d: arc(LO, Math.max(...heat), R), class: 'warm' }, s);
         if (cool.length && Math.min(...cool) < HI) sv('path', { d: arc(Math.min(...cool), HI, R), class: 'air' }, s);
       }
-      if (h.now) {
-        const [x1, y1] = at(h.now.tempF, R - 15), [x2, y2] = at(h.now.tempF, R + 11);
-        sv('line', { x1, y1, x2, y2, class: 'now' }, s);
-      }
       const txt = (y, cls, t) => { sv('text', { x: 100, y, 'text-anchor': 'middle', class: cls }, s).textContent = t; };
       txt(62, 'l', brief ? 'Temporary set point' : `${STAGE[key]} set point`);
       txt(100, 'v' + (live && !brief && sp !== SET.was(h, 'prog1')[FIELD[key]] ? ' moved' : ''), sp === null ? '–' : sp + '°');
-      txt(122, 'l', h.now ? `${Math.round(h.now.tempF)}° inside` : 'no reading');
+      txt(123, 'l', h.now ? `${Math.round(h.now.tempF)}° inside` : 'no reading');
+      if (h.now) s.lastChild.setAttribute('x', 106);
       const can = live && !brief && !SET.still(h);
       if (sp !== null) {
-        const [x, y] = at(sp, R), k = sv('circle', { cx: x, cy: y, r: 12, class: 'knob' + (can ? '' : ' still') }, s);
+        const [x, y] = at(sp, R);
+        sv('circle', { cx: x, cy: y, r: 12, class: 'knob' + (can ? '' : ' still') }, s);
         if (can) {
+          const k = sv('circle', { cx: x, cy: y, r: 24, class: 'grip' }, s);   // what a finger takes hold of
           k.addEventListener('pointerdown', e => {
             e.preventDefault();
             const move = q => {
@@ -508,6 +547,12 @@
           });
         }
       }
+      /* the air now: a dot on the ring, and the same dot beside its figure */
+      if (h.now) {
+        const [x, y] = at(h.now.tempF, R), width = s.querySelectorAll('.l')[1].textContent.length * 6.3;
+        sv('circle', { cx: x, cy: y, r: 6, class: 'now' }, s);
+        sv('circle', { cx: 106 - width / 2 - 8, cy: 118.5, r: 4, class: 'now key' }, s);
+      }
       if (live && !brief) {
         const row = d.appendChild(el('div', 'cl-turn-k'));
         for (const [sign, way, words, stop] of [['−', -1, 'Lower the set point one degree', sp <= 33], ['+', 1, 'Raise the set point one degree', sp >= 90]]) {
@@ -522,6 +567,14 @@
       const ends = SET.stages(h), i = ends.findIndex(q => q[2] === key), n = ends.length ? ends[(i + 1) % ends.length] : null;
       d.appendChild(el('small', null, n ? `${STAGE[n[2]]} ${n[1]}° from ${hourText(new Date(2000, 0, 1, 0, n[0]))}` : ''));
       return d;
+    }
+    /** What is changed on the panel and not sent, where the bar of hours stands: in sight wherever the page is, and over none of the switches. */
+    function ask(h, live) {
+      const foot = view.ask, says = live && SET.act(h, foot);
+      if (says && SET.state(h.id).wait) remind(h, foot);
+      if (says) foot.prepend(el('b', 'cl-ask-h', viewName(h)));
+      foot.classList.toggle('arrive', !!says && foot.hidden);
+      foot.hidden = !says;
     }
     function deck(h) {
       const box = view.deck, live = SET.ready(h), full = !!SET.settings(h), held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.at : '';
@@ -547,19 +600,18 @@
       }
       if (full && live) {
         links.prepend(chooser(h));
-        links.appendChild(closer(h));
+        head.appendChild(closer(h));
       }
-      if (full && live && of(h.id).choose) box.appendChild(choices(h));
       const row = box.appendChild(el('div', 'cl-deck-b'));
       row.appendChild(dial(h, live));
       if (full && live) {
         const units = row.appendChild(el('div', 'cl-units'));
-        for (const t of shownOf(h)) units.appendChild(unit(h, t, { at_once: auto(h), where: 'd' }));
+        fill(units, h, { at_once: auto(h), where: 'd' });
         box.appendChild(pilot(h));
       } else row.appendChild(el('p', 'cl-cap', SET.offered() ? SET.gate(h) || 'The greenhouse service does not give this house’s settings yet. They are in HeadGrower.' : 'Switches show here once the greenhouse service takes changes. Until then they are in HeadGrower.'));
-      const foot = box.appendChild(el('div', 'cl-set-act cl-deck-f'));
-      if (full && !view.opened() && SET.act(h, foot) && SET.state(h.id).wait) remind(h, foot);
-      const again = held && box.querySelector(`[data-at="${held}"]`);
+      ask(h, full && !view.opened());
+      const menu = box.querySelector('.cl-choose.arrive'), again = held && box.querySelector(`[data-at="${held}"]`);
+      if (menu) menu.scrollIntoView({ block: 'nearest' });
       if (again) again.focus({ preventScroll: true });
     }
 
@@ -614,10 +666,11 @@
             if (!r.thing) SET.edit(hh, r.id, clamp(s[r.id] + w, ...bound[r.id]));
             else each(hh, r.thing, HC.startFields(r.thing, s, sp2, HC.startsAt(r.thing, s, sp2) + w, SET.settings(hh)));
           } }));
-        } else if (r.id === 'other') li.appendChild(button('Change', 'small', () => view.equipment(h.id)));
+        } else if (r.id === 'other') li.appendChild(button('Equipment', 'small', () => view.equipment(h.id)));
         const s = hints.find(q => q.id === r.id && q.to !== undefined && !taken(h, q) && (!q.stage || q.stage === stage));
         if (s) {
           const g = li.appendChild(button(`${s.to}° suggested`, 'small cl-hint', () => take(view.houseOf(h.id), s)));
+          g.prepend(ico('spark', 15));
           g.disabled = SET.still(h);
           g.title = s.why + '.';
         }
@@ -814,10 +867,9 @@
         return;
       }
       const hints = ideas(h), { things, lost } = parts(h);
-      list.appendChild(pilot(h));
+      list.appendChild(pilot(h, true));
       const two = list.appendChild(el('div', 'cl-two-up')), units = two.appendChild(el('div', 'cl-units'));
-      if (of(h.id).choose) units.appendChild(choices(h));
-      for (const t of shownOf(h)) units.appendChild(unit(h, t, { full: true, where: 'c' }));
+      fill(units, h, { full: true, where: 'c' });
       const pick = units.appendChild(chooser(h));
       pick.classList.add('cl-choose-b');
       const c = units.appendChild(closer(h));
@@ -843,6 +895,7 @@
     }
     SET.onDraw(h => {
       if (B.box && B.box.isConnected && view.opened() === h.id) board(h);
+      if (view.opened()) view.ask.hidden = true;
       if (D.id === h.id && !view.opened()) deck(h);
     });
     /* while something runs by hand its minutes are counted down; nothing ticks otherwise */
