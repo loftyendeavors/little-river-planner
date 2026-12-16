@@ -220,6 +220,34 @@ with sync_playwright() as pw:
         unkept = full.evaluate("""({ toast: document.querySelector('[data-hook="toast"]').textContent, save: document.getElementById('saveState').dataset.state, farm: LRFApp.state.plan.settings.farm })""")
         check("where the browser cannot write the plan it is opened, said plainly not to be saved, with what to do, and the header says so too", unkept["farm"] == FARM and "could not be saved" in unkept["toast"] and "Download a backup" in unkept["toast"] and "kept in this browser" not in unkept["toast"] and unkept["save"] == "error", unkept)
         ctx2.close()
+        # ── #536: a script that fails to arrive or throws before the plan opens says so in place of "Opening your plan…"; later errors are ignored ──
+        for label, route_glob, handler in [
+            ("a missing script before App.start() replaces 'Opening your plan…' with what to do", "**/js/waterview.js", lambda r: r.fulfill(status=404, body="Not found")),
+            ("even when js/ui.js fails to arrive, the startup failure message still appears", "**/js/ui.js", lambda r: r.fulfill(status=404, body="Not found")),
+            ("an unhandled rejection before the plan opens shows the same startup failure message", "**/js/invite.js", lambda r: r.fulfill(status=200, content_type="application/javascript", body="window.LRFInvite = { init() { window.LRFApp.start = () => new Promise(() => {}); Promise.reject(new Error('boot promise failed')); } };")),
+        ]:
+            cf = browser.new_context(viewport={"width": WIDTH, "height": 900}, locale="en-US", service_workers="block")
+            pf = cf.new_page()
+            pf.set_default_timeout(20000)
+            pf.route("**/data/**", lambda r: r.abort())
+            pf.route(route_glob, handler)
+            pf.goto(url)
+            pf.wait_for_function("document.getElementById('saveState') && document.getElementById('saveState').dataset.state === 'error'", timeout=10000)
+            st = pf.evaluate("(() => ({ ready: !!(window.LRFApp && LRFApp.state && LRFApp.state.ready), body: (document.getElementById('inspectorBody') || {}).textContent || '', save: (document.getElementById('saveState') || {}).textContent || '', state: (document.getElementById('saveState') || {}).dataset.state || '' }))()")
+            check(label, not st["ready"] and "Opening your plan" not in st["body"] and "The planner could not start:" in st["body"] and "Reload the page" in st["body"] and st["save"] == "Not loaded" and st["state"] == "error", st)
+            cf.close()
+        cl = browser.new_context(viewport={"width": WIDTH, "height": 900}, locale="en-US", service_workers="block")
+        pl = cl.new_page()
+        pl.set_default_timeout(20000)
+        pl.route("**/data/**", lambda r: r.abort())
+        pl.goto(url)
+        pl.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000)
+        pl.wait_for_timeout(300)
+        pl.evaluate("(() => { setTimeout(() => { throw new Error('after ready throw'); }, 0); Promise.reject(new Error('after ready reject')); })()")
+        pl.wait_for_timeout(250)
+        late = pl.evaluate("(() => ({ body: (document.getElementById('inspectorBody') || {}).textContent || '', save: (document.getElementById('saveState') || {}).textContent || '', state: (document.getElementById('saveState') || {}).dataset.state || '' }))()")
+        check("errors and unhandled rejections after the plan has opened do not overwrite the page with a startup failure", "The planner could not start" not in late["body"] and late["save"] != "Not loaded" and late["state"] != "error", late)
+        cl.close()
         check("no error on the page", errors == [], errors[:3])
     except Exception as e:
         check("the check ran to its end", False, repr(e)[:300])

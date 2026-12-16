@@ -35,7 +35,7 @@ PAGE = [
  ("\"?\" names two patterns", HV, "h('br'), 'Clear: all of it on the day it is ready.', ", ""),
  ("the season figure is the week's", HV, "fig('season', '', money(season), `projected revenue", "fig('season', '', money(weekWorth), `projected revenue"),
  # his note of Nov 20: projected revenue leads at the largest size, with the season's own figures under it, in financial words
- ("projected revenue is no larger than the figures beside it", CSS, ".fc-fig.lead b { font: 800 var(--type-32)/1 var(--display);", ".fc-fig.lead b { font: 800 var(--type-18)/1 var(--display);"),
+ ("projected revenue is no larger than the figures beside it", CSS, ".fc-fig.lead b { font: 700 var(--type-32)/1 var(--display);", ".fc-fig.lead b { font: 700 var(--type-18)/1 var(--display);"),
  ("revenue by kind is the week's", HV, "worth: m.rows.filter(r => r.group === g).reduce((n, r) => n + r.worth, 0)", "worth: now.list.filter(x => x.row.group === g).reduce((n, x) => n + x.worth, 0)"),
  ("the week's figure leaves out the microgreens the bars count", HV, "weekWorth = m.rows.reduce((n, r) => n + F.sum(r.value, wk.i0, wk.i1), 0);", "weekWorth = m.rows.filter(r => r.group !== 'micro').reduce((n, r) => n + F.sum(r.value, wk.i0, wk.i1), 0);"),
  ("the season's trays are the week's", HV, "const trays = F.shown(all.trays), stems = F.shown(all.stems);", "const trays = F.shown(now.trays), stems = F.shown(all.stems);"),
@@ -72,7 +72,7 @@ PAGE = [
  ("the spreadsheet keeps a crop rounded down to zero", FC, "if (amount <= 0) continue;", "if (amount < 0) continue;"),
  ("the spreadsheet keeps a variety of noughts", FC, ".filter(v => v.amount > 0) : [];", ".filter(v => v.amount >= 0) : [];"),
  ("the spreadsheet shows zero where no variety breakdown is offered", FC, "(crop[i] && !crop[i].breakdown ? '' : 0)", "0"),
- ("a dollar figure's popup lists plantings that earn nothing", HV, ".filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9))", ".filter(x => x.here > 1e-9)"),
+ ("a dollar figure's popup lists plantings that earn nothing", HV, ".filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9) && shows.planting(x.p))", ".filter(x => x.here > 1e-9 && shows.planting(x.p))"),
  ("the list to send says nothing for each", FC, "return `${fmt(v)} ${w || 'each'}`;", "return `${fmt(v)}${w ? ' ' + w : ''}`;"),
  ("the kept forecast is worked out afresh at every call", FC, "    if (!mine.has(key)) mine.set(key, build(eng, options));\n    return mine.get(key);", "    mine.set(key, build(eng, options));\n    return build(eng, options);"),
  ("the kept forecast is kept for the first engine and never again", FC, "    let mine = KEPT.get(eng);\n    if (!mine) { mine = new Map(); KEPT.set(eng, mine); }", "    let mine = KEPT.get(KEPT) || KEPT.get(eng);\n    if (!mine) { mine = new Map(); KEPT.set(eng, mine); KEPT.set(KEPT, mine); }"),

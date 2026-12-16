@@ -39,6 +39,8 @@ jobs:
           # runners, where a piece of a clean run and 8 faults reached the job's 30): 4 faults to a piece, five runs, under 20 minutes.
           FAST = ('node', 'worker')
           PIECE = {'f018': 8, 'step2a': 8, 'step3a': 8, 'step3b': 8, 'step5a': 4, 'step5b': 5, 'sup': 8, 'sync': 2, 'season': 8, 'map': 6, 'trycard': 4}
+          # merge node runs 40 pairs of edit runs per fault (~12-19 s each on GitHub's runners), so 161 faults exceed 30 minutes in one job (#142, #532).
+          FAST_PIECE = {'merge': 45}
           want = (os.environ.get('SETS') or 'all').replace(',', ' ').split()
           # GitHub refuses a matrix of more than 256 jobs: the whole list ("all") was 301 on Dec 10 and no piece ran. So the
           # pieces are made larger, one step at a time, until the matrix fits, and each piece's time limit grows with them.
@@ -54,9 +56,14 @@ jobs:
               for name, modes in rows:
                   if 'all' not in want and name not in want: continue
                   for mode, n in modes:
-                      if mode in FAST: jobs.append({'set': name, 'mode': mode, 'from': 0, 'to': n, 'part': '', 'minutes': 30}); continue
-                      pieces = math.ceil(n / (PIECE.get(name, 12) * scale)); size = math.ceil(n / pieces)
-                      for a in range(0, n, size): jobs.append({'set': name, 'mode': mode, 'from': a, 'to': min(n, a + size), 'part': '%d to %d of %d' % (a + 1, min(n, a + size), n) if pieces > 1 else '', 'minutes': min(30 * scale, 300)})
+                      if mode in FAST and name not in FAST_PIECE:
+                          jobs.append({'set': name, 'mode': mode, 'from': 0, 'to': n, 'part': '', 'minutes': 30})
+                          continue
+                      per = FAST_PIECE[name] if mode in FAST else PIECE.get(name, 12)
+                      pieces = math.ceil(n / (per * scale))
+                      size = math.ceil(n / pieces)
+                      for a in range(0, n, size):
+                          jobs.append({'set': name, 'mode': mode, 'from': a, 'to': min(n, a + size), 'part': '%d to %d of %d' % (a + 1, min(n, a + size), n) if pieces > 1 else '', 'minutes': min(30 * scale, 300)})
               return jobs
           scale = 1
           jobs = cut(scale)

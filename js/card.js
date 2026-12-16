@@ -190,9 +190,9 @@
       el.dataset.state = last.kind;
       if (last.kind === 'saved') {
         const boundStep = last.canUndo ? App.state.undo[App.state.undo.length - 1] : null;
-        add(el, h('b', 'Saved'), h('span', ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo({ forStep: boundStep }) }, 'Undo') : null);
+        add(el, h('span', { dataset: { hook: 'card-said-text' } }, h('b', 'Saved'), ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo({ forStep: boundStep }) }, 'Undo') : null);
       } else {
-        add(el, h('b', 'Not changed'), h('span', ` · ${last.text}`));
+        add(el, h('span', { dataset: { hook: 'card-said-text' } }, h('b', 'Not changed'), ` · ${last.text}`));
       }
     } else { el.dataset.state = 'idle'; el.hidden = true; return; }
     el.hidden = false;
@@ -221,7 +221,10 @@
       open ? h('div.card-row-body', body()) : null);
   }
   const box = (label, control) => h('label.card-box', h('span', label), control);
-  const LINES_BOX = (label, control, says) => h('div.card-box', h('span', label), control, h('small.card-note', says));
+  const LINES_BOX = (label, control, says) => {
+    const note = !App.feature('water') && /^Not set\b/.test(says) ? 'Not set.' : says;
+    return h('div.card-box', h('span', label), control, h('small.card-note', note));
+  };
   const ROW_NAMES = { work: 'Work', share: 'Share of the bed', days: 'Days and yield', nursery: 'In the nursery', succession: 'Successions' }, ROWS = Object.keys(ROW_NAMES);
 
   /** The bar's growing and picking parts, in order: [kind, from, to (the day after)], from the windows it is picked in. */
@@ -252,12 +255,28 @@
   }
   // each part of the life bar by its hook, written out so the checks can find who writes it (tests/hooks_test.cjs; #87)
   const BAR_PART = { grow: { hook: 'card-bar-grow' }, pick: { hook: 'card-bar-pick' } };
+  /** Show the quantity with enough decimals that shown amount × price agrees with the rounded dollars (the figure itself never moves). */
+  function shownAmount(F, units, unit, price, personal) {
+    const base = F.amount(units, unit, 'produce');
+    if (personal || !(price > 0) || !(units > 0)) return base;
+    const dollars = Math.round(units * price);
+    if (Math.round(F.shown(units) * price) === dollars) return base;
+    for (const d of [1, 2, 3]) {
+      const scale = 10 ** d;
+      const v = Math.round(units * scale) / scale;
+      if (Math.round(v * price) === dollars) {
+        const w = F.unitWord(v, unit, 'produce');
+        return `${num(v, d)}${w ? ' ' + w : ''}`;
+      }
+    }
+    return base;
+  }
   /** One line of what a planting comes to: its amount, its price and its worth, as the forecast counts them. */
   function comesTo(p, r) {
     const e = eng(), F = root.LRFForecast, y = e.yieldOf(p, r);
     if (!y) return e.isCoverCrop(r.c) ? 'A cover crop: nothing picked' : 'No yield is set for this crop';
     const personal = F.useOf(e, p).personal, parts = e.soldOf(p, r, y);
-    const one = (units, unit, price) => `${F.amount(units, unit, 'produce')}${!personal && price > 0 ? ` at $${num(price, 2)} · ${money(units * price)}` : ''}`;
+    const one = (units, unit, price) => `${shownAmount(F, units, unit, price, personal)}${!personal && price > 0 ? ` at $${num(price, 2)} · ${money(units * price)}` : ''}`;
     const text = parts ? parts.map(x => (x.thing ? `${x.name}: ` : '') + one(x.units, x.unit, x.price)).join('; ') : one(y.units, y.unit, y.price);
     return personal ? `${text} · personal use` : text;
   }
@@ -621,12 +640,14 @@
     const { opening: o, fits } = item, F = root.LRFForecast, groups = (App.state.plan.lrfNext || {}).groups;
     const next = o.after ? `, after the ${nameOf(o.after)}` : o.before ? `, before the ${nameOf(o.before)}` : '';
     const now = o.from <= date && date <= o.to;
+    const range = `${span(o.from, o.to)}${o.whole ? '' : ` · ${num(o.length, 1)} ft`}`;
+    const detail = next ? [next.slice(2).replace(/^./, s => s.toUpperCase()) + ' · ', ...parts(range)] : parts(range);
     return h('button.card-open.p-open.bed-opening', { type: 'button', dataset: { hook: 'card-opening', opening: o.id }, title: 'See what fits',
       onclick: () => App.select({ type: 'opening', id: o.id, bedId: bed.id, fromBedSeason: true }) },
       h('span.bed-opening-tile', { 'aria-hidden': 'true' }),
       h('span.bed-opening-copy',
         h('span.row-name', `Open ${plural(o.days, 'day')}`),
-        h('span.row-detail', parts(`${next ? next.slice(2).replace(/^./, s => s.toUpperCase()) + ' · ' : ''}${span(o.from, o.to)}${o.whole ? '' : ` · ${num(o.length, 1)} ft`}`)),
+        h('span.row-detail', detail),
         fits.length ? h('span.bed-opening-fits', 'Fits ', fits.slice(0, 3).map((t, i) => [i ? ', ' : '', h('span.dpart', { dataset: { hook: 'bed-opening-fit' } }, h('b', t.crop.name),
           t.units > 0 ? ` ${(a => /\d$/.test(a) ? a + ' each' : a)(F.amount(t.units, t.unit, F.groupOf(t.crop, t.unit, groups)))}` : '')]),
         fits.length > 3 ? h('span', `, +${num(fits.length - 3)} more`) : null) : null),

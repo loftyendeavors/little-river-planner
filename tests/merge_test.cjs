@@ -1194,8 +1194,8 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
 // the seed log slimmed (#223): a line keeps the count and what changed. An older device's log, a whole lot before and after in
 // every line, is slimmed as the plan opens; nothing a count, a sowing or a join reads may move with it
 const fat = plan => ({ ...plan, seedInventory: { ...plan.seedInventory, adjustments: plan.seedInventory.adjustments.map(e => {
-  const now = plan.seedInventory.lots.find(l => l.id === e.lotId) || {}, whole = q => ({ ...now, quantity: q, receiptAudit: { note: 'x'.repeat(200) } });
-  return { ...e, before: e.before ? whole(e.before.quantity) : null, after: whole(e.after ? e.after.quantity : now.quantity) };
+  const now = plan.seedInventory.lots.find(l => l.id === e.lotId) || {}, whole = (q, src) => ({ ...now, ...(src || {}), quantity: q, receiptAudit: { note: 'x'.repeat(200) } });
+  return { ...e, before: e.before ? whole(e.before.quantity, e.before) : null, after: whole(e.after ? e.after.quantity : now.quantity, e.after) };
 }) } });
 const slimmed = plan => { const inv = SL.slimLog(plan.seedInventory); return inv ? { ...plan, seedInventory: inv } : plan; };
 const moves = plan => { const out = {}; for (const e of plan.seedInventory.adjustments) if (e.before && e.after) out[e.lotId] = (out[e.lotId] || 0) + (e.after.quantity || 0) - (e.before.quantity || 0); return JSON.stringify(out); };
@@ -1204,9 +1204,17 @@ tryCase('a line written now keeps the lot\'s count and only what changed, not tw
   return [line.kind === 'count' && JSON.stringify(line.before) === JSON.stringify({ quantity: HELD }) && JSON.stringify(line.after) === JSON.stringify({ quantity: HELD - 20 }), line];
 });
 tryCase('an old whole-copy log slimmed: every lot\'s count and every line\'s change as before, far shorter, and slimming again changes nothing', () => {
-  const old = fat(record(countLot(FARM, LOT, HELD - 20, mine()), A1.id, 'sow', DAY, mine())), thin = slimmed(old);
-  const lotsSame = JSON.stringify(old.seedInventory.lots) === JSON.stringify(thin.seedInventory.lots), shorter = JSON.stringify(thin.seedInventory).length < JSON.stringify(old.seedInventory).length * 0.6;
-  return [thin !== old && lotsSame && moves(thin) === moves(old) && shorter && SL.slimLog(thin.seedInventory) === null, { lotsSame, shorter, a: moves(old).slice(0, 200), b: moves(thin).slice(0, 200) }];
+  const dev = mine();
+  const noted = { ...FARM, seedInventory: SL.updateLot(FARM.seedInventory, LOT, { note: (lot(FARM, LOT).note || '') + ' checked' }, 'details', ctxOf(dev)) };
+  const old = fat(record(countLot(noted, LOT, HELD - 20, dev), A1.id, 'sow', DAY, dev));
+  const thin = slimmed(old);
+  const lotsSame = JSON.stringify(old.seedInventory.lots) === JSON.stringify(thin.seedInventory.lots);
+  const shorter = JSON.stringify(thin.seedInventory).length < JSON.stringify(old.seedInventory).length * 0.6;
+  const countsKept = old.seedInventory.adjustments.every((e, i) => {
+    const t = thin.seedInventory.adjustments[i];
+    return (!e.before || t.before.quantity === e.before.quantity) && (!e.after || t.after.quantity === e.after.quantity);
+  });
+  return [thin !== old && lotsSame && countsKept && moves(thin) === moves(old) && shorter && SL.slimLog(thin.seedInventory) === null, { lotsSame, countsKept, shorter, a: moves(old).slice(0, 200), b: moves(thin).slice(0, 200) }];
 });
 tryCase('a slimmed plan joined with an older device\'s whole-copy log: the counts are those of two whole-copy logs joined', () => {
   const start = fat(FARM), m = countLot(start, LOT, HELD - 20, mine()), t = record(start, A1.id, 'sow', DAY, theirs());
@@ -1417,6 +1425,167 @@ tryCase('settings.cropTypeList is taken whole so added, removed and deleted cann
     && !(ctl.added.includes('corn') && ctl.deleted.includes('corn'))
     && said.length === 1 && said[0].path.join('.') === 'settings.cropTypeList',
   { ctl, report: r.report, why: r.why }];
+});
+tryCase('beds[].media joins across devices: kept with an unrelated bed edit, cleared back to soil, reported on same-box conflict, and kept on an added bed', () => {
+  const b0 = FARM.beds[0];
+  const editBed = (plan, patch) => ({
+    ...plan,
+    beds: plan.beds.map(b => {
+      if (b.id !== b0.id) {
+        return b;
+      }
+      const next = { ...b, ...patch };
+      if ('media' in patch && patch.media == null) {
+        delete next.media;
+      }
+      return next;
+    })
+  });
+  const bedIn = (plan, id) => plan.beds.find(b => b.id === id);
+  const rApart = M.merge(FARM, editBed(FARM, { media: 'bag' }), editBed(FARM, { note: 'north side' }));
+  const gotApart = rApart.ok && bedIn(rApart.plan, b0.id);
+  const startBag = editBed(FARM, { media: 'bag' });
+  const rClear = M.merge(startBag, editBed(startBag, { media: null }), editBed(startBag, { note: 'drip checked' }));
+  const gotClear = rClear.ok && bedIn(rClear.plan, b0.id);
+  const rClash = M.merge(FARM, editBed(FARM, { media: 'container' }), editBed(FARM, { media: 'bag' }));
+  const gotClash = rClash.ok && bedIn(rClash.plan, b0.id);
+  const clashItems = items(rClash, 'same-box');
+  const addedBed = { ...b0, id: 'bed-media-added', bed: '99', media: 'bag' };
+  const rAdd = M.merge(FARM, FARM, { ...FARM, beds: [...FARM.beds, addedBed] });
+  const gotAdd = rAdd.ok && bedIn(rAdd.plan, 'bed-media-added');
+  return [ok(rApart) && gotApart && gotApart.media === 'bag' && gotApart.note === 'north side' && !rApart.report.items.length
+    && ok(rClear) && gotClear && !('media' in gotClear) && gotClear.note === 'drip checked' && !rClear.report.items.length
+    && ok(rClash) && gotClash && gotClash.media === 'bag' && clashItems.length === 1 && clashItems[0].path.at(-1) === 'media'
+    && ok(rAdd) && gotAdd && gotAdd.media === 'bag',
+  { gotApart, gotClear, gotClash, clashItems, gotAdd }];
+});
+tryCase('a day of water advice corrected on one phone and removed on the other is kept in both join orders', () => {
+  const AL = require(path.join(APP, 'js/advicelog.js'));
+  const house = FARM.gardens.find(g => g.type === 'greenhouse' && FARM.beds.some(b => b.gardenId === g.id));
+  if (!house) {
+    return [false, 'the farm has no greenhouse with beds'];
+  }
+  const G = house.id;
+  const WED = '2027-06-02';
+  const wk = G + '|2027-W22';
+  const at = h => `${WED}T${h}:00:00.000Z`;
+  const withBook = b => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: b } });
+  const asFile = b => JSON.stringify({ ...FARM, lrfNextKeep: { v: 1, savedAt: at('12'), device: 'dev', keep: { waterFeed: b } } });
+  let base = AL.advise({}, G, WED, { minutes: 40, light: 'mixed', at: at('06') });
+  base = AL.ran(base, G, WED, { minutes: 40, at: at('07') });
+  base = AL.after(base, G, WED, { verdict: 'right', note: 'back to line', at: at('12') });
+  base = AL.link(base, G, WED, 'disease', { status: 'look', note: 'humid', at: at('18') });
+  base = AL.link(base, G, WED, 'salt', { status: 'fine', note: 'steady', at: at('18') });
+  const cases = [
+    ['advised',
+      b => { const c = clone(b); delete c.weeks[wk].days[WED].advised; return c; },
+      b => AL.advise(b, G, WED, { minutes: 55, light: 'bright', at: at('06') }),
+      d => d && d.advised && d.advised.minutes === 55 && d.advised.light === 'bright' && d.ran && d.ran.minutes === 40],
+    ['ran',
+      b => { const c = clone(b); delete c.weeks[wk].days[WED].ran; return c; },
+      b => AL.ran(b, G, WED, { minutes: 35, at: at('08') }),
+      d => d && d.ran && d.ran.minutes === 35 && d.advised && d.advised.minutes === 40],
+    ['after',
+      b => { const c = clone(b); delete c.weeks[wk].days[WED].after; return c; },
+      b => AL.after(b, G, WED, { verdict: 'short', note: 'dry', at: at('13') }),
+      d => d && d.after && d.after.verdict === 'short' && d.after.note === 'dry'],
+    ['disease',
+      b => { const c = clone(b); delete c.weeks[wk].days[WED].links.disease; return c; },
+      b => AL.link(b, G, WED, 'disease', { status: 'fine', note: 'aired out', at: at('19') }),
+      d => d && d.links && d.links.disease && d.links.disease.status === 'fine' && d.links.salt && d.links.salt.status === 'fine']
+  ];
+  const bad = [];
+  for (const [id, delFn, editFn, checkDay] of cases) {
+    const removed = delFn(base);
+    const edited = editFn(base);
+    const rMineDel = M.merge(withBook(base), withBook(removed), withBook(edited));
+    const rCloudDel = M.merge(withBook(base), withBook(edited), withBook(removed));
+    const d1 = rMineDel.ok && rMineDel.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+    const d2 = rCloudDel.ok && rCloudDel.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+    const k1 = items(rMineDel, 'kept');
+    const k2 = items(rCloudDel, 'kept');
+    const f1 = M.joinTexts(asFile(base), asFile(removed), asFile(edited));
+    const f2 = M.joinTexts(asFile(base), asFile(edited), asFile(removed));
+    const fd1 = f1.ok && f1.plan.lrfNextKeep.keep.waterFeed.weeks[wk].days[WED];
+    const fd2 = f2.ok && f2.plan.lrfNextKeep.keep.waterFeed.weeks[wk].days[WED];
+    if (!ok(rMineDel) || !ok(rCloudDel) || !checkDay(d1) || !checkDay(d2) || !same(d1, d2)
+      || k1.length !== 1 || k1[0].id !== id || k1[0].removedBy !== 'mine'
+      || k2.length !== 1 || k2[0].id !== id || k2[0].removedBy !== 'theirs'
+      || !ok(f1) || !ok(f2) || !checkDay(fd1) || !checkDay(fd2)) {
+      bad.push({ id, d1, d2, k1, k2, why1: rMineDel.why, why2: rCloudDel.why });
+    }
+  }
+  return [bad.length === 0, bad];
+});
+tryCase('removing a whole advice day or week still keeps a part corrected on the other phone and drops unchanged parts', () => {
+  const AL = require(path.join(APP, 'js/advicelog.js'));
+  const house = FARM.gardens.find(g => g.type === 'greenhouse' && FARM.beds.some(b => b.gardenId === g.id));
+  if (!house) {
+    return [false, 'the farm has no greenhouse with beds'];
+  }
+  const G = house.id;
+  const WED = '2027-06-02';
+  const wk = G + '|2027-W22';
+  const at = h => `${WED}T${h}:00:00.000Z`;
+  const withBook = b => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: b } });
+  let base = AL.advise({}, G, WED, { minutes: 40, light: 'mixed', at: at('06') });
+  base = AL.ran(base, G, WED, { minutes: 40, at: at('07') });
+  base = AL.link(base, G, WED, 'disease', { status: 'look', note: 'humid', at: at('18') });
+  base = AL.link(base, G, WED, 'salt', { status: 'fine', note: 'steady', at: at('18') });
+  // Whole day removed vs advised corrected: advised stays, unchanged ran and links stay removed
+  const noDay = clone(base);
+  delete noDay.weeks[wk].days[WED];
+  const editAdv = AL.advise(base, G, WED, { minutes: 55, light: 'bright', at: at('06') });
+  const dayA = M.merge(withBook(base), withBook(noDay), withBook(editAdv));
+  const dayB = M.merge(withBook(base), withBook(editAdv), withBook(noDay));
+  const dA = dayA.ok && dayA.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  const dB = dayB.ok && dayB.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  // Whole week removed vs one link corrected: only that link stays, unchanged salt and advised stay removed
+  const noWeek = clone(base);
+  delete noWeek.weeks[wk];
+  const editLink = AL.link(base, G, WED, 'disease', { status: 'fine', note: 'clear', at: at('19') });
+  const wkA = M.merge(withBook(base), withBook(noWeek), withBook(editLink));
+  const wkB = M.merge(withBook(base), withBook(editLink), withBook(noWeek));
+  const wA = wkA.ok && wkA.plan.lrfNext.waterFeed.weeks[wk];
+  const wB = wkB.ok && wkB.plan.lrfNext.waterFeed.weeks[wk];
+  // Unchanged part removed on one phone while the other edits another part: removed part stays gone
+  const noRan = clone(base);
+  delete noRan.weeks[wk].days[WED].ran;
+  const rmA = M.merge(withBook(base), withBook(noRan), withBook(editAdv));
+  const rmB = M.merge(withBook(base), withBook(editAdv), withBook(noRan));
+  const rA = rmA.ok && rmA.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  const rB = rmB.ok && rmB.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  // Both phones edit advised to different values: cloud stands whole, never mixed, same-box reported
+  const clash = M.merge(withBook(base), withBook(AL.advise(base, G, WED, { minutes: 60, light: 'mixed', at: at('06') })), withBook(AL.advise(base, G, WED, { minutes: 40, light: 'bright', at: at('06') })));
+  const cDay = clash.ok && clash.plan.lrfNext.waterFeed.weeks[wk].days[WED];
+  return [ok(dayA) && ok(dayB) && same(dA, dB) && dA.advised && dA.advised.minutes === 55 && dA.ran === undefined && dA.links === undefined
+    && ok(wkA) && ok(wkB) && same(wA, wB) && wA.gardenId === G && wA.week === '2027-W22'
+    && wA.days[WED].links && wA.days[WED].links.disease && wA.days[WED].links.disease.status === 'fine'
+    && wA.days[WED].links.salt === undefined && wA.days[WED].advised === undefined
+    && ok(rmA) && ok(rmB) && same(rA, rB) && rA.ran === undefined && rA.advised.minutes === 55 && !rmA.report.items.length && !rmB.report.items.length
+    && ok(clash) && cDay.advised.minutes === 40 && cDay.advised.light === 'bright' && items(clash, 'same-box').length === 1,
+  { dA, dB, wA, wB, rA, rB, cDay, why: [dayA.why, dayB.why, wkA.why, wkB.why] }];
+});
+tryCase('the five tests refuse a joined plan that drops a corrected advice day part', () => {
+  const AL = require(path.join(APP, 'js/advicelog.js'));
+  const house = FARM.gardens.find(g => g.type === 'greenhouse' && FARM.beds.some(b => b.gardenId === g.id));
+  if (!house) {
+    return [false, 'the farm has no greenhouse with beds'];
+  }
+  const G = house.id;
+  const WED = '2027-06-02';
+  const wk = G + '|2027-W22';
+  const at = h => `${WED}T${h}:00:00.000Z`;
+  const withBook = b => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: b } });
+  const asFile = b => ({ ...FARM, lrfNextKeep: { v: 1, savedAt: at('12'), device: 'dev', keep: { waterFeed: b } } });
+  const base = AL.advise({}, G, WED, { minutes: 40, light: 'mixed', at: at('06') });
+  const edited = AL.advise(base, G, WED, { minutes: 55, light: 'bright', at: at('06') });
+  const removed = clone(base);
+  delete removed.weeks[wk].days[WED].advised;
+  const badPlan = M.verify(withBook(base), withBook(edited), withBook(removed), withBook(removed), { items: [] });
+  const badFile = M.verify(asFile(base), asFile(edited), asFile(removed), asFile(removed), { items: [] });
+  const goodPlan = M.verify(withBook(base), withBook(edited), withBook(removed), withBook(edited), { items: [] });
+  return [Boolean(badPlan) && Boolean(badFile) && goodPlan === '', { badPlan, badFile, goodPlan }];
 });
 
 // ───────────────────────────── 3. lists the merge does not know ─────────────────────────────

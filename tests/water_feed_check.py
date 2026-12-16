@@ -771,6 +771,84 @@ try:
               solid_state == 'solid' and solid_matched == '3' and snack_still_due == 'Check due'
               and snack_above == 'Above target' and cuc_after_edit == 'In range' and snack_after_edit == 'In range' and not errors,
               {'solid': solid_state, 'matched': solid_matched, 'due': snack_still_due, 'above': snack_above, 'after': [cuc_after_edit, snack_after_edit], 'errors': errors})
+        # #535: lab test not overdue a day early at 8pm farm time (browser load order: waterfeed.js before equipment.js)
+        page.clock.set_fixed_time('2026-12-17T01:00:00Z')
+        lab_evening = page.evaluate("""() => {
+            const p = {
+                settings: { year: 2026, frostLast: '05-08', frostFirst: '10-18', timeZone: 'America/New_York' },
+                gardens: [{ id: 'g-ev', name: 'House A', type: 'greenhouse' }],
+                beds: [{ id: 'b-ev', gardenId: 'g-ev', bed: '1', type: 'IG' }],
+                plantings: [{ id: 'p-ev', bedId: 'b-ev', cropId: 'tomato', date: '2026-04-10' }],
+            };
+            const rep = { id: 'l-ev', gardenId: 'g-ev', bedIds: ['b-ev'], date: '2025-12-16', solubleSalts: 2.5 };
+            return {
+                lab: LRFWaterFeed.labReportStatus(rep, p),
+                fert: LRFWaterFeed.plantingFertility({ labReports: [rep] }, p.plantings[0], p).status,
+            };
+        }""")
+        page.clock.set_fixed_time('2026-12-17T05:05:00Z')
+        lab_next_day = page.evaluate("""() => {
+            const p = {
+                settings: { year: 2026, frostLast: '05-08', frostFirst: '10-18', timeZone: 'America/New_York' },
+                gardens: [{ id: 'g-ev', name: 'House A', type: 'greenhouse' }],
+                beds: [{ id: 'b-ev', gardenId: 'g-ev', bed: '1', type: 'IG' }],
+                plantings: [{ id: 'p-ev', bedId: 'b-ev', cropId: 'tomato', date: '2026-04-10' }],
+            };
+            const rep = { id: 'l-ev', gardenId: 'g-ev', bedIds: ['b-ev'], date: '2025-12-16', solubleSalts: 2.5 };
+            return LRFWaterFeed.labReportStatus(rep, p);
+        }""")
+        check('At 8 pm in the farm timezone a lab test good through today is not overdue, and on the next day it is',
+              lab_evening['lab']['overdue'] is False and lab_evening['lab']['status'] == 'In range'
+              and lab_evening['fert'] == 'In range' and lab_next_day['overdue'] is True and lab_next_day['status'] == 'Check due' and not errors,
+              {'evening': lab_evening, 'nextDay': lab_next_day, 'errors': errors})
+        # #535: a watering with no time never stops Irrigation sums (alone or beside timed runs) and Water names it
+        page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
+        press('Irrigation')
+        press('Season')
+        untimed_target = page.evaluate("""() => {
+            const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+            const hasRuns = new Set(Object.values(b.reports || {}).filter(r => r && r.kind === 'run' && !b.voids?.[r.id]).map(r => r.gardenId));
+            const emptyG = (LRFApp.state.plan.gardens || []).find(g => g.active !== false && !hasRuns.has(g.id));
+            const timedG = (LRFApp.state.plan.gardens || []).find(g => g.active !== false && hasRuns.has(g.id));
+            return { emptyId: emptyG?.id || '', timedId: timedG?.id || '' };
+        }""")
+        untimed_alone_err = None
+        try:
+            page.evaluate("""([gid, y]) => {
+                const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+                const solo = { id: 'u-solo', job: 'u-solo', kind: 'run', gardenId: gid, zoneId: 'z-u', beds: [], label: 'Untimed zone', entered: y + '-06-12T10:00:00.000Z', status: 'Completed', elapsed: 12, meter: 18, source: 'Observation' };
+                LRFApp.saveWaterFeed({ ...b, reports: { ...(b.reports || {}), 'u-solo': solo } }, 'Stage untimed watering alone');
+            }""", [untimed_target['emptyId'], year])
+            page.get_by_label('Garden', exact=True).select_option(untimed_target['emptyId'])
+        except Exception as ex:
+            untimed_alone_err = str(ex)
+        alone_note = page.locator('[data-hook="wf-untimed-runs"]').inner_text() if page.locator('[data-hook="wf-untimed-runs"]').count() else ''
+        page.evaluate('LRFApp.undo()')
+        untimed_beside_err = None
+        try:
+            page.evaluate("""([gid, y]) => {
+                const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+                const extra = { id: 'u-beside', job: 'u-beside', kind: 'run', gardenId: gid, zoneId: 'z-u2', beds: [], label: 'Untimed zone', entered: y + '-06-12T10:00:00.000Z', status: 'Completed', elapsed: 9, meter: 14, source: 'Observation' };
+                const noId = { id: undefined, job: 'no-id-same-instant', kind: 'run', gardenId: gid, zoneId: 'z-u2', beds: [], label: 'Same-instant zone', at: y + '-06-12T09:00:00.000Z', entered: y + '-06-12T10:00:00.000Z', status: 'Completed', elapsed: 5, meter: 7, source: 'Observation' };
+                LRFApp.saveWaterFeed({ ...b, reports: { ...(b.reports || {}), 'u-beside': extra, 'no-id-same-instant': noId } }, 'Stage untimed and id-less watering');
+            }""", [untimed_target['timedId'], year])
+            page.get_by_label('Garden', exact=True).select_option(untimed_target['timedId'])
+        except Exception as ex:
+            untimed_beside_err = str(ex)
+        beside_note = page.locator('[data-hook="wf-untimed-runs"]').inner_text() if page.locator('[data-hook="wf-untimed-runs"]').count() else ''
+        beside_text = page.locator('#wfWrap').inner_text()
+        card_text = ''
+        if untimed_beside_err is None and not errors:
+            press('Garden details')
+            card_text = page.get_by_role('dialog').text_content() or ''
+            press('Done')
+        page.evaluate('LRFApp.undo()')
+        check('A watering with no time never stops Irrigation sums and Water names it',
+              untimed_alone_err is None and untimed_beside_err is None
+              and '1 watering with no time' in alone_note
+              and '1 watering with no time' in beside_note
+              and 'started' in beside_text and 'No time' in card_text and 'Invalid Date' not in card_text and not errors,
+              {'aloneErr': untimed_alone_err, 'besideErr': untimed_beside_err, 'aloneNote': alone_note, 'besideNote': beside_note, 'errors': errors})
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

@@ -94,13 +94,26 @@
     const raw = `${c.kind || ''} ${c.name || ''} ${c.id || ''}`.toLowerCase();
     return Object.keys(PROFILES).find(k => raw.includes(k)) || null;
   }
-  /* How a bed is grown: the bed's own mark (use or type naming bag or soil), else its house's link, else soil. The planner has
-     no bed field for grow bags yet (owner's input owed: which House B beds are bags). */
+  const BED_MEDIA = ['soil', 'bag', 'container'];
+  /* How a bed is grown: the bed's own media ('soil' | 'bag' | 'container') first, else a legacy use note, else its house's
+     link, else soil (absent = soil; #450). */
   function methodOf(bed, link) {
-    const said = `${(bed && bed.use) || ''} ${(bed && bed.media) || ''}`;
-    if (/bag/i.test(said)) return 'bag';
-    if (/soil|ground|loam/i.test(said)) return 'soil';
-    return (link && link.method) || 'soil';
+    const media = bed && typeof bed.media === 'string' ? bed.media.trim().toLowerCase() : '';
+    if (BED_MEDIA.includes(media)) {
+      return media;
+    }
+    const said = String((bed && bed.use) || '');
+    if (/bag/i.test(said)) {
+      return 'bag';
+    }
+    if (/soil|ground|loam/i.test(said)) {
+      return 'soil';
+    }
+    const linked = link && typeof link.method === 'string' ? link.method.trim().toLowerCase() : '';
+    if (BED_MEDIA.includes(linked)) {
+      return linked;
+    }
+    return 'soil';
   }
   /* What grows in a set of beds on a date, each with its weight, age and day out. */
   function occupants(eng, bedIds, date, link) {
@@ -493,6 +506,157 @@
     if (ratio >= 0.95) return 'wet';
     return ratio >= 0.8 ? 'moist' : 'dry';
   }
+  const PROBE_STATES = { none: null, 'no-probe': 'No probe', learning: 'Learning', ready: null };
+  const FULL_DAY_HOURS = 24;
+  /* Towers and nursery benches carry no soil probes and get no moisture status (#309 carried into #450). */
+  function noProbeSpace(bed, opts) {
+    const kind = opts && opts.spaceKind;
+    if (kind) {
+      return kind === 'tower' || kind === 'bench';
+    }
+    if (opts && opts.eng && bed) {
+      return opts.eng.isTower(bed) || opts.eng.isRack(bed);
+    }
+    if (!bed || bed.type === 'CT') {
+      return false;
+    }
+    const garden = opts && opts.garden;
+    const type = String(bed.type || '');
+    const tower = /site|tower/i.test(type) || (garden && garden.type === 'towers');
+    const bench = (garden && garden.type === 'micro') || /^(rack|bench)$/i.test(type);
+    return Boolean(tower || bench);
+  }
+  function parseCutoffMs(raw) {
+    if (raw == null || raw === '') {
+      return Infinity;
+    }
+    if (raw instanceof Date) {
+      const ms = raw.getTime();
+      return Number.isFinite(ms) ? ms : Infinity;
+    }
+    if (typeof raw === 'number') {
+      return Number.isFinite(raw) ? raw : Infinity;
+    }
+    const text = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+      const ms = Date.parse(`${text}T23:59:59.999Z`);
+      return Number.isFinite(ms) ? ms : Infinity;
+    }
+    const ms = Date.parse(text);
+    return Number.isFinite(ms) ? ms : Infinity;
+  }
+  /* A bed's probe readiness (#309 carried into #450): towers and nursery benches carry no probes ('none', label null);
+     a bed with no active probe placement says "No probe" ('no-probe'); a placement with less than a full day (24 h) of
+     readings since it started says "Learning" ('learning'); once it has a full day it is 'ready' (ready: true). */
+  function probeState(bed, probe, opts = {}) {
+    if (noProbeSpace(bed, opts)) {
+      return { state: 'none', label: PROBE_STATES.none, method: null, ready: false };
+    }
+    const method = methodOf(bed, opts && opts.link);
+    if (!probe || typeof probe !== 'object' || Array.isArray(probe)) {
+      return { state: 'no-probe', label: PROBE_STATES['no-probe'], method, ready: false };
+    }
+    const placement = probe.placement !== undefined ? probe.placement : (probe.startAt !== undefined || probe.id !== undefined ? probe : null);
+    if (!placement || typeof placement !== 'object' || Array.isArray(placement)) {
+      return { state: 'no-probe', label: PROBE_STATES['no-probe'], method, ready: false };
+    }
+    const asOfRaw = opts && opts.asOf !== undefined ? opts.asOf : probe.asOf;
+    const isBareAsOf = typeof asOfRaw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(asOfRaw.trim());
+    const asOfMs = parseCutoffMs(asOfRaw);
+    const startHasText = placement.startAt != null && placement.startAt !== '';
+    const startMs = startHasText ? Date.parse(String(placement.startAt)) : NaN;
+    if (startHasText && !Number.isFinite(startMs)) {
+      return { state: 'no-probe', label: PROBE_STATES['no-probe'], method, ready: false };
+    }
+    const endHasText = placement.endAt != null && placement.endAt !== '';
+    const endMs = endHasText ? Date.parse(String(placement.endAt)) : Infinity;
+    if (Number.isFinite(startMs) && startMs > asOfMs) {
+      return { state: 'no-probe', label: PROBE_STATES['no-probe'], method, ready: false };
+    }
+    if (endHasText && (!Number.isFinite(endMs) || endMs <= asOfMs || (Number.isFinite(startMs) && endMs <= startMs))) {
+      return { state: 'no-probe', label: PROBE_STATES['no-probe'], method, ready: false };
+    }
+    const minHours = finite(opts && opts.fullDayHours) && opts.fullDayHours > 0 ? opts.fullDayHours : FULL_DAY_HOURS;
+    const capMs = Math.min(endMs, asOfMs);
+    if (Number.isFinite(startMs) && Number.isFinite(capMs) && !isBareAsOf && (capMs - startMs) < minHours * 3600000) {
+      return { state: 'learning', label: PROBE_STATES.learning, method, ready: false };
+    }
+    let hasFullDay = false;
+    if (finite(probe.fullDays)) {
+      hasFullDay = probe.fullDays >= 1;
+    } else if (finite(probe.spanHours)) {
+      hasFullDay = probe.spanHours >= minHours;
+    } else if (Array.isArray(probe.readings)) {
+      let minMs = Infinity;
+      let maxMs = -Infinity;
+      let count = 0;
+      for (const r of probe.readings) {
+        let ms = NaN;
+        if (r instanceof Date) {
+          ms = r.getTime();
+        } else if (typeof r === 'object' && r !== null) {
+          if (finite(r.ms)) {
+            ms = r.ms;
+          } else {
+            const rawTime = r.observedAt != null && r.observedAt !== '' ? r.observedAt : r.at;
+            ms = rawTime != null ? Date.parse(String(rawTime)) : NaN;
+          }
+        } else if (typeof r === 'number') {
+          ms = Number.isFinite(r) ? r : NaN;
+        } else if (typeof r === 'string') {
+          ms = Date.parse(r);
+        }
+        if (!Number.isFinite(ms)) {
+          continue;
+        }
+        if (Number.isFinite(startMs) && ms < startMs) {
+          continue;
+        }
+        if (ms > capMs) {
+          continue;
+        }
+        if (ms < minMs) {
+          minMs = ms;
+        }
+        if (ms > maxMs) {
+          maxMs = ms;
+        }
+        count++;
+      }
+      if (count >= 2) {
+        const spanHours = (maxMs - minMs) / 3600000;
+        hasFullDay = spanHours >= minHours;
+      }
+    } else if (Array.isArray(probe.days)) {
+      const startText = placement.startAt != null ? String(placement.startAt).trim() : '';
+      const startDay = opts && opts.startDay ? String(opts.startDay).slice(0, 10) : (/^\d{4}-\d{2}-\d{2}/.test(startText) ? startText.slice(0, 10) : '');
+      const startsAtMidnight = (!opts || !opts.startDay || startText.slice(0, 10) === startDay) && /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.0+)?(?:Z|[+-]\d{2}:?\d{2})?$/i.test(startText);
+      const asOfDay = asOfRaw != null && /^\d{4}-\d{2}-\d{2}/.test(String(asOfRaw).trim()) ? String(asOfRaw).trim().slice(0, 10) : '';
+      const endText = placement.endAt != null ? String(placement.endAt).trim() : '';
+      const endDay = /^\d{4}-\d{2}-\d{2}/.test(endText) ? endText.slice(0, 10) : '';
+      hasFullDay = probe.days.some(d => {
+        const dayStr = typeof d === 'string' ? d.slice(0, 10) : (d && typeof d.date === 'string' ? d.date.slice(0, 10) : '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dayStr)) {
+          return false;
+        }
+        if (asOfDay && dayStr > asOfDay) {
+          return false;
+        }
+        if (endDay && dayStr >= endDay) {
+          return false;
+        }
+        if (!startDay) {
+          return true;
+        }
+        return startsAtMidnight ? dayStr >= startDay : dayStr > startDay;
+      });
+    }
+    if (!hasFullDay) {
+      return { state: 'learning', label: PROBE_STATES.learning, method, ready: false };
+    }
+    const feel = finite(probe.ratio) ? probeFeel(probe.ratio) : (probe.feel || null);
+    return { state: 'ready', label: PROBE_STATES.ready, method, ready: true, feel };
+  }
   function soilWater(zone, days, obs = []) {
     const d0 = SOIL_DEFAULTS[zone.method] || SOIL_DEFAULTS.soil;
     const taw = finite(zone.tawIn) ? zone.tawIn : d0.tawIn;
@@ -736,9 +900,9 @@
   /* ---------- The week's plan for one house ----------
      input: engine, gardenId, date (the walk's), links, checkin, checkins, history, state, forecast { sun, highF, dewRisk }, events,
      last, limits ({ night, day } °F), overrides, levers, soil, feedWeek, evidence ({ sme, tissue, probe, calibration, problem,
-     ranges }), labOverdue (from main's waterfeed.labReportStatus), labSince (the day of a lab test taken after `date`, where the
-     week is asked for later than its walk: no sample is asked for again, and no figure of the week changes), leafCount, lastAnswers,
-     workDone, referenceMinutes, waterEC.
+     ranges }), labOverdue (from main's waterfeed.labReportStatus; false once any test has been taken after `date`), labSince (the day
+     of a lab test with a salts figure taken after `date`, where the week is asked for later than its walk: no sample is asked for
+     again, and no figure of the week changes), leafCount, lastAnswers, workDone, referenceMinutes, waterEC.
      Returns rows for climate, water and feed, the lever, the range to approve, the house's end, the tasks and the jobs. */
   function weekPlan(input) {
     const eng = input.engine;
@@ -780,7 +944,7 @@
     }
     const cropLean = crop => (fallBack || mode.mode === 'guard' ? 0 : state.leanByCrop[crop] || 0);
     const leans = cropLeans.map(c => ({ crop: c.crop, lean: cropLean(c.crop) }));
-    const enabled = input.levers || [...new Set(u.climate.occupants.flatMap(o => (o.crop ? PROFILES[o.crop].levers[o.method] : [])))];
+    const enabled = input.levers || [...new Set(u.climate.occupants.flatMap(o => (o.crop ? PROFILES[o.crop].levers[o.method] || PROFILES[o.crop].levers.soil : [])))];
     const direction = Math.sign(mode.lean) > 0 ? 'fruit' : Math.sign(mode.lean) < 0 ? 'leaf' : null;
     const waterOn = enabled.includes('water') || enabled.includes('water-timing');
     // crops that pull apart cannot be steered by the house's climate or a shared Dosatron; separate water zones still can
@@ -835,7 +999,7 @@
       if (rootRow.status !== 'in band') rootRow.act = rootRow.trust === TRUST.sensor ? (input.labSince ? `Go by the SME test taken ${input.labSince} before acting.` : 'Confirm with an SME test before acting.') : rootRow.status === 'high' ? 'Lower the feed or water to drain; the lean does not change.' : 'Raise the feed a step; the lean does not change.';
     }
     const problemNoted = !!ev.problem || (rootRow.status && rootRow.status !== 'in band' && rootRow.trust === TRUST.sensor);
-    // a lab test when main's rule says one is overdue, or at once for a problem; never in a crop's last two weeks, nor once one has been taken since
+    // a lab test when main's rule says one is overdue, or at once for a problem; never in a crop's last two weeks, nor once one with a salts figure has been taken since
     const ending = end.empties && daysBetween(input.date, end.empties) <= 14;
     const labWhy = !hasCrop || ending || input.labSince ? null : problemNoted ? 'a problem has been documented' : input.labOverdue ? 'the last test is overdue' : null;
     if (labWhy) tasks.push({ kind: 'lab', text: `Take an SME and tissue sample (${labWhy}).` });
@@ -1200,9 +1364,9 @@
     return { minutes, target, over: minutes > target, cut, stops: stops.map(s => ({ gardenId: s.gardenId, name: s.name, minutes: Math.round(s.parts.reduce((a, p) => a + (p.cut ? 0 : p.min), 0)) })) };
   }
 
-  const api = { PROFILES, SOURCES, START, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
+  const api = { PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn, weekPlan, removalRecord, answered, digest,
-    PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, depletionP, probeFeel, soilWater, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
+    PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, extraterrestrial, etoHargreaves, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;

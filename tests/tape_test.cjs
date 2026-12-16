@@ -378,4 +378,108 @@ check('a planting that failed before reaching the field never sets bed lines or 
     && W.bedLinesOn(e2, e2.bedOf('h0-bed-4'), D('05-20')).lines === 2
     && !W.lineMates(e2, e2.planting('h0-live')).some(q => q.id === 'h0-nursery-loss');
 });
+
+// ── #142 items 1 to 4: what H0 left for later ──
+check('joined: device A clears a garden\'s tape while device B records a run on it — no-tape status counts it, and clearing only touches runs with a stored flow (#142 item 1)', () => {
+  const pa = { gardens: [], beds: [], plantings: [] };
+  const file = b => JSON.stringify({ ...pa, lrfNextKeep: { v: 1, keep: { waterFeed: b } } });
+  const flow = W.storedFlow(W.zoneFlowOn(eng, { beds: ['h0-bed-2'] }, 0.34, D('05-20')), b34);
+  const rTyped = runOf({ id: 'rt', job: 'jt', gardenId: garden.id, zoneId: 'z', label: 'Z', beds: ['h0-bed-2'], at: `${year}-05-19T12:00:00.000Z`, entered: T1, source: 'Grower observation' });
+  const rOld = { ...book0.reports.r1, id: 'r1', flow };
+  const s0 = { setups: { [garden.id]: { gardenId: garden.id, tape: 'fc-12-034' } }, reports: { rt: rTyped, r1: rOld } };
+  const clearA = W.reflowRuns(s0, garden.id, () => null);
+  const devA = { ...clearA.book, setups: {} };
+  const rNewB = { ...rOld, id: 'rB', job: 'jB', at: `${year}-05-21T12:00:00.000Z`, flow };
+  const devB = { ...s0, reports: { ...s0.reports, rB: rNewB } };
+  const merged = M.joinTexts(file(s0), file(devA), file(devB)).plan.lrfNextKeep.keep.waterFeed;
+  const statusBefore = W.flowStatus(merged, garden.id, null);
+  const back = W.reflowRuns(merged, garden.id, () => null);
+  const statusAfter = W.flowStatus(back.book, garden.id, null);
+  return clearA.zones.length === 1
+    && clearA.zones[0].runs === 1
+    && clearA.book.reports.rt === s0.reports.rt
+    && !merged.setups?.[garden.id]
+    && statusBefore.other === 1
+    && statusBefore.none === 0
+    && back.zones.length === 1
+    && back.zones[0].runs === 1
+    && back.book.reports.rt === merged.reports.rt
+    && !back.book.reports.rB.flow
+    && near(gal(back.book, 'rB'), 0.64 * 60, 1e-9)
+    && statusAfter.other === 0;
+});
+
+check('ledger counts metered gallons on a day with nothing planted in the garden row and reports them as unplanted; unmetered unknown runs are not counted there (#142 item 2)', () => {
+  const L = W.ledger([
+    { week: '2027-01-04', gallons: 50, totals: null, beds: [{ id: 'h0-bed-1', gpm: 0 }, { id: 'h0-bed-4', gpm: 0 }] },
+    { week: '2027-01-11', gallons: null, totals: null, beds: [{ id: 'h0-bed-1', gpm: 0 }] },
+    { week: '2027-04-19', gallons: 24.48, totals: null, beds: [{ id: 'h0-bed-1', gpm: 0.408 }, { id: 'h0-bed-4', gpm: 0 }] },
+  ], () => 208, 1248);
+  return L.season.length === 1
+    && near(L.season[0].gallons, 24.48, 1e-9)
+    && near(L.garden.gallons, 74.48, 1e-9)
+    && L.garden.unplantedRuns === 1
+    && near(L.garden.unplantedGallons, 50, 1e-9)
+    && L.garden.notCounted === 1;
+});
+
+check('deleting a bed keeps its stored share as its own removed row so remaining beds stand, and reflow preserves or scales it across tape changes (#142 item 3)', () => {
+  const bothZone = { beds: ['h0-bed-1', 'h0-bed-2'] };
+  const flow0 = W.storedFlow(W.zoneFlowOn(eng, bothZone, 0.34, D('06-15')), b34);
+  const rBoth = { ...runOf({ id: 'rb', job: 'jb', gardenId: garden.id, zoneId: 'z', label: 'Z', beds: bothZone.beds, at: `${year}-06-15T12:00:00.000Z`, entered: T1, source: 'Grower observation' }), flow: flow0 };
+  const rNoPrior = runOf({ id: 'rn', job: 'jn', gardenId: garden.id, zoneId: 'z', label: 'Z', beds: bothZone.beds, at: `${year}-06-16T12:00:00.000Z`, entered: T1, source: 'Grower observation' });
+  const afterDelPlan = { ...plan, beds: plan.beds.filter(b => b.id !== 'h0-bed-2'), plantings: plan.plantings.filter(p => p.bedId !== 'h0-bed-2') };
+  const engDel = E.create(afterDelPlan, Lib);
+  const b22 = W.flowBasis(W.gardenKit({ setups: { g: { tape: 'fc-12-022' } } }, 'g'));
+  const reSame = W.reflowRuns({ reports: { rb: rBoth, rn: rNoPrior } }, garden.id, r => W.runFlowOn(engDel, r, 0.34, E.s2d(r.at.slice(0, 10)), b34));
+  const reTape = W.reflowRuns({ reports: { rb: rBoth, rn: rNoPrior } }, garden.id, r => W.runFlowOn(engDel, r, 0.22, E.s2d(r.at.slice(0, 10)), b22));
+  const gTape = W.groups(reTape.book, 'run').find(g => g.chosen.id === 'rb');
+  const shares = W.runBeds(gTape);
+  const basis = W.bedBasis(engDel, garden);
+  const L = W.ledger([{ week: `${year}-06-14`, gallons: W.water(gTape).gallons, totals: { n: 0.3, p: 0.15, k: 0.3 }, beds: shares }], basis.areaOf, basis.area, id => !engDel.bedOf(id));
+  const liveRow = L.season.find(x => x.bed === 'h0-bed-1');
+  const goneRow = L.season.find(x => x.removed);
+  const statusDel = W.flowStatus({ reports: { rn: rNoPrior } }, garden.id, b34, r => W.runFlowOn(engDel, r, 0.34, E.s2d(r.at.slice(0, 10)), b34));
+  return reSame.zones.length === 1
+    && reSame.zones[0].runs === 0
+    && reSame.zones[0].leftRemoved === 1
+    && reTape.zones[0].runs === 1
+    && reTape.zones[0].leftRemoved === 1
+    && reTape.book.reports.rn === rNoPrior
+    && near(reTape.book.reports.rb.flow.beds['h0-bed-2'], 0.272 * 0.22 / 0.34, 1e-9)
+    && near(liveRow.gallons, 0.352 * 60, 1e-9)
+    && liveRow.inches > 0
+    && Boolean(goneRow)
+    && goneRow.removedCount === 1
+    && near(goneRow.gallons, 0.176 * 60, 1e-9)
+    && near(goneRow.pounds.n, 0.1, 1e-9)
+    && statusDel.none === 0
+    && statusDel.other === 0;
+});
+
+check('joined: device B selects a custom tape while device A undoes adding it — gardenKit flags missingTape (#142 item 4)', () => {
+  const pa = { gardens: [], beds: [], plantings: [] };
+  const file = b => JSON.stringify({ ...pa, lrfNextKeep: { v: 1, keep: { waterFeed: b } } });
+  const ownTape = W.equipmentItem('tapes', 'own-m', { name: 'Own tape', spacing: 8, gpm: 0.5, psi: 8, exponent: 0.5, minPsi: 4, maxPsi: 12 });
+  const s0 = { tapes: { 'own-m': ownTape }, reports: {} };
+  const devA = { tapes: {}, reports: {} };
+  const devB = { tapes: { 'own-m': ownTape }, setups: { [garden.id]: { gardenId: garden.id, tape: 'own-m' } }, reports: {} };
+  const merged = M.joinTexts(file(s0), file(devA), file(devB)).plan.lrfNextKeep.keep.waterFeed;
+  const kitMissing = W.gardenKit(merged, garden.id);
+  const kitNone = W.gardenKit({}, garden.id);
+  const kitOk = W.gardenKit(devB, garden.id);
+  return kitMissing.tape === null
+    && kitMissing.missingTape === true
+    && kitNone.missingTape === false
+    && kitOk.missingTape === false;
+});
+check('working past waterings again gives every report of a metered run a flow, even a second report carrying no meter or rate (#142 item 7)', () => {
+  const rMeter = runOf({ id: 'rm1', job: 'jm', gardenId: garden.id, zoneId: 'z', label: 'Z', beds: ['h0-bed-2'], at: `${year}-05-21T12:00:00.000Z`, entered: T1, source: 'Grower observation', meter: 50, rate: null });
+  const rPlain = runOf({ id: 'rm2', job: 'jm', gardenId: garden.id, zoneId: 'z', label: 'Z', beds: ['h0-bed-2'], at: `${year}-05-21T12:00:00.000Z`, entered: T2, source: 'Grower observation', meter: null, rate: null });
+  const re = W.reflowRuns({ reports: { rm1: rMeter, rm2: rPlain } }, garden.id, flowOf());
+  return re.zones.length === 1
+    && re.zones[0].runs === 1
+    && near(re.book.reports.rm1.flow?.beds?.['h0-bed-2'], 0.272, 1e-9)
+    && near(re.book.reports.rm2.flow?.beds?.['h0-bed-2'], 0.272, 1e-9);
+});
 finished = true;

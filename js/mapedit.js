@@ -947,6 +947,69 @@
     if (plan().beds.some(b => b.id !== bed.id && b.gardenId === bed.gardenId && String(b.bed) === text)) { toast(`${gardenOf(bed).name} already has a ${text}.`); refresh(); return; }
     change(`Rename ${describe([bed.id])}`, new Map([[bed.id, { bed: text }]]));
   }
+  const MEDIA = [
+    ['soil', 'Soil', 'leMediaSoil'],
+    ['bag', 'Grow bags', 'leMediaBag'],
+    ['container', 'Containers', 'leMediaContainer'],
+  ];
+  function houseLinkOf(bed) {
+    if (!bed) {
+      return null;
+    }
+    const wf = (plan().lrfNext && plan().lrfNext.waterFeed) || {};
+    const links = wf.links || null;
+    if (links && typeof links === 'object' && links[bed.gardenId]) {
+      return links[bed.gardenId];
+    }
+    const garden = gardenOf(bed);
+    return garden && garden.link && typeof garden.link === 'object' ? garden.link : null;
+  }
+  function mediaOf(bed, opts) {
+    if (!bed) {
+      return 'soil';
+    }
+    const link = opts && opts.link !== undefined ? opts.link : houseLinkOf(bed);
+    const Core = root.LRFCore;
+    if (Core && typeof Core.methodOf === 'function') {
+      return Core.methodOf(bed, link);
+    }
+    const raw = typeof bed.media === 'string' ? bed.media.trim().toLowerCase() : '';
+    if (raw === 'soil' || raw === 'bag' || raw === 'container') {
+      return raw;
+    }
+    return 'soil';
+  }
+  function fallbackMediaOf(bed, opts) {
+    const bare = { ...bed };
+    delete bare.media;
+    return mediaOf(bare, opts);
+  }
+  /** How picked beds are grown ('soil' | 'bag' | 'container'; clears media when absent already yields soil, stores 'soil' when legacy use or house link would yield otherwise, #450). */
+  function setMedia(value, opts) {
+    if (!MEDIA.some(m => m[0] === value)) {
+      return false;
+    }
+    const beds = S.picked.map(bedOf).filter(b => b && kindOf(b) === 'bed');
+    if (!beds.length) {
+      return false;
+    }
+    const changes = new Map();
+    for (const b of beds) {
+      if (mediaOf(b, opts) !== value) {
+        const stored = value === 'soil' && fallbackMediaOf(b, opts) === 'soil' ? null : value;
+        changes.set(b.id, { media: stored });
+      }
+    }
+    if (!changes.size) {
+      return false;
+    }
+    const word = MEDIA.find(m => m[0] === value)[1].toLowerCase();
+    const ok = change(`Set ${describe([...changes.keys()])} to ${word}`, changes);
+    if (!ok) {
+      refresh();
+    }
+    return ok;
+  }
   /** Pots and crates: how many, of what kind, how many side by side, how far apart. */
   function setGroup(bed, patch) {
     const layout = { ...(bed.potLayout || {}) }, next = {};
@@ -1143,10 +1206,25 @@
   const cursorFor = angle => ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][Math.round((((angle % 180) + 180) % 180) / 45) % 4];
   /** The small card that follows the pointer during a drag. */
   function say(e, nodes) {
-    clear(read).append(...nodes); read.hidden = false;
-    const host = $('mapView').getBoundingClientRect(), w = read.offsetWidth, hgt = read.offsetHeight;
-    read.style.left = clamp(e.clientX - host.left + 16, 8, host.width - w - 8) + 'px';
-    read.style.top = clamp(e.clientY - host.top + 18, 8, host.height - hgt - 8) + 'px';
+    clear(read).append(...nodes);
+    read.hidden = false;
+    const host = $('mapView').getBoundingClientRect();
+    const card = document.querySelector('.stage > .lrf-card:not(.leaving)');
+    const cr = card ? card.getBoundingClientRect() : null;
+    const right = cr && cr.width > 0 && cr.left - host.left >= 160 ? Math.min(host.right, cr.left) : host.right;
+    const room = Math.max(120, right - host.left - 16);
+    read.style.left = '8px';
+    read.style.maxWidth = Math.min(360, room) + 'px';
+    read.style.whiteSpace = 'normal';
+    read.style.overflowWrap = 'anywhere';
+    const w = read.offsetWidth;
+    const hgt = read.offsetHeight;
+    const maxX = Math.max(8, right - host.left - w - 8);
+    const wantX = e.clientX - host.left + 16;
+    const flipX = e.clientX - host.left - w - 16;
+    const left = wantX <= maxX ? wantX : flipX >= 8 ? flipX : maxX;
+    read.style.left = clamp(left, 8, maxX) + 'px';
+    read.style.top = clamp(e.clientY - host.top + 18, 8, Math.max(8, host.height - hgt - 8)) + 'px';
   }
   const hush = () => { if (read) read.hidden = true; };
 
@@ -1249,6 +1327,26 @@
       h('div.le-offer-acts',
         h('button.btn.primary', { type: 'button', id: 'leOfferSet', onclick: () => resize('l', offer.l) }, `Set ${beds.length === 1 ? 'it' : `all ${beds.length}`} to ${num(offer.l, 1)} ft`),
         h('button.btn', { type: 'button', id: 'leOfferDrop', onclick: () => { S.propose = null; refresh(); } }, beds.length === 1 ? 'Leave it as it is' : 'Leave them as they are'))));
+    if (soil.length) {
+      const mediaSet = [...new Set(soil.map(b => mediaOf(b)))];
+      const mediaNow = mediaSet.length === 1 ? mediaSet[0] : '';
+      const mediaSwitch = h('div.seg', {
+        id: 'leMedia',
+        role: 'group',
+        'aria-labelledby': 'leMediaLabel',
+        dataset: { hook: 'bed-media', media: mediaNow },
+      }, MEDIA.map(([value, text, id]) => h('button', {
+        type: 'button',
+        id,
+        'aria-pressed': String(mediaNow === value),
+        dataset: { media: value },
+        onclick: () => setMedia(value),
+      }, text)));
+      form.append(h('div.field', { id: 'leMediaField' },
+        h('span', { id: 'leMediaLabel' }, 'Grown in'),
+        mediaSwitch,
+        mediaNow ? null : h('small', 'Mixed across picked beds.')));
+    }
     if (x && !x.round) {
       // turned a step at a press: a quarter turn for containers, 15° for beds; the box stays for an exact angle (owner's word, Dec 9)
       const step = beds.every(b => kindOf(b) === 'containers') ? 90 : 15;
@@ -1636,5 +1734,5 @@
   }
   init();
 
-  root.LRFMapEdit = { open, close, on: () => S.on, boxes, redrawBar: () => renderPill(), picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, turnTo, drawAt, setScale, clash };
+  root.LRFMapEdit = { open, close, on: () => S.on, boxes, redrawBar: () => renderPill(), picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, turnTo, drawAt, setScale, setMedia, clash };
 })(window);

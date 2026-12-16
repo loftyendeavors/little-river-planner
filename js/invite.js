@@ -78,7 +78,7 @@
       const now = await s.connect(at, invite.key, '', { invite: true });
       if (now && now.status === 'empty' && App.canStartPlan() && root.LRFStart) {
         UI.toast('Joined. The farm holds no plan yet: start yours.');
-        root.LRFStart.open(false);
+        root.LRFStart.open(false, name);
       } else if (now && now.status === 'empty' && now.holdFirst) {
         UI.toast('Joined, and nothing was sent: the invited farm holds no plan yet, and this browser already holds a plan of its own.');
       } else {

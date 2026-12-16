@@ -76,20 +76,20 @@
   const tierOf = v => v >= DAYS_AT ? 'days' : v >= WEEKS_AT ? 'weeks' : 'months';
   const at = (a, n) => n == null ? { '--a': a } : { '--a': a, '--n': n };
 
-  // where whole beds stand open, worked out once per plan state
+  // where whole beds stand open (beds with nothing planned all year included, as the Openings list shows them), worked out once per plan state
   const openCache = new WeakMap();
   function openingsBy(eng) {
     if (openCache.has(eng)) return openCache.get(eng);
     const map = new Map();
-    if (root.LRFSuccession) for (const o of root.LRFSuccession.openings(eng)) { if (!o.whole) continue; if (!map.has(o.bed.id)) map.set(o.bed.id, []); map.get(o.bed.id).push(o); }
+    if (root.LRFSuccession) {
+      for (const o of root.LRFSuccession.openings(eng, { empty: true })) {
+        if (!o.whole) continue;
+        if (!map.has(o.bed.id)) map.set(o.bed.id, []);
+        map.get(o.bed.id).push(o);
+      }
+    }
     openCache.set(eng, map);
     return map;
-  }
-  // beds with nothing planned all year: drawn with no opening, but a carried crop can go in them
-  const emptyCache = new WeakMap();
-  function emptyBeds(eng) {
-    if (!emptyCache.has(eng)) emptyCache.set(eng, root.LRFSuccession ? root.LRFSuccession.openings(eng, { empty: true }).filter(o => o.whole && !o.planted) : []);
-    return emptyCache.get(eng);
   }
   /**
    * Room for a crop: the crop carried from the library, and every opening of a whole bed whose days it fits, a bed with nothing planned
@@ -107,10 +107,12 @@
     if (!kept) { kept = new Map(); roomCache.set(eng, kept); }
     if (kept.has(key)) return kept.get(key);
     const fits = new Map();
-    for (const o of [...[...openingsBy(eng).values()].flat(), ...emptyBeds(eng)]) {
-      if (!S.suits(eng, crop, o.bed)) continue;
-      const t = S.tryCrop(eng, o, crop, armed.varietyId ? { varietyId: armed.varietyId } : {});
-      if (t.ok) fits.set(o.id, { o, t });
+    for (const list of openingsBy(eng).values()) {
+      for (const o of list) {
+        if (!S.suits(eng, crop, o.bed)) continue;
+        const t = S.tryCrop(eng, o, crop, armed.varietyId ? { varietyId: armed.varietyId } : {});
+        if (t.ok) fits.set(o.id, { o, t });
+      }
     }
     const out = { crop, varietyId: armed.varietyId || '', fits };
     kept.set(key, out);
@@ -529,8 +531,6 @@
     room = roomFor(eng); roomHere = 0;
     const open = new Map();
     for (const [id, list] of openingsBy(eng)) { const shown = prefs.openings ? list : room ? list.filter(o => room.fits.has(o.id)) : []; if (shown.length) open.set(id, shown); }
-    // a bed with nothing planned all year has no opening drawn; one the carried crop fits is drawn lit, as any other it fits
-    if (room) for (const { o } of room.fits.values()) if (!o.planted) open.set(o.bed.id, [...(open.get(o.bed.id) || []), o]);
     body.classList.toggle('room', !!room);
     const ghosts = root.LRFSuccessions ? root.LRFSuccessions.ghosts() : null;
     ghostBy = new Map();

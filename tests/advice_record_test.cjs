@@ -88,4 +88,17 @@ check('the same advice changed on both: one whole advice stands, never half of e
   !!kept && kept.advised.minutes === 40 && kept.advised.light === 'bright' && kept.ran.minutes === 40 && clash.report.items.some(x => (x.path || []).includes('advised')), clash.ok ? { kept, items: clash.report.items } : clash);
 const fileJoin = M.joinTexts(JSON.stringify(file({})), JSON.stringify(file(mine.lrfNext.waterFeed)), JSON.stringify(file(theirs.lrfNext.waterFeed)));
 check('the same two joined as saved files keep both', fileJoin.ok && A.weeks(fileJoin.plan.lrfNextKeep.keep.waterFeed, { gardenId: G })[0].tripped.join() === 'disease' && A.weeks(fileJoin.plan.lrfNextKeep.keep.waterFeed, { gardenId: G })[0].ranMinutes === 40, fileJoin.ok ? null : fileJoin.why);
+const fullDay = A.link(A.after(A.ran(given, G, WED, { minutes: 40, at: at('07') }), G, WED, { verdict: 'right', at: at('12') }), G, WED, 'disease', { status: 'look', at: at('18') });
+const correctedDay = A.advise(fullDay, G, WED, { minutes: 55, light: 'bright', at: at('06') });
+const removedDay = JSON.parse(JSON.stringify(fullDay));
+delete removedDay.weeks[`${G}|2027-W22`].days[WED].advised;
+const keepA = M.merge(withBook(farm, fullDay), withBook(farm, removedDay), withBook(farm, correctedDay));
+const keepB = M.merge(withBook(farm, fullDay), withBook(farm, correctedDay), withBook(farm, removedDay));
+const dayA = keepA.ok ? keepA.plan.lrfNext.waterFeed.weeks[`${G}|2027-W22`].days[WED] : null;
+const dayB = keepB.ok ? keepB.plan.lrfNext.waterFeed.weeks[`${G}|2027-W22`].days[WED] : null;
+check('a day corrected on one device and removed on the other stays as corrected in both join orders',
+  keepA.ok && keepB.ok && dayA && dayB && dayA.advised && dayA.advised.minutes === 55 && dayB.advised && dayB.advised.minutes === 55
+  && keepA.report.items.some(x => x.kind === 'kept' && x.removedBy === 'mine')
+  && keepB.report.items.some(x => x.kind === 'kept' && x.removedBy === 'theirs'),
+  { dayA, dayB, a: keepA.report && keepA.report.items, b: keepB.report && keepB.report.items, why: [keepA.why, keepB.why] });
 finished = true;

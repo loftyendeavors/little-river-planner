@@ -1,6 +1,42 @@
 /* Little River Farm Planner — wiring: header controls, shortcuts, start. */
 (function (root) {
   'use strict';
+  const failStart = error => {
+    const raw = (error && error.message) || (typeof error === 'string' ? error : error != null ? String(error) : '') || 'unexpected error';
+    const body = document.getElementById('inspectorBody');
+    if (body) {
+      const note = document.createElement('p');
+      note.className = 'note';
+      note.textContent = `The planner could not start: ${raw.replace(/\.+$/, '')}. Reload the page to try again.`;
+      body.replaceChildren(note);
+    }
+    const save = document.getElementById('saveState');
+    if (save) {
+      save.textContent = 'Not loaded';
+      save.dataset.state = 'error';
+    }
+  };
+  const dropStartWatch = () => {
+    root.removeEventListener('error', onStartError, true);
+    root.removeEventListener('unhandledrejection', onStartError);
+  };
+  function onStartError(event) {
+    if (root.LRFApp && root.LRFApp.state && root.LRFApp.state.ready) {
+      dropStartWatch();
+      return;
+    }
+    if (event.type === 'error' && event.target && event.target !== root && event.target.tagName !== 'SCRIPT') {
+      return;
+    }
+    const src = event.type === 'error' && event.target && event.target.tagName === 'SCRIPT' ? event.target.getAttribute('src') : '';
+    const err = event.type === 'unhandledrejection'
+      ? event.reason
+      : event.error || event.message || (src ? `${src} did not load` : 'a required file did not load');
+    failStart(err);
+  }
+  root.addEventListener('error', onStartError, true);
+  root.addEventListener('unhandledrejection', onStartError);
+
   const App = root.LRFApp, E = root.LRFEngine;
   const $ = root.LRFUI.$;
 
@@ -59,9 +95,10 @@
   root.addEventListener('resize', () => root.setTimeout(firstRun, 0));   // the phone's page comes and goes with the window's width, and with it “Start a new plan…”
   $('firstLoad').addEventListener('click', () => $('importFile').click());
   /** "Start a new plan…": the farm's name, its year and its two frosts, then an empty plan of the grower's own with the layout open to draw in. */
-  function startDialog(over = false) {
+  function startDialog(over = false, farm = '') {
     const { h } = root.LRFUI, IO = root.LRFPlanIO, FD = root.LRFFarmDates, year0 = IO.seasonYear();
-    const name = h('input', { type: 'text', maxlength: 60, autocomplete: 'organization', 'aria-label': 'Farm name', dataset: { hook: 'start-farm' } });
+    const farm0 = String(farm || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const name = h('input', { type: 'text', value: farm0, maxlength: 60, autocomplete: 'organization', 'aria-label': 'Farm name', dataset: { hook: 'start-farm' } });
     const year = h('input', { type: 'number', min: 2000, max: 2100, step: 1, value: year0, 'aria-label': 'Year of the plan', dataset: { hook: 'start-year' } });
     // no day is offered: the grower's own last spring and first fall frost are asked for, and the plan will not start without them
     const frost = (key, label) => h('input', { type: 'date', required: '', 'aria-label': label, dataset: { hook: 'start-' + key } });
@@ -100,7 +137,7 @@
     document.body.append(dialog); draw(); dialog.showModal(); name.focus();
   }
   $('firstStart').addEventListener('click', () => startDialog());
-  root.LRFStart = { open: over => startDialog(!!over) };
+  root.LRFStart = { open: (over, farm) => startDialog(!!over, farm) };
 
   $('firstFolder').addEventListener('click', () => App.openMyFolder());
   $('firstStored').addEventListener('click', () => App.downloadStored());
@@ -273,8 +310,5 @@
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && numberBox(e.target)) e.preventDefault();
   }, true);
 
-  App.start().catch(error => {
-    $('inspectorBody').textContent = `The planner could not start: ${error && error.message ? error.message : error}`;
-    $('saveState').textContent = 'Not loaded'; $('saveState').dataset.state = 'error';
-  });
+  App.start().then(dropStartWatch, failStart);
 })(window);

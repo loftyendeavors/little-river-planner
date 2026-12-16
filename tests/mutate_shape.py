@@ -52,14 +52,16 @@ NODE = [
   ('saving a soil lab report writes a field named nowhere', 'js/waterfeed.js', "    return { id: rowId, gardenId, bedIds, sampleName, labNumber, date, solubleSalts, nitrate, ammonium, ph, organicMatter };", "    return { id: rowId, gardenId, bedIds, sampleName, labNumber, date, solubleSalts, nitrate, ammonium, ph, organicMatter, madeOn: 'device' };", 'a soil lab report saved by the planner'),
   ('the shape loses a fertility check ec field', SHAPE, "    'lrfNext.waterFeed.fertilityChecks[].ec': 'number',\n", "", 'crop EC targets and fertility checks saved by the planner'),
   ('saving a fertility check writes a field named nowhere', 'js/waterfeed.js', "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note, ...runOff(fields) };", "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note, madeOn: 'device', ...runOff(fields) };", 'crop EC targets and fertility checks saved by the planner'),
+  ('the shape loses a bed\'s growing medium', SHAPE, "    'beds[].media': 'text',                      // #450: how the bed is grown ('soil' | 'bag' | 'container'); absent = soil\n", "", 'beds marked soil, grow bags or containers fit'),
 ]
 PAGE = [
   ('a planting edited by the page takes a field named nowhere', 'js/app.js', "  const changed = (record, change) => { const after = { ...record };", "  const changed = (record, change) => { const after = { ...record, touched: true };", 'every record each step of the tour wrote'),
   ('the page learns a kind of step the tour does not make', 'js/app.js', "      if (op.kind === 'settings') { next.settings = to; continue; }", "      if (op.kind === 'settings') { next.settings = to; continue; }\n      if (op.kind === 'notes') { next.notes = to; continue; }", 'every kind of step withOps applies'),
   ('a planting waiting to be placed is no longer read as a planting', SHAPE, "'lrfNext.waiting[]': 'plantings[]' };", "};", 'the plan as the page holds it fits'),
   ('the shape loses the margin of a run to an amount', SHAPE, "    'lrfNext.runs[].margin': 'number',\n", "", 'every record each step of the tour wrote'),
-  ('the step that adds a run marks it with a field named nowhere', 'js/app.js', "runsOp([...runs(), result.run])]);\n  }", "runsOp([...runs(), { ...result.run, addedOn: 'device' }])]);\n  }", 'every record each step of the tour wrote'),
-  ('the benches, when changed, carry a field named nowhere', 'js/app.js', "    const after = { ...changed, lrfEdited: true };", "    const after = { ...changed, lrfEdited: true, editedOn: 'device' };", 'the plan as the page holds it fits'),
+  ('the step that adds a run marks it with a field named nowhere', 'js/appplace.js', "runsOp([...runs(), result.run])]);\n    }", "runsOp([...runs(), { ...result.run, addedOn: 'device' }])]);\n    }", 'every record each step of the tour wrote'),
+  ('the benches, when changed, carry a field named nowhere', 'js/appwork.js', "    const after = { ...changed, lrfEdited: true };", "    const after = { ...changed, lrfEdited: true, editedOn: 'device' };", 'the plan as the page holds it fits'),
+  ('the shape loses a bed\'s growing medium on the page tour', SHAPE, "    'beds[].media': 'text',                      // #450: how the bed is grown ('soil' | 'bag' | 'container'); absent = soil\n", "", 'every record each step of the tour wrote'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE)})); sys.exit(0)
 LIST = NODE if mode == 'node' else PAGE

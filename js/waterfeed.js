@@ -4,7 +4,33 @@
   'use strict';
   const values = map => Object.values(map || {});
   const put = (book, table, row) => ({ ...book, [table]: { ...book[table], [row.id]: row } });
-  const sortTime = (a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id);
+  const compareIds = (a, b) => {
+    const hasA = a != null && String(a) !== '';
+    const hasB = b != null && String(b) !== '';
+    if (hasA !== hasB) {
+      return hasA ? -1 : 1;
+    }
+    return String(a ?? '').localeCompare(String(b ?? ''));
+  };
+  function hasTime(raw) {
+    if (typeof raw !== 'string') {
+      return false;
+    }
+    const text = raw.trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/.exec(text);
+    if (!m) {
+      return false;
+    }
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+      return false;
+    }
+    return Number.isFinite(Date.parse(text));
+  }
+  const sortTime = (a, b) => a.at.localeCompare(b.at) || compareIds(a.id, b.id);
   const scopeKey = report => JSON.stringify([...(report.beds || [])].sort());
   const stationKey = r => r.controller && r.station ? JSON.stringify([r.controller.trim().toLowerCase(),r.station]) : '';
   function feedKey(feed) {
@@ -62,37 +88,37 @@
   // A time as it sorts: one that is missing comes after every one that is there (letters sort after digits).
   const timeKey = time => String(time || 'none');
   // A row that is no record is passed over, and a report that does not say when it was written down comes after those that do.
-  // A job with no time of its own is put last only for a reader that asks for it (untimed) and counts it apart. Water does not ask:
-  // its sums by day, week and season would leave such a job out without a word, so there it still stops the sort as it did.
-  function groups(book, kind, { untimed = false } = {}) {
+  // A watering with no readable time of its own is put last and never stops the sums; Water and a house's week each count it apart.
+  function groups(book, kind, { untimed = kind === 'run' } = {}) {
     const byJob = new Map();
-    const live = values(book.reports).filter(r=>r && r.kind===kind && !book.voids?.[r.id]);
-    const own = r => (book.review?.[r.id] === 'separate' ? r.id : r.job);
+    const live = values(book.reports).filter(r=>r && r.kind===kind && !(r.id != null && book.voids?.[r.id]));
+    const reviewOf = r => (r.id != null ? book.review?.[r.id] : undefined);
+    const own = r => (reviewOf(r) === 'separate' ? r.id : r.job);
     const typed = kind === 'run' && live.some(fromController) ? live.filter(r => !fromController(r) && !book.cancelled?.[own(r)]) : [];
     const gap = (a, b) => Math.abs(Date.parse(a.at) - Date.parse(b.at));
     // A typed watering takes one controller's run at most: the nearest to it (then by the run's own job, the same on every device). A second
     // run near it was another opening of the valve and stands as a watering of its own, never a third report of the first.
     const taken = new Map(), joined = new Map();
-    if (typed.length) for (const r of live.filter(r => fromController(r) && book.review?.[r.id] !== 'separate')) {
-      const near = typed.filter(x => x.zoneId === r.zoneId && gap(x, r) <= NEAR).sort((a, b) => gap(a, r) - gap(b, r) || a.id.localeCompare(b.id))[0];
+    if (typed.length) for (const r of live.filter(r => fromController(r) && reviewOf(r) !== 'separate')) {
+      const near = typed.filter(x => x.zoneId === r.zoneId && gap(x, r) <= NEAR).sort((a, b) => gap(a, r) - gap(b, r) || compareIds(a.id, b.id))[0];
       if (!near) continue;
       const job = own(near), d = gap(near, r), had = taken.get(job);   // r.job is the run itself: the same on every report of it, whichever device added it
-      if (!had || d < had.d || (d === had.d && r.job.localeCompare(had.run) < 0)) taken.set(job, { run: r.job, d });
+      if (!had || d < had.d || (d === had.d && compareIds(r.job, had.run) < 0)) taken.set(job, { run: r.job, d });
     }
     for (const [job, t] of taken) joined.set(t.run, job);
     const jobOf = r => {
-      if (book.review?.[r.id] === 'separate') return r.id;
+      if (reviewOf(r) === 'separate') return r.id;
       return (fromController(r) && joined.get(r.job)) || r.job;
     };
-    for (const r of live.sort((a,b) => timeKey(a.entered).localeCompare(timeKey(b.entered)) || a.id.localeCompare(b.id))) {
+    for (const r of live.sort((a,b) => timeKey(a.entered).localeCompare(timeKey(b.entered)) || compareIds(a.id, b.id))) {
       const groupId = jobOf(r);
       if (book.cancelled?.[groupId]) continue;
       if (!byJob.has(groupId)) byJob.set(groupId, []);
       byJob.get(groupId).push(r);
     }
     const result = Array.from(byJob, ([id, reports]) => {
-      const chosen = reports.find(r => r.id === book.accepted?.[id]) || reports[0];
-      const pending = reports.filter(r => r.id === chosen.id || !book.review?.[r.id]);
+      const chosen = reports.find(r => r.id != null && r.id === book.accepted?.[id]) || reports[0];
+      const pending = reports.filter(r => r === chosen || !reviewOf(r));
       const differing = key => new Set(pending.map(r=>r[key]).filter(v=>v!=null)).size > 1;
       const meterStations = new Set(pending.map(stationKey).filter(Boolean));
       const meterConflict = kind === 'run' && (differing('meter') || meterStations.size>1);
@@ -113,22 +139,24 @@
       const feedConflict=kind==='run' && (new Set(feedReports.map(r=>feedKey(r.feed))).size>1 ||
         (reportedMeter!=null && feedReports.some(r=>r.feed.mode==='part' && r.feed.treated>reportedMeter)));
       const planned = kind === 'run' && !differing('planned') ? pending.find(r => r.planned != null)?.planned ?? null : null;
-      const unsettled = pending.filter(r => r.id !== chosen.id && (
+      const unsettled = pending.filter(r => r !== chosen && (
         kind === 'refill' && (!r.reminder || !chosen.reminder || r.at.slice(0,16) !== chosen.at.slice(0,16) || JSON.stringify(r.items) !== JSON.stringify(chosen.items) || r.remainder !== chosen.remainder || r.gallons !== chosen.gallons) ||
         kind === 'run' && (workConflict || differing('planned') || meterConflict || rateConflict || flowConflict || shareConflict || scopeConflict || feedConflict) ||
         kind === 'spread' && JSON.stringify(r.items) !== JSON.stringify(chosen.items) ||
         (kind === 'delivery' || kind === 'count') && (r.items[r.productId].lb !== chosen.items[chosen.productId].lb ||
           kind === 'delivery' && r.at.slice(0,16) !== chosen.at.slice(0,16))));
       return { id, chosen, reports, unsettled, meterConflict, workConflict, rateConflict, flowConflict, shareConflict, scopeConflict, feedConflict, elapsed, planned, pending };
-    }).sort((a, b) => (untimed ? timeKey(a.chosen.at).localeCompare(timeKey(b.chosen.at)) || a.chosen.id.localeCompare(b.chosen.id) : sortTime(a.chosen, b.chosen)));
+    }).sort((a, b) => (untimed
+      ? timeKey(hasTime(a.chosen.at) ? a.chosen.at : '').localeCompare(timeKey(hasTime(b.chosen.at) ? b.chosen.at : '')) || compareIds(a.chosen.id, b.chosen.id) || compareIds(a.id, b.id)
+      : sortTime(a.chosen, b.chosen)));
     if (kind === 'run') {
       const byStationTime = new Map();
       for (const group of result) {
         for (const r of group.pending) {
           const station = stationKey(r);
           if (!station) continue;
-          if (untimed && typeof r.at !== 'string') continue;
-          const key = JSON.stringify([station,r.at.slice(0,16)]);
+          if (untimed && !hasTime(r.at)) continue;
+          const key = JSON.stringify([station,r.at.trim().slice(0,16)]);
           if (!byStationTime.has(key)) byStationTime.set(key,new Set());
           byStationTime.get(key).add(group);
         }
@@ -226,10 +254,13 @@
   }
   function runSummary(groups) {
     const total = { started: 0, skipped: 0, interrupted: 0, minutes: 0, unknownMinutes: 0, disputed: 0,
-      metered: null, estimated: null, unknown: 0, reviews: [] };
+      metered: null, estimated: null, unknown: 0, noTime: 0, reviews: [] };
     for (const group of groups) {
       const r = group.chosen;
       if (group.unsettled.length || group.overlap) total.reviews.push(group);
+      if (!hasTime(r.at)) {
+        total.noTime++;
+      }
       if (group.workConflict) {
         total.disputed++;
       } else if (r.status === 'Skipped') {
@@ -384,7 +415,7 @@
   function gardenKit(book, gardenId) {
     const own = book?.setups?.[gardenId] || null;
     return { setup: own, tape: own ? piece(book, 'tapes', own.tape) : null, regulator: piece(book, 'regulators', own?.regulator) || standard(book, 'regulators'),
-      injector: piece(book, 'injectors', own?.injector) || standard(book, 'injectors') };
+      injector: piece(book, 'injectors', own?.injector) || standard(book, 'injectors'), missingTape: Boolean(own?.tape && !piece(book, 'tapes', own.tape)) };
   }
   /** A tape, regulator or injector typed in by the grower ("Other…"). */
   function equipmentItem(kind, id, f) {
@@ -557,6 +588,68 @@
   const reflowable = (group, r) => group.reports.some(x => x.meter != null) || r.rate != null || !!r.flow || r.estimated === true;
   /** A flow worked for a day on which the plan holds nothing in the ground in a run's beds. */
   const idle = flow => !!flow && flow.gpm == null && flow.why === NOTHING;
+  const REMOVED = 'A bed in this zone was removed';
+  const REMOVED_BED = '__removed__';
+  /** A flow that cannot be worked again because a recorded bed was removed and had no stored share. */
+  const removedFlow = flow => !!flow && flow.gpm == null && flow.why === REMOVED;
+  /** A run's flow worked again from the plantings on its day. Where a recorded bed has since been removed from the plan, its stored
+   *  share is carried forward (scaled if the tape or pressure changed) so the remaining beds still stand (#142). If a removed bed
+   *  has no stored share, returns a REMOVED flow so reflowRuns leaves the run as recorded instead of turning its beds Unknown. */
+  function runFlowOn(eng, report, perHundred, date, basis = {}) {
+    const ids = report?.beds || [];
+    if (!ids.length) {
+      return undefined;
+    }
+    const liveIds = [];
+    const goneIds = [];
+    for (const id of ids) {
+      if (eng.bedOf(id)) {
+        liveIds.push(id);
+      } else {
+        goneIds.push(id);
+      }
+    }
+    if (!goneIds.length) {
+      return storedFlow(zoneFlowOn(eng, { beds: liveIds }, perHundred, date), basis);
+    }
+    const prev = report.flow;
+    const prevBeds = prev?.beds;
+    const oldPer = prev && prev.rated > 0 && Number.isFinite(prev.factor) && prev.factor > 0 ? prev.rated * prev.factor : null;
+    const carried = {};
+    let missing = false;
+    let goneSum = 0;
+    for (const id of goneIds) {
+      const oldGpm = prevBeds && id in prevBeds ? prevBeds[id] : null;
+      if (!Number.isFinite(oldGpm)) {
+        carried[id] = null;
+        missing = true;
+        continue;
+      }
+      let nextGpm = oldGpm;
+      if (oldGpm > 0 && oldPer && Math.abs(perHundred - oldPer) >= 1e-12) {
+        nextGpm = oldGpm * perHundred / oldPer;
+      }
+      carried[id] = nextGpm;
+      goneSum += nextGpm;
+    }
+    const on = liveIds.length ? zoneFlowOn(eng, { beds: liveIds }, perHundred, date) : { gpm: null, beds: [], why: 'No served beds' };
+    const bedsMap = Object.fromEntries(on.beds.map(x => [x.bed.id, x.gpm]));
+    for (const id of goneIds) {
+      bedsMap[id] = carried[id];
+    }
+    if (missing) {
+      return { gpm: null, beds: bedsMap, why: REMOVED, ...basis };
+    }
+    const liveError = on.gpm == null && on.why !== NOTHING && on.why !== 'No served beds';
+    if (liveError) {
+      return { gpm: null, beds: bedsMap, why: on.why, ...basis };
+    }
+    const total = (on.gpm || 0) + goneSum;
+    if (total > 0) {
+      return { gpm: total, beds: bedsMap, ...basis };
+    }
+    return { gpm: null, beds: bedsMap, why: NOTHING, ...basis };
+  }
   /** A garden's runs whose flow is not what its tape gives now: worked with another tape or pressure (or with one it no longer has),
    *  and those that could carry a flow and carry none. Counted, never changed: only the grower works them again. */
   function flowStatus(book, gardenId, basis, flowOf) {
@@ -567,7 +660,9 @@
       if (!own.length) continue;
       // flowOf (as reflowRuns takes it): a run whose day the plan now holds nothing in the ground for is left as it was recorded by
       // working it again, so it is not counted as one to work again (#142)
+      if (flowOf && own.every(r => flowOf(r) === undefined)) continue;
       if (flowOf && own.some(r => idle(flowOf(r)))) continue;
+      if (flowOf && own.some(r => removedFlow(flowOf(r)))) continue;
       const flows = own.map(r => r.flow).filter(Boolean);
       if (!flows.length) { if (basis && group.chosen.beds?.length) none++; continue; }
       if (flows.some(f => !sameBasis(f, basis))) other++;
@@ -579,11 +674,11 @@
    * stored flow off (back to the run's own typed rate), or undefined to leave it. Unmetered runs that were estimated are touched (see
    * reflowable), and metered runs too: their flow only shares their metered gallons among their beds. A rework never puts Unknown in
    * place of what a run was recorded with: where the plan holds nothing in the ground in a run's beds on its day (a planting since
-   * deleted or moved, or a run of another year), the run is left as it was and counted as left (#142).
-   * Returns { book, zones: [{ zoneId, label, runs, before, after, unknownBefore, unknownAfter, left }] }: what changes, before anything is kept.
+   * deleted or moved, or a run of another year), or a recorded bed was removed with no stored share, the run is left as it was (#142).
+   * Returns { book, zones: [{ zoneId, label, runs, before, after, unknownBefore, unknownAfter, left, leftRemoved }] }: what changes, before anything is kept.
    */
   function reflowRuns(book, gardenId, flowOf) {
-    const reports = { ...book.reports }, touched = new Map(), kept = new Map();
+    const reports = { ...book.reports }, touched = new Map(), kept = new Map(), keptRemoved = new Map();
     for (const group of groups(book, 'run')) {
       if (group.chosen.gardenId !== gardenId) continue;
       const metered = group.reports.some(r => r.meter != null);
@@ -592,11 +687,13 @@
         if (!reflowable(group, r)) continue;
         const flow = flowOf(r);
         if (flow === undefined) continue;
+        if (!flow && !r.flow) continue;
         const next = { ...r };
         if (flow) next.flow = flow;
         else { delete next.flow; if (!metered) next.estimated = true; }   // a tape taken off: it stays an estimated run, for a later tape
         if (JSON.stringify(next) === JSON.stringify(r)) continue;
         if (idle(flow)) { kept.set(group.id, group); continue; }
+        if (removedFlow(flow)) { keptRemoved.set(group.id, group); continue; }
         reports[r.id] = next; changed = true;
       }
       if (changed) touched.set(group.id, group);
@@ -604,7 +701,7 @@
     const next = { ...book, reports }, after = new Map(groups(next, 'run').map(g => [g.id, g])), zones = new Map();
     const zoneOf = group => {
       const key = group.chosen.zoneId || '';
-      if (!zones.has(key)) zones.set(key, { zoneId: key, label: group.chosen.label, runs: 0, before: 0, after: 0, unknownBefore: 0, unknownAfter: 0, left: 0 });
+      if (!zones.has(key)) zones.set(key, { zoneId: key, label: group.chosen.label, runs: 0, before: 0, after: 0, unknownBefore: 0, unknownAfter: 0, left: 0, leftRemoved: 0 });
       return zones.get(key);
     };
     for (const [id, group] of touched) {
@@ -614,6 +711,7 @@
       if (now == null) z.unknownAfter++; else z.after += now;
     }
     for (const group of kept.values()) zoneOf(group).left++;
+    for (const group of keptRemoved.values()) zoneOf(group).leftRemoved++;
     return { book: next, zones: [...zones.values()] };
   }
   /** What a garden's flow says, never refuses: under the regulator's floor, over the injector's top, a regulator above the tape. */
@@ -629,31 +727,64 @@
   }
   /** The ledger by bed and week. runs: [{ week, gallons, totals: { n, p, k } | null, beds: [{ id, gpm }] }] with each bed's stored gpm
    *  (null: not known); areaOf(id): a bed's basis in sq ft; gardenArea: the garden's (its floor under cover, else its beds' bases),
-   *  which its figures are over. Each run's water and feed go to its beds by their share of its flow. A run whose gallons, or any of
-   *  whose beds' flow, is not known gives each of its beds an unknown: its water is never handed to the beds that are known. */
-  function ledger(runs, areaOf, gardenArea) {
+   *  which its figures are over; isRemoved(id): optional predicate marking beds deleted from the plan so their shares stand in a
+   *  removed-bed row instead of showing raw IDs. Each run's water and feed go to its beds by their share of its flow. A run whose
+   *  gallons, or any of whose beds' flow, is not known gives each of its beds an unknown: its water is never handed to the beds that are known. */
+  function ledger(runs, areaOf, gardenArea, isRemoved) {
     const blank = () => ({ gallons: 0, n: 0, p: 0, k: 0, unknown: { water: 0, n: 0, p: 0, k: 0 } });
-    const cells = new Map(), add = (key, part) => {
+    const cells = new Map();
+    const removedIds = new Set();
+    const weekRemoved = new Map();
+    const add = (key, part) => {
       const c = cells.get(key) || blank();
       if (part.gallons == null) c.unknown.water++; else c.gallons += part.gallons;
       for (const x of ['n', 'p', 'k']) { if (part[x] == null) c.unknown[x]++; else c[x] += part[x]; }
       cells.set(key, c);
     };
+    let unplantedRuns = 0;
+    let unplantedGallons = 0;
     for (const run of runs) {
       const watered = run.beds.filter(b => b.gpm !== 0), flow = watered.reduce((s, b) => s + (b.gpm || 0), 0);
+      if (run.beds.length && !watered.length && run.gallons != null && run.gallons > 0) {
+        unplantedRuns++;
+        unplantedGallons += run.gallons;
+      }
       const known = run.gallons != null && watered.every(b => Number.isFinite(b.gpm)) && flow > 0;
+      const seenRemoved = new Set();
       for (const b of watered) {
+        const gone = typeof isRemoved === 'function' && isRemoved(b.id);
+        const bedKey = gone ? REMOVED_BED : b.id;
+        if (gone) {
+          removedIds.add(b.id);
+          if (!weekRemoved.has(run.week)) {
+            weekRemoved.set(run.week, new Set());
+          }
+          weekRemoved.get(run.week).add(b.id);
+        }
         const share = known ? b.gpm / flow : null, part = { gallons: known ? run.gallons * share : null };
         // a watering with no fertilizer gives none, known or not; a fed one's share is known only where its water's share is
         for (const x of ['n', 'p', 'k']) part[x] = !run.totals ? 0 : known && run.totals[x] != null ? run.totals[x] * share : null;
-        add(JSON.stringify([b.id, run.week]), part); add(JSON.stringify([b.id, '']), part);
+        if (gone && !known) {
+          if (seenRemoved.has(run.week)) {
+            continue;
+          }
+          seenRemoved.add(run.week);
+        }
+        add(JSON.stringify([bedKey, run.week]), part); add(JSON.stringify([bedKey, '']), part);
       }
     }
     const rate = (c, area) => ({ gallons: c.unknown.water ? null : c.gallons, inches: c.unknown.water || !(area > 0) ? null : inchesOver(c.gallons, area),
       ...Object.fromEntries(['n', 'p', 'k'].map(x => [x, c.unknown[x] || !(area > 0) ? null : perAcre(c[x], area)])), pounds: { n: c.n, p: c.p, k: c.k }, unknown: c.unknown });
     const raw = [...cells].map(([key, c]) => { const [bed, week] = JSON.parse(key); return { bed, week, c }; });
-    const rows = raw.map(x => ({ bed: x.bed, week: x.week, area: areaOf(x.bed), ...rate(x.c, areaOf(x.bed)) }));
-    const season = rows.filter(x => !x.week), weeks = rows.filter(x => x.week).sort((a, b) => a.week.localeCompare(b.week) || String(a.bed).localeCompare(String(b.bed)));
+    const rows = raw.map(x => {
+      const removed = x.bed === REMOVED_BED;
+      const area = removed ? 0 : areaOf(x.bed);
+      const extra = removed ? { removed: true, removedCount: x.week ? (weekRemoved.get(x.week)?.size || 1) : removedIds.size } : {};
+      return { bed: x.bed, week: x.week, area, ...rate(x.c, area), ...extra };
+    });
+    const byRemovedLast = (a, b) => Number(Boolean(a.removed)) - Number(Boolean(b.removed));
+    const season = rows.filter(x => !x.week).sort(byRemovedLast);
+    const weeks = rows.filter(x => x.week).sort((a, b) => a.week.localeCompare(b.week) || byRemovedLast(a, b) || String(a.bed).localeCompare(String(b.bed)));
     // the garden's row adds what it knows: every run whose gallons are known, though a bed's share of it is not; the rest are counted
     const sum = blank();
     let notCounted = 0, feedUnknown = 0;
@@ -665,7 +796,7 @@
       if (unsure) feedUnknown++;
     }
     const area = gardenArea > 0 ? gardenArea : season.reduce((s, x) => s + (x.area || 0), 0), known = runs.length - notCounted;
-    const garden = runs.length ? { area, notCounted, feedUnknown, gallons: sum.gallons, inches: known && area > 0 ? inchesOver(sum.gallons, area) : null,
+    const garden = runs.length ? { area, notCounted, feedUnknown, unplantedRuns, unplantedGallons, gallons: sum.gallons, inches: known && area > 0 ? inchesOver(sum.gallons, area) : null,
       // a nutrient is a figure only where no counted run's amount of it is unknown: a sum short of a run would read too low
       ...Object.fromEntries(['n', 'p', 'k'].map(x => [x, known && area > 0 && !sum.unknown[x] ? perAcre(sum[x], area) : null])), pounds: { n: sum.n, p: sum.p, k: sum.k }, unknown: sum.unknown } : null;
     return { season, weeks, garden };
@@ -1002,12 +1133,58 @@
     }
     return `${year}-04-01`;
   }
+  // js/waterfeed.js loads before js/equipment.js in index.html, and equipment.js never reads waterfeed.js.
+  // Look up LRFEquipment lazily at call time so there is no load-order issue in the browser and no circular require in Node.
+  const equipmentApi = () => root.LRFEquipment || (typeof module === 'object' && module.exports ? require('./equipment.js') : null);
+  function farmToday(plan, opts = {}) {
+    const instant = opts.now !== undefined ? opts.now : Date.now();
+    const equip = equipmentApi();
+    if (equip && typeof equip.farmDayOf === 'function') {
+      let tz = equip.DEFAULT_TIME_ZONE || 'America/New_York';
+      if (typeof equip.farmTimeZone === 'function') {
+        try {
+          tz = equip.farmTimeZone(opts.timeZone || plan);
+        } catch {
+          tz = equip.DEFAULT_TIME_ZONE || 'America/New_York';
+        }
+      }
+      return equip.farmDayOf(instant, tz);
+    }
+    const rawTz = typeof opts.timeZone === 'string' && opts.timeZone.trim()
+      ? opts.timeZone.trim()
+      : (typeof plan?.settings?.timeZone === 'string' && plan.settings.timeZone.trim() ? plan.settings.timeZone.trim() : 'America/New_York');
+    const ms = instant instanceof Date ? instant.getTime() : (typeof instant === 'number' ? instant : Date.parse(String(instant || '')));
+    if (!Number.isFinite(ms)) {
+      throw Error('Enter a valid timestamp with UTC or timezone offset.');
+    }
+    let fmt;
+    try {
+      fmt = new Intl.DateTimeFormat('en-US', { timeZone: rawTz, year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch {
+      fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+    }
+    let year = '';
+    let month = '';
+    let day = '';
+    for (const part of fmt.formatToParts(new Date(ms))) {
+      if (part.type === 'year') {
+        year = part.value;
+      }
+      if (part.type === 'month') {
+        month = part.value;
+      }
+      if (part.type === 'day') {
+        day = part.value;
+      }
+    }
+    return `${year}-${month}-${day}`;
+  }
   function labReportStatus(report, plan, opts = {}) {
     const cleanDate = validLabDate(report?.date);
     if (!cleanDate) {
       return { status: 'Check date', preSeason: false, overdue: false, dueOn: null, seasonStart: null };
     }
-    const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
+    const asOf = opts.asOf || farmToday(plan, opts);
     const year = Number(cleanDate.slice(0, 4));
     const seasonStart = areaSeasonStart(plan, report.gardenId, report.bedIds, year);
     const preSeason = cleanDate < seasonStart;
@@ -1133,7 +1310,6 @@
       none: false
     }
   ];
-  const equipmentApi = () => root.LRFEquipment || (typeof module === 'object' && module.exports ? require('./equipment.js') : null);
   const libraryCrops = () => (root.LRFLibrary && root.LRFLibrary.crops) || [];
   function cropTargetsMap(book) {
     const out = {};
@@ -1439,7 +1615,7 @@
     const probe = equip && typeof equip.matchProbeToChecks === 'function'
       ? equip.matchProbeToChecks(book, planting, checks, plan, opts)
       : { series: [], latest: null, matched: [], matchedCount: 0, needed: 3, calibrated: false, faint: true, meanDelta: null, verdict: null };
-    const asOf = opts.asOf || new Date().toISOString().slice(0, 10);
+    const asOf = opts.asOf || farmToday(plan, opts);
     const judgingChecks = target ? checks.filter(c => c.method === target.judgedBy && validLabDate(c.date) && Number.isFinite(c.ec)) : [];
     const latestCheck = judgingChecks.length ? judgingChecks[judgingChecks.length - 1] : null;
     const plantDate = validLabDate(planting?.date);
@@ -1473,9 +1649,9 @@
     return { target, feedSource, checks, handChecks, judgingChecks, latestCheck, probe, status };
   }
 
-  const api = { values, put, number, name, product, recipe, snapshot, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
+  const api = { values, put, number, name, product, recipe, snapshot, hasTime, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
-    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, linesOf, linesOps, bedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING,
+    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
     MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings,
     LAB_TUNNEL_TARGET, labReports, labSamples, labSampleKey, rememberedLabArea, labDate, labFigure, labReport, saveLabReport, removeLabReport, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,
     FERTILITY_METHODS, FERTILITY_METHOD_LABELS, DEFAULT_CROP_TARGETS, cropTargetsMap, cropTargetsList, cropTargetKey, cropTargetFor, cropTarget, saveCropTarget, resetCropTarget, fertilityChecks, fertilityCheck, saveFertilityCheck, removeFertilityCheck, plantingChecks, plantingFertility };

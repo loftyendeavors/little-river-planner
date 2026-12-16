@@ -118,7 +118,9 @@ goes from the season to the day: how full the benches are through the season, to
 get ready and the tray of the one picked; the benches, which stand under the jobs and beside the trays where the trays run well past them. The bar and the list are Tasks' own, drawn by Tasks' code and laid flat on the Nursery's
 sheet: a job is one row with one tick wherever it is shown, and the two pages keep one day or week between them. A sowing's row, there and on
 Tasks, has its trays drawn small at the right with their number and size under them. They are drawn there only: Trays to fill, at the head of Tasks' list,
-gives the totals in figures. A tray has one number wherever it is said: its place among the trays its sowings share. The day's benches are ground-grey floors (corner 12) inside
+gives the totals in figures. A tray has one number wherever it is said: its place among the trays its sowings share.
+Sowings that share trays stand under a neutral tag with a tray on it (bold, corner 8), and a grey rail down the left holds the rows it speaks for: it says how the
+trays are filled, so it is never amber. On the Nursery a day's line is the day at 18, its jobs and trays at the right, on a hairline. The day's benches are ground-grey floors (corner 12) inside
 the white sheet, one for each house and kind of bench, each bench a white top drawn to scale, and the trays on it in four colours for
 their kinds (`--tr-live`, `--tr-tray`, `--tr-rockwool`, `--tr-pot`), never a crop's hue; a house with nothing in it that day is one line. A line of
 filter pills, never two, lights a crop's trays; the crops with no room on it are in a menu at its end. The day stands over the benches with an arrow at each

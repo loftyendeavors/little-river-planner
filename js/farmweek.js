@@ -210,12 +210,17 @@
     return { ...book, labReports: until(W.labReports(book)), fertilityChecks: until(W.fertilityChecks(book)),
       soil: rowsWhere(book.soil, row => readBy(row) <= day), soilDays: rowsWhere(book.soilDays, row => String(row.date) <= day) };
   }
-  /** The day of the last lab test of a house taken after the week's day, by the day asked; null for none. One with a salts figure, on a day that reads; a pre-season one counts, since the sample has been taken. */
-  function labSinceOf(ctx, gardenId, day) {
+  /** The lab tests of a house taken after the week's day, by the day asked, the last one first: those on a day that reads, with a salts figure or not; a pre-season one counts, since the sample has been taken. */
+  function labsSince(ctx, gardenId, day) {
     const { eng, book, date } = ctx;
     const { reports } = W.houseLabSummary(book, gardenId, eng.plan, { asOf: date });
-    const since = reports.find(r => r.dueOn && r.date > day && r.date <= date && finite(r.solubleSalts));
-    return since ? since.date : null;
+    return reports.filter(r => r.dueOn && r.date > day && r.date <= date);
+  }
+  /** Whether a lab test was of ground not planted yet: pre-season, of beds it names, with nothing standing in any of them on the day it was sampled. It says nothing of a probe among the crops. A winter crop's bed is pre-season too, and is no such ground. */
+  function ofBareGround(eng, gardenId, report, links) {
+    const beds = Array.isArray(report.bedIds) ? report.bedIds : [];
+    if (!report.preSeason || !beds.length) return false;
+    return !F.units(eng, gardenId, report.date, links).climate.occupants.some(o => beds.includes(o.bedId));
   }
   function houseWeek(ctx, gardenId) {
     const { eng, book, date, opts, areaFor, farmDay } = ctx;
@@ -233,6 +238,9 @@
     const current = heldNow(kept.season, date, farmDay);
     const { state, last } = startOf(kept, book, gardenId, day);
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
+    const since = labsSince(ctx, gardenId, day);
+    // any test since settles an overdue one; only a salts figure, and not one of ground still unplanted, settles an unchecked probe
+    const saltsSince = since.find(r => finite(r.solubleSalts) && !ofBareGround(eng, gardenId, r, links));
     const sme = lab.reports.filter(r => r.dueOn && !r.preSeason && finite(r.solubleSalts)).map(r => ({ date: r.date, ec: r.solubleSalts })).reverse();
     const probes = probesOf(eng, seen, here, day);
     const probe = probes.length === 1 ? probes[0] : null;   // two probes in a house: neither stands for it; each valve's line has its own
@@ -246,7 +254,7 @@
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: kept.walk ? checkin(eng, kept.walk) : undefined, checkins: kept.past.map(w => checkin(eng, w)),
-      state, last, forecast: opts.forecast, soil, labOverdue: lab.checkDue, labSince: labSinceOf(ctx, gardenId, day), lastAnswers: answersOf(lastWalk), workDone,
+      state, last, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
       evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };

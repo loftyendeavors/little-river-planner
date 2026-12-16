@@ -1148,6 +1148,14 @@
       for (const part of ['changes', 'houses']) {
         for (const [id, rec] of mapOf(week, part)) add(['weeks', key, part, id].join('.'), rec);
       }
+      for (const [day, rec] of mapOf(week, 'days')) {
+        for (const part of ['advised', 'ran', 'after']) {
+          add(['weeks', key, 'days', day, part].join('.'), isObj(rec) ? rec[part] : undefined);
+        }
+        for (const [id, link] of mapOf(rec, 'links')) {
+          add(['weeks', key, 'days', day, 'links', id].join('.'), link);
+        }
+      }
     }
     for (const [id, rec] of mapOf(book, 'tasks')) add(['tasks', id].join('.'), rec);
     return out;
@@ -1417,6 +1425,43 @@
     const out = joinObject(ctx, pat, path, start, m == null ? bare : m, t == null ? bare : t);
     return Object.values(out).some(isObj) ? out : undefined;
   }
+  /**
+   * One day of watering advice, or its links map: missing on one side is joined as empty (as joinMissing), and a part
+   * removed on one side while corrected on the other stays as corrected, whichever side removed it (keepChanged).
+   */
+  function joinDayParts(ctx, pat, path, s, m, t) {
+    const oneGone = (m == null) !== (t == null);
+    if (oneGone && !isObj(m == null ? t : m)) {
+      return keepChanged(ctx, path, m, t);
+    }
+    if (!oneGone && (!isObj(m) || !isObj(t))) {
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      return t;
+    }
+    const start = isObj(s) ? s : {};
+    const bare = oneGone ? Object.fromEntries(Object.entries(start).filter(([, value]) => !isObj(value))) : {};
+    const mm = m == null ? bare : m;
+    const tt = t == null ? bare : t;
+    const special = Object.create(null);
+    for (const key of new Set([...Object.keys(tt), ...Object.keys(mm)])) {
+      const childPat = pat ? pat + '.' + esc(key) : esc(key);
+      if (starredRule(ctx, childPat)) {
+        continue;
+      }
+      const sv = start[key];
+      const mv = mm[key];
+      const tv = tt[key];
+      if ((mv == null) === (tv == null)) {
+        continue;
+      }
+      if (same(sv, mv) || same(sv, tv)) {
+        continue;
+      }
+      special[key] = keepChanged(ctx, path.concat(key), mv, tv);
+    }
+    const out = joinObject(ctx, pat, path, start, mm, tt, Object.keys(special).length ? special : undefined);
+    return oneGone && !Object.values(out).some(isObj) ? undefined : out;
+  }
   /** The whole water and feed book gone in the cloud, and changed here: gone, as ever, but for the walk's and the week's records. */
   function joinBook(ctx, pat, path, s, m, t) {
     if (isObj(m) && isObj(t) && (s == null || isObj(s))) return joinObject(ctx, pat, path, s || {}, m, t);
@@ -1441,8 +1486,8 @@
     'lrfNext.waterFeed.weeks': joinMissing,
     'lrfNext.waterFeed.weeks.*': joinMissing,
     'lrfNext.waterFeed.weeks.*.days': joinMissing,
-    'lrfNext.waterFeed.weeks.*.days.*': joinMissing,
-    'lrfNext.waterFeed.weeks.*.days.*.links': joinMissing,
+    'lrfNext.waterFeed.weeks.*.days.*': joinDayParts,
+    'lrfNext.waterFeed.weeks.*.days.*.links': joinDayParts,
     'lrfNext.waterFeed.weeks.*.read': joinLater,
     'lrfNext.waterFeed.weeks.*.call': joinEarlier,
     'lrfNext.waterFeed.weeks.*.intent': joinLater,

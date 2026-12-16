@@ -117,6 +117,7 @@
     'beds[].lrfTrellis': 'object',
     'beds[].lrfTrellis.type': 'text',
     'beds[].lrfTrellis.v': 'number',
+    'beds[].media': 'text',                      // #450: how the bed is grown ('soil' | 'bag' | 'container'); absent = soil
     'beds[].note': 'text',
     'beds[].orient': 'text',
     'beds[].potLayout': 'object whole',
