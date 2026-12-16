@@ -9,7 +9,7 @@
  * A switch has two sides, Auto and Off, because the controller keeps only those. A run is a button with its minutes on it: it ends by itself,
  * and one approval covers the switching off after it.
  * start(view): set (js/climateset.js), deck (element), houseOf, houses, focus (show a house in the panel), opened (the open house), open(id,
- * page), names (what outputs move, by house), keep and kept (an output left off, and the day to be reminded), wind() (the gusts ahead),
+ * page), hidden(id) and hide(id, thing, yes) (switches put away), keep and kept (an output left off, and the day to be reminded), wind() (the gusts ahead),
  * gear(h), reload.
  */
 (function (root) {
@@ -40,7 +40,7 @@
     const spNow = h => (h.now && h.now.setF !== null ? h.now.setF : SET.value(h, 'prog1').daysp);
     const otherOf = h => {
       const o = otherHeat(h);
-      return o && { atF: o.atF, name: o.name };
+      return o && { atF: o.atF, name: o.name, setF: h.ownThermostatF !== null && h.gear.boiler ? h.gear.boiler.atF : o.atF };
     };
 
     /** How a thing stands, in the fewest plain words. `look`: run, on, auto, off (left off), kept (off on purpose), stray (a run that did not switch off again) */
@@ -168,6 +168,41 @@
         }));
       }
       if (st.look === 'off' && !SET.still(h)) remind(h, d, t.keys);
+      return d;
+    }
+    /** A switch put away comes back by itself while its thing runs, did not switch off again, or is left off with nobody to be reminded. The main
+     * heat cannot be put away. Nothing else changes: it is still in what comes on when, and closing the house up still closes it. */
+    const keeps = (h, t) => t.kind === 'heat' && t.id === 'h1';
+    const away = (h, t) => !!view.hidden(h.id)[t.id] && !keeps(h, t);
+    const shownOf = h => parts(h).things.filter(t => !away(h, t) || ['on', 'run', 'stray', 'off'].includes(standing(h, t).look));
+    /** The way to put switches away and to bring them back: how many are, and a key for each. */
+    function chooser(h) {
+      const n = parts(h).things.filter(t => away(h, t)).length, mine = of(h.id), b = button(n ? `${n} hidden` : 'Hide…', '', () => {
+        mine.choose = !mine.choose;
+        SET.draw(h);
+      });
+      b.dataset.at = 'choose';
+      b.dataset.hook = 'climate-choose';
+      b.title = 'Choose which switches to show';
+      b.setAttribute('aria-expanded', String(!!mine.choose));
+      return b;
+    }
+    function choices(h) {
+      const d = el('div', 'cl-choose');
+      d.append(el('b', null, 'Show'));
+      for (const t of parts(h).things) {
+        const gone = away(h, t), b = d.appendChild(el('button', 'cl-choice'));
+        b.type = 'button';
+        b.dataset.at = 'show' + t.id;
+        b.disabled = keeps(h, t);
+        b.setAttribute('aria-pressed', String(!gone));
+        b.append(el('i', 'cl-lamp'), t.name, ...(gone ? [el('small', null, standing(h, t).look === 'kept' ? 'off' : 'still in Auto')] : keeps(h, t) ? [el('small', null, 'always')] : []));
+        b.addEventListener('click', () => {
+          view.hide(h.id, t.id, !gone);
+          SET.draw(h);
+        });
+      }
+      d.append(el('span', 'cl-cap', 'A hidden one still works, and shows itself while it runs or if something is wrong with it.'));
       return d;
     }
     /** When to be reminded of something switched off: the controller never ends an Off. */
@@ -510,12 +545,16 @@
         const b = links.appendChild(button(word, '', () => view.open(h.id, page)));
         b.dataset.hook = 'climate-' + (page === 'gear' ? 'equipment' : 'controls');
       }
-      if (full && live) links.appendChild(closer(h));
+      if (full && live) {
+        links.prepend(chooser(h));
+        links.appendChild(closer(h));
+      }
+      if (full && live && of(h.id).choose) box.appendChild(choices(h));
       const row = box.appendChild(el('div', 'cl-deck-b'));
       row.appendChild(dial(h, live));
       if (full && live) {
         const units = row.appendChild(el('div', 'cl-units'));
-        for (const t of parts(h).things) units.appendChild(unit(h, t, { at_once: auto(h), where: 'd' }));
+        for (const t of shownOf(h)) units.appendChild(unit(h, t, { at_once: auto(h), where: 'd' }));
         box.appendChild(pilot(h));
       } else row.appendChild(el('p', 'cl-cap', SET.offered() ? SET.gate(h) || 'The greenhouse service does not give this house’s settings yet. They are in HeadGrower.' : 'Switches show here once the greenhouse service takes changes. Until then they are in HeadGrower.'));
       const foot = box.appendChild(el('div', 'cl-set-act cl-deck-f'));
@@ -575,7 +614,7 @@
             if (!r.thing) SET.edit(hh, r.id, clamp(s[r.id] + w, ...bound[r.id]));
             else each(hh, r.thing, HC.startFields(r.thing, s, sp2, HC.startsAt(r.thing, s, sp2) + w, SET.settings(hh)));
           } }));
-        } else if (r.id === 'other') li.appendChild(button('Its dial', 'small', () => view.equipment(h.id, '', h.ownThermostatF !== null ? 'boiler' : 'backup')));
+        } else if (r.id === 'other') li.appendChild(button('Change', 'small', () => view.equipment(h.id)));
         const s = hints.find(q => q.id === r.id && q.to !== undefined && !taken(h, q) && (!q.stage || q.stage === stage));
         if (s) {
           const g = li.appendChild(button(`${s.to}° suggested`, 'small cl-hint', () => take(view.houseOf(h.id), s)));
@@ -777,7 +816,10 @@
       const hints = ideas(h), { things, lost } = parts(h);
       list.appendChild(pilot(h));
       const two = list.appendChild(el('div', 'cl-two-up')), units = two.appendChild(el('div', 'cl-units'));
-      for (const t of things) units.appendChild(unit(h, t, { full: true, where: 'c' }));
+      if (of(h.id).choose) units.appendChild(choices(h));
+      for (const t of shownOf(h)) units.appendChild(unit(h, t, { full: true, where: 'c' }));
+      const pick = units.appendChild(chooser(h));
+      pick.classList.add('cl-choose-b');
       const c = units.appendChild(closer(h));
       c.classList.add('wide');
       two.appendChild(ladder(h, hints));

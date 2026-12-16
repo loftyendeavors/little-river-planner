@@ -5184,6 +5184,14 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cl-unit.stray { box-shadow: inset 0 0 0 1.5px var(--flag); }
 .cl-stray { display: grid; justify-items: start; gap: var(--space-8); font-size: var(--type-13); color: var(--ink-2); }
 .cl-stray .btn { margin: 0; }
+/* which switches to show */
+.cl-choose { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: var(--cl-slab); }
+.cl-choice { display: inline-flex; align-items: center; gap: var(--space-8); height: 32px; padding: 0 var(--space-12); border: 0; border-radius: var(--corner-8); background: #fff; box-shadow: var(--cl-key); color: var(--ink); font: 600 var(--type-13)/1 var(--body); }
+.cl-choice[aria-pressed="false"] { background: rgb(var(--ink-a) / 0.06); box-shadow: var(--cl-well); color: var(--muted); }
+.cl-choice small { font-size: var(--type-11); font-weight: 500; color: var(--muted); }
+.cl-choice:disabled { cursor: default; box-shadow: inset 0 0 0 1px var(--line); }
+.cl-choose-b { grid-column: 1 / -1; justify-self: start; margin: 0; }
+.cl-more { margin: 0; }
 /* its switch: two sides and a key that slides between them */
 .cl-rock { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 44px; padding: var(--space-4); border-radius: var(--corner-12); background: rgb(var(--ink-a) / 0.1); box-shadow: var(--cl-well); }
 .cl-rock-k { position: absolute; top: 4px; bottom: 6px; left: 4px; width: calc(50% - 4px); border-radius: var(--corner-8); background: #fff; box-shadow: 0 0 0 1px rgb(var(--ink-a) / 0.1), 0 2px 0 var(--cl-lip), 0 3px 6px rgb(var(--ink-a) / 0.2); }
@@ -5610,6 +5618,13 @@ button.cl-nr:hover { background: var(--tint); }
 .cl-flip::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: var(--corner-pill); background: #fff; box-shadow: 0 1px 3px rgb(var(--ink-a) / 0.4); transition: transform var(--speed-press) var(--ease); }
 .cl-flip[aria-checked="true"] { background: var(--good); }
 .cl-flip[aria-checked="true"]::after { transform: translateX(20px); }
+/* the heat that works without the controller: at the top of the Equipment page, its thermostat a press away */
+.cl-safe { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); padding: var(--space-12) var(--space-16); border-radius: var(--corner-12); background: var(--cl-slab); }
+.cl-safe-t { display: grid; flex: 1 1 160px; }
+.cl-safe-t b { font-size: var(--type-18); }
+.cl-safe-t small { font-size: var(--type-13); color: var(--muted); }
+.cl-safe-f { display: flex; align-items: center; gap: var(--space-12); font-weight: 600; }
+.cl-safe > p { flex: 1 0 100%; margin: 0; }
 /* what stands in a house, and what each of the controller's terminals is joined to */
 .cl-gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: var(--space-12); }
 .cl-gear-b, .cl-port { display: grid; justify-items: center; align-content: start; gap: var(--space-4); padding: var(--space-12) var(--space-8); border: 0; border-radius: var(--corner-12); background: #fff; box-shadow: var(--cl-key); color: var(--ink); text-align: center; line-height: 1.3; }
@@ -5782,6 +5797,7 @@ body.phone .cl-sug { height: var(--control-phone); }
 body.phone .cl-units { grid-template-columns: minmax(0, 1fr); }
 body.phone :is(.cl-rock, .cl-lever) { height: 50px; }
 body.phone .cl-rung .cl-stepper .icon-btn { min-width: 44px; }
+body.phone .cl-choice { height: var(--control-phone); }
 body.phone .cl-remind .seg { flex-wrap: wrap; }
 body.phone .cl-gear-e input.field { height: var(--control-phone); }
 body.phone .cl-gear { grid-template-columns: 1fr 1fr; }

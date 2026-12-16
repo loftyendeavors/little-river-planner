@@ -46,11 +46,11 @@
     { key: 'timer2', name: 'Timer 2', page: true, takes: ['lights', 'mist'], does: 'Lights or mist, by the clock.' },
     { key: 'alarm', name: 'Alarm', page: false, takes: ['siren'], does: 'A siren or a phone dialer: too hot, too cold, or the power is out. Not free while Timer 1 draws a shade.' }
   ];
-  /* what can stand in a house. many: counted. own: can hang on a thermostat of its own. as: what it is to things(), where an output works it */
+  /* what can stand in a house. many: counted. own: can hang on a thermostat of its own. atF: what that is set to until it is said. as: what it is to things(), where an output works it */
   const GEAR = {
     heater: { name: 'Main heater', as: 'heater' },
-    backup: { name: 'Backup heater', as: 'heater', own: true },
-    boiler: { name: 'Boiler', as: 'heater', own: true },
+    backup: { name: 'Backup heater', as: 'heater', own: true, atF: 40 },
+    boiler: { name: 'Boiler', as: 'heater', own: true, atF: 50 },
     ridge: { name: 'Roof vent' },
     sides: { name: 'Roll-up sides' },
     louvers: { name: 'Louvers', as: 'louvers', many: true },
@@ -212,7 +212,8 @@
         out.push({ id: 'vent', at, kind: 'vent', name: 'Vents start to open', says: `${v.p1}% first`, thing: t }, { id: 'ventfull', at: sp + v.st * 5, kind: 'vent', name: 'Vents fully open', says: `a step every ${v.st}°` });
       } else out.push({ id: t.id, at, kind: t.kind, name: `${t.name} ${t.as === 'louvers' ? 'open' : 'starts'}`, says: t.code, thing: t });
     }
-    if (other) out.push({ id: 'other', at: other.atF, kind: 'other', name: `${other.name} starts`, says: 'its own thermostat' });
+    /* a thermostat can stand lower than the house is measured to stay: both numbers are said */
+    if (other) out.push({ id: 'other', at: other.atF, kind: 'other', ...(other.setF && other.setF !== other.atF ? { name: 'Boiler holds the house', says: `its thermostat is set at ${other.setF}°` } : { name: `${other.name} starts`, says: 'its own thermostat' }) });
     if (now !== null && now !== undefined) out.push({ id: 'now', at: now, kind: 'now', name: 'Inside now' });
     const rank = { alarm: 0, vent: 1, cool: 2, now: 3, set: 4, other: 5, heat: 6, 'alarm cold': 7 };
     return out.sort((a, b) => b.at - a.at || rank[a.kind] - rank[b.kind]);

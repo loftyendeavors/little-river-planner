@@ -170,6 +170,7 @@
     ['Switches', 'Auto: the controller starts and stops it by temperature. Off stays off until you turn it back on. A run ends by itself, and goes back to what it was.'],
     ['Close up the house', 'For wind: vents, louvers and fans off in one press, and a drying cycle with them. The heat is not touched. It stays closed until you open it up again.'],
     ['Autopilot', 'Suggest: what the rules would set, for you to use or leave. Autopilot: the set points follow the light by themselves, inside limits; everything else still asks you.'],
+    ['Hide…', 'Puts switches you do not use out of sight. A hidden one still works, and shows itself while it runs or if something is wrong.'],
     ['Equipment', 'What stands in each house and what works it. The controls follow it.'],
     ['Lock settings', 'Blocks every change sent from here to that house. The house keeps running on the settings it has.'],
     ['Dew point', 'Water condenses on anything at or below this temperature: leaves, fruit, the covering. The closer the air is to it, the wetter the house. Over 85% humidity is marked in blue.'],
@@ -235,6 +236,8 @@
         openHouse(id, 'gear');
       },
       wind: windAhead,
+      hidden: id => HIDDEN.at(id),
+      hide: (id, thing, yes) => HIDDEN.put(id, thing, yes),
       kept: id => LEFT.at(id),
       keep: (id, output, at) => {
         LEFT.put(id, output, at);
@@ -261,7 +264,7 @@
   let SET = null;           // what is changed and not yet sent, and a house's set points in their block (js/climateset.js)
   let BOARD = null;         // the panel of switches, and an open house's controls (js/climateboard.js)
   let GEAR = null;          // what stands in a house, on its Equipment page (js/climategear.js)
-  /* small notes by house, kept in this browser until they have a place in the plan: what stands in it, what is joined to nothing, and the day to be reminded of an output left off */
+  /* small notes by house, kept in this browser until they have a place in the plan: what stands in it, what is joined to nothing, the day to be reminded of an output left off, and the switches put away */
   const notes = key => {
     let mem = {};
     try {
@@ -281,7 +284,7 @@
       }
     };
   };
-  const OWNED = notes('lrf-next:climate-equipment'), FREED = notes('lrf-next:climate-free-outputs'), LEFT = notes('lrf-next:climate-left-off');
+  const OWNED = notes('lrf-next:climate-equipment'), FREED = notes('lrf-next:climate-free-outputs'), LEFT = notes('lrf-next:climate-left-off'), HIDDEN = notes('lrf-next:climate-hidden');
   /** What the grower has said of a house's equipment, over the record it came with: which output moves what, and where the other thermostats stand. */
   function equip(h) {
     const HC = root.LRFHouseControls, said = OWNED.at(h.id);
@@ -300,7 +303,7 @@
       const there = h.gear.backup.by === 'own' && h.gear.backup.atF, rest = (h.plan.heaters || []).filter(x => x.role !== 'backup'), old = (h.plan.heaters || []).find(x => x.role === 'backup');
       h.plan = { ...h.plan, heaters: there ? [...rest, { corner: 'se', ...old, role: 'backup', startsAtF: h.gear.backup.atF }] : rest };
     }
-    if (said.boiler) h.ownThermostatF = h.gear.boiler.by === 'own' ? h.gear.boiler.atF : null;
+    if (said.boiler) h.ownThermostatF = h.gear.boiler.by === 'own' && h.gear.boiler.atF ? h.gear.boiler.atF + (h.gear.boiler.over || 0) : null;
   }
   /** The strongest gust of the next day, and the hour the wind has dropped for good after it; null with no forecast. */
   function windAhead() {
