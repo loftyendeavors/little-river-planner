@@ -180,7 +180,7 @@
     // With no photo nothing else brings the farm into view when it arrives after the first fit (an empty or sample plan, then the grower's
     // own): a farm whose spaces are none of those fitted is framed as Fit farm frames it, unless the grower has moved the map since.
     const strange = !hasPhoto && !view.moved && !locked && beds.size > 0 && ![...beds.keys()].some(id => fitIds.has(id));
-    if (!view.fitted || strange || (photoCame && !view.moved && !cardOnMap())) {
+    if ((!view.fitted && !locked) || strange || (photoCame && !view.moved && !cardOnMap())) {
       fit();
       if (strange && ![...beds.keys()].some(id => fitIds.has(id))) view.fitted = false;   // the map is not on the page yet: fitted when it is
     }
@@ -1553,14 +1553,41 @@
     }
     host.prepend(lines);
   }
+  /** Bounding box of spaces together with the garden plates of their gardens so no plate touches or hides behind a panel (#487). */
+  function plateBounds(items) {
+    const box = bounds(items);
+    const gids = new Set(items.map(it => it.bed && it.bed.gardenId).filter(Boolean));
+    let { x0, y0, x1, y1 } = box;
+    for (const p of plateWorld) {
+      if (!gids.has(p.id)) continue;
+      if (p.x0 < x0) x0 = p.x0;
+      if (p.y0 < y0) y0 = p.y0;
+      if (p.x1 > x1) x1 = p.x1;
+      if (p.y1 > y1) y1 = p.y1;
+    }
+    return { x0, y0, x1, y1 };
+  }
+  /** Whether every garden plate sits cleanly inside the visible map area. */
+  function allInView() {
+    const rect = $('map').getBoundingClientRect();
+    if (!rect.width || !beds.size) return true;
+    const box = plateBounds([...beds.values()]);
+    const x0 = box.x0 * view.z + view.x;
+    const x1 = box.x1 * view.z + view.x;
+    const y0 = box.y0 * view.z + view.y;
+    const y1 = box.y1 * view.z + view.y;
+    return x0 >= 8 && x1 <= rect.width - 8 && y0 >= 20 && y1 <= rect.height - 36;
+  }
   /** The view that frames some spaces, with room for the tools above and the legend below. Nothing is moved here. */
-  function framed(items, pad, top = 30, most = 60) {
+  function framed(items, pad, top = 30, most = 60, wholeFarm = false) {
     const rect = $('map').getBoundingClientRect();
     if (!rect.width || !items.length) return null;
     // with a card open on the map, framed in the part left of it (the reviewer of #146)
     const card = cardOnMap(), wide = card && card.offsetWidth ? Math.max(120, cardLeft(card) - rect.left - 12 - 16) : rect.width;   // 16 more: a bed's end grip reaches past the bed
-    const box = bounds(items), w = (box.x1 - box.x0) || 100, hgt = (box.y1 - box.y0) || 100;
-    const z = Math.min(60, most, wide / (w * (1 + 2 * pad)), (rect.height - top - 46) / (hgt * (1 + 2 * pad)));
+    const box = wholeFarm ? plateBounds(items) : bounds(items), w = (box.x1 - box.x0) || 100, hgt = (box.y1 - box.y0) || 100;
+    const inset = wholeFarm && pad > 0 ? 16 : 0;
+    const usableW = Math.max(120, wide - 2 * inset);
+    const z = Math.min(60, most, usableW / (w * (1 + 2 * pad)), (rect.height - top - 46) / (hgt * (1 + 2 * pad)));
     return { z, x: wide / 2 - (box.x0 + w / 2) * z, y: (rect.height - 46 + top) / 2 - (box.y0 + hgt / 2) * z };
   }
   // ── moving the view smoothly ──
@@ -1617,7 +1644,7 @@
     // with a card open on the map, the photo is settled in the part left of it, as the beds were framed there (the reviewer of #146)
     const card = cardOnMap(), rect = card && card.offsetWidth ? { width: Math.max(120, cardLeft(card) - whole.left - 12) } : whole;
     if (!App.state.mapImageUrl || !layers.photo || !(w > 0) || !beds.size) return v;
-    const box = bounds([...beds.values()]), lo = 12 - box.x0 * v.z, hi = rect.width - 12 - box.x1 * v.z;
+    const box = plateBounds([...beds.values()]), lo = 12 - box.x0 * v.z, hi = rect.width - 12 - box.x1 * v.z;
     if (lo > hi) return v;
     return { ...v, x: clamp(w <= rect.width ? (rect.width - w) / 2 : clamp(v.x, rect.width - w, 0), lo, hi) };
   }
@@ -1630,9 +1657,9 @@
     if (!App.state.mapImageUrl || !layers.photo || !(pw > 0) || !(ph > 0) || !beds.size || cardOnMap()) return v;
     const thin = gap => gap > 0.5 && gap < 2 * SLIVER, gx = m.width - pw * v.z, gy = m.height - ph * v.z;
     if (!thin(gx) && !thin(gy)) return v;
-    const z = Math.max(thin(gx) ? m.width / pw : 0, thin(gy) ? m.height / ph : 0), most = framed([...beds.values()], 0);
+    const z = Math.max(thin(gx) ? m.width / pw : 0, thin(gy) ? m.height / ph : 0), most = framed([...beds.values()], 0, 30, 60, true);
     if (!most || z > most.z) return v;
-    const tight = framed([...beds.values()], 0.05), k = z / tight.z, box = bounds([...beds.values()]), cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
+    const tight = framed([...beds.values()], 0.05, 30, 60, true), k = z / tight.z, box = plateBounds([...beds.values()]), cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
     return { z, x: tight.x + cx * tight.z * (1 - k), y: tight.y + cy * tight.z * (1 - k) };
   }
   const SLIVER = 56, MARGIN = 48;   // the narrowest strip of paper left beside the photo; the paper about the whole photo, zoomed all the way out
@@ -1640,7 +1667,7 @@
   function go(to, eased) { if (eased) glide(to); else { settle(); view.x = to.x; view.y = to.y; view.z = to.z; applyView(); } }
   /** The full-farm overview view (every space + settled photo). */
   function homeView() {
-    const to = framed([...beds.values()], 0.05);
+    const to = framed([...beds.values()], 0.05, 30, 60, true);
     return to ? bounded(settlePhoto(noSliver(to))) : null;
   }
   function fit(later, eased) {
@@ -2268,6 +2295,6 @@
 
   root.LRFMap = { init, targetAt, showDrop, fit, fitFarm, fitGarden, revealBed, repaint: () => paint(), chosen, wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return seasonOn(); }, seasonOf,
     lock, watch: fn => { watchers.push(fn); }, shapeOf, spaces: () => [...beds.keys()], element: id => (beds.get(id) || {}).g || null, toWorld, toScreen, nearest, fitSpaces,
-    zoom: () => view.z, view: () => ({ x: view.x, y: view.y, z: view.z }), feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
+    zoom: () => view.z, view: () => ({ x: view.x, y: view.y, z: view.z }), isFitted: () => view.fitted, allInView, feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
     cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; }, groundOf, outlineOf };
 })(window);
