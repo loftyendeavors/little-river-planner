@@ -111,6 +111,21 @@ with sync_playwright() as pw:
         settle(page)
         named = page.evaluate(CALLOUTS)
         check("zoomed in on pots of several crops: a call-out for each crop, not one for the row", each < 2 or named >= min(each, 8), [each, named])
+        # #533: when only some crops in a multi-crop potted bed get call-outs, the rest with room still get clipped in-bed names
+        partial_pots = page.evaluate("""gid => {
+          const beds = LRFApp.state.plan.beds.filter(b => b.gardenId === gid && LRFMap.cellsOf(b.id));
+          const notes = [...document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"]')];
+          const found = [];
+          for (const b of beds) {
+            const c = notes.filter(n => n.dataset.bed === b.id).length;
+            const els = [...document.querySelectorAll(`#mapBeds [data-bed="${CSS.escape(b.id)}"] [data-hook="bed-label"]`)];
+            const shown = els.filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).map(e => e.textContent.trim());
+            if (c > 0 && c < els.length) found.push({ bed: b.id, callouts: c, total: els.length, shown });
+          }
+          return found;
+        }""", potted)
+        check("in a potted bed where only some crops get call-outs, the remaining crops with room keep clipped in-bed names",
+              bool(partial_pots) and all(len(x["shown"]) > 0 and x["callouts"] + len(x["shown"]) <= x["total"] for x in partial_pots), partial_pots)
         page.click("#mapFit")
         settle(page)
 

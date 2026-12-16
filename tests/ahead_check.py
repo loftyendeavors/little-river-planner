@@ -133,8 +133,13 @@ with sync_playwright() as pw:
     page.click('[data-view-btn="timeline"]')
     page.wait_for_selector('.tl-open')
     marks = page.eval_on_selector_all('.tl-open', 'els => els.length')
-    whole = page.evaluate("LRFSuccession.openings(LRFApp.state.engine).filter(o => o.whole).length")
+    whole = page.evaluate("LRFSuccession.openings(LRFApp.state.engine, { empty: true }).filter(o => o.whole).length")
     check('the timeline draws every whole-bed opening', marks == whole and marks > 10, [marks, whole])
+    empty_tl = page.evaluate("""() => { const e = LRFApp.state.engine, S = LRFSuccession;
+      const want = S.openings(e, { empty: true }).filter(o => o.whole && !o.planted).map(o => o.id);
+      const drawn = new Set([...document.querySelectorAll('.tl-open')].map(el => el.dataset.opening));
+      return { want: want.length, shown: want.filter(id => drawn.has(id)).length }; }""")
+    check('a soil bed empty all year shows its opening on the timeline', empty_tl['want'] > 0 and empty_tl['shown'] == empty_tl['want'], empty_tl)
     page.screenshot(path=os.path.join(shots, 'timeline-openings.png'))
     # one a crop fits, so there is something to add
     clicked = page.evaluate("""() => { const S = LRFSuccession, eng = LRFApp.state.engine, ids = new Set(S.openings(eng).filter(o => o.whole && S.fits(eng, o).length).map(o => o.id));

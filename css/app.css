@@ -3326,11 +3326,12 @@ body[data-card="on"] .stage { position: relative; }
 .card-sub { margin: var(--space-4) 0 0; font-size: var(--type-13); color: var(--muted); }
 .card-head .icon-btn { align-self: start; width: var(--control-in); height: var(--control-in); font-size: var(--type-15); border-color: transparent; background: none; color: var(--muted); border-radius: var(--corner-pill); }
 .card-head .icon-btn:hover { background: var(--paper); color: var(--ink); }
-.card-said { margin: 0; padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: var(--paper); font-size: var(--type-13); color: var(--ink-2); }
+.card-said { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0; padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: var(--paper); font-size: var(--type-13); color: var(--ink-2); }
+.card-said > span:not(.card-said-acts) { flex: 1 1 200px; min-width: 0; }
 .card-said b { color: var(--ink); }
-.card-said .btn { margin: -6px 0 -6px var(--space-8); }
+.card-said .btn { flex: none; margin: 0; }
 /* an answer with more than one button (Undo, Take seed off stock): the buttons on a row of their own under the words, none over them */
-.card-said span.card-said-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
+.card-said span.card-said-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-8); margin-top: 0; }
 .card-said .card-said-acts .btn { margin: 0; }
 .card-said[data-state="refused"] b { color: var(--bad); }
 /* floating card's answer: positioned in .stage under/over the card's foot so showing or hiding it never shifts any field inside .lrf-card (#486) */
@@ -3469,6 +3470,8 @@ body[data-card="on"] .stage { position: relative; }
 .bed-opening + .bed-opening { border-top: 1px solid var(--line-soft); }
 .bed-opening-tile { width: 40px; height: 40px; box-sizing: border-box; border: 2px dashed color-mix(in srgb, var(--muted) 55%, transparent); border-radius: var(--corner-12); }
 .bed-opening-copy { display: grid; gap: 2px; min-width: 0; }
+.bed-opening-copy .row-detail, .bed-opening-copy .bed-opening-fits { overflow-wrap: break-word; }
+.bed-opening-copy .dpart { display: inline-block; max-width: 100%; white-space: normal; }
 .bed-opening .row-name { font-size: var(--type-15); font-weight: 600; color: var(--ink); }
 .bed-opening .row-detail { font-size: var(--type-13); color: var(--muted); }
 .bed-opening-fits { font-size: var(--type-13); color: var(--muted); }
@@ -3495,7 +3498,8 @@ body[data-card="on"] .stage { position: relative; }
 .card-cal-wd { font: 700 var(--type-11) var(--body); color: var(--muted); }
 .card-cal-day { width: var(--control-in); height: var(--control-in); padding: 0; border: 0; border-radius: var(--corner-pill); background: none; font: 600 var(--type-13) var(--body); color: var(--ink); }
 .card-cal-day.cur { box-shadow: inset 0 0 0 1px var(--ink); }
-.card-cal-day:hover, .card-cal-day:focus-visible { background: var(--ink); color: var(--surface); outline: none; }
+.card-cal-day:not(:disabled):hover, .card-cal-day:not(:disabled):focus-visible { background: var(--ink); color: var(--surface); outline: none; }
+.card-cal-day:disabled { color: color-mix(in srgb, var(--muted) 45%, var(--raised)); font-weight: 500; cursor: default; }
 .card-cal-says { display: grid; gap: 2px; padding-top: var(--space-8); border-top: 1px solid var(--line-soft); color: var(--muted); }
 .card-cal-says p { margin: 0; }
 .card-cal-says b { color: var(--ink); }

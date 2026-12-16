@@ -260,8 +260,9 @@ with sync_playwright() as pw:
     # ── F. hold and drag empty chart to move it; a plain click still chooses ──
     # a bed with nothing in it, standing in the upper part of the window: one that is there already, or else the first that can be
     # scrolled there (the plan need not have one on its first screen)
-    FREE = """const sc = document.getElementById('tlScroll'), s = sc.getBoundingClientRect(), fits = r => { const b = r.getBoundingClientRect(); return b.top > s.top + 60 && b.bottom < s.bottom - 200; };
-      const free = [...document.querySelectorAll('.tl-row[data-bed]:not(.tl-pool)')].filter(r => !r.querySelector('.tl-bar, .tl-open'));"""
+    js("document.getElementById('tlScroll').scrollLeft = 0")
+    FREE = """const sc = document.getElementById('tlScroll'), s = sc.getBoundingClientRect(), xSpot = s.left + 148 + 300, fits = r => { const b = r.getBoundingClientRect(); return b.top > s.top + 60 && b.bottom < s.bottom - 200; };
+      const free = [...document.querySelectorAll('.tl-row[data-bed]:not(.tl-pool):not(.tl-ct)')].filter(r => !r.querySelector('.tl-bar') && ![...r.querySelectorAll('.tl-open')].some(o => { const b = o.getBoundingClientRect(); return b.left - 2 <= xSpot && xSpot <= b.right + 2; }));"""
     top0 = js("document.getElementById('tlScroll').scrollTop")
     js("(() => { " + FREE + " if (free.some(fits)) return; for (const r of free) { sc.scrollTop += Math.round(r.getBoundingClientRect().top - s.top - 120); if (fits(r) && sc.scrollTop + 90 <= sc.scrollHeight - sc.clientHeight) return; } sc.scrollTop = %d; })()" % top0)
     page.wait_for_timeout(150)

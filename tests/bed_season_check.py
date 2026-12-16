@@ -218,6 +218,32 @@ def run_surface(context, floating):
     fits = gap_card.locator(hook("bed-opening-fit")).all_text_contents() if gap_card.count() else []
     verify("an opening shows the engine's days, predecessor, three crop fits with amounts each with its unit (a crop sold each says each), and remaining count", gap_card.is_visible() and all(part in gap_card.inner_text() for part in (f"Open {gap['days']} days", gap["after"], f"+{gap['more']} more")) and len(fits) == 3 and all(re.fullmatch(re.escape(name) + r" [\d,.]+ [a-z]+.*", fit) for name, fit in zip(gap["fits"], fits)), fits)
     verify("the planning date marks the opening that contains it", gap_card.locator(hook("bed-opening-now")).is_visible() and gap["label"] in gap_card.locator(hook("bed-opening-now")).inner_text())
+    opening_clear = page.evaluate("""() => {
+      const e = LRFApp.state.engine, S = LRFSuccession;
+      let tested = 0, bad = [];
+      for (const b of LRFApp.state.plan.beds) {
+        if (!e.isSoilBed(b) || b.active === false) continue;
+        const ops = S.openings(e, { bedId: b.id, empty: true }).filter(o => o.before || o.after);
+        if (!ops.length) continue;
+        LRFApp.setDate(ops[0].from);
+        LRFApp.select({ type: 'bed', id: b.id });
+        const row = document.querySelector('[data-hook="bed-opening-now"]')?.closest('.bed-opening');
+        if (!row) continue;
+        tested++;
+        const copy = row.querySelector('.bed-opening-copy'), now = row.querySelector('[data-hook="bed-opening-now"]');
+        const nr = now.getBoundingClientRect();
+        const hit = [...copy.querySelectorAll('.row-name, .row-detail, .bed-opening-fits, .dpart')].some(el => {
+          const r = document.createRange(); r.selectNodeContents(el);
+          return [...r.getClientRects()].some(bx => bx.right > nr.left - 0.5 && bx.left < nr.right + 0.5 && bx.bottom > nr.top + 0.5 && bx.top < nr.bottom - 0.5);
+        });
+        if (hit || copy.scrollWidth > copy.clientWidth + 1) bad.push(b.id);
+        if (tested >= 12) break;
+      }
+      return { tested, bad };
+    }""")
+    verify("an opening's text never prints over its “Open on” badge", opening_clear["tested"] >= 5 and not opening_clear["bad"], opening_clear)
+    select_bed(sample["bed"])
+    date(gap["date"])
     gap_card.click()
     top_fits = page.locator("#ahFits button[data-crop]").evaluate_all("chips => chips.slice(0, 3).map(chip => chip.dataset.crop)")
     verify("opening details rank the same first three crops and show the full count", top_fits == gap["cropIds"] and f"{gap['more'] + 3:,}" in page.locator("#ahFits h3").inner_text(), top_fits)

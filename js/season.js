@@ -63,7 +63,8 @@
    * width, where its months stay readable; a frost label that would run off the end reads from the other side.
    */
   function fit() {
-    const foot = document.querySelector('.season'), w = foot ? foot.clientWidth : 0;
+    const foot = document.querySelector('footer.season');
+    const w = foot ? foot.clientWidth : 0;
     if (!w) return;
     foot.classList.toggle('stacked', w < 900 && w >= 600);
     foot.classList.toggle('slim', w < 600);
@@ -271,12 +272,21 @@
         dirtyDate = false;
         drawChart();
         drawDate();
-      } else if (dirtyDate) {
-        dirtyDate = false;
-        drawDate();
+      } else {
+        if (dirtyDate) {
+          dirtyDate = false;
+          drawDate();
+        }
+        fit();
       }
     });
-    if (root.ResizeObserver) new ResizeObserver(fit).observe(document.querySelector('.season'));
+    if (root.ResizeObserver) {
+      const ro = new ResizeObserver(fit);
+      const foot = document.querySelector('footer.season');
+      const marks = $('seasonMarks');
+      if (foot) ro.observe(foot);
+      if (marks) ro.observe(marks);
+    }
   }
 
   root.LRFSeason = { init, openDates, openCalendar, closeDates: () => { if (win) win.close(); } };
