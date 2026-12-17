@@ -73,9 +73,9 @@ try:
         press('Two in line')
         hook('dv-formula').select_option('tomato')
         card = lambda: hook('dv-card').inner_text()
-        check('Two in line with 4-18-38: 5 lb of each and 3 lb 2 oz of Epsom salt in 5 gallons, 117 ppm nitrogen', all(x in card() for x in ('Full tank\n5 lb', 'Masterblend 4-18-38\n5 lb', 'Epsom salt\n3 lb 2 oz', '117 ppm')), card())
+        check('A new Dosatron starts at 20 gallons; two in line with 4-18-38: 20 lb of each and 12 lb 8 oz of Epsom salt, 117 ppm nitrogen', all(x in card() for x in ('Full tank\n20 lb', 'Masterblend 4-18-38\n20 lb', 'Epsom salt\n12 lb 8 oz', '117 ppm')), card())
         press('1:100')
-        check('At 1:100 the pounds halve, and the button pressed keeps the keyboard', 'Full tank\n2 lb 8 oz' in card() and page.evaluate("document.activeElement.textContent") == '1:100', card())
+        check('At 1:100 the pounds halve, and the button pressed keeps the keyboard', 'Full tank\n10 lb' in card() and page.evaluate("document.activeElement.textContent") == '1:100', card())
         press('1:200')
 
         # ── a house on two ──
