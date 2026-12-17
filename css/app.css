@@ -2511,7 +2511,7 @@ body.phone .bn-line { display: none; }
 .insp-saved[data-state="saved"] { color: var(--ink-2); animation: insp-said 8s linear var(--since, 0ms) both; }
 .insp-saved[data-state="saved"] b { color: var(--good); }
 .insp-saved[data-state="saved"] b::before { content: "✓ "; }
-.insp-saved[data-state="refused"] { color: var(--bad); background: var(--bad-soft); }
+.insp-saved[data-state="refused"], .insp-saved[data-state="unsaved"] { color: var(--bad); background: var(--bad-soft); }
 /* its Undo is a small button that keeps to the line's height, so the panel under it does not move when it comes */
 .insp-saved .btn { margin: -6px 0 -6px var(--space-8); }
 @keyframes insp-said { 0% { background: color-mix(in srgb, var(--good) 24%, var(--surface)); } 30%, 100% { background: var(--surface); } }
@@ -3021,7 +3021,7 @@ body[data-card="on"] .stage { position: relative; }
 /* an answer with more than one button (Undo, Take seed off stock): the buttons on a row of their own under the words, none over them */
 .card-said span.card-said-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-8); margin-top: 0; }
 .card-said .card-said-acts .btn { margin: 0; }
-.card-said[data-state="refused"] b { color: var(--bad); }
+.card-said[data-state="refused"] b, .card-said[data-state="unsaved"] b { color: var(--bad); }
 /* floating card's answer: positioned in .stage under/over the card's foot so showing or hiding it never shifts any field inside .lrf-card (#486) */
 .stage > .card-said-float { position: absolute; right: var(--space-12); z-index: 26; width: min(384px, calc(100% - 24px));
   background: var(--raised); border: 1px solid var(--line); box-shadow: var(--shadow-float); }

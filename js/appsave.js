@@ -251,7 +251,12 @@
       const where = shared.store.backend;
       if (!partial) try { await shared.store.clearBlob('attic-new'); } catch (_) { /* nothing was kept */ }
       // The plan itself is saved first; the bulky extras follow and may fail without harming it.
-      try { await shared.store.saveNow(state.plan); } catch (error) { toast('The plan is open but could not be saved here yet. Use the save indicator to retry.'); return opened; }
+      try { await shared.store.saveNow(state.plan); } catch (error) {
+        if (shared.store.failing === shared.store.full) {
+          toast(`The plan is open. ${shared.store.full}`, { label: 'Backup', run: () => exportBackup() });
+        } else toast('The plan is open but could not be saved here yet. Use the save indicator to retry.');
+        return opened;
+      }
       const imported = {};
       try {
         if (!partial) await shared.store.saveBlob('attic', JSON.stringify(attic), (i, n) => showStatus({ backend: where, state: 'saving', label: `Storing records ${i}/${n}` }));
@@ -929,7 +934,7 @@
       if (info.state !== 'saved' || info.backend !== 'device' || roomSaid || !(info.size > shared.store.room)) return;
       roomSaid = true;
       const millions = Math.round(info.size / 1e5) / 10;
-      toast(`This browser is close to full: the plan takes ${millions} million characters of the about 2.5 million a browser may keep. Download a backup, then keep the plan in a folder or in the cloud.`, { label: 'Backup', run: () => exportBackup() });
+      toast(`This browser may be close to full: the plan takes ${millions} million characters, and some browsers keep no more than about 2.5 million. Download a backup, then keep the plan in a folder or in the cloud.`, { label: 'Backup', run: () => exportBackup() });
     }
     function showStatus(info) {
       const el = document.getElementById('saveState');

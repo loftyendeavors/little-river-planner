@@ -85,7 +85,7 @@
   const ELSEWHERE = { window: 'The planner is open in another window of this browser, and the plan is saved from there.', moved: 'The plan is now being worked on in another window.', changed: 'The plan was changed in another window.' };
 
   function create(onStatus) {
-    let db = null, backend = 'memory', rev = 0, saved = {}, buckets = {}, dirty = null, saving = false, unsubscribe = null, failed = false;
+    let db = null, backend = 'memory', rev = 0, saved = {}, buckets = {}, dirty = null, saving = false, unsubscribe = null, failed = false, why = '';
     let timer = null, readOnly = '', count = 0, read = false, letGo = null, channel = null, given = null, size = 0;
     const status = (state, detail) => onStatus && onStatus({ backend, state, detail: detail || '', size });
     /** From here on this window writes nothing. The first reason stands. */
@@ -245,20 +245,33 @@
       saved = next.parts; buckets = next.buckets;
     }
 
+    /** The count as it was before a write that was refused, unless another window has moved it since: then the next write sees that. */
+    function uncount(before, from) {
+      if (countNow() !== count) return;
+      try {
+        if (before === null) root.localStorage.removeItem(COUNT_KEY);
+        else root.localStorage.setItem(COUNT_KEY, before);
+      } catch (_) { /* the count stays moved, here as in the store */ }
+      if (countNow() === from) count = from;
+    }
     /**
      * One write of the plan to this browser's storage. The count is read again first: if it is not the one this window last
      * read or wrote, another window has written since, and nothing is written. The count is written before the plan: a page
      * that ends between the two leaves a moved count over an old plan, which only makes other windows stop, where the other
-     * order could let a window write over a newer plan unseen.
+     * order could let a window write over a newer plan unseen. A plan that is refused puts the count back (uncount): nothing
+     * new is stored, so nothing is counted (#592).
      */
     function writeDevice(core) {
       const text = JSON.stringify(core);
       if (countNow() !== count) { stop('changed'); return false; }
+      const before = root.localStorage.getItem(COUNT_KEY);
+      const from = count;
       try {
         root.localStorage.setItem(COUNT_KEY, String(count + 1));
         count += 1;
         root.localStorage.setItem(DEVICE_KEY, text);
       } catch (error) {
+        if (count !== from) uncount(before, from);
         if (!isFull(error)) throw error;
         const full = new Error(FULL);
         full.full = true;
@@ -279,7 +292,8 @@
           failed = false;
         } catch (error) {
           failed = true; dirty = dirty || core; saving = false;
-          status('error', (error && (error.message || error.code)) || 'The plan could not be saved.');
+          why = String((error && (error.message || error.code)) || 'The plan could not be saved.');
+          status('error', why);
           return;
         }
       }
@@ -372,7 +386,7 @@
       for (let i = 0; i < n; i++) await db.doc(`blob-${name}/part-${String(i).padStart(3, '0')}`).delete();
     }
 
-    return { room: ROOM, full: FULL, connect, load, save, saveNow, retry, hold, release, raw, get held() { return held; }, takeOver, get readOnly() { return readOnly; }, get count() { return count; }, watch, saveBlob, loadBlob, clearBlob, get backend() { return backend; }, get pending() { return !!dirty || saving; } };
+    return { room: ROOM, full: FULL, connect, load, save, saveNow, retry, hold, release, raw, get held() { return held; }, takeOver, get readOnly() { return readOnly; }, get count() { return count; }, get failing() { return failed ? why : ''; }, watch, saveBlob, loadBlob, clearBlob, get backend() { return backend; }, get pending() { return !!dirty || saving; } };
   }
 
   root.LRFStore = { create, toParts, fromParts };

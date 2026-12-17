@@ -240,8 +240,43 @@ const refused = async promise => { try { await promise; return null; } catch (er
   const full = await refused(a.store.saveNow(plan(400, 'too large for the room there is')));
   check('a write the browser refuses is said, stays waiting, and leaves the stored plan as it was', full !== null && b.text() === fits && a.store.pending === true && a.said.some(x => x.startsWith('error')) && a.store.readOnly === '', [full, a.store.pending, a.said.slice(-2)]);
   check('a write refused for room names the cause and the way out', /no room left/.test(a.store.full) && /Download a backup/.test(a.store.full) && a.said[a.said.length - 1] === 'error:' + a.store.full, a.said.slice(-1));
+  check('a write refused for room leaves the count as it was, after a retry and as the page is hidden too', await (async () => {
+    const seen = [b.count(), a.store.count];
+    a.store.retry(); await settle(); seen.push(b.count(), a.store.count);
+    a.hide(); a.show(); await settle(); seen.push(b.count(), a.store.count);
+    return seen.every(n => Number(n) === 1);
+  })(), [b.count(), a.store.count]);
+  check('while saving fails the store says so, with the reason', a.store.failing === a.store.full, a.store.failing);
   b.room = Infinity; a.store.retry(); await settle();
+  check('once a save goes through the store no longer says that saving fails, and the count has moved by one', a.store.failing === '' && Number(b.count()) === 2 && a.store.count === 2, [a.store.failing, b.count(), a.store.count]);
   check('and is written when there is room again', JSON.parse(b.text()).word === 'too large for the room there is' && a.store.pending === false && Number(b.count()) === a.store.count, [b.count(), a.store.count]);
+
+  // another window writes in the moment between this window's count and its refused plan (a browser without locks, in two processes)
+  b = browser({ locks: false, events: false });
+  a = await open(b, 'one'); await a.store.saveNow(plan(3, 'both read this'));
+  const put = a.box.localStorage.setItem;
+  a.box.localStorage.setItem = (key, value) => {
+    if (key !== PLAN) return put(key, value);
+    b.data.set(COUNT, '7'); b.data.set(PLAN, JSON.stringify(plan(4, 'the other window’s')));
+    throw Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' });
+  };
+  await refused(a.store.saveNow(plan(400, 'too large')));
+  a.box.localStorage.setItem = put; a.store.retry(); await settle();
+  check('another window that writes while a refused count is put back keeps its count, and stops this one', b.count() === '7' && a.store.readOnly === 'changed' && JSON.parse(b.text()).word === 'the other window’s', [b.count(), a.store.readOnly]);
+
+  // the very first write refused: no count was there, and none is left
+  b = browser();
+  a = await open(b, 'one'); b.room = 50;
+  await refused(a.store.saveNow(plan(400, 'never fitted')));
+  check('a first write refused for room leaves no count behind', b.count() === null && a.store.count === 0, [b.count(), a.store.count]);
+  // two windows where the browser has no locks: a write by the other between a refused write and the next is still seen
+  b = browser({ locks: false, events: false });
+  a = await open(b, 'one'); await a.store.saveNow(plan(3, 'both read this'));
+  const beside = await open(b, 'two');
+  b.room = b.text().length + 5; await refused(a.store.saveNow(plan(400, 'too large')));
+  b.room = Infinity; await beside.store.saveNow(plan(4, 'written by the other window'));
+  a.store.retry(); await settle();
+  check('a refused write does not hide another window’s write: the next one here stops and leaves it', a.store.readOnly === 'changed' && JSON.parse(b.text()).word === 'written by the other window', [a.store.readOnly, JSON.parse(b.text()).word]);
 
   b = browser();
   const sized = await open(b, 'sized');

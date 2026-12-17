@@ -163,11 +163,14 @@
   // quiet: the page that asked says it where it was asked, so it is kept from the panel's "Not changed" line and from every other
   // listener as well (one answer, DESIGN.md rule 3); the reason is left for that page in quietRefusal
   function refuse(text, quiet) { if (quiet) { shared.quietRefusal = text; return false; } state.last = { kind: 'refused', text, at: Date.now() }; toast(text); emit('refused'); return false; }
-  /** The last change, as the panel says it: taken ("Saved", with its Undo while it is still the last step) or refused, and when. */
+  /**
+   * The last change, as the panel says it: taken ("Saved", with its Undo while it is still the last step) or refused, and when.
+   * `stored` is false from a save that failed until one goes through: a change is not called saved then (#592).
+   */
   function lastChange() {
     const l = state.last;
     if (!l) return null;
-    return l.kind === 'saved' ? { kind: 'saved', label: l.label, at: l.at, canUndo: state.undo[state.undo.length - 1] === l.step, page: !!l.page } : { kind: 'refused', text: l.text, at: l.at };
+    return l.kind === 'saved' ? { kind: 'saved', stored: !(shared.store && shared.store.failing), label: l.label, at: l.at, canUndo: state.undo[state.undo.length - 1] === l.step, page: !!l.page } : { kind: 'refused', text: l.text, at: l.at };
   }
   /**
    * How a step is undone. While every record it touched is still as the step left it: as it was made ({ ops: the step's own }).
@@ -543,10 +546,16 @@
   async function start() {
     save.showStatus({ backend: 'cloud', state: 'loading' });
     // What the store reports goes to the indicator. Sync is told when the plan has reached the browser's storage, and the page when this window stops taking changes.
+    let failing = false;
     shared.store = root.LRFStore.create(info => {
       save.showStatus(info);
       save.roomNote(info);
       if (info.state === 'saved') save.onStoreSaved();
+      // saving has begun to fail, or works again: what the last change is called on the page goes with it (#592)
+      if (failing !== !!shared.store.failing) {
+        failing = !failing;
+        emit('stored');
+      }
       if (info.state === 'elsewhere') {
         emit('window');
         save.onStoreElsewhere();

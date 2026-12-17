@@ -286,7 +286,8 @@
   // ── "Saved": the panel's own word that a change was taken ──
   // A change in this panel applies the moment its field is left; there is nothing to press. This line, under the panel's
   // heading, says so, and for a few seconds after a change says that it was taken, when, and offers its Undo. A change that
-  // was refused says why in the same place. It speaks for the change (App.commit); whether the plan is stored is the header's to say.
+  // was refused says why in the same place. It speaks for the change (App.commit); whether the plan is stored is the header's to say,
+  // but while saving fails no change is called saved here either (#592).
   const SAID_FOR = 8000;
   const clock = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const selKey = () => { const sel = App.state.sel; return sel ? `${sel.type}:${sel.id}` : ''; };
@@ -300,9 +301,9 @@
     clearTimeout(el.lrfTimer);
     clear(el);
     if (!fresh) { el.dataset.state = 'idle'; if (!el.classList.contains('bed-season-saved')) add(el, 'Changes apply as you make them.'); return el; }
-    el.dataset.state = last.kind;
+    el.dataset.state = last.kind === 'saved' && !last.stored ? 'unsaved' : last.kind;
     el.style.setProperty('--since', `${last.at - Date.now()}ms`);
-    if (last.kind === 'saved') add(el, h('b', 'Saved'), h('span', ` · ${last.label} · ${clock(last.at)}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { saved: 'undo', hook: 'panel-saved-undo' }, onclick: () => App.undo() }, 'Undo') : null);
+    if (last.kind === 'saved') add(el, h('b', last.stored ? 'Saved' : 'Changed, not saved'), h('span', ` · ${last.label} · ${clock(last.at)}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { saved: 'undo', hook: 'panel-saved-undo' }, onclick: () => App.undo() }, 'Undo') : null);
     else add(el, h('b', 'Not changed'), h('span', ` · ${last.text}`));
     el.lrfTimer = setTimeout(() => { if (el.isConnected) fillSaved(el); }, SAID_FOR - (Date.now() - last.at) + 30);
     return el;
@@ -318,7 +319,7 @@
     saidAway = last.at;
     const host = $('toast');
     if (host && host.classList.contains('show') && host.textContent.includes(last.label)) return;   // it is already being said
-    toast(`Saved · ${last.label}`, last.canUndo ? { label: 'Undo', run: App.undo } : undefined);
+    toast(`${last.stored ? 'Saved' : 'Changed, not saved'} · ${last.label}`, last.canUndo ? { label: 'Undo', run: App.undo } : undefined);
   }
   const resaid = () => { for (const el of document.querySelectorAll('.insp-saved')) fillSaved(el); };
 
@@ -1516,6 +1517,7 @@
     host.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.p-row')) open(e); });
     App.on('plan', render);
     App.on('refused', resaid);
+    App.on('stored', resaid);
     App.on('sel', render);
     App.on('photos', render);
     App.on('window', () => { if (App.state.sel?.type === 'bed') render(); });
