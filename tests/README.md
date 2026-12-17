@@ -27,6 +27,7 @@ Everything here runs on a made-up farm. No grower's plan is needed to check a bu
 | `faults.sh` | The deliberate faults: `sh tests/faults.sh list` |
 | `env.sh` | Where everything is. Read by the others; nothing in it is tied to one computer |
 | `screens_check.py` | A picture of each main screen at a laptop's width, a wide desktop's and a phone's, compared with the build before |
+| `a11y_check.py`, `vendor/axe.min.js` | Accessibility sweep (pinned, vendored axe-core, WCAG 2.1 A and AA) over every visible page at 1280 and 390 wide, plus the bed card and Save menu, compared against the Dec 9 baseline; informational only |
 | `*_test.cjs` | Checks of the planner's arithmetic, without a browser |
 | `*_check.py` | Checks of the page in a real browser |
 | `mutate*.py` | The faults themselves |
@@ -136,6 +137,11 @@ since Dec 10, 2026: nothing reaches the site without passing its checks.
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:
 it is started by hand from the Actions page ("Faults", "Run workflow", and the branch to run it on). It is for the build that
 changes a check or the part of the planner a check covers.
+
+`.github/workflows/weekly-look.yml` runs once a week and by hand ("Weekly look", "Run workflow"), never on a pull request and
+never gating a merge (#265). It runs the accessibility sweep (`tests/a11y_check.py`, using vendored `tests/vendor/axe.min.js`)
+and a Safari-engine look (Playwright's WebKit over `today-first`, `map` and `forecast` at 1024 wide plus a 1024 and 390 page look)
+on the made-up farm, and writes the findings to the run's summary.
 
 ## Tests by feature
 
