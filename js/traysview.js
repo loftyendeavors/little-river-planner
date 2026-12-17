@@ -315,7 +315,9 @@
         UI.help(lead, () => host, () => [...host.querySelectorAll('.nu-stats .tr-stat')].map(t => [(t.querySelector('span') || {}).textContent || '', [(t.querySelector('strong') || {}).textContent, (t.querySelector('small') || {}).textContent].filter(Boolean).join(', ')])),
         // Set-up, done once, stands apart from the pages of the season and stays in sight
         h('div.nu-tabs', { id: 'nuTabs', role: 'group', 'aria-label': 'Which part of the nursery' }, h('div.seg', TABS.slice(0, 3).map(part)),
-          root.LRFCrewSheet && week ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'A sheet for the crew: the week on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench() }, 'Print for the crew') : null,
+          week ? h('div.nu-print',
+            root.LRFCrewSheet ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'The week as a list on one page: what stands on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench() }, 'Print week list') : null,
+            root.LRFTrayMapView.printButton()) : null,
           h('div.seg.nu-setup', part(TABS[3])))),
       h('p.nu-lead', { id: 'nuLead' }, lead),
       week ? week.nodes : tab === 'live' ? liveTab() : tab === 'supplies' ? [suppliesTab(), root.LRFWaterView.supplies()] : Bench.setup());

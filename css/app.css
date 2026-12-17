@@ -4605,9 +4605,10 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
    The bar and the list are Tasks' own parts (`.tk-week`, `.tk-list`), laid flat on the Nursery's one white sheet. */
 @media screen {
   .nu-tabs { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); margin: -6px 0 -6px var(--space-12); }   /* the tabs stand on the title's line and leave it where it is on every page */
-  .nu-tabs button.crew-print { flex: none; min-width: 0; margin-left: auto; padding: 0 var(--space-12); }
+  .nu-print { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-left: auto; }
+  .nu-tabs .nu-print button { flex: none; min-width: 0; padding: 0 var(--space-12); }
   .nu-tabs .nu-setup { margin-left: auto; }
-  .nu-tabs .crew-print + .nu-setup { margin-left: 0; }
+  .nu-tabs .nu-print + .nu-setup { margin-left: 0; }
   #bnRoom { margin-top: var(--space-24); }
   #bnRoom .bn-head { gap: var(--space-8) var(--space-16); }
   #bnRoom .bn-head small { font-size: var(--type-13); color: var(--muted); }
@@ -4688,6 +4689,10 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .tm-ready-line span { min-width: 0; }
   .tm-ready-line b { margin-left: auto; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .tm-ready p { margin: 0; }
+}
+/* the tabs draw closer before the two prints push Set-up off their line */
+@container page (max-width: 1000px) {
+  .nu-tabs button[data-tab] { min-width: 0; padding-inline: var(--space-12); }
 }
 /* where the page is wide the days stand in two columns, each day whole */
 @container page (min-width: 1400px) {

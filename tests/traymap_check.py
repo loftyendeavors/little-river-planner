@@ -133,6 +133,21 @@ with sync_playwright() as p:
         check(f"no sheet of {day} overflows, and its labels do not overlap", all(o <= 0 for o in r["over"]) and r["labels"], r["over"])
         check(f"every sheet of {day} says its page, the first says what to get ready, the last is signed and never alone", all(f"Page {i + 1} of {n}" in t for i, t in enumerate(r["pages"])) and r["ready"] and r["sign"][-1] and sum(r["sign"]) == 1 and not r["alone"], r)
     check("a day of seven trays or more runs to a second sheet", page.evaluate("d => LRFTrayMapView.prepare(d)", pick["big"]) >= 2)
+    # the button at the head of the page prints what is on screen: each sowing day of the week, or the day picked
+    page.evaluate("window.print = () => {}")
+    busy = page.evaluate("(() => { const n = new Map(); for (const d of LRFTrayMap.days(LRFSowView.figures().list)) { const m = LRFTrays.monday(d); n.set(m, (n.get(m) || []).concat(d)); } return [...n.values()].find(x => x.length >= 2 && x.length <= 4); })()")
+    PAPER = "(() => { const s = [...document.querySelectorAll('#printSheet .tm-sheet')]; return { days: s.filter(x => x.querySelector('.tm-p-prep')).map(x => x.querySelector('.tm-p-sub').textContent), pages: s.map(x => x.querySelector('.tm-p-right').textContent), trays: document.querySelectorAll('#printSheet .tm-p-tray').length }; })()"
+    NEED = "days => days.reduce((n, d) => n + LRFTrayMap.dayTrays(LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === d)).trays.length, 0)"
+    page.evaluate("d => LRFTraysView.openWeek(LRFTrays.monday(d))", busy[0])
+    page.wait_for_timeout(300)
+    page.click('[data-hook="tray-map-print"]')
+    paper = page.evaluate(PAPER)
+    check("a week prints each of its sowing days, each starting a sheet, with every tray, numbered as one report", len(paper["days"]) == len(busy) and paper["trays"] == page.evaluate(NEED, busy) and all(f"Page {i + 1} of {len(paper['pages'])}" in t for i, t in enumerate(paper["pages"])), paper)
+    page.click(f'#nuDays [data-day="{busy[1]}"]')
+    page.wait_for_timeout(300)
+    page.click('[data-hook="tray-map-print"]')
+    paper = page.evaluate(PAPER)
+    check("a day picked prints that day alone", len(paper["days"]) == 1 and paper["trays"] == page.evaluate(NEED, busy[1:2]), paper)
     page.context.close()
 
     # a light week: no tall blank under its jobs while the tray beside them runs on
