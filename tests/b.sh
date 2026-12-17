@@ -148,6 +148,7 @@ for n in "$@"; do
     crew-sheet) python3 -I $T/crew_sheet_check.py $APP 2>&1 | tally crew-sheet ;;   # the crew's map sheet and bench sheet (#269)
     map-keys) python3 -I $T/map_keys_check.py $APP 2>&1 | tally map-keys ;;   # the map by keyboard, the scale bar zoomed right in, a bed's next change (#252)
     map-labels) python3 -I $T/map_labels_check.py $APP 2>&1 | tally map-labels ;;   # Labels: Off, Names, Names and call-outs; call-outs only zoomed in to work (#294)
+    map-place) python3 -I $T/map_place_check.py $APP $S/map-place $REPO 2>&1 | tally map-place ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     map-lenses) WIDTHS=$(widths 1280,1707,3440) python3 -I $T/map_lenses_check.py $APP $S/map-lenses 2>&1 | tally map-lenses ;;
     polish) python3 -I $T/polish_check.py $APP $S/polish 2>&1 | tally polish ;;   # the polish release (0.99): measured in the planner's own typefaces
     polish-site) python3 -I $T/polish_check.py $SITE $S/polish-site $ZIP 2>&1 | tally polish-site ;;
