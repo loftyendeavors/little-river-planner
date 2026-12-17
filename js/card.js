@@ -187,10 +187,10 @@
       });
       add(el, h('span', { dataset: { hook: 'card-said-text' } }, said.text), buttons.length > 1 ? h('span.card-said-acts', buttons) : buttons);
     } else if (change) {
-      el.dataset.state = last.kind;
+      el.dataset.state = last.kind === 'saved' && !last.stored ? 'unsaved' : last.kind;
       if (last.kind === 'saved') {
         const boundStep = last.canUndo ? App.state.undo[App.state.undo.length - 1] : null;
-        add(el, h('span', { dataset: { hook: 'card-said-text' } }, h('b', 'Saved'), ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo({ forStep: boundStep }) }, 'Undo') : null);
+        add(el, h('span', { dataset: { hook: 'card-said-text' } }, h('b', last.stored ? 'Saved' : 'Changed, not saved'), ` · ${last.label}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }, onclick: () => App.undo({ forStep: boundStep }) }, 'Undo') : null);
       } else {
         add(el, h('span', { dataset: { hook: 'card-said-text' } }, h('b', 'Not changed'), ` · ${last.text}`));
       }
@@ -1497,6 +1497,7 @@
     App.on('photos', () => { if (card) draw(); });
     App.on('window', () => { if (card) draw(); });
     App.on('refused', () => { note(); if (card) fillSaid(); });
+    App.on('stored', () => { if (card) fillSaid(); });
     document.addEventListener('contextmenu', onContext);
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('pointerdown', onAway, true);
