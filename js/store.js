@@ -21,9 +21,10 @@
  * A window that writes nothing is read-only and says why (readOnly): 'window' another window holds the plan, 'moved' the
  * plan was handed to another window, 'changed' another window has written. Only a reload ends it.
  *
- * Each device save is also copied (text and count, in one transaction) into a browser database of its own ("lrf-next-plan")
- * so a later build can move there without running out of room mid-season (#597). Nothing opens from it yet, and any failure
- * there leaves saving, the count and the save line unchanged.
+ * Each device save is also copied (text and count, in one transaction) into a browser database of its own ("lrf-next-plan").
+ * The browser's small store (localStorage) stays the one the planner answers for; on start-up the larger copy is used only
+ * to recover what the small one lost or fell behind on (such as a browser killed right after "Saved", #646), saying so to
+ * the grower. Counts are compared so an older copy is never opened over a newer one; when unsure, both are kept and asked.
  */
 (function (root) {
   'use strict';
@@ -33,6 +34,7 @@
   const PLAN_STORE = 'plan';
   const PLAN_KEY = 'current';
   const PLAN_DB_TIMEOUT_MS = 8000;
+  const PLAN_DB_READ_TIMEOUT_MS = 2000;
   // Browser storage holds about 5 MiB a site (MDN, "Storage quotas and eviction criteria"); some browsers count it in two-byte
   // characters, so a plan of about 2.5 million characters can fill it. Past ROOM characters the page warns once; when a write is
   // refused for room, the save fails with FULL, which names the cause and the way out.
@@ -92,9 +94,11 @@
   /** Why a read-only window does not save, as saveNow says it. */
   const ELSEWHERE = { window: 'The planner is open in another window of this browser, and the plan is saved from there.', moved: 'The plan is now being worked on in another window.', changed: 'The plan was changed in another window.' };
 
-  function create(onStatus) {
+  function create(onStatus, options = {}) {
     let db = null, backend = 'memory', rev = 0, saved = {}, buckets = {}, dirty = null, saving = false, unsubscribe = null, failed = false, why = '';
     let timer = null, readOnly = '', count = 0, read = false, letGo = null, channel = null, given = null, size = 0;
+    let heldRaw = null;
+    let recovered = '';
     const status = (state, detail) => onStatus && onStatus({ backend, state, detail: detail || '', size });
     /** From here on this window writes nothing. The first reason stands. */
     function stop(why) {
@@ -213,10 +217,7 @@
         return fromParts(parts, buckets);
       }
       if (backend === 'device') {
-        count = countNow();   // read before the plan: a write that lands between the two is then seen at this window's next write
-        const text = root.localStorage.getItem(DEVICE_KEY);
-        read = true;
-        return text ? JSON.parse(text) : null;
+        return await loadDevice();
       }
       return null;
     }
@@ -309,7 +310,7 @@
     }
 
     /** Wait for the copy database, or give up for this session if it does not answer in time. */
-    function answeredPlanDb(promise) {
+    function answeredPlanDb(promise, ms = PLAN_DB_TIMEOUT_MS) {
       let timerId = null;
       const limit = new Promise((_, reject) => {
         timerId = setTimeout(() => {
@@ -323,9 +324,487 @@
             }, () => {});
           }
           reject(new Error('The browser’s database did not answer.'));
-        }, PLAN_DB_TIMEOUT_MS);
+        }, ms);
       });
       return Promise.race([promise, limit]).finally(() => clearTimeout(timerId));
+    }
+
+    /** Read `{ n, text, savedAt }` from `lrf-next-plan`, or null if absent, unreadable or timed out. */
+    async function readPlanCopy() {
+      if (copyOff || !root.indexedDB || typeof root.indexedDB.open !== 'function') return null;
+      try {
+        const record = await answeredPlanDb((async () => {
+          const opening = openPlanDb();
+          const conn = await opening;
+          if (copyOff) return null;
+          if (conn.objectStoreNames && !conn.objectStoreNames.contains(PLAN_STORE)) return null;
+          return new Promise((resolve, reject) => {
+            let tx;
+            try {
+              tx = conn.transaction(PLAN_STORE, 'readonly');
+            } catch (error) {
+              if (planDb === opening) planDb = null;
+              reject(error);
+              return;
+            }
+            let value = null;
+            let reqError = null;
+            tx.oncomplete = () => resolve(value);
+            tx.onerror = tx.onabort = () => reject(tx.error || reqError || new Error('The plan copy could not be read.'));
+            try {
+              const req = tx.objectStore(PLAN_STORE).get(PLAN_KEY);
+              req.onsuccess = () => {
+                value = req.result === undefined ? null : req.result;
+              };
+              req.onerror = () => {
+                reqError = req.error;
+              };
+            } catch (error) {
+              try { tx.abort(); } catch (_) { /* already over */ }
+              reject(error);
+            }
+          });
+        })(), PLAN_DB_READ_TIMEOUT_MS);
+        return record && typeof record === 'object' ? record : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    /** Parse text and verify it passes the plan guard's hold rules (without mutating start-up check counts). */
+    function parseValidPlan(text) {
+      if (typeof text !== 'string' || !text) return null;
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (_) {
+        return null;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      if (root.LRFPlanShape && typeof root.LRFPlanShape.check === 'function') {
+        const crops = root.LRFLibrary && root.LRFLibrary.crops;
+        const found = root.LRFPlanShape.check(parsed, { crops });
+        if (found.some(x => x.level === 'hold')) return null;
+        return parsed;
+      }
+      if (root.LRFLibrary) return null;
+      if (!Array.isArray(parsed.gardens) || !Array.isArray(parsed.beds) || !Array.isArray(parsed.plantings)) return null;
+      return parsed;
+    }
+
+    function planSummary(plan, n, savedAt) {
+      const plantings = Array.isArray(plan && plan.plantings) ? plan.plantings.length : 0;
+      let done = 0;
+      if (Array.isArray(plan && plan.plantings)) {
+        for (const p of plan.plantings) {
+          if (p && p.done && typeof p.done === 'object') done += Object.keys(p.done).length;
+        }
+      }
+      const farm = String((plan && plan.settings && plan.settings.farm) || '').trim();
+      const year = plan && plan.settings && plan.settings.year ? Number(plan.settings.year) : null;
+      return { n, savedAt: savedAt || null, plantings, done, farm, year };
+    }
+
+    function smallTimestampMs(plan) {
+      const mine = plan && plan.lrfNext;
+      if (!mine || typeof mine !== 'object') return NaN;
+      let best = NaN;
+      for (const key of ['importedAt', 'startedAt', 'lastExport']) {
+        const t = typeof mine[key] === 'string' ? Date.parse(mine[key]) : NaN;
+        if (Number.isFinite(t) && (!Number.isFinite(best) || t > best)) best = t;
+      }
+      return best;
+    }
+
+    /** Copy a recovered plan back into localStorage, keeping COUNT_KEY ahead of DEVICE_KEY and rolling back on refusal. */
+    function restoreToDevice(n, text) {
+      const beforeCount = root.localStorage.getItem(COUNT_KEY);
+      const beforeText = root.localStorage.getItem(DEVICE_KEY);
+      try {
+        root.localStorage.setItem(COUNT_KEY, String(n));
+        root.localStorage.setItem(DEVICE_KEY, text);
+        count = n;
+        size = text.length;
+        return { ok: true, full: false };
+      } catch (error) {
+        try {
+          if (beforeCount === null) root.localStorage.removeItem(COUNT_KEY);
+          else root.localStorage.setItem(COUNT_KEY, beforeCount);
+          if (beforeText === null) root.localStorage.removeItem(DEVICE_KEY);
+          else root.localStorage.setItem(DEVICE_KEY, beforeText);
+        } catch (_) { /* best effort rollback */ }
+        count = countNow();
+        return { ok: false, full: isFull(error) };
+      }
+    }
+
+    /** Tell the grower that the plan was recovered from the browser's larger backup copy. */
+    function sayRecovery(message, needBackup) {
+      recovered = message;
+      status('recovered', message);
+      if (typeof options.say === 'function') {
+        options.say(message, { needBackup: !!needBackup });
+        return;
+      }
+      const show = () => {
+        if (!root.LRFUI || typeof root.LRFUI.toast !== 'function') return;
+        const action = needBackup && root.LRFApp && typeof root.LRFApp.exportBackup === 'function'
+          ? { label: 'Backup', run: () => root.LRFApp.exportBackup() }
+          : null;
+        root.LRFUI.toast(message, action);
+      };
+      if (typeof root.setTimeout === 'function' && root.document && root.document.body) {
+        root.setTimeout(show, 0);
+      } else {
+        show();
+      }
+    }
+
+    function formatSavedAt(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (!Number.isFinite(+d)) return '';
+      try {
+        return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      } catch (_) {
+        return String(iso).slice(0, 16);
+      }
+    }
+
+    function formatSummary(sum) {
+      if (!sum) return '';
+      const parts = [];
+      if (sum.farm) parts.push(sum.farm + (sum.year ? ` ${sum.year}` : ''));
+      parts.push(`${sum.plantings} planting${sum.plantings === 1 ? '' : 's'}`);
+      if (sum.done > 0) parts.push(`${sum.done} recorded task${sum.done === 1 ? '' : 's'}`);
+      return parts.join(' · ');
+    }
+
+    function downloadCopyText(doc, text, filename) {
+      try {
+        const blob = new root.Blob([text], { type: 'application/json' });
+        const url = root.URL.createObjectURL(blob);
+        const a = doc.createElement('a');
+        a.href = url;
+        a.download = filename;
+        doc.body.append(a);
+        a.click();
+        a.remove();
+        root.setTimeout(() => root.URL.revokeObjectURL(url), 4000);
+      } catch (_) { /* downloads not available in this view */ }
+    }
+
+    /**
+     * When the two browser copies disagree and count comparison cannot prove which is newer, keep both untouched
+     * and ask the grower which one to open. Returns 'copy', 'small' (only when readable), or 'hold'.
+     */
+    function askWhichCopy(info) {
+      if (typeof options.ask === 'function') {
+        return Promise.resolve(options.ask(info)).then(v => (v === 'copy' || (v === 'small' && info.small.readable) ? v : 'hold'), () => 'hold');
+      }
+      const doc = root.document;
+      if (!doc || !doc.body || typeof doc.createElement !== 'function') {
+        return Promise.resolve('hold');
+      }
+      return new Promise(resolve => {
+        let done = false;
+        const dialog = doc.createElement('dialog');
+        dialog.className = 'dialog';
+        dialog.dataset.hook = 'recover-dialog';
+        dialog.setAttribute('aria-labelledby', 'lrfRecoverTitle');
+
+        const finish = value => {
+          if (done) return;
+          done = true;
+          try {
+            if (dialog.open) dialog.close();
+          } catch (_) { /* already closed */ }
+          dialog.remove();
+          resolve(value);
+        };
+
+        const title = doc.createElement('h2');
+        title.id = 'lrfRecoverTitle';
+        title.textContent = info.small.readable
+          ? 'Two copies of the plan are in this browser'
+          : 'Open the backup copy in this browser?';
+
+        const lead = doc.createElement('p');
+        if (info.reason === 'uncounted-small') {
+          lead.textContent = 'This browser holds two different copies of the plan, and the smaller copy has no save count, so the planner cannot tell which is newer. Both copies are kept as they are until you choose.';
+        } else if (info.reason === 'same-count-diff') {
+          lead.textContent = `This browser holds two different copies of the plan under save #${info.copy.n}, so the planner cannot tell which is newer. Both copies are kept as they are until you choose.`;
+        } else if (info.reason === 'small-newer-time') {
+          lead.textContent = 'This browser holds two different copies of the plan whose counts and times disagree, so the planner cannot tell which is newer. Both copies are kept as they are until you choose.';
+        } else if (info.reason === 'small-missing-older-copy') {
+          lead.textContent = `The smaller copy in this browser is missing after save #${info.small.n}, and the backup copy is older (save #${info.copy.n}). Both are kept as they are until you choose.`;
+        } else {
+          lead.textContent = `The smaller copy in this browser could not be opened, and the backup copy (save #${info.copy.n}) may not hold every recent change. Both are kept as they are until you choose.`;
+        }
+
+        const makeRow = (label, detailText, rawText, filename, dlHook) => {
+          const row = doc.createElement('p');
+          row.className = 'dlg-hint';
+          const strong = doc.createElement('strong');
+          strong.textContent = label + ': ';
+          row.append(strong, doc.createTextNode(detailText));
+          if (rawText) {
+            const dl = doc.createElement('button');
+            dl.type = 'button';
+            dl.className = 'btn small';
+            dl.dataset.hook = dlHook;
+            dl.textContent = 'Download';
+            dl.addEventListener('click', () => downloadCopyText(doc, rawText, filename));
+            row.append(dl);
+          }
+          return row;
+        };
+
+        const smallLabel = info.small.n > 0 ? `Smaller copy (save #${info.small.n})` : 'Smaller copy (no save count)';
+        const smallDetail = info.small.readable
+          ? formatSummary(info.small.summary)
+          : info.small.exists ? 'could not be opened' : 'missing';
+        const copyWhen = formatSavedAt(info.copy.savedAt);
+        const copyLabel = `Backup copy (save #${info.copy.n}${copyWhen ? `, ${copyWhen}` : ''})`;
+        const copyDetail = formatSummary(info.copy.summary);
+
+        const actions = doc.createElement('div');
+        actions.className = 'dialog-actions';
+        actions.style.flexWrap = 'wrap';
+
+        const holdBtn = doc.createElement('button');
+        holdBtn.type = 'button';
+        holdBtn.className = 'btn';
+        holdBtn.dataset.hook = 'recover-hold';
+        holdBtn.autofocus = true;
+        holdBtn.textContent = 'Keep both untouched';
+        holdBtn.addEventListener('click', () => finish('hold'));
+        actions.append(holdBtn);
+
+        if (info.small.readable) {
+          const smallBtn = doc.createElement('button');
+          smallBtn.type = 'button';
+          smallBtn.className = 'btn';
+          smallBtn.dataset.hook = 'recover-small';
+          smallBtn.textContent = 'Open smaller copy';
+          smallBtn.addEventListener('click', () => finish('small'));
+          actions.append(smallBtn);
+        }
+
+        const copyBtn = doc.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn primary';
+        copyBtn.dataset.hook = 'recover-copy';
+        copyBtn.textContent = `Open backup copy (save #${info.copy.n})`;
+        copyBtn.addEventListener('click', () => finish('copy'));
+        actions.append(copyBtn);
+
+        dialog.append(
+          title,
+          lead,
+          makeRow(smallLabel, smallDetail, info.small.text, 'plan-smaller-copy.json', 'recover-download-small'),
+          makeRow(copyLabel, copyDetail, info.copy.text, 'plan-backup-copy.json', 'recover-download-copy'),
+          actions
+        );
+        dialog.addEventListener('cancel', e => {
+          e.preventDefault();
+          finish('hold');
+        });
+        dialog.addEventListener('close', () => finish('hold'));
+        doc.body.append(dialog);
+        try {
+          dialog.showModal();
+        } catch (_) {
+          finish('hold');
+        }
+      });
+    }
+
+    /**
+     * Load the plan from localStorage, consulting lrf-next-plan only to recover what localStorage lost or fell behind on (#646).
+     */
+    async function loadDevice() {
+      const startCount = countNow();
+      const text = root.localStorage.getItem(DEVICE_KEY);
+      count = startCount;
+      heldRaw = null;
+      recovered = '';
+      if (readOnly) {
+        read = true;
+        return text ? JSON.parse(text) : null;
+      }
+      const copy = await readPlanCopy();
+      const hasCopy = !!(copy && typeof copy === 'object' && typeof copy.text === 'string' && copy.text.length > 0);
+      if (!hasCopy) {
+        read = true;
+        return text ? JSON.parse(text) : null;
+      }
+      const copyN = Number.isInteger(copy.n) && copy.n > 0 ? copy.n : 0;
+      const hasSmall = typeof text === 'string' && text.length > 0;
+      const copyPlan = copyN > 0 ? parseValidPlan(copy.text) : null;
+
+      if (!copyPlan) {
+        if (hasSmall) {
+          read = true;
+          return JSON.parse(text);
+        }
+        heldRaw = copy.text;
+        read = true;
+        if (root.LRFLibrary && !root.LRFPlanShape) {
+          throw new Error('what is stored could not be checked (js/planshape.js is not loaded)');
+        }
+        throw new Error('The backup copy stored in this browser could not be opened.');
+      }
+
+      if (hasSmall && text === copy.text) {
+        if (copyN > startCount) {
+          try {
+            root.localStorage.setItem(COUNT_KEY, String(copyN));
+            count = copyN;
+          } catch (_) { /* keep startCount if storage refuses */ }
+        }
+        size = text.length;
+        read = true;
+        return JSON.parse(text);
+      }
+
+      const movedWhileAsking = () => countNow() !== startCount || root.localStorage.getItem(DEVICE_KEY) !== text;
+
+      if (!hasSmall) {
+        if (startCount === 0 || copyN >= startCount) {
+          const restored = restoreToDevice(copyN, copy.text);
+          const msg = restored.ok
+            ? `Recovered your plan (save #${copyN}) from this browser’s backup copy because the smaller copy was missing.`
+            : `Recovered your plan (save #${copyN}) from this browser’s backup copy, but browser storage could not keep it. Download a backup now.`;
+          read = true;
+          sayRecovery(msg, !restored.ok);
+          return copyPlan;
+        }
+        const choice = await askWhichCopy({
+          reason: 'small-missing-older-copy',
+          small: { exists: false, readable: false, n: startCount, text: null, summary: null },
+          copy: { exists: true, readable: true, n: copyN, text: copy.text, savedAt: copy.savedAt || null, summary: planSummary(copyPlan, copyN, copy.savedAt) }
+        });
+        if (choice === 'copy') {
+          if (movedWhileAsking()) {
+            stop('changed');
+            read = true;
+            throw new Error(ELSEWHERE.changed);
+          }
+          const restored = restoreToDevice(copyN, copy.text);
+          const msg = restored.ok
+            ? `Opened this browser’s backup copy (save #${copyN}).`
+            : `Opened this browser’s backup copy (save #${copyN}), but browser storage could not keep it. Download a backup now.`;
+          read = true;
+          sayRecovery(msg, !restored.ok);
+          return copyPlan;
+        }
+        heldRaw = copy.text;
+        read = true;
+        throw new Error(`The smaller copy in this browser is missing after save #${startCount}, and the older backup copy (save #${copyN}) was kept as it is. Reload to choose.`);
+      }
+
+      if (root.LRFLibrary && !root.LRFPlanShape) {
+        read = true;
+        return JSON.parse(text);
+      }
+
+      const smallPlan = parseValidPlan(text);
+      if (!smallPlan) {
+        if (startCount > 0 && copyN > startCount) {
+          const restored = restoreToDevice(copyN, copy.text);
+          const msg = restored.ok
+            ? `Recovered a newer plan (save #${copyN}) from this browser’s backup copy because the smaller copy could not be opened.`
+            : `Recovered a newer plan (save #${copyN}) from this browser’s backup copy, but browser storage could not keep it. Download a backup now.`;
+          read = true;
+          sayRecovery(msg, !restored.ok);
+          return copyPlan;
+        }
+        const choice = await askWhichCopy({
+          reason: 'small-unreadable',
+          small: { exists: true, readable: false, n: startCount, text, summary: null },
+          copy: { exists: true, readable: true, n: copyN, text: copy.text, savedAt: copy.savedAt || null, summary: planSummary(copyPlan, copyN, copy.savedAt) }
+        });
+        if (choice === 'copy') {
+          if (movedWhileAsking()) {
+            stop('changed');
+            read = true;
+            throw new Error(ELSEWHERE.changed);
+          }
+          const restored = restoreToDevice(copyN, copy.text);
+          const msg = restored.ok
+            ? `Opened this browser’s backup copy (save #${copyN}).`
+            : `Opened this browser’s backup copy (save #${copyN}), but browser storage could not keep it. Download a backup now.`;
+          read = true;
+          sayRecovery(msg, !restored.ok);
+          return copyPlan;
+        }
+        read = true;
+        JSON.parse(text);
+        throw new Error('The smaller copy stored in this browser could not be opened, and both copies were kept as they are.');
+      }
+
+      if (startCount > 0 && copyN < startCount) {
+        size = text.length;
+        read = true;
+        return smallPlan;
+      }
+
+      const smallMs = smallTimestampMs(smallPlan);
+      const copyMs = typeof copy.savedAt === 'string' ? Date.parse(copy.savedAt) : NaN;
+      const smallNewerByTime = Number.isFinite(smallMs) && Number.isFinite(copyMs) && smallMs > copyMs;
+
+      if (startCount > 0 && copyN > startCount && !smallNewerByTime) {
+        const restored = restoreToDevice(copyN, copy.text);
+        const msg = restored.ok
+          ? `Recovered a newer plan (save #${copyN}) from this browser’s backup copy (the smaller copy was at save #${startCount}).`
+          : `Recovered a newer plan (save #${copyN}) from this browser’s backup copy, but browser storage could not keep it. Download a backup now.`;
+        read = true;
+        sayRecovery(msg, !restored.ok);
+        return copyPlan;
+      }
+
+      const reason = startCount === 0 ? 'uncounted-small' : copyN === startCount ? 'same-count-diff' : 'small-newer-time';
+      const choice = await askWhichCopy({
+        reason,
+        small: { exists: true, readable: true, n: startCount, text, summary: planSummary(smallPlan, startCount, null) },
+        copy: { exists: true, readable: true, n: copyN, text: copy.text, savedAt: copy.savedAt || null, summary: planSummary(copyPlan, copyN, copy.savedAt) }
+      });
+      if (choice === 'copy') {
+        if (movedWhileAsking()) {
+          stop('changed');
+          read = true;
+          throw new Error(ELSEWHERE.changed);
+        }
+        const restored = restoreToDevice(copyN, copy.text);
+        const msg = restored.ok
+          ? `Opened this browser’s backup copy (save #${copyN}).`
+          : `Opened this browser’s backup copy (save #${copyN}), but browser storage could not keep it. Download a backup now.`;
+        read = true;
+        sayRecovery(msg, !restored.ok);
+        return copyPlan;
+      }
+      if (choice === 'small') {
+        if (movedWhileAsking()) {
+          stop('changed');
+          read = true;
+          throw new Error(ELSEWHERE.changed);
+        }
+        if (copyN >= startCount) {
+          const nextN = copyN + 1;
+          try {
+            root.localStorage.setItem(COUNT_KEY, String(nextN));
+            count = nextN;
+          } catch (_) {
+            count = countNow();
+          }
+        }
+        size = text.length;
+        read = true;
+        return smallPlan;
+      }
+      read = true;
+      throw new Error('Two different copies of the plan are in this browser, and both were kept as they are. Reload to choose which one to open.');
     }
 
     /** Write `{ n, text, savedAt }` to `lrf-next-plan` in one transaction while `n` is still the stored count. */
@@ -453,7 +932,15 @@
     let held = false;
     const hold = () => { held = true; clearTimeout(timer); }, release = () => { held = false; };
     /** What is stored on this device, exactly as it is (for a plan that would not open). */
-    const raw = () => { try { return backend === 'device' ? root.localStorage.getItem(DEVICE_KEY) : null; } catch (_) { return null; } };
+    const raw = () => {
+      try {
+        if (backend !== 'device') return null;
+        const small = root.localStorage.getItem(DEVICE_KEY);
+        return small !== null ? small : heldRaw;
+      } catch (_) {
+        return heldRaw;
+      }
+    };
     /** Save and wait for it. Throws if the plan could not be written. */
     async function saveNow(core) {
       clearTimeout(timer); dirty = core;
@@ -524,7 +1011,7 @@
       for (let i = 0; i < n; i++) await db.doc(`blob-${name}/part-${String(i).padStart(3, '0')}`).delete();
     }
 
-    return { room: ROOM, full: FULL, connect, load, save, saveNow, retry, hold, release, raw, get held() { return held; }, takeOver, get readOnly() { return readOnly; }, get count() { return count; }, get failing() { return failed ? why : ''; }, watch, saveBlob, loadBlob, clearBlob, get backend() { return backend; }, get pending() { return !!dirty || saving; } };
+    return { room: ROOM, full: FULL, connect, load, save, saveNow, retry, hold, release, raw, get held() { return held; }, takeOver, get readOnly() { return readOnly; }, get count() { return count; }, get failing() { return failed ? why : ''; }, get recovered() { return recovered; }, watch, saveBlob, loadBlob, clearBlob, get backend() { return backend; }, get pending() { return !!dirty || saving; } };
   }
 
   root.LRFStore = { create, toParts, fromParts };

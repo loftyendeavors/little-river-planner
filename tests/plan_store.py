@@ -98,6 +98,32 @@ WRITE_COPY_JS = """(async (record) => {
 })"""
 
 
+# Async JS function deleting the 'current' record from IndexedDB 'lrf-next-plan' if the database exists.
+CLEAR_COPY_JS = """(async () => {
+  try {
+    if (!window.indexedDB || typeof indexedDB.open !== 'function') return;
+    const names = typeof indexedDB.databases === 'function' ? (await indexedDB.databases()).map(d => d.name) : null;
+    if (names && !names.includes('lrf-next-plan')) return;
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open('lrf-next-plan');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      if (!db.objectStoreNames.contains('plan')) return;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('plan', 'readwrite');
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = tx.onabort = () => reject(tx.error);
+        tx.objectStore('plan').delete('current');
+      });
+    } finally {
+      db.close();
+    }
+  } catch (_) {}
+})"""
+
+
 def read_text(page):
     """Return the stored plan text from the browser, or None."""
     return page.evaluate(f"{READ_TEXT_JS}()")
@@ -116,14 +142,21 @@ def read_json(page, safe=False):
         return None
 
 
-def write_text(page, text):
-    """Write raw stored plan text (or None to clear)."""
+def clear_copy(page):
+    """Delete the IndexedDB second copy record if present without creating the database."""
+    page.evaluate(f"{CLEAR_COPY_JS}()")
+
+
+def write_text(page, text, keep_copy=False):
+    """Write raw stored plan text (or None to clear). Clears the second copy unless keep_copy is True."""
     page.evaluate(f"text => ({WRITE_TEXT_JS})(text)", text)
+    if not keep_copy:
+        clear_copy(page)
 
 
-def write_json(page, data):
+def write_json(page, data, keep_copy=False):
     """Serialize data as JSON and write it as the stored plan."""
-    write_text(page, json.dumps(data))
+    write_text(page, json.dumps(data), keep_copy=keep_copy)
 
 
 def read_count(page):
@@ -131,9 +164,11 @@ def read_count(page):
     return page.evaluate(f"{READ_COUNT_JS}()")
 
 
-def write_plan_and_count(page, text, n):
+def write_plan_and_count(page, text, n, keep_copy=False):
     """Write both stored plan text and count (either may be None to remove)."""
     page.evaluate(f"pair => ({WRITE_PLAN_AND_COUNT_JS})(pair)", [text, n])
+    if not keep_copy:
+        clear_copy(page)
 
 
 def read_copy(page):

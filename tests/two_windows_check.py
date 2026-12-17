@@ -18,7 +18,7 @@ the window that had it says so and writes nothing after. A change made just befo
 that is behind what this browser last noted of the cloud (here: an older text put back under a lower count) is not sent by
 itself. The pages of one browser context share storage and locks, as the windows of one browser do.
 """
-import functools, gzip, http.server, json, os, socket, socketserver, subprocess, sys, threading, time, urllib.request
+import functools, gzip, http.server, json, os, shutil, signal, socket, socketserver, subprocess, sys, tempfile, threading, time, urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -240,21 +240,239 @@ with sync_playwright() as pw:
     check("no error on the page", not C.errors and not D.errors, [C.errors, D.errors])
     ctx.close()
 
-    # ── 3. second copy in lrf-next-plan (#597): nothing opens from it yet, and database troubles change nothing ──
+    # ── 3. #646: recover what localStorage lost or fell behind on, never open older over newer, keep both and ask when unsure ──
+    CLOCK_2027 = """(() => {
+      const R = Date;
+      const base = R.parse('2027-12-20T15:00:00.000Z');
+      const start = R.now();
+      class D extends R {
+        constructor(...a) { if (a.length) super(...a); else super(base + (R.now() - start)); }
+        static now() { return base + (R.now() - start); }
+      }
+      window.Date = D;
+    })();"""
+    WORK_646 = """async (marker) => {
+      const A = window.LRFApp, W = window.LRFWaterFeed, L = window.LRFLabTests, SL = window.LRFSeedLib;
+      if (A.loadInventory) await A.loadInventory();
+      const seedTotal = () => ((A.inventoryNow() || {}).lots || []).filter(l => l && !l.deleted && l.unit === 'seeds').reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+      const seedsBefore = Math.round(seedTotal() * 1000) / 1000;
+      const p = A.state.plan.plantings[0];
+      A.updatePlanting(p.id, { note: marker }, 'Kill test note');
+      let sowId = null, sowEst = 0;
+      for (const q of A.state.plan.plantings) {
+        if (q.liveTray || q.done) continue;
+        const s = A.sowingOf(q);
+        if (!s || s.kind !== 'sow' || s.stockUnit !== 'seeds' || !(s.estimate > 0)) continue;
+        const d = s.planned;
+        const day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        const lots = SL.lotsFor(A.inventoryNow(), s.key).filter(l => l.unit === 'seeds' && l.life === 'usable' && l.usable === true && Number(l.quantity) >= s.estimate * 2);
+        if (lots.length >= 1) {
+          if (A.recordSowing(q.id, { date: day })) { sowId = q.id; sowEst = s.estimate; break; }
+        }
+      }
+      const g = A.state.plan.gardens.find(x => x.active !== false);
+      const beds = A.state.plan.beds.filter(b => b.gardenId === g.id && b.active !== false).slice(0, 2);
+      let book = (A.state.plan.lrfNext && A.state.plan.lrfNext.waterFeed) || {};
+      const zone = { id: 'z-646', gardenId: g.id, name: 'Zone 646', beds: beds.map(b => b.id), rate: 1.5 };
+      book = W.put(book, 'zones', zone);
+      book = W.put(book, 'reports', W.run(zone, { id: 'run-' + marker, at: '2027-06-05T08:00:00.000Z', entered: '2027-06-05T08:30:00.000Z', status: 'Completed', elapsed: 20, planned: 20, meter: 30, source: 'Observation' }));
+      book = L.save(book, 'lab-' + marker, { kind: 'soil', date: '2027-06-05', lab: 'Example Lab', reportId: 'R-' + marker, sampleName: 'North Soil', gardenId: g.id, bedIds: beds.map(b => b.id), readings: [{ analyte: 'pH', value: '6.5', unit: '', method: '1:1 water' }] }, A.state.plan);
+      A.saveWaterFeed(book, 'Kill test water and test');
+      return { pid: p.id, sowId, sowEst, seedsBefore, seedsAfter: Math.round(seedTotal() * 1000) / 1000, plantings: A.state.plan.plantings.length };
+    }"""
+    READ_WORK_646 = """async ([pid, sowId, marker]) => {
+      const A = window.LRFApp;
+      if (A.loadInventory) await A.loadInventory();
+      const seedTotal = () => ((A.inventoryNow() || {}).lots || []).filter(l => l && !l.deleted && l.unit === 'seeds').reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+      const p = A.state.plan.plantings.find(x => x.id === pid);
+      const q = sowId ? A.state.plan.plantings.find(x => x.id === sowId) : null;
+      const wf = (A.state.plan.lrfNext && A.state.plan.lrfNext.waterFeed) || {};
+      return {
+        plantings: A.state.plan.plantings.length,
+        note: p ? p.note || null : null,
+        sown: !!(q && q.done && q.done.sow),
+        seedsNow: Math.round(seedTotal() * 1000) / 1000,
+        hasRun: !!(wf.reports && wf.reports['run-' + marker]),
+        hasLab: !!(wf.labTests && wf.labTests.some(t => t.id === 'lab-' + marker)),
+        unreadable: !!A.state.unreadable,
+        toast: (document.getElementById('toast') || {}).textContent || '',
+      };
+    }"""
+
+    def kill_profile_chrome(prof_dir):
+        for entry in os.listdir('/proc'):
+            if not entry.isdigit():
+                continue
+            try:
+                cmd = open('/proc/%s/cmdline' % entry, 'rb').read().decode('utf-8', 'replace')
+            except OSError:
+                continue
+            if prof_dir in cmd and ('chrome' in cmd or 'chromium' in cmd):
+                try:
+                    os.kill(int(entry), signal.SIGKILL)
+                except OSError:
+                    pass
+
+    # 3a. Whole-browser SIGKILL 200 ms after "Saved on this device" (fresh persistent profile)
+    prof = tempfile.mkdtemp(prefix='lrf-kill-646-')
+    try:
+        kctx1 = pw.chromium.launch_persistent_context(prof, executable_path='/usr/bin/google-chrome', args=['--no-sandbox'], viewport={'width': 1280, 'height': 900})
+        kctx1.add_init_script(CLOCK_2027)
+        kp1 = kctx1.pages[0] if kctx1.pages else kctx1.new_page()
+        kp1.goto(url); kp1.wait_for_function(READY, timeout=40000)
+        kp1.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=15000)
+        work = kp1.evaluate(WORK_646, 'sigkill-646')
+        kp1.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=15000)
+        pre_n = plan_store.read_count(kp1)
+        plan_store.wait_for_copy(kp1, expected_n=pre_n, timeout=5.0)
+        time.sleep(0.2)
+        kill_profile_chrome(prof)
+        time.sleep(0.35)
+        try:
+            kctx1.close()
+        except Exception:
+            pass
+
+        kctx2 = pw.chromium.launch_persistent_context(prof, executable_path='/usr/bin/google-chrome', args=['--no-sandbox'], viewport={'width': 1280, 'height': 900})
+        kctx2.add_init_script(CLOCK_2027)
+        kp2 = kctx2.pages[0] if kctx2.pages else kctx2.new_page()
+        kp2.errors = []
+        kp2.on('pageerror', lambda e: kp2.errors.append(str(e)[:300]))
+        kp2.goto(ORIGIN + '/css/app.css')
+        raw_ls_missing = 'sigkill-646' not in (plan_store.read_text(kp2) or '')
+        raw_idb = plan_store.read_copy(kp2).get('record') or {}
+        kp2.goto(url); kp2.wait_for_function(READY, timeout=40000); kp2.wait_for_timeout(400)
+        reopened = kp2.evaluate(READ_WORK_646, [work['pid'], work['sowId'], 'sigkill-646'])
+        after_n = plan_store.read_count(kp2)
+        kp2.evaluate(CHANGE, [1, 'saved-after-sigkill-recovery'])
+        plan_store.wait_for(kp2, "(t, w) => !!t && t.includes(w)", 'saved-after-sigkill-recovery', timeout=10.0)
+        next_n = plan_store.read_count(kp2)
+        next_copy = plan_store.wait_for_copy(kp2, expected_n=next_n, timeout=5.0).get('record') or {}
+        kctx2.close()
+        check("a browser killed 200 ms after Saved recovers the planting edit, sowing tick (seed drawn once), watering and soil test from lrf-next-plan",
+              work['sowId'] is not None
+              and raw_idb.get('n') == int(pre_n)
+              and 'sigkill-646' in (raw_idb.get('text') or '')
+              and not reopened['unreadable']
+              and reopened['plantings'] == work['plantings']
+              and reopened['note'] == 'sigkill-646'
+              and reopened['sown'] is True
+              and reopened['seedsNow'] == work['seedsAfter'] == round(work['seedsBefore'] - work['sowEst'], 3)
+              and reopened['hasRun'] is True
+              and reopened['hasLab'] is True
+              and (not raw_ls_missing or 'Recovered' in reopened['toast'])
+              and after_n == pre_n
+              and int(next_n or 0) == int(pre_n) + 1
+              and next_copy.get('n') == int(next_n)
+              and not kp2.errors,
+              {'pre_n': pre_n, 'raw_ls_missing': raw_ls_missing, 'raw_idb_n': raw_idb.get('n'), 'reopened': reopened, 'after_n': after_n, 'next_n': next_n, 'errors': kp2.errors})
+    finally:
+        shutil.rmtree(prof, ignore_errors=True)
+
+    # 3b. Deterministic recovery when localStorage is lost or behind, and never opening an older copy over a newer small store
     ctx = browser.new_context(viewport={'width': 1480, 'height': 900})
     E = window(ctx)
-    ed = E.evaluate(CHANGE, [0, 'kept-in-small-store'])
-    plan_store.wait_for(E, "(t, w) => !!t && t.includes(w)", 'kept-in-small-store', timeout=10.0)
+    ed1 = E.evaluate(CHANGE, [0, 'save-one-older'])
+    plan_store.wait_for(E, "(t, w) => !!t && t.includes(w)", 'save-one-older', timeout=10.0)
     E.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=10000)
-    ls_count_e = plan_store.read_count(E)
-    plan_store.wait_for_copy(E, expected_n=ls_count_e, timeout=5.0)
-    fake_copy = json.loads(plan_store.read_text(E))
-    fake_copy['plantings'][0]['note'] = 'only-in-second-copy'
-    plan_store.write_copy(E, {'n': 99, 'text': json.dumps(fake_copy), 'savedAt': '2026-12-17T00:00:00.000Z'})
+    snap1_text, snap1_n = plan_store.read_text(E), plan_store.read_count(E)
+    ed2 = E.evaluate(CHANGE, [0, 'save-two-newer'])
+    plan_store.wait_for(E, "(t, w) => !!t && t.includes(w)", 'save-two-newer', timeout=10.0)
+    E.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=10000)
+    snap2_text, snap2_n = plan_store.read_text(E), plan_store.read_count(E)
+    plan_store.wait_for_copy(E, expected_n=snap2_n, timeout=5.0)
+
+    # Simulate localStorage rolled back to save #1 while lrf-next-plan holds save #2
+    plan_store.write_plan_and_count(E, snap1_text, snap1_n, keep_copy=True)
     E.reload(); E.wait_for_function(READY, timeout=40000); E.wait_for_timeout(400)
-    check("nothing opens from the second copy yet: reload still opens the small store's plan",
-          E.evaluate(SHOWN, ed['id']) == 'kept-in-small-store' and not E.errors,
-          {'shown': E.evaluate(SHOWN, ed['id']), 'errors': E.errors})
+    rec_behind = {
+        'shown': E.evaluate(SHOWN, ed2['id']),
+        'lsN': plan_store.read_count(E),
+        'toast': E.evaluate("(document.getElementById('toast') || {}).textContent || ''"),
+    }
+    check("when localStorage is behind by count, reload recovers the newer plan from lrf-next-plan and says so",
+          rec_behind['shown'] == 'save-two-newer'
+          and rec_behind['lsN'] == snap2_n
+          and 'Recovered a newer plan' in rec_behind['toast']
+          and f'save #{snap2_n}' in rec_behind['toast']
+          and not E.errors,
+          rec_behind)
+
+    # Put an older plan (n = snap2_n - 1) in lrf-next-plan while localStorage holds snap2_n -> must NEVER open the older copy
+    plan_store.write_copy(E, {'n': int(snap2_n) - 1, 'text': snap1_text, 'savedAt': '2026-12-17T00:00:00.000Z'})
+    E.reload(); E.wait_for_function(READY, timeout=40000); E.wait_for_timeout(400)
+    older_ignored = {
+        'shown': E.evaluate(SHOWN, ed2['id']),
+        'lsN': plan_store.read_count(E),
+        'dialog': E.evaluate("!!document.querySelector('[data-hook=\"recover-dialog\"]')"),
+        'toast': E.evaluate("(document.getElementById('toast') || {}).textContent || ''"),
+    }
+    check("an older copy in lrf-next-plan is never opened over a newer plan in localStorage",
+          older_ignored['shown'] == 'save-two-newer'
+          and older_ignored['lsN'] == snap2_n
+          and not older_ignored['dialog']
+          and 'Recovered' not in older_ignored['toast']
+          and not E.errors,
+          older_ignored)
+
+    # 3c. Unsure (uncounted localStorage vs different backup copy in lrf-next-plan): keep both and ask, at desktop & phone widths
+    plan_store.write_copy(E, {'n': 5, 'text': snap2_text, 'savedAt': '2026-12-17T23:00:00.000Z'})
+    plan_store.write_plan_and_count(E, snap1_text, None, keep_copy=True)
+    E.set_viewport_size({'width': 390, 'height': 844})
+    E.reload()
+    E.wait_for_selector('[data-hook="recover-dialog"][open]', timeout=20000)
+    dlg_info = E.evaluate("""() => {
+      const d = document.querySelector('[data-hook="recover-dialog"]');
+      const btns = ['recover-hold', 'recover-small', 'recover-copy'].map(k => {
+        const b = d.querySelector(`[data-hook="${k}"]`);
+        const r = b ? b.getBoundingClientRect() : null;
+        return { hook: k, visible: !!r && r.width > 0 && r.height > 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 };
+      });
+      return { text: d.innerText, btns, lsText: localStorage.getItem('lrf-next:plan'), lsCount: localStorage.getItem('lrf-next:plan-n') };
+    }""")
+    # Click 'Keep both untouched': page holds saving, neither copy is touched
+    E.click('[data-hook="recover-hold"]')
+    E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(300)
+    held_both = {
+        'unreadable': E.evaluate("!!LRFApp.state.unreadable"),
+        'lsSame': plan_store.read_text(E) == snap1_text and plan_store.read_count(E) is None,
+        'copySame': (plan_store.read_copy(E).get('record') or {}).get('text') == snap2_text,
+    }
+    # Reload and choose 'Open smaller copy': opens save-one-older, keeps backup copy, advances count past 5 so next reload does not ask again
+    E.set_viewport_size({'width': 1480, 'height': 900})
+    E.reload()
+    E.wait_for_selector('[data-hook="recover-dialog"][open]', timeout=20000)
+    E.click('[data-hook="recover-small"]')
+    E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(300)
+    picked_small = {
+        'shown': E.evaluate(SHOWN, ed1['id']),
+        'lsN': plan_store.read_count(E),
+        'copyKept': (plan_store.read_copy(E).get('record') or {}).get('text') == snap2_text,
+    }
+    E.reload(); E.wait_for_function(READY, timeout=40000); E.wait_for_timeout(300)
+    reloaded_small = E.evaluate(SHOWN, ed1['id'])
+
+    # Same-count different text: asks and clicking 'Open backup copy' restores it and says so
+    plan_store.write_copy(E, {'n': 6, 'text': snap2_text, 'savedAt': '2026-12-17T23:05:00.000Z'})
+    plan_store.write_plan_and_count(E, snap1_text, '6', keep_copy=True)
+    E.reload()
+    E.wait_for_selector('[data-hook="recover-dialog"][open]', timeout=20000)
+    E.click('[data-hook="recover-copy"]')
+    E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(400)
+    picked_copy = {
+        'shown': E.evaluate(SHOWN, ed2['id']),
+        'lsN': plan_store.read_count(E),
+        'toast': E.evaluate("(document.getElementById('toast') || {}).textContent || ''"),
+    }
+    check("when unsure which copy is newer, the page keeps both untouched and asks (hold, smaller copy, backup copy)",
+          all(b['visible'] for b in dlg_info['btns'])
+          and dlg_info['lsText'] == snap1_text and dlg_info['lsCount'] is None
+          and held_both['unreadable'] and held_both['lsSame'] and held_both['copySame']
+          and picked_small['shown'] == 'save-one-older' and picked_small['lsN'] == '6' and picked_small['copyKept']
+          and reloaded_small == 'save-one-older'
+          and picked_copy['shown'] == 'save-two-newer' and picked_copy['lsN'] == '6' and 'backup copy (save #6)' in picked_copy['toast']
+          and not E.errors,
+          {'dlgBtns': dlg_info['btns'], 'held_both': held_both, 'picked_small': picked_small, 'reloaded_small': reloaded_small, 'picked_copy': picked_copy, 'errors': E.errors})
     ctx.close()
 
     fault_seen = {}
