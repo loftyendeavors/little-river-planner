@@ -160,6 +160,71 @@ if (pair) {
     && D(clearedSpaced.o.freeFrom) === D(E.addDays(last, 4))
     && D(clearedSpaced.o.freeUntil) === D(E.addDays(last, 5)),
     said(clearedSpaced));
+  // #548: a failed mark dated after the last held day keeps the engine's own day out, keeps actual, and never skips what follows
+  const failMark = day => ({ failed: { on: day, at: `${day}T12:00:00.000Z` } });
+  const afterFreeDay = E.d2s(E.addDays(last, 15));
+  const failedAfter = moved(12, failMark(afterFreeDay));
+  check('a failed mark dated after the next crop went in keeps the engine\'s own day out, keeps actual, and still names what follows',
+    D(failedAfter.o.out) === D(last)
+    && D(failedAfter.o.actual) === afterFreeDay
+    && D(failedAfter.o.planned) === D(last)
+    && D(failedAfter.o.cleanUpThrough) === D(E.addDays(last, 7))
+    && D(failedAfter.o.freeFrom) === D(E.addDays(last, 8))
+    && D(failedAfter.o.freeUntil) === D(E.addDays(last, 11))
+    && follows(failedAfter)
+    && failedAfter.o.crowded === false,
+    [D(failedAfter.o.actual), ...said(failedAfter)]);
+  const onFreeDay = E.d2s(E.addDays(last, 8));
+  const failedOnFree = moved(12, failMark(onFreeDay));
+  const failedOnFreeCrowded = moved(2, failMark(onFreeDay), { done: { flip: E.d2s(E.addDays(last, 4)) }, turnover: 0 });
+  check('a failed mark dated on the day the bed was already free keeps the engine\'s own day out and still catches a crop in turnover',
+    D(failedOnFree.o.out) === D(last)
+    && D(failedOnFree.o.actual) === onFreeDay
+    && D(failedOnFree.o.cleanUpThrough) === D(E.addDays(last, 7))
+    && D(failedOnFree.o.freeFrom) === onFreeDay
+    && follows(failedOnFree)
+    && failedOnFree.o.crowded === false
+    && follows(failedOnFreeCrowded)
+    && failedOnFreeCrowded.o.crowded === true
+    && failedOnFreeCrowded.o.freeFrom === null,
+    [said(failedOnFree), said(failedOnFreeCrowded)]);
+  const lastHeldDay = E.d2s(E.addDays(last, 7));
+  const failedLastHeld = moved(12, failMark(lastHeldDay));
+  check('a failed mark dated on the last held day stays the day out and frees the bed that day',
+    D(failedLastHeld.o.out) === lastHeldDay
+    && D(failedLastHeld.o.actual) === lastHeldDay
+    && D(failedLastHeld.o.cleanUpThrough) === D(E.addDays(last, 6))
+    && D(failedLastHeld.o.freeFrom) === lastHeldDay
+    && follows(failedLastHeld)
+    && failedLastHeld.o.crowded === false,
+    [D(failedLastHeld.o.actual), ...said(failedLastHeld)]);
+  const lastDay = E.d2s(last);
+  const zeroFailIn = moved(12, { turnover: 0, ...failMark(lastDay) });
+  const zeroAfterDay = E.d2s(E.addDays(last, 1));
+  const zeroFailAfter = moved(12, { turnover: 0, ...failMark(zeroAfterDay) });
+  check('with turnover 0, a failed mark on the last picking stays the day out; one dated the next day keeps the engine\'s own day',
+    D(zeroFailIn.o.out) === lastDay
+    && D(zeroFailIn.o.actual) === lastDay
+    && D(zeroFailIn.o.cleanUpThrough) === D(E.addDays(last, -1))
+    && D(zeroFailIn.o.freeFrom) === lastDay
+    && D(zeroFailAfter.o.out) === lastDay
+    && D(zeroFailAfter.o.actual) === zeroAfterDay
+    && D(zeroFailAfter.o.cleanUpThrough) === lastDay
+    && D(zeroFailAfter.o.freeFrom) === zeroAfterDay,
+    [said(zeroFailIn), said(zeroFailAfter)]);
+  const bedSolo = { ...plan, plantings: plan.plantings.filter(x => x.bedId !== pair.x.p.bedId) };
+  const beforeIn = E.d2s(E.addDays(from(pair.x), -3));
+  const preP = { ...pair.x.p, turnover: 7, done: { ...(pair.x.p.done || {}), flip: beforeIn } };
+  const earlierQ = { ...pair.y.p, date: E.d2s(E.addDays(from(pair.x), -2)), turnover: 0, done: { flip: E.d2s(E.addDays(from(pair.x), -1)) } };
+  const preEng = E.create({ ...bedSolo, plantings: [...bedSolo.plantings, earlierQ, preP] }, Lib);
+  const preO = preEng.removalOf(preP);
+  check('a clear dated before plant-out clamps out to plant-out, keeps actual, and does not let an earlier crop follow',
+    D(preO.out) === D(from(pair.x))
+    && D(preO.actual) === beforeIn
+    && preO.follows === null
+    && preO.crowded === false
+    && D(preO.freeFrom) === D(E.addDays(from(pair.x), 8)),
+    [D(preO.actual), D(preO.out), idOf(preO.follows), preO.crowded, D(preO.freeFrom)]);
 }
 const cycle = alone.find(x => x.r.tw && eng.occupancyThrough(x.p, x.r) < x.r.last && nextIn(x) && D(from(nextIn(x))) === D(x.r.last));
 check('the plan has a tower replanted on the day it is cut', cycle);
@@ -217,10 +282,13 @@ if (house) {
   const preEnd = E.addDays(house.r.field, turn);
   check('a clear recorded before plant-out clamps to plant-out and still holds the bed for its turnover days',
     !preRec.e.neverInGround(preRec.q, preRec.r)
+    && D(preRec.o.out) === D(house.r.field)
+    && D(preRec.o.actual) === beforeField
+    && D(preRec.o.planned) === D(house.r.last)
     && D(preRec.o.cleanUpThrough) === D(preEnd)
     && D(preRec.o.freeFrom) === D(E.addDays(preEnd, 1))
     && preRec.r.occupiedDays === 1 + turn,
-    [D(preRec.o.cleanUpThrough), D(preRec.o.freeFrom), preRec.r.occupiedDays]);
+    [D(preRec.o.out), D(preRec.o.actual), D(preRec.o.cleanUpThrough), D(preRec.o.freeFrom), preRec.r.occupiedDays]);
   // #453 example: planned out Jul 6, recorded out Jul 1, turnover 7 -> held through Jul 8, free Jul 9; turnover 0 -> free Jul 2
   const yr = house.r.field.getFullYear();
   const jul1 = `${yr}-07-01`;
@@ -335,6 +403,25 @@ if (stand) {
     return idOf(E.create({ ...both, plantings: [...both.plantings.map(x => (x.id === lost.id ? lost : x)), q] }, Lib).removalOf(lost).follows);
   };
   check('the next season\'s record of the same stand does not follow it; another stand in its ground does', after('one-stand') !== 'later-record' && after('another-stand') === 'later-record', [after('one-stand'), after('another-stand')]);
+  const standSolo = { ...plan, plantings: plan.plantings.filter(x => x.bedId !== stand.p.bedId) };
+  const standBase = { ...stand.p, standId: 'solo-stand', standEnd: end, turnover: standTurn };
+  const standBaseEng = E.create({ ...standSolo, plantings: [...standSolo.plantings, standBase] }, Lib);
+  const standStart = standBaseEng.occupancyFrom(standBase, standBaseEng.calc(standBase));
+  const standFailDay = E.d2s(E.addDays(E.s2d(end), standTurn + 1));
+  const standFailP = { ...standBase, ...lostOn(standFailDay) };
+  const standFailO = E.create({ ...standSolo, plantings: [...standSolo.plantings, standFailP] }, Lib).removalOf(standFailP);
+  const standEarlyClear = E.d2s(E.addDays(standStart, -3));
+  const standEarlyP = { ...standBase, ...flip(standBase, standEarlyClear) };
+  const standEarlyO = E.create({ ...standSolo, plantings: [...standSolo.plantings, standEarlyP] }, Lib).removalOf(standEarlyP);
+  check('a stand marked failed after its last held day keeps its planned end, and one cleared before its first held day clamps out to that day',
+    D(standFailO.out) === end
+    && D(standFailO.actual) === standFailDay
+    && D(standFailO.cleanUpThrough) === D(E.addDays(E.s2d(end), standTurn))
+    && D(standFailO.freeFrom) === standFailDay
+    && D(standEarlyO.out) === D(standStart)
+    && D(standEarlyO.actual) === standEarlyClear
+    && D(standEarlyO.cleanUpThrough) === D(E.addDays(E.s2d(standEarlyClear), standTurn)),
+    [[D(standFailO.out), D(standFailO.actual), D(standFailO.freeFrom)], [D(standEarlyO.out), D(standEarlyO.actual), D(standEarlyO.cleanUpThrough)]]);
 }
 const tower = all.find(x => x.r.tw);
 check('a tower planting reads as a tower cycle', !tower || eng.removalOf(tower.p).kind === 'tower-cycle', tower && eng.removalOf(tower.p).kind);
