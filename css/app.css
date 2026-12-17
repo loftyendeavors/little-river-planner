@@ -4704,7 +4704,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
    Each plate lays itself out by its own width, not the window's. A figure is plain type until the pointer is on it. */
 .view-assume { overflow: hidden; background: none; }
 .cd { height: 100%; width: 100%; max-width: 1480px; margin: 0 auto; padding: var(--space-12); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: var(--gap-plate); font-size: var(--type-15); font-variant-numeric: tabular-nums; }
-.cd.open { max-width: 1784px; grid-template-columns: 480px minmax(0, 1fr); }
+.cd.open { max-width: 1844px; grid-template-columns: 540px minmax(0, 1fr); }
 .cd :is(h2, h3, p) { margin: 0; }
 .cd :is(i, em) { font-style: normal; }
 .cd b { font-weight: 600; }
@@ -4740,7 +4740,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd-ev i.mine { color: var(--ink); font-weight: 600; }
 .cd-ev small { display: block; line-height: 1.3; }
 .cd-scroll { overflow: auto; scrollbar-width: thin; padding: 0 0 var(--space-16); flex: 1 1 auto; min-height: 0; }
-.cd-hd, .cd-r { display: grid; grid-template-columns: minmax(0, 1fr) 68px 32px 72px; gap: var(--space-8); align-items: center; }
+.cd-hd, .cd-r { display: grid; grid-template-columns: minmax(0, 1fr) 68px 76px 32px 72px; gap: var(--space-8); align-items: center; }
 .cd-hd { position: sticky; top: 0; z-index: 2; height: 36px; margin: 0 var(--space-24); background: var(--raised); border-bottom: 1px solid var(--line); font-size: var(--type-13); color: var(--muted); }
 .cd-hd > div { text-align: right; white-space: nowrap; }
 .cd-hd > div:first-child { text-align: left; }
@@ -4794,6 +4794,11 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd select.cd-f { width: auto; max-width: 208px; field-sizing: content; appearance: none; cursor: pointer; text-align: right; text-align-last: right; padding-right: var(--space-24); margin-right: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23647069' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 6px center; }
 .cd select.cd-f:hover { background-color: var(--track); }
 
+/* the unit stands by its price, from the left: the two are read as one */
+.cd .cd-n.c-unit, .cd-hd > .c-unit { text-align: left; }
+.cd .c-unit .cd-u { margin-left: 0; font-size: var(--type-13); }
+.cd .c-unit select.cd-f { max-width: 100%; margin-left: calc(var(--space-4) * -1); padding-left: var(--space-4); text-align: left; text-align-last: left; font-size: var(--type-13); }
+
 /* what a change did, on the plate it was made on */
 .cd-said { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin: var(--space-4) var(--space-12) var(--space-12); padding: var(--space-4) var(--space-8) var(--space-4) var(--space-16); min-height: 44px; border-radius: var(--corner-12); background: var(--ink); color: rgb(255 255 255 / 0.84); animation: cd-up var(--speed-move) var(--ease); }
 .cd-said p { flex: 1 1 260px; font-size: var(--type-13); }
@@ -4808,7 +4813,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .typed .cd-r { height: 60px; }
 .typed .cd-r::after { content: ""; position: absolute; left: 64px; right: var(--space-12); bottom: 0; height: 1px; background: var(--line-soft); }
 .typed .cd-r:is(:hover, .on)::after { opacity: 0; }
-.typed :is(.cd-hd, .cd-r) { grid-template-columns: minmax(150px, 1.8fr) minmax(52px, 0.7fr) minmax(60px, 0.8fr) minmax(76px, 0.9fr) minmax(84px, 1fr) minmax(64px, 0.7fr) 32px; }
+.typed :is(.cd-hd, .cd-r) { grid-template-columns: minmax(150px, 1.8fr) minmax(52px, 0.7fr) minmax(60px, 0.8fr) minmax(76px, 0.9fr) minmax(84px, 1fr) minmax(64px, 0.7fr) 76px 32px; }
 .typed .c-nur, .typed .c-rev { display: none; }
 .cd .typed .cd-n .cd-f { max-width: calc(100% + 8px); }
 .cd .cd-n .cd-f.dt { width: 92px; }
@@ -4833,7 +4838,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .cd-every, .cd-r { margin-inline: var(--space-16); padding-inline: var(--space-16); }
   .cd-hd, .cd-dv { margin-inline: var(--space-32); }
   .cd-hd small { display: inline; }
-  .typed :is(.cd-hd, .cd-r) { grid-template-columns: minmax(200px, 3fr) minmax(64px, 0.85fr) minmax(72px, 0.9fr) minmax(88px, 0.95fr) minmax(104px, 1.1fr) minmax(168px, 1.6fr) minmax(64px, 0.8fr) 32px minmax(72px, 0.85fr); }
+  .typed :is(.cd-hd, .cd-r) { grid-template-columns: minmax(200px, 3fr) minmax(64px, 0.85fr) minmax(72px, 0.9fr) minmax(88px, 0.95fr) minmax(104px, 1.1fr) minmax(168px, 1.6fr) minmax(64px, 0.8fr) 92px 32px minmax(72px, 0.85fr); }
   .typed .c-nur, .typed .c-rev { display: block; }
 }
 
@@ -5027,8 +5032,12 @@ label.cd-l:has(select) { cursor: pointer; }
   .cd-tools .seg button { flex: 1 1 auto; padding-inline: var(--space-8); }
   .cd-every, .cd-r { margin-inline: var(--space-8); }
   .cd-hd, .cd-dv { margin-inline: var(--space-16); }
-  .cd-list:not(.typed) :is(.cd-hd, .cd-r) { grid-template-columns: minmax(0, 1fr) 60px 28px; }
+  .cd-list:not(.typed) :is(.cd-hd, .cd-r) { grid-template-columns: minmax(0, 1fr) 60px 76px 28px; }
   .cd .cd-list:not(.typed) .c-rev, .cd .cd-name em:not(.cd-found) + span { display: none; }
+}
+@container cdlist (max-width: 359.9px) {
+  .cd-list:not(.typed) :is(.cd-hd, .cd-r) { grid-template-columns: minmax(0, 1fr) 60px 28px; }
+  .cd .c-unit { display: none; }
 }
 @container cdlist (max-width: 300px) {
   .cd-lh { gap: var(--space-12) var(--space-4); padding-inline: var(--space-12); }
@@ -5096,6 +5105,7 @@ label.cd-l:has(select) { cursor: pointer; }
   .cd .cd-find svg { top: 14px; }
   .cd-r { height: 60px; grid-template-columns: minmax(0, 1fr) 64px 40px !important; gap: var(--space-4); }
   .cd-hd { grid-template-columns: minmax(0, 1fr) 64px 40px !important; gap: var(--space-4); }
+  .cd .c-unit { display: none; }   /* no room for it beside a name: it is on the crop's sheet */
   .cd-tick { width: 44px; height: 44px; }
   .cd-head { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--space-12); padding: var(--space-4) var(--space-16) var(--space-16); }
   .cd-ways { grid-column: 1 / -1; display: flex; align-items: center; margin: 0 -8px 0 -4px; }
