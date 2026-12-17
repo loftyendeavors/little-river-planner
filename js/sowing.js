@@ -135,7 +135,7 @@
     const resolved = resolve({ crop, planting, nursery, tower, sheet: options.sheet }), tray = resolved.tray, warnings = resolved.warnings.slice();
     const germValue = positive(crop.germ) || positive(settings.germ) || 85, germination = Math.min(100, Math.max(0.1, germValue)) / 100;
     // N1: a crop's own spare (crop.spare) beats the farm's; a cell of several seeds said to be one station (crop.station) sows no
-    // cells over for germination. Neither is there unless the grower typed it on Assumptions › Starting and nursery.
+    // cells over for germination. Neither is there unless the grower typed it on Crop data.
     const ownSpare = nonnegative(crop.spare), buffer = ownSpare != null && ownSpare <= 100 ? ownSpare : nonnegative(settings.buffer) ?? 10, seedsPerCell = positive(crop.spc) || 1;
     const station = crop.station === true && seedsPerCell > 1;
     const requestedMode = roundingFor({ planting, crop, nursery }), pots = crop.prop === 'pot' && !tower;

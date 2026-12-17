@@ -247,7 +247,7 @@
     return TITLE[lens] || '';
   }
   function helpRows(fig) {
-    const estimates = ['Projected', 'Worked out from the yield and price estimates under Assumptions, not from what has sold.'];
+    const estimates = ['Projected', 'Worked out from the yield and price estimates on Crop data, not from what has sold.'];
     if (lens === 'revenue') return [
       ['Revenue', 'Each space’s projected revenue for the season, from the Forecast, divided by its length in feet. The deeper the blue, the more a foot of it earns.'],
       placesKind(fig) ? [placesKind(fig), `Per ${placesSaid(fig)}, on a scale of their own: they have no bed-feet.`] : null,

@@ -14,6 +14,7 @@ const RETIRED = [
   [/expected revenue/, 'projected revenue'],
   [/shared heated/, 'Heated greenhouse benches'],
   [/farm's own table/, 'personal use'],
+  [/\bassumptions (list|page|view|tab)\b|\b(on|under|from) assumptions\b|assumptions ›/, 'Crop data'],
 ];
 // An occurrence that may stay: [file, the text of its line]. A held-open pull request's file goes here with a pointer to #340,
 // and comes out when it is changed; an entry that matches nothing fails, so none outlasts its use.

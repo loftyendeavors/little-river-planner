@@ -328,7 +328,7 @@
         if (v.inRow > 0) e.inRow = v.inRow;
         if (v.rowSp > 0) e.rowSp = v.rowSp;
         if (v.germ > 0) e.germ = v.germ;
-        // N1: a variety's own seeds a cell, typed on Assumptions › Starting and nursery. None is written by anything else.
+        // N1: a variety's own seeds a cell, typed on Crop data. None is written by anything else.
         if (v.spc > 0) e.spc = v.spc;
         if (v.cost1000 > 0) e.seed1000 = v.cost1000;
         if (v.hw > 0) e.hw = v.hw;
@@ -445,7 +445,7 @@
     }
     const computed = p => withCatalogTiming(p);
 
-    // ── the assumptions list: the grower's own days to harvest, by growing condition ──
+    // ── the figures of Crop data (`assumptions`): the grower's own days to harvest, by growing condition ──
     // plan.assumptions = { v: 1, crops: { cropId: { field|tunnel|heated|tower: { dtm } } }, varieties: { varietyId: {…} } }
     // Order of authority: a number typed on the planting, then the grower's number for the variety,
     // then the variety's own figure (the supplier's, or one kept on the variety), then the grower's
@@ -483,7 +483,7 @@
     // ── what is picked, and what it is sold as: the second half of the list ──
     // plan.assumptions.sell  = { cropId: { unit, price, pattern, days, keep, share, turnover, house, looked } }
     // plan.assumptions.sellV = { varietyId: { unit, price } }
-    // and a yield beside the days in a cell of the list: assumptions.crops[cropId][env].yield (the same for varieties)
+    // and a yield beside the days in a cell of it: assumptions.crops[cropId][env].yield (the same for varieties)
     //   pattern   spread  the yield is a total, picked evenly over the harvest days (held, and taken to demand)
     //             weekly  the yield is what is picked each week, for as many weeks as the harvest lasts
     //             once    the yield is a total, all of it counted the day the crop is ready
@@ -1580,7 +1580,7 @@
     // ── a cane stand by its age (E2c part 2) ──
     // A stand gives less while it is young. Published figures for the share of a mature stand's yield it gives the year it is planted
     // and the year after, for the crops whose name says what they are (as isPerennial reads it). They count only for a stand whose
-    // year he typed on its planting (`plantedIn`), and his own figures on the crop's card (`assumptions.sell[crop].young`) replace
+    // year he typed on its planting (`plantedIn`), and his own figures on Crop data (`assumptions.sell[crop].young`) replace
     // them. An empty year is a mature stand, as before. From the third year a stand gives all of it.
     //   raspberry   0, 80   Johnny's Selected Seeds, raspberry growing instructions (8859): summer-bearing canes are not picked
     //                       the year they are planted. University of Idaho, Raspberries: 1991 production costs in Northern Idaho
