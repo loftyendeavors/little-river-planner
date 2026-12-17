@@ -134,7 +134,6 @@
   const FRAME = `
     <header class="cl-head" id="clHead">
       <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div></div>
-      <div class="cl-steer-at" id="clSteer" hidden></div>
       <button type="button" class="btn quiet cl-read" id="clRead" data-hook="climate-read" title="When the greenhouses were last read. Press to look again."><i class="cl-dot" id="clReadDot"></i><span id="clReadT" role="status"></span></button>
     </header>
     <div class="cl-desk" id="clDesk">
@@ -184,7 +183,6 @@
     ['Lock settings', 'Blocks every change sent from here to that house. The house keeps running on the settings it has.'],
     ['Dew point', 'Water condenses on anything at or below this temperature: leaves, fruit, the covering. The closer the air is to it, the wetter the house. Over 85% humidity is marked in blue.'],
     ['The headline', 'What matters most now and what to do, by a fixed order: a house in trouble, wind, the night, the day. The × puts it away until something else matters more, or until tomorrow; a short line of it stays beside the figures.'],
-    ['Crop steering', 'Balance and speed for each house with a crop, and where they put its day and its night. A move is drafted, checked and sent like any other change.'],
     ['Lowest tonight', 'Each bar stands on the lowest temperature outside and reaches the lowest inside: what the house keeps over the cold. Orange-yellow: a heater has to hold it there. Estimated from the forecast, the set points and the heaters, not yet checked against the houses’ own readings.'],
     ['The last 24 hours', 'In each house’s card. The thick line is the air inside, the thin one outside, the steps are the set point. One scale for all the houses. A blue square under it is an hour over 85% humidity.'],
     ['The hours', 'Press one to move the whole page to that hour, up to a day back and two days ahead. The play button runs through the next 24.']
@@ -249,8 +247,6 @@
         openHouse(id, 'gear');
       },
       wind: windAhead,
-      steerAt: () => $(phone() ? '#clAll' : '#clHead'),
-      steer: $('#clSteer'),
       hidden: id => HIDDEN.at(id),
       hide: (id, thing, yes) => HIDDEN.put(id, thing, yes),
       kept: id => LEFT.at(id),
@@ -348,7 +344,6 @@
     if (!any) {
       closeHouse(true);
       clr($('#clViews'));
-      $('#clSteer').hidden = true;
       return;
     }
     const shaped = H.shape(records(), live, Date.now());
@@ -624,7 +619,9 @@
     clr(box);
     box.className = 'card cl-brief ' + said.level;
     const item = open.find(i => i.id === said.item), tx = el('div');
-    if (item && item.wx) {
+    /* one place at the left for how it stands: a tick where it is the grower's to say it is done, else a dot */
+    if (!item || !item.wx) box.appendChild(el('i', 'cl-dot ' + said.level));
+    else {
       const c = box.appendChild(el('button', 'tick round'));
       c.type = 'button';
       c.setAttribute('aria-label', 'Done: ' + item.title);
@@ -635,11 +632,11 @@
         later(240, () => settle(item, 'done'));
       });
     }
+    const whole = s => s.replace(/(\d) (mph|am|pm)\b/g, '$1\u00a0$2');   // a figure stays on one line with its unit
     box.appendChild(tx);
-    tx.appendChild(el('p', 'cl-lede', said.text)).setAttribute('role', 'status');
+    tx.appendChild(el('p', 'cl-lede', whole(said.text))).setAttribute('role', 'status');
     const more = tx.appendChild(el('p', 'cl-lede-m'));
-    if (said.level !== 'ok') more.appendChild(el('i', 'cl-dot ' + said.level));
-    if (said.more) more.append(said.more + ' ');
+    if (said.more) more.append(whole(said.more) + ' ');
     const link = (word, hook, press) => {
       const b = more.appendChild(el('button', 'cl-link', word));
       b.type = 'button';

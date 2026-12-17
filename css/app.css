@@ -5124,8 +5124,7 @@ label.cd-l:has(select) { cursor: pointer; }
 .cl-head, .cl-all, .cl-note { width: calc(100% - 2 * var(--gap-plate)); margin-inline: auto; }
 /* these scroll: measured from the window, or a scroll bar that takes room would leave them short of the header on the right. The bar stands in the gap, which on a phone is too narrow for it. */
 body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plate)); margin-inline: var(--gap-plate) 0; }
-.cl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-4) var(--space-16); padding-top: var(--space-12); }
-.cl-head .cl-read { grid-column: 3; }
+.cl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-16); padding-top: var(--space-12); }
 .cl-read { display: inline-flex; align-items: center; gap: var(--space-8); margin-right: -12px; }
 .cl-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); min-width: 0; }
 .cl-title h2 { font: 700 var(--type-24)/1.1 var(--body); letter-spacing: -0.028em; }
@@ -5144,12 +5143,14 @@ body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plat
 /* the head of the work: one sentence over the picture, and the farm's figures over the column beside it */
 .cl-brief { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); transition: opacity var(--speed-move) var(--ease); }
 .cl-brief.done { opacity: 0.4; }
-.cl-brief > div { flex: 1; display: grid; gap: 2px; min-width: 0; }
-.cl-brief > .icon-btn { flex: none; align-self: flex-start; box-shadow: none; background: none; font-size: var(--type-18); color: var(--muted); }
-.cl-brief .tick { flex: none; align-self: flex-start; margin-top: 4px; padding: 0; background: none; }
+.cl-brief > div { flex: 1; display: grid; gap: var(--space-4); min-width: 0; }
+.cl-brief > .icon-btn { flex: none; margin-left: -8px; box-shadow: none; background: none; font-size: var(--type-18); color: var(--muted); }
+.cl-brief .tick { flex: none; margin: 0; padding: 0; background: none; }
+.cl-brief.alert .tick { border-color: var(--bad); }
+.cl-brief.watch .tick { border-color: var(--warn); }
+.cl-brief > .cl-dot { width: 12px; height: 12px; margin-inline: 6px; }
 .cl-lede { font: 700 var(--type-24)/1.2 var(--body); letter-spacing: -0.026em; text-wrap: balance; }
 .cl-lede-m { max-width: 110ch; font-size: var(--type-15); color: var(--ink-2); text-wrap: pretty; }
-.cl-lede-m .cl-dot { margin-right: var(--space-8); vertical-align: 1px; }
 .cl-lede-m .cl-link { display: inline; margin-right: var(--space-8); font-size: inherit; }
 .cl-figs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); }
 .cl-figs.alone { grid-column: 1 / -1; display: flex; padding-right: var(--space-16); }
@@ -5168,20 +5169,6 @@ body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plat
 .cl-fig.warn b, .cl-fig.warn b small { color: var(--warn); }
 .cl-fig.frost b, .cl-fig.frost b small { color: color-mix(in srgb, var(--frost) 70%, var(--ink)); }
 @media (max-width: 1400px) { body:not(.phone) .cl-figs.alone .cl-fig-w { display: none; } }
-/* crop steering, at the head of the page: the panel's own levers for every crop */
-.cl-steer-at { position: relative; z-index: 70; }
-.cl .cl-steer-b { display: inline-flex; align-items: center; gap: var(--space-8); margin: 0; }
-.cl-steer-b span { font-weight: 500; color: var(--muted); }
-.cl .cl-steer-m { left: auto; right: 0; top: calc(100% + 6px); display: grid; gap: var(--space-16); width: 520px; padding: var(--space-16); }
-.cl-steer-m section { display: grid; gap: var(--space-12); }
-.cl-steer-m section + section { padding-top: var(--space-16); border-top: 1px solid var(--line-soft); }
-.cl-steer-m header:not(.cl-stops > header) { display: flex; align-items: baseline; gap: var(--space-8); }
-.cl-steer-m section > header > b:first-child { font-size: var(--type-15); }
-.cl-steer-m section > header > span { color: var(--muted); }
-.cl-steer-m section > header > b:last-child { margin-left: auto; font-size: var(--type-15); white-space: pre; }
-.cl-steer-m section > header .moved { color: var(--flag-deep); }
-.cl .cl-steer-m p { padding: 0; border: 0; }
-.cl-steer-m.arrive { animation: cl-in var(--speed-move) var(--ease); }
 .cl-aside { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--gap-plate); min-width: 0; }
 #clNeed[hidden] + .cl-night { grid-row: 1 / -1; }
 .cl-cap, .cl-panel-h small { font-size: var(--type-13); color: var(--muted); }
@@ -5987,10 +5974,6 @@ body.phone .cl-fig { padding-inline: var(--space-8) 0; }
 body.phone .cl-fig:first-child { padding-left: 0; }
 body.phone .cl-fig b { font-size: var(--type-18); }
 body.phone .cl-fig b small { font-size: var(--type-11); }
-body.phone .cl-steer-b { width: 100%; }
-body.phone .cl-steer-b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body.phone .cl .cl-steer-m { position: absolute; left: 0; right: 0; top: calc(100% + 6px); width: auto; max-height: none; overflow: visible; }
-body.phone .cl-steer-m section > header:not(.cl-stops > header) { flex-wrap: wrap; }
 body.phone .cl-panel, body.phone .cl-card { padding-inline: var(--space-16); }
 body.phone .cl-hr { flex: 0 0 60px; }
 body.phone .cl-house { top: 0; bottom: 0; left: 0; width: 100%; position: absolute; border-radius: 0; }

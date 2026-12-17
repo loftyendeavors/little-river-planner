@@ -248,7 +248,6 @@ with sync_playwright() as pw:
     show(page, "51°")
     page.evaluate(PRESS, "House A")
     wait(page, "Set point")
-    check("with no crop and no changes taken there is no crop steering at the head of the page", page.evaluate("() => document.querySelector('#clSteer').hidden"), None)
     check("where the service takes no changes there is nothing to change a house with", page.evaluate("() => !document.querySelector('.cl-stepper, [data-hook=climate-hold], [data-hook=climate-check]')"), None)
     context.close()
     service["changes"] = True

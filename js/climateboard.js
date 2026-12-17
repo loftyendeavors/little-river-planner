@@ -10,7 +10,7 @@
  * and one approval covers the switching off after it.
  * start(view): set (js/climateset.js), deck and ask (elements: the panel, and the place of what is changed on it), houseOf, houses, focus (show a house in the panel), opened (the open house), open(id,
  * page), hidden(id) and hide(id, thing, yes) (switches put away), keep and kept (an output left off, and the day to be reminded), wind() (the gusts ahead),
- * gear(h), steer and steerAt() (the place of crop steering at the head of the page, and what it stands in), reload.
+ * gear(h), reload.
  */
 (function (root) {
   'use strict';
@@ -451,36 +451,19 @@
       return d;
     }
     /** The crop's steering, always in reach: balance, speed, where they put the day and the night, and the bounds behind one press. */
-    const steps = (n, a, b) => `${Math.abs(n)} step${Math.abs(n) > 1 ? 's' : ''} ${n < 0 ? a : b}`;
-    /** The two levers of a house's crop. first: what to do before a move, where they stand apart from the panel (bring the house into it). */
-    function levers(h, first = () => {}) {
-      const s = steerOf(h), was = steerOf(h, now(h)), r = recipeOf(h), c = h.crop, put = fields => {
-        first();
-        steerTo(view.houseOf(h.id), fields);
-      };
+    function steering(h, lim) {
+      const s = steerOf(h), was = steerOf(h, now(h)), r = recipeOf(h), c = h.crop, mine = of(h.id), d = el('div', 'cl-steer'), set = el('b'), p = SET.value(h, 'prog1'), old = SET.was(h, 'prog1'), steps = (n, a, b) => `${Math.abs(n)} step${Math.abs(n) > 1 ? 's' : ''} ${n < 0 ? a : b}`;
       const differs = key => n => {
         const way = Math.sign(n - s[key]), last = aimAt(h, { ...s, [key]: n - way }), at = aimAt(h, { ...s, [key]: n });   // a stop beyond the last that moves anything is not offered
         return at.day !== last.day || at.night !== last.night || (key === 'lean' && n === 0) || (key === 'speed' && n === 0);
       };
-      return [
-        stops(h, { at: 'lean', name: 'Balance', ends: ['Leaf', 'Fruit'], lo: -HC.LEAN, hi: HC.LEAN, v: s.lean, was: was.lean, want: c.walk ? c.walk.lean : null, room: differs('lean'), no: r.step ? '' : `${c.name} steer by fruit left on`, word: n => (n ? steps(n, 'to leaf', 'to fruit') : 'Balanced'), put: n => put({ lean: n }) }),
-        stops(h, { at: 'speed', name: 'Speed', ends: ['Cooler', 'Warmer'], lo: -HC.FAST, hi: HC.FAST, v: s.speed, was: was.speed, want: null, room: differs('speed'), word: n => (n ? steps(n, 'slower', 'faster') : 'Follows the light'), put: n => put({ speed: n }) })
-      ];
-    }
-    /** Where the levers put the day and the night. */
-    function aimed(h) {
-      const set = el('b'), p = SET.value(h, 'prog1'), old = SET.was(h, 'prog1');
-      for (const [word, key] of [['Day ', 'daysp'], ['  Night ', 'nitsp']]) set.append(word, el('span', p[key] === old[key] ? '' : 'moved', p[key] + '°'));
-      set.title = `${big(h.crop.name)}. ${h.crop.sky}`;
-      return set;
-    }
-    const big = s => s[0].toUpperCase() + s.slice(1);
-    function steering(h, lim) {
-      const mine = of(h.id), d = el('div', 'cl-steer');
       d.dataset.hook = 'climate-steering';
-      d.append(...levers(h));
+      d.appendChild(stops(h, { at: 'lean', name: 'Balance', ends: ['Leaf', 'Fruit'], lo: -HC.LEAN, hi: HC.LEAN, v: s.lean, was: was.lean, want: c.walk ? c.walk.lean : null, room: differs('lean'), no: r.step ? '' : `${c.name} steer by fruit left on`, word: n => (n ? steps(n, 'to leaf', 'to fruit') : 'Balanced'), put: n => steerTo(view.houseOf(h.id), { lean: n }) }));
+      d.appendChild(stops(h, { at: 'speed', name: 'Speed', ends: ['Cooler', 'Warmer'], lo: -HC.FAST, hi: HC.FAST, v: s.speed, was: was.speed, want: null, room: differs('speed'), word: n => (n ? steps(n, 'slower', 'faster') : 'Follows the light'), put: n => steerTo(view.houseOf(h.id), { speed: n }) }));
+      for (const [word, key] of [['Day ', 'daysp'], ['  Night ', 'nitsp']]) set.append(word, el('span', p[key] === old[key] ? '' : 'moved', p[key] + '°'));
       const x = d.appendChild(el('div', 'cl-steer-to'));
-      x.append(aimed(h));
+      set.title = `${c.name[0].toUpperCase() + c.name.slice(1)}. ${c.sky}`;
+      x.append(set);
       const b = x.appendChild(button('Limits', 'small', () => {
         mine.limits = !mine.limits;
         SET.draw(view.houseOf(h.id));
@@ -488,7 +471,7 @@
       b.dataset.at = 'limits';
       b.dataset.hook = 'climate-limits';
       b.setAttribute('aria-expanded', String(!!mine.limits));
-      if (mine.limits) d.appendChild(limitBox(h, lim, recipeOf(h)));
+      if (mine.limits) d.appendChild(limitBox(h, lim, r));
       return d;
     }
     /** How far the set points may go, by the rules or by Autopilot; and back to the recipe's own. */
@@ -524,55 +507,6 @@
         b.disabled = SET.still(h);
       }
       return r;
-    }
-
-    // ── crop steering, at the head of the page ──
-    const ST = { open: false, at: 0 }, named = list => root.LRFClimateSay.named(list.map(h => ({ name: viewName(h) })));
-    const steered = () => view.houses().filter(h => SET.ready(h) && SET.settings(h) && SET.sendable(h, 'steer') && aimAt(h, steerOf(h)));
-    /** Every crop's steering in one place: the same levers as on the panel, a house under a house. It is there only while there is a crop to steer. */
-    function steerMenu() {
-      const box = view.steer, hs = view.opened() ? [] : steered(), held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.at : '', at = view.steerAt();
-      if (box.parentElement !== at) at.insertBefore(box, at.querySelector('.cl-figs + *, .cl-read'));
-      clr(box);
-      box.hidden = !hs.length;
-      if (!hs.length) {
-        ST.open = false;
-        return;
-      }
-      const asks = hs.filter(h => ideas(h).some(s => s.kind === 'steer' && !taken(h, s))), moved = hs.filter(h => steerOf(h, now(h)).lean || steerOf(h, now(h)).speed), draft = hs.filter(h => SET.changed(h).includes('steer'));
-      const said = draft.length ? `${named(draft)}: not sent yet` : asks.length ? `${asks.length === 1 ? viewName(asks[0]) + ': a move' : asks.length + ' moves'} suggested` : moved.length ? named(moved) + ' steered' : 'following the light';
-      const b = box.appendChild(button('', 'cl-steer-b', () => {
-        ST.open = !ST.open;
-        ST.at = performance.now();
-        steerMenu();
-      }));
-      b.append(ico('dial', 18), el('b', null, 'Crop steering'), el('span', null, said));
-      b.dataset.at = 'steer-menu';
-      b.dataset.hook = 'climate-steer-menu';
-      b.setAttribute('aria-expanded', String(ST.open));
-      if (ST.open) {
-        const menu = box.appendChild(el('div', 'cl-steer-m menu-pop' + (performance.now() - ST.at < 60 ? ' arrive' : '')));
-        for (const h of hs) {
-          const d = menu.appendChild(el('section')), head = d.appendChild(el('header')), walk = h.crop.walk;
-          head.append(el('b', null, viewName(h)), el('span', null, `${big(h.crop.name)}. ${h.crop.sky}.`), aimed(h));
-          d.append(...levers(h, () => view.focus(h.id)));
-          d.querySelectorAll('[data-at]').forEach(q => { q.dataset.at = h.id + '-' + q.dataset.at; });
-          if (walk && walk.lean !== steerOf(h).lean) d.appendChild(el('p', 'cl-cap', `${walk.saw}. The ring is the move it asks for.`));
-        }
-        menu.appendChild(el('p', 'cl-cap', 'A move is drafted at the foot of the page, for you to check and send.'));
-      }
-      const again = held && box.querySelector(`[data-at="${held}"]`);
-      if (again) again.focus({ preventScroll: true });
-    }
-    for (const event of ['keydown', 'pointerdown']) {
-      document.addEventListener(event, e => {
-        if (!ST.open || (event === 'keydown' ? e.key !== 'Escape' : view.steer.contains(e.target) || view.ask.contains(e.target))) return;
-        ST.open = false;
-        steerMenu();
-        if (event !== 'keydown') return;
-        e.stopPropagation();
-        view.steer.querySelector('[data-at=steer-menu]').focus({ preventScroll: true });
-      }, true);
     }
 
     // ── the panel under the picture ──
@@ -676,7 +610,6 @@
         box.appendChild(pilot(h));
       } else row.appendChild(el('p', 'cl-cap', SET.offered() ? SET.gate(h) || 'The greenhouse service does not give this house’s settings yet. They are in HeadGrower.' : 'Switches show here once the greenhouse service takes changes. Until then they are in HeadGrower.'));
       ask(h, full && !view.opened());
-      steerMenu();
       const menu = box.querySelector('.cl-choose.arrive'), again = held && box.querySelector(`[data-at="${held}"]`);
       if (menu) menu.scrollIntoView({ block: 'nearest' });
       if (again) again.focus({ preventScroll: true });
