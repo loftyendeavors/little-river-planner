@@ -56,14 +56,28 @@ with sync_playwright() as pw:
         check("its row is on the page with its tick", page.locator(TICK).count() == 1, sel)
         # what holds inside the press itself: a listener on the window hears the press after the page's own handler
         page.evaluate("""([sel, items]) => { window.__at = null; const row = document.querySelector(sel);
+          window.__tickPerf = { builds: 0, conflicts: 0 };
+          const origBuild = LRFForecast.build;
+          LRFForecast.build = function(...a) { window.__tickPerf.builds++; return origBuild.apply(this, a); };
+          const origCreate = LRFEngine.create;
+          LRFEngine.create = function(...a) {
+            const eng = origCreate.apply(this, a);
+            const origConf = eng.conflicts;
+            eng.conflicts = function(...b) { window.__tickPerf.conflicts++; return origConf.apply(this, b); };
+            return eng;
+          };
+          window.__tickRestore = () => { LRFForecast.build = origBuild; LRFEngine.create = origCreate; };
           window.addEventListener('click', () => { if (window.__at) return; const A = LRFApp;
             window.__at = { done: items.map(i => LRFSeedLib.doneDate(A.state.engine.planting(i.id), i.kind)), undo: A.state.undo.length, save: document.getElementById('saveState').dataset.state,
-              row: row.isConnected, folding: row.dataset.state === 'folding' }; }, { once: true }); }""", [sel, sub["items"]])
+              row: row.isConnected, folding: row.dataset.state === 'folding', kept: LRFForecast.isKept(A.state.engine),
+              builds: window.__tickPerf.builds, conflicts: window.__tickPerf.conflicts }; }, { once: true }); }""", [sel, sub["items"]])
         undo0 = page.evaluate("LRFApp.state.undo.length")
         page.locator(TICK).first.click()
+        page.evaluate("() => window.__tickRestore && window.__tickRestore()")
         at = page.evaluate("window.__at")
         check("inside the press the work is recorded: every planting of the task is done today, as one step to undo", bool(at) and all(x == today for x in at["done"]) and at["undo"] == undo0 + 1, at)
         check("and the header no longer says saved: the plan is being written", bool(at) and at["save"] in ("pending", "saving"), at)
+        check("ticking a task computes no forecast and scans no unrelated bed conflicts (#647)", bool(at) and at["builds"] == 0 and not at["kept"] and at["conflicts"] == 0, at)
         check("the ticked row is still on the page, struck through and folding", bool(at) and at["row"] and at["folding"], at)
         mid = page.evaluate("(sel) => !!document.querySelector(sel)", sel)
         page.wait_for_timeout(1200)

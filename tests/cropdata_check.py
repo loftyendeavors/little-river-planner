@@ -613,6 +613,36 @@ def main():
         check('every figure and menu on the sheets saves, is answered on the page alone, and one Undo takes it back whole', not bad and tried > 100, (tried, bad[:8]))
 
         check('nothing on any page says Assumptions', not page.evaluate("() => /assumption/i.test(document.body.innerHTML)"))
+        # #647: Crop data open and price edit reuse LRFForecast.kept and prebuilt engine (no uncached F.build storms)
+        cd_perf = page.evaluate("""async () => {
+          const origBuild = LRFForecast.build;
+          let builds = 0;
+          LRFForecast.build = function(...a) { builds++; return origBuild.apply(this, a); };
+          try {
+            LRFApp.setView('map');
+            LRFApp.setView('assume');
+            const openBuilds = builds;
+            const openKept = LRFForecast.isKept(LRFApp.state.engine);
+            const eng0 = LRFApp.state.engine;
+            const cid = [...new Set(eng0.plan.plantings.map(p => p.cropId))].find(id => {
+              const c = eng0.crop(id);
+              return c && !c.micro && !eng0.isCoverCrop(c) && !eng0.thingsOf(id).length;
+            });
+            if (!cid) return { ok: false, cid: null };
+            const curPrice = eng0.harvestFor(cid).price.value || 1;
+            const nextPrice = +(curPrice + 0.37).toFixed(2);
+            builds = 0;
+            const ok = await LRFApp.setSell(cid, { price: nextPrice, looked: true }, 'speed check price', { still: true });
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const editBuilds = builds;
+            const editKept = LRFForecast.isKept(LRFApp.state.engine);
+            if (ok) LRFApp.undo({ quiet: true });
+            return { ok, cid, openBuilds, openKept, editBuilds, editKept };
+          } finally {
+            LRFForecast.build = origBuild;
+          }
+        }""")
+        check('Crop data open and price edit reuse cached forecast without uncached F.build calls (#647)', bool(cd_perf) and cd_perf['ok'] and cd_perf['openBuilds'] == 0 and cd_perf['openKept'] and cd_perf['editBuilds'] == 0 and cd_perf['editKept'], cd_perf)
         check('no script stopped', not errors, errors[:3])
         page.click('[data-view-btn="assume"]') if page.is_visible('[data-view-btn="assume"]') else page.evaluate("() => LRFApp.setView('assume')")
         open_crop('Tomato')

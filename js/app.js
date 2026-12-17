@@ -70,7 +70,8 @@
   const cropLabel = (p, eng = state.engine) => { const c = eng.crop(p.cropId), v = eng.variety(p.varietyId); return v && v.name ? `${v.name} ${c ? c.name.toLowerCase() : ''}`.trim() : c ? c.name : 'Crop'; };
   const dollars = UI.dollars;
   const names = list => list.length <= 2 ? list.join(' and ') : `${list[0]} and ${list.length - 1} more`;
-  const worthOf = eng => root.LRFForecast.build(eng).rows.reduce((n, r) => n + r.worth, 0);
+  const forecastOf = eng => (root.LRFForecast.kept ? root.LRFForecast.kept(eng) : root.LRFForecast.build(eng));
+  const worthOf = eng => forecastOf(eng).rows.reduce((n, r) => n + r.worth, 0);
   const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `projected revenue goes from ${dollars(was)} to ${dollars(now)}` : `projected revenue stays ${dollars(now)}`;
   const FD = root.LRFFarmDates;
   const Thumbs = root.LRFThumbs;
@@ -142,10 +143,22 @@
     if (placeMod.movesHarvestedPlanting(ops)) return refuse('This planting has a recorded harvest. Take back its harvest entries before changing its planting date or bed, or removing it.', options.quiet);
     if (elsewhere()) return refuse(elsewhere(), options.quiet);
     // A sowing day set by hand belongs to the date it was set against: when the planting moves, the plan's own day applies again.
-    ops = ops.map(op => { if (op.kind || !op.before || !op.after || !op.after.sowOn || op.after.liveTray || op.before.date === op.after.date || op.before.sowOn !== op.after.sowOn) return op; const after = { ...op.after }; delete after.sowOn; return { ...op, after }; });
+    const rawOps = ops;
+    const clearSow = ops.some(op => !op.kind && op.before && op.after && op.after.sowOn && !op.after.liveTray && op.before.date !== op.after.date && op.before.sowOn === op.after.sowOn);
+    if (clearSow) {
+      ops = ops.map(op => {
+        if (op.kind || !op.before || !op.after || !op.after.sowOn || op.after.liveTray || op.before.date === op.after.date || op.before.sowOn !== op.after.sowOn) return op;
+        const after = { ...op.after };
+        delete after.sowOn;
+        return { ...op, after };
+      });
+    }
     ops = settleLines(ops);
     if (!isSample()) ops = noted(ops);
-    const plan = withOps(state.plan, ops, 'do'), engine = E.create(plan, Lib);
+    const prebuilt = options.prebuilt;
+    const reuse = Boolean(prebuilt && ops === rawOps && prebuilt.basePlan === state.plan && prebuilt.plan && prebuilt.engine);
+    const plan = reuse ? prebuilt.plan : withOps(state.plan, ops, 'do');
+    const engine = reuse ? prebuilt.engine : E.create(plan, Lib);
     const no = options.unchecked ? null : Rails.refusal(state.engine, engine, touched(ops, engine));
     if (no) return refuse(refusalText(no, engine), options.quiet);
     const step = { label, ops };
@@ -337,10 +350,13 @@
     const first = ops[0].after, n = ops.length;
     const what = kind === 'planting' ? (n === 1 ? cropLabel(first) : `${n} plantings`) : kind === 'bed' ? (n === 1 ? bedLabel(first) : `${n} spaces`) : n === 1 ? first.name || 'Garden' : `${n} gardens`;
     const label = `${what}: ${want === 'personal' ? 'personal use' : want === 'commercial' ? 'commercial' : kind === 'planting' ? 'follows its bed' : 'follows its garden'}`;
-    const engine = E.create(withOps(state.plan, ops, 'do'), Lib), worthOf = e => F.build(e).rows.reduce((sum, r) => sum + r.worth, 0), was = worthOf(eng), now = worthOf(engine);
+    const nextPlan = withOps(state.plan, ops, 'do');
+    const engine = E.create(nextPlan, Lib);
+    const was = worthOf(eng);
+    const now = worthOf(engine);
     let out = 0, back = 0;
     for (const p of engine.plan.plantings) { const q = eng.planting(p.id), a = !!q && F.useOf(eng, q).personal, b = F.useOf(engine, p).personal; if (b && !a) out++; else if (a && !b) back++; }
-    if (!commit(label, ops, { unchecked: true })) return false;
+    if (!commit(label, ops, { unchecked: true, prebuilt: { basePlan: state.plan, plan: nextPlan, engine } })) return false;
     const count = (k, words) => k ? `${k} planting${k === 1 ? '' : 's'} ${words}` : '';
     const moved = [count(out, `${out === 1 ? 'is' : 'are'} left out of revenue`), count(back, `${back === 1 ? 'counts' : 'count'} as revenue again`)].filter(Boolean).join(', ') || 'no planting changes';
     toast(`${label} · ${moved} · ${Math.abs(now - was) >= 0.5 ? `projected revenue goes from ${dollars(was)} to ${dollars(now)}` : `projected revenue stays ${dollars(now)}`}`, { label: 'Undo', run: undo });
@@ -353,14 +369,17 @@
    * what a planting does until it is told otherwise). It moves no date. What it does to the season's worth is said with it.
    */
   function setGives(id, value) {
-    const F = root.LRFForecast, eng = state.engine, before = eng.planting(id);
+    const eng = state.engine, before = eng.planting(id);
     if (!before) return false;
     const beds = eng.thingsOf(before.cropId).filter(t => t.counts && t.from === 'bed'), want = value === 'first' || beds.some(t => t.id === value) ? value : null;
     if ((before.gives || null) === want) return false;
     const ops = [{ before, after: changed(before, { gives: want }) }], c = eng.crop(before.cropId), t = beds.find(x => x.id === want);
-    const worthOf = e => F.build(e).rows.reduce((sum, r) => sum + r.worth, 0), was = worthOf(eng), now = worthOf(E.create(withOps(state.plan, ops, 'do'), Lib));
+    const nextPlan = withOps(state.plan, ops, 'do');
+    const nextEngine = E.create(nextPlan, Lib);
+    const was = worthOf(eng);
+    const now = worthOf(nextEngine);
     const label = `${cropLabel(before)}: grown for ${want === 'first' ? `${c.name} only` : t ? `${t.name} only` : `both, by ${c.name}’s shares`}`;
-    if (!commit(label, ops, { unchecked: true })) return false;
+    if (!commit(label, ops, { unchecked: true, prebuilt: { basePlan: state.plan, plan: nextPlan, engine: nextEngine } })) return false;
     toast(`${label} · ${worthSaid(was, now)} · no date moves`, { label: 'Undo', run: undo });
     return { was, now };
   }
@@ -371,17 +390,20 @@
    * one it is picked in is refused in a sentence. What it does to the season's worth is said with it, and one Undo takes it back.
    */
   function setPlantedIn(id, value) {
-    const F = root.LRFForecast, eng = state.engine, before = eng.planting(id), r = before ? eng.calc(before) : null;
+    const eng = state.engine, before = eng.planting(id), r = before ? eng.calc(before) : null;
     if (!before || !r || !eng.isPerennial(r.c)) return false;
     const year = value == null || String(value).trim() === '' ? null : Math.round(+value), at = r.first.getFullYear();   // the planting's own first picking: a year saved never falls out of the box
     if (year != null && !(year >= 1900 && year <= at)) return refuse(`A stand picked in ${at} was planted in ${at} or before. Type a year up to ${at}, or empty the box for a mature stand.`);
     if ((Number.isInteger(before.plantedIn) ? before.plantedIn : null) === year) return false;
-    const ops = [{ before, after: changed(before, { plantedIn: year }) }], next = E.create(withOps(state.plan, ops, 'do'), Lib);
-    const worth = e => F.build(e).rows.reduce((sum, row) => sum + row.worth, 0), was = worth(eng), now = worth(next);
+    const ops = [{ before, after: changed(before, { plantedIn: year }) }];
+    const nextPlan = withOps(state.plan, ops, 'do');
+    const next = E.create(nextPlan, Lib);
+    const was = worthOf(eng);
+    const now = worthOf(next);
     const q = next.planting(id), age = next.standAge(q), y = next.yieldOf(q);
     const label = `${cropLabel(before)}, ${bedLabel(eng.bedOf(before.bedId))}: ${year == null ? 'year planted emptied' : `planted in ${year}`}`;
     const said = y && y.own ? 'its own yield stands' : !age || age.season >= 3 ? 'a mature stand' : age.season === 0 ? 'picked before it is planted: none counted' : `its ${age.season === 1 ? 'first' : 'second'} season, ${Math.round(age.share * 10) / 10}% of a mature stand’s yield`;
-    if (!commit(label, ops, { unchecked: true })) return false;
+    if (!commit(label, ops, { unchecked: true, prebuilt: { basePlan: state.plan, plan: nextPlan, engine: next } })) return false;
     toast(`${label} · ${said} · ${worthSaid(was, now)} · no date moves`, { label: 'Undo', run: undo });
     return { was, now };
   }

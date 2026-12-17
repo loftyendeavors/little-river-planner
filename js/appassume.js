@@ -35,8 +35,114 @@
     // A change to the list, or to a garden's growing conditions, is a statement about the world, not
     // an edit to the plan. It is never refused. What it does to the plan is shown first when it would
     // book two crops into the same ground; those then wait on the overview under "To settle".
+    const forecastOf = eng => (root.LRFForecast.kept ? root.LRFForecast.kept(eng) : root.LRFForecast.build(eng));
+    const sameRect = (a, b) => (!a && !b) || (Boolean(a && b) && a.a0 === b.a0 && a.a1 === b.a1 && a.x0 === b.x0 && a.x1 === b.x1);
+    const sameDate = (a, b) => (a === Infinity && b === Infinity) || (!a && !b) || (Boolean(a && b) && +a === +b);
+    /** Beds whose conflict pairs could differ between `before` and `after`: only those need `conflicts()` checked. */
+    function dirtyBedsBetween(before, after) {
+      const dirty = new Set();
+      const p0 = before.plan;
+      const p1 = after.plan;
+      const sameGlobals = p0.assumptions === p1.assumptions
+        && p0.crops === p1.crops
+        && p0.varieties === p1.varieties
+        && p0.beds === p1.beds
+        && p0.gardens === p1.gardens
+        && p0.settings === p1.settings
+        && p0.containers === p1.containers
+        && p0.nursery === p1.nursery
+        && p0.cropUnits === p1.cropUnits;
+      if (p0.gardens !== p1.gardens) {
+        const changedGardens = new Set();
+        for (const g1 of p1.gardens || []) {
+          const g0 = (p0.gardens || []).find(g => g.id === g1.id);
+          if (!g0 || g0.active !== g1.active) changedGardens.add(g1.id);
+        }
+        for (const g0 of p0.gardens || []) {
+          if (!(p1.gardens || []).some(g => g.id === g0.id)) changedGardens.add(g0.id);
+        }
+        if (changedGardens.size) {
+          for (const b of p1.beds || []) if (changedGardens.has(b.gardenId)) dirty.add(b.id);
+          for (const b of p0.beds || []) if (changedGardens.has(b.gardenId)) dirty.add(b.id);
+        }
+      }
+      if (p0.beds !== p1.beds) {
+        for (const b1 of p1.beds || []) {
+          const b0 = before.bedOf(b1.id);
+          if (b0 === b1) continue;
+          if (!b0 || before.capOf(b0) !== after.capOf(b1) || b0.type !== b1.type || b0.active !== b1.active || b0.liveTrayPool !== b1.liveTrayPool || JSON.stringify(b0.restPeriods || null) !== JSON.stringify(b1.restPeriods || null)) {
+            dirty.add(b1.id);
+          }
+        }
+        for (const b0 of p0.beds || []) {
+          if (!after.bedOf(b0.id)) dirty.add(b0.id);
+        }
+      }
+      for (const p of p1.plantings || []) {
+        const q = before.planting(p.id);
+        if (!q) {
+          if (p.bedId) dirty.add(p.bedId);
+          continue;
+        }
+        if (sameGlobals && p === q) continue;
+        if (q.bedId !== p.bedId) {
+          if (q.bedId) dirty.add(q.bedId);
+          if (p.bedId) dirty.add(p.bedId);
+          continue;
+        }
+        if (!p.bedId || dirty.has(p.bedId)) continue;
+        const a = after.calc(p);
+        const b = before.calc(q);
+        if (Boolean(a) !== Boolean(b)) {
+          dirty.add(p.bedId);
+          continue;
+        }
+        if (!a) continue;
+        const sameOcc = sameDate(before.occupancyFrom(q, b), after.occupancyFrom(p, a))
+          && sameDate(before.occupancyThrough(q, b), after.occupancyThrough(p, a))
+          && b.len === a.len
+          && b.physicalLength === a.physicalLength
+          && b.cap === a.cap
+          && b.tw === a.tw
+          && b.ct === a.ct
+          && b.rack === a.rack
+          && (b.failed || null) === (a.failed || null)
+          && Boolean(q.liveTray) === Boolean(p.liveTray)
+          && before.standKey(q) === after.standKey(p)
+          && sameRect(before.footprint(q, b), after.footprint(p, a));
+        if (!sameOcc) dirty.add(p.bedId);
+      }
+      for (const q of p0.plantings || []) {
+        if (!after.planting(q.id) && q.bedId) dirty.add(q.bedId);
+      }
+      return dirty;
+    }
+    function pairsInBeds(eng, bedIds) {
+      const set = new Set();
+      for (const bedId of bedIds) {
+        for (const p of eng.plantingsIn(bedId)) {
+          const r = eng.calc(p);
+          if (!r) continue;
+          for (const o of eng.conflicts(p, r)) {
+            if (!o.rest) set.add([p.id, o.p.id].sort().join('|'));
+          }
+        }
+      }
+      return set;
+    }
+    function overlapDiff(before, after) {
+      const dirty = dirtyBedsBetween(before, after);
+      if (!dirty.size) return { overlaps: 0, settled: 0 };
+      const was = pairsInBeds(before, dirty);
+      const now = pairsInBeds(after, dirty);
+      let overlaps = 0;
+      let settled = 0;
+      for (const k of now) if (!was.has(k)) overlaps++;
+      for (const k of was) if (!now.has(k)) settled++;
+      return { overlaps, settled };
+    }
+    const overlapsBetween = (before, after) => overlapDiff(before, after).overlaps;
     function impact(before, after) {
-      const pairs = eng => { const set = new Set(); for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); } return set; };
       let changed = 0, later = 0, sooner = 0, most = 0;
       const byCrop = new Map();
       for (const p of after.plan.plantings) {
@@ -47,8 +153,9 @@
         if (shift > 0) later++; else if (shift < 0) sooner++;
         if (Math.abs(shift) > Math.abs(most)) most = shift;
       }
-      const was = pairs(before), now = pairs(after), worthOf = eng => root.LRFForecast.build(eng).rows.reduce((n, r) => n + r.worth, 0);
-      return { changed, later, sooner, most, overlaps: [...now].filter(k => !was.has(k)).length, settled: [...was].filter(k => !now.has(k)).length, byCrop: [...byCrop.values()], worth: [worthOf(before), worthOf(after)] };
+      const { overlaps, settled } = overlapDiff(before, after);
+      const worthOf = eng => forecastOf(eng).rows.reduce((n, r) => n + r.worth, 0);
+      return { changed, later, sooner, most, overlaps, settled, byCrop: [...byCrop.values()], worth: [worthOf(before), worthOf(after)] };
     }
     /** The open Pull out rows on Tasks that a step puts on another day, or adds (js/week.js): each row is a crop, a place and a day. */
     function pullOuts(before, after) {
@@ -65,8 +172,11 @@
     }
     /** `options.shown`: whoever called has shown what the step does, worth and ground booked twice included, and he agreed. */
     async function assume(label, ops, options = {}) {
-      const plan = withOps(state.plan, ops, 'do'), engine = E.create(plan, Lib), hit = impact(state.engine, engine);
-      const moves = hit.changed && !hit.most ? `${hit.changed} planting${hit.changed === 1 ? ' ends its' : 's end their'} harvest on another day` : hit.changed ? `${hit.changed} planting${hit.changed === 1 ? '' : 's'} ${hit.later && hit.sooner ? `shift${hit.changed === 1 ? 's' : ''}` : hit.later ? `harvest${hit.changed === 1 ? 's' : ''} later` : `harvest${hit.changed === 1 ? 's' : ''} sooner`}, by up to ${Math.abs(hit.most)} day${Math.abs(hit.most) === 1 ? '' : 's'}` : 'No planting’s dates change';
+      const basePlan = state.plan;
+      const plan = withOps(basePlan, ops, 'do');
+      const engine = E.create(plan, Lib);
+      const hit = impact(state.engine, engine);
+      const moves = hit.changed && !hit.most ? `${hit.changed} planting${hit.changed === 1 ? ' ends its' : 's end their'} harvest on another day` : hit.changed ? `${hit.changed} planting${hit.changed === 1 ? '' : 's'} ${hit.later && hit.sooner ? `shift${hit.changed === 1 ? '' : 's'}` : hit.later ? `harvest${hit.changed === 1 ? 's' : ''} later` : `harvest${hit.changed === 1 ? 's' : ''} sooner`}, by up to ${Math.abs(hit.most)} day${Math.abs(hit.most) === 1 ? '' : 's'}` : 'No planting’s dates change';
       const line = row => { const c = engine.crop(row.cropId), lo = Math.min(...row.shifts), hi = Math.max(...row.shifts), days = lo === hi ? Math.abs(hi) : `${Math.min(Math.abs(lo), Math.abs(hi))} to ${Math.max(Math.abs(lo), Math.abs(hi))}`; return UI.h('li', UI.h('b', c ? c.name : 'Crop'), ` ${row.n} planting${row.n === 1 ? '' : 's'}, ${lo === 0 && hi === 0 ? 'harvest ends on another day' : `${days} day${hi === 1 || hi === -1 ? '' : 's'} ${lo < 0 && hi > 0 ? 'either way' : hi > 0 ? 'later' : 'sooner'}`}`); };
       const detail = hit.changed ? UI.h('ul.moves', { id: 'assumeMoves' }, hit.byCrop.sort((a, b) => b.n - a.n).map(line)) : null;
       // what the change does to the season's worth, and to ground booked twice, is said with it
@@ -81,7 +191,7 @@
         // Several lines of the list changed at once: say what moves before it does.
         if (!await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${moves}. No new double bookings. One undo takes it all back.`, detail })) return false;
       }
-      commit(label, ops, { unchecked: true });
+      commit(label, ops, { unchecked: true, prebuilt: { basePlan, plan, engine } });
       // `options.more` and `options.offers`: what else is so after the step, and what can be done about it from the answer (L3)
       // `options.still`: a step that is not meant to move a harvest says so only when it does move one
       const led = hit.changed || (!also && !options.still) ? moves.charAt(0).toLowerCase() + moves.slice(1) : '';
@@ -505,9 +615,10 @@
      * what the plan counts before and after, and the season's worth before and after.
      */
     function thingsAfter(cropId, ops) {
-      const eng = state.engine, F = root.LRFForecast;
+      const eng = state.engine;
       if (!ops || !cropId || !eng.thingsOf(cropId).length) return null;
-      const next = E.create(withOps(state.plan, ops, 'do'), Lib), rows = e => new Map(F.build(e).rows.filter(r => r.cropId === cropId && r.thing).map(r => [r.thing, r.plantings.length]));
+      const next = E.create(withOps(state.plan, ops, 'do'), Lib);
+      const rows = e => new Map(forecastOf(e).rows.filter(r => r.cropId === cropId && r.thing).map(r => [r.thing, r.plantings.length]));
       const a = rows(eng), b = rows(next), then = new Map(next.thingsOf(cropId).map(t => [t.id, t])), says = [];
       for (const t of eng.thingsOf(cropId)) {
         const t2 = then.get(t.id);
@@ -534,7 +645,11 @@
     /** Why a thing that has every figure is still not counted. */
     const thingWhy = t => t.why === 'taken' ? 'another thing is already sold from that place' : t.why === 'over' ? 'the shares come to more than 100' : t.why === 'place' ? 'it has no place' : '';
     /** A crop's lines of the forecast, as they are said in a window: "Carrots 233 bunches, Carrots · Babies 27 lb". */
-    const linesOf = (eng, cropId) => { const F = root.LRFForecast, rows = F.build(eng).rows.filter(r => r.cropId === cropId && r.total > 0); return { rows, said: rows.length ? rows.map(r => `${r.name} ${F.amount(r.total, r.unit, r.group)}`).join(', ') : 'nothing' }; };
+    const linesOf = (eng, cropId) => {
+      const F = root.LRFForecast;
+      const rows = forecastOf(eng).rows.filter(r => r.cropId === cropId && r.total > 0);
+      return { rows, said: rows.length ? rows.map(r => `${r.name} ${F.amount(r.total, r.unit, r.group)}`).join(', ') : 'nothing' };
+    };
     const sameLines = (a, b) => a.length === b.length && a.every((r, i) => r.key === b[i].key && Math.abs(r.total - b[i].total) <= 1e-9 * Math.max(1, r.total) && Math.abs(r.worth - b[i].worth) <= 1e-9 * Math.max(1, r.worth));
     /**
      * Add something else a crop sells: input { name, from: 'place' | 'bed' | 'harvest', place, unit }. It is added empty, so it counts
@@ -727,7 +842,7 @@
     // ───────────────────────── the farm's dates ─────────────────────────
     // The frost dates and the days that bound planting in open ground (js/farmdates.js). A change writes the plan's settings and
     // touches no planting; what it does to the plan as it stands is worked out first, in the window that changes them (js/season.js).
-    const farmTools = { trouble: (eng, p, r) => root.LRFSuccession.seasonTrouble(eng, p, r), frost: (eng, p, r) => root.LRFSuccession.frostNote(eng, p, r), worth: eng => root.LRFForecast.build(eng).rows.reduce((n, r) => n + r.worth, 0) };
+    const farmTools = { trouble: (eng, p, r) => root.LRFSuccession.seasonTrouble(eng, p, r), frost: (eng, p, r) => root.LRFSuccession.frostNote(eng, p, r), worth: eng => forecastOf(eng).rows.reduce((n, r) => n + r.worth, 0) };
     const farmDates = () => FD.read(state.engine);
     /** What these dates would do, with nothing changed: the dates that differ, why they cannot stand if they cannot, and what moves. */
     function farmDatesPreview(dates) {
@@ -821,6 +936,7 @@
 
     return {
       impact,
+      overlapsBetween,
       assume,
       weeklyOverplanting,
       setWeeklyOverplanting,
