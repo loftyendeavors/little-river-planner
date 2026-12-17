@@ -131,6 +131,23 @@ check('and turned back they read as he typed them', !his.left.length, his.left);
   check('and a week’s yield typed in between is kept, not put back', f.state.engine.harvestFor(id).cells.field.value > figure * 1.01, f.state.plan.assumptions);
 }
 
+// what an older device left: rows or a spacing in a cell with no yield
+{
+  const old = clone(bare);
+  old.assumptions = { v: 1, crops: Object.fromEntries(planted.map(id => [id, { field: { rows: 2, inRow: 11 }, heated: { rows: 2, inRow: 11 } }])), varieties: {} };
+  const left = sweep(old, 'weekly', 'spread');
+  check('rows or a spacing left in a cell with no yield do not count for the yield the switch writes', !left.moved.length, left.moved);
+}
+// a variety taken out of the library while it is planted, with a yield of its own
+{
+  const gone = new Map(core.plantings.filter(p => planted.includes(p.cropId) && p.varietyId && (p.yield == null || p.yield === '')).map(p => [p.cropId, p.varietyId]));
+  const out = new Set(gone.values());
+  const lost = { ...clone(bare), varieties: core.varieties.map(v => (out.has(v.id) ? { ...v, active: false, deleted: true } : v)) };
+  lost.assumptions = { v: 1, crops: {}, varieties: Object.fromEntries([...out].map(id => [id, { field: { yield: 6 }, heated: { yield: 6 } }])) };
+  const still = sweep(lost, 'weekly', 'spread');
+  check('a variety taken out of the library and still planted is turned, and turned back, with its crop', out.size > 10 && !still.moved.length && !still.left.length, [out.size, still.moved, still.left]);
+}
+
 // the example on the issue: 5 lb a plant, picked for as long as each place is
 {
   const id = toSeasonEnd.find(x => eng0.harvestFor(x).cells.heated.used && core.plantings.some(p => p.cropId === x && p.yield == null && eng0.envOf(eng0.bedOf(p.bedId)) === 'heated') && core.plantings.some(p => p.cropId === x && p.yield == null && eng0.envOf(eng0.bedOf(p.bedId)) === 'field'));

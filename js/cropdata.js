@@ -399,8 +399,7 @@
     }
     // a yield typed where nothing follows it yet is turned as the crop is in that place, or else by the stated days
     const each = (map, env) => [...map.values()].filter(x => x.env === env).reduce((n, x) => n + x.each, 0);
-    const mine = new Set(eng.varietiesOf(cropId).map(v => v.id));
-    const ids = [['crops', cropId], ...Object.keys(now.varieties || {}).filter(id => mine.has(id)).map(id => ['varieties', id])];
+    const ids = [['crops', cropId], ...Object.keys(now.varieties || {}).filter(id => (eng.variety(id) || {}).cropId === cropId).map(id => ['varieties', id])];
     for (const [kind, id] of ids) {
       for (const [env, cell] of cellsOf(now, kind, id)) {
         if (!given(cell && cell.yield) || done.has(`${kind}|${id}|${env}`)) continue;

@@ -306,7 +306,17 @@
       const own = (state.plan.crops || []).find(x => x.id === cropId) || null;
       return [...(list || []), { kind: 'crop', before: own, after: { ...(own || { id: cropId }), harvestMode: 'season' } }];
     }
-    const turnCells = (list, cells) => cells.forEach(x => setCell(list, x.kind, x.id, x.env, 'yield', x.yield));
+    /** Write a crop's turned yields. Rows or a spacing left by an older device in a cell with no yield are not said of the new one. */
+    function turnCells(list, cells) {
+      for (const x of cells) {
+        const cell = ((list[x.kind] || {})[x.id] || {})[x.env];
+        if (x.yield != null && cell && cell.yield == null) {
+          setCell(list, x.kind, x.id, x.env, 'rows', null);
+          setCell(list, x.kind, x.id, x.env, 'inRow', null);
+        }
+        setCell(list, x.kind, x.id, x.env, 'yield', x.yield);
+      }
+    }
     /**
      * A crop turned back to the way it was picked before: its yields as they stood then, where a switch still on the undo list made the
      * ones of today from them. So a yield he typed that is the same as the default is his again, and a default is the default. Null
@@ -314,10 +324,10 @@
      */
     function yieldsBefore(eng, cropId, was, now) {
       const wayIn = list => ((list && list.sell && list.sell[cropId]) || {}).pattern || 'spread';
-      const kinds = [['crops', [cropId]], ['varieties', eng.varietiesOf(cropId).map(v => v.id)]];
       const yields = list => {
         const out = new Map();
-        for (const [kind, ids] of kinds) {
+        const varieties = Object.keys((list && list.varieties) || {}).filter(id => (eng.variety(id) || {}).cropId === cropId);   // one taken out of the library still counts where it is planted
+        for (const [kind, ids] of [['crops', [cropId]], ['varieties', varieties]]) {
           for (const id of ids) {
             for (const [env, cell] of Object.entries(((list && list[kind]) || {})[id] || {})) {
               if (cell && cell.yield != null) out.set(`${kind}|${id}|${env}`, { kind, id, env, yield: +cell.yield });

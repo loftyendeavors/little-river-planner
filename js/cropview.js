@@ -181,7 +181,8 @@
     const F = root.LRFForecast;
     const sold = eng => F.build(eng).rows.filter(r => r.cropId === m.id && r.total > 0);
     const before = sold(App.state.engine);
-    const same = before.length && sold(after).every((r, i) => before[i] && r.key === before[i].key && Math.abs(r.total / before[i].total - 1) < 1e-6);
+    const then = sold(after);
+    const same = before.length && then.length === before.length && then.every((r, i) => r.key === before[i].key && Math.abs(r.total / before[i].total - 1) < 1e-6);
     const alike = key => rows.every(r => r[key] === rows[0][key]);
     const now = alike('now') ? rows[0].now : rows.map(r => r.now + r.where).join(', ');
     const text = alike('was') ? `its yield of ${rows[0].was} is ${now}` : `its yield is now ${rows.map(r => `${r.now}${r.where}, was ${r.was}`).join('; ')}`;
