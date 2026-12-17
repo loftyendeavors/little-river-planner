@@ -25,58 +25,62 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-AP, PN, MP, RL, SR, MN, EN = "js/app.js", "js/panels.js", "js/map.js", "js/rails.js", "js/series.js", "js/main.js", "js/engine.js"
+AP, PL, PN, MP, RL, SR, MN, EN = "js/app.js", "js/appplace.js", "js/panels.js", "js/map.js", "js/rails.js", "js/series.js", "js/main.js", "js/engine.js"
 LABEL = os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)"; OTHER = LABEL[:-1] + ("0" if LABEL[-1] != "0" else "1")   # the build's label, as tests/env.sh reads it from the page's own script, and one that is not it
 RECORDED = ("    if (recorded(o.p)) return 'recorded';\n", "")
 TOWAIT = ("    if (by === 'replace') ops.push(waitingOp([...waiting(), ...way.waiting]));\n", "")
+MAP_PLAN_ORDER = (
+    "    App.on('plan', () => {\n      if (App.state.view !== 'map') {\n        mapStale = true;\n        return;\n      }\n      build();\n    });\n    App.on('view', () => {\n      if (App.state.view !== 'map') return;\n      if (mapStale) {\n        ensureBuilt();\n      } else if (paintStale || ghostsStale) {\n        paintStale = false;\n        ghostsStale = false;\n        if (!seasonOn()) paint();\n        else paintSelection();\n      } else if (selStale) {\n        paintSelection();\n        scheduleLabels();\n      }\n      if (legendStale) fitLegend();\n    });\n    // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline\n    App.on('plan', drawMixing);",
+    "    App.on('plan', drawMixing);\n    App.on('plan', () => {\n      if (App.state.view !== 'map') {\n        mapStale = true;\n        return;\n      }\n      build();\n    });\n    App.on('view', () => {\n      if (App.state.view !== 'map') return;\n      if (mapStale) {\n        ensureBuilt();\n      } else if (paintStale || ghostsStale) {\n        paintStale = false;\n        ghostsStale = false;\n        if (!seasonOn()) paint();\n        else paintSelection();\n      } else if (selStale) {\n        paintSelection();\n        scheduleLabels();\n      }\n      if (legendStale) fitLegend();\n    });\n    // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline\n   ",
+)
 PAGE = [
- ("a held bed is refused as before, with no question", AP, "if (res.state === 'blocked' && res.why === 'held' && asksToShare(payload) && !target.noSwap && bed && eng.isSoilBed(bed)) {", "if (false) {"),
- ("the question opens in the middle of the page, over the bed", AP, "const el = state.view === 'map' ? document.querySelector(`#mapBeds [data-bed=", "const el = false ? document.querySelector(`#mapBeds [data-bed="),
- ("the drop plants at once, without asking", AP, "      by = await askShare(sh, payload);\n", "      by = 'length';\n"),
- ("the × splits the bed", AP, "title: 'Close. Nothing is planted.', onclick: () => done(null) }", "title: 'Close. Nothing is planted.', onclick: () => done('length') }"),
- ("Escape leaves the question open", AP, "const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };", "const onKey = e => { if (false) { e.stopPropagation(); done(null); } };"),
- ("a click elsewhere leaves the question open", AP, "      setTimeout(() => { if (asking === done) root.addEventListener('pointerdown', onAway, true); }, 0);\n", ""),
- ("the question does not say who holds the bed", AP, "h('b', `${bedLabel(bed)} is held by ${n === 1 ? cropLabel(first.p) : `${cropLabel(first.p)} and ${n - 1} more`}`)", "h('b', `${bedLabel(bed)} is held`)"),
- ("the question does not say what the plants come to", AP, "return list.length ? ` ${plantsSaid(list[0])}${list.length > 1 ? `, and ${list.length - 1} more likewise` : ''}.` : '';", "return '';"),
- ("the rows way is filed as the length way", AP, "way('rows', 'Split the rows', lines.rows)", "way('length', 'Split the rows', lines.rows)"),
- ("a split does not begin the mixing", AP, "    setMixing(by === 'replace' ? null : { bedId: bed.id, by });", "    setMixing(null);"),
- ("a replacement begins the mixing", AP, "    setMixing(by === 'replace' ? null : { bedId: bed.id, by });", "    setMixing({ bedId: bed.id, by });"),
- ("the question is asked on every drop", AP, "let by = state.mixing && state.mixing.bedId === target.bedId && sh[state.mixing.by] ? state.mixing.by : null;", "let by = null;"),
- ("the newcomer is not selected", AP, "    select({ type: 'planting', id: way.p.id });\n    toast(by === 'replace'", "    toast(by === 'replace'"),
- ("a split says nothing of the season's worth", AP, "`, as each of the ${n} has` : ''} · ${worthSaid(was, now)}`", "`, as each of the ${n} has` : ''}`"),
- ("the hint does not say a drop will split again", AP, "res.text = way ? (state.mixing.by === 'rows'", "res.text = false ? (state.mixing.by === 'rows'"),
+ ("a held bed is refused as before, with no question", PL, "if (res.state === 'blocked' && res.why === 'held' && asksToShare(payload) && !at.noSwap && bed && eng.isSoilBed(bed)) {", "if (false) {"),
+ ("the question opens in the middle of the page, over the bed", PL, "const el = state.view === 'map' ? document.querySelector(`#mapBeds [data-bed=", "const el = false ? document.querySelector(`#mapBeds [data-bed="),
+ ("the drop plants at once, without asking", PL, "      by = await askShare(sh, payload);\n", "      by = 'length';\n"),
+ ("the × splits the bed", PL, "title: 'Close. Nothing is planted.', onclick: () => done(null) }", "title: 'Close. Nothing is planted.', onclick: () => done('length') }"),
+ ("Escape leaves the question open", PL, "const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };", "const onKey = e => { if (false) { e.stopPropagation(); done(null); } };"),
+ ("a click elsewhere leaves the question open", PL, "      setTimeout(() => { if (asking === done) root.addEventListener('pointerdown', onAway, true); }, 0);\n", ""),
+ ("the question does not say who holds the bed", PL, "h('b', `${bedLabel(bed)} is held by ${n === 1 ? cropLabel(first.p) : `${cropLabel(first.p)} and ${n - 1} more`}`)", "h('b', `${bedLabel(bed)} is held`)"),
+ ("the question does not say what the plants come to", PL, "return list.length ? ` ${plantsSaid(list[0])}${list.length > 1 ? `, and ${list.length - 1} more likewise` : ''}.` : '';", "return '';"),
+ ("the rows way is filed as the length way", PL, "way('rows', 'Split the rows', lines.rows)", "way('length', 'Split the rows', lines.rows)"),
+ ("a split does not begin the mixing", PL, "    setMixing(by === 'replace' ? null : { bedId: bed.id, by });", "    setMixing(null);"),
+ ("a replacement begins the mixing", PL, "    setMixing(by === 'replace' ? null : { bedId: bed.id, by });", "    setMixing({ bedId: bed.id, by });"),
+ ("the question is asked on every drop", PL, "let by = state.mixing && state.mixing.bedId === target.bedId && sh[state.mixing.by] ? state.mixing.by : null;", "let by = null;"),
+ ("the newcomer is not selected", PL, "      select({ type: 'planting', id: way.p.id });\n      toast(by === 'replace'", "      toast(by === 'replace'"),
+ ("a split says nothing of the season's worth", PL, "`, as each of the ${n} has` : ''} · ${worthSaid(was, now)}`", "`, as each of the ${n} has` : ''}`"),
+ ("the hint does not say a drop will split again", PL, "res.text = way ? (state.mixing.by === 'rows'", "res.text = false ? (state.mixing.by === 'rows'"),
  ("the pill is never drawn", MP, "    App.on('plan', drawMixing); App.on('mixing', drawMixing); App.on('date', drawMixing); App.on('view', drawMixing);\n", ""),
  ("Done does nothing", MP, "onclick: () => App.endMixing() }, 'Done')", "onclick: () => {} }, 'Done')"),
  ("the bed stays outlined after Done", MP, "    for (const el of document.querySelectorAll('#mapBeds .bed[data-mixing]')) el.removeAttribute('data-mixing');", "    void 0;"),
- ("Escape does not end the mixing", AP, "if (e.key === 'Escape' && state.mixing && !asking &&", "if (false && state.mixing && !asking &&"),
- ("selecting another bed keeps the mixing going", AP, "if (!inBed) setMixing(null); });", "});"),
+ ("Escape does not end the mixing", PL, "if (e.key === 'Escape' && state.mixing && !asking &&", "if (false && state.mixing && !asking &&"),
+ ("selecting another bed keeps the mixing going", PL, "if (!inBed) setMixing(null); });", "});"),
  ("the line between two shares does not move", MP, "res = Rails.slide(App.state.engine, cur.p, gesture.edge,", "res = Rails.stretch(App.state.engine, cur.p, gesture.edge,"),
  ("the tip does not say what the neighbour keeps", MP, "res.other ? h('span.tip-spec', { id: 'tipOther' }", "false ? h('span.tip-spec', { id: 'tipOther' }"),
  ("the moved line is two steps", MP, "(res.ops ? App.commit(label, res.ops)", "(res.ops ? (App.commit('Move the line between, one', [res.ops[0]], { unchecked: true }), App.commit(label, [res.ops[1]], { unchecked: true }))"),
  ("the panel does not list who shares the bed", PN, "        eng.isSoilBed(bed) ? matesBox(eng, p) : null,\n", ""),
  ("“Make them equal” does nothing", PN, "title: 'Each takes an equal share of the bed. Plant counts follow the feet; no date changes.', onclick: () => App.equalShares(p.id) }", "title: 'Each takes an equal share of the bed. Plant counts follow the feet; no date changes.', onclick: () => {} }"),
- ("equal shares that are equal already are written again", AP, "    if (!res.ops.length) { toast('They already have equal shares.'); return false; }\n", "    if (!res.ops.length) { commit('Equal shares', [{ before: p, after: { ...p } }], { unchecked: true }); return false; }\n"),
- ("“Send to To place” removes the planting", AP, "    ops.push(waitingOp([...waiting(), w]));\n", ""),
- ("the ones left do not take up its ground", AP, "      if (others.length >= 2) { const res = Rails.equalize(without, others.map(x => x.p.id)); if (res.ops) ops.push(...res.ops); }", "      if (false) { const res = Rails.equalize(without, others.map(x => x.p.id)); if (res.ops) ops.push(...res.ops); }"),
+ ("equal shares that are equal already are written again", PL, "    if (!res.ops.length) { toast('They already have equal shares.'); return false; }\n", "    if (!res.ops.length) { commit('Equal shares', [{ before: p, after: { ...p } }], { unchecked: true }); return false; }\n"),
+ ("“Send to To place” removes the planting", PL, "    ops.push(waitingOp([...waiting(), w]));\n", ""),
+ ("the ones left do not take up its ground", PL, "      if (others.length >= 2) { const res = Rails.equalize(without, others.map(x => x.p.id)); if (res.ops) ops.push(...res.ops); }", "      if (false) { const res = Rails.equalize(without, others.map(x => x.p.id)); if (res.ops) ops.push(...res.ops); }"),
  ("“Several varieties” is not offered", PN, "canMix && !several ? h('button.btn.quiet.small', { type: 'button', id: 'fSeveral'", "false ? h('button.btn.quiet.small', { type: 'button', id: 'fSeveral'"),
  ("the planting's own variety can be unticked", PN, "checked: here || there || several.picked.has(v.id), disabled: here || there,", "checked: here || there || several.picked.has(v.id), disabled: there,"),
  ("the bed is divided as soon as a box is ticked", PN, "onchange: e => { if (e.target.checked) several.picked.add(v.id); else several.picked.delete(v.id); redraw(); } });", "onchange: e => { if (e.target.checked) { several.picked.add(v.id); App.addVarieties(p.id, [v.id], by); } else several.picked.delete(v.id); redraw(); } });"),
  ("it does not say what the plants come to before dividing", PN, " ${r.c.vname || r.c.name} goes from ${num(plan.plants[0])} plants to ${num(plan.plants[1])}.", ""),
  ("By rows divides along the bed", PN, "plan = picked.length ? App.planVarieties(p.id, picked, by) : null;", "plan = picked.length ? App.planVarieties(p.id, picked, 'length') : null;"),
  ("Cancel divides the bed", PN, "id: 'mixCancel', onclick: () => { several = null; again(); } }", "id: 'mixCancel', onclick: () => { App.addVarieties(p.id, [...several.picked], several.by); several = null; again(); } }"),
- ("the added varieties get the day the map is on", AP, "const d = { ...p0, id: uid(), varietyId };", "const d = { ...p0, id: uid(), varietyId, date: E.d2s(state.date) };"),
+ ("the added varieties get the day the map is on", PL, "const d = { ...p0, id: uid(), varietyId };", "const d = { ...p0, id: uid(), varietyId, date: E.d2s(state.date) };"),
  ("what is in the bed already is not shown", PN, "inBed = new Set(mates.filter(x => x.p.cropId === p.cropId).map(x => x.p.varietyId || ''))", "inBed = new Set()"),
- ("what is replaced is removed outright", AP, *TOWAIT),
+ ("what is replaced is removed outright", PL, *TOWAIT),
  ("the waiting planting's panel gives the wrong reason", SR, "wait.why ? h('p.help', { id: 'wtWhy' }, wait.from ?", "wait.why ? h('p.help', { id: 'wtWhy' }, false ?"),
  ("a planting with recorded work is split or replaced", RL, *RECORDED),
- ("a planting no longer trades places", AP, "payload.plantingId && !target.noSwap) res = Rails.swap(eng, payload, target) || res;", "payload.plantingId && !target.noSwap && false) res = Rails.swap(eng, payload, target) || res;"),
+ ("a planting no longer trades places", PL, "payload.plantingId && !at.noSwap) res = Rails.swap(eng, payload, at) || res;", "payload.plantingId && !at.noSwap && false) res = Rails.swap(eng, payload, at) || res;"),
  # Not a fault any more: "on the Timeline the drop is not asked" (the question kept to the Map at the place it is put). Since the question
  # is asked only of a crop brought from the library onto the Map, which is decided earlier, that second test changes nothing.
  ("the label is another build's", "js/built.js", 'label: "' + LABEL + '",', 'label: "' + OTHER + '",'),   # the label is written in js/built.js (tools/shared.cjs)
- ("the outline is drawn before the map is built again, as 0.35 went live", MP, "    App.on('plan', build);\n    // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline\n    App.on('plan', drawMixing);", "    App.on('plan', drawMixing);\n    App.on('plan', build);\n   "),
+ ("the outline is drawn before the map is built again, as 0.35 went live", MP, *MAP_PLAN_ORDER),
  ("the outline is lost on the second drop", MP, "    App.on('plan', drawMixing); App.on('mixing', drawMixing);", "    App.on('mixing', drawMixing);"),
  ("a bed booked twice is called a shared bed", PN, "const twice = eng.conflicts(p, eng.calc(p)).some(o => !o.rest);", "const twice = false;"),
- ("sharing a bed that is booked twice does not say it is settled", AP, "${settled > 0 ? ' · that ground is no longer booked twice' : ''}", ""),
+ ("sharing a bed that is booked twice does not say it is settled", PL, "${settled > 0 ? ' · that ground is no longer booked twice' : ''}", ""),
  # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
  ("words: a split's answer says the season’s worth again", "js/app.js", "const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `projected revenue goes from ${dollars(was)} to ${dollars(now)}` : `projected revenue stays ${dollars(now)}`;", "const worthSaid = (was, now) => Math.abs(now - was) >= 0.5 ? `the season’s worth goes from ${dollars(was)} to ${dollars(now)}` : `the season’s worth stays ${dollars(now)}`;"),
 ]
