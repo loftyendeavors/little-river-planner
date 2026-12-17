@@ -1068,6 +1068,96 @@
     }
     return out.lrfNext !== plan.lrfNext || out.lrfNextKeep !== plan.lrfNextKeep ? out : plan;
   }
+  /**
+   * When one device moves an old lab test from labReports or labs into labTests[] (recording the moved rows in `replaces`),
+   * another device may still hold or have edited the old rows. Drop any surviving legacy labReports or labs entry that a
+   * standing labTests record already replaced (`lab-test-moved`), so a moved test never comes back twice.
+   */
+  function settleMovedLabs(ctx, start, mine, theirs, plan) {
+    const wfOf = p => (isObj(p) && isObj(p.lrfNext) && isObj(p.lrfNext.waterFeed) ? p.lrfNext.waterFeed : null);
+    const keepWfOf = p => (isObj(p) && isObj(p.lrfNextKeep) && isObj(p.lrfNextKeep.keep) && isObj(p.lrfNextKeep.keep.waterFeed) ? p.lrfNextKeep.keep.waterFeed : null);
+    const hasMoved = wf => isObj(wf) && Array.isArray(wf.labTests) && wf.labTests.length > 0
+      && ((Array.isArray(wf.labReports) && wf.labReports.length > 0) || (isObj(wf.labs) && Object.keys(wf.labs).length > 0));
+    if (!hasMoved(wfOf(plan)) && !hasMoved(keepWfOf(plan))) {
+      return plan;
+    }
+    const clean = (wf, sWf, mWf, tWf, basePath) => {
+      if (!hasMoved(wf)) {
+        return wf;
+      }
+      const replacedReports = new Map();
+      const replacedLabs = new Map();
+      for (const t of wf.labTests) {
+        if (!isObj(t) || t.id == null || String(t.id).trim() === '') {
+          continue;
+        }
+        const tid = String(t.id);
+        replacedReports.set(tid, tid);
+        if (!Array.isArray(t.replaces)) {
+          continue;
+        }
+        for (const ref of t.replaces) {
+          if (typeof ref !== 'string') {
+            continue;
+          }
+          if (ref.startsWith('labReports:')) {
+            replacedReports.set(ref.slice('labReports:'.length), tid);
+          } else if (ref.startsWith('labs:')) {
+            replacedLabs.set(ref.slice('labs:'.length), tid);
+          }
+        }
+      }
+      let nextWf = wf;
+      if (Array.isArray(wf.labReports) && wf.labReports.length > 0 && recordLists(sWf?.labReports, mWf?.labReports, tWf?.labReports, wf.labReports)) {
+        const keptReports = [];
+        let droppedAny = false;
+        for (const r of wf.labReports) {
+          if (isObj(r) && r.id != null && replacedReports.has(String(r.id))) {
+            droppedAny = true;
+            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labReports', '#' + r.id), id: r.id, to: replacedReports.get(String(r.id)), dropped: [r.id] });
+          } else {
+            keptReports.push(r);
+          }
+        }
+        if (droppedAny) {
+          nextWf = { ...nextWf, labReports: keptReports };
+        }
+      }
+      if (isObj(wf.labs) && replacedLabs.size > 0) {
+        let nextLabs = null;
+        for (const [k, r] of Object.entries(wf.labs)) {
+          const rid = isObj(r) && r.id != null ? String(r.id) : '';
+          const to = replacedLabs.get(k) || (rid ? replacedLabs.get(rid) : null);
+          if (!to) {
+            continue;
+          }
+          if (!nextLabs) {
+            nextLabs = { ...wf.labs };
+          }
+          delete nextLabs[k];
+          said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labs', k), id: k, to, dropped: [k] });
+        }
+        if (nextLabs) {
+          nextWf = { ...nextWf, labs: nextLabs };
+        }
+      }
+      return nextWf;
+    };
+    const out = { ...plan };
+    if (isObj(wfOf(plan))) {
+      const nextWf = clean(wfOf(plan), wfOf(start), wfOf(mine), wfOf(theirs), ['lrfNext', 'waterFeed']);
+      if (nextWf !== wfOf(plan)) {
+        out.lrfNext = { ...plan.lrfNext, waterFeed: nextWf };
+      }
+    }
+    if (isObj(keepWfOf(plan))) {
+      const nextKeepWf = clean(keepWfOf(plan), keepWfOf(start), keepWfOf(mine), keepWfOf(theirs), ['lrfNextKeep', 'keep', 'waterFeed']);
+      if (nextKeepWf !== keepWfOf(plan)) {
+        out.lrfNextKeep = { ...plan.lrfNextKeep, keep: { ...plan.lrfNextKeep.keep, waterFeed: nextKeepWf } };
+      }
+    }
+    return out.lrfNext !== plan.lrfNext || out.lrfNextKeep !== plan.lrfNextKeep ? out : plan;
+  }
   function sameFertilityCheck(a, b) {
     if (!isObj(a) || !isObj(b)) {
       return false;
@@ -1401,11 +1491,38 @@
       const keptFresh = theirIds.has(keptTest) && !startIds.has(keptTest) && !mineIds.has(keptTest);
       return isFresh && keptFresh && Boolean(after) && after.some(y => y.id === keptTest && sameLabTest(y, rec));
     };
+    const movedLabTo = new Map();
+    for (const x of items) {
+      if (x.kind === 'lab-test-moved' && Array.isArray(x.path) && x.path.length >= 2 && x.path[x.path.length - 2] === 'labReports' && x.to != null) {
+        const at = x.path.slice(0, -1).join('.');
+        for (const dropId of x.dropped || []) {
+          movedLabTo.set(at + '|' + dropId, String(x.to));
+        }
+      }
+    }
+    const labMoved = (path, rec) => {
+      const at = path.join('.');
+      const toId = movedLabTo.get(at + '|' + rec.id);
+      if (!toId) {
+        return false;
+      }
+      let cur = plan;
+      for (const seg of path.slice(0, -1)) {
+        cur = isObj(cur) ? cur[seg] : null;
+      }
+      const tests = isObj(cur) && Array.isArray(cur.labTests) ? cur.labTests : [];
+      const target = tests.find(t => isObj(t) && String(t.id) === toId);
+      if (!target) {
+        return false;
+      }
+      return String(target.id) === String(rec.id)
+        || (Array.isArray(target.replaces) && target.replaces.includes('labReports:' + rec.id));
+    };
     for (const side of [mine, theirs]) {
       eachList('', [], side, [start, plan], (pat, path, list, [before, after]) => {
         if (why) return;
         const was = before ? new Map(before.map(x => [x.id, x])) : new Map(), now = after ? new Set(after.map(x => x.id)) : null;
-        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !labTestOnce(path, rec, after) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
+        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !labTestOnce(path, rec, after) && !labMoved(path, rec) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
       });
       if (why) return why;
     }
@@ -1705,6 +1822,7 @@
       plan = settleInjectors(ctx, start, mine, theirs, plan);
       plan = settleLabReports(ctx, start, mine, theirs, plan);
       plan = settleLabTests(ctx, start, mine, theirs, plan);
+      plan = settleMovedLabs(ctx, start, mine, theirs, plan);
       plan = settleFertilityChecks(ctx, start, mine, theirs, plan);
       const why = verify(start, mine, theirs, plan, report);
       return why ? { ok: false, why, report } : { ok: true, plan, report };

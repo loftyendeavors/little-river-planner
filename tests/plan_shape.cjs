@@ -706,6 +706,8 @@
     'lrfNext.waterFeed.labTests[].readings[].value': 'text',
     'lrfNext.waterFeed.labTests[].readings[].unit': 'text',
     'lrfNext.waterFeed.labTests[].readings[].method': 'text',
+    'lrfNext.waterFeed.labTests[].replaces': 'list',
+    'lrfNext.waterFeed.labTests[].replaces[]': 'text',
     'lrfNext.waterFeed.labSamples': 'map',
     'lrfNext.waterFeed.labSamples.*': 'object whole',
     'lrfNext.waterFeed.labSamples.*.sampleName': 'text',

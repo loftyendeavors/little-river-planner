@@ -20,7 +20,8 @@
   const F = node ? require('./farmcore.js') : root.LRFCore;
   const K = node ? require('./walklog.js') : root.LRFWalkLog;
   const D = node ? require('./dosatrons.js') : root.LRFDosatrons;
-  if (!E || !W || !Q || !A || !F || !K || !D) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, equipment.js, advicelog.js, farmcore.js and walklog.js loaded first.');
+  const L = node ? require('./labtests.js') : root.LRFLabTests;
+  if (!E || !W || !Q || !A || !F || !K || !D || !L) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, labtests.js, equipment.js, advicelog.js, farmcore.js and walklog.js loaded first.');
 
   const finite = Number.isFinite;
   const round = (n, places) => Number(n.toFixed(places));
@@ -122,15 +123,34 @@
     }
     return [...latest.values()].map(({ gateway, gatewayId, channel, day: on, ec, bedId, ms }) => ({ gateway, gatewayId, channel, day: on, ec, bedId, ms }));
   }
-  /** What turns a probe's EC into the lab's: the middle one of its last three pairs with a lab test, three at least (equipment.MIN_PROBE_MATCH_CHECKS). */
+  /** What turns a probe's EC into the lab's: the middle one of its last three pairs with a comparable lab test, three at least (equipment.MIN_PROBE_MATCH_CHECKS). */
   function calibrationOf(book, reports, probe) {
     const pairs = Q.labProbePairs(book, reports.filter(r => r.solubleSalts > 0))
       .filter(x => x.probe && x.probe.ec > 0 && Q.sameProbeSource(x.probe, probe))
-      .sort((a, b) => a.report.date.localeCompare(b.report.date))
-      .slice(-Q.MIN_PROBE_MATCH_CHECKS);
-    if (pairs.length < Q.MIN_PROBE_MATCH_CHECKS) return null;
-    const factors = pairs.map(x => x.report.solubleSalts / x.probe.ec);
-    return { factor: round(median(factors), 2), from: pairs.at(-1).report.date, unstable: Math.max(...factors) / Math.min(...factors) > SWING };
+      .sort((a, b) => a.report.date.localeCompare(b.report.date));
+    const byMethod = new Map();
+    for (const p of pairs) {
+      const mKey = String(p.report.saltsMethod || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (!byMethod.has(mKey)) {
+        byMethod.set(mKey, []);
+      }
+      byMethod.get(mKey).push(p);
+    }
+    let chosen = null;
+    for (const group of byMethod.values()) {
+      if (group.length < Q.MIN_PROBE_MATCH_CHECKS) {
+        continue;
+      }
+      const recent = group.slice(-Q.MIN_PROBE_MATCH_CHECKS);
+      if (!chosen || recent.at(-1).report.date > chosen.at(-1).report.date) {
+        chosen = recent;
+      }
+    }
+    if (!chosen) {
+      return null;
+    }
+    const factors = chosen.map(x => x.report.solubleSalts / x.probe.ec);
+    return { factor: round(median(factors), 2), from: chosen.at(-1).report.date, unstable: Math.max(...factors) / Math.min(...factors) > SWING };
   }
 
   // ── the valves ──
@@ -205,14 +225,19 @@
     const until = list => list.filter(x => x && String(x.date) <= day);
     const readBy = row => farmDay(row && (row.observedAt === undefined ? row.at : row.observedAt)) || '';
     const rowsWhere = (map, keep) => Object.fromEntries(Object.entries(map || {}).filter(([, row]) => row && keep(row)));
-    return { ...book, labReports: until(W.labReports(book)), fertilityChecks: until(W.fertilityChecks(book)),
-      soil: rowsWhere(book.soil, row => readBy(row) <= day), soilDays: rowsWhere(book.soilDays, row => String(row.date) <= day) };
+    return { ...book,
+      labTests: until(L.saved(book)),
+      labReports: until(Array.isArray(book?.labReports) ? book.labReports : []),
+      labs: rowsWhere(book.labs, row => String(row.date) <= day),
+      fertilityChecks: until(W.fertilityChecks(book)),
+      soil: rowsWhere(book.soil, row => readBy(row) <= day),
+      soilDays: rowsWhere(book.soilDays, row => String(row.date) <= day) };
   }
   /** The lab tests of a house taken after the week's day, by the day asked, the last one first: those on a day that reads, with a salts figure or not; a pre-season one counts, since the sample has been taken. */
   function labsSince(ctx, gardenId, day) {
     const { eng, book, date } = ctx;
     const { reports } = W.houseLabSummary(book, gardenId, eng.plan, { asOf: date });
-    return reports.filter(r => r.dueOn && r.date > day && r.date <= date);
+    return reports.filter(r => L.validDate(r.date) && r.date > day && r.date <= date);
   }
   /** Whether a lab test was of ground not planted yet: pre-season, of beds it names, with nothing standing in any of them on the day it was sampled. It says nothing of a probe among the crops. A winter crop's bed is pre-season too, and is no such ground. */
   function ofBareGround(eng, gardenId, report, links) {
@@ -239,7 +264,7 @@
     const since = labsSince(ctx, gardenId, day);
     // any test since settles an overdue one; only a salts figure, and not one of ground still unplanted, settles an unchecked probe
     const saltsSince = since.find(r => finite(r.solubleSalts) && !ofBareGround(eng, gardenId, r, links));
-    const sme = lab.reports.filter(r => r.dueOn && !r.preSeason && finite(r.solubleSalts)).map(r => ({ date: r.date, ec: r.solubleSalts })).reverse();
+    const sme = lab.reports.filter(r => L.validDate(r.date) && !r.preSeason && finite(r.solubleSalts)).map(r => ({ date: r.date, ec: r.solubleSalts })).reverse();
     const probes = probesOf(eng, seen, here, day);
     const probe = probes.length === 1 ? probes[0] : null;   // two probes in a house: neither stands for it; each valve's line has its own
     const calibration = probe && calibrationOf(seen, lab.reports, probe);

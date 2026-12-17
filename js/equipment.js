@@ -1358,9 +1358,24 @@
     }
     return { status: 'matched', placement: matches[0] };
   }
+  const labTestsApi = () => root.LRFLabTests || (typeof module === 'object' && module.exports ? require('./labtests.js') : null);
+  function labSolubleSalts(report) {
+    const LT = labTestsApi();
+    if (LT && Array.isArray(report?.readings)) {
+      return LT.soilFigures(report).solubleSalts;
+    }
+    return typeof report?.solubleSalts === 'number' && Number.isFinite(report.solubleSalts) ? report.solubleSalts : null;
+  }
   function pairLabWithProbe(book, report, opts = {}) {
     if (!book || !report || !report.gardenId || !report.date) {
       return null;
+    }
+    if (report.kind != null && String(report.kind).trim() !== '') {
+      const LT = labTestsApi();
+      const soilOk = LT ? LT.isSoil(report) : (report.kind === 'soil' || report.kind === 'soil-extract');
+      if (!soilOk) {
+        return null;
+      }
     }
     const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(report.date).trim());
     if (!dm) {
@@ -1428,7 +1443,7 @@
     const sortBest = (a, b) => (a.sameDay === b.sameDay ? a.dist - b.dist || a.at.localeCompare(b.at) : a.sameDay ? -1 : 1);
     const chosenDirect = soilCandidates.sort(sortBest)[0];
     if (chosenDirect) {
-      const salt = typeof report.solubleSalts === 'number' ? report.solubleSalts : null;
+      const salt = labSolubleSalts(report);
       return {
         source: 'soil',
         readingId: chosenDirect.readingId,
@@ -1484,7 +1499,7 @@
     if (!chosenDay) {
       return null;
     }
-    const salt = typeof report.solubleSalts === 'number' ? report.solubleSalts : null;
+    const salt = labSolubleSalts(report);
     return {
       source: 'soilDays',
       readingId: chosenDay.readingId,
@@ -1502,7 +1517,9 @@
     };
   }
   function labProbePairs(book, reports, opts = {}) {
-    return (Array.isArray(reports) ? reports : []).map(r => ({ report: r, probe: pairLabWithProbe(book, r, opts) }));
+    const LT = labTestsApi();
+    const list = Array.isArray(reports) ? reports : (reports == null && LT ? LT.all(book).filter(LT.isSoil) : []);
+    return list.map(r => ({ report: r, probe: pairLabWithProbe(book, r, opts) }));
   }
   const MIN_PROBE_MATCH_CHECKS = 3;
   function probeSeriesForPlanting(book, planting, plan, opts = {}) {
