@@ -93,6 +93,7 @@ backup-io
 orders
 controller
 houses
+diseaseweather
 snapfirst
 fullroom
 stockload
@@ -190,6 +191,7 @@ script() {
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
     controller) SCRIPT=$T/mutate_controller.py; ARGS="$APP $F $T $REPO" ;;   # the irrigation controllers: the service's /hw and /houses routes and the planner's rules (node)
     houses) SCRIPT=$T/mutate_houses.py; ARGS="$APP $F $T" ;;   # #505: the Climate page: what is said of a house (node), when the service is asked and what a press sends (page)
+    diseaseweather) SCRIPT=$T/mutate_diseaseweather.py; ARGS="$APP $F $T $PLAN" ;;   # #637 (#349 step 2): greenhouse disease-weather rules (js/diseaseweather.js)
     ecowitt) SCRIPT=$T/mutate_ecowitt.py; ARGS="$REPO $F" ;;   # the Ecowitt soil collector Worker (worker)
     placements) SCRIPT=$T/mutate_placements.py; ARGS="$APP $F $T $PLAN" ;;   # Ecowitt dated bed and irrigation-zone probe placements (#306)
     farmday) SCRIPT=$T/mutate_farmday.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # farm-day soil summary bucketing (#307)

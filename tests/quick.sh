@@ -101,6 +101,10 @@ node $T/cropguide_test.cjs $REPO $PLAN $REPO/docs/crop-guide.md | named "crop gu
 node --test --test-reporter=tap "$T/climate_test.mjs" > "$W/climate.tap" 2>&1
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "climate tests returned no TAP summary"}' "$W/climate.tap" | named "greenhouse climate"   # a controller's log, a house's day, the light, and what to set next (js/climate.js)
 node $T/houses_test.cjs $APP | named "houses"   # #505: what is said of a greenhouse from its readings, and the night ahead
+node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup"   # #637 (#349 step 2): a night's temperature and humidity judged for disease weather (js/diseaseweather.js)
+node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact"
+TZ=Europe/Berlin node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup, Berlin"
+TZ=Pacific/Auckland node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact, Auckland"
 node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at the head of Climate: what leads, and nothing said that is not known
 node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
 node $T/water_feed_test.cjs | named "water and feed"
