@@ -21,7 +21,7 @@ process.on('exit', () => {
 });
 global.window = global;
 const req = f => require(path.resolve(app, 'js', f));
-const Lib = req('library.js'), E = req('engine.js'), IO = req('planio.js'), F = req('farmcore.js'), W = req('waterfeed.js'), A = req('advicelog.js'), K = req('walklog.js'), FW = req('farmweek.js');
+const Lib = req('library.js'), E = req('engine.js'), IO = req('planio.js'), F = req('farmcore.js'), W = req('waterfeed.js'), L = req('labtests.js'), A = req('advicelog.js'), K = req('walklog.js'), FW = req('farmweek.js');
 const raw = JSON.parse(fs.readFileSync(planFile, 'utf8'));
 const plan = raw.format ? IO.unpack(raw) : IO.split(raw).core;
 const HA = 'g-house-a', HB = 'g-house-b';
@@ -253,6 +253,45 @@ t('a probe is corrected once three lab tests stand beside it: the middle factor;
   assert.deepStrictEqual([two.weeks[HA].rows.root.ec, two.weeks[HA].rows.root.source, two.notKnown[HA].includes('probe-check'), full.notKnown[HA].includes('probe-check')], [1.8, 'sensor', true, false]);
   const swings = week({ labReports: [reports[0], reports[1], lab('l2', days[2], 6)], ...soil(readings) });
   assert.ok(swings.weeks[HA].flags.some(f => f.code === 'probe-unstable') && swings.weeks[HA].rows.root.source === 'sensor');
+  // Unified labTests with different extraction methods (SME vs 1:2) are never mixed when calibrating a probe
+  const mkTest = (id, date, salts, method, extra = {}) => L.labTest(id, {
+    kind: 'soil', gardenId: HA, date, baseline: false,
+    readings: [{ analyte: 'Soluble salts', value: String(salts), unit: 'mmhos/cm', method }],
+    ...extra,
+  }, plan);
+  const mixedMethods = week({
+    labTests: [mkTest('t0', days[0], 3, 'SME'), mkTest('t1', days[1], 3.2, 'SME'), mkTest('t2', days[2], 2.8, '1:2')],
+    ...soil(readings),
+  });
+  assert.strictEqual(mixedMethods.weeks[HA].rows.root.source, 'sensor', 'Mixed SME and 1:2 methods must not calibrate probe');
+  const sameMethod = week({
+    labTests: [mkTest('t0', days[0], 3, 'SME'), mkTest('t1', days[1], 3.2, 'SME'), mkTest('t2', days[2], 2.8, 'SME')],
+    ...soil(readings),
+  });
+  assert.deepStrictEqual(['ec', 'source', 'from'].map(k => sameMethod.weeks[HA].rows.root[k]), [2.7, 'sensor-calibrated', '2027-05-03']);
+});
+t('unified labTests stand for the house root zone, respect asOf, settle overdue baselines and ignore non-soil tests', () => {
+  const mkSoil = (id, date, salts, baseline = false) => L.labTest(id, {
+    kind: 'soil', gardenId: HA, date, baseline,
+    readings: [
+      { analyte: 'pH', value: '7.2', unit: '', method: '1:1' },
+      { analyte: 'Soluble salts', value: String(salts), unit: 'mmhos/cm', method: 'SME' },
+      { analyte: 'Potassium', value: '210', unit: 'ppm', method: 'Modified Morgan' },
+    ],
+  }, plan);
+  const highSoil = houseA(walked({ labTests: [mkSoil('t-hi', '2027-05-11', 4.6, false)] }, DAY, 11), DAY);
+  assert.deepStrictEqual([highSoil.rows.root.source, highSoil.rows.root.status, highSoil.rows.root.ec], ['lab', 'high', 4.6]);
+  // Future labTest is not read before its sample date
+  const future = FW.farmWeek(engOf({ labTests: [mkSoil('t-later', SAT, 4.6, false)] }), DAY);
+  assert.ok(future.notKnown[HA].includes('lab') && future.weeks[HA].rows.root.ec === null);
+  // Tissue test never stands in for soil root zone EC
+  const tissue = L.labTest('t-leaf', { kind: 'tissue', gardenId: HA, date: '2027-05-11', baseline: false, readings: [{ analyte: 'Soluble salts', value: '5.5', unit: 'mmhos/cm', method: '' }] }, plan);
+  const onlyTissue = FW.farmWeek(engOf(walked({ labTests: [tissue] }, DAY, 11)), DAY);
+  assert.ok(onlyTissue.notKnown[HA].includes('lab') && onlyTissue.weeks[HA].rows.root.ec === null);
+  // Overdue baseline asks for a test; an in-season test (baseline: false) taken after the walk settles it
+  const oldBase = mkSoil('t-old', '2026-05-01', 2.5, true);
+  assert.ok(houseA(walked({ labTests: [oldBase] }, MON, 11), SAT).tasks.some(x => x.kind === 'lab' && /overdue/.test(x.text)));
+  assert.strictEqual(asked(houseA(walked({ labTests: [oldBase, mkSoil('t-wed', WED, 2.5, false)] }, MON, 11), SAT)), 0);
 });
 t('two probes in a house: neither stands for the house; a reading over a week old stands for nothing', () => {
   const both = week(soil([ec('a', '2027-05-12', 1.8), ec('b', '2027-05-12', 4.8, 'soil_moisture_ec_ch2')]));

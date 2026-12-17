@@ -3481,9 +3481,11 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 
 .wf-work-sheet .dialog-actions, .wf-lab-sheet .dialog-actions { position: sticky; bottom: 0; z-index: 1; background: var(--raised); border-top: 1px solid var(--line); padding-block: var(--space-8); }
 .wf-work-sheet, .wf-lab-sheet { scroll-padding-block: var(--space-16) 64px; }
+.wf-lab-sheet .wf-choice { flex-wrap: nowrap; align-items: flex-start; }
+.wf-lab-sheet .wf-choice input { flex: 0 0 auto; }
 .wf-work-sheet .dialog-actions > :nth-last-child(3) { margin-right: auto; }
 .wf-lab-kinds .wf-line { gap: var(--space-8) var(--space-16); }
-.wf-lab-kinds .wf-choice { color: var(--ink); font-size: var(--type-15); gap: var(--space-8); }
+.wf-lab-kinds .wf-choice { color: var(--ink); font-size: var(--type-15); gap: var(--space-8); align-items: center; }
 .wf-lab-readings { display: grid; gap: var(--space-12); min-width: 0; }
 .wf-lab-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 1.2fr) auto; gap: var(--space-8); align-items: end; padding-bottom: var(--space-8); border-bottom: 1px solid var(--line-soft); min-width: 0; }
 .wf-lab-row:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -4393,9 +4395,9 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 .wf-summary-row, .wf-day-lead, .wf-result, .wf-columns { background: var(--paper); }
 .wf-mono-tile[data-kind="tunnel"] { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); }
 .wf-mono-tile[data-kind="greenhouse"] { background: color-mix(in srgb, var(--flag) 14%, var(--surface)); }
-.wf-work-sheet .dialog-actions { bottom: calc(-1 * var(--space-24)); margin-inline: calc(-1 * var(--space-24)); margin-bottom: calc(-1 * var(--space-24)); padding: var(--space-12) var(--space-24) var(--space-16); border-top-color: var(--line-soft); }
+.wf-work-sheet .dialog-actions, .wf-lab-sheet .dialog-actions { bottom: calc(-1 * var(--space-24)); margin-inline: calc(-1 * var(--space-24)); margin-bottom: calc(-1 * var(--space-24)); padding: var(--space-12) var(--space-24) var(--space-16); border-top-color: var(--line-soft); }
 @media (max-width: 700px) {
-  .wf-work-sheet .dialog-actions { bottom: calc(-1 * var(--space-16)); margin-inline: calc(-1 * var(--space-16)); margin-bottom: calc(-1 * var(--space-16)); padding: var(--space-12) var(--space-16) var(--space-16); }
+  .wf-work-sheet .dialog-actions, .wf-lab-sheet .dialog-actions { bottom: calc(-1 * var(--space-16)); margin-inline: calc(-1 * var(--space-16)); margin-bottom: calc(-1 * var(--space-16)); padding: var(--space-12) var(--space-16) var(--space-16); }
 }
 /* Tasks and phone: drop the stray divider in Nursery/Field switch and keep all phone controls at 44 px */
 .tk-tabs button + button { border-left: 0; }

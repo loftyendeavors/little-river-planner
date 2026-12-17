@@ -248,17 +248,37 @@ tryCase('a fertilizer injector of a plan saved before Dosatrons fits, as the pla
   const a = fitsPlan(plan), b = fitsFile(plan);
   return [a[0] && b[0], { plan: a[1], file: b[1] }];
 });
-tryCase('a soil lab report saved by the planner\'s own function fits, as the planner holds it and as a file holds it', () => {
-  const WF = require(path.join(APP, 'js/waterfeed.js'));
+tryCase('a soil lab report of a plan saved before unified lab tests fits, as the planner holds it and as a file holds it', () => {
   const g0 = FARM.gardens[0].id;
   const b0 = FARM.beds.find(b => b.gardenId === g0).id;
-  const nextBook = WF.saveLabReport((FARM.lrfNext || {}).waterFeed, {
-    id: 'lab-shape', gardenId: g0, bedIds: [b0], sampleName: 'Tunnel Shape', labNumber: 'L-9',
-    date: '2027-03-12', solubleSalts: 1.1, nitrate: 8, ammonium: 2, ph: 6.4, organicMatter: 5.1,
-  }, FARM);
+  const nextBook = {
+    ...(FARM.lrfNext || {}).waterFeed,
+    labReports: [{ id: 'lab-shape', gardenId: g0, bedIds: [b0], sampleName: 'Tunnel Shape', labNumber: 'L-9', date: '2027-03-12', solubleSalts: 1.1, nitrate: 8, ammonium: 2, ph: 6.4, organicMatter: 5.1 }],
+  };
   const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: nextBook } };
   const a = fitsPlan(plan), b = fitsFile(plan);
   return [a[0] && b[0], { plan: a[1], file: b[1] }];
+});
+tryCase('a lab test saved by the planner\'s own function fits, as the planner holds it and as a file holds it', () => {
+  const LT = require(path.join(APP, 'js/labtests.js'));
+  const g0 = FARM.gardens[0].id;
+  const b0 = FARM.beds.find(b => b.gardenId === g0).id;
+  const legacyBook = {
+    ...(FARM.lrfNext || {}).waterFeed,
+    labReports: [{ id: 'lab-shape', gardenId: g0, bedIds: [b0], sampleName: 'Tunnel Shape', labNumber: 'UMass #L-9', date: '2027-03-12', solubleSalts: 1.1, nitrate: 8, ammonium: 2, ph: 6.4, organicMatter: 5.1 }],
+  };
+  const nextBook = LT.save(legacyBook, 'lab-shape', {
+    kind: 'soil', gardenId: g0, bedIds: [b0], sampleName: 'Tunnel Shape', lab: 'UMass', reportId: 'L-9',
+    date: '2027-03-12', baseline: true, note: 'Spring test',
+    readings: [
+      { analyte: 'Soluble salts', value: '1.1', unit: 'mmhos/cm', method: 'SME' },
+      { analyte: 'pH', value: '6.4', unit: '', method: '1:1' },
+      { analyte: 'Potassium', value: '210', unit: 'ppm', method: 'Modified Morgan' },
+    ],
+  }, FARM);
+  const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: nextBook } };
+  const a = fitsPlan(plan), b = fitsFile(plan);
+  return [a[0] && b[0] && Array.isArray(nextBook.labTests[0].replaces), { plan: a[1], file: b[1] }];
 });
 
 tryCase('soil probe placements (placed, moved and undoBook), by the planner\'s own functions, fit, as the planner holds them and as a file holds them', () => {
