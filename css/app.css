@@ -4645,32 +4645,15 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .bn-reading[data-state="full"] i { background: var(--warn); }
   .bn-reading[data-state="over"] i { background: var(--bad); }
   .bn-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-16); margin: var(--space-12) 0 0; font-size: var(--type-13); color: var(--muted); }
-  /* the week's bar: the week in hand as a small chart of its own, drawn as the season's is above it. A day is a column of its work, read
-     against the week's busiest day, with its date under it: ink for what is left, green for what is done, orange for the day picked */
-  .view-trays .tk-week { flex-flow: row wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-16); padding: 0; border-radius: 0; background: none; box-shadow: none; }
-  .view-trays .tk-step { display: contents; }
-  .view-trays .tk-step button { width: var(--control-in); height: var(--control); }
-  .view-trays .tk-step button:first-child { margin-left: calc(-1 * var(--space-8)); }
-  .view-trays .tk-step button:last-child { order: 1; }
-  .view-trays .tk-wk-date { width: 144px; justify-content: center; margin: 0 calc(-1 * var(--space-8)); padding-inline: 0; border-radius: var(--corner-8); font-size: var(--type-18) !important; }
-  .view-trays .tk-wk-date .wide { display: none; }
-  .view-trays .tk-wk-date .slim { display: inline; }
-  .view-trays .tk-days { order: 2; grid-template-columns: repeat(7, 56px); gap: 0; margin-inline: var(--space-8); }
-  .view-trays .tk-day { position: relative; display: grid; grid-template: 20px 16px / 1fr auto auto 1fr; align-content: center; align-items: center; row-gap: var(--space-4); padding: 0; border-radius: var(--corner-4); white-space: nowrap; }
-  .view-trays .tk-day:hover { background: none; }
-  .view-trays .tk-day small { grid-column: 2; padding-right: var(--space-4); font-size: var(--type-11); line-height: 16px; font-weight: 500; }
-  .view-trays .tk-day .tk-face, .view-trays .tk-day .tk-face b { width: auto; height: 16px; font-size: var(--type-13); line-height: 16px; }
-  .view-trays .tk-day[aria-pressed="true"] .tk-face b { background: none; color: var(--ink); }
-  .view-trays .tk-day.now .tk-face b { padding: 0 var(--space-4); font-size: var(--type-11); background: var(--ink); color: var(--raised); }
-  .view-trays .tk-load { grid-area: 1 / 1 / 2 / -1; display: flex; flex-direction: column-reverse; justify-self: stretch; height: 20px; margin: 0 1px; border-radius: var(--corner-4); background: var(--tint); overflow: hidden; transition: background var(--speed-press) var(--ease); }
-  .view-trays .tk-day:hover .tk-load { background: rgb(var(--ink-a) / 0.12); }
-  .view-trays .tk-load i { background: rgb(var(--ink-a) / 0.55); }
-  .view-trays .tk-load i.ok { background: var(--tk-done); }
-  .view-trays .tk-day[aria-pressed="true"] .tk-load { background: color-mix(in srgb, var(--flag) 16%, transparent); }
-  .view-trays .tk-day[aria-pressed="true"] .tk-load i:not(.ok) { background: var(--flag); }
-  .view-trays .tk-day .tk-late-dot { position: absolute; top: -2px; right: -1px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--raised); }
-  .view-trays .tk-week .tk-today { order: 3; min-height: var(--control); }
-  .view-trays .tk-week .tk-whole[aria-pressed="true"] { background: var(--tint-2); box-shadow: none; }
+  .view-trays .tk-week { margin-top: var(--space-16); padding: var(--space-8) var(--space-16); border-radius: var(--corner-12); background: var(--look-ground); box-shadow: none; }
+  /* a day's jobs stand beside its date, in a tag so the two numbers are not read as one; the date stays centred under its weekday */
+  .view-trays .tk-day { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; gap: 0 var(--space-4); padding-block: 0; }
+  .view-trays .tk-day small { grid-column: 1 / -1; }
+  .view-trays .tk-day .tk-face { grid-column: 2; width: 34px; height: 34px; }
+  .view-trays .tk-day .tk-face b { width: 28px; height: 28px; }
+  .view-trays .tk-day.now .tk-face b { width: 25px; height: 25px; }
+  .view-trays .tk-day em { grid-column: 3; justify-self: start; }
+  .view-trays .tk-day em:not(:empty, .ok) { padding: 0 var(--space-8); border-radius: var(--corner-pill); background: rgb(var(--ink-a) / 0.08); color: var(--ink-2); }
   .view-trays .tk-list { border-radius: 0; background: none; box-shadow: none; overflow: visible; }
   .view-trays .tk-list > header { flex-wrap: wrap; padding: 0 0 var(--space-8); }
   .view-trays .tk-list h3 { font: 700 var(--type-18)/1.2 var(--display); }
@@ -4725,15 +4708,6 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .view-trays .tk-day-jobs { break-inside: avoid; }
   .view-trays .tk-body > :not(.tk-day-jobs) { break-inside: avoid; }
   .tm { position: sticky; top: var(--space-16); }
-}
-@media (pointer: coarse) {
-  .view-trays .tk-day { grid-template-rows: 24px 16px; }
-  .view-trays .tk-load { height: 24px; }
-}
-/* where the line is short the days take one of their own, under the rest */
-@container page (max-width: 880px) {
-  .view-trays .tk-step button:last-child { margin-right: auto; }
-  .view-trays .tk-days { order: 4; flex-basis: 100%; grid-template-columns: repeat(7, 1fr); margin: 0; }
 }
 @container page (max-width: 900px) {
   .nw-work { grid-template-columns: minmax(0, 1fr); }
