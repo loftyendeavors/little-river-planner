@@ -59,16 +59,6 @@
     for (const key of ['n', 'p', 'k']) row[key] = fields[key] == null || fields[key] === '' ? null : number(fields[key], 'a label percentage from 0 to 100', 0, 100);
     return row;
   }
-  function recipe(id, fields, book) {
-    const items = {}, gallons = number(fields.gallons, 'the final stock volume', 0.000001);
-    for (const [key, amount] of Object.entries(fields.items || {})) {
-      if (amount === '' || amount == null) continue;
-      if (!book.products?.[key]) throw Error('Choose a product from Products and recipes.');
-      items[key] = number(amount, 'a product weight', 0.000001);
-    }
-    if (!Object.keys(items).length) throw Error('Add at least one product and its weight.');
-    return { id, name: name(fields.name, 'a recipe name'), gallons, items };
-  }
   function snapshot(book, recipeId, gallons) {
     const rec = book.recipes?.[recipeId];
     if (!rec) throw Error('Choose a saved recipe first.');
@@ -195,10 +185,6 @@
     const latest = mixes.at(-1);
     return latest && at < latest.chosen.at ? JSON.stringify([tankId, minute]) : fallback;
   }
-  function reminder(book, tankId) {
-    const key = cycle(book, tankId);
-    return values(book.requests).find(r => r.cycle === key);
-  }
   function refill(book, tank, opts) {
     const remaining = opts.remainder == null || opts.remainder === '' ? null : number(opts.remainder, 'measured gallons remaining');
     const gallons = opts.actual && (opts.gallons == null || opts.gallons === '') ? null : number(opts.gallons, 'final stock gallons', 0.000001);
@@ -303,13 +289,6 @@
     const nitrogen=number(n,'the fertilizer nitrogen percentage',0.000001,100)/100;
     return concentration*number(gallons,'the final stock volume',0.000001)*number(ratio,'the injection ratio',1)/(mgPerL*nitrogen);
   }
-  function usualInjector(book, gardenId, zone, at) {
-    const pref=book.constantFeed?.[gardenId], tank=book.tanks?.[pref?.tankId];
-    if(!tank || tank.gardenId!==gardenId || !tank.ratio || !book.recipes?.[tank.recipeId] ||
-        !(Date.parse(at)>=Date.parse(pref.since)) || !zone || zone.gardenId!==gardenId) return null;
-    if(tank.beds?.length && (!zone.beds?.length || !zone.beds.every(id=>tank.beds.includes(id)))) return null;
-    return tank;
-  }
   function recipeConcentration(book, recipeId, ratio) {
     return stockConcentration(snapshot(book,recipeId,1),ratio);
   }
@@ -320,7 +299,7 @@
   }
   function injectedFeed(book,tank,mode,ratio,treated) {
     if(mode==='plain') return {mode};
-    if(!['whole','part'].includes(mode) || !tank || !book.recipes?.[tank.recipeId]) throw Error('Choose the injector and recipe used for this watering.');
+    if(!['whole','part'].includes(mode) || !tank || !book.recipes?.[tank.recipeId]) throw Error('Choose the Dosatron used for this watering.');
     return {mode,tankId:tank.id,tankName:tank.name,recipe:book.recipes[tank.recipeId].name,
       ratio:number(ratio,'the injection ratio',1),treated:mode==='part' && treated!=null && String(treated).trim()!==''?number(treated,'the gallons watered with fertilizer',0.000001):null,
       stock:snapshot(book,tank.recipeId,1)};
@@ -874,114 +853,7 @@
     const nearest=Math.round(packs);
     return {gross,short,bags:nearest>0 && Math.abs(packs-nearest)<=Number.EPSILON*packs*4 ? nearest : Math.ceil(packs)};
   }
-  const MAX_FEED_INJECTORS = 3;
-  const feedInjectors = book => (Array.isArray(book?.feedInjectors) ? book.feedInjectors : []);
-  function feedStrength(raw) {
-    if (raw == null || String(raw).trim() === '') {
-      throw Error('Enter a feed strength from 0 to 10 mS/cm.');
-    }
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 10) throw Error('Enter a feed strength from 0 to 10 mS/cm.');
-    return value;
-  }
   const cleanIds = list => [...new Set((Array.isArray(list) ? list : []).map(x => String(x || '').trim()).filter(Boolean))].sort();
-  function feedInjector(id, fields) {
-    const rowId = String(id || '').trim();
-    if (!rowId) {
-      throw Error('Each injector needs an identity.');
-    }
-    return {
-      id: rowId,
-      name: name(fields?.name, 'an injector name'),
-      strength: feedStrength(fields?.strength),
-      plantingIds: cleanIds(fields?.plantingIds),
-      gardenIds: cleanIds(fields?.gardenIds),
-    };
-  }
-  function saveFeedInjector(book, fields, plan) {
-    const row = feedInjector(fields?.id, fields);
-    const list = feedInjectors(book);
-    const exists = list.some(x => x.id === row.id);
-    if (!exists && list.length >= MAX_FEED_INJECTORS) {
-      throw Error('Up to three fertilizer injectors can be set up.');
-    }
-    if (list.some(x => x.id !== row.id && String(x.name || '').trim().toLowerCase() === row.name.toLowerCase())) {
-      throw Error('Another injector already has that name.');
-    }
-    const bedGarden = new Map((plan?.beds || []).map(b => [b.id, b.gardenId]));
-    const plantingGarden = new Map((plan?.plantings || []).map(p => [p.id, bedGarden.get(p.bedId) || '']));
-    const gardenPlantings = new Map();
-    for (const p of plan?.plantings || []) {
-      const gid = plantingGarden.get(p.id);
-      if (!gid) {
-        continue;
-      }
-      if (!gardenPlantings.has(gid)) {
-        gardenPlantings.set(gid, []);
-      }
-      gardenPlantings.get(gid).push(p.id);
-    }
-    for (const ids of gardenPlantings.values()) {
-      ids.sort();
-    }
-    const newGardens = new Set(row.gardenIds);
-    const newPlantings = new Set(row.plantingIds.filter(pid => !newGardens.has(plantingGarden.get(pid))));
-    const cleanedRow = { ...row, plantingIds: [...newPlantings].sort(), gardenIds: [...newGardens].sort() };
-    const nextList = list.map(x => {
-      if (x.id === cleanedRow.id) {
-        return cleanedRow;
-      }
-      let gids = (x.gardenIds || []).filter(g => !newGardens.has(g));
-      const pids = new Set((x.plantingIds || []).filter(pid => !newPlantings.has(pid) && !newGardens.has(plantingGarden.get(pid))));
-      for (const gid of gids.slice()) {
-        if ([...newPlantings].some(pid => plantingGarden.get(pid) === gid)) {
-          gids = gids.filter(g => g !== gid);
-          for (const pid of gardenPlantings.get(gid) || []) {
-            if (!newPlantings.has(pid)) {
-              pids.add(pid);
-            }
-          }
-        }
-      }
-      return { ...x, plantingIds: [...pids].sort(), gardenIds: gids.sort() };
-    });
-    if (!exists) {
-      nextList.push(cleanedRow);
-    }
-    return { ...(book || {}), feedInjectors: nextList };
-  }
-  function removeFeedInjector(book, id) {
-    return { ...(book || {}), feedInjectors: feedInjectors(book).filter(x => x.id !== id) };
-  }
-  function feedSourceOf(book, planting, plan) {
-    if (!planting) {
-      return null;
-    }
-    const pid = planting.id;
-    const list = feedInjectors(book);
-    for (const inj of list) {
-      if (Array.isArray(inj.plantingIds) && inj.plantingIds.includes(pid)) {
-        return inj;
-      }
-    }
-    let gid = '';
-    if (typeof plan === 'string') {
-      gid = plan;
-    } else if (planting.bedId && Array.isArray(plan?.beds)) {
-      gid = plan.beds.find(b => b.id === planting.bedId)?.gardenId || '';
-    }
-    if (gid) {
-      for (const inj of list) {
-        if (Array.isArray(inj.gardenIds) && inj.gardenIds.includes(gid)) {
-          return inj;
-        }
-      }
-    }
-    return null;
-  }
-  const feedLabel = injector => (injector ? `${injector.name} · ${injector.strength} mS/cm` : 'Plain water');
-  const injectorPlantings = (book, injector, plan) => (!injector ? [] : (plan?.plantings || []).filter(p => feedSourceOf(book, p, plan)?.id === injector.id));
-
   const LAB_TUNNEL_TARGET = { solubleSalts: [2.0, 4.0], nitrate: [100, 200] };
   const labReports = book => (Array.isArray(book?.labReports) ? book.labReports : []);
   const labSamples = book => (book?.labSamples && typeof book.labSamples === 'object' && !Array.isArray(book.labSamples) ? book.labSamples : {});
@@ -1608,7 +1480,6 @@
   }
   function plantingFertility(book, planting, plan, opts = {}) {
     const target = cropTargetFor(book, planting, plan);
-    const feedSource = feedSourceOf(book, planting, plan);
     const checks = plantingChecks(book, planting, plan, opts);
     const handChecks = checks.filter(c => !c.fromLab);
     const equip = equipmentApi();
@@ -1646,13 +1517,12 @@
         status = 'In range';
       }
     }
-    return { target, feedSource, checks, handChecks, judgingChecks, latestCheck, probe, status };
+    return { target, checks, handChecks, judgingChecks, latestCheck, probe, status };
   }
 
-  const api = { values, put, number, name, product, recipe, snapshot, hasTime, groups, lastMix, cycle, reminder, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, usualInjector, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
+  const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
-    MAX_FEED_INJECTORS, feedInjectors, feedStrength, feedInjector, saveFeedInjector, removeFeedInjector, feedSourceOf, feedLabel, injectorPlantings,
     LAB_TUNNEL_TARGET, labReports, labSamples, labSampleKey, rememberedLabArea, labDate, labFigure, labReport, saveLabReport, removeLabReport, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,
     FERTILITY_METHODS, FERTILITY_METHOD_LABELS, DEFAULT_CROP_TARGETS, cropTargetsMap, cropTargetsList, cropTargetKey, cropTargetFor, cropTarget, saveCropTarget, resetCropTarget, fertilityChecks, fertilityCheck, saveFertilityCheck, removeFertilityCheck, plantingChecks, plantingFertility };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;

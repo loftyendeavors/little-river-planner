@@ -24,8 +24,9 @@
   const C = node ? require('./climate.js') : root.LRFClimate;
   const E = node ? require('./engine.js') : root.LRFEngine;
   const W = node ? require('./waterfeed.js') : root.LRFWaterFeed;
-  if (!G || !C || !E || !W) {
-    throw Error('farmcore needs js/cropguide.js, js/engine.js, js/waterfeed.js and js/climate.js loaded first.');
+  const D = node ? require('./dosatrons.js') : root.LRFDosatrons;
+  if (!G || !C || !E || !W || !D) {
+    throw Error('farmcore needs js/cropguide.js, js/engine.js, js/waterfeed.js, js/dosatrons.js and js/climate.js loaded first.');
   }
 
   const finite = v => typeof v === 'number' && Number.isFinite(v);
@@ -152,7 +153,7 @@
   /* ---------- Units: what acts on which beds ----------
      links: { [gardenId]: { climate: { system, serial, zone }, station, light, method } } (re-assignable, Dec 10).
      Water zones come from lrfNext.waterFeed.zones. With none set for a house, one zone per distinct crop is PROPOSED (the
-     grower's rule, Dec 14), never assumed to exist. Feed sources come from waterFeed.feedInjectors; with none, one unknown. */
+     grower's rule, Dec 14), never assumed to exist. Feed sources are the Dosatrons its beds are on (js/dosatrons.js); with none, one unknown. */
   function units(eng, gardenId, date, links = {}) {
     const bedIds = gardenBeds(eng, gardenId);
     const link = links[gardenId] || {};
@@ -175,11 +176,13 @@
       zones = [...byCrop].map(([k, beds]) => ({ kind: 'water', id: `proposed:${gardenId}:${k}`, name: `${k} (proposed zone)`, gardenId,
         bedIds: [...beds], occupants: here.filter(o => beds.has(o.bedId) && (o.crop || o.cropId) === k), proposed: true, shared: false, controller: null, station: null }));
     }
-    const fed = (wf.feedInjectors || []).filter(f => (f.gardenIds || []).includes(gardenId) || (f.plantingIds || []).some(id => here.some(o => o.plantingId === id)));
-    const feeds = fed.length ? fed.map(f => {
-      const occ = here.filter(o => (f.gardenIds || []).includes(gardenId) || (f.plantingIds || []).includes(o.plantingId));
-      return { kind: 'feed', id: f.id, name: f.name, gardenId, strength: finite(f.strength) ? f.strength : null, ratio: finite(f.ratio) ? f.ratio : null,
-        recipe: f.recipe || null, occupants: occ, shared: new Set(occ.map(o => o.crop).filter(Boolean)).size > 1 };
+    const sources = new Map(bedIds.map(id => [id, D.sourceOf(wf, eng.bedOf(id))?.dosatron || null]));
+    const fed = [...new Map([...sources.values()].filter(Boolean).map(d => [d.id, d])).values()];
+    // no ratio: a Dosatron's pounds are worked out for its scale as set, so a dial turned by itself would part it from its stock
+    const feeds = fed.length ? fed.map(d => {
+      const occ = here.filter(o => sources.get(o.bedId)?.id === d.id);
+      return { kind: 'feed', id: d.id, name: d.name, gardenId, strength: finite(d.ec) ? d.ec : null, ratio: null,
+        recipe: null, occupants: occ, shared: new Set(occ.map(o => o.crop).filter(Boolean)).size > 1 };
     }) : [{ kind: 'feed', id: `unknown:${gardenId}`, name: 'feed source not set', gardenId, strength: null, ratio: null, occupants: here,
       shared: new Set(here.map(o => o.crop).filter(Boolean)).size > 1, unknown: true }];
     return { gardenId, climate, zones, feeds };

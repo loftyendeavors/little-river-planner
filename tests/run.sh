@@ -34,6 +34,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       last-picking \
       shelf \
       equipment \
+      dosatrons \
       map-keys \
       ;;
     app3) sh $T/b.sh \

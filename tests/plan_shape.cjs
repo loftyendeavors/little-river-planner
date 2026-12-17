@@ -565,6 +565,7 @@
     'lrfNext.waterFeed.reports.*.gallons': 'null|number',
     'lrfNext.waterFeed.reports.*.remainder': 'null|number',
     'lrfNext.waterFeed.reports.*.ratio': 'number',         // the scale a Dosatron's refill was mixed for
+    'lrfNext.waterFeed.reports.*.pair': 'bool',             // whether that refill was of two tanks in line
     'lrfNext.waterFeed.reports.*.reminder': 'bool',
     'lrfNext.waterFeed.reports.*.items': 'map',
     'lrfNext.waterFeed.reports.*.items.*': 'object',

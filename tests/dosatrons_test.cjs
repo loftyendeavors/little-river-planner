@@ -112,16 +112,45 @@ check('the second fill’s mark is its own: 5 days, then 6', D.level(run, tankA)
 check('a refill with nobody’s word on what was left says so, and one with 2 gallons left keeps it', both.every(r => r.remainder === null)
   && Object.values(D.refill(fed, 'd1', mark('01', { slots: ['a'], left: { a: 2 } })).reports).map(r => [r.remainder, r.tankId]).join() === '2,d1');
 const taken = W.groups(run, 'empty').find(g => g.chosen.at === at('13'));
+check('a tank marked empty and filled at the same moment is full, and no fill is said to have lasted no time', D.level(D.empty(D.refill(fed, 'd1', mark('06')), 'd1', 'a', { id: id(), at: at('06'), entered: at('06') }), tankA).lasted.length === 0 && D.level(D.refill(D.empty(fed, 'd1', 'a', { id: id(), at: at('06'), entered: at('06') }), 'd1', mark('06')), tankA).state === 'full');
 check('an empty mark taken back leaves the tank full again', D.level({ ...run, cancelled: { [taken.id]: true } }, tankA).state === 'full');
 check('a tank with nothing chosen to go in it cannot be refilled', refused(() => D.refill({ ...fed, dosatrons: { ...fed.dosatrons, d2: { ...d2, productId: '' } } }, 'd2', mark('01')), /Choose what goes in/));
 
 const turned = D.save(D.refill(fed, 'd1', mark('01')), 'd1', { ...d1, ratio: 100 });
-check('a scale changed after a refill says what the tank was mixed for, until the next refill', D.mixedFor(turned, D.tankOf(turned, 'd1')) === 200 && D.mixedFor(run, tankA) === null
-  && D.mixedFor(D.refill(turned, 'd1', mark('09')), D.tankOf(turned, 'd1')) === null);
-check('a fill that lasted 9, 10 and 12 days usually lasts about 10', D.usualDays([9, 10, 12]) === 10 && D.usualDays([]) === null);
+check('a scale changed after a refill says what the tank was mixed for, until the next refill', D.oldMix(turned, D.one(turned, 'd1'), 'a') === 200 && D.oldMix(run, d1, 'a') === null
+  && D.scaleThen(turned, D.one(turned, 'd1')) === 200 && D.oldMix(D.refill(turned, 'd1', mark('09', { left: { a: 0, b: 0 } })), D.one(turned, 'd1'), 'a') === null
+  && D.scaleThen(D.refill(turned, 'd1', mark('09', { left: { a: 0, b: 0 } })), D.one(turned, 'd1')) === 100);
+const richer = D.save(D.refill(fed, 'd2', mark('01')), 'd2', { ...d2, ppm: 200 }), r2 = D.one(richer, 'd2');
+check('a stronger mix on the set-up has not reached the tank: a watering carries what was weighed in, until the next refill', D.oldMix(richer, r2, 'a') === 200 && near(W.stockConcentration(D.fed(richer, r2, 'whole', 200).stock, 200).n, 100, 0.01)
+  && near(W.stockConcentration(D.fed(D.refill(richer, 'd2', mark('05', { left: { a: 0 } })), r2, 'whole', 200).stock, 200).n, 200, 0.01));
+check('old stock is not topped up with a new mix; an empty tank takes it, and the same mix is topped up as before', refused(() => D.refill(richer, 'd2', mark('05', { left: { a: 10 } })), /mixed another way/)
+  && refused(() => D.refill(turned, 'd1', mark('05', { left: { a: 1, b: 1 } })), /mixed another way/) && refused(() => D.refill(richer, 'd2', mark('05')), /mixed another way/) && Object.keys(D.refill(richer, 'd2', mark('05', { left: { a: 0 } })).reports).length === 2
+  && Object.keys(D.refill(D.refill(fed, 'd2', mark('01')), 'd2', mark('05', { left: { a: 10 } })).reports).length === 2);
+check('topped up, the stock is as strong as it was', near(W.stockConcentration(D.fed(D.refill(D.refill(fed, 'd2', mark('01')), 'd2', mark('05', { left: { a: 15 } })), d2, 'whole', 200).stock, 200).n, 100, 0.01));
+const uneven = D.one(D.save(fed, 'd1', { ...d1, tanks: { a: { gallons: 5 }, b: { gallons: 20 } } }), 'd1');
+check('with the calcium out 21% of the nitrogen still goes in, whatever the sizes of the tanks', near(D.nitrogenWithout(fed, d1, 'a'), 0.205, 0.002) && near(D.nitrogenWithout(fed, uneven, 'a'), 0.205, 0.002) && near(D.nitrogenWithout(fed, d1, 'b'), 0.795, 0.002));
+const halfOut = D.empty(D.refill(fed, 'd1', mark('01')), 'd1', 'a', { id: id(), at: at('03'), entered: at('03') }), bothOut = D.empty(halfOut, 'd1', 'b', { id: id(), at: at('03'), entered: at('03') });
+check('a watering takes nothing from a tank that had run out when it started; with both out it is plain water, and before that it is not', !(CN in D.fed(halfOut, d1, 'whole', 200).stock) && CN in D.fed(halfOut, d1, 'whole', 200, null, at('02')).stock
+  && !D.ranDry(halfOut, d1) && D.ranDry(bothOut, d1) && !D.ranDry(bothOut, d1, at('02')) && refused(() => D.fed(bothOut, d1, 'whole', 200), /had run out/));
+const later = D.refill(richer, 'd2', mark('10', { left: { a: 0 } })), ppmOn = day => W.stockConcentration(D.fed(later, r2, 'whole', 200, null, day).stock, 200).n;
+check('a watering written down late goes by what stood in the tank on its own day', near(ppmOn(at('05')), 100, 0.01) && near(ppmOn(at('10')), 200, 0.01) && near(ppmOn(at('12')), 200, 0.01));
+const single = D.refill(fed, 'd2', mark('01')), paired = D.save(single, 'd2', { ...d2, formula: 'tomato', tanks: { a: { gallons: 20 }, b: { gallons: 20 } } }), pd = D.one(paired, 'd2');
+const made1 = D.save(D.refill(fed, 'd1', mark('01')), 'd1', { ...d1, tanks: { a: d1.tanks.a }, productId: 'cm', ppm: 100 });
+const again = D.save(D.refill(made1, 'd1', mark('08', { left: { a: 0 } })), 'd1', d1), concentration = (b, d) => W.stockConcentration(D.fed(b, d, 'whole', 200).stock, 200).n;
+check('one tank made a pair, a pair made one, and back: until the next refill a watering carries what the last refill put in, never some of each', near(concentration(paired, pd), 100, 0.01) && Object.keys(D.fed(paired, pd, 'whole', 200).stock).join() === 'cm'
+  && near(concentration(made1, D.one(made1, 'd1')), 116.8, 0.2) && near(concentration(again, d1), 100, 0.01) && D.ranDry(D.empty(made1, 'd1', 'a', { id: id(), at: at('04'), entered: at('04') }), D.one(made1, 'd1'))
+  && near(concentration(D.refill(paired, 'd2', mark('09', { left: { a: 0, b: 0 } })), pd), 116.8, 0.2));
+const quick = D.refill(D.empty(D.refill(fed, 'd2', { id, at: '2027-07-01T08:00:05.000Z', entered: at('01') }), 'd2', 'a', { id: id(), at: '2027-07-01T08:00:20.000Z', entered: at('01') }), 'd2', { id, at: '2027-07-01T08:00:40.000Z', entered: at('01') });
+check('filled, emptied and filled again in one minute: two fills, the tank full, nothing to review', D.level(quick, D.tankOf(quick, 'd2')).state === 'full' && W.groups(quick, 'refill').length === 2 && W.groups(quick, 'refill').every(g => !g.unsettled.length));
+const twice = D.refill(fed, 'd2', { id, at: '2027-07-01T08:00:05.000Z', entered: at('01') }), phones = { ...twice, reports: { ...twice.reports, ...D.refill(fed, 'd2', { id, at: '2027-07-01T08:03:00.000Z', entered: at('01') }).reports } };
+check('two phones that had not met, each marking the same fill, are one fill', W.groups(phones, 'refill').length === 1);
+check('a fill that lasted 9, 10 and 12 days usually lasts about 10', D.usualDays([9, 10, 12]) === 10 && D.usualDays([0.2]) === 1 && D.usualDays([]) === null);
 const ran = D.fed(book, d1, 'whole', 200), alone = D.fed(book, d2, 'part', 200, 40);
 check('a watering through a pair carries both tanks: 117 ppm N, from one Dosatron', ran.tankId === 'd1' && Object.keys(ran.stock).length === 3 && near(W.stockConcentration(ran.stock, ran.ratio).n, 116.8, 0.2)
   && alone.treated === 40 && refused(() => D.fed(book, of(''), 'whole', 200), /Choose what goes in/), ran);
+
+const twoFills = D.refill(D.refill(fed, 'd1', mark('01')), 'd1', mark('08')), calcium8 = Object.values(twoFills.reports).find(r => r.tankId === 'd1' && r.at === at('08'));
+check('one tank’s refill taken back: that tank still feeds, with what was in it before', CN in D.fed({ ...twoFills, voids: { [calcium8.id]: true }, cancelled: { [calcium8.job]: true } }, d1, 'whole', 200).stock);
 
 // 4. the pH tank: its own scale, and no dose that a test does not give
 const withPh = (ph, water = 'well') => D.one(D.save(fed, 'd1', { ...d1, water, ph }), 'd1'), down = withPh({ way: 'down', ratio: 500, gallons: 5 });
@@ -141,6 +170,17 @@ const blindFill = Object.values(D.refill(D.save(tested, 'd1', withPh({ ...down.p
 check('a pH tank with no worked-out dose is marked full with nothing guessed of what went in', Object.keys(blindFill.items).length === 0 && blindFill.gallons === 5, blindFill);
 check('an empty pH tank does not put a pair out of step', !D.outOfStep(D.empty(phFill, 'd1', 'ph', { id: id(), at: at('05'), entered: at('05') }), down));
 run = D.empty(D.refill(D.saveWater(D.save(run, 'd1', down), 'well', 200), 'd1', mark('20', { slots: ['ph'] })), 'd1', 'ph', { id: id(), at: at('25'), entered: at('25') });
+
+check('one full mix of every tank, for the shelf and the order: the acid where it has a dose, and nothing for a tank whose mix is not said', (() => {
+  const list = D.batches(D.saveWater(D.save(D.save(tested, 'd9', { name: 'Not chosen yet', tanks: { a: { gallons: 5 } } }), 'd1', down), 'well', 200)), of = id => list.find(x => x.tank.id === id);
+  return list.length === 4 && near(of('d1').items[CN].lb, 5, 1e-9) && near(of('d1:b').items[EP].lb, 3.125, 1e-9) && near(of('d2').items.cm.lb, 19.64, 0.01) && near(of('d1:ph').items['sulfuric-acid-35'].lb, 4.52, 0.01)
+    && !D.batches(D.save(tested, 'd1', withPh({ ...down.ph, way: 'up' }))).some(x => x.tank.slot === 'ph') && list.every(x => !x.empty) && D.batches(run).find(x => x.tank.id === 'd1').empty === true;
+})(), D.batches(tested).map(x => x.tank.id));
+check('a pair’s two mixes and the waterings that carried both are one feed, never added together; a pH tank is none', (() => {
+  const mixes = Object.values(D.refill(tested, 'd1', mark('03', { slots: ['a', 'b', 'ph'] })).reports).filter(r => D.feedOf(r.tankId)).map(r => ({ ...W.nutrientTotals(Object.values(r.items)), tank: D.feedOf(r.tankId) }));
+  const all = mixes.reduce((sum, m) => sum + m.n, 0), counted = W.gardenFeed(mixes, [{ n: all * 0.9, p: 0, k: 0, tank: 'd1' }]);
+  return mixes.length === 2 && near(counted.counted.n, all, 1e-9) && near(all, 0.975, 1e-9);
+})());
 
 // 5. the plan's shape, its guard, its join and a backup's summary
 const plan = withBook(farm, run), opt = { crops: Lib.crops };

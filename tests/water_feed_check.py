@@ -39,6 +39,12 @@ try:
                     el => ['aria-label', 'title', 'placeholder'].map(key => el.getAttribute(key) || '').join(' '))
             ].join(' ').toLowerCase()''')
             check(tab + ' uses current planner wording', all(term not in wording for term in ('v7', 'old planner', 'rebuild preview')))
+        def dosatron(name, garden_id, pounds, gallons=5, ratio=200, ec=None):
+            # one Dosatron on the garden, of the one fertilizer saved so far, whose full tank takes so many pounds (its set-up page: dosatron_check.py)
+            return page.evaluate('''([name, gid, pounds, gallons, ratio, ec]) => { const D = LRFDosatrons, W = LRFWaterFeed; let b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+                const p = Object.values(b.products)[0], id = 'd-' + name.toLowerCase().replace(/[^a-z]+/g, '-');
+                b = D.save(b, id, { name, ratio, ec, tanks: { a: { gallons } }, productId: p.id, ppm: pounds / W.stockWeight(1, p.n, gallons, ratio) });
+                LRFApp.saveWaterFeed(D.feedPlace(b, 'garden', gid, id), 'Set up ' + name); return id; }''', [name, garden_id, pounds, gallons, ratio, ec])
         def shown(selector):
             return page.locator(selector).is_visible()
         def water_parts():
@@ -64,11 +70,12 @@ try:
         switch('water', 'on')
         check('Switched on again, it brings the page back', shown('[data-view-btn=water]') and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
         press('Water')
+        check_current_words('Dosatrons')
+        press('Fertility')
         check_current_words('Fertility')
         gardens = page.get_by_label('Garden', exact=True)
         check('First use asks for a garden without repeating an empty equipment row per garden',
-              gardens.is_visible() and page.get_by_role('button', name='Add tank', exact=True).count() == 0
-              and 'Choose a garden' in page.locator('#wfWrap').inner_text())
+              gardens.is_visible() and 'Choose a garden' in page.locator('#wfWrap').inner_text())
         gardens.select_option(index=1)
         press('Record field application')
         fill('Product name', 'Test feed')
@@ -82,37 +89,25 @@ try:
         press('Record application')
         check('First product returns to the dry application and the garden shows the label-basis nutrients',
               '0.5 lb' in page.get_by_role('row', name='Field applied', exact=False).inner_text())
-        press('Add tank')
-        fill('Recipe name', 'Test stock')
-        fill('Final stock volume (gal)', '5')
-        fill('Test feed (lb per batch)', '4')
-        press('Save recipe')
-        fill('Tank name', 'Test tank')
-        fill('Tank batch size (gal)', '5')
-        press('Save equipment')
-        check('The garden kept its equipment through first product and recipe setup',
-              page.get_by_text('Test tank', exact=True).first.is_visible())
-        press('Request refill')
-        press('Add reminder')
         garden_id = gardens.input_value()
+        tank_id = dosatron('Test tank', garden_id, 4)
+        check('The garden says which Dosatron feeds it', 'Test tank' in page.locator('#wfWrap .wf-garden').inner_text())
+        page.evaluate('''id => LRFApp.saveWaterFeed(LRFDosatrons.empty(LRFApp.state.plan.lrfNext.waterFeed, id, 'a', { id: 'ran-out', at: new Date().toISOString(), entered: new Date().toISOString(), plan: LRFApp.state.plan }), 'Empty')''', tank_id)
         gardens.select_option('')
-        check('Fertility opens with the requested job, its reason, and a separate group for unconfigured gardens',
-              page.get_by_role('heading', name='Needs attention', exact=True).is_visible()
-              and page.get_by_text('Confirmed empty tank', exact=True).is_visible()
-              and page.get_by_role('heading', name='Your gardens', exact=True).is_visible())
-        page.get_by_role('button',name='Refill Test tank',exact=False).click()
-        check('Opening a refill focuses the named card', page.evaluate(
-            "document.activeElement.contains(document.querySelector('[data-hook=wf-complete]'))"))
         page.set_viewport_size({'width': 390, 'height': 844})
-        page.get_by_role('button', name='Refilled as shown', exact=True).wait_for()
-        check('The phone names tank, prepared recipe and batch size before completion',
-              all(t in page.locator('#swWrap').inner_text() for t in ('Test tank', '4 lb Test feed', '5 gal batch')))
-        press('Refilled as shown')
-        check('One tap records one refill and shows nothing due',
-              page.get_by_text('Nothing due', exact=True).is_visible()
-              and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'refill').length") == 1)
+        due = page.locator('[data-hook=wf-tasks] [data-hook=dv-tank]')
+        due.wait_for()
+        check('On the phone, Tasks shows the empty tank and nothing else, with what it costs', due.count() == 1 and all(t in due.inner_text() for t in ('Test tank', 'Empty', 'Plain water until you refill')), due.inner_text())
+        due.locator('[data-hook=dv-refilled]').click()
+        check('One tap records one refill of 4 lb, with Undo in its place',
+              page.locator('[data-hook=wf-tasks] [data-hook=dv-undo]').count() == 1
+              and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'refill').map(g => Object.values(g.chosen.items)[0].lb.toFixed(3)).join()") == '4.000')
+        page.locator('[data-hook=wf-phone-tanks]').click()
+        page.locator('[data-hook=wf-return-tasks]').click()
+        check('Once that is done Tasks says there is no tank to refill', 'No tank to refill' in page.locator('[data-hook=wf-tasks]').inner_text(), page.locator('[data-hook=wf-tasks]').inner_text())
         page.set_viewport_size({'width': 1480, 'height': 900})
         press('Water')
+        press('Fertility')
         gardens.select_option(garden_id)
         check('Applied nutrients and mixed nutrients occupy separate rows',
               '0.4 lb' in page.get_by_role('row', name='Mixed into tanks', exact=False).inner_text()
@@ -143,7 +138,7 @@ try:
         press('Back to garden')
         check('Garden card brings the grower back to its four sections', all(word in dialog.inner_text()
               for word in ('This week', 'Season plan', 'Soil and tissue tests', 'Setup')))
-        dialog.get_by_text('Setup · 1 tank, 0 zones', exact=True).click()
+        dialog.get_by_text('Setup · 0 zones', exact=True).click()
         size_was = page.evaluate("(id) => JSON.stringify(LRFApp.state.plan.gardens.find(g => g.id === id).measuredSize)", garden_id)
         press('Edit floor size')
         fill('Floor width (ft)', '')
@@ -164,9 +159,8 @@ try:
               page.evaluate("(id) => JSON.stringify(LRFApp.state.plan.gardens.find(g => g.id === id).measuredSize)", garden_id) == size_was
               and page.evaluate('LRFApp.contentKey()') == key_before)
         press('Done')
-        press('Products and recipes')
-        check('Products and recipes shows product analysis and the recipe per gallon',
-              dialog.get_by_role('row',name='Test feed',exact=False).is_visible() and '0.8 lb Test feed per gallon' in dialog.inner_text())
+        press('Fertilizers')
+        check('Fertilizers shows each product’s analysis', '10%' in dialog.get_by_role('row',name='Test feed',exact=False).inner_text())
         press('Done')
         press('Soil tests')
         press('Review lab result')
@@ -270,10 +264,10 @@ try:
         press('Done')
         before_order=page.evaluate('LRFApp.contentKey()')
         press('Plan fertilizer order')
-        page.get_by_label('remaining full batches',exact=False).fill('9')
+        page.get_by_label('fills to come',exact=False).fill('9')
         page.get_by_text('Remaining field applications',exact=True).click()
         fill('Test feed (field lb)','24')
-        check('Remaining batches and field demand share one 10-percent reserve and bag rounding',
+        check('Fills to come and field demand share one 10-percent reserve and bag rounding',
               'Test feed · 1 bag × 20 lb' in page.get_by_role('dialog').inner_text()
               and '60 lb planned · 66 lb including spare' in page.get_by_role('dialog').inner_text())
         with page.expect_download() as dl:
@@ -281,12 +275,11 @@ try:
         with open(dl.value.path(), encoding='utf-8') as f:
             exported = f.read()
             check('The order list preserves its input quantities, pack size and shelf credit',
-                  all(text in exported for text in ('Test tank · 9 batch(es) × 5 gal','Test feed · 24 lb',
+                  all(text in exported for text in ('Test tank · 9 × 5 gal · 4 lb Test feed each','Test feed · 24 lb',
                       '1 bag × 20 lb · 60 lb planned · 66 lb with spare · 47 lb on hand')))
         press('Done')
         check('Preparing the order leaves the plan untouched',before_order==page.evaluate('LRFApp.contentKey()'))
-        page.evaluate("""() => { const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed, tank = Object.values(b.tanks)[0];
-            LRFApp.saveWaterFeed(W.put(b, 'requests', { id: 'asked', tankId: tank.id, cycle: W.cycle(b, tank.id), reason: 'Confirmed empty tank', at: new Date().toISOString() }), 'A refill asked for'); }""")
+        page.evaluate('''id => LRFApp.saveWaterFeed(LRFDosatrons.empty(LRFApp.state.plan.lrfNext.waterFeed, id, 'a', { id: 'ran-out-2', at: new Date().toISOString(), entered: new Date().toISOString(), plan: LRFApp.state.plan }), 'Empty')''', tank_id)
         def ways_in():
             # a tower's panel (a soil bed's shows its season instead), and the work to do that Tasks counts
             page.evaluate("() => { const e = LRFApp.state.engine; LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: LRFApp.state.plan.beds.find(b => e.isTower(b)).id }); }")
@@ -302,7 +295,7 @@ try:
         page.evaluate("LRFApp.setView('map')")
         switch('water', 'off')
         way_off, todo_off = ways_in()
-        check('Switched off, a bed’s panel has no way in to the garden’s records, and the refill that is due is not counted in the work to do',
+        check('Switched off, a bed’s panel has no way in to the garden’s records, and the empty tank is not counted in the work to do',
               (way_on, way_off) == (1, 0) and todo_on - todo_off == 1, [way_on, way_off, todo_on, todo_off])
         check('Switched off, the page and its lists go, and every record stays in the plan',
               water_parts() == {'tab': False, 'tasks': 0, 'supplies': 0} and page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on
@@ -374,34 +367,19 @@ try:
         # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)
         check('The brand steps down only where the room asks: in full on a wide window, shorter on a small laptop', fits[1761]['long'] and not fits[1280]['long'], {w: f['long'] for w, f in fits.items()})
         press('Water')
-        before=page.evaluate('LRFApp.contentKey()')
-        press('Add Dosatron')
-        garden=page.get_by_label('Garden for this injector')
-        garden.select_option(index=1)
-        selected=garden.input_value()
-        page.get_by_label('Fertilizer setup').select_option('weight')
-        fill('Fertilizer name','Sample soluble fertilizer')
-        page.get_by_text('Other label nutrients and bag size').click()
-        fill('Bag weight (lb)','25')
-        fill('N on label (%)','10')
-        fill('Fertilizer in this batch (lb)','1')
-        fill('Final stock volume (gal)','5')
-        fill('Injection ratio','1:100')
-        check('One setup sheet shows the mix weight and constant feed before making any changes',
-              '1 lb Sample soluble fertilizer' in page.get_by_role('status').last.inner_text()
-              and page.get_by_label('Use constant feed for this garden').is_checked() and page.evaluate('LRFApp.contentKey()')==before)
-        press('Save Dosatron')
-        check('One save creates one product, stock recipe and named garden injector',
-              page.evaluate("['products','recipes','tanks'].every(k=>Object.keys(LRFApp.state.plan.lrfNext.waterFeed[k]).length===1)")
-              and page.get_by_label('Garden',exact=True).input_value()==selected)
+        selected = page.evaluate('''() => { const W = LRFWaterFeed; LRFApp.saveWaterFeed(W.put({}, 'products', W.product('sample', { name: 'Sample soluble fertilizer', bag: 25, n: 10 })), 'Product saved');
+            return LRFApp.state.plan.gardens.filter(g => g.active !== false && LRFApp.state.plan.beds.some(b => b.gardenId === g.id))[0].id; }''')
+        first_id = dosatron('Dosatron', selected, 1, 5, 100)
+        press('Fertility')
+        page.get_by_label('Garden',exact=True).select_option(selected)
         press('Record watering')
         fill('Metered gallons','200')
-        check('The usual injector, dial and ppm are visible without opening a second control',
-              'Constant feed · Sample soluble fertilizer · 1:100' in page.get_by_role('dialog').inner_text()
-              and not page.get_by_label('Fertilizer used').is_visible() and '0.04 lb N estimated' in page.get_by_role('dialog').inner_text())
+        check('The Dosatron that feeds the garden, its scale and ppm are visible without opening a second control',
+              'Dosatron · 1:100' in page.get_by_role('dialog').inner_text()
+              and not page.get_by_label('Dosatron used').is_visible() and '0.04 lb N estimated' in page.get_by_role('dialog').inner_text())
         page.get_by_text('Change feed for this watering',exact=True).click()
-        page.get_by_label('Fertilizer used').select_option(index=2)
-        page.get_by_label('When was the injector on?').select_option('part')
+        page.get_by_label('Dosatron used').select_option(index=2)
+        page.get_by_label('When was the Dosatron on?').select_option('part')
         fill('Gallons with fertilizer','250')
         press('Save watering')
         check('Too many fertilized gallons are explained before anything is saved',
@@ -414,7 +392,7 @@ try:
               '200 gal metered' in page.locator('#wfWrap').inner_text() and 'Duration unknown' in page.locator('#wfWrap').inner_text()
               and page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.zones || {}).length===0"))
         press('Fertility')
-        check('Season records the injector estimate separately from dry product and tank mixing',
+        check('Season records the watering estimate separately from dry product and tank mixing',
               '0.02 lb' in page.get_by_role('row',name='Logged waterings (estimate)').inner_text()
               and page.get_by_role('row',name='Field applied').count()==0 and page.get_by_role('row',name='Mixed into tanks').count()==0)
         fed = page.locator('[data-hook=wf-nitrogen]').first.inner_text()
@@ -427,7 +405,7 @@ try:
         page.get_by_label('Garden watered').select_option(selected)
         fill('Metered gallons','40')
         page.get_by_text('Change feed for this watering',exact=True).click()
-        page.get_by_label('Fertilizer used').select_option('plain')
+        page.get_by_label('Dosatron used').select_option('plain')
         check('Phone watering fits the viewport and labels a water-only run',
               'Water only' in page.get_by_role('dialog').get_by_role('status').inner_text()
               and page.evaluate('document.documentElement.scrollWidth===document.documentElement.clientWidth'))
@@ -460,39 +438,29 @@ try:
         check('Weekly and seasonal injector totals name their area basis and distinguish missing label nutrients',
               page.get_by_text('Estimated lb/acre over',exact=False).is_visible()
               and 'Unknown' in page.get_by_role('row',name='Week of',exact=False).inner_text())
-        press('Edit injector')
-        page.get_by_label('Use constant feed for this garden').uncheck()
-        press('Save equipment')
+        page.evaluate('''id => { const b = LRFApp.state.plan.lrfNext.waterFeed; LRFApp.saveWaterFeed(LRFDosatrons.feedPlace(b, 'garden', id, ''), 'Plain water'); }''', selected)
         press('Record watering')
-        check('Turning off the garden default removes the prefill and preserves the saved doses',
-              'Constant feed ·' not in page.get_by_role('dialog').inner_text()
+        check('A garden moved to plain water is offered water only, and the doses already saved stand',
+              'Water only' in page.get_by_role('dialog').inner_text()
               and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').every(g=>g.chosen.feed)"))
         press('Cancel')
-        press('Use constant feed')
-        page.get_by_role('dialog').get_by_role('button',name='Use constant feed').click()
+        page.evaluate('LRFApp.undo()')
         press('Record watering')
         page.get_by_text('Time, status and controller details',exact=True).click()
         fill('Run started at',f'{year}-06-11T15:00')
         check('Backdating asks what ran and keeps a previous day out of the automatic feed',
-              page.get_by_label('Fertilizer used').input_value()=='' and 'choose what ran' in page.get_by_role('dialog').inner_text())
+              page.get_by_label('Dosatron used').input_value()=='' and 'choose what ran' in page.get_by_role('dialog').inner_text())
         press('Cancel')
-        press('Add Dosatron')
-        page.get_by_label('Garden for this injector').select_option(index=2)
-        second=page.get_by_label('Garden for this injector').input_value()
-        page.get_by_label('Fertilizer',exact=True).select_option(index=1)
-        fill('Target ppm N','100')
-        fill('Injection ratio','1:200')
-        check('A target ppm and dial calculate the five-gallon stock recipe before saving',
-              '8.345' in page.get_by_role('dialog').inner_text() and '100 ppm N at the emitter' in page.get_by_role('dialog').inner_text())
-        press('Save Dosatron')
+        second = page.evaluate('''first => LRFApp.state.plan.gardens.filter(g => g.active !== false && g.id !== first && LRFApp.state.plan.beds.some(b => b.gardenId === g.id))[0].id''', selected)
+        dosatron('Second', second, page.evaluate("LRFWaterFeed.stockWeight(100, 10, 5, 200)"), 5, 200, 2.7)
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
         press('Water')
+        press('Fertility')
         press('Record watering')
         page.get_by_label('Garden watered').select_option(second)
-        check('Reload keeps the second garden’s 100 ppm mix at 1:200 and its own injector',
-              '1:200 · 100 ppm N' in page.get_by_role('dialog').inner_text()
-              and page.evaluate("Object.values(LRFApp.state.plan.lrfNext.waterFeed.constantFeed).filter(x=>x.tankId).length===2"))
+        check('Reload keeps the second garden’s 100 ppm mix at 1:200 and its own Dosatron',
+              'Second · 1:200 · 100 ppm N' in page.get_by_role('dialog').inner_text())
         fill('Metered gallons','20')
         page.get_by_text('Change feed for this watering',exact=True).click()
         fill('Ratio used','1:400')
@@ -522,58 +490,15 @@ try:
         }""")
         p1, p2, p3 = target_info['pids']
         page.get_by_label('Garden', exact=True).select_option(target_info['gid'])
-        feed_of = lambda pid: page.locator(f'[data-hook=wf-planting-feed-source][data-planting-id="{pid}"]').inner_text()
-        check('Unticked plantings read Plain water before any fertilizer injector is set up',
-              all(feed_of(pid) == 'Plain water' for pid in (p1, p2, p3)))
-        page.locator('[data-hook=wf-feed-injector-add]').click()
-        fill('Injector name', 'Injector 2')
-        fill('Feed strength (mS/cm)', '10.5')
-        press('Save injector')
-        high_err = page.get_by_role('dialog').get_by_role('alert').inner_text()
-        fill('Feed strength (mS/cm)', '-1')
-        press('Save injector')
-        low_err = page.get_by_role('dialog').get_by_role('alert').inner_text()
-        check('Feed strengths outside 0 to 10 mS/cm are refused without saving',
-              '0 to 10' in high_err and '0 to 10' in low_err
-              and page.evaluate("!(LRFApp.state.plan.lrfNext.waterFeed.feedInjectors || []).length"))
-        fill('Feed strength (mS/cm)', '2.7')
-        page.locator(f'[data-hook=wf-inj-planting][data-planting-id="{p1}"]').check()
-        page.locator(f'[data-hook=wf-inj-planting][data-planting-id="{p2}"]').check()
-        press('Save injector')
-        check('Ticking two plantings on Injector 2 shows its name and strength while unticked stays Plain water',
-              feed_of(p1) == 'Injector 2 · 2.7 mS/cm' and feed_of(p2) == 'Injector 2 · 2.7 mS/cm' and feed_of(p3) == 'Plain water')
-        page.locator('[data-hook=wf-feed-injector-add]').click()
-        fill('Injector name', 'Injector 3')
-        fill('Feed strength (mS/cm)', '1.8')
-        press('Save injector')
-        page.get_by_role('button', name='Edit Injector 3', exact=True).click()
-        page.locator(f'[data-hook=wf-inj-planting][data-planting-id="{p1}"]').check()
-        press('Save injector')
-        moved_state = page.evaluate("""([a, b]) => {
-            const list = LRFApp.state.plan.lrfNext.waterFeed.feedInjectors || [];
-            const i2 = list.find(x => x.name === 'Injector 2'), i3 = list.find(x => x.name === 'Injector 3');
-            return { i2: i2?.plantingIds || [], i3: i3?.plantingIds || [], hasA: (i2?.plantingIds || []).includes(a), hasB: (i2?.plantingIds || []).includes(b) };
-        }""", [p1, p2])
-        check('Ticking a planting under a second injector removes it from the first',
-              feed_of(p1) == 'Injector 3 · 1.8 mS/cm' and feed_of(p2) == 'Injector 2 · 2.7 mS/cm' and feed_of(p3) == 'Plain water'
-              and not moved_state['hasA'] and moved_state['hasB'] and moved_state['i3'] == [p1], moved_state)
-        page.evaluate('LRFApp.undo()')
-        restored_state = page.evaluate("""() => {
-            const list = LRFApp.state.plan.lrfNext.waterFeed.feedInjectors || [];
-            return { i2: list.find(x => x.name === 'Injector 2')?.plantingIds || [], i3: list.find(x => x.name === 'Injector 3')?.plantingIds || [] };
-        }""")
-        check('Undo restores both injectors to their prior plantings',
-              feed_of(p1) == 'Injector 2 · 2.7 mS/cm' and feed_of(p2) == 'Injector 2 · 2.7 mS/cm'
-              and sorted(restored_state['i2']) == sorted([p1, p2]) and restored_state['i3'] == [], restored_state)
-        page.locator('[data-hook=wf-feed-injector-add]').click()
-        fill('Injector name', 'Injector 1')
-        fill('Feed strength (mS/cm)', '1.5')
-        press('Save injector')
-        check('At most three fertilizer injectors can be added',
-              page.locator('[data-hook=wf-feed-injector-row]').count() == 3
-              and page.locator('[data-hook=wf-feed-injector-add]').count() == 0
-              and 'Up to three fertilizer injectors' in page.locator('[data-hook=wf-feed-injectors]').inner_text()
-              and not errors)
+        bed_of = page.evaluate("id => LRFApp.state.plan.plantings.find(p => p.id === id).bedId", p1)
+        feed_of = lambda pid: page.locator(f'[data-hook=wf-fertility-row][data-planting-id="{pid}"] td').first.inner_text()
+        def put_bed(to):
+            page.evaluate('''([gid, bed, to]) => LRFApp.saveWaterFeed(LRFDosatrons.feedBeds(LRFApp.state.plan.lrfNext.waterFeed, LRFApp.state.plan, gid, [bed], to), 'Feed')''', [target_info['gid'], bed_of, to])
+        put_bed('d-second')
+        fed_bed = feed_of(p1)
+        put_bed('')
+        check('A planting’s row says the Dosatron its bed is on and its measured feed, or plain water', 'Second · 2.7 mS/cm' in fed_bed and 'Plain water' in feed_of(p1), [fed_bed, feed_of(p1)])
+        page.evaluate('LRFApp.undo(); LRFApp.undo()')
         page.clock.set_fixed_time(f'{year}-07-20T14:00:00Z')
         press('Soil tests')
         houses = page.evaluate("""() => {
