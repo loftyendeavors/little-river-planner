@@ -30,15 +30,191 @@ process.on('unhandledRejection', error => { check('the test ran to its end', fal
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 6; i++) await turn(); };
 
-/** One made-up browser: the storage, the lock and the channel its windows share. `room`: how many characters a stored text may have. */
-function browser({ locks = true, events = true } = {}) {
-  const b = { data: new Map(), writes: [], windows: [], room: Infinity, holder: null, asked: 0, locks, events };
+/** One shared in-memory IndexedDB stand-in for a made-up browser, with fault modes for open, tx, quota, block and hang. */
+function createFakeIdb() {
+  const state = {
+    dbs: new Map(),
+    opens: [],
+    writes: [],
+    txStarts: [],
+    mode: 'ok',
+    heldOpens: [],
+    heldTxs: [],
+    lateOpens: [],
+    copy() {
+      const db = state.dbs.get('lrf-next-plan');
+      const store = db && db.stores.get('plan');
+      return store && store.has('current') ? JSON.parse(JSON.stringify(store.get('current'))) : null;
+    },
+    openConns(name = 'lrf-next-plan') {
+      const db = state.dbs.get(name);
+      return db ? [...db.conns].filter(c => !c.closed).length : 0;
+    },
+    versionChange(name = 'lrf-next-plan') {
+      const db = state.dbs.get(name);
+      if (!db) return;
+      for (const conn of [...db.conns]) {
+        if (!conn.closed && typeof conn.onversionchange === 'function') conn.onversionchange({});
+      }
+    },
+    releaseOpen() {
+      const list = state.heldOpens.splice(0);
+      for (const fn of list) fn();
+    },
+    releaseTx() {
+      const list = state.heldTxs.splice(0);
+      for (const fn of list) fn();
+    },
+    deliverLate() {
+      const list = state.lateOpens.splice(0);
+      for (const fn of list) fn();
+    },
+    forWindow(winName, modeOverride) {
+      const currentMode = () => (typeof modeOverride === 'function' ? modeOverride() : (modeOverride || state.mode));
+      return {
+        open(name, version = 1) {
+          state.opens.push({ by: winName, name, version });
+          const mode = currentMode();
+          if (mode === 'throw-open') {
+            throw Object.assign(new Error('The operation is insecure.'), { name: 'SecurityError' });
+          }
+          const req = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+          const makeConn = () => {
+            let db = state.dbs.get(name);
+            const fresh = !db;
+            if (!db) {
+              db = { stores: new Map(), conns: new Set() };
+              state.dbs.set(name, db);
+            }
+            const conn = {
+              name,
+              closed: false,
+              onversionchange: null,
+              onclose: null,
+              objectStoreNames: { contains: storeName => db.stores.has(storeName) },
+              createObjectStore(storeName) {
+                if (!db.stores.has(storeName)) db.stores.set(storeName, new Map());
+              },
+              close() {
+                if (conn.closed) return;
+                conn.closed = true;
+                db.conns.delete(conn);
+              },
+              transaction(storeName, txMode = 'readonly') {
+                state.txStarts.push({ by: winName, db: name, store: storeName, mode: txMode });
+                const m = currentMode();
+                if (conn.closed || m === 'throw-tx') {
+                  throw Object.assign(new Error('The database connection is closing.'), { name: 'InvalidStateError' });
+                }
+                if (!db.stores.has(storeName)) {
+                  throw Object.assign(new Error('No such object store.'), { name: 'NotFoundError' });
+                }
+                const staged = new Map();
+                const tx = { error: null, oncomplete: null, onerror: null, onabort: null, aborted: false };
+                let scheduled = false;
+                const finish = () => {
+                  if (scheduled) return;
+                  scheduled = true;
+                  const runMode = currentMode();
+                  if (runMode === 'hang-tx') return;
+                  const commit = () => {
+                    if (tx.aborted) return;
+                    if (runMode === 'quota' || runMode === 'abort-tx') {
+                      const err = runMode === 'quota'
+                        ? Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' })
+                        : Object.assign(new Error('Transaction aborted.'), { name: 'AbortError' });
+                      tx.error = err;
+                      tx.aborted = true;
+                      if (tx.onerror) tx.onerror({ target: tx });
+                      if (tx.onabort) tx.onabort({ target: tx });
+                      return;
+                    }
+                    const backing = db.stores.get(storeName);
+                    for (const [k, v] of staged.entries()) {
+                      const cloned = JSON.parse(JSON.stringify(v));
+                      backing.set(k, cloned);
+                      state.writes.push({ by: winName, db: name, store: storeName, key: k, value: cloned });
+                    }
+                    if (tx.oncomplete) tx.oncomplete({ target: tx });
+                  };
+                  if (runMode === 'hold-tx') state.heldTxs.push(commit);
+                  else setImmediate(commit);
+                };
+                tx.abort = () => {
+                  if (tx.aborted) return;
+                  tx.aborted = true;
+                  setImmediate(() => { if (tx.onabort) tx.onabort({ target: tx }); });
+                };
+                tx.objectStore = sName => {
+                  if (sName !== storeName) throw new Error('Object store not in transaction.');
+                  return {
+                    put(value, key) {
+                      if (txMode !== 'readwrite') throw new Error('Read-only transaction.');
+                      const putReq = { result: key, error: null, onsuccess: null, onerror: null };
+                      staged.set(key, value);
+                      if (currentMode() === 'quota') {
+                        putReq.error = Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' });
+                        setImmediate(() => { if (putReq.onerror) putReq.onerror({ target: putReq }); });
+                      }
+                      finish();
+                      return putReq;
+                    },
+                    get(key) {
+                      const getReq = { result: undefined, error: null, onsuccess: null, onerror: null };
+                      setImmediate(() => {
+                        const backing = db.stores.get(storeName);
+                        getReq.result = backing.has(key) ? JSON.parse(JSON.stringify(backing.get(key))) : undefined;
+                        if (getReq.onsuccess) getReq.onsuccess({ target: getReq });
+                      });
+                      finish();
+                      return getReq;
+                    }
+                  };
+                };
+                return tx;
+              }
+            };
+            db.conns.add(conn);
+            return { conn, fresh };
+          };
+          const succeed = () => {
+            const { conn, fresh } = makeConn();
+            req.result = conn;
+            if (fresh && typeof req.onupgradeneeded === 'function') req.onupgradeneeded({ target: req });
+            if (typeof req.onsuccess === 'function') req.onsuccess({ target: req });
+          };
+          if (mode === 'error-open') {
+            setImmediate(() => {
+              req.error = Object.assign(new Error('Internal error opening backing store.'), { name: 'UnknownError' });
+              if (req.onerror) req.onerror({ target: req });
+            });
+          } else if (mode === 'blocked') {
+            setImmediate(() => { if (req.onblocked) req.onblocked({ target: req }); });
+            state.lateOpens.push(succeed);
+          } else if (mode === 'hang-open') {
+            state.lateOpens.push(succeed);
+          } else if (mode === 'hold-open') {
+            state.heldOpens.push(succeed);
+          } else {
+            setImmediate(succeed);
+          }
+          return req;
+        }
+      };
+    }
+  };
+  return state;
+}
+
+/** One made-up browser: the storage, the lock, the channel and the database its windows share. `room`: how many characters a stored text may have. */
+function browser({ locks = true, events = true, idb = true } = {}) {
+  const b = { data: new Map(), writes: [], windows: [], room: Infinity, holder: null, asked: 0, locks, events, idb: idb ? createFakeIdb() : null };
   b.text = () => b.data.get(PLAN) ?? null;
   b.count = () => b.data.get(COUNT) ?? null;
   return b;
 }
 /** A window of that browser, with the store made and connected in it. `deaf`: it hears nothing the other windows say. */
-async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, hangLock = false, defer = false } = {}) {
+async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, hangLock = false, defer = false, idbMode = null } = {}) {
   const w = { name, now: 0, timers: [], listeners: {}, docListeners: {}, said: [], asked: 0, closed: false, known: false, deliverLock: null };
   const fire = (list, event) => { for (const fn of list || []) fn(event); };
   const RealDate = Date;
@@ -82,6 +258,7 @@ async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, han
   w.box = {
     Date: FakeDate,
     localStorage: storage, navigator: b.locks ? { locks: lockManager } : {}, BroadcastChannel: Channel,
+    ...(b.idb ? { indexedDB: b.idb.forWindow(name, idbMode) } : {}),
     addEventListener: (type, fn) => { (w.listeners[type] = w.listeners[type] || []).push(fn); },
     document: { visibilityState: 'visible', addEventListener: (type, fn) => { (w.docListeners[type] = w.docListeners[type] || []).push(fn); } },
     setTimeout: (fn, ms) => { const t = { fn, due: w.now + (throttle > 0 ? Math.max(ms, throttle) : ms) }; w.timers.push(t); return t; },
@@ -369,6 +546,341 @@ const refused = async promise => { try { await promise; return null; } catch (er
     && deleteOrder.length === 4
     && reloadedAttic === null,
     { cBackend, savedKeys, clearedKeys, deleteOrder, loadedOk: loadedAttic === bigAttic, reloadedAttic });
+
+  // ── #597: second copy of each saved device plan in IndexedDB (lrf-next-plan) ──
+  {
+    const br = browser();
+    const first = await open(br, 'snap');
+    const opensAtStart = br.idb.opens.length;
+    const snapPlan = { ...plan(4, '4 trays of snapdragon sown'), nursery: { trays: 4, crop: 'snapdragon' } };
+    await first.store.saveNow(snapPlan);
+    await settle();
+    const copy1 = br.idb.copy();
+    const tx1 = br.idb.txStarts.filter(t => t.db === 'lrf-next-plan');
+    check('after an edit, the second copy in lrf-next-plan equals the stored plan, count and text, in one transaction',
+      !!copy1
+      && copy1.n === Number(br.count())
+      && copy1.n === 1
+      && copy1.text === br.text()
+      && typeof copy1.savedAt === 'string'
+      && tx1.length === 1
+      && tx1[0].store === 'plan'
+      && tx1[0].mode === 'readwrite',
+      { copy1, count: br.count(), tx1 });
+
+    first.store.save({ ...snapPlan, word: 'second edit' });
+    await first.pass(700);
+    await settle();
+    const copy2 = br.idb.copy();
+    check('later edits reuse the open copy database and update count and text together',
+      br.idb.opens.length === 1
+      && !!copy2
+      && copy2.n === Number(br.count())
+      && copy2.n === 2
+      && copy2.text === br.text()
+      && JSON.parse(copy2.text).word === 'second edit',
+      { opens: br.idb.opens.length, copy2, count: br.count() });
+
+    // reload: start-up reads localStorage (not lrf-next-plan) and leaves the copy intact
+    first.close();
+    const reloaded = await open(br, 'reloaded');
+    await settle();
+    const copyAfterReload = br.idb.copy();
+    check('after a reload, the second copy still equals the stored plan, count and text',
+      reloaded.plan && reloaded.plan.word === 'second edit'
+      && !!copyAfterReload
+      && copyAfterReload.n === Number(br.count())
+      && copyAfterReload.text === br.text(),
+      { loadedWord: reloaded.plan && reloaded.plan.word, copyAfterReload, count: br.count() });
+
+    // mutate lrf-next-plan directly to prove load() still opens localStorage and does not open the DB at start-up
+    const opensBeforeLoad = br.idb.opens.length;
+    if (!br.idb.dbs.has('lrf-next-plan')) br.idb.dbs.set('lrf-next-plan', { stores: new Map([['plan', new Map()]]), conns: new Set() });
+    br.idb.dbs.get('lrf-next-plan').stores.get('plan').set('current', { n: 99, text: JSON.stringify(plan(1, 'from copy only')), savedAt: '2026-12-17T00:00:00.000Z' });
+    reloaded.close();
+    const fresh = await open(br, 'fresh');
+    check('nothing opens from the second copy yet, and start-up does not touch lrf-next-plan',
+      opensAtStart === 0 && br.idb.opens.length === opensBeforeLoad && fresh.plan && fresh.plan.word === 'second edit',
+      { opensAtStart, opensBeforeLoad, opensNow: br.idb.opens.length, loadedWord: fresh.plan && fresh.plan.word });
+  }
+
+  // a window that only shows the plan writes nothing to the second copy
+  {
+    const br = browser();
+    const holder = await open(br, 'holder');
+    await holder.store.saveNow(plan(4, 'held plan'));
+    await settle();
+    const reader = await open(br, 'reader');
+    const copyBefore = br.idb.copy();
+    const opensBefore = br.idb.opens.length;
+    const writesBefore = br.idb.writes.length;
+    reader.store.save(plan(1, 'reader queued'));
+    await reader.pass(700);
+    reader.hide();
+    reader.away();
+    reader.store.retry();
+    await settle();
+    await refused(reader.store.saveNow(plan(1, 'reader outright')));
+    await settle();
+    check('a window that only shows the plan writes nothing to the second copy',
+      reader.store.readOnly === 'window'
+      && br.idb.opens.length === opensBefore
+      && br.idb.writes.length === writesBefore
+      && JSON.stringify(br.idb.copy()) === JSON.stringify(copyBefore),
+      { readOnly: reader.store.readOnly, opens: br.idb.opens.length - opensBefore, writes: br.idb.writes.length - writesBefore });
+
+    // handing over with a waiting edit copies that committed edit, and writes nothing after letting go
+    holder.store.save(plan(5, 'waiting before handover'));
+    let handed = false;
+    reader.store.takeOver().then(() => { handed = true; });
+    await settle();
+    const copyAfterHand = br.idb.copy();
+    const writesAfterHand = br.idb.writes.length;
+    holder.store.save(plan(1, 'holder after handover'));
+    await holder.pass(700);
+    holder.hide();
+    holder.away();
+    await refused(holder.store.saveNow(plan(1, 'holder outright')));
+    await settle();
+    check('after handing over, the waiting edit reaches the second copy and later attempts write nothing',
+      handed
+      && holder.store.readOnly === 'moved'
+      && !!copyAfterHand
+      && copyAfterHand.n === Number(br.count())
+      && copyAfterHand.text === br.text()
+      && JSON.parse(copyAfterHand.text).word === 'waiting before handover'
+      && br.idb.writes.length === writesAfterHand,
+      { handed, readOnly: holder.store.readOnly, copyAfterHand, extraWrites: br.idb.writes.length - writesAfterHand });
+  }
+
+  // stale copy writes never overwrite a newer count, and rapid saves coalesce
+  {
+    const br = browser();
+    let aMode = 'ok';
+    const aWin = await open(br, 'a', { idbMode: () => aMode });
+    await aWin.store.saveNow(plan(1, 'warm'));
+    await settle();
+    aMode = 'hold-tx';
+    await aWin.store.saveNow(plan(2, 'first rapid'));
+    await settle();
+    await aWin.store.saveNow(plan(3, 'second rapid'));
+    await aWin.store.saveNow(plan(4, 'third rapid'));
+    await settle();
+    aMode = 'ok';
+    br.idb.releaseTx();
+    await settle();
+    const copyRapid = br.idb.copy();
+    const rapidTx = br.idb.txStarts.filter(t => t.db === 'lrf-next-plan').length;
+    check('rapid saves coalesce so lrf-next-plan ends on the latest count and text',
+      !!copyRapid && copyRapid.n === 4 && copyRapid.text === br.text() && JSON.parse(copyRapid.text).word === 'third rapid' && rapidTx === 3,
+      { copyRapid, count: br.count(), rapidTx });
+
+    // cross-window race: window 1 writes n=1 while its IDB open is held; window 2 takes over and commits n=2; window 1's open then resolves
+    const br2 = browser({ locks: false, events: false });
+    let w1Mode = 'hold-open';
+    const w1 = await open(br2, 'w1', { idbMode: () => w1Mode });
+    await w1.store.saveNow(plan(2, 'older window write'));
+    await settle();
+    const w2 = await open(br2, 'w2', { idbMode: 'ok' });
+    await w2.store.saveNow(plan(5, 'newer window write'));
+    await settle();
+    w1Mode = 'ok';
+    br2.idb.releaseOpen();
+    await settle();
+    const copyRace = br2.idb.copy();
+    check('a stale copy write never overwrites a newer count in lrf-next-plan',
+      !!copyRace && copyRace.n === 2 && copyRace.text === br2.text() && JSON.parse(copyRace.text).word === 'newer window write',
+      { copyRace, count: br2.count() });
+  }
+
+  // a save in the small store that is refused leaves the second copy as it was
+  {
+    const br = browser();
+    const w = await open(br, 'refused');
+    await w.store.saveNow(plan(3, 'fits both'));
+    await settle();
+    const copyBefore = br.idb.copy();
+    const writesBefore = br.idb.writes.length;
+    br.room = br.text().length + 5;
+    await refused(w.store.saveNow(plan(400, 'too large for localStorage')));
+    w.store.retry();
+    w.hide();
+    await settle();
+    check('a save in the small store that is refused leaves the second copy as it was',
+      JSON.stringify(br.idb.copy()) === JSON.stringify(copyBefore) && br.idb.writes.length === writesBefore,
+      { copyBefore, copyNow: br.idb.copy(), extraWrites: br.idb.writes.length - writesBefore });
+
+    // non-quota refusal in localStorage also leaves the copy untouched
+    br.room = Infinity;
+    const realSet = w.box.localStorage.setItem;
+    w.box.localStorage.setItem = (k, v) => {
+      if (k === PLAN) throw Object.assign(new Error('The operation is insecure.'), { name: 'SecurityError' });
+      return realSet(k, v);
+    };
+    await refused(w.store.saveNow(plan(4, 'security refused')));
+    await settle();
+    check('a non-quota refusal in the small store also leaves the second copy as it was',
+      JSON.stringify(br.idb.copy()) === JSON.stringify(copyBefore) && br.idb.writes.length === writesBefore,
+      { copyNow: br.idb.copy(), extraWrites: br.idb.writes.length - writesBefore });
+
+    // once localStorage accepts writes again, retry updates both stores
+    w.box.localStorage.setItem = realSet;
+    w.store.retry();
+    await settle();
+    const copyRecovered = br.idb.copy();
+    check('once the small store accepts a retry, the second copy catches up to match it',
+      !!copyRecovered && copyRecovered.n === 2 && copyRecovered.text === br.text() && JSON.parse(copyRecovered.text).word === 'security refused',
+      { copyRecovered, count: br.count() });
+  }
+
+  // with the database missing, refusing, blocked, versionchanged or never answering
+  {
+    // missing
+    const brMiss = browser({ idb: false });
+    brMiss.data.set(PLAN, JSON.stringify(plan(2, 'stored before')));
+    const wMiss = await open(brMiss, 'missing');
+    await wMiss.store.saveNow(plan(3, 'saved without idb'));
+    await settle();
+    check('with the database missing, start-up and saving behave as today',
+      wMiss.plan && wMiss.plan.word === 'stored before'
+      && wMiss.store.count === 1
+      && brMiss.count() === '1'
+      && JSON.parse(brMiss.text()).word === 'saved without idb'
+      && wMiss.said[wMiss.said.length - 1] === 'saved'
+      && !wMiss.said.some(s => s.startsWith('error'))
+      && wMiss.store.failing === ''
+      && wMiss.store.pending === false,
+      { count: brMiss.count(), said: wMiss.said, failing: wMiss.store.failing });
+
+    // refusing: sync throw on open, async open error, quota on put, tx abort, closed/throwing tx
+    const modes = ['throw-open', 'error-open', 'quota', 'abort-tx', 'throw-tx'];
+    let allRefuseOk = true;
+    const refuseDetail = {};
+    for (const mode of modes) {
+      const brRef = browser();
+      const wRef = await open(brRef, 'ref-' + mode);
+      if (mode === 'throw-tx') {
+        await wRef.store.saveNow(plan(2, 'warm first'));
+        await settle();
+      }
+      brRef.idb.mode = mode;
+      const beforeCount = wRef.store.count;
+      const err = await refused(wRef.store.saveNow(plan(3, 'saved despite ' + mode)));
+      await settle();
+      const okThis = err === null
+        && wRef.store.count === beforeCount + 1
+        && Number(brRef.count()) === beforeCount + 1
+        && JSON.parse(brRef.text()).word === 'saved despite ' + mode
+        && wRef.said[wRef.said.length - 1] === 'saved'
+        && !wRef.said.some(s => s.startsWith('error'))
+        && wRef.store.failing === ''
+        && wRef.store.pending === false;
+      brRef.idb.mode = 'ok';
+      await wRef.store.saveNow(plan(4, 'recovered after ' + mode));
+      await settle();
+      const rec = brRef.idb.copy();
+      const okRecover = !!rec && rec.n === wRef.store.count && rec.text === brRef.text();
+      if (!okThis || !okRecover) {
+        allRefuseOk = false;
+        refuseDetail[mode] = { okThis, okRecover, err, said: wRef.said, rec };
+      }
+    }
+    check('with the database refusing (sync throw, open error, quota, tx abort, closed tx), saving behaves as today and recovers',
+      allRefuseOk, refuseDetail);
+
+    // blocked by another window
+    const brBlk = browser();
+    brBlk.idb.mode = 'blocked';
+    const wBlk = await open(brBlk, 'blocked');
+    const blkErr = await refused(wBlk.store.saveNow(plan(3, 'saved while blocked')));
+    await settle();
+    brBlk.idb.deliverLate();
+    await settle();
+    const connsAfterLate = brBlk.idb.openConns();
+    brBlk.idb.mode = 'ok';
+    await wBlk.store.saveNow(plan(4, 'saved once unblocked'));
+    await settle();
+    const copyUnblk = brBlk.idb.copy();
+    check('with the database blocked by another window, saving behaves as today and a late open closes cleanly',
+      blkErr === null
+      && wBlk.said[wBlk.said.length - 1] === 'saved'
+      && !wBlk.said.some(s => s.startsWith('error'))
+      && wBlk.store.failing === ''
+      && connsAfterLate === 0
+      && !!copyUnblk && copyUnblk.n === 2 && copyUnblk.text === brBlk.text(),
+      { blkErr, said: wBlk.said, connsAfterLate, copyUnblk });
+
+    // onversionchange closes cached connection and next save reopens it
+    const brVc = browser();
+    const wVc = await open(brVc, 'vc');
+    await wVc.store.saveNow(plan(2, 'before vc'));
+    await settle();
+    const connsBeforeVc = brVc.idb.openConns();
+    brVc.idb.versionChange();
+    const connsAfterVc = brVc.idb.openConns();
+    await wVc.store.saveNow(plan(3, 'after vc'));
+    await settle();
+    const copyAfterVc = brVc.idb.copy();
+    check('onversionchange closes the cached database connection and the next save reopens it',
+      connsBeforeVc === 1
+      && connsAfterVc === 0
+      && brVc.idb.opens.length === 2
+      && brVc.idb.openConns() === 1
+      && !!copyAfterVc && copyAfterVc.n === 2 && copyAfterVc.text === brVc.text(),
+      { connsBeforeVc, connsAfterVc, opens: brVc.idb.opens.length, openNow: brVc.idb.openConns(), copyAfterVc });
+
+    // never answering on open
+    const brHang = browser();
+    brHang.idb.mode = 'hang-open';
+    const wHang = await open(brHang, 'hang-open');
+    const hangErr = await refused(wHang.store.saveNow(plan(3, 'saved while open hangs')));
+    const immediateOk = hangErr === null
+      && wHang.now === 0
+      && wHang.store.count === 1
+      && JSON.parse(brHang.text()).word === 'saved while open hangs'
+      && wHang.said[wHang.said.length - 1] === 'saved'
+      && !wHang.said.some(s => s.startsWith('error'))
+      && wHang.store.failing === ''
+      && wHang.store.pending === false;
+    await wHang.pass(8000);
+    await wHang.store.saveNow(plan(4, 'second save after hang'));
+    await settle();
+    const opensAfterTimeout = brHang.idb.opens.length;
+    brHang.idb.deliverLate();
+    await settle();
+    check('with the database never answering on open, saving behaves as today, times out cleanly, stops retrying and closes a late connection',
+      immediateOk
+      && opensAfterTimeout === 1
+      && brHang.idb.openConns() === 0
+      && wHang.store.count === 2
+      && !wHang.said.some(s => s.startsWith('error'))
+      && wHang.store.failing === '',
+      { immediateOk, opensAfterTimeout, openConns: brHang.idb.openConns(), count: wHang.store.count, said: wHang.said });
+
+    // never answering on transaction
+    const brHangTx = browser();
+    brHangTx.idb.mode = 'hang-tx';
+    const wHangTx = await open(brHangTx, 'hang-tx');
+    const txErr = await refused(wHangTx.store.saveNow(plan(3, 'saved while tx hangs')));
+    await settle();
+    const txImmediateOk = txErr === null
+      && wHangTx.now === 0
+      && wHangTx.store.count === 1
+      && wHangTx.said[wHangTx.said.length - 1] === 'saved'
+      && !wHangTx.said.some(s => s.startsWith('error'))
+      && wHangTx.store.failing === ''
+      && wHangTx.store.pending === false;
+    await wHangTx.pass(8000);
+    await wHangTx.store.saveNow(plan(4, 'after tx hang'));
+    await settle();
+    check('with a transaction never answering, saving behaves as today, times out cleanly and closes the connection',
+      txImmediateOk
+      && brHangTx.idb.openConns() === 0
+      && brHangTx.idb.txStarts.length === 1
+      && wHangTx.store.count === 2
+      && !wHangTx.said.some(s => s.startsWith('error')),
+      { txImmediateOk, openConns: brHangTx.idb.openConns(), txStarts: brHangTx.idb.txStarts.length, count: wHangTx.store.count });
+  }
 
   ended = true;
 })();
