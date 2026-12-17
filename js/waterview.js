@@ -819,7 +819,7 @@
       shown=D.one(book(),injector.get());
       const dial=shown?D.scaleThen(book(),shown,startedAt()):null;
       ratio.control.value=typed ?? (dial?'1:'+dial:'');
-      suggested=ratio.get();
+      suggested=dial?'1:'+dial:'';
       feedFields.hidden=!shown;
       stock=null;
       if(shown) {

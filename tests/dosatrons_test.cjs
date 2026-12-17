@@ -149,6 +149,9 @@ const ran = D.fed(book, d1, 'whole', 200), alone = D.fed(book, d2, 'part', 200, 
 check('a watering through a pair carries both tanks: 117 ppm N, from one Dosatron', ran.tankId === 'd1' && Object.keys(ran.stock).length === 3 && near(W.stockConcentration(ran.stock, ran.ratio).n, 116.8, 0.2)
   && alone.treated === 40 && refused(() => D.fed(book, of(''), 'whole', 200), /Choose what goes in/), ran);
 
+const twoFills = D.refill(D.refill(fed, 'd1', mark('01')), 'd1', mark('08')), calcium8 = Object.values(twoFills.reports).find(r => r.tankId === 'd1' && r.at === at('08'));
+check('one tank’s refill taken back: that tank still feeds, with what was in it before', CN in D.fed({ ...twoFills, voids: { [calcium8.id]: true }, cancelled: { [calcium8.job]: true } }, d1, 'whole', 200).stock);
+
 // 4. the pH tank: its own scale, and no dose that a test does not give
 const withPh = (ph, water = 'well') => D.one(D.save(fed, 'd1', { ...d1, water, ph }), 'd1'), down = withPh({ way: 'down', ratio: 500, gallons: 5 });
 let tested = D.saveWater(D.save(fed, 'd1', down), 'well', 200);

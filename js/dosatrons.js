@@ -264,15 +264,15 @@
   /**
    * What stood in a Dosatron's feed tanks when a watering started (at: its time, to the minute; now where none is given): each
    * tank's stock and whether it had run out. It goes by the refills and the empty marks up to then, whatever the set-up has been
-   * changed to since. Both tanks of a pair are filled in one press, so a tank last filled long before the other is no longer in
-   * line. With no refill yet it is what the set-up mixes, null where that is not said.
+   * changed to since. A refill says whether it was of a pair: after one of a single tank, a second tank filled before it is no
+   * longer in line. With no refill yet it is what the set-up mixes, null where that is not said.
    */
   function standing(book, d, at) {
     const by = at ? Date.parse(at) + 59999 : Infinity, upTo = (kind, slot) => marks(book, kind, tankId(d.id, slot)).filter(r => time(r) <= by);
     // a pair made one tank, or one a pair, since the refill: the marks made since are on tank a
     const gone = (slot, since) => [...new Set([slot, ...(isPair(d) ? [] : ['a'])])].some(x => upTo('empty', x).some(e => time(e) > since));
-    const filled = SLOTS.map(slot => ({ slot, fill: upTo('refill', slot).at(-1) })).filter(x => x.fill), last = Math.max(...filled.map(x => time(x.fill)));
-    if (filled.length) return filled.filter(x => last - time(x.fill) < DAY / 24).map(x => ({ slot: x.slot, ...stockOf(x.fill), empty: gone(x.slot, time(x.fill)) }));
+    const filled = SLOTS.map(slot => ({ slot, fill: upTo('refill', slot).at(-1) })).filter(x => x.fill), last = filled.slice().sort((x, y) => time(x.fill) - time(y.fill)).at(-1);
+    if (last) return filled.filter(x => last.fill.pair || x === last).map(x => ({ slot: x.slot, ...stockOf(x.fill), empty: gone(x.slot, time(x.fill)) }));
     return tanksOf(d).map(t => {
       const mix = mixOf(book, d, t.slot);
       return { slot: t.slot, ratio: d.ratio, items: mix && W.snapshot(mixed(book, t.id, '', mix), t.id, 1), empty: gone(t.slot, -Infinity) };
@@ -311,7 +311,7 @@
       const name = slot === 'ph' ? (d.ph.way === 'up' ? 'To raise the pH' : '35% sulfuric acid') : tankSays(book, d, slot);
       const row = W.refill(mixed(book, t.id, name, items), t, { id: opts.id(), job: jobOf(book, t.id, opts.at), at: opts.at, entered: opts.entered,
         gallons: t.gallons, remainder: opts.left?.[slot] ?? null });
-      return { ...row, ratio: t.ratio };
+      return { ...row, ratio: t.ratio, pair: isPair(d) };
     });
     return { ...book, reports: { ...book.reports, ...Object.fromEntries(rows.map(r => [r.id, r])) } };
   }
