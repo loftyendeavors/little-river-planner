@@ -532,10 +532,10 @@ t('disputed, unknown, multi-bed unflowed, and untimed runs give "not known", nev
   assert.strictEqual(shareDispute.irrigation.status, 'not known');
   assert.strictEqual(shareDispute.verdict, null);
 
-  // Scope conflict (pending report disputes which beds were watered) -> not known
+  // Pure scope conflict (same meter 40 and elapsed 40, only beds differ: ['b-tom'] vs ['b-tom', 'b-2']) -> not known
   const scopeDispute = evalReports({
-    sc1: makeRun('sc1', 'z2', 'g-field', ['b-2'], '2027-07-12T11:00:00.000Z', { job: 'j-sc', rate: 0.9 }),
-    sc2: makeRun('sc2', 'z2', 'g-field', ['b-tom', 'b-2'], '2027-07-12T11:00:00.000Z', { job: 'j-sc', rate: 1.8 })
+    sc1: makeRun('sc1', 'z2', 'g-field', ['b-tom'], '2027-07-12T11:00:00.000Z', { job: 'j-sc', meter: 40 }),
+    sc2: makeRun('sc2', 'z2', 'g-field', ['b-tom', 'b-2'], '2027-07-12T11:00:00.000Z', { job: 'j-sc', meter: 40 })
   });
   assert.strictEqual(scopeDispute.irrigation.status, 'not known');
   assert.strictEqual(scopeDispute.irrigation.disputed, 1);
