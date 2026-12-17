@@ -334,7 +334,7 @@
         row(t.id, t.name, t.filled + t.sold, [t.filled ? { n: t.filled, text: 'filled over the season, and thrown out after' } : null, t.sold ? { n: t.sold, text: 'go out as live trays' } : null], t.filled + t.sold, { pack: CASES.tray });
       }
     }
-    if (fig.flats.carriers) row('open-holes', 'Open 10 × 20 tray, with holes', fig.flats.carriers, [{ n: fig.flats.carriers, text: 'in use, one under each rockwool sheet, at the most at once', on: fig.flats.carriersOn }], 0);
+    if (fig.flats.carriers) row('open-holes', 'Open 10 × 20 tray, with holes', fig.flats.carriers, [{ n: fig.flats.carriers, text: 'in use at once, at the most', on: fig.flats.carriersOn }, { n: 1, text: 'under each rockwool sheet', aside: true }], 0);
     if (liveOpen) row('open', 'Open 10 × 20 tray', liveOpen, [{ n: liveOpen, text: 'go out as live trays' }], liveOpen);
     // sown in cells, but how many cells a tray is not said yet: the kind of tray is not known
     if (liveUnsaid) row('live-unsaid', 'Celled tray, cells a tray not set', liveUnsaid, [{ n: liveUnsaid, text: 'go out as live trays; set the cells a tray under Live trays, in the Sown column' }], liveUnsaid);

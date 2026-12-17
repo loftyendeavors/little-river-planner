@@ -88,7 +88,7 @@
       toast([label, led, also, options.more].filter(Boolean).join(' · '), [{ label: 'Undo', run: undo }, ...(options.offers || [])]);
       return true;
     }
-    // Keep this in settings: older planners can remove the assumptions list when its last crop figure is cleared.
+    // Keep this in settings: older planners can remove `assumptions` when its last crop figure is cleared.
     const validOverplanting = pct => Number.isFinite(pct) && pct >= 0 && pct <= 1000;
     function weeklyOverplanting(plan = state.plan) {
       const setting = plan.settings?.weeklyOverplanting;

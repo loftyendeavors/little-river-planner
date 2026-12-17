@@ -1,0 +1,462 @@
+# Weekly look at the planner in Safari's engine (Playwright WebKit) and for keyboard and screen-reader use (axe-core) (#265).
+# Runs once a week and by hand (workflow_dispatch); never on push or pull_request, never in checks.yml, and never blocks a merge.
+# Findings are written to the run's summary (by page and rule, compared with the Dec 9 baseline, and WebKit pass/fail lines).
+name: Weekly look
+on:
+  schedule:
+    - cron: '0 11 * * 1'   # Mondays at 11:00 UTC (6:00 AM EST / 7:00 AM EDT)
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: weekly-look-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  a11y:
+    name: Accessibility (axe-core)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      LRF_WORK: ${{ github.workspace }}/../lrf-work
+      TZ: America/New_York
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: |
+          pip install --quiet playwright==1.63.0 pillow==12.3.0
+          google-chrome --version
+      - name: Work folder
+        run: sh tests/setup.sh
+      - name: Accessibility sweep
+        continue-on-error: true
+        run: |
+          python3 -I tests/a11y_check.py "$LRF_WORK/app" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            --json "$RUNNER_TEMP/a11y.json" \
+            --print-summary
+      - name: Keep accessibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-a11y
+          path: ${{ runner.temp }}/a11y.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  webkit:
+    name: Safari engine (WebKit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LRF_WORK: ${{ github.workspace }}/../lrf-work
+      TZ: America/New_York
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: |
+          pip install --quiet playwright==1.63.0 pillow==12.3.0
+          python3 -m playwright install --with-deps webkit
+      - name: Work folder
+        run: sh tests/setup.sh
+      - name: Run WebKit looks and write summary
+        env:
+          OUT_JSON: ${{ runner.temp }}/webkit.json
+          SHOTS_DIR: ${{ runner.temp }}/webkit-shots
+        run: |
+          python3 -I - <<'PY'
+          import functools
+          import http.server
+          import json
+          import os
+          import subprocess
+          import sys
+          import threading
+          import time
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+
+          REPO = Path.cwd()
+          APP = Path(os.environ["LRF_WORK"]) / "app"
+          SHOTS = Path(os.environ["SHOTS_DIR"])
+          SHOTS.mkdir(parents=True, exist_ok=True)
+          SUMMARY = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          OUT_JSON = Path(os.environ["OUT_JSON"])
+
+          # Shim that runs an existing Chromium check script against Playwright WebKit without editing that check.
+          SHIM = r"""
+          import runpy
+          import sys
+          import playwright.sync_api as psa
+
+          orig = psa.sync_playwright
+
+          class CtxProxy:
+              def __init__(self, real):
+                  self._real = real
+              def grant_permissions(self, permissions, **kw):
+                  kept = [p for p in permissions if p not in ("clipboard-read", "clipboard-write")]
+                  if kept:
+                      return self._real.grant_permissions(kept, **kw)
+              def __getattr__(self, name):
+                  return getattr(self._real, name)
+
+          class BrowserProxy:
+              def __init__(self, real):
+                  self._real = real
+              def new_context(self, **kw):
+                  return CtxProxy(self._real.new_context(**kw))
+              def __getattr__(self, name):
+                  return getattr(self._real, name)
+
+          class WebKitPW:
+              def __init__(self, real):
+                  self._real = real
+              def __getattr__(self, name):
+                  if name == "chromium":
+                      wk = self._real.webkit
+                      class WKProxy:
+                          def launch(self, **kw):
+                              return BrowserProxy(wk.launch(headless=kw.get("headless", True)))
+                          def __getattr__(self, n):
+                              return getattr(wk, n)
+                      return WKProxy()
+                  return getattr(self._real, name)
+
+          class Ctx:
+              def __init__(self):
+                  self._cm = orig()
+              def __enter__(self):
+                  return WebKitPW(self._cm.__enter__())
+              def __exit__(self, *a):
+                  return self._cm.__exit__(*a)
+
+          psa.sync_playwright = lambda: Ctx()
+          sys.argv = sys.argv[1:]
+          runpy.run_path(sys.argv[0], run_name="__main__")
+          """
+
+          class QuietHandler(http.server.SimpleHTTPRequestHandler):
+              def log_message(self, *args):
+                  pass
+
+          def run_smoke():
+              handler = functools.partial(QuietHandler, directory=str(APP))
+              server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+              threading.Thread(target=server.serve_forever, daemon=True).start()
+              url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
+
+              sheet = (REPO / "css" / "fonts.css").read_text(encoding="utf-8").replace(
+                  "url(../fonts/",
+                  "url(https://fonts.gstatic.com/own/",
+              )
+              fake_date = (
+                  "(() => {"
+                  " const R = Date;"
+                  " const off = new R(2027, 5, 9, 10).getTime() - R.now();"
+                  " class D extends R {"
+                  "   constructor(...a) { if (a.length) super(...a); else super(R.now() + off); }"
+                  "   static now() { return R.now() + off; }"
+                  " }"
+                  " window.Date = D;"
+                  "})();"
+              )
+
+              def own_fonts(page):
+                  page.route(
+                      "https://fonts.googleapis.com/**",
+                      lambda r: r.fulfill(status=200, content_type="text/css", body=sheet),
+                  )
+                  page.route(
+                      "https://fonts.gstatic.com/own/*",
+                      lambda r: r.fulfill(
+                          status=200,
+                          content_type="font/woff2",
+                          headers={"access-control-allow-origin": "*"},
+                          body=(REPO / "fonts" / r.request.url.rsplit("/", 1)[1]).read_bytes(),
+                      ),
+                  )
+
+              def measure(page):
+                  return page.evaluate(
+                      """() => {
+                          const view = LRFApp.state.view;
+                          const el = document.querySelector('.view-' + view);
+                          const r = el ? el.getBoundingClientRect() : null;
+                          const overflow = Math.round(document.documentElement.scrollWidth - document.documentElement.clientWidth);
+                          const drawn = Boolean(
+                              r && r.width > 0 && r.height > 0 &&
+                              (el.innerText.trim().length > 0 || el.querySelectorAll('svg *').length > 0)
+                          );
+                          return { view, drawn, overflow };
+                      }"""
+                  )
+
+              smoke = {"webkit_version": "unknown", "w1024": [], "w390": [], "errors": []}
+              try:
+                  with sync_playwright() as pw:
+                      browser = pw.webkit.launch()
+                      smoke["webkit_version"] = browser.version
+                      try:
+                          # 1024 x 768 (iPad landscape): every visible view + floating bed card
+                          ctx = browser.new_context(viewport={"width": 1024, "height": 768}, color_scheme="light")
+                          page = ctx.new_page()
+                          own_fonts(page)
+                          page.add_init_script(fake_date)
+                          page.on("pageerror", lambda e: smoke["errors"].append(f"1024px pageerror: {e}"))
+                          page.goto(url, timeout=60000)
+                          page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000)
+                          page.wait_for_timeout(600)
+                          tabs = page.evaluate(
+                              """() => [...document.querySelectorAll('[data-hook="view-tab"]')]
+                                  .filter(b => !b.hidden)
+                                  .map(b => ({ view: b.dataset.viewBtn, name: b.textContent.trim() }))"""
+                          )
+                          for tab in tabs:
+                              page.evaluate("(v) => { LRFApp.select(null); LRFApp.setView(v); }", tab["view"])
+                              page.wait_for_timeout(450)
+                              m = measure(page)
+                              smoke["w1024"].append({
+                                  "screen": tab["name"],
+                                  "view": tab["view"],
+                                  "ok": m["view"] == tab["view"] and m["drawn"] and m["overflow"] <= 0,
+                                  "overflow": m["overflow"],
+                              })
+                          page.evaluate(
+                              """() => {
+                                  LRFApp.setView('map');
+                                  const plan = LRFApp.state.plan;
+                                  const eng = LRFApp.state.engine;
+                                  const shows = LRFApp.shows(eng);
+                                  const visibleSoil = id => {
+                                      const b = eng.bedOf(id);
+                                      return Boolean(b && eng.isSoilBed(b) && shows.bed(b) && shows.garden(eng.gardenOf(b)));
+                                  };
+                                  const p = plan.plantings.find(x => x.bedId && visibleSoil(x.bedId));
+                                  const fb = plan.beds.find(b => visibleSoil(b.id)) || plan.beds[0];
+                                  const id = p ? p.bedId : (fb && fb.id);
+                                  if (id) LRFApp.select({ type: 'bed', id });
+                              }"""
+                          )
+                          page.wait_for_timeout(450)
+                          card_ok = page.evaluate(
+                              """() => {
+                                  const c = document.querySelector('[data-hook="card"]');
+                                  if (!c) return false;
+                                  const r = c.getBoundingClientRect();
+                                  return r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth + 1;
+                              }"""
+                          )
+                          smoke["w1024"].append({"screen": "Bed card (floating)", "view": "map", "ok": bool(card_ok), "overflow": 0})
+                          ctx.close()
+
+                          # 390 x 844 (iPhone): phone Tasks, Field tab, Save menu, then Full planner -> Map and Forecast
+                          ctx = browser.new_context(
+                              viewport={"width": 390, "height": 844},
+                              color_scheme="light",
+                              is_mobile=True,
+                              has_touch=True,
+                          )
+                          page = ctx.new_page()
+                          own_fonts(page)
+                          page.add_init_script(fake_date)
+                          page.on("pageerror", lambda e: smoke["errors"].append(f"390px pageerror: {e}"))
+                          page.goto(url, timeout=60000)
+                          page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000)
+                          page.wait_for_timeout(600)
+                          m_tasks = measure(page)
+                          phone_on = page.evaluate("() => document.body.classList.contains('phone')")
+                          smoke["w390"].append({
+                              "screen": "Tasks (phone, Nursery)",
+                              "view": "sow",
+                              "ok": bool(phone_on) and m_tasks["view"] == "sow" and m_tasks["drawn"] and m_tasks["overflow"] <= 0,
+                              "overflow": m_tasks["overflow"],
+                          })
+                          page.locator('[data-hook="tasks-tab"][data-half="field"]').click()
+                          page.wait_for_timeout(300)
+                          m_field = measure(page)
+                          smoke["w390"].append({
+                              "screen": "Tasks (phone, Field)",
+                              "view": "sow",
+                              "ok": m_field["view"] == "sow" and m_field["drawn"] and m_field["overflow"] <= 0,
+                              "overflow": m_field["overflow"],
+                          })
+                          page.locator('[data-hook="save-open"]').click()
+                          page.wait_for_timeout(250)
+                          menu_ok = page.evaluate("() => !document.getElementById('dataMenu').hidden")
+                          smoke["w390"].append({"screen": "Save menu (phone)", "view": "sow", "ok": bool(menu_ok), "overflow": 0})
+                          page.keyboard.press("Escape")
+                          page.wait_for_timeout(200)
+                          page.locator('[data-hook="full-planner"]').click()
+                          page.wait_for_timeout(400)
+                          for view, name in (("map", "Map (Full planner)"), ("harvest", "Forecast (Full planner)")):
+                              page.evaluate("(v) => { LRFApp.select(null); LRFApp.setView(v); }", view)
+                              page.wait_for_timeout(450)
+                              m = measure(page)
+                              smoke["w390"].append({
+                                  "screen": name,
+                                  "view": view,
+                                  "ok": m["view"] == view and m["drawn"] and m["overflow"] <= 0,
+                                  "overflow": m["overflow"],
+                              })
+                          ctx.close()
+                      finally:
+                          browser.close()
+              finally:
+                  server.shutdown()
+              return smoke
+
+          def run_suite(name, script, env_extra):
+              t0 = time.time()
+              env = dict(os.environ)
+              env.update(env_extra)
+              shots_sub = SHOTS / name
+              shots_sub.mkdir(parents=True, exist_ok=True)
+              cmd = [sys.executable, "-I", "-c", SHIM, str(REPO / script), str(APP), str(shots_sub)]
+              try:
+                  proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
+                  out = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+                  rc = proc.returncode
+              except subprocess.TimeoutExpired as exc:
+                  out = (exc.stdout or "") + "\nTIMEOUT after 600s"
+                  rc = 124
+              secs = round(time.time() - t0)
+              idx = out.rfind('{"passed"')
+              parsed = None
+              if idx >= 0:
+                  try:
+                      parsed = json.loads(out[idx:].splitlines()[0])
+                  except Exception:
+                      parsed = None
+              fail_lines = [line[5:].strip() for line in out.splitlines() if line.startswith("FAIL ")]
+              return {
+                  "name": name,
+                  "script": script,
+                  "env": env_extra,
+                  "seconds": secs,
+                  "exit_code": rc,
+                  "passed": parsed.get("passed") if parsed else None,
+                  "of": parsed.get("of") if parsed else None,
+                  "failed": parsed.get("failed", []) if parsed else ["NO RESULT"],
+                  "details": parsed.get("details", [])[:8] if parsed else [],
+                  "fail_lines": fail_lines[:8],
+                  "errors": parsed.get("errors", [])[:4] if parsed else [],
+                  "tail": out[-600:].strip() if not parsed else "",
+              }
+
+          def md_escape(text):
+              return str(text).replace("|", "\\|").replace("\n", " ").strip()
+
+          smoke = run_smoke()
+          suites = [
+              run_suite("today-first", "tests/today_first_check.py", {"WIDTH": "1024"}),
+              run_suite("map", "tools/map_check.py", {"WIDTHS": "1024"}),
+              run_suite("forecast", "tests/forecast_check.py", {"WIDTH": "1024"}),
+          ]
+
+          report = {"smoke": smoke, "suites": suites}
+          OUT_JSON.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+          lines = []
+          lines.append(f"## Safari engine (Playwright WebKit {smoke['webkit_version']})")
+          lines.append("")
+          lines.append(
+              "Runs on the made-up farm at 1024 and 390 wide. Informational only; never blocks a merge. "
+              "Note: `today-first` runs 1024 desktop plus built-in 390 / 375 / 320 phone assertions; "
+              "`map` and `forecast` are desktop checks run at 1024, paired with the 390 phone + Full planner look below."
+          )
+          lines.append("")
+          lines.append("### Check suites under WebKit (1024 wide)")
+          lines.append("")
+          lines.append("| Suite | Passed | Of | Seconds | Failed lines |")
+          lines.append("|---|---:|---:|---:|---|")
+          for s in suites:
+              passed = s["passed"] if s["passed"] is not None else "—"
+              of = s["of"] if s["of"] is not None else "—"
+              fails = "; ".join(md_escape(f) for f in s["failed"]) if s["failed"] else "none"
+              lines.append(f"| `{s['name']}` | {passed} | {of} | {s['seconds']} | {fails} |")
+          lines.append("")
+
+          for s in suites:
+              if not s["failed"] and not s["errors"]:
+                  continue
+              lines.append(f"#### `{s['name']}` details")
+              lines.append("")
+              if s["details"]:
+                  for item in s["details"]:
+                      lines.append(f"- **{md_escape(item.get('name', ''))}**: `{md_escape(json.dumps(item.get('detail'), default=str)[:260])}`")
+              elif s["fail_lines"]:
+                  for line in s["fail_lines"]:
+                      lines.append(f"- {md_escape(line[:320])}")
+              else:
+                  for name in s["failed"]:
+                      lines.append(f"- {md_escape(name)}")
+              for err in s["errors"]:
+                  lines.append(f"- page error: `{md_escape(err)}`")
+              if s["tail"]:
+                  lines.append(f"- output tail: `{md_escape(s['tail'][-300:])}`")
+              lines.append("")
+
+          lines.append("### Page-load look (WebKit at 1024 × 768 and 390 × 844)")
+          lines.append("")
+          lines.append("| Width | Screen | Drawn & fits | Overflow (px) |")
+          lines.append("|---:|---|---|---:|")
+          for row in smoke["w1024"]:
+              lines.append(f"| 1024 | {md_escape(row['screen'])} | {'ok' if row['ok'] else 'FAIL'} | {row['overflow']} |")
+          for row in smoke["w390"]:
+              lines.append(f"| 390 | {md_escape(row['screen'])} | {'ok' if row['ok'] else 'FAIL'} | {row['overflow']} |")
+          lines.append("")
+
+          ok_1024 = sum(1 for r in smoke["w1024"] if r["ok"])
+          ok_390 = sum(1 for r in smoke["w390"] if r["ok"])
+          failed_smoke = [f"{r['screen']} (@1024)" for r in smoke["w1024"] if not r["ok"]] + [
+              f"{r['screen']} (@390)" for r in smoke["w390"] if not r["ok"]
+          ]
+          if smoke["errors"] or failed_smoke:
+              parts = []
+              if failed_smoke:
+                  parts.append("failed screens: " + ", ".join(md_escape(x) for x in failed_smoke))
+              if smoke["errors"]:
+                  parts.append("page errors: " + "; ".join(md_escape(e) for e in smoke["errors"]))
+              lines.append(
+                  f"**Compared with Dec 9 (WebKit 27.2 at 1024 × 768):** "
+                  f"{ok_1024} of {len(smoke['w1024'])} checks passed at 1024 × 768 and "
+                  f"{ok_390} of {len(smoke['w390'])} at 390 × 844 ({'; '.join(parts)})."
+              )
+              lines.append("")
+          else:
+              lines.append(
+                  f"**Compared with Dec 9 (WebKit 27.2 at 1024 × 768):** all {len(smoke['w1024']) - 1} visible pages "
+                  f"plus the floating bed card at 1024 × 768 and all {len(smoke['w390'])} checks at 390 × 844 opened "
+                  f"with 0 page errors."
+              )
+              lines.append("")
+
+          text = "\n".join(lines)
+          print(text)
+          with SUMMARY.open("a", encoding="utf-8") as handle:
+              handle.write(text + "\n")
+          PY
+      - name: Keep WebKit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-webkit
+          path: ${{ runner.temp }}/webkit.json
+          if-no-files-found: ignore
+          retention-days: 14

@@ -133,7 +133,7 @@
   }
   /** What the planner derives from page text that is set aside (see planio.split). */
   const derived = (Engine, text, dtmText) => ({ _basisFromText: Engine.basisFromText(text || dtmText || ''), _pageTextBasis: Engine.basisFromText(text || ''), _catalogTextBasis: Engine.basisFromText(text || '') });
-  /** A new crop with starting values. The grower sets its real numbers on the crop and on the assumptions list. */
+  /** A new crop with starting values. The grower sets its real numbers on Crop data. */
   function newCrop(details, id) {
     const name = String(details.name || '').trim(), family = String(details.family || '').trim(), method = String(details.method || ''), material = String(details.material || 'seed');
     if (!name || name.length > 160) throw new Error('Name the new crop, using up to 160 characters.');

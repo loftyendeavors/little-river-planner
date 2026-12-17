@@ -120,7 +120,7 @@ check('a supplier’s sentence: “from direct seeding” is direct sowing, “f
 { const plan = { ...core, assumptions: { v: 1, crops: {}, varieties: {}, starts: { x: { from: 'direct', less: 10 } } } }, back = IO.unpack(IO.pack(plan));
   check('a plan saved and opened again keeps where days start', JSON.stringify(back.assumptions) === JSON.stringify(plan.assumptions));
   const carried = IO.carry(plan, clone(core));
-  check('a newer backup loaded over the plan does not lose them', !!carried.plan.assumptions && carried.plan.assumptions.starts.x.less === 10 && carried.notes.some(n => /assumptions/.test(n))); }
+  check('a newer backup loaded over the plan does not lose them', !!carried.plan.assumptions && carried.plan.assumptions.starts.x.less === 10 && carried.notes.some(n => /crop data/i.test(n))); }
 
 // ── the audit: figures kept on plantings ──
 const sv = A.survey(eng, Lib), P = core.plantings;

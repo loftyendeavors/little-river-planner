@@ -534,9 +534,11 @@
   }
   function variety(m, v) {
     const eng = App.state.engine, used = m.used.get(v.id), places = D.varietyPlaces(eng, m, v, App.shows(eng)), name = D.varietyName(v, m.c), opened = ui.open.has(v.id), rule = eng.sellVRule(v.id);
+    // where its crop has lines for several places, a figure that stands for one of them says which
+    const placed = (envs, el) => h('label.cd-vp', el, m.places.length > 1 && envs.length === 1 ? h('i', SHORT[envs[0]].toLowerCase()) : null);
     // one box where it is the same figure in every place it grows, else one to a place
-    const T = places.map(env => ({ env, t: eng.timingFor(m.id, v.id, env) })), one = T.length && T.every(x => x.t.bed === T[0].t.bed && (x.t.mine || 0) === (T[0].t.mine || 0) && x.t.off === T[0].t.off);
-    const days = !T.length ? null : (one ? [{ envs: places, t: T[0].t }] : T.map(x => ({ envs: [x.env], t: x.t }))).map(x => box({ key: `variety|${v.id}|${x.envs[0]}`, value: x.t.bed, mine: x.t.mine, whole: true, min: 1, max: 730, cls: ['crop', 'crop-mine'].includes(x.t.source) ? '.d' : '.d.by', tip: one ? null : PLACE[x.envs[0]], label: `${name}, growing days${one ? '' : ` ${IN[x.envs[0]]}`}`, save: n => setVarietyDays(m, v, x.envs, x.t.bed, n) }));
+    const T = places.map(env => ({ env, t: eng.timingFor(m.id, v.id, env) })), one = T.length && !places.some(env => m.asked.includes(env)) && T.every(x => x.t.bed === T[0].t.bed && (x.t.mine || 0) === (T[0].t.mine || 0) && x.t.off === T[0].t.off);
+    const days = !T.length ? null : (one ? [{ envs: places, t: T[0].t }] : T.map(x => ({ envs: [x.env], t: x.t }))).map(x => placed(x.envs, box({ key: `variety|${v.id}|${x.envs[0]}`, value: x.t.bed, mine: x.t.mine, whole: true, min: 1, max: 730, cls: ['crop', 'crop-mine'].includes(x.t.source) ? '.d' : '.d.by', tip: one ? null : PLACE[x.envs[0]], label: `${name}, growing days${one ? '' : ` ${IN[x.envs[0]]}`}`, save: n => setVarietyDays(m, v, x.envs, x.t.bed, n) })));
     const own = rule.unit || rule.price != null ? `, ${rule.price != null ? price(rule.price) : ''} ${rule.unit ? aUnit(rule.unit) : ''}`.replace(/\s+$/, '') : '';
     return h(`div.cd-v${used ? '' : '.off'}${opened ? '.open' : ''}`, { dataset: { variety: v.id } },
       root.LRFThumbs.el({ varietyId: v.id, color: eng.cropColor(m.c), label: name, size: 36, cls: 'cd-im' }),
@@ -548,7 +550,7 @@
     const eng = App.state.engine, hv = eng.harvestFor(m.id, v.id), name = D.varietyName(v, m.c), label = text => `${m.c.name}: ${name} ${text}`, R = [], farm = farmFig(), nd = D.varietyDays(v);
     // one box where its yield is the same figure in every place, else one to a place; a share of what is planted only if the variety itself is sold so
     const Y = places.filter(env => hv.cells[env]).map(env => ({ envs: [env], cell: hv.cells[env], k: D.sellable(hv, env) ? 100 : 1 }));
-    const alike = Y.length > 1 && Y.every(y => y.cell.value === Y[0].cell.value && y.cell.mine === Y[0].cell.mine && y.k === Y[0].k), yields = alike ? [{ ...Y[0], envs: places }] : Y;
+    const alike = Y.length > 1 && !places.some(env => m.asked.includes(env)) && Y.every(y => y.cell.value === Y[0].cell.value && y.cell.mine === Y[0].cell.mine && y.k === Y[0].k), yields = alike ? [{ ...Y[0], envs: places }] : Y;
     const yieldLine = ({ envs, cell, k }) => {
       const where = Y.length > 1 && !alike ? envs[0] : null, unit = k === 100 ? '%' : hv.unit.value === 'each' ? '' : hv.unit.value;
       return line(where ? `Yield, ${SHORT[where].toLowerCase()}` : 'Yield', box({ key: `v|${v.id}|yield${where ? `|${where}` : ''}`, value: cell.value == null ? null : cell.value * k, mine: cell.mine, max: k === 100 ? 100 : null, label: `${name}, yield${where ? ` ${IN[where]}` : ''}`,

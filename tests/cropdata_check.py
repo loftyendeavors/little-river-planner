@@ -199,6 +199,17 @@ def main():
         check('a crop can be given a line for a place it is not planted in: asking writes nothing, and its days are kept for that place', asked['key'] == before['key'] and asked['undo'] == steps
               and page.evaluate("id => [LRFApp.state.engine.timingFor(id, null, 'heated').mine, LRFApp.state.engine.timingFor(id, null, 'field').mine]", kale) == [41, None], said())
         back_to(steps)
+        page.evaluate("() => { const b = document.querySelector('[data-key=more]'); if (b) b.click(); }")
+        settle()
+        check('and a variety planted elsewhere has a box for that place too', page.locator('#cdSheet [data-key^="variety|"][data-key$="|heated"]').count() > 0)
+        nowhere = page.evaluate("() => { const all = LRFCropView.crops(), m = LRFApp.state.engine.crops().map(c => all.get(c.id)).find(m => !m.hc.micro && !m.cover && !m.n && m.places.length === 1 && m.more.length); return m && [m.id, m.places[0].env, m.more[0]]; }")
+        page.evaluate("id => LRFCropView.open(id)", nowhere[0])
+        settle()
+        page.select_option(f'[data-key="place|{nowhere[0]}"]', nowhere[2])
+        settle()
+        check('a crop planted nowhere keeps the line it had when another place is asked for', page.evaluate("id => LRFCropView.crops().get(id).places.map(p => p.env)", nowhere[0]) == [nowhere[1], nowhere[2]], nowhere)
+        open_crop('Kale')
+        back_to(steps)
         spare = page.evaluate("""() => { const E = LRFApp.state.engine; for (const m of LRFCropView.crops().list) { if (m.hc.micro || m.cover) continue; const v = E.varietiesOf(m.id).find(v => !m.used.get(v.id)); if (v) return { name: m.c.name, v: v.id }; } return null; }""")
         if spare:
             open_crop(spare['name'])
@@ -219,6 +230,11 @@ def main():
         back_to(steps)
         page.evaluate("() => { LRFCropView.open('farm'); }")
         settle()
+        page.fill('[data-key="farm|harden"]', '9')
+        page.keyboard.press('Enter')
+        agree()
+        check('two more days of hardening off are said as the jobs they move', 'hardening off on another day' in said(), said())
+        back_to(steps)
         check('and the plan is as it was after each', page.evaluate(STATE)['key'] == before['key'])
 
         # ── a price ──

@@ -77,7 +77,13 @@ function full(e, sl, n) {
   const rows = [];
   for (const p of e.plan.plantings) { const r = e.calc(p); rows.push(p.id + '|' + (!r ? 'none' : JSON.stringify([D2(r.plannedSow), D2(r.sow), D2(e.potUpDate(r)), D2(e.hardenStart(r)), D2(r.field), r.cells, r.trays, r.seeds, r.seedG, r.buy, r.bulbs, r.plants, r.sowing ? [r.sowing.cells, r.sowing.seeds, r.sowing.trays, r.sowing.potUpCells, r.sowing.expectedPlants, r.sowing.buffer, r.sowing.germination] : null]))); }
   const req = sl.required(e, { year }), date = (k, v) => (v instanceof Date ? D2(v) : v);
-  const supText = (k, v) => (v instanceof Date ? D2(v) : k === 'text' && v === 'one under each rockwool sheet, at the most at once' ? 'in use, one under each rockwool sheet, at the most at once' : v);
+  const supText = (k, v) => {
+    if (v instanceof Date) return D2(v);
+    if (k === 'how' && Array.isArray(v) && v.length === 1 && v[0] && (v[0].text === 'one under each rockwool sheet, at the most at once' || v[0].text === 'in use, one under each rockwool sheet, at the most at once')) {
+      return [{ n: v[0].n, text: 'in use at once, at the most', on: v[0].on }, { n: 1, text: 'under each rockwool sheet', aside: true }];
+    }
+    return v;
+  };
   return { rows, bench: bench(e), orders: req.rows.map(r => JSON.stringify(r, date)).sort(), supplies: JSON.stringify(n.supplies(e, year, (e.plan.lrfNext || {}).supplies || null), supText) };
 }
 {
