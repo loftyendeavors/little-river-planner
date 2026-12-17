@@ -375,6 +375,50 @@ tryCase('a run to an amount skips personal-use beds for ghost yield when a comme
   return [!rFree.error && !rPers.error && rPers.every === rFree.every && rPers.every > 2, { rFree: rFree.error || rFree.every, rPers: rPers.error || rPers.every }];
 });
 
+// ── spans at multiples of 60 days: both endpoints count, so ceil((span + 1) / 60) never hits 61 plantings (#611) ──
+tryCase('a run to an amount over 60, 120, 180, 240, 300 or 360 days is planned at the closest spacing within 60 plantings, matching its neighbours', () => {
+  const c = (amountPick && amountPick.c) || pool[0];
+  const gs = c ? fieldBeds(c) : [];
+  const oneBed = gs.length ? (core.beds || []).find(b => gs.includes(b.gardenId) && S.suits(eng, c, b)) : null;
+  const oneGarden = oneBed ? (core.gardens || []).find(g => g.id === oneBed.gardenId) : null;
+  if (!c || !oneBed || !oneGarden) return [false, 'no field crop and bed'];
+  const lite = E.create({ ...core, gardens: [oneGarden], beds: [oneBed], plantings: [], lrfNext: { ...(core.lrfNext || {}), waiting: [], runs: [] } }, Lib);
+  const start = E.s2d(`${year}-03-01`);
+  const spans = [59, 60, 61, 118, 119, 120, 121, 179, 180, 181, 239, 240, 241, 299, 300, 301, 359, 360, 361, 366];
+  const bad = [];
+  for (const days of spans) {
+    const to = iso(E.addDays(start, days));
+    const r = S.planRun(lite, { cropId: c.id, by: 'amount', want: 1e5, datesFor: 'picking', from: iso(start), to, bedIds: [oneBed.id] });
+    const wantEvery = Math.ceil((days + 1) / 60);
+    const wantCount = Math.floor(days / wantEvery) + 1;
+    if (r.error || r.every !== wantEvery || r.count !== wantCount || r.count > 60 || r.sowings.length > 60) {
+      bad.push({ days, err: r.error, got: [r.every, r.count], want: [wantEvery, wantCount] });
+    }
+  }
+  const plant120 = S.planRun(lite, {
+    cropId: c.id,
+    by: 'amount',
+    want: 1e5,
+    datesFor: 'planting',
+    from: `${year}-05-01`,
+    to: iso(E.addDays(E.s2d(`${year}-05-01`), 120)),
+    bedIds: [oneBed.id],
+  });
+  if (plant120.error || plant120.every !== 3 || plant120.count !== 41) {
+    bad.push({ days: 'planting-120', err: plant120.error, got: [plant120.every, plant120.count], want: [3, 41] });
+  }
+  for (const days of [119, 120, 121]) {
+    const to = iso(E.addDays(start, days));
+    const r = S.planRun(eng, { cropId: c.id, by: 'amount', want: 1e5, datesFor: 'picking', from: iso(start), to, bedIds: [oneBed.id] });
+    const wantEvery = Math.ceil((days + 1) / 60);
+    const wantCount = Math.floor(days / wantEvery) + 1;
+    if (r.error || r.every !== wantEvery || r.count !== wantCount || r.count > 60 || r.sowings.length > 60) {
+      bad.push({ farmDays: days, err: r.error, got: [r.every, r.count], want: [wantEvery, wantCount] });
+    }
+  }
+  return [bad.length === 0, bad.slice(0, 4)];
+});
+
 // ── nothing changes ──
 check('the solver changes nothing in the plan it is given', JSON.stringify(core) === before && JSON.stringify(eng.plan) === before);
 check('a plan with no run has no runs, and a run\'s plantings are read by its id', S.runs(core).length === 0 && S.runs({ lrfNext: { runs: [B.run, { nothing: 1 }] } }).length === 1 && S.runPlantings({ plantings: B.sowings.map(x => x.p).reverse() }, B.run.id).map(p => p.run.n).join() === B.sowings.map(x => x.n).join());

@@ -418,7 +418,9 @@
         // is then said, and never makes the sowings closer). Wider is tried while it gives enough, closer until it does, halving and
         // then halving the difference.
         const perWeek = need * 7 / Math.max(1, asked.days), steady = clamp(Math.floor(rests.y.units * 7 / perWeek + EPS), 1, 366), tried = new Map();
-        const most = Math.max(1, Math.ceil(E.dayDiff(end, o.from) / LIMIT)), fits = gap => Math.floor(E.dayDiff(end, o.from) / gap) + 1 <= LIMIT;
+        const span = E.dayDiff(end, o.from);
+        const most = Math.max(1, Math.ceil((span + 1) / LIMIT));
+        const fits = gap => Math.floor(span / gap) + 1 <= LIMIT;
         const at = gap => {
           if (!tried.has(gap)) { const l = layRun(eng, o, gap, end, false), w = runWeeks(eng, o, base, { ...l.work, plantings: [...l.work.plantings, ...l.ghosts] }, unit, a, z), run = sumOf(w.weeks, 'run'); tried.set(gap, { gap, run, enough: run >= need - EPS }); }
           return tried.get(gap);
