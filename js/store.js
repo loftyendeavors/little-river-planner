@@ -20,11 +20,19 @@
  *   not the one this window last read or wrote, another window has written since, and nothing is written here.
  * A window that writes nothing is read-only and says why (readOnly): 'window' another window holds the plan, 'moved' the
  * plan was handed to another window, 'changed' another window has written. Only a reload ends it.
+ *
+ * Each device save is also copied (text and count, in one transaction) into a browser database of its own ("lrf-next-plan")
+ * so a later build can move there without running out of room mid-season (#597). Nothing opens from it yet, and any failure
+ * there leaves saving, the count and the save line unchanged.
  */
 (function (root) {
   'use strict';
 
   const DEVICE_KEY = 'lrf-next:plan', COUNT_KEY = 'lrf-next:plan-n', LOCK = 'lrf-next:plan', PART_TARGET = 100000, LOAD_TIMEOUT_MS = 10000, AGAIN = 10, RETRY_MS = 1500;
+  const PLAN_DB = 'lrf-next-plan';
+  const PLAN_STORE = 'plan';
+  const PLAN_KEY = 'current';
+  const PLAN_DB_TIMEOUT_MS = 8000;
   // Browser storage holds about 5 MiB a site (MDN, "Storage quotas and eviction criteria"); some browsers count it in two-byte
   // characters, so a plan of about 2.5 million characters can fill it. Past ROOM characters the page warns once; when a write is
   // refused for room, the save fails with FULL, which names the cause and the way out.
@@ -245,6 +253,135 @@
       saved = next.parts; buckets = next.buckets;
     }
 
+    // Second copy of the device plan in IndexedDB (#597): written after localStorage succeeds so a later build can move
+    // there without running out of room mid-season. Nothing opens from it yet, and any failure here changes nothing.
+    let planDb = null;
+    let copyOff = false;
+    let copyWanted = null;
+    let copying = false;
+
+    function openPlanDb() {
+      if (planDb) return planDb;
+      let settled = false;
+      let opening = null;
+      opening = new Promise((resolve, reject) => {
+        if (!root.indexedDB || typeof root.indexedDB.open !== 'function') {
+          settled = true;
+          reject(new Error('This browser keeps no database for the page.'));
+          return;
+        }
+        const req = root.indexedDB.open(PLAN_DB, 1);
+        const fail = error => {
+          if (settled) return;
+          settled = true;
+          reject(error);
+        };
+        req.onupgradeneeded = () => {
+          const conn = req.result;
+          if (!conn.objectStoreNames || !conn.objectStoreNames.contains(PLAN_STORE)) {
+            conn.createObjectStore(PLAN_STORE);
+          }
+        };
+        req.onerror = () => fail(req.error || new Error('The plan copy could not be opened.'));
+        req.onblocked = () => fail(new Error('The plan copy is in use by another tab.'));
+        req.onsuccess = () => {
+          const conn = req.result;
+          if (settled || copyOff) {
+            try { conn.close(); } catch (_) { /* already closed */ }
+            return;
+          }
+          settled = true;
+          conn.onversionchange = () => {
+            try { conn.close(); } catch (_) { /* already closed */ }
+            if (planDb === opening) planDb = null;
+          };
+          conn.onclose = () => {
+            if (planDb === opening) planDb = null;
+          };
+          resolve(conn);
+        };
+      });
+      planDb = opening;
+      opening.catch(() => {
+        if (planDb === opening) planDb = null;
+      });
+      return opening;
+    }
+
+    /** Wait for the copy database, or give up for this session if it does not answer in time. */
+    function answeredPlanDb(promise) {
+      let timerId = null;
+      const limit = new Promise((_, reject) => {
+        timerId = setTimeout(() => {
+          copyOff = true;
+          copyWanted = null;
+          const was = planDb;
+          planDb = null;
+          if (was) {
+            was.then(conn => {
+              try { conn.close(); } catch (_) { /* already closed */ }
+            }, () => {});
+          }
+          reject(new Error('The browser’s database did not answer.'));
+        }, PLAN_DB_TIMEOUT_MS);
+      });
+      return Promise.race([promise, limit]).finally(() => clearTimeout(timerId));
+    }
+
+    /** Write `{ n, text, savedAt }` to `lrf-next-plan` in one transaction while `n` is still the stored count. */
+    async function writePlanCopy(record) {
+      const opening = openPlanDb();
+      const conn = await opening;
+      if (copyOff || countNow() !== record.n) return;
+      return new Promise((resolve, reject) => {
+        let tx;
+        let reqError = null;
+        try {
+          tx = conn.transaction(PLAN_STORE, 'readwrite');
+        } catch (error) {
+          if (planDb === opening) planDb = null;
+          reject(error);
+          return;
+        }
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = tx.onabort = () => reject(tx.error || reqError || new Error('The plan copy could not be written.'));
+        try {
+          const req = tx.objectStore(PLAN_STORE).put(record, PLAN_KEY);
+          req.onerror = () => { reqError = req.error; };
+        } catch (error) {
+          try { tx.abort(); } catch (_) { /* already over */ }
+          reject(error);
+        }
+      });
+    }
+
+    /** Drain queued copy writes one at a time so an older save never overtakes a newer one. */
+    function drainCopy() {
+      if (copying || copyOff || !copyWanted) return;
+      copying = true;
+      (async () => {
+        try {
+          while (copyWanted && !copyOff) {
+            const next = copyWanted;
+            copyWanted = null;
+            if (countNow() !== next.n) continue;
+            await answeredPlanDb(writePlanCopy(next));
+          }
+        } catch (_) {
+          // A failure in the second copy changes nothing: not the save line, not the count, no message.
+        } finally {
+          copying = false;
+          if (copyWanted && !copyOff) drainCopy();
+        }
+      })();
+    }
+
+    function mirrorDevice(n, text) {
+      if (copyOff || !root.indexedDB || typeof root.indexedDB.open !== 'function') return;
+      copyWanted = { n, text, savedAt: new Date().toISOString() };
+      drainCopy();
+    }
+
     /** The count as it was before a write that was refused, unless another window has moved it since: then the next write sees that. */
     function uncount(before, from) {
       if (countNow() !== count) return;
@@ -278,6 +415,7 @@
         throw full;
       }
       size = text.length;
+      mirrorDevice(count, text);
       return true;
     }
     async function flush() {
