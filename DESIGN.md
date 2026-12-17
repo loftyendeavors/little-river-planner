@@ -122,7 +122,7 @@ tabs stand on the title's line, Set-up apart from them at the right end, because
 one main button, stands there too and prints what is on screen, the day or the week; the week list is beside it. Its Week page (Dec 15)
 goes from the season to the day: how full the benches are through the season, to choose a week by; the week's bar; its jobs beside what to
 get ready and the tray of the one picked; the benches, which stand under the jobs and beside the trays where the trays run well past them. The bar and the list are Tasks' own, drawn by Tasks' code and laid flat on the Nursery's
-sheet: a job is one row with one tick wherever it is shown, and the two pages keep one day or week between them. A sowing's row, there and on
+sheet, the week and its controls level with the page's headings and the seven days alone in a grey bar under them: a job is one row with one tick wherever it is shown, and the two pages keep one day or week between them. A sowing's row, there and on
 Tasks, has its trays drawn small at the right with their number and size under them. They are drawn there only: Trays to fill, at the head of Tasks' list,
 gives the totals in figures. A tray has one number wherever it is said: its place among the trays its sowings share.
 Sowings that share trays stand under a neutral tag with a tray on it (bold, corner 8), and a grey rail down the left holds the rows it speaks for: it says how the
