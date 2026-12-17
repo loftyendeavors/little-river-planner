@@ -317,9 +317,8 @@
         }
       }
       for (const [id, d] of isObj(wf.dosatrons) ? Object.entries(wf.dosatrons) : []) {
-        const slot = isObj(d) && isObj(d.tanks) && Object.keys(d.tanks).find(key => isObj(d.tanks[key]) && isNonTextObj(d.tanks[key].name));
-        if (slot) {
-          out.push({ level: 'hold', where: `${where}.dosatrons.${id}.tanks.${slot}.name`, what: 'has a Dosatron tank with a name that is not text' });
+        if (isObj(d) && isNonTextObj(d.also)) {
+          out.push({ level: 'hold', where: `${where}.dosatrons.${id}.also`, what: 'has a Dosatron with a line that is not text' });
         }
       }
       if (isObj(wf.reports)) {
@@ -496,6 +495,15 @@
         }
         if (!(typeof d.ratio === 'number' && d.ratio >= 1)) {
           note(at + '.ratio', `a Dosatron whose ratio does not read as one (${d.ratio})`);
+        }
+        if (d.ph && !(isObj(d.ph) && typeof d.ph.ratio === 'number' && d.ph.ratio >= 1 && d.ph.gallons > 0)) {
+          note(at + '.ph', 'a pH Dosatron with no scale or no tank');
+        }
+      }
+      for (const [key, w] of Object.entries(isObj(wf.waters) ? wf.waters : {})) {
+        const ppm = isObj(w) ? w.alkalinity : undefined;
+        if (ppm != null && !(typeof ppm === 'number' && ppm >= 0 && ppm <= 2000)) {
+          note(`${where}.waters.${key}.alkalinity`, 'a water test whose alkalinity is outside 0 to 2,000 ppm');
         }
       }
       for (const [key, id] of Object.entries(isObj(wf.fedBy) ? wf.fedBy : {})) {

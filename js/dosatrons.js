@@ -1,15 +1,20 @@
-/* One record for each Dosatron set-up (#605, build 1): where it stands, its ratio, and its one or two stock tanks. Rules only.
+/* One record for each Dosatron set-up (#605, then the pH tank, the formulas and the two waters): its scale, its one or two feed
+ * tanks, its pH tank where it has one, and what it feeds. Rules only; the screens are js/dosatronview.js.
  *
  * Kept in the water and feed book (plan.lrfNext.waterFeed):
- *   dosatrons.<id>  { id, name, gardenId (where it stands), ratio, tanks: { a, b? } }, a tank being { name, gallons, recipeId }.
- *                   Taken whole when two devices meet: a ratio and the weights mixed for it are one decision. A pair has one
- *                   ratio here, because both scales must read the same.
+ *   dosatrons.<id>  { id, name, ratio, tanks: { a: { gallons }, b?: { gallons } }, formula (a pair's second tank), productId and ppm
+ *                   (a single tank), ec (the feed on the meter, mS/cm, where measured), also (what it feeds by hand),
+ *                   water ('town', 'well' or ''), ph: null or { way: 'down' | 'up', ratio, gallons } }.
+ *                   Taken whole when two devices meet: a scale and the weights mixed for it are one decision. A pair has one
+ *                   ratio, because both its scales must read the same; the pH tank has its own, because it is turned by itself.
+ *   waters.<key>    { alkalinity }: ppm as calcium carbonate, from a water test; null where nobody has tested it.
  *   fedBy.<place>   what feeds a garden ("garden:<id>") or one bed ("bed:<id>"): a Dosatron's id, or '' for plain water.
  *                   A place has one entry, so it can never be on two Dosatrons; a bed's own entry stands over its garden's.
  *                   No entry means nobody has said, which is not the same as plain water.
+ * No weight is kept: it is worked out from the record each time it is shown, so a new scale can never stand beside old pounds.
  * Refills and "empty" marks are dated reports in the book's own list (kinds refill and empty), only ever added. A tank's refills
  * are the ones js/waterfeed.js already counts for the shelf and for what was fed: tank a carries the Dosatron's id, tank b that
- * id with ":b".
+ * id with ":b", the pH tank that id with ":ph".
  */
 (function (root) {
   'use strict';
@@ -20,30 +25,68 @@
   /** The owner's usual ratio, and the tanks he uses (Dec 16, 2026). Both are starting choices, never limits. */
   const USUAL_RATIO = 200;
   const TANK_SIZES = [5, 8, 20, 50];
+  const WATERS = { town: 'Town water', well: 'Well water' };
   const DAY = 86400000;
+  const CALCIUM = 'calcium-nitrate', EPSOM = 'epsom-salt', ACID = 'sulfuric-acid-35';
+  /** What the formulas weigh out, under ids every device gives them. A bag's weight is the grower's to add. */
+  const PRODUCTS = {
+    [CALCIUM]: { name: 'Calcium nitrate', n: 15.5, p: 0, k: 0 },
+    [EPSOM]: { name: 'Epsom salt', n: 0, p: 0, k: 0 },
+    'masterblend-4-18-38': { name: 'Masterblend 4-18-38', n: 4, p: 18, k: 38 },
+    'hydroponic-5-11-26': { name: 'Hydroponic 5-11-26', n: 5, p: 11, k: 26 },
+    'masterblend-8-15-36': { name: 'Masterblend 8-15-36', n: 8, p: 15, k: 36 },
+    [ACID]: { name: '35% sulfuric acid', n: 0, p: 0, k: 0 }
+  };
+  /**
+   * A pair's formulas: pounds in a gallon of stock at 1:200, calcium nitrate (a) kept apart from the rest (b). most: pounds of b
+   * that will dissolve in a gallon, where the maker says.
+   *   tomato   Masterblend's label: 8 oz with 5 oz of Epsom salt and 8 oz of calcium nitrate in 100 gallons; 3.5 lb a gallon dissolve.
+   *   fruiting ICL's rate for Peters 5-11-26: 130 oz with 86 oz of calcium nitrate in 1,000 gallons; 3 lb a gallon dissolve.
+   *   lettuce  University of Hawaii (CTAHR), for lettuce at 1.5 mS/cm: 1 lb of 8-15-36 with 0.6 lb of Epsom salt, and 1 lb of calcium
+   *            nitrate apart, in a gallon of each stock, half an ounce of each stock to a gallon of water. That is 1:256, carried here
+   *            to 1:200. The University of Georgia's sheet has the same proportions about a third stronger.
+   */
+  const FORMULAS = {
+    tomato: { name: '4-18-38', says: '4-18-38 and Epsom salt', a: { [CALCIUM]: 1 }, b: { 'masterblend-4-18-38': 1, [EPSOM]: 0.625 }, most: 3.5 },
+    fruiting: { name: '5-11-26', says: '5-11-26', a: { [CALCIUM]: 1.075 }, b: { 'hydroponic-5-11-26': 1.625 }, most: 3 },
+    lettuce: { name: '8-15-36', says: 'Lettuce 8-15-36 and Epsom salt', a: { [CALCIUM]: 0.78125 }, b: { 'masterblend-8-15-36': 0.78125, [EPSOM]: 0.46875 }, most: null }
+  };
 
   const all = book => W.values(book?.dosatrons).filter(d => isObj(d) && d.id).sort((x, y) => String(x.name).localeCompare(String(y.name)) || String(x.id).localeCompare(String(y.id)));
   const one = (book, id) => (id && isObj(book?.dosatrons?.[id]) ? book.dosatrons[id] : null);
   const tankId = (id, slot) => (slot === 'a' ? id : `${id}:${slot}`);
+  const isPair = d => isObj(d?.tanks?.b);
+  const blank = x => x == null || String(x).trim() === '';
 
-  function tank(fields, book, fallback) {
-    const recipeId = String(fields?.recipeId || '');
-    if (recipeId && !book?.recipes?.[recipeId]) throw Error('Choose a saved recipe for this tank, or leave it for later.');
-    return { name: W.name(fields?.name || fallback, 'a tank name'), gallons: W.number(fields?.gallons, 'the tank size in gallons', 0.000001), recipeId };
-  }
+  const size = raw => ({ gallons: W.number(raw?.gallons, 'the tank size in gallons', 0.000001) });
+  const scale = raw => W.number(raw, 'the ratio on the scale (for example 1:200)', 1);
   function dosatron(id, fields, book) {
     const rowId = String(id || '').trim();
     if (!rowId || rowId.includes(':')) throw Error('Each Dosatron needs an identity of its own.');
-    const pair = !!fields?.tanks?.b;
-    const tanks = { a: tank(fields?.tanks?.a, book, pair ? 'Calcium nitrate' : 'Feed') };
-    if (pair) tanks.b = tank(fields.tanks.b, book, 'The rest');
-    return { id: rowId, name: W.name(fields?.name, 'a Dosatron name'), gardenId: String(fields?.gardenId || ''),
-      ratio: W.number(fields?.ratio ?? USUAL_RATIO, 'the ratio on the scale (for example 1:200)', 1), tanks };
+    const pair = isObj(fields?.tanks?.b);
+    const tanks = { a: size(fields?.tanks?.a), ...(pair ? { b: size(fields.tanks.b) } : {}) };
+    const formula = String(fields?.formula || ''), productId = String(fields?.productId || ''), water = String(fields?.water || '');
+    if (formula && !FORMULAS[formula]) throw Error('Choose one of the formulas for the second tank, or leave it for later.');
+    if (productId && !book?.products?.[productId]) throw Error('Choose a saved fertilizer for this tank, or leave it for later.');
+    if (water && !WATERS[water]) throw Error('Choose town water or well water.');
+    const way = fields?.ph?.way;
+    if (way && !['down', 'up'].includes(way)) throw Error('A pH Dosatron lowers the pH or raises it.');
+    return { id: rowId, name: W.name(fields?.name, 'a Dosatron name'), ratio: scale(fields?.ratio ?? USUAL_RATIO), tanks, formula, productId,
+      ppm: blank(fields?.ppm) ? null : W.number(fields.ppm, 'the nitrogen in ppm', 0.000001, 2000),
+      ec: blank(fields?.ec) ? null : W.number(fields.ec, 'the feed on the meter, from 0 to 10 mS/cm', 0, 10),
+      also: String(fields?.also || '').trim(), water,
+      ph: way ? { way, ratio: scale(fields.ph.ratio ?? USUAL_RATIO), gallons: size(fields.ph).gallons } : null };
+  }
+  /** The formula products a set-up weighs out, put among the book's products so that the shelf can be counted. */
+  function withProducts(book, d) {
+    const f = isPair(d) && FORMULAS[d.formula];
+    const ids = [...(f ? [...Object.keys(f.a), ...Object.keys(f.b)] : []), ...(d.ph?.way === 'down' ? [ACID] : [])].filter(id => !book?.products?.[id]);
+    return ids.reduce((next, id) => W.put(next, 'products', W.product(id, PRODUCTS[id])), book || {});
   }
   function save(book, id, fields) {
     const row = dosatron(id, fields, book);
     if (all(book).some(d => d.id !== row.id && String(d.name).trim().toLowerCase() === row.name.toLowerCase())) throw Error('Another Dosatron already has that name.');
-    return W.put(book || {}, 'dosatrons', row);
+    return W.put(withProducts(book, row), 'dosatrons', row);
   }
   /** Taken away: what it fed is back to "not said". Its refills stay, for the shelf and the season's totals. */
   function remove(book, id) {
@@ -74,46 +117,156 @@
     }
     return null;
   }
-  /** Every bed a Dosatron feeds: what a change of its ratio or recipe would reach. */
+  /** Every bed a Dosatron feeds: what a change of its scale or formula would reach. */
   const bedsFed = (book, plan, id) => (plan?.beds || []).filter(b => b && b.active !== false && sourceOf(book, b)?.dosatron?.id === id);
+  /** What feeds all of these beds, as sourceOf gives it, or null where they are on more than one thing or any of them is not said. */
+  function sourceOfAll(book, beds) {
+    const said = (beds || []).map(b => sourceOf(book, b));
+    if (!said.length || said.includes(null)) return null;
+    return said.every(x => x.dosatron?.id === said[0].dosatron?.id) ? said[0] : null;
+  }
+  /**
+   * Some of a garden's beds put on a Dosatron ('' for plain water, null for not said). Where that leaves the whole garden on one
+   * thing, the garden says it and its beds say nothing, so a bed added later is fed as the rest are.
+   */
+  function feedBeds(book, plan, gardenId, bedIds, dosatronId) {
+    if (dosatronId && !one(book, dosatronId)) throw Error('Choose one of your Dosatrons.');
+    const beds = (plan?.beds || []).filter(b => b && b.active !== false && b.gardenId === gardenId);
+    if (!beds.length) throw Error('This garden has no beds to feed.');
+    const now = b => { const x = sourceOf(book, b); return x ? x.dosatron?.id || '' : null; };
+    const want = new Map(beds.map(b => [b.id, bedIds.includes(b.id) ? dosatronId : now(b)]));
+    const fedBy = { ...(book?.fedBy || {}) };
+    for (const b of beds) delete fedBy[place('bed', b.id)];
+    const key = place('garden', gardenId), first = want.get(beds[0].id);
+    if ([...want.values()].every(x => x === first)) {
+      if (first == null) delete fedBy[key];
+      else fedBy[key] = first;
+    } else {
+      // a bed that nobody has spoken for can only stay so while its garden says nothing either
+      if ([...want.values()].includes(null)) delete fedBy[key];
+      const whole = key in fedBy ? fedBy[key] : null;
+      for (const [id, x] of want) if (x !== whole) fedBy[place('bed', id)] = x;
+    }
+    return { ...(book || {}), fedBy };
+  }
+  /** The one garden a Dosatron feeds, for its refills to be counted to; '' where it feeds several, whose shares nobody knows. */
+  function gardenOf(book, plan, id) {
+    const ids = new Set(bedsFed(book, plan, id).map(b => b.gardenId));
+    return ids.size === 1 ? [...ids][0] : '';
+  }
 
-  /** A Dosatron's tanks as the rows js/waterfeed.js mixes, refills and reminds by. */
-  function tanksOf(d) {
-    return SLOTS.filter(slot => isObj(d?.tanks?.[slot])).map(slot => {
-      const t = d.tanks[slot];
-      return { id: tankId(d.id, slot), slot, gardenId: d.gardenId, name: `${d.name} · ${t.name}`, recipeId: t.recipeId, gallons: t.gallons, ratio: d.ratio, beds: [] };
-    });
+  /** Pounds of each product in a gallon of a tank's stock at the scale as set; null where what goes in has not been said. */
+  function mixOf(book, d, slot) {
+    if (isPair(d)) {
+      const f = FORMULAS[d.formula];
+      return f ? Object.fromEntries(Object.entries(f[slot]).map(([id, lb]) => [id, lb * d.ratio / 200])) : null;
+    }
+    const p = book?.products?.[d?.productId];
+    if (!p || !(p.n > 0) || !(d.ppm > 0)) return null;
+    return { [p.id]: W.stockWeight(d.ppm, p.n, 1, d.ratio) };
   }
-  const tankOf = (book, id, slot = 'a') => tanksOf(one(book, id)).find(t => t.slot === slot) || null;
-  /** What to weigh into a tank now: its recipe for the gallons missing, so topping up never makes the mix stronger. */
-  function weigh(book, t, left = 0) {
-    const kept = W.number(left === '' || left == null ? 0 : left, 'the gallons left in the tank');
+  const tankSays = (book, d, slot) => (isPair(d) ? (slot === 'a' ? 'Calcium nitrate' : FORMULAS[d.formula]?.says || 'The rest')
+    : book?.products?.[d.productId] ? `${book.products[d.productId].name}, ${d.ppm} ppm nitrogen` : 'Feed');
+  /** A Dosatron's feed tanks, as rows js/waterfeed.js refills by. */
+  function tanksOf(d, gardenId = '') {
+    return SLOTS.filter(slot => isObj(d?.tanks?.[slot])).map(slot => ({ id: tankId(d.id, slot), slot, gardenId, recipeId: tankId(d.id, slot), gallons: d.tanks[slot].gallons, ratio: d.ratio, beds: [],
+      name: isPair(d) ? `${d.name} · ${slot === 'a' ? 'Calcium nitrate' : 'The rest'}` : d.name }));
+  }
+  const phTankOf = (d, gardenId = '') => (d?.ph ? { id: tankId(d.id, 'ph'), slot: 'ph', gardenId, recipeId: tankId(d.id, 'ph'), gallons: d.ph.gallons, ratio: d.ph.ratio, beds: [], name: `${d.name} · pH` } : null);
+  const tankOf = (book, id, slot = 'a', gardenId = '') => (slot === 'ph' ? phTankOf(one(book, id), gardenId) : tanksOf(one(book, id), gardenId).find(t => t.slot === slot) || null);
+  /** The book with one tank's mix standing in it as a recipe, for the rules in js/waterfeed.js that read one. Never saved. */
+  function mixed(book, id, name, items) {
+    const known = Object.fromEntries(Object.entries(PRODUCTS).map(([pid, p]) => [pid, W.product(pid, p)]));
+    return { ...book, products: { ...known, ...book?.products }, recipes: { [id]: { id, name, gallons: 1, items } } };
+  }
+  /** What to weigh into a tank now: its mix for the gallons missing, so topping up never makes the stock stronger. Null where the mix is not said. */
+  function weigh(book, d, slot, left = 0) {
+    const t = tanksOf(d).find(x => x.slot === slot), items = t && mixOf(book, d, slot);
+    if (!items) return null;
+    const kept = W.number(blank(left) ? 0 : left, 'the gallons left in the tank');
     if (kept > t.gallons) throw Error('There is more left than the tank holds.');
-    return W.snapshot(book, t.recipeId, t.gallons - kept);
+    return W.snapshot(mixed(book, t.id, tankSays(book, d, slot), items), t.id, t.gallons - kept);
   }
-  /** Feed at the emitter, ppm on a label basis: both tanks together. A tank with no recipe leaves it unknown. */
+  /** Is a pair's second tank asked to hold more than will dissolve? */
+  function tooThick(book, d) {
+    const most = isPair(d) && FORMULAS[d.formula]?.most;
+    return !!most && Object.values(mixOf(book, d, 'b')).reduce((sum, lb) => sum + lb, 0) > most;
+  }
+  /** Feed at the emitter, ppm on a label basis: both tanks together. A tank whose mix is not said leaves it unknown. */
   function strength(book, d) {
-    const parts = tanksOf(d).map(t => (book?.recipes?.[t.recipeId] ? W.recipeConcentration(book, t.recipeId, d.ratio) : null));
+    const parts = tanksOf(d).map(t => {
+      const items = mixOf(book, d, t.slot);
+      return items && W.recipeConcentration(mixed(book, t.id, '', items), t.id, d.ratio);
+    });
     const sum = key => (!parts.length || parts.some(p => p?.[key] == null) ? null : parts.reduce((total, p) => total + p[key], 0));
     return { n: sum('n'), p: sum('p'), k: sum('k') };
   }
+  /** What a watering through this Dosatron carried, as js/waterfeed.js keeps it on the run: a pair's two stocks go in side by side, so a gallon of each counts as one. */
+  function fed(book, d, mode, ratio, treated) {
+    const parts = tanksOf(d).map(t => mixOf(book, d, t.slot));
+    if (!parts.length || parts.includes(null)) throw Error(`Choose what goes in ${d?.name || 'this Dosatron'} first.`);
+    const items = {};
+    for (const part of parts) for (const [id, lb] of Object.entries(part)) items[id] = (items[id] || 0) + lb;
+    const name = isPair(d) ? `Calcium nitrate with ${FORMULAS[d.formula].says}` : tankSays(book, d, 'a');
+    return W.injectedFeed(mixed(book, d.id, name, items), { id: d.id, name: d.name, recipeId: d.id }, mode, ratio, treated);
+  }
 
-  /** A refill of the tanks named. For a pair it is one press and two reports, each with its own weights. */
+  // ── the pH tank ──
+  /* 35% sulfuric acid: 11 fl oz in 1,000 gallons for each meq/L of alkalinity (NC State, "Water: acidification"), brought down to
+     2 meq/L, which is 100 ppm as calcium carbonate (the target of New Hampshire's calculator for most crops). A standard Dosatron takes no more than
+     5% acid (Georgia, B 1237). A fluid ounce weighs 0.0821 lb (1.26 g/mL). */
+  const ACID_OZ = 11, TARGET = 100, MOST_ACID = 5, OZ_LB = 0.0821;
+  /**
+   * The acid for a full pH tank: { why, flOz, lb, share, strong }. why says why there is no figure: 'raise' (a base's dose cannot be
+   * worked out from alkalinity), 'water' (nobody has said which water), 'untested', or 'low' (no acid needed).
+   */
+  function acid(book, d) {
+    const none = why => ({ why, flOz: null, lb: null, share: null, strong: false });
+    if (!d?.ph) return null;
+    if (d.ph.way === 'up') return none('raise');
+    if (!d.water) return none('water');
+    const ppm = book?.waters?.[d.water]?.alkalinity;
+    if (!Number.isFinite(ppm)) return none('untested');
+    if (ppm <= TARGET) return none('low');
+    const flOz = ACID_OZ * (ppm - TARGET) / 50 * d.ph.gallons * d.ph.ratio / 1000;
+    const share = flOz / (d.ph.gallons * 128) * 35;
+    return { why: '', flOz, lb: flOz * OZ_LB, share, strong: share > MOST_ACID };
+  }
+  /** What a water test says, for every Dosatron on that water; blank takes it back to "not tested". */
+  function saveWater(book, key, alkalinity) {
+    if (!WATERS[key]) throw Error('Choose town water or well water.');
+    return { ...(book || {}), waters: { ...book?.waters, [key]: { alkalinity: blank(alkalinity) ? null : W.number(alkalinity, 'the alkalinity in ppm', 0, 2000) } } };
+  }
+
+  /**
+   * A refill of the tanks named (a pair's two by default; 'ph' for the pH tank). For a pair it is one press and two reports, each with
+   * its own weights. opts: { at, entered, id(), left: { slot: gallons }, plan }. The scale it was mixed for is kept with it.
+   */
   function refill(book, id, opts) {
-    const slots = opts.slots || tanksOf(one(book, id)).map(t => t.slot);
+    const d = one(book, id), home = opts.plan ? gardenOf(book, opts.plan, id) : '';
+    const slots = opts.slots || tanksOf(d).map(t => t.slot);
     const rows = slots.map(slot => {
-      const t = tankOf(book, id, slot);
+      const t = tankOf(book, id, slot, home);
       if (!t) throw Error('This Dosatron has no such tank.');
-      if (!book.recipes?.[t.recipeId]) throw Error(`Choose what goes in ${t.name} first.`);
-      weigh(book, t, opts.left?.[slot]);
-      return W.refill(book, t, { id: opts.id(), job: W.occurrence(book, t.id, opts.at, W.nextJob(book, W.cycle(book, t.id))), at: opts.at, entered: opts.entered,
+      const dose = slot === 'ph' ? acid(book, d) : null;
+      // a pH tank with no worked-out dose is still marked full: nothing is guessed about what went in
+      const items = slot !== 'ph' ? mixOf(book, d, slot) : dose.lb == null ? {} : { [ACID]: dose.lb / d.ph.gallons };
+      if (!items) throw Error(`Choose what goes in ${d.name} first.`);
+      const name = slot === 'ph' ? (d.ph.way === 'up' ? 'To raise the pH' : '35% sulfuric acid') : tankSays(book, d, slot);
+      const row = W.refill(mixed(book, t.id, name, items), t, { id: opts.id(), job: W.occurrence(book, t.id, opts.at, W.nextJob(book, W.cycle(book, t.id))), at: opts.at, entered: opts.entered,
         gallons: t.gallons, remainder: opts.left?.[slot] ?? null });
+      return { ...row, ratio: t.ratio };
     });
     return { ...book, reports: { ...book.reports, ...Object.fromEntries(rows.map(r => [r.id, r])) } };
   }
+  /** The scale the stock now in a tank was mixed for, where that is not the scale as set: turn it at the next refill, not before. */
+  function mixedFor(book, t) {
+    const last = W.lastMix(book, t.id)?.chosen;
+    return last && last.ratio && last.ratio !== t.ratio ? last.ratio : null;
+  }
   /** A tank marked empty. Two phones marking the same fill are one mark: the job is the fill that ran out. */
   function empty(book, id, slot, opts) {
-    const t = tankOf(book, id, slot);
+    const t = tankOf(book, id, slot, opts.plan ? gardenOf(book, opts.plan, id) : '');
     if (!t) throw Error('This Dosatron has no such tank.');
     const last = W.lastMix(book, t.id);
     if (last && Date.parse(opts.at) < Date.parse(last.chosen.at)) throw Error('This tank was refilled after that time.');
@@ -142,6 +295,10 @@
     return states.length === 2 && states.includes('empty') && !states.every(s => s === 'empty');
   }
 
-  const api = { USUAL_RATIO, TANK_SIZES, all, one, dosatron, save, remove, feedPlace, sourceOf, bedsFed, tanksOf, tankOf, weigh, strength, refill, empty, level, outOfStep };
+  /** How many days a fill usually lasts, from the last three that ran out; null where none has. */
+  const usualDays = lasted => (lasted?.length ? Math.round(lasted.reduce((sum, x) => sum + x, 0) / lasted.length) : null);
+
+  const api = { USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
+    weigh, tooThick, strength, fed, acid, saveWater, refill, mixedFor, empty, level, usualDays, outOfStep };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFDosatrons = api;
 })(typeof self !== 'undefined' ? self : this);
