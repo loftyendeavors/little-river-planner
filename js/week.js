@@ -199,6 +199,19 @@
     return out;
   }
 
+  /** Earliest recorded pull-out date (done.flip) on another planting sharing p's stand in the same bed, or null. */
+  function mateClearDate(engine, p) {
+    const key = engine && engine.standKey ? engine.standKey(p) : null;
+    if (!key || !engine.plantingsIn) return null;
+    let best = null;
+    for (const q of engine.plantingsIn(p.bedId)) {
+      if (!q || q.id === p.id || engine.standKey(q) !== key) continue;
+      const d = done(q, 'out');
+      if (d && (!best || d < best)) best = d;
+    }
+    return best;
+  }
+
   /**
    * The jobs of one planting, in order: [{ kind, planned: Date, done: 'YYYY-MM-DD' | null, passed, late }].
    * `planned` is the day the plan works out now; `passed` says later work is recorded though this job has no day;
@@ -225,9 +238,13 @@
     }
     const chain = pushChain(p);
     const sowOrigin = chain.map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);
+    const standCleared = mateClearDate(engine, p);
     for (const st of out) {
       st.done = done(p, st.kind);
       st.passed = !st.done && AFTER[st.kind].some(k => done(p, k));
+      if (!st.done && st.kind === 'out' && standCleared) {
+        st.passed = true;
+      }
       st.own = st.planned;
       const put = st.done ? null : delayOf(p, st.kind), own = d2s(st.planned);
       // a job that moved its planting stands on the new day already; one that moves nothing is listed on the day chosen, for as long as the plan's own day is where it was
@@ -310,7 +327,13 @@
     let result;
     if (st.seed) result = SL.recordSowing(engine, inventory, p, input, ctx);
     else {
-      if (kind === 'out' && st.done) throw new Error(`This pull out is already recorded, on ${st.done}.`);
+      if (kind === 'out' && st.done) {
+        throw new Error(`This pull out is already recorded, on ${st.done}.`);
+      }
+      const mateOut = kind === 'out' ? mateClearDate(engine, p) : null;
+      if (mateOut) {
+        throw new Error(`This pull out is already recorded, on ${mateOut}.`);
+      }
       if (st.done) throw new Error(`This ${SL.DONE_WORD[kind]} is already recorded, on ${st.done}.`);
       if (!SL.realDay(date)) throw new Error('Choose a real calendar date.');
       if (date > ctx.today) throw new Error('Work that has not happened yet cannot be recorded. Choose today or an earlier day.');
@@ -318,8 +341,9 @@
       if (far) throw new Error(far);
       if (kind === 'out') {
         const r = engine.calc(p);
-        if (r && validDate(r.field) && date < d2s(r.field)) {
-          throw new Error(`That is before it goes into the bed (${d2s(r.field)}).`);
+        const start = r && engine.occupancyFrom ? engine.occupancyFrom(p, r) : r && r.field;
+        if (validDate(start) && date < d2s(start)) {
+          throw new Error(`That is before it goes into the bed (${d2s(start)}).`);
         }
       }
       if (p.done != null && !objectOr(p.done, null)) throw new Error('The recorded work of this planting cannot be read. It is kept as it is; nothing was changed.');
@@ -463,7 +487,14 @@
         if (st.kind === 'sow') continue;
         const seedInGround = st.kind === 'field' && st.seed && (s.unit === 'seeds' || s.unit === 'g');
         if (seedInGround) continue;
-        const section = st.kind === 'field' ? 'plant' : st.kind, iso = st.done || d2s(st.planned), there = section === 'plant' || section === 'move' || section === 'out';
+        const section = st.kind === 'field' ? 'plant' : st.kind;
+        let iso = st.done || d2s(st.planned), there = section === 'plant' || section === 'move' || section === 'out';
+        if (section === 'out' && !st.done && st.passed) {
+          const mateOut = mateClearDate(engine, p);
+          if (mateOut) {
+            iso = mateOut;
+          }
+        }
         const key = [section, vkey, iso, there ? r.g.id : ''].join('|');
         const nextText = section === 'out' ? nextHere(engine, p, r) : '';
         const lineKey = section === 'out' ? [section, 'c:' + p.cropId, iso, r.g.id, nextText].join('|') : key;
