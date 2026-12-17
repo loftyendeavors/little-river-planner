@@ -1200,6 +1200,7 @@
     let late = 0;
     for (const t of every) { if (isOpen(t)) { if (t.due < now) { if (ui.shown.earlier || !isEarlier(t, now)) late++; } else openOn.set(t.due, (openOn.get(t.due) || 0) + 1); } else if (t.on) doneOn.set(t.on, (doneOn.get(t.on) || 0) + 1); }
     let dayRing = null, dayShare = 0;
+    const loads = [];
     // today's cell counts today's own work (done on any day counts as done); what is late is a dot of its own beside it, never its count
     const dueToday = every.filter(t => t.due === now), todayOpen = dueToday.filter(isOpen).length, todayDone = dueToday.length - todayOpen;
     const cells = [0, 1, 2, 3, 4, 5, 6].map(i => {
@@ -1207,15 +1208,23 @@
       const said = `${FULL[d(x).getDay()]} ${day(d(x))}: ${x < now ? `${num(dn)} done` : `${num(open)} to do${dn ? `, ${num(dn)} done` : ''}${lateHere ? `, and ${num(lateHere)} late from before` : ''}`}`;
       const ring = today ? RING(18.5, 42) : null;
       if (ring) { dayRing = ring; dayShare = open + dn ? dn / (open + dn) : 0; }
+      // on the Nursery the day's work is a bar as well: what is done, then what is left
+      const load = half ? h('span.tk-load', { 'aria-hidden': 'true' }, h('i.ok'), h('i')) : null;
+      if (load) loads.push({ el: load, dn, open });
       return h('button.tk-day' + (today ? '.now' : '') + (x < now ? '.gone' : ''), { type: 'button', dataset: { act: 'day', day: x, hook: 'tasks-day' }, 'aria-pressed': String(x === k), 'aria-label': said, title: said },
-        h('small', wd(x)), h('span.tk-face', ring, h('b', String(d(x).getDate()))), h('em' + (!open && dn ? '.ok' : ''), open ? num(open) : dn ? (today ? '✓' : `✓ ${num(dn)}`) : '', lateHere ? h('i.tk-late-dot', { dataset: { hook: 'tasks-day-late' }, 'aria-hidden': 'true' }) : null));
+        h('small', wd(x)), h('span.tk-face', ring, h('b', String(d(x).getDate()))), h('em' + (!open && dn ? '.ok' : ''), open ? num(open) : dn ? (today ? '✓' : `✓ ${num(dn)}`) : '', lateHere ? h('i.tk-late-dot', { dataset: { hook: 'tasks-day-late' }, 'aria-hidden': 'true' }) : null), load);
     });
+    const most = Math.max(1, ...loads.map(x => x.dn + x.open));
+    for (const { el, dn, open } of loads) {
+      el.children[0].style.width = `${dn / most * 100}%`;
+      el.children[1].style.width = `${open / most * 100}%`;
+    }
     if (dayRing) fillRing(dayRing, half ? `${half}:day` : 'day', dayShare, 116.24);
     return cells;
   }
   /**
    * The bar both pages are led by: the week, today, a day or the whole week, a week back or on, and the seven days. On Tasks the days
-   * stand under the rest; on the Nursery it is one line, the days between the week and the switch.
+   * stand under the rest; on the Nursery it is one line, the days between the week and the switch, each with a bar of its work.
    */
   function weekBar(half, now) {
     const a = ui.week, k = ui.day, id = half ? { bar: 'nuBar', date: 'nuWeekDate', today: 'nuToday', mode: 'nuMode', days: 'nuDays' } : { bar: 'tkBar', date: 'tkWeek', today: 'wkToday', mode: 'tkMode', days: 'tkDays' };
