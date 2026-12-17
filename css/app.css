@@ -5147,6 +5147,8 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cl :is(h2, h3, h4, p) { margin: 0; }
 /* as wide as the header's plate over it (the grower, Dec 16, 2026) */
 .cl-head, .cl-all, .cl-note { width: calc(100% - 2 * var(--gap-plate)); margin-inline: auto; }
+/* these scroll: measured from the window, or a scroll bar that takes room would leave them short of the header on the right. The bar stands in the gap, which on a phone is too narrow for it. */
+body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plate)); margin-inline: var(--gap-plate) 0; }
 .cl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-16); padding-top: var(--space-12); }
 .cl-head .frame-figs { grid-column: 1 / -1; }
 .cl-figs { display: contents; }
