@@ -306,7 +306,7 @@
       if (!isObj(wf)) {
         continue;
       }
-      for (const mapKey of ['products', 'recipes', 'tanks', 'zones', 'tapes', 'regulators', 'injectors']) {
+      for (const mapKey of ['products', 'recipes', 'tanks', 'zones', 'tapes', 'regulators', 'injectors', 'dosatrons']) {
         const map = wf[mapKey];
         if (!isObj(map)) {
           continue;
@@ -314,6 +314,12 @@
         const badEntry = Object.entries(map).find(([, v]) => isObj(v) && isNonTextObj(v.name));
         if (badEntry) {
           out.push({ level: 'hold', where: `${where}.${mapKey}.${badEntry[0]}.name`, what: `has water ${mapKey} with a name that is not text` });
+        }
+      }
+      for (const [id, d] of isObj(wf.dosatrons) ? Object.entries(wf.dosatrons) : []) {
+        const slot = isObj(d) && isObj(d.tanks) && Object.keys(d.tanks).find(key => isObj(d.tanks[key]) && isNonTextObj(d.tanks[key].name));
+        if (slot) {
+          out.push({ level: 'hold', where: `${where}.dosatrons.${id}.tanks.${slot}.name`, what: 'has a Dosatron tank with a name that is not text' });
         }
       }
       if (isObj(wf.reports)) {
@@ -473,6 +479,32 @@
               seenGardens.add(gid);
             }
           }
+        }
+      }
+    }
+    for (const [where, of] of WATER_FEED) {
+      const wf = of(plan);
+      if (!isObj(wf)) {
+        continue;
+      }
+      const dosatrons = isObj(wf.dosatrons) ? wf.dosatrons : {};
+      for (const [id, d] of Object.entries(dosatrons)) {
+        const at = `${where}.dosatrons.${id}`;
+        if (!isObj(d) || !isObj(d.tanks) || !isObj(d.tanks.a)) {
+          note(at, 'a Dosatron with no tank');
+          continue;
+        }
+        if (!(typeof d.ratio === 'number' && d.ratio >= 1)) {
+          note(at + '.ratio', `a Dosatron whose ratio does not read as one (${d.ratio})`);
+        }
+      }
+      for (const [key, id] of Object.entries(isObj(wf.fedBy) ? wf.fedBy : {})) {
+        const [kind, ...rest] = key.split(':');
+        const place = rest.join(':');
+        if (!(kind === 'garden' ? gardens.has(place) : kind === 'bed' && beds.has(place))) {
+          note(`${where}.fedBy.${key}`, `feed is set for a garden or bed that is not there (${key})`);
+        } else if (id !== '' && !isObj(dosatrons[id])) {
+          note(`${where}.fedBy.${key}`, `a place is fed by a Dosatron that is not there (${id})`);
         }
       }
     }
