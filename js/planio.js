@@ -311,7 +311,7 @@
       ? Object.values(book.walks).filter(w => hasNamedEntries(w, ['gardenId', 'date'])).length
       : 0;
     const checks = countList(book.fertilityChecks);
-    const labs = countList(book.labReports) + countMap(book.labs);
+    const labs = countList(book.labTests) + countList(book.labReports) + countMap(book.labs);
     let adviceDays = 0;
     let adviceWeeks = 0;
     if (book.weeks && typeof book.weeks === 'object' && !Array.isArray(book.weeks)) {
