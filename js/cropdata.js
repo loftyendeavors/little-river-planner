@@ -310,8 +310,8 @@
     const same = (a, b) => (a == null && b == null) || a === b;
     return list.some(other => same(hc.cells[env].mine, hc.cells[other].mine) && same((hc.until || {})[env], (hc.until || {})[other]) && same(eng.timingFor(c.id, null, env).mine, eng.timingFor(c.id, null, other).mine));
   }
-  /** Is a crop's price confirmed for a year: ticked for it, or one of the grower's own? The Forecast's note asks the same. */
-  const priceConfirmed = (hc, year) => hc.looked === year || hc.price.mine != null;
+  /** Is a crop's price confirmed for a year: ticked for it, or one of the grower's own unless its unit changed since (`looked: 0`)? The Forecast's note asks the same. */
+  const priceConfirmed = (hc, year) => (hc.looked > 0 && hc.looked === year) || (hc.price.mine != null && hc.looked !== 0);
   const ownWindow = o => !!o && (o.harvestMode === 'season' || o.harvestMode === 'window' || (given(o.hw) && +o.hw >= 0));
   /** Does a planting take its harvest window from its crop? Not when it, or its variety, carries one of its own, or a last day. */
   function follows(eng, p) {

@@ -652,6 +652,8 @@
 
   // ───────────────────────── the day picking ends: a short menu, or a day typed ─────────────────────────
   let menu = null;
+  let menuQuiet = false;
+  let chosenBox = null;
   function endDays(year, env) {
     const frost = App.farmDates().dates.frostFirst, days = [[D.thanksgiving(year), 'Thanksgiving']];
     if (frost) days[env === 'field' ? 'unshift' : 'push']([E.monthDayDate(year, frost), 'First frost']);
@@ -659,17 +661,46 @@
   }
   function comboBox(key, shownText, own, label, options, title, take, cls = '') {
     const el = h(`input.cd-f.dt${own ? '.mine' : ''}${cls}`, { type: 'text', autocomplete: 'off', value: shownText, placeholder: 'not set', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'cdEnds', 'aria-label': label, dataset: { key } });
-    const choose = md => { el.value = shownText; hideMenu(); act(() => take(md)); };
-    el.addEventListener('focus', () => showMenu(el, title, options(), choose));
-    el.addEventListener('click', () => { if (!menu) showMenu(el, title, options(), choose); });
+    const openMenu = () => showMenu(el, title, options(), choose);
+    const choose = md => {
+      chosenBox = el;
+      el.value = shownText;
+      hideMenu();
+      act(() => take(md));
+    };
+    el.addEventListener('focus', () => {
+      if (menuQuiet || chosenBox === el) {
+        chosenBox = null;
+        return;
+      }
+      openMenu();
+    });
+    el.addEventListener('click', () => {
+      chosenBox = null;
+      if (!menu) openMenu();
+    });
+    el.addEventListener('keydown', e => {
+      if (!menu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        e.stopPropagation();
+        chosenBox = null;
+        openMenu();
+      }
+    });
     el.addEventListener('blur', hideMenu);
     el.addEventListener('change', () => {
       const raw = el.value.trim();
       if (raw === shownText) return;
       el.value = shownText;
-      if (raw === '') { if (own) act(() => take(null)); return; }
+      if (raw === '') {
+        if (own) act(() => take(null));
+        return;
+      }
       const md = D.dayTyped(raw, crops().year);
-      if (!md) { say(`Type a day, such as Oct 15 or 10/15 · “${raw}” was not taken`); return; }
+      if (!md) {
+        say(`Type a day, such as Oct 15 or 10/15 · “${raw}” was not taken`);
+        return;
+      }
       act(() => take(md));
     });
     return el;
@@ -796,7 +827,9 @@
     if (ui.cur && ui.cur !== 'farm' && !App.state.engine.crop(ui.cur)) ui.cur = null;
     if (!ui.cur && !PHONE.matches) { const first = shown().find(m => !m.cover); ui.cur = first ? first.id : 'farm'; }
     const was = document.activeElement, key = ui.focus || (host.contains(was) && was.dataset ? was.dataset.key : null), inSheet = !!was && !!was.closest && !!was.closest('#cdSheet'), caret = was && was.id === 'cdFind' ? was.selectionStart : null, picked = !!ui.focus;
+    const wasOpen = !!menu && menu.el === was;
     hideMenu();
+    chosenBox = null;
     host.classList.toggle('open', sheetShown());
     drawList();
     drawSheet();
@@ -804,7 +837,12 @@
     if (!key) return;
     const all = [...host.querySelectorAll('[data-key]')].filter(el => el.dataset.key === key), el = all.find(x => !!x.closest('#cdSheet') === inSheet) || all[0];
     if (!el) return;
-    el.focus({ preventScroll: !picked });
+    menuQuiet = !picked && !wasOpen;
+    try {
+      el.focus({ preventScroll: !picked });
+    } finally {
+      menuQuiet = false;
+    }
     if (caret != null && el.id === 'cdFind') el.setSelectionRange(caret, caret);
     else if (el.matches('input.cd-f') && !el.matches('.dt')) el.select();
   }
