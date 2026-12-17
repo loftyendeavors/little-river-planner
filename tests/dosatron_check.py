@@ -46,8 +46,8 @@ try:
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
 
-        def opened(width, height, seed=False):
-            page = browser.new_page(viewport={'width': width, 'height': height}, timezone_id='America/New_York')
+        def opened(width, height, seed=False, **more):
+            page = browser.new_page(viewport={'width': width, 'height': height}, timezone_id='America/New_York', **more)
             page.on('pageerror', lambda err: errors.append(str(err)))
             page.set_default_timeout(8000)
             page.goto(f'http://127.0.0.1:{server.server_port}/')
@@ -96,6 +96,12 @@ try:
         check('Two gardens can share one Dosatron', all(x in card() for x in ('House A', 'House B')) and len(page.evaluate(f"Object.keys({BOOK}.fedBy)")) == 2)
         garden(OTHER).click()
         check('Pressing a garden again puts it on plain water, which is said', page.evaluate(f"{BOOK}.fedBy['garden:{OTHER}']") == '' and 'Plain water: House A.' in page.locator('.dv-farm').inner_text())
+
+        page.evaluate(f"([gid, id]) => LRFApp.saveWaterFeed(LRFDosatrons.feedBeds({{ ...{BOOK}, fedBy: {{}} }}, LRFApp.state.plan, gid, [LRFApp.state.plan.beds.find(b => b.gardenId === gid).id], id), 'One bed')", [OTHER, second['id']])
+        one = page.evaluate(f"Object.keys({BOOK}.fedBy)")
+        garden(OTHER).click()
+        check('Pressing a garden with one bed on this Dosatron and nothing said of the rest puts all of it on', len(one) == 1 and one[0].startswith('bed:') and page.evaluate(f"{BOOK}.fedBy") == {f'garden:{OTHER}': second['id']}, [one, page.evaluate(f"{BOOK}.fedBy")])
+        page.evaluate(f"([gid, id]) => LRFApp.saveWaterFeed(LRFDosatrons.feedPlace({BOOK}, 'garden', gid, id), 'Back')", [HOUSE, second['id']])
 
         # ── the pH tank ──
         ph = hook('dv-ph')
@@ -161,7 +167,46 @@ try:
         page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd1', {{ ...LRFDosatrons.one({BOOK}, 'd1'), ratio: 100 }}), 'Scale')")
         row('d1').locator('[data-hook=dv-open]').click()
         check('After a scale is changed the sheet says to turn both at the refill, and what the tanks were mixed for', 'Turn both scales to 1:100 as you refill' in sheet.inner_text() and 'mixed for 1:200' in sheet.inner_text(), sheet.inner_text())
+        check('and old stock is to be used up, not topped up with the new mix', 'Use it up or tip it out first' in sheet.inner_text() and sheet.get_by_role('button', name='½ of the tank').count() == 0 and sheet.get_by_role('button', name='Nothing left').count() == 2)
         page.keyboard.press('Escape')
+        page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd2', {{ ...LRFDosatrons.one({BOOK}, 'd2'), ppm: 100 }}), 'Stronger')")
+        page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
+        page.locator('[data-hook=wf-log-watering]').click()
+        page.get_by_label('Garden watered').select_option(FIELD)
+        check('A watering is written down at the 50 ppm that stands in the tank, not the 100 the set-up now mixes', 'Front fields · 1:200 · 50 ppm N' in sheet.inner_text(), sheet.inner_text())
+        page.keyboard.press('Escape')
+        page.close()
+
+        # ── a pair in the season's figures, in the plan's own year ──
+        page = browser.new_page(viewport={'width': 1440, 'height': 900}, timezone_id='America/New_York')
+        page.on('pageerror', lambda err: errors.append(str(err)))
+        page.goto(f'http://127.0.0.1:{server.server_port}/')
+        page.wait_for_function('window.LRFApp?.state.ready')
+        page.clock.set_fixed_time(f"{page.evaluate('LRFApp.planYear()')}-07-19T14:00:00Z")
+        page.evaluate(SEED, [HOUSE, FIELD])
+        page.evaluate(f'''gid => {{ const D = LRFDosatrons, W = LRFWaterFeed, plan = LRFApp.state.plan, at = new Date().toISOString(); let b = {BOOK}; const d = D.one(b, 'd1');
+          const run = W.run({{ id: 'z', gardenId: gid, name: 'Garden watering', beds: [] }}, {{ id: 'ran', at, elapsed: '', meter: 1800, planned: '', status: 'Completed', source: 'Grower observation' }});
+          b = W.put(b, 'reports', {{ ...run, entered: at, feed: D.fed(b, d, 'whole', 200) }});
+          b = D.saveWater(D.save(b, 'd1', {{ ...d, water: 'well', ph: {{ way: 'down', ratio: 500, gallons: 5 }} }}), 'well', 200);
+          LRFApp.saveWaterFeed(D.refill(b, 'd1', {{ id: () => 'acid', at, entered: at, slots: ['ph'], plan }}), 'A season'); }}''', HOUSE)
+        page.evaluate("LRFApp.setView('water')")
+        page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
+        page.get_by_label('Garden', exact=True).select_option(HOUSE)
+        table, said = page.locator('.wf-garden .wf-nutrients').first.inner_text(), page.locator('[data-hook=wf-nitrogen]').first.inner_text()
+        row_of = lambda name: next((line for line in table.split('\n') if line.startswith(name)), '')
+        check('A pair filled twice and 1,800 gallons through it: the 1.95 lb mixed is counted once, and the acid is no feed', '1.95 lb' in row_of('Counted as fed') and '1.755 lb' in row_of('Logged waterings') and '4 tank mixes' in said, [table, said])
+        page.close()
+
+        # ── by touch, on a tablet ──
+        page = opened(1180, 820, has_touch=True)
+        page.evaluate("LRFApp.setView('water')")
+        page.locator('[data-hook=dv-first]').tap()
+        page.locator('[data-hook=dv-name]').tap()
+        page.locator('[data-hook=dv-name]').fill('By touch')
+        page.locator(f'[data-hook=dv-garden][data-garden={OTHER}]').tap()
+        page.wait_for_timeout(700)
+        touched = page.evaluate(BOOK)
+        check('By touch too, a name typed and a garden pressed at once are both kept', [d['name'] for d in touched['dosatrons'].values()] == ['By touch'] and f'garden:{OTHER}' in (touched.get('fedBy') or {}), touched)
         page.close()
 
         # ── on a phone ──

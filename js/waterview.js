@@ -775,10 +775,17 @@
       const all=App.state.plan.beds.filter(b=>b.gardenId===garden.get() && visibleBed(b)), own=all.filter(b=>shownZone.beds?.includes(b.id));
       return D.sourceOfAll(book(),own.length?own:all);
     }
-    function useDefault() {
+    /** The feed to offer: a Dosatron's id, 'plain' for water only (a Dosatron whose tanks have run out gives that too), or '' where it is not known. */
+    function offered() {
       const source=usual(), d=source?.dosatron;
-      automatic=!!source && (source.plain || D.strength(book(),d).n!=null);forThisRun=false;
-      injector.control.value=!automatic?'':d?d.id:'plain';
+      if(!source) return '';
+      if(source.plain || D.ranDry(book(),d)) return 'plain';
+      try {D.fed(book(),d,'whole',d.ratio,null,true);return d.id;} catch {return '';}
+    }
+    function useDefault() {
+      const id=offered();
+      automatic=!!id;forThisRun=false;
+      injector.control.value=id;
       portion.control.value='whole';treated.control.value='';
       editFeed.open=false;
       selectDosatron();
@@ -805,15 +812,15 @@
       zone.control.onchange=()=>selectZone(true);
       selectZone();
     }
-    /** The stock in the tank now: after a scale is changed on Set-up, a tank still holds what was mixed for the old one. */
+    /** The stock in the tanks and the scale it was mixed for: a set-up changed since the last refill has not reached them yet. */
     function selectDosatron() {
       shown=D.one(book(),injector.get());
-      const dial=shown?D.mixedFor(book(),D.tankOf(book(),shown.id)) || shown.ratio:null;
+      const dial=shown?D.scaleNow(book(),shown):null;
       ratio.control.value=dial?'1:'+dial:'';
       feedFields.hidden=!shown;
       stock=null;
       if(shown) {
-        try {stock={dial,feed:D.fed(book(),{...shown,ratio:dial},'whole',dial)};mixInfo.textContent='Stock per gallon: '+amounts(stock.feed.stock);}
+        try {stock={now:automatic,feed:D.fed(book(),shown,'whole',dial,null,automatic)};mixInfo.textContent='Stock per gallon: '+amounts(stock.feed.stock);}
         catch(error) {mixInfo.textContent=error.message;}
       }
       refresh();
@@ -828,10 +835,10 @@
       const flow=on && (on.gpm==null || useRate.checked || meter.get()!=='')?W.storedFlow(on,W.flowBasis(gardenFlow(garden.get()).kit)):null;
       const r=W.run({...shownZone,beds:recordedBeds,rate:on?(flow?typed:null):useRate.checked?typed:null},{id:'',at:whenRecorded(at.get()),elapsed:elapsed.get(),meter:meter.get(),planned:planned.get(),status:status.get(),source:source.get()});
       if(flow) r.flow=flow;
-      if(automatic && status.get()!=='Skipped' && (usual()?.dosatron?.id || 'plain')!==injector.get()) throw Error('What feeds these beds changed. Open the feed options and choose what ran.');
+      if(automatic && status.get()!=='Skipped' && offered()!==injector.get()) throw Error('What feeds these beds changed. Open the feed options and choose what ran.');
       if(status.get()!=='Skipped' && injector.get()) {
         if(shown && JSON.stringify(D.one(book(),shown.id))!==JSON.stringify(shown)) throw Error('The Dosatron changed. Choose it again to confirm it.');
-        r.feed=shown?D.fed(book(),{...shown,ratio:stock?.dial || shown.ratio},portion.get(),readRatio(ratio.get()),treated.get()):W.injectedFeed(null,null,'plain');
+        r.feed=shown?D.fed(book(),shown,portion.get(),readRatio(ratio.get()),treated.get(),!!stock?.now):W.injectedFeed(null,null,'plain');
         const volume=W.water({chosen:r,reports:[r]});
         if(r.feed.mode==='part' && volume.gallons!=null && r.feed.treated>volume.gallons) throw Error('Gallons with fertilizer exceed the total water applied.');
       }

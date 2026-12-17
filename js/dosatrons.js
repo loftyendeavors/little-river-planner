@@ -194,23 +194,20 @@
     const most = isPair(d) && FORMULAS[d.formula]?.most;
     return !!most && Object.values(mixOf(book, d, 'b')).reduce((sum, lb) => sum + lb, 0) > most;
   }
-  /** Feed at the emitter, ppm on a label basis: both tanks together. A tank whose mix is not said leaves it unknown. */
-  function strength(book, d) {
-    const parts = tanksOf(d).map(t => {
+  /** Feed at the emitter, ppm on a label basis: both tanks together, or one of them alone. A tank whose mix is not said leaves it unknown. */
+  function strength(book, d, only = '') {
+    const parts = tanksOf(d).filter(t => !only || t.slot === only).map(t => {
       const items = mixOf(book, d, t.slot);
       return items && W.recipeConcentration(mixed(book, t.id, '', items), t.id, d.ratio);
     });
     const sum = key => (!parts.length || parts.some(p => p?.[key] == null) ? null : parts.reduce((total, p) => total + p[key], 0));
     return { n: sum('n'), p: sum('p'), k: sum('k') };
   }
-  /** What a watering through this Dosatron carried, as js/waterfeed.js keeps it on the run: a pair's two stocks go in side by side, so a gallon of each counts as one. */
-  function fed(book, d, mode, ratio, treated) {
-    const parts = tanksOf(d).map(t => mixOf(book, d, t.slot));
-    if (!parts.length || parts.includes(null)) throw Error(`Choose what goes in ${d?.name || 'this Dosatron'} first.`);
-    const items = {};
-    for (const part of parts) for (const [id, lb] of Object.entries(part)) items[id] = (items[id] || 0) + lb;
-    const name = isPair(d) ? `Calcium nitrate with ${FORMULAS[d.formula].says}` : tankSays(book, d, 'a');
-    return W.injectedFeed(mixed(book, d.id, name, items), { id: d.id, name: d.name, recipeId: d.id }, mode, ratio, treated);
+  /** The share of a pair's nitrogen that still goes in with one tank run out. By the gallon of stock, never by the tank: both are drawn at one rate, whatever their sizes. */
+  function nitrogenWithout(book, d, slot) {
+    const n = Object.fromEntries(tanksOf(d).map(t => [t.slot, strength(book, d, t.slot).n]));
+    const all = n.a + n.b;
+    return isPair(d) && n.a != null && n.b != null && all > 0 ? (all - n[slot]) / all : null;
   }
 
   // ── the pH tank ──
@@ -240,6 +237,53 @@
     return { ...(book || {}), waters: { ...book?.waters, [key]: { alkalinity: blank(alkalinity) ? null : W.number(alkalinity, 'the alkalinity in ppm', 0, 2000) } } };
   }
 
+  /** One fill is one job, on two phones that have not met since the last one too. A second fill in the same minute is another; one written down late finds its place by its time. */
+  function jobOf(book, tid, at) {
+    const next = W.nextJob(book, W.cycle(book, tid)), last = W.lastMix(book, tid)?.chosen;
+    return last && at < last.at ? W.occurrence(book, tid, at, next) : next;
+  }
+  // ── what stands in a tank: its last refill, whatever the set-up has been changed to since ──
+  /** What the set-up puts in a gallon of a tank now, pounds by product: {} for a pH tank with no dose, null where the mix is not said. */
+  function goesIn(book, d, slot) {
+    if (slot !== 'ph') return mixOf(book, d, slot);
+    const { lb } = acid(book, d);
+    return lb == null ? {} : { [ACID]: lb / d.ph.gallons };
+  }
+  /** The stock in a tank since its last refill: the scale it was mixed for and its products in a gallon, as weighed in then. Null before the first. */
+  function stockIn(book, tid) {
+    const last = W.lastMix(book, tid)?.chosen, fresh = last ? last.gallons - (last.remainder || 0) : 0;
+    return fresh > 0 ? { ratio: last.ratio, items: Object.fromEntries(Object.entries(last.items).map(([id, x]) => [id, { ...x, lb: x.lb / fresh }])) } : null;
+  }
+  /** The scale the stock in a tank was mixed for, where that stock is not what the set-up mixes now; null where they agree. Old stock is used up before the scale is turned and the new is mixed. */
+  function oldMix(book, d, slot) {
+    const was = stockIn(book, tankId(d.id, slot)), now = goesIn(book, d, slot);
+    if (!was || !now) return null;
+    const alike = id => Math.abs((was.items[id]?.lb || 0) - (now[id] || 0)) <= 0.001 * (now[id] || 0);
+    return was.ratio === (slot === 'ph' ? d.ph.ratio : d.ratio) && [...Object.keys(was.items), ...Object.keys(now)].every(alike) ? null : was.ratio;
+  }
+  /** The scale a Dosatron stands at: the one its stock was mixed for, until the next refill. */
+  const scaleNow = (book, d) => tanksOf(d).map(t => stockIn(book, t.id)?.ratio).find(Boolean) || d.ratio;
+  /** Have all its feed tanks run out, so that it gives plain water? */
+  const ranDry = (book, d) => tanksOf(d).every(t => level(book, t).state === 'empty');
+  /**
+   * What a watering through this Dosatron carried, as js/waterfeed.js keeps it on the run: the stock that stands in its tanks, or
+   * what the set-up mixes where none has been marked. A pair's two go in side by side, so a gallon of each counts as one. now: a
+   * watering of this moment, to which a tank marked empty gives nothing.
+   */
+  function fed(book, d, mode, ratio, treated, now = false) {
+    const products = {}, items = {};
+    for (const t of tanksOf(d).filter(x => !now || level(book, x).state !== 'empty')) {
+      const mix = mixOf(book, d, t.slot), stock = stockIn(book, t.id)?.items || (mix && W.snapshot(mixed(book, t.id, '', mix), t.id, 1));
+      if (!stock) throw Error(`Choose what goes in ${d.name} first.`);
+      for (const [id, x] of Object.entries(stock)) {
+        products[id] = { id, name: x.name, n: x.n, p: x.p, k: x.k };
+        items[id] = (items[id] || 0) + x.lb;
+      }
+    }
+    const name = isPair(d) ? `Calcium nitrate with ${FORMULAS[d.formula]?.says || 'the rest'}` : tankSays(book, d, 'a');
+    return W.injectedFeed({ products, recipes: { [d.id]: { id: d.id, name, gallons: 1, items } } }, { id: d.id, name: d.name, recipeId: d.id }, mode, ratio, treated);
+  }
+
   /**
    * A refill of the tanks named (a pair's two by default; 'ph' for the pH tank). For a pair it is one press and two reports, each with
    * its own weights. opts: { at, entered, id(), left: { slot: gallons }, plan }. The scale it was mixed for is kept with it.
@@ -250,21 +294,15 @@
     const rows = slots.map(slot => {
       const t = tankOf(book, id, slot, home);
       if (!t) throw Error('This Dosatron has no such tank.');
-      const dose = slot === 'ph' ? acid(book, d) : null;
-      // a pH tank with no worked-out dose is still marked full: nothing is guessed about what went in
-      const items = slot !== 'ph' ? mixOf(book, d, slot) : dose.lb == null ? {} : { [ACID]: dose.lb / d.ph.gallons };
+      const items = goesIn(book, d, slot);   // a pH tank with no worked-out dose is still marked full: nothing is guessed about what went in
       if (!items) throw Error(`Choose what goes in ${d.name} first.`);
+      if (opts.left?.[slot] > 0 && oldMix(book, d, slot)) throw Error('What is left was mixed another way. Use it up or tip it out before you mix the new.');
       const name = slot === 'ph' ? (d.ph.way === 'up' ? 'To raise the pH' : '35% sulfuric acid') : tankSays(book, d, slot);
-      const row = W.refill(mixed(book, t.id, name, items), t, { id: opts.id(), job: W.occurrence(book, t.id, opts.at, W.nextJob(book, W.cycle(book, t.id))), at: opts.at, entered: opts.entered,
+      const row = W.refill(mixed(book, t.id, name, items), t, { id: opts.id(), job: jobOf(book, t.id, opts.at), at: opts.at, entered: opts.entered,
         gallons: t.gallons, remainder: opts.left?.[slot] ?? null });
       return { ...row, ratio: t.ratio };
     });
     return { ...book, reports: { ...book.reports, ...Object.fromEntries(rows.map(r => [r.id, r])) } };
-  }
-  /** The scale the stock now in a tank was mixed for, where that is not the scale as set: turn it at the next refill, not before. */
-  function mixedFor(book, t) {
-    const last = W.lastMix(book, t.id)?.chosen;
-    return last && last.ratio && last.ratio !== t.ratio ? last.ratio : null;
   }
   /** A tank marked empty. Two phones marking the same fill are one mark: the job is the fill that ran out. */
   function empty(book, id, slot, opts) {
@@ -309,6 +347,6 @@
   const usualDays = lasted => (lasted?.length ? Math.max(1, Math.round(lasted.reduce((sum, x) => sum + x, 0) / lasted.length)) : null);
 
   const api = { USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
-    weigh, batches, feedOf, tooThick, strength, fed, acid, saveWater, refill, mixedFor, empty, level, usualDays, outOfStep };
+    weigh, batches, feedOf, tooThick, strength, nitrogenWithout, fed, acid, saveWater, oldMix, scaleNow, ranDry, refill, empty, level, usualDays, outOfStep };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFDosatrons = api;
 })(typeof self !== 'undefined' ? self : this);
