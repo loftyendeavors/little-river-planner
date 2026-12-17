@@ -349,6 +349,7 @@
       const zones = countMap(book.zones);
       const tanks = countMap(book.tanks);
       const injectors = countList(book.feedInjectors);
+      const dosatrons = countMap(book.dosatrons);
       const recipes = countMap(book.recipes);
       const products = countMap(book.products);
       const setups = countMap(book.setups);
@@ -357,6 +358,7 @@
       if (zones) parts.push(plural(zones, 'water zone', 'water zones'));
       if (tanks) parts.push(plural(tanks, 'feed tank', 'feed tanks'));
       if (injectors) parts.push(plural(injectors, 'feed injector', 'feed injectors'));
+      if (dosatrons) parts.push(plural(dosatrons, 'Dosatron', 'Dosatrons'));
       if (recipes) parts.push(plural(recipes, 'feed recipe', 'feed recipes'));
       if (products) parts.push(plural(products, 'fertilizer product', 'fertilizer products'));
       if (setups) parts.push(plural(setups, 'garden drip setup', 'garden drip setups'));

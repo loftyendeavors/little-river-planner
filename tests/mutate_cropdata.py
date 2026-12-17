@@ -26,7 +26,12 @@ PAGE = [
  ("the first unit's share is written as the second's", TH, "setShare(m, two, 100 - n)", "setShare(m, two, n)"),
  ("a share pressed is not the share saved", TH, "act(() => setShare(m, t, n))]);", "act(() => setShare(m, t, n / 2))]);"),
  ("a second unit is added at the first one's price", AA, "const id = 't-' + uid(), record = { id, n:", "const id = 't-' + uid(), record = { price: hc.price.value, id, n:"),
- ("another unit leaves the price confirmed", AA, "record.unit || before.unit.fallback)) delete record.looked;", "record.unit || before.unit.fallback)) record.looked = record.looked;"),
+ ("another unit leaves the price confirmed", AA, "record.unit || before.unit.fallback)) unconfirmPrice(record);", "record.unit || before.unit.fallback)) record.looked = record.looked;"),
+ ("another unit leaves a typed price confirmed", AA, "if (record.price != null) record.looked = 0;", "if (false && record.price != null) record.looked = 0;"),
+ ("priceConfirmed counts any typed price as confirmed after a unit change", CD, "hc.price.mine != null && hc.looked !== 0", "hc.price.mine != null"),
+ ("another unit on a second product leaves a typed crop price confirmed", AA, "unconfirmPrice(record);   // looked at in the unit it was then sold by", "delete record.looked;   // looked at in the unit it was then sold by"),
+ ("the last picking menu opens again once a day is picked", CV, "menuQuiet = !picked && !wasOpen;", "menuQuiet = false;"),
+ ("pressing the last picking field again does not open its menu", CV, "if (!menu) openMenu();", "if (!menu && false) openMenu();"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = [f for f in PAGE if not words or any(w in f[0].lower() for w in words)]

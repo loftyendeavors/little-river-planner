@@ -22,7 +22,6 @@
       isSample,
       planYear,
       fileStem,
-      select,
       bedLabel,
       cropLabel,
       adopt,
@@ -124,6 +123,38 @@
      * never stop a plan. Without js/planshape.js nothing can be checked, and nothing is opened as whole (as at start-up).
      */
     const guard = (plan, where) => (root.LRFPlanShape ? root.LRFPlanShape.gate(plan, where, { crops: Lib.crops }) : { ok: false, why: 'could not be checked (js/planshape.js is not loaded)' });
+    const yearOf = p => +(p && p.settings && p.settings.year) || new Date().getFullYear();
+    const farmOf = p => String((p && p.settings && p.settings.farm) || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    /** True when an incoming cloud plan belongs to the same farm and year as the one open here. */
+    function sameFarmAndYear(was, core) {
+      if (!was || !core) return false;
+      if (yearOf(was) !== yearOf(core)) return false;
+      if (farmOf(was) !== farmOf(core)) return false;
+      const had = new Set((was.beds || []).filter(b => b && b.id != null).map(b => b.id));
+      if (!had.size) return !(core.beds || []).length;
+      return (core.beds || []).some(b => b && had.has(b.id));
+    }
+    /** True when a bed still exists in the current plan, is active, and is not hidden by Features. */
+    function bedStillShown(id) {
+      const b = state.engine.bedOf(id);
+      if (!b || b.active === false) return false;
+      const g = state.engine.gardenOf(b);
+      if (g && g.active === false) return false;
+      const shows = root.LRFApp && root.LRFApp.shows ? root.LRFApp.shows(state.engine) : null;
+      return !shows || (shows.bed(b) && shows.garden(g));
+    }
+    /** True when the current selection points to a record that is no longer present or shown. */
+    function selectionGone() {
+      const sel = state.sel;
+      if (!sel) return false;
+      if (sel.type === 'planting') {
+        const p = state.engine.planting(sel.id);
+        return !p || (!!p.bedId && !!state.engine.bedOf(p.bedId) && !bedStillShown(p.bedId));
+      }
+      if (sel.type === 'waiting') return !waitingOne(sel.id);
+      if (sel.type === 'bed' || sel.type === 'opening') return !bedStillShown(sel.bedId || sel.id);
+      return false;
+    }
     async function loadBackup(file, extra = {}) {
       // Whole backups share the same photo and record storage. Apply them in order while ordinary edits can still be made.
       while (backupBusy) await backupBusy;
@@ -227,13 +258,28 @@
         : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...resolvedKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
       if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
       core = tidy(core);
+      const keepPlace = extra.entry === 'cloud' && replacing && !wasUnreadable && sameFarmAndYear(was, core);
       const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
       backupApplying = cloud;
       if (backupApplying) showStatus({ backend: shared.store.backend, state: 'saving' });
-      state.plan = core; state.attic = partial ? state.attic : attic; state.extras = partial ? state.extras : emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.inventoryRead = null; state.inventoryLoad = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); shared.thumbsRev++; state.undo.length = 0; state.redo.length = 0; state.sel = null; delete document.body.dataset.sel;
+      state.plan = core; state.attic = partial ? state.attic : attic; state.extras = partial ? state.extras : emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.inventoryRead = null; state.inventoryLoad = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); shared.thumbsRev++; state.undo.length = 0; state.redo.length = 0;
+      if (!keepPlace) {
+        state.sel = null;
+        delete document.body.dataset.sel;
+      }
       if (!keepMap) showMapImage(parsed.image && parsed.image.bytes, parsed.image && parsed.image.mime);
-      rebuild(); state.date = defaultDate(); root.LRFMap.fit(true);
-      emit('plan'); emit('date'); emit('sel');
+      rebuild();
+      const selGone = keepPlace && selectionGone();
+      if (selGone) {
+        state.sel = null;
+        delete document.body.dataset.sel;
+      }
+      const keepDate = keepPlace && E.validDate(state.date) && state.date.getFullYear() === yearOf(core);
+      if (!keepDate) state.date = defaultDate();
+      if (!keepPlace) root.LRFMap.fit(true);
+      emit('plan');
+      if (!keepDate) emit('date');
+      if (!keepPlace || selGone) emit('sel');
       const gaps = photoGaps(), lacking = planOnly ? [gaps.map ? 'no farm photo' : '', gaps.varieties ? `${gaps.varieties} variety photo${gaps.varieties === 1 ? '' : 's'} missing` : ''].filter(Boolean) : [];
       if (!extra.quiet) toast(`Loaded ${core.plantings.length} plantings in ${info.beds} growing spaces from ${file.name}${kept.length ? `. Kept from this copy: ${kept.join('; ')}` : ''}${lacking.length ? `. This file holds the plan only: ${lacking.join(', ')}. See the overview` : ''}`);
       const ownThumbs = async () => {
@@ -806,9 +852,14 @@
         state.plan = core; if (newAttic) { state.attic = attic; state.extras = since || emptyExtras(); }
         state.redo.length = 0; state.last = null;
         rebuild(); Thumbs.index(state.plan);
-        if (state.sel && state.sel.type === 'planting' && !state.engine.planting(state.sel.id)) select(null);
-        if (state.sel && state.sel.type === 'waiting' && !waitingOne(state.sel.id)) select(null);
-        folderSoon(); emit('plan');
+        const selGone = selectionGone();
+        if (selGone) {
+          state.sel = null;
+          delete document.body.dataset.sel;
+        }
+        folderSoon();
+        emit('plan');
+        if (selGone) emit('sel');
         return { ok: true, same: r.same, key: contentKey(core), taken: r.taken, report: r.report, twice: Math.max(0, bookedTwice(state.engine) - twiceBefore) };
       }
       return { ok: false, why: 'The plan here kept changing while the two were being joined. It is tried again at the next look.' };
