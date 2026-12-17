@@ -74,7 +74,7 @@
     'source', 'supplier', 'sku', 'url', 'catalogDtmText', 'catalogHarvestStage', 'seedsPerPacket', 'seedsPerOz', 'seedsPerG', 'seedsPerLb',
     // who its plants or bulbs are bought from, and the lot they are sold in: the order sheet rounds to it (N2)
     'buyFrom', 'buyLot',
-    // its own seeds a cell, typed on Assumptions › Starting and nursery (N1)
+    // its own seeds a cell, typed on Crop data (N1)
     'spc'];
   const PLANTING_DROPPED_FIELDS = ['planningSource', 'flagReviews'];
   const isDeterminate = notes => /\bdeterminate\b/i.test(String(notes || '')) && !/\bindeterminate\b/i.test(String(notes || ''));
@@ -130,14 +130,14 @@
 
   // ── what was established here, carried onto a newer full backup ──
   // The plan itself (plantings, tray demand, seed stock) comes from the backup. What was said here about the farm does not have
-  // to be said again: the assumptions list, this app's own settings, and changes made here to a crop, variety, garden or bed.
+  // to be said again: the figures of Crop data (`assumptions`), this app's own settings, and changes made here to a crop, variety, garden or bed.
   // A change is put back only while the backup still holds the value it was changed from; where the backup has moved on, the backup's value stands.
   const FACT_LISTS = ['crops', 'varieties', 'gardens', 'beds'];
   const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
   // A crop's line that holds only a tick or the mark for personal use holds no figure: it is not counted as one.
   const MARKS = ['looked', 'house'];
   const figures = a => a ? ['crops', 'varieties'].reduce((n, k) => n + Object.values(a[k] || {}).reduce((m, envs) => m + Object.keys(envs || {}).length, 0), 0) + Object.keys(a.starts || {}).length + Object.values(a.sell || {}).filter(line => Object.keys(line || {}).some(k => !MARKS.includes(k))).length + Object.keys(a.sellV || {}).length : 0;
-  // with the ticks of Starting and nursery (N1: assumptions.nursery.<crop>.looked), which hold no figure either
+  // with the ticks of crops looked at (N1: assumptions.nursery.<crop>.looked), which hold no figure either
   const marks = a => a ? Object.values(a.sell || {}).filter(line => MARKS.some(k => line && line[k] != null)).length + Object.values(a.nursery || {}).filter(line => line && line.looked != null).length : 0;
   /**
    * Record the difference one edit makes to a crop, variety, garden or bed. facts: { crops: { id: { name, set, was } }, … }.
@@ -379,7 +379,7 @@
     if (!prev || mine.sample) return { plan, keep, notes, gone: [], replacedWater: null };
     if ((figures(prev.assumptions) || marks(prev.assumptions)) && !figures(next.assumptions) && !marks(next.assumptions)) {
       plan.assumptions = prev.assumptions; const n = figures(prev.assumptions);
-      notes.push(n ? `your assumptions list (${n} figure${n === 1 ? '' : 's'})` : 'your ticks and marks on the assumptions list');
+      notes.push(n ? `your crop data (${n} figure${n === 1 ? '' : 's'})` : 'your ticks and marks on Crop data');
       // the farm's own switch for what is kept for personal use was thrown here, beside the list: it goes where the list goes
       if (prev.settings && prev.settings.houseKeeps === false && !(next.settings && 'houseKeeps' in next.settings)) { plan.settings = { ...(next.settings || {}), houseKeeps: false }; notes.push('the farm’s switch: everything it packs is sold'); }
     }

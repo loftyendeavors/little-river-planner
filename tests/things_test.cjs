@@ -191,7 +191,7 @@ if (placed && bedded && packed) {
     const carried = IO0.carry({ ...clone(plan), lrfNext: {} }, bare);
     check('and loses none of them: they are in the file it writes, and it carries them with the list onto a backup that has no list', JSON.stringify(again.assumptions) === JSON.stringify(plan.assumptions) && JSON.stringify(carried.plan.assumptions) === JSON.stringify(plan.assumptions));
     const here = IO.carry({ ...clone(plan), lrfNext: {} }, bare);
-    check('this build carries them the same way, and names the list as carried', JSON.stringify(here.plan.assumptions) === JSON.stringify(plan.assumptions) && here.notes.some(n => /assumptions list/.test(n)), here.notes);
+    check('this build carries them the same way, and names it as carried', JSON.stringify(here.plan.assumptions) === JSON.stringify(plan.assumptions) && here.notes.some(n => /your crop data/.test(n)), here.notes);
   }
   // ── glance() counts crops under 0.1 units a day in totals while default available() omits them ──
   {

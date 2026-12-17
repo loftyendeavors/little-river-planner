@@ -1,10 +1,10 @@
 /* Little River Farm Planner — the audit of figures kept on plantings.
  *
- * The assumptions list is meant to decide the plan's numbers. A planting that carries a figure of its own
+ * Crop data is meant to decide the plan's numbers. A planting that carries a figure of its own
  * does not listen to it. This module finds those figures, says what each would become if the planting
  * followed the list, and works out, before anything is changed, what a release would move:
  *
- *   survey()   how many plantings carry which figure of their own (cheap; shown on the Assumptions view)
+ *   survey()   how many plantings carry which figure of their own (cheap; shown on Crop data)
  *   study()    the plantings that keep their own days, nursery weeks, yield, harvest days or turnover days,
  *              or a copy of the crop's values kept on the planting, as rows to decide on
  *   build()    the one step that carries out a set of decisions

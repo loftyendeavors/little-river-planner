@@ -26,13 +26,13 @@ Builders take the lowest step whose dependencies are met. One T3 at a time per f
 3. **Correctness of planning figures and records** (T3, each alone, one at a time per file), from the Dec 13 deep dive; seed
    and sowing first because seed is being ordered and trays are sown next month:
    seeds #417 → engine #418 → trays and nursery #419 → Tasks #420 → saving #421 → backups and photos #422 → joining two
-   devices #423 → forecast and successions #424 → workers #425 → Assumptions figures #435 (after #424 if it needs
+   devices #423 → forecast and successions #424 → workers #425 → Crop data figures #435 (after #424 if it needs
    `forecast.js`).
 4. **The checks' run time** (#427): a full run takes about an hour against a target of ten minutes. Every build pays it, so it
    runs beside step 3, not after it.
 5. **Code health** (#428): lint warnings to none, the dead accounts workflow and old branches gone, review rules that know every
    T3 file. Then the `app.js` split (#267), once step 3 has left `app.js`.
-6. **Contained fixes by area** (T2): map and Features-off #429; screens and pictures #430; keyboard #431; Assumptions place
+6. **Contained fixes by area** (T2): map and Features-off #429; screens and pictures #430; keyboard #431; Crop data place
    figures #436 (T2) and its look and wording #437 (T1).
 7. **A new grower's first hour**: the walk (#343), then a first planting's date (#367, after #418). Before any tester is invited.
 
@@ -41,7 +41,6 @@ Builders take the lowest step whose dependencies are met. One T3 at a time per f
 - The shell and map trials that need the owner's preview first (#253, #254, #255).
 - QuickBooks: the read made safe (#426), items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
 - Trials that do not gate: accessibility and WebKit (#265), a faster offline copy (#266).
-- Assumptions as one page built around the crop, structure and look in one design note (no issue yet).
 - The set-up film (#345), last.
 
 ## Rules of this page

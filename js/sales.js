@@ -3,7 +3,7 @@
  * The only harvest figure that counts is what is sold (the owner's word, Dec 11, 2026). Each line of an invoice in the
  * farm's books becomes one sale record, kept beside the plan in `lrfNext.sales` as harvest records are kept in
  * `lrfNext.harvestEntries`. Personal use is not in the books, so it is never read here; it stays the crop's percent on
- * Assumptions.
+ * Crop data.
  *
  *   Sales.read(records, invoices, items, options) -> { records, added, changed, removed, held }
  *   Sales.place(line, items, products)             -> { product, cropId, unit, thing } or null
